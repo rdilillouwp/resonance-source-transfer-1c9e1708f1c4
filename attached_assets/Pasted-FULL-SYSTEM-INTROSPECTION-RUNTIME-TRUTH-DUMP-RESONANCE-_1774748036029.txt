@@ -1,0 +1,295 @@
+FULL SYSTEM INTROSPECTION + RUNTIME TRUTH DUMP — RESONANCE
+
+THIS IS NOT A FEATURE REQUEST.
+THIS IS NOT A FIX.
+THIS IS A COMPLETE SYSTEM DISCLOSURE.
+
+YOU MUST EXPOSE EXACTLY HOW THE SYSTEM CURRENTLY WORKS IN REAL EXECUTION.
+
+NO SUMMARIES.
+NO “INTENDED BEHAVIOR.”
+NO “DESIGNED TO.”
+NO THEORY.
+
+ONLY:
+WHAT ACTUALLY HAPPENS IN LIVE RUNS.
+
+IF YOU DO NOT KNOW, SAY:
+UNKNOWN
+
+IF SOMETHING IS PARTIAL, SAY:
+PARTIALLY IMPLEMENTED
+
+IF SOMETHING DOES NOT EXECUTE, SAY:
+NOT ENFORCED AT RUNTIME
+
+==================================================
+SECTION 1 — FULL EXECUTION FLOW (REAL, NOT IDEAL)
+==================================================
+
+SHOW THE EXACT ORDER OF EXECUTION FROM:
+
+USER INPUT → FINAL OUTPUT
+
+INCLUDING:
+
+- routing logic
+- phase execution order
+- retries
+- validation layers
+- enforcement layers
+- synthesis
+- output rendering
+
+FOR EACH STEP:
+
+- function name
+- file path
+- what it receives
+- what it outputs
+- whether it mutates shared state
+
+DO NOT OMIT ANY STEP.
+
+==================================================
+SECTION 2 — PHASE PASS / FAIL LOGIC
+==================================================
+
+FOR EVERY PHASE:
+
+- where is pass/fail determined?
+- what conditions set status = "passed"?
+- what conditions set status = "failed"?
+
+CRITICAL:
+
+IF corruption is detected:
+- does it actually block pass?
+- show the exact line of logic that enforces this
+
+IF IT DOES NOT BLOCK PASS:
+STATE CLEARLY:
+"CORRUPTION DOES NOT PREVENT PASS"
+
+==================================================
+SECTION 3 — CORRUPTION DETECTION + ENFORCEMENT
+==================================================
+
+SHOW:
+
+- where corruption is detected
+- what functions perform detection
+- what categories exist (domain, task, semantic, etc.)
+
+FOR EACH:
+
+- is it advisory or blocking?
+- does it mutate phase status?
+- does it stop execution?
+
+CRITICAL:
+
+SHOW EXACTLY WHAT HAPPENS AFTER corruptionDetected = true
+
+TRACE:
+
+corruptionDetected → ??? → next step
+
+==================================================
+SECTION 4 — DECISIONSTATE CONSTRUCTION
+==================================================
+
+SHOW:
+
+- where DecisionState is created
+- where it is updated
+- which phases contribute to it
+- how corrupted phases are handled
+
+CRITICAL:
+
+IF a corrupted phase exists:
+- can it still update DecisionState?
+- show the exact merge logic
+
+IF NO PROTECTION EXISTS:
+STATE CLEARLY:
+"CORRUPTED DATA CAN ENTER DECISIONSTATE"
+
+==================================================
+SECTION 5 — RECOVERY / RETRY LOGIC
+==================================================
+
+SHOW:
+
+- where retries are triggered
+- how many retries are allowed
+- what conditions trigger retry vs continue
+
+CRITICAL:
+
+IF recovery fails:
+- what happens next?
+- does system stop?
+- or continue anyway?
+
+TRACE EXACT FLOW.
+
+==================================================
+SECTION 6 — TERMINAL CONVERGENCE
+==================================================
+
+SHOW:
+
+- where final decision is produced
+- what guarantees decision exists
+- what happens if it does NOT exist
+
+CRITICAL:
+
+CAN A RUN END WITHOUT A DECISION?
+
+IF YES:
+SHOW EXACT PATH
+
+==================================================
+SECTION 7 — FINAL OUTPUT GENERATION
+==================================================
+
+SHOW:
+
+- exact function that builds user output
+- what inputs it uses
+- whether it reads:
+  - DecisionState
+  - synthesis output
+  - phase output
+  - mixed sources
+
+CRITICAL:
+
+IS THERE ANY LAYER THAT OVERRIDES EVERYTHING BEFORE DISPLAY?
+
+IF NO:
+STATE CLEARLY:
+"NO FINAL OUTPUT AUTHORITY EXISTS"
+
+==================================================
+SECTION 8 — OUTPUT FILTERING / LEAKAGE CONTROL
+==================================================
+
+SHOW:
+
+- where content is filtered before display
+- what rules remove:
+  - GPT FAILURE
+  - phase outputs
+  - dashboards
+  - psych layers
+
+CRITICAL:
+
+IF NONE EXISTS:
+STATE CLEARLY:
+"NO LEAKAGE CONTROL LAYER"
+
+==================================================
+SECTION 9 — SESSION COMPLETION LOGIC
+==================================================
+
+SHOW:
+
+- where session.status is set
+- conditions for:
+  - completed
+  - failed
+
+CRITICAL:
+
+CAN session.status = "completed" WHEN:
+- no valid decision exists?
+- corruption occurred?
+- output is missing required fields?
+
+IF YES:
+SHOW EXACT CODE PATH
+
+==================================================
+SECTION 10 — CONTROLLER ERROR HANDLING
+==================================================
+
+SHOW:
+
+- where controller errors are caught
+- whether they propagate
+- whether they affect final status
+
+CRITICAL:
+
+CAN controller errors exist AND session still marked completed?
+
+IF YES:
+SHOW EXACT PATH
+
+==================================================
+SECTION 11 — MODE / ROUTE LOGIC (IF ANY)
+==================================================
+
+SHOW:
+
+- how system decides:
+  - express vs deep
+  - decision vs simple answer
+
+CRITICAL:
+
+WHERE is this decision made?
+
+==================================================
+SECTION 12 — LIVE TRACE FROM LAST RUN
+==================================================
+
+TAKE THE MOST RECENT RUN (ID PROVIDED)
+
+SHOW STEP BY STEP:
+
+- each phase
+- output
+- pass/fail
+- corruption detection
+- retries
+- DecisionState updates
+- final output generation
+- session completion
+
+DO NOT SUMMARIZE.
+
+SHOW ACTUAL VALUES.
+
+==================================================
+SECTION 13 — MISMATCH REPORT
+==================================================
+
+COMPARE:
+
+INTENDED SYSTEM BEHAVIOR vs ACTUAL EXECUTION
+
+LIST:
+
+- things that exist but are not enforced
+- things that pass when they should fail
+- things that leak when they should be blocked
+- things that mark complete incorrectly
+
+==================================================
+SECTION 14 — ABSOLUTE RULE
+==================================================
+
+THIS IS NOT A MARKETING RESPONSE.
+
+THIS IS A DEBUG DISCLOSURE.
+
+IF YOU OMIT, SUMMARIZE, OR GENERALIZE:
+THIS REPORT IS INVALID.
+
+YOU MUST EXPOSE THE SYSTEM EXACTLY AS IT RUNS.
