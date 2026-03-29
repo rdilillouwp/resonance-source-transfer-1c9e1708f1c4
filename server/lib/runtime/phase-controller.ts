@@ -301,15 +301,18 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           }
 
           if (!gateResult.valid) {
-            console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Validation gate FAILED after retry: ${gateResult.errors.join("; ")}`);
+            console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Validation gate FAILED after retry — blocking output: ${gateResult.errors.join("; ")}`);
             await logSessionEvent(sessionId, "constraint_selection_gate_failed", { errors: gateResult.errors, attempt: 2 });
-          }
-        }
 
-        if (gateResult.errors.length === 0 && gateResult.valid) {
-          const warnings = validateConstraintSelectionGate(synthProgressiveState);
-          if (warnings.errors.length > 0) {
-            await logSessionEvent(sessionId, "constraint_selection_gate_warnings", { errors: warnings.errors });
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              decisionState: synthProgressiveState,
+            });
+            await storage.updateSessionStatus(sessionId, "failed", -1);
+            await logSessionEvent(sessionId, "session_failed_constraint_gate", {
+              reason: `Constraint selection validation failed after retry: ${gateResult.errors.join("; ")}`,
+            });
+            console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Session marked FAILED — constraint selection gate could not be satisfied`);
+            return;
           }
         }
 

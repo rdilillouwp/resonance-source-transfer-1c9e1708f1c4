@@ -571,27 +571,34 @@ export function validateConstraintSelectionGate(
 
   if (!decisionState.constraintSelection) {
     if (decisionState.dominantConstraint || decisionState.activeConstraints.length > 0) {
-      errors.push("constraintSelection is null but dominantConstraint or activeConstraints exist");
+      errors.push("constraintSelection is null but dominantConstraint or activeConstraints exist — selection engine did not run");
     }
     return { valid: errors.length === 0, errors };
   }
 
   const cs = decisionState.constraintSelection;
 
-  if (!cs.dominant && cs.candidates.length > 0) {
-    errors.push("constraintSelection has candidates but no dominant constraint");
+  if (cs.candidates.length < 1) {
+    errors.push("constraintSelection must have at least 1 candidate");
+  }
+
+  if (!cs.dominant || cs.dominant.trim().length === 0) {
+    errors.push("constraintSelection must have a non-empty dominant constraint");
+  }
+
+  if (!cs.selectionReason || cs.selectionReason.trim().length === 0) {
+    errors.push("constraintSelection must have a non-empty selectionReason");
   }
 
   if (cs.dominant && decisionState.dominantConstraint && cs.dominant !== decisionState.dominantConstraint) {
-    errors.push(`constraintSelection.dominant ("${cs.dominant.slice(0, 50)}") does not match decisionState.dominantConstraint ("${decisionState.dominantConstraint.slice(0, 50)}")`);
+    errors.push(`constraintSelection.dominant does not match decisionState.dominantConstraint`);
   }
 
-  if (cs.dominant && (!cs.selectionReason || cs.selectionReason.trim().length === 0)) {
-    errors.push("constraintSelection has a dominant but no selectionReason");
-  }
-
-  if (cs.candidates.length === 0 && cs.dominant) {
-    errors.push("constraintSelection has a dominant but no candidates");
+  if (cs.eliminations.length > 0) {
+    const lastRound = cs.eliminations[cs.eliminations.length - 1];
+    if (lastRound.winner !== cs.dominant) {
+      errors.push(`constraintSelection.dominant does not match last elimination round winner`);
+    }
   }
 
   return { valid: errors.length === 0, errors };
