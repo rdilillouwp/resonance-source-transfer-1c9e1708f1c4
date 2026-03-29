@@ -1,0 +1,390 @@
+RESONANCE PROTOCOL — REQUIRED IMPROVEMENTS FOR INFRASTRUCTURE-GRADE SYSTEM
+
+THIS IS NOT A FEATURE LIST.
+THIS IS A GAP CLOSURE SPEC.
+
+ALL ITEMS BELOW ARE REQUIRED TO TRANSFORM THE SYSTEM INTO:
+- ENTERPRISE-TRUSTED
+- AUDITABLE
+- DEPLOYABLE INFRASTRUCTURE
+- ACQUISITION-GRADE SOFTWARE
+
+DO NOT SUMMARIZE.
+DO NOT PARTIALLY IMPLEMENT.
+DO NOT REORDER PRIORITIES.
+
+==================================================
+IMPROVEMENT 1 — EXTERNAL VERIFICATION LAYER
+==================================================
+
+PROBLEM:
+The system proves correctness internally, but external systems cannot independently verify outputs.
+
+REQUIREMENT:
+Every decision must be externally reproducible and verifiable.
+
+IMPLEMENT:
+
+1. Deterministic Replay Capability
+   - Same input + same model config + same constraints → identical output
+   - Store:
+     - input hash
+     - execution path
+     - model parameters
+     - decision state snapshot
+
+2. Decision Proof Object
+   - For every output, generate:
+     {
+       input_hash,
+       decision,
+       primary_risk,
+       reasoning_fingerprint,
+       constraint_map,
+       confidence,
+       execution_hash,
+       timestamp
+     }
+
+3. Verification Endpoint
+   - External system can call:
+     /verify-decision
+   - Input: decision proof object
+   - Output:
+     - VALID / INVALID
+     - mismatch details
+
+4. Tamper Resistance
+   - Hash chain must break if any field is altered
+   - No silent mutation allowed
+
+SUCCESS CONDITION:
+A third party can verify a decision WITHOUT trusting your system.
+
+==================================================
+IMPROVEMENT 2 — FAILURE CONTRACT (ENTERPRISE-GRADE)
+==================================================
+
+PROBLEM:
+Failure exists technically but is not defined contractually.
+
+REQUIREMENT:
+Define EXACTLY what failure means and how system behaves.
+
+IMPLEMENT:
+
+1. Define Failure States:
+   - VALID_DECISION
+   - INSUFFICIENT_CONFIDENCE
+   - CONSTRAINT_CONFLICT
+   - CORRUPTED_EXECUTION
+   - INCOMPLETE_STATE
+
+2. Map each failure to behavior:
+   - VALID_DECISION → return full output
+   - INSUFFICIENT_CONFIDENCE → return structured output with LOW confidence
+   - CONSTRAINT_CONFLICT → block output, return conflict notice
+   - CORRUPTED_EXECUTION → FINAL_OUTPUT_VALIDATION_FAILED
+   - INCOMPLETE_STATE → FINAL_OUTPUT_VALIDATION_FAILED
+
+3. Guarantee:
+   - System NEVER returns a decision outside these states
+
+4. SLA Definition:
+   - “System will not return a decision unless all fields meet validation thresholds”
+
+SUCCESS CONDITION:
+Failure is predictable, enforceable, and contractually defined.
+
+==================================================
+IMPROVEMENT 3 — SYSTEM POSITIONING (STACK DEFINITION)
+==================================================
+
+PROBLEM:
+System boundary is unclear (model vs wrapper vs product).
+
+REQUIREMENT:
+Define system as a fixed layer in AI architecture.
+
+IMPLEMENT:
+
+Position explicitly as:
+
+INPUT → MODEL (LLM) → RESONANCE → DECISION OUTPUT
+
+RULES:
+- Never bypass model
+- Never act as model replacement
+- Always post-process model output
+- Always enforce structure after model output
+
+ADD:
+
+- Integration SDK:
+  - Node
+  - Python
+  - REST API
+
+SUCCESS CONDITION:
+System is clearly a required layer, not an optional tool.
+
+==================================================
+IMPROVEMENT 4 — DECISION CRITICAL PATH OPTIMIZATION
+==================================================
+
+PROBLEM:
+System runs all phases regardless of necessity (35 phases, 18k synthesis).
+
+REQUIREMENT:
+Execute only what is required to reach a valid decision.
+
+IMPLEMENT:
+
+1. Phase Classification:
+   - CRITICAL:
+     - constraint extraction
+     - CDL
+     - decision generation
+     - risk alignment
+     - reversal condition
+     - confidence
+   - ENHANCEMENT:
+     - psych layers
+     - adversarial expansion
+     - dashboards
+     - monitoring
+
+2. Sufficiency Gate:
+   After critical phases:
+   IF:
+     - all 6 fields exist
+     - no contradiction
+     - confidence valid
+   THEN:
+     - skip enhancement phases
+     - proceed to output
+
+3. Conditional Execution:
+   Enhancement phases run ONLY IF:
+     - instability detected
+     - confidence below threshold
+     - contradiction detected
+
+SUCCESS CONDITION:
+Average phase count reduced without loss of output quality.
+
+==================================================
+IMPROVEMENT 5 — FIELD-FIRST GENERATION (LOCK)
+==================================================
+
+PROBLEM:
+System previously relied on extraction from synthesis.
+
+REQUIREMENT:
+All fields must be generated directly and guaranteed.
+
+IMPLEMENT:
+
+FOR EVERY RUN:
+Generate explicitly:
+- decision
+- primary_risk
+- why
+- reversal_condition
+- next_action
+- confidence
+
+RULES:
+- No field may be inferred post hoc
+- No field may be optional
+- No field may be empty
+
+VALIDATION:
+- Block output if any field missing
+
+SUCCESS CONDITION:
+Zero terminal failures due to missing fields.
+
+==================================================
+IMPROVEMENT 6 — PRIMARY RISK ENFORCEMENT
+==================================================
+
+PROBLEM:
+Primary risk can drift away from dominant constraint.
+
+REQUIREMENT:
+Primary risk MUST derive from dominant constraint.
+
+IMPLEMENT:
+
+RULE:
+primary_risk = function(dominant_constraint)
+
+VALIDATION:
+- If mismatch → regenerate risk
+- Risk must describe:
+  - consequence
+  - causal chain
+  - impact
+
+SUCCESS CONDITION:
+Primary risk always reflects the true constraint driver.
+
+==================================================
+IMPROVEMENT 7 — CONFIDENCE UNIFICATION
+==================================================
+
+PROBLEM:
+Multiple conflicting confidence values.
+
+REQUIREMENT:
+Single source of truth.
+
+IMPLEMENT:
+
+1. Remove:
+   - duplicate confidence fields
+
+2. Define:
+   confidence_score (0–100)
+
+3. Map:
+   0–40 → Low
+   41–70 → Medium
+   71–100 → High
+
+4. Output ONLY:
+   - Low / Medium / High
+
+SUCCESS CONDITION:
+No conflicting confidence values exist anywhere.
+
+==================================================
+IMPROVEMENT 8 — OUTPUT AUTHORITY LAYER (FINAL)
+==================================================
+
+PROBLEM:
+Upstream content leaks into output.
+
+REQUIREMENT:
+Single layer controls all user-visible output.
+
+IMPLEMENT:
+
+INPUT:
+DecisionState only
+
+OUTPUT:
+IF simple query:
+  → direct answer
+
+IF decision query:
+  → 6-field structure
+
+REMOVE:
+- GPT FAILURE
+- dashboards
+- phase logs
+- comparisons
+- internal reasoning
+
+SUCCESS CONDITION:
+User sees ONLY intended output format.
+
+==================================================
+IMPROVEMENT 9 — SIMPLE VS DECISION CLASSIFICATION
+==================================================
+
+PROBLEM:
+System may over-process simple queries.
+
+REQUIREMENT:
+Correct classification before execution.
+
+IMPLEMENT:
+
+CLASSIFIER:
+
+IF:
+- no tradeoff
+- no constraint
+- factual query
+THEN:
+- simple mode
+
+ELSE:
+- decision mode
+
+SUCCESS CONDITION:
+No over-engineering for simple questions.
+
+==================================================
+IMPROVEMENT 10 — AUDIT LOGGING (ENTERPRISE)
+==================================================
+
+PROBLEM:
+Logs exist but are not structured for enterprise audit.
+
+REQUIREMENT:
+Full audit trail per decision.
+
+IMPLEMENT:
+
+STORE:
+- input
+- constraints
+- decision
+- risk
+- reasoning fingerprint
+- confidence
+- execution path
+- timestamps
+
+FORMAT:
+Structured JSON
+
+ACCESS:
+Audit API endpoint
+
+SUCCESS CONDITION:
+Any decision can be fully reconstructed.
+
+==================================================
+IMPROVEMENT 11 — SINGLE USE CASE WEDGE
+==================================================
+
+PROBLEM:
+System is too general.
+
+REQUIREMENT:
+Anchor to one high-value domain.
+
+IMPLEMENT:
+
+SELECT ONE:
+- fintech risk decisions
+- legal decision validation
+- enterprise AI decision enforcement
+
+BUILD:
+- domain-specific constraints
+- domain-specific validation rules
+
+SUCCESS CONDITION:
+Clear buyer + clear use case.
+
+==================================================
+ABSOLUTE RULE
+==================================================
+
+THE SYSTEM IS COMPLETE ONLY WHEN:
+
+- Every decision is reproducible
+- Every failure is defined and enforced
+- Every output is clean and controlled
+- Every risk reflects the true constraint
+- Every confidence value is consistent
+- Every execution is auditable
+
+IF ANY OF THESE ARE NOT TRUE:
+THE SYSTEM IS NOT COMPLETE.
