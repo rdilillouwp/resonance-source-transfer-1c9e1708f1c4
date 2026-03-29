@@ -173,13 +173,17 @@ export function serializePublicDecisionOutput(
   return legacySerializePublicDecisionOutput(decisionState);
 }
 
-function formatV2(decision: string, why: string, risk: string, reversal: string, action: string, confidence: string): string {
+function formatV2(decision: string, why: string, risk: string, reversal: string, action: string, confidence: string, baselineContrastLine?: string | null): string {
   const dec = decision.replace(/\.?\s*$/, "");
   const w = why.replace(/\.?\s*$/, "").replace(/^[A-Z]/, c => c.toLowerCase());
   const r = risk.replace(/\.?\s*$/, "");
   const rev = reversal.replace(/\.?\s*$/, "").replace(/^[A-Z]/, c => c.toLowerCase());
   const act = action.replace(/\.?\s*$/, "");
-  return [
+  const lines: string[] = [];
+  if (baselineContrastLine && baselineContrastLine.trim()) {
+    lines.push(baselineContrastLine.trim(), "");
+  }
+  lines.push(
     `${dec}, because ${w}.`,
     "",
     `${r}.`,
@@ -189,7 +193,8 @@ function formatV2(decision: string, why: string, risk: string, reversal: string,
     `${act}.`,
     "",
     `Confidence: ${confidence}`,
-  ].join("\n");
+  );
+  return lines.join("\n");
 }
 
 function buildLowConfidenceOutput(decisionState: DecisionState): string {
@@ -198,7 +203,7 @@ function buildLowConfidenceOutput(decisionState: DecisionState): string {
     return buildFailsafeOutput(decisionState);
   }
 
-  return formatV2(composed.decision, composed.why, composed.primaryRisk, composed.whatCouldMakeThisWrong, composed.nextStep, "Low");
+  return formatV2(composed.decision, composed.why, composed.primaryRisk, composed.whatCouldMakeThisWrong, composed.nextStep, "Low", decisionState.baselineContrastLine);
 }
 
 function buildConflictNoticeOutput(decisionState: DecisionState, _resolution: TerminalStateResolution): string {
@@ -209,7 +214,8 @@ function buildConflictNoticeOutput(decisionState: DecisionState, _resolution: Te
     "Choosing without resolving the underlying constraint conflict leads to a suboptimal outcome",
     "one constraint clearly dominates the others",
     "Clarify which constraint matters most to you, then resubmit",
-    "Low"
+    "Low",
+    decisionState.baselineContrastLine
   );
 }
 
@@ -222,7 +228,7 @@ function legacySerializePublicDecisionOutput(
     return buildFailsafeOutput(decisionState);
   }
 
-  return formatV2(composed.decision, composed.why, composed.primaryRisk, composed.whatCouldMakeThisWrong, composed.nextStep, composed.confidence);
+  return formatV2(composed.decision, composed.why, composed.primaryRisk, composed.whatCouldMakeThisWrong, composed.nextStep, composed.confidence, decisionState.baselineContrastLine);
 }
 
 function buildFailsafeOutput(_decisionState: DecisionState): string {

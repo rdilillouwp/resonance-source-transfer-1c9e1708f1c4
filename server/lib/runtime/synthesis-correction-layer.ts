@@ -1706,7 +1706,7 @@ function enforceWhyLogicCorrectness(
   };
 }
 
-function formatOutput(fields: CorrectedOutput): string {
+function formatOutput(fields: CorrectedOutput, baselineContrastLine?: string | null): string {
   const dec = fields.decision.replace(/\.?\s*$/, "");
   const why = fields.why.replace(/\.?\s*$/, "").replace(/^[A-Z]/, c => c.toLowerCase());
   const p1 = `${dec}, because ${why}.`;
@@ -1722,7 +1722,12 @@ function formatOutput(fields: CorrectedOutput): string {
 
   const conf = `Confidence: ${fields.confidence}`;
 
-  return [p1, "", p2, "", p3, "", p4, "", conf].join("\n");
+  const lines: string[] = [];
+  if (baselineContrastLine && baselineContrastLine.trim()) {
+    lines.push(baselineContrastLine.trim(), "");
+  }
+  lines.push(p1, "", p2, "", p3, "", p4, "", conf);
+  return lines.join("\n");
 }
 
 function attemptReversalRecovery(state: DecisionState): string {
@@ -1903,7 +1908,7 @@ export function applySynthesisCorrectionLayer(state: DecisionState): CorrectionR
     };
   }
 
-  const output = formatOutput(current);
+  const output = formatOutput(current, state.baselineContrastLine);
 
   if (allCorrections.length > 0) {
     console.log(`[SYNTHESIS-CORRECTION] Applied ${allCorrections.length} corrections:`, allCorrections);

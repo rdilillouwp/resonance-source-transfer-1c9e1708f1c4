@@ -283,12 +283,27 @@ export function validateRequiredFieldsHard(
 
   const paragraphs = publicOutput.split(/\n\n+/).map(p => p.trim()).filter(p => p.length > 0);
 
-  if (paragraphs.length !== 5) {
-    errors.push(`V2 format requires exactly 5 sections (4 paragraphs + confidence), got ${paragraphs.length}`);
+  // V2 format: 5 sections (no baseline) or 6 sections (with baseline contrast line)
+  const hasBaseline = paragraphs.length === 6 && paragraphs[0].toLowerCase().startsWith("a standard ai would");
+  if (paragraphs.length !== 5 && paragraphs.length !== 6) {
+    errors.push(`V2 format requires 5 or 6 sections (optional baseline + 4 paragraphs + confidence), got ${paragraphs.length}`);
+    return { valid: false, errors, warnings };
+  }
+  if (paragraphs.length === 6 && !hasBaseline) {
+    errors.push(`6-section output must start with a baseline contrast line ("A standard AI would...")`);
     return { valid: false, errors, warnings };
   }
 
-  const p1 = paragraphs[0];
+  const offset = hasBaseline ? 1 : 0;
+
+  if (hasBaseline) {
+    const baselineLine = paragraphs[0];
+    if (countSentencesInParagraph(baselineLine) > 1) {
+      errors.push(`Baseline contrast line must be exactly 1 sentence — got ${countSentencesInParagraph(baselineLine)}`);
+    }
+  }
+
+  const p1 = paragraphs[offset];
   if (!p1.includes(", because ")) {
     errors.push("P1 missing ', because ' connector (decision + why)");
   }
@@ -299,7 +314,7 @@ export function validateRequiredFieldsHard(
     errors.push(`P1 (decision + why) must be exactly 1 sentence — got ${countSentencesInParagraph(p1)}`);
   }
 
-  const p2 = paragraphs[1];
+  const p2 = paragraphs[offset + 1];
   if (p2.length < 10) {
     errors.push("P2 (primary risk) is too short");
   }
@@ -307,7 +322,7 @@ export function validateRequiredFieldsHard(
     errors.push(`P2 (primary risk) must be exactly 1 sentence — got ${countSentencesInParagraph(p2)}`);
   }
 
-  const p3 = paragraphs[2];
+  const p3 = paragraphs[offset + 2];
   if (!p3.toLowerCase().startsWith("this changes if ")) {
     errors.push("P3 missing 'This changes if' prefix (reversal)");
   }
@@ -315,7 +330,7 @@ export function validateRequiredFieldsHard(
     errors.push(`P3 (reversal) must be exactly 1 sentence — got ${countSentencesInParagraph(p3)}`);
   }
 
-  const p4 = paragraphs[3];
+  const p4 = paragraphs[offset + 3];
   if (p4.length < 10) {
     errors.push("P4 (action) is too short");
   }
@@ -323,7 +338,7 @@ export function validateRequiredFieldsHard(
     errors.push(`P4 (action) must be exactly 1 sentence — got ${countSentencesInParagraph(p4)}`);
   }
 
-  const confLine = paragraphs[4];
+  const confLine = paragraphs[offset + 4];
   if (!/^Confidence:\s*(High|Medium|Low)$/i.test(confLine)) {
     errors.push(`Confidence line malformed: "${confLine}"`);
   }

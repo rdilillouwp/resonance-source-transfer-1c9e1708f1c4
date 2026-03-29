@@ -192,6 +192,7 @@ export interface DecisionState {
   primaryRisk: string | null;
   why: string | null;
   constraintSelection: ConstraintSelection | null;
+  baselineContrastLine: string | null;
 
   assumptionStatus: {
     assumptions: Assumption[];
@@ -331,6 +332,7 @@ export function createInitialDecisionState(sessionId: number, userInput: string,
     primaryRisk: null,
     why: null,
     constraintSelection: null,
+    baselineContrastLine: null,
     assumptionStatus: { assumptions: [] },
     stability: {
       confidenceScore: null,
@@ -919,6 +921,8 @@ export function extractDecisionStateFromSynthesis(
     overrideSourcePhase: null,
   };
 
+  state.baselineContrastLine = extractBaselineContrastLine(synthesizedOutput, userInput);
+
   return state;
 }
 
@@ -937,6 +941,103 @@ function classifyDecisionMode(userInput: string): DecisionState["decisionMode"] 
   if (/what\s+would\s+you\s+recommend|what\s+do\s+you\s+suggest|advice|suggest|guide|recommend/i.test(lower)) return "advisory";
   if (/should\s+i|ought\s+i|do\s+i|is\s+it\s+worth|would\s+it\s+be\s+(wise|smart|better)/i.test(lower)) return "binary";
   return "exploratory";
+}
+
+const GENERIC_BASELINE_PATTERNS = [
+  /^a standard ai would (?:suggest|recommend|tell you to) (?:consider|weigh|think about|evaluate|look at|assess|review) (?:your options|the pros and cons|both sides|all factors|the situation|things|it|this|everything|carefully)\.?$/i,
+  /^a standard ai would (?:hedge|be vague|give you|provide) (?:a generic|a balanced|both sides|multiple options|no clear)\.?$/i,
+  /^a standard ai would (?:not commit|avoid|refuse to)\.?$/i,
+];
+
+function isBaselineGeneric(sentence: string): boolean {
+  for (const p of GENERIC_BASELINE_PATTERNS) {
+    if (p.test(sentence.trim())) return true;
+  }
+  const lower = sentence.toLowerCase();
+  const genericPhrases = [
+    "weigh the pros and cons", "consider your options", "think about it carefully",
+    "evaluate all factors", "it depends on your situation", "every situation is different",
+    "there are pros and cons", "you should consider", "take some time to think",
+  ];
+  let genericCount = 0;
+  for (const phrase of genericPhrases) {
+    if (lower.includes(phrase)) genericCount++;
+  }
+  if (genericCount >= 2) return true;
+
+  const words = sentence.split(/\s+/);
+  if (words.length < 6) return true;
+
+  return false;
+}
+
+function extractBaselineContrastLine(synthesizedOutput: string, userInput: string): string | null {
+  const whatNormalAI = extractSection(synthesizedOutput, "WHAT NORMAL AI WOULD DO");
+  if (whatNormalAI && whatNormalAI.trim().length > 10) {
+    let baseline = whatNormalAI.split(/(?<=[.!?])\s+/)[0].trim();
+    if (!baseline.toLowerCase().startsWith("a standard ai would")) {
+      baseline = "A standard AI would " + baseline.charAt(0).toLowerCase() + baseline.slice(1);
+    }
+    if (!baseline.endsWith(".")) baseline += ".";
+    if (!isBaselineGeneric(baseline)) return baseline;
+  }
+
+  const gptFailureIdx = synthesizedOutput.indexOf("GPT FAILURE:");
+  if (gptFailureIdx < 0) return null;
+
+  const afterGptFailure = synthesizedOutput.slice(gptFailureIdx + "GPT FAILURE:".length);
+  const sectionBoundary = /\n\s*(?:[A-Z][A-Z ]{3,}:\s|#{1,4}\s+|════|---)/;
+  const boundaryMatch = sectionBoundary.exec(afterGptFailure);
+  const gptFailureSection = boundaryMatch ? afterGptFailure.slice(0, boundaryMatch.index) : afterGptFailure;
+  const bulletLines = gptFailureSection.split("\n")
+    .map(l => l.trim())
+    .filter(l => l.startsWith("- "))
+    .map(l => l.replace(/^-\s+/, "").trim())
+    .slice(0, 3);
+
+  if (bulletLines.length === 0) return null;
+
+  let best: string | null = null;
+  let bestScore = 0;
+  const inputWords = new Set(userInput.toLowerCase().split(/\s+/).filter(w => w.length > 4));
+
+  for (const bullet of bulletLines) {
+    const bulletWords = bullet.toLowerCase().split(/\s+/).filter(w => w.length > 4);
+    const overlap = bulletWords.filter(w => inputWords.has(w)).length;
+    const specificity = bulletWords.length;
+    const score = overlap * 3 + specificity;
+    if (score > bestScore) {
+      bestScore = score;
+      best = bullet;
+    }
+  }
+
+  if (!best) best = bulletLines[0];
+
+  let contrastLine = best;
+  contrastLine = contrastLine.replace(/^(?:Does not|Doesn'?t)\s+/i, (m) => {
+    return "A standard AI would not ";
+  });
+  contrastLine = contrastLine.replace(/^(?:Fails to|Failed to)\s+/i, "A standard AI would fail to ");
+  contrastLine = contrastLine.replace(/^(?:Presents?)\s+/i, "A standard AI would present ");
+  contrastLine = contrastLine.replace(/^(?:Treats?)\s+/i, "A standard AI would treat ");
+  contrastLine = contrastLine.replace(/^(?:Assumes?)\s+/i, "A standard AI would assume ");
+  contrastLine = contrastLine.replace(/^(?:Ignores?)\s+/i, "A standard AI would ignore ");
+  contrastLine = contrastLine.replace(/^(?:Lists?|Gives?|Provides?|Offers?)\s+/i, "A standard AI would give ");
+  contrastLine = contrastLine.replace(/^(?:Misses?)\s+/i, "A standard AI would miss ");
+
+  if (!contrastLine.toLowerCase().startsWith("a standard ai would")) {
+    contrastLine = "A standard AI would tell you to " + contrastLine.charAt(0).toLowerCase() + contrastLine.slice(1);
+  }
+
+  contrastLine = contrastLine.replace(/\s*—[^.]*$/, "");
+  const sentences = contrastLine.split(/(?<=[.!?])\s+/);
+  contrastLine = sentences[0].trim();
+  if (!contrastLine.endsWith(".")) contrastLine += ".";
+
+  if (isBaselineGeneric(contrastLine)) return null;
+
+  return contrastLine;
 }
 
 function extractSection(text: string, header: string): string | null {
