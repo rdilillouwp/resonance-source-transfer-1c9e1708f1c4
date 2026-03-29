@@ -7,6 +7,14 @@ export interface DecisionValidationResult {
   warnings: string[];
 }
 
+function countSentencesInParagraph(text: string): number {
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+  // Split on sentence-ending punctuation followed by whitespace or end of string
+  const parts = trimmed.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 0);
+  return parts.length;
+}
+
 const PRIVATE_LEAK_PATTERNS = [
   /phase\s*\d+[a-z]?\b/gi,
   /\bvalidat(ion|or)\s+(repaired|fixed|corrected|triggered|failed)/gi,
@@ -287,20 +295,32 @@ export function validateRequiredFieldsHard(
   if (p1.length < 10) {
     errors.push("P1 (decision + why) is too short");
   }
+  if (countSentencesInParagraph(p1) > 1) {
+    errors.push(`P1 (decision + why) must be exactly 1 sentence — got ${countSentencesInParagraph(p1)}`);
+  }
 
   const p2 = paragraphs[1];
   if (p2.length < 10) {
     errors.push("P2 (primary risk) is too short");
+  }
+  if (countSentencesInParagraph(p2) > 1) {
+    errors.push(`P2 (primary risk) must be exactly 1 sentence — got ${countSentencesInParagraph(p2)}`);
   }
 
   const p3 = paragraphs[2];
   if (!p3.toLowerCase().startsWith("this changes if ")) {
     errors.push("P3 missing 'This changes if' prefix (reversal)");
   }
+  if (countSentencesInParagraph(p3) > 1) {
+    errors.push(`P3 (reversal) must be exactly 1 sentence — got ${countSentencesInParagraph(p3)}`);
+  }
 
   const p4 = paragraphs[3];
   if (p4.length < 10) {
     errors.push("P4 (action) is too short");
+  }
+  if (countSentencesInParagraph(p4) > 1) {
+    errors.push(`P4 (action) must be exactly 1 sentence — got ${countSentencesInParagraph(p4)}`);
   }
 
   const confLine = paragraphs[4];
@@ -433,10 +453,11 @@ export function validateConstraintSelection(
   const cs = decisionState.constraintSelection;
 
   if (!cs) {
+    errors.push("constraintSelection is null — selection engine did not run; WHY cannot be verified against dominant constraint");
     if (decisionState.dominantConstraint || decisionState.activeConstraints.length > 0) {
-      warnings.push("constraintSelection is null but dominantConstraint or activeConstraints exist — selection engine may not have run");
+      warnings.push("dominantConstraint or activeConstraints exist without constraintSelection — selection authority bypassed");
     }
-    return { valid: true, errors, warnings };
+    return { valid: false, errors, warnings };
   }
 
   if (cs.candidates.length > 0 && !cs.dominant) {

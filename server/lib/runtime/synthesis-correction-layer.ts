@@ -1119,8 +1119,9 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
   // After regeneration, re-apply sentence gate to ensure single-sentence from state as well.
   const gatedDecision = enforceSingleSentence(corrected.decision);
   if (!gatedDecision && corrected.decision.trim()) {
-    const fallbackDecision = state.finalDecision || corrected.decision;
-    corrected.decision = enforceSingleSentence(fallbackDecision) || fallbackDecision;
+    const fallbackDecision = state.finalDecision || "";
+    // Re-apply gate to state fallback — never allow multi-sentence text through
+    corrected.decision = enforceSingleSentence(fallbackDecision) || "";
     corrections.push("DECISION: hard-gated (multi-sentence) — regenerated from state.finalDecision");
   } else {
     corrected.decision = gatedDecision;
@@ -1128,8 +1129,9 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
 
   const gatedRisk = enforceSingleSentence(corrected.primaryRisk);
   if (!gatedRisk && corrected.primaryRisk.trim()) {
-    const fallbackRisk = state.primaryRisk || corrected.primaryRisk;
-    corrected.primaryRisk = enforceSingleSentence(fallbackRisk) || fallbackRisk;
+    const fallbackRisk = state.primaryRisk || "";
+    // Re-apply gate to state fallback — never allow multi-sentence text through
+    corrected.primaryRisk = enforceSingleSentence(fallbackRisk) || "";
     corrections.push("PRIMARY RISK: hard-gated (multi-sentence) — regenerated from state.primaryRisk");
   } else {
     corrected.primaryRisk = gatedRisk;
@@ -1139,7 +1141,8 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
   const gatedReversal = enforceSingleSentence(corrected.whatWouldMakeThisWrong);
   if (!gatedReversal && corrected.whatWouldMakeThisWrong.trim()) {
     const fallbackReversal = buildReversal(state);
-    corrected.whatWouldMakeThisWrong = enforceSingleSentence(fallbackReversal) || fallbackReversal;
+    // Re-apply gate to state fallback — never allow multi-sentence text through
+    corrected.whatWouldMakeThisWrong = enforceSingleSentence(fallbackReversal) || "";
     corrections.push("REVERSAL: hard-gated (multi-sentence) — regenerated from state");
   } else {
     corrected.whatWouldMakeThisWrong = gatedReversal;
@@ -1149,7 +1152,8 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
   const riskStructureCheck = validateRiskWhoWhatWhen(corrected.primaryRisk);
   if (!riskStructureCheck.valid) {
     const statePrimaryRisk = state.primaryRisk || "";
-    const gatedStatePrimaryRisk = enforceSingleSentence(statePrimaryRisk) || statePrimaryRisk;
+    // Never fallback to multi-sentence text — use "" if state fallback is also multi-sentence
+    const gatedStatePrimaryRisk = enforceSingleSentence(statePrimaryRisk) || "";
     const recheck = validateRiskWhoWhatWhen(gatedStatePrimaryRisk);
     if (recheck.valid) {
       corrected.primaryRisk = gatedStatePrimaryRisk.endsWith(".") ? gatedStatePrimaryRisk : gatedStatePrimaryRisk + ".";
@@ -1166,7 +1170,8 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
   const reversalGroundingCheck = validateReversalGrounding(corrected.whatWouldMakeThisWrong, state);
   if (!reversalGroundingCheck.valid) {
     const stateReversal = buildReversal(state);
-    const gatedStateReversal = enforceSingleSentence(stateReversal) || stateReversal;
+    // Never fallback to multi-sentence text — use "" if state fallback is also multi-sentence
+    const gatedStateReversal = enforceSingleSentence(stateReversal) || "";
     const recheck = validateReversalGrounding(gatedStateReversal, state);
     if (recheck.valid) {
       corrected.whatWouldMakeThisWrong = gatedStateReversal;
@@ -1212,10 +1217,12 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
     corrections.push(`ACTION: corrected (${actionCheck.reasons.join("; ")})`);
   }
 
-  // Hard gate: DO THIS NEXT must be single sentence — regenerate from state if multi-sentence (never truncate)
+  // Hard gate: DO THIS NEXT must be single sentence — re-apply gate after state regeneration (never truncate, never fallback to multi-sentence)
   const gatedAction = enforceSingleSentence(corrected.doThisNext);
   if (!gatedAction && corrected.doThisNext.trim()) {
-    corrected.doThisNext = buildAction(state);
+    const fallbackAction = buildAction(state);
+    // Re-apply gate to state fallback — never allow multi-sentence text through
+    corrected.doThisNext = enforceSingleSentence(fallbackAction) || "";
     corrections.push("ACTION: hard-gated (multi-sentence) — regenerated from state");
   } else if (gatedAction !== corrected.doThisNext) {
     corrected.doThisNext = gatedAction;
