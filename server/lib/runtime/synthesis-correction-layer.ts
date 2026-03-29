@@ -357,6 +357,65 @@ function removeDuplicatedPhrases(text: string): string {
   return unique.join(" ");
 }
 
+const HEDGING_WORDS = [
+  "consider", "might", "could", "possibly", "potentially", "perhaps",
+  "it depends", "generally", "typically", "usually", "in most cases",
+];
+
+const CONJUNCTION_LIST_PATTERN = /\b(?:because of|due to)\s+[^,]+,\s+[^,]+,?\s+and\s+/i;
+
+function countSentences(text: string): number {
+  if (!text.trim()) return 0;
+  return text.split(/[.!?]+\s+/).filter(s => s.trim().length > 3).length
+    + (text.trim().match(/[.!?]$/) ? 0 : 0)
+    || (text.trim().length > 3 ? 1 : 0);
+}
+
+function enforceSingleSentence(text: string): string {
+  if (!text.trim()) return text;
+  const sentences = text.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
+  if (sentences.length <= 1) return text;
+  return sentences[0].trim();
+}
+
+function validateDecisiveness(decision: string): { valid: boolean; reasons: string[] } {
+  const reasons: string[] = [];
+  const lower = decision.toLowerCase();
+
+  for (const hedge of HEDGING_WORDS) {
+    if (lower.includes(hedge)) {
+      reasons.push(`hedging word: '${hedge}'`);
+    }
+  }
+
+  if (/\bif\s+\w/.test(lower)) {
+    reasons.push("conditional phrasing ('if X then Y')");
+  }
+
+  return { valid: reasons.length === 0, reasons };
+}
+
+function removeHedgingFromDecision(decision: string): string {
+  let cleaned = decision;
+  for (const hedge of HEDGING_WORDS) {
+    cleaned = cleaned.replace(new RegExp(`\\b${hedge}\\b`, "gi"), "").replace(/\s{2,}/g, " ");
+  }
+  cleaned = cleaned.replace(/\bif\s+[^,]+,\s*/gi, "");
+  return cleaned.trim();
+}
+
+function validateWhyIsSingleDriver(why: string): { valid: boolean; reasons: string[] } {
+  const reasons: string[] = [];
+  if (CONJUNCTION_LIST_PATTERN.test(why)) {
+    reasons.push("conjunction creates list in WHY");
+  }
+  const andOrCount = (why.match(/\b(and|or)\b/gi) || []).length;
+  if (andOrCount > 1) {
+    reasons.push("multiple and/or conjunctions in WHY");
+  }
+  return { valid: reasons.length === 0, reasons };
+}
+
 function validateDecision(decision: string): { valid: boolean; reason: string } {
   if (!decision.trim()) return { valid: false, reason: "empty" };
 
@@ -370,6 +429,9 @@ function validateDecision(decision: string): { valid: boolean; reason: string } 
   const sentences = decision.split(/[.!?]\s+/).filter(s => s.trim().length > 0);
   if (sentences.length > 1) return { valid: false, reason: "contains multiple directives" };
 
+  const decisiveness = validateDecisiveness(decision);
+  if (!decisiveness.valid) return { valid: false, reason: decisiveness.reasons[0] };
+
   return { valid: true, reason: "" };
 }
 
@@ -378,6 +440,7 @@ function rewriteDecision(decision: string): string {
   fixed = fixed.replace(/;[^;]*/g, "");
   fixed = fixed.replace(/\bif\b[^,.]*[,.]\s*/gi, "");
   fixed = fixed.replace(/\bunless\b[^,.]*[,.]\s*/gi, "");
+  fixed = removeHedgingFromDecision(fixed);
   fixed = fixed.replace(/\s{2,}/g, " ").trim();
   if (!fixed.endsWith(".")) fixed += ".";
   const sentences = fixed.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 5);
@@ -410,6 +473,87 @@ function validatePrimaryRisk(risk: string, dominantConstraint: string | null): {
       if (overlap.length === 0) {
         reasons.push("misaligned with dominant constraint");
       }
+    }
+  }
+
+  return { valid: reasons.length === 0, reasons };
+}
+
+function validateRiskWhoWhatWhen(risk: string): { valid: boolean; reasons: string[] } {
+  const reasons: string[] = [];
+  const lower = risk.toLowerCase();
+
+  const hasWho = /\b(you|your|family|dependents?|children|kids?|partner|spouse|household|team|employees?|customers?|clients?|co-?founder|investors?|stakeholders?)\b/i.test(lower);
+  if (!hasWho) reasons.push("missing WHO is impacted");
+
+  const hasWhat = /\b(lose|losing|loss|miss|missing|forfeit|drain|exhaust|deplete|cut|reduce|eliminate|destroy|collapse|fail|break|end|terminate|expire|default|burn|gap|shortfall|deficit|insolvency|bankrupt|evict|foreclose)\b/i.test(lower);
+  if (!hasWhat) reasons.push("missing WHAT breaks");
+
+  const hasWhen = /\b(within|before|after|by|during|in\s+\d|over\s+\d|\d+\s*(?:days?|weeks?|months?|years?)|immediately|today|tomorrow|this\s+(?:week|month|quarter|year)|next\s+(?:week|month|quarter|year)|once|when|until|as soon as)\b/i.test(lower);
+  if (!hasWhen) reasons.push("missing WHEN it happens");
+
+  const GENERIC_RISK_PATTERNS = [
+    /you risk financial instability/i,
+    /risk.*that impacts your family/i,
+    /creating.*adverse outcome/i,
+    /risk of adverse outcome/i,
+    /you face financial risk/i,
+    /financial consequences/i,
+  ];
+  for (const p of GENERIC_RISK_PATTERNS) {
+    if (p.test(lower)) {
+      reasons.push("generic risk phrasing without situation-specific anchor");
+      break;
+    }
+  }
+
+  return { valid: reasons.length === 0, reasons };
+}
+
+function validateReversalGrounding(reversal: string, state: DecisionState): { valid: boolean; reasons: string[] } {
+  const reasons: string[] = [];
+  const userInput = state.metadata.userInput || "";
+  const lower = reversal.toLowerCase();
+
+  const hasNumber = /\d/.test(reversal);
+  const hasBinaryEvent = /\b(lose|fired|laid off|shut down|closes|dies|leaves|quits|ends|expires|terminates|drops below|falls below|reaches|exceeds|offered|receives?|secures?|lands?|gets?\s+(?:a|an|the)|signs?|accepts?|hires?)\b/i.test(lower);
+  const hasObservableEvent = /\b(job\s+(?:loss|offer)|health\s+event|funding\s+(?:round|secured)|revenue\s+(?:hits?|reaches)|contract\s+(?:signed|expires?)|market\s+(?:crash|shift)|competitor|customer|client|partner|marriage|divorce|birth|death|graduation|retirement|promotion|demotion|relocation)\b/i.test(lower);
+
+  if (!hasNumber && !hasBinaryEvent && !hasObservableEvent) {
+    reasons.push("not grounded — no input number, binary event, or observable event category");
+  }
+
+  const FABRICATED_PRECISION = /\b(?:exactly|precisely)\s+\d/i;
+  if (FABRICATED_PRECISION.test(reversal)) {
+    const inputNumbers = userInput.match(/\d[\d,.]*/g) || [];
+    const reversalNumbers = reversal.match(/\d[\d,.]*/g) || [];
+    for (const rn of reversalNumbers) {
+      const normalizedRn = rn.replace(/,/g, "");
+      const isFromInput = inputNumbers.some(inn => inn.replace(/,/g, "") === normalizedRn);
+      if (!isFromInput) {
+        reasons.push(`fabricated precision: '${rn}' not found in user input`);
+        break;
+      }
+    }
+  }
+
+  if (userInput.trim()) {
+    const inputLower = userInput.toLowerCase();
+    const reversalKeywords = lower.replace(/[^a-z\s]/g, "").split(/\s+/).filter(w => w.length > 4);
+    const inputKeywords = inputLower.replace(/[^a-z\s]/g, "").split(/\s+/).filter(w => w.length > 4);
+    const overlap = reversalKeywords.filter(w => inputKeywords.includes(w));
+
+    const stateKeywords = [
+      state.dominantConstraint || "",
+      state.primaryRisk || "",
+      state.stability.reversalThreshold || "",
+      ...state.assumptionStatus.assumptions.map(a => a.text),
+    ].join(" ").toLowerCase().replace(/[^a-z\s]/g, "").split(/\s+/).filter(w => w.length > 4);
+
+    const stateOverlap = reversalKeywords.filter(w => stateKeywords.includes(w));
+
+    if (overlap.length === 0 && stateOverlap.length === 0 && reversalKeywords.length > 3) {
+      reasons.push("reversal does not reference any input data or state facts");
     }
   }
 
@@ -466,27 +610,21 @@ function validateWhy(why: string, dominantConstraint: string | null, decision: s
   if (!why.trim()) { reasons.push("empty"); return { valid: false, reasons }; }
 
   const sentences = why.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
-  if (sentences.length < 2) reasons.push("too few sentences (need 2-3)");
-  if (sentences.length > 3) reasons.push("too many sentences (max 3)");
+  if (sentences.length > 1) reasons.push("too many sentences (max 1)");
 
   for (const s of sentences) {
     const check = validateSentenceCompleteness(s);
     if (!check.valid) reasons.push(`sentence fragment: ${check.reason}`);
   }
 
-  const causalCheck = validateCausalChain(why, dominantConstraint);
-  if (!causalCheck.valid) reasons.push(`causal chain failure: ${causalCheck.reason}`);
-
   for (const banned of WHY_BANNED_LANGUAGE) {
     if (why.toLowerCase().includes(banned)) reasons.push(`banned language: '${banned}'`);
   }
 
-  const whyLower = why.toLowerCase();
-  const decisionLower = decision.toLowerCase().replace(/[^a-z\s]/g, "");
-  const decisionWords = decisionLower.split(/\s+/).filter(w => w.length > 4);
-  const whyWords = whyLower.split(/\s+/);
-  const exactOverlap = decisionWords.filter(w => whyWords.includes(w));
-  if (exactOverlap.length > 5 && sentences.length === 1) reasons.push("restates decision without adding reasoning");
+  const singleDriverCheck = validateWhyIsSingleDriver(why);
+  if (!singleDriverCheck.valid) {
+    reasons.push(...singleDriverCheck.reasons);
+  }
 
   return { valid: reasons.length === 0, reasons };
 }
@@ -587,80 +725,25 @@ function cleanAndValidateSentence(text: string, prefix: string): string | null {
 }
 
 function buildStructuredWhy(state: DecisionState): string {
-  const parts: string[] = [];
-
   if (state.dominantConstraint) {
-    const s1 = cleanAndValidateSentence(state.dominantConstraint, "The governing constraint is");
-    if (s1) parts.push(s1);
-  }
-
-  const condConseq = buildConditionConsequenceSentence(state);
-  if (condConseq.trim() && !containsBannedPhrase(condConseq)) {
-    const check = validateSentenceCompleteness(condConseq.endsWith(".") ? condConseq : condConseq + ".");
-    if (check.valid) parts.push(condConseq);
-  }
-
-  if (parts.length < 2) {
-    const criticalHolding = state.assumptionStatus.assumptions
-      .filter(a => a.critical && a.status === "holding" && a.confidence !== "low");
-    for (const a of criticalHolding) {
-      const s = cleanAndValidateSentence(a.text, "");
-      if (s && !parts.includes(s)) {
-        parts.push(s);
-        if (parts.length >= 2) break;
-      }
+    const s = cleanAndValidateSentence(state.dominantConstraint, "The governing constraint is");
+    if (s) {
+      let result = enforceSingleSentence(s);
+      if (!result.endsWith(".") && !result.endsWith("!") && !result.endsWith("?")) result += ".";
+      return result;
     }
   }
 
-  if (parts.length < 2) {
-    const allHolding = state.assumptionStatus.assumptions
-      .filter(a => a.status === "holding");
-    for (const a of allHolding) {
-      const s = cleanAndValidateSentence(a.text, "");
-      if (s && !parts.includes(s)) {
-        parts.push(s);
-        if (parts.length >= 2) break;
-      }
-    }
-  }
-
-  if (parts.length >= 2) {
-    const conflict = buildConflictSentence(state);
-    if (conflict.trim() && !containsBannedPhrase(conflict) && parts.length < 3) {
-      const check = validateSentenceCompleteness(conflict.endsWith(".") ? conflict : conflict + ".");
-      if (check.valid) parts.push(conflict);
-    }
-  }
-
-  if (parts.length < 2 && state.activeConstraints.length > 0) {
-    for (const c of state.activeConstraints) {
-      const s = cleanAndValidateSentence(c, "");
-      if (s && !parts.includes(s)) {
-        parts.push(s);
-        if (parts.length >= 3) break;
-      }
-    }
-  }
-
-  if (parts.length < 2 && state.primaryRisk) {
+  if (state.primaryRisk) {
     const s = cleanAndValidateSentence(state.primaryRisk, "");
-    if (s && !parts.includes(s)) parts.push(s);
+    if (s) {
+      let result = enforceSingleSentence(s);
+      if (!result.endsWith(".") && !result.endsWith("!") && !result.endsWith("?")) result += ".";
+      return result;
+    }
   }
 
-  if (parts.length < 2 && state.stability.reversalThreshold) {
-    const s = cleanAndValidateSentence(state.stability.reversalThreshold, "This would only change if");
-    if (s && !parts.includes(s)) parts.push(s);
-  }
-
-  if (parts.length === 0) return "";
-
-  let combined = parts.map(p => {
-    let s = p.trim();
-    if (!s.endsWith(".") && !s.endsWith("!") && !s.endsWith("?")) s += ".";
-    return s;
-  }).join(" ");
-
-  return enforceLinearWhy(combined);
+  return "";
 }
 
 function enforceLinearWhy(text: string): string {
@@ -671,8 +754,9 @@ function enforceLinearWhy(text: string): string {
     .map(s => s.trim())
     .filter(s => s.length > 3);
 
-  const capped = sentences.slice(0, 3);
-  return capped.map(s => s.endsWith(".") ? s : s + ".").join(" ");
+  if (sentences.length === 0) return "";
+  const first = sentences[0];
+  return first.endsWith(".") ? first : first + ".";
 }
 
 function validateReversal(text: string): { valid: boolean; reasons: string[] } {
@@ -957,11 +1041,12 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
     corrections.push(`PRIMARY RISK: corrected (${riskCheck.reasons.join("; ")})`);
   }
 
+  corrected.why = enforceSingleSentence(corrected.why);
   const whyCheck = validateWhy(corrected.why, state.dominantConstraint, corrected.decision);
   if (!whyCheck.valid) {
     const needsFullRewrite = whyCheck.reasons.some(r =>
-      r.includes("sentence fragment") || r.includes("causal chain failure") ||
-      r === "empty" || r === "too few sentences (need 2-3)"
+      r.includes("sentence fragment") || r === "empty" || r.includes("too many sentences")
+      || r.includes("conjunction creates list") || r.includes("multiple and/or")
     );
 
     if (needsFullRewrite) {
@@ -973,13 +1058,11 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
             corrected.why = corrected.why.replace(new RegExp(`\\b${banned}\\b`, "gi"), "").replace(/\s{2,}/g, " ").trim();
           }
         }
-        if (reason === "too many sentences (max 3)") {
-          corrected.why = enforceLinearWhy(corrected.why);
-        }
       }
     }
+    corrected.why = enforceSingleSentence(corrected.why);
     corrections.push(`WHY: corrected (${whyCheck.reasons.join("; ")})`);
-    if (whyCheck.reasons.includes("empty") || whyCheck.reasons.includes("too few sentences (need 2-3)")) {
+    if (whyCheck.reasons.includes("empty")) {
       ruleViolations.push("whyInsufficient");
     }
   }
@@ -987,7 +1070,7 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
   const hasBullets = /^[-•*]\s/m.test(corrected.why);
   if (hasBullets) {
     corrected.why = corrected.why.replace(/^[-•*]\s+/gm, "").replace(/\n/g, " ").replace(/\s{2,}/g, " ").trim();
-    corrected.why = enforceLinearWhy(corrected.why);
+    corrected.why = enforceSingleSentence(corrected.why);
     corrections.push("WHY: removed bullet points");
   }
 
@@ -1005,6 +1088,21 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
       }
     }
     corrections.push(`REVERSAL: corrected (${revCheck.reasons.join("; ")})`);
+  }
+
+  corrected.decision = enforceSingleSentence(corrected.decision);
+  corrected.primaryRisk = enforceSingleSentence(corrected.primaryRisk);
+  if (!corrected.primaryRisk.endsWith(".")) corrected.primaryRisk += ".";
+  corrected.whatWouldMakeThisWrong = enforceSingleSentence(corrected.whatWouldMakeThisWrong);
+
+  const riskStructureCheck = validateRiskWhoWhatWhen(corrected.primaryRisk);
+  if (!riskStructureCheck.valid) {
+    corrections.push(`PRIMARY RISK STRUCTURE: ${riskStructureCheck.reasons.join("; ")}`);
+  }
+
+  const reversalGroundingCheck = validateReversalGrounding(corrected.whatWouldMakeThisWrong, state);
+  if (!reversalGroundingCheck.valid) {
+    corrections.push(`REVERSAL GROUNDING: ${reversalGroundingCheck.reasons.join("; ")}`);
   }
 
   const actionCheck = validateAction(corrected.doThisNext);
@@ -1431,66 +1529,8 @@ function reframeAssertion(why: string, pattern: string): string {
   return why.replace(regex, reframed);
 }
 
-function buildLogicCorrectedWhy(state: DecisionState, decision: string, primaryRisk: string, constraints: DetectedConstraints): string {
-  const parts: string[] = [];
-
-  if (constraints.dominant === "financial_dependency") {
-    const s = cleanAndValidateSentence(
-      state.dominantConstraint || "Financial dependency on current income with dependents requires stable employment",
-      "The governing constraint is"
-    );
-    if (s) parts.push(s);
-    else parts.push("Financial dependency on current income with dependents requires stable employment");
-  } else if (state.dominantConstraint) {
-    const s = cleanAndValidateSentence(state.dominantConstraint, "The governing constraint is");
-    if (s) parts.push(s);
-  }
-
-  if (parts.length === 0) {
-    const condConseq = buildConditionConsequenceSentence(state);
-    if (condConseq.trim() && !containsBannedPhrase(condConseq)) {
-      const check = validateSentenceCompleteness(condConseq.endsWith(".") ? condConseq : condConseq + ".");
-      if (check.valid) parts.push(condConseq);
-    }
-  }
-
-  if (constraints.competing && parts.length < 3) {
-    const conflict = buildConflictSentence(state);
-    if (conflict.trim() && !containsBannedPhrase(conflict)) {
-      const check = validateSentenceCompleteness(conflict.endsWith(".") ? conflict : conflict + ".");
-      if (check.valid) parts.push(conflict);
-    }
-  }
-
-  if (parts.length < 2) {
-    const condConseq = buildConditionConsequenceSentence(state);
-    if (condConseq.trim() && !containsBannedPhrase(condConseq) && !parts.includes(condConseq)) {
-      const check = validateSentenceCompleteness(condConseq.endsWith(".") ? condConseq : condConseq + ".");
-      if (check.valid) parts.push(condConseq);
-    }
-  }
-
-  if (parts.length < 2) {
-    for (const a of state.assumptionStatus.assumptions.filter(a => a.critical && a.status === "holding")) {
-      const s = cleanAndValidateSentence(a.text, "");
-      if (s && !parts.includes(s)) { parts.push(s); if (parts.length >= 2) break; }
-    }
-  }
-
-  if (parts.length < 2 && state.primaryRisk) {
-    const s = cleanAndValidateSentence(state.primaryRisk, "");
-    if (s && !parts.includes(s)) parts.push(s);
-  }
-
-  if (parts.length === 0) return "";
-
-  let combined = parts.slice(0, 3).map(p => {
-    let s = p.trim();
-    if (!s.endsWith(".") && !s.endsWith("!") && !s.endsWith("?")) s += ".";
-    return s;
-  }).join(" ");
-
-  return enforceLinearWhy(combined);
+function buildLogicCorrectedWhy(state: DecisionState, _decision: string, _primaryRisk: string, _constraints: DetectedConstraints): string {
+  return buildStructuredWhy(state);
 }
 
 interface WhyLogicResult {
@@ -1505,7 +1545,7 @@ function enforceWhyLogicCorrectness(
   state: DecisionState,
 ): WhyLogicResult {
   const corrections: string[] = [];
-  let currentWhy = fields.why;
+  let currentWhy = enforceSingleSentence(fields.why);
   const MAX_LOGIC_PASSES = 3;
 
   const constraints = detectConstraintCategories(state, fields.decision, fields.primaryRisk);
@@ -1514,8 +1554,8 @@ function enforceWhyLogicCorrectness(
     const failures: string[] = [];
 
     const sentences = currentWhy.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
-    if (sentences.length < 2 || sentences.length > 3) {
-      failures.push(`structure: expected 2-3 sentences, got ${sentences.length}`);
+    if (sentences.length > 1) {
+      failures.push(`structure: expected 1 sentence, got ${sentences.length}`);
     }
 
     for (const s of sentences) {
@@ -1523,20 +1563,17 @@ function enforceWhyLogicCorrectness(
       if (!sc.valid) failures.push(`sentence validation: ${sc.reason} — "${s.substring(0, 60)}"`);
     }
 
-    const conflictCheck = checkConflictResolution(currentWhy, constraints);
-    if (!conflictCheck.valid) failures.push(`conflict resolution: ${conflictCheck.reason}`);
-
     const contradictionCheck = checkContradictions(currentWhy, fields.decision, fields.primaryRisk);
     if (!contradictionCheck.valid) failures.push(`contradiction: ${contradictionCheck.reason}`);
 
     const assertionCheck = checkUnverifiedAssertions(currentWhy);
     if (!assertionCheck.valid) failures.push(`assertion: ${assertionCheck.reason}`);
 
-    const causalCheck = checkStrictCausalChain(currentWhy, state, fields.decision);
-    if (!causalCheck.valid) failures.push(`causal chain: ${causalCheck.reason}`);
-
     const falseCausalCheck = checkFalseCausality(currentWhy);
     if (!falseCausalCheck.valid) failures.push(`false causality: ${falseCausalCheck.reason}`);
+
+    const singleDriverCheck = validateWhyIsSingleDriver(currentWhy);
+    if (!singleDriverCheck.valid) failures.push(...singleDriverCheck.reasons);
 
     if (failures.length === 0) {
       return { valid: true, correctedWhy: currentWhy, corrections, hardFail: false };
@@ -1547,14 +1584,15 @@ function enforceWhyLogicCorrectness(
     if (assertionCheck.valid === false && assertionCheck.pattern) {
       const reframed = reframeAssertion(currentWhy, assertionCheck.pattern);
       if (reframed !== currentWhy) {
-        currentWhy = reframed;
+        currentWhy = enforceSingleSentence(reframed);
         continue;
       }
     }
 
     currentWhy = buildLogicCorrectedWhy(state, fields.decision, fields.primaryRisk, constraints);
+    currentWhy = enforceSingleSentence(currentWhy);
     if (!currentWhy.trim()) {
-      currentWhy = fields.why;
+      currentWhy = enforceSingleSentence(fields.why);
     }
   }
 
@@ -1567,25 +1605,22 @@ function enforceWhyLogicCorrectness(
 }
 
 function formatOutput(fields: CorrectedOutput): string {
-  return [
-    "DECISION:",
-    fields.decision,
-    "",
-    "PRIMARY RISK:",
-    fields.primaryRisk,
-    "",
-    "WHY:",
-    fields.why,
-    "",
-    "WHAT WOULD MAKE THIS WRONG:",
-    fields.whatWouldMakeThisWrong,
-    "",
-    "DO THIS NEXT:",
-    fields.doThisNext,
-    "",
-    "CONFIDENCE:",
-    fields.confidence,
-  ].join("\n");
+  const dec = fields.decision.replace(/\.?\s*$/, "");
+  const why = fields.why.replace(/\.?\s*$/, "").replace(/^[A-Z]/, c => c.toLowerCase());
+  const p1 = `${dec}, because ${why}.`;
+
+  const risk = fields.primaryRisk.replace(/\.?\s*$/, "");
+  const p2 = `${risk}.`;
+
+  const rev = fields.whatWouldMakeThisWrong.replace(/\.?\s*$/, "").replace(/^[A-Z]/, c => c.toLowerCase());
+  const p3 = `This changes if ${rev}.`;
+
+  const action = fields.doThisNext.replace(/\.?\s*$/, "");
+  const p4 = `${action}.`;
+
+  const conf = `Confidence: ${fields.confidence}`;
+
+  return [p1, "", p2, "", p3, "", p4, "", conf].join("\n");
 }
 
 function attemptReversalRecovery(state: DecisionState): string {
@@ -1821,23 +1856,20 @@ function sanitizeReasonForPublic(reason: string): string {
 
 export function buildCorrectionLayerErrorOutput(reason: string): string {
   const cleanReason = sanitizeReasonForPublic(reason);
+  const dec = "Unable to produce a verified output for this question";
+  const why = cleanReason.replace(/^[A-Z]/, c => c.toLowerCase()).replace(/\.?\s*$/, "");
+  const risk = "The input could not be structured into a complete decision";
+  const rev = "rerunning with clearer input resolves the extraction failure";
+  const action = "Resubmit your question with more specific details today";
   return [
-    "DECISION:",
-    "Unable to produce a verified output for this question.",
+    `${dec}, because ${why}.`,
     "",
-    "PRIMARY RISK:",
-    "The input could not be structured into a complete decision.",
+    `${risk}.`,
     "",
-    "WHY:",
-    cleanReason,
+    `This changes if ${rev}.`,
     "",
-    "WHAT WOULD MAKE THIS WRONG:",
-    "Rerunning with clearer input may resolve this.",
+    `${action}.`,
     "",
-    "DO THIS NEXT:",
-    "Resubmit your question with more specific details today.",
-    "",
-    "CONFIDENCE:",
-    "Low",
+    `Confidence: Low`,
   ].join("\n");
 }

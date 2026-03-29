@@ -252,6 +252,7 @@ export interface DecisionState {
     missingRequiredFields?: string[];
     fieldsGeneratedInRun?: boolean;
     fieldsGeneratedCount?: number;
+    userInput?: string;
   };
 
   overrideAuditTrail: OverrideAuditEntry[];
@@ -377,6 +378,7 @@ export function createInitialDecisionState(sessionId: number, userInput: string,
       repairsApplied: [],
       hiddenCognitionStored: true,
       publicDeliveryGenerated: false,
+      userInput,
     },
     overrideAuditTrail: [],
   };

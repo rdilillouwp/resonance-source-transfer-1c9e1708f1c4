@@ -805,30 +805,48 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
     return { converged: false, reason: "No public decision output produced", missingFields: ["publicDecisionOutput"], terminalState: DecisionTerminalState.INCOMPLETE_STATE };
   }
 
-  const requiredSections = ["DECISION:", "PRIMARY RISK:", "WHY:", "WHAT WOULD MAKE THIS WRONG:", "DO THIS NEXT:", "CONFIDENCE:"];
-  const missingFields: string[] = [];
-  for (const section of requiredSections) {
-    if (!publicOutput.includes(section)) {
-      missingFields.push(section.replace(":", ""));
+  const paragraphs = publicOutput.split(/\n\n+/).map(p => p.trim()).filter(p => p.length > 0);
+  const isV2 = paragraphs.length >= 5 && paragraphs[0].includes(", because ") && /^Confidence:\s*(High|Medium|Low)/i.test(paragraphs[paragraphs.length - 1]);
+
+  if (isV2) {
+    const v2Missing: string[] = [];
+    if (paragraphs.length < 5) v2Missing.push("insufficient paragraphs");
+    if (!paragraphs[0].includes(", because ")) v2Missing.push("DECISION+WHY");
+    if (paragraphs.length > 1 && paragraphs[1].length < 5) v2Missing.push("PRIMARY RISK");
+    if (paragraphs.length > 2 && !paragraphs[2].toLowerCase().startsWith("this changes if ")) v2Missing.push("REVERSAL");
+    if (paragraphs.length > 3 && paragraphs[3].length < 5) v2Missing.push("ACTION");
+    if (!/Confidence:\s*(High|Medium|Low)/i.test(paragraphs[paragraphs.length - 1])) v2Missing.push("CONFIDENCE");
+
+    if (v2Missing.length > 0) {
+      console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: V2 format missing: ${v2Missing.join(", ")}`);
+      return { converged: false, reason: `V2 format missing: ${v2Missing.join(", ")}`, missingFields: v2Missing };
     }
-  }
-
-  if (missingFields.length > 0) {
-    console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Missing required sections: ${missingFields.join(", ")}`);
-    return { converged: false, reason: `Missing required public output sections: ${missingFields.join(", ")}`, missingFields };
-  }
-
-  const sectionValues = extractSectionValues(publicOutput, requiredSections);
-  const emptyFields: string[] = [];
-  for (const [section, value] of Object.entries(sectionValues)) {
-    if (!value || value.trim().length === 0 || value.trim() === "-") {
-      emptyFields.push(section);
+  } else {
+    const requiredSections = ["DECISION:", "PRIMARY RISK:", "WHY:", "WHAT WOULD MAKE THIS WRONG:", "DO THIS NEXT:", "CONFIDENCE:"];
+    const missingFields: string[] = [];
+    for (const section of requiredSections) {
+      if (!publicOutput.includes(section)) {
+        missingFields.push(section.replace(":", ""));
+      }
     }
-  }
 
-  if (emptyFields.length > 0) {
-    console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Empty/placeholder sections: ${emptyFields.join(", ")}`);
-    return { converged: false, reason: `Empty or placeholder sections in public output: ${emptyFields.join(", ")}`, missingFields: emptyFields };
+    if (missingFields.length > 0) {
+      console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Missing required sections: ${missingFields.join(", ")}`);
+      return { converged: false, reason: `Missing required public output sections: ${missingFields.join(", ")}`, missingFields };
+    }
+
+    const sectionValues = extractSectionValues(publicOutput, requiredSections);
+    const emptyFields: string[] = [];
+    for (const [section, value] of Object.entries(sectionValues)) {
+      if (!value || value.trim().length === 0 || value.trim() === "-") {
+        emptyFields.push(section);
+      }
+    }
+
+    if (emptyFields.length > 0) {
+      console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Empty/placeholder sections: ${emptyFields.join(", ")}`);
+      return { converged: false, reason: `Empty or placeholder sections in public output: ${emptyFields.join(", ")}`, missingFields: emptyFields };
+    }
   }
 
   const truthCheck = validateTerminalTruth("completed", publicOutput, integrity);

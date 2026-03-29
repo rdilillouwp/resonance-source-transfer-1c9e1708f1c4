@@ -83,36 +83,15 @@ export function composePublicDecision(
 }
 
 function buildWhySection(state: DecisionState): string {
+  if (state.dominantConstraint) {
+    return state.dominantConstraint;
+  }
+
   if (state.why) {
     return state.why;
   }
 
-  const parts: string[] = [];
-
-  if (state.dominantConstraint) {
-    parts.push(state.dominantConstraint);
-  }
-
-  const criticalAssumptions = state.assumptionStatus.assumptions
-    .filter(a => a.critical && a.status === "holding")
-    .map(a => a.text);
-  if (criticalAssumptions.length > 0) {
-    parts.push(criticalAssumptions[0]);
-  }
-
-  if (state.rejectedAlternative) {
-    parts.push(`The alternative (${state.rejectedAlternative}) was rejected because it fails under the governing constraint.`);
-  }
-
-  if (parts.length === 0) {
-    if (state.activeConstraints.length > 0) {
-      parts.push(`Driven by: ${state.activeConstraints.slice(0, 2).join(", ")}`);
-    } else {
-      return "";
-    }
-  }
-
-  return parts.join(" ");
+  return "";
 }
 
 function buildReversalSection(state: DecisionState): string {
@@ -198,54 +177,44 @@ export function serializePublicDecisionOutput(
   return legacySerializePublicDecisionOutput(decisionState);
 }
 
+function formatV2(decision: string, why: string, risk: string, reversal: string, action: string, confidence: string): string {
+  const dec = decision.replace(/\.?\s*$/, "");
+  const w = why.replace(/\.?\s*$/, "").replace(/^[A-Z]/, c => c.toLowerCase());
+  const r = risk.replace(/\.?\s*$/, "");
+  const rev = reversal.replace(/\.?\s*$/, "").replace(/^[A-Z]/, c => c.toLowerCase());
+  const act = action.replace(/\.?\s*$/, "");
+  return [
+    `${dec}, because ${w}.`,
+    "",
+    `${r}.`,
+    "",
+    `This changes if ${rev}.`,
+    "",
+    `${act}.`,
+    "",
+    `Confidence: ${confidence}`,
+  ].join("\n");
+}
+
 function buildLowConfidenceOutput(decisionState: DecisionState): string {
   const composed = composePublicDecision(decisionState);
   if (!composed) {
     return buildFailsafeOutput(decisionState);
   }
 
-  return [
-    "DECISION:",
-    composed.decision,
-    "",
-    "PRIMARY RISK:",
-    composed.primaryRisk,
-    "",
-    "WHY:",
-    composed.why,
-    "",
-    "WHAT WOULD MAKE THIS WRONG:",
-    composed.whatCouldMakeThisWrong,
-    "",
-    "DO THIS NEXT:",
-    composed.nextStep,
-    "",
-    "CONFIDENCE:",
-    "Low",
-  ].join("\n");
+  return formatV2(composed.decision, composed.why, composed.primaryRisk, composed.whatCouldMakeThisWrong, composed.nextStep, "Low");
 }
 
 function buildConflictNoticeOutput(decisionState: DecisionState, _resolution: TerminalStateResolution): string {
   const constraints = decisionState.activeConstraints.slice(0, 3).join(", ") || "competing factors";
-  return [
-    "DECISION:",
-    `This question involves conflicting constraints (${constraints}) that prevent a single clear recommendation.`,
-    "",
-    "PRIMARY RISK:",
-    "Choosing without resolving the underlying constraint conflict could lead to a suboptimal outcome.",
-    "",
-    "WHY:",
-    `Multiple constraints (${constraints}) pull in different directions with no single dominant factor identified.`,
-    "",
-    "WHAT WOULD MAKE THIS WRONG:",
-    "If one constraint clearly dominates the others, the conflict may not apply.",
-    "",
-    "DO THIS NEXT:",
-    "Clarify which constraint matters most to you, then resubmit.",
-    "",
-    "CONFIDENCE:",
-    "Low",
-  ].join("\n");
+  return formatV2(
+    `This question involves conflicting constraints (${constraints}) that prevent a single clear recommendation`,
+    `multiple constraints (${constraints}) pull in different directions with no single dominant factor identified`,
+    "Choosing without resolving the underlying constraint conflict leads to a suboptimal outcome",
+    "one constraint clearly dominates the others",
+    "Clarify which constraint matters most to you, then resubmit",
+    "Low"
+  );
 }
 
 function legacySerializePublicDecisionOutput(
@@ -257,57 +226,18 @@ function legacySerializePublicDecisionOutput(
     return buildFailsafeOutput(decisionState);
   }
 
-  const lines: string[] = [];
-
-  lines.push("DECISION:");
-  lines.push(composed.decision);
-  lines.push("");
-
-  lines.push("PRIMARY RISK:");
-  lines.push(composed.primaryRisk);
-  lines.push("");
-
-  lines.push("WHY:");
-  lines.push(composed.why);
-  lines.push("");
-
-  lines.push("WHAT WOULD MAKE THIS WRONG:");
-  lines.push(composed.whatCouldMakeThisWrong);
-  lines.push("");
-
-  lines.push("DO THIS NEXT:");
-  lines.push(composed.nextStep);
-  lines.push("");
-  lines.push("CONFIDENCE:");
-  lines.push(composed.confidence);
-
-  return lines.join("\n");
+  return formatV2(composed.decision, composed.why, composed.primaryRisk, composed.whatCouldMakeThisWrong, composed.nextStep, composed.confidence);
 }
 
-function buildFailsafeOutput(decisionState: DecisionState): string {
-  const missingFields: string[] = [];
-  if (!decisionState.finalDecision) missingFields.push("finalDecision");
-  if (!decisionState.primaryRisk) missingFields.push("primaryRisk");
-
-  return [
-    "DECISION:",
-    "Analysis could not produce a structured decision for this input.",
-    "",
-    "PRIMARY RISK:",
-    "Incomplete analysis — key fields could not be extracted.",
-    "",
-    "WHY:",
-    `Missing governing fields: ${missingFields.join(", ")}. The analysis was run but could not be structured into a decision format.`,
-    "",
-    "WHAT WOULD MAKE THIS WRONG:",
-    "Resubmitting with more specific input may resolve this.",
-    "",
-    "DO THIS NEXT:",
-    "Resubmit your question with more specific details today.",
-    "",
-    "CONFIDENCE:",
-    "Low",
-  ].join("\n");
+function buildFailsafeOutput(_decisionState: DecisionState): string {
+  return formatV2(
+    "Analysis could not produce a structured decision for this input",
+    "key fields could not be extracted from the input",
+    "Incomplete analysis prevents a reliable recommendation",
+    "resubmitting with more specific input resolves the extraction failure",
+    "Resubmit your question with more specific details today",
+    "Low"
+  );
 }
 
 const HARD_BLOCK_VALIDATORS = new Set([
@@ -336,25 +266,14 @@ export function buildValidatorFailsafeOutput(
       .join("; ");
     console.error(`[VALIDATOR-FAILSAFE] Hard block on validators: ${hardBlockFailures.join(", ")} — ${errorDetails}`);
 
-    return [
-      "DECISION:",
-      decisionState.finalDecision ? sanitizeForPublic(decisionState.finalDecision) : "Decision could not be verified for public delivery.",
-      "",
-      "PRIMARY RISK:",
-      "Decision output requires additional review before full delivery.",
-      "",
-      "WHY:",
-      "The analysis completed but output verification flagged content that needs review.",
-      "",
-      "WHAT WOULD MAKE THIS WRONG:",
-      "Resubmitting with more specific input may resolve this.",
-      "",
-      "DO THIS NEXT:",
-      "Resubmit your question with more specific details today.",
-      "",
-      "CONFIDENCE:",
-      "Low",
-    ].join("\n");
+    return formatV2(
+      decisionState.finalDecision ? sanitizeForPublic(decisionState.finalDecision) : "Decision could not be verified for public delivery",
+      "output verification flagged content that needs review",
+      "Decision output requires additional review before full delivery",
+      "resubmitting with more specific input resolves the verification failure",
+      "Resubmit your question with more specific details today",
+      "Low"
+    );
   }
 
   return serializePublicDecisionOutput(decisionState);

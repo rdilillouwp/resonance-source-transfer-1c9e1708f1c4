@@ -273,31 +273,39 @@ export function validateRequiredFieldsHard(
   const errors: string[] = [];
   const warnings: string[] = [];
 
-  const fieldChecks: Array<{ label: string; header: string }> = [
-    { label: "decision", header: "DECISION:" },
-    { label: "primary_risk", header: "PRIMARY RISK:" },
-    { label: "why", header: "WHY:" },
-    { label: "reversal_condition", header: "WHAT WOULD MAKE THIS WRONG:" },
-    { label: "next_action", header: "DO THIS NEXT:" },
-    { label: "confidence", header: "CONFIDENCE:" },
-  ];
+  const paragraphs = publicOutput.split(/\n\n+/).map(p => p.trim()).filter(p => p.length > 0);
 
-  for (const { label, header } of fieldChecks) {
-    const headerIdx = publicOutput.indexOf(header);
-    if (headerIdx === -1) {
-      errors.push(`Required field missing from output: ${label} (header "${header}" not found)`);
-      continue;
-    }
+  if (paragraphs.length < 5) {
+    errors.push(`V2 format requires 5 sections (4 paragraphs + confidence), got ${paragraphs.length}`);
+    return { valid: false, errors, warnings };
+  }
 
-    const afterHeader = publicOutput.slice(headerIdx + header.length);
-    const nextHeaderMatch = afterHeader.match(/\n\s*[A-Z][A-Z ]+:/);
-    const fieldContent = nextHeaderMatch
-      ? afterHeader.slice(0, nextHeaderMatch.index).trim()
-      : afterHeader.trim();
+  const p1 = paragraphs[0];
+  if (!p1.includes(", because ")) {
+    errors.push("P1 missing ', because ' connector (decision + why)");
+  }
+  if (p1.length < 10) {
+    errors.push("P1 (decision + why) is too short");
+  }
 
-    if (!fieldContent || fieldContent.length === 0) {
-      errors.push(`Required field empty: ${label}`);
-    }
+  const p2 = paragraphs[1];
+  if (p2.length < 10) {
+    errors.push("P2 (primary risk) is too short");
+  }
+
+  const p3 = paragraphs[2];
+  if (!p3.toLowerCase().startsWith("this changes if ")) {
+    errors.push("P3 missing 'This changes if' prefix (reversal)");
+  }
+
+  const p4 = paragraphs[3];
+  if (p4.length < 10) {
+    errors.push("P4 (action) is too short");
+  }
+
+  const confLine = paragraphs[4];
+  if (!/^Confidence:\s*(High|Medium|Low)$/i.test(confLine)) {
+    errors.push(`Confidence line malformed: "${confLine}"`);
   }
 
   return { valid: errors.length === 0, errors, warnings };
@@ -367,15 +375,9 @@ export function validateConfidenceUnified(
   }
 
   if (publicOutput) {
-    const confidenceHeaderIdx = publicOutput.indexOf("CONFIDENCE:");
-    if (confidenceHeaderIdx !== -1) {
-      const afterHeader = publicOutput.slice(confidenceHeaderIdx + "CONFIDENCE:".length);
-      const nextHeaderMatch = afterHeader.match(/\n\s*[A-Z][A-Z ]+:/);
-      const serializedLabel = (nextHeaderMatch
-        ? afterHeader.slice(0, nextHeaderMatch.index)
-        : afterHeader
-      ).trim();
-
+    const confidenceMatch = publicOutput.match(/Confidence:\s*(High|Medium|Low)/i);
+    if (confidenceMatch) {
+      const serializedLabel = confidenceMatch[1];
       const expectedLabel = mapConfidenceScore(score);
 
       if (serializedLabel && serializedLabel !== expectedLabel) {
