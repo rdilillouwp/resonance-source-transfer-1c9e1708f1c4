@@ -200,8 +200,96 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
     const interactionSignal = getInteractionSignal(sessionId);
 
     const synthCurrentAI = (synthSession?.adaptiveIntelligence as Record<string, unknown>) || {};
-    const synthProgressiveState = synthCurrentAI.decisionState as DecisionState | undefined;
+    let synthProgressiveState = synthCurrentAI.decisionState as DecisionState | undefined;
     let leanSynthesisUsed = false;
+
+    if (synthProgressiveState && synthProgressiveState.sessionId) {
+      try {
+        const { runConstraintSelectionEngine, runPsychBoundaryGate, validateConstraintSelectionGate } = await import("./constraint-selection-engine");
+
+        const corePhaseOutputs = synthPhaseOutputs.filter(p => !p.phaseId.startsWith("psych_"));
+        const psychPhaseOutputs = synthPhaseOutputs.filter(p => p.phaseId.startsWith("psych_"));
+
+        if (!synthProgressiveState.constraintSelection) {
+          const selectionResult = await runConstraintSelectionEngine(
+            sessionId,
+            synthProgressiveState,
+            corePhaseOutputs,
+            synthOriginalInput,
+          );
+
+          synthProgressiveState = {
+            ...synthProgressiveState,
+            constraintSelection: selectionResult.constraintSelection,
+          };
+
+          if (selectionResult.constraintSelection.dominant) {
+            synthProgressiveState.dominantConstraint = selectionResult.constraintSelection.dominant;
+          }
+
+          if (selectionResult.confidenceAdjustment !== null) {
+            synthProgressiveState = {
+              ...synthProgressiveState,
+              stability: {
+                ...synthProgressiveState.stability,
+                confidenceScore: selectionResult.confidenceAdjustment,
+              },
+            };
+          }
+
+          console.log(`[CONSTRAINT-SELECTION] Session ${sessionId}: Selection complete — dominant="${selectionResult.constraintSelection.dominant?.slice(0, 60)}", candidates=${selectionResult.constraintSelection.candidates.length}, rounds=${selectionResult.constraintSelection.eliminations.length}`);
+        }
+
+        if (psychPhaseOutputs.length > 0 && synthProgressiveState.constraintSelection && !synthProgressiveState.constraintSelection.reselectionTriggered) {
+          const psychResult = await runPsychBoundaryGate(
+            sessionId,
+            synthProgressiveState,
+            psychPhaseOutputs,
+            synthPhaseOutputs,
+            synthOriginalInput,
+          );
+
+          if (psychResult) {
+            synthProgressiveState = {
+              ...synthProgressiveState,
+              constraintSelection: psychResult.constraintSelection,
+            };
+
+            if (psychResult.constraintSelection.dominant) {
+              synthProgressiveState.dominantConstraint = psychResult.constraintSelection.dominant;
+            }
+
+            if (psychResult.confidenceAdjustment !== null) {
+              synthProgressiveState = {
+                ...synthProgressiveState,
+                stability: {
+                  ...synthProgressiveState.stability,
+                  confidenceScore: psychResult.confidenceAdjustment,
+                },
+              };
+            }
+
+            console.log(`[CONSTRAINT-SELECTION] Session ${sessionId}: Psych reselection — new dominant="${psychResult.constraintSelection.dominant?.slice(0, 60)}"`);
+          }
+        }
+
+        const gateResult = validateConstraintSelectionGate(synthProgressiveState);
+        if (!gateResult.valid) {
+          console.warn(`[CONSTRAINT-SELECTION] Session ${sessionId}: Validation gate warnings: ${gateResult.errors.join("; ")}`);
+          await logSessionEvent(sessionId, "constraint_selection_gate_warnings", { errors: gateResult.errors });
+        }
+
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          decisionState: synthProgressiveState,
+        });
+
+      } catch (csErr: any) {
+        console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Engine failed:`, csErr?.message || csErr);
+        await logSessionEvent(sessionId, "constraint_selection_engine_error", {
+          error: (csErr?.message || String(csErr)).slice(0, 500),
+        });
+      }
+    }
 
     if (synthProgressiveState && synthProgressiveState.sessionId) {
       const { evaluateSufficiency } = await import("./sufficiency-gate");
@@ -319,7 +407,8 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         const { serializePublicDecisionOutput, buildValidatorFailsafeOutput } = await import("./decision-serializers");
         const { runAllDecisionValidators } = await import("./decision-validators");
 
-        const currentAI = (synthSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+        const refreshedSynthSession = await storage.getSession(sessionId);
+        const currentAI = (refreshedSynthSession?.adaptiveIntelligence as Record<string, unknown>) || {};
         const confidenceLevel = (currentAI.confidenceLevel as string) || undefined;
         const existingProgressiveState = currentAI.decisionState as DecisionState | undefined;
 

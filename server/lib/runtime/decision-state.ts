@@ -123,6 +123,43 @@ export interface UserInstructionFlags {
   hiddenCognitionRequired: boolean;
 }
 
+export type ConstraintCategory = "survival" | "dependency" | "time" | "irreversibility" | "structural" | "opportunity";
+
+export const CONSTRAINT_CATEGORY_RANK: Record<ConstraintCategory, number> = {
+  survival: 6,
+  dependency: 5,
+  time: 4,
+  irreversibility: 3,
+  structural: 2,
+  opportunity: 1,
+};
+
+export interface ConstraintSelectionCandidate {
+  constraint: string;
+  category: ConstraintCategory;
+  source: "extracted" | "profile";
+}
+
+export interface ConstraintEliminationRound {
+  round: number;
+  winner: string;
+  loser: string;
+  reason: string;
+}
+
+export interface ConstraintSelection {
+  candidates: ConstraintSelectionCandidate[];
+  eliminations: ConstraintEliminationRound[];
+  dominant: string;
+  selectionReason: string;
+  discarded: string[];
+  tieBreakUsed: boolean;
+  crossValidationPassed: boolean;
+  reselectionTriggered: boolean;
+  reselectionReason: string | null;
+  originalDominant: string | null;
+}
+
 export interface Assumption {
   id: string;
   text: string;
@@ -145,6 +182,7 @@ export interface DecisionState {
   resolvedConstraints: string[];
   primaryRisk: string | null;
   why: string | null;
+  constraintSelection: ConstraintSelection | null;
 
   assumptionStatus: {
     assumptions: Assumption[];
@@ -282,6 +320,7 @@ export function createInitialDecisionState(sessionId: number, userInput: string,
     resolvedConstraints: [],
     primaryRisk: null,
     why: null,
+    constraintSelection: null,
     assumptionStatus: { assumptions: [] },
     stability: {
       confidenceScore: null,
@@ -587,6 +626,21 @@ export async function enforcePostSynthesisContract(
     console.warn(`[POST-SYNTH-ENFORCE] Session ${current.sessionId}: Confidence evaluation failed: ${confErr?.message}`);
   }
 
+  if (current.constraintSelection) {
+    const cs = current.constraintSelection;
+    if (!cs.crossValidationPassed || cs.tieBreakUsed) {
+      const capScore = confidenceLabelToScore("Low");
+      const currentScore = current.stability.confidenceScore ?? 100;
+      if (currentScore > capScore) {
+        console.log(`[POST-SYNTH-ENFORCE] Session ${current.sessionId}: Constraint selection confidence cap applied — ${!cs.crossValidationPassed ? "cross-validation failed" : "tie-break used"} — capping confidence from ${currentScore} to ${capScore}`);
+        current = {
+          ...current,
+          stability: { ...current.stability, confidenceScore: capScore },
+        };
+      }
+    }
+  }
+
   const finalState = finalizeDecisionState(current);
   const terminalResolution = resolveTerminalState(finalState, integrity);
 
@@ -645,6 +699,9 @@ export function reconcileWithProgressiveState(
   }
   if (!reconciled.rejectedAlternative && synthesisState.rejectedAlternative) {
     reconciled.rejectedAlternative = synthesisState.rejectedAlternative;
+  }
+  if (!reconciled.constraintSelection && synthesisState.constraintSelection) {
+    reconciled.constraintSelection = synthesisState.constraintSelection;
   }
 
   if (synthesisState.activeConstraints.length > 0) {

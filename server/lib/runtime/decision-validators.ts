@@ -422,6 +422,48 @@ export function validateOutputAuthority(
   return { valid: errors.length === 0, errors, warnings };
 }
 
+export function validateConstraintSelection(
+  decisionState: DecisionState,
+): DecisionValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  const cs = decisionState.constraintSelection;
+
+  if (!cs) {
+    if (decisionState.dominantConstraint || decisionState.activeConstraints.length > 0) {
+      errors.push("constraintSelection is null but dominantConstraint or activeConstraints exist — selection engine did not run");
+    }
+    return { valid: errors.length === 0, errors, warnings };
+  }
+
+  if (cs.candidates.length > 0 && !cs.dominant) {
+    errors.push("constraintSelection has candidates but no dominant constraint selected");
+  }
+
+  if (cs.dominant && (!cs.selectionReason || cs.selectionReason.trim().length === 0)) {
+    errors.push("constraintSelection has a dominant constraint but no selectionReason");
+  }
+
+  if (cs.dominant && decisionState.dominantConstraint && cs.dominant !== decisionState.dominantConstraint) {
+    errors.push(`constraintSelection.dominant does not match decisionState.dominantConstraint`);
+  }
+
+  if (!cs.crossValidationPassed) {
+    warnings.push("Cross-validation failed — winner flipped on reversed presentation order");
+  }
+
+  if (cs.tieBreakUsed) {
+    warnings.push("Tie-break rules were invoked during constraint selection");
+  }
+
+  if (cs.reselectionTriggered) {
+    warnings.push(`Psych reselection occurred: ${cs.reselectionReason || "unknown reason"}`);
+  }
+
+  return { valid: errors.length === 0, errors, warnings };
+}
+
 export function runAllDecisionValidators(
   publicOutput: string,
   decisionState: DecisionState,
@@ -447,6 +489,7 @@ export function runAllDecisionValidators(
     userInstructionCompliance: validateUserInstructionCompliance(publicOutput, decisionState.userInstructionFlags),
     noRawPhaseNames: validateNoRawPhaseNamesInPublicOutput(publicOutput),
     notGeneric: validatePublicOutputNotGeneric(publicOutput, decisionState),
+    constraintSelection: validateConstraintSelection(decisionState),
   };
 
   const allPassed = Object.values(results).every(r => r.valid);

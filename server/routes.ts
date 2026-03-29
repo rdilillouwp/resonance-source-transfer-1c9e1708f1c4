@@ -3362,7 +3362,42 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         auditTrailLength: auditTrail.length,
       };
 
-      res.json({ userInput, finalOutput, sanitizedOutput, standardOutput, outputBundle, symbolExtractions, perspectiveAnalysis, compressionAudit });
+      const ai = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const ds = ai.decisionState as Record<string, unknown> | undefined;
+      const constraintSelection = ds?.constraintSelection ?? null;
+
+      res.json({ userInput, finalOutput, sanitizedOutput, standardOutput, outputBundle, symbolExtractions, perspectiveAnalysis, compressionAudit, constraintSelection });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/sessions/:id/constraint-selection", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const sessionId = Number(req.params.id);
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+
+      const ai = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+      const ds = ai.decisionState as Record<string, unknown> | undefined;
+      const constraintSelection = ds?.constraintSelection ?? null;
+
+      const logs = await storage.getAuditLogs(sessionId);
+      const selectionLogs = logs.filter(l =>
+        l.action === "constraint_selection_completed" ||
+        l.action === "constraint_selection_cross_validation_failed" ||
+        l.action === "constraint_selection_gate_warnings" ||
+        l.action === "constraint_selection_engine_error" ||
+        l.action === "psych_boundary_gate_passed" ||
+        l.action === "psych_boundary_gate_reselection_triggered"
+      ).map(l => ({
+        timestamp: new Date(l.createdAt).toISOString(),
+        event: l.action,
+        details: l.details,
+      }));
+
+      res.json({ constraintSelection, auditEvents: selectionLogs });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }

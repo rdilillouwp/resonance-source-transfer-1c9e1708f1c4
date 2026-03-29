@@ -1,0 +1,216 @@
+:::writing{variant=“standard” id=“55291”}
+
+RESONANCE — FINAL IMPLEMENTATION CLARIFICATIONS (COPY BLOCK)
+
+These clarifications amend the prior implementation directive.
+They are mandatory. No interpretation. No omission.
+
+⸻
+
+1. COMPLEXITY CLASSIFIER CALIBRATION
+
+The classifier structure is fixed.
+Weights and thresholds are NOT fixed and must be calibrated.
+
+RULES:
+	•	w1–w5 must be configurable (not hardcoded)
+	•	thresholds must be versioned
+	•	every classification decision must be logged
+
+LOG PER SESSION:
+	•	assigned tier (LOW / MEDIUM / HIGH)
+	•	retries triggered
+	•	validation failures
+	•	escalation events
+	•	latency
+	•	final outcome
+
+INITIAL DEPLOYMENT:
+	•	bias toward MEDIUM/HIGH
+	•	minimize false-LOW assignments
+
+CALIBRATION PROCESS:
+	1.	run classifier against historical sessions
+	2.	compare assigned tier vs:
+	•	retries triggered
+	•	validation failures
+	•	escalation events
+	3.	tune weights and thresholds
+	4.	continue tuning using production telemetry
+
+⸻
+
+2. SUFFICIENCY IS TWO-STAGE
+
+Do NOT treat sufficiency as a single value.
+
+STAGE A — PREFLIGHT SUFFICIENCY (FAST, HEURISTIC)
+
+Runs inside Governor before execution.
+
+Purpose:
+	•	detect obvious missing inputs
+	•	prevent unsafe LOW routing
+
+STAGE B — RUNTIME SUFFICIENCY (RELIABLE)
+
+Runs during early execution.
+
+Purpose:
+	•	confirm or override preflight result
+	•	determine if escalation is required
+	•	determine decision type:
+	•	deterministic
+	•	conditional
+	•	underdetermined
+
+⸻
+
+3. GOVERNOR IS A SUPERVISOR
+
+The Governor is NOT only pre-execution.
+
+It MUST:
+	•	assign initial route
+	•	monitor runtime sufficiency
+	•	adjust execution depth if needed
+
+RULE:
+
+If runtime sufficiency contradicts initial classification:
+→ Governor MUST escalate route OR change output type
+
+All escalation events MUST be logged.
+
+⸻
+
+4. UPDATED SUFFICIENCY OVERRIDE RULE
+
+REMOVE:
+“If input insufficiency detected → MINIMUM MEDIUM”
+
+REPLACE WITH:
+
+“If preflight sufficiency suggests missing inputs → bias routing upward.
+
+If runtime sufficiency confirms insufficiency:
+→ escalate route OR
+→ return underdetermined output”
+
+⸻
+
+5. UPDATED EXECUTION BUDGETS
+
+Tier	Max Calls	Target Latency
+LOW	≤2	<3 seconds
+MEDIUM	≤5	<15 seconds
+HIGH	≤15 (soft cap)	<60 seconds
+
+
+⸻
+
+LOW TIER STRUCTURE:
+	•	Call 1 → classification + preflight sufficiency
+	•	Call 2 → decision generation
+
+⸻
+
+LOW TIER RULES:
+	•	NO retry ladder
+	•	NO multi-step recovery
+	•	NO silent expansion
+
+⸻
+
+6. LOW-TIER FAILURE HANDLING
+
+If LOW output has insufficient confidence:
+
+DO NOT:
+	•	retry repeatedly
+	•	exceed LOW budget silently
+
+INSTEAD:
+	•	output uncertainty OR
+	•	explicitly escalate to MEDIUM
+
+Escalation MUST be:
+	•	explicit
+	•	logged
+
+⸻
+
+7. SYNTHESIS CONTROL (TIER-BOUND)
+
+Tier	Behavior
+LOW	single-shot only
+MEDIUM	limited retry
+HIGH	full recovery allowed
+
+NO synthesis module may exceed its assigned retry budget.
+
+⸻
+
+8. ESCALATION RULE
+
+Escalation is allowed ONLY when:
+	•	runtime sufficiency fails
+	•	complexity was underestimated
+	•	validation failure requires deeper reasoning
+
+Escalation MUST:
+	•	update execution tier
+	•	adjust remaining plan
+	•	be recorded in trace + attestation
+
+⸻
+
+9. GOVERNOR AUTHORITY (FINAL)
+
+Governor is the ONLY routing authority.
+
+Governor overrides ALL routing decisions.
+Local systems MAY NOT expand execution scope.
+Local systems MAY ONLY:
+  - validate
+  - fail
+  - request retry within assigned limits
+
+No duplicate routing logic allowed anywhere else.
+
+⸻
+
+10. IMPLEMENTATION REQUIREMENTS
+
+Engineer MUST implement:
+	•	configurable classifier weights
+	•	classification logging
+	•	two-stage sufficiency system
+	•	mid-run escalation capability
+	•	strict tier-based call budgets
+	•	explicit escalation logging
+	•	enforcement of Governor-only routing authority
+
+⸻
+
+FAILURE CONDITIONS
+
+Implementation FAILS if:
+	•	weights are hardcoded
+	•	sufficiency is only checked once
+	•	LOW tier silently escalates without logging
+	•	retry ladders run outside assigned tier
+	•	Governor is not the sole routing authority
+	•	escalation events are not visible in trace
+
+⸻
+
+END DIRECTIVE
+
+This closes all remaining gaps:
+	•	classifier calibration
+	•	sufficiency timing
+	•	LOW-tier call structure
+
+No further interpretation required. Execute exactly.
+:::
