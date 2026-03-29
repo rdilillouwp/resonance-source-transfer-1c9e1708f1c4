@@ -558,3 +558,9 @@ id = "55BRdUerj-YmGW6QVBVID"
 uri = "file://resonance-alignment-fix-report.txt"
 type = "text"
 title = "RESONANCE Alignment Fix Report — Session 694"
+
+[[outputs]]
+id = "1FKGnJo_XiXt2TU7NYiR5"
+uri = "file://resonance-session-696-report.txt"
+type = "text"
+title = "RESONANCE Session 696 Report — Terminal Convergence Verified"
