@@ -564,3 +564,9 @@ id = "1FKGnJo_XiXt2TU7NYiR5"
 uri = "file://resonance-session-696-report.txt"
 type = "text"
 title = "RESONANCE Session 696 Report — Terminal Convergence Verified"
+
+[[outputs]]
+id = "rlOoZeILDgFzcIuuXF-c4"
+uri = "file://resonance-session-697-report.txt"
+type = "text"
+title = "RESONANCE Session 697 — Alignment Fix Verification Report"
