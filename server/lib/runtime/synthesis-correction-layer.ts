@@ -1276,6 +1276,18 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
     ruleViolations.push("wordLimitExceeded");
   }
 
+  // Hard-block at correction-layer exit: WHY must pass single-driver check — no conjunction/list violations
+  // If WHY still fails after all corrections, clear field (INCOMPLETE_STATE). Never allow conjunction WHY through.
+  if (corrected.why.trim()) {
+    const finalWhyCheck = validateWhyIsSingleDriver(corrected.why);
+    if (!finalWhyCheck.valid) {
+      console.warn(`[CORRECTION] WHY SINGLE-DRIVER EXIT HARD-BLOCKED: ${finalWhyCheck.reasons.join("; ")} — clearing WHY field`);
+      corrected.why = "";
+      ruleViolations.push("whySingleDriverViolation");
+      corrections.push(`WHY SINGLE-DRIVER: hard-blocked at exit (${finalWhyCheck.reasons.join("; ")})`);
+    }
+  }
+
   const allPresent = corrected.decision.trim().length > 0
     && corrected.primaryRisk.trim().length > 0
     && corrected.why.trim().length > 0
