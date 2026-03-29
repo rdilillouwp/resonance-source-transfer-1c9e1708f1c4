@@ -15,7 +15,7 @@ export interface RouteDetectionResult {
   phaseIds: string[];
   rationale: string[];
   complexityTier: ComplexityTier;
-  routeMutationLog: any;
+  routeMutationLog: Record<string, unknown> | null | undefined;
   routeDepthLabel: string;
 }
 

@@ -628,6 +628,19 @@ function validateWhy(why: string, dominantConstraint: string | null, decision: s
     reasons.push(...singleDriverCheck.reasons);
   }
 
+  // Post-sentence-gate: WHY must align to dominantConstraint — single-driver assertion check
+  if (dominantConstraint && dominantConstraint.trim()) {
+    const normalizedWhy = why.toLowerCase().replace(/[^a-z0-9\s]/g, "").trim();
+    const normalizedDominant = dominantConstraint.toLowerCase().replace(/[^a-z0-9\s]/g, "").trim();
+    // WHY must contain or substantially overlap the dominant constraint text
+    const dominantWords = normalizedDominant.split(/\s+/).filter(w => w.length > 4);
+    const matchCount = dominantWords.filter(w => normalizedWhy.includes(w)).length;
+    const overlapRatio = dominantWords.length > 0 ? matchCount / dominantWords.length : 1;
+    if (overlapRatio < 0.4) {
+      reasons.push("WHY does not align to dominantConstraint — must use dominant constraint verbatim");
+    }
+  }
+
   return { valid: reasons.length === 0, reasons };
 }
 
@@ -1175,6 +1188,15 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
       ruleViolations.push("actionFakeCompliance");
     }
     corrections.push(`ACTION: corrected (${actionCheck.reasons.join("; ")})`);
+  }
+
+  // Hard gate: DO THIS NEXT must be single sentence — regenerate from state if multi-sentence (never truncate)
+  const gatedAction = enforceSingleSentence(corrected.doThisNext);
+  if (!gatedAction && corrected.doThisNext.trim()) {
+    corrected.doThisNext = buildAction(state);
+    corrections.push("ACTION: hard-gated (multi-sentence) — regenerated from state");
+  } else if (gatedAction !== corrected.doThisNext) {
+    corrected.doThisNext = gatedAction;
   }
 
   const allFieldsText = `${corrected.decision}\n${corrected.primaryRisk}\n${corrected.why}\n${corrected.whatWouldMakeThisWrong}\n${corrected.doThisNext}`;
