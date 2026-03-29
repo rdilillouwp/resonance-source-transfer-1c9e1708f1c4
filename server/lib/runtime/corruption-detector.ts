@@ -34,7 +34,7 @@ export function createRunIntegrity(): RunIntegrity {
 }
 
 const WRONG_DOMAIN_SIGNALS = [
-  { pattern: /\b(song|songs|lyric|lyrics|album|albums|track|tracks|cover art|music video|vocal delivery|instrumentation|tempo|BPM|chorus|verse|bridge|melody|chord)\b/gi, domain: "music" },
+  { pattern: /\b(song|songs|lyric|lyrics|album|albums|track|tracks|cover art|music video|vocal delivery|instrumentation|tempo|BPM|melody|chord progression|chord chart)\b/gi, domain: "music" },
   { pattern: /\b(recipe|ingredient|tablespoon|teaspoon|preheat|oven|bake|simmer|sauté|garnish|serving size)\b/gi, domain: "cooking" },
   { pattern: /\b(patient|diagnosis|symptom|prescription|dosage|mg\/day|blood pressure|heart rate|CT scan|MRI)\b/gi, domain: "medical" },
   { pattern: /\b(defendant|plaintiff|statute|jurisdiction|habeas corpus|tort|deposition|subpoena)\b/gi, domain: "legal_proceedings" },
@@ -125,7 +125,8 @@ function checkDomainMatch(phaseId: string, output: string, userInput: string): C
     const isExplanatory = /\b(if you intended|if you.*meant|please provide|this is.*not.*(?:song|music|album|track))\b/i.test(output);
     if (isExplanatory && affirmativeSignalLines < 5) continue;
 
-    if (affirmativeSignalLines >= 5 || density > 0.05) {
+    const minSignalLines = wordCount > 1000 ? 10 : 5;
+    if (affirmativeSignalLines >= minSignalLines || density > 0.05) {
       return {
         phaseId,
         reason: `Wrong domain detected: ${signal.domain} (${affirmativeSignalLines} affirmative signal lines, density=${(density * 100).toFixed(1)}%). User input has no ${signal.domain} content.`,

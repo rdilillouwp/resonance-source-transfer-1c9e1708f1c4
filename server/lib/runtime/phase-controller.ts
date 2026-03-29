@@ -484,6 +484,18 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
   }
 
   try {
+    const { computeValuePerRun } = await import("./value-per-run");
+    const postSynthVPR = await computeValuePerRun(sessionId);
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      valuePerRunScore: postSynthVPR.score,
+      valuePerRunBreakdown: postSynthVPR.breakdown,
+    });
+    console.log(`[VALUE] Session ${sessionId}: Post-synthesis value_per_run_score=${postSynthVPR.score} (outputDepth=${postSynthVPR.breakdown.outputDepth})`);
+  } catch (vprErr) {
+    console.error(`[VALUE] Session ${sessionId}: Post-synthesis VPR recomputation failed:`, vprErr);
+  }
+
+  try {
     const terminalResult = await runTerminalConvergence(sessionId);
 
     if (terminalResult.converged) {
@@ -1280,7 +1292,13 @@ async function advanceSessionInner(
           console.error(`[CORRUPTION] Failed to correct phase execution status:`, fixErr?.message || fixErr);
         }
 
-        result = { ...result, status: "hardlocked", hardlockReason: `Corrupted phase output: ${corruptionCheck.reasons[0]?.reason || "unknown"}` } as PhaseExecutionResult;
+        const CORE_PHASES = ["phase_1", "phase_2", "phase_3", "phase_4", "phase_5", "phase_6", "phase_7", "phase_8", "phase_9", "phase_10"];
+        if (CORE_PHASES.includes(currentPhase.id)) {
+          result = { ...result, status: "hardlocked", hardlockReason: `Corrupted phase output: ${corruptionCheck.reasons[0]?.reason || "unknown"}` } as PhaseExecutionResult;
+        } else {
+          console.warn(`[CORRUPTION] Session ${sessionId} phase ${currentPhase.id}: Non-core phase — skipping instead of hardlocking`);
+          result = { ...result, status: "failed", output: "", _corruptionSkipped: true } as PhaseExecutionResult;
+        }
       }
     }
   }
@@ -1346,7 +1364,9 @@ async function advanceSessionInner(
   const finishTs = Date.now();
   const isHardlocked = result.status === "hardlocked";
   const isKnowledgeGap = result.status === "knowledge_gap";
-  const nextPhaseIndex = result.status === "passed" ? currentPhaseIndex + 1 : currentPhaseIndex;
+  const corruptionSkipped = result.status === "failed" && (result as any)._corruptionSkipped === true;
+  const shouldAdvance = result.status === "passed" || corruptionSkipped;
+  const nextPhaseIndex = shouldAdvance ? currentPhaseIndex + 1 : currentPhaseIndex;
   const isComplete = result.status === "passed" && nextPhaseIndex >= phases.length;
 
   const refreshedSession = await storage.getSession(sessionId);
