@@ -273,10 +273,44 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           }
         }
 
-        const gateResult = validateConstraintSelectionGate(synthProgressiveState);
+        let gateResult = validateConstraintSelectionGate(synthProgressiveState);
         if (!gateResult.valid) {
-          console.warn(`[CONSTRAINT-SELECTION] Session ${sessionId}: Validation gate warnings: ${gateResult.errors.join("; ")}`);
-          await logSessionEvent(sessionId, "constraint_selection_gate_warnings", { errors: gateResult.errors });
+          console.warn(`[CONSTRAINT-SELECTION] Session ${sessionId}: Validation gate FAILED (attempt 1): ${gateResult.errors.join("; ")} — retrying selection`);
+          await logSessionEvent(sessionId, "constraint_selection_gate_retry", { errors: gateResult.errors, attempt: 1 });
+
+          try {
+            const retryResult = await runConstraintSelectionEngine(
+              sessionId,
+              synthProgressiveState,
+              [...corePhaseOutputs, ...psychPhaseOutputs],
+              synthOriginalInput,
+            );
+
+            synthProgressiveState = {
+              ...synthProgressiveState,
+              constraintSelection: retryResult.constraintSelection,
+            };
+
+            if (retryResult.constraintSelection.dominant) {
+              synthProgressiveState.dominantConstraint = retryResult.constraintSelection.dominant;
+            }
+
+            gateResult = validateConstraintSelectionGate(synthProgressiveState);
+          } catch (retryErr: any) {
+            console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Retry failed:`, retryErr?.message);
+          }
+
+          if (!gateResult.valid) {
+            console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Validation gate FAILED after retry: ${gateResult.errors.join("; ")}`);
+            await logSessionEvent(sessionId, "constraint_selection_gate_failed", { errors: gateResult.errors, attempt: 2 });
+          }
+        }
+
+        if (gateResult.errors.length === 0 && gateResult.valid) {
+          const warnings = validateConstraintSelectionGate(synthProgressiveState);
+          if (warnings.errors.length > 0) {
+            await logSessionEvent(sessionId, "constraint_selection_gate_warnings", { errors: warnings.errors });
+          }
         }
 
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
@@ -1040,6 +1074,54 @@ async function advanceSessionInner(
       nextPhaseIndex: skipNextIndex,
       message: `Phase ${currentPhaseIndex + 1} (${currentPhase.name}) skipped — not relevant to input content.`,
     };
+  }
+
+  if (currentPhaseIndex > 0 && currentPhase.id.startsWith("psych_")) {
+    const prePsychSession = await storage.getSession(sessionId);
+    const prePsychAI = (prePsychSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+    const prePsychState = prePsychAI.decisionState as DecisionState | undefined;
+
+    if (prePsychState && prePsychState.sessionId && !prePsychState.constraintSelection) {
+      try {
+        const { runConstraintSelectionEngine } = await import("./constraint-selection-engine");
+        const prePsychLogs = await storage.getAuditLogs(sessionId);
+        const prePsychOutputs = prePsychLogs
+          .filter(l => l.action === "phase_passed" && l.output && !((l.details as any)?.phaseId || "").startsWith("psych_"))
+          .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+          .map(l => ({ phaseId: (l.details as any)?.phaseId || "unknown", output: l.output || "" }));
+
+        const selectionResult = await runConstraintSelectionEngine(
+          sessionId,
+          prePsychState,
+          prePsychOutputs,
+          userInput,
+        );
+
+        const updatedState: DecisionState = {
+          ...prePsychState,
+          constraintSelection: selectionResult.constraintSelection,
+        };
+
+        if (selectionResult.constraintSelection.dominant) {
+          updatedState.dominantConstraint = selectionResult.constraintSelection.dominant;
+        }
+
+        if (selectionResult.confidenceAdjustment !== null) {
+          updatedState.stability = {
+            ...updatedState.stability,
+            confidenceScore: selectionResult.confidenceAdjustment,
+          };
+        }
+
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          decisionState: updatedState,
+        });
+
+        console.log(`[CONSTRAINT-SELECTION] Session ${sessionId}: Pre-psych lock — dominant="${selectionResult.constraintSelection.dominant?.slice(0, 60)}", candidates=${selectionResult.constraintSelection.candidates.length}`);
+      } catch (prePsychErr: any) {
+        console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Pre-psych selection failed:`, prePsychErr?.message || prePsychErr);
+      }
+    }
   }
 
   if (currentPhaseIndex > 0 && currentPhase.id.startsWith("psych_") && !isPsychEligibleInput(userInput)) {

@@ -179,10 +179,46 @@ const TIE_BREAK_CRITERIA = [
   "removes most options",
 ];
 
+function constraintMatchesCriterion(constraint: string, criterion: string): boolean {
+  const lower = constraint.toLowerCase();
+  switch (criterion) {
+    case "affects others":
+      return /\b(famil|child|depend|partner|spouse|people|others|team|employee|stakeholder|responsibilit)/i.test(lower);
+    case "shorter time-to-impact":
+      return /\b(immedia|urgent|days?|weeks?|months?\s+left|runway|deadline|expir|now|ticking)/i.test(lower);
+    case "irreversible downside":
+      return /\b(irreversibl|permanent|one[- ]way|can'?t\s+(undo|reverse|go\s+back)|forfeit|burn.*bridge|non[- ]?recover)/i.test(lower);
+    case "financial survival":
+      return /\b(surviv|bankrupt|insolvent|ruin|lose\s+everything|debt|default|foreclos|savings|income\s+loss)/i.test(lower);
+    case "removes most options":
+      return /\b(lock.*in|eliminat|foreclose|restrict|narrow|non[- ]?compete|no\s+other|only\s+option|close.*door)/i.test(lower);
+    default:
+      return false;
+  }
+}
+
 function applyTieBreak(
   a: ConstraintSelectionCandidate,
   b: ConstraintSelectionCandidate,
 ): { winner: ConstraintSelectionCandidate; reason: string } {
+  for (const criterion of TIE_BREAK_CRITERIA) {
+    const aMatches = constraintMatchesCriterion(a.constraint, criterion);
+    const bMatches = constraintMatchesCriterion(b.constraint, criterion);
+
+    if (aMatches && !bMatches) {
+      return {
+        winner: a,
+        reason: `Tie-break by "${criterion}": "${a.constraint.slice(0, 50)}" matches criterion, opponent does not`,
+      };
+    }
+    if (bMatches && !aMatches) {
+      return {
+        winner: b,
+        reason: `Tie-break by "${criterion}": "${b.constraint.slice(0, 50)}" matches criterion, opponent does not`,
+      };
+    }
+  }
+
   const rankA = CONSTRAINT_CATEGORY_RANK[a.category] || 0;
   const rankB = CONSTRAINT_CATEGORY_RANK[b.category] || 0;
 
@@ -190,13 +226,13 @@ function applyTieBreak(
     const winner = rankA > rankB ? a : b;
     return {
       winner,
-      reason: `Tie-break by category rank: ${winner.category} (rank ${CONSTRAINT_CATEGORY_RANK[winner.category]}) outranks opponent`,
+      reason: `Tie-break fallback by category rank: ${winner.category} (rank ${CONSTRAINT_CATEGORY_RANK[winner.category]}) outranks opponent`,
     };
   }
 
   return {
     winner: a,
-    reason: `Tie-break: equal category rank (${a.category}), first candidate selected by position`,
+    reason: `Tie-break exhausted — all criteria equal, first candidate selected by position`,
   };
 }
 
@@ -284,11 +320,17 @@ export async function runConstraintSelectionEngine(
   }
 
   if (rawConstraints.length === 0) {
+    const fallbackConstraint = "General decision uncertainty — no explicit constraints identified";
+    const fallbackCandidate: ConstraintSelectionCandidate = {
+      constraint: fallbackConstraint,
+      category: "opportunity",
+      source: "extracted",
+    };
     const emptySelection: ConstraintSelection = {
-      candidates: [],
+      candidates: [fallbackCandidate],
       eliminations: [],
-      dominant: "",
-      selectionReason: "No constraints extracted from analysis — low-stakes decision",
+      dominant: fallbackConstraint,
+      selectionReason: "No explicit constraints extracted — weak fallback dominant assigned with Low confidence",
       discarded: [],
       tieBreakUsed: false,
       crossValidationPassed: true,
