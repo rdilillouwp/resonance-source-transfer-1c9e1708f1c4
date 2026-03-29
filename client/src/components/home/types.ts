@@ -26,28 +26,9 @@ export interface DemoPrompt {
 
 export const DEMO_PROMPTS: DemoPrompt[] = [
   {
-    id: "demo-interpretive",
-    title: "Literary Passage",
-    prompt: `The old man sat on the porch every evening, watching the same sunset he'd watched for forty years. His coffee grew cold in his hands. The dog at his feet didn't stir. Across the road, the house where his children grew up stood empty now, repainted by strangers in a color he didn't recognize. He never crossed the road anymore. But he never stopped looking.`,
-    contentTypeHint: "interpretive",
-  },
-  {
-    id: "demo-decision",
-    title: "Life Decision",
-    prompt: `I'm 34, married with a 3-year-old. I make $87k as a project manager in Columbus, Ohio. Last week I got an offer for $142k in Seattle — same role, bigger company. My wife works remotely so her job transfers, but her entire family is here. Our mortgage is $1,400/month; Seattle rent for something comparable would be $3,200. We have $40k saved. My mother was just diagnosed with early-stage Parkinson's and lives 20 minutes from us. My wife says she'll support whatever I decide, but I can tell she doesn't want to go. I keep telling myself this is a once-in-a-career jump, but I don't know if the money is worth what we'd lose. What am I not seeing?`,
-    contentTypeHint: "auto",
-  },
-  {
-    id: "demo-factual",
-    title: "Claim Verification",
-    prompt: `A viral LinkedIn post claims: "Stanford research proves that remote workers are 47% more productive than office workers, and companies that mandate return-to-office see a 30% increase in attrition within 6 months." The post has 15,000 likes and has been reshared by several HR influencers as justification for permanent remote policies. Verify these specific claims, trace them to their original sources, and assess whether the conclusions being drawn are supported by the actual research.`,
-    contentTypeHint: "factual",
-  },
-];
-
-export const DEMO_PROMPTS: { title: string; prompt: string }[] = [
-  {
+    id: "demo-job-move",
     title: "Stay or move for a better job",
+    contentTypeHint: "auto",
     prompt: `I've been at my job for 6 years making about $72k/year. It's stable, but I'm burned out and don't see any real growth or future there.
 
 I've been offered a new job in a different city that pays $88k, but it would require me to move away from my family and everything familiar. The new role also has a 90-day probation period where I could be let go without severance.
@@ -61,7 +42,9 @@ If I stay, I feel like I'm slowly wasting time and opportunities. If I leave and
 What should I do?`,
   },
   {
+    id: "demo-relationship",
     title: "Leave a long-term relationship or stay",
+    contentTypeHint: "auto",
     prompt: `I'm in a relationship that's been going on for 4 years. We care about each other, but we've had the same core issues for a long time and nothing really changes.
 
 We've talked about getting married, but I have a constant feeling that this isn't the right long-term fit, even though there's nothing "wrong" on the surface.
@@ -73,7 +56,9 @@ If I stay, I'm afraid I'm settling and losing time. If I leave, I risk losing so
 What should I do?`,
   },
   {
+    id: "demo-startup-firm",
     title: "Join a risky firm or protect family stability",
+    contentTypeHint: "auto",
     prompt: `I'm 43, have two kids, make about $118k a year, and have around $14k in savings. My job is stable, but I feel like I'm slowly becoming irrelevant in my field.
 
 A former colleague wants me to join him in starting a small firm. The upside is much higher if it works, but the first year would likely cut my income in half and there's no guarantee we land enough clients.
@@ -85,7 +70,9 @@ If I stay where I am, I feel safer but stuck. If I leave and it goes badly, I pu
 What should I do?`,
   },
   {
+    id: "demo-house",
     title: "Buy a house or keep financial flexibility",
+    contentTypeHint: "auto",
     prompt: `I've been thinking about buying a house because I'm tired of renting, but interest rates are high and I'd use most of my savings for the down payment.
 
 I make about $84k a year, have no kids, around $26k saved, and my rent is manageable right now. Part of me thinks buying would finally make me feel stable, but another part of me thinks I'd be locking myself into a worse financial position just to feel like I'm moving forward.
@@ -93,7 +80,9 @@ I make about $84k a year, have no kids, around $26k saved, and my rent is manage
 What should I do?`,
   },
   {
+    id: "demo-cofounder",
     title: "Join a startup or keep steady income",
+    contentTypeHint: "auto",
     prompt: `I have a stable job making $120k a year, $40k in savings, and two kids. My coworker left to start a SaaS company and asked me to join as cofounder.
 
 The upside could be huge if it works, but I'd be taking a major pay cut and there's no guarantee we'd get to profitability. My spouse is nervous, and realistically my income is the financial anchor for the household.
