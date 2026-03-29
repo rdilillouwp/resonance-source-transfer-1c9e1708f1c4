@@ -410,9 +410,10 @@ function validateWhyIsSingleDriver(why: string): { valid: boolean; reasons: stri
   if (CONJUNCTION_LIST_PATTERN.test(why)) {
     reasons.push("conjunction creates list in WHY");
   }
-  const andOrCount = (why.match(/\b(and|or)\b/gi) || []).length;
-  if (andOrCount > 1) {
-    reasons.push("multiple and/or conjunctions in WHY");
+  // Single driver means zero and/or conjunctions — any and/or creates multi-driver risk
+  const andOrMatch = why.match(/\b(and|or)\b/gi) || [];
+  if (andOrMatch.length > 0) {
+    reasons.push(`WHY contains and/or conjunction (${andOrMatch.length} occurrence(s)) — must be single driver with no joining`);
   }
   return { valid: reasons.length === 0, reasons };
 }
@@ -726,19 +727,19 @@ function cleanAndValidateSentence(text: string, prefix: string): string | null {
 }
 
 function buildStructuredWhy(state: DecisionState): string {
-  // WHY must equal dominantConstraint ONLY — no fallbacks to primaryRisk or state.why
+  // WHY must equal dominantConstraint ONLY — verbatim, no rewrites, no fallbacks
   if (!state.dominantConstraint) return "";
 
-  const s = cleanAndValidateSentence(state.dominantConstraint, "The governing constraint is");
-  if (!s) return "";
+  const raw = state.dominantConstraint.trim();
+  if (!raw) return "";
 
-  // Hard gate: if the cleaned value is multi-sentence, reject entirely — do not truncate
-  if (countSentences(s) > 1) {
-    console.warn("[CORRECTION] buildStructuredWhy: dominantConstraint has multiple sentences — hard-gated, returning empty");
+  // Hard gate: single-sentence required — reject entirely if multi-sentence, do not truncate
+  if (countSentences(raw) > 1) {
+    console.warn("[CORRECTION] buildStructuredWhy: dominantConstraint multi-sentence — hard-gated, returning empty");
     return "";
   }
 
-  let result = s;
+  let result = raw;
   if (!result.endsWith(".") && !result.endsWith("!") && !result.endsWith("?")) result += ".";
   return result;
 }

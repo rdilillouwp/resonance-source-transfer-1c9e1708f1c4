@@ -275,8 +275,8 @@ export function validateRequiredFieldsHard(
 
   const paragraphs = publicOutput.split(/\n\n+/).map(p => p.trim()).filter(p => p.length > 0);
 
-  if (paragraphs.length < 5) {
-    errors.push(`V2 format requires 5 sections (4 paragraphs + confidence), got ${paragraphs.length}`);
+  if (paragraphs.length !== 5) {
+    errors.push(`V2 format requires exactly 5 sections (4 paragraphs + confidence), got ${paragraphs.length}`);
     return { valid: false, errors, warnings };
   }
 
