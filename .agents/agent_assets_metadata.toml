@@ -570,3 +570,9 @@ id = "rlOoZeILDgFzcIuuXF-c4"
 uri = "file://resonance-session-697-report.txt"
 type = "text"
 title = "RESONANCE Session 697 — Alignment Fix Verification Report"
+
+[[outputs]]
+id = "oodpAIT0lKoyFVvJ-O3ra"
+uri = "file://.local/system-test-698-721-report.md"
+type = "text"
+title = "System Test Report — Sessions 698-721"
