@@ -387,6 +387,27 @@ export async function runConstraintSelectionEngine(
     const a = remaining[0];
     const b = remaining[1];
 
+    if (a.category === "opportunity" && b.category !== "opportunity") {
+      eliminations.push({
+        round,
+        winner: b.constraint,
+        loser: a.constraint,
+        reason: `Opportunity constraint always loses against non-opportunity (${b.category}) — hard priority rule`,
+      });
+      remaining = [b, ...remaining.slice(2)];
+      continue;
+    }
+    if (b.category === "opportunity" && a.category !== "opportunity") {
+      eliminations.push({
+        round,
+        winner: a.constraint,
+        loser: b.constraint,
+        reason: `Opportunity constraint always loses against non-opportunity (${a.category}) — hard priority rule`,
+      });
+      remaining = [a, ...remaining.slice(2)];
+      continue;
+    }
+
     try {
       const comparison = await runPairwiseComparison(a.constraint, b.constraint);
       const winner = comparison.winner === "A" ? a : b;
@@ -423,15 +444,23 @@ export async function runConstraintSelectionEngine(
 
   let crossValidationPassed = true;
   if (runnerUp) {
+    const lastElim = eliminations[eliminations.length - 1];
+    const winnerWasA = lastElim.winner === tournamentWinner.constraint;
+
     try {
-      const reversed = await runPairwiseComparison(runnerUp.constraint, tournamentWinner.constraint);
-      if (reversed.winner === "A") {
+      const cvA = winnerWasA ? runnerUp.constraint : tournamentWinner.constraint;
+      const cvB = winnerWasA ? tournamentWinner.constraint : runnerUp.constraint;
+      const reversed = await runPairwiseComparison(cvA, cvB);
+
+      const reversedWinner = reversed.winner === "A" ? cvA : cvB;
+      if (reversedWinner !== tournamentWinner.constraint) {
         crossValidationPassed = false;
         console.warn(`[CONSTRAINT-SELECTION] Session ${sessionId}: Cross-validation FAILED — winner flipped on reversal. Accepting original winner with Low confidence.`);
 
         await logSessionEvent(sessionId, "constraint_selection_cross_validation_failed", {
           originalWinner: tournamentWinner.constraint,
           runnerUp: runnerUp.constraint,
+          reversedOrder: { A: cvA.slice(0, 50), B: cvB.slice(0, 50) },
           reversedResult: "flipped",
         });
       }
@@ -593,10 +622,8 @@ export function validateConstraintSelectionGate(
   const errors: string[] = [];
 
   if (!decisionState.constraintSelection) {
-    if (decisionState.dominantConstraint || decisionState.activeConstraints.length > 0) {
-      errors.push("constraintSelection is null but dominantConstraint or activeConstraints exist — selection engine did not run");
-    }
-    return { valid: errors.length === 0, errors };
+    errors.push("constraintSelection is null — selection engine must produce a valid artifact before synthesis");
+    return { valid: false, errors };
   }
 
   const cs = decisionState.constraintSelection;
