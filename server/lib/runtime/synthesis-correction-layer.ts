@@ -1116,9 +1116,11 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
   }
 
   // Hard gate: sentence count enforcement — regenerate from DecisionState on multi-sentence (never truncate)
+  // After regeneration, re-apply sentence gate to ensure single-sentence from state as well.
   const gatedDecision = enforceSingleSentence(corrected.decision);
   if (!gatedDecision && corrected.decision.trim()) {
-    corrected.decision = state.finalDecision || corrected.decision;
+    const fallbackDecision = state.finalDecision || corrected.decision;
+    corrected.decision = enforceSingleSentence(fallbackDecision) || fallbackDecision;
     corrections.push("DECISION: hard-gated (multi-sentence) — regenerated from state.finalDecision");
   } else {
     corrected.decision = gatedDecision;
@@ -1126,7 +1128,8 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
 
   const gatedRisk = enforceSingleSentence(corrected.primaryRisk);
   if (!gatedRisk && corrected.primaryRisk.trim()) {
-    corrected.primaryRisk = state.primaryRisk || corrected.primaryRisk;
+    const fallbackRisk = state.primaryRisk || corrected.primaryRisk;
+    corrected.primaryRisk = enforceSingleSentence(fallbackRisk) || fallbackRisk;
     corrections.push("PRIMARY RISK: hard-gated (multi-sentence) — regenerated from state.primaryRisk");
   } else {
     corrected.primaryRisk = gatedRisk;
@@ -1135,26 +1138,45 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
 
   const gatedReversal = enforceSingleSentence(corrected.whatWouldMakeThisWrong);
   if (!gatedReversal && corrected.whatWouldMakeThisWrong.trim()) {
-    corrected.whatWouldMakeThisWrong = buildReversal(state);
+    const fallbackReversal = buildReversal(state);
+    corrected.whatWouldMakeThisWrong = enforceSingleSentence(fallbackReversal) || fallbackReversal;
     corrections.push("REVERSAL: hard-gated (multi-sentence) — regenerated from state");
   } else {
     corrected.whatWouldMakeThisWrong = gatedReversal;
   }
 
-  // Hard-block: WHO/WHAT/WHEN structure required — field cleared if violated (forces INCOMPLETE_STATE)
+  // WHO/WHAT/WHEN structure required — try state.primaryRisk regeneration before blanking
   const riskStructureCheck = validateRiskWhoWhatWhen(corrected.primaryRisk);
   if (!riskStructureCheck.valid) {
-    console.warn(`[CORRECTION] PRIMARY RISK STRUCTURE HARD-BLOCKED: ${riskStructureCheck.reasons.join("; ")}`);
-    corrected.primaryRisk = "";
-    corrections.push(`PRIMARY RISK STRUCTURE: hard-blocked (${riskStructureCheck.reasons.join("; ")})`);
+    const statePrimaryRisk = state.primaryRisk || "";
+    const gatedStatePrimaryRisk = enforceSingleSentence(statePrimaryRisk) || statePrimaryRisk;
+    const recheck = validateRiskWhoWhatWhen(gatedStatePrimaryRisk);
+    if (recheck.valid) {
+      corrected.primaryRisk = gatedStatePrimaryRisk.endsWith(".") ? gatedStatePrimaryRisk : gatedStatePrimaryRisk + ".";
+      corrections.push(`PRIMARY RISK STRUCTURE: regenerated from state.primaryRisk (${riskStructureCheck.reasons.join("; ")})`);
+    } else {
+      // State also fails WHO/WHAT/WHEN — must signal INCOMPLETE_STATE
+      console.warn(`[CORRECTION] PRIMARY RISK STRUCTURE: state also fails WHO/WHAT/WHEN — blanking (${recheck.reasons.join("; ")})`);
+      corrected.primaryRisk = "";
+      corrections.push(`PRIMARY RISK STRUCTURE: hard-blocked (state also fails WHO/WHAT/WHEN: ${riskStructureCheck.reasons.join("; ")})`);
+    }
   }
 
-  // Hard-block: reversal must be grounded in input — field cleared if not grounded (forces INCOMPLETE_STATE)
+  // Reversal grounding — try buildReversal(state) before blanking
   const reversalGroundingCheck = validateReversalGrounding(corrected.whatWouldMakeThisWrong, state);
   if (!reversalGroundingCheck.valid) {
-    console.warn(`[CORRECTION] REVERSAL GROUNDING HARD-BLOCKED: ${reversalGroundingCheck.reasons.join("; ")}`);
-    corrected.whatWouldMakeThisWrong = "";
-    corrections.push(`REVERSAL GROUNDING: hard-blocked (${reversalGroundingCheck.reasons.join("; ")})`);
+    const stateReversal = buildReversal(state);
+    const gatedStateReversal = enforceSingleSentence(stateReversal) || stateReversal;
+    const recheck = validateReversalGrounding(gatedStateReversal, state);
+    if (recheck.valid) {
+      corrected.whatWouldMakeThisWrong = gatedStateReversal;
+      corrections.push(`REVERSAL GROUNDING: regenerated from state (${reversalGroundingCheck.reasons.join("; ")})`);
+    } else {
+      // State also fails grounding — must signal INCOMPLETE_STATE
+      console.warn(`[CORRECTION] REVERSAL GROUNDING: state also fails grounding — blanking (${recheck.reasons.join("; ")})`);
+      corrected.whatWouldMakeThisWrong = "";
+      corrections.push(`REVERSAL GROUNDING: hard-blocked (state also fails grounding: ${reversalGroundingCheck.reasons.join("; ")})`);
+    }
   }
 
   const actionCheck = validateAction(corrected.doThisNext);

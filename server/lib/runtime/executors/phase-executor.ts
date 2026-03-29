@@ -339,8 +339,8 @@ export async function executePhase(
 
   const session = await storage.getSession(ctx.sessionId);
   const sessionIsLegacy = !session || isLegacySession(session);
-  const sessionExecutionVersion = (session as any)?.executionVersion || "legacy";
-  const sessionProtocolVersion = (session as any)?.protocolVersion || "1.1";
+  const sessionExecutionVersion = session?.executionVersion || "legacy";
+  const sessionProtocolVersion = session?.protocolVersion || "1.1";
 
   const phaseExec = await storage.createPhaseExecution({
     sessionId: ctx.sessionId,
