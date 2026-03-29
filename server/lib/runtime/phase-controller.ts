@@ -270,7 +270,22 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         }
 
         const transitions = getSessionTransitionLogs(sessionId);
-        const finalState = finalizeDecisionState(reconciledState);
+        let finalState = finalizeDecisionState(reconciledState);
+
+        const { identifyMissingRequiredFields, generateMissingFields } = await import("./decision-state");
+        const missingBefore = identifyMissingRequiredFields(finalState);
+        if (missingBefore.length > 0) {
+          console.log(`[FIELD-GEN] Session ${sessionId}: ${missingBefore.length} required fields missing before serialization: ${missingBefore.map(m => m.field).join(", ")}`);
+          finalState = await generateMissingFields(finalState, synthResult.synthesizedOutput, synthOriginalInput);
+          finalState = finalizeDecisionState(finalState);
+          const missingAfter = identifyMissingRequiredFields(finalState);
+          if (missingAfter.length > 0) {
+            console.warn(`[FIELD-GEN] Session ${sessionId}: ${missingAfter.length} fields still missing after generation: ${missingAfter.map(m => m.field).join(", ")}`);
+          } else {
+            console.log(`[FIELD-GEN] Session ${sessionId}: All required fields now populated`);
+          }
+        }
+
         const publicOutput = serializePublicDecisionOutput(finalState);
 
         const privateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
@@ -421,7 +436,16 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           reconciledEmergencyState = emergencyDecisionState;
         }
         const emergencyTransitions = getSessionTransitionLogs(sessionId);
-        const emergencyFinalState = finalizeEmergencyDS(reconciledEmergencyState);
+        let emergencyFinalState = finalizeEmergencyDS(reconciledEmergencyState);
+
+        const { identifyMissingRequiredFields: identifyEmergencyMissing, generateMissingFields: generateEmergencyFields } = await import("./decision-state");
+        const emergencyMissing = identifyEmergencyMissing(emergencyFinalState);
+        if (emergencyMissing.length > 0) {
+          console.log(`[FIELD-GEN] Session ${sessionId}: Emergency path — ${emergencyMissing.length} missing fields: ${emergencyMissing.map(m => m.field).join(", ")}`);
+          emergencyFinalState = await generateEmergencyFields(emergencyFinalState, emergencyOutput, userInput || "");
+          emergencyFinalState = finalizeEmergencyDS(emergencyFinalState);
+        }
+
         const emergencyPublicOutput = serializeEmergencyPDO(emergencyFinalState);
         const emergencyValidation = runEmergencyValidators(emergencyPublicOutput, emergencyFinalState, [], emergencyTransitions);
         const enforcedEmergencyOutput = emergencyValidation.allPassed

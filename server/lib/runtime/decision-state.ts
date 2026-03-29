@@ -888,6 +888,126 @@ export function extractStateDeltaFromPhaseOutput(
   return delta;
 }
 
+export interface MissingFieldSpec {
+  field: string;
+  stateKey: string;
+}
+
+function isMissingValue(val: string | null | undefined): boolean {
+  if (!val) return true;
+  const trimmed = val.trim().toLowerCase();
+  if (trimmed.length === 0) return true;
+  const placeholders = ["-", "n/a", "na", "none", "unknown", "not set", "not available", "tbd", "null", "undefined", "empty"];
+  return placeholders.includes(trimmed);
+}
+
+export function identifyMissingRequiredFields(state: DecisionState): MissingFieldSpec[] {
+  const missing: MissingFieldSpec[] = [];
+  if (isMissingValue(state.finalDecision)) missing.push({ field: "decision", stateKey: "finalDecision" });
+  if (isMissingValue(state.primaryRisk)) missing.push({ field: "primary_risk", stateKey: "primaryRisk" });
+  if (isMissingValue(state.stability.reversalThreshold)) missing.push({ field: "what_would_make_this_wrong", stateKey: "stability.reversalThreshold" });
+  if (isMissingValue(state.execution.doThisNext) && isMissingValue(state.execution.doThisNow)) missing.push({ field: "do_this_next", stateKey: "execution.doThisNext" });
+  return missing;
+}
+
+export async function generateMissingFields(
+  state: DecisionState,
+  synthesizedOutput: string,
+  userInput: string,
+): Promise<DecisionState> {
+  const missing = identifyMissingRequiredFields(state);
+  if (missing.length === 0) return state;
+
+  const { callModel } = await import("./providers");
+
+  const fieldDescriptions = missing.map(m => {
+    switch (m.field) {
+      case "decision": return "decision: A single clear directive. No hedging. Example: 'Keep your job and run a 3-month side test of the business.'";
+      case "primary_risk": return "primary_risk: The single most important risk. One sentence with a causal chain. Example: 'Moving too slowly lets the opportunity window close while costs compound.'";
+      case "what_would_make_this_wrong": return "what_would_make_this_wrong: A specific, measurable condition that would invalidate this decision. Must be numeric or binary. Example: 'Side business revenue stays below $1,000/month after 90 days.'";
+      case "do_this_next": return "do_this_next: One concrete action starting with an imperative verb, including a timeframe. Must be executable within 72 hours. Example: 'Block 15 hours this week for business development outreach.'";
+      default: return "";
+    }
+  }).filter(Boolean);
+
+  const prompt = `You are completing a decision analysis. The analysis is done but some required output fields were not captured during processing.
+
+USER'S ORIGINAL QUESTION:
+${userInput.slice(0, 1500)}
+
+EXISTING DECISION STATE:
+- Decision: ${state.finalDecision || "MISSING"}
+- Primary Risk: ${state.primaryRisk || "MISSING"}  
+- Rejected Alternative: ${state.rejectedAlternative || "not set"}
+- Dominant Constraint: ${state.dominantConstraint || "not set"}
+- Reversal Threshold: ${state.stability.reversalThreshold || "MISSING"}
+- Next Action: ${state.execution.doThisNext || state.execution.doThisNow || "MISSING"}
+
+SYNTHESIS EXCERPT (for context):
+${synthesizedOutput.slice(0, 4000)}
+
+GENERATE ONLY THESE MISSING FIELDS:
+${fieldDescriptions.join("\n")}
+
+Respond in strict JSON format:
+{
+${missing.map(m => `  "${m.field}": "..."`).join(",\n")}
+}
+
+Rules:
+- Use information from the synthesis excerpt above — do not invent new analysis
+- Each field must be a single string, no line breaks
+- Be specific and concrete, not generic
+- For what_would_make_this_wrong: must be a measurable threshold or binary event`;
+
+  try {
+    const result = await callModel({
+      provider: "openai",
+      model: "gpt-4.1-mini",
+      messages: [
+        { role: "system", content: "You complete missing decision fields from existing analysis. Respond only in valid JSON. Be specific and concrete." },
+        { role: "user", content: prompt },
+      ],
+      maxTokens: 500,
+      skipInspection: true,
+    });
+
+    let parsed: Record<string, string>;
+    try {
+      parsed = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim());
+    } catch {
+      console.warn(`[FIELD-GEN] Session ${state.sessionId}: Failed to parse field generation response`);
+      return state;
+    }
+
+    const patched = { ...state };
+    let fieldsGenerated = 0;
+
+    if (parsed.decision && !patched.finalDecision) {
+      patched.finalDecision = parsed.decision;
+      fieldsGenerated++;
+    }
+    if (parsed.primary_risk && !patched.primaryRisk) {
+      patched.primaryRisk = parsed.primary_risk;
+      fieldsGenerated++;
+    }
+    if (parsed.what_would_make_this_wrong && !patched.stability.reversalThreshold) {
+      patched.stability = { ...patched.stability, reversalThreshold: parsed.what_would_make_this_wrong };
+      fieldsGenerated++;
+    }
+    if (parsed.do_this_next && !patched.execution.doThisNext && !patched.execution.doThisNow) {
+      patched.execution = { ...patched.execution, doThisNext: parsed.do_this_next };
+      fieldsGenerated++;
+    }
+
+    console.log(`[FIELD-GEN] Session ${state.sessionId}: Generated ${fieldsGenerated}/${missing.length} missing fields: ${missing.map(m => m.field).join(", ")}`);
+    return patched;
+  } catch (err: any) {
+    console.error(`[FIELD-GEN] Session ${state.sessionId}: Field generation failed: ${err?.message}`);
+    return state;
+  }
+}
+
 export interface StateTransitionRecord {
   phaseId: string;
   field: string;
