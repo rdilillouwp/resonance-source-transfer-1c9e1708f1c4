@@ -78,8 +78,8 @@ export async function generateDecisionCertificate(
       return null;
     }
 
-    if (terminalState !== "VALID_DECISION" && terminalState !== "INSUFFICIENT_CONFIDENCE") {
-      console.warn(`[CERTIFICATE] Session ${sessionId}: Terminal state "${terminalState}" not eligible for certificate`);
+    if (terminalState !== "VALID_DECISION") {
+      console.warn(`[CERTIFICATE] Session ${sessionId}: Terminal state "${terminalState}" not eligible for certificate (requires VALID_DECISION)`);
       return null;
     }
 
