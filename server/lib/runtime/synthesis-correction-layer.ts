@@ -372,10 +372,11 @@ function countSentences(text: string): number {
 }
 
 function enforceSingleSentence(text: string): string {
-  if (!text.trim()) return text;
+  if (!text.trim()) return "";
   const sentences = text.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
   if (sentences.length <= 1) return text;
-  return sentences[0].trim();
+  // Hard gate: multi-sentence input is rejected. Callers must regenerate from DecisionState.
+  return "";
 }
 
 function validateDecisiveness(decision: string): { valid: boolean; reasons: string[] } {
@@ -725,25 +726,21 @@ function cleanAndValidateSentence(text: string, prefix: string): string | null {
 }
 
 function buildStructuredWhy(state: DecisionState): string {
-  if (state.dominantConstraint) {
-    const s = cleanAndValidateSentence(state.dominantConstraint, "The governing constraint is");
-    if (s) {
-      let result = enforceSingleSentence(s);
-      if (!result.endsWith(".") && !result.endsWith("!") && !result.endsWith("?")) result += ".";
-      return result;
-    }
+  // WHY must equal dominantConstraint ONLY — no fallbacks to primaryRisk or state.why
+  if (!state.dominantConstraint) return "";
+
+  const s = cleanAndValidateSentence(state.dominantConstraint, "The governing constraint is");
+  if (!s) return "";
+
+  // Hard gate: if the cleaned value is multi-sentence, reject entirely — do not truncate
+  if (countSentences(s) > 1) {
+    console.warn("[CORRECTION] buildStructuredWhy: dominantConstraint has multiple sentences — hard-gated, returning empty");
+    return "";
   }
 
-  if (state.primaryRisk) {
-    const s = cleanAndValidateSentence(state.primaryRisk, "");
-    if (s) {
-      let result = enforceSingleSentence(s);
-      if (!result.endsWith(".") && !result.endsWith("!") && !result.endsWith("?")) result += ".";
-      return result;
-    }
-  }
-
-  return "";
+  let result = s;
+  if (!result.endsWith(".") && !result.endsWith("!") && !result.endsWith("?")) result += ".";
+  return result;
 }
 
 function enforceLinearWhy(text: string): string {
@@ -1060,7 +1057,14 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
         }
       }
     }
-    corrected.why = enforceSingleSentence(corrected.why);
+    // Hard gate: if WHY is multi-sentence after correction, regenerate from dominantConstraint only
+    const gatedWhy = enforceSingleSentence(corrected.why);
+    if (!gatedWhy && corrected.why.trim()) {
+      corrected.why = buildStructuredWhy(state);
+      corrections.push("WHY: hard-gated (multi-sentence) — regenerated from dominantConstraint");
+    } else {
+      corrected.why = gatedWhy;
+    }
     corrections.push(`WHY: corrected (${whyCheck.reasons.join("; ")})`);
     if (whyCheck.reasons.includes("empty")) {
       ruleViolations.push("whyInsufficient");
@@ -1070,7 +1074,14 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
   const hasBullets = /^[-•*]\s/m.test(corrected.why);
   if (hasBullets) {
     corrected.why = corrected.why.replace(/^[-•*]\s+/gm, "").replace(/\n/g, " ").replace(/\s{2,}/g, " ").trim();
-    corrected.why = enforceSingleSentence(corrected.why);
+    // Hard gate after bullet removal: if multi-sentence, regenerate from state
+    const gatedWhy = enforceSingleSentence(corrected.why);
+    if (!gatedWhy && corrected.why.trim()) {
+      corrected.why = buildStructuredWhy(state);
+      corrections.push("WHY: hard-gated after bullet removal — regenerated from dominantConstraint");
+    } else {
+      corrected.why = gatedWhy;
+    }
     corrections.push("WHY: removed bullet points");
   }
 
@@ -1090,19 +1101,46 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
     corrections.push(`REVERSAL: corrected (${revCheck.reasons.join("; ")})`);
   }
 
-  corrected.decision = enforceSingleSentence(corrected.decision);
-  corrected.primaryRisk = enforceSingleSentence(corrected.primaryRisk);
-  if (!corrected.primaryRisk.endsWith(".")) corrected.primaryRisk += ".";
-  corrected.whatWouldMakeThisWrong = enforceSingleSentence(corrected.whatWouldMakeThisWrong);
-
-  const riskStructureCheck = validateRiskWhoWhatWhen(corrected.primaryRisk);
-  if (!riskStructureCheck.valid) {
-    corrections.push(`PRIMARY RISK STRUCTURE: ${riskStructureCheck.reasons.join("; ")}`);
+  // Hard gate: sentence count enforcement — regenerate from DecisionState on multi-sentence (never truncate)
+  const gatedDecision = enforceSingleSentence(corrected.decision);
+  if (!gatedDecision && corrected.decision.trim()) {
+    corrected.decision = state.finalDecision || corrected.decision;
+    corrections.push("DECISION: hard-gated (multi-sentence) — regenerated from state.finalDecision");
+  } else {
+    corrected.decision = gatedDecision;
   }
 
+  const gatedRisk = enforceSingleSentence(corrected.primaryRisk);
+  if (!gatedRisk && corrected.primaryRisk.trim()) {
+    corrected.primaryRisk = state.primaryRisk || corrected.primaryRisk;
+    corrections.push("PRIMARY RISK: hard-gated (multi-sentence) — regenerated from state.primaryRisk");
+  } else {
+    corrected.primaryRisk = gatedRisk;
+  }
+  if (corrected.primaryRisk && !corrected.primaryRisk.endsWith(".")) corrected.primaryRisk += ".";
+
+  const gatedReversal = enforceSingleSentence(corrected.whatWouldMakeThisWrong);
+  if (!gatedReversal && corrected.whatWouldMakeThisWrong.trim()) {
+    corrected.whatWouldMakeThisWrong = buildReversal(state);
+    corrections.push("REVERSAL: hard-gated (multi-sentence) — regenerated from state");
+  } else {
+    corrected.whatWouldMakeThisWrong = gatedReversal;
+  }
+
+  // Hard-block: WHO/WHAT/WHEN structure required — field cleared if violated (forces INCOMPLETE_STATE)
+  const riskStructureCheck = validateRiskWhoWhatWhen(corrected.primaryRisk);
+  if (!riskStructureCheck.valid) {
+    console.warn(`[CORRECTION] PRIMARY RISK STRUCTURE HARD-BLOCKED: ${riskStructureCheck.reasons.join("; ")}`);
+    corrected.primaryRisk = "";
+    corrections.push(`PRIMARY RISK STRUCTURE: hard-blocked (${riskStructureCheck.reasons.join("; ")})`);
+  }
+
+  // Hard-block: reversal must be grounded in input — field cleared if not grounded (forces INCOMPLETE_STATE)
   const reversalGroundingCheck = validateReversalGrounding(corrected.whatWouldMakeThisWrong, state);
   if (!reversalGroundingCheck.valid) {
-    corrections.push(`REVERSAL GROUNDING: ${reversalGroundingCheck.reasons.join("; ")}`);
+    console.warn(`[CORRECTION] REVERSAL GROUNDING HARD-BLOCKED: ${reversalGroundingCheck.reasons.join("; ")}`);
+    corrected.whatWouldMakeThisWrong = "";
+    corrections.push(`REVERSAL GROUNDING: hard-blocked (${reversalGroundingCheck.reasons.join("; ")})`);
   }
 
   const actionCheck = validateAction(corrected.doThisNext);

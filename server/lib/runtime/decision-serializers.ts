@@ -83,14 +83,10 @@ export function composePublicDecision(
 }
 
 function buildWhySection(state: DecisionState): string {
+  // WHY must equal dominantConstraint ONLY — no fallbacks to state.why or any other field
   if (state.dominantConstraint) {
     return state.dominantConstraint;
   }
-
-  if (state.why) {
-    return state.why;
-  }
-
   return "";
 }
 
