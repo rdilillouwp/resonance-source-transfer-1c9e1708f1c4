@@ -16,8 +16,21 @@ import { runGoalValidation } from "./goal-validation-engine";
 import { getMemoryContext } from "../memory-gate";
 import { createHash } from "crypto";
 import { createInitialDecisionState, mergeStateDelta, extractStateDeltaFromPhaseOutput, type DecisionState, type StateTransitionRecord } from "./decision-state";
+import { detectPhaseCorruption, buildCorruptionRetryContext, createRunIntegrity, validateTerminalTruth, MAX_CORRUPTION_RECOVERY_ATTEMPTS, type RunIntegrity } from "./corruption-detector";
 
 const sessionTransitionLogs = new Map<number, StateTransitionRecord[]>();
+const sessionRunIntegrity = new Map<number, RunIntegrity>();
+
+function getOrCreateRunIntegrity(sessionId: number): RunIntegrity {
+  if (!sessionRunIntegrity.has(sessionId)) {
+    sessionRunIntegrity.set(sessionId, createRunIntegrity());
+  }
+  return sessionRunIntegrity.get(sessionId)!;
+}
+
+function clearRunIntegrity(sessionId: number): void {
+  sessionRunIntegrity.delete(sessionId);
+}
 
 const phaseResultCache = new Map<string, { output: string; timestamp: number }>();
 const CACHE_TTL_MS = 30 * 60 * 1000;
@@ -450,10 +463,129 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
     console.error(`[ROUTE-TRACE] Failed to log timing for session ${sessionId}:`, timingErr);
   }
 
-  await storage.updateSessionStatus(sessionId, "completed", undefined);
-  console.log(`[FINALIZE] Session ${sessionId}: Finalization complete`);
+  try {
+    const terminalResult = await runTerminalConvergence(sessionId);
+
+    if (terminalResult.converged) {
+      await storage.updateSessionStatus(sessionId, "completed", undefined);
+      console.log(`[FINALIZE] Session ${sessionId}: Terminal convergence PASSED — session completed`);
+    } else {
+      await storage.updateSessionStatus(sessionId, "failed", undefined);
+      console.error(`[FINALIZE] Session ${sessionId}: Terminal convergence FAILED — session marked failed. Reason: ${terminalResult.reason}`);
+      await logSessionEvent(sessionId, "terminal_convergence_failed", {
+        reason: terminalResult.reason,
+        missingFields: terminalResult.missingFields,
+      });
+    }
+  } finally {
+    clearRunIntegrity(sessionId);
+  }
 
   return { ecpeSummary };
+}
+
+interface TerminalConvergenceResult {
+  converged: boolean;
+  reason: string;
+  missingFields: string[];
+}
+
+async function runTerminalConvergence(sessionId: number): Promise<TerminalConvergenceResult> {
+  const session = await storage.getSession(sessionId);
+  if (!session) {
+    return { converged: false, reason: "Session not found", missingFields: [] };
+  }
+
+  const ai = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+  const publicOutput = (ai.publicDecisionOutput as string) || "";
+  const integrity = sessionRunIntegrity.get(sessionId) || createRunIntegrity();
+
+  if (integrity.unrecoverableCorruption) {
+    console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Unrecoverable corruption blocks convergence — ${integrity.terminalFailureReason}`);
+
+    const { buildCorrectionLayerErrorOutput } = await import("./synthesis-correction-layer");
+    const failOutput = buildCorrectionLayerErrorOutput("FINAL_OUTPUT_VALIDATION_FAILED");
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      publicDecisionOutput: failOutput,
+      terminalConvergence: {
+        converged: false,
+        reason: integrity.terminalFailureReason,
+        runIntegrity: integrity,
+      },
+    });
+
+    return { converged: false, reason: integrity.terminalFailureReason || "Unrecoverable corruption", missingFields: [] };
+  }
+
+  if (!publicOutput || publicOutput.trim().length === 0) {
+    console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: No public output exists`);
+    return { converged: false, reason: "No public decision output produced", missingFields: ["publicDecisionOutput"] };
+  }
+
+  if (publicOutput.includes("FINAL_OUTPUT_VALIDATION_FAILED")) {
+    console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Public output is a hard-fail message`);
+    return { converged: false, reason: "Public output is FINAL_OUTPUT_VALIDATION_FAILED", missingFields: [] };
+  }
+
+  const requiredSections = ["DECISION:", "PRIMARY RISK:", "WHY:", "WHAT WOULD MAKE THIS WRONG:", "DO THIS NEXT:", "CONFIDENCE:"];
+  const missingFields: string[] = [];
+  for (const section of requiredSections) {
+    if (!publicOutput.includes(section)) {
+      missingFields.push(section.replace(":", ""));
+    }
+  }
+
+  if (missingFields.length > 0) {
+    console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Missing required sections: ${missingFields.join(", ")}`);
+    return { converged: false, reason: `Missing required public output sections: ${missingFields.join(", ")}`, missingFields };
+  }
+
+  const sectionValues = extractSectionValues(publicOutput, requiredSections);
+  const emptyFields: string[] = [];
+  for (const [section, value] of Object.entries(sectionValues)) {
+    if (!value || value.trim().length === 0 || value.trim() === "-") {
+      emptyFields.push(section);
+    }
+  }
+
+  if (emptyFields.length > 0) {
+    console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Empty/placeholder sections: ${emptyFields.join(", ")}`);
+    return { converged: false, reason: `Empty or placeholder sections in public output: ${emptyFields.join(", ")}`, missingFields: emptyFields };
+  }
+
+  const truthCheck = validateTerminalTruth("completed", publicOutput, integrity);
+  if (!truthCheck.valid) {
+    console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Truth validation failed — ${truthCheck.reason}`);
+    return { converged: false, reason: truthCheck.reason, missingFields: [] };
+  }
+
+  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+    terminalConvergence: {
+      converged: true,
+      reason: "All required public output sections present and valid",
+      ...(integrity.corruptionDetected ? { runIntegrity: integrity } : {}),
+    },
+  });
+
+  console.log(`[TERMINAL-CONVERGENCE] Session ${sessionId}: CONVERGED — valid public output confirmed`);
+  return { converged: true, reason: "Valid public output", missingFields: [] };
+}
+
+function extractSectionValues(output: string, sections: string[]): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (let i = 0; i < sections.length; i++) {
+    const section = sections[i];
+    const sectionIdx = output.indexOf(section);
+    if (sectionIdx === -1) {
+      result[section.replace(":", "")] = "";
+      continue;
+    }
+    const valueStart = sectionIdx + section.length;
+    const nextSectionIdx = i + 1 < sections.length ? output.indexOf(sections[i + 1], valueStart) : -1;
+    const value = nextSectionIdx > 0 ? output.slice(valueStart, nextSectionIdx) : output.slice(valueStart);
+    result[section.replace(":", "")] = value.trim();
+  }
+  return result;
 }
 
 
@@ -1051,6 +1183,89 @@ async function advanceSessionInner(
     }
   }
 
+  const integrity = getOrCreateRunIntegrity(sessionId);
+  if (result.status === "passed" && result.output && result.output.length > 30) {
+    const routeType = session?.routeProfile || "standard";
+    const corruptionCheck = detectPhaseCorruption(currentPhase.id, result.output, userInput, routeType);
+
+    if (corruptionCheck.corrupted) {
+      console.error(`[CORRUPTION] Session ${sessionId} phase ${currentPhase.id}: Corruption detected — ${corruptionCheck.reasons.map(r => r.reason).join("; ")}`);
+      integrity.corruptionDetected = true;
+      integrity.corruptedPhases.push(currentPhase.id);
+      integrity.corruptionReasons.push(...corruptionCheck.reasons);
+
+      await logSessionEvent(sessionId, "phase_corruption_detected", {
+        phaseId: currentPhase.id,
+        reasons: corruptionCheck.reasons,
+      });
+
+      let recovered = false;
+      for (let attempt = 0; attempt < MAX_CORRUPTION_RECOVERY_ATTEMPTS; attempt++) {
+        integrity.recoveryAttempted = true;
+        console.log(`[CORRUPTION-RECOVERY] Session ${sessionId} phase ${currentPhase.id}: Attempt ${attempt + 1}/${MAX_CORRUPTION_RECOVERY_ATTEMPTS}`);
+
+        const retryContext = buildCorruptionRetryContext(userInput, corruptionCheck.reasons, currentPhase.id);
+        const retryCtx: PhaseExecutionContext = {
+          ...ctx,
+          userInput: retryContext + "\n\n---\nORIGINAL USER INPUT:\n" + processedInput,
+        };
+
+        try {
+          const retryResult = await executePhase(retryCtx);
+          if (retryResult.status === "passed" && retryResult.output) {
+            const recheck = detectPhaseCorruption(currentPhase.id, retryResult.output, userInput, routeType);
+            if (!recheck.corrupted) {
+              console.log(`[CORRUPTION-RECOVERY] Session ${sessionId} phase ${currentPhase.id}: Recovery succeeded on attempt ${attempt + 1}`);
+              result = retryResult;
+              recovered = true;
+              integrity.recoverySucceeded = true;
+
+              const corruptedIdx = integrity.corruptedPhases.lastIndexOf(currentPhase.id);
+              if (corruptedIdx >= 0) integrity.corruptedPhases.splice(corruptedIdx, 1);
+
+              await logSessionEvent(sessionId, "phase_corruption_recovered", {
+                phaseId: currentPhase.id,
+                attempt: attempt + 1,
+              });
+              break;
+            } else {
+              console.warn(`[CORRUPTION-RECOVERY] Session ${sessionId} phase ${currentPhase.id}: Retry ${attempt + 1} still corrupted`);
+            }
+          }
+        } catch (retryErr: any) {
+          console.error(`[CORRUPTION-RECOVERY] Session ${sessionId} phase ${currentPhase.id}: Retry ${attempt + 1} failed:`, retryErr?.message || retryErr);
+        }
+      }
+
+      if (!recovered) {
+        console.error(`[CORRUPTION] Session ${sessionId} phase ${currentPhase.id}: Unrecoverable after ${MAX_CORRUPTION_RECOVERY_ATTEMPTS} attempts`);
+        integrity.unrecoverableCorruption = true;
+        integrity.terminalFailureReason = `Phase ${currentPhase.id} corruption unrecoverable: ${corruptionCheck.reasons.map(r => r.category).join(", ")}`;
+
+        await logSessionEvent(sessionId, "phase_corruption_unrecoverable", {
+          phaseId: currentPhase.id,
+          attempts: MAX_CORRUPTION_RECOVERY_ATTEMPTS,
+          reasons: corruptionCheck.reasons,
+        });
+
+        try {
+          const phaseExecs = await storage.getPhaseExecutions(sessionId);
+          const corruptedExec = phaseExecs.find(pe => pe.phaseId === currentPhase.id && pe.status === "passed");
+          if (corruptedExec) {
+            await storage.updatePhaseExecution(corruptedExec.id, "failed", 0);
+            console.log(`[CORRUPTION] Session ${sessionId}: Phase execution ${corruptedExec.id} status corrected from passed → failed`);
+          }
+        } catch (fixErr: any) {
+          console.error(`[CORRUPTION] Failed to correct phase execution status:`, fixErr?.message || fixErr);
+        }
+
+        result = { ...result, status: "hardlocked", hardlockReason: `Corrupted phase output: ${corruptionCheck.reasons[0]?.reason || "unknown"}` } as PhaseExecutionResult;
+      }
+    }
+  }
+
+  const phaseIsCorrupted = integrity.corruptedPhases.includes(currentPhase.id);
+
   const ECPE_INTAKE_PHASES = ["phase_1", "phase_2", "phase_3", "phase_4", "phase_5", "phase_6", "phase_7", "phase_8"];
   if (result.status === "passed" && result.output && result.output.length > 50 && ECPE_INTAKE_PHASES.includes(currentPhase.id)) {
     try {
@@ -1095,10 +1310,15 @@ async function advanceSessionInner(
     );
     logRuntimeSpine(sessionId, currentPhase.id, spine as unknown as Record<string, unknown>).catch(err => console.error(`[runtime-spine] Failed to log runtime spine for session ${sessionId}:`, err));
 
-    try {
-      await progressiveDecisionStateMerge(sessionId, currentPhase.id, result.output, userInput, session);
-    } catch (pdErr: any) {
-      console.error(`[PROGRESSIVE-DS] Session ${sessionId} phase ${currentPhase.id}: merge failed:`, pdErr?.message || pdErr);
+    if (phaseIsCorrupted) {
+      console.warn(`[MERGE-PROTECTION] Session ${sessionId} phase ${currentPhase.id}: Corrupted phase — state merge BLOCKED`);
+      await logSessionEvent(sessionId, "corrupted_merge_blocked", { phaseId: currentPhase.id });
+    } else {
+      try {
+        await progressiveDecisionStateMerge(sessionId, currentPhase.id, result.output, userInput, session);
+      } catch (pdErr: any) {
+        console.error(`[PROGRESSIVE-DS] Session ${sessionId} phase ${currentPhase.id}: merge failed:`, pdErr?.message || pdErr);
+      }
     }
   }
 
@@ -1150,6 +1370,7 @@ async function advanceSessionInner(
 
   if (isHardlocked || isKnowledgeGap || isReviewableGate) {
     clearSessionTransitionLogs(sessionId);
+    clearRunIntegrity(sessionId);
   }
 
   let ecpeSummary: Record<string, unknown> | null = null;
