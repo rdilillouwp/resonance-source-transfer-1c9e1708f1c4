@@ -31,8 +31,8 @@ The application has distinct Public User Interface and Admin Control Panel layer
 
 **Frontend:**
 - **Technology Stack**: React, TypeScript, Vite, Wouter, TanStack Query, Shadcn/ui, and Tailwind CSS.
-- **UI/UX**: Dark mode, three-zone layout, cyberpunk/luxury color palette, specific typography (Orbitron, JetBrains Mono, Inter), analysis type selection, image upload, comparative analysis panels, telemetry display, proof modal, and reproducibility features.
-- **Visualization**: CircularProtocolEngine for progress visualization and InsightFeed for contextual messages.
+- **UI/UX**: Dark mode, three-zone layout, cyberpunk/luxury color palette, specific typography, analysis type selection, image upload, comparative analysis panels, telemetry display, proof modal, and reproducibility features.
+- **Visualization**: CircularProtocolEngine for progress and InsightFeed for contextual messages.
 - **Admin Interface**: Dedicated navigation for sessions, analytics, intelligence, downloads, and settings.
 
 **Backend:**
@@ -67,6 +67,7 @@ The application has distinct Public User Interface and Admin Control Panel layer
 - **Field-First Generation Layer**: Generates all 6 public output fields directly via a targeted LLM call as the primary path, not a fallback, with explicit rubrics for fields like Confidence.
 - **Confidence Unification**: Ensures a single confidence value flows from the post-synthesis evaluator through the state and into public output.
 - **Corruption Recovery & Hard Fail Enforcement**: Detects and attempts to recover from corruption per phase. Unrecoverable corruption leads to hardlock.
+- **Alignment Calibration Layer**: Classifies decision modes and input types, recomputing Value Per Run (VPR) and confidence.
 - **Session Finalization Pipeline**: A consolidated function for comprehensive session completion, including quality gates and scoring.
 - **Execution Governor**: Sole authority for all routing decisions, including complexity classification, tier assignment (LOW/MEDIUM/HIGH), execution budgets, synthesis budgets, phase skip decisions, runtime sufficiency hooks, route adaptation authorization, and pre-synthesis decision type classification. Module: `server/lib/runtime/execution-governor.ts`.
 - **Content-Aware Phase Skipping**: Dynamically skips irrelevant phases to optimize execution.
@@ -74,14 +75,11 @@ The application has distinct Public User Interface and Admin Control Panel layer
 - **Phase Result Cache**: In-memory, hash-based cache for benchmark mode.
 - **Synthesis Isolation Harness**: Tools for independent testing and auditing of the synthesis engine.
 - **Live Structure Stream**: Second output channel for invariant structural insights during multi-phase processing.
-
-**System Boundary & Domain Positioning**
-- **System Role**: Post-model decision enforcement layer.
-- **System Boundary**: Defined in `server/lib/system-boundary.ts`, ensuring the system always post-processes model output and enforces structure.
-- **Domain Wedge**: Enterprise AI Decision Enforcement, defined in `server/lib/domain-wedge.ts`, including constraint templates and domain validation rules.
+- **System Boundary & Domain Positioning**: Defines the system as a post-model decision enforcement layer, with a clear boundary (`server/lib/system-boundary.ts`) and domain (`server/lib/domain-wedge.ts`).
 - **REST API Spec**: OpenAPI-style specification in `server/api-spec.ts`.
 - **Health Endpoint**: GET `/v1/health` for system status.
-- **System Manifest**: GET `/v1/system-manifest` for full system boundary and domain manifests.
+- **System Manifest**: GET `/v1/system-manifest` for boundary and domain manifests.
+- **Integration SDKs**: Node.js and Python SDKs available, wrapping all REST API endpoints.
 
 **Integration SDKs**
 - **Node.js SDK**: `sdk/node/index.ts` — TypeScript client (`ResonanceClient`) wrapping all REST API endpoints.

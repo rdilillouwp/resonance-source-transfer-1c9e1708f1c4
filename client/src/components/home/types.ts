@@ -45,6 +45,65 @@ export const DEMO_PROMPTS: DemoPrompt[] = [
   },
 ];
 
+export const DEMO_PROMPTS: { title: string; prompt: string }[] = [
+  {
+    title: "Stay or move for a better job",
+    prompt: `I've been at my job for 6 years making about $72k/year. It's stable, but I'm burned out and don't see any real growth or future there.
+
+I've been offered a new job in a different city that pays $88k, but it would require me to move away from my family and everything familiar. The new role also has a 90-day probation period where I could be let go without severance.
+
+I have about $9k in savings and my monthly expenses are around $3,000.
+
+My parents are getting older and I'm one of the few people nearby who can help them if something happens.
+
+If I stay, I feel like I'm slowly wasting time and opportunities. If I leave and it doesn't work out, I could end up unemployed in a new city with very little support.
+
+What should I do?`,
+  },
+  {
+    title: "Leave a long-term relationship or stay",
+    prompt: `I'm in a relationship that's been going on for 4 years. We care about each other, but we've had the same core issues for a long time and nothing really changes.
+
+We've talked about getting married, but I have a constant feeling that this isn't the right long-term fit, even though there's nothing "wrong" on the surface.
+
+I'm 31 and starting to feel pressure around time, especially if I want a family.
+
+If I stay, I'm afraid I'm settling and losing time. If I leave, I risk losing something stable and not finding something better.
+
+What should I do?`,
+  },
+  {
+    title: "Join a risky firm or protect family stability",
+    prompt: `I'm 43, have two kids, make about $118k a year, and have around $14k in savings. My job is stable, but I feel like I'm slowly becoming irrelevant in my field.
+
+A former colleague wants me to join him in starting a small firm. The upside is much higher if it works, but the first year would likely cut my income in half and there's no guarantee we land enough clients.
+
+My spouse is supportive emotionally, but realistically our household depends on my income staying reliable.
+
+If I stay where I am, I feel safer but stuck. If I leave and it goes badly, I put my whole family under pressure.
+
+What should I do?`,
+  },
+  {
+    title: "Buy a house or keep financial flexibility",
+    prompt: `I've been thinking about buying a house because I'm tired of renting, but interest rates are high and I'd use most of my savings for the down payment.
+
+I make about $84k a year, have no kids, around $26k saved, and my rent is manageable right now. Part of me thinks buying would finally make me feel stable, but another part of me thinks I'd be locking myself into a worse financial position just to feel like I'm moving forward.
+
+What should I do?`,
+  },
+  {
+    title: "Join a startup or keep steady income",
+    prompt: `I have a stable job making $120k a year, $40k in savings, and two kids. My coworker left to start a SaaS company and asked me to join as cofounder.
+
+The upside could be huge if it works, but I'd be taking a major pay cut and there's no guarantee we'd get to profitability. My spouse is nervous, and realistically my income is the financial anchor for the household.
+
+If I stay, I keep stability but may miss a rare opportunity. If I leave and it fails, I create financial stress for my family.
+
+What should I do?`,
+  },
+];
+
 export interface TimelineStage { name: string; state: StageState; retries?: number }
 
 export interface PhaseTimelineEntry {

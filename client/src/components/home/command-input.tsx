@@ -104,7 +104,9 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
     setInput(demo.prompt);
     setImageData(null);
     setUploadedFileName(null);
-    setContentType(demo.contentTypeHint);
+    if (demo.contentTypeHint) {
+      setContentType(demo.contentTypeHint);
+    }
   }
 
   return (
@@ -123,26 +125,34 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
       </div>
       {!input.trim() && !isRunning && (
         <div className="px-3 sm:px-5 py-3 border-b border-white/5" data-testid="section-getting-started">
-          <p className="text-[12px] font-mono mb-3" style={{ color: "rgba(229,233,240,0.50)" }}>
-            Try a realistic scenario to see what the engine surfaces across different input types
+          <p className="text-[13px] font-mono leading-relaxed mb-3" style={{ color: "rgba(229,233,240,0.72)" }}>
+            Realistic decision scenarios designed to show how the system handles high-stakes questions.
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2" data-testid="demo-prompt-gallery">
-            {DEMO_PROMPTS.map((demo) => (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2" data-testid="demo-gallery">
+            {DEMO_PROMPTS.map((demo, i) => (
               <button
-                key={demo.id}
+                key={i}
                 onClick={() => handleDemoSelect(demo)}
-                data-testid={`button-demo-${demo.id}`}
-                className="group text-left px-3 py-2.5 rounded-lg text-[12px] font-mono transition-all border hover:border-[rgba(74,222,128,0.28)] hover:bg-[rgba(74,222,128,0.07)] cursor-pointer"
+                data-testid={`demo-card-${i}`}
+                className="text-left px-3 py-2.5 rounded-lg text-[12px] font-mono transition-all border group"
                 style={{
                   borderColor: "rgba(74,222,128,0.12)",
                   background: "rgba(74,222,128,0.03)",
                 }}
+                onMouseEnter={e => {
+                  (e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(74,222,128,0.35)";
+                  (e.currentTarget as HTMLButtonElement).style.background = "rgba(74,222,128,0.07)";
+                }}
+                onMouseLeave={e => {
+                  (e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(74,222,128,0.12)";
+                  (e.currentTarget as HTMLButtonElement).style.background = "rgba(74,222,128,0.03)";
+                }}
               >
-                <span className="block font-semibold tracking-wide mb-1 transition-colors group-hover:brightness-125" style={{ color: "rgba(74,222,128,0.85)" }}>
+                <span className="block font-semibold tracking-wide mb-1 transition-colors group-hover:brightness-125" style={{ color: "rgba(74,222,128,0.90)" }}>
                   {demo.title}
                 </span>
-                <span className="block leading-relaxed line-clamp-2" style={{ color: "rgba(229,233,240,0.50)" }}>
-                  {demo.prompt.slice(0, 90)}…
+                <span className="block leading-relaxed line-clamp-2" style={{ color: "rgba(229,233,240,0.55)" }}>
+                  {demo.prompt.split("\n")[0]}
                 </span>
               </button>
             ))}
