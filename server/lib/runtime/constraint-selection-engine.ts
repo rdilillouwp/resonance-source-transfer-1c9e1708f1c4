@@ -465,7 +465,8 @@ export async function runConstraintSelectionEngine(
         });
       }
     } catch {
-      console.warn(`[CONSTRAINT-SELECTION] Session ${sessionId}: Cross-validation comparison failed — treating as passed`);
+      crossValidationPassed = false;
+      console.warn(`[CONSTRAINT-SELECTION] Session ${sessionId}: Cross-validation comparison failed — marking as failed (low confidence)`);
     }
   }
 
@@ -555,10 +556,11 @@ export async function runPsychBoundaryGate(
       while ((match = pattern.exec(output)) !== null) {
         const candidate = match[1].trim();
         if (candidate.length > 10 && !existingConstraintTexts.has(candidate.toLowerCase())) {
-          const isGroundedInInput = candidate.split(/\s+/).some(word =>
-            word.length > 4 && userInput.toLowerCase().includes(word.toLowerCase()),
-          );
-          if (isGroundedInInput) {
+          const candidateWords = candidate.split(/\s+/).filter(w => w.length > 4);
+          const inputLower = userInput.toLowerCase();
+          const matchingWords = candidateWords.filter(w => inputLower.includes(w.toLowerCase()));
+          const groundingRatio = candidateWords.length > 0 ? matchingWords.length / candidateWords.length : 0;
+          if (groundingRatio >= 0.3 && matchingWords.length >= 2) {
             newConstraints.push(candidate);
           }
         }
