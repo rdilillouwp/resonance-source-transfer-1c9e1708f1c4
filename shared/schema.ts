@@ -1333,3 +1333,45 @@ export const insertCalibrationProfileSchema = createInsertSchema(calibrationProf
 
 export type CalibrationProfile = typeof calibrationProfiles.$inferSelect;
 export type InsertCalibrationProfile = z.infer<typeof insertCalibrationProfileSchema>;
+
+export const decisionProofObjects = pgTable("decision_proof_objects", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id).notNull().unique(),
+  proofVersion: integer("proof_version").notNull().default(1),
+  inputHash: text("input_hash").notNull(),
+  decision: text("decision").notNull(),
+  primaryRisk: text("primary_risk").notNull(),
+  reasoningFingerprint: text("reasoning_fingerprint").notNull(),
+  constraintMap: json("constraint_map").notNull(),
+  confidence: real("confidence").notNull(),
+  executionHash: text("execution_hash").notNull(),
+  replayData: json("replay_data").notNull(),
+  timestamp: text("timestamp").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertDecisionProofObjectSchema = createInsertSchema(decisionProofObjects).omit({ id: true, createdAt: true });
+
+export type DecisionProofObjectRecord = typeof decisionProofObjects.$inferSelect;
+export type InsertDecisionProofObject = z.infer<typeof insertDecisionProofObjectSchema>;
+
+export const enterpriseAuditEntries = pgTable("enterprise_audit_entries", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id).notNull(),
+  input: text("input").notNull(),
+  constraints: json("constraints").notNull(),
+  decision: text("decision").notNull(),
+  risk: text("risk").notNull(),
+  reasoningFingerprint: text("reasoning_fingerprint").notNull(),
+  confidence: real("confidence").notNull(),
+  executionPath: json("execution_path").notNull(),
+  proofHash: text("proof_hash").notNull(),
+  timestamps: json("timestamps").notNull(),
+  metadata: json("metadata"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertEnterpriseAuditEntrySchema = createInsertSchema(enterpriseAuditEntries).omit({ id: true, createdAt: true });
+
+export type EnterpriseAuditEntry = typeof enterpriseAuditEntries.$inferSelect;
+export type InsertEnterpriseAuditEntry = z.infer<typeof insertEnterpriseAuditEntrySchema>;

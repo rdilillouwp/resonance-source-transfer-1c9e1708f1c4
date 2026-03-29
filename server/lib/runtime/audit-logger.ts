@@ -178,6 +178,41 @@ export async function logRuntimeSpine(
   });
 }
 
+export interface EnterpriseAuditInput {
+  sessionId: number;
+  input: string;
+  constraints: Record<string, string>;
+  decision: string;
+  risk: string;
+  reasoningFingerprint: string;
+  confidence: number;
+  executionPath: string[];
+  proofHash: string;
+  modelParameters?: Record<string, unknown>;
+}
+
+export async function logEnterpriseAuditEntry(
+  data: EnterpriseAuditInput
+): Promise<void> {
+  const now = new Date().toISOString();
+  await storage.createEnterpriseAuditEntry({
+    sessionId: data.sessionId,
+    input: data.input,
+    constraints: data.constraints,
+    decision: data.decision,
+    risk: data.risk,
+    reasoningFingerprint: data.reasoningFingerprint,
+    confidence: data.confidence,
+    executionPath: data.executionPath,
+    proofHash: data.proofHash,
+    timestamps: {
+      decisionAt: now,
+      auditLoggedAt: now,
+    },
+    metadata: data.modelParameters ? { modelParameters: data.modelParameters } : null,
+  });
+}
+
 export async function logSecurityViolation(
   sessionId: number,
   violation: string,

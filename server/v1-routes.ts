@@ -696,10 +696,59 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
         return res.status(429).json({ error: "Rate limit exceeded. Max 10 requests per minute." });
       }
 
+      const decisionProofSchema = z.object({
+        proofVersion: z.number().int().min(1),
+        inputHash: z.string().min(1).max(128),
+        decision: z.string().min(1),
+        primaryRisk: z.string().min(1).max(64),
+        reasoningFingerprint: z.string().min(1).max(128),
+        constraintMap: z.record(z.string()),
+        confidence: z.number().min(0).max(100),
+        executionHash: z.string().min(1).max(128),
+        signature: z.string().min(1).max(128).optional(),
+        timestamp: z.number().positive(),
+        replay: z.object({
+          executionPath: z.array(z.string()),
+          modelParameters: z.record(z.unknown()),
+          decisionStateSnapshot: z.record(z.unknown()),
+          inputHash: z.string(),
+        }),
+        sessionId: z.number().int().positive(),
+        runId: z.string(),
+      });
+
+      const decisionProofParsed = decisionProofSchema.safeParse(req.body);
+      if (decisionProofParsed.success) {
+        const { verifyDecisionProof } = await import("./lib/runtime/proof/decision-proof");
+        const proof = decisionProofParsed.data as any;
+        const result = verifyDecisionProof(proof);
+
+        const storedProof = await storage.getDecisionProofObject(proof.sessionId);
+        if (storedProof) {
+          if (storedProof.executionHash !== proof.executionHash) {
+            result.valid = false;
+            result.status = "INVALID";
+            result.mismatches.push(`stored execution_hash mismatch: stored=${storedProof.executionHash.slice(0, 16)}..., provided=${proof.executionHash.slice(0, 16)}...`);
+          }
+          if (storedProof.inputHash !== proof.inputHash) {
+            result.valid = false;
+            result.status = "INVALID";
+            result.mismatches.push(`stored input_hash mismatch`);
+          }
+          if (storedProof.reasoningFingerprint !== proof.reasoningFingerprint) {
+            result.valid = false;
+            result.status = "INVALID";
+            result.mismatches.push(`stored reasoning_fingerprint mismatch`);
+          }
+        }
+
+        return res.json(result);
+      }
+
       const verifySchema = z.object({
         chain: z.array(z.string().max(128)).min(1).max(100),
         rootHash: z.string().min(1).max(128),
-        proofVersion: z.number().int().min(1).max(2).optional(),
+        proofVersion: z.number().int().min(1).max(3).optional(),
         steps: z.array(z.object({
           phaseId: z.string().max(64),
           outputHash: z.string().max(128),
@@ -713,7 +762,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
       if (!parsed.success) {
         return res.status(400).json({
           valid: false,
-          error: "Invalid proof format.",
+          error: "Invalid proof format. Submit a Decision Proof Object or a hash chain proof.",
           details: parsed.error.flatten().fieldErrors,
         });
       }
@@ -723,6 +772,88 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
       return res.json(result);
     } catch (err: any) {
       console.error("[V1] POST /v1/verify error:", err);
+      return res.status(500).json({ error: "Internal server error." });
+    }
+  });
+
+  app.get("/v1/audit/:sessionId", apiKeyAuth, async (req: Request, res: Response) => {
+    try {
+      const ip = getClientIp(req);
+      const rlKey = `audit:${ip}`;
+      const rlResult = await storage.checkAndIncrementRateLimit(rlKey, 20, RATE_LIMIT_WINDOW_MS);
+      if (!rlResult.allowed) {
+        return res.status(429).json({ error: "Rate limit exceeded. Max 20 requests per minute." });
+      }
+
+      const sessionId = parseInt(req.params.sessionId, 10);
+      if (isNaN(sessionId) || sessionId <= 0) {
+        return res.status(400).json({ error: "Invalid session ID." });
+      }
+
+      const session = await storage.getSession(sessionId);
+      if (!session) {
+        return res.status(404).json({ error: "Session not found." });
+      }
+
+      const enterpriseEntries = await storage.getEnterpriseAuditEntries(sessionId);
+      const decisionProof = await storage.getDecisionProofObject(sessionId);
+      const auditLogs = await storage.getAuditLogs(sessionId);
+
+      const structuredLogs = auditLogs.map(log => ({
+        id: log.id,
+        action: log.action,
+        timestamp: log.createdAt,
+        details: log.details,
+        hasPrompt: !!log.prompt,
+        hasOutput: !!log.output,
+      }));
+
+      return res.json({
+        sessionId,
+        status: session.status,
+        enterpriseAudit: enterpriseEntries,
+        decisionProof: decisionProof ? {
+          proofVersion: decisionProof.proofVersion,
+          inputHash: decisionProof.inputHash,
+          decision: decisionProof.decision,
+          primaryRisk: decisionProof.primaryRisk,
+          reasoningFingerprint: decisionProof.reasoningFingerprint,
+          constraintMap: decisionProof.constraintMap,
+          confidence: decisionProof.confidence,
+          executionHash: decisionProof.executionHash,
+          replayData: decisionProof.replayData,
+          timestamp: decisionProof.timestamp,
+        } : null,
+        auditTrail: structuredLogs,
+        retrievedAt: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      console.error("[V1] GET /v1/audit/:sessionId error:", err);
+      return res.status(500).json({ error: "Internal server error." });
+    }
+  });
+
+  app.get("/v1/audit", apiKeyAuth, async (req: Request, res: Response) => {
+    try {
+      const ip = getClientIp(req);
+      const rlKey = `audit-list:${ip}`;
+      const rlResult = await storage.checkAndIncrementRateLimit(rlKey, 10, RATE_LIMIT_WINDOW_MS);
+      if (!rlResult.allowed) {
+        return res.status(429).json({ error: "Rate limit exceeded. Max 10 requests per minute." });
+      }
+
+      const limit = Math.min(parseInt(req.query.limit as string, 10) || 50, 100);
+      const offset = Math.max(parseInt(req.query.offset as string, 10) || 0, 0);
+      const sessionId = req.query.sessionId ? parseInt(req.query.sessionId as string, 10) : undefined;
+
+      const entries = await storage.getEnterpriseAuditEntriesPaginated({ sessionId, limit, offset });
+      return res.json({
+        entries,
+        pagination: { limit, offset, count: entries.length },
+        retrievedAt: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      console.error("[V1] GET /v1/audit error:", err);
       return res.status(500).json({ error: "Internal server error." });
     }
   });

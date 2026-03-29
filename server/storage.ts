@@ -48,6 +48,10 @@ benchmarks, benchmarkResults,
   type EvaluationSet, type InsertEvaluationSet, type EvaluationResponse, type InsertEvaluationResponse,
   calibrationProfiles,
   type CalibrationProfile, type InsertCalibrationProfile,
+  decisionProofObjects,
+  type DecisionProofObjectRecord, type InsertDecisionProofObject,
+  enterpriseAuditEntries,
+  type EnterpriseAuditEntry, type InsertEnterpriseAuditEntry,
 } from "@shared/schema";
 import { eq, desc, asc, and, gte, gt, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -454,6 +458,13 @@ export interface IStorage {
   getCalibrationProfileByInviteCode(inviteCodeId: number): Promise<CalibrationProfile | undefined>;
   updateCalibrationProfile(id: number, updates: Partial<InsertCalibrationProfile>): Promise<CalibrationProfile>;
   updateCalibrationProfileLanding(inviteCodeId: number, landing: { greeting: string; description: string; prompts: { title: string; prompt: string }[] }): Promise<CalibrationProfile | undefined>;
+
+  createDecisionProofObject(data: InsertDecisionProofObject): Promise<DecisionProofObjectRecord>;
+  getDecisionProofObject(sessionId: number): Promise<DecisionProofObjectRecord | undefined>;
+
+  createEnterpriseAuditEntry(data: InsertEnterpriseAuditEntry): Promise<EnterpriseAuditEntry>;
+  getEnterpriseAuditEntries(sessionId: number): Promise<EnterpriseAuditEntry[]>;
+  getEnterpriseAuditEntriesPaginated(options?: { sessionId?: number; limit?: number; offset?: number }): Promise<EnterpriseAuditEntry[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -3121,6 +3132,41 @@ export class DatabaseStorage implements IStorage {
       .where(eq(calibrationProfiles.inviteCodeId, inviteCodeId))
       .returning();
     return updated;
+  }
+
+  async createDecisionProofObject(data: InsertDecisionProofObject): Promise<DecisionProofObjectRecord> {
+    const [created] = await db.insert(decisionProofObjects).values(data).returning();
+    return created;
+  }
+
+  async getDecisionProofObject(sessionId: number): Promise<DecisionProofObjectRecord | undefined> {
+    const [row] = await db.select().from(decisionProofObjects).where(eq(decisionProofObjects.sessionId, sessionId));
+    return row;
+  }
+
+  async createEnterpriseAuditEntry(data: InsertEnterpriseAuditEntry): Promise<EnterpriseAuditEntry> {
+    const [created] = await db.insert(enterpriseAuditEntries).values(data).returning();
+    return created;
+  }
+
+  async getEnterpriseAuditEntries(sessionId: number): Promise<EnterpriseAuditEntry[]> {
+    return await db.select().from(enterpriseAuditEntries)
+      .where(eq(enterpriseAuditEntries.sessionId, sessionId))
+      .orderBy(desc(enterpriseAuditEntries.createdAt));
+  }
+
+  async getEnterpriseAuditEntriesPaginated(options?: { sessionId?: number; limit?: number; offset?: number }): Promise<EnterpriseAuditEntry[]> {
+    const lim = options?.limit ?? 50;
+    const off = options?.offset ?? 0;
+    let query = db.select().from(enterpriseAuditEntries).orderBy(desc(enterpriseAuditEntries.createdAt)).limit(lim).offset(off);
+    if (options?.sessionId) {
+      return await db.select().from(enterpriseAuditEntries)
+        .where(eq(enterpriseAuditEntries.sessionId, options.sessionId))
+        .orderBy(desc(enterpriseAuditEntries.createdAt))
+        .limit(lim)
+        .offset(off);
+    }
+    return await query;
   }
 }
 

@@ -599,6 +599,85 @@ async function runSequentialLoop(
       console.error(`[SEQ] Failed to generate verification ID for session ${sessionId}:`, vidErr);
     }
 
+    try {
+      const proofSession = await storage.getSession(sessionId);
+      if (proofSession && (proofSession.status === "completed" || proofSession.status === "completed_with_errors")) {
+        const proofPhaseExecs = await storage.getPhaseExecutions(sessionId).catch(() => []);
+        const proofLogs = await storage.getAuditLogs(sessionId);
+        const proofInputLog = proofLogs.find(l => l.action === "session_input");
+        const proofInput = proofInputLog?.prompt || input;
+        const proofDecision = proofSession.standardOutput ? proofSession.standardOutput.slice(0, 500) : proofSession.status;
+        const proofExecutionPath = proofPhaseExecs.map(p => p.phaseId);
+        const proofConstraints: Record<string, string> = {};
+        const constraintLog = proofLogs.find(l => l.action === "route_adaptation" || l.action === "route_selected");
+        if (constraintLog?.details && typeof constraintLog.details === "object") {
+          const cd = constraintLog.details as Record<string, unknown>;
+          if (cd.reasons && Array.isArray(cd.reasons)) {
+            (cd.reasons as string[]).forEach((r, i) => { proofConstraints[`constraint_${i}`] = r; });
+          }
+        }
+        const proofRisk = proofSession.status === "hardlocked" ? "HIGH" : proofSession.status === "completed_with_errors" ? "MEDIUM" : "LOW";
+        const proofConfidence = computeIntegrityScore(
+          proofSession.status as any,
+          proofPhaseExecs.reduce((s, p) => s + (p.retries ?? 0), 0),
+          proofPhaseExecs.filter(p => p.status === "passed").length,
+          routePhases.length,
+          0
+        );
+        const proofModelParams: Record<string, unknown> = {};
+        proofPhaseExecs.forEach(p => {
+          if (p.providerUsed) proofModelParams[p.phaseId] = { provider: p.providerUsed };
+        });
+        const { generateDecisionProof } = await import("./lib/runtime/proof/decision-proof");
+        const decisionProof = generateDecisionProof({
+          sessionId,
+          input: proofInput,
+          decision: proofDecision,
+          primaryRisk: proofRisk,
+          reasoning: proofLogs.filter(l => l.action === "phase_passed").map(l => l.output || "").join("\n"),
+          constraints: proofConstraints,
+          confidence: proofConfidence,
+          executionPath: proofExecutionPath,
+          modelParameters: proofModelParams,
+          decisionState: {
+            status: proofSession.status,
+            phasesCompleted: proofPhaseExecs.filter(p => p.status === "passed").length,
+            totalPhases: routePhases.length,
+            routeProfile: proofSession.routeProfile,
+          },
+        });
+        await storage.createDecisionProofObject({
+          sessionId,
+          proofVersion: decisionProof.proofVersion,
+          inputHash: decisionProof.inputHash,
+          decision: decisionProof.decision,
+          primaryRisk: decisionProof.primaryRisk,
+          reasoningFingerprint: decisionProof.reasoningFingerprint,
+          constraintMap: decisionProof.constraintMap,
+          confidence: decisionProof.confidence,
+          executionHash: decisionProof.executionHash,
+          replayData: decisionProof.replay,
+          timestamp: decisionProof.timestamp.toString(),
+        }).catch(err => console.error(`[SEQ] Failed to store decision proof for session ${sessionId}:`, err));
+        const { logEnterpriseAuditEntry } = await import("./lib/runtime/audit-logger");
+        await logEnterpriseAuditEntry({
+          sessionId,
+          input: proofInput,
+          constraints: proofConstraints,
+          decision: proofDecision,
+          risk: proofRisk,
+          reasoningFingerprint: decisionProof.reasoningFingerprint,
+          confidence: proofConfidence,
+          executionPath: proofExecutionPath,
+          proofHash: decisionProof.executionHash,
+          modelParameters: proofModelParams,
+        }).catch(err => console.error(`[SEQ] Failed to log enterprise audit for session ${sessionId}:`, err));
+        console.log(`[SEQ] Decision proof object and enterprise audit entry created for session ${sessionId}`);
+      }
+    } catch (proofErr: any) {
+      console.error(`[SEQ] Failed to generate decision proof for session ${sessionId}:`, proofErr);
+    }
+
     const preSynthSession = await storage.getSession(sessionId);
     if (preSynthSession && (preSynthSession.status === "completed" || preSynthSession.status === "completed_with_errors" || preSynthSession.status === "finalizing") && !preSynthSession.synthesizedOutput) {
       console.log(`[SYNTHESIS] Session ${sessionId}: triggered from runSequentialLoop completion (fallback — synthesizedOutput was null)`);
