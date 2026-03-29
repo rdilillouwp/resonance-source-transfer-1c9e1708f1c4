@@ -1,0 +1,224 @@
+RESONANCE — 373 + V2 OUTPUT SYSTEM (COMBINED FINAL SPEC)
+
+======================================================================
+CORE PRINCIPLE
+======================================================================
+
+Do NOT change how decisions are derived.
+
+Do NOT weaken constraint enforcement.
+
+Do NOT introduce new reasoning paths.
+
+373 remains the enforcement layer.
+
+V2 replaces ONLY the user-facing presentation.
+
+Internal structure stays 6-field.
+External presentation becomes a single cohesive decision artifact.
+
+======================================================================
+LAYER 1 — 373 (ENFORCEMENT — INTERNAL, NON-VISIBLE)
+======================================================================
+
+The system MUST still generate:
+
+- DECISION
+- PRIMARY RISK
+- WHY
+- WHAT WOULD MAKE THIS WRONG
+- DO THIS NEXT
+- CONFIDENCE
+
+These are NOT optional.
+These are NOT merged internally.
+These are NOT removed.
+
+They are enforced with:
+
+1. Dominant assertion validation (not sentence count)
+2. WHY = dominantConstraint (discard all others)
+3. PRIMARY RISK must include:
+   - WHO
+   - WHAT
+   - WHEN
+   - situation-specific anchor
+4. REVERSAL must be grounded in:
+   - input numbers OR
+   - explicit constraints OR
+   - directly implied real-world events
+5. No hedging / soft qualifiers in DECISION
+6. Clause violation rejection (no hidden multi-driver reasoning)
+7. Regenerate on failure — do not truncate blindly
+
+This layer guarantees:
+- correctness
+- determinism
+- non-generic output
+- structural integrity
+
+======================================================================
+LAYER 2 — V2 (PRESENTATION — USER-FACING OUTPUT)
+======================================================================
+
+The user does NOT see labeled sections.
+
+The output is rendered as a single cohesive artifact that reads as a resolved decision.
+
+The structure is implicit, not labeled.
+
+----------------------------------------------------------------------
+V2 OUTPUT FORMAT (MANDATORY)
+----------------------------------------------------------------------
+
+PARAGRAPH 1 — DECISION + WHY (MERGED)
+
+- Starts with constraint-anchored decision
+- Immediately followed by dominant driver
+- Reads as a single continuous assertion
+- No labels, no headers
+
+Example pattern:
+“Given [constraint], [action] is [necessary/unacceptable], because [dominant driver].”
+
+---
+
+PARAGRAPH 2 — FAILURE PATH (PRIMARY RISK)
+
+- Describes the concrete failure scenario
+- Must include WHO, WHAT, WHEN
+- Reads as what actually happens if wrong action is taken
+- No label like “Primary Risk”
+
+---
+
+PARAGRAPH 3 — REVERSAL CONDITION
+
+- Defines what would invalidate the decision
+- Must be grounded in real signals
+- Reads as:
+  “This changes if…” or equivalent natural phrasing
+
+---
+
+PARAGRAPH 4 — ACTION
+
+- Direct, concrete next step
+- No abstraction
+- No label like “Do This Next”
+
+---
+
+FINAL LINE — CONFIDENCE
+
+- Single line at end
+- Format:
+Confidence: Low / Medium / High
+
+No explanation.
+
+----------------------------------------------------------------------
+GLOBAL PRESENTATION RULES
+----------------------------------------------------------------------
+
+1. NO LABELS
+Do not show:
+- DECISION
+- WHY
+- PRIMARY RISK
+- etc.
+
+2. NO TEMPLATE FEEL
+Output must not read like a form or checklist.
+
+3. FLOW MUST FEEL NATURAL
+Each paragraph must connect logically to the next.
+
+4. NO REPETITION
+Information must not be restated across paragraphs.
+
+5. NO GENERIC LANGUAGE
+If a sentence could apply to another user, it is invalid.
+
+6. NO STRUCTURAL LEAKAGE
+Do not expose internal field boundaries.
+
+----------------------------------------------------------------------
+MAPPING (INTERNAL → EXTERNAL)
+----------------------------------------------------------------------
+
+DECISION + WHY → Paragraph 1  
+PRIMARY RISK → Paragraph 2  
+WHAT WOULD MAKE THIS WRONG → Paragraph 3  
+DO THIS NEXT → Paragraph 4  
+CONFIDENCE → Final line  
+
+----------------------------------------------------------------------
+VALIDATION (CRITICAL)
+----------------------------------------------------------------------
+
+Validation occurs BEFORE presentation.
+
+If any internal field fails 373 rules:
+- reject
+- regenerate
+- do not render V2 output
+
+Presentation layer does NOT fix logic.
+It only formats validated content.
+
+----------------------------------------------------------------------
+FAIL CONDITIONS (V2)
+----------------------------------------------------------------------
+
+Reject output if:
+
+- paragraphs feel disconnected
+- decision reads like advice instead of consequence
+- risk reads like category instead of scenario
+- reversal is not grounded in reality
+- output feels like a template
+- tone becomes generic or reusable
+
+----------------------------------------------------------------------
+INTENDED EFFECT
+----------------------------------------------------------------------
+
+The output must feel like:
+
+- a resolved conclusion
+- grounded in the user’s actual situation
+- unavoidable given their constraints
+
+The user should feel:
+
+“This is what happens if I follow or ignore this.”
+
+NOT:
+
+“This is a structured answer.”
+
+======================================================================
+FINAL STATE
+======================================================================
+
+373 ensures:
+- correctness
+- dominance
+- non-generic reasoning
+
+V2 ensures:
+- perceived intelligence
+- psychological impact
+- removal of “AI template feel”
+
+Together:
+
+The system outputs:
+- one cohesive decision artifact
+- backed by enforced internal structure
+- delivered without visible scaffolding
+
+======================================================================
+END
+======================================================================

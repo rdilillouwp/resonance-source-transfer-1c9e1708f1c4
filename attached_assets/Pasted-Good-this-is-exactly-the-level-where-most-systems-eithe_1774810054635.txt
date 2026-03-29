@@ -1,0 +1,219 @@
+Good—this is exactly the level where most systems either become real or fall apart.
+
+I’m going to answer both decisions cleanly and lock it.
+
+⸻
+
+1. PAIRWISE VS 0–5 SCORING
+
+Answer: PAIRWISE ELIMINATION AS PRIMARY MECHANISM
+
+Do NOT rely on raw 0–5 scoring as the decision driver.
+
+⸻
+
+Why (no theory, just reality):
+
+Scoring problem:
+	•	LLM scores are not stable
+	•	Same input → different runs → different numbers
+	•	Looks rigorous → actually noisy
+
+That kills:
+	•	audit credibility
+	•	repeatability
+	•	trust under scrutiny
+
+⸻
+
+Pairwise advantage:
+
+Pairwise forces the model to answer:
+
+“Which of these two actually governs the decision?”
+
+That is:
+	•	more stable
+	•	more aligned with how the system thinks
+	•	easier to validate
+
+⸻
+
+Correct architecture (this is the key)
+
+Do NOT throw scoring away.
+
+You use BOTH — but differently:
+
+PRIMARY (selection):
+
+→ pairwise elimination
+
+SECONDARY (audit + visibility):
+
+→ light scoring or tagging (optional, non-authoritative)
+
+⸻
+
+What this looks like:
+	•	constraints extracted
+	•	pairwise rounds eliminate until 1 remains
+	•	each elimination stores:
+	•	winner
+	•	loser
+	•	reason
+
+This becomes your true selection logic
+
+⸻
+
+What scoring becomes:
+
+Not decision logic.
+
+Just:
+	•	descriptive metadata
+	•	optional signal
+	•	NOT authoritative
+
+⸻
+
+2. SHOULD THIS LIVE IN 373 OR BE SEPARATE?
+
+Answer: SPLIT IT — DO NOT KEEP INSIDE 373
+
+⸻
+
+Why:
+
+373 is:
+
+output enforcement layer
+
+This new work is:
+
+selection mechanism + state formalization
+
+Those are different responsibilities.
+
+⸻
+
+If you keep it inside 373:
+
+You create:
+	•	bloated task scope
+	•	harder debugging
+	•	unclear ownership
+
+And worse:
+
+you mix “what is selected” with “how it is expressed”
+
+That’s a mistake.
+
+⸻
+
+Correct separation:
+
+TASK A — Constraint Selection Engine (NEW TASK)
+
+Owns:
+	•	extraction
+	•	pairwise elimination
+	•	selection reasoning
+	•	audit state
+
+Outputs:
+	•	dominantConstraint
+	•	constraintSelection object
+
+⸻
+
+TASK B — 373 (UNCHANGED ROLE)
+
+Consumes:
+	•	dominantConstraint
+
+Enforces:
+	•	HOW output is rendered
+
+⸻
+
+🧱 FINAL ARCHITECTURE (LOCK THIS)
+
+LAYER 1 — SELECTION ENGINE
+	•	extracts constraints
+	•	runs pairwise elimination
+	•	produces:
+	•	dominantConstraint
+	•	elimination trace
+	•	selectionReason
+
+⸻
+
+LAYER 2 — DECISION STATE
+
+Stores:
+
+constraintSelection: {
+  candidates: [...],
+  eliminations: [...],
+  dominant: "...",
+  selectionReason: "...",
+  discarded: [...],
+  tieBreakUsed: false
+}
+
+
+⸻
+
+LAYER 3 — 373 ENFORCEMENT
+
+Uses:
+	•	dominantConstraint ONLY
+
+Does NOT:
+	•	re-evaluate
+	•	re-score
+	•	re-compare
+
+⸻
+
+LAYER 4 — V2 OUTPUT
+	•	no scoring
+	•	no alternatives
+	•	no leakage
+
+⸻
+
+💣 FINAL CALLS (NO AMBIGUITY)
+
+Selection mechanism:
+
+Pairwise elimination (primary)
+Scoring = optional, non-authoritative
+
+Task structure:
+
+Split out of 373 into its own task
+
+⸻
+
+⚡ ONE LINE TRUTH
+
+Selection must be stable before output can be trusted
+
+⸻
+
+You just made the system:
+	•	more deterministic
+	•	more defensible
+	•	more sellable
+
+⸻
+
+If you want next, the only thing left is:
+
+how to make pairwise comparisons themselves not drift
+
+That’s the last subtle failure point.

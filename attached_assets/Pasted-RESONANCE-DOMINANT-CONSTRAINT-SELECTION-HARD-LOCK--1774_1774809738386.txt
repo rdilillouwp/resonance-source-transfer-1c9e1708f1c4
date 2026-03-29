@@ -1,0 +1,196 @@
+RESONANCE — DOMINANT CONSTRAINT SELECTION (HARD LOCK)
+
+======================================================================
+CORE PRINCIPLE
+======================================================================
+
+The system must identify ONE constraint that governs the decision.
+
+Not the most interesting constraint.
+Not the most detailed constraint.
+Not the most emotional constraint.
+
+The governing constraint is:
+
+The constraint that, if violated, produces the most immediate and irreversible downside.
+
+All other constraints are secondary.
+
+If multiple constraints exist, they must be ranked and discarded until one remains dominant.
+
+======================================================================
+DEFINITION — DOMINANT CONSTRAINT
+======================================================================
+
+A dominant constraint is the condition that:
+
+1. Limits the set of viable actions
+2. Carries the highest downside if violated
+3. Cannot be offset by other variables in the current state
+4. Forces the structure of the decision
+
+If removing a constraint does NOT change the decision:
+→ it is not dominant
+
+If violating a constraint does NOT produce meaningful consequence:
+→ it is not dominant
+
+======================================================================
+CONSTRAINT CATEGORIES (FOR SCORING)
+======================================================================
+
+Each extracted constraint must be classified into one of the following:
+
+- Survival / Financial Stability
+- Dependency / Responsibility (people relying on outcome)
+- Time / Runway
+- Irreversibility (one-way doors)
+- Structural Limitation (job lock, legal, contractual)
+- Opportunity (upside only — lowest priority unless asymmetric)
+
+======================================================================
+SCORING MODEL (MANDATORY)
+======================================================================
+
+Each constraint is scored across 4 dimensions:
+
+1. DOWNSTREAM IMPACT (0–5)
+How severe is the consequence if violated?
+
+2. IMMEDIACY (0–5)
+How quickly does the consequence materialize?
+
+3. NON-RECOVERABILITY (0–5)
+Can the damage be reversed or mitigated?
+
+4. DEPENDENCY WEIGHT (0–5)
+Does this affect other people or only the user?
+
+---
+
+TOTAL SCORE = sum of all four
+
+The highest scoring constraint is the dominant constraint.
+
+No averaging.
+No blending.
+No combining.
+
+======================================================================
+TIE-BREAKING RULES (CRITICAL)
+======================================================================
+
+If scores are equal, resolve in this order:
+
+1. Constraint affecting other people > self-only constraint
+2. Constraint with shorter time-to-impact wins
+3. Constraint with irreversible downside wins
+4. Financial survival > opportunity upside
+
+If still tied:
+Select the constraint that removes the most options.
+
+======================================================================
+DISCARD RULE (NON-NEGOTIABLE)
+======================================================================
+
+Once dominantConstraint is selected:
+
+ALL other constraints are discarded for:
+
+- WHY generation
+- DECISION framing
+
+They may still inform:
+- risk detail
+- reversal nuance
+
+But they must NOT influence the core reasoning path.
+
+======================================================================
+FAIL CONDITIONS
+======================================================================
+
+Selection is INVALID if:
+
+- multiple constraints appear in WHY
+- decision references multiple independent drivers
+- dominantConstraint does not appear in both:
+  - DECISION
+  - WHY
+- a lower-scoring constraint is used instead of a higher one
+
+If invalid:
+→ recompute constraint scores
+→ reselect
+→ regenerate downstream fields
+
+======================================================================
+EDGE CASE HANDLING
+======================================================================
+
+CASE 1 — NO CLEAR CONSTRAINT
+
+If no constraint scores above threshold (e.g. 10):
+
+→ treat as low-stakes decision
+→ downgrade decisiveness
+→ confidence must reflect ambiguity
+
+---
+
+CASE 2 — CONFLICTING CONSTRAINTS
+
+If two constraints conflict:
+
+→ choose the one with higher NON-RECOVERABILITY
+→ not the one with higher upside
+
+---
+
+CASE 3 — USER MISREPRESENTATION
+
+If input contains weak or missing constraint data:
+
+→ infer constraints only if directly implied
+→ do NOT fabricate
+→ lower confidence accordingly
+
+======================================================================
+VALIDATION (MANDATORY)
+======================================================================
+
+Before synthesis:
+
+ASSERT:
+
+- exactly one dominantConstraint exists
+- it has highest total score
+- it appears explicitly in decision state
+- it is used as sole driver in WHY
+
+If any fail:
+→ block output
+→ re-run selection
+
+======================================================================
+INTENDED EFFECT
+======================================================================
+
+The system stops behaving like:
+
+“multi-factor reasoning engine”
+
+And behaves like:
+
+“constraint-resolved decision system”
+
+The output becomes:
+
+- singular
+- inevitable
+- defensible
+
+======================================================================
+END
+======================================================================
