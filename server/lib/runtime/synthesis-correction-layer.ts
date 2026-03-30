@@ -1174,8 +1174,19 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
 
   const riskCheck = validatePrimaryRisk(corrected.primaryRisk, state.dominantConstraint, state.metadata.userInput);
   if (!riskCheck.valid) {
-    corrected.primaryRisk = reduceToPrimaryRisk(corrected.primaryRisk);
-    if (!corrected.primaryRisk.endsWith(".")) corrected.primaryRisk += ".";
+    const hasScenarioGap = riskCheck.reasons.some(r => r.includes("no scenario-specific facts") || r.includes("misaligned with dominant"));
+    if (hasScenarioGap && state.dominantConstraint && corrected.decision) {
+      const anchored = buildConstraintAnchoredRisk(state);
+      if (anchored.length > 20) {
+        corrected.primaryRisk = anchored.endsWith(".") ? anchored : anchored + ".";
+      } else {
+        corrected.primaryRisk = reduceToPrimaryRisk(corrected.primaryRisk);
+        if (!corrected.primaryRisk.endsWith(".")) corrected.primaryRisk += ".";
+      }
+    } else {
+      corrected.primaryRisk = reduceToPrimaryRisk(corrected.primaryRisk);
+      if (!corrected.primaryRisk.endsWith(".")) corrected.primaryRisk += ".";
+    }
     corrections.push(`PRIMARY RISK: corrected (${riskCheck.reasons.join("; ")})`);
   }
 
