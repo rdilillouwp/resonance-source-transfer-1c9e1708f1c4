@@ -348,6 +348,7 @@ export async function executePhase(
     status: "executing",
     retries: 0,
     externalConstraintRetries: 0,
+    infrastructureRetries: 0,
     stepHash: null,
     stepHashTimestamp: null,
     phaseInputHash: null,
@@ -396,7 +397,7 @@ export async function executePhase(
     stepHashTimestamp = String(timestamp);
   }
 
-  await storage.updatePhaseExecution(phaseExec.id, finalStatus, result.retries, result.externalConstraintRetries, stepHash, stepHashTimestamp, inputHashValue, outputHashValue, proofVersion, result.provider);
+  await storage.updatePhaseExecution(phaseExec.id, finalStatus, result.retries, result.externalConstraintRetries, stepHash, stepHashTimestamp, inputHashValue, outputHashValue, proofVersion, result.provider, result.infrastructureRetries);
 
   // Log the execution
   await logPhaseExecution(ctx.sessionId, phaseExec.id, result);

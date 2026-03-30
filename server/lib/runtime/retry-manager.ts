@@ -181,6 +181,8 @@ export async function executeWithRetry(
   let lastValidation = null;
   let retries = 0;
   let externalConstraintRetries = 0;
+  let infrastructureRetries = 0;
+  let lastAttemptWasInfrastructureFailure = false;
   let promptTokens = 0;
   let completionTokens = 0;
   let model = "";
@@ -239,6 +241,7 @@ export async function executeWithRetry(
           },
           retries: 0,
           externalConstraintRetries: 0,
+          infrastructureRetries: 0,
           model: "",
           provider: ctx.provider,
           promptTokens: 0,
@@ -251,11 +254,19 @@ export async function executeWithRetry(
 
   for (let attempt = 0; attempt <= phase.retryLimit; attempt++) {
     if (attempt > 0) {
-      const ecResult = classifyCorrectionsAsExternalConstraint(lastValidation!.corrections);
-      if (ecResult.isExternalConstraint) {
-        externalConstraintRetries++;
+      let retryType: "content_failure" | "external_constraint" | "infrastructure_retry" = "content_failure";
+      if (lastAttemptWasInfrastructureFailure) {
+        infrastructureRetries++;
+        retryType = "infrastructure_retry";
+        lastAttemptWasInfrastructureFailure = false;
+      } else {
+        const ecResult = classifyCorrectionsAsExternalConstraint(lastValidation!.corrections);
+        if (ecResult.isExternalConstraint) {
+          externalConstraintRetries++;
+          retryType = "external_constraint";
+        }
       }
-      await logRetry(ctx.sessionId, phaseExecutionId, phase.id, attempt, lastValidation!.corrections, ecResult.isExternalConstraint ? "external_constraint" : "content_failure");
+      await logRetry(ctx.sessionId, phaseExecutionId, phase.id, attempt, lastValidation!.corrections, retryType);
 
       const isFinalAttempt = attempt >= phase.retryLimit;
       const isFirstRetry = attempt === 1;
@@ -388,6 +399,7 @@ export async function executeWithRetry(
             },
             retries,
             externalConstraintRetries,
+            infrastructureRetries,
             hardlockReason: reason,
             model: "",
             provider: activeProvider,
@@ -514,6 +526,7 @@ export async function executeWithRetry(
                   },
                   retries,
                   externalConstraintRetries,
+                  infrastructureRetries,
                   hardlockReason: fbReason,
                   model: "",
                   provider: fallbackProvider,
@@ -537,6 +550,7 @@ export async function executeWithRetry(
         }
 
         if (!failedOver) {
+          lastAttemptWasInfrastructureFailure = true;
           if (error instanceof PhaseTimeoutError) {
             logTelemetryEvent(ctx.sessionId, {
               event: "phase_timeout",
@@ -552,6 +566,9 @@ export async function executeWithRetry(
           output = `[MODEL ERROR]: ${error.message}`;
         }
       } else {
+        if (isRetryableProviderError(error)) {
+          lastAttemptWasInfrastructureFailure = true;
+        }
         if (error instanceof PhaseTimeoutError) {
           logTelemetryEvent(ctx.sessionId, {
             event: "phase_timeout",
@@ -615,6 +632,7 @@ export async function executeWithRetry(
             },
             retries: 0,
             externalConstraintRetries: 0,
+            infrastructureRetries: 0,
             model,
             provider: activeProvider,
             promptTokens,
@@ -681,6 +699,7 @@ export async function executeWithRetry(
           validatorResults: validation,
           retries,
           externalConstraintRetries,
+          infrastructureRetries,
           hardlockReason: hardlockCheck.reason,
           model,
           provider: activeProvider,
@@ -718,6 +737,7 @@ export async function executeWithRetry(
           validatorResults: validation,
           retries,
           externalConstraintRetries,
+          infrastructureRetries,
           model,
           provider: activeProvider,
           promptTokens,
@@ -758,6 +778,7 @@ export async function executeWithRetry(
           validatorResults: validation,
           retries,
           externalConstraintRetries,
+          infrastructureRetries,
           hardlockReason: reason,
           model,
           provider: activeProvider,
@@ -782,6 +803,7 @@ export async function executeWithRetry(
       validatorResults: lastValidation!,
       retries,
       externalConstraintRetries,
+      infrastructureRetries,
       model,
       provider: activeProvider,
       promptTokens,

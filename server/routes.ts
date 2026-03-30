@@ -138,17 +138,18 @@ function computeIntegrityScore(
   completedCount: number,
   routePhaseCount: number,
   externalConstraintRetries: number = 0,
-  tier?: ComplexityTier
+  tier?: ComplexityTier,
+  infrastructureRetries: number = 0
 ): number {
   if (tier) {
-    return computeRouteAwareIntegrityScore(status, totalRetries, completedCount, routePhaseCount, externalConstraintRetries, tier);
+    return computeRouteAwareIntegrityScore(status, totalRetries, completedCount, routePhaseCount, externalConstraintRetries, tier, infrastructureRetries);
   }
   const totalPhases = routePhaseCount > 0 ? routePhaseCount : ALL_PHASE_IDS.length;
   if (status === "hardlocked") return 0;
   if (status === "running") return Math.floor((completedCount / totalPhases) * 70);
   const completionRatio = totalPhases > 0 ? completedCount / totalPhases : 0;
   const baseScore = Math.round(completionRatio * 100);
-  const penalizedRetries = Math.max(0, totalRetries - externalConstraintRetries);
+  const penalizedRetries = Math.max(0, totalRetries - externalConstraintRetries - infrastructureRetries);
   let retryPenalty = 0;
   if (penalizedRetries <= 0) retryPenalty = 0;
   else if (penalizedRetries === 1) retryPenalty = 6;
@@ -10324,6 +10325,7 @@ Be specific about content differences, not process details. Do not mention inter
       const retriedPhases = phaseExecutions.filter(pe => pe.retries > 0);
       const totalRetries = phaseExecutions.reduce((sum, pe) => sum + pe.retries, 0);
       const totalExternalConstraintRetries = phaseExecutions.reduce((sum, pe) => sum + (pe.externalConstraintRetries ?? 0), 0);
+      const totalInfrastructureRetries = phaseExecutions.reduce((sum, pe) => sum + (pe.infrastructureRetries ?? 0), 0);
 
       const completedPhases = passedPhases
         .map(pe => {
@@ -10520,7 +10522,7 @@ Be specific about content differences, not process details. Do not mention inter
       const routeSelectionLog = logs.find(l => l.action === "route_selection");
       const routeSelectionTier = (routeSelectionLog?.details as Record<string, unknown> | null)?.complexityTier as ComplexityTier | undefined;
       const sessionTier: ComplexityTier = routeSelectionTier || inferTierFromPhaseCount(sessionPhaseRoute.length);
-      const integrityScore = computeIntegrityScore(proofStatus, totalRetries, completedCount, totalPhases, totalExternalConstraintRetries, sessionTier);
+      const integrityScore = computeIntegrityScore(proofStatus, totalRetries, completedCount, totalPhases, totalExternalConstraintRetries, sessionTier, totalInfrastructureRetries);
       const proof = buildProof(sessionId, session.provider, proofStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, totalPhases, wasAutoCorrected, sessionTier, phaseExecutions);
 
       // Build sanitized hardlock reason if hardlocked
@@ -10669,6 +10671,7 @@ Be specific about content differences, not process details. Do not mention inter
       const passedPhases = phaseExecutions.filter(pe => pe.status === "passed");
       const totalRetries = phaseExecutions.reduce((sum, pe) => sum + pe.retries, 0);
       const totalExternalConstraintRetries = phaseExecutions.reduce((sum, pe) => sum + (pe.externalConstraintRetries ?? 0), 0);
+      const totalInfrastructureRetries = phaseExecutions.reduce((sum, pe) => sum + (pe.infrastructureRetries ?? 0), 0);
       const completedPhases = passedPhases
         .map(pe => { const m = pe.phaseId.match(/\d+/); return m ? parseInt(m[0]) : 0; })
         .filter(n => n > 0).sort((a, b) => a - b);
@@ -10720,7 +10723,7 @@ Be specific about content differences, not process details. Do not mention inter
       const routeSelectionLog = logs.find(l => l.action === "route_selection");
       const routeSelectionDetails = routeSelectionLog?.details as Record<string, unknown> | null;
       const publicSessionTier: ComplexityTier = (routeSelectionDetails?.complexityTier as ComplexityTier) || inferTierFromPhaseCount(sessionPhaseRoute.length);
-      const integrityScore = computeIntegrityScore(normalizedStatus, totalRetries, Math.min(completedPhases.length, routePhaseCount), routePhaseCount, totalExternalConstraintRetries, publicSessionTier);
+      const integrityScore = computeIntegrityScore(normalizedStatus, totalRetries, Math.min(completedPhases.length, routePhaseCount), routePhaseCount, totalExternalConstraintRetries, publicSessionTier, totalInfrastructureRetries);
       const proof = buildProof(sessionId, session.provider, normalizedStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount, publicWasAutoCorrected, publicSessionTier, phaseExecutions);
       const phaseExecMap = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
       const isPsychRoute = sessionPhaseRoute.some(id => id.startsWith("psych_"));
@@ -10983,13 +10986,14 @@ Be specific about content differences, not process details. Do not mention inter
       const sessionPhaseRoute = (session?.phaseRoute as string[] | null) || [];
       const totalRetries = phaseExecutions.reduce((sum, pe) => sum + pe.retries, 0);
       const totalExternalConstraintRetries = phaseExecutions.reduce((sum, pe) => sum + (pe.externalConstraintRetries ?? 0), 0);
+      const totalInfrastructureRetries = phaseExecutions.reduce((sum, pe) => sum + (pe.infrastructureRetries ?? 0), 0);
       const routePhaseCount = sessionPhaseRoute.length;
       const completedCount = passedPhases.length;
 
       const totalPhases = routePhaseCount > 0 ? routePhaseCount : 1;
       const completionRatio = totalPhases > 0 ? completedCount / totalPhases : 0;
       const baseScore = Math.round(completionRatio * 100);
-      const penalizedRetries = Math.max(0, totalRetries - totalExternalConstraintRetries);
+      const penalizedRetries = Math.max(0, totalRetries - totalExternalConstraintRetries - totalInfrastructureRetries);
       let retryPenalty = 0;
       if (penalizedRetries <= 0) retryPenalty = 0;
       else if (penalizedRetries === 1) retryPenalty = 6;
@@ -13894,6 +13898,8 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       const retriesB = execsB.reduce((sum, e) => sum + (e.retries ?? 0), 0);
       const extRetA = execsA.reduce((sum, e) => sum + (e.externalConstraintRetries ?? 0), 0);
       const extRetB = execsB.reduce((sum, e) => sum + (e.externalConstraintRetries ?? 0), 0);
+      const infraRetA = execsA.reduce((sum, e) => sum + (e.infrastructureRetries ?? 0), 0);
+      const infraRetB = execsB.reduce((sum, e) => sum + (e.infrastructureRetries ?? 0), 0);
 
       const normalizeStatus = (s: string): "running" | "completed" | "hardlocked" => {
         if (s === "completed" || s === "knowledge_gap") return "completed";
@@ -13901,10 +13907,10 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
         return "running";
       };
       const scoreA = computeIntegrityScore(
-        normalizeStatus(sessionA.status), retriesA, completedA, routeA.length, extRetA
+        normalizeStatus(sessionA.status), retriesA, completedA, routeA.length, extRetA, undefined, infraRetA
       );
       const scoreB = computeIntegrityScore(
-        normalizeStatus(sessionB.status), retriesB, completedB, routeB.length, extRetB
+        normalizeStatus(sessionB.status), retriesB, completedB, routeB.length, extRetB, undefined, infraRetB
       );
 
       const certValidA = sessionA.status === "completed" && completedA >= routeA.length;

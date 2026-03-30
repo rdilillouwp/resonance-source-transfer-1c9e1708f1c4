@@ -51,6 +51,8 @@ export async function computeValuePerRun(sessionId: number): Promise<ValuePerRun
   const passedPhases = phaseExecs.filter(p => p.status === "passed");
   const routePhaseCount = (session.phaseRoute as string[] | null)?.length || phaseExecs.length || 1;
   const totalRetries = phaseExecs.reduce((sum, p) => sum + (p.retries ?? 0), 0);
+  const totalInfrastructureRetries = phaseExecs.reduce((sum, p) => sum + (p.infrastructureRetries ?? 0), 0);
+  const contentRetries = Math.max(0, totalRetries - totalInfrastructureRetries);
 
   const promptComplexity = computePromptComplexity(userInput);
 
@@ -64,8 +66,8 @@ export async function computeValuePerRun(sessionId: number): Promise<ValuePerRun
     ? Math.round((passedPhases.length / routePhaseCount) * 100)
     : 0;
 
-  const totalAttempts = phaseExecs.length > 0 ? phaseExecs.length + totalRetries : 1;
-  const retryRate = Math.max(0, 100 - Math.round((totalRetries / totalAttempts) * 100));
+  const totalAttempts = phaseExecs.length > 0 ? phaseExecs.length + contentRetries : 1;
+  const retryRate = Math.max(0, 100 - Math.round((contentRetries / totalAttempts) * 100));
 
   let protocolDelta = 50;
   if (session.objectiveScores) {

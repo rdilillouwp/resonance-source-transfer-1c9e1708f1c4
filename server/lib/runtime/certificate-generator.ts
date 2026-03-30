@@ -40,13 +40,14 @@ function computeCanonicalIntegrityScore(
   totalRetries: number,
   completedCount: number,
   routePhaseCount: number,
-  externalConstraintRetries: number = 0
+  externalConstraintRetries: number = 0,
+  infrastructureRetries: number = 0
 ): number {
   const totalPhases = routePhaseCount > 0 ? routePhaseCount : 1;
   if (status === "hardlocked") return 0;
   const completionRatio = totalPhases > 0 ? completedCount / totalPhases : 0;
   const baseScore = Math.round(completionRatio * 100);
-  const penalizedRetries = Math.max(0, totalRetries - externalConstraintRetries);
+  const penalizedRetries = Math.max(0, totalRetries - externalConstraintRetries - infrastructureRetries);
   let retryPenalty = 0;
   if (penalizedRetries <= 0) retryPenalty = 0;
   else if (penalizedRetries === 1) retryPenalty = 6;
@@ -70,6 +71,7 @@ export async function generateProofCertificate(sessionId: number, baseUrl: strin
   const passedPhases = phaseExecutions.filter(pe => pe.status === "passed");
   const totalRetries = phaseExecutions.reduce((sum, pe) => sum + pe.retries, 0);
   const totalExternalConstraintRetries = phaseExecutions.reduce((sum, pe) => sum + (pe.externalConstraintRetries ?? 0), 0);
+  const totalInfrastructureRetries = phaseExecutions.reduce((sum, pe) => sum + (pe.infrastructureRetries ?? 0), 0);
 
   const sessionPhaseRoute = (session.phaseRoute as string[] | null) || [];
   const routePhaseCount = sessionPhaseRoute.length;
@@ -80,7 +82,8 @@ export async function generateProofCertificate(sessionId: number, baseUrl: strin
     totalRetries,
     completedCount,
     routePhaseCount,
-    totalExternalConstraintRetries
+    totalExternalConstraintRetries,
+    totalInfrastructureRetries
   );
 
   const qualityGatePassed = integrityScore >= 70;

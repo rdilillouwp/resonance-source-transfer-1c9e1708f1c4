@@ -71,6 +71,13 @@
       "when": 1774635508266,
       "tag": "0009_third_scream",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1774899795432,
+      "tag": "0010_woozy_thunderbolt_ross",
+      "breakpoints": true
     }
   ]
 }

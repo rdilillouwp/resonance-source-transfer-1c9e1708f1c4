@@ -14,6 +14,37 @@ const fallbackClient = directKey
 
 export const openai = replitClient ?? fallbackClient!;
 
+let replitCooldownUntil = 0;
+const REPLIT_COOLDOWN_MS = 45_000;
+const REPLIT_RETRY_ATTEMPTS = 3;
+const REPLIT_RETRY_BASE_DELAY_MS = 2000;
+
+function isRateLimitError(error: any): boolean {
+  const status = error?.status ?? error?.statusCode ?? error?.response?.status;
+  return status === 429;
+}
+
+function isInfrastructureError(error: any): boolean {
+  const status = error?.status ?? error?.statusCode ?? error?.response?.status;
+  if (status === 429) return true;
+  if (typeof status === "number" && status >= 500 && status < 600) return true;
+  const message = (error?.message || "").toLowerCase();
+  if (
+    message.includes("econnrefused") ||
+    message.includes("etimedout") ||
+    message.includes("enotfound") ||
+    message.includes("econnreset") ||
+    message.includes("fetch failed") ||
+    message.includes("network")
+  ) return true;
+  if (error?.code === "ECONNREFUSED" || error?.code === "ETIMEDOUT" || error?.code === "ENOTFOUND") return true;
+  return false;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
 if (replitClient) {
   console.log("[AI] Primary: Replit managed integration");
   if (fallbackClient) console.log("[AI] Fallback: user direct key available");
@@ -88,17 +119,53 @@ export async function callOpenAI(
 
   try {
     if (replitClient) {
-      try {
-        return await doCall(replitClient, messages, model, maxTokens, controller.signal);
-      } catch (err: any) {
-        if (controller.signal.aborted || err?.name === "AbortError") {
-          throw new Error("Phase execution timed out after 300s");
+      const inCooldown = Date.now() < replitCooldownUntil;
+
+      if (!inCooldown) {
+        let lastErr: any = null;
+        for (let retry = 0; retry < REPLIT_RETRY_ATTEMPTS; retry++) {
+          try {
+            return await doCall(replitClient, messages, model, maxTokens, controller.signal);
+          } catch (err: any) {
+            if (controller.signal.aborted || err?.name === "AbortError") {
+              throw new Error("Phase execution timed out after 300s");
+            }
+            lastErr = err;
+
+            if (isRateLimitError(err) && retry < REPLIT_RETRY_ATTEMPTS - 1) {
+              const delay = REPLIT_RETRY_BASE_DELAY_MS * Math.pow(2, retry);
+              console.warn(`[AI] Replit integration 429 (attempt ${retry + 1}/${REPLIT_RETRY_ATTEMPTS}) — retrying in ${delay}ms`);
+              await sleep(delay);
+              continue;
+            }
+
+            if (isInfrastructureError(err)) {
+              if (isRateLimitError(err)) {
+                replitCooldownUntil = Date.now() + REPLIT_COOLDOWN_MS;
+                console.warn(`[AI] Replit integration 429 after ${REPLIT_RETRY_ATTEMPTS} attempts — cooldown for ${REPLIT_COOLDOWN_MS / 1000}s`);
+              }
+              if (fallbackClient) {
+                console.warn(`[AI] Replit integration error (${err?.status ?? "unknown"}) — falling back to direct key`);
+                return await doCall(fallbackClient, messages, model, maxTokens, controller.signal);
+              }
+            }
+
+            if (isQuotaOrAuthError(err) && fallbackClient) {
+              console.warn(`[AI] Replit integration error (${err?.status ?? "unknown"}) — falling back to direct key`);
+              return await doCall(fallbackClient, messages, model, maxTokens, controller.signal);
+            }
+
+            throw err;
+          }
         }
-        if (isQuotaOrAuthError(err) && fallbackClient) {
-          console.warn(`[AI] Replit integration error (${err?.status ?? "unknown"}) — falling back to direct key`);
+        throw lastErr;
+      } else {
+        if (fallbackClient) {
+          console.log(`[AI] Replit integration in cooldown (${Math.round((replitCooldownUntil - Date.now()) / 1000)}s remaining) — using direct key`);
           return await doCall(fallbackClient, messages, model, maxTokens, controller.signal);
         }
-        throw err;
+        console.log(`[AI] Replit integration in cooldown but no fallback — attempting Replit anyway`);
+        return await doCall(replitClient, messages, model, maxTokens, controller.signal);
       }
     }
 

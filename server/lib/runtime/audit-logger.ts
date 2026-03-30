@@ -133,7 +133,7 @@ export async function logRetry(
   phaseId: string,
   attemptNumber: number,
   corrections: string[],
-  retryType: "content_failure" | "external_constraint" = "content_failure"
+  retryType: "content_failure" | "external_constraint" | "infrastructure_retry" = "content_failure"
 ): Promise<void> {
   await storage.createAuditLog({
     sessionId,

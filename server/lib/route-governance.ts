@@ -304,6 +304,7 @@ export function computeRouteAwareIntegrityScore(
   routePhaseCount: number,
   externalConstraintRetries: number,
   tier: ComplexityTier,
+  infrastructureRetries: number = 0,
 ): number {
   const profile = SCORING_PROFILES[tier];
   const totalPhases = routePhaseCount > 0 ? routePhaseCount : 1;
@@ -314,7 +315,7 @@ export function computeRouteAwareIntegrityScore(
   const completionRatio = totalPhases > 0 ? completedCount / totalPhases : 0;
   const baseScore = Math.round(completionRatio * 100);
 
-  const penalizedRetries = Math.max(0, totalRetries - externalConstraintRetries);
+  const penalizedRetries = Math.max(0, totalRetries - externalConstraintRetries - infrastructureRetries);
   const retryMultiplier = profile.maxRetryPenaltyMultiplier;
 
   let retryPenalty = 0;
