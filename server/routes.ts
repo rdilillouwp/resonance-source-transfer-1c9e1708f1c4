@@ -1206,7 +1206,7 @@ async function runSequentialLoop(
               currentAI
             );
 
-            let { finalState, terminalResolution } = await enforcePostSynthesisContract(decisionState, synthResult.synthesizedOutput, synthOriginalInput);
+            let { finalState, terminalResolution } = await enforcePostSynthesisContract(decisionState, synthResult.synthesizedOutput, synthOriginalInput, undefined, { decisionInevitable: currentAI.decisionInevitable === true });
 
             if (finalState.constraintSelection?.dominant && finalState.constraintSelection.dominant !== finalState.dominantConstraint) {
               const unfrozen = { ...finalState, dominantConstraint: finalState.constraintSelection.dominant };

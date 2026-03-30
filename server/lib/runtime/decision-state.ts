@@ -687,6 +687,7 @@ export async function enforcePostSynthesisContract(
   synthesizedOutput: string,
   userInput: string,
   integrity?: { unrecoverableCorruption: boolean; corruptionDetected: boolean; recoverySucceeded: boolean },
+  options?: { decisionInevitable?: boolean },
 ): Promise<PostSynthesisEnforcementResult> {
   let current = await generatePublicOutputFields(state, synthesizedOutput, userInput);
 
@@ -719,7 +720,7 @@ export async function enforcePostSynthesisContract(
     console.warn(`[POST-SYNTH-ENFORCE] Session ${current.sessionId}: Confidence evaluation failed: ${confErr?.message}`);
   }
 
-  if (current.constraintSelection) {
+  if (current.constraintSelection && !options?.decisionInevitable) {
     const cs = current.constraintSelection;
     const ambiguityTriggered = cs.secondaryScores && cs.secondaryScores.ambiguityRatio > 0.5;
     if (!cs.crossValidationPassed || cs.tieBreakUsed || ambiguityTriggered) {
@@ -736,10 +737,12 @@ export async function enforcePostSynthesisContract(
         };
       }
     }
+  } else if (current.constraintSelection && options?.decisionInevitable) {
+    console.log(`[POST-SYNTH-ENFORCE] Session ${current.sessionId}: Confidence cap SKIPPED — decisionInevitable=true (single-candidate cross-validation exemption)`);
   }
 
   const finalState = finalizeDecisionState(current);
-  const terminalResolution = resolveTerminalState(finalState, integrity);
+  const terminalResolution = resolveTerminalState(finalState, integrity, { decisionInevitable: options?.decisionInevitable });
 
   return { finalState, terminalResolution, riskRegenerated, confidenceEvaluated };
 }

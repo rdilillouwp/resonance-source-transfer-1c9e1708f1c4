@@ -580,6 +580,8 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           reconciledState,
           synthResult.synthesizedOutput,
           synthOriginalInput,
+          undefined,
+          { decisionInevitable: synthCurrentAI.decisionInevitable === true },
         );
 
         let postValidationState = finalState;
@@ -614,26 +616,34 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         }
 
         if (!validationResults.allPassed && validationResults.results._blockingValidatorHardFail && postSynthRecomputeCount >= MAX_GLOBAL_RECOMPUTES) {
-          console.error(`[POST-SYNTHESIS] Session ${sessionId}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES} global attempts) — writing best available output before failing`);
-          await logSessionEvent(sessionId, "post_synthesis_blocking_validator_hard_fail", {
-            recomputeAttempts: postSynthRecomputeCount,
-            maxAttempts: MAX_GLOBAL_RECOMPUTES,
-          });
-          const failsafeOutput = buildValidatorFailsafeOutput(postValidationState, validationResults);
-          await storage.updateSessionAdaptiveIntelligence(sessionId, {
-            decisionState: postValidationState,
-            publicDecisionOutput: failsafeOutput,
-            terminalState: mainTerminalResolution.terminalState,
-            terminalStateResolution: mainTerminalResolution,
-            decisionValidation: {
-              allPassed: validationResults.allPassed,
-              results: Object.fromEntries(
-                Object.entries(validationResults.results).map(([k, v]) => [k, { valid: v.valid, errorCount: v.errors.length, warningCount: v.warnings.length }])
-              ),
-            },
-          });
-          await storage.updateSessionStatus(sessionId, "failed", -1);
-          return { ecpeSummary: null };
+          if (synthCurrentAI.decisionInevitable === true) {
+            console.warn(`[POST-SYNTHESIS] Session ${sessionId}: Blocking validator recompute exhaustion DOWNGRADED to warning — decisionInevitable=true (session will proceed to terminal convergence)`);
+            await logSessionEvent(sessionId, "post_synthesis_blocking_validator_inevitability_bypass", {
+              recomputeAttempts: postSynthRecomputeCount,
+              maxAttempts: MAX_GLOBAL_RECOMPUTES,
+            });
+          } else {
+            console.error(`[POST-SYNTHESIS] Session ${sessionId}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES} global attempts) — writing best available output before failing`);
+            await logSessionEvent(sessionId, "post_synthesis_blocking_validator_hard_fail", {
+              recomputeAttempts: postSynthRecomputeCount,
+              maxAttempts: MAX_GLOBAL_RECOMPUTES,
+            });
+            const failsafeOutput = buildValidatorFailsafeOutput(postValidationState, validationResults);
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              decisionState: postValidationState,
+              publicDecisionOutput: failsafeOutput,
+              terminalState: mainTerminalResolution.terminalState,
+              terminalStateResolution: mainTerminalResolution,
+              decisionValidation: {
+                allPassed: validationResults.allPassed,
+                results: Object.fromEntries(
+                  Object.entries(validationResults.results).map(([k, v]) => [k, { valid: v.valid, errorCount: v.errors.length, warningCount: v.warnings.length }])
+                ),
+              },
+            });
+            await storage.updateSessionStatus(sessionId, "failed", -1);
+            return { ecpeSummary: null };
+          }
         }
 
         const enforcedPublicOutput = mainTerminalResolution.blocksOutput
