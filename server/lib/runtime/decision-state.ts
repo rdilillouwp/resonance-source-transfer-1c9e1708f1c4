@@ -833,13 +833,25 @@ export function extractDecisionStateFromSynthesis(
   const state = createInitialDecisionState(sessionId, userInput, routeProfile);
   state.metadata.phasesExecuted = phasesExecuted;
 
+  if (adaptiveIntelligence) {
+    const existingDS = adaptiveIntelligence.decisionState as Record<string, any> | undefined;
+    if (existingDS?.constraintSelection) {
+      state.constraintSelection = existingDS.constraintSelection;
+    }
+  }
+
   state.finalDecision = extractSection(synthesizedOutput, "DECISION");
   state.primaryRisk = extractSection(synthesizedOutput, "PRIMARY RISK") ||
     extractSection(synthesizedOutput, "PRIMARY FAILURE CONDITION") ||
     extractSection(synthesizedOutput, "SINGLE POINT OF FAILURE");
   state.rejectedAlternative = extractSection(synthesizedOutput, "DO NOT");
-  state.dominantConstraint = extractSection(synthesizedOutput, "DOMINANT CONSTRAINT") ||
+  const synthesisDominant = extractSection(synthesizedOutput, "DOMINANT CONSTRAINT") ||
     extractBulletAfter(synthesizedOutput, "RATIONALE");
+  if (!state.constraintSelection?.dominant) {
+    state.dominantConstraint = synthesisDominant;
+  } else {
+    state.dominantConstraint = state.constraintSelection.dominant;
+  }
 
   const reversalThreshold = extractSection(synthesizedOutput, "DECISION REVERSAL CONDITION") ||
     extractSection(synthesizedOutput, "WHAT WOULD MAKE THIS DECISION WRONG TOMORROW") ||
@@ -922,13 +934,6 @@ export function extractDecisionStateFromSynthesis(
   };
 
   state.baselineContrastLine = extractBaselineContrastLine(synthesizedOutput, userInput);
-
-  if (adaptiveIntelligence) {
-    const existingDS = adaptiveIntelligence.decisionState as Record<string, any> | undefined;
-    if (existingDS?.constraintSelection) {
-      state.constraintSelection = existingDS.constraintSelection;
-    }
-  }
 
   return state;
 }

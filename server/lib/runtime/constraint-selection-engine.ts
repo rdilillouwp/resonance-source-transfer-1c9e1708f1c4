@@ -465,14 +465,22 @@ export async function runConstraintSelectionEngine(
 
     try {
       const comparison = await runPairwiseComparison(a.constraint, b.constraint);
-      const winner = comparison.winner === "A" ? a : b;
-      const loser = comparison.winner === "A" ? b : a;
+      let winner = comparison.winner === "A" ? a : b;
+      let loser = comparison.winner === "A" ? b : a;
+      let reason = comparison.reason;
+
+      const intraCatOverride = applyIntraCategoryComparison(a, b);
+      if (intraCatOverride && intraCatOverride.winner !== winner) {
+        winner = intraCatOverride.winner;
+        loser = intraCatOverride.winner === a ? b : a;
+        reason = `${intraCatOverride.reason} (overrode model choice)`;
+      }
 
       eliminations.push({
         round,
         winner: winner.constraint,
         loser: loser.constraint,
-        reason: comparison.reason,
+        reason,
       });
 
       remaining = [winner, ...remaining.slice(2)];

@@ -1068,9 +1068,8 @@ async function runSequentialLoop(
 
             let { finalState, terminalResolution } = await enforcePostSynthesisContract(decisionState, synthResult.synthesizedOutput, synthOriginalInput);
 
-            if (finalState.constraintSelection && finalState.dominantConstraint && finalState.constraintSelection.dominant !== finalState.dominantConstraint) {
-              const syncedCS = { ...finalState.constraintSelection, dominant: finalState.dominantConstraint };
-              const unfrozen = { ...finalState, constraintSelection: syncedCS };
+            if (finalState.constraintSelection?.dominant && finalState.constraintSelection.dominant !== finalState.dominantConstraint) {
+              const unfrozen = { ...finalState, dominantConstraint: finalState.constraintSelection.dominant };
               finalState = Object.freeze(unfrozen) as typeof finalState;
             }
 

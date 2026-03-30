@@ -393,7 +393,8 @@ export function derivePrimaryRiskFromConstraint(decisionState: DecisionState): s
   const decision = decisionState.finalDecision;
   if (!decision) return null;
 
-  return `If ${constraint.toLowerCase().replace(/\.$/, "")} is violated, ${decision.toLowerCase().replace(/\.$/, "")} fails — creating risk of adverse outcome.`;
+  const cleanConstraint = constraint.replace(/[\u201c\u201d\u2018\u2019]/g, "").replace(/^[-•*]\s*/, "").trim();
+  return `If ${cleanConstraint.toLowerCase().replace(/\.$/, "")} is violated, ${decision.toLowerCase().replace(/\.$/, "")} fails — creating risk of adverse outcome.`;
 }
 
 export function validateConfidenceUnified(

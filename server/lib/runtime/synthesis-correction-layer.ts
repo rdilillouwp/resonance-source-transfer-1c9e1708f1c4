@@ -552,9 +552,7 @@ function validateReversalGrounding(reversal: string, state: DecisionState): { va
   if (hasNumber && userInput.trim()) {
     const inputNumbers = (userInput.match(/\d[\d,.]*/g) || []).map(n => n.replace(/,/g, ""));
     const reversalNumbers = (reversal.match(/\d[\d,.]*/g) || []).map(n => n.replace(/,/g, ""));
-    const TRIVIAL_NUMBERS = new Set(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
     for (const rn of reversalNumbers) {
-      if (TRIVIAL_NUMBERS.has(rn)) continue;
       const isFromInput = inputNumbers.some(inn => inn === rn);
       if (!isFromInput) {
         reasons.push(`fabricated number: '${rn}' not found in user input`);
@@ -589,13 +587,11 @@ function stripFabricatedNumbers(text: string, state: DecisionState): string {
   if (!text.trim()) return "";
   const userInput = state.metadata.userInput || "";
   const inputNumbers = (userInput.match(/\d[\d,.]*/g) || []).map(n => n.replace(/,/g, ""));
-  const TRIVIAL_NUMBERS = new Set(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
 
   let result = text;
   const reversalNumbers = (text.match(/\$?\d[\d,.]*%?/g) || []);
   for (const rn of reversalNumbers) {
     const rawNum = rn.replace(/[$,%]/g, "").replace(/,/g, "");
-    if (TRIVIAL_NUMBERS.has(rawNum)) continue;
     const isFromInput = inputNumbers.some(inn => inn === rawNum);
     if (!isFromInput) {
       result = result.replace(new RegExp(rn.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*", "g"), "");
@@ -890,6 +886,39 @@ function cleanReversal(text: string): string {
     cleaned = cleaned.replace(new RegExp(`\\b${banned}\\b`, "gi"), "").replace(/\s{2,}/g, " ");
   }
   return cleaned.trim();
+}
+
+function buildConstraintAnchoredRisk(state: DecisionState): string {
+  const dominant = state.constraintSelection?.dominant || state.dominantConstraint || "";
+  const decision = state.finalDecision || "";
+  const userInput = state.metadata.userInput || "";
+
+  if (!dominant.trim() || !decision.trim()) return "";
+
+  let cleanDominant = dominant.replace(/[\u201c\u201d\u2018\u2019]/g, "").replace(/^[-•*]\s*/, "").replace(/\s*\(family:\s*\w+\)\s*/gi, " ").replace(/\s*\(score:\s*\d+\)\s*/gi, " ").trim();
+  const conjSplit = cleanDominant.split(/[,;]\s*(?:and|or)\b/i);
+  if (conjSplit.length > 1) cleanDominant = conjSplit[0].trim();
+
+  const inputFacts: string[] = [];
+  const incomeMatch = userInput.match(/\$[\d,]+k?\s*(?:a\s+year|annually|per\s+year|salary|income)/i);
+  if (incomeMatch) inputFacts.push(incomeMatch[0]);
+  const savingsMatch = userInput.match(/\$[\d,]+k?\s*(?:in\s+savings|saved)/i);
+  if (savingsMatch) inputFacts.push(savingsMatch[0]);
+  const expenseMatch = userInput.match(/\$[\d,]+\s*(?:monthly|expenses|per\s+month)/i);
+  if (expenseMatch) inputFacts.push(expenseMatch[0]);
+  const childMatch = userInput.match(/\d+-year-old\s+child/i);
+  if (childMatch) inputFacts.push(childMatch[0]);
+
+  const factAnchor = inputFacts.length > 0 ? ` (${inputFacts[0]})` : "";
+
+  if (/\b(child|kid|son|daughter|depend|behavioral|parental|develop)/i.test(cleanDominant)) {
+    return `Violating ${cleanDominant} would destabilize the family structure${factAnchor}, creating irreversible harm to dependent wellbeing.`;
+  }
+  if (/\b(income|salary|financial|savings|expense|money)/i.test(cleanDominant)) {
+    return `Losing the income anchor${factAnchor} would breach ${cleanDominant}, triggering cascading financial exposure for the household.`;
+  }
+
+  return `If ${cleanDominant} is violated${factAnchor}, ${decision.charAt(0).toLowerCase()}${decision.slice(1).replace(/\.\s*$/, "")} fails — creating risk of adverse outcome.`;
 }
 
 function buildReversal(state: DecisionState): string {
@@ -1246,26 +1275,32 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
     corrected.whatWouldMakeThisWrong = gatedReversal;
   }
 
-  // WHO/WHAT/WHEN structure required — try state.primaryRisk regeneration before blanking
+  // WHO/WHAT/WHEN structure required — try state.primaryRisk, then dominant-constraint-anchored re-synthesis
   const riskStructureCheck = validateRiskWhoWhatWhen(corrected.primaryRisk);
   if (!riskStructureCheck.valid) {
     const statePrimaryRisk = state.primaryRisk || "";
-    // Never fallback to multi-sentence text — use "" if state fallback is also multi-sentence
     const gatedStatePrimaryRisk = enforceSingleSentence(statePrimaryRisk) || "";
     const recheck = validateRiskWhoWhatWhen(gatedStatePrimaryRisk);
     if (recheck.valid) {
       corrected.primaryRisk = gatedStatePrimaryRisk.endsWith(".") ? gatedStatePrimaryRisk : gatedStatePrimaryRisk + ".";
       corrections.push(`PRIMARY RISK STRUCTURE: regenerated from state.primaryRisk (${riskStructureCheck.reasons.join("; ")})`);
     } else {
-      const bestAvailable = gatedStatePrimaryRisk.trim() || corrected.primaryRisk.trim();
-      if (bestAvailable.length > 20) {
-        console.warn(`[CORRECTION] PRIMARY RISK STRUCTURE: state also fails WHO/WHAT/WHEN — keeping best available (${recheck.reasons.join("; ")})`);
-        corrected.primaryRisk = bestAvailable.endsWith(".") ? bestAvailable : bestAvailable + ".";
-        corrections.push(`PRIMARY RISK STRUCTURE: WHO/WHAT/WHEN soft-fail — kept best available risk (${riskStructureCheck.reasons.join("; ")})`);
+      const constraintAnchored = buildConstraintAnchoredRisk(state);
+      const anchorCheck = validateRiskWhoWhatWhen(constraintAnchored);
+      if (constraintAnchored.length > 20 && anchorCheck.valid) {
+        corrected.primaryRisk = constraintAnchored.endsWith(".") ? constraintAnchored : constraintAnchored + ".";
+        corrections.push(`PRIMARY RISK STRUCTURE: re-synthesized from dominant constraint (${riskStructureCheck.reasons.join("; ")})`);
       } else {
-        console.warn(`[CORRECTION] PRIMARY RISK STRUCTURE: state also fails WHO/WHAT/WHEN — blanking (${recheck.reasons.join("; ")})`);
-        corrected.primaryRisk = "";
-        corrections.push(`PRIMARY RISK STRUCTURE: hard-blocked (state also fails WHO/WHAT/WHEN: ${riskStructureCheck.reasons.join("; ")})`);
+        const bestAvailable = constraintAnchored.trim().length > 20 ? constraintAnchored : (gatedStatePrimaryRisk.trim() || corrected.primaryRisk.trim());
+        if (bestAvailable.length > 20) {
+          console.warn(`[CORRECTION] PRIMARY RISK STRUCTURE: state also fails WHO/WHAT/WHEN — keeping best available (${recheck.reasons.join("; ")})`);
+          corrected.primaryRisk = bestAvailable.endsWith(".") ? bestAvailable : bestAvailable + ".";
+          corrections.push(`PRIMARY RISK STRUCTURE: WHO/WHAT/WHEN soft-fail — kept best available risk (${riskStructureCheck.reasons.join("; ")})`);
+        } else {
+          console.warn(`[CORRECTION] PRIMARY RISK STRUCTURE: state also fails WHO/WHAT/WHEN — blanking (${recheck.reasons.join("; ")})`);
+          corrected.primaryRisk = "";
+          corrections.push(`PRIMARY RISK STRUCTURE: hard-blocked (state also fails WHO/WHAT/WHEN: ${riskStructureCheck.reasons.join("; ")})`);
+        }
       }
     }
   }
@@ -1285,13 +1320,13 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
       const bestStripped = strippedReversal.trim().length >= 20 ? strippedReversal : strippedStateReversal;
       if (bestStripped.trim().length >= 20) {
         const stripRecheck = validateReversalGrounding(bestStripped, state);
-        if (stripRecheck.valid || stripRecheck.reasons.every(r => !r.includes("not grounded"))) {
+        if (stripRecheck.valid) {
           corrected.whatWouldMakeThisWrong = bestStripped;
           corrections.push(`REVERSAL GROUNDING: stripped fabricated numbers (${reversalGroundingCheck.reasons.join("; ")})`);
         } else {
-          console.warn(`[CORRECTION] REVERSAL GROUNDING: state also fails grounding — blanking (${recheck.reasons.join("; ")})`);
+          console.warn(`[CORRECTION] REVERSAL GROUNDING: stripped reversal still fails grounding — blanking (${stripRecheck.reasons.join("; ")})`);
           corrected.whatWouldMakeThisWrong = "";
-          corrections.push(`REVERSAL GROUNDING: hard-blocked (state also fails grounding: ${reversalGroundingCheck.reasons.join("; ")})`);
+          corrections.push(`REVERSAL GROUNDING: hard-blocked (stripped reversal still fails: ${stripRecheck.reasons.join("; ")})`);
         }
       } else {
         console.warn(`[CORRECTION] REVERSAL GROUNDING: state also fails grounding — blanking (${recheck.reasons.join("; ")})`);
