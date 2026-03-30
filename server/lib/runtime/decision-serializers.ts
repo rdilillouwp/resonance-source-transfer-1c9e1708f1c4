@@ -268,13 +268,15 @@ export function buildValidatorFailsafeOutput(
       .join("; ");
     console.error(`[VALIDATOR-FAILSAFE] Hard block on validators: ${hardBlockFailures.join(", ")} — ${errorDetails}`);
 
+    const derivedConfidence = mapConfidenceScore(decisionState.stability.confidenceScore);
+
     return formatV2(
       decisionState.finalDecision ? sanitizeForPublic(decisionState.finalDecision) : "Decision could not be verified for public delivery",
       "output verification flagged content that needs review",
       "Decision output requires additional review before full delivery",
       "resubmitting with more specific input resolves the verification failure",
       "Resubmit your question with more specific details today",
-      "Low"
+      derivedConfidence
     );
   }
 

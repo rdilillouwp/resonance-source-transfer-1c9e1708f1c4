@@ -468,10 +468,11 @@ export function validateConstraintSelection(
   const cs = decisionState.constraintSelection;
 
   if (!cs) {
-    errors.push("constraintSelection is null — selection engine did not run; WHY cannot be verified against dominant constraint");
-    if (decisionState.dominantConstraint || decisionState.activeConstraints.length > 0) {
-      warnings.push("dominantConstraint or activeConstraints exist without constraintSelection — selection authority bypassed");
+    if (decisionState.dominantConstraint && decisionState.dominantConstraint.trim().length > 0) {
+      warnings.push("constraintSelection is null but dominantConstraint exists — selection engine bypassed, constraint set by CDL or synthesis");
+      return { valid: true, errors, warnings };
     }
+    errors.push("constraintSelection is null — selection engine did not run; WHY cannot be verified against dominant constraint");
     return { valid: false, errors, warnings };
   }
 

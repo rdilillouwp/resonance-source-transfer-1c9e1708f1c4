@@ -971,6 +971,21 @@ async function runSequentialLoop(
             });
 
             console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted (decision=${!!finalState.finalDecision}, risk=${!!finalState.primaryRisk}, terminal=${terminalResolution.terminalState}, validation=${validationResults.allPassed ? "PASS" : "FAIL"}, publicOutput=${publicOutput.length} chars)`);
+
+            if (validationResults.allPassed && terminalResolution.terminalState === "VALID_DECISION") {
+              try {
+                await storage.updateSessionStatus(sessionId, "completed", undefined);
+                const { generateDecisionCertificate } = await import("./lib/runtime/decision-certificate-generator");
+                const cert = await generateDecisionCertificate(sessionId);
+                if (cert) {
+                  console.log(`[CERTIFICATE] Session ${sessionId}: Decision certificate generated (hash=${cert.certificateHash.slice(0, 16)}...)`);
+                } else {
+                  console.warn(`[CERTIFICATE] Session ${sessionId}: Certificate generation returned null`);
+                }
+              } catch (certErr: any) {
+                console.error(`[CERTIFICATE] Session ${sessionId}: Certificate generation failed:`, certErr?.message || certErr);
+              }
+            }
           } catch (dsErr: any) {
             console.error(`[DECISION-STATE] Session ${sessionId}: DecisionState extraction failed:`, dsErr?.message || dsErr);
           }

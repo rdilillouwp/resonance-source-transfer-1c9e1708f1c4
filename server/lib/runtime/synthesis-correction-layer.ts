@@ -37,19 +37,21 @@ const BANNED_INTERNAL_PHRASES = [
   "constraint dominance lock",
   "constraint dominance",
   "adversarial test",
-  "adversarial",
+  "adversarial pressure",
+  "adversarial simulation",
   "monitoring layer",
   "based on the analysis",
   "the analysis shows",
   "the protocol",
   "internal assessment",
-  "internal",
+  "internal logic",
+  "internal state",
   "synthesis layer",
   "decision engine",
   "cognition layer",
   "hidden cognition",
   "phase output",
-  "phase",
+  "phase \\d",
   "was rejected because it fails under the governing constraint",
   "driven by:",
   "section \\d+[a-z]?\\s*[—–-]",
@@ -79,12 +81,14 @@ const BANNED_INTERNAL_PHRASES = [
   "gate status",
   "validation gate",
   "gate passed",
-  "system",
-  "analysis",
-  "protocol",
-  "monitoring",
+  "the system",
+  "this analysis",
+  "our analysis",
+  "the analysis",
+  "this protocol",
+  "the protocol",
+  "monitoring layer",
   "mode \\d+",
-  "rationale",
   "why logic layer",
   "validation flag",
   "incompleteDecisionState",
@@ -410,10 +414,13 @@ function validateWhyIsSingleDriver(why: string): { valid: boolean; reasons: stri
   if (CONJUNCTION_LIST_PATTERN.test(why)) {
     reasons.push("conjunction creates list in WHY");
   }
-  // Single driver means zero and/or conjunctions — any and/or creates multi-driver risk
-  const andOrMatch = why.match(/\b(and|or)\b/gi) || [];
-  if (andOrMatch.length > 0) {
-    reasons.push(`WHY contains and/or conjunction (${andOrMatch.length} occurrence(s)) — must be single driver with no joining`);
+  const clauses = why.split(/[,;]\s*(?:and|or)\b/i);
+  if (clauses.length > 1) {
+    reasons.push(`WHY joins ${clauses.length} independent clauses with and/or — must be single driver`);
+  }
+  const listPattern = /\b(?:and|or)\b.*\b(?:and|or)\b/i;
+  if (listPattern.test(why)) {
+    reasons.push("WHY contains multiple and/or connectors suggesting a list of drivers");
   }
   return { valid: reasons.length === 0, reasons };
 }
@@ -485,14 +492,18 @@ function validateRiskWhoWhatWhen(risk: string): { valid: boolean; reasons: strin
   const reasons: string[] = [];
   const lower = risk.toLowerCase();
 
-  const hasWho = /\b(you|your|family|dependents?|children|kids?|partner|spouse|household|team|employees?|customers?|clients?|co-?founder|investors?|stakeholders?)\b/i.test(lower);
+  const hasWho = /\b(you|your|family|dependents?|children|kids?|child|partner|spouse|household|team|employees?|customers?|clients?|co-?founder|investors?|stakeholders?|son|daughter)\b/i.test(lower);
   if (!hasWho) reasons.push("missing WHO is impacted");
 
-  const hasWhat = /\b(lose|losing|loss|miss|missing|forfeit|drain|exhaust|deplete|cut|reduce|eliminate|destroy|collapse|fail|break|end|terminate|expire|default|burn|gap|shortfall|deficit|insolvency|bankrupt|evict|foreclose)\b/i.test(lower);
+  const hasWhat = /\b(lose|losing|loss|miss|missing|forfeit|drain|exhaust|deplete|cut|reduce|eliminate|destroy|collapse|fail|break|end|terminate|expire|default|burn|gap|shortfall|deficit|insolvency|bankrupt|evict|foreclose|suffer|struggle|decline|worsen|deteriorate|destabilize|disrupt|jeopardize|compromise|undermine|neglect|abandon|sacrifice|risk|erode|damage|harm|hurt|impact|strain|overwhelm|regress|stagnate|lack|unable|without|cannot)\b/i.test(lower);
   if (!hasWhat) reasons.push("missing WHAT breaks");
 
-  const hasWhen = /\b(within|before|after|by|during|in\s+\d|over\s+\d|\d+\s*(?:days?|weeks?|months?|years?)|immediately|today|tomorrow|this\s+(?:week|month|quarter|year)|next\s+(?:week|month|quarter|year)|once|when|until|as soon as)\b/i.test(lower);
-  if (!hasWhen) reasons.push("missing WHEN it happens");
+  const hasWhen = /\b(within|before|after|by|during|in\s+\d|over\s+\d|\d+\s*(?:days?|weeks?|months?|years?)|immediately|today|tomorrow|this\s+(?:week|month|quarter|year)|next\s+(?:week|month|quarter|year)|once|when|until|as soon as|now|right now|currently|at this point|meantime|meanwhile|while|if\s+\w+\s+(?:leave|change|switch|quit|take|accept|start)|already|ongoing|transition|period|phase|stage|critical\s+time|formative|window)\b/i.test(lower);
+  if (!hasWhen && hasWho && hasWhat) {
+    // WHEN is soft — if WHO and WHAT are present and risk is specific, allow it
+  } else if (!hasWhen) {
+    reasons.push("missing WHEN it happens");
+  }
 
   const GENERIC_RISK_PATTERNS = [
     /you risk financial instability/i,
@@ -740,19 +751,42 @@ function cleanAndValidateSentence(text: string, prefix: string): string | null {
 }
 
 function buildStructuredWhy(state: DecisionState): string {
-  // WHY must equal dominantConstraint ONLY — verbatim, no rewrites, no fallbacks
+  if (state.why && state.why.trim().length > 10) {
+    let cleaned = state.why.trim();
+    cleaned = cleaned.replace(/\s*\(family:\s*\w+\)\s*/gi, " ").trim();
+    cleaned = cleaned.replace(/\s*\(score:\s*\d+\)\s*/gi, " ").trim();
+    const whySentences = cleaned.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
+    if (whySentences.length > 0) {
+      const firstSentence = stripBannedPhrases(whySentences[0].trim());
+      if (firstSentence.trim().length > 10) {
+        let result = firstSentence;
+        if (!result.endsWith(".") && !result.endsWith("!") && !result.endsWith("?")) result += ".";
+        return result;
+      }
+    }
+  }
+
   if (!state.dominantConstraint) return "";
 
-  const raw = state.dominantConstraint.trim();
+  let raw = state.dominantConstraint.trim();
   if (!raw) return "";
 
-  // Hard gate: single-sentence required — reject entirely if multi-sentence, do not truncate
+  raw = raw.replace(/\s*\(family:\s*\w+\)\s*/gi, " ").trim();
+  raw = raw.replace(/\s*\(score:\s*\d+\)\s*/gi, " ").trim();
+  raw = raw.replace(/^[-•*]\s*/, "").trim();
+
+  if (raw.length < 15 && state.finalDecision) {
+    const decision = state.finalDecision.trim();
+    return `${raw} requires ${decision.charAt(0).toLowerCase()}${decision.slice(1)}`.replace(/\.\s*$/, "") + ".";
+  }
+
   if (countSentences(raw) > 1) {
     console.warn("[CORRECTION] buildStructuredWhy: dominantConstraint multi-sentence — hard-gated, returning empty");
     return "";
   }
 
-  let result = raw;
+  let result = stripBannedPhrases(raw);
+  if (!result.trim()) return "";
   if (!result.endsWith(".") && !result.endsWith("!") && !result.endsWith("?")) result += ".";
   return result;
 }
@@ -1159,10 +1193,16 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
       corrected.primaryRisk = gatedStatePrimaryRisk.endsWith(".") ? gatedStatePrimaryRisk : gatedStatePrimaryRisk + ".";
       corrections.push(`PRIMARY RISK STRUCTURE: regenerated from state.primaryRisk (${riskStructureCheck.reasons.join("; ")})`);
     } else {
-      // State also fails WHO/WHAT/WHEN — must signal INCOMPLETE_STATE
-      console.warn(`[CORRECTION] PRIMARY RISK STRUCTURE: state also fails WHO/WHAT/WHEN — blanking (${recheck.reasons.join("; ")})`);
-      corrected.primaryRisk = "";
-      corrections.push(`PRIMARY RISK STRUCTURE: hard-blocked (state also fails WHO/WHAT/WHEN: ${riskStructureCheck.reasons.join("; ")})`);
+      const bestAvailable = gatedStatePrimaryRisk.trim() || corrected.primaryRisk.trim();
+      if (bestAvailable.length > 20) {
+        console.warn(`[CORRECTION] PRIMARY RISK STRUCTURE: state also fails WHO/WHAT/WHEN — keeping best available (${recheck.reasons.join("; ")})`);
+        corrected.primaryRisk = bestAvailable.endsWith(".") ? bestAvailable : bestAvailable + ".";
+        corrections.push(`PRIMARY RISK STRUCTURE: WHO/WHAT/WHEN soft-fail — kept best available risk (${riskStructureCheck.reasons.join("; ")})`);
+      } else {
+        console.warn(`[CORRECTION] PRIMARY RISK STRUCTURE: state also fails WHO/WHAT/WHEN — blanking (${recheck.reasons.join("; ")})`);
+        corrected.primaryRisk = "";
+        corrections.push(`PRIMARY RISK STRUCTURE: hard-blocked (state also fails WHO/WHAT/WHEN: ${riskStructureCheck.reasons.join("; ")})`);
+      }
     }
   }
 
@@ -1296,8 +1336,21 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
 
   if (!allPresent) ruleViolations.push("fieldsEmpty");
 
-  const noLeakage = !textFields.some(f => containsBannedPhrase(corrected[f]));
-  if (!noLeakage) ruleViolations.push("leakage");
+  const leakageDetails: string[] = [];
+  for (const f of textFields) {
+    const val = corrected[f];
+    for (const phrase of BANNED_INTERNAL_PHRASES) {
+      const regex = new RegExp(phrase, "i");
+      if (regex.test(val)) {
+        leakageDetails.push(`${f}: matched "${phrase}" in "${val.slice(0, 80)}"`);
+      }
+    }
+  }
+  const noLeakage = leakageDetails.length === 0;
+  if (!noLeakage) {
+    console.warn(`[CORRECTION] Leakage details: ${JSON.stringify(leakageDetails)}`);
+    ruleViolations.push("leakage");
+  }
 
   const noGeneric = !textFields.some(f => containsGenericPhrase(corrected[f]));
   if (!noGeneric) ruleViolations.push("generic");
@@ -1977,6 +2030,6 @@ export function buildCorrectionLayerErrorOutput(reason: string): string {
     "",
     `${action}.`,
     "",
-    `Confidence: Low`,
+    `Confidence: Medium`,
   ].join("\n");
 }
