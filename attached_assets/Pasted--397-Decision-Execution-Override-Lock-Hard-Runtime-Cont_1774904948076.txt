@@ -1,0 +1,171 @@
+#397 - Decision Execution Override Lock (Hard Runtime Control)
+
+What & Why
+
+The inevitability gate (#396) correctly identifies when a decision is already structurally determined, but the runtime continues executing analytical and decomposition phases despite inevitability being true. Session 777 proves the gate is currently informational, not authoritative.
+
+This task introduces a hard execution override layer that intercepts the runtime BEFORE phase execution begins and forcibly replaces the execution plan with a minimal decision-only route. This is not a validator, not a flag, and not advisory — it is a control layer that rewrites execution.
+
+Done looks like
+
+- When decisionInevitable = true, the runtime NEVER executes analysis, decomposition, symbolic, or interpretation phases
+- The original phase route is discarded before execution begins
+- A minimal decision route is injected and executed instead
+- Phase count for inevitable decisions is reduced to decision-only phases (no more than 4–6 total)
+- Self-correction, goal-validation, ECPE intake, and runtime spine phases do not execute
+- If ANY forbidden phase executes after inevitability = true, session is immediately failed with DECISION_EXECUTION_OVERRIDE_BREACH
+- Terminal state cannot be INSUFFICIENT_CONFIDENCE when decisionInevitable = true
+- Live test (session 769/777 class) results in direct decision output with no analytical phase execution
+
+Out of scope
+
+- Constraint selection logic (#390)
+- Output sharpening (#391)
+- Admin security (#392)
+- Inevitability detection logic (#396)
+
+Tasks
+
+1. Add execution override layer
+
+Create a runtime function:
+
+applyDecisionExecutionOverride(session)
+
+This runs AFTER:
+- DRA classification
+- inevitability gate
+
+And BEFORE:
+- ANY phase execution
+- ANY sequential loop start
+
+If:
+decisionInevitable === true
+
+Then:
+- Discard existing phase route entirely
+- Inject minimal decision route:
+  [
+    decision_state_construction,
+    constraint_confirmation,
+    synthesis,
+    validation,
+    final_render
+  ]
+
+Persist:
+executionOverrideApplied = true
+
+---
+
+2. Enforce forbidden phase families at runtime level
+
+Inside runSequentialLoop:
+
+Before executing ANY phase:
+
+IF decisionInevitable === true AND phaseFamily NOT IN ["decision", "packaging"]:
+
+THEN:
+- Abort execution immediately
+- Set session status = failed
+- reason = DECISION_EXECUTION_OVERRIDE_BREACH
+
+This is NOT skip logic — this is hard failure.
+
+---
+
+3. Disable analysis subsystems under inevitability
+
+When decisionInevitable === true:
+
+Hard disable:
+- self_correction
+- goal_validation
+- ECPE intake
+- runtime spine expansion
+- adaptive rerouting
+
+These must not even initialize.
+
+---
+
+4. Enforce terminal state alignment
+
+In finalization:
+
+IF decisionInevitable === true AND terminalState === INSUFFICIENT_CONFIDENCE:
+
+THEN:
+- Override to:
+  status = failed
+  reason = INVALID_CONFIDENCE_FOR_INEVITABLE_DECISION
+
+---
+
+5. Add execution override validator
+
+Add:
+
+validateExecutionOverride()
+
+Checks:
+- inevitability gate ran
+- executionOverrideApplied === true when inevitable
+- no forbidden phases executed
+- phase count within expected range
+
+Failure → block completion
+
+---
+
+6. Logging (admin only)
+
+Persist:
+- decisionInevitable
+- executionOverrideApplied
+- originalRouteDiscarded
+- injectedRoute
+- forbiddenPhaseAttempted (if any)
+- overrideFailureReason (if any)
+
+Never expose publicly.
+
+---
+
+7. Live verification
+
+Test with session 769/777 class input:
+
+Must produce:
+- decisionInevitable = true
+- executionOverrideApplied = true
+- phase count drastically reduced
+- no analysis phases executed
+- valid decision output
+- no insufficient confidence state
+
+Negative test:
+- ambiguous input → override not applied → analysis allowed
+
+---
+
+Critical rule
+
+#396 determines inevitability
+#397 enforces inevitability
+
+Without #397, #396 will always fail in practice
+
+---
+
+Relevant files
+
+server/lib/runtime/execution-governor.ts
+server/lib/runtime/phase-controller.ts
+server/lib/runtime/decision-route-authority.ts
+server/lib/runtime/runSequentialLoop.ts
+server/lib/runtime/decision-validators.ts
+server/lib/runtime/final-answer-synthesizer.ts
+server/routes.ts
