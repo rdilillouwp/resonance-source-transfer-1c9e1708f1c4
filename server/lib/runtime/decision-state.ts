@@ -5,6 +5,7 @@ export enum DecisionTerminalState {
   CORRUPTED_EXECUTION = "CORRUPTED_EXECUTION",
   INCOMPLETE_STATE = "INCOMPLETE_STATE",
   SHARPENING_VALIDATION_EXHAUSTED = "SHARPENING_VALIDATION_EXHAUSTED",
+  INVALID_CONFIDENCE_FOR_INEVITABLE_DECISION = "INVALID_CONFIDENCE_FOR_INEVITABLE_DECISION",
 }
 
 export const REQUIRED_OUTPUT_FIELDS = [
@@ -29,6 +30,7 @@ export interface TerminalStateResolution {
 export function resolveTerminalState(
   state: DecisionState,
   integrity?: { unrecoverableCorruption: boolean; corruptionDetected: boolean; recoverySucceeded: boolean },
+  options?: { decisionInevitable?: boolean },
 ): TerminalStateResolution {
   if (integrity?.unrecoverableCorruption) {
     return {
@@ -83,6 +85,15 @@ export function resolveTerminalState(
   const confidenceScore = state.stability.confidenceScore!;
   const confidenceLabel = mapConfidenceScore(confidenceScore);
   if (confidenceLabel === "Low") {
+    if (options?.decisionInevitable) {
+      return {
+        terminalState: DecisionTerminalState.INVALID_CONFIDENCE_FOR_INEVITABLE_DECISION,
+        reason: `Confidence score ${confidenceScore ?? "null"} maps to Low but decisionInevitable=true — inevitable decisions must produce a valid decision or fail hard, never low-confidence equivocation`,
+        blocksOutput: true,
+        outputBehavior: "validation_failed",
+        contractSignal: "FINAL_OUTPUT_VALIDATION_FAILED",
+      };
+    }
     return {
       terminalState: DecisionTerminalState.INSUFFICIENT_CONFIDENCE,
       reason: `Confidence score ${confidenceScore ?? "null"} maps to Low`,

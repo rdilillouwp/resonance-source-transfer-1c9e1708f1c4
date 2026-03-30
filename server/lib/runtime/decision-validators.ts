@@ -1,6 +1,6 @@
 import type { DecisionState, UserInstructionFlags } from "./decision-state";
 import { mapConfidenceScore, REQUIRED_OUTPUT_FIELDS } from "./decision-state";
-import { INEVITABILITY_FORBIDDEN_FAMILIES, DIRECT_DECISION_PHASE_ROUTE } from "./inevitability-evaluator";
+import { INEVITABILITY_FORBIDDEN_FAMILIES, DECISION_OVERRIDE_MINIMAL_ROUTE, DECISION_OVERRIDE_ALLOWED_FAMILIES, DECISION_OVERRIDE_ROUTE_PROFILE, DECISION_OVERRIDE_MAX_PHASES } from "./inevitability-evaluator";
 import type { PhaseFamily } from "./decision-route-authority";
 import { PHASE_FAMILY_REGISTRY } from "./decision-route-authority";
 
@@ -13,6 +13,11 @@ export interface InevitabilityValidationContext {
   executedPhaseIds: string[];
   directDecisionPathUsed: boolean;
   isDecisionSession: boolean;
+  executionOverrideApplied?: boolean;
+  originalRouteDiscarded?: boolean;
+  originalRoute?: string[];
+  injectedRoute?: string[];
+  routeProfile?: string | null;
 }
 
 export function buildInevitabilityContextFromAI(
@@ -34,6 +39,11 @@ export function buildInevitabilityContextFromAI(
     executedPhaseIds: executedPhaseIds,
     directDecisionPathUsed: ai.directDecisionPathUsed === true,
     isDecisionSession,
+    executionOverrideApplied: ai.executionOverrideApplied === true,
+    originalRouteDiscarded: ai.originalRouteDiscarded === true,
+    originalRoute: Array.isArray(ai.originalRouteBeforeOverride) ? ai.originalRouteBeforeOverride : undefined,
+    injectedRoute: Array.isArray(ai.injectedRoute) ? ai.injectedRoute : undefined,
+    routeProfile: ai.overrideRouteProfile ?? null,
   };
 }
 
@@ -854,12 +864,122 @@ export function validateDirectDecisionPathForInevitableCases(
     );
   }
 
-  const allowedPhaseSet = new Set(DIRECT_DECISION_PHASE_ROUTE);
+  const allowedPhaseSet = new Set(DECISION_OVERRIDE_MINIMAL_ROUTE);
   const outOfRoutePhases = ctx.executedPhaseIds.filter(id => !allowedPhaseSet.has(id));
   if (outOfRoutePhases.length > 0) {
     errors.push(
-      `decisionInevitable=true but phases outside direct decision route were executed: [${outOfRoutePhases.join(", ")}] — only ${DIRECT_DECISION_PHASE_ROUTE.join(", ")} are permitted`
+      `decisionInevitable=true but phases outside decision override route were executed: [${outOfRoutePhases.join(", ")}] — only ${DECISION_OVERRIDE_MINIMAL_ROUTE.join(", ")} are permitted`
     );
+  }
+
+  return { valid: errors.length === 0, errors, warnings };
+}
+
+export function validateExecutionOverride(
+  ctx: InevitabilityValidationContext,
+): DecisionValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (!ctx.isDecisionSession || !ctx.decisionInevitable) {
+    return { valid: true, errors, warnings };
+  }
+
+  if (!ctx.inevitabilityGateRan) {
+    errors.push("Execution override requires inevitability gate to have run — gate did not execute");
+  }
+
+  if (!ctx.executionOverrideApplied) {
+    errors.push("decisionInevitable=true but executionOverrideApplied is false — override must be applied when inevitable");
+  }
+
+  if (ctx.executionOverrideApplied && !ctx.originalRouteDiscarded) {
+    errors.push("executionOverrideApplied=true but originalRouteDiscarded is false — the original route must be fully discarded");
+  }
+
+  if (ctx.executionOverrideApplied && ctx.routeProfile !== DECISION_OVERRIDE_ROUTE_PROFILE) {
+    errors.push(`executionOverrideApplied=true but routeProfile is "${ctx.routeProfile}" instead of "${DECISION_OVERRIDE_ROUTE_PROFILE}"`);
+  }
+
+  if (ctx.executionOverrideApplied && ctx.injectedRoute) {
+    if (ctx.injectedRoute.length > DECISION_OVERRIDE_MAX_PHASES) {
+      errors.push(`Injected route has ${ctx.injectedRoute.length} phases — exceeds max ${DECISION_OVERRIDE_MAX_PHASES} for decision override`);
+    }
+
+    for (const phaseId of ctx.injectedRoute) {
+      const family = PHASE_FAMILY_REGISTRY[phaseId];
+      if (family && !DECISION_OVERRIDE_ALLOWED_FAMILIES.has(family)) {
+        errors.push(`Injected route contains phase ${phaseId} with forbidden family "${family}" — only [decision, packaging] allowed`);
+      }
+    }
+  }
+
+  const DECISION_OVERRIDE_MIN_PHASES = 4;
+  if (ctx.executedPhaseIds.length > DECISION_OVERRIDE_MAX_PHASES) {
+    errors.push(`Executed ${ctx.executedPhaseIds.length} phases under decision override — exceeds max ${DECISION_OVERRIDE_MAX_PHASES} allowed`);
+  }
+  if (ctx.executedPhaseIds.length > 0 && ctx.executedPhaseIds.length < DECISION_OVERRIDE_MIN_PHASES) {
+    warnings.push(`Executed only ${ctx.executedPhaseIds.length} phases under decision override — expected at least ${DECISION_OVERRIDE_MIN_PHASES} for a complete decision`);
+  }
+
+  for (const phaseId of ctx.executedPhaseIds) {
+    const family = PHASE_FAMILY_REGISTRY[phaseId];
+    if (family && !DECISION_OVERRIDE_ALLOWED_FAMILIES.has(family)) {
+      errors.push(`Phase ${phaseId} (family="${family}") executed under decision override — forbidden. Session must abort with DECISION_EXECUTION_OVERRIDE_BREACH`);
+    }
+  }
+
+  return { valid: errors.length === 0, errors, warnings };
+}
+
+export function validateOriginalRouteDiscarded(
+  ctx: InevitabilityValidationContext,
+): DecisionValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (!ctx.isDecisionSession || !ctx.decisionInevitable) {
+    return { valid: true, errors, warnings };
+  }
+
+  if (!ctx.executionOverrideApplied) {
+    errors.push("decisionInevitable=true but execution override was not applied — original route was not discarded");
+    return { valid: false, errors, warnings };
+  }
+
+  if (!ctx.originalRouteDiscarded) {
+    errors.push("executionOverrideApplied=true but originalRouteDiscarded=false — the old route must be fully replaced, not partially modified");
+    return { valid: false, errors, warnings };
+  }
+
+  if (!ctx.originalRoute || ctx.originalRoute.length === 0) {
+    warnings.push("Original route not recorded in override telemetry — cannot verify discard");
+  }
+
+  if (!ctx.injectedRoute || ctx.injectedRoute.length === 0) {
+    errors.push("No injected route recorded — override produced no replacement route");
+    return { valid: false, errors, warnings };
+  }
+
+  if (ctx.originalRoute && ctx.injectedRoute) {
+    const originalSet = new Set(ctx.originalRoute);
+    const injectedSet = new Set(ctx.injectedRoute);
+    const originalOnlyPhases = ctx.originalRoute.filter(id => !injectedSet.has(id));
+
+    for (const stalePhaseId of originalOnlyPhases) {
+      if (ctx.executedPhaseIds.includes(stalePhaseId)) {
+        errors.push(`Phase ${stalePhaseId} from discarded original route was still executed — route discard was incomplete`);
+      }
+    }
+
+    for (const phaseId of ctx.executedPhaseIds) {
+      if (!injectedSet.has(phaseId)) {
+        const family = PHASE_FAMILY_REGISTRY[phaseId];
+        if (family && !DECISION_OVERRIDE_ALLOWED_FAMILIES.has(family)) {
+          errors.push(`Phase ${phaseId} (family="${family}") not in injected route and not in allowed families — original route leaked through`);
+        }
+      }
+    }
   }
 
   return { valid: errors.length === 0, errors, warnings };
@@ -946,12 +1066,16 @@ export async function runAllDecisionValidators(
     results.noForbiddenAnalysisWhenInevitable = validateNoForbiddenAnalysisWhenInevitable(inevitabilityContext);
     results.ambiguityJustificationIfAnalysisRan = validateAmbiguityJustificationIfAnalysisRan(inevitabilityContext);
     results.directDecisionPathForInevitableCases = validateDirectDecisionPathForInevitableCases(inevitabilityContext);
+    results.executionOverride = validateExecutionOverride(inevitabilityContext);
+    results.originalRouteDiscarded = validateOriginalRouteDiscarded(inevitabilityContext);
 
     const inevitabilityValidators = [
       { key: "inevitabilityGateRan", result: results.inevitabilityGateRan },
       { key: "noForbiddenAnalysisWhenInevitable", result: results.noForbiddenAnalysisWhenInevitable },
       { key: "ambiguityJustificationIfAnalysisRan", result: results.ambiguityJustificationIfAnalysisRan },
       { key: "directDecisionPathForInevitableCases", result: results.directDecisionPathForInevitableCases },
+      { key: "executionOverride", result: results.executionOverride },
+      { key: "originalRouteDiscarded", result: results.originalRouteDiscarded },
     ];
     const firstInevFailure = inevitabilityValidators.find(v => !v.result.valid);
     if (firstInevFailure) {

@@ -66,16 +66,22 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
 
   await storage.updateSessionStatus(sessionId, "finalizing", -1);
 
-  try {
-    const { generateCredibilityReportForSession } = await import("./ecpe/credibility-engine");
-    const ecpeReports = await generateCredibilityReportForSession(sessionId);
-    if (ecpeReports.length > 0) {
-      ecpeSummary = buildEcpeSummary(ecpeReports);
-      await logSessionEvent(sessionId, "ecpe_session_summary", ecpeSummary);
-      await logRuntimeSpine(sessionId, "ecpe_final_report", ecpeSummary);
+  const finalizeSession_ = await storage.getSession(sessionId);
+  const finalizeAI = (finalizeSession_?.adaptiveIntelligence as Record<string, unknown>) || {};
+  const finalizeInevitable = finalizeAI.executionOverrideApplied === true || finalizeAI.decisionInevitable === true;
+
+  if (!finalizeInevitable) {
+    try {
+      const { generateCredibilityReportForSession } = await import("./ecpe/credibility-engine");
+      const ecpeReports = await generateCredibilityReportForSession(sessionId);
+      if (ecpeReports.length > 0) {
+        ecpeSummary = buildEcpeSummary(ecpeReports);
+        await logSessionEvent(sessionId, "ecpe_session_summary", ecpeSummary);
+        await logRuntimeSpine(sessionId, "ecpe_final_report", ecpeSummary);
+      }
+    } catch (err) {
+      console.error("[ECPE] Session summary generation error:", err);
     }
-  } catch (err) {
-    console.error("[ECPE] Session summary generation error:", err);
   }
 
   try {
@@ -893,7 +899,7 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
       unrecoverableCorruption: integrity.unrecoverableCorruption,
       corruptionDetected: integrity.corruptionDetected,
       recoverySucceeded: integrity.recoverySucceeded,
-    });
+    }, { decisionInevitable: ai.decisionInevitable === true });
 
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
       terminalState: resolution.terminalState,
@@ -964,7 +970,7 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
         unrecoverableCorruption: integrity.unrecoverableCorruption,
         corruptionDetected: integrity.corruptionDetected,
         recoverySucceeded: integrity.recoverySucceeded,
-      }).terminalState
+      }, { decisionInevitable: ai.decisionInevitable === true }).terminalState
     : DecisionTerminalState.VALID_DECISION;
 
   await storage.updateSessionAdaptiveIntelligence(sessionId, {
@@ -1091,7 +1097,10 @@ async function advanceSessionInner(
     };
   }
 
-  if (session.currentPhaseIndex === 0) {
+  const pcSessionAI = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+  const decisionInevitableActive = pcSessionAI.executionOverrideApplied === true || pcSessionAI.decisionInevitable === true;
+
+  if (session.currentPhaseIndex === 0 && !decisionInevitableActive) {
     try {
       const existingValidation = await storage.getGoalValidationResult(sessionId);
       if (!existingValidation) {
@@ -1106,6 +1115,8 @@ async function advanceSessionInner(
     } catch (err) {
       console.error(`[phase-controller] Phase 0 goal validation failed for session ${sessionId}:`, err);
     }
+  } else if (session.currentPhaseIndex === 0 && decisionInevitableActive) {
+    console.log(`[phase-controller] Session ${sessionId}: Skipping phase-0 goal validation — decisionInevitableActive`);
   }
 
   const allPhases = protocol.definition.phases;
@@ -1777,7 +1788,7 @@ async function advanceSessionInner(
   const phaseIsCorrupted = integrity.corruptedPhases.includes(currentPhase.id);
 
   const ECPE_INTAKE_PHASES = ["phase_1", "phase_2", "phase_3", "phase_4", "phase_5", "phase_6", "phase_7", "phase_8"];
-  if (result.status === "passed" && result.output && result.output.length > 50 && ECPE_INTAKE_PHASES.includes(currentPhase.id)) {
+  if (!decisionInevitableActive && result.status === "passed" && result.output && result.output.length > 50 && ECPE_INTAKE_PHASES.includes(currentPhase.id)) {
     try {
       if (currentPhase.id === "phase_8") {
         const ecpeResult = await runEcpeInterception(sessionId, result.output, currentPhase.id);
@@ -1809,16 +1820,18 @@ async function advanceSessionInner(
   }
 
   if (result.status === "passed" && result.output) {
-    const priorPhaseIds = phases.slice(0, currentPhaseIndex).map((p: any) => p.id);
-    const validatorFailures = result.validatorResults?.corrections ?? [];
-    const spine = extractSpineFromOutput(
-      currentPhase.id,
-      currentPhase.name,
-      result.output,
-      validatorFailures,
-      priorPhaseIds
-    );
-    logRuntimeSpine(sessionId, currentPhase.id, spine as unknown as Record<string, unknown>).catch(err => console.error(`[runtime-spine] Failed to log runtime spine for session ${sessionId}:`, err));
+    if (!decisionInevitableActive) {
+      const priorPhaseIds = phases.slice(0, currentPhaseIndex).map((p: any) => p.id);
+      const validatorFailures = result.validatorResults?.corrections ?? [];
+      const spine = extractSpineFromOutput(
+        currentPhase.id,
+        currentPhase.name,
+        result.output,
+        validatorFailures,
+        priorPhaseIds
+      );
+      logRuntimeSpine(sessionId, currentPhase.id, spine as unknown as Record<string, unknown>).catch(err => console.error(`[runtime-spine] Failed to log runtime spine for session ${sessionId}:`, err));
+    }
 
     if (phaseIsCorrupted) {
       console.warn(`[MERGE-PROTECTION] Session ${sessionId} phase ${currentPhase.id}: Corrupted phase — state merge BLOCKED`);

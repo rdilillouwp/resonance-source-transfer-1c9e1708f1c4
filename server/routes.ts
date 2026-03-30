@@ -5500,21 +5500,42 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       if (adminIsDecisionSession) {
         try {
-          const { evaluateDecisionInevitability, buildDirectDecisionRoute, getSkippedFamiliesForInevitable, logInevitabilityEvent } = await import("./lib/runtime/inevitability-evaluator");
-          const { PHASE_FAMILY_REGISTRY } = await import("./lib/runtime/decision-route-authority");
+          const { evaluateDecisionInevitability, applyDecisionExecutionOverride, logInevitabilityEvent, logExecutionOverrideEvent, DECISION_OVERRIDE_ROUTE_PROFILE: ADMIN_OVERRIDE_PROFILE } = await import("./lib/runtime/inevitability-evaluator");
           const adminInevitabilityEval = await evaluateDecisionInevitability(input, adminDecisionRouteAuth.classification);
-          const adminSkippedInfo = getSkippedFamiliesForInevitable(phaseRoute, PHASE_FAMILY_REGISTRY);
           let adminDirectDecisionPathUsed = false;
 
-          if (adminInevitabilityEval.decisionInevitable) {
-            const directRoute = buildDirectDecisionRoute();
-            phaseRoute = directRoute;
+          const adminOverrideResult = applyDecisionExecutionOverride(adminInevitabilityEval, phaseRoute);
+
+          if (adminOverrideResult.overrideApplied) {
+            phaseRoute = adminOverrideResult.injectedRoute;
             adminDirectDecisionPathUsed = true;
             const newRoutedSet = new Set(phaseRoute);
             const newFilteredPhases = allProtocolPhases.filter((p: any) => newRoutedSet.has(p.id));
             protocolDef.definition = { phases: newFilteredPhases };
             await storage.updateSessionPhaseRoute(session.id, phaseRoute);
-            console.log(`[INEVITABILITY-GATE] Admin session ${session.id}: decisionInevitable=true — using direct decision route (${phaseRoute.length} phases), overrides useFullProtocol=${useFullProtocol}`);
+            await storage.updateSessionRouteProfile(session.id, ADMIN_OVERRIDE_PROFILE);
+            console.log(`[EXECUTION-OVERRIDE] Admin session ${session.id}: decisionInevitable=true — original route DISCARDED (${adminOverrideResult.originalRoute.length} phases), injected decision_override route (${phaseRoute.length} phases)`);
+          } else if (adminInevitabilityEval.decisionInevitable && adminOverrideResult.overrideFailureReason) {
+            console.error(`[EXECUTION-OVERRIDE] Admin session ${session.id}: decisionInevitable=true but override FAILED — FAIL-CLOSED — ${adminOverrideResult.overrideFailureReason}`);
+            await storage.updateSessionAdaptiveIntelligence(session.id, {
+              decisionInevitable: true,
+              executionOverrideApplied: false,
+              overrideFailureReason: adminOverrideResult.overrideFailureReason,
+              overrideFailClosed: true,
+            });
+            await storage.createAuditLog({
+              sessionId: session.id,
+              action: "execution_override_fail_closed",
+              details: {
+                reason: adminOverrideResult.overrideFailureReason,
+                decisionInevitable: true,
+                adminSession: true,
+              },
+            });
+            await storage.updateSessionStatus(session.id, "failed", 0);
+            sessionStore.set(session.id, { output: "", loading: false, input, error: `Decision override failed: ${adminOverrideResult.overrideFailureReason}` });
+            res.json({ sessionId: session.id });
+            return;
           } else {
             console.log(`[INEVITABILITY-GATE] Admin session ${session.id}: decisionInevitable=false — proceeding with full analysis`);
           }
@@ -5526,13 +5547,38 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
             inevitabilityCriteria: adminInevitabilityEval.criteria,
             inevitabilityGateRan: true,
             directDecisionPathUsed: adminDirectDecisionPathUsed,
-            skippedFamilies: adminSkippedInfo.skippedFamilies,
-            skippedPhaseIds: adminSkippedInfo.skippedPhaseIds,
+            skippedFamilies: adminOverrideResult.skippedFamilies,
+            skippedPhaseIds: adminOverrideResult.skippedPhaseIds,
+            executionOverrideApplied: adminOverrideResult.overrideApplied,
+            originalRouteDiscarded: adminOverrideResult.originalRouteDiscarded,
+            originalRouteBeforeOverride: adminOverrideResult.overrideApplied ? adminOverrideResult.originalRoute : undefined,
+            injectedRoute: adminOverrideResult.overrideApplied ? adminOverrideResult.injectedRoute : undefined,
+            overrideRouteProfile: adminOverrideResult.routeProfile,
+            overrideFailureReason: adminOverrideResult.overrideFailureReason,
           });
 
-          logInevitabilityEvent(session.id, adminInevitabilityEval, adminSkippedInfo.skippedFamilies, adminDirectDecisionPathUsed).catch(err =>
+          logInevitabilityEvent(session.id, adminInevitabilityEval, adminOverrideResult.skippedFamilies, adminDirectDecisionPathUsed).catch(err =>
             console.error(`[INEVITABILITY-GATE] Failed to log event for admin session ${session.id}:`, err)
           );
+          logExecutionOverrideEvent(session.id, adminOverrideResult).catch(err =>
+            console.error(`[EXECUTION-OVERRIDE] Failed to log override event for admin session ${session.id}:`, err)
+          );
+          if (adminOverrideResult.overrideApplied) {
+            await storage.createAuditLog({
+              sessionId: session.id,
+              action: "execution_override_applied",
+              details: {
+                executionOverrideApplied: true,
+                originalRouteDiscarded: true,
+                originalRoute: adminOverrideResult.originalRoute,
+                injectedRoute: adminOverrideResult.injectedRoute,
+                routeProfile: adminOverrideResult.routeProfile,
+                allowedPhaseFamilies: adminOverrideResult.allowedPhaseFamilies,
+                skippedFamilies: adminOverrideResult.skippedFamilies,
+                adminSession: true,
+              },
+            });
+          }
         } catch (inevErr: any) {
           console.error(`[INEVITABILITY-GATE] Admin evaluation failed for session ${session.id}:`, inevErr?.message || inevErr);
           storage.updateSessionAdaptiveIntelligence(session.id, {
@@ -9190,19 +9236,41 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       if (isDecisionSession) {
         try {
-          const { evaluateDecisionInevitability, buildDirectDecisionRoute, getSkippedFamiliesForInevitable, logInevitabilityEvent } = await import("./lib/runtime/inevitability-evaluator");
+          const { evaluateDecisionInevitability, applyDecisionExecutionOverride, logInevitabilityEvent, logExecutionOverrideEvent, DECISION_OVERRIDE_ROUTE_PROFILE } = await import("./lib/runtime/inevitability-evaluator");
           const { PHASE_FAMILY_REGISTRY } = await import("./lib/runtime/decision-route-authority");
           const inevitabilityEval = await evaluateDecisionInevitability(input, decisionRouteAuth.classification);
-          const skippedInfo = getSkippedFamiliesForInevitable(phaseRoute, PHASE_FAMILY_REGISTRY);
+
+          const overrideResult = applyDecisionExecutionOverride(inevitabilityEval, phaseRoute);
           let directDecisionPathUsed = false;
 
-          if (inevitabilityEval.decisionInevitable) {
+          if (overrideResult.overrideApplied) {
             decisionInevitableLock = true;
-            const directRoute = buildDirectDecisionRoute();
-            phaseRoute = directRoute;
+            phaseRoute = overrideResult.injectedRoute;
             directDecisionPathUsed = true;
             await storage.updateSessionPhaseRoute(session.id, phaseRoute);
-            console.log(`[INEVITABILITY-GATE] Session ${session.id}: decisionInevitable=true — using direct decision route (${phaseRoute.length} phases), skipped families: ${skippedInfo.skippedFamilies.join(", ") || "none"}`);
+            await storage.updateSessionRouteProfile(session.id, DECISION_OVERRIDE_ROUTE_PROFILE);
+            console.log(`[EXECUTION-OVERRIDE] Session ${session.id}: decisionInevitable=true — original route DISCARDED (${overrideResult.originalRoute.length} phases), injected decision_override route (${phaseRoute.length} phases), skipped families: ${overrideResult.skippedFamilies.join(", ") || "none"}`);
+          } else if (inevitabilityEval.decisionInevitable && overrideResult.overrideFailureReason) {
+            decisionInevitableLock = true;
+            console.error(`[EXECUTION-OVERRIDE] Session ${session.id}: decisionInevitable=true but override FAILED — FAIL-CLOSED — ${overrideResult.overrideFailureReason}`);
+            await storage.updateSessionAdaptiveIntelligence(session.id, {
+              decisionInevitable: true,
+              executionOverrideApplied: false,
+              overrideFailureReason: overrideResult.overrideFailureReason,
+              overrideFailClosed: true,
+            });
+            await storage.createAuditLog({
+              sessionId: session.id,
+              action: "execution_override_fail_closed",
+              details: {
+                reason: overrideResult.overrideFailureReason,
+                decisionInevitable: true,
+              },
+            });
+            await storage.updateSessionStatus(session.id, "failed", 0);
+            sessionStore.set(session.id, { output: "", loading: false, input, error: `Decision override failed: ${overrideResult.overrideFailureReason}` });
+            res.json({ sessionId: session.id, inputContentType, routePhaseCount: phaseRoute.length });
+            return;
           } else {
             console.log(`[INEVITABILITY-GATE] Session ${session.id}: decisionInevitable=false — proceeding with full analysis. Reason: ${inevitabilityEval.inevitabilityReason}`);
           }
@@ -9214,13 +9282,40 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             inevitabilityCriteria: inevitabilityEval.criteria,
             inevitabilityGateRan: true,
             directDecisionPathUsed,
-            skippedFamilies: skippedInfo.skippedFamilies,
-            skippedPhaseIds: skippedInfo.skippedPhaseIds,
+            skippedFamilies: overrideResult.skippedFamilies,
+            skippedPhaseIds: overrideResult.skippedPhaseIds,
+            executionOverrideApplied: overrideResult.overrideApplied,
+            originalRouteDiscarded: overrideResult.originalRouteDiscarded,
+            originalRouteBeforeOverride: overrideResult.overrideApplied ? overrideResult.originalRoute : undefined,
+            injectedRoute: overrideResult.overrideApplied ? overrideResult.injectedRoute : undefined,
+            overrideRouteProfile: overrideResult.routeProfile,
+            overrideAllowedPhaseFamilies: overrideResult.allowedPhaseFamilies,
+            overrideFailureReason: overrideResult.overrideFailureReason,
           });
 
-          logInevitabilityEvent(session.id, inevitabilityEval, skippedInfo.skippedFamilies, directDecisionPathUsed).catch(err =>
+          logInevitabilityEvent(session.id, inevitabilityEval, overrideResult.skippedFamilies, directDecisionPathUsed).catch(err =>
             console.error(`[INEVITABILITY-GATE] Failed to log event for session ${session.id}:`, err)
           );
+          logExecutionOverrideEvent(session.id, overrideResult).catch(err =>
+            console.error(`[EXECUTION-OVERRIDE] Failed to log override event for session ${session.id}:`, err)
+          );
+
+          if (overrideResult.overrideApplied) {
+            await storage.createAuditLog({
+              sessionId: session.id,
+              action: "execution_override_applied",
+              details: {
+                executionOverrideApplied: true,
+                originalRouteDiscarded: true,
+                originalRoute: overrideResult.originalRoute,
+                injectedRoute: overrideResult.injectedRoute,
+                routeProfile: overrideResult.routeProfile,
+                allowedPhaseFamilies: overrideResult.allowedPhaseFamilies,
+                skippedFamilies: overrideResult.skippedFamilies,
+                skippedPhaseIds: overrideResult.skippedPhaseIds,
+              },
+            });
+          }
         } catch (inevErr: any) {
           console.error(`[INEVITABILITY-GATE] Evaluation failed for session ${session.id}:`, inevErr?.message || inevErr);
           storage.updateSessionAdaptiveIntelligence(session.id, {
@@ -9228,132 +9323,137 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             decisionInevitable: false,
             inevitabilityReason: `Gate failed: ${(inevErr?.message || String(inevErr)).slice(0, 200)}`,
             ambiguityReason: "Inevitability gate failed — defaulting to full analysis",
+            executionOverrideApplied: false,
+            originalRouteDiscarded: false,
           }).catch(() => {});
         }
       }
 
-      const selfCorrectionResult = runSelfCorrection(input, analysisType, detected.complexityTier);
-
-      await logSelfCorrectionEvent(session.id, selfCorrectionResult);
-
-      if (selfCorrectionResult.executionPath === "BLOCKED_UNRECOVERABLE") {
-        const blockMsg = selfCorrectionResult.blockReason || "Input could not be recovered for analysis.";
-        sessionStore.set(session.id, { output: "", loading: false, input, error: blockMsg });
-        await storage.updateSessionExecutionPath(session.id, "BLOCKED_UNRECOVERABLE");
-        storage.updateSessionStatus(session.id, "hardlocked", 0).catch(err => console.error(`[SC] Failed to mark session ${session.id} hardlocked:`, err));
-        storage.updateSessionStandardError(session.id, blockMsg).catch(err => console.error(`[SC] Failed to save error for session ${session.id}:`, err));
-        if (runToken && !isAdminSession) {
-          const wasUnmarked = await storage.tryUnmarkSessionTokenUsed(runToken).catch(err => { console.error(`[SC] Failed to unmark session token:`, err); return false; });
-          let inviteDecremented = false;
-          if (wasUnmarked && runUserSession?.inviteCodeId) {
-            inviteDecremented = await storage.decrementInviteCodeUseCount(runUserSession.inviteCodeId).catch(err => { console.error(`[SC] Failed to decrement invite code use count:`, err); return false; });
-          }
-          if (wasUnmarked) {
-            await logSessionEvent(session.id, "token_restored", {
-              inviteCodeId: runUserSession?.inviteCodeId ?? null,
-              userSessionId: runUserSession?.id ?? null,
-              inviteDecremented,
-              tokenUnmarked: true,
-              reason: "blocked_unrecoverable",
-              timestamp: new Date().toISOString(),
-            });
-            console.log(`[SC] Restored token usage on BLOCKED_UNRECOVERABLE run, session ${session.id}`);
-          }
-        }
-        await storage.createAuditLog({
-          sessionId: session.id,
-          action: "self_correction_block",
-          prompt: input,
-          details: {
-            execution_path: selfCorrectionResult.executionPath,
-            block_reason: selfCorrectionResult.blockReason,
-            recoverability_score: selfCorrectionResult.recoverabilityScore,
-          },
-        });
-        res.json({ sessionId: session.id, inputContentType, routePhaseCount: phaseRoute.length });
-        return;
-      }
-
-      let enrichedInput = selfCorrectionResult.executionPath === "AUTO_CORRECTED_EXECUTION"
-        ? selfCorrectionResult.correctedInput
-        : input;
-
-      const simMemResult = detectSimulatedMemory(enrichedInput);
-      if (simMemResult.detected) {
-        enrichedInput = simMemResult.strippedInput;
-        await storage.createAuditLog({
-          sessionId: session.id,
-          action: "simulated_memory_detected",
-          details: {
-            matchedPatterns: simMemResult.matchedPatterns,
-            strippedLength: simMemResult.strippedInput.length,
-            originalLength: input.length,
-            outputNote: simMemResult.outputNote,
-          },
-        });
-        console.log(`[SIM-MEMORY] Session ${session.id}: Detected ${simMemResult.matchedPatterns.length} memory-simulation pattern(s), stripped from input`);
-      }
-
-      const effectiveAnalysisType = selfCorrectionResult.inferredTaskType || analysisType;
-
-      await storage.updateSessionExecutionPath(session.id, selfCorrectionResult.executionPath);
-
+      let enrichedInput = input;
+      let effectiveAnalysisType = analysisType;
       let activePhaseRoute = phaseRoute;
+
       if (decisionInevitableLock) {
-        console.log(`[INEVITABILITY-LOCK] Session ${session.id}: Route frozen by inevitability lock — skipping self-correction reroute and goal-validation reroute`);
-      } else if (selfCorrectionResult.executionPath === "AUTO_CORRECTED_EXECUTION" && effectiveAnalysisType) {
-        const correctedRoute = governorDetectRoute(enrichedInput, inputContentType, effectiveAnalysisType).detectionResult;
-        const allowReroute = correctedRoute.phaseIds.length <= phaseRoute.length
-          || (detected.complexityTier === "deep");
-        if (allowReroute) {
-          activePhaseRoute = correctedRoute.phaseIds;
-          await storage.updateSessionPhaseRoute(session.id, activePhaseRoute);
-        } else {
-          console.log(`[ROUTE-GUARD] Session ${session.id}: Blocked self-correction route inflation (${phaseRoute.length} → ${correctedRoute.phaseIds.length} phases, tier=${detected.complexityTier}), keeping original route`);
+        console.log(`[INEVITABILITY-LOCK] Session ${session.id}: Self-correction, goal-validation, and simulated-memory detection SKIPPED — route frozen by decision override`);
+        await storage.updateSessionExecutionPath(session.id, "DECISION_OVERRIDE_BYPASS");
+      } else {
+        const selfCorrectionResult = runSelfCorrection(input, analysisType, detected.complexityTier);
+
+        await logSelfCorrectionEvent(session.id, selfCorrectionResult);
+
+        if (selfCorrectionResult.executionPath === "BLOCKED_UNRECOVERABLE") {
+          const blockMsg = selfCorrectionResult.blockReason || "Input could not be recovered for analysis.";
+          sessionStore.set(session.id, { output: "", loading: false, input, error: blockMsg });
+          await storage.updateSessionExecutionPath(session.id, "BLOCKED_UNRECOVERABLE");
+          storage.updateSessionStatus(session.id, "hardlocked", 0).catch(err => console.error(`[SC] Failed to mark session ${session.id} hardlocked:`, err));
+          storage.updateSessionStandardError(session.id, blockMsg).catch(err => console.error(`[SC] Failed to save error for session ${session.id}:`, err));
+          if (runToken && !isAdminSession) {
+            const wasUnmarked = await storage.tryUnmarkSessionTokenUsed(runToken).catch(err => { console.error(`[SC] Failed to unmark session token:`, err); return false; });
+            let inviteDecremented = false;
+            if (wasUnmarked && runUserSession?.inviteCodeId) {
+              inviteDecremented = await storage.decrementInviteCodeUseCount(runUserSession.inviteCodeId).catch(err => { console.error(`[SC] Failed to decrement invite code use count:`, err); return false; });
+            }
+            if (wasUnmarked) {
+              await logSessionEvent(session.id, "token_restored", {
+                inviteCodeId: runUserSession?.inviteCodeId ?? null,
+                userSessionId: runUserSession?.id ?? null,
+                inviteDecremented,
+                tokenUnmarked: true,
+                reason: "blocked_unrecoverable",
+                timestamp: new Date().toISOString(),
+              });
+              console.log(`[SC] Restored token usage on BLOCKED_UNRECOVERABLE run, session ${session.id}`);
+            }
+          }
+          await storage.createAuditLog({
+            sessionId: session.id,
+            action: "self_correction_block",
+            prompt: input,
+            details: {
+              execution_path: selfCorrectionResult.executionPath,
+              block_reason: selfCorrectionResult.blockReason,
+              recoverability_score: selfCorrectionResult.recoverabilityScore,
+            },
+          });
+          res.json({ sessionId: session.id, inputContentType, routePhaseCount: phaseRoute.length });
+          return;
         }
+
+        enrichedInput = selfCorrectionResult.executionPath === "AUTO_CORRECTED_EXECUTION"
+          ? selfCorrectionResult.correctedInput
+          : input;
+
+        const simMemResult = detectSimulatedMemory(enrichedInput);
+        if (simMemResult.detected) {
+          enrichedInput = simMemResult.strippedInput;
+          await storage.createAuditLog({
+            sessionId: session.id,
+            action: "simulated_memory_detected",
+            details: {
+              matchedPatterns: simMemResult.matchedPatterns,
+              strippedLength: simMemResult.strippedInput.length,
+              originalLength: input.length,
+              outputNote: simMemResult.outputNote,
+            },
+          });
+          console.log(`[SIM-MEMORY] Session ${session.id}: Detected ${simMemResult.matchedPatterns.length} memory-simulation pattern(s), stripped from input`);
+        }
+
+        effectiveAnalysisType = selfCorrectionResult.inferredTaskType || analysisType;
+
+        await storage.updateSessionExecutionPath(session.id, selfCorrectionResult.executionPath);
+
+        if (selfCorrectionResult.executionPath === "AUTO_CORRECTED_EXECUTION" && effectiveAnalysisType) {
+          const correctedRoute = governorDetectRoute(enrichedInput, inputContentType, effectiveAnalysisType).detectionResult;
+          const allowReroute = correctedRoute.phaseIds.length <= phaseRoute.length
+            || (detected.complexityTier === "deep");
+          if (allowReroute) {
+            activePhaseRoute = correctedRoute.phaseIds;
+            await storage.updateSessionPhaseRoute(session.id, activePhaseRoute);
+          } else {
+            console.log(`[ROUTE-GUARD] Session ${session.id}: Blocked self-correction route inflation (${phaseRoute.length} → ${correctedRoute.phaseIds.length} phases, tier=${detected.complexityTier}), keeping original route`);
+          }
+          await storage.createAuditLog({
+            sessionId: session.id,
+            action: "route_trace_self_correction",
+            details: {
+              escalationOccurred: allowReroute && correctedRoute.phaseIds.length !== phaseRoute.length,
+              escalationBlocked: !allowReroute,
+              promotionSource: "self-correction",
+              phasesBefore: phaseRoute.length,
+              phasesAfter: allowReroute ? correctedRoute.phaseIds.length : phaseRoute.length,
+              inferredAnalysisType: effectiveAnalysisType,
+              forcedDeepReason: null,
+            },
+          });
+        }
+
+        const originalInput = enrichedInput;
+        const goalValidation = await runGoalValidation(session.id, enrichedInput);
+
+        if (goalValidation.classification !== "VALID") {
+          const reRouted = governorDetectRoute(enrichedInput, inputContentType, effectiveAnalysisType ?? analysisType, goalValidation.classification).detectionResult;
+          if (reRouted.phaseIds.length < activePhaseRoute.length) {
+            activePhaseRoute = reRouted.phaseIds;
+            await storage.updateSessionPhaseRoute(session.id, activePhaseRoute);
+            console.log(`[Phase0] Session ${session.id}: Route adjusted by goal classification (${goalValidation.classification}) — ${reRouted.complexityTier}, ${reRouted.phaseIds.length} phases`);
+          }
+        }
+
         await storage.createAuditLog({
           sessionId: session.id,
-          action: "route_trace_self_correction",
+          action: "goal_validation_result",
           details: {
-            escalationOccurred: allowReroute && correctedRoute.phaseIds.length !== phaseRoute.length,
-            escalationBlocked: !allowReroute,
-            promotionSource: "self-correction",
-            phasesBefore: phaseRoute.length,
-            phasesAfter: allowReroute ? correctedRoute.phaseIds.length : phaseRoute.length,
-            inferredAnalysisType: effectiveAnalysisType,
-            forcedDeepReason: null,
+            classification: goalValidation.classification,
+            mutationTriggered: goalValidation.mutationTriggered,
+            mutationType: goalValidation.mutationType,
+            issuesDetected: goalValidation.issuesDetected,
           },
         });
-      }
 
-      sessionStore.set(session.id, { output: "", loading: true, input });
-
-      const originalInput = enrichedInput;
-      const goalValidation = await runGoalValidation(session.id, enrichedInput);
-
-      if (!decisionInevitableLock && goalValidation.classification !== "VALID") {
-        const reRouted = governorDetectRoute(enrichedInput, inputContentType, effectiveAnalysisType ?? analysisType, goalValidation.classification).detectionResult;
-        if (reRouted.phaseIds.length < activePhaseRoute.length) {
-          activePhaseRoute = reRouted.phaseIds;
-          await storage.updateSessionPhaseRoute(session.id, activePhaseRoute);
-          console.log(`[Phase0] Session ${session.id}: Route adjusted by goal classification (${goalValidation.classification}) — ${reRouted.complexityTier}, ${reRouted.phaseIds.length} phases`);
-        }
-      }
-
-      await storage.createAuditLog({
-        sessionId: session.id,
-        action: "goal_validation_result",
-        details: {
-          classification: goalValidation.classification,
-          mutationTriggered: goalValidation.mutationTriggered,
-          mutationType: goalValidation.mutationType,
-          issuesDetected: goalValidation.issuesDetected,
-        },
-      });
-
-      if (goalValidation.mutationTriggered && goalValidation.refinedGoal) {
-        enrichedInput = goalValidation.refinedGoal;
-        console.log(`[Phase0] Session ${session.id}: Goal mutated (${goalValidation.mutationType}) — using refined goal`);
+        if (goalValidation.mutationTriggered && goalValidation.refinedGoal) {
+          enrichedInput = goalValidation.refinedGoal;
+          console.log(`[Phase0] Session ${session.id}: Goal mutated (${goalValidation.mutationType}) — using refined goal`);
 
         const shadowSessionId = session.id;
         const shadowOrigInput = originalInput;
@@ -9413,7 +9513,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             console.error(`[Phase0] Dual execution failed for session ${shadowSessionId}:`, err);
           }
         })();
+        }
       }
+
+      sessionStore.set(session.id, { output: "", loading: true, input });
 
       let memoryContextBlock: string | null = null;
       const disableMemory = req.body.disableMemory === true;
@@ -9514,13 +9617,47 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "hardlocked_reviewable" || currentSession.status === "completed" || currentSession.status === "knowledge_gap") {
               break;
             }
+
+            if (decisionInevitableLock) {
+              const loopPhaseId = liveRoute[i];
+              const { isPhaseAllowedUnderOverride } = await import("./lib/runtime/inevitability-evaluator");
+              if (!isPhaseAllowedUnderOverride(loopPhaseId)) {
+                const { PHASE_FAMILY_REGISTRY: loopRegistry } = await import("./lib/runtime/decision-route-authority");
+                const loopFamily = loopRegistry[loopPhaseId] || "unknown";
+                console.error(`[EXECUTION-OVERRIDE-BREACH] Session ${session.id}: Phase ${loopPhaseId} (family="${loopFamily}") attempted execution under decisionInevitableLock — HARD FAIL`);
+                await storage.updateSessionAdaptiveIntelligence(session.id, {
+                  forbiddenPhaseAttempted: true,
+                  overrideBreachPhaseId: loopPhaseId,
+                  overrideBreachFamily: loopFamily,
+                  overrideFailureReason: `DECISION_EXECUTION_OVERRIDE_BREACH: Phase ${loopPhaseId} (family="${loopFamily}") attempted execution under decision override`,
+                });
+                await storage.createAuditLog({
+                  sessionId: session.id,
+                  action: "execution_override_breach",
+                  details: {
+                    phaseId: loopPhaseId,
+                    family: loopFamily,
+                    reason: "DECISION_EXECUTION_OVERRIDE_BREACH",
+                    phaseIndex: i,
+                    routeLength: liveRoute.length,
+                  },
+                });
+                await storage.updateSessionStatus(session.id, "failed", i);
+                await logSessionEvent(session.id, "session_failed_override_breach", {
+                  reason: `DECISION_EXECUTION_OVERRIDE_BREACH: Phase ${loopPhaseId} (family="${loopFamily}") is forbidden under decision override`,
+                  phaseIndex: i,
+                });
+                break;
+              }
+            }
+
             const advResult = await advanceSession(session.id, protocolDef, enrichedInput, provider, resolvedUserApiKey, inputContentType, imageData, effectiveAnalysisType);
             const currentPhaseId = liveRoute[i];
             if (advResult.success && currentPhaseId) {
               completedIds.add(currentPhaseId);
             }
             if (advResult.success && advResult.result?.output && currentPhaseId) {
-              if (executionModeUser !== "express") {
+              if (executionModeUser !== "express" && !decisionInevitableLock) {
                 try {
                   extractInvariantStructure(session.id, currentPhaseId, advResult.result.output, enrichedInput, i, liveRoute.length);
                 } catch (structErr) {
@@ -9630,7 +9767,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }
       })().catch(err => console.error(`[PUBLIC RUN] Unhandled error in background IIFE for session ${session.id}:`, err));
 
-      console.log(`[ROUTE-DEBUG] Session ${session.id}: activePhaseRoute.length=${activePhaseRoute.length}, phaseRoute.length=${phaseRoute.length}, tier=${detected.complexityTier}, scPath=${selfCorrectionResult.executionPath}, userMode=${executionModeUser || "none"}`);
+      console.log(`[ROUTE-DEBUG] Session ${session.id}: activePhaseRoute.length=${activePhaseRoute.length}, phaseRoute.length=${phaseRoute.length}, tier=${detected.complexityTier}, scPath=${decisionInevitableLock ? "DECISION_OVERRIDE_BYPASS" : "standard"}, userMode=${executionModeUser || "none"}`);
       res.json({
         sessionId: session.id,
         inputContentType,

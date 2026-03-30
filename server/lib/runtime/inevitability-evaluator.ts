@@ -1,7 +1,7 @@
 import { callModel } from "./providers";
 import { logSessionEvent } from "./audit-logger";
 import type { DecisionClassification, PhaseFamily } from "./decision-route-authority";
-import { DECISION_CORE_PHASES } from "./decision-route-authority";
+import { DECISION_CORE_PHASES, PHASE_FAMILY_REGISTRY } from "./decision-route-authority";
 
 export interface InevitabilityEvaluation {
   decisionInevitable: boolean;
@@ -23,11 +23,108 @@ export const INEVITABILITY_FORBIDDEN_FAMILIES: Set<PhaseFamily> = new Set([
   "content_object",
 ]);
 
-export const DIRECT_DECISION_PHASE_ROUTE = [
-  ...DECISION_CORE_PHASES.filter(p => p !== "phase_23" && p !== "phase_24"),
-  "phase_19", "phase_20", "phase_21", "phase_22",
+export const DECISION_OVERRIDE_ALLOWED_FAMILIES: Set<PhaseFamily> = new Set([
+  "decision",
+  "packaging",
+]);
+
+export const DECISION_OVERRIDE_ROUTE_PROFILE = "decision_override" as const;
+
+export const DECISION_OVERRIDE_MAX_PHASES = 6;
+
+export const DECISION_OVERRIDE_MINIMAL_ROUTE = [
+  "phase_1", "phase_2", "phase_3",
   "phase_23", "phase_24",
+  "phase_19",
 ];
+
+export interface ExecutionOverrideResult {
+  overrideApplied: boolean;
+  originalRoute: string[];
+  originalRouteDiscarded: boolean;
+  injectedRoute: string[];
+  routeProfile: typeof DECISION_OVERRIDE_ROUTE_PROFILE | null;
+  allowedPhaseFamilies: PhaseFamily[];
+  forbiddenPhaseAttempted: boolean;
+  overrideFailureReason: string | null;
+  skippedFamilies: PhaseFamily[];
+  skippedPhaseIds: string[];
+}
+
+export function applyDecisionExecutionOverride(
+  inevitabilityEval: InevitabilityEvaluation,
+  currentPhaseRoute: string[],
+): ExecutionOverrideResult {
+  if (!inevitabilityEval.decisionInevitable) {
+    return {
+      overrideApplied: false,
+      originalRoute: currentPhaseRoute,
+      originalRouteDiscarded: false,
+      injectedRoute: currentPhaseRoute,
+      routeProfile: null,
+      allowedPhaseFamilies: [],
+      forbiddenPhaseAttempted: false,
+      overrideFailureReason: null,
+      skippedFamilies: [],
+      skippedPhaseIds: [],
+    };
+  }
+
+  const skippedInfo = getSkippedFamiliesForInevitable(currentPhaseRoute, PHASE_FAMILY_REGISTRY);
+  const injectedRoute = buildDecisionOverrideRoute();
+
+  for (const phaseId of injectedRoute) {
+    const family = PHASE_FAMILY_REGISTRY[phaseId];
+    if (family && !DECISION_OVERRIDE_ALLOWED_FAMILIES.has(family)) {
+      return {
+        overrideApplied: false,
+        originalRoute: currentPhaseRoute,
+        originalRouteDiscarded: false,
+        injectedRoute: currentPhaseRoute,
+        routeProfile: null,
+        allowedPhaseFamilies: [...DECISION_OVERRIDE_ALLOWED_FAMILIES],
+        forbiddenPhaseAttempted: true,
+        overrideFailureReason: `Injected route contains phase ${phaseId} with forbidden family "${family}" — override aborted`,
+        skippedFamilies: skippedInfo.skippedFamilies,
+        skippedPhaseIds: skippedInfo.skippedPhaseIds,
+      };
+    }
+  }
+
+  if (injectedRoute.length > DECISION_OVERRIDE_MAX_PHASES) {
+    return {
+      overrideApplied: false,
+      originalRoute: currentPhaseRoute,
+      originalRouteDiscarded: false,
+      injectedRoute: currentPhaseRoute,
+      routeProfile: null,
+      allowedPhaseFamilies: [...DECISION_OVERRIDE_ALLOWED_FAMILIES],
+      forbiddenPhaseAttempted: false,
+      overrideFailureReason: `Injected route has ${injectedRoute.length} phases — exceeds max ${DECISION_OVERRIDE_MAX_PHASES} for decision override`,
+      skippedFamilies: skippedInfo.skippedFamilies,
+      skippedPhaseIds: skippedInfo.skippedPhaseIds,
+    };
+  }
+
+  return {
+    overrideApplied: true,
+    originalRoute: [...currentPhaseRoute],
+    originalRouteDiscarded: true,
+    injectedRoute,
+    routeProfile: DECISION_OVERRIDE_ROUTE_PROFILE,
+    allowedPhaseFamilies: [...DECISION_OVERRIDE_ALLOWED_FAMILIES],
+    forbiddenPhaseAttempted: false,
+    overrideFailureReason: null,
+    skippedFamilies: skippedInfo.skippedFamilies,
+    skippedPhaseIds: skippedInfo.skippedPhaseIds,
+  };
+}
+
+export function isPhaseAllowedUnderOverride(phaseId: string): boolean {
+  const family = PHASE_FAMILY_REGISTRY[phaseId];
+  if (!family) return false;
+  return DECISION_OVERRIDE_ALLOWED_FAMILIES.has(family);
+}
 
 const INEVITABILITY_EVAL_PROMPT = `You are a pre-decision inevitability evaluator. Given a user's decision input, determine whether the decision outcome is already structurally determined — meaning the dominant constraint is so clear, grounded, and urgent that analytical decomposition would not change the result.
 
@@ -143,8 +240,8 @@ export async function evaluateDecisionInevitability(
   }
 }
 
-export function buildDirectDecisionRoute(): string[] {
-  return [...DIRECT_DECISION_PHASE_ROUTE];
+export function buildDecisionOverrideRoute(): string[] {
+  return [...DECISION_OVERRIDE_MINIMAL_ROUTE];
 }
 
 export function getSkippedFamiliesForInevitable(
@@ -181,5 +278,25 @@ export async function logInevitabilityEvent(
     criteria: evaluation.criteria,
     skippedFamilies,
     directDecisionPathUsed,
+  });
+}
+
+export async function logExecutionOverrideEvent(
+  sessionId: number,
+  overrideResult: ExecutionOverrideResult,
+): Promise<void> {
+  await logSessionEvent(sessionId, "execution_override", {
+    executionOverrideApplied: overrideResult.overrideApplied,
+    originalRouteDiscarded: overrideResult.originalRouteDiscarded,
+    originalRouteLength: overrideResult.originalRoute.length,
+    originalRoute: overrideResult.originalRoute,
+    injectedRoute: overrideResult.injectedRoute,
+    injectedRouteLength: overrideResult.injectedRoute.length,
+    routeProfile: overrideResult.routeProfile,
+    allowedPhaseFamilies: overrideResult.allowedPhaseFamilies,
+    forbiddenPhaseAttempted: overrideResult.forbiddenPhaseAttempted,
+    overrideFailureReason: overrideResult.overrideFailureReason,
+    skippedFamilies: overrideResult.skippedFamilies,
+    skippedPhaseIds: overrideResult.skippedPhaseIds,
   });
 }
