@@ -135,10 +135,48 @@ export const CONSTRAINT_CATEGORY_RANK: Record<ConstraintCategory, number> = {
   opportunity: 1,
 };
 
+export type ExtractionSourcePriority = "explicit_user_input" | "decision_state_fact" | "phase_output" | "psych_interpretation";
+
+export const EXTRACTION_SOURCE_PRIORITY_RANK: Record<ExtractionSourcePriority, number> = {
+  explicit_user_input: 4,
+  decision_state_fact: 3,
+  phase_output: 2,
+  psych_interpretation: 1,
+};
+
+export type WinningCriterion = "non_recoverability" | "time_sensitivity" | "dependency_impact" | "systemic_cascade" | "financial_impact" | "protected_system_override" | "category_rank" | "tie_break";
+
+export const PAIRWISE_CRITERIA_ORDER: WinningCriterion[] = [
+  "non_recoverability",
+  "time_sensitivity",
+  "dependency_impact",
+  "systemic_cascade",
+  "financial_impact",
+];
+
+export const PROTECTED_SYSTEM_OVERRIDE_TARGETS = [
+  "career growth",
+  "identity fulfillment",
+  "financial optimization",
+  "upside opportunity",
+  "preference satisfaction",
+  "status",
+  "prestige",
+  "emotional relief",
+] as const;
+
 export interface ConstraintSelectionCandidate {
   constraint: string;
   category: ConstraintCategory;
   source: "extracted" | "profile";
+  extractionSource: ExtractionSourcePriority;
+  affectedSystem: string | null;
+  failureMode: string | null;
+  consequencePath: string | null;
+  canonicalLabel?: string;
+  description?: string;
+  sourceEvidence?: string;
+  clusterId?: string;
 }
 
 export interface ConstraintEliminationRound {
@@ -146,6 +184,7 @@ export interface ConstraintEliminationRound {
   winner: string;
   loser: string;
   reason: string;
+  winningCriterion: WinningCriterion;
 }
 
 export interface ConstraintSecondaryScores {
@@ -153,6 +192,34 @@ export interface ConstraintSecondaryScores {
   ambiguityRatio: number;
   tieBreakDepth: number;
   categorySpread: number;
+}
+
+export type SelectionStrictMode = "strict" | "fallback";
+
+export interface ConstraintSelectionTrace {
+  normalizedCandidates: ConstraintSelectionCandidate[];
+  allComparisons: ConstraintEliminationRound[];
+  eliminationSequence: string[];
+  finalDominant: string;
+  selectionReason: string;
+  collapseRisk: boolean;
+  stabilityResult: {
+    passed: boolean;
+    candidateSetIdentical: boolean;
+    winnerIdentical: boolean;
+    runs: number;
+  };
+  routeAuthoritySource: string | null;
+  selectionRunCount: number;
+  globalRecomputeCount: number;
+  strictOrFallbackMode: SelectionStrictMode;
+  protectedSystemOverrideFired: boolean;
+  protectedSystemOverrideDetails: string[];
+  discardedClusters: Array<{
+    canonicalLabel: string;
+    synonyms: string[];
+    constraints: string[];
+  }>;
 }
 
 export interface ConstraintSelection {
@@ -168,6 +235,7 @@ export interface ConstraintSelection {
   originalDominant: string | null;
   newDominant: string | null;
   secondaryScores?: ConstraintSecondaryScores;
+  selectionTrace?: ConstraintSelectionTrace;
 }
 
 export interface Assumption {

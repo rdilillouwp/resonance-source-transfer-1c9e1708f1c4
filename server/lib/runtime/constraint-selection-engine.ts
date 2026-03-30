@@ -6,17 +6,22 @@ import {
   type ConstraintEliminationRound,
   type ConstraintSelection,
   type ConstraintSecondaryScores,
+  type ConstraintSelectionTrace,
   type DecisionState,
+  type ExtractionSourcePriority,
+  type WinningCriterion,
+  type SelectionStrictMode,
   CONSTRAINT_CATEGORY_RANK,
+  EXTRACTION_SOURCE_PRIORITY_RANK,
+  PAIRWISE_CRITERIA_ORDER,
+  PROTECTED_SYSTEM_OVERRIDE_TARGETS,
   confidenceLabelToScore,
 } from "./decision-state";
 
-interface ClassificationModelEntry {
-  constraint: string;
-  category: string;
-}
-
-const MAX_TOURNAMENT_CANDIDATES = 5;
+const MAX_TOURNAMENT_CANDIDATES = 7;
+const MAX_EXTRACTION_CANDIDATES = 7;
+const MIN_EXTRACTION_CANDIDATES = 3;
+const MAX_PSYCH_SELECTION_RUNS = 2;
 
 const CATEGORY_KEYWORDS: Record<ConstraintCategory, RegExp[]> = {
   survival: [
@@ -45,6 +50,560 @@ const CATEGORY_KEYWORDS: Record<ConstraintCategory, RegExp[]> = {
   ],
 };
 
+const NON_CONSTRAINT_KEYWORDS: RegExp[] = [
+  /^(career|family|money|health|happiness|success|freedom|passion|purpose|identity|status|prestige|fulfillment|ambition|growth|potential)$/i,
+  /\b(i\s+want|i\s+wish|i\s+hope|i\s+prefer|i\s+desire|i\s+dream|would\s+be\s+nice|would\s+love)\b/i,
+  /\b(excited\s+about|looking\s+forward|enthusiasm|passion\s+for|love\s+the\s+idea)\b/i,
+  /\b(better\s+version|self[- ]actuali[zs]|personal\s+brand|thought\s+leader|networking\s+opportunit)\b/i,
+];
+
+const PROXY_EXPANSION_MAP: Array<{ pattern: RegExp; expansion: string }> = [
+  { pattern: /^financial\s*stress$/i, expansion: "loss of stable income leading to inability to cover essential living expenses" },
+  { pattern: /^career$/i, expansion: "career stagnation leading to reduced earning capacity and inability to meet financial obligations" },
+  { pattern: /^family$/i, expansion: "family disruption leading to reduced stability for dependents during critical periods" },
+  { pattern: /^health$/i, expansion: "health deterioration leading to inability to work and loss of income stability" },
+  { pattern: /^money$/i, expansion: "financial shortfall leading to inability to meet mandatory obligations (mortgage, childcare, debt)" },
+  { pattern: /^time$/i, expansion: "time constraint expiration leading to permanent loss of available options" },
+  { pattern: /^job\s*security$/i, expansion: "loss of employment stability leading to inability to cover fixed financial commitments" },
+  { pattern: /^stability$/i, expansion: "loss of structural stability leading to cascading failures across dependent systems" },
+];
+
+const SEMANTIC_CLUSTERS: Array<{ label: string; keywords: RegExp[]; synonyms: string[] }> = [
+  {
+    label: "income_loss",
+    keywords: [/income\s*(loss|gone|zero|reduced)/i, /salary\s*(cut|reduc|loss)/i, /earn(ing)?\s*(less|reduc|loss)/i, /pay\s*cut/i],
+    synonyms: ["income loss", "salary reduction", "earning reduction", "pay cut", "reduced income"],
+  },
+  {
+    label: "child_impact",
+    keywords: [/child\s*(behavio|develop|regress|impact|harm|welfare)/i, /kid\s*(behavio|develop|regress|impact|harm)/i, /parental\s*(absence|presence|attention)/i],
+    synonyms: ["child behavioral impact", "child developmental impact", "parental absence effect", "child welfare risk"],
+  },
+  {
+    label: "mortgage_default",
+    keywords: [/mortgage\s*(default|miss|fail|unable|payment)/i, /housing\s*(loss|insecurity|instabil)/i, /can'?t\s+pay\s+mortgage/i, /foreclos/i],
+    synonyms: ["mortgage default", "housing insecurity", "foreclosure risk", "mortgage payment failure"],
+  },
+  {
+    label: "dependency_burden",
+    keywords: [/depend(e|a)nt\s*(burden|support|care|needs)/i, /family\s*(support|burden|obligation|needs)/i, /sole\s*(provider|breadwinner|earner)/i],
+    synonyms: ["dependency burden", "family support obligations", "sole provider risk", "dependent care burden"],
+  },
+  {
+    label: "career_stagnation",
+    keywords: [/career\s*(stagna|dead.?end|plateau|block|limit)/i, /professional\s*(stagna|dead.?end|plateau)/i, /job\s*(stagna|dead.?end|plateau)/i],
+    synonyms: ["career stagnation", "professional plateau", "career dead-end"],
+  },
+  {
+    label: "time_window_closure",
+    keywords: [/time\s*(window|limit|constrain|pressur|sensitiv)/i, /deadline\s*(approach|miss|pass)/i, /window\s*(clos|expir|narrow)/i, /runway\s*(exhaust|deplet|shrink|limit)/i],
+    synonyms: ["time window closure", "deadline pressure", "runway exhaustion", "time-sensitive constraint"],
+  },
+];
+
+const PROTECTED_SYSTEM_PATTERNS: RegExp[] = [
+  /\b(child|children|kid|son|daughter|minor|infant|toddler|adolescen|teen)/i,
+  /\b(spouse|partner|wife|husband|family\s*member)/i,
+  /\b(patient|client\s*(health|safety|wellbeing)|medical|clinical)/i,
+  /\b(legal\s*liabilit|regulatory\s*violation|compliance\s*breach|lawsuit|litigation)/i,
+  /\b(safety[- ]?critical|life[- ]?threatening|physical\s*harm|bodily\s*harm|endanger)/i,
+];
+
+const PROTECTED_SYSTEM_OVERRIDE_TARGET_PATTERNS: RegExp[] = PROTECTED_SYSTEM_OVERRIDE_TARGETS.map(
+  target => new RegExp(`\\b${target.replace(/\s+/g, "\\s*")}`, "i"),
+);
+
+function isProtectedSystemConstraint(constraint: string): boolean {
+  return PROTECTED_SYSTEM_PATTERNS.some(p => p.test(constraint));
+}
+
+function isOverrideTargetConstraint(constraint: string): boolean {
+  return PROTECTED_SYSTEM_OVERRIDE_TARGET_PATTERNS.some(p => p.test(constraint));
+}
+
+function hasTimeComponent(constraint: string): boolean {
+  return /\b(time[- ]sensitiv|window|deadline|runway|urgent|immedia|expir|before\s+it'?s\s+too\s+late|critical\s*(period|window|stage|age|phase))/i.test(constraint);
+}
+
+function hasNonRecoverableComponent(constraint: string): boolean {
+  return /\b(irreversibl|non[- ]?recover|permanent|one[- ]way|can'?t\s+(undo|reverse|go\s+back)|point\s+of\s+no\s+return)/i.test(constraint);
+}
+
+function isFullProtectedSystemConstraint(constraint: string): boolean {
+  return isProtectedSystemConstraint(constraint) && hasTimeComponent(constraint) && hasNonRecoverableComponent(constraint);
+}
+
+export function classifyConstraintLocally(constraint: string): ConstraintCategory {
+  const lower = constraint.toLowerCase();
+
+  for (const category of Object.keys(CATEGORY_KEYWORDS) as ConstraintCategory[]) {
+    for (const pattern of CATEGORY_KEYWORDS[category]) {
+      if (pattern.test(lower)) {
+        return category;
+      }
+    }
+  }
+
+  return "structural";
+}
+
+function isNonConstraintByKeyword(text: string): boolean | null {
+  for (const pattern of NON_CONSTRAINT_KEYWORDS) {
+    if (pattern.test(text)) return true;
+  }
+  if (/\b(loss|fail|harm|risk|unable|cannot|can'?t|threat|danger|collapse|default|bankrupt|forfeit|irreversibl)/i.test(text)) {
+    return false;
+  }
+  return null;
+}
+
+function expandProxyConstraint(text: string): string | null {
+  for (const { pattern, expansion } of PROXY_EXPANSION_MAP) {
+    if (pattern.test(text.trim())) {
+      return expansion;
+    }
+  }
+  return null;
+}
+
+function extractMeaningfulFailureComponents(text: string): {
+  affectedSystem: string | null;
+  failureMode: string | null;
+  consequencePath: string | null;
+} {
+  const affectedSystemPatterns = [
+    /\b(child\w*|famil\w*|spouse|partner|dependent\w*|patient\w*|employee\w*|team|household|mortgage|income|savings|health|career|business|company)/i,
+  ];
+  const failureModePatterns = [
+    /\b(loss\s+of|reduc\w+|deteriorat\w+|regression|disruption|instabilit\w+|absence|neglect|default|stagna\w+|collapse|failure|inability|erosion|decline|degradation)/i,
+  ];
+  const consequencePatterns = [
+    /\b(leading\s+to|resulting\s+in|causing|which\s+means|so\s+that|therefore|consequently|unable\s+to|inability\s+to|can'?t\s+cover|can'?t\s+afford|can'?t\s+maintain|during\s+critical)/i,
+  ];
+
+  let affectedSystem: string | null = null;
+  let failureMode: string | null = null;
+  let consequencePath: string | null = null;
+
+  for (const p of affectedSystemPatterns) {
+    const m = text.match(p);
+    if (m) { affectedSystem = m[0]; break; }
+  }
+  for (const p of failureModePatterns) {
+    const m = text.match(p);
+    if (m) { failureMode = m[0]; break; }
+  }
+  for (const p of consequencePatterns) {
+    const m = text.match(p);
+    if (m) { consequencePath = m[0]; break; }
+  }
+
+  return { affectedSystem, failureMode, consequencePath };
+}
+
+function isValidConstraintCandidate(candidate: ConstraintSelectionCandidate): boolean {
+  return candidate.affectedSystem !== null && candidate.failureMode !== null && candidate.consequencePath !== null;
+}
+
+function findSemanticCluster(text: string): { label: string; synonyms: string[] } | null {
+  const lower = text.toLowerCase();
+  for (const cluster of SEMANTIC_CLUSTERS) {
+    if (cluster.keywords.some(k => k.test(lower))) {
+      return { label: cluster.label, synonyms: cluster.synonyms };
+    }
+  }
+  return null;
+}
+
+const SEMANTIC_GROUPING_PROMPT = `You are a semantic constraint grouper. Given a list of constraints, group semantically equivalent or near-duplicate constraints together.
+
+Two constraints are "semantically equivalent" if they describe the same underlying risk/failure even with different wording.
+
+Return ONLY valid JSON:
+[{"group": "short_label", "members": [0, 1, ...]}]
+
+Where members are zero-based indices of the input constraints. Every constraint must appear in exactly one group.`;
+
+async function modelAssistedSemanticGrouping(
+  candidates: ConstraintSelectionCandidate[],
+): Promise<Map<string, number[]> | null> {
+  if (candidates.length <= 2) return null;
+
+  try {
+    const result = await callModel({
+      provider: "openai",
+      model: "gpt-4.1-mini",
+      messages: [
+        { role: "system", content: SEMANTIC_GROUPING_PROMPT },
+        { role: "user", content: `Constraints:\n${candidates.map((c, i) => `${i}. ${c.constraint}`).join("\n")}` },
+      ],
+      maxTokens: 500,
+      skipInspection: true,
+    });
+
+    const parsed = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim());
+    if (!Array.isArray(parsed)) return null;
+
+    const groups = new Map<string, number[]>();
+    for (const g of parsed) {
+      if (g.group && Array.isArray(g.members)) {
+        groups.set(g.group, g.members.filter((m: unknown) => typeof m === "number" && m >= 0 && m < candidates.length));
+      }
+    }
+    return groups;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeAndDeduplicateCandidates(
+  candidates: ConstraintSelectionCandidate[],
+): { normalized: ConstraintSelectionCandidate[]; clusters: Map<string, ConstraintSelectionCandidate[]>; collapseRisk: boolean; hasUnclusteredCandidates: boolean } {
+  const clusters = new Map<string, ConstraintSelectionCandidate[]>();
+  const normalizedMap = new Map<string, ConstraintSelectionCandidate>();
+  const originalCount = candidates.length;
+  let unclusteredCount = 0;
+
+  for (const candidate of candidates) {
+    const cluster = findSemanticCluster(candidate.constraint);
+    const clusterKey = cluster ? cluster.label : `unique_${candidate.constraint.toLowerCase().replace(/\s+/g, "_").slice(0, 40)}`;
+
+    if (!cluster) unclusteredCount++;
+
+    if (!clusters.has(clusterKey)) {
+      clusters.set(clusterKey, []);
+    }
+    clusters.get(clusterKey)!.push(candidate);
+
+    if (!normalizedMap.has(clusterKey)) {
+      const enriched = {
+        ...candidate,
+        canonicalLabel: cluster?.label || candidate.constraint.slice(0, 50),
+        description: candidate.constraint,
+        sourceEvidence: candidate.constraint,
+        clusterId: clusterKey,
+      };
+      normalizedMap.set(clusterKey, enriched);
+    } else {
+      const existing = normalizedMap.get(clusterKey)!;
+      if (
+        EXTRACTION_SOURCE_PRIORITY_RANK[candidate.extractionSource] > EXTRACTION_SOURCE_PRIORITY_RANK[existing.extractionSource] ||
+        (candidate.constraint.length > existing.constraint.length && EXTRACTION_SOURCE_PRIORITY_RANK[candidate.extractionSource] >= EXTRACTION_SOURCE_PRIORITY_RANK[existing.extractionSource])
+      ) {
+        normalizedMap.set(clusterKey, {
+          ...candidate,
+          canonicalLabel: cluster?.label || candidate.constraint.slice(0, 50),
+          description: candidate.constraint,
+          sourceEvidence: candidate.constraint,
+          clusterId: clusterKey,
+        });
+      }
+    }
+  }
+
+  const normalized = Array.from(normalizedMap.values());
+  const collapseRisk = normalized.length <= 1 && originalCount > 2;
+  const hasUnclusteredCandidates = unclusteredCount > 0;
+
+  return { normalized, clusters, collapseRisk, hasUnclusteredCandidates };
+}
+
+function handleCollapseRisk(
+  normalized: ConstraintSelectionCandidate[],
+  originalCandidates: ConstraintSelectionCandidate[],
+  clusters: Map<string, ConstraintSelectionCandidate[]>,
+  collapseRisk: boolean,
+  mode: SelectionStrictMode,
+): { candidates: ConstraintSelectionCandidate[]; collapseRisk: boolean; collapsed: boolean } {
+  if (!collapseRisk || originalCandidates.length <= 2) {
+    return { candidates: normalized, collapseRisk: false, collapsed: false };
+  }
+
+  const reExpanded: ConstraintSelectionCandidate[] = [...normalized];
+  for (const [, clusterMembers] of clusters) {
+    if (clusterMembers.length > 1) {
+      for (const member of clusterMembers.slice(0, 2)) {
+        if (!reExpanded.find(c => c.constraint === member.constraint)) {
+          reExpanded.push(member);
+        }
+      }
+    }
+  }
+
+  if (reExpanded.length <= 1) {
+    return { candidates: reExpanded, collapseRisk: true, collapsed: true };
+  }
+
+  return { candidates: reExpanded, collapseRisk: false, collapsed: false };
+}
+
+
+function isGroundedInUserInput(constraint: string, userInput: string): boolean {
+  const words = constraint.split(/\s+/).filter(w => w.length > 3);
+  const inputLower = userInput.toLowerCase();
+  const matchingWords = words.filter(w => inputLower.includes(w.toLowerCase()));
+  const ratio = words.length > 0 ? matchingWords.length / words.length : 0;
+
+  if (ratio >= 0.3 && matchingWords.length >= 2) return true;
+
+  const keyPhrases = constraint.match(/\b\w+\s+\w+\b/g) || [];
+  for (const phrase of keyPhrases) {
+    if (inputLower.includes(phrase.toLowerCase())) return true;
+  }
+
+  return false;
+}
+
+function extractExplicitUserConstraints(userInput: string): string[] {
+  const constraints: string[] = [];
+
+  const quotedMatches = userInput.match(/"([^"]{15,})"/g);
+  if (quotedMatches) {
+    for (const q of quotedMatches) {
+      constraints.push(q.replace(/^"|"$/g, "").trim());
+    }
+  }
+
+  const constraintIndicators = [
+    /(?:I(?:'m| am) (?:worried|concerned|afraid|scared) (?:about|that|of)\s+)(.{15,}?)(?:\.|$|,\s*(?:and|but|so))/gi,
+    /(?:the (?:biggest|main|primary|most important|critical|key) (?:risk|concern|issue|problem|constraint|threat|worry) is\s+)(.{15,}?)(?:\.|$)/gi,
+    /(?:(?:I |we )(?:can't|cannot|must not|need to|have to|must)\s+)(.{15,}?)(?:\.|$|,\s*(?:and|but|so|or))/gi,
+    /(?:if (?:I|we) (?:don't|fail to|miss|lose)\s+)(.{15,}?)(?:,|\.|$)/gi,
+  ];
+
+  for (const pattern of constraintIndicators) {
+    let match;
+    while ((match = pattern.exec(userInput)) !== null) {
+      const extracted = match[1]?.trim();
+      if (extracted && extracted.length > 10 && extracted.length < 200) {
+        constraints.push(extracted);
+      }
+    }
+  }
+
+  const sentences = userInput.split(/[.!?]+/).map(s => s.trim()).filter(s => s.length > 15);
+  for (const sentence of sentences) {
+    const hasConstraintLanguage = /\b(risk|lose|fail|bankrupt|deadline|irreversible|permanent|can't afford|must|critical|urgent|threat|danger|harm|damage|collapse)\b/i.test(sentence);
+    if (hasConstraintLanguage && !constraints.some(c => sentence.toLowerCase().includes(c.toLowerCase()))) {
+      constraints.push(sentence);
+    }
+  }
+
+  const seen = new Set<string>();
+  return constraints.filter(c => {
+    const key = c.toLowerCase().trim();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+
+const PAIRWISE_STRUCTURED_PROMPT = `You are a constraint comparator. Compare two constraints using a strict 5-criterion sequential evaluation.
+
+CRITERIA (evaluate in this exact order, stop at first decisive criterion):
+1. non_recoverability — Which constraint, if violated, produces more permanent/irreversible harm?
+2. time_sensitivity — Which constraint has a more urgent or narrower time window?
+3. dependency_impact — Which constraint affects more people or systems that depend on the outcome?
+4. systemic_cascade — Which constraint, if violated, triggers a wider chain of failures?
+5. financial_impact — Which constraint involves greater financial downside?
+
+RULES:
+- Evaluate criteria in order. Stop at the FIRST criterion where one constraint clearly dominates.
+- You MUST pick exactly ONE winner. No ties.
+- Return the winning criterion name from the enum above.
+- "decisiveCriterionIndex" is the 1-based index (1-5) of the first criterion that was decisive. It MUST match the winningCriterion.
+
+Return ONLY valid JSON:
+{"winner": "A" or "B", "winningCriterion": "one_of_the_five_criteria", "decisiveCriterionIndex": 1, "reason": "one sentence"}`;
+
+async function runStructuredPairwiseComparison(
+  constraintA: string,
+  constraintB: string,
+): Promise<{ winner: "A" | "B"; winningCriterion: WinningCriterion; reason: string; decisiveCriterionIndex: number }> {
+  const result = await callModel({
+    provider: "openai",
+    model: "gpt-4.1-mini",
+    messages: [
+      { role: "system", content: PAIRWISE_STRUCTURED_PROMPT },
+      { role: "user", content: `Constraint A: ${constraintA}\n\nConstraint B: ${constraintB}` },
+    ],
+    maxTokens: 300,
+    skipInspection: true,
+  });
+
+  try {
+    const parsed = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim());
+    if (parsed.winner !== "A" && parsed.winner !== "B") {
+      throw new Error("Invalid winner value");
+    }
+    if (!PAIRWISE_CRITERIA_ORDER.includes(parsed.winningCriterion)) {
+      throw new Error(`Invalid winningCriterion "${parsed.winningCriterion}" — must be one of: ${PAIRWISE_CRITERIA_ORDER.join(", ")}`);
+    }
+    const winningCriterion: WinningCriterion = parsed.winningCriterion;
+    const expectedIndex = PAIRWISE_CRITERIA_ORDER.indexOf(winningCriterion) + 1;
+    const declaredIndex = typeof parsed.decisiveCriterionIndex === "number" ? parsed.decisiveCriterionIndex : null;
+    if (declaredIndex === null) {
+      throw new Error(`Pairwise comparison missing required decisiveCriterionIndex — strict sequential criteria contract violated`);
+    }
+    if (declaredIndex !== expectedIndex) {
+      throw new Error(`Criterion order violation: winningCriterion "${winningCriterion}" requires decisiveCriterionIndex=${expectedIndex} but got ${declaredIndex}`);
+    }
+    const reason = typeof parsed.reason === "string" ? parsed.reason : "Model did not provide a reason";
+    return { winner: parsed.winner, winningCriterion, reason, decisiveCriterionIndex: declaredIndex };
+  } catch (e) {
+    throw new Error(`Structured pairwise comparison failed: ${e instanceof Error ? e.message : "parse error"}`);
+  }
+}
+
+function isStrongerIrreversibleCounterConstraint(
+  candidate: ConstraintSelectionCandidate,
+  userInput: string,
+): boolean {
+  if (!isGroundedInUserInput(candidate.constraint, userInput)) return false;
+  if (!hasNonRecoverableComponent(candidate.constraint)) return false;
+  if (candidate.category === "opportunity") return false;
+
+  const isUpsideOnly = /\b(upside|potential\s*gain|growth\s*opportunit|preference|status|prestige|emotional\s*relief)/i.test(candidate.constraint);
+  if (isUpsideOnly) return false;
+
+  return true;
+}
+
+async function applyProtectedSystemOverride(
+  candidates: ConstraintSelectionCandidate[],
+  userInput: string,
+): Promise<{ overriddenCandidates: ConstraintSelectionCandidate[]; overrideFired: boolean; overrideDetails: string[] }> {
+  const protectedCandidates = candidates.filter(c => isFullProtectedSystemConstraint(c.constraint));
+  const overrideDetails: string[] = [];
+  let overrideFired = false;
+
+  if (protectedCandidates.length === 0) {
+    return { overriddenCandidates: candidates, overrideFired: false, overrideDetails };
+  }
+
+  const result: ConstraintSelectionCandidate[] = [];
+
+  for (const candidate of candidates) {
+    if (isFullProtectedSystemConstraint(candidate.constraint)) {
+      result.push(candidate);
+      continue;
+    }
+
+    if (isOverrideTargetConstraint(candidate.constraint)) {
+      if (!isStrongerIrreversibleCounterConstraint(candidate, userInput)) {
+        overrideFired = true;
+        overrideDetails.push(`Protected-system override removed: "${candidate.constraint.slice(0, 50)}" — does not meet counter-constraint conditions (grounded + non-recoverable + not upside-only)`);
+        continue;
+      }
+
+      let survivesFullContract = true;
+      let failReason = "";
+      for (const protectedCandidate of protectedCandidates) {
+        try {
+          const comparison = await runStructuredPairwiseComparison(candidate.constraint, protectedCandidate.constraint);
+          if (comparison.winner !== "A") {
+            survivesFullContract = false;
+            failReason = `lost full 5-criterion pairwise against protected "${protectedCandidate.constraint.slice(0, 50)}" — winner=${comparison.winner}, criterion=${comparison.winningCriterion}`;
+            break;
+          }
+          if (comparison.winningCriterion !== "non_recoverability") {
+            survivesFullContract = false;
+            failReason = `won against protected "${protectedCandidate.constraint.slice(0, 50)}" but on criterion="${comparison.winningCriterion}" instead of required "non_recoverability"`;
+            break;
+          }
+        } catch {
+          survivesFullContract = false;
+          failReason = `comparison error against protected "${protectedCandidate.constraint.slice(0, 50)}"`;
+          break;
+        }
+      }
+
+      if (survivesFullContract) {
+        result.push(candidate);
+        overrideDetails.push(`Override target "${candidate.constraint.slice(0, 50)}" survived: grounded + non-recoverable + won full 5-criterion pairwise on non_recoverability against all protected`);
+      } else {
+        overrideFired = true;
+        overrideDetails.push(`Protected-system override removed: "${candidate.constraint.slice(0, 50)}" — ${failReason}`);
+      }
+    } else {
+      result.push(candidate);
+    }
+  }
+
+  return { overriddenCandidates: result, overrideFired, overrideDetails };
+}
+
+const NON_CONSTRAINT_CLASSIFICATION_PROMPT = `You are a constraint classifier. Given candidates extracted from decision analysis, classify each as either "constraint" or "non_constraint".
+
+A valid CONSTRAINT must describe a meaningful failure scenario with:
+1. An affected system or party (who/what is harmed)
+2. A failure mode (how the harm occurs)  
+3. A consequence path (what happens as a result)
+
+NON-CONSTRAINTS include: preferences, desires, ambitions, identity goals, emotions, upside-only opportunities, abstract goals without consequences.
+
+Return ONLY valid JSON array:
+[{"text": "exact text", "classification": "constraint" or "non_constraint"}]`;
+
+async function classifyNonConstraintsWithModel(
+  unresolved: ConstraintSelectionCandidate[],
+): Promise<Set<string>> {
+  const nonConstraints = new Set<string>();
+  if (unresolved.length === 0) return nonConstraints;
+
+  try {
+    const result = await callModel({
+      provider: "openai",
+      model: "gpt-4.1-mini",
+      messages: [
+        { role: "system", content: NON_CONSTRAINT_CLASSIFICATION_PROMPT },
+        { role: "user", content: `Candidates:\n${unresolved.map((c, i) => `${i + 1}. ${c.constraint}`).join("\n")}` },
+      ],
+      maxTokens: 500,
+      skipInspection: true,
+    });
+
+    const parsed = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim());
+    if (Array.isArray(parsed)) {
+      for (const item of parsed) {
+        if (item.classification === "non_constraint") {
+          const match = unresolved.find(c => c.constraint === item.text);
+          if (match) nonConstraints.add(match.constraint);
+        }
+      }
+    }
+  } catch {}
+
+  return nonConstraints;
+}
+
+function filterNonConstraints(
+  candidates: ConstraintSelectionCandidate[],
+): { filtered: ConstraintSelectionCandidate[]; removed: ConstraintSelectionCandidate[]; unresolved: ConstraintSelectionCandidate[] } {
+  const filtered: ConstraintSelectionCandidate[] = [];
+  const removed: ConstraintSelectionCandidate[] = [];
+  const unresolved: ConstraintSelectionCandidate[] = [];
+
+  for (const candidate of candidates) {
+    const result = isNonConstraintByKeyword(candidate.constraint);
+    if (result === true) {
+      removed.push(candidate);
+    } else if (result === false) {
+      filtered.push(candidate);
+    } else {
+      unresolved.push(candidate);
+    }
+  }
+
+  return { filtered, removed, unresolved };
+}
+
+interface ClassificationModelEntry {
+  constraint: string;
+  category: string;
+}
+
 const CLASSIFICATION_PROMPT = `You are a constraint classifier. Given a list of constraints extracted from a decision analysis, classify each into exactly ONE category.
 
 Categories (ordered by priority, highest first):
@@ -64,34 +623,10 @@ Rules:
 - opportunity is ALWAYS lowest priority — no exceptions
 - Be precise — match the constraint text exactly as given`;
 
-const PAIRWISE_PROMPT = `You are a constraint comparator making a forced binary choice. You will be given two constraints from a decision analysis.
-
-Question: Which constraint, if violated, produces more immediate and irreversible downside?
-
-Rules:
-- You MUST pick exactly ONE winner. No ties. No "both are important." No hedging.
-- State the winner and give ONE sentence explaining why.
-- Focus on: immediacy of harm, irreversibility of consequences, and breadth of impact.
-
-Return ONLY valid JSON:
-{"winner": "A" or "B", "reason": "one sentence explanation"}`;
-
-export function classifyConstraintLocally(constraint: string): ConstraintCategory {
-  const lower = constraint.toLowerCase();
-
-  for (const category of Object.keys(CATEGORY_KEYWORDS) as ConstraintCategory[]) {
-    for (const pattern of CATEGORY_KEYWORDS[category]) {
-      if (pattern.test(lower)) {
-        return category;
-      }
-    }
-  }
-
-  return "structural";
-}
-
 async function classifyConstraintsWithModel(
   constraints: string[],
+  userInput: string,
+  isPsych: boolean = false,
 ): Promise<ConstraintSelectionCandidate[]> {
   try {
     const result = await callModel({
@@ -109,19 +644,11 @@ async function classifyConstraintsWithModel(
     try {
       const rawParsed: unknown = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim());
       if (!Array.isArray(rawParsed)) {
-        return constraints.map(c => ({
-          constraint: c,
-          category: classifyConstraintLocally(c),
-          source: "extracted" as const,
-        }));
+        return constraints.map(c => buildCandidate(c, classifyConstraintLocally(c), userInput, true, isPsych));
       }
       parsed = rawParsed as ClassificationModelEntry[];
     } catch {
-      return constraints.map(c => ({
-        constraint: c,
-        category: classifyConstraintLocally(c),
-        source: "extracted" as const,
-      }));
+      return constraints.map(c => buildCandidate(c, classifyConstraintLocally(c), userInput, true, isPsych));
     }
 
     const validCategories: ConstraintCategory[] = ["survival", "dependency", "time", "irreversibility", "structural", "opportunity"];
@@ -129,15 +656,83 @@ async function classifyConstraintsWithModel(
       const match = parsed.find((p: ClassificationModelEntry) => p.constraint === c);
       const modelCategory = match?.category?.toLowerCase() as ConstraintCategory | undefined;
       const category: ConstraintCategory = modelCategory && validCategories.includes(modelCategory) ? modelCategory : classifyConstraintLocally(c);
-      return { constraint: c, category, source: "extracted" as const };
+      return buildCandidate(c, category, userInput, true, isPsych);
     });
   } catch {
-    return constraints.map(c => ({
-      constraint: c,
-      category: classifyConstraintLocally(c),
-      source: "extracted" as const,
-    }));
+    return constraints.map(c => buildCandidate(c, classifyConstraintLocally(c), userInput, true, isPsych));
   }
+}
+
+function buildCandidate(
+  constraint: string,
+  category: ConstraintCategory,
+  userInput: string,
+  fromPhase: boolean,
+  isPsych: boolean,
+  authoritativeSource?: ExtractionSourcePriority,
+): ConstraintSelectionCandidate {
+  const components = extractMeaningfulFailureComponents(constraint);
+  const extractionSource = authoritativeSource || (isPsych ? "psych_interpretation" : fromPhase ? "phase_output" : "decision_state_fact");
+  return {
+    constraint,
+    category,
+    source: "extracted" as const,
+    extractionSource,
+    ...components,
+  };
+}
+
+function resolveSourcePriorityConflicts(candidates: ConstraintSelectionCandidate[]): ConstraintSelectionCandidate[] {
+  if (candidates.length <= 1) return candidates;
+
+  const result: ConstraintSelectionCandidate[] = [];
+  const processed = new Set<number>();
+
+  const highestPriorityRank = Math.max(...candidates.map(c => EXTRACTION_SOURCE_PRIORITY_RANK[c.extractionSource] || 0));
+
+  for (let i = 0; i < candidates.length; i++) {
+    if (processed.has(i)) continue;
+
+    let dominated = false;
+    const iRank = EXTRACTION_SOURCE_PRIORITY_RANK[candidates[i].extractionSource] || 0;
+
+    for (let j = 0; j < candidates.length; j++) {
+      if (i === j || processed.has(j)) continue;
+
+      const jRank = EXTRACTION_SOURCE_PRIORITY_RANK[candidates[j].extractionSource] || 0;
+
+      if (jRank > iRank) {
+        const iCluster = findSemanticCluster(candidates[i].constraint);
+        const jCluster = findSemanticCluster(candidates[j].constraint);
+
+        if (iCluster && jCluster && iCluster.label === jCluster.label) {
+          dominated = true;
+          processed.add(i);
+          break;
+        }
+
+        if (iRank < highestPriorityRank && candidates[i].category === candidates[j].category) {
+          const iNorm = candidates[i].constraint.toLowerCase().trim();
+          const jNorm = candidates[j].constraint.toLowerCase().trim();
+          const iWords = new Set(iNorm.split(/\s+/));
+          const jWords = new Set(jNorm.split(/\s+/));
+          const intersection = [...iWords].filter(w => jWords.has(w));
+          const overlap = intersection.length / Math.max(iWords.size, jWords.size);
+          if (overlap > 0.4) {
+            dominated = true;
+            processed.add(i);
+            break;
+          }
+        }
+      }
+    }
+
+    if (!dominated) {
+      result.push(candidates[i]);
+    }
+  }
+
+  return result;
 }
 
 function preFilterCandidates(candidates: ConstraintSelectionCandidate[]): ConstraintSelectionCandidate[] {
@@ -150,172 +745,87 @@ function preFilterCandidates(candidates: ConstraintSelectionCandidate[]): Constr
   return sorted.slice(0, MAX_TOURNAMENT_CANDIDATES);
 }
 
-async function runPairwiseComparison(
-  constraintA: string,
-  constraintB: string,
-): Promise<{ winner: "A" | "B"; reason: string }> {
-  const result = await callModel({
-    provider: "openai",
-    model: "gpt-4.1-mini",
-    messages: [
-      { role: "system", content: PAIRWISE_PROMPT },
-      { role: "user", content: `Constraint A: ${constraintA}\n\nConstraint B: ${constraintB}` },
-    ],
-    maxTokens: 200,
-    skipInspection: true,
-  });
-
-  try {
-    const parsed = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim());
-    if (parsed.winner !== "A" && parsed.winner !== "B") {
-      throw new Error("Invalid winner value — triggering tie-break");
-    }
-    const reason = typeof parsed.reason === "string" ? parsed.reason : "Model did not provide a reason";
-    return { winner: parsed.winner, reason };
-  } catch {
-    throw new Error("Pairwise comparison parse failed — tie-break required");
-  }
-}
-
-const TIE_BREAK_CRITERIA = [
-  "non-recoverable dependency",
-  "affects others",
-  "shorter time-to-impact",
-  "irreversible downside",
-  "financial survival",
-  "removes most options",
-];
-
-function constraintMatchesCriterion(constraint: string, criterion: string): boolean {
-  const lower = constraint.toLowerCase();
-  switch (criterion) {
-    case "non-recoverable dependency":
-      return /\b(child\s*develop|developmental|formative|school\s*age|behavioral\s*issue|parental\s*(?:attention|involvement|presence)|growing\s*up|adolescen|critical\s*(?:age|stage|window|period|years?)|one[- ]?time\s*window|irreversibl.*(?:child|kid|son|daughter|depend)|non[- ]?recover.*(?:child|kid|depend))/i.test(lower);
-    case "affects others":
-      return /\b(famil|child|depend|partner|spouse|people|others|team|employee|stakeholder|responsibilit)/i.test(lower);
-    case "shorter time-to-impact":
-      return /\b(immedia|urgent|days?|weeks?|months?\s+left|runway|deadline|expir|now|ticking)/i.test(lower);
-    case "irreversible downside":
-      return /\b(irreversibl|permanent|one[- ]way|can'?t\s+(undo|reverse|go\s+back)|forfeit|burn.*bridge|non[- ]?recover)/i.test(lower);
-    case "financial survival":
-      return /\b(surviv|bankrupt|insolvent|ruin|lose\s+everything|debt|default|foreclos|savings|income\s+loss)/i.test(lower);
-    case "removes most options":
-      return /\b(lock.*in|eliminat|foreclose|restrict|narrow|non[- ]?compete|no\s+other|only\s+option|close.*door)/i.test(lower);
-    default:
-      return false;
-  }
-}
-
-function isDevelopmentalDependency(constraint: string): boolean {
-  return /\b(child|kid|son|daughter|adolescen|school|behavioral|parental|develop|formative|growing\s*up|critical\s*(?:age|stage|window|period|years?))/i.test(constraint);
-}
-
-function isFinancialDependency(constraint: string): boolean {
-  return /\b(income|salary|financial|savings|mortgage|tuition|breadwinner|earner|expense|money|budget|debt|loan|rent|cost)/i.test(constraint);
-}
-
-function applyIntraCategoryComparison(
-  a: ConstraintSelectionCandidate,
-  b: ConstraintSelectionCandidate,
-): { winner: ConstraintSelectionCandidate; reason: string } | null {
-  if (a.category !== b.category) return null;
-
-  if (a.category === "dependency") {
-    const aIsDev = isDevelopmentalDependency(a.constraint);
-    const bIsDev = isDevelopmentalDependency(b.constraint);
-    const aIsFin = isFinancialDependency(a.constraint);
-    const bIsFin = isFinancialDependency(b.constraint);
-
-    if (aIsDev && !bIsDev && bIsFin) {
-      return {
-        winner: a,
-        reason: `Intra-category: developmental dependency outranks financial dependency — developmental windows are irreversible, financial risk is recoverable`,
-      };
-    }
-    if (bIsDev && !aIsDev && aIsFin) {
-      return {
-        winner: b,
-        reason: `Intra-category: developmental dependency outranks financial dependency — developmental windows are irreversible, financial risk is recoverable`,
-      };
-    }
-  }
-
-  return null;
-}
-
-function applyTieBreak(
-  a: ConstraintSelectionCandidate,
-  b: ConstraintSelectionCandidate,
-): { winner: ConstraintSelectionCandidate; reason: string } {
-  const intraCategoryResult = applyIntraCategoryComparison(a, b);
-  if (intraCategoryResult) return intraCategoryResult;
-
-  for (const criterion of TIE_BREAK_CRITERIA) {
-    const aMatches = constraintMatchesCriterion(a.constraint, criterion);
-    const bMatches = constraintMatchesCriterion(b.constraint, criterion);
-
-    if (aMatches && !bMatches) {
-      return {
-        winner: a,
-        reason: `Tie-break by "${criterion}": "${a.constraint.slice(0, 50)}" matches criterion, opponent does not`,
-      };
-    }
-    if (bMatches && !aMatches) {
-      return {
-        winner: b,
-        reason: `Tie-break by "${criterion}": "${b.constraint.slice(0, 50)}" matches criterion, opponent does not`,
-      };
-    }
-  }
-
-  const rankA = CONSTRAINT_CATEGORY_RANK[a.category] || 0;
-  const rankB = CONSTRAINT_CATEGORY_RANK[b.category] || 0;
-
-  if (rankA !== rankB) {
-    const winner = rankA > rankB ? a : b;
-    return {
-      winner,
-      reason: `Tie-break fallback by category rank: ${winner.category} (rank ${CONSTRAINT_CATEGORY_RANK[winner.category]}) outranks opponent`,
-    };
-  }
-
-  return {
-    winner: a,
-    reason: `Tie-break exhausted — all criteria equal, first candidate selected by position`,
-  };
-}
-
-function assessAmbiguity(eliminations: ConstraintEliminationRound[]): boolean {
-  if (eliminations.length === 0) return false;
-
-  const weakReasons = eliminations.filter(e => {
-    const lower = e.reason.toLowerCase();
-    return lower.includes("marginal") || lower.includes("slight") || lower.includes("close")
-      || lower.includes("difficult to differentiate") || lower.includes("comparable")
-      || lower.includes("default") || lower.includes("parse failed");
-  });
-
-  return weakReasons.length >= Math.ceil(eliminations.length / 2);
-}
-
 export async function extractConstraintsFromPhaseOutputs(
   phaseOutputs: Array<{ phaseId: string; output: string }>,
-): Promise<string[]> {
-  const constraints: Set<string> = new Set();
+  userInput: string = "",
+  decisionState?: DecisionState,
+): Promise<ConstraintSelectionCandidate[]> {
+  const candidateMap = new Map<string, { text: string; source: ExtractionSourcePriority; fromPhase: boolean; isPsych: boolean }>();
 
-  for (const { output } of phaseOutputs) {
+  function setIfHigherPriority(key: string, entry: { text: string; source: ExtractionSourcePriority; fromPhase: boolean; isPsych: boolean }) {
+    const existing = candidateMap.get(key);
+    if (!existing || EXTRACTION_SOURCE_PRIORITY_RANK[entry.source] > EXTRACTION_SOURCE_PRIORITY_RANK[existing.source]) {
+      candidateMap.set(key, entry);
+    }
+  }
+
+  if (userInput && userInput.trim().length > 10) {
+    const explicitConstraints = extractExplicitUserConstraints(userInput);
+    for (const ec of explicitConstraints) {
+      const key = ec.toLowerCase().trim();
+      if (key.length > 10) {
+        setIfHigherPriority(key, {
+          text: ec,
+          source: "explicit_user_input",
+          fromPhase: false,
+          isPsych: false,
+        });
+      }
+    }
+  }
+
+  if (decisionState) {
+    if (decisionState.dominantConstraint) {
+      const dominantLower = decisionState.dominantConstraint.toLowerCase().trim();
+      setIfHigherPriority(dominantLower, {
+        text: decisionState.dominantConstraint,
+        source: "decision_state_fact",
+        fromPhase: false,
+        isPsych: false,
+      });
+    }
+    for (const ac of decisionState.activeConstraints) {
+      if (ac.length > 10) {
+        setIfHigherPriority(ac.toLowerCase(), {
+          text: ac,
+          source: "decision_state_fact",
+          fromPhase: false,
+          isPsych: false,
+        });
+      }
+    }
+  }
+
+  for (const { phaseId, output } of phaseOutputs) {
+    const isPsych = phaseId.startsWith("psych_");
+
     const constraintListMatch = output.match(/(?:ACTIVE CONSTRAINTS|CONSTRAINTS|DOMINANT CONSTRAINT|KEY CONSTRAINTS|GOVERNING CONSTRAINTS)[:\s]*\n((?:\s*[-•\d.]+\s+[^\n]+\n?)+)/i);
     if (constraintListMatch) {
       const items = constraintListMatch[1]
         .split("\n")
         .map(l => l.replace(/^\s*[-•\d.]+\s+/, "").trim())
         .filter(l => l.length > 10);
-      items.forEach(i => constraints.add(i));
+      for (const item of items) {
+        const key = item.toLowerCase();
+        setIfHigherPriority(key, {
+          text: item,
+          source: isPsych ? "psych_interpretation" : "phase_output",
+          fromPhase: true,
+          isPsych,
+        });
+      }
     }
 
     const dominantMatch = output.match(/DOMINANT CONSTRAINT[:\s]*\n?\s*(.+?)(?:\n|$)/i);
     if (dominantMatch && dominantMatch[1].trim().length > 10) {
-      constraints.add(dominantMatch[1].trim());
+      const text = dominantMatch[1].trim();
+      const key = text.toLowerCase();
+      setIfHigherPriority(key, {
+        text,
+        source: isPsych ? "psych_interpretation" : "phase_output",
+        fromPhase: true,
+        isPsych,
+      });
     }
 
     const riskPatterns = [
@@ -326,26 +836,98 @@ export async function extractConstraintsFromPhaseOutputs(
     for (const pattern of riskPatterns) {
       const match = output.match(pattern);
       if (match && match[1].trim().length > 10) {
-        constraints.add(match[1].trim());
+        const text = match[1].trim();
+        const key = text.toLowerCase();
+        setIfHigherPriority(key, {
+          text,
+          source: isPsych ? "psych_interpretation" : "phase_output",
+          fromPhase: true,
+          isPsych,
+        });
       }
     }
   }
 
-  if (constraints.size === 0) {
-    for (const { output } of phaseOutputs) {
+  if (candidateMap.size === 0) {
+    for (const { phaseId, output } of phaseOutputs) {
+      const isPsych = phaseId.startsWith("psych_");
       const sentences = output.match(/[^.!?\n]+(?:risk|constraint|limit|threat|danger|loss|failure|bankrupt|irreversib|depend|obligat)[^.!?\n]*[.!?]/gi);
       if (sentences) {
         for (const s of sentences.slice(0, 3)) {
           const cleaned = s.trim();
           if (cleaned.length > 15 && cleaned.length < 300) {
-            constraints.add(cleaned);
+            const key = cleaned.toLowerCase();
+            setIfHigherPriority(key, {
+              text: cleaned,
+              source: isPsych ? "psych_interpretation" : "phase_output",
+              fromPhase: true,
+              isPsych,
+            });
           }
         }
       }
     }
   }
 
-  return Array.from(constraints);
+  let rawEntries = Array.from(candidateMap.values());
+
+  rawEntries = rawEntries.map(entry => {
+    const expanded = expandProxyConstraint(entry.text);
+    if (expanded) {
+      return { ...entry, text: expanded };
+    }
+    return entry;
+  });
+
+  rawEntries.sort((a, b) => EXTRACTION_SOURCE_PRIORITY_RANK[b.source] - EXTRACTION_SOURCE_PRIORITY_RANK[a.source]);
+
+  if (rawEntries.length > MAX_EXTRACTION_CANDIDATES) {
+    const bySource: Record<ExtractionSourcePriority, typeof rawEntries> = {
+      explicit_user_input: [],
+      decision_state_fact: [],
+      phase_output: [],
+      psych_interpretation: [],
+    };
+    for (const e of rawEntries) bySource[e.source].push(e);
+
+    const kept: typeof rawEntries = [];
+    for (const source of ["explicit_user_input", "decision_state_fact", "phase_output", "psych_interpretation"] as ExtractionSourcePriority[]) {
+      for (const entry of bySource[source]) {
+        if (kept.length < MAX_EXTRACTION_CANDIDATES) kept.push(entry);
+      }
+    }
+    rawEntries = kept;
+  }
+
+  const candidates: ConstraintSelectionCandidate[] = rawEntries.map(entry => {
+    const category = classifyConstraintLocally(entry.text);
+    return buildCandidate(entry.text, category, userInput, entry.fromPhase, entry.isPsych, entry.source);
+  });
+
+  return candidates;
+}
+
+function buildHardFailTrace(
+  mode: SelectionStrictMode,
+  decisionState: DecisionState,
+  reason: string,
+): ConstraintSelectionTrace {
+  return {
+    normalizedCandidates: [],
+    allComparisons: [],
+    eliminationSequence: [],
+    finalDominant: "",
+    selectionReason: reason,
+    collapseRisk: false,
+    stabilityResult: { passed: false, candidateSetIdentical: false, winnerIdentical: false, runs: 0 },
+    routeAuthoritySource: decisionState.metadata?.routeProfile || null,
+    selectionRunCount: 0,
+    globalRecomputeCount: decisionState.constraintSelection?.selectionTrace?.globalRecomputeCount ?? 0,
+    strictOrFallbackMode: mode,
+    protectedSystemOverrideFired: false,
+    protectedSystemOverrideDetails: [],
+    discardedClusters: [],
+  };
 }
 
 export async function runConstraintSelectionEngine(
@@ -353,70 +935,226 @@ export async function runConstraintSelectionEngine(
   decisionState: DecisionState,
   phaseOutputs: Array<{ phaseId: string; output: string }>,
   userInput: string,
+  mode: SelectionStrictMode = "strict",
 ): Promise<{ constraintSelection: ConstraintSelection; confidenceAdjustment: number | null }> {
-  const rawConstraints = await extractConstraintsFromPhaseOutputs(phaseOutputs);
+  const extractedCandidates = await extractConstraintsFromPhaseOutputs(phaseOutputs, userInput, decisionState);
 
-  if (decisionState.activeConstraints.length > 0) {
-    for (const ac of decisionState.activeConstraints) {
-      if (ac.length > 10 && !rawConstraints.includes(ac)) {
-        rawConstraints.push(ac);
-      }
-    }
-  }
-
-  if (decisionState.dominantConstraint && !rawConstraints.includes(decisionState.dominantConstraint)) {
-    rawConstraints.push(decisionState.dominantConstraint);
-  }
-
-  if (rawConstraints.length === 0) {
-    const fallbackConstraint = "General decision uncertainty — no explicit constraints identified";
-    const fallbackCandidate: ConstraintSelectionCandidate = {
-      constraint: fallbackConstraint,
-      category: "opportunity",
-      source: "extracted",
-    };
-    const emptySelection: ConstraintSelection = {
-      candidates: [fallbackCandidate],
+  if (extractedCandidates.length === 0) {
+    console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Zero candidates extracted — hard fail (extraction contract violated)`);
+    await logSessionEvent(sessionId, "constraint_extraction_hard_fail", {
+      reason: "zero_candidates_extracted",
+      phaseOutputCount: phaseOutputs.length,
+    });
+    const hardFailReason = "HARD FAIL: zero candidates extracted — extraction contract requires minimum 3 meaningful-failure candidates";
+    const hardFailSelection: ConstraintSelection = {
+      candidates: [],
       eliminations: [],
-      dominant: fallbackConstraint,
-      selectionReason: "No explicit constraints extracted — weak fallback dominant assigned with Low confidence",
+      dominant: "",
+      selectionReason: hardFailReason,
       discarded: [],
       tieBreakUsed: false,
-      crossValidationPassed: true,
+      crossValidationPassed: false,
       reselectionTriggered: false,
       reselectionReason: null,
       originalDominant: null,
       newDominant: null,
+      selectionTrace: buildHardFailTrace(mode, decisionState, hardFailReason),
     };
-    return { constraintSelection: emptySelection, confidenceAdjustment: confidenceLabelToScore("Low") };
+    return { constraintSelection: hardFailSelection, confidenceAdjustment: confidenceLabelToScore("Low") };
   }
 
-  let candidates = await classifyConstraintsWithModel(rawConstraints);
-  const allCandidates = [...candidates];
+  const { filtered: deterministicFiltered, unresolved } = filterNonConstraints(extractedCandidates);
 
-  candidates = preFilterCandidates(candidates);
+  let modelRemovedSet = new Set<string>();
+  if (unresolved.length > 0) {
+    modelRemovedSet = await classifyNonConstraintsWithModel(unresolved);
+  }
 
-  if (candidates.length === 1) {
-    const sole = candidates[0];
+  let validCandidates = [
+    ...deterministicFiltered,
+    ...unresolved.filter(c => !modelRemovedSet.has(c.constraint)),
+  ];
+
+  validCandidates = validCandidates.filter(c => isValidConstraintCandidate(c));
+
+  if (validCandidates.length < MIN_EXTRACTION_CANDIDATES) {
+    console.warn(`[CONSTRAINT-SELECTION] Session ${sessionId}: Only ${validCandidates.length} valid candidates (minimum ${MIN_EXTRACTION_CANDIDATES} required) — extraction contract violated`);
+    await logSessionEvent(sessionId, "constraint_extraction_below_minimum", {
+      validCount: validCandidates.length,
+      extractedCount: extractedCandidates.length,
+      minimum: MIN_EXTRACTION_CANDIDATES,
+    });
+    const underflowReason = `Extraction contract violated: ${validCandidates.length} valid candidates below minimum ${MIN_EXTRACTION_CANDIDATES}`;
+    const failSelection: ConstraintSelection = {
+      candidates: validCandidates.length > 0 ? validCandidates : extractedCandidates.slice(0, 1),
+      eliminations: [],
+      dominant: validCandidates.length > 0 ? validCandidates[0].constraint : (extractedCandidates[0]?.constraint || ""),
+      selectionReason: underflowReason,
+      discarded: [],
+      tieBreakUsed: false,
+      crossValidationPassed: false,
+      reselectionTriggered: false,
+      reselectionReason: null,
+      originalDominant: null,
+      newDominant: null,
+      selectionTrace: buildHardFailTrace(mode, decisionState, underflowReason),
+    };
+    return { constraintSelection: failSelection, confidenceAdjustment: confidenceLabelToScore("Low") };
+  }
+
+  let classifiedCandidates = await classifyConstraintsWithModel(
+    validCandidates.map(c => c.constraint),
+    userInput,
+  );
+
+  for (let i = 0; i < classifiedCandidates.length; i++) {
+    const original = validCandidates.find(v => v.constraint === classifiedCandidates[i].constraint);
+    if (original) {
+      classifiedCandidates[i] = {
+        ...classifiedCandidates[i],
+        extractionSource: original.extractionSource,
+        affectedSystem: original.affectedSystem,
+        failureMode: original.failureMode,
+        consequencePath: original.consequencePath,
+      };
+    }
+  }
+
+  let { normalized, clusters, collapseRisk: rawCollapseRisk, hasUnclusteredCandidates } = normalizeAndDeduplicateCandidates(classifiedCandidates);
+
+  if (hasUnclusteredCandidates && classifiedCandidates.length > 2) {
+    const modelGroups = await modelAssistedSemanticGrouping(classifiedCandidates);
+    if (modelGroups) {
+      for (const [groupLabel, memberIndices] of modelGroups) {
+        if (memberIndices.length > 1) {
+          const clusterKey = `model_${groupLabel}`;
+          const members = memberIndices.map(i => classifiedCandidates[i]).filter(Boolean);
+          if (members.length > 1) {
+            const existingCluster = findSemanticCluster(members[0].constraint);
+            if (!existingCluster) {
+              clusters.set(clusterKey, members);
+              const best = members.reduce((a, b) =>
+                EXTRACTION_SOURCE_PRIORITY_RANK[b.extractionSource] > EXTRACTION_SOURCE_PRIORITY_RANK[a.extractionSource] ? b : a
+              );
+              const alreadyNormalized = normalized.find(n => n.constraint === best.constraint);
+              if (!alreadyNormalized) {
+                normalized.push({ ...best, canonicalLabel: groupLabel, clusterId: clusterKey });
+              }
+              normalized = normalized.filter(n =>
+                !members.some(m => m.constraint === n.constraint) || n.constraint === best.constraint
+              );
+            }
+          }
+        }
+      }
+      rawCollapseRisk = normalized.length <= 1 && classifiedCandidates.length > 2;
+    }
+  }
+
+  const { candidates: postCollapseCandidates, collapseRisk, collapsed } = handleCollapseRisk(
+    normalized, classifiedCandidates, clusters, rawCollapseRisk, mode,
+  );
+
+  if (collapsed && mode === "strict") {
+    const collapseFailReason = "HARD FAIL: collapse risk in strict mode — all candidates collapsed to single cluster";
+    const failSelection: ConstraintSelection = {
+      candidates: classifiedCandidates,
+      eliminations: [],
+      dominant: "",
+      selectionReason: collapseFailReason,
+      discarded: [],
+      tieBreakUsed: false,
+      crossValidationPassed: false,
+      reselectionTriggered: false,
+      reselectionReason: null,
+      originalDominant: null,
+      newDominant: null,
+      selectionTrace: buildHardFailTrace(mode, decisionState, collapseFailReason),
+    };
+    return { constraintSelection: failSelection, confidenceAdjustment: confidenceLabelToScore("Low") };
+  }
+
+  let collapseConfidenceCap: number | null = null;
+  if (collapsed && mode === "fallback") {
+    collapseConfidenceCap = confidenceLabelToScore("Low");
+    console.warn(`[CONSTRAINT-SELECTION] Session ${sessionId}: Collapse risk in fallback mode — confidence capped at Low`);
+  }
+
+  const sourcePriorityResolved = resolveSourcePriorityConflicts(postCollapseCandidates);
+
+  const { overriddenCandidates, overrideFired, overrideDetails } = await applyProtectedSystemOverride(sourcePriorityResolved, userInput);
+
+  let tournamentCandidates = preFilterCandidates(overriddenCandidates);
+
+  if (tournamentCandidates.length === 0) {
+    tournamentCandidates = postCollapseCandidates.slice(0, 1);
+  }
+
+  const allCandidatesForRecord = [...classifiedCandidates];
+
+  if (allCandidatesForRecord.length < MIN_EXTRACTION_CANDIDATES) {
+    console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: HARD FAIL — extraction produced ${allCandidatesForRecord.length} candidates, minimum ${MIN_EXTRACTION_CANDIDATES} required`);
+    await logSessionEvent(sessionId, "constraint_extraction_underflow_hard_fail", {
+      candidateCount: allCandidatesForRecord.length,
+      minimumRequired: MIN_EXTRACTION_CANDIDATES,
+    });
+    const extractUnderflowReason = `HARD FAIL: extraction contract violated — ${allCandidatesForRecord.length} candidates < minimum ${MIN_EXTRACTION_CANDIDATES}`;
+    const hardFailSelection: ConstraintSelection = {
+      candidates: allCandidatesForRecord,
+      eliminations: [],
+      dominant: "",
+      selectionReason: extractUnderflowReason,
+      discarded: [],
+      tieBreakUsed: false,
+      crossValidationPassed: false,
+      reselectionTriggered: false,
+      reselectionReason: null,
+      originalDominant: null,
+      newDominant: null,
+      selectionTrace: buildHardFailTrace(mode, decisionState, extractUnderflowReason),
+    };
+    return { constraintSelection: hardFailSelection, confidenceAdjustment: confidenceLabelToScore("Low") };
+  }
+
+  if (tournamentCandidates.length === 1) {
+    const sole = tournamentCandidates[0];
     const isWeakCategory = sole.category === "opportunity" || sole.category === "structural";
     const isShortConstraint = sole.constraint.length < 40;
     const isWeakSoleCandidate = isWeakCategory || isShortConstraint;
     const soleConfidenceAdjustment = isWeakSoleCandidate ? confidenceLabelToScore("Low") : null;
 
+    const discardedClusters = buildDiscardedClusters(allCandidatesForRecord, sole.constraint, clusters);
+
     const selection: ConstraintSelection = {
-      candidates: allCandidates,
+      candidates: allCandidatesForRecord,
       eliminations: [],
       dominant: sole.constraint,
       selectionReason: isWeakSoleCandidate
         ? `Sole candidate — "${sole.constraint}" (${sole.category}) is dominant by default — weak dominance, Low confidence`
         : `Sole candidate — "${sole.constraint}" (${sole.category}) is dominant by default`,
-      discarded: [],
+      discarded: allCandidatesForRecord.filter(c => c.constraint !== sole.constraint).map(c => c.constraint),
       tieBreakUsed: false,
       crossValidationPassed: true,
       reselectionTriggered: false,
       reselectionReason: null,
       originalDominant: null,
       newDominant: null,
+      selectionTrace: {
+        normalizedCandidates: tournamentCandidates,
+        allComparisons: [],
+        eliminationSequence: [],
+        finalDominant: sole.constraint,
+        selectionReason: "sole_candidate",
+        collapseRisk,
+        stabilityResult: { passed: true, candidateSetIdentical: true, winnerIdentical: true, runs: 1 },
+        routeAuthoritySource: decisionState.metadata?.routeProfile || null,
+        selectionRunCount: 1,
+        globalRecomputeCount: 0,
+        strictOrFallbackMode: mode,
+        protectedSystemOverrideFired: overrideFired,
+        protectedSystemOverrideDetails: overrideDetails,
+        discardedClusters,
+      },
     };
 
     await logSessionEvent(sessionId, "constraint_selection_completed", {
@@ -425,6 +1163,7 @@ export async function runConstraintSelectionEngine(
       category: sole.category,
       method: "sole_candidate",
       weakDominance: isWeakSoleCandidate,
+      protectedSystemOverrideFired: overrideFired,
     });
 
     return { constraintSelection: selection, confidenceAdjustment: soleConfidenceAdjustment };
@@ -432,126 +1171,164 @@ export async function runConstraintSelectionEngine(
 
   const eliminations: ConstraintEliminationRound[] = [];
   let tieBreakUsed = false;
-  let remaining = [...candidates];
-  let lastRoundAConstraint = "";
-  let lastRoundBConstraint = "";
+  const comparisonCounter = { count: 0 };
+  const maxPairwiseComparisons = (tournamentCandidates.length * (tournamentCandidates.length - 1)) / 2;
 
-  for (let round = 1; remaining.length > 1; round++) {
-    const a = remaining[0];
-    const b = remaining[1];
-    lastRoundAConstraint = a.constraint;
-    lastRoundBConstraint = b.constraint;
+  let tournamentWinner: ConstraintSelectionCandidate = tournamentCandidates[0];
+  let earlyTerminated = false;
 
-    if (a.category === "opportunity" && b.category !== "opportunity") {
-      eliminations.push({
-        round,
-        winner: b.constraint,
-        loser: a.constraint,
-        reason: `Opportunity constraint always loses against non-opportunity (${b.category}) — hard priority rule`,
-      });
-      remaining = [b, ...remaining.slice(2)];
-      continue;
-    }
-    if (b.category === "opportunity" && a.category !== "opportunity") {
-      eliminations.push({
-        round,
-        winner: a.constraint,
-        loser: b.constraint,
-        reason: `Opportunity constraint always loses against non-opportunity (${a.category}) — hard priority rule`,
-      });
-      remaining = [a, ...remaining.slice(2)];
-      continue;
-    }
+  const winCounts = new Map<string, number>();
+  const criterion1WinCounts = new Map<string, number>();
+  const matchesPlayed = new Map<string, number>();
+  for (const c of tournamentCandidates) {
+    winCounts.set(c.constraint, 0);
+    criterion1WinCounts.set(c.constraint, 0);
+    matchesPlayed.set(c.constraint, 0);
+  }
+  const totalOpponents = tournamentCandidates.length - 1;
 
-    try {
-      const comparison = await runPairwiseComparison(a.constraint, b.constraint);
-      let winner = comparison.winner === "A" ? a : b;
-      let loser = comparison.winner === "A" ? b : a;
-      let reason = comparison.reason;
+  let roundNum = 0;
+  for (let i = 0; i < tournamentCandidates.length && !earlyTerminated; i++) {
+    for (let j = i + 1; j < tournamentCandidates.length && !earlyTerminated; j++) {
+      roundNum++;
+      const a = tournamentCandidates[i];
+      const b = tournamentCandidates[j];
 
-      const intraCatOverride = applyIntraCategoryComparison(a, b);
-      if (intraCatOverride && intraCatOverride.winner !== winner) {
-        winner = intraCatOverride.winner;
-        loser = intraCatOverride.winner === a ? b : a;
-        reason = `${intraCatOverride.reason} (overrode model choice)`;
+      matchesPlayed.set(a.constraint, (matchesPlayed.get(a.constraint) || 0) + 1);
+      matchesPlayed.set(b.constraint, (matchesPlayed.get(b.constraint) || 0) + 1);
+
+      if (a.category === "opportunity" && b.category !== "opportunity") {
+        eliminations.push({ round: roundNum, winner: b.constraint, loser: a.constraint, reason: `Opportunity constraint always loses against non-opportunity (${b.category})`, winningCriterion: "category_rank" });
+        winCounts.set(b.constraint, (winCounts.get(b.constraint) || 0) + 1);
+      } else if (b.category === "opportunity" && a.category !== "opportunity") {
+        eliminations.push({ round: roundNum, winner: a.constraint, loser: b.constraint, reason: `Opportunity constraint always loses against non-opportunity (${a.category})`, winningCriterion: "category_rank" });
+        winCounts.set(a.constraint, (winCounts.get(a.constraint) || 0) + 1);
+      } else if (comparisonCounter.count >= maxPairwiseComparisons) {
+        tieBreakUsed = true;
+        const rankA = CONSTRAINT_CATEGORY_RANK[a.category] || 0;
+        const rankB = CONSTRAINT_CATEGORY_RANK[b.category] || 0;
+        const winner = rankA >= rankB ? a : b;
+        const loser = rankA >= rankB ? b : a;
+        eliminations.push({ round: roundNum, winner: winner.constraint, loser: loser.constraint, reason: `Comparison budget exhausted — deterministic category rank fallback`, winningCriterion: "tie_break" });
+        winCounts.set(winner.constraint, (winCounts.get(winner.constraint) || 0) + 1);
+      } else {
+        try {
+          comparisonCounter.count++;
+          const comparison = await runStructuredPairwiseComparison(a.constraint, b.constraint);
+          const winner = comparison.winner === "A" ? a : b;
+          const loser = comparison.winner === "A" ? b : a;
+          eliminations.push({ round: roundNum, winner: winner.constraint, loser: loser.constraint, reason: comparison.reason, winningCriterion: comparison.winningCriterion });
+          winCounts.set(winner.constraint, (winCounts.get(winner.constraint) || 0) + 1);
+          if (comparison.winningCriterion === "non_recoverability") {
+            criterion1WinCounts.set(winner.constraint, (criterion1WinCounts.get(winner.constraint) || 0) + 1);
+          }
+        } catch {
+          const rankA = CONSTRAINT_CATEGORY_RANK[a.category] || 0;
+          const rankB = CONSTRAINT_CATEGORY_RANK[b.category] || 0;
+          tieBreakUsed = true;
+          const winner = rankA >= rankB ? a : b;
+          const loser = rankA >= rankB ? b : a;
+          const reason = rankA !== rankB
+            ? `Tie-break by category rank: ${winner.category} (rank ${CONSTRAINT_CATEGORY_RANK[winner.category]}) outranks ${loser.category}`
+            : `Tie-break exhausted — first candidate selected by position`;
+          eliminations.push({ round: roundNum, winner: winner.constraint, loser: loser.constraint, reason, winningCriterion: "tie_break" });
+          winCounts.set(winner.constraint, (winCounts.get(winner.constraint) || 0) + 1);
+        }
       }
 
-      eliminations.push({
-        round,
-        winner: winner.constraint,
-        loser: loser.constraint,
-        reason,
-      });
-
-      remaining = [winner, ...remaining.slice(2)];
-    } catch {
-      const tieResult = applyTieBreak(a, b);
-      tieBreakUsed = true;
-      const loser = tieResult.winner === a ? b : a;
-
-      eliminations.push({
-        round,
-        winner: tieResult.winner.constraint,
-        loser: loser.constraint,
-        reason: `Tie-break applied: ${tieResult.reason}`,
-      });
-
-      remaining = [tieResult.winner, ...remaining.slice(2)];
+      for (const c of tournamentCandidates) {
+        if ((matchesPlayed.get(c.constraint) || 0) === totalOpponents &&
+            (criterion1WinCounts.get(c.constraint) || 0) === totalOpponents) {
+          earlyTerminated = true;
+          tournamentWinner = c;
+          break;
+        }
+      }
     }
   }
 
-  const tournamentWinner = remaining[0];
-  const runnerUp = eliminations.length > 0
-    ? candidates.find(c => c.constraint === eliminations[eliminations.length - 1].loser) || null
-    : null;
-
-  let crossValidationPassed = true;
-  if (runnerUp) {
-    const winnerWasA = lastRoundAConstraint === tournamentWinner.constraint;
-
-    try {
-      const cvA = winnerWasA ? runnerUp.constraint : tournamentWinner.constraint;
-      const cvB = winnerWasA ? tournamentWinner.constraint : runnerUp.constraint;
-      const reversed = await runPairwiseComparison(cvA, cvB);
-
-      const reversedWinner = reversed.winner === "A" ? cvA : cvB;
-      if (reversedWinner !== tournamentWinner.constraint) {
-        crossValidationPassed = false;
-        console.warn(`[CONSTRAINT-SELECTION] Session ${sessionId}: Cross-validation FAILED — winner flipped on reversal. Accepting original winner with Low confidence.`);
-
-        await logSessionEvent(sessionId, "constraint_selection_cross_validation_failed", {
-          originalWinner: tournamentWinner.constraint,
-          runnerUp: runnerUp.constraint,
-          originalOrder: { A: lastRoundAConstraint.slice(0, 50), B: lastRoundBConstraint.slice(0, 50) },
-          reversedOrder: { A: cvA.slice(0, 50), B: cvB.slice(0, 50) },
-          reversedResult: "flipped",
-        });
-      }
-    } catch {
-      crossValidationPassed = false;
-      console.warn(`[CONSTRAINT-SELECTION] Session ${sessionId}: Cross-validation comparison failed — marking as failed (low confidence)`);
-    }
+  if (!earlyTerminated) {
+    const sorted = [...tournamentCandidates].sort((a, b) => {
+      const winsA = winCounts.get(a.constraint) || 0;
+      const winsB = winCounts.get(b.constraint) || 0;
+      if (winsB !== winsA) return winsB - winsA;
+      return (CONSTRAINT_CATEGORY_RANK[b.category] || 0) - (CONSTRAINT_CATEGORY_RANK[a.category] || 0);
+    });
+    tournamentWinner = sorted[0];
   }
 
-  const isAmbiguous = assessAmbiguity(eliminations);
+  if (comparisonCounter.count > maxPairwiseComparisons) {
+    console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Total pairwise comparison count ${comparisonCounter.count} exceeded hard cap ${maxPairwiseComparisons} — hard fail`);
+    await logSessionEvent(sessionId, "constraint_selection_comparison_cap_exceeded", {
+      totalComparisons: comparisonCounter.count,
+      maxAllowed: maxPairwiseComparisons,
+    });
+    const capFailReason = `HARD FAIL: pairwise comparison cap exceeded (${comparisonCounter.count} > ${maxPairwiseComparisons})`;
+    const capFailSelection: ConstraintSelection = {
+      candidates: allCandidatesForRecord,
+      eliminations,
+      dominant: "",
+      selectionReason: capFailReason,
+      discarded: [],
+      tieBreakUsed,
+      crossValidationPassed: false,
+      reselectionTriggered: false,
+      reselectionReason: null,
+      originalDominant: null,
+      newDominant: null,
+      selectionTrace: buildHardFailTrace(mode, decisionState, capFailReason),
+    };
+    return { constraintSelection: capFailSelection, confidenceAdjustment: confidenceLabelToScore("Low") };
+  }
 
-  const tieBreakRounds = eliminations.filter(e => e.reason.startsWith("Tie-break")).length;
-  const ambiguityRatio = eliminations.length > 0 ? tieBreakRounds / eliminations.length : 0;
-  const uniqueCategories = new Set(allCandidates.map(c => c.category));
-  const noClearDominance = isAmbiguous && ambiguityRatio > 0.5 && allCandidates.length >= 3;
+  const stabilityResult = await runStabilityTripleRun(phaseOutputs, userInput, decisionState, mode);
 
   let confidenceAdjustment: number | null = null;
-  if (!crossValidationPassed || isAmbiguous || noClearDominance) {
+  if (!stabilityResult.passed) {
+    if (mode === "strict") {
+      console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Stability instability detected in strict mode — hard fail (recompute delegated to orchestrator)`);
+      await logSessionEvent(sessionId, "constraint_selection_stability_hard_fail", {
+        stabilityResult,
+      });
+      const stabilityFailReason = `HARD FAIL: stability verification failed — pairwise elimination inconsistent across 3 runs`;
+      const hardFailSelection: ConstraintSelection = {
+        candidates: allCandidatesForRecord,
+        eliminations,
+        dominant: "",
+        selectionReason: stabilityFailReason,
+        discarded: [],
+        tieBreakUsed,
+        crossValidationPassed: false,
+        reselectionTriggered: false,
+        reselectionReason: null,
+        originalDominant: null,
+        newDominant: null,
+        selectionTrace: buildHardFailTrace(mode, decisionState, stabilityFailReason),
+      };
+      return { constraintSelection: hardFailSelection, confidenceAdjustment: confidenceLabelToScore("Low") };
+    } else {
+      confidenceAdjustment = confidenceLabelToScore("Low");
+    }
+  }
+
+  const tieBreakRounds = eliminations.filter(e => e.winningCriterion === "tie_break").length;
+  const ambiguityRatio = eliminations.length > 0 ? tieBreakRounds / eliminations.length : 0;
+  const uniqueCategories = new Set(allCandidatesForRecord.map(c => c.category));
+  const isAmbiguous = ambiguityRatio > 0.5 && allCandidatesForRecord.length >= 3;
+
+  if (isAmbiguous && confidenceAdjustment === null) {
     confidenceAdjustment = confidenceLabelToScore("Low");
   }
 
-  const discarded = allCandidates
+  const discarded = allCandidatesForRecord
     .filter(c => c.constraint !== tournamentWinner.constraint)
     .map(c => c.constraint);
 
+  const discardedClusters = buildDiscardedClusters(allCandidatesForRecord, tournamentWinner.constraint, clusters);
+
   const lastRound = eliminations[eliminations.length - 1];
   const selectionReason = lastRound
-    ? `"${tournamentWinner.constraint}" (${tournamentWinner.category}) won the elimination tournament: ${lastRound.reason}`
+    ? `"${tournamentWinner.constraint}" (${tournamentWinner.category}) won via ${lastRound.winningCriterion}: ${lastRound.reason}`
     : `"${tournamentWinner.constraint}" (${tournamentWinner.category}) selected as dominant constraint`;
 
   const secondaryScores: ConstraintSecondaryScores = {
@@ -561,36 +1338,244 @@ export async function runConstraintSelectionEngine(
     categorySpread: uniqueCategories.size,
   };
 
+  const selectionTrace: ConstraintSelectionTrace = {
+    normalizedCandidates: tournamentCandidates,
+    allComparisons: eliminations,
+    eliminationSequence: eliminations.map(e => e.loser),
+    finalDominant: tournamentWinner.constraint,
+    selectionReason,
+    collapseRisk,
+    stabilityResult,
+    routeAuthoritySource: decisionState.metadata?.routeProfile || null,
+    selectionRunCount: 1,
+    globalRecomputeCount: 0,
+    strictOrFallbackMode: mode,
+    protectedSystemOverrideFired: overrideFired,
+    protectedSystemOverrideDetails: overrideDetails,
+    discardedClusters,
+  };
+
   const selection: ConstraintSelection = {
-    candidates: allCandidates,
+    candidates: allCandidatesForRecord,
     eliminations,
     dominant: tournamentWinner.constraint,
     selectionReason,
     discarded,
     tieBreakUsed,
-    crossValidationPassed,
+    crossValidationPassed: stabilityResult.passed,
     reselectionTriggered: false,
     reselectionReason: null,
     originalDominant: null,
     newDominant: null,
     secondaryScores,
+    selectionTrace,
   };
 
   await logSessionEvent(sessionId, "constraint_selection_completed", {
-    candidateCount: allCandidates.length,
-    tournamentCandidates: candidates.length,
+    candidateCount: allCandidatesForRecord.length,
+    tournamentCandidates: tournamentCandidates.length,
     rounds: eliminations.length,
     dominant: tournamentWinner.constraint,
     category: tournamentWinner.category,
-    crossValidationPassed,
+    crossValidationPassed: stabilityResult.passed,
     tieBreakUsed,
     isAmbiguous,
-    noClearDominance,
     ambiguityRatio,
-    method: "pairwise_elimination",
+    method: "pairwise_elimination_5criterion",
+    protectedSystemOverrideFired: overrideFired,
+    collapseRisk,
+    stabilityRuns: stabilityResult.runs,
+    mode,
   });
 
-  return { constraintSelection: selection, confidenceAdjustment };
+  const finalConfidenceAdjustment = collapseConfidenceCap !== null
+    ? (confidenceAdjustment !== null ? Math.min(confidenceAdjustment, collapseConfidenceCap) : collapseConfidenceCap)
+    : confidenceAdjustment;
+
+  return { constraintSelection: selection, confidenceAdjustment: finalConfidenceAdjustment };
+}
+
+async function runEliminationOnFixedCandidates(
+  candidates: ConstraintSelectionCandidate[],
+): Promise<{ candidateSetKey: string; winner: string } | null> {
+  if (candidates.length === 0) return null;
+
+  const candidateSetKey = candidates.map(c => c.constraint).sort().join("|");
+
+  if (candidates.length === 1) {
+    return { candidateSetKey, winner: candidates[0].constraint };
+  }
+
+  const winCounts = new Map<string, number>();
+  for (const c of candidates) {
+    winCounts.set(c.constraint, 0);
+  }
+
+  for (let i = 0; i < candidates.length; i++) {
+    for (let j = i + 1; j < candidates.length; j++) {
+      const a = candidates[i];
+      const b = candidates[j];
+
+      if (a.category === b.category && a.constraint.toLowerCase() === b.constraint.toLowerCase()) {
+        winCounts.set(a.constraint, (winCounts.get(a.constraint) || 0) + 1);
+        continue;
+      }
+
+      try {
+        const comparison = await runStructuredPairwiseComparison(a.constraint, b.constraint);
+        const winner = comparison.winner === "A" ? a : b;
+        winCounts.set(winner.constraint, (winCounts.get(winner.constraint) || 0) + 1);
+      } catch {
+        const rankA = CONSTRAINT_CATEGORY_RANK[a.category] || 0;
+        const rankB = CONSTRAINT_CATEGORY_RANK[b.category] || 0;
+        const winner = rankA >= rankB ? a : b;
+        winCounts.set(winner.constraint, (winCounts.get(winner.constraint) || 0) + 1);
+      }
+    }
+  }
+
+  const sorted = [...candidates].sort((a, b) => {
+    const aWins = winCounts.get(a.constraint) || 0;
+    const bWins = winCounts.get(b.constraint) || 0;
+    if (bWins !== aWins) return bWins - aWins;
+    return (CONSTRAINT_CATEGORY_RANK[b.category] || 0) - (CONSTRAINT_CATEGORY_RANK[a.category] || 0);
+  });
+
+  return { candidateSetKey, winner: sorted[0].constraint };
+}
+
+async function prepareTournamentCandidates(
+  phaseOutputs: Array<{ phaseId: string; output: string }>,
+  userInput: string,
+  decisionState: DecisionState,
+  mode: SelectionStrictMode,
+): Promise<ConstraintSelectionCandidate[] | null> {
+  const extracted = await extractConstraintsFromPhaseOutputs(phaseOutputs, userInput, decisionState);
+  if (extracted.length === 0) return null;
+
+  const { filtered: deterministicFiltered, unresolved } = filterNonConstraints(extracted);
+
+  let modelRemovedSet = new Set<string>();
+  if (unresolved.length > 0) {
+    modelRemovedSet = await classifyNonConstraintsWithModel(unresolved);
+  }
+
+  let validCandidates = [
+    ...deterministicFiltered,
+    ...unresolved.filter(c => !modelRemovedSet.has(c.constraint)),
+  ];
+  validCandidates = validCandidates.filter(c => isValidConstraintCandidate(c));
+  if (validCandidates.length === 0) return null;
+
+  let classifiedCandidates = await classifyConstraintsWithModel(validCandidates.map(c => c.constraint), userInput);
+  for (let i = 0; i < classifiedCandidates.length; i++) {
+    const original = validCandidates.find(v => v.constraint === classifiedCandidates[i].constraint);
+    if (original) {
+      classifiedCandidates[i] = { ...classifiedCandidates[i], extractionSource: original.extractionSource, affectedSystem: original.affectedSystem, failureMode: original.failureMode, consequencePath: original.consequencePath };
+    }
+  }
+
+  let { normalized, clusters, collapseRisk: rawCollapseRisk, hasUnclusteredCandidates } = normalizeAndDeduplicateCandidates(classifiedCandidates);
+
+  if (hasUnclusteredCandidates && classifiedCandidates.length > 2) {
+    const modelGroups = await modelAssistedSemanticGrouping(classifiedCandidates);
+    if (modelGroups) {
+      for (const [groupLabel, memberIndices] of modelGroups) {
+        if (memberIndices.length > 1) {
+          const clusterKey = `model_${groupLabel}`;
+          const members = memberIndices.map(i => classifiedCandidates[i]).filter(Boolean);
+          if (members.length > 1) {
+            const existingCluster = findSemanticCluster(members[0].constraint);
+            if (!existingCluster) {
+              clusters.set(clusterKey, members);
+              const best = members.reduce((a, b) =>
+                EXTRACTION_SOURCE_PRIORITY_RANK[b.extractionSource] > EXTRACTION_SOURCE_PRIORITY_RANK[a.extractionSource] ? b : a
+              );
+              if (!normalized.find(n => n.constraint === best.constraint)) {
+                normalized.push({ ...best, canonicalLabel: groupLabel, clusterId: clusterKey });
+              }
+              normalized = normalized.filter(n =>
+                !members.some(m => m.constraint === n.constraint) || n.constraint === best.constraint
+              );
+            }
+          }
+        }
+      }
+      rawCollapseRisk = normalized.length <= 1 && classifiedCandidates.length > 2;
+    }
+  }
+
+  const { candidates: postCollapseCandidates, collapsed } = handleCollapseRisk(normalized, classifiedCandidates, clusters, rawCollapseRisk, mode);
+  if (collapsed && mode === "strict") return null;
+
+  const sourcePriorityResolved = resolveSourcePriorityConflicts(postCollapseCandidates);
+  const { overriddenCandidates } = await applyProtectedSystemOverride(sourcePriorityResolved, userInput);
+  const tournamentReady = preFilterCandidates(overriddenCandidates);
+
+  return tournamentReady.length > 0 ? tournamentReady : null;
+}
+
+async function runStabilityTripleRun(
+  phaseOutputs: Array<{ phaseId: string; output: string }>,
+  userInput: string,
+  decisionState: DecisionState,
+  mode: SelectionStrictMode,
+): Promise<{ passed: boolean; candidateSetIdentical: boolean; winnerIdentical: boolean; runs: number }> {
+  const runResults: Array<{ candidateSetKey: string; winner: string }> = [];
+
+  for (let run = 0; run < 3; run++) {
+    const candidates = await prepareTournamentCandidates(phaseOutputs, userInput, decisionState, mode);
+    if (!candidates || candidates.length === 0) {
+      return { passed: false, candidateSetIdentical: false, winnerIdentical: false, runs: run + 1 };
+    }
+
+    const result = await runEliminationOnFixedCandidates(candidates);
+    if (!result) {
+      return { passed: false, candidateSetIdentical: false, winnerIdentical: false, runs: run + 1 };
+    }
+    runResults.push(result);
+  }
+
+  const candidateSetIdentical = runResults.every(r => r.candidateSetKey === runResults[0].candidateSetKey);
+  const winnerIdentical = runResults.every(r => r.winner === runResults[0].winner);
+  const passed = candidateSetIdentical && winnerIdentical;
+
+  return { passed, candidateSetIdentical, winnerIdentical, runs: 3 };
+}
+
+function buildDiscardedClusters(
+  allCandidates: ConstraintSelectionCandidate[],
+  winnerConstraint: string,
+  clusters: Map<string, ConstraintSelectionCandidate[]>,
+): Array<{ canonicalLabel: string; synonyms: string[]; constraints: string[] }> {
+  const result: Array<{ canonicalLabel: string; synonyms: string[]; constraints: string[] }> = [];
+
+  for (const [label, members] of clusters) {
+    const allDiscarded = members.every(m => m.constraint !== winnerConstraint);
+    if (allDiscarded && members.length > 0) {
+      const cluster = findSemanticCluster(members[0].constraint);
+      result.push({
+        canonicalLabel: label,
+        synonyms: cluster?.synonyms || [],
+        constraints: members.map(m => m.constraint),
+      });
+    }
+  }
+
+  for (const candidate of allCandidates) {
+    if (candidate.constraint === winnerConstraint) continue;
+    const inCluster = result.some(r => r.constraints.includes(candidate.constraint));
+    if (!inCluster) {
+      const cluster = findSemanticCluster(candidate.constraint);
+      result.push({
+        canonicalLabel: candidate.canonicalLabel || candidate.constraint.slice(0, 50),
+        synonyms: cluster?.synonyms || [candidate.constraint],
+        constraints: [candidate.constraint],
+      });
+    }
+  }
+
+  return result;
 }
 
 export async function runPsychBoundaryGate(
@@ -601,7 +1586,16 @@ export async function runPsychBoundaryGate(
   userInput: string,
 ): Promise<{ constraintSelection: ConstraintSelection; confidenceAdjustment: number | null } | null> {
   if (!decisionState.constraintSelection) return null;
-  if (decisionState.constraintSelection.reselectionTriggered) return null;
+
+  const currentRunCount = decisionState.constraintSelection.selectionTrace?.selectionRunCount || 1;
+  if (currentRunCount >= MAX_PSYCH_SELECTION_RUNS) {
+    await logSessionEvent(sessionId, "psych_boundary_gate_hard_fail", {
+      result: "max_selection_runs_exceeded",
+      currentRunCount,
+      maxAllowed: MAX_PSYCH_SELECTION_RUNS,
+    });
+    throw new Error(`PSYCH_BOUNDARY_HARD_FAIL: Max psych selection runs (${MAX_PSYCH_SELECTION_RUNS}) exceeded — session must fail`);
+  }
 
   const existingConstraintTexts = new Set(
     decisionState.constraintSelection.candidates.map(c => c.constraint.toLowerCase()),
@@ -619,11 +1613,7 @@ export async function runPsychBoundaryGate(
       while ((match = pattern.exec(output)) !== null) {
         const candidate = match[1].trim();
         if (candidate.length > 10 && !existingConstraintTexts.has(candidate.toLowerCase())) {
-          const candidateWords = candidate.split(/\s+/).filter(w => w.length > 4);
-          const inputLower = userInput.toLowerCase();
-          const matchingWords = candidateWords.filter(w => inputLower.includes(w.toLowerCase()));
-          const groundingRatio = candidateWords.length > 0 ? matchingWords.length / candidateWords.length : 0;
-          if (groundingRatio >= 0.3 && matchingWords.length >= 2) {
+          if (isGroundedInUserInput(candidate, userInput)) {
             newConstraints.push(candidate);
           }
         }
@@ -639,7 +1629,7 @@ export async function runPsychBoundaryGate(
     return null;
   }
 
-  const newClassified = await classifyConstraintsWithModel(newConstraints);
+  const newClassified = await classifyConstraintsWithModel(newConstraints, userInput, true);
   const currentDominantCategory = decisionState.constraintSelection.candidates.find(
     c => c.constraint === decisionState.constraintSelection!.dominant,
   )?.category || "structural";
@@ -661,6 +1651,7 @@ export async function runPsychBoundaryGate(
   await logSessionEvent(sessionId, "psych_boundary_gate_reselection_triggered", {
     newConstraints: qualifyingNew.map(c => ({ constraint: c.constraint, category: c.category })),
     originalDominant: decisionState.constraintSelection.dominant,
+    selectionRunCount: currentRunCount + 1,
   });
 
   const psychPhaseIds = new Set(psychPhaseOutputs.map(p => p.phaseId));
@@ -681,6 +1672,10 @@ export async function runPsychBoundaryGate(
   result.constraintSelection.originalDominant = decisionState.constraintSelection.dominant;
   result.constraintSelection.newDominant = result.constraintSelection.dominant;
 
+  if (result.constraintSelection.selectionTrace) {
+    result.constraintSelection.selectionTrace.selectionRunCount = currentRunCount + 1;
+  }
+
   return result;
 }
 
@@ -696,8 +1691,12 @@ export function validateConstraintSelectionGate(
 
   const cs = decisionState.constraintSelection;
 
-  if (cs.candidates.length < 1) {
-    errors.push("constraintSelection must have at least 1 candidate");
+  if (cs.candidates.length < MIN_EXTRACTION_CANDIDATES) {
+    errors.push(`constraintSelection has ${cs.candidates.length} candidates — minimum ${MIN_EXTRACTION_CANDIDATES} required by extraction contract`);
+  }
+
+  if (cs.candidates.length > MAX_EXTRACTION_CANDIDATES) {
+    errors.push(`constraintSelection has ${cs.candidates.length} candidates — maximum ${MAX_EXTRACTION_CANDIDATES} allowed by extraction contract`);
   }
 
   if (!cs.dominant || cs.dominant.trim().length === 0) {
@@ -713,11 +1712,247 @@ export function validateConstraintSelectionGate(
   }
 
   if (cs.eliminations.length > 0) {
-    const lastRound = cs.eliminations[cs.eliminations.length - 1];
-    if (lastRound.winner !== cs.dominant) {
-      errors.push(`constraintSelection.dominant does not match last elimination round winner`);
+    const winCounts = new Map<string, number>();
+    for (const elim of cs.eliminations) {
+      winCounts.set(elim.winner, (winCounts.get(elim.winner) || 0) + 1);
+    }
+    if (cs.dominant) {
+      const dominantWins = winCounts.get(cs.dominant) || 0;
+      const maxWins = Math.max(...winCounts.values());
+      if (dominantWins < maxWins) {
+        errors.push(`constraintSelection.dominant "${cs.dominant}" has ${dominantWins} wins but highest win count is ${maxWins}`);
+      }
     }
   }
 
   return { valid: errors.length === 0, errors };
 }
+
+export function validateDominantConstraintGrounding(
+  decisionState: DecisionState,
+  userInput: string,
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+
+  if (!decisionState.dominantConstraint) {
+    errors.push("No dominant constraint to validate grounding for");
+    return { valid: false, errors };
+  }
+
+  if (!isGroundedInUserInput(decisionState.dominantConstraint, userInput)) {
+    errors.push(`Dominant constraint "${decisionState.dominantConstraint.slice(0, 60)}" is not grounded in explicit user input — grounding failure always hard-fails`);
+    return { valid: false, errors };
+  }
+
+  return { valid: true, errors };
+}
+
+export function buildDiscardList(constraintSelection: ConstraintSelection): {
+  discardedLabels: string[];
+  discardedSynonyms: string[];
+  discardedTexts: string[];
+} {
+  const discardedLabels: string[] = [];
+  const discardedSynonyms: string[] = [];
+  const discardedTexts: string[] = [...constraintSelection.discarded];
+
+  if (constraintSelection.selectionTrace) {
+    for (const cluster of constraintSelection.selectionTrace.discardedClusters) {
+      discardedLabels.push(cluster.canonicalLabel);
+      discardedSynonyms.push(...cluster.synonyms);
+      discardedTexts.push(...cluster.constraints);
+    }
+  }
+
+  return { discardedLabels, discardedSynonyms, discardedTexts };
+}
+
+export function enforceSemanticDiscard(
+  text: string,
+  discardList: { discardedLabels: string[]; discardedSynonyms: string[]; discardedTexts: string[] },
+): { clean: boolean; violations: string[] } {
+  const violations: string[] = [];
+  const lower = text.toLowerCase();
+
+  for (const discardedText of discardList.discardedTexts) {
+    if (lower.includes(discardedText.toLowerCase())) {
+      violations.push(`Exact match of discarded constraint: "${discardedText.slice(0, 60)}"`);
+    }
+  }
+
+  for (const label of discardList.discardedLabels) {
+    if (lower.includes(label.toLowerCase().replace(/_/g, " "))) {
+      violations.push(`Canonical label match: "${label}"`);
+    }
+  }
+
+  for (const synonym of discardList.discardedSynonyms) {
+    if (lower.includes(synonym.toLowerCase())) {
+      violations.push(`Synonym/paraphrase match: "${synonym}"`);
+    }
+  }
+
+  return { clean: violations.length === 0, violations };
+}
+
+function extractDominantKeywords(dominant: string): string[] {
+  const stopWords = new Set(["the", "that", "this", "with", "from", "will", "have", "been", "would", "could", "should", "about", "into", "over", "more", "than", "your", "their", "they", "which", "when", "what", "make", "like", "also", "some", "very", "being", "does", "each", "other", "both"]);
+  return dominant.toLowerCase()
+    .replace(/[^a-z\s]/g, " ")
+    .split(/\s+/)
+    .filter(w => w.length > 3 && !stopWords.has(w));
+}
+
+function checkDominantExclusiveSourcing(text: string, dominant: string, discardedTexts: string[]): string[] {
+  const violations: string[] = [];
+  const keywords = extractDominantKeywords(dominant);
+  const textLower = text.toLowerCase();
+
+  if (keywords.length > 0) {
+    const dominantPresent = keywords.some(kw => textLower.includes(kw));
+    if (!dominantPresent && text.length > 20) {
+      violations.push(`Text does not reference dominant constraint "${dominant.slice(0, 50)}" — must be sourced exclusively from dominant`);
+    }
+  }
+
+  for (const discarded of discardedTexts) {
+    const discardedKeywords = extractDominantKeywords(discarded);
+    const dominantKeywordsSet = new Set(keywords);
+    const nonOverlapping = discardedKeywords.filter(kw => !dominantKeywordsSet.has(kw) && kw.length > 4);
+    for (const nonOverlap of nonOverlapping) {
+      if (textLower.includes(nonOverlap)) {
+        violations.push(`Text references discarded-exclusive keyword "${nonOverlap}" from constraint "${discarded.slice(0, 40)}"`);
+        break;
+      }
+    }
+  }
+
+  return violations;
+}
+
+export function validateDecisionAlignment(
+  decisionState: DecisionState,
+  userInput: string,
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+
+  if (!decisionState.constraintSelection || !decisionState.dominantConstraint) {
+    return { valid: true, errors };
+  }
+
+  const discardList = buildDiscardList(decisionState.constraintSelection);
+  const dominant = decisionState.dominantConstraint;
+
+  if (decisionState.finalDecision) {
+    const decisionCheck = enforceSemanticDiscard(decisionState.finalDecision, discardList);
+    if (!decisionCheck.clean) {
+      errors.push(`DECISION references discarded constraint: ${decisionCheck.violations.join("; ")}`);
+    }
+    const sourcingViolations = checkDominantExclusiveSourcing(decisionState.finalDecision, dominant, discardList.discardedTexts);
+    for (const v of sourcingViolations) {
+      errors.push(`DECISION sourcing violation: ${v}`);
+    }
+  }
+
+  if (decisionState.why) {
+    const whyCheck = enforceSemanticDiscard(decisionState.why, discardList);
+    if (!whyCheck.clean) {
+      errors.push(`WHY references discarded constraint: ${whyCheck.violations.join("; ")}`);
+    }
+    const sourcingViolations = checkDominantExclusiveSourcing(decisionState.why, dominant, discardList.discardedTexts);
+    for (const v of sourcingViolations) {
+      errors.push(`WHY sourcing violation: ${v}`);
+    }
+  }
+
+  if (decisionState.primaryRisk) {
+    const riskCheck = enforceSemanticDiscard(decisionState.primaryRisk, discardList);
+    if (!riskCheck.clean) {
+      errors.push(`PRIMARY RISK references discarded constraint: ${riskCheck.violations.join("; ")}`);
+    }
+    const sourcingViolations = checkDominantExclusiveSourcing(decisionState.primaryRisk, dominant, discardList.discardedTexts);
+    for (const v of sourcingViolations) {
+      errors.push(`PRIMARY RISK sourcing violation: ${v}`);
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+export async function runPreSynthesisEnforcementSequence(
+  decisionState: DecisionState,
+  userInput: string,
+): Promise<{ passed: boolean; errors: string[]; discardContext: string | null }> {
+  const errors: string[] = [];
+  const { validateConstraintCandidateIntegrity, validatePairwiseSelectionIntegrity } = await import("./decision-validators");
+
+  const integrityResult = validateConstraintCandidateIntegrity(decisionState);
+  if (!integrityResult.valid) {
+    errors.push(...integrityResult.errors.map(e => `[candidate-integrity] ${e}`));
+    return { passed: false, errors, discardContext: null };
+  }
+
+  if (decisionState.dominantConstraint) {
+    const groundingResult = validateDominantConstraintGrounding(decisionState, userInput);
+    if (!groundingResult.valid) {
+      errors.push(...groundingResult.errors.map(e => `[grounding-hard-fail] ${e}`));
+      return { passed: false, errors, discardContext: null };
+    }
+  }
+
+  const pairwiseResult = validatePairwiseSelectionIntegrity(decisionState);
+  if (!pairwiseResult.valid) {
+    errors.push(...pairwiseResult.errors.map(e => `[pairwise-integrity] ${e}`));
+    return { passed: false, errors, discardContext: null };
+  }
+
+  if (decisionState.constraintSelection?.selectionTrace?.protectedSystemOverrideFired) {
+    const cs = decisionState.constraintSelection;
+    const dominant = cs.dominant;
+    if (dominant && isOverrideTargetConstraint(dominant)) {
+      const protectedCandidates = cs.candidates.filter(c => isFullProtectedSystemConstraint(c.constraint));
+      if (protectedCandidates.length > 0) {
+        errors.push(`[protected-system-override] Dominant constraint is an override target ("${dominant.slice(0, 50)}") but protected-system override was fired — dominant should be a protected constraint`);
+        return { passed: false, errors, discardContext: null };
+      }
+    }
+  }
+
+  let discardContext: string | null = null;
+  if (decisionState.constraintSelection) {
+    discardContext = buildPreSynthesisDiscardContext(decisionState.constraintSelection);
+  }
+
+  return { passed: true, errors: [], discardContext };
+}
+
+export function buildPreSynthesisDiscardContext(
+  constraintSelection: ConstraintSelection,
+): string | null {
+  if (!constraintSelection.discarded || constraintSelection.discarded.length === 0) return null;
+
+  const discardList = buildDiscardList(constraintSelection);
+  if (discardList.discardedTexts.length === 0) return null;
+
+  const lines = [
+    `[CONSTRAINT DISCARD ENFORCEMENT — PRE-SYNTHESIS]`,
+    `The following constraints were eliminated during dominant constraint selection and MUST NOT appear in any form in the synthesized output:`,
+  ];
+
+  for (const text of discardList.discardedTexts) {
+    lines.push(`  - DISCARDED: "${text.slice(0, 100)}"`);
+  }
+  for (const label of discardList.discardedLabels) {
+    lines.push(`  - DISCARDED LABEL: "${label}"`);
+  }
+  for (const synonym of discardList.discardedSynonyms) {
+    lines.push(`  - DISCARDED SYNONYM: "${synonym}"`);
+  }
+
+  lines.push(`DOMINANT CONSTRAINT: "${constraintSelection.dominant}"`);
+  lines.push(`All reasoning, risk, and decision content MUST be anchored exclusively to the dominant constraint.`);
+
+  return lines.join("\n");
+}
+
+export { isGroundedInUserInput };

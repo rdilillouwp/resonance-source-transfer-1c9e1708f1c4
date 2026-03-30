@@ -158,6 +158,8 @@ export function serializePublicDecisionOutput(
   decisionState: DecisionState,
   integrity?: { unrecoverableCorruption: boolean; corruptionDetected: boolean; recoverySucceeded: boolean },
 ): string {
+  decisionState = stripSelectionTraceFromPublicOutput(decisionState);
+
   const resolution = resolveTerminalState(decisionState, integrity);
 
   if (resolution.blocksOutput) {
@@ -318,6 +320,15 @@ export function buildValidatorFailsafeOutput(
   }
 
   return serializePublicDecisionOutput(decisionState);
+}
+
+export function stripSelectionTraceFromPublicOutput(decisionState: DecisionState): DecisionState {
+  if (!decisionState.constraintSelection?.selectionTrace) return decisionState;
+  const { selectionTrace: _trace, ...restSelection } = decisionState.constraintSelection;
+  return {
+    ...decisionState,
+    constraintSelection: restSelection as typeof decisionState.constraintSelection,
+  };
 }
 
 export function serializeAdminSession(

@@ -394,7 +394,7 @@ export function validatePrimaryRiskAlignment(
     const overlap = constraintWords.filter(w => riskLower.includes(w));
     if (overlap.length === 0) {
       errors.push(
-        `Primary risk is misaligned with dominant constraint. Risk "${risk.slice(0, 80)}" does not reference dominant constraint "${constraint.slice(0, 80)}". Risk must be regenerated from constraint.`
+        `Primary risk is misaligned with dominant constraint. Risk "${risk.slice(0, 80)}" does not reference dominant constraint "${constraint.slice(0, 80)}". Risk must directly reflect failure of dominant constraint.`
       );
     }
   }
@@ -402,6 +402,20 @@ export function validatePrimaryRiskAlignment(
   const hasCausalLanguage = /\b(because|since|which|causing|leading|without|unable|cannot|fails?|threatens?|removes?|creates?|risk of|loss of|impact|consequence|result)\b/i.test(risk);
   if (!hasCausalLanguage) {
     errors.push("Primary risk must contain causal language (consequence/causal chain/impact statement)");
+  }
+
+  if (decisionState.constraintSelection) {
+    const discarded = decisionState.constraintSelection.discarded || [];
+    for (const dc of discarded) {
+      const dcWords = dc.toLowerCase().replace(/[^a-z\s]/g, "").split(/\s+/).filter(w => w.length > 4);
+      if (dcWords.length >= 2) {
+        const dcOverlap = dcWords.filter(w => riskLower.includes(w));
+        if (dcOverlap.length >= Math.ceil(dcWords.length * 0.5)) {
+          errors.push(`Primary risk references discarded constraint "${dc.slice(0, 60)}" — risk must only reflect failure of dominant constraint`);
+          break;
+        }
+      }
+    }
   }
 
   return { valid: errors.length === 0, errors, warnings };
@@ -481,6 +495,179 @@ export function validateOutputAuthority(
   return { valid: errors.length === 0, errors, warnings };
 }
 
+export function validateConstraintCandidateIntegrity(
+  decisionState: DecisionState,
+): DecisionValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  const cs = decisionState.constraintSelection;
+  if (!cs) {
+    errors.push("constraintSelection is null — candidate integrity cannot be verified");
+    return { valid: false, errors, warnings };
+  }
+
+  if (cs.candidates.length < 3) {
+    errors.push(`constraintSelection has ${cs.candidates.length} candidates — minimum 3 required by extraction contract`);
+  }
+
+  if (cs.candidates.length > 7) {
+    errors.push(`constraintSelection has ${cs.candidates.length} candidates — exceeds hard cap of 7`);
+  }
+
+  if (!cs.dominant || cs.dominant.trim().length === 0) {
+    errors.push("constraintSelection must have a non-empty dominant constraint");
+  }
+
+  if (cs.dominant && (!cs.selectionReason || cs.selectionReason.trim().length === 0)) {
+    errors.push("constraintSelection has a dominant constraint but no selectionReason");
+  }
+
+  for (let i = 0; i < cs.candidates.length; i++) {
+    const c = cs.candidates[i];
+    if (!c.affectedSystem) {
+      errors.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing affectedSystem — 3-component integrity violated`);
+    }
+    if (!c.failureMode) {
+      errors.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing failureMode — 3-component integrity violated`);
+    }
+    if (!c.consequencePath) {
+      errors.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing consequencePath — 3-component integrity violated`);
+    }
+  }
+
+  return { valid: errors.length === 0, errors, warnings };
+}
+
+export function validatePairwiseSelectionIntegrity(
+  decisionState: DecisionState,
+): DecisionValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  const cs = decisionState.constraintSelection;
+  if (!cs) return { valid: true, errors, warnings };
+
+  if (cs.eliminations.length > 0) {
+    const winCounts = new Map<string, number>();
+    for (const elim of cs.eliminations) {
+      winCounts.set(elim.winner, (winCounts.get(elim.winner) || 0) + 1);
+      if (!elim.winningCriterion) {
+        warnings.push(`Elimination round ${elim.round} missing winningCriterion`);
+      }
+    }
+
+    if (cs.dominant) {
+      const dominantWins = winCounts.get(cs.dominant) || 0;
+      const maxWins = Math.max(...winCounts.values());
+      if (dominantWins < maxWins) {
+        const topWinners = [...winCounts.entries()].filter(([, w]) => w === maxWins).map(([c]) => c);
+        errors.push(`constraintSelection.dominant "${cs.dominant}" has ${dominantWins} wins but max is ${maxWins} (held by: ${topWinners.join(", ")})`);
+      }
+    }
+
+    const maxComparisons = cs.candidates.length * (cs.candidates.length - 1) / 2;
+    if (cs.eliminations.length > maxComparisons) {
+      errors.push(`Elimination rounds (${cs.eliminations.length}) exceeds max n(n-1)/2 = ${maxComparisons}`);
+    }
+  }
+
+  if (cs.dominant && decisionState.dominantConstraint && cs.dominant !== decisionState.dominantConstraint) {
+    errors.push(`constraintSelection.dominant does not match decisionState.dominantConstraint`);
+  }
+
+  return { valid: errors.length === 0, errors, warnings };
+}
+
+export function validateNoFinancialOverride(
+  decisionState: DecisionState,
+): DecisionValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  const cs = decisionState.constraintSelection;
+  if (!cs || !cs.selectionTrace) return { valid: true, errors, warnings };
+
+  if (cs.selectionTrace.protectedSystemOverrideFired) {
+    const dominantLower = cs.dominant?.toLowerCase() || "";
+    const financialOptPatterns = [
+      /financial\s*optimi[zs]/i,
+      /maximize\s*(return|income|profit)/i,
+      /career\s*growth/i,
+      /upside\s*opportunit/i,
+    ];
+    for (const pattern of financialOptPatterns) {
+      if (pattern.test(dominantLower)) {
+        errors.push(`Protected-system override fired but dominant constraint "${cs.dominant?.slice(0, 60)}" is a financial/career override target — invalid state`);
+      }
+    }
+  }
+
+  return { valid: errors.length === 0, errors, warnings };
+}
+
+export function validateNoBlendedWhy(
+  decisionState: DecisionState,
+): DecisionValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (!decisionState.why || !decisionState.constraintSelection) {
+    return { valid: true, errors, warnings };
+  }
+
+  const discarded = decisionState.constraintSelection.discarded || [];
+  const whyLower = decisionState.why.toLowerCase();
+
+  for (const dc of discarded) {
+    const dcWords = dc.toLowerCase().replace(/[^a-z\s]/g, "").split(/\s+/).filter(w => w.length > 4);
+    if (dcWords.length >= 2) {
+      const overlap = dcWords.filter(w => whyLower.includes(w));
+      if (overlap.length >= Math.ceil(dcWords.length * 0.5)) {
+        errors.push(`WHY references discarded constraint "${dc.slice(0, 60)}" — WHY must be sourced only from dominant constraint`);
+        break;
+      }
+    }
+  }
+
+  return { valid: errors.length === 0, errors, warnings };
+}
+
+export function validateSelectionTraceBoundary(
+  publicOutput: string,
+  decisionState: DecisionState,
+): DecisionValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (!decisionState.constraintSelection?.selectionTrace) {
+    return { valid: true, errors, warnings };
+  }
+
+  const traceLeakPatterns = [
+    /selectionTrace/gi,
+    /normalizedCandidates/gi,
+    /eliminationSequence/gi,
+    /collapseRisk/gi,
+    /stabilityResult/gi,
+    /routeAuthoritySource/gi,
+    /selectionRunCount/gi,
+    /strictOrFallbackMode/gi,
+    /protectedSystemOverrideFired/gi,
+    /discardedClusters/gi,
+    /winningCriterion/gi,
+  ];
+
+  for (const pattern of traceLeakPatterns) {
+    pattern.lastIndex = 0;
+    if (pattern.test(publicOutput)) {
+      errors.push(`Selection trace field leaked into public output: "${pattern.source}"`);
+    }
+  }
+
+  return { valid: errors.length === 0, errors, warnings };
+}
+
 export function validateConstraintSelection(
   decisionState: DecisionState,
 ): DecisionValidationResult {
@@ -511,7 +698,7 @@ export function validateConstraintSelection(
   }
 
   if (!cs.crossValidationPassed) {
-    warnings.push("Cross-validation failed — winner flipped on reversed presentation order");
+    warnings.push("Cross-validation / stability check failed — reduced confidence");
   }
 
   if (cs.tieBreakUsed) {
@@ -525,12 +712,53 @@ export function validateConstraintSelection(
   return { valid: errors.length === 0, errors, warnings };
 }
 
-export function runAllDecisionValidators(
+export async function runBlockingValidators(
+  decisionState: DecisionState,
+  _publicOutput: string,
+  userInput: string,
+): Promise<{ allPassed: boolean; results: Record<string, DecisionValidationResult>; firstFailure: string | null }> {
+  const { validateDominantConstraintGrounding, validateDecisionAlignment } = await import("./constraint-selection-engine");
+
+  const orderedValidators: Array<{ name: string; fn: () => DecisionValidationResult }> = [
+    { name: "constraintCandidateIntegrity", fn: () => validateConstraintCandidateIntegrity(decisionState) },
+    { name: "dominantConstraintGrounding", fn: () => {
+      if (!decisionState.dominantConstraint) return { valid: true, errors: [], warnings: [] };
+      const result = validateDominantConstraintGrounding(decisionState, userInput);
+      return { valid: result.valid, errors: result.errors, warnings: [] };
+    }},
+    { name: "pairwiseSelectionIntegrity", fn: () => validatePairwiseSelectionIntegrity(decisionState) },
+    { name: "noFinancialOverride", fn: () => validateNoFinancialOverride(decisionState) },
+    { name: "noBlendedWhy", fn: () => validateNoBlendedWhy(decisionState) },
+    { name: "decisionAlignment", fn: () => {
+      const result = validateDecisionAlignment(decisionState, userInput);
+      return { valid: result.valid, errors: result.errors, warnings: [] };
+    }},
+    { name: "primaryRiskAlignment", fn: () => validatePrimaryRiskAlignment(decisionState) },
+  ];
+
+  const results: Record<string, DecisionValidationResult> = {};
+  let firstFailure: string | null = null;
+
+  for (const { name, fn } of orderedValidators) {
+    const result = fn();
+    results[name] = result;
+    if (!result.valid) {
+      firstFailure = name;
+      break;
+    }
+  }
+
+  const allPassed = firstFailure === null;
+  return { allPassed, results, firstFailure };
+}
+
+export async function runAllDecisionValidators(
   publicOutput: string,
   decisionState: DecisionState,
   privateArtifacts: string[] = [],
-  stateTransitions: Array<{ phaseId: string; field: string; rejected: boolean; reason?: string }> = []
-): { allPassed: boolean; results: Record<string, DecisionValidationResult> } {
+  stateTransitions: Array<{ phaseId: string; field: string; rejected: boolean; reason?: string }> = [],
+  userInput: string = "",
+): Promise<{ allPassed: boolean; results: Record<string, DecisionValidationResult> }> {
   const transitionsForValidator = stateTransitions.map(t => ({
     sourcePhase: t.phaseId,
     field: t.field,
@@ -551,7 +779,29 @@ export function runAllDecisionValidators(
     noRawPhaseNames: validateNoRawPhaseNamesInPublicOutput(publicOutput),
     notGeneric: validatePublicOutputNotGeneric(publicOutput, decisionState),
     constraintSelection: validateConstraintSelection(decisionState),
+    constraintCandidateIntegrity: validateConstraintCandidateIntegrity(decisionState),
+    pairwiseSelectionIntegrity: validatePairwiseSelectionIntegrity(decisionState),
+    noFinancialOverride: validateNoFinancialOverride(decisionState),
+    noBlendedWhy: validateNoBlendedWhy(decisionState),
+    selectionTraceBoundary: validateSelectionTraceBoundary(publicOutput, decisionState),
   };
+
+  if (userInput) {
+    const blockingResult = await runBlockingValidators(decisionState, publicOutput, userInput);
+
+    if (!blockingResult.allPassed) {
+      console.error(`[BLOCKING-VALIDATORS] Hard fail — first failure at validator: ${blockingResult.firstFailure}`);
+      results._blockingValidatorHardFail = {
+        valid: false,
+        errors: [`Blocking validator "${blockingResult.firstFailure}" failed — requires constraint recomputation`],
+        warnings: [],
+      };
+    }
+
+    for (const [key, value] of Object.entries(blockingResult.results)) {
+      results[key] = value;
+    }
+  }
 
   const allPassed = Object.values(results).every(r => r.valid);
   return { allPassed, results };
