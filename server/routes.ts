@@ -5650,7 +5650,21 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                 }
 
                 if (!validationResults.allPassed && validationResults.results._blockingValidatorHardFail && testRecomputeCount >= MAX_GLOBAL_RECOMPUTES_TEST) {
-                  console.error(`[ROUTES-TEST] Session ${session.id}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES_TEST} global attempts) — proceeding with best available output`);
+                  console.error(`[ROUTES-TEST] Session ${session.id}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES_TEST} global attempts) — writing best available output before failing`);
+                  const exhaustionOutput = buildValidatorFailsafeOutput(testPostState, validationResults);
+                  await storage.updateSessionAdaptiveIntelligence(session.id, {
+                    decisionState: testPostState,
+                    publicDecisionOutput: exhaustionOutput,
+                    terminalState: terminalResolution.terminalState,
+                    terminalStateResolution: terminalResolution,
+                    decisionValidation: {
+                      allPassed: validationResults.allPassed,
+                      results: Object.fromEntries(
+                        Object.entries(validationResults.results).map(([k, v]) => [k, { valid: v.valid, errorCount: v.errors.length, warningCount: v.warnings.length }])
+                      ),
+                    },
+                  });
+                  await storage.updateSessionStatus(session.id, "failed", -1);
                 }
 
                 const enforcedPublicOutput = terminalResolution.blocksOutput
