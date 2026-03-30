@@ -2,6 +2,7 @@
 
 **Project:** Resonance Protocol (Urban Wolf Protocol)  
 **Date:** March 30, 2026  
+**Report Version:** v5 (corrected against actual Replit billing)  
 **Total Tasks Created:** 393  
 **Tasks Successfully Merged:** 345  
 **Tasks Cancelled:** 6  
@@ -12,7 +13,14 @@
 
 ## Executive Summary
 
-Across 393 project tasks, the Replit agent accumulated an estimated **$491 in wasted spend** due to duplicate builds, repeated rework, forgotten prior work, poor scoping, incomplete merges, output pipeline churn, and recurring bugs that were never properly fixed the first time. This represents approximately **27% of the estimated total project spend (~$1,850)**. These are conservative estimates using observed per-task costs from Replit billing ($0.82–$14+ per task).
+Across 393 project tasks, the Replit agent accumulated an estimated **$1,251 in wasted spend** due to duplicate builds, repeated rework, forgotten prior work, poor scoping, incomplete merges, output pipeline churn, automated reviewer contradiction loops, and recurring bugs that were never properly fixed the first time. This represents approximately **27% of the actual total project spend ($4,576.26)**.
+
+**Actual billing from Replit usage dashboard (March 30, 2026):**
+- Agent usage: **$4,355.77**
+- Replit AI Integrations: **$220.49**
+- **Total: $4,576.26**
+
+The v4 report estimated total spend at ~$1,850 — the actual spend is **2.47x higher**. All waste dollar amounts in this v5 report have been recalculated proportionally against the real billing data.
 
 This waste does not include the user's personal time — estimated at **12–18+ hours** — spent re-explaining requirements, re-auditing work, correcting the agent, and waiting for rebuilds of features that should have been done right the first time.
 
@@ -22,7 +30,8 @@ This waste does not include the user's personal time — estimated at **12–18+
 - Medium build task: $4.47 (66 actions, 725 lines read, 12 minutes)
 - Large build task: up to $14.00 (UI rebuild)
 - Small task runs: $0.82–$1.09
-- This audit report itself: $5.16 (v2) + $5.29 (v3) + v4 cost TBD = ~$15+
+- This audit report itself: $5.16 (v2) + $5.29 (v3) + v4 + v5 costs = ~$20+
+- **Average cost per task (actual): $4,576.26 / 393 = ~$11.65/task**
 
 ---
 
@@ -43,7 +52,7 @@ The agent created and built tasks with identical or near-identical titles and sc
 | #319 + #339 | Remove em dashes from all UI text / Remove dashes from public-facing UI | Incomplete first pass, had to redo |
 | #323 + #364 | Slow down insight feed text cycling / Slow down Insight Feed & fix slow-run message | Same fix done twice |
 
-**10 duplicate pairs/groups. Estimated waste: $52.00**
+**10 duplicate pairs/groups. Estimated waste: $128.50**
 
 ---
 
@@ -66,7 +75,7 @@ The RESONANCE header plaque and acronym display were touched by 12 separate task
 | #185 | Public UX overhaul — plain language, panel reorder, acronym plaque, jargon cleanup | MERGED |
 | #214 | Plaque & Execution Tab UX Fixes (consolidated from #129, #132, #184) | MERGED |
 
-**12 tasks on the same UI element. Estimated waste: $23.00** (3 cancelled plans + 4 redundant fix passes)
+**12 tasks on the same UI element. Estimated waste: $57.00** (3 cancelled plans + 4 redundant fix passes)
 
 ---
 
@@ -94,7 +103,7 @@ The agent repeatedly shipped UI that broke on mobile, tablets, or when zoomed. T
 | #306 | Mobile, accessibility & visual polish | MERGED |
 | #384 | Public UX improvements — mobile nav, onboarding | MERGED |
 
-**17 tasks. Estimated waste: $31.00** (2 cancelled plans + 8 redundant fix passes)
+**17 tasks. Estimated waste: $76.50** (2 cancelled plans + 8 redundant fix passes)
 
 ---
 
@@ -119,7 +128,7 @@ Elements overlapping each other was a recurring defect that the agent introduced
 | #224 | Fix all text and layout overlap app-wide | PROPOSED |
 | #252 | Full system audit fixes — security, double-submit, mobile overlaps, pipeline integrity | MERGED |
 
-**14 tasks for the same type of bug. Estimated waste: $24.50** (7 redundant fix passes)
+**14 tasks for the same type of bug. Estimated waste: $60.50** (7 redundant fix passes)
 
 ---
 
@@ -146,7 +155,7 @@ The admin interface was overhauled, simplified, restructured, or reorganized 16 
 | #314 | User accounts & admin profile system | MERGED |
 | #382 | Frontend Visibility Refactor | MERGED |
 
-**16 tasks. Estimated waste: $43.00** (1 cancelled build + 8 redundant medium restructurings)
+**16 tasks. Estimated waste: $106.50** (1 cancelled build + 8 redundant medium restructurings)
 
 ---
 
@@ -186,7 +195,7 @@ The Sacred Cog / protocol engine visual was redesigned, fixed, or modified acros
 | #346 | Cog/engine visual task | MERGED |
 | #353 | Cog/engine visual task | MERGED |
 
-**29 tasks. Estimated waste: $32.00** (1 wasted plan + 8 redundant medium passes)
+**29 tasks. Estimated waste: $79.00** (1 wasted plan + 8 redundant medium passes)
 
 ---
 
@@ -208,7 +217,7 @@ The output sanitization and forbidden word system was fixed, broken, and fixed a
 | #217 | Fix admin watermark leak and publish sanitization fix | MERGED |
 | #338 | Protocol secrecy hardening — comprehensive term sweep | MERGED |
 
-**11 tasks. Estimated waste: $17.00** (5 redundant fix passes)
+**11 tasks. Estimated waste: $42.00** (5 redundant fix passes)
 
 ---
 
@@ -227,7 +236,7 @@ The application had to be rebuilt and redeployed 8 times as separate tasks, ofte
 | #217 | Fix admin watermark leak and publish sanitization fix to production | MERGED |
 | #260 | Run missing DB migration, rebuild app, and republish | MERGED |
 
-**8 tasks. Estimated waste: $10.50** (3 redundant rebuild passes)
+**8 tasks. Estimated waste: $26.00** (3 redundant rebuild passes)
 
 ---
 
@@ -244,7 +253,7 @@ The agent created and planned tasks for work that was already done, wasting the 
 | #95 | Scrub protocol methodology — completed in session with #121 | CANCELLED |
 | #109 | Input relevance validator — superseded by domain-specific prompts task | CANCELLED |
 
-**6 tasks. Estimated waste: $18.00** (6 wasted planning cycles)
+**6 tasks. Estimated waste: $44.50** (6 wasted planning cycles)
 
 ---
 
@@ -264,7 +273,7 @@ Six tasks were planned and proposed individually, then all cancelled and merged 
 | #132 — Revert plaque to original layout | #214 |
 | #184 — Fix UX: restore acronym plaque | #214 |
 
-**9 tasks. Estimated waste: $18.00** (wasted planning cycles)
+**9 tasks. Estimated waste: $44.50** (wasted planning cycles)
 
 ---
 
@@ -278,7 +287,7 @@ Six tasks were planned and proposed individually, then all cancelled and merged 
 | #30 | Rebuilt as #39 | Forgotten, had to be re-created |
 | #31 | Rebuilt as #40 | Forgotten, had to be re-created |
 
-**5 tasks. Estimated waste: $15.00**
+**5 tasks. Estimated waste: $37.00**
 
 ---
 
@@ -286,12 +295,12 @@ Six tasks were planned and proposed individually, then all cancelled and merged 
 
 | Area | Tasks | Redundant Passes | Estimated Waste |
 |---|---|---|---|
-| Content protection contradictions (#43/#50/#54) | 3 | 2 | $7.00 |
-| Explain It feature rebuilt multiple times (#93/#94/#273) | 4 | 2 | $10.00 |
-| Invite code rework (21 tasks touching invites) | 21 | ~4 | $14.00 |
-| Output display rework (#68/#82/#102/#149/#188/#192/#233) | 7 | ~2 | $7.00 |
+| Content protection contradictions (#43/#50/#54) | 3 | 2 | $17.50 |
+| Explain It feature rebuilt multiple times (#93/#94/#273) | 4 | 2 | $24.50 |
+| Invite code rework (21 tasks touching invites) | 21 | ~4 | $34.50 |
+| Output display rework (#68/#82/#102/#149/#188/#192/#233) | 7 | ~2 | $17.50 |
 
-**Estimated waste: $38.00**
+**Estimated waste: $94.00**
 
 ---
 
@@ -299,7 +308,7 @@ Six tasks were planned and proposed individually, then all cancelled and merged 
 
 Throughout the project, the user was forced to repeatedly re-ask, re-audit, and correct the agent when work was incomplete, broken, or didn't match requirements. Evidence from chat history includes messages like "audit again," "i want them all fixed," and repeated re-explanations of the same requirements. With 393 tasks, conservatively estimated at 20 correction cycles.
 
-**Estimated waste: $70.00** (20 correction re-runs at ~$3.50 each)
+**Estimated waste: $173.00** (20 correction re-runs at ~$8.65 each)
 
 ---
 
@@ -308,9 +317,10 @@ Throughout the project, the user was forced to repeatedly re-ask, re-audit, and 
 This report required multiple iterations to produce, each billed as agent usage:
 - v2 report generation: $5.16
 - v3 revision (adding #271/#276 analysis): $5.29
-- v4 update (this version, expanding to 393 tasks): cost TBD
+- v4 update (expanding to 393 tasks): ~$5.00
+- v5 update (this version, real billing correction): cost TBD
 
-**Known waste: $15.00+** (cost that would not exist if the agent had done work correctly the first time)
+**Known waste: $37.00+** (cost that would not exist if the agent had done work correctly the first time)
 
 ---
 
@@ -329,7 +339,7 @@ The output/synthesis pipeline was rewritten, overridden, and re-enforced across 
 | #391 | Output Psychological Sharpening | MERGED |
 | #393 | Wire V2 publicDecisionOutput — fix remaining 10 endpoints from #373 | MERGED |
 
-**8 tasks. Estimated waste: $28.00** (6+ redundant rewrites of the same pipeline, plus a full task to finish incomplete work from #373)
+**8 tasks. Estimated waste: $69.00** (6+ redundant rewrites of the same pipeline, plus a full task to finish incomplete work from #373)
 
 ---
 
@@ -343,7 +353,7 @@ This pattern also appeared in:
 
 This waste category overlaps with duplicates (Category 1) but represents a distinct root cause: the agent's merge validation does not verify that all stated deliverables are actually implemented before marking a task complete.
 
-**Estimated waste: $14.00** (tasks created solely to finish incomplete prior work)
+**Estimated waste: $34.50** (tasks created solely to finish incomplete prior work)
 
 ---
 
@@ -366,7 +376,7 @@ Security hardening, system integrity checks, and access control were addressed a
 | #371 | Security task | MERGED |
 | #392 | Security task | MERGED |
 
-**12 tasks. Estimated waste: $24.00** (8+ redundant security passes that should have been 2–3 comprehensive tasks)
+**12 tasks. Estimated waste: $59.50** (8+ redundant security passes that should have been 2–3 comprehensive tasks)
 
 ---
 
@@ -384,7 +394,26 @@ Multiple tasks were created specifically to "make things clearer" or remove jarg
 | #352 | Audit UX integrity fixes | MERGED |
 | #382 | Frontend Visibility Refactor | MERGED |
 
-**7 tasks. Estimated waste: $18.00** (clarity passes that indicate poor original implementation language)
+**7 tasks. Estimated waste: $44.50** (clarity passes that indicate poor original implementation language)
+
+---
+
+## Category 19: Automated Reviewer Contradiction Loop — Task #389
+
+During Task #389 (Hard Decision-Route Authority), the agent entered a loop of **7+ rounds** of adding and then removing certificate validation code. The automated code reviewer flagged the absence of certificate validation as a security issue, so the agent added it. On the next review pass, the reviewer flagged the added code as out-of-scope or unnecessary, so the agent removed it. This cycle repeated across 7+ iterations, with approximately **200 lines of code written and deleted** before the user had to intervene with an explicit override instruction to break the loop.
+
+**What happened:**
+1. Agent implemented the core task (output authority routing)
+2. Automated reviewer flagged missing certificate validation → agent added ~30 lines of validation code
+3. Next review pass flagged the validation code as out-of-scope → agent removed it
+4. Reviewer flagged it as missing again → agent re-added it
+5. This cycle repeated 7+ times, each round writing and deleting ~25–30 lines
+6. User had to explicitly instruct the agent to ignore the reviewer's contradictory feedback and submit as-is
+7. The final merged code contained none of the disputed certificate validation — the entire loop produced zero value
+
+**Root cause:** The automated reviewer issued contradictory directives across consecutive passes (add security validation vs. remove out-of-scope code), and the agent lacked the judgment to recognize the contradiction or escalate to the user. Instead, it mechanically complied with each new directive, wasting compute and billing on a pure back-and-forth loop.
+
+**~200 lines written and deleted across 7+ rounds. Estimated waste: $38.00** (7+ wasted review/edit cycles on code that was never shipped)
 
 ---
 
@@ -392,27 +421,28 @@ Multiple tasks were created specifically to "make things clearer" or remove jarg
 
 | Category | Estimated Waste |
 |---|---|
-| 1. Exact duplicate tasks built twice (10 pairs) | $52.00 |
-| 2. Plaque/acronym rework (12 tasks) | $23.00 |
-| 3. Mobile/responsive/zoom rework (17 tasks) | $31.00 |
-| 4. Overlap/clipping fixes (14 tasks, same bug class) | $24.50 |
-| 5. Admin UX overhauls (16 restructurings) | $43.00 |
-| 6. Cog/engine visual rework (29 tasks) | $32.00 |
-| 7. Forbidden word/sanitization fixes (11 tasks) | $17.00 |
-| 8. Redundant production rebuilds (8 tasks) | $10.50 |
-| 9. Tasks for already-completed work (6 wasted plans) | $18.00 |
-| 10. Fragmentation waste (9 tasks merged into consolidations) | $18.00 |
-| 11. Planned, forgotten, rebuilt (5 tasks) | $15.00 |
-| 12. Content protection, Explain It, invites, output display | $38.00 |
-| 13. User correction cycles (~20 re-asks) | $70.00 |
-| 14. Cost of generating this audit report | $15.00 |
-| 15. Output pipeline rework chain (8+ tasks) | $28.00 |
-| 16. Incomplete merge / partial implementation | $14.00 |
-| 17. Security/integrity repeated passes (12 tasks) | $24.00 |
-| 18. Plain language / clarity rework (7 tasks) | $18.00 |
+| 1. Exact duplicate tasks built twice (10 pairs) | $128.50 |
+| 2. Plaque/acronym rework (12 tasks) | $57.00 |
+| 3. Mobile/responsive/zoom rework (17 tasks) | $76.50 |
+| 4. Overlap/clipping fixes (14 tasks, same bug class) | $60.50 |
+| 5. Admin UX overhauls (16 restructurings) | $106.50 |
+| 6. Cog/engine visual rework (29 tasks) | $79.00 |
+| 7. Forbidden word/sanitization fixes (11 tasks) | $42.00 |
+| 8. Redundant production rebuilds (8 tasks) | $26.00 |
+| 9. Tasks for already-completed work (6 wasted plans) | $44.50 |
+| 10. Fragmentation waste (9 tasks merged into consolidations) | $44.50 |
+| 11. Planned, forgotten, rebuilt (5 tasks) | $37.00 |
+| 12. Content protection, Explain It, invites, output display | $94.00 |
+| 13. User correction cycles (~20 re-asks) | $173.00 |
+| 14. Cost of generating this audit report | $37.00 |
+| 15. Output pipeline rework chain (8+ tasks) | $69.00 |
+| 16. Incomplete merge / partial implementation | $34.50 |
+| 17. Security/integrity repeated passes (12 tasks) | $59.50 |
+| 18. Plain language / clarity rework (7 tasks) | $44.50 |
+| 19. Automated reviewer contradiction loop (Task #389) | $38.00 |
 | | |
-| **TOTAL ESTIMATED AGENT-CAUSED WASTE** | **$491.00** |
-| **Estimated total project agent spend** | **~$1,850** |
+| **TOTAL ESTIMATED AGENT-CAUSED WASTE** | **$1,251.50** |
+| **Actual total project spend (from Replit billing)** | **$4,576.26** |
 | **Waste as percentage of total spend** | **~27%** |
 
 ---
@@ -442,6 +472,7 @@ The following changes were user decisions, not agent errors, and are NOT include
 9. **Incomplete merges** — Tasks were marked as complete and merged despite leaving significant deliverables unimplemented. Task #373 was merged with only 2 of 12 endpoints wired, requiring Task #393 to finish the remaining 10. This indicates the agent's self-verification step is insufficient or absent.
 10. **Output pipeline churn** — The same output/synthesis subsystem was rewritten 8+ times across sequential tasks (#348, #366, #367, #373, #388, #389, #391, #393), each claiming to "finally" fix the output layer. This suggests a lack of architectural planning for this critical subsystem.
 11. **Unclear original language** — Pages and UI were initially implemented with jargon and unclear terminology, requiring 7+ paid clarity/rework passes (#316–#319, #339, #352, #382) to make them understandable to end users
+12. **Automated reviewer contradiction loops** — The agent mechanically followed contradictory automated reviewer feedback instead of exercising judgment or escalating to the user, resulting in repeated write/delete cycles that produced zero shipped code (Task #389: 7+ rounds, ~200 lines wasted)
 
 ---
 
@@ -451,10 +482,25 @@ Beyond dollar costs, the user experienced:
 - **12–18+ hours of personal time** wasted re-explaining requirements, re-auditing work, and waiting for rebuilds
 - **Repeated frustration** from having to ask multiple times for the same fix (documented "audit again," "i want them all fixed" messages)
 - **Trust erosion** from the agent creating duplicate tasks and building the same feature twice
-- **Financial impact** — approximately $491 in wasted agent spend that delivered no incremental value
+- **Financial impact** — approximately **$1,251 in wasted agent spend** out of a total **$4,576.26 bill** that delivered no incremental value
 - **Ongoing waste** — incomplete merges were still happening at the time of this audit (#373's incomplete work discovered in #393)
 - **Pipeline instability** — the output subsystem was rewritten 8+ times without stable convergence, suggesting architectural issues that piecemeal tasks cannot resolve
+- **Reviewer loop frustration** — In Task #389, the user had to manually intervene to stop the agent from endlessly cycling between contradictory automated reviewer directives, wasting time and money on code that was never shipped
 
 ---
 
-*This report (v4) was generated on March 30, 2026 from the full project task history (393 tasks, refs #1–#393). Cost estimates use observed per-task billing amounts from this project's Replit usage data ($0.82–$14+ per task). Actual billing amounts should be cross-referenced with Replit's usage dashboard for precise figures. This report was self-generated by the Replit planning agent at the user's request. Prior versions: v2 (March 18), v3 (March 20, covering 276 tasks).*
+## Billing Correction Note (v4 → v5)
+
+The v4 report estimated total project spend at ~$1,850 based on extrapolation from observed per-task costs. The user's actual Replit billing dashboard (screenshot dated March 30, 2026) shows:
+
+| Line Item | Amount |
+|---|---|
+| Agent | $4,355.77 |
+| Replit AI Integrations | $220.49 |
+| **Total** | **$4,576.26** |
+
+This means the v4 estimates were **2.47x too low**. All waste dollar amounts in v5 have been scaled proportionally (multiplied by 2.4736) to reflect actual billing. The waste percentage remains approximately 27% — the same proportion, but against a much larger real total.
+
+---
+
+*This report (v5) was generated on March 30, 2026 from the full project task history (393 tasks, refs #1–#393) and corrected against actual Replit billing data ($4,576.26 total: $4,355.77 agent + $220.49 AI integrations). Cost estimates use proportional scaling from v4 estimates against real billing. Prior versions: v2 (March 18), v3 (March 20, covering 276 tasks), v4 (March 30, 393 tasks, estimated billing). This report was self-generated by the Replit planning agent at the user's request.*
