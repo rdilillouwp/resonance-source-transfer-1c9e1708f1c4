@@ -1,4 +1,6 @@
 import { logSessionEvent } from "./audit-logger";
+import { readFileSync } from "fs";
+import { join } from "path";
 
 export type PhaseFamily =
   | "decision"
@@ -9,44 +11,45 @@ export type PhaseFamily =
   | "packaging"
   | "psychological";
 
-export const PHASE_FAMILY_REGISTRY: Record<string, PhaseFamily> = {
-  phase_1: "decision",
-  phase_2: "decision",
-  phase_3: "decision",
-  phase_4: "decision",
-  phase_5: "decision",
-  phase_6: "decision",
-  phase_7: "literal_observation",
-  phase_8: "content_object",
-  phase_9: "decision",
-  phase_9b: "decision",
-  phase_10: "content_object",
-  phase_11: "content_object",
-  phase_12: "symbolic_interpretation",
-  phase_13: "media_analysis",
-  phase_14: "content_object",
-  phase_15: "content_object",
-  phase_15b: "symbolic_interpretation",
-  phase_16: "symbolic_interpretation",
-  phase_17: "packaging",
-  phase_18: "packaging",
-  phase_19: "packaging",
-  phase_20: "packaging",
-  phase_21: "packaging",
-  phase_22: "packaging",
-  phase_23: "decision",
-  phase_24: "decision",
-  psych_1: "psychological",
-  psych_2: "psychological",
-  psych_3: "psychological",
-  psych_4: "psychological",
-  psych_5: "psychological",
-  psych_6: "psychological",
-  psych_7: "psychological",
-  psych_8: "psychological",
-  psych_9: "psychological",
+function loadPhaseRegistryFromProtocol(): Record<string, PhaseFamily> {
+  try {
+    const phasesPath = join(process.cwd(), "protocol/generated/protocol.phases.json");
+    const data = JSON.parse(readFileSync(phasesPath, "utf-8"));
+    const registry: Record<string, PhaseFamily> = {};
+    for (const phase of data.phases) {
+      if (phase.id && phase.phaseFamily && isValidPhaseFamily(phase.phaseFamily)) {
+        registry[phase.id] = phase.phaseFamily as PhaseFamily;
+      } else if (phase.id) {
+        throw new Error(`Phase ${phase.id} is missing a valid phaseFamily field in protocol definition`);
+      }
+    }
+    return registry;
+  } catch (err: any) {
+    if (err.message?.includes("missing a valid phaseFamily")) throw err;
+    console.error("[DECISION-ROUTE-AUTHORITY] Failed to load phase registry from protocol JSON, using static fallback:", err?.message);
+    return STATIC_PHASE_FAMILY_FALLBACK;
+  }
+}
+
+const STATIC_PHASE_FAMILY_FALLBACK: Record<string, PhaseFamily> = {
+  phase_1: "decision", phase_2: "decision", phase_3: "decision", phase_4: "decision",
+  phase_5: "decision", phase_6: "decision",
+  phase_7: "literal_observation", phase_8: "content_object",
+  phase_9: "decision", phase_9b: "decision",
+  phase_10: "content_object", phase_11: "content_object",
+  phase_12: "symbolic_interpretation", phase_13: "media_analysis",
+  phase_14: "content_object", phase_15: "content_object",
+  phase_15b: "symbolic_interpretation", phase_16: "symbolic_interpretation",
+  phase_17: "packaging", phase_18: "packaging", phase_19: "packaging",
+  phase_20: "packaging", phase_21: "packaging", phase_22: "packaging",
+  phase_23: "decision", phase_24: "decision",
+  psych_1: "psychological", psych_2: "psychological", psych_3: "psychological",
+  psych_4: "psychological", psych_5: "psychological", psych_6: "psychological",
+  psych_7: "psychological", psych_8: "psychological", psych_9: "psychological",
   psych_10: "psychological",
 };
+
+export const PHASE_FAMILY_REGISTRY: Record<string, PhaseFamily> = loadPhaseRegistryFromProtocol();
 
 export function resolvePhaseFamily(phaseId: string, phaseDef?: { phaseFamily?: string }): PhaseFamily | null {
   if (phaseDef?.phaseFamily && isValidPhaseFamily(phaseDef.phaseFamily)) {
@@ -203,17 +206,9 @@ export function classifyDecisionInput(input: string): DecisionClassification {
     return { isDecision: true, confidence: "medium", signals, routeAuthoritySource: "pre_route_classifier" };
   }
 
-  if (nonExplicitMarkerCount >= 2 && !hasContentAnalysis) {
-    return { isDecision: true, confidence: "low", signals, routeAuthoritySource: "pre_route_classifier" };
-  }
-
-  if (hasContentAnalysis) {
-    return { isDecision: false, confidence: "high", signals: signals.length > 0 ? signals : ["no_decision_signals"], routeAuthoritySource: "pre_route_classifier" };
-  }
-
   return {
     isDecision: false,
-    confidence: nonExplicitMarkerCount === 0 ? "high" : "low",
+    confidence: hasContentAnalysis ? "high" : (nonExplicitMarkerCount === 0 ? "high" : "low"),
     signals: signals.length > 0 ? signals : ["no_decision_signals"],
     routeAuthoritySource: "pre_route_classifier",
   };

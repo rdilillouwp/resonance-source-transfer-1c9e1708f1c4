@@ -373,11 +373,12 @@ async function runSequentialLoop(
       const loopAI = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
       if (loopAI.isDecisionSession) {
         const { validateNoForbiddenPhaseFamily, logRouteAuthorityFailure, enforceDecisionRoute } = await import("./lib/runtime/decision-route-authority");
-        const familyCheck = validateNoForbiddenPhaseFamily(currentPhaseId, true);
+        const loopPhaseDef = protocolDef.definition.phases.find((p: any) => p.id === currentPhaseId);
+        const familyCheck = validateNoForbiddenPhaseFamily(currentPhaseId, true, loopPhaseDef);
         if (!familyCheck.valid) {
           console.error(`[DECISION-ROUTE-AUTHORITY] Session ${sessionId}: ABORT — forbidden phase ${currentPhaseId} (family=${familyCheck.family}) in decision session. Rerouting and restarting loop.`);
           await logRouteAuthorityFailure(sessionId, currentPhaseId, familyCheck.family, "reroute_from_forbidden_family");
-          const enforcement = enforceDecisionRoute(routePhases);
+          const enforcement = enforceDecisionRoute(routePhases, protocolDef.definition.phases);
           routePhases = enforcement.enforcedPhaseIds;
           await storage.updateSessionPhaseRoute(sessionId, routePhases);
           await storage.createAuditLog({
@@ -2667,16 +2668,17 @@ export async function registerRoutes(
       const trimmedInput = subjectInput.trim();
 
       const { applyDecisionRouteAuthority: applyDRADialog, logRouteAuthorityEvent: logDRADialog, validateDecisionRouteAuthority: validateDRADialog } = await import("./lib/runtime/decision-route-authority");
-      const dialogDecisionRouteAuth = applyDRADialog(trimmedInput, (session.phaseRoute as string[]) || []);
+      const dialogProtocolPhases = (protocol.definition as any)?.phases ?? [];
+      const dialogDecisionRouteAuth = applyDRADialog(trimmedInput, (session.phaseRoute as string[]) || [], dialogProtocolPhases);
       const dialogIsDecisionSession = dialogDecisionRouteAuth.classification.isDecision;
 
       if (dialogIsDecisionSession && dialogDecisionRouteAuth.enforcedPhaseIds) {
         await storage.updateSessionPhaseRoute(session.id, dialogDecisionRouteAuth.enforcedPhaseIds);
-        const dv = validateDRADialog(dialogDecisionRouteAuth.enforcedPhaseIds, true);
+        const dv = validateDRADialog(dialogDecisionRouteAuth.enforcedPhaseIds, true, dialogProtocolPhases);
         if (!dv.valid) {
           console.error(`[DECISION-ROUTE-AUTHORITY] Dialog session ${session.id}: post-enforcement validation failed: ${dv.errors.join("; ")} — re-enforcing`);
           const { enforceDecisionRoute: reEnforceDRA } = await import("./lib/runtime/decision-route-authority");
-          const reEnforcement = reEnforceDRA(dialogDecisionRouteAuth.enforcedPhaseIds);
+          const reEnforcement = reEnforceDRA(dialogDecisionRouteAuth.enforcedPhaseIds, dialogProtocolPhases);
           await storage.updateSessionPhaseRoute(session.id, reEnforcement.enforcedPhaseIds);
           dialogDecisionRouteAuth.enforcedPhaseIds = reEnforcement.enforcedPhaseIds;
         }
@@ -2788,7 +2790,9 @@ export async function registerRoutes(
         const nextPhaseId = phaseRoute?.[nextPhaseIndex];
         if (nextPhaseId) {
           const { validateNoForbiddenPhaseFamily } = await import("./lib/runtime/decision-route-authority");
-          const familyCheck = validateNoForbiddenPhaseFamily(nextPhaseId, true);
+          const executeProtocolPhases = (protocol.definition as any)?.phases ?? [];
+          const executePhaseDef = executeProtocolPhases.find((p: any) => p.id === nextPhaseId);
+          const familyCheck = validateNoForbiddenPhaseFamily(nextPhaseId, true, executePhaseDef);
           if (!familyCheck.valid) {
             return res.status(400).json({
               message: `Decision session cannot advance into phase ${nextPhaseId} (family=${familyCheck.family}). Only decision and packaging phases are allowed.`,
@@ -5304,7 +5308,8 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       }
 
       const { applyDecisionRouteAuthority: applyDRAAdmin, logRouteAuthorityEvent: logDRAAdmin, validateDecisionRouteAuthority: validateDRAAdmin } = await import("./lib/runtime/decision-route-authority");
-      const adminDecisionRouteAuth = applyDRAAdmin(input, phaseRoute);
+      const adminProtocolPhases = protocolJson.phases;
+      const adminDecisionRouteAuth = applyDRAAdmin(input, phaseRoute, adminProtocolPhases);
       const adminIsDecisionSession = adminDecisionRouteAuth.classification.isDecision;
 
       if (adminIsDecisionSession && adminDecisionRouteAuth.enforcedPhaseIds) {
@@ -5312,11 +5317,11 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         if (adminDecisionRouteAuth.routeProfile) {
           routeProfile = adminDecisionRouteAuth.routeProfile;
         }
-        const av = validateDRAAdmin(phaseRoute, true);
+        const av = validateDRAAdmin(phaseRoute, true, adminProtocolPhases);
         if (!av.valid) {
           console.error(`[DECISION-ROUTE-AUTHORITY] Admin session: post-enforcement validation failed: ${av.errors.join("; ")} — re-enforcing`);
           const { enforceDecisionRoute: reEnforceDRAAdmin } = await import("./lib/runtime/decision-route-authority");
-          const reEnforcement = reEnforceDRAAdmin(phaseRoute);
+          const reEnforcement = reEnforceDRAAdmin(phaseRoute, adminProtocolPhases);
           phaseRoute = reEnforcement.enforcedPhaseIds;
         }
       }
@@ -8676,7 +8681,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       let isDecisionSession = false;
       const { classifyDecisionInput: classifyDecisionInputFn, logRouteAuthorityEvent: logRouteAuthorityEventFn, applyDecisionRouteAuthority: applyDecisionRouteAuthorityFn, validateDecisionRouteAuthority: validateDRA } = await import("./lib/runtime/decision-route-authority");
-      const decisionRouteAuth = applyDecisionRouteAuthorityFn(input, phaseRoute);
+      const mainProtocolPhases = (protocol.definition as any)?.phases ?? [];
+      const decisionRouteAuth = applyDecisionRouteAuthorityFn(input, phaseRoute, mainProtocolPhases);
       if (decisionRouteAuth.classification.isDecision) {
         isDecisionSession = true;
         if (decisionRouteAuth.routeProfile) {
@@ -8685,11 +8691,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         if (decisionRouteAuth.enforcedPhaseIds) {
           phaseRoute = decisionRouteAuth.enforcedPhaseIds;
         }
-        const finalValidation = validateDRA(phaseRoute, true);
+        const finalValidation = validateDRA(phaseRoute, true, mainProtocolPhases);
         if (!finalValidation.valid) {
           console.error(`[DECISION-ROUTE-AUTHORITY] Session creation: post-enforcement validation failed: ${finalValidation.errors.join("; ")} — re-enforcing`);
           const { enforceDecisionRoute: reEnforceDRAMain } = await import("./lib/runtime/decision-route-authority");
-          const reEnforcement = reEnforceDRAMain(phaseRoute);
+          const reEnforcement = reEnforceDRAMain(phaseRoute, mainProtocolPhases);
           phaseRoute = reEnforcement.enforcedPhaseIds;
         }
       }
