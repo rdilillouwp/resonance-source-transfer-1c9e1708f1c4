@@ -42,7 +42,7 @@ export interface ModelCallResult {
   error?: string;
 }
 
-const CALL_TIMEOUT_MS = 1_800_000;
+const CALL_TIMEOUT_MS = 300_000;
 
 async function doCall(
   client: OpenAI,
@@ -92,7 +92,7 @@ export async function callOpenAI(
         return await doCall(replitClient, messages, model, maxTokens, controller.signal);
       } catch (err: any) {
         if (controller.signal.aborted || err?.name === "AbortError") {
-          throw new Error("Phase execution timed out after 480s");
+          throw new Error("Phase execution timed out after 300s");
         }
         if (isQuotaOrAuthError(err) && fallbackClient) {
           console.warn(`[AI] Replit integration error (${err?.status ?? "unknown"}) — falling back to direct key`);
@@ -109,7 +109,7 @@ export async function callOpenAI(
     throw new Error("No OpenAI client available - configure AI_INTEGRATIONS_OPENAI_API_KEY or OpenAI env var");
   } catch (error: any) {
     if (controller.signal.aborted || error?.name === "AbortError") {
-      throw new Error("Phase execution timed out after 480s");
+      throw new Error("Phase execution timed out after 300s");
     }
     throw error;
   } finally {

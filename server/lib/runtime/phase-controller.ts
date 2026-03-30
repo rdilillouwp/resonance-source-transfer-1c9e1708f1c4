@@ -1782,7 +1782,12 @@ async function advanceSessionInner(
   const refreshedSession = await storage.getSession(sessionId);
   const isReviewableGate = refreshedSession?.status === "hardlocked_reviewable";
 
-  if (!isReviewableGate && !isComplete) {
+  const isStale = refreshedSession && (refreshedSession.currentPhaseIndex ?? 0) > currentPhaseIndex;
+  if (isStale) {
+    console.warn(`[phase-controller] Session ${sessionId}: Stale phase execution for phase ${currentPhase.id} (index ${currentPhaseIndex}) — session already at index ${refreshedSession.currentPhaseIndex}. Skipping DB writes.`);
+  }
+
+  if (!isReviewableGate && !isComplete && !isStale) {
     const newStatus = isKnowledgeGap ? "knowledge_gap"
       : isHardlocked ? "hardlocked"
         : "in_progress";
@@ -1795,6 +1800,18 @@ async function advanceSessionInner(
     : result.status === "knowledge_gap" ? "PASS"
     : result.status === "hardlocked" ? "FAILED"
     : "FAILED";
+
+  if (isStale) {
+    return {
+      success: false,
+      result,
+      hardlocked: false,
+      sessionComplete: false,
+      nextPhaseIndex: currentPhaseIndex,
+      message: `Stale phase execution for ${currentPhase.id} — session has advanced past this phase.`,
+      dependencyViolation: false,
+    };
+  }
 
   const signal: PhaseCompletionSignal = {
     phase: currentPhaseIndex + 1,

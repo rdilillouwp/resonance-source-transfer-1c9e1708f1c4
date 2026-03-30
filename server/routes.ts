@@ -341,6 +341,7 @@ async function runSequentialLoop(
 
   const corePhaseIds = new Set(["phase_1","phase_2","phase_3","phase_4","phase_5","phase_6","phase_7","phase_8","phase_9","phase_9b","phase_10","phase_11","phase_12","phase_13","phase_14","phase_15","phase_15b","phase_16"]);
   const packagingPhaseIds = new Set(["phase_17","phase_18","phase_19","phase_20","phase_21","phase_22","phase_23","phase_24"]);
+  const synthesisPhaseIds = new Set(["phase_23","phase_24"]);
   const completedPhaseIds = new Set<string>();
 
   const startIndex = session?.currentPhaseIndex ?? 0;
@@ -355,6 +356,8 @@ async function runSequentialLoop(
   let governorValidationFailures = 0;
   let governorFinalDecisionType: "deterministic" | "conditional" | "underdetermined" | null = null;
 
+  const timedOutPhases: string[] = [];
+
   try {
     let coreFailed = false;
 
@@ -368,9 +371,13 @@ async function runSequentialLoop(
       const currentPhaseId = routePhases[i];
       const isPackaging = currentPhaseId ? packagingPhaseIds.has(currentPhaseId) : false;
 
-      if (isPackaging && coreFailed) {
+      const isSynthesis = currentPhaseId ? synthesisPhaseIds.has(currentPhaseId) : false;
+      if (isPackaging && coreFailed && !isSynthesis) {
         const remainingPhases = routePhases.slice(i);
-        const allRemainingBlocked = remainingPhases.every(pid => pid ? packagingPhaseIds.has(pid) : false);
+        const allRemainingBlocked = remainingPhases.every(pid => {
+          if (!pid) return false;
+          return packagingPhaseIds.has(pid) && !synthesisPhaseIds.has(pid);
+        });
         if (allRemainingBlocked) {
           console.log(`[SEQ] Session ${sessionId} all remaining phases are blocked packaging — terminating early at phase ${i}`);
           await storage.createAuditLog({
@@ -419,16 +426,18 @@ async function runSequentialLoop(
         break;
       }
 
+      const phaseAbort = new AbortController();
       let phaseTimedOut = false;
       const timeoutId = setTimeout(() => {
         phaseTimedOut = true;
-        if (!sessionAbort.signal.aborted) sessionAbort.abort();
+        phaseAbort.abort();
       }, PHASE_TIMEOUT_MS);
 
       let advResult: Awaited<ReturnType<typeof advanceSession>> | PhaseTimeoutResult;
+      const advancePromise = advanceSession(sessionId, protocolDef, input, provider, resolvedApiKey, inputContentType);
       try {
         advResult = await Promise.race([
-          advanceSession(sessionId, protocolDef, input, provider, resolvedApiKey, inputContentType),
+          advancePromise,
           new Promise<PhaseTimeoutResult>((resolve) => {
             const onAbort = () => {
               resolve({
@@ -438,11 +447,16 @@ async function runSequentialLoop(
                 timedOut: true,
               });
             };
-            if (sessionAbort.signal.aborted) {
+            if (phaseAbort.signal.aborted) {
               onAbort();
               return;
             }
-            sessionAbort.signal.addEventListener("abort", onAbort, { once: true });
+            phaseAbort.signal.addEventListener("abort", onAbort, { once: true });
+            if (!sessionAbort.signal.aborted) {
+              sessionAbort.signal.addEventListener("abort", () => phaseAbort.abort(), { once: true });
+            } else {
+              phaseAbort.abort();
+            }
           }),
         ]);
         clearTimeout(timeoutId);
@@ -452,6 +466,15 @@ async function runSequentialLoop(
       }
 
       if ("timedOut" in advResult && advResult.timedOut) {
+        const ABANDON_GRACE_MS = 5_000;
+        await Promise.race([
+          advancePromise.catch(() => {}),
+          new Promise<void>(resolve => setTimeout(resolve, ABANDON_GRACE_MS)),
+        ]);
+        advancePromise.catch((err) => {
+          console.warn(`[SEQ] Session ${sessionId} abandoned phase ${currentPhaseId} resolved/rejected after timeout:`, err?.message ?? err);
+        });
+
         const wasTimeout = phaseTimedOut;
         const reason = wasTimeout
           ? `Phase ${currentPhaseId} exceeded ${PHASE_TIMEOUT_MS / 1000}s timeout`
@@ -479,21 +502,49 @@ async function runSequentialLoop(
           }
         }
 
-        const currentStatus = await storage.getSession(sessionId);
-        if (currentStatus && currentStatus.status !== "failed") {
-          await storage.updateSessionStatus(sessionId, "failed", i);
-          await storage.createAuditLog({
-            sessionId,
-            action: "session_failed_timeout",
-            details: {
-              reason: `${reason} — session terminated (policy: no retry on timeout)`,
-              phaseId: currentPhaseId,
-              phaseIndex: i + 1,
-              timestamp: Date.now(),
-            },
-          });
+        if (!wasTimeout) {
+          const currentStatus = await storage.getSession(sessionId);
+          if (currentStatus && currentStatus.status !== "failed") {
+            await storage.updateSessionStatus(sessionId, "failed", i);
+            await storage.createAuditLog({
+              sessionId,
+              action: "session_failed_aborted",
+              details: {
+                reason: `${reason} — session terminated (admin/watchdog abort)`,
+                phaseId: currentPhaseId,
+                phaseIndex: i + 1,
+                timestamp: Date.now(),
+              },
+            });
+          }
+          break;
         }
-        break;
+
+        if (currentPhaseId) {
+          timedOutPhases.push(currentPhaseId);
+        }
+
+        await storage.createAuditLog({
+          sessionId,
+          action: "phase_timeout_skipped",
+          details: {
+            phaseId: currentPhaseId,
+            phaseIndex: i + 1,
+            reason: `${reason} — phase skipped, session continues`,
+            isCore: currentPhaseId ? corePhaseIds.has(currentPhaseId) : false,
+            timestamp: Date.now(),
+          },
+        });
+
+        if (currentPhaseId && corePhaseIds.has(currentPhaseId)) {
+          coreFailed = true;
+          console.log(`[SEQ] Session ${sessionId} core phase ${currentPhaseId} timed out — marking core as failed, skipping dependents`);
+        } else {
+          console.log(`[SEQ] Session ${sessionId} non-core phase ${currentPhaseId} timed out — skipping and continuing`);
+        }
+
+        await storage.updateSessionStatus(sessionId, "in_progress", i + 1);
+        continue;
       }
 
       const phaseResult = advResult;
@@ -609,6 +660,21 @@ async function runSequentialLoop(
 
       await new Promise<void>(resolve => setImmediate(resolve));
     }
+    if (timedOutPhases.length > 0) {
+      console.log(`[SEQ] Session ${sessionId} completed with ${timedOutPhases.length} timed-out phase(s): ${timedOutPhases.join(", ")}`);
+      await storage.createAuditLog({
+        sessionId,
+        action: "session_phases_timed_out_summary",
+        details: {
+          timedOutPhases,
+          timedOutCount: timedOutPhases.length,
+          totalPhases: routePhases.length,
+          completedPhases: Array.from(completedPhaseIds),
+          timestamp: Date.now(),
+        },
+      });
+    }
+
     const finalSession = await storage.getSession(sessionId);
     if (finalSession && finalSession.status === "in_progress") {
       if (coreFailed) {
@@ -656,7 +722,7 @@ async function runSequentialLoop(
     const finalSess = await storage.getSession(sessionId);
     const finalStatus = finalSess?.status || "completed";
 
-    if (finalStatus === "finalizing" || finalStatus === "completed") {
+    if (finalStatus === "finalizing" || finalStatus === "completed" || finalStatus === "completed_with_errors") {
       try {
         try {
           const { runEmergenceDetection } = await import("./lib/runtime/emergence-detector");
