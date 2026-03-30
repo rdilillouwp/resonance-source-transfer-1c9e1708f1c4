@@ -612,3 +612,9 @@ id = "OnJ249mNfJA8CbsdSQfhS"
 uri = "file://session_777_report.md"
 type = "text"
 title = "Session 777 Complete Report"
+
+[[outputs]]
+id = "5Ti1B26ZnT1ajVZEBGy6A"
+uri = "file://.local/resonance_protocol_report.md"
+type = "text"
+title = "RESONANCE Protocol — Tasks #396 & #398 Engineering Report"
