@@ -670,10 +670,10 @@ export function governorAdaptRoute(
   const adaptation = _legacyAdapt(completedPhaseId, spineOutput, currentRoute, completedPhaseIds, initialTier, options);
 
   if (options?.isDecisionSession) {
-    const { isForbiddenForDecision } = require("./decision-route-authority");
+    const { isAllowedForDecision } = require("./decision-route-authority");
     adaptation.added = adaptation.added.filter((phaseId: string) => {
-      if (isForbiddenForDecision(phaseId)) {
-        console.warn(`[DECISION-ROUTE-AUTHORITY] Blocking adaptation: phase ${phaseId} forbidden for decision session`);
+      if (!isAllowedForDecision(phaseId)) {
+        console.warn(`[DECISION-ROUTE-AUTHORITY] Blocking adaptation: phase ${phaseId} not allowed for decision session`);
         return false;
       }
       return true;
