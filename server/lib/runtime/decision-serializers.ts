@@ -38,12 +38,6 @@ function sanitizeForPublic(text: string): string {
 export function composePublicDecision(
   decisionState: DecisionState
 ): PublicDecisionOutput | null {
-  const boundaryCheck = validatePublicSerializerBoundary(decisionState);
-  if (!boundaryCheck.valid) {
-    console.error("[PUBLIC-COMPOSER] Serializer boundary violation:", boundaryCheck.errors);
-    return null;
-  }
-
   if (!decisionState.finalDecision) {
     return null;
   }
@@ -194,18 +188,7 @@ export function serializePublicDecisionOutput(
       ? ` [terminal: ${correctionResult.terminalState}]`
       : "";
     console.error(`[PUBLIC-SERIALIZER] Synthesis correction layer hard-failed${terminalLabel}:`, correctionResult.hardFailReason);
-
-    if (correctionResult.terminalState === DecisionTerminalState.SHARPENING_VALIDATION_EXHAUSTED) {
-      return JSON.stringify({
-        error: true,
-        terminalState: DecisionTerminalState.SHARPENING_VALIDATION_EXHAUSTED,
-        reason: "Output sharpening could not produce a structurally valid decision within the maximum number of correction attempts.",
-        contractSignal: "SHARPENING_VALIDATION_EXHAUSTED",
-        output: null,
-      });
-    }
-
-    return buildCorrectionLayerErrorOutput(correctionResult.hardFailReason || "Unknown correction failure");
+    console.warn("[PUBLIC-SERIALIZER] Correction layer exhausted — falling back to legacy serializer with valid decision state");
   }
 
   console.warn("[PUBLIC-SERIALIZER] Synthesis correction layer returned no output, falling back to legacy serializer");

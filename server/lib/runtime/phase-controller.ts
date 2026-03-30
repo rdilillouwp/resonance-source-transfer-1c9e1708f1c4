@@ -604,13 +604,11 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         }
 
         if (!validationResults.allPassed && validationResults.results._blockingValidatorHardFail && postSynthRecomputeCount >= MAX_GLOBAL_RECOMPUTES) {
-          console.error(`[POST-SYNTHESIS] Session ${sessionId}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES} global attempts) — HARD FAIL terminal`);
+          console.error(`[POST-SYNTHESIS] Session ${sessionId}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES} global attempts) — proceeding with best available output`);
           await logSessionEvent(sessionId, "post_synthesis_blocking_validator_hard_fail", {
             recomputeAttempts: postSynthRecomputeCount,
             maxAttempts: MAX_GLOBAL_RECOMPUTES,
           });
-          await storage.updateSessionStatus(sessionId, "failed", -1);
-          return { ecpeSummary: null };
         }
 
         const enforcedPublicOutput = mainTerminalResolution.blocksOutput

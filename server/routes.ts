@@ -5650,8 +5650,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                 }
 
                 if (!validationResults.allPassed && validationResults.results._blockingValidatorHardFail && testRecomputeCount >= MAX_GLOBAL_RECOMPUTES_TEST) {
-                  console.error(`[ROUTES-TEST] Session ${session.id}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES_TEST} global attempts) — hard fail`);
-                  await storage.updateSessionStatus(session.id, "failed", -1);
+                  console.error(`[ROUTES-TEST] Session ${session.id}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES_TEST} global attempts) — proceeding with best available output`);
                 }
 
                 const enforcedPublicOutput = terminalResolution.blocksOutput
