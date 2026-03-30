@@ -956,10 +956,23 @@ async function runSequentialLoop(
               await storage.updateSessionStatus(sessionId, "completed", routePhases.length);
             }
           } catch (ctErr) {
-            console.error(`[COMPLETION-TRUTH] Session ${sessionId}: Error during check, completing anyway:`, ctErr);
-            await storage.updateSessionStatus(sessionId, "completed", routePhases.length).catch(err =>
-              console.error(`[SEQ] Failed to update session ${sessionId} from finalizing to completed:`, err)
-            );
+            const failAI = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> | undefined;
+            if (failAI?.isDecisionSession) {
+              console.error(`[COMPLETION-TRUTH] Session ${sessionId}: Error during decision completion check — marking FAILED:`, ctErr);
+              await storage.createAuditLog({
+                sessionId,
+                action: "completion_truth_error",
+                details: { error: String(ctErr), failureCode: "DECISION_OUTPUT_MISSING" },
+              }).catch(() => {});
+              await storage.updateSessionStatus(sessionId, "failed", routePhases.length).catch(err =>
+                console.error(`[SEQ] Failed to mark decision session ${sessionId} as failed:`, err)
+              );
+            } else {
+              console.error(`[COMPLETION-TRUTH] Session ${sessionId}: Error during check, completing non-decision session:`, ctErr);
+              await storage.updateSessionStatus(sessionId, "completed", routePhases.length).catch(err =>
+                console.error(`[SEQ] Failed to update session ${sessionId} from finalizing to completed:`, err)
+              );
+            }
           }
         }
       }
@@ -2667,6 +2680,8 @@ export async function registerRoutes(
 
       storage.updateSessionAdaptiveIntelligence(session.id, {
         isDecisionSession: dialogIsDecisionSession,
+        allowedPhaseFamilies: dialogDecisionRouteAuth.allowedPhaseFamilies,
+        outputMode: dialogDecisionRouteAuth.outputMode,
         decisionRouteAuthority: {
           isDecision: dialogDecisionRouteAuth.classification.isDecision,
           confidence: dialogDecisionRouteAuth.classification.confidence,
@@ -5309,6 +5324,8 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       storage.updateSessionAdaptiveIntelligence(session.id, {
         isDecisionSession: adminIsDecisionSession,
+        allowedPhaseFamilies: adminDecisionRouteAuth.allowedPhaseFamilies,
+        outputMode: adminDecisionRouteAuth.outputMode,
         decisionRouteAuthority: {
           isDecision: adminDecisionRouteAuth.classification.isDecision,
           confidence: adminDecisionRouteAuth.classification.confidence,
@@ -8783,6 +8800,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           signals: governorPreflight.signals,
         },
         isDecisionSession,
+        allowedPhaseFamilies: decisionRouteAuth.allowedPhaseFamilies,
+        outputMode: decisionRouteAuth.outputMode,
         decisionRouteAuthority: {
           isDecision: decisionRouteAuth.classification.isDecision,
           confidence: decisionRouteAuth.classification.confidence,

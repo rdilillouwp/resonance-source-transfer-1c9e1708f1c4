@@ -1,0 +1,108 @@
+What is still missing if you want this truly closed with no hidden softness:
+
+1. Define “independent causal claim” operationally
+
+You say the dominant assertion validator catches multiple independent causal claims. Good. But this still needs a hard rule.
+
+Add this:
+
+A field contains more than one assertion if removing one clause leaves another complete causal basis that could independently justify the decision, risk, reversal, or action.
+
+Without that, “semantic assertion counting” is still subjective.
+
+2. Define what a valid DECISION frame must positively look like
+
+You define failure patterns. Good. Also define pass patterns.
+
+Add this rule:
+
+DECISION must be:
+	•	present-state anchored
+	•	constraint-anchored
+	•	outcome-final
+
+It must read as:
+	•	“Given X, Y is the correct move”
+	•	“Under your current constraints, Y is a mistake”
+	•	“With X active, Y breaks the wrong part of the system”
+
+That removes stylistic drift.
+
+3. WHO / WHAT / WHEN needs hard failure behavior
+
+You tightened the definitions, but you still need to say what happens if one cannot be formed truthfully.
+
+Add:
+
+If WHO, WHAT, or WHEN cannot be generated without invention:
+	•	regenerate once from decision state
+	•	if still missing, hard-fail
+	•	do not soften or generalize
+
+4. Reversal sufficiency needs to tie directly to #390
+
+Right now “sufficient to overturn the dominant constraint” is right but still slightly interpretive.
+
+Add:
+
+A reversal is sufficient only if, when true, the dominant constraint would lose against the next-best surviving constraint under the #390 comparison rules.
+
+That connects reversal directly to the actual selection system.
+
+5. DO THIS NEXT needs a single-verb rule
+
+“One action unit” is close, but lock it harder.
+
+Add:
+
+DO THIS NEXT must contain one primary verb and one execution target. Supporting detail is allowed only if it does not introduce a second action.
+
+That prevents hidden dual actions.
+
+6. Confidence needs instability handling
+
+You covered sparse input and tie-break awareness. Good. Add one more hard rule:
+
+If #390 stability verification returned unstable and fallback mode allowed continuation, confidence is automatically capped at Low.
+
+Otherwise instability can leak through with Medium or High.
+
+7. Add explicit discarded-constraint leakage protection
+
+This should be tied to #390 directly.
+
+Add:
+
+Discarded constraints from #390 must never appear semantically in DECISION, WHY, or PRIMARY RISK. If discarded-constraint meaning appears, output is invalid even if wording is paraphrased.
+
+That closes the paraphrase leak.
+
+8. Name the hard-fail terminal state
+
+Right now you say hard-fail on exhaustion. Name it.
+
+Example:
+	•	DECISION_SHARPENING_VALIDATION_EXHAUSTED
+
+That matters for logging and debugging.
+
+9. Add serializer boundary protection
+
+Say explicitly:
+
+If sharpening validation fails, no partial or failed render may be written into adaptiveIntelligence.publicDecisionOutput.
+
+That prevents junk from slipping into completion logic.
+
+10. Strengthen test coverage definition
+
+“3+ decision cases” is better than nothing, but still too easy to game.
+
+Require at minimum:
+	•	one dependency / critical-window case
+	•	one financial-only case
+	•	one reversal-heavy case
+	•	one sparse-input case
+	•	one instability or tie-break case if fallback mode exists
+
+That makes verification mean something.

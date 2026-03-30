@@ -1,0 +1,130 @@
+What is still missing if you want it fully locked with no hidden ambiguity:
+	1.	“One assertion” still needs an operational definition.
+You say:
+
+	•	multiple independent causal claims are blocked
+
+Good, but you still need the exact pass/fail rule.
+
+Add:
+A field contains more than one assertion if removing one clause leaves a second complete causal claim that could stand as its own justification, risk basis, reversal basis, or action.
+
+Without that, “semantic assertion counting” is still open to interpretation.
+	2.	The positive decision-frame validator needs allowed patterns, not just banned patterns.
+Right now you define what fails:
+
+	•	safer move
+	•	lean toward
+	•	recommendation phrasing
+
+Good. But define what passes.
+
+For example:
+	•	“Given your current constraints, taking the new role is a mistake.”
+	•	“Under your current conditions, staying is the correct move.”
+	•	“With your child’s support needs active, leaving now breaks the wrong part of the system.”
+
+You need a clear rule that the decision must be constraint-anchored, present-tense, and outcome-final.
+	3.	WHO / WHAT / WHEN needs fallback behavior.
+You tightened the definitions, which is good. But what happens if one of the three cannot be expressed without inventing facts?
+
+You need:
+	•	regenerate once from state
+	•	if still missing, fail hard
+	•	do not weaken to generic language
+
+Otherwise an engineer may reintroduce a soft-pass.
+	4.	Reversal sufficiency needs a stricter test.
+You say:
+
+	•	grounded and sufficient to overturn the dominant constraint
+
+Good, but define “sufficient.”
+
+Add:
+A reversal is sufficient only if, if true, the dominant constraint would lose a pairwise comparison against the next-best surviving constraint.
+
+That ties reversal directly back to #390 instead of leaving it as a vague judgment.
+	5.	DO THIS NEXT needs a single-verb rule.
+Even one sentence, one action can still get muddy:
+
+	•	“Reduce spending this month by cancelling subscriptions and pausing travel.”
+
+That is more than one action path.
+
+Add:
+The action field must contain one primary verb and one execution target. Supporting detail is allowed only if it does not introduce a second action.
+	6.	Confidence needs an explicit tie-break + instability interaction.
+You already include sparse input and tie-break awareness. Good.
+But also define what happens if:
+
+	•	stability triple-run was unstable
+	•	fallback mode allowed continuation
+
+Add:
+Any instability result automatically caps confidence at Low regardless of other clarity signals.
+
+Otherwise confidence can drift upward despite unstable selection.
+	7.	Advisory-language enforcement should distinguish between action and decision.
+Some verbs may be forbidden in DECISION and WHY, but not necessarily in RISK description if they appear in quoted or descriptive form.
+
+You likely want:
+	•	zero tolerance in DECISION and WHY
+	•	strong enforcement in REVERSAL and ACTION
+	•	descriptive tolerance only where not outcome-framing
+
+That should be explicit so nobody over-applies or under-applies it.
+	8.	Field-specific anti-blending rules need exact examples of allowed consequence chains.
+You’ve got the right idea:
+
+	•	WHY zero tolerance
+	•	RISK can allow consequence chain
+	•	REVERSAL can allow compound observable
+
+But define them with examples.
+
+Example allowed in risk:
+	•	“Your child loses consistent support during a critical school year, increasing the chance of regression before the household can absorb the new job’s demands.”
+That is one causal chain.
+
+Example disallowed:
+	•	“Your child may regress and your finances may tighten.”
+That is two separate bases.
+
+Without examples, people will still implement this loosely.
+	9.	Regeneration exhaustion needs a terminal state name.
+You say hard-fail, which is right, but name it.
+
+Something like:
+	•	SHARPENING_VALIDATION_EXHAUSTED
+or
+	•	DECISION_RENDER_INVALID
+
+That matters because otherwise repeated failure becomes hard to diagnose later.
+	10.	No explicit serializer rule for rejected output.
+You say hard-fail on exhaustion, but also say:
+
+	•	no completed state
+
+Good.
+
+Also add:
+If sharpening validation fails, no partial output may be serialized into publicDecisionOutput.
+
+That prevents half-valid junk from slipping through.
+	11.	No direct link to #390 discard list in validator language.
+You mention synthesis override alignment, but #391 should explicitly say:
+Discarded constraints from #390 must never appear semantically in DECISION, WHY, or PRIMARY RISK.
+
+That creates a direct bridge between selection and sharpening.
+	12.	No exact test set composition.
+You require 3+ scenarios, but if you want this genuinely locked, define what kinds:
+
+At minimum:
+	•	dependency / child critical-window case
+	•	financial-only case
+	•	reversal-heavy case where grounded signals matter
+	•	one sparse-input case
+	•	one tie-break or instability case if fallback mode exists
+
+Otherwise you can “pass” with too easy a set.

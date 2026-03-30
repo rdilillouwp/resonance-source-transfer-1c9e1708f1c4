@@ -749,11 +749,15 @@ export function governorValidateRoute(
     adjustments.push(`${skipDecisions.length} phases pre-skipped by governor: ${skipDecisions.map(s => s.phaseId).join(", ")}`);
   }
 
+  const decisionClass = classifyDecisionInput(input);
   return {
     phaseIds: finalPhaseIds,
     tier,
     adjustments,
     authority: "governor",
+    decisionClassification: decisionClass,
+    isDecisionSession: decisionClass.isDecision,
+    routeProfile: decisionClass.isDecision ? "decision" : null,
   };
 }
 
