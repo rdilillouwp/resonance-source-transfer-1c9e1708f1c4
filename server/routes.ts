@@ -1358,9 +1358,16 @@ async function runSequentialLoop(
 
     if (postSynthFresh && (postSynthFresh.status === "completed" || postSynthFresh.status === "completed_with_errors")) {
       try {
-        const completedLogs = await storage.getAuditLogs(sessionId);
-        const completedPassedLogs = completedLogs.filter(l => l.action === "phase_passed" && l.output);
-        const rawOutput = completedPassedLogs[0]?.output?.slice(0, 50000) || null;
+        const compressionAiData = (postSynthFresh.adaptiveIntelligence as Record<string, any>) || {};
+        const compressionHasPublicDecision = !!(compressionAiData.publicDecisionOutput && typeof compressionAiData.publicDecisionOutput === "string" && compressionAiData.publicDecisionOutput.length > 30);
+        let rawOutput: string | null;
+        if (compressionHasPublicDecision) {
+          rawOutput = compressionAiData.publicDecisionOutput.slice(0, 50000);
+        } else {
+          const completedLogs = await storage.getAuditLogs(sessionId);
+          const completedPassedLogs = completedLogs.filter(l => l.action === "phase_passed" && l.output);
+          rawOutput = completedPassedLogs[0]?.output?.slice(0, 50000) || null;
+        }
         const sanitized = rawOutput ? sanitizeProtocolOutput(rawOutput) : null;
         const sessionMode = (postSynthFresh.displayMode as DisplayMode) || "STANDARD";
         const compressionMeta = compressOutput(sanitized, rawOutput, sessionMode);
@@ -6471,9 +6478,18 @@ Respond with valid JSON only. Be concise and specific.`,
       const cached = sessionStore.get(sessionId);
       const standardOutput = cached?.output || session.standardOutput || "";
       const logs = await storage.getAuditLogs(sessionId);
-      const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
-      const lastPassedLog = passedLogs[0];
-      const protocolOutput = lastPassedLog?.output?.slice(0, 8000) || "";
+      const summaryAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
+      const summaryHasPublicDecision = !!(summaryAiData.publicDecisionOutput && typeof summaryAiData.publicDecisionOutput === "string" && summaryAiData.publicDecisionOutput.length > 30);
+      let protocolOutput: string;
+      if (!summaryIsAdmin && summaryHasPublicDecision) {
+        protocolOutput = summaryAiData.publicDecisionOutput.slice(0, 8000);
+      } else if (!summaryIsAdmin) {
+        protocolOutput = "";
+      } else {
+        const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+        const lastPassedLog = passedLogs[0];
+        protocolOutput = lastPassedLog?.output?.slice(0, 8000) || "";
+      }
       const inputLog = logs.find(l => l.action === "session_input");
       const userInput = inputLog?.prompt?.slice(0, 2000) || "";
 
@@ -6652,9 +6668,19 @@ Rules:
         return res.status(400).json({ message: "Session must be completed for analysis" });
       }
 
+      const compAnalysisIsAdmin = await checkAdminToken(req);
       const logs = await storage.getAuditLogs(sessionId);
-      const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
-      const protocolOutput = passedLogs[0]?.output || "";
+      const compAnalysisAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
+      const compAnalysisHasPublicDecision = !!(compAnalysisAiData.publicDecisionOutput && typeof compAnalysisAiData.publicDecisionOutput === "string" && compAnalysisAiData.publicDecisionOutput.length > 30);
+      let protocolOutput: string;
+      if (!compAnalysisIsAdmin && compAnalysisHasPublicDecision) {
+        protocolOutput = compAnalysisAiData.publicDecisionOutput;
+      } else if (!compAnalysisIsAdmin) {
+        protocolOutput = "";
+      } else {
+        const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+        protocolOutput = passedLogs[0]?.output || "";
+      }
       const standardOutput = session.standardOutput || sessionStore.get(sessionId)?.output || "";
 
       if (!protocolOutput || !standardOutput) {
@@ -6761,8 +6787,17 @@ Rules:
       const logs = await storage.getAuditLogs(sessionId);
       const inputLog = logs.find(l => l.action === "session_input");
       const input = inputLog?.prompt || "";
-      const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
-      const protocolOutput = passedLogs[0]?.output || "";
+      const scoringAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
+      const scoringHasPublicDecision = !!(scoringAiData.publicDecisionOutput && typeof scoringAiData.publicDecisionOutput === "string" && scoringAiData.publicDecisionOutput.length > 30);
+      let protocolOutput: string;
+      if (!isAdmin && scoringHasPublicDecision) {
+        protocolOutput = scoringAiData.publicDecisionOutput;
+      } else if (!isAdmin) {
+        protocolOutput = "";
+      } else {
+        const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+        protocolOutput = passedLogs[0]?.output || "";
+      }
       const standardOutput = session.standardOutput || sessionStore.get(sessionId)?.output || "";
 
       if (!protocolOutput || !standardOutput) {
@@ -8228,13 +8263,26 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         .map(l => ({ phaseId: l.details && (l.details as any).phaseId, output: l.output, createdAt: l.createdAt }));
       const phasesIsAdmin = await checkAdminToken(req);
 
+      const phaseAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
+      const phaseHasPublicDecision = !!(phaseAiData.publicDecisionOutput && typeof phaseAiData.publicDecisionOutput === "string" && phaseAiData.publicDecisionOutput.length > 30);
+
       const sanitizedPhaseOutputs = phasesIsAdmin
         ? phaseOutputs
-        : phaseOutputs.map(po => ({
-            phaseId: po.phaseId ? sanitizePhaseId(po.phaseId) : po.phaseId,
-            output: po.output,
-            createdAt: po.createdAt,
-          }));
+        : phaseOutputs.map((po, idx, arr) => {
+            let sanitizedOutput: string | null;
+            if (idx === arr.length - 1 && phaseHasPublicDecision) {
+              sanitizedOutput = phaseAiData.publicDecisionOutput;
+            } else if (idx === arr.length - 1) {
+              sanitizedOutput = "Decision output is being finalized.";
+            } else {
+              sanitizedOutput = po.output ? (sanitizeProtocolOutput(po.output) || "Phase analysis complete.") : po.output;
+            }
+            return {
+              phaseId: po.phaseId ? sanitizePhaseId(po.phaseId) : po.phaseId,
+              output: sanitizedOutput,
+              createdAt: po.createdAt,
+            };
+          });
 
       return res.json({
         sessionId,
@@ -9235,8 +9283,16 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                 const scoringLogs = await storage.getAuditLogs(session.id);
                 const inputLog = scoringLogs.find(l => l.action === "session_input");
                 const scoringInput = inputLog?.prompt || "";
-                const passedLogs = scoringLogs.filter(l => l.action === "phase_passed" && l.output);
-                const scoringProtocolOutput = passedLogs[0]?.output || "";
+                const deferredSession = await storage.getSession(session.id);
+                const deferredAiData = (deferredSession?.adaptiveIntelligence as Record<string, any>) || {};
+                const deferredHasPublicDecision = !!(deferredAiData.publicDecisionOutput && typeof deferredAiData.publicDecisionOutput === "string" && deferredAiData.publicDecisionOutput.length > 30);
+                let scoringProtocolOutput: string;
+                if (deferredHasPublicDecision) {
+                  scoringProtocolOutput = deferredAiData.publicDecisionOutput;
+                } else {
+                  const passedLogs = scoringLogs.filter(l => l.action === "phase_passed" && l.output);
+                  scoringProtocolOutput = passedLogs[0]?.output || "";
+                }
                 if (scoringInput && scoringProtocolOutput) {
                   const scores = await computeObjectiveScores(scoringInput, stdOut, scoringProtocolOutput);
                   await storage.updateSessionObjectiveScores(session.id, scores);
@@ -9698,7 +9754,15 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                     const { computeObjectiveScores } = await import("./objective-scoring");
                     const sLogs = await storage.getAuditLogs(currentSid);
                     const sInput = sLogs.find(l => l.action === "session_input")?.prompt || "";
-                    const sProto = sLogs.filter(l => l.action === "phase_passed" && l.output)[0]?.output || "";
+                    const compDeferredSession = await storage.getSession(currentSid);
+                    const compDeferredAiData = (compDeferredSession?.adaptiveIntelligence as Record<string, any>) || {};
+                    const compDeferredHasPublicDecision = !!(compDeferredAiData.publicDecisionOutput && typeof compDeferredAiData.publicDecisionOutput === "string" && compDeferredAiData.publicDecisionOutput.length > 30);
+                    let sProto: string;
+                    if (compDeferredHasPublicDecision) {
+                      sProto = compDeferredAiData.publicDecisionOutput;
+                    } else {
+                      sProto = sLogs.filter(l => l.action === "phase_passed" && l.output)[0]?.output || "";
+                    }
                     if (sInput && sProto) {
                       const scores = await computeObjectiveScores(sInput, stdOut, sProto);
                       await storage.updateSessionObjectiveScores(currentSid, scores);
@@ -9785,7 +9849,16 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           ? await storage.getAuditLogs(session.id)
           : [];
 
-        if (logs.length > 0) {
+        const compAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
+        const compHasPublicDecision = !!(compAiData.publicDecisionOutput && typeof compAiData.publicDecisionOutput === "string" && compAiData.publicDecisionOutput.length > 30);
+
+        if (!isAdmin && compHasPublicDecision) {
+          protocolOutput = compAiData.publicDecisionOutput;
+        } else if (!isAdmin && !compHasPublicDecision && session.synthesizedOutput) {
+          protocolOutput = "Analysis complete. Decision output is being finalized.";
+        } else if (!isAdmin) {
+          protocolOutput = null;
+        } else if (logs.length > 0) {
           const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
           const lastPassedLog = passedLogs[0];
           if (lastPassedLog?.output) {
@@ -9877,11 +9950,19 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       const modelOutputs: string[] = [];
       for (const session of completedSessions) {
-        const logs = await storage.getAuditLogs(session.id);
-        const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
-        const protocolOutput = passedLogs[0]?.output?.slice(0, 6000) || "";
+        const crossAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
+        const crossHasPublicDecision = !!(crossAiData.publicDecisionOutput && typeof crossAiData.publicDecisionOutput === "string" && crossAiData.publicDecisionOutput.length > 30);
+        let protocolOutput: string;
+        if (!isCrossAdmin && crossHasPublicDecision) {
+          protocolOutput = crossAiData.publicDecisionOutput.slice(0, 6000);
+        } else if (!isCrossAdmin) {
+          protocolOutput = "";
+        } else {
+          const logs = await storage.getAuditLogs(session.id);
+          const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+          protocolOutput = passedLogs[0]?.output?.slice(0, 6000) || "";
+        }
         const standardOutput = session.standardOutput?.slice(0, 3000) || "";
-        const inputLog = logs.find(l => l.action === "session_input");
         modelOutputs.push(
           `MODEL: ${session.provider.toUpperCase()} (${session.status})\n` +
           `STANDARD OUTPUT:\n${standardOutput}\n\n` +
@@ -10979,8 +11060,17 @@ Be specific about content differences, not process details. Do not mention inter
       const logs = await storage.getAuditLogs(sessionId);
       const inputLog = logs.find(l => l.action === "session_input");
       const input = inputLog?.prompt || "";
-      const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
-      const protocolOutput = passedLogs[0]?.output || "";
+      const pubScoringAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
+      const pubScoringHasPublicDecision = !!(pubScoringAiData.publicDecisionOutput && typeof pubScoringAiData.publicDecisionOutput === "string" && pubScoringAiData.publicDecisionOutput.length > 30);
+      let protocolOutput: string;
+      if (!isAdmin && pubScoringHasPublicDecision) {
+        protocolOutput = pubScoringAiData.publicDecisionOutput;
+      } else if (!isAdmin) {
+        protocolOutput = "";
+      } else {
+        const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+        protocolOutput = passedLogs[0]?.output || "";
+      }
       const standardOutput = session.standardOutput || sessionStore.get(sessionId)?.output || "";
 
       if (!protocolOutput || !standardOutput) {
@@ -11029,9 +11119,18 @@ Be specific about content differences, not process details. Do not mention inter
       const cached = sessionStore.get(sessionId);
       const standardOutput = cached?.output || session.standardOutput || "";
       const logs = await storage.getAuditLogs(sessionId);
-      const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
-      const lastPassedLog = passedLogs[0];
-      const protocolOutput = lastPassedLog?.output?.slice(0, 8000) || "";
+      const pubSummaryAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
+      const pubSummaryHasPublicDecision = !!(pubSummaryAiData.publicDecisionOutput && typeof pubSummaryAiData.publicDecisionOutput === "string" && pubSummaryAiData.publicDecisionOutput.length > 30);
+      let protocolOutput: string;
+      if (!isAdmin && pubSummaryHasPublicDecision) {
+        protocolOutput = pubSummaryAiData.publicDecisionOutput.slice(0, 8000);
+      } else if (!isAdmin) {
+        protocolOutput = "";
+      } else {
+        const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+        const lastPassedLog = passedLogs[0];
+        protocolOutput = lastPassedLog?.output?.slice(0, 8000) || "";
+      }
       const inputLog = logs.find(l => l.action === "session_input");
       const userInput = inputLog?.prompt?.slice(0, 2000) || "";
 
