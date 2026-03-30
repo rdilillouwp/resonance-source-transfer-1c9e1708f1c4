@@ -1,0 +1,324 @@
+#373 — Output Psychological Sharpening (FULL HARDENED VERSION)
+
+======================================================================
+WHAT & WHY
+======================================================================
+
+The system now correctly routes decision inputs (#389) and reliably selects the dominant constraint (#340). However, the final output still degrades in quality due to:
+
+- multi-clause reasoning
+- blended causal drivers
+- abstract or non-visceral risk statements
+- fabricated or ungrounded reversal conditions
+- soft or conditional decision framing
+
+This results in outputs that are structurally correct but psychologically weak.
+
+This task enforces strict structural compression and decisiveness so that the output reflects the inevitability of the selected constraint.
+
+======================================================================
+CORE PRINCIPLE (ABSOLUTE)
+======================================================================
+
+THE OUTPUT MUST READ AS A CONSEQUENCE OF REALITY — NOT A SUGGESTION.
+
+NOT:
+- advice
+- recommendation
+- exploration
+- balanced analysis
+
+THE OUTPUT IS:
+- a forced conclusion derived from the dominant constraint
+
+======================================================================
+GLOBAL STRUCTURAL RULES (NON-NEGOTIABLE)
+======================================================================
+
+Each field has HARD LIMITS:
+
+- DECISION: max 1 sentence
+- WHY: max 1 sentence
+- PRIMARY RISK: max 1 sentence
+- WHAT WOULD MAKE THIS WRONG: max 1 sentence
+- DO THIS NEXT: max 1 sentence
+
+NO EXCEPTIONS
+
+If any field exceeds 1 sentence:
+- truncate or regenerate
+- do not allow pass-through
+
+======================================================================
+FIELD 1 — DECISION (LOCKED)
+======================================================================
+
+REQUIREMENTS:
+
+- must be 1 sentence
+- must be unconditional
+- must be framed as consequence of user's situation
+- must NOT include:
+  - if
+  - consider
+  - might
+  - could
+  - depends
+  - recommend
+  - suggest
+  - try
+
+STRUCTURE:
+
+"Given [user constraint], [action] is a mistake / correct move."
+
+OR equivalent deterministic phrasing
+
+FAIL CONDITIONS:
+
+- contains conditional logic
+- reads like advice
+- includes multiple options
+
+======================================================================
+FIELD 2 — WHY (SINGLE DRIVER ONLY)
+======================================================================
+
+REQUIREMENTS:
+
+- must be 1 sentence
+- must contain EXACTLY ONE causal driver
+- must be the dominant constraint from #340
+
+FORBIDDEN:
+
+- "and", "or", "while", "but" connecting multiple causes
+- listing factors in sentence form
+
+IF dominantConstraint exists:
+- WHY = dominantConstraint explanation ONLY
+
+FAIL CONDITIONS:
+
+- multiple causes present
+- blended reasoning
+- secondary constraints appear
+
+======================================================================
+FIELD 3 — PRIMARY RISK (WHO + WHAT + WHEN)
+======================================================================
+
+REQUIREMENTS:
+
+Must explicitly include:
+
+- WHO is impacted
+- WHAT breaks
+- WHEN it happens
+
+STRUCTURE EXAMPLE:
+
+"You lose [X] within [timeframe], forcing [person/system] into [specific consequence]."
+
+FORBIDDEN:
+
+- vague language ("instability", "issues", "problems")
+- generic phrasing
+- missing timeframe
+
+FAIL CONDITIONS:
+
+- no identifiable WHO
+- no concrete WHAT
+- no WHEN condition
+
+======================================================================
+FIELD 4 — WHAT WOULD MAKE THIS WRONG (GROUNDING LOCK)
+======================================================================
+
+REQUIREMENTS:
+
+- must be 1 sentence
+- must be grounded in:
+  - existing numbers in input OR
+  - directly observable real-world events
+
+ALLOWED:
+
+- "if your expenses drop below..."
+- "if your child stabilizes and no longer requires..."
+
+FORBIDDEN:
+
+- invented thresholds
+- abstract phrases:
+  - "significant improvement"
+  - "meaningful change"
+  - "better situation"
+
+FAIL CONDITIONS:
+
+- fabricated metrics
+- non-observable conditions
+- vague reversals
+
+======================================================================
+FIELD 5 — DO THIS NEXT (ACTION LOCK)
+======================================================================
+
+REQUIREMENTS:
+
+- must be 1 sentence
+- must be:
+  - concrete
+  - immediate
+  - executable
+
+STRUCTURE:
+
+"[Specific action] within [timeframe] using [method if applicable]"
+
+FORBIDDEN:
+
+- vague actions ("consider", "explore", "think about")
+- long-term planning without immediate step
+
+FAIL CONDITIONS:
+
+- non-actionable
+- delayed or abstract
+
+======================================================================
+FIELD 6 — CONFIDENCE (CONTROLLED)
+======================================================================
+
+VALUES:
+
+- High
+- Medium
+- Low
+
+RULES:
+
+- High ONLY if:
+  - dominant constraint is clear
+  - no tie-break used
+  - strong grounding exists
+
+- Medium:
+  - minor ambiguity
+  - tie-break used
+
+- Low:
+  - weak constraint clarity
+  - sparse input
+
+NO FREEFORM CONFIDENCE TEXT
+
+======================================================================
+ANTI-HEDGING ENFORCEMENT (GLOBAL)
+======================================================================
+
+The following words are BANNED from ALL fields:
+
+- might
+- could
+- possibly
+- potentially
+- consider
+- suggest
+- recommend
+- generally
+- typically
+- in most cases
+- it depends
+
+If detected:
+- FAIL validation
+- regenerate
+
+======================================================================
+ANTI-BLENDING ENFORCEMENT
+======================================================================
+
+No field may contain multiple independent clauses representing different drivers.
+
+If detected:
+- FAIL validation
+- regenerate
+
+======================================================================
+LENGTH CONTROL
+======================================================================
+
+Output must be:
+
+- shorter or equal to previous versions
+- no added explanation
+- no additional sections
+
+Compression is structural, not stylistic.
+
+======================================================================
+VALIDATORS (BLOCKING)
+======================================================================
+
+1. validateSingleSentencePerField()
+2. validateNoHedgingLanguage()
+3. validateSingleDriverWhy()
+4. validateRiskStructure()
+5. validateReversalGrounding()
+6. validateActionability()
+7. validateDecisionIrreversibility()
+
+ANY FAILURE:
+- block output
+- regenerate from decision state
+
+======================================================================
+NO SYNTHESIS OVERRIDE RULE
+======================================================================
+
+Synthesis layer:
+
+- may compress
+- may sharpen
+
+BUT:
+
+- may NOT introduce new reasoning
+- may NOT change dominant constraint
+- may NOT add secondary factors
+
+IF mismatch between synthesis and selection:
+- synthesis is invalid
+- regenerate
+
+======================================================================
+TEST REQUIREMENT
+======================================================================
+
+Run 3+ decision scenarios and verify:
+
+- all fields are 1 sentence
+- WHY contains one driver only
+- risk includes WHO/WHAT/WHEN
+- reversal grounded in input
+- no hedging language present
+
+======================================================================
+GOAL
+======================================================================
+
+Output must feel:
+
+- inevitable
+- constrained by reality
+- non-negotiable
+- high signal, no noise
+
+======================================================================
+ABSOLUTE RULE
+======================================================================
+
+THE OUTPUT MUST SOUND LIKE THE USER HAS ALREADY BEEN FORCED INTO THE CORRECT DECISION BY THEIR OWN CONSTRAINTS.
