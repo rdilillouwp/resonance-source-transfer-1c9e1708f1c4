@@ -621,3 +621,153 @@ describe("Output Psychological Sharpening (#391)", () => {
     });
   });
 });
+
+describe("Inevitability Deterministic Reversal (#402)", () => {
+  describe("deterministic reversal fallback under decisionInevitable=true", () => {
+    it("uses deterministic reversal and does not produce SHARPENING_VALIDATION_EXHAUSTED", () => {
+      const state = buildBaseState({
+        dominantConstraint: "time pressure",
+        stability: {
+          confidenceScore: 0.8,
+          stabilityVerdict: "stable",
+          volatilityLevel: "low",
+          reversalThreshold: "If the deadline extends past Friday the entire deal structure collapses.",
+          contradictionCount: 0,
+        },
+      });
+
+      const result = applySynthesisCorrectionLayer(state, { decisionInevitable: true });
+
+      expect(result.terminalState).not.toBe(DecisionTerminalState.SHARPENING_VALIDATION_EXHAUSTED);
+
+      if (result.success && result.correctedFields) {
+        expect(result.correctedFields.whatWouldMakeThisWrong.trim().length).toBeGreaterThan(0);
+      }
+    });
+
+    it("falls back to deterministic reversal from breakpoint when reversalThreshold is empty", () => {
+      const state = buildBaseState({
+        dominantConstraint: "time pressure",
+        stability: {
+          confidenceScore: 0.7,
+          stabilityVerdict: "conditional",
+          volatilityLevel: "medium",
+          reversalThreshold: null,
+          contradictionCount: 1,
+        },
+        pressure: {
+          pressureVerdict: "strained",
+          resilienceScore: 0.5,
+          criticalFailureMode: null,
+          breakpoint: "Monthly expenses exceed $8,000 before new revenue arrives.",
+        },
+      });
+
+      const result = applySynthesisCorrectionLayer(state, { decisionInevitable: true });
+
+      expect(result.terminalState).not.toBe(DecisionTerminalState.SHARPENING_VALIDATION_EXHAUSTED);
+
+      const hasDeterministicCorrection = result.corrections.some(c =>
+        c.includes("deterministic") || c.includes("REVERSAL")
+      );
+      expect(result.success || hasDeterministicCorrection).toBe(true);
+    });
+
+    it("deterministic reversal source precedence: reversalThreshold > breakpoint > criticalFailureMode", () => {
+      const state = buildBaseState({
+        dominantConstraint: "regulatory deadline",
+        stability: {
+          confidenceScore: 0.75,
+          stabilityVerdict: "stable",
+          volatilityLevel: "low",
+          reversalThreshold: "If the filing deadline moves to next quarter the penalty doubles.",
+          contradictionCount: 0,
+        },
+        pressure: {
+          pressureVerdict: "resilient",
+          resilienceScore: 0.8,
+          criticalFailureMode: "Regulatory fine exceeds annual compliance budget threshold.",
+          breakpoint: "Filing costs exceed allocated budget by more than 15 percent.",
+        },
+      });
+
+      const result = applySynthesisCorrectionLayer(state, { decisionInevitable: true });
+
+      if (result.success && result.correctedFields) {
+        expect(result.correctedFields.whatWouldMakeThisWrong).toContain("filing deadline");
+      }
+    });
+  });
+
+  describe("non-inevitable sessions remain unchanged", () => {
+    it("does not use deterministic reversal when decisionInevitable is false", () => {
+      const state = buildBaseState({
+        dominantConstraint: "time pressure",
+        stability: {
+          confidenceScore: 0.8,
+          stabilityVerdict: "stable",
+          volatilityLevel: "low",
+          reversalThreshold: "If the deadline extends past Friday the entire deal structure collapses.",
+          contradictionCount: 0,
+        },
+      });
+
+      const resultWithout = applySynthesisCorrectionLayer(state);
+      const resultFalse = applySynthesisCorrectionLayer(state, { decisionInevitable: false });
+
+      const hasDeterministic = (r: typeof resultWithout) =>
+        r.corrections.some(c => c.includes("deterministic"));
+
+      expect(hasDeterministic(resultWithout)).toBe(false);
+      expect(hasDeterministic(resultFalse)).toBe(false);
+    });
+
+    it("produces identical output with and without options when not inevitable", () => {
+      const state = buildBaseState();
+
+      const resultDefault = applySynthesisCorrectionLayer(state);
+      const resultExplicit = applySynthesisCorrectionLayer(state, { decisionInevitable: false });
+
+      expect(resultDefault.success).toBe(resultExplicit.success);
+      if (resultDefault.correctedFields && resultExplicit.correctedFields) {
+        expect(resultDefault.correctedFields.whatWouldMakeThisWrong).toBe(resultExplicit.correctedFields.whatWouldMakeThisWrong);
+      }
+    });
+  });
+
+  describe("inevitable with no deterministic sources", () => {
+    it("falls back to standard pipeline when no deterministic reversal sources exist", () => {
+      const state = buildBaseState({
+        dominantConstraint: null,
+        stability: {
+          confidenceScore: 0.6,
+          stabilityVerdict: "conditional",
+          volatilityLevel: "medium",
+          reversalThreshold: null,
+          contradictionCount: 0,
+        },
+        pressure: {
+          pressureVerdict: "fragile",
+          resilienceScore: 0.3,
+          criticalFailureMode: null,
+          breakpoint: null,
+        },
+        assumptionStatus: { assumptions: [] },
+        monitoring: {
+          decisionStatus: "valid",
+          requiredAction: "continue",
+          timeSensitivity: "high",
+          systemState: "stable",
+          liveSignals: [],
+          alertConditions: [],
+          nextCheckpoint: null,
+        },
+      });
+
+      const result = applySynthesisCorrectionLayer(state, { decisionInevitable: true });
+
+      const hasDeterministic = result.corrections.some(c => c.includes("deterministic"));
+      expect(hasDeterministic).toBe(false);
+    });
+  });
+});

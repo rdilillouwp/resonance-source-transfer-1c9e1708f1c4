@@ -151,6 +151,7 @@ function scanOutputForLeaks(output: string): string {
 export function serializePublicDecisionOutput(
   decisionState: DecisionState,
   integrity?: { unrecoverableCorruption: boolean; corruptionDetected: boolean; recoverySucceeded: boolean },
+  options?: { decisionInevitable?: boolean },
 ): string {
   decisionState = stripSelectionTraceFromPublicOutput(decisionState);
 
@@ -176,7 +177,7 @@ export function serializePublicDecisionOutput(
     return scanOutputForLeaks(buildLowConfidenceOutput(decisionState));
   }
 
-  const correctionResult = applySynthesisCorrectionLayer(decisionState);
+  const correctionResult = applySynthesisCorrectionLayer(decisionState, { decisionInevitable: options?.decisionInevitable });
 
   if (correctionResult.success && correctionResult.output) {
     console.log(`[PUBLIC-SERIALIZER] Synthesis correction layer applied successfully (${correctionResult.corrections.length} corrections)`);

@@ -1290,7 +1290,8 @@ async function runSequentialLoop(
             }
 
             let routePostState = finalState;
-            let routePublicOutput = serializePublicDecisionOutput(routePostState);
+            const routeInevOpts = { decisionInevitable: currentAI.decisionInevitable === true };
+            let routePublicOutput = serializePublicDecisionOutput(routePostState, undefined, routeInevOpts);
 
             const privateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
             let validationResults = await runAllDecisionValidators(routePublicOutput, routePostState, privateArtifacts, [], synthOriginalInput, routeInevCtx);
@@ -1307,7 +1308,7 @@ async function runSequentialLoop(
                   recomputeResult.constraintSelection.selectionTrace.globalRecomputeCount = routeRecomputeCount;
                 }
                 routePostState = { ...routePostState, constraintSelection: recomputeResult.constraintSelection, dominantConstraint: recomputeResult.constraintSelection.dominant };
-                routePublicOutput = serializePublicDecisionOutput(routePostState);
+                routePublicOutput = serializePublicDecisionOutput(routePostState, undefined, routeInevOpts);
                 validationResults = await runAllDecisionValidators(routePublicOutput, routePostState, privateArtifacts, [], synthOriginalInput, routeInevCtx);
               } catch { break; }
             }
@@ -1476,7 +1477,8 @@ async function runSequentialLoop(
 
             const { finalState, terminalResolution } = await enforceSafety(decisionState, synthResult.synthesizedOutput, safetyInput);
             let safetyPostState = finalState;
-            let safetyPublicOutput = serializePublicDecisionOutput(safetyPostState);
+            const safetyInevOpts = { decisionInevitable: currentAI.decisionInevitable === true };
+            let safetyPublicOutput = serializePublicDecisionOutput(safetyPostState, undefined, safetyInevOpts);
 
             const privateArtifacts = safetyPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
             let validationResults = await runAllDecisionValidators(safetyPublicOutput, safetyPostState, privateArtifacts, [], safetyInput, safetyInevCtx);
@@ -1493,7 +1495,7 @@ async function runSequentialLoop(
                   recomputeResult.constraintSelection.selectionTrace.globalRecomputeCount = safetyRecomputeCount;
                 }
                 safetyPostState = { ...safetyPostState, constraintSelection: recomputeResult.constraintSelection, dominantConstraint: recomputeResult.constraintSelection.dominant };
-                safetyPublicOutput = serializePublicDecisionOutput(safetyPostState);
+                safetyPublicOutput = serializePublicDecisionOutput(safetyPostState, undefined, safetyInevOpts);
                 validationResults = await runAllDecisionValidators(safetyPublicOutput, safetyPostState, privateArtifacts, [], safetyInput, safetyInevCtx);
               } catch { break; }
             }
@@ -5799,7 +5801,8 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
                 const { finalState, terminalResolution } = await enforceTest(decisionState, synthResult.synthesizedOutput, synthOriginalInput);
                 let testPostState = finalState;
-                let testPublicOutput = serializePublicDecisionOutput(testPostState);
+                const testInevOpts = { decisionInevitable: currentAI.decisionInevitable === true };
+                let testPublicOutput = serializePublicDecisionOutput(testPostState, undefined, testInevOpts);
 
                 const privateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
                 let validationResults = await runAllDecisionValidators(testPublicOutput, testPostState, privateArtifacts, [], synthOriginalInput, testInevCtx);
@@ -5816,7 +5819,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                       recomputeResult.constraintSelection.selectionTrace.globalRecomputeCount = testRecomputeCount;
                     }
                     testPostState = { ...testPostState, constraintSelection: recomputeResult.constraintSelection, dominantConstraint: recomputeResult.constraintSelection.dominant };
-                    testPublicOutput = serializePublicDecisionOutput(testPostState);
+                    testPublicOutput = serializePublicDecisionOutput(testPostState, undefined, testInevOpts);
                     validationResults = await runAllDecisionValidators(testPublicOutput, testPostState, privateArtifacts, [], synthOriginalInput, testInevCtx);
                   } catch { break; }
                 }

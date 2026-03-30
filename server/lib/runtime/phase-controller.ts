@@ -378,7 +378,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
 
           if (leanMissing.length === 0 && !leanTerminal.blocksOutput) {
             const transitions = getSessionTransitionLogs(sessionId);
-            const leanPublicOutput = serializePublicDecisionOutput(leanState);
+            const leanPublicOutput = serializePublicDecisionOutput(leanState, undefined, { decisionInevitable: synthCurrentAI.decisionInevitable === true });
             const leanPrivateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
             const leanInevCtx = buildInevitabilityContextFromAI(synthCurrentAI, synthPhaseOutputs.map(p => p.phaseId), synthCurrentAI.isDecisionSession === true);
             const leanValidation = await runAllDecisionValidators(leanPublicOutput, leanState, leanPrivateArtifacts, transitions, synthOriginalInput, leanInevCtx);
@@ -585,7 +585,8 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         );
 
         let postValidationState = finalState;
-        let postPublicOutput = serializePublicDecisionOutput(postValidationState);
+        const pcInevOpts = { decisionInevitable: synthCurrentAI.decisionInevitable === true };
+        let postPublicOutput = serializePublicDecisionOutput(postValidationState, undefined, pcInevOpts);
 
         const privateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
         let validationResults = await runAllDecisionValidators(postPublicOutput, postValidationState, privateArtifacts, transitions, synthOriginalInput, mainInevCtx);
@@ -607,7 +608,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
               constraintSelection: recomputeResult.constraintSelection,
               dominantConstraint: recomputeResult.constraintSelection.dominant,
             };
-            postPublicOutput = serializePublicDecisionOutput(postValidationState);
+            postPublicOutput = serializePublicDecisionOutput(postValidationState, undefined, pcInevOpts);
             validationResults = await runAllDecisionValidators(postPublicOutput, postValidationState, privateArtifacts, transitions, synthOriginalInput, mainInevCtx);
           } catch (recompErr: any) {
             console.error(`[POST-SYNTHESIS] Session ${sessionId}: Post-validation recomputation failed:`, recompErr?.message);
@@ -926,7 +927,7 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
         unrecoverableCorruption: integrity.unrecoverableCorruption,
         corruptionDetected: integrity.corruptionDetected,
         recoverySucceeded: integrity.recoverySucceeded,
-      });
+      }, { decisionInevitable: ai.decisionInevitable === true });
 
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
         publicDecisionOutput: enforcedOutput,

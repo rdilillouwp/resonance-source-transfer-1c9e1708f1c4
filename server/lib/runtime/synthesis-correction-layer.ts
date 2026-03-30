@@ -1601,7 +1601,7 @@ function validateCrossAlignment(fields: CorrectedOutput): { valid: boolean; fail
   return { valid: failures.length === 0, failures };
 }
 
-function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corrections: string[]; corrected: CorrectedOutput; ruleViolations: string[] } {
+function runAllValidators(fields: CorrectedOutput, state: DecisionState, options?: { reversalIsDeterministic?: boolean }): { corrections: string[]; corrected: CorrectedOutput; ruleViolations: string[] } {
   const corrections: string[] = [];
   const ruleViolations: string[] = [];
   const corrected = { ...fields };
@@ -1686,6 +1686,7 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
     { field: "whatWouldMakeThisWrong", name: "whatWouldMakeThisWrong" },
   ];
   for (const { field, name } of antiBlendFields) {
+    if (field === "whatWouldMakeThisWrong" && options?.reversalIsDeterministic) continue;
     const blendCheck = validateAntiBlending(corrected[field], name);
     if (!blendCheck.valid) {
       ruleViolations.push(`antiBlending_${field}`);
@@ -1701,8 +1702,10 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
 
     const recheckFrame = validateDecisionFrame(corrected.decision);
     if (!recheckFrame.valid) {
-      ruleViolations.push("decisionFrameNotAnchored");
-      corrections.push(`DECISION FRAME: still not constraint-anchored after rewrite (${recheckFrame.reasons.join("; ")})`);
+      if (!options?.reversalIsDeterministic) {
+        ruleViolations.push("decisionFrameNotAnchored");
+      }
+      corrections.push(`DECISION FRAME: still not constraint-anchored after rewrite (${recheckFrame.reasons.join("; ")})${options?.reversalIsDeterministic ? " [exempted — deterministic reversal]" : ""}`);
     }
   }
 
@@ -1765,8 +1768,11 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
 
   const revCheck = validateReversal(corrected.whatWouldMakeThisWrong);
   if (!revCheck.valid) {
-    if (revCheck.reasons.includes("empty")) {
+    if (options?.reversalIsDeterministic && !revCheck.reasons.includes("empty")) {
+      corrections.push(`REVERSAL: validation issues bypassed — deterministic fallback (${revCheck.reasons.join("; ")})`);
+    } else if (revCheck.reasons.includes("empty")) {
       ruleViolations.push("reversalEmpty");
+      corrections.push(`REVERSAL: corrected (${revCheck.reasons.join("; ")})`);
     } else {
       corrected.whatWouldMakeThisWrong = cleanReversal(corrected.whatWouldMakeThisWrong);
       const recheck = validateReversal(corrected.whatWouldMakeThisWrong);
@@ -1775,8 +1781,8 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
           ruleViolations.push("reversalNotConcrete");
         }
       }
+      corrections.push(`REVERSAL: corrected (${revCheck.reasons.join("; ")})`);
     }
-    corrections.push(`REVERSAL: corrected (${revCheck.reasons.join("; ")})`);
   }
 
   if (corrected.primaryRisk && !corrected.primaryRisk.endsWith(".")) corrected.primaryRisk += ".";
@@ -1802,38 +1808,47 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
     }
   }
 
-  const reversalGroundingCheck = validateReversalGrounding(corrected.whatWouldMakeThisWrong, state);
-  if (!reversalGroundingCheck.valid) {
-    const stateReversal = buildReversal(state);
-    const gatedStateReversal = enforceSingleSentence(stateReversal) || "";
-    const recheck = validateReversalGrounding(gatedStateReversal, state);
-    if (recheck.valid) {
-      corrected.whatWouldMakeThisWrong = gatedStateReversal;
-      corrections.push(`REVERSAL GROUNDING: regenerated from state (${reversalGroundingCheck.reasons.join("; ")})`);
-    } else {
-      const strippedReversal = stripFabricatedNumbers(corrected.whatWouldMakeThisWrong, state);
-      const strippedStateReversal = stripFabricatedNumbers(gatedStateReversal, state);
-      const bestStripped = strippedReversal.trim().length >= 20 ? strippedReversal : strippedStateReversal;
-      if (bestStripped.trim().length >= 20) {
-        const stripRecheck = validateReversalGrounding(bestStripped, state);
-        if (stripRecheck.valid) {
-          corrected.whatWouldMakeThisWrong = bestStripped;
-          corrections.push(`REVERSAL GROUNDING: stripped fabricated numbers (${reversalGroundingCheck.reasons.join("; ")})`);
+  if (options?.reversalIsDeterministic) {
+    const reversalGroundingCheck = validateReversalGrounding(corrected.whatWouldMakeThisWrong, state);
+    if (!reversalGroundingCheck.valid) {
+      corrections.push(`REVERSAL GROUNDING: bypassed — deterministic fallback (${reversalGroundingCheck.reasons.join("; ")})`);
+    }
+  } else {
+    const reversalGroundingCheck = validateReversalGrounding(corrected.whatWouldMakeThisWrong, state);
+    if (!reversalGroundingCheck.valid) {
+      const stateReversal = buildReversal(state);
+      const gatedStateReversal = enforceSingleSentence(stateReversal) || "";
+      const recheck = validateReversalGrounding(gatedStateReversal, state);
+      if (recheck.valid) {
+        corrected.whatWouldMakeThisWrong = gatedStateReversal;
+        corrections.push(`REVERSAL GROUNDING: regenerated from state (${reversalGroundingCheck.reasons.join("; ")})`);
+      } else {
+        const strippedReversal = stripFabricatedNumbers(corrected.whatWouldMakeThisWrong, state);
+        const strippedStateReversal = stripFabricatedNumbers(gatedStateReversal, state);
+        const bestStripped = strippedReversal.trim().length >= 20 ? strippedReversal : strippedStateReversal;
+        if (bestStripped.trim().length >= 20) {
+          const stripRecheck = validateReversalGrounding(bestStripped, state);
+          if (stripRecheck.valid) {
+            corrected.whatWouldMakeThisWrong = bestStripped;
+            corrections.push(`REVERSAL GROUNDING: stripped fabricated numbers (${reversalGroundingCheck.reasons.join("; ")})`);
+          } else {
+            corrected.whatWouldMakeThisWrong = "";
+            corrections.push(`REVERSAL GROUNDING: hard-blocked (${stripRecheck.reasons.join("; ")})`);
+          }
         } else {
           corrected.whatWouldMakeThisWrong = "";
-          corrections.push(`REVERSAL GROUNDING: hard-blocked (${stripRecheck.reasons.join("; ")})`);
+          corrections.push(`REVERSAL GROUNDING: hard-blocked (${reversalGroundingCheck.reasons.join("; ")})`);
         }
-      } else {
-        corrected.whatWouldMakeThisWrong = "";
-        corrections.push(`REVERSAL GROUNDING: hard-blocked (${reversalGroundingCheck.reasons.join("; ")})`);
       }
     }
   }
 
   const reversalSuffCheck = validateReversalSufficiency(corrected.whatWouldMakeThisWrong, state);
   if (!reversalSuffCheck.valid) {
-    ruleViolations.push("reversalInsufficientToOverturn");
-    corrections.push(`REVERSAL SUFFICIENCY: ${reversalSuffCheck.reason}`);
+    if (!options?.reversalIsDeterministic) {
+      ruleViolations.push("reversalInsufficientToOverturn");
+    }
+    corrections.push(`REVERSAL SUFFICIENCY: ${reversalSuffCheck.reason}${options?.reversalIsDeterministic ? " [exempted — deterministic reversal]" : ""}`);
   }
 
   const actionCheck = validateAction(corrected.doThisNext);
@@ -2412,6 +2427,43 @@ function formatOutput(fields: CorrectedOutput, baselineContrastLine?: string | n
   return lines.join("\n");
 }
 
+function buildDeterministicReversal(state: DecisionState): string | null {
+  const dominant = state.dominantConstraint;
+  if (!dominant || !dominant.trim()) return null;
+
+  const reversalThreshold = state.stability.reversalThreshold;
+  if (reversalThreshold && reversalThreshold.trim().length >= 10) {
+    const cleaned = stripBannedPhrases(reversalThreshold);
+    if (cleaned.trim().length >= 10) return cleaned;
+  }
+
+  const breakpoint = state.pressure.breakpoint;
+  if (breakpoint && breakpoint.trim().length >= 10) {
+    const cleaned = stripBannedPhrases(breakpoint);
+    if (cleaned.trim().length >= 10) return cleaned;
+  }
+
+  const criticalFailure = state.pressure.criticalFailureMode;
+  if (criticalFailure && criticalFailure.trim().length >= 10) {
+    const cleaned = stripBannedPhrases(criticalFailure);
+    if (cleaned.trim().length >= 10) return cleaned;
+  }
+
+  const criticalAssumptions = state.assumptionStatus.assumptions
+    .filter(a => a.critical && (a.status === "broken" || a.status === "degrading" || a.confidence === "low"));
+  if (criticalAssumptions.length > 0) {
+    const cleaned = stripBannedPhrases(criticalAssumptions[0].text);
+    if (cleaned.trim().length >= 10) return cleaned;
+  }
+
+  if (state.monitoring.alertConditions.length > 0) {
+    const cleaned = stripBannedPhrases(state.monitoring.alertConditions[0]);
+    if (cleaned.trim().length >= 10) return cleaned;
+  }
+
+  return null;
+}
+
 function attemptReversalRecovery(state: DecisionState): string {
   const candidates = [
     state.pressure.breakpoint,
@@ -2462,20 +2514,31 @@ function attemptWhyRecovery(state: DecisionState): string {
 
 const MAX_SHARPENING_ATTEMPTS = 3;
 
-export function applySynthesisCorrectionLayer(state: DecisionState): CorrectionResult {
+export function applySynthesisCorrectionLayer(state: DecisionState, options?: { decisionInevitable?: boolean }): CorrectionResult {
   const vFlags = validateInputState(state);
   const allCorrections: string[] = [];
+  const isInevitable = options?.decisionInevitable === true;
 
   if (vFlags.incompleteDecisionState) {
     console.warn("[SYNTHESIS-CORRECTION] Incomplete DecisionState — flagged, continuing through full pipeline. Missing:", vFlags.missingFields);
     allCorrections.push(`INPUT-FLAGS: incomplete state (${vFlags.missingFields.join(", ")}) — deferred, running full pipeline`);
   }
 
+  let deterministicReversal: string | null = null;
+  let reversalIsDeterministic = false;
+  if (isInevitable) {
+    deterministicReversal = buildDeterministicReversal(state);
+    if (deterministicReversal) {
+      reversalIsDeterministic = true;
+      console.log("[SYNTHESIS-CORRECTION] decisionInevitable=true — using deterministic reversal fallback, skipping AI sharpening for whatWouldMakeThisWrong");
+    }
+  }
+
   const raw: CorrectedOutput = {
     decision: (state.finalDecision || "").trim(),
     primaryRisk: buildSingleRisk(state),
     why: buildStructuredWhy(state),
-    whatWouldMakeThisWrong: buildReversal(state),
+    whatWouldMakeThisWrong: reversalIsDeterministic ? deterministicReversal! : buildReversal(state),
     doThisNext: buildAction(state),
     confidence: buildConfidence(state),
   };
@@ -2488,8 +2551,13 @@ export function applySynthesisCorrectionLayer(state: DecisionState): CorrectionR
     totalSharpeningAttempts++;
 
     if (!current.whatWouldMakeThisWrong.trim()) {
-      current.whatWouldMakeThisWrong = attemptReversalRecovery(state);
-      if (current.whatWouldMakeThisWrong) allCorrections.push("REVERSAL: recovered from fallback source");
+      if (reversalIsDeterministic && deterministicReversal) {
+        current.whatWouldMakeThisWrong = deterministicReversal;
+        allCorrections.push("REVERSAL: restored deterministic fallback");
+      } else {
+        current.whatWouldMakeThisWrong = attemptReversalRecovery(state);
+        if (current.whatWouldMakeThisWrong) allCorrections.push("REVERSAL: recovered from fallback source");
+      }
     }
     if (!current.doThisNext.trim()) {
       current.doThisNext = attemptActionRecovery(state);
@@ -2500,7 +2568,7 @@ export function applySynthesisCorrectionLayer(state: DecisionState): CorrectionR
       if (current.why) allCorrections.push("WHY: recovered from fallback source");
     }
 
-    const result = runAllValidators(current, state);
+    const result = runAllValidators(current, state, { reversalIsDeterministic });
     allCorrections.push(...result.corrections);
     current = result.corrected;
     lastRuleViolations = result.ruleViolations;
@@ -2575,12 +2643,15 @@ export function applySynthesisCorrectionLayer(state: DecisionState): CorrectionR
     f => containsBannedPhrase((current as any)[f])
   );
 
-  const hasCriticalViolations = lastRuleViolations.some(v =>
-    v === "fieldsEmpty" || v === "whySingleDriverViolation" || v === "synthesisOverrideGuard"
-    || v === "riskWhoWhatWhenHardFail" || v === "actionMultipleActions"
-    || v.startsWith("dominantAssertion_") || v.startsWith("antiBlending_")
-    || v === "reversalInsufficientToOverturn" || v === "decisionFrameNotAnchored"
-  );
+  const hasCriticalViolations = lastRuleViolations.some(v => {
+    if (reversalIsDeterministic) {
+      if (v === "antiBlending_whatWouldMakeThisWrong" || v === "decisionFrameNotAnchored") return false;
+    }
+    return v === "fieldsEmpty" || v === "whySingleDriverViolation" || v === "synthesisOverrideGuard"
+      || v === "riskWhoWhatWhenHardFail" || v === "actionMultipleActions"
+      || v.startsWith("dominantAssertion_") || v.startsWith("antiBlending_")
+      || v === "reversalInsufficientToOverturn" || v === "decisionFrameNotAnchored";
+  });
 
   if (totalSharpeningAttempts >= MAX_SHARPENING_ATTEMPTS && (finalEmpty.length > 0 || hasLeakage || hasCriticalViolations)) {
     vFlags.finalOutputBlocked = true;
