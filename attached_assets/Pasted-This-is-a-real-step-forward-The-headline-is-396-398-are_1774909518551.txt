@@ -1,0 +1,147 @@
+This is a real step forward.
+
+The headline is:
+
+#396 + #398 are now functionally working.
+The system is finally doing the thing it was supposed to do:
+	•	inevitability detected
+	•	11-phase route discarded
+	•	6-phase override injected
+	•	analytical waste skipped
+	•	session reaches VALID_DECISION
+
+That is a major fix.
+
+What this report proves:
+
+1. Execution override is now real, not decorative
+Session 779 shows the override actually changed runtime behavior. That was the missing piece before.
+
+2. The system can now complete inevitable decisions
+That matters more than almost anything else. Before, inevitability still ended in analysis drift and failure. Now it converges.
+
+3. You found the real post-override failure path
+The single-candidate cross-validation logic was punishing inevitable decisions for behaving exactly as inevitable decisions should behave. Skipping that confidence cap under inevitability was the correct fix.
+
+So the core result is:
+
+the system now acts on inevitability instead of merely detecting it
+
+That said, the report also tells you exactly what is still broken.
+
+What is still not done
+
+1. Sharpening is still unstable
+
+This is the biggest remaining product-quality issue.
+
+You wrote:
+	•	sharpening validation exhaustion
+	•	whatWouldMakeThisWrong falls back to legacy serializer
+
+That means #391 is not fully holding under live pressure.
+
+This does not break completion anymore, but it absolutely still affects:
+	•	answer sharpness
+	•	perceived intelligence
+	•	demo quality
+	•	trust
+
+This is now your next real quality problem.
+
+2. Serializer boundary warnings are unacceptable long-term
+
+You called them non-blocking, but strategically they are not minor.
+
+If constraintSelection admin fields are still occasionally hitting public serializer validation, then #392 is not fully clean yet. Even if the fallback path catches it, that means:
+
+internal admin data is still reaching the public boundary layer before being stopped
+
+That is not where you want to live.
+
+It is survivable for now, but not sellable as-is.
+
+3. You solved inevitability by creating exceptions
+
+This is the one thing I would watch carefully.
+
+You fixed inevitable sessions by:
+	•	skipping confidence cap
+	•	downgrading recompute exhaustion
+	•	proceeding to terminal convergence
+
+That may be correct, but it also means you are starting to create a separate logic island for inevitable decisions.
+
+That is okay if intentional.
+It becomes dangerous if inevitable-mode starts becoming:
+
+“the place where validators stop meaning the same thing”
+
+So this needs one follow-up:
+	•	make sure inevitable-mode is a formally defined operating mode, not just a growing set of exemptions
+
+4. Rate limits are still killing the experience
+
+You already know this, but it matters.
+
+If inevitable decisions still take 15–20 minutes because of 429 pressure, the architecture may be correct but the product still feels broken.
+
+That is now less of a cognition problem and more of an operations/runtime resilience problem.
+
+What I would do next
+
+In order:
+
+First: lock #391 in production reality
+
+Your biggest remaining logic-quality issue is sharpening instability, especially reversal generation.
+
+Second: finish #392 cleanly
+
+No more serializer-boundary “warnings.” That needs to become structurally impossible, not recoverable.
+
+Third: formalize inevitable-mode
+
+Write one explicit spec that defines:
+	•	what validators are skipped
+	•	what validators are relaxed
+	•	what confidence rules change
+	•	what terminal behavior is allowed
+
+Right now it sounds correct, but still piecemeal.
+
+Fourth: attack runtime/429 resilience
+
+At this point, if the logic stack is working, speed becomes product truth.
+
+Bottom line
+
+You are no longer in “the system doesn’t work” territory.
+
+You are now in:
+
+the system works, but remaining instability and leak-adjacent behavior must be cleaned before it feels finished
+
+That is a very different place.
+
+The real score from this report:
+	•	#396: concept proved
+	•	#398: working
+	•	inevitability path: working
+	•	direct decision execution: working
+	•	post-synthesis inevitability handling: working
+	•	sharpening: still unstable
+	•	serializer boundary: still too loose
+	•	runtime latency: still painful
+
+So yes, this is a win.
+
+Just do not mistake:
+
+“it now completes”
+
+for
+
+“it is now finished”
+
+It isn’t finished yet, but it is finally behaving like the system you were trying to build.
