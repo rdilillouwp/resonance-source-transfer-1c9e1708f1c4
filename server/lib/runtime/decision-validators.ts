@@ -175,7 +175,16 @@ export function validatePublicSerializerBoundary(
     return { valid: false, errors, warnings };
   }
 
-  scanObjectRecursive(input, "", errors);
+  if (typeof input === "string") {
+    for (const field of FORBIDDEN_ADMIN_FIELDS) {
+      const pattern = new RegExp(`"${field}"\\s*:`);
+      if (pattern.test(input)) {
+        errors.push(`Public serializer output contains forbidden admin field pattern: "${field}"`);
+      }
+    }
+  } else {
+    scanObjectRecursive(input, "", errors);
+  }
 
   return { valid: errors.length === 0, errors, warnings };
 }
@@ -1041,9 +1050,16 @@ export async function runAllDecisionValidators(
     reason: t.reason,
   }));
 
+  let parsedPublicOutput: unknown = null;
+  try {
+    parsedPublicOutput = JSON.parse(publicOutput);
+  } catch {
+    parsedPublicOutput = publicOutput;
+  }
+
   const results: Record<string, DecisionValidationResult> = {
     noPrivateLeakage: validateNoPrivateLeakage(publicOutput, privateArtifacts),
-    serializerBoundary: validatePublicSerializerBoundary(decisionState),
+    serializerBoundary: validatePublicSerializerBoundary(parsedPublicOutput),
     stateCompleteness: validateDecisionStateCompleteness(decisionState),
     requiredFieldsHard: validateRequiredFieldsHard(publicOutput),
     primaryRiskAlignment: validatePrimaryRiskAlignment(decisionState),
