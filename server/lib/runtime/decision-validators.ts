@@ -564,13 +564,25 @@ export function validateConstraintCandidateIntegrity(
   for (let i = 0; i < cs.candidates.length; i++) {
     const c = cs.candidates[i];
     if (!c.affectedSystem) {
-      errors.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing affectedSystem — 3-component integrity violated`);
+      if (options?.decisionInevitable) {
+        warnings.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing affectedSystem — downgraded under inevitability`);
+      } else {
+        errors.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing affectedSystem — 3-component integrity violated`);
+      }
     }
     if (!c.failureMode) {
-      errors.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing failureMode — 3-component integrity violated`);
+      if (options?.decisionInevitable) {
+        warnings.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing failureMode — downgraded under inevitability`);
+      } else {
+        errors.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing failureMode — 3-component integrity violated`);
+      }
     }
     if (!c.consequencePath) {
-      errors.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing consequencePath — 3-component integrity violated`);
+      if (options?.decisionInevitable) {
+        warnings.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing consequencePath — downgraded under inevitability`);
+      } else {
+        errors.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing consequencePath — 3-component integrity violated`);
+      }
     }
   }
 

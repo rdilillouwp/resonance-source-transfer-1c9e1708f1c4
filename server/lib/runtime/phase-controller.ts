@@ -434,7 +434,8 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
       if (synthProgressiveState?.constraintSelection) {
         try {
           const { runPreSynthesisEnforcementSequence } = await import("./constraint-selection-engine");
-          const preSynthResult = await runPreSynthesisEnforcementSequence(synthProgressiveState, synthOriginalInput, inevitabilityGateOptions);
+          const preSynthInevOptions = { decisionInevitable: synthAIForTier.decisionInevitable === true };
+          const preSynthResult = await runPreSynthesisEnforcementSequence(synthProgressiveState, synthOriginalInput, preSynthInevOptions);
 
           if (!preSynthResult.passed) {
             console.error(`[PRE-SYNTHESIS] Session ${sessionId}: Enforcement sequence FAILED: ${preSynthResult.errors.join("; ")}`);
@@ -460,7 +461,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
                 constraintSelection: recomputeResult.constraintSelection,
                 dominantConstraint: recomputeResult.constraintSelection.dominant,
               };
-              const recheck = await runPreSynthesisEnforcementSequence(synthProgressiveState, synthOriginalInput, inevitabilityGateOptions);
+              const recheck = await runPreSynthesisEnforcementSequence(synthProgressiveState, synthOriginalInput, preSynthInevOptions);
               if (!recheck.passed) {
                 console.error(`[PRE-SYNTHESIS] Session ${sessionId}: Enforcement HARD FAIL after recomputation — session must fail: ${recheck.errors.join("; ")}`);
                 await logSessionEvent(sessionId, "pre_synthesis_enforcement_hard_fail", { errors: recheck.errors });
