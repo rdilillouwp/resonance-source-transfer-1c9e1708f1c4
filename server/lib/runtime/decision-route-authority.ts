@@ -11,6 +11,17 @@ export type PhaseFamily =
   | "packaging"
   | "psychological";
 
+/*
+ * PHASE FAMILY TAXONOMY NOTE:
+ * phaseFamily represents which processing PIPELINE a phase belongs to, not
+ * the processing technique used within the phase. Phases 1-6 use techniques
+ * like "literal observation" and "symbolic parsing" but they apply these
+ * techniques WITHIN the decision pipeline to process decision inputs.
+ * Phase 7 uses literal observation for content-analysis (non-decision) work.
+ * This is why phase_1 ("Literal Observation Layer") has phaseFamily="decision"
+ * while phase_7 ("Output Construction") has phaseFamily="literal_observation".
+ */
+
 function loadPhaseRegistryFromProtocol(): Record<string, PhaseFamily> {
   try {
     const phasesPath = join(process.cwd(), "protocol/generated/protocol.phases.json");
@@ -204,6 +215,11 @@ export function classifyDecisionInput(input: string): DecisionClassification {
       return { isDecision: true, confidence: "low", signals, routeAuthoritySource: "pre_route_classifier" };
     }
     return { isDecision: true, confidence: "medium", signals, routeAuthoritySource: "pre_route_classifier" };
+  }
+
+  if (nonExplicitMarkerCount >= 2 && !hasContentAnalysis) {
+    signals.push("implied_decision_uncertainty_bias");
+    return { isDecision: true, confidence: "low", signals, routeAuthoritySource: "pre_route_classifier" };
   }
 
   return {
