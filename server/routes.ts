@@ -352,7 +352,7 @@ async function runSequentialLoop(
   const sessionAI = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
   const persistedGovernorTier = sessionAI.governorTier as GovernorTier | undefined;
   let governorTier: GovernorTier = persistedGovernorTier ?? governorClassifyInput(input).tier;
-  const governorLoopStartMs = Date.now();
+  let governorLoopStartMs = Date.now();
   let governorModelCallCount = 0;
   const governorEscalationEvents: EscalationEvent[] = [];
   let governorRetries = 0;
@@ -397,11 +397,87 @@ async function runSequentialLoop(
             },
           });
           await storage.updateSessionStatus(sessionId, "in_progress", 0);
+
+          const clearedAccumulators: string[] = [];
+          if (completedPhaseIds.size > 0) {
+            const prevCompletedCount = completedPhaseIds.size;
+            completedPhaseIds.clear();
+            clearedAccumulators.push(`completedPhaseIds (${prevCompletedCount} entries cleared)`);
+          } else {
+            clearedAccumulators.push("completedPhaseIds (already empty)");
+          }
+          if (coreFailed) {
+            coreFailed = false;
+            clearedAccumulators.push("coreFailed (reset to false)");
+          }
+          if (timedOutPhases.length > 0) {
+            const prevCount = timedOutPhases.length;
+            timedOutPhases.length = 0;
+            clearedAccumulators.push(`timedOutPhases (${prevCount} entries cleared)`);
+          }
+          if (governorModelCallCount > 0) {
+            governorModelCallCount = 0;
+            clearedAccumulators.push("governorModelCallCount (reset to 0)");
+          }
+          if (governorRetries > 0) {
+            governorRetries = 0;
+            clearedAccumulators.push("governorRetries (reset to 0)");
+          }
+          if (governorValidationFailures > 0) {
+            governorValidationFailures = 0;
+            clearedAccumulators.push("governorValidationFailures (reset to 0)");
+          }
+          if (governorEscalationEvents.length > 0) {
+            const prevEscCount = governorEscalationEvents.length;
+            governorEscalationEvents.length = 0;
+            clearedAccumulators.push(`governorEscalationEvents (${prevEscCount} entries cleared)`);
+          }
+          if (governorFinalDecisionType !== null) {
+            governorFinalDecisionType = null;
+            clearedAccumulators.push("governorFinalDecisionType (reset to null)");
+          }
+          governorLoopStartMs = Date.now();
+          clearedAccumulators.push("governorLoopStartMs (reset to current time)");
+
+          governorTier = persistedGovernorTier ?? governorClassifyInput(input).tier;
+          clearedAccumulators.push(`governorTier (reset to ${governorTier})`);
+
+          try {
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              decisionState: null,
+              progressiveStatePhases: [],
+            });
+            clearedAccumulators.push("progressiveDecisionState (cleared from DB)");
+          } catch (dsResetErr: any) {
+            console.error(`[SEQ] Session ${sessionId}: Failed to reset progressive decision state on reroute — aborting restart:`, dsResetErr?.message);
+            clearedAccumulators.push("progressiveDecisionState (reset FAILED — aborting)");
+            await storage.createAuditLog({
+              sessionId,
+              action: "decision_route_hard_restart_aborted",
+              details: {
+                reason: "progressive_state_reset_failed",
+                error: dsResetErr?.message?.slice(0, 500),
+                restartFromPhase: routePhases[0],
+                previousPhase: currentPhaseId,
+                clearedAccumulators,
+              },
+            });
+            await storage.updateSessionStatus(sessionId, "failed", i);
+            break;
+          }
+
           await storage.createAuditLog({
             sessionId,
             action: "decision_route_hard_restart",
-            details: { reason: "forbidden_phase_encountered", restartFromPhase: routePhases[0], previousPhase: currentPhaseId },
+            details: {
+              reason: "forbidden_phase_encountered",
+              restartFromPhase: routePhases[0],
+              previousPhase: currentPhaseId,
+              loopStateReset: true,
+              clearedAccumulators,
+            },
           });
+          console.log(`[SEQ] Session ${sessionId}: Loop state reset on reroute — cleared: ${clearedAccumulators.join(", ")}`);
           i = -1;
           continue;
         }
