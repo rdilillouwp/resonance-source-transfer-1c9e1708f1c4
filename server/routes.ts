@@ -6671,16 +6671,103 @@ Rules:
       const toneScoreMap: Record<string, number> = { A: 20, B: 40, C: 60, D: 80, E: 95 };
       const serverToneToleranceScore = toneScoreMap[tonePrimary] || 20;
 
+      const questionScoring: Record<string, { symbolic: number; emotional: number }[]> = {
+        work_q1: [
+          { symbolic: 10, emotional: 5 }, { symbolic: 25, emotional: 10 },
+          { symbolic: 10, emotional: 30 }, { symbolic: 20, emotional: 20 },
+        ],
+        work_q2: [
+          { symbolic: 5, emotional: 5 }, { symbolic: 20, emotional: 5 },
+          { symbolic: 5, emotional: 30 }, { symbolic: 35, emotional: 15 },
+        ],
+        personal_q1: [
+          { symbolic: 5, emotional: 5 }, { symbolic: 20, emotional: 5 },
+          { symbolic: 25, emotional: 15 }, { symbolic: 35, emotional: 20 },
+        ],
+        personal_q2: [
+          { symbolic: 10, emotional: 5 }, { symbolic: 20, emotional: 10 },
+          { symbolic: 5, emotional: 30 }, { symbolic: 15, emotional: 35 },
+        ],
+        learning_q1: [
+          { symbolic: 10, emotional: 5 }, { symbolic: 5, emotional: 10 },
+          { symbolic: 30, emotional: 15 }, { symbolic: 15, emotional: 25 },
+        ],
+        learning_q2: [
+          { symbolic: 5, emotional: 5 }, { symbolic: 15, emotional: 10 },
+          { symbolic: 20, emotional: 15 }, { symbolic: 30, emotional: 25 },
+        ],
+        creative_q1: [
+          { symbolic: 15, emotional: 5 }, { symbolic: 10, emotional: 15 },
+          { symbolic: 5, emotional: 20 }, { symbolic: 25, emotional: 10 },
+        ],
+        creative_q2: [
+          { symbolic: 20, emotional: 10 }, { symbolic: 5, emotional: 25 },
+          { symbolic: 10, emotional: 15 }, { symbolic: 15, emotional: 20 },
+        ],
+        specific_q1: [
+          { symbolic: 10, emotional: 5 }, { symbolic: 15, emotional: 10 },
+          { symbolic: 25, emotional: 15 }, { symbolic: 30, emotional: 20 },
+        ],
+        specific_q2: [
+          { symbolic: 10, emotional: 5 }, { symbolic: 15, emotional: 10 },
+          { symbolic: 5, emotional: 30 }, { symbolic: 20, emotional: 15 },
+        ],
+        work_sec_q1: [
+          { symbolic: 10, emotional: 5 }, { symbolic: 5, emotional: 5 },
+          { symbolic: 10, emotional: 15 }, { symbolic: 30, emotional: 20 },
+        ],
+        work_sec_q2: [
+          { symbolic: 15, emotional: 5 }, { symbolic: 5, emotional: 20 },
+          { symbolic: 10, emotional: 25 }, { symbolic: 25, emotional: 10 },
+        ],
+        personal_sec_q1: [
+          { symbolic: 5, emotional: 20 }, { symbolic: 15, emotional: 25 },
+          { symbolic: 20, emotional: 10 }, { symbolic: 30, emotional: 15 },
+        ],
+        personal_sec_q2: [
+          { symbolic: 25, emotional: 15 }, { symbolic: 10, emotional: 20 },
+          { symbolic: 15, emotional: 5 }, { symbolic: 5, emotional: 30 },
+        ],
+        learning_sec_q1: [
+          { symbolic: 10, emotional: 5 }, { symbolic: 5, emotional: 10 },
+          { symbolic: 30, emotional: 15 }, { symbolic: 35, emotional: 25 },
+        ],
+        learning_sec_q2: [
+          { symbolic: 5, emotional: 10 }, { symbolic: 15, emotional: 15 },
+          { symbolic: 25, emotional: 20 }, { symbolic: 20, emotional: 5 },
+        ],
+        creative_sec_q1: [
+          { symbolic: 15, emotional: 20 }, { symbolic: 10, emotional: 25 },
+          { symbolic: 5, emotional: 15 }, { symbolic: 30, emotional: 10 },
+        ],
+        creative_sec_q2: [
+          { symbolic: 15, emotional: 20 }, { symbolic: 5, emotional: 25 },
+          { symbolic: 25, emotional: 10 }, { symbolic: 20, emotional: 5 },
+        ],
+        specific_sec_q1: [
+          { symbolic: 25, emotional: 5 }, { symbolic: 15, emotional: 15 },
+          { symbolic: 5, emotional: 30 }, { symbolic: 20, emotional: 10 },
+        ],
+        specific_sec_q2: [
+          { symbolic: 5, emotional: 5 }, { symbolic: 25, emotional: 15 },
+          { symbolic: 20, emotional: 20 }, { symbolic: 10, emotional: 25 },
+        ],
+      };
+
       let serverSymbolicScore = 0;
       let serverEmotionalScore = 0;
-      const answerScoreMap: Record<number, number> = { 0: 10, 1: 15, 2: 25, 3: 35 };
       if (rawAnswers && typeof rawAnswers === "object") {
         for (const [key, value] of Object.entries(rawAnswers)) {
           if (key.startsWith("_") || key === "global_anchor" || key === "cross_q1") continue;
           if (typeof value === "number" && value >= 0 && value <= 3) {
-            const score = answerScoreMap[value] || 10;
-            serverSymbolicScore += score;
-            serverEmotionalScore += score;
+            const qScores = questionScoring[key];
+            if (qScores && qScores[value]) {
+              serverSymbolicScore += qScores[value].symbolic;
+              serverEmotionalScore += qScores[value].emotional;
+            } else {
+              serverSymbolicScore += 10;
+              serverEmotionalScore += 10;
+            }
           }
         }
       }
@@ -6726,8 +6813,16 @@ Rules:
       };
       const serverIdentityTier = tierMap[serverDecisionStyle] || "T7";
 
-      const validGaps = ["ALIGNED", "MODERATE", "HIGH_SPLIT"];
-      const serverCrossContextGap = validGaps.includes(crossContextGap) ? crossContextGap : "MODERATE";
+      let serverCrossContextGap = "MODERATE";
+      if (rawAnswers && typeof rawAnswers === "object" && typeof rawAnswers.cross_q1 === "number") {
+        const crossGapMap: Record<number, string> = {
+          0: "ALIGNED", 1: "MODERATE", 2: "MODERATE", 3: "HIGH_SPLIT", 4: "HIGH_SPLIT",
+        };
+        serverCrossContextGap = crossGapMap[rawAnswers.cross_q1] ?? "MODERATE";
+      } else {
+        const validGaps = ["ALIGNED", "MODERATE", "HIGH_SPLIT"];
+        serverCrossContextGap = validGaps.includes(crossContextGap) ? crossContextGap : "MODERATE";
+      }
 
       const profile = await storage.createCalibrationProfile({
         inviteCodeId: invite.id,

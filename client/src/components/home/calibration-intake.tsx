@@ -152,16 +152,16 @@ const SECONDARY_QUESTIONS: Record<string, QuestionDef[]> = {
     },
     {
       id: "personal_sec_q2",
-      text: "What usually causes you to second-guess yourself?",
-      options: ["Lack of clarity", "Too many variables", "Emotional uncertainty", "Something not feeling right"],
+      text: "What do you tend to avoid when making a personal decision?",
+      options: ["Confronting the real issue", "Asking for input", "Committing too early", "Letting emotions lead"],
       category: "secondary",
     },
   ],
   "Learning / skill building": [
     {
       id: "learning_sec_q1",
-      text: "What kind of feedback helps you improve fastest?",
-      options: ["Direct correction", "Step-by-step guidance", "Seeing examples", "Understanding the why behind mistakes"],
+      text: "What signals tell you that you've truly understood something?",
+      options: ["I can explain it simply", "I can apply it without thinking", "I see connections to other things", "It changes how I see the problem"],
       category: "secondary",
     },
     {
@@ -174,8 +174,8 @@ const SECONDARY_QUESTIONS: Record<string, QuestionDef[]> = {
   "Creative / ideas": [
     {
       id: "creative_sec_q1",
-      text: "What usually kills a creative idea for you?",
-      options: ["Overthinking it", "Lack of validation", "Not knowing where to start", "Losing momentum"],
+      text: "What happens to most of your creative ideas?",
+      options: ["They stay half-formed", "They get diluted by feedback", "They lose urgency over time", "They evolve into something different"],
       category: "secondary",
     },
     {
@@ -188,8 +188,8 @@ const SECONDARY_QUESTIONS: Record<string, QuestionDef[]> = {
   "Something specific": [
     {
       id: "specific_sec_q1",
-      text: "What's been the biggest obstacle so far?",
-      options: ["Not enough information", "Too many options", "Emotional complexity", "Not knowing where to start"],
+      text: "What makes this situation harder than it looks from the outside?",
+      options: ["Hidden dependencies", "Conflicting priorities", "Emotional stakes", "Unclear success criteria"],
       category: "secondary",
     },
     {
@@ -203,8 +203,14 @@ const SECONDARY_QUESTIONS: Record<string, QuestionDef[]> = {
 
 const CROSS_CONTEXT_QUESTION: QuestionDef = {
   id: "cross_q1",
-  text: "Do you approach your own decisions the same way you approach helping others?",
-  options: ["Yes", "Somewhat", "No"],
+  text: "How does your decision-making shift between personal choices and helping others?",
+  options: [
+    "I use the same process — logic first, regardless of context",
+    "I'm more intuitive for myself but structured when helping others",
+    "I lead with empathy for others but detach when it's my own decision",
+    "I overthink my own decisions but feel clear-headed helping others",
+    "They feel like completely different modes — I barely recognize the overlap",
+  ],
   category: "cross",
 };
 
@@ -215,24 +221,163 @@ const GLOBAL_ANCHOR: QuestionDef = {
   category: "anchor",
 };
 
+const QUESTION_SCORING: Record<string, { symbolic: number; emotional: number }[]> = {
+  work_q1: [
+    { symbolic: 10, emotional: 5 },
+    { symbolic: 25, emotional: 10 },
+    { symbolic: 10, emotional: 30 },
+    { symbolic: 20, emotional: 20 },
+  ],
+  work_q2: [
+    { symbolic: 5, emotional: 5 },
+    { symbolic: 20, emotional: 5 },
+    { symbolic: 5, emotional: 30 },
+    { symbolic: 35, emotional: 15 },
+  ],
+  personal_q1: [
+    { symbolic: 5, emotional: 5 },
+    { symbolic: 20, emotional: 5 },
+    { symbolic: 25, emotional: 15 },
+    { symbolic: 35, emotional: 20 },
+  ],
+  personal_q2: [
+    { symbolic: 10, emotional: 5 },
+    { symbolic: 20, emotional: 10 },
+    { symbolic: 5, emotional: 30 },
+    { symbolic: 15, emotional: 35 },
+  ],
+  learning_q1: [
+    { symbolic: 10, emotional: 5 },
+    { symbolic: 5, emotional: 10 },
+    { symbolic: 30, emotional: 15 },
+    { symbolic: 15, emotional: 25 },
+  ],
+  learning_q2: [
+    { symbolic: 5, emotional: 5 },
+    { symbolic: 15, emotional: 10 },
+    { symbolic: 20, emotional: 15 },
+    { symbolic: 30, emotional: 25 },
+  ],
+  creative_q1: [
+    { symbolic: 15, emotional: 5 },
+    { symbolic: 10, emotional: 15 },
+    { symbolic: 5, emotional: 20 },
+    { symbolic: 25, emotional: 10 },
+  ],
+  creative_q2: [
+    { symbolic: 20, emotional: 10 },
+    { symbolic: 5, emotional: 25 },
+    { symbolic: 10, emotional: 15 },
+    { symbolic: 15, emotional: 20 },
+  ],
+  specific_q1: [
+    { symbolic: 10, emotional: 5 },
+    { symbolic: 15, emotional: 10 },
+    { symbolic: 25, emotional: 15 },
+    { symbolic: 30, emotional: 20 },
+  ],
+  specific_q2: [
+    { symbolic: 10, emotional: 5 },
+    { symbolic: 15, emotional: 10 },
+    { symbolic: 5, emotional: 30 },
+    { symbolic: 20, emotional: 15 },
+  ],
+  work_sec_q1: [
+    { symbolic: 10, emotional: 5 },
+    { symbolic: 5, emotional: 5 },
+    { symbolic: 10, emotional: 15 },
+    { symbolic: 30, emotional: 20 },
+  ],
+  work_sec_q2: [
+    { symbolic: 15, emotional: 5 },
+    { symbolic: 5, emotional: 20 },
+    { symbolic: 10, emotional: 25 },
+    { symbolic: 25, emotional: 10 },
+  ],
+  personal_sec_q1: [
+    { symbolic: 5, emotional: 20 },
+    { symbolic: 15, emotional: 25 },
+    { symbolic: 20, emotional: 10 },
+    { symbolic: 30, emotional: 15 },
+  ],
+  personal_sec_q2: [
+    { symbolic: 25, emotional: 15 },
+    { symbolic: 10, emotional: 20 },
+    { symbolic: 15, emotional: 5 },
+    { symbolic: 5, emotional: 30 },
+  ],
+  learning_sec_q1: [
+    { symbolic: 10, emotional: 5 },
+    { symbolic: 5, emotional: 10 },
+    { symbolic: 30, emotional: 15 },
+    { symbolic: 35, emotional: 25 },
+  ],
+  learning_sec_q2: [
+    { symbolic: 5, emotional: 10 },
+    { symbolic: 15, emotional: 15 },
+    { symbolic: 25, emotional: 20 },
+    { symbolic: 20, emotional: 5 },
+  ],
+  creative_sec_q1: [
+    { symbolic: 15, emotional: 20 },
+    { symbolic: 10, emotional: 25 },
+    { symbolic: 5, emotional: 15 },
+    { symbolic: 30, emotional: 10 },
+  ],
+  creative_sec_q2: [
+    { symbolic: 15, emotional: 20 },
+    { symbolic: 5, emotional: 25 },
+    { symbolic: 25, emotional: 10 },
+    { symbolic: 20, emotional: 5 },
+  ],
+  specific_sec_q1: [
+    { symbolic: 25, emotional: 5 },
+    { symbolic: 15, emotional: 15 },
+    { symbolic: 5, emotional: 30 },
+    { symbolic: 20, emotional: 10 },
+  ],
+  specific_sec_q2: [
+    { symbolic: 5, emotional: 5 },
+    { symbolic: 25, emotional: 15 },
+    { symbolic: 20, emotional: 20 },
+    { symbolic: 10, emotional: 25 },
+  ],
+};
+
 function scoreAnswer(questionId: string, answerIndex: number): { symbolic: number; emotional: number } {
-  const scoringMap: Record<number, { symbolic: number; emotional: number }> = {
-    0: { symbolic: 10, emotional: 10 },
-    1: { symbolic: 15, emotional: 15 },
-    2: { symbolic: 25, emotional: 25 },
-    3: { symbolic: 35, emotional: 35 },
-  };
-  return scoringMap[answerIndex] || { symbolic: 10, emotional: 10 };
+  const questionScores = QUESTION_SCORING[questionId];
+  if (questionScores && answerIndex >= 0 && answerIndex < questionScores.length) {
+    return questionScores[answerIndex];
+  }
+  return { symbolic: 10, emotional: 10 };
 }
 
 function computeDecisionStyle(answers: Record<string, number>): string {
-  const values = Object.values(answers);
-  const avg = values.length > 0 ? values.reduce((s, v) => s + v, 0) / values.length : 0;
-  if (avg <= 0.5) return "EXECUTION";
-  if (avg <= 1.2) return "SYSTEM";
-  if (avg <= 2) return "HUMAN";
-  if (avg <= 2.8) return "ABSTRACT";
-  return "HIGH_INTENSITY";
+  const categoryVotes: Record<string, number> = {
+    EXECUTION: 0, SYSTEM: 0, HUMAN: 0, ABSTRACT: 0
+  };
+  const answerCategoryMap: Record<number, string> = {
+    0: "EXECUTION",
+    1: "SYSTEM",
+    2: "HUMAN",
+    3: "ABSTRACT",
+  };
+  for (const [key, value] of Object.entries(answers)) {
+    if (key.startsWith("_") || key === "global_anchor" || key === "cross_q1") continue;
+    if (typeof value === "number" && value >= 0 && value <= 3) {
+      const cat = answerCategoryMap[value];
+      if (cat) categoryVotes[cat]++;
+    }
+  }
+  let bestStyle = "SYSTEM";
+  let maxVotes = 0;
+  for (const [style, votes] of Object.entries(categoryVotes)) {
+    if (votes > maxVotes) {
+      maxVotes = votes;
+      bestStyle = style;
+    }
+  }
+  return bestStyle;
 }
 
 function getIdentityTier(decisionStyle: string): string {
@@ -246,10 +391,15 @@ function getIdentityTier(decisionStyle: string): string {
   return map[decisionStyle] || "T7";
 }
 
-function getCrossContextGap(answer: string): string {
-  if (answer === "Yes") return "ALIGNED";
-  if (answer === "Somewhat") return "MODERATE";
-  return "HIGH_SPLIT";
+function getCrossContextGap(answerIndex: number): string {
+  const gapMap: Record<number, string> = {
+    0: "ALIGNED",
+    1: "MODERATE",
+    2: "MODERATE",
+    3: "HIGH_SPLIT",
+    4: "HIGH_SPLIT",
+  };
+  return gapMap[answerIndex] ?? "MODERATE";
 }
 
 export interface CalibrationResult {
@@ -366,11 +516,14 @@ export function CalibrationIntake({ onComplete, onSkip }: CalibrationIntakeProps
       if (typeof v === "number") numericAnswers[k] = v;
     }
 
-    const decisionStyle = computeDecisionStyle(numericAnswers);
+    let decisionStyle = computeDecisionStyle(numericAnswers);
+    if (selectedTone === "E" && decisionStyle !== "ABSTRACT") {
+      decisionStyle = "HIGH_INTENSITY";
+    }
     const identityTier = getIdentityTier(decisionStyle);
 
     const crossAnswer = questionAnswers["cross_q1"];
-    const crossContextGap = getCrossContextGap(typeof crossAnswer === "number" ? (CROSS_CONTEXT_QUESTION.options?.[crossAnswer] || "Somewhat") : "Somewhat");
+    const crossContextGap = getCrossContextGap(typeof crossAnswer === "number" ? crossAnswer : -1);
 
     const userGoalText = (questionAnswers["global_anchor"] as string) || "";
 
