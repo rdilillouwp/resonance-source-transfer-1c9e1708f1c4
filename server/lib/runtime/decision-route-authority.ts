@@ -421,28 +421,97 @@ export function validateDecisionOutputPresence(
     return { valid: false, error: "Decision output too short to contain a substantive decision", missingFields: ["decision"] };
   }
 
-  const DECISION_INDICATORS = [
-    /\b(should|must|do not|don['']t|quit|stay|leave|accept|reject|take|avoid|proceed|stop|wait)\b/i,
-    /\b(recommend|advise|suggest|choose|decide|go with|opt for)\b/i,
-    /\bDECISION:/i,
-    /\b(the (right|best|smart) (move|call|choice) is)\b/i,
-    /\b(you should|I would|the answer is|the call is)\b/i,
+  const CANONICAL_SECTIONS: { label: string; patterns: RegExp[] }[] = [
+    { label: "DECISION", patterns: [/\bDECISION\s*:/i] },
+    { label: "PRIMARY RISK", patterns: [/\bPRIMARY\s+RISK\s*:/i] },
+    { label: "WHY", patterns: [/\bWHY\s*:/i] },
+    { label: "REVERSAL CONDITION", patterns: [/\bWHAT\s+WOULD\s+MAKE\s+THIS\s+WRONG\s*:/i, /\bREVERSAL\s*:/i, /\bTHRESHOLD\s*:/i] },
+    { label: "NEXT ACTION", patterns: [/\bDO\s+THIS\s+(NEXT|NOW)\s*:/i, /\bNEXT\s+ACTION\s*:/i] },
+    { label: "CONFIDENCE", patterns: [/\bCONFIDENCE\s*:/i] },
   ];
-  const hasDecision = DECISION_INDICATORS.some(p => p.test(output));
-  if (!hasDecision) {
-    return { valid: false, error: "No clear decision or directive found in output", missingFields: ["decision"] };
+
+  const missingCanonical: string[] = [];
+  for (const section of CANONICAL_SECTIONS) {
+    const found = section.patterns.some(p => p.test(output));
+    if (!found) {
+      missingCanonical.push(section.label);
+    }
   }
 
-  const REASONING_INDICATORS = [
-    /\b(because|since|given that|due to|the reason|this is because|as a result)\b/i,
-    /\b(risk|consequence|impact|outcome|tradeoff|trade-off|downside|upside)\b/i,
-    /\b(outweigh|depend|factor|variable|constraint|condition)\b/i,
-    /\bPRIMARY RISK:/i,
-    /\bWHY:/i,
+  if (missingCanonical.length === 0) {
+    const HEDGE_ONLY_PATTERNS = [
+      /^(it depends|there are many factors|this is a complex|every situation is different|only you can decide)/i,
+      /^(consider all|weigh the pros|think about what)/i,
+    ];
+    const sentences = output.split(/[.!?]+/).map(s => s.trim()).filter(s => s.length > 5);
+    const hedgeCount = sentences.filter(s => HEDGE_ONLY_PATTERNS.some(p => p.test(s))).length;
+    if (sentences.length > 0 && hedgeCount / sentences.length > 0.6) {
+      return { valid: false, error: "Output is mostly generic hedging without a concrete decision", missingFields: ["decision"] };
+    }
+    return { valid: true, error: null, missingFields: [] };
+  }
+
+  const PROSE_HEURISTICS: { label: string; patterns: RegExp[] }[] = [
+    {
+      label: "DECISION",
+      patterns: [
+        /\b(should|must|do not|don['']t|quit|stay|leave|accept|reject|take|avoid|proceed|stop|wait)\b/i,
+        /\b(recommend|advise|suggest|choose|decide|go with|opt for)\b/i,
+        /\b(the (right|best|smart) (move|call|choice) is)\b/i,
+        /\b(you should|I would|the answer is|the call is)\b/i,
+      ],
+    },
+    {
+      label: "PRIMARY RISK",
+      patterns: [
+        /\b(risk|consequence|impact|outcome|tradeoff|trade-off|downside|upside)\b/i,
+      ],
+    },
+    {
+      label: "WHY",
+      patterns: [
+        /\b(because|since|given that|due to|the reason|this is because|as a result)\b/i,
+        /,\s*because\b/i,
+      ],
+    },
+    {
+      label: "REVERSAL CONDITION",
+      patterns: [
+        /\bthis\s+changes\s+if\b/i,
+        /\b(would\s+(change|reverse|reconsider)|changes?\s+if|reconsider\s+if)\b/i,
+      ],
+    },
+    {
+      label: "NEXT ACTION",
+      patterns: [
+        /\b(next\s+step|first\s+step|start\s+by|begin\s+by|immediately)\b/i,
+      ],
+    },
+    {
+      label: "CONFIDENCE",
+      patterns: [
+        /\bconfidence\s*:/i,
+        /\b(high|medium|moderate|low)\s+confidence\b/i,
+        /\b(confident|certainty)\b/i,
+      ],
+    },
   ];
-  const hasReasoning = REASONING_INDICATORS.some(p => p.test(output));
-  if (!hasReasoning) {
-    return { valid: false, error: "No supporting reasoning connected to the decision", missingFields: ["reasoning"] };
+
+  const proseHeuristicMap = new Map(PROSE_HEURISTICS.map(h => [h.label, h]));
+  const failedSections: string[] = [];
+  for (const label of missingCanonical) {
+    const heuristic = proseHeuristicMap.get(label);
+    if (!heuristic || !heuristic.patterns.some(p => p.test(output))) {
+      failedSections.push(label);
+    }
+  }
+
+  if (failedSections.length > 0) {
+    return {
+      valid: false,
+      error: `Output missing required section(s): ${failedSections.join(", ")}`,
+      missingFields: failedSections,
+    };
   }
 
   const HEDGE_ONLY_PATTERNS = [
