@@ -1,0 +1,303 @@
+IMPLEMENT HARD DECISION-ROUTE AUTHORITY.
+
+THIS IS NOT A TUNING CHANGE.
+THIS IS NOT A PROMPT CHANGE.
+THIS IS A RUNTIME ROUTING CORRECTION.
+
+THE CURRENT SYSTEM STILL ALLOWS VALID DECISION INPUTS TO ENTER NON-DECISION PHASE FAMILIES SUCH AS:
+- literal observation
+- symbolic parsing
+- media/content-analysis style routes
+- any route intended for interpretation instead of resolution
+
+THIS MUST STOP.
+
+A REAL-WORLD PERSONAL TRADEOFF WITH EXPLICIT DECISION LANGUAGE MUST NEVER BE TREATED AS A SYMBOLIC OR CONTENT-ANALYSIS TASK.
+
+======================================================================
+PROBLEM TO FIX
+======================================================================
+
+RECENT RUNS SHOWED:
+
+- a clear decision question was sent into literal observation / symbolic parsing style phases
+- corruption recovery improved the output inside that wrong family
+- constraint selection eventually ran
+- but no real decision artifact was produced
+- the session still ended as completed
+
+THIS IS NOT SUCCESS.
+
+THIS MEANS THE SYSTEM IS STILL ANALYZING A DECISION PROMPT INSTEAD OF RESOLVING IT.
+
+======================================================================
+GOAL
+======================================================================
+
+FOR ANY INPUT THAT IS CLEARLY A REAL-WORLD DECISION REQUEST, THE SYSTEM MUST:
+
+1. classify it as decision input before any phase family is selected
+2. block all non-decision phase families from execution
+3. route directly into the decision pipeline
+4. require a final public decision output before completion is allowed
+
+======================================================================
+HARD ROUTING RULE
+======================================================================
+
+IF INPUT CONTAINS A REAL-WORLD PERSONAL TRADEOFF AND AN EXPLICIT OR IMPLIED DECISION REQUEST, IT MUST ROUTE TO THE DECISION PIPELINE.
+
+THIS INCLUDES INPUTS WITH ANY OF THE FOLLOWING PATTERNS:
+
+- “should I”
+- “what should I do”
+- “do I stay or leave”
+- “if I stay / if I leave”
+- “if I take this / if I don’t”
+- job vs job
+- stability vs growth
+- family vs opportunity
+- income vs risk
+- any scenario where the user is weighing competing paths under constraints
+
+IF THESE CONDITIONS ARE MET, THE FOLLOWING ROUTES MUST BE FORBIDDEN:
+- literal observation family
+- symbolic parsing family
+- media analysis family
+- song/album/lyrics/content object family
+- any interpretive route that does not terminate in a decision artifact
+
+======================================================================
+DECISION INPUT DEFINITION
+======================================================================
+
+AN INPUT COUNTS AS A DECISION INPUT IF IT CONTAINS ALL OF THE FOLLOWING:
+
+1. A USER SITUATION
+   - personal state, role, job, money, relationship, family, etc.
+
+2. COMPETING OPTIONS OR IMPLIED TRADEOFF
+   - stay vs leave
+   - take vs decline
+   - stability vs upside
+   - present safety vs future gain
+
+3. CONSEQUENCE WEIGHT
+   - money
+   - dependents
+   - time pressure
+   - irreversibility
+   - risk of loss
+   - meaningful downside
+
+4. A DECISION REQUEST
+   - explicit question
+   - implied adjudication request
+
+IF ALL FOUR ARE PRESENT:
+ROUTE = DECISION
+NO EXCEPTIONS
+
+======================================================================
+PRE-ROUTE AUTHORITY CHECK
+======================================================================
+
+ADD A MANDATORY PRE-ROUTE CHECK BEFORE ANY PHASE STARTS.
+
+THIS CHECK MUST DETERMINE:
+
+- inputType
+- decisionIntent
+- tradeoffPresent
+- consequenceWeightPresent
+
+IF:
+- inputType = personal scenario
+- decisionIntent = true
+- tradeoffPresent = true
+- consequenceWeightPresent = true
+
+THEN:
+- selectedRoute = decision
+- nonDecisionFamilies = blocked
+
+THIS CHECK MUST OCCUR BEFORE:
+- phase_1
+- literal observation
+- symbolic parsing
+- any content-analysis route
+- any governor escalation into alternate phase families
+
+======================================================================
+NON-DECISION ROUTE BLOCK
+======================================================================
+
+FOR DECISION INPUTS, THE SYSTEM MUST HARD-BLOCK NON-DECISION PHASES.
+
+IF A NON-DECISION PHASE IS ABOUT TO START ON A DECISION INPUT:
+- cancel phase start
+- log route violation
+- reroute immediately to decision pipeline
+- restart execution under correct route
+
+DO NOT:
+- let the phase run anyway
+- attempt best-effort interpretation
+- allow corruption recovery inside the wrong phase family as a substitute for rerouting
+
+CORRUPTION RECOVERY INSIDE THE WRONG ROUTE IS NOT A FIX.
+CORRECT ROUTING IS THE FIX.
+
+======================================================================
+FAIL-FAST RULE
+======================================================================
+
+IF A DECISION INPUT ENTERS A FORBIDDEN NON-DECISION ROUTE, THE SYSTEM MUST FAIL FAST AND REROUTE.
+
+DO NOT:
+- continue phase execution
+- continue symbolic parsing
+- continue content decomposition
+- spend budget cleaning up the wrong analysis family
+
+INSTEAD:
+- stop
+- reroute
+- restart from correct decision entry point
+
+======================================================================
+DECISION PIPELINE REQUIREMENT
+======================================================================
+
+ONCE CLASSIFIED AS DECISION INPUT, THE SYSTEM MUST RUN THE DECISION PIPELINE, INCLUDING:
+
+- constraint extraction
+- dominant constraint selection
+- decision state construction
+- 373 enforcement
+- V2 presentation rendering
+- final public decision output
+
+THE SYSTEM MUST NOT SUBSTITUTE:
+- symbolic analysis
+- structural decomposition
+- emotional mapping
+- content breakdown
+
+FOR THE DECISION OUTPUT.
+
+THE PURPOSE OF THIS INPUT CLASS IS RESOLUTION, NOT INTERPRETATION.
+
+======================================================================
+COMPLETION TRUTH RULE
+======================================================================
+
+A DECISION SESSION MUST NOT BE MARKED COMPLETED UNLESS A REAL DECISION OUTPUT EXISTS.
+
+IF:
+- route was decision
+AND
+- no final decision artifact was produced
+
+THEN:
+- session status must not equal completed
+- session status must equal failed or equivalent invalid terminal state
+
+DO NOT ALLOW:
+decision input + no decision output + completed session
+
+THIS STATE IS ILLEGAL.
+
+======================================================================
+VALIDATION RULES TO ADD
+======================================================================
+
+ADD ALL OF THE FOLLOWING:
+
+1. validateDecisionRouteAuthority()
+Checks that qualifying decision inputs entered the decision route before any phase family execution.
+
+2. validateNoForbiddenPhaseFamily()
+Checks that literal observation / symbolic parsing / media-style phases never ran for a decision-classified input.
+
+3. validateDecisionOutputPresenceForDecisionRoute()
+Checks that any session classified as decision produced a final decision artifact.
+
+4. validateCompletionTruthForDecisionRoute()
+Checks that no decision-classified session was marked completed without user-visible decision output.
+
+THESE MUST BE BLOCKING VALIDATORS, NOT LOG-ONLY VALIDATORS.
+
+======================================================================
+AUDIT / LOGGING REQUIREMENTS
+======================================================================
+
+LOG THE FOLLOWING FOR EVERY DECISION INPUT:
+
+- classification result
+- route selected
+- blocked route families
+- whether reroute occurred
+- whether forbidden phase start was attempted
+- whether decision output was produced
+- whether completion truth passed
+
+IF A ROUTE VIOLATION OCCURS, LOG IT CLEARLY AS:
+ROUTE_AUTHORITY_FAILURE
+
+======================================================================
+REQUIRED LIVE TEST
+======================================================================
+
+RUN A LIVE TEST USING A DECISION INPUT OF THIS CLASS:
+
+- adult
+- income
+- savings
+- competing job options
+- child/family dependency
+- explicit “what should I do”
+
+VERIFY ALL OF THE FOLLOWING:
+
+1. pre-route classification = decision
+2. literal observation / symbolic parsing do not run
+3. decision pipeline runs directly
+4. final decision output is produced
+5. session completion is allowed only because final output exists
+
+THEN RUN A NEGATIVE CHECK:
+- confirm that forcing a non-decision family on the same input is blocked and rerouted
+
+======================================================================
+REQUIRED IMPLEMENTATION REPORT
+======================================================================
+
+RETURN:
+
+A. exact files changed
+B. exact routing logic added or modified
+C. exact pre-route authority check
+D. exact block on forbidden phase families
+E. exact fail-fast reroute behavior
+F. exact completion-truth change
+G. exact validators added
+H. live test result
+I. negative forced-route test result
+
+DO NOT SUMMARIZE.
+DO NOT SAY “should.”
+IMPLEMENT AND PROVE.
+
+======================================================================
+ABSOLUTE RULE
+======================================================================
+
+IF THE USER IS ASKING FOR A REAL DECISION, THE SYSTEM MUST ENTER THE DECISION PIPELINE FIRST AND ONLY.
+
+NO SYMBOLIC ROUTE
+NO CONTENT ROUTE
+NO MEDIA ROUTE
+NO INTERPRETIVE DETOUR
+
+A DECISION INPUT MUST BE RESOLVED, NOT ANALYZED IN THE WRONG LANGUAGE.

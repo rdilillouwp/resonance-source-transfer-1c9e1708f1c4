@@ -1,0 +1,74 @@
+What is still missing, and you should add before handing it over:
+	1.	You need to define the forbidden families explicitly, not by examples only.
+Right now you say:
+
+	•	literal-observation
+	•	symbolic-parsing
+	•	media-analysis
+	•	content-object families
+
+That’s directionally right, but implementation will drift unless you define what determines membership. Add a rule like:
+	•	each phase must declare a phaseFamily
+	•	forbidden families for decision-classified sessions are checked by that field, not inferred from phase name strings
+
+Otherwise somebody will do string matching on phase_1, phase_2, or route names and you’ll be back in ambiguity.
+	2.	“Force the phase route to the decision pipeline” is still too vague.
+Name what that actually means in runtime terms. For example:
+
+	•	routeProfile = decision
+	•	allowedPhaseFamilies = decision_only
+	•	packagingMode = decision_output
+	•	outputMode = decision_certificate or publicDecisionOutput path
+
+Right now “decision pipeline” is conceptually right but operationally soft.
+	3.	The classifier needs a tie-break / fallback rule.
+What happens if the input hits 3 of the 4 markers, not all 4? You should define that.
+My recommendation:
+
+	•	if explicit decision request exists and either tradeoff or consequence weight exists, bias to decision
+	•	never bias a plausible decision input into symbolic/media families
+
+In other words, uncertainty should resolve toward decision, not away from it.
+	4.	The fail-fast reroute rule should say whether reroute happens once or repeatedly.
+Right now you say:
+
+	•	skip forbidden phase
+	•	log violation
+
+But not whether it:
+	•	reroutes once
+	•	restarts from the correct entry point
+	•	or keeps skipping phase-by-phase
+
+You want one hard rule:
+	•	on first forbidden phase encounter in a decision-classified session, abort current sequence and restart under decision pipeline
+Not:
+	•	keep skipping phases one by one while the wrong route structure persists
+
+	5.	Completion truth needs to name the exact artifact.
+Don’t say “publicDecisionOutput or equivalent decision artifact.”
+That phrase “or equivalent” opens the door again.
+Name the exact accepted object(s). If there are two, list them explicitly. Otherwise someone will count a report blob or partial serializer output as “equivalent.”
+	6.	The live verification should include a negative test.
+You already have a positive test. Add:
+
+	•	deliberately force a forbidden family on the same input class and verify the system blocks and reroutes before execution
+That proves authority, not just happy-path success.
+
+	7.	Add a logging field for route origin.
+Right now you want logs for:
+
+	•	classification result
+	•	route selected
+	•	blocked families
+	•	reroute
+
+Also log:
+	•	routeAuthoritySource = pre_route_classifier
+That way you can prove later that the decision route came from the hard authority layer, not legacy routing or governor fallback.
+
+	8.	Decide whether admin mode changes anything.
+You should explicitly say:
+
+	•	admin mode does not weaken route authority
+Because a lot of your weird runs were in admin. If you don’t say this, someone may preserve alternate behavior for admin and recreate the problem.
