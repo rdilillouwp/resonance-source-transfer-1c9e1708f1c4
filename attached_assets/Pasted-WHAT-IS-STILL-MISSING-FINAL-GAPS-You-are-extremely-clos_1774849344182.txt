@@ -1,0 +1,250 @@
+WHAT IS STILL MISSING (FINAL GAPS)
+
+You are extremely close, but there are still a few surgical gaps that can still cause drift or silent failure.
+
+These are not conceptual problems anymore — these are edge-condition and enforcement gaps.
+
+⸻
+
+🔴 1. CANDIDATE EXTRACTION IS STILL IMPLICIT
+
+You defined:
+	•	filtering
+	•	normalization
+
+But NOT:
+
+how candidates are initially extracted
+
+Right now:
+
+“extract raw candidates”
+
+That’s a hole.
+
+⸻
+
+Fix (add this explicitly)
+
+You need a defined extraction contract:
+	•	max candidates: 3–7 (hard cap)
+	•	each candidate must be:
+	•	atomic (one constraint per item)
+	•	phrased as “failure condition”
+	•	extraction must avoid:
+	•	sentence fragments
+	•	vague abstractions
+
+Example structure:
+	•	“loss of stable income”
+	•	“child behavioral regression due to reduced parental presence”
+
+NOT:
+	•	“career”
+	•	“family”
+	•	“growth”
+
+⸻
+
+🔴 2. NORMALIZATION NEEDS A DETERMINISTIC BACKUP
+
+You say:
+	•	embedding similarity OR model grouping
+
+That introduces nondeterminism.
+
+⸻
+
+Fix
+
+You need:
+	•	primary: deterministic normalization (rule-based + keyword clusters)
+	•	secondary: model assist ONLY if deterministic fails
+
+And:
+	•	normalized label must be stable across runs
+
+Otherwise:
+
+your triple-run stability check will fail for the wrong reason
+
+⸻
+
+🔴 3. DEPENDENT CRITICAL WINDOW IS TOO NARROWLY SCOPED
+
+You defined:
+	•	child / family
+
+But this needs to include:
+	•	health dependency
+	•	legal exposure
+	•	safety risk
+
+⸻
+
+Fix
+
+Expand rule to:
+
+“dependent OR protected system”
+
+Examples:
+	•	child
+	•	spouse
+	•	patient
+	•	legal liability
+	•	safety-critical condition
+
+Otherwise:
+you’ll mis-rank serious real-world cases.
+
+⸻
+
+🔴 4. TRIPLE-RUN STABILITY — WRONG FAILURE HANDLING
+
+Right now you say:
+
+mark unstable → cap confidence to Low
+
+That’s not strong enough.
+
+⸻
+
+Fix
+
+You need two modes:
+
+Mode A (strict)
+	•	instability = FAIL
+	•	recompute
+
+Mode B (fallback)
+	•	allow Low confidence
+
+Pick one based on system mode.
+
+If you don’t:
+
+unstable logic will still pass silently
+
+⸻
+
+🔴 5. HARD DISCARD ENFORCEMENT IS TOO LATE
+
+You enforce discard AFTER selection.
+
+But blending can re-enter during synthesis.
+
+⸻
+
+Fix
+
+You need two checkpoints:
+	1.	pre-synthesis enforcement (selection layer)
+	2.	post-synthesis enforcement (validator layer)
+
+Right now you only fully described #2.
+
+⸻
+
+🔴 6. NO “CONSTRAINT COLLAPSE” FAILURE HANDLING
+
+What if normalization collapses too aggressively?
+
+Example:
+	•	merges two constraints that should stay separate
+
+⸻
+
+Fix
+
+Add:
+	•	if collapse reduces candidates to 1 AND original candidates > 2:
+	•	log collapseRisk = true
+	•	allow optional re-expansion
+	•	reduce confidence
+
+⸻
+
+🔴 7. NO PROTECTION AGAINST “PROXY CONSTRAINTS”
+
+This is subtle but dangerous.
+
+Example:
+	•	selecting “financial stress”
+instead of:
+	•	“loss of income → inability to support child”
+
+The first is a proxy
+The second is a real constraint
+
+⸻
+
+Fix
+
+Add rule:
+
+constraints must be expressed at the consequence level, not abstraction level
+
+If a constraint can be expanded into a more concrete failure:
+	•	it must be expanded before comparison
+
+⸻
+
+🔴 8. NO CROSS-FIELD LOCK BETWEEN RISK AND CONSTRAINT
+
+You aligned:
+	•	DECISION
+	•	WHY
+
+But not:
+	•	PRIMARY RISK
+
+⸻
+
+Fix
+
+Add:
+
+PRIMARY RISK must directly reflect failure of dominant constraint
+
+If mismatch:
+	•	invalidate output
+
+⸻
+
+🔴 9. VALIDATOR EXECUTION ORDER IS NOT DEFINED
+
+You added validators — good.
+
+But order matters.
+
+⸻
+
+Fix
+
+Define execution order:
+	1.	candidate integrity
+	2.	grounding
+	3.	selection integrity
+	4.	no financial override
+	5.	no blended why
+	6.	decision alignment
+
+If you don’t:
+	•	early failures may get masked
+
+⸻
+
+🔴 10. NO TIME COMPLEXITY / COST CONTROL
+
+Triple-run + pairwise elimination can explode cost.
+
+⸻
+
+Fix
+
+Add:
+	•	max candidates = 7
+	•	max comparisons = n(n-1)/2 per run
+	•	early termination if dominant emerges clearly

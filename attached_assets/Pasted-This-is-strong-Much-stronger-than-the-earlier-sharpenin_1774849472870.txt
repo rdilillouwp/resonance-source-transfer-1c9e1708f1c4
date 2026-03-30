@@ -1,0 +1,224 @@
+This is strong. Much stronger than the earlier sharpening drafts.
+
+It is now doing the right thing:
+	•	turning “sharpness” into enforced structure
+	•	pushing regeneration instead of permissive pass-through
+	•	locking synthesis underneath state instead of letting it freestyle
+
+So the short answer is:
+
+#391 is close, but not fully locked yet.
+
+What’s solid:
+	•	global banned-word enforcement across all fields
+	•	hard regeneration instead of silent truncation
+	•	WHY tied to state.dominantConstraint
+	•	risk no longer soft-passing without WHEN
+	•	reversal grounding tightened
+	•	action tightened
+	•	confidence tied to tie-break awareness
+	•	synthesis override guard
+	•	anti-blending enforcement
+	•	test requirement
+
+That’s the right backbone.
+
+What is still missing if you want this truly hardened:
+
+1. “One sentence” is still not the same as “one assertion”
+
+This is the biggest remaining hole.
+
+A field can still be one sentence and still smuggle in multiple drivers, example:
+	•	“Stay in your job because your child needs consistency and your income keeps the household stable.”
+
+That is one sentence, but it is still blended.
+
+What to add:
+	•	a dominant assertion validator
+	•	not just sentence counting
+
+Rule:
+A field fails if it contains more than one independent causal claim, even if it is one sentence.
+
+You already hint at this with anti-blending, but it needs to be explicit and first-class, not implied.
+
+2. The banned-word approach is necessary but not sufficient
+
+A field can avoid banned words and still sound advisory.
+
+Example:
+	•	“The safer move is to stay in your job.”
+
+No banned words. Still soft.
+
+What to add:
+	•	a positive framing requirement for DECISION
+
+Rule:
+DECISION must be framed as an outcome forced by current constraints, not a comparative recommendation.
+
+You mention “consequence of reality,” which is right, but it needs a validator with explicit pass/fail rules.
+
+3. Risk validation is still structurally underdefined
+
+You say WHO / WHAT / WHEN are required. Good.
+But you still need to define what counts as each.
+
+Otherwise someone can satisfy WHEN with vague timing like:
+	•	“before things get worse”
+	•	“in the near term”
+
+That is fake compliance.
+
+What to add:
+	•	WHEN must be one of:
+	•	explicit timeframe from input
+	•	directly implied timing window from input
+	•	immediate contingency event
+
+No fuzzy temporal language.
+
+Similarly:
+	•	WHAT must name a specific break, not a category
+	•	WHO must identify the affected party explicitly, not “family system” level abstraction unless that is the only grounded form in input
+
+4. Reversal grounding needs a two-part rule, not one
+
+Right now it says:
+	•	numbers from input
+	•	or directly observable events
+
+Good, but incomplete.
+
+Because a reversal can still be “observable” but not decision-relevant.
+
+What to add:
+Reversal must be:
+	1.	grounded in input or observable event
+	2.	sufficient to overturn the dominant constraint
+
+That second part matters.
+
+Otherwise you can get a grounded but weak reversal that doesn’t actually reverse anything.
+
+5. DO THIS NEXT needs “single action” enforcement
+
+You say it must be concrete, immediate, executable with timeframe. Good.
+But it can still become:
+	•	“Call your manager and review your budget this week.”
+
+That’s two actions.
+
+What to add:
+	•	DO THIS NEXT must contain exactly one action unit
+	•	no chained actions
+	•	no sequence lists hidden in one sentence
+
+6. Confidence rules still need a hard sparse-input rule
+
+You say Low when constraint clarity is weak or input is sparse.
+
+Good, but sparse is undefined.
+
+What to add:
+Define sparse input operationally, for example missing any of:
+	•	concrete tradeoff
+	•	consequence weight
+	•	enough evidence for dominant constraint grounding
+
+If sparse remains undefined, confidence will drift.
+
+7. Synthesis override guard needs exact comparison targets
+
+You say compare synthesis output’s dominant constraint against state.dominantConstraint.
+
+Good, but you also need to compare:
+	•	DECISION alignment
+	•	WHY alignment
+	•	PRIMARY RISK alignment
+
+Otherwise synthesis can preserve the nominal constraint label but still distort the outcome.
+
+8. Anti-blending enforcement needs field-specific behavior
+
+Not all fields blend the same way.
+
+For example:
+	•	WHY should be zero-tolerance on secondary drivers
+	•	RISK may mention consequence chain but not multiple causal bases
+	•	REVERSAL may include a compound observable only if both conditions represent the same underlying shift
+
+What to add:
+Field-specific anti-blending rules instead of one global rule only.
+
+9. No explicit ordering of validators
+
+This matters.
+
+If sentence enforcement runs after semantic validation, you waste cycles and can misdiagnose failures.
+
+Recommended order:
+	1.	single sentence
+	2.	banned language
+	3.	dominant assertion / anti-blending
+	4.	field-specific semantic checks
+	5.	synthesis override guard
+	6.	confidence validation
+
+10. No explicit fallback behavior after repeated regeneration failure
+
+What happens if regeneration keeps failing?
+
+You need:
+	•	max regeneration attempts
+	•	then hard fail, not endless cycling
+	•	and no completed state on repeated sharpening failure
+
+This is important because otherwise the system can stall or degrade silently.
+
+11. No explicit protection against synonym hedging
+
+Banned-word lists are always incomplete.
+
+Example:
+	•	“lean toward”
+	•	“best course”
+	•	“more prudent”
+	•	“safer path”
+These can still soften output.
+
+You need either:
+	•	an expanded advisory-language pattern list
+or
+	•	a validator that checks whether DECISION is phrased as recommendation vs forced consequence, regardless of exact wording
+
+That second option is stronger.
+
+12. No exact rule for preserving nuance in RISK and REVERSAL
+
+Since you are forcing one sentence, there is a real risk of overcompression.
+
+You need a guardrail:
+	•	compression cannot remove required structural components
+	•	if one sentence cannot preserve WHO/WHAT/WHEN or grounding, regenerate rather than compress destructively
+
+That should be explicit.
+
+So my verdict is:
+
+#391 is very good, but not yet final-lock.
+
+It still needs:
+	•	dominant assertion enforcement
+	•	stronger decision-frame validation
+	•	tighter definitions for WHO/WHAT/WHEN
+	•	reversal sufficiency rule
+	•	single-action rule
+	•	sparse-input definition
+	•	broader alignment checks
+	•	validator order
+	•	regen failure handling
+	•	synonym/advisory softness detection
+
+If you want the cleanest path, I’d roll those into this same spec and call it the final hardened version of #391. Right now it’s implementation-worthy, but not yet “no gaps left.”

@@ -1,7 +1,7 @@
 import type { DecisionState } from "./decision-state";
 import { evaluateSufficiency, evaluateTerminalExit, isPsychEligibleInput, isEnhancingPhase, getLastCoreCriticalPhaseIndex, runSufficiencyGate } from "./sufficiency-gate";
 import { logTelemetryEvent, logSessionEvent } from "./audit-logger";
-import { applyDecisionRouteAuthority, type DecisionClassification } from "./decision-route-authority";
+import { classifyDecisionInput, enforceDecisionRoute, applyDecisionRouteAuthority, validateDecisionRouteAuthority, type DecisionClassification, type RouteAuthoritySource, DECISION_CORE_PHASES } from "./decision-route-authority";
 
 export interface RouteAdaptation {
   added: string[];
@@ -568,8 +568,9 @@ export interface GovernorRouteSelection {
   adjustments: string[];
   authority: "governor";
   detectionResult: RouteDetectionResult;
-  decisionClassification?: DecisionClassification;
-  isDecisionSession?: boolean;
+  decisionClassification: DecisionClassification;
+  isDecisionSession: boolean;
+  routeProfile: string | null;
 }
 
 export function governorDetectRoute(
@@ -583,6 +584,14 @@ export function governorDetectRoute(
     throw new Error("[GOVERNOR] Legacy route delegate not registered — call registerLegacyRouteDelegates first");
   }
 
+  const decisionClassification = classifyDecisionInput(input);
+  const isDecisionSession = decisionClassification.isDecision;
+  const adjustments: string[] = [];
+
+  if (isDecisionSession) {
+    console.log(`[DECISION-ROUTE-AUTHORITY] Pre-route classifier: decision input detected (confidence=${decisionClassification.confidence}, signals=${decisionClassification.signals.join(",")})`);
+  }
+
   const detected = _legacyDetect(input, inputContentType, analysisType, goalClassification);
 
   const classification = classifyInput(input);
@@ -590,8 +599,26 @@ export function governorDetectRoute(
   const tier = overrideTier ?? applyPreflightToTier(preflight, classification.tier);
 
   const budget = TIER_BUDGETS[tier];
-  const adjustments: string[] = [];
   let finalPhaseIds = [...detected.phaseIds];
+
+  if (isDecisionSession) {
+    const enforcement = enforceDecisionRoute(finalPhaseIds);
+    finalPhaseIds = enforcement.enforcedPhaseIds;
+
+    if (enforcement.enforced) {
+      adjustments.push(`Decision-Route Authority (pre-route): ${enforcement.removedPhases.length} forbidden phases removed [${enforcement.removedPhases.join(", ")}], ${enforcement.addedPhases.length} decision phases ensured [${enforcement.addedPhases.join(", ")}], routeProfile=decision`);
+    } else {
+      adjustments.push(`Decision-Route Authority: decision detected (confidence=${decisionClassification.confidence}), route already compliant, routeProfile=decision`);
+    }
+
+    const validation = validateDecisionRouteAuthority(finalPhaseIds, true);
+    if (!validation.valid) {
+      console.error(`[DECISION-ROUTE-AUTHORITY] Post-enforcement validation failed: ${validation.errors.join("; ")}`);
+      const reEnforcement = enforceDecisionRoute(finalPhaseIds);
+      finalPhaseIds = reEnforcement.enforcedPhaseIds;
+      adjustments.push(`Decision-Route Authority (re-enforcement): ${validation.errors.join("; ")}`);
+    }
+  }
 
   if (finalPhaseIds.length > budget.maxCalls) {
     const excess = finalPhaseIds.length - budget.maxCalls;
@@ -599,33 +626,20 @@ export function governorDetectRoute(
     finalPhaseIds = finalPhaseIds.slice(0, budget.maxCalls);
   }
 
-  const skipDecisions: Array<{ idx: number; phaseId: string; reason: string }> = [];
-  for (let i = 0; i < finalPhaseIds.length; i++) {
-    const skip = shouldSkipPhase(tier, finalPhaseIds[i], input, null, i, finalPhaseIds);
-    if (skip.skip) {
-      skipDecisions.push({ idx: i, phaseId: finalPhaseIds[i], reason: skip.reason });
+  if (!isDecisionSession) {
+    const skipDecisions: Array<{ idx: number; phaseId: string; reason: string }> = [];
+    for (let i = 0; i < finalPhaseIds.length; i++) {
+      const skip = shouldSkipPhase(tier, finalPhaseIds[i], input, null, i, finalPhaseIds);
+      if (skip.skip) {
+        skipDecisions.push({ idx: i, phaseId: finalPhaseIds[i], reason: skip.reason });
+      }
     }
-  }
 
-  if (skipDecisions.length > 0) {
-    const skipIds = new Set(skipDecisions.map(s => s.phaseId));
-    finalPhaseIds = finalPhaseIds.filter(id => !skipIds.has(id));
-    adjustments.push(`${skipDecisions.length} phases pre-skipped by governor: ${skipDecisions.map(s => s.phaseId).join(", ")}`);
-  }
-
-  const routeAuthority = applyDecisionRouteAuthority(input, finalPhaseIds);
-  let isDecisionSession = false;
-
-  if (routeAuthority.classification.isDecision && routeAuthority.routeEnforced && routeAuthority.enforcedPhaseIds) {
-    isDecisionSession = true;
-    const beforeCount = finalPhaseIds.length;
-    finalPhaseIds = routeAuthority.enforcedPhaseIds;
-    adjustments.push(`Decision-Route Authority enforced: ${routeAuthority.removedPhases.length} forbidden phases removed (${routeAuthority.removedPhases.join(", ")}), ${routeAuthority.addedPhases.length} decision phases ensured (${routeAuthority.addedPhases.join(", ")})`);
-    console.log(`[DECISION-ROUTE-AUTHORITY] Decision input detected (confidence=${routeAuthority.classification.confidence}), route enforced: ${beforeCount} → ${finalPhaseIds.length} phases`);
-  } else if (routeAuthority.classification.isDecision) {
-    isDecisionSession = true;
-    adjustments.push(`Decision-Route Authority: decision input detected (confidence=${routeAuthority.classification.confidence}), route already compliant`);
-    console.log(`[DECISION-ROUTE-AUTHORITY] Decision input detected (confidence=${routeAuthority.classification.confidence}), route already compliant`);
+    if (skipDecisions.length > 0) {
+      const skipIds = new Set(skipDecisions.map(s => s.phaseId));
+      finalPhaseIds = finalPhaseIds.filter(id => !skipIds.has(id));
+      adjustments.push(`${skipDecisions.length} phases pre-skipped by governor: ${skipDecisions.map(s => s.phaseId).join(", ")}`);
+    }
   }
 
   return {
@@ -634,8 +648,9 @@ export function governorDetectRoute(
     adjustments,
     authority: "governor",
     detectionResult: { ...detected, phaseIds: finalPhaseIds },
-    decisionClassification: routeAuthority.classification,
+    decisionClassification,
     isDecisionSession,
+    routeProfile: isDecisionSession ? "decision" : null,
   };
 }
 
@@ -646,13 +661,24 @@ export function governorAdaptRoute(
   currentRoute: string[],
   completedPhaseIds: Set<string>,
   initialTier?: ComplexityTier,
-  options?: { lowDepthEntry?: boolean; originalInput?: string },
+  options?: { lowDepthEntry?: boolean; originalInput?: string; isDecisionSession?: boolean },
 ): { adaptation: RouteAdaptation; approved: boolean; newRoute: string[] | null; reason: string; authority: "governor" } {
   if (!_legacyAdapt || !_legacyApply) {
     throw new Error("[GOVERNOR] Legacy route delegates not registered — call registerLegacyRouteDelegates first");
   }
 
   const adaptation = _legacyAdapt(completedPhaseId, spineOutput, currentRoute, completedPhaseIds, initialTier, options);
+
+  if (options?.isDecisionSession) {
+    const { isForbiddenForDecision } = require("./decision-route-authority");
+    adaptation.added = adaptation.added.filter((phaseId: string) => {
+      if (isForbiddenForDecision(phaseId)) {
+        console.warn(`[DECISION-ROUTE-AUTHORITY] Blocking adaptation: phase ${phaseId} forbidden for decision session`);
+        return false;
+      }
+      return true;
+    });
+  }
 
   if (adaptation.added.length === 0 && adaptation.removed.length === 0) {
     return { adaptation, approved: true, newRoute: null, reason: "No route changes proposed", authority: "governor" };

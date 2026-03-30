@@ -370,41 +370,44 @@ async function runSequentialLoop(
 
       const currentPhaseId = routePhases[i];
 
-      if (i === startIndex) {
-        const loopAI = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
-        if (loopAI.isDecisionSession) {
-          const { checkForbiddenPhaseAtRuntime, logRouteAuthorityFailure, enforceDecisionRoute } = await import("./lib/runtime/decision-route-authority");
-          const forbidCheck = checkForbiddenPhaseAtRuntime(currentPhaseId, true);
-          if (forbidCheck.forbidden) {
-            console.error(`[DECISION-ROUTE-AUTHORITY] Session ${sessionId}: FAIL-FAST — forbidden phase ${currentPhaseId} (family=${forbidCheck.family}) encountered in decision session, aborting and rerouting`);
-            await logRouteAuthorityFailure(sessionId, currentPhaseId, forbidCheck.family);
-            const enforcement = enforceDecisionRoute(routePhases);
-            routePhases = enforcement.enforcedPhaseIds;
-            await storage.updateSessionPhaseRoute(sessionId, routePhases);
-            await storage.createAuditLog({
-              sessionId,
-              action: "decision_route_reroute",
-              details: {
-                trigger: currentPhaseId,
-                forbiddenFamily: forbidCheck.family,
-                removedPhases: enforcement.removedPhases,
-                addedPhases: enforcement.addedPhases,
-                newRoute: routePhases,
-              },
-            });
-            continue;
+      const loopAI = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
+      if (loopAI.isDecisionSession) {
+        const { validateNoForbiddenPhaseFamily, logRouteAuthorityFailure, enforceDecisionRoute } = await import("./lib/runtime/decision-route-authority");
+        const familyCheck = validateNoForbiddenPhaseFamily(currentPhaseId, true);
+        if (!familyCheck.valid) {
+          console.error(`[DECISION-ROUTE-AUTHORITY] Session ${sessionId}: ABORT — forbidden phase ${currentPhaseId} (family=${familyCheck.family}) in decision session. Rerouting and restarting loop.`);
+          await logRouteAuthorityFailure(sessionId, currentPhaseId, familyCheck.family, "reroute_from_forbidden_family");
+          const enforcement = enforceDecisionRoute(routePhases);
+          routePhases = enforcement.enforcedPhaseIds;
+          await storage.updateSessionPhaseRoute(sessionId, routePhases);
+          await storage.createAuditLog({
+            sessionId,
+            action: "decision_route_reroute",
+            details: {
+              trigger: currentPhaseId,
+              forbiddenFamily: familyCheck.family,
+              removedPhases: enforcement.removedPhases,
+              addedPhases: enforcement.addedPhases,
+              newRoute: routePhases,
+              routeAuthoritySource: "reroute_from_forbidden_family",
+            },
+          });
+          const completedPhases = new Set<string>();
+          const sess = await storage.getSession(sessionId);
+          if (sess?.phaseResults) {
+            for (const key of Object.keys(sess.phaseResults as Record<string, unknown>)) {
+              completedPhases.add(key);
+            }
           }
-        }
-      } else {
-        const loopAI = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
-        if (loopAI.isDecisionSession) {
-          const { checkForbiddenPhaseAtRuntime, logRouteAuthorityFailure } = await import("./lib/runtime/decision-route-authority");
-          const forbidCheck = checkForbiddenPhaseAtRuntime(currentPhaseId, true);
-          if (forbidCheck.forbidden) {
-            console.warn(`[DECISION-ROUTE-AUTHORITY] Session ${sessionId}: Skipping forbidden phase ${currentPhaseId} (family=${forbidCheck.family}) in decision session`);
-            await logRouteAuthorityFailure(sessionId, currentPhaseId, forbidCheck.family);
-            continue;
+          let restartIdx = 0;
+          for (let j = 0; j < routePhases.length; j++) {
+            if (!completedPhases.has(routePhases[j])) {
+              restartIdx = j;
+              break;
+            }
           }
+          i = restartIdx - 1;
+          continue;
         }
       }
 
@@ -658,7 +661,8 @@ async function runSequentialLoop(
       }
 
       if (phaseResult.success && phaseResult.result?.output && currentPhaseId) {
-        const govAdapt = governorAdaptRoute(governorTier, currentPhaseId, phaseResult.result.output, routePhases, completedPhaseIds, undefined, { originalInput: input });
+        const loopAIAdapt = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
+        const govAdapt = governorAdaptRoute(governorTier, currentPhaseId, phaseResult.result.output, routePhases, completedPhaseIds, undefined, { originalInput: input, isDecisionSession: !!loopAIAdapt.isDecisionSession });
         if (govAdapt.adaptation.added.length > 0 || govAdapt.adaptation.removed.length > 0) {
           if (govAdapt.approved && govAdapt.newRoute) {
             routePhases = govAdapt.newRoute;
@@ -928,9 +932,9 @@ async function runSequentialLoop(
             const completionSession = await storage.getSession(sessionId);
             const completionAI = (completionSession?.adaptiveIntelligence as Record<string, unknown>) || {};
             if (completionAI.isDecisionSession) {
-              const { validateDecisionCompletionTruth } = await import("./lib/runtime/decision-route-authority");
+              const { validateCompletionTruth } = await import("./lib/runtime/decision-route-authority");
               const publicOutput = completionAI.publicDecisionOutput as string | null | undefined;
-              const completionTruth = validateDecisionCompletionTruth(publicOutput, true);
+              const completionTruth = validateCompletionTruth(publicOutput, true);
               if (!completionTruth.valid) {
                 console.error(`[COMPLETION-TRUTH] Session ${sessionId}: Decision session failed completion truth — ${completionTruth.reason} (code=${completionTruth.failureCode})`);
                 await storage.createAuditLog({
@@ -2649,9 +2653,17 @@ export async function registerRoutes(
 
       const trimmedInput = subjectInput.trim();
 
-      const { applyDecisionRouteAuthority: applyDRADialog, logRouteAuthorityEvent: logDRADialog } = await import("./lib/runtime/decision-route-authority");
+      const { applyDecisionRouteAuthority: applyDRADialog, logRouteAuthorityEvent: logDRADialog, validateDecisionRouteAuthority: validateDRADialog } = await import("./lib/runtime/decision-route-authority");
       const dialogDecisionRouteAuth = applyDRADialog(trimmedInput, (session.phaseRoute as string[]) || []);
       const dialogIsDecisionSession = dialogDecisionRouteAuth.classification.isDecision;
+
+      if (dialogIsDecisionSession && dialogDecisionRouteAuth.enforcedPhaseIds) {
+        await storage.updateSessionPhaseRoute(session.id, dialogDecisionRouteAuth.enforcedPhaseIds);
+        const dv = validateDRADialog(dialogDecisionRouteAuth.enforcedPhaseIds, true);
+        if (!dv.valid) {
+          console.error(`[DECISION-ROUTE-AUTHORITY] Dialog session ${session.id}: post-enforcement validation failed: ${dv.errors.join("; ")}`);
+        }
+      }
 
       storage.updateSessionAdaptiveIntelligence(session.id, {
         isDecisionSession: dialogIsDecisionSession,
@@ -2661,6 +2673,9 @@ export async function registerRoutes(
           signals: dialogDecisionRouteAuth.classification.signals,
           routeEnforced: dialogDecisionRouteAuth.routeEnforced,
           routeAuthoritySource: dialogDecisionRouteAuth.routeAuthoritySource,
+          routeProfile: dialogDecisionRouteAuth.routeProfile,
+          removedPhases: dialogDecisionRouteAuth.removedPhases,
+          addedPhases: dialogDecisionRouteAuth.addedPhases,
         },
       }).catch(err => console.error(`[DECISION-ROUTE-AUTHORITY] Failed to persist for dialog session ${session.id}:`, err));
 
@@ -5253,6 +5268,21 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         console.log(`[ADMIN-ROUTE] Session using adaptive routing: profile=${routeProfile}, tier=${routeComplexityTier}, phases=${phaseRoute.length} (${phaseRoute.join(",")})`);
       }
 
+      const { applyDecisionRouteAuthority: applyDRAAdmin, logRouteAuthorityEvent: logDRAAdmin, validateDecisionRouteAuthority: validateDRAAdmin } = await import("./lib/runtime/decision-route-authority");
+      const adminDecisionRouteAuth = applyDRAAdmin(input, phaseRoute);
+      const adminIsDecisionSession = adminDecisionRouteAuth.classification.isDecision;
+
+      if (adminIsDecisionSession && adminDecisionRouteAuth.enforcedPhaseIds) {
+        phaseRoute = adminDecisionRouteAuth.enforcedPhaseIds;
+        if (adminDecisionRouteAuth.routeProfile) {
+          routeProfile = adminDecisionRouteAuth.routeProfile;
+        }
+        const av = validateDRAAdmin(phaseRoute, true);
+        if (!av.valid) {
+          console.error(`[DECISION-ROUTE-AUTHORITY] Admin session: post-enforcement validation failed: ${av.errors.join("; ")}`);
+        }
+      }
+
       const allProtocolPhases = protocolJson.phases;
       const routedPhaseSet = new Set(phaseRoute);
       const filteredPhases = useFullProtocol
@@ -5277,10 +5307,6 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       lookupIpIntelligence(getClientIp(req)).catch(err => console.error("[IP] IP intelligence lookup failed:", err));
 
-      const { applyDecisionRouteAuthority: applyDRAAdmin, logRouteAuthorityEvent: logDRAAdmin } = await import("./lib/runtime/decision-route-authority");
-      const adminDecisionRouteAuth = applyDRAAdmin(input, phaseRoute);
-      const adminIsDecisionSession = adminDecisionRouteAuth.classification.isDecision;
-
       storage.updateSessionAdaptiveIntelligence(session.id, {
         isDecisionSession: adminIsDecisionSession,
         decisionRouteAuthority: {
@@ -5289,6 +5315,9 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
           signals: adminDecisionRouteAuth.classification.signals,
           routeEnforced: adminDecisionRouteAuth.routeEnforced,
           routeAuthoritySource: adminDecisionRouteAuth.routeAuthoritySource,
+          routeProfile: adminDecisionRouteAuth.routeProfile,
+          removedPhases: adminDecisionRouteAuth.removedPhases,
+          addedPhases: adminDecisionRouteAuth.addedPhases,
         },
       }).catch(err => console.error(`[DECISION-ROUTE-AUTHORITY] Failed to persist for admin session ${session.id}:`, err));
 
@@ -8603,13 +8632,26 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }
       }
 
-      const routeProfile = detected.profile;
-      const phaseRoute = detected.phaseIds;
+      let routeProfile = detected.profile;
+      let phaseRoute = detected.phaseIds;
       const routeRationale = detected.rationale;
 
-      const { classifyDecisionInput: classifyDecisionInputFn, logRouteAuthorityEvent: logRouteAuthorityEventFn, applyDecisionRouteAuthority: applyDecisionRouteAuthorityFn } = await import("./lib/runtime/decision-route-authority");
+      let isDecisionSession = false;
+      const { classifyDecisionInput: classifyDecisionInputFn, logRouteAuthorityEvent: logRouteAuthorityEventFn, applyDecisionRouteAuthority: applyDecisionRouteAuthorityFn, validateDecisionRouteAuthority: validateDRA } = await import("./lib/runtime/decision-route-authority");
       const decisionRouteAuth = applyDecisionRouteAuthorityFn(input, phaseRoute);
-      const isDecisionSession = decisionRouteAuth.classification.isDecision;
+      if (decisionRouteAuth.classification.isDecision) {
+        isDecisionSession = true;
+        if (decisionRouteAuth.routeProfile) {
+          routeProfile = decisionRouteAuth.routeProfile;
+        }
+        if (decisionRouteAuth.enforcedPhaseIds) {
+          phaseRoute = decisionRouteAuth.enforcedPhaseIds;
+        }
+        const finalValidation = validateDRA(phaseRoute, true);
+        if (!finalValidation.valid) {
+          console.error(`[DECISION-ROUTE-AUTHORITY] Session creation: post-enforcement validation failed: ${finalValidation.errors.join("; ")}`);
+        }
+      }
 
       if (runToken && !isAdminSession) {
         const claimed = await storage.tryMarkSessionTokenUsed(runToken);
@@ -8747,6 +8789,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           signals: decisionRouteAuth.classification.signals,
           routeEnforced: decisionRouteAuth.routeEnforced,
           routeAuthoritySource: decisionRouteAuth.routeAuthoritySource,
+          routeProfile: decisionRouteAuth.routeProfile,
+          removedPhases: decisionRouteAuth.removedPhases,
+          addedPhases: decisionRouteAuth.addedPhases,
         },
       }).catch(err => console.error(`[GOVERNOR] Failed to persist governor state for session ${session.id}:`, err));
 

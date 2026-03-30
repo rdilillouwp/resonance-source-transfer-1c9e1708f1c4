@@ -1,0 +1,187 @@
+1. Extraction source priority is still undefined
+
+You say rewrite extractConstraintsFromPhaseOutputs, but not which sources are authoritative when they disagree.
+
+You need to define source priority explicitly, for example:
+	1.	explicit user input
+	2.	decision-state derived facts
+	3.	phase outputs
+	4.	psych/contextual interpretations
+
+Otherwise upstream noise can still contaminate extraction.
+
+2. “Meaningful failure statement” is still vague
+
+That phrase needs a rule.
+
+Define that a candidate must include:
+	•	an affected system or party
+	•	a failure mode
+	•	a consequence path
+
+If it lacks one of those three, reject it.
+
+3. Model-assisted filtering is still too permissive
+
+You say model-assisted with keyword fallback. That is backward for determinism.
+
+Better:
+	•	deterministic filter first
+	•	model-assisted only for unresolved candidates
+	•	unresolved model output cannot add candidates, only classify existing ones
+
+Otherwise you reintroduce drift.
+
+4. Optional re-expansion is too soft
+
+“Allow optional re-expansion” is vague and dangerous.
+
+Make it explicit:
+	•	re-expansion only occurs if collapseRisk = true AND original candidate count > 2
+	•	max one re-expansion attempt
+	•	if re-expansion still collapses, proceed with reduced confidence or fail depending on strict/fallback mode
+
+5. Early termination criteria need exact rules
+
+“Dominant emerges clearly” is too vague.
+
+Define it:
+	•	early termination allowed only if one constraint defeats every other candidate on criterion 1 (non_recoverability)
+	•	otherwise full tournament runs
+
+Anything softer opens a loophole.
+
+6. Protected-system override needs formal exclusion targets
+
+You currently say it outranks:
+	•	career growth
+	•	identity fulfillment
+	•	financial optimization
+
+Good, but not enough. Add:
+	•	upside opportunity
+	•	preference satisfaction
+	•	status / prestige
+	•	emotional relief
+
+Otherwise those may still sneak in as pseudo-constraints.
+
+7. Stronger irreversible counter-constraint is undefined
+
+This is the biggest remaining ambiguity.
+
+Define it formally:
+A stronger irreversible counter-constraint must:
+	•	be grounded in explicit input
+	•	outrank the protected-system constraint on non-recoverability
+	•	not rely solely on upside or preference
+	•	survive pairwise comparison under the same criteria contract
+
+Without this, someone can hand-wave past the override.
+
+8. Discard scanning by “constraint text” is too weak
+
+If you only scan for discarded text, synthesis can paraphrase the discarded idea.
+
+You need semantic discard enforcement:
+	•	exact text match
+	•	canonical label match
+	•	synonym / paraphrase match against discarded constraint cluster
+
+Otherwise blending still leaks through in smarter wording.
+
+9. Decision alignment needs explicit scope
+
+You mention validateDecisionAlignment, but not what it checks.
+
+It should explicitly require:
+	•	DECISION is explainable by dominant constraint only
+	•	WHY is sourced only from dominant constraint
+	•	PRIMARY RISK is failure of dominant constraint
+	•	no discarded constraint meaning appears in any of those three
+
+Lock that down in the spec.
+
+10. Recompute loop limit is missing
+
+You say failures trigger recomputation, but not how many times.
+
+You need:
+	•	max selection recomputations = explicit integer, e.g. 2
+	•	after limit exceeded → fail hard, no completed state
+
+Otherwise you risk silent loopiness or arbitrary eventual success.
+
+11. Strict vs fallback mode scope is still incomplete
+
+Right now dual mode only applies to stability verification.
+
+You should define whether strict/fallback also affects:
+	•	collapse-risk failure
+	•	grounding failure
+	•	recomputation exhaustion
+
+My recommendation:
+	•	grounding failure always hard-fails
+	•	collapse-risk follows mode
+	•	instability follows mode
+	•	recompute exhaustion always hard-fails
+
+12. Validator order is good, but synthesis-stage enforcement order is not
+
+You need to define pre-synthesis ordering too:
+	1.	candidate integrity
+	2.	grounding
+	3.	pairwise selection
+	4.	protected-system override
+	5.	discard injection into synthesis context
+	6.	synthesis
+	7.	post-synthesis validators
+
+That will prevent partial state drift.
+
+13. Triple-run stability should require identical candidate set too
+
+Not just identical winner.
+
+If normalization/filtering yields different candidate sets across the 3 runs, that is instability even if the winner happens to match.
+
+Add:
+	•	candidateSetStability must also pass
+	•	if candidate set differs across runs, log instability and fail or degrade by mode
+
+14. Admin trace should store route context too
+
+Since #389 and #390 interact, admin trace should include:
+	•	routeAuthoritySource
+	•	selectionRunCount
+	•	strictOrFallbackMode
+	•	whether protected-system override fired
+
+That makes debugging much cleaner.
+
+15. No explicit serializer boundary rule
+
+You say admin trace must never serialize to user output, but lock it tighter:
+	•	selection trace may exist only on admin/session/audit objects
+	•	serializers for public output must explicitly exclude it
+	•	any leak into adaptiveIntelligence.publicDecisionOutput is a validator failure
+
+That prevents accidental exposure.
+
+Bottom line
+
+This version is strong enough to implement now.
+
+If you want it fully locked, the remaining work is mostly about:
+	•	defining ambiguous terms
+	•	limiting fallback behavior
+	•	preventing semantic leakage
+	•	hardening recompute and mode behavior
+
+The biggest remaining gaps are:
+	1.	stronger definition of “meaningful failure statement”
+	2.	formal definition of “stronger irreversible counter-constraint”
+	3.	semantic discard enforcement, not just text matching
+	4.	recompute loop limits
+	5.	candidate-set stability, not just winner stability
