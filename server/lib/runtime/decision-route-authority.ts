@@ -416,18 +416,43 @@ export function validateDecisionOutputPresence(
     }
   }
 
-  const REQUIRED_FIELDS = [
-    { key: "DECISION:", field: "decision" },
-    { key: "PRIMARY RISK:", field: "primary_risk" },
-  ];
-
-  const missingFields: string[] = [];
-  for (const { key, field } of REQUIRED_FIELDS) {
-    if (!output.includes(key)) missingFields.push(field);
+  const words = output.split(/\s+/);
+  if (words.length < 10) {
+    return { valid: false, error: "Decision output too short to contain a substantive decision", missingFields: ["decision"] };
   }
 
-  if (missingFields.length > 0) {
-    return { valid: false, error: `Decision certificate missing required fields: ${missingFields.join(", ")}`, missingFields };
+  const DECISION_INDICATORS = [
+    /\b(should|must|do not|don['']t|quit|stay|leave|accept|reject|take|avoid|proceed|stop|wait)\b/i,
+    /\b(recommend|advise|suggest|choose|decide|go with|opt for)\b/i,
+    /\bDECISION:/i,
+    /\b(the (right|best|smart) (move|call|choice) is)\b/i,
+    /\b(you should|I would|the answer is|the call is)\b/i,
+  ];
+  const hasDecision = DECISION_INDICATORS.some(p => p.test(output));
+  if (!hasDecision) {
+    return { valid: false, error: "No clear decision or directive found in output", missingFields: ["decision"] };
+  }
+
+  const REASONING_INDICATORS = [
+    /\b(because|since|given that|due to|the reason|this is because|as a result)\b/i,
+    /\b(risk|consequence|impact|outcome|tradeoff|trade-off|downside|upside)\b/i,
+    /\b(outweigh|depend|factor|variable|constraint|condition)\b/i,
+    /\bPRIMARY RISK:/i,
+    /\bWHY:/i,
+  ];
+  const hasReasoning = REASONING_INDICATORS.some(p => p.test(output));
+  if (!hasReasoning) {
+    return { valid: false, error: "No supporting reasoning connected to the decision", missingFields: ["reasoning"] };
+  }
+
+  const HEDGE_ONLY_PATTERNS = [
+    /^(it depends|there are many factors|this is a complex|every situation is different|only you can decide)/i,
+    /^(consider all|weigh the pros|think about what)/i,
+  ];
+  const sentences = output.split(/[.!?]+/).map(s => s.trim()).filter(s => s.length > 5);
+  const hedgeCount = sentences.filter(s => HEDGE_ONLY_PATTERNS.some(p => p.test(s))).length;
+  if (sentences.length > 0 && hedgeCount / sentences.length > 0.6) {
+    return { valid: false, error: "Output is mostly generic hedging without a concrete decision", missingFields: ["decision"] };
   }
 
   return { valid: true, error: null, missingFields: [] };
