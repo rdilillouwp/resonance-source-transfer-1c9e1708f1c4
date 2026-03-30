@@ -307,8 +307,14 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
     );
   }
 
+  const handleIntakeSkip = () => {
+    if (!welcomeData) return;
+    setShowIntake(false);
+    onUnlocked(welcomeData.token, welcomeData.code, welcomeData.isAdmin, welcomeData.remainingUses);
+  };
+
   if (showIntake && welcomeData) {
-    return <CalibrationIntake onComplete={handleIntakeComplete} />;
+    return <CalibrationIntake onComplete={handleIntakeComplete} onSkip={handleIntakeSkip} />;
   }
 
   if (landingData && welcomeData) {

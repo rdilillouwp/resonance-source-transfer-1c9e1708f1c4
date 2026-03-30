@@ -272,7 +272,7 @@ interface CalibrationIntakeProps {
   onSkip?: () => void;
 }
 
-export function CalibrationIntake({ onComplete }: CalibrationIntakeProps) {
+export function CalibrationIntake({ onComplete, onSkip }: CalibrationIntakeProps) {
   const [step, setStep] = useState(1);
   const [selectedTone, setSelectedTone] = useState<string | null>(null);
   const [selectedContexts, setSelectedContexts] = useState<string[]>([]);
@@ -433,7 +433,7 @@ export function CalibrationIntake({ onComplete }: CalibrationIntakeProps) {
               urbanwolfprotocol.com
             </div>
             <div className="text-[12px] font-mono mt-2" style={{ color: "rgba(229,233,240,0.55)" }}>
-              This helps tailor responses so they're actually useful for you.
+              Take 60 seconds to personalize your experience — totally optional.
             </div>
           </div>
 
@@ -500,6 +500,16 @@ export function CalibrationIntake({ onComplete }: CalibrationIntakeProps) {
               >
                 Continue <ArrowRight className="w-4 h-4 ml-2" />
               </Button>
+              {onSkip && (
+                <button
+                  onClick={onSkip}
+                  className="w-full text-center mt-3 font-mono text-[11px] transition-colors hover:underline"
+                  style={{ color: "rgba(229,233,240,0.40)" }}
+                  data-testid="button-skip-intake"
+                >
+                  Skip for now — responses will use default settings
+                </button>
+              )}
             </div>
           )}
 
@@ -619,6 +629,16 @@ export function CalibrationIntake({ onComplete }: CalibrationIntakeProps) {
               >
                 Continue <ArrowRight className="w-4 h-4 ml-2" />
               </Button>
+              {onSkip && (
+                <button
+                  onClick={onSkip}
+                  className="w-full text-center mt-3 font-mono text-[11px] transition-colors hover:underline"
+                  style={{ color: "rgba(229,233,240,0.40)" }}
+                  data-testid="button-skip-intake"
+                >
+                  Skip for now — responses will use default settings
+                </button>
+              )}
             </div>
           )}
 
@@ -695,6 +715,16 @@ export function CalibrationIntake({ onComplete }: CalibrationIntakeProps) {
                       >
                         Next <ArrowRight className="w-4 h-4 ml-2" />
                       </Button>
+                    )}
+                    {onSkip && (
+                      <button
+                        onClick={onSkip}
+                        className="w-full text-center mt-3 font-mono text-[11px] transition-colors hover:underline"
+                        style={{ color: "rgba(229,233,240,0.40)" }}
+                        data-testid="button-skip-intake"
+                      >
+                        Skip for now — responses will use default settings
+                      </button>
                     )}
                   </div>
                 );
