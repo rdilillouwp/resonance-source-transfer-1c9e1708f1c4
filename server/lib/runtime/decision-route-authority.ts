@@ -1,7 +1,6 @@
 import { logSessionEvent } from "./audit-logger";
 
 export type PhaseFamily =
-  | "universal"
   | "decision"
   | "literal_observation"
   | "symbolic_interpretation"
@@ -11,16 +10,16 @@ export type PhaseFamily =
   | "psychological";
 
 export const PHASE_FAMILY_REGISTRY: Record<string, PhaseFamily> = {
-  phase_1: "universal",
-  phase_2: "universal",
-  phase_3: "universal",
-  phase_4: "universal",
-  phase_5: "universal",
-  phase_6: "universal",
+  phase_1: "decision",
+  phase_2: "decision",
+  phase_3: "decision",
+  phase_4: "decision",
+  phase_5: "decision",
+  phase_6: "decision",
   phase_7: "literal_observation",
   phase_8: "content_object",
-  phase_9: "universal",
-  phase_9b: "universal",
+  phase_9: "decision",
+  phase_9b: "decision",
   phase_10: "content_object",
   phase_11: "content_object",
   phase_12: "symbolic_interpretation",
@@ -57,7 +56,7 @@ export function resolvePhaseFamily(phaseId: string, phaseDef?: { phaseFamily?: s
 }
 
 function isValidPhaseFamily(f: string): f is PhaseFamily {
-  return ["universal","decision","literal_observation","symbolic_interpretation","media_analysis","content_object","packaging","psychological"].includes(f);
+  return ["decision","literal_observation","symbolic_interpretation","media_analysis","content_object","packaging","psychological"].includes(f);
 }
 
 export const FORBIDDEN_FAMILIES_FOR_DECISION: Set<PhaseFamily> = new Set([
@@ -65,11 +64,9 @@ export const FORBIDDEN_FAMILIES_FOR_DECISION: Set<PhaseFamily> = new Set([
   "symbolic_interpretation",
   "media_analysis",
   "content_object",
-  "psychological",
 ]);
 
 export const ALLOWED_FAMILIES_FOR_DECISION: Set<PhaseFamily> = new Set([
-  "universal",
   "decision",
   "packaging",
 ]);
@@ -188,42 +185,34 @@ export function classifyDecisionInput(input: string): DecisionClassification {
     }
   }
 
-  const decisionMarkers = [explicitDecisionRequest, hasTradeoff, hasConsequence, hasUserSituation];
-  const markerCount = decisionMarkers.filter(Boolean).length;
-
-  if (hasContentAnalysis && markerCount === 0) {
-    return { isDecision: false, confidence: "high", signals, routeAuthoritySource: "pre_route_classifier" };
+  if (!explicitDecisionRequest) {
+    return {
+      isDecision: false,
+      confidence: hasContentAnalysis ? "high" : "low",
+      signals: signals.length > 0 ? signals : ["no_decision_signals"],
+      routeAuthoritySource: "pre_route_classifier",
+    };
   }
 
-  if (explicitDecisionRequest && markerCount >= 3) {
+  const supportingMarkerCount = [hasTradeoff, hasConsequence, hasUserSituation].filter(Boolean).length;
+
+  if (supportingMarkerCount >= 2) {
     return { isDecision: true, confidence: "high", signals, routeAuthoritySource: "pre_route_classifier" };
   }
 
-  if (explicitDecisionRequest && (hasTradeoff || hasConsequence || hasUserSituation)) {
+  if (hasTradeoff || hasConsequence) {
     return { isDecision: true, confidence: "high", signals, routeAuthoritySource: "pre_route_classifier" };
   }
 
-  if (explicitDecisionRequest) {
-    if (hasContentAnalysis) {
-      return { isDecision: true, confidence: "low", signals, routeAuthoritySource: "pre_route_classifier" };
-    }
-    return { isDecision: true, confidence: "medium", signals, routeAuthoritySource: "pre_route_classifier" };
+  if (hasUserSituation) {
+    return { isDecision: true, confidence: "high", signals, routeAuthoritySource: "pre_route_classifier" };
   }
 
-  if (markerCount >= 2 && !hasContentAnalysis) {
+  if (hasContentAnalysis) {
     return { isDecision: true, confidence: "low", signals, routeAuthoritySource: "pre_route_classifier" };
   }
 
-  if (markerCount >= 1 && !hasContentAnalysis) {
-    return { isDecision: false, confidence: "low", signals, routeAuthoritySource: "pre_route_classifier" };
-  }
-
-  return {
-    isDecision: false,
-    confidence: "high",
-    signals: signals.length > 0 ? signals : ["no_decision_signals"],
-    routeAuthoritySource: "pre_route_classifier",
-  };
+  return { isDecision: true, confidence: "medium", signals, routeAuthoritySource: "pre_route_classifier" };
 }
 
 export function getPhaseFamily(phaseId: string): PhaseFamily | null {
@@ -349,7 +338,7 @@ export function validateDecisionRouteAuthority(
   for (const phaseId of phaseIds) {
     if (!isAllowedForDecision(phaseId)) {
       const family = resolvePhaseFamily(phaseId);
-      errors.push(`Phase ${phaseId} (family=${family}) not in allowed families for decision route`);
+      errors.push(`Phase ${phaseId} (family=${family}) not in allowed families [decision, packaging] for decision route`);
     }
   }
 
@@ -370,24 +359,26 @@ export function validateNoForbiddenPhaseFamily(
     return { valid: true, family: resolvePhaseFamily(phaseId), error: null };
   }
 
-  const family = resolvePhaseFamily(phaseId);
   if (!isAllowedForDecision(phaseId)) {
+    const family = resolvePhaseFamily(phaseId);
     return {
       valid: false,
       family,
-      error: `Phase ${phaseId} (family=${family}) not allowed in decision sessions`,
+      error: `Phase ${phaseId} (family=${family}) not allowed in decision sessions (allowed: decision, packaging)`,
     };
   }
 
-  return { valid: true, family, error: null };
+  return { valid: true, family: resolvePhaseFamily(phaseId), error: null };
 }
 
 export function validateDecisionOutputPresence(
   publicDecisionOutput: string | null | undefined,
-): { valid: boolean; error: string | null } {
+): { valid: boolean; error: string | null; missingFields: string[] } {
   if (!publicDecisionOutput || !publicDecisionOutput.trim()) {
-    return { valid: false, error: "publicDecisionOutput is missing or empty" };
+    return { valid: false, error: "publicDecisionOutput is missing or empty", missingFields: ["publicDecisionOutput"] };
   }
+
+  const output = publicDecisionOutput.trim();
 
   const placeholderPatterns = [
     /^analysis could not produce/i,
@@ -400,12 +391,41 @@ export function validateDecisionOutputPresence(
     /^TBD$/i,
   ];
   for (const pattern of placeholderPatterns) {
-    if (pattern.test(publicDecisionOutput.trim())) {
-      return { valid: false, error: "publicDecisionOutput contains placeholder/failsafe text" };
+    if (pattern.test(output)) {
+      return { valid: false, error: "publicDecisionOutput contains placeholder/failsafe text", missingFields: ["decision"] };
     }
   }
 
-  return { valid: true, error: null };
+  const paragraphs = output.split(/\n\n+/).map(p => p.trim()).filter(p => p.length > 0);
+  const isV2 = paragraphs.length >= 5 && paragraphs[0].includes(", because ");
+
+  if (isV2) {
+    const missingFields: string[] = [];
+    if (!paragraphs[0].includes(", because ")) missingFields.push("decision");
+    if (paragraphs.length < 2 || paragraphs[1].length < 5) missingFields.push("primary_risk");
+    if (missingFields.length > 0) {
+      return { valid: false, error: `V2 decision output missing required fields: ${missingFields.join(", ")}`, missingFields };
+    }
+    return { valid: true, error: null, missingFields: [] };
+  }
+
+  const missingFields: string[] = [];
+  if (!output.includes("DECISION:")) missingFields.push("decision");
+  if (!output.includes("PRIMARY RISK:")) missingFields.push("primary_risk");
+
+  if (missingFields.length > 0) {
+    const hasDecisionContent = /\b(should|do not|don'?t|quit|stay|leave|accept|reject|recommend|advise)\b/i.test(output);
+    const hasRiskContent = /\b(risk|danger|threat|loss|cost|downside|consequence|exposure|liability)\b/i.test(output);
+
+    if (!hasDecisionContent) missingFields.push("decision_content");
+    if (!hasRiskContent) missingFields.push("risk_content");
+
+    if (!hasDecisionContent || !hasRiskContent) {
+      return { valid: false, error: `Decision output missing required content: ${missingFields.join(", ")}`, missingFields };
+    }
+  }
+
+  return { valid: true, error: null, missingFields: [] };
 }
 
 export interface CompletionTruthResult {
@@ -427,35 +447,6 @@ export function validateCompletionTruth(
     return {
       valid: false,
       reason: presenceCheck.error || "Decision output missing",
-      failureCode: "DECISION_OUTPUT_MISSING",
-    };
-  }
-
-  const output = publicDecisionOutput!.trim();
-
-  if (output.length < 50) {
-    return {
-      valid: false,
-      reason: "publicDecisionOutput is too short to contain a valid decision certificate",
-      failureCode: "DECISION_OUTPUT_MISSING",
-    };
-  }
-
-  const decisionVerbs = /\b(should|do not|don'?t|quit|stay|leave|accept|reject|keep|wait|go|take|decline|proceed|avoid|pursue|delay|postpone|commit|invest|withdraw|hold|stop|continue|switch|move|resign|negotiate|counter|push|pull|hire|fire|build|sell|buy|rent|start|close|open|recommend|advise)\b/i;
-  const riskTerms = /\b(risk|danger|threat|failure|loss|cost|downside|consequence|exposure|vulnerability|liability|hazard|uncertain|caution|warning)\b/i;
-
-  if (!decisionVerbs.test(output)) {
-    return {
-      valid: false,
-      reason: "publicDecisionOutput contains no actionable decision language",
-      failureCode: "DECISION_OUTPUT_MISSING",
-    };
-  }
-
-  if (!riskTerms.test(output)) {
-    return {
-      valid: false,
-      reason: "publicDecisionOutput contains no primary_risk content",
       failureCode: "DECISION_OUTPUT_MISSING",
     };
   }

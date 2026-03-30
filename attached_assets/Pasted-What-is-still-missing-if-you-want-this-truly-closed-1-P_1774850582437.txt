@@ -1,0 +1,160 @@
+What is still missing if you want this truly closed:
+
+1. Pattern scanning alone is not enough
+
+The substring scan is good as a last-ditch tripwire, but it is not sufficient as the main protection.
+
+Why:
+	•	admin data can leak semantically without using the exact forbidden substrings
+	•	false positives can also break legitimate outputs
+
+Add:
+	•	structural allowlist serialization must remain the primary control
+	•	text-pattern scan is secondary kill-switch only
+
+That should be explicit in the spec.
+
+2. You need an explicit public response allowlist
+
+Right now you expand the forbidden field list, which is good, but blacklist-only thinking is dangerous.
+
+Add:
+	•	every public API response that can include decision data must serialize from an explicit allowlist shape only
+	•	no generic spread operators
+	•	no pass-through of runtime objects
+
+Example:
+only allow:
+	•	decision
+	•	primaryRisk
+	•	why
+	•	reversalCondition
+	•	nextAction
+	•	confidence
+
+Everything else is stripped by default.
+
+3. 404 must not break legitimate auth flow elsewhere
+
+For admin endpoints, yes, 404 is correct.
+But you should explicitly say:
+	•	this applies only to admin-only routes
+	•	not to normal authenticated user routes where 401/403 semantics may still be required
+
+Otherwise someone may over-apply it.
+
+4. Need protection against nested leakage
+
+Forbidden fields may appear nested under unexpected keys.
+
+Add:
+	•	serializer boundary and leak scan must traverse recursively through nested objects and arrays
+	•	not just top-level fields
+
+Otherwise:
+meta.selectionTrace or debug.validatorResults still leaks.
+
+5. Need explicit treatment of session detail endpoints
+
+You mention /api/sessions/:id/phases, but the real risk is broader:
+	•	session detail
+	•	phase detail
+	•	report export
+	•	certificate endpoints
+	•	comparison endpoints
+	•	any “download JSON” or export endpoints
+
+Add a rule:
+	•	any endpoint returning session or runtime objects must use a public serializer unless admin middleware passes
+
+6. Synthesis guard needs exact forbidden inputs
+
+You say admin-trace fields. Good, but define them structurally:
+	•	any object branch named admin
+	•	any audit log payload
+	•	any validator array/object
+	•	any selection trace object
+	•	any internal runtime trace collection
+
+Otherwise someone may rename the fields and bypass the guard.
+
+7. Frontend needs network-layer verification too
+
+Auditing UI components is not enough.
+
+Add:
+	•	verify no admin fields are present in XHR/fetch/GraphQL payloads received by non-admin clients
+	•	not just “don’t render them”
+
+Because if the browser receives them, the system is already leaking.
+
+8. Need cache hardening
+
+This is a big missing piece.
+
+If admin and non-admin share client caches or server caches, admin data can leak indirectly.
+
+Add:
+	•	admin responses must be marked non-cacheable or separately keyed
+	•	no shared cache keys between admin and public/session endpoints
+	•	client query caches must partition admin vs public data
+
+9. Need log hygiene for public errors
+
+You correctly hide endpoint existence from users, but also define:
+	•	public error bodies must be empty or generic
+	•	server logs may record detail, but response bodies may not
+
+Otherwise a JSON error payload can still expose route purpose.
+
+10. Need explicit validator failure state
+
+You say hard-fail the response. Name the state.
+
+Examples:
+	•	ADMIN_DATA_LEAK_DETECTED
+	•	PUBLIC_SERIALIZER_BOUNDARY_VIOLATION
+	•	SYNTHESIS_ADMIN_LEAK
+
+That matters for debugging and test assertions.
+
+11. Need tests for indirect leak vectors
+
+Current tests implied:
+	•	direct endpoint access
+	•	serialization
+	•	audit fetch
+
+Add these explicitly:
+	•	export/download endpoint check
+	•	comparison/demo response check
+	•	session report endpoint check
+	•	browser devtools/network snapshot check
+	•	nested object leak test
+	•	cache contamination test
+
+12. Need a rule for admin-only fields in shared types
+
+You reference types.ts. Good.
+Add:
+	•	shared runtime types must separate public-safe and admin-only shapes
+	•	admin fields should not exist on public DTO types at all
+
+That stops accidental spread/serialization later.
+
+13. Need explicit ban on admin data in certificates/reports shown publicly
+
+This one matters because your system has certificates, reports, and comparison pages now.
+
+Add:
+	•	public certificates, demo comparisons, and user-visible reports may never include admin-only trace, validation internals, or audit data
+	•	admin-only reports must be separate objects/endpoints, not conditionally expanded public ones
+
+14. Need route-level inventory requirement
+
+To prevent missing one endpoint, add:
+	•	create an inventory of all routes returning runtime/session/decision/report/audit data
+	•	apply hardened admin or public serializer policy to each
+	•	no route left implicit
+
+That catches forgotten leak paths.
