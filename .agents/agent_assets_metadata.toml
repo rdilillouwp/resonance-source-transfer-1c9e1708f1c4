@@ -606,3 +606,9 @@ id = "2NDocPrbeN2-kc2k6eSRx"
 uri = "file://.local/session_769_report.md"
 type = "text"
 title = "Session 769 — Decision Pipeline Report"
+
+[[outputs]]
+id = "OnJ249mNfJA8CbsdSQfhS"
+uri = "file://session_777_report.md"
+type = "text"
+title = "Session 777 Complete Report"
