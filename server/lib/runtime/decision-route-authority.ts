@@ -85,6 +85,10 @@ export const ALLOWED_FAMILIES_FOR_DECISION: Set<PhaseFamily> = new Set([
   "packaging",
 ]);
 
+export const CONDITIONALLY_ALLOWED_FOR_DECISION: Set<PhaseFamily> = new Set([
+  "psychological",
+]);
+
 export const DECISION_CORE_PHASES = ["phase_1", "phase_2", "phase_3", "phase_5", "phase_6", "phase_23", "phase_24"];
 
 const DECISION_EXPLICIT_PATTERNS: RegExp[] = [
@@ -220,6 +224,11 @@ export function classifyDecisionInput(input: string): DecisionClassification {
     return { isDecision: true, confidence: "low", signals, routeAuthoritySource: "pre_route_classifier" };
   }
 
+  if (nonExplicitMarkerCount >= 2 && !hasContentAnalysis) {
+    signals.push("implied_decision_uncertainty_bias");
+    return { isDecision: true, confidence: "low", signals, routeAuthoritySource: "pre_route_classifier" };
+  }
+
   return {
     isDecision: false,
     confidence: hasContentAnalysis ? "high" : (nonExplicitMarkerCount === 0 ? "high" : "low"),
@@ -241,7 +250,7 @@ export function isForbiddenForDecision(phaseId: string, phaseDef?: { phaseFamily
 export function isAllowedForDecision(phaseId: string, phaseDef?: { phaseFamily?: string }): boolean {
   const family = resolvePhaseFamily(phaseId, phaseDef);
   if (!family) return false;
-  return ALLOWED_FAMILIES_FOR_DECISION.has(family);
+  return ALLOWED_FAMILIES_FOR_DECISION.has(family) || CONDITIONALLY_ALLOWED_FOR_DECISION.has(family);
 }
 
 export function enforceDecisionRoute(currentPhaseIds: string[], phaseDefs?: Array<{ id: string; phaseFamily?: string }>): {
@@ -295,7 +304,7 @@ export function enforceDecisionRoute(currentPhaseIds: string[], phaseDefs?: Arra
     addedPhases,
     enforced: removedPhases.length > 0 || addedPhases.length > 0,
     routeProfile: "decision",
-    allowedPhaseFamilies: [...ALLOWED_FAMILIES_FOR_DECISION],
+    allowedPhaseFamilies: [...ALLOWED_FAMILIES_FOR_DECISION, ...CONDITIONALLY_ALLOWED_FOR_DECISION],
     outputMode: "decision_certificate",
   };
 }
@@ -366,8 +375,8 @@ export function validateDecisionRouteAuthority(
 
   for (const phaseId of phaseIds) {
     const family = resolvePhaseFamily(phaseId, phaseDefMap.get(phaseId));
-    if (!family || !ALLOWED_FAMILIES_FOR_DECISION.has(family)) {
-      errors.push(`Phase ${phaseId} (family=${family}) not in allowed families [decision, packaging] for decision route`);
+    if (!family || (!ALLOWED_FAMILIES_FOR_DECISION.has(family) && !CONDITIONALLY_ALLOWED_FOR_DECISION.has(family))) {
+      errors.push(`Phase ${phaseId} (family=${family}) not in allowed families [decision, packaging, psychological] for decision route`);
     }
   }
 
@@ -390,11 +399,11 @@ export function validateNoForbiddenPhaseFamily(
   }
 
   const family = resolvePhaseFamily(phaseId, phaseDef);
-  if (!family || !ALLOWED_FAMILIES_FOR_DECISION.has(family)) {
+  if (!family || (!ALLOWED_FAMILIES_FOR_DECISION.has(family) && !CONDITIONALLY_ALLOWED_FOR_DECISION.has(family))) {
     return {
       valid: false,
       family,
-      error: `Phase ${phaseId} (family=${family}) not allowed in decision sessions (allowed: decision, packaging)`,
+      error: `Phase ${phaseId} (family=${family}) not allowed in decision sessions (allowed: decision, packaging, psychological)`,
     };
   }
 
@@ -433,18 +442,43 @@ export function validateDecisionOutputPresence(
     const missingFields: string[] = [];
     if (!paragraphs[0].includes(", because ")) missingFields.push("decision");
     if (paragraphs.length < 2 || paragraphs[1].length < 5) missingFields.push("primary_risk");
+    if (paragraphs.length < 3) missingFields.push("conditions");
+    if (paragraphs.length < 4) missingFields.push("recommendation");
+    if (paragraphs.length < 5) missingFields.push("confidence");
     if (missingFields.length > 0) {
-      return { valid: false, error: `V2 decision output missing required fields: ${missingFields.join(", ")}`, missingFields };
+      return { valid: false, error: `V2 decision certificate missing required fields: ${missingFields.join(", ")}`, missingFields };
     }
     return { valid: true, error: null, missingFields: [] };
   }
 
+  const V1_REQUIRED_FIELDS = [
+    { key: "DECISION:", field: "decision" },
+    { key: "PRIMARY RISK:", field: "primary_risk" },
+    { key: "CONFIDENCE:", field: "confidence" },
+  ];
+
+  const V1_OPTIONAL_FIELDS = [
+    { key: "CONDITIONS:", field: "conditions" },
+    { key: "RECOMMENDATION:", field: "recommendation" },
+    { key: "RISK MITIGATION:", field: "risk_mitigation" },
+  ];
+
   const missingFields: string[] = [];
-  if (!output.includes("DECISION:")) missingFields.push("decision");
-  if (!output.includes("PRIMARY RISK:")) missingFields.push("primary_risk");
+  for (const { key, field } of V1_REQUIRED_FIELDS) {
+    if (!output.includes(key)) missingFields.push(field);
+  }
 
   if (missingFields.length > 0) {
-    return { valid: false, error: `Decision output missing required structural fields: ${missingFields.join(", ")}`, missingFields };
+    return { valid: false, error: `Decision certificate missing required fields: ${missingFields.join(", ")}`, missingFields };
+  }
+
+  let optionalCount = 0;
+  for (const { key } of V1_OPTIONAL_FIELDS) {
+    if (output.includes(key)) optionalCount++;
+  }
+
+  if (optionalCount === 0) {
+    return { valid: false, error: "Decision certificate missing supplementary fields (conditions, recommendation, or risk_mitigation)", missingFields: ["supplementary_fields"] };
   }
 
   return { valid: true, error: null, missingFields: [] };
