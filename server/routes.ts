@@ -1189,10 +1189,11 @@ async function runSequentialLoop(
           try {
             const { extractDecisionStateFromSynthesis, enforcePostSynthesisContract } = await import("./lib/runtime/decision-state");
             const { serializePublicDecisionOutput, buildValidatorFailsafeOutput } = await import("./lib/runtime/decision-serializers");
-            const { runAllDecisionValidators } = await import("./lib/runtime/decision-validators");
+            const { runAllDecisionValidators, buildInevitabilityContextFromAI } = await import("./lib/runtime/decision-validators");
 
             const currentAI = (preSynthSession.adaptiveIntelligence as Record<string, any>) || {};
             const confidenceLevel = (currentAI.confidenceLevel as string) || undefined;
+            const routeInevCtx = buildInevitabilityContextFromAI(currentAI, synthPhaseOutputs.map(p => p.phaseId), currentAI.isDecisionSession === true);
 
             const decisionState = extractDecisionStateFromSynthesis(
               synthResult.synthesizedOutput,
@@ -1215,7 +1216,7 @@ async function runSequentialLoop(
             let routePublicOutput = serializePublicDecisionOutput(routePostState);
 
             const privateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
-            let validationResults = await runAllDecisionValidators(routePublicOutput, routePostState, privateArtifacts, [], synthOriginalInput);
+            let validationResults = await runAllDecisionValidators(routePublicOutput, routePostState, privateArtifacts, [], synthOriginalInput, routeInevCtx);
 
             const MAX_GLOBAL_RECOMPUTES = 2;
             const existingGlobalRecomputes = routePostState.constraintSelection?.selectionTrace?.globalRecomputeCount || 0;
@@ -1230,7 +1231,7 @@ async function runSequentialLoop(
                 }
                 routePostState = { ...routePostState, constraintSelection: recomputeResult.constraintSelection, dominantConstraint: recomputeResult.constraintSelection.dominant };
                 routePublicOutput = serializePublicDecisionOutput(routePostState);
-                validationResults = await runAllDecisionValidators(routePublicOutput, routePostState, privateArtifacts, [], synthOriginalInput);
+                validationResults = await runAllDecisionValidators(routePublicOutput, routePostState, privateArtifacts, [], synthOriginalInput, routeInevCtx);
               } catch { break; }
             }
 
@@ -1380,10 +1381,11 @@ async function runSequentialLoop(
           try {
             const { extractDecisionStateFromSynthesis, enforcePostSynthesisContract: enforceSafety } = await import("./lib/runtime/decision-state");
             const { serializePublicDecisionOutput, buildValidatorFailsafeOutput } = await import("./lib/runtime/decision-serializers");
-            const { runAllDecisionValidators } = await import("./lib/runtime/decision-validators");
+            const { runAllDecisionValidators, buildInevitabilityContextFromAI: buildSafetyInevCtx } = await import("./lib/runtime/decision-validators");
 
             const currentAI = (freshSession.adaptiveIntelligence as Record<string, any>) || {};
             const confidenceLevel = (currentAI.confidenceLevel as string) || undefined;
+            const safetyInevCtx = buildSafetyInevCtx(currentAI, safetyPhaseOutputs.map(p => p.phaseId), currentAI.isDecisionSession === true);
 
             const decisionState = extractDecisionStateFromSynthesis(
               synthResult.synthesizedOutput,
@@ -1400,7 +1402,7 @@ async function runSequentialLoop(
             let safetyPublicOutput = serializePublicDecisionOutput(safetyPostState);
 
             const privateArtifacts = safetyPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
-            let validationResults = await runAllDecisionValidators(safetyPublicOutput, safetyPostState, privateArtifacts, [], safetyInput);
+            let validationResults = await runAllDecisionValidators(safetyPublicOutput, safetyPostState, privateArtifacts, [], safetyInput, safetyInevCtx);
 
             const MAX_GLOBAL_RECOMPUTES_SAFETY = 2;
             const existingGlobalRecomputesSafety = safetyPostState.constraintSelection?.selectionTrace?.globalRecomputeCount || 0;
@@ -1415,7 +1417,7 @@ async function runSequentialLoop(
                 }
                 safetyPostState = { ...safetyPostState, constraintSelection: recomputeResult.constraintSelection, dominantConstraint: recomputeResult.constraintSelection.dominant };
                 safetyPublicOutput = serializePublicDecisionOutput(safetyPostState);
-                validationResults = await runAllDecisionValidators(safetyPublicOutput, safetyPostState, privateArtifacts, [], safetyInput);
+                validationResults = await runAllDecisionValidators(safetyPublicOutput, safetyPostState, privateArtifacts, [], safetyInput, safetyInevCtx);
               } catch { break; }
             }
 
@@ -5495,6 +5497,52 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         console.error(`[DECISION-ROUTE-AUTHORITY] Failed to log event for admin session ${session.id}:`, err)
       );
 
+      if (adminIsDecisionSession) {
+        try {
+          const { evaluateDecisionInevitability, buildDirectDecisionRoute, getSkippedFamiliesForInevitable, logInevitabilityEvent } = await import("./lib/runtime/inevitability-evaluator");
+          const { PHASE_FAMILY_REGISTRY } = await import("./lib/runtime/decision-route-authority");
+          const adminInevitabilityEval = await evaluateDecisionInevitability(input, adminDecisionRouteAuth.classification);
+          const adminSkippedInfo = getSkippedFamiliesForInevitable(phaseRoute, PHASE_FAMILY_REGISTRY);
+          let adminDirectDecisionPathUsed = false;
+
+          if (adminInevitabilityEval.decisionInevitable) {
+            const directRoute = buildDirectDecisionRoute();
+            phaseRoute = directRoute;
+            adminDirectDecisionPathUsed = true;
+            const newRoutedSet = new Set(phaseRoute);
+            const newFilteredPhases = allProtocolPhases.filter((p: any) => newRoutedSet.has(p.id));
+            protocolDef.definition = { phases: newFilteredPhases };
+            await storage.updateSessionPhaseRoute(session.id, phaseRoute);
+            console.log(`[INEVITABILITY-GATE] Admin session ${session.id}: decisionInevitable=true — using direct decision route (${phaseRoute.length} phases), overrides useFullProtocol=${useFullProtocol}`);
+          } else {
+            console.log(`[INEVITABILITY-GATE] Admin session ${session.id}: decisionInevitable=false — proceeding with full analysis`);
+          }
+
+          await storage.updateSessionAdaptiveIntelligence(session.id, {
+            decisionInevitable: adminInevitabilityEval.decisionInevitable,
+            inevitabilityReason: adminInevitabilityEval.inevitabilityReason,
+            ambiguityReason: adminInevitabilityEval.ambiguityReason,
+            inevitabilityCriteria: adminInevitabilityEval.criteria,
+            inevitabilityGateRan: true,
+            directDecisionPathUsed: adminDirectDecisionPathUsed,
+            skippedFamilies: adminSkippedInfo.skippedFamilies,
+            skippedPhaseIds: adminSkippedInfo.skippedPhaseIds,
+          });
+
+          logInevitabilityEvent(session.id, adminInevitabilityEval, adminSkippedInfo.skippedFamilies, adminDirectDecisionPathUsed).catch(err =>
+            console.error(`[INEVITABILITY-GATE] Failed to log event for admin session ${session.id}:`, err)
+          );
+        } catch (inevErr: any) {
+          console.error(`[INEVITABILITY-GATE] Admin evaluation failed for session ${session.id}:`, inevErr?.message || inevErr);
+          storage.updateSessionAdaptiveIntelligence(session.id, {
+            inevitabilityGateRan: false,
+            decisionInevitable: false,
+            inevitabilityReason: `Gate failed: ${(inevErr?.message || String(inevErr)).slice(0, 200)}`,
+            ambiguityReason: "Inevitability gate failed — defaulting to full analysis",
+          }).catch(() => {});
+        }
+      }
+
       await storage.createAuditLog({
         sessionId: session.id,
         action: "session_input",
@@ -5610,10 +5658,11 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
               try {
                 const { extractDecisionStateFromSynthesis, enforcePostSynthesisContract: enforceTest } = await import("./lib/runtime/decision-state");
                 const { serializePublicDecisionOutput, buildValidatorFailsafeOutput } = await import("./lib/runtime/decision-serializers");
-                const { runAllDecisionValidators } = await import("./lib/runtime/decision-validators");
+                const { runAllDecisionValidators, buildInevitabilityContextFromAI: buildTestInevCtx } = await import("./lib/runtime/decision-validators");
 
                 const currentAI = (testSession.adaptiveIntelligence as Record<string, any>) || {};
                 const confidenceLevel = (currentAI.confidenceLevel as string) || undefined;
+                const testInevCtx = buildTestInevCtx(currentAI, synthPhaseOutputs.map(p => p.phaseId), currentAI.isDecisionSession === true);
 
                 const decisionState = extractDecisionStateFromSynthesis(
                   synthResult.synthesizedOutput,
@@ -5630,7 +5679,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                 let testPublicOutput = serializePublicDecisionOutput(testPostState);
 
                 const privateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
-                let validationResults = await runAllDecisionValidators(testPublicOutput, testPostState, privateArtifacts, [], synthOriginalInput);
+                let validationResults = await runAllDecisionValidators(testPublicOutput, testPostState, privateArtifacts, [], synthOriginalInput, testInevCtx);
 
                 const MAX_GLOBAL_RECOMPUTES_TEST = 2;
                 const existingGlobalRecomputesTest = testPostState.constraintSelection?.selectionTrace?.globalRecomputeCount || 0;
@@ -5645,7 +5694,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                     }
                     testPostState = { ...testPostState, constraintSelection: recomputeResult.constraintSelection, dominantConstraint: recomputeResult.constraintSelection.dominant };
                     testPublicOutput = serializePublicDecisionOutput(testPostState);
-                    validationResults = await runAllDecisionValidators(testPublicOutput, testPostState, privateArtifacts, [], synthOriginalInput);
+                    validationResults = await runAllDecisionValidators(testPublicOutput, testPostState, privateArtifacts, [], synthOriginalInput, testInevCtx);
                   } catch { break; }
                 }
 
@@ -9136,6 +9185,52 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         decisionType: null,
       }).catch(err => console.error(`[GOVERNOR] Telemetry logging failed for session ${session.id}:`, err));
 
+      let decisionInevitableLock = false;
+
+      if (isDecisionSession) {
+        try {
+          const { evaluateDecisionInevitability, buildDirectDecisionRoute, getSkippedFamiliesForInevitable, logInevitabilityEvent } = await import("./lib/runtime/inevitability-evaluator");
+          const { PHASE_FAMILY_REGISTRY } = await import("./lib/runtime/decision-route-authority");
+          const inevitabilityEval = await evaluateDecisionInevitability(input, decisionRouteAuth.classification);
+          const skippedInfo = getSkippedFamiliesForInevitable(phaseRoute, PHASE_FAMILY_REGISTRY);
+          let directDecisionPathUsed = false;
+
+          if (inevitabilityEval.decisionInevitable) {
+            decisionInevitableLock = true;
+            const directRoute = buildDirectDecisionRoute();
+            phaseRoute = directRoute;
+            directDecisionPathUsed = true;
+            await storage.updateSessionPhaseRoute(session.id, phaseRoute);
+            console.log(`[INEVITABILITY-GATE] Session ${session.id}: decisionInevitable=true — using direct decision route (${phaseRoute.length} phases), skipped families: ${skippedInfo.skippedFamilies.join(", ") || "none"}`);
+          } else {
+            console.log(`[INEVITABILITY-GATE] Session ${session.id}: decisionInevitable=false — proceeding with full analysis. Reason: ${inevitabilityEval.inevitabilityReason}`);
+          }
+
+          await storage.updateSessionAdaptiveIntelligence(session.id, {
+            decisionInevitable: inevitabilityEval.decisionInevitable,
+            inevitabilityReason: inevitabilityEval.inevitabilityReason,
+            ambiguityReason: inevitabilityEval.ambiguityReason,
+            inevitabilityCriteria: inevitabilityEval.criteria,
+            inevitabilityGateRan: true,
+            directDecisionPathUsed,
+            skippedFamilies: skippedInfo.skippedFamilies,
+            skippedPhaseIds: skippedInfo.skippedPhaseIds,
+          });
+
+          logInevitabilityEvent(session.id, inevitabilityEval, skippedInfo.skippedFamilies, directDecisionPathUsed).catch(err =>
+            console.error(`[INEVITABILITY-GATE] Failed to log event for session ${session.id}:`, err)
+          );
+        } catch (inevErr: any) {
+          console.error(`[INEVITABILITY-GATE] Evaluation failed for session ${session.id}:`, inevErr?.message || inevErr);
+          storage.updateSessionAdaptiveIntelligence(session.id, {
+            inevitabilityGateRan: false,
+            decisionInevitable: false,
+            inevitabilityReason: `Gate failed: ${(inevErr?.message || String(inevErr)).slice(0, 200)}`,
+            ambiguityReason: "Inevitability gate failed — defaulting to full analysis",
+          }).catch(() => {});
+        }
+      }
+
       const selfCorrectionResult = runSelfCorrection(input, analysisType, detected.complexityTier);
 
       await logSelfCorrectionEvent(session.id, selfCorrectionResult);
@@ -9203,7 +9298,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       await storage.updateSessionExecutionPath(session.id, selfCorrectionResult.executionPath);
 
       let activePhaseRoute = phaseRoute;
-      if (selfCorrectionResult.executionPath === "AUTO_CORRECTED_EXECUTION" && effectiveAnalysisType) {
+      if (decisionInevitableLock) {
+        console.log(`[INEVITABILITY-LOCK] Session ${session.id}: Route frozen by inevitability lock — skipping self-correction reroute and goal-validation reroute`);
+      } else if (selfCorrectionResult.executionPath === "AUTO_CORRECTED_EXECUTION" && effectiveAnalysisType) {
         const correctedRoute = governorDetectRoute(enrichedInput, inputContentType, effectiveAnalysisType).detectionResult;
         const allowReroute = correctedRoute.phaseIds.length <= phaseRoute.length
           || (detected.complexityTier === "deep");
@@ -9233,7 +9330,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const originalInput = enrichedInput;
       const goalValidation = await runGoalValidation(session.id, enrichedInput);
 
-      if (goalValidation.classification !== "VALID") {
+      if (!decisionInevitableLock && goalValidation.classification !== "VALID") {
         const reRouted = governorDetectRoute(enrichedInput, inputContentType, effectiveAnalysisType ?? analysisType, goalValidation.classification).detectionResult;
         if (reRouted.phaseIds.length < activePhaseRoute.length) {
           activePhaseRoute = reRouted.phaseIds;
@@ -9429,26 +9526,28 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                   console.error(`[structure-stream] Extraction failed for session ${session.id}, phase ${currentPhaseId}:`, structErr);
                 }
               }
-              const govAdapt = governorAdaptRoute(governorSessionTier, currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: detected.routeMutationLog.lowDepthEntry === true, originalInput: input });
-              if (govAdapt.adaptation.added.length > 0 || govAdapt.adaptation.removed.length > 0) {
-                if (govAdapt.approved && govAdapt.newRoute) {
-                  liveRoute = govAdapt.newRoute;
-                  await storage.updateSessionPhaseRoute(session.id, liveRoute);
-                  for (const reason of govAdapt.adaptation.reasons) {
-                    console.log(`[PUBLIC RUN] Session ${session.id} route adaptation: ${reason}`);
+              if (!decisionInevitableLock) {
+                const govAdapt = governorAdaptRoute(governorSessionTier, currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: detected.routeMutationLog.lowDepthEntry === true, originalInput: input });
+                if (govAdapt.adaptation.added.length > 0 || govAdapt.adaptation.removed.length > 0) {
+                  if (govAdapt.approved && govAdapt.newRoute) {
+                    liveRoute = govAdapt.newRoute;
+                    await storage.updateSessionPhaseRoute(session.id, liveRoute);
+                    for (const reason of govAdapt.adaptation.reasons) {
+                      console.log(`[PUBLIC RUN] Session ${session.id} route adaptation: ${reason}`);
+                    }
+                    await storage.createAuditLog({
+                      sessionId: session.id,
+                      action: "route_adaptation",
+                      details: { trigger: currentPhaseId, added: govAdapt.adaptation.added, removed: govAdapt.adaptation.removed, reasons: govAdapt.adaptation.reasons, newRouteLength: liveRoute.length, newRoute: liveRoute, governorAuthority: govAdapt.authority },
+                    });
+                  } else {
+                    console.log(`[GOVERNOR] Session ${session.id}: Route adaptation REJECTED — ${govAdapt.reason}`);
+                    await storage.createAuditLog({
+                      sessionId: session.id,
+                      action: "route_adaptation_rejected",
+                      details: { trigger: currentPhaseId, proposedAdded: govAdapt.adaptation.added, proposedRemoved: govAdapt.adaptation.removed, governorAuthority: govAdapt.authority, rejectionReason: govAdapt.reason },
+                    });
                   }
-                  await storage.createAuditLog({
-                    sessionId: session.id,
-                    action: "route_adaptation",
-                    details: { trigger: currentPhaseId, added: govAdapt.adaptation.added, removed: govAdapt.adaptation.removed, reasons: govAdapt.adaptation.reasons, newRouteLength: liveRoute.length, newRoute: liveRoute, governorAuthority: govAdapt.authority },
-                  });
-                } else {
-                  console.log(`[GOVERNOR] Session ${session.id}: Route adaptation REJECTED — ${govAdapt.reason}`);
-                  await storage.createAuditLog({
-                    sessionId: session.id,
-                    action: "route_adaptation_rejected",
-                    details: { trigger: currentPhaseId, proposedAdded: govAdapt.adaptation.added, proposedRemoved: govAdapt.adaptation.removed, governorAuthority: govAdapt.authority, rejectionReason: govAdapt.reason },
-                  });
                 }
               }
             }

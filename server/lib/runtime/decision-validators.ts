@@ -1,5 +1,41 @@
 import type { DecisionState, UserInstructionFlags } from "./decision-state";
 import { mapConfidenceScore, REQUIRED_OUTPUT_FIELDS } from "./decision-state";
+import { INEVITABILITY_FORBIDDEN_FAMILIES, DIRECT_DECISION_PHASE_ROUTE } from "./inevitability-evaluator";
+import type { PhaseFamily } from "./decision-route-authority";
+import { PHASE_FAMILY_REGISTRY } from "./decision-route-authority";
+
+export interface InevitabilityValidationContext {
+  inevitabilityGateRan: boolean;
+  decisionInevitable: boolean;
+  inevitabilityReason: string | null;
+  ambiguityReason: string | null;
+  executedPhaseFamilies: PhaseFamily[];
+  executedPhaseIds: string[];
+  directDecisionPathUsed: boolean;
+  isDecisionSession: boolean;
+}
+
+export function buildInevitabilityContextFromAI(
+  adaptiveIntelligence: Record<string, any> | null | undefined,
+  executedPhaseIds: string[],
+  isDecisionSession: boolean,
+): InevitabilityValidationContext {
+  const ai = adaptiveIntelligence || {};
+  const executedFamilies: PhaseFamily[] = executedPhaseIds
+    .map(id => PHASE_FAMILY_REGISTRY[id])
+    .filter((f): f is PhaseFamily => f != null);
+
+  return {
+    inevitabilityGateRan: ai.inevitabilityGateRan === true,
+    decisionInevitable: ai.decisionInevitable === true,
+    inevitabilityReason: ai.inevitabilityReason ?? null,
+    ambiguityReason: ai.ambiguityReason ?? null,
+    executedPhaseFamilies: executedFamilies,
+    executedPhaseIds: executedPhaseIds,
+    directDecisionPathUsed: ai.directDecisionPathUsed === true,
+    isDecisionSession,
+  };
+}
 
 export interface DecisionValidationResult {
   valid: boolean;
@@ -712,6 +748,109 @@ export function validateConstraintSelection(
   return { valid: errors.length === 0, errors, warnings };
 }
 
+export function validateInevitabilityGateRan(
+  ctx: InevitabilityValidationContext,
+): DecisionValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (!ctx.isDecisionSession) {
+    return { valid: true, errors, warnings };
+  }
+
+  if (!ctx.inevitabilityGateRan) {
+    errors.push("Inevitability gate did not execute for decision session — gate is mandatory for all decision-classified sessions");
+  }
+
+  return { valid: errors.length === 0, errors, warnings };
+}
+
+export function validateNoForbiddenAnalysisWhenInevitable(
+  ctx: InevitabilityValidationContext,
+): DecisionValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (!ctx.isDecisionSession || !ctx.decisionInevitable) {
+    return { valid: true, errors, warnings };
+  }
+
+  const forbiddenExecuted = ctx.executedPhaseFamilies.filter(f =>
+    INEVITABILITY_FORBIDDEN_FAMILIES.has(f)
+  );
+
+  if (forbiddenExecuted.length > 0) {
+    errors.push(
+      `decisionInevitable=true but forbidden analysis families executed: ${forbiddenExecuted.join(", ")} — session is invalid`
+    );
+  }
+
+  return { valid: errors.length === 0, errors, warnings };
+}
+
+export function validateAmbiguityJustificationIfAnalysisRan(
+  ctx: InevitabilityValidationContext,
+): DecisionValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (!ctx.isDecisionSession) {
+    return { valid: true, errors, warnings };
+  }
+
+  if (ctx.decisionInevitable) {
+    return { valid: true, errors, warnings };
+  }
+
+  const hasAnalysisFamilies = ctx.executedPhaseFamilies.some(f =>
+    INEVITABILITY_FORBIDDEN_FAMILIES.has(f)
+  );
+
+  if (hasAnalysisFamilies && !ctx.ambiguityReason) {
+    errors.push(
+      "Analysis/decomposition phases executed for decision session but no ambiguityReason logged — ambiguity justification required when analysis runs"
+    );
+  }
+
+  return { valid: errors.length === 0, errors, warnings };
+}
+
+export function validateDirectDecisionPathForInevitableCases(
+  ctx: InevitabilityValidationContext,
+): DecisionValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (!ctx.isDecisionSession || !ctx.decisionInevitable) {
+    return { valid: true, errors, warnings };
+  }
+
+  if (!ctx.directDecisionPathUsed) {
+    errors.push(
+      "decisionInevitable=true but direct decision path was not used — inevitable cases must use the minimal direct-decision route"
+    );
+  }
+
+  const forbiddenExecuted = ctx.executedPhaseFamilies.filter(f =>
+    INEVITABILITY_FORBIDDEN_FAMILIES.has(f)
+  );
+  if (forbiddenExecuted.length > 0) {
+    errors.push(
+      `decisionInevitable=true but forbidden families were executed: [${forbiddenExecuted.join(", ")}] — direct decision path must exclude all analytical/decomposition families`
+    );
+  }
+
+  const allowedPhaseSet = new Set(DIRECT_DECISION_PHASE_ROUTE);
+  const outOfRoutePhases = ctx.executedPhaseIds.filter(id => !allowedPhaseSet.has(id));
+  if (outOfRoutePhases.length > 0) {
+    errors.push(
+      `decisionInevitable=true but phases outside direct decision route were executed: [${outOfRoutePhases.join(", ")}] — only ${DIRECT_DECISION_PHASE_ROUTE.join(", ")} are permitted`
+    );
+  }
+
+  return { valid: errors.length === 0, errors, warnings };
+}
+
 export async function runBlockingValidators(
   decisionState: DecisionState,
   _publicOutput: string,
@@ -758,6 +897,7 @@ export async function runAllDecisionValidators(
   privateArtifacts: string[] = [],
   stateTransitions: Array<{ phaseId: string; field: string; rejected: boolean; reason?: string }> = [],
   userInput: string = "",
+  inevitabilityContext?: InevitabilityValidationContext,
 ): Promise<{ allPassed: boolean; results: Record<string, DecisionValidationResult> }> {
   const transitionsForValidator = stateTransitions.map(t => ({
     sourcePhase: t.phaseId,
@@ -786,16 +926,45 @@ export async function runAllDecisionValidators(
     selectionTraceBoundary: validateSelectionTraceBoundary(publicOutput, decisionState),
   };
 
+  if (inevitabilityContext) {
+    results.inevitabilityGateRan = validateInevitabilityGateRan(inevitabilityContext);
+    results.noForbiddenAnalysisWhenInevitable = validateNoForbiddenAnalysisWhenInevitable(inevitabilityContext);
+    results.ambiguityJustificationIfAnalysisRan = validateAmbiguityJustificationIfAnalysisRan(inevitabilityContext);
+    results.directDecisionPathForInevitableCases = validateDirectDecisionPathForInevitableCases(inevitabilityContext);
+
+    const inevitabilityValidators = [
+      { key: "inevitabilityGateRan", result: results.inevitabilityGateRan },
+      { key: "noForbiddenAnalysisWhenInevitable", result: results.noForbiddenAnalysisWhenInevitable },
+      { key: "ambiguityJustificationIfAnalysisRan", result: results.ambiguityJustificationIfAnalysisRan },
+      { key: "directDecisionPathForInevitableCases", result: results.directDecisionPathForInevitableCases },
+    ];
+    const firstInevFailure = inevitabilityValidators.find(v => !v.result.valid);
+    if (firstInevFailure) {
+      console.error(`[INEVITABILITY-VALIDATORS] Hard fail — first failure: ${firstInevFailure.key}: ${firstInevFailure.result.errors.join("; ")}`);
+      results._blockingValidatorHardFail = {
+        valid: false,
+        errors: [`Inevitability blocking validator "${firstInevFailure.key}" failed — session must be marked invalid`],
+        warnings: [],
+      };
+    }
+  }
+
   if (userInput) {
     const blockingResult = await runBlockingValidators(decisionState, publicOutput, userInput);
 
     if (!blockingResult.allPassed) {
       console.error(`[BLOCKING-VALIDATORS] Hard fail — first failure at validator: ${blockingResult.firstFailure}`);
-      results._blockingValidatorHardFail = {
-        valid: false,
-        errors: [`Blocking validator "${blockingResult.firstFailure}" failed — requires constraint recomputation`],
-        warnings: [],
-      };
+      if (!results._blockingValidatorHardFail) {
+        results._blockingValidatorHardFail = {
+          valid: false,
+          errors: [`Blocking validator "${blockingResult.firstFailure}" failed — requires constraint recomputation`],
+          warnings: [],
+        };
+      } else {
+        results._blockingValidatorHardFail.errors.push(
+          `Blocking validator "${blockingResult.firstFailure}" also failed — requires constraint recomputation`
+        );
+      }
     }
 
     for (const [key, value] of Object.entries(blockingResult.results)) {

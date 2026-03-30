@@ -64,7 +64,7 @@ function setCachedPhaseResult(hash: string, output: string): void {
 async function finalizeSession(sessionId: number, userInput: string): Promise<{ ecpeSummary: Record<string, unknown> | null }> {
   let ecpeSummary: Record<string, unknown> | null = null;
 
-  await storage.updateSessionStatus(sessionId, "finalizing", undefined);
+  await storage.updateSessionStatus(sessionId, "finalizing", -1);
 
   try {
     const { generateCredibilityReportForSession } = await import("./ecpe/credibility-engine");
@@ -363,7 +363,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         try {
           const { enforcePostSynthesisContract: enforceLean, identifyMissingRequiredFields } = await import("./decision-state");
           const { serializePublicDecisionOutput, buildValidatorFailsafeOutput } = await import("./decision-serializers");
-          const { runAllDecisionValidators } = await import("./decision-validators");
+          const { runAllDecisionValidators, buildInevitabilityContextFromAI } = await import("./decision-validators");
 
           const leanSynthInput = synthStandard || synthPhaseOutputs.map(p => p.output).join("\n");
           const { finalState: leanState, terminalResolution: leanTerminal } = await enforceLean(synthProgressiveState, leanSynthInput, synthOriginalInput);
@@ -373,7 +373,8 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
             const transitions = getSessionTransitionLogs(sessionId);
             const leanPublicOutput = serializePublicDecisionOutput(leanState);
             const leanPrivateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
-            const leanValidation = await runAllDecisionValidators(leanPublicOutput, leanState, leanPrivateArtifacts, transitions, synthOriginalInput);
+            const leanInevCtx = buildInevitabilityContextFromAI(synthCurrentAI, synthPhaseOutputs.map(p => p.phaseId), synthCurrentAI.isDecisionSession === true);
+            const leanValidation = await runAllDecisionValidators(leanPublicOutput, leanState, leanPrivateArtifacts, transitions, synthOriginalInput, leanInevCtx);
 
             if (leanValidation.allPassed) {
               leanSynthesisUsed = true;
@@ -535,7 +536,8 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
       try {
         const { extractDecisionStateFromSynthesis, finalizeDecisionState, reconcileWithProgressiveState } = await import("./decision-state");
         const { serializePublicDecisionOutput, buildValidatorFailsafeOutput } = await import("./decision-serializers");
-        const { runAllDecisionValidators } = await import("./decision-validators");
+        const { runAllDecisionValidators, buildInevitabilityContextFromAI: buildInevCtxMain } = await import("./decision-validators");
+        const mainInevCtx = buildInevCtxMain(synthCurrentAI, synthPhaseOutputs.map(p => p.phaseId), synthCurrentAI.isDecisionSession === true);
 
         const refreshedSynthSession = await storage.getSession(sessionId);
         const currentAI = (refreshedSynthSession?.adaptiveIntelligence as Record<string, unknown>) || {};
@@ -576,7 +578,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         let postPublicOutput = serializePublicDecisionOutput(postValidationState);
 
         const privateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
-        let validationResults = await runAllDecisionValidators(postPublicOutput, postValidationState, privateArtifacts, transitions, synthOriginalInput);
+        let validationResults = await runAllDecisionValidators(postPublicOutput, postValidationState, privateArtifacts, transitions, synthOriginalInput, mainInevCtx);
 
         const MAX_GLOBAL_RECOMPUTES = 2;
         const existingGlobalRecomputes = postValidationState.constraintSelection?.selectionTrace?.globalRecomputeCount || 0;
@@ -596,7 +598,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
               dominantConstraint: recomputeResult.constraintSelection.dominant,
             };
             postPublicOutput = serializePublicDecisionOutput(postValidationState);
-            validationResults = await runAllDecisionValidators(postPublicOutput, postValidationState, privateArtifacts, transitions, synthOriginalInput);
+            validationResults = await runAllDecisionValidators(postPublicOutput, postValidationState, privateArtifacts, transitions, synthOriginalInput, mainInevCtx);
           } catch (recompErr: any) {
             console.error(`[POST-SYNTHESIS] Session ${sessionId}: Post-validation recomputation failed:`, recompErr?.message);
             break;
@@ -735,15 +737,16 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
       try {
         const { extractDecisionStateFromSynthesis: extractEmergencyDS, finalizeDecisionState: finalizeEmergencyDS, reconcileWithProgressiveState: reconcileEmergency } = await import("./decision-state");
         const { serializePublicDecisionOutput: serializeEmergencyPDO, buildValidatorFailsafeOutput: buildEmergencyFailsafe } = await import("./decision-serializers");
-        const { runAllDecisionValidators: runEmergencyValidators } = await import("./decision-validators");
+        const { runAllDecisionValidators: runEmergencyValidators, buildInevitabilityContextFromAI: buildEmergencyInevCtx } = await import("./decision-validators");
         const emergencyAI = ((await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, any>) || {};
         const emergencyConfidence = (emergencyAI.confidenceLevel as string) || undefined;
         const existingProgressiveState = emergencyAI.decisionState as DecisionState | undefined;
+        const emergencyRouteProfile = (emergencyAI.routeProfile as string) || ((await storage.getSession(sessionId))?.routeProfile as string) || "emergency";
         const emergencyDecisionState = extractEmergencyDS(
           emergencyOutput,
           sessionId,
           userInput || "",
-          routeProfile,
+          emergencyRouteProfile,
           phasesCompleted,
           emergencyConfidence,
           emergencyAI
@@ -761,18 +764,17 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         const { finalState: emergencyFinalState, terminalResolution: emergencyTerminal } = await enforceEmergency(reconciledEmergencyState, emergencyOutput, userInput || "");
 
         const emergencyPublicOutput = serializeEmergencyPDO(emergencyFinalState);
-        const emergencyValidation = await runEmergencyValidators(emergencyPublicOutput, emergencyFinalState, [], emergencyTransitions, userInput || "");
+        const emergencyInevCtx = buildEmergencyInevCtx(emergencyAI, [], emergencyAI.isDecisionSession === true);
+        const emergencyValidation = await runEmergencyValidators(emergencyPublicOutput, emergencyFinalState, [], emergencyTransitions, userInput || "", emergencyInevCtx);
         const enforcedEmergencyOutput = emergencyTerminal.blocksOutput
           ? emergencyPublicOutput
           : (emergencyValidation.allPassed ? emergencyPublicOutput : buildEmergencyFailsafe(emergencyFinalState, emergencyValidation));
         clearSessionTransitionLogs(sessionId);
-        await storage.updateSession(sessionId, {
-          adaptiveIntelligence: {
-            ...emergencyAI,
-            decisionState: emergencyFinalState,
-            publicDecisionOutput: enforcedEmergencyOutput,
-            decisionValidation: emergencyValidation,
-          },
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          ...emergencyAI,
+          decisionState: emergencyFinalState,
+          publicDecisionOutput: enforcedEmergencyOutput,
+          decisionValidation: emergencyValidation,
         });
         console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted from emergency contract (decision=${!!emergencyFinalState.finalDecision}, publicOutput=${emergencyPublicOutput?.length || 0} chars)`);
       } catch (dsErr) {
@@ -837,7 +839,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
     const terminalResult = await runTerminalConvergence(sessionId);
 
     if (terminalResult.converged) {
-      await storage.updateSessionStatus(sessionId, "completed", undefined);
+      await storage.updateSessionStatus(sessionId, "completed", -1);
       console.log(`[FINALIZE] Session ${sessionId}: Terminal convergence PASSED — session completed`);
 
       try {
@@ -850,7 +852,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         console.error(`[FINALIZE] Session ${sessionId}: Certificate generation failed:`, certErr?.message);
       }
     } else {
-      await storage.updateSessionStatus(sessionId, "failed", undefined);
+      await storage.updateSessionStatus(sessionId, "failed", -1);
       console.error(`[FINALIZE] Session ${sessionId}: Terminal convergence FAILED — session marked failed. Reason: ${terminalResult.reason}`);
       await logSessionEvent(sessionId, "terminal_convergence_failed", {
         reason: terminalResult.reason,
@@ -1008,6 +1010,8 @@ export interface PhaseControllerResult {
   dependencyViolation?: boolean;
   adapterNote?: string;
   ecpeSummary?: Record<string, unknown> | null;
+  governorSkipped?: boolean;
+  modelCallsConsumed?: number;
 }
 
 export async function advanceSession(
@@ -1441,6 +1445,8 @@ async function advanceSessionInner(
       phaseOutputHash: null,
       proofVersion: null,
       providerUsed: null,
+      executionUnitId: null,
+      executionMode: null,
     });
     const { executePhase9B } = await import("./executors/phase-9b-executor");
     try {
@@ -1571,6 +1577,8 @@ async function advanceSessionInner(
       phaseOutputHash: null,
       proofVersion: null,
       providerUsed: null,
+      executionUnitId: null,
+      executionMode: null,
     });
     const { executePhase15B } = await import("./executors/phase-15b-executor");
     const symbolExtractions = await storage.getSymbolExtractionsBySession(sessionId);
