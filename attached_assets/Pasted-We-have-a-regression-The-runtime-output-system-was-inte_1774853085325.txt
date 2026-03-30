@@ -1,0 +1,66 @@
+We have a regression. The runtime/output system was intentionally moved away from rigid templated outputs, but the validator is still enforcing a 6-field certificate shape (DECISION, PRIMARY RISK, CONFIDENCE, CONDITIONS, RECOMMENDATION, RISK MITIGATION or equivalent paragraph structure). That must be removed.
+
+Fix this now.
+
+GOAL
+The validator must enforce output quality and decision integrity, NOT a fixed section/template shape.
+
+REMOVE
+Any hard requirement that final output must contain all 6 named fields, equivalent aliases, or paragraph blocks mapping to those fields.
+Any validator logic that fails an otherwise good output just because one or more of those sections are absent.
+Any fallback/regeneration behavior whose only purpose is to coerce output into that 6-field structure.
+
+REPLACE WITH
+A structure-agnostic validator that accepts asymmetric outputs as long as they are high-quality and decision-complete.
+
+NEW REQUIRED CHECKS
+The validator should pass output if all of the following are true:
+1. A clear decision / conclusion / answer is present.
+2. Supporting reasoning is present and directly tied to that decision.
+3. The output is internally consistent and non-contradictory.
+4. The output is specific enough to the input and not generic filler.
+5. If risk/uncertainty is materially relevant, it is acknowledged somewhere — but not required as a labeled section.
+6. If reversal conditions or next-step constraints are materially relevant, they may appear naturally in prose and must NOT be required as standalone fields.
+
+IMPORTANT
+“Complete” does NOT mean “all boxes checked.”
+“Valid” means the answer actually makes a defensible call and supports it.
+
+IMPLEMENTATION REQUIREMENTS
+1. Open the validator in server/lib/runtime/decision-route-authority.ts and any related decision validation helpers.
+2. Remove the 6-field certificate enforcement completely.
+3. Replace it with semantic/structural checks for:
+   - clear decision
+   - justification connected to decision
+   - no contradiction
+   - no generic padding
+4. Preserve strictness against weak outputs, but do NOT force a template.
+5. Keep support for outputs that do contain labeled fields, but treat that as optional, not required.
+6. Ensure regeneration only happens for actual quality failures, not formatting noncompliance.
+7. Search the codebase for any other references to:
+   - DECISION / PRIMARY RISK / CONFIDENCE / CONDITIONS / RECOMMENDATION / RISK MITIGATION
+   - “6-field certificate”
+   - paragraph-shape equivalents
+   - any hidden serializer/export/comparison logic expecting those exact six sections
+   and remove or relax those dependencies.
+8. Update tests so that these should PASS:
+   - a concise decisive paragraph with no labeled sections
+   - a sharp answer with decision + reasoning + one reversal condition
+   - an asymmetric answer that omits confidence or mitigation because they are not materially needed
+9. Update tests so these should FAIL:
+   - no actual decision
+   - generic hedgey filler
+   - contradictory reasoning
+   - answer that sounds complete but never makes a call
+
+OUTPUT STANDARD AFTER FIX
+The system should allow outputs like:
+“Do X. The main risk is Y, but it is outweighed by Z. This changes only if A becomes true.”
+That should pass even though it does not contain six sections.
+
+DELIVERABLES
+When done, show:
+1. exact files changed
+2. summary of old validator behavior vs new behavior
+3. test cases added/updated
+4. confirmation that no hidden 6-field enforcement remains anywhere in runtime, validators, exports, serializers, or comparison logic
