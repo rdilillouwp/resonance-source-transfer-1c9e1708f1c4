@@ -188,3 +188,61 @@ export function isLegacySession(session: { executionVersion?: string | null }): 
 export function isGovernorSession(session: { executionVersion?: string | null }): boolean {
   return session.executionVersion === EXECUTION_VERSION_GOVERNOR;
 }
+
+export interface PublicPhaseResult {
+  phaseId: string;
+  phaseName: string;
+  status: "passed" | "failed" | "hardlocked" | "knowledge_gap";
+}
+
+export interface PublicSessionView {
+  id: number;
+  status: string;
+  createdAt: string | null;
+  tier?: string;
+  isRecoverable?: boolean;
+}
+
+export interface PublicDecisionOutput {
+  decision: string;
+  primaryRisk: string;
+  why: string;
+  reversalCondition: string;
+  nextAction: string;
+  confidence: string;
+}
+
+export interface PublicHardlockReport {
+  hardlockReport: true;
+  reason: string;
+  status: "terminal" | "reviewable_gate";
+  isRecoverable: boolean;
+  nextSteps: string;
+  sessionId: number;
+}
+
+export interface AdminHardlockReport extends PublicHardlockReport {
+  breachType: string;
+  firingRules: { ruleId: string; ruleName: string; evidence: string | null; message: string | null }[];
+  phaseId: string | null;
+  phaseName: string | null;
+  originalPrompt: string | null;
+  timestamp: string | null;
+}
+
+export interface AdminSessionView extends PublicSessionView {
+  validatorResults?: unknown;
+  auditLog?: unknown[];
+  decisionState?: unknown;
+  constraintSelection?: unknown;
+  phaseOutputs?: unknown[];
+  rawPhaseOutput?: string;
+  repairLog?: unknown[];
+  overrideAuditTrail?: unknown[];
+}
+
+export interface AdminPhaseResult extends PublicPhaseResult {
+  structuredOutput: Record<string, unknown>;
+  rawOutput: string;
+  hashRecord: LogicalPhaseHashRecord;
+}

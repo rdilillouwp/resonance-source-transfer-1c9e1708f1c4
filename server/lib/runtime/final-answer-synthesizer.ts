@@ -5666,6 +5666,14 @@ BEGIN.`;
 }
 
 export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<SynthesisResult> {
+  const { validateSynthesisInputGuard } = await import("../../lib/admin-access-control/validators");
+  try {
+    validateSynthesisInputGuard(input);
+  } catch (guardErr: any) {
+    console.error(`[SYNTHESIS] Input guard rejected synthesis input: ${guardErr.message}`);
+    throw guardErr;
+  }
+
   const systemPrompt = SYNTHESIS_SYSTEM_PROMPT;
 
   const governorTier: GovernorTier = input.governorTier

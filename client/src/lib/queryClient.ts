@@ -42,6 +42,34 @@ export async function apiRequest(
   return res;
 }
 
+const ADMIN_FIELD_DENYLIST = new Set([
+  "selectionTrace", "candidateConstraints", "discardedConstraints",
+  "eliminationRounds", "winningCriterion", "validatorResults",
+  "regenerationAttempts", "collapseRisk", "stabilityResult",
+  "routeAuthoritySource", "auditLogger", "privateOutput",
+  "rawPhaseOutput", "repairLog", "phaseOutputs", "overrideAuditTrail",
+  "constraintSelection", "decisionState", "decisionStateAudit",
+  "adminAuditData", "fullSynthesizedOutput", "selfCorrectionDetails",
+  "hardlockDiagnostics", "compressionAudit", "scoringDetails",
+  "monitoringSignal", "adaptiveIntelligence", "rawProtocolOutput",
+]);
+
+function stripAdminFieldsFromResponse(data: unknown): unknown {
+  if (data === null || data === undefined || typeof data !== "object") return data;
+  if (Array.isArray(data)) return data.map(stripAdminFieldsFromResponse);
+  const cleaned: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(data as Record<string, unknown>)) {
+    if (!ADMIN_FIELD_DENYLIST.has(key)) {
+      cleaned[key] = typeof value === "object" ? stripAdminFieldsFromResponse(value) : value;
+    }
+  }
+  return cleaned;
+}
+
+function isAdminPath(url: string): boolean {
+  return url.startsWith("/api/admin") || url.startsWith("admin");
+}
+
 type UnauthorizedBehavior = "returnNull" | "throw";
 export const getQueryFn: <T>(options: {
   on401: UnauthorizedBehavior;
@@ -57,8 +85,31 @@ export const getQueryFn: <T>(options: {
     }
 
     await throwIfResNotOk(res);
-    return await res.json();
+    const json = await res.json();
+    if (isAdminPath(url)) {
+      return json;
+    }
+    return stripAdminFieldsFromResponse(json) as Awaited<ReturnType<QueryFunction<T>>>;
   };
+
+export const ADMIN_QUERY_KEY_PREFIX = "admin" as const;
+export const PUBLIC_QUERY_KEY_PREFIX = "public" as const;
+
+export function adminQueryKey(...segments: string[]): string[] {
+  return [ADMIN_QUERY_KEY_PREFIX, ...segments];
+}
+
+export function publicQueryKey(...segments: string[]): string[] {
+  return [PUBLIC_QUERY_KEY_PREFIX, ...segments];
+}
+
+export function invalidateAdminQueries() {
+  queryClient.invalidateQueries({ queryKey: [ADMIN_QUERY_KEY_PREFIX] });
+}
+
+export function clearAdminCache() {
+  queryClient.removeQueries({ queryKey: [ADMIN_QUERY_KEY_PREFIX] });
+}
 
 export const queryClient = new QueryClient({
   defaultOptions: {

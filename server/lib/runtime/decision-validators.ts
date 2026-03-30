@@ -89,6 +89,35 @@ export function validateNoPrivateLeakage(
   return { valid: errors.length === 0, errors, warnings };
 }
 
+const FORBIDDEN_ADMIN_FIELDS = [
+  "privateOutput", "rawPhaseOutput", "repairLog", "validatorResults", "phaseOutputs",
+  "selectionTrace", "candidateConstraints", "discardedConstraints", "eliminationRounds",
+  "winningCriterion", "regenerationAttempts", "collapseRisk", "stabilityResult",
+  "routeAuthoritySource", "auditLogger", "overrideAuditTrail", "decisionStateAudit",
+  "adminAuditData", "fullSynthesizedOutput", "selfCorrectionDetails", "hardlockDiagnostics",
+  "auditTrail", "scoringDetails", "constraintSelection", "decisionState",
+];
+
+function scanObjectRecursive(obj: unknown, path: string, errors: string[]): void {
+  if (obj === null || obj === undefined || typeof obj !== "object") return;
+
+  if (Array.isArray(obj)) {
+    for (let i = 0; i < obj.length; i++) {
+      scanObjectRecursive(obj[i], `${path}[${i}]`, errors);
+    }
+    return;
+  }
+
+  const record = obj as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    const fullPath = path ? `${path}.${key}` : key;
+    if (FORBIDDEN_ADMIN_FIELDS.includes(key)) {
+      errors.push(`Public serializer received forbidden admin field: ${fullPath}`);
+    }
+    scanObjectRecursive(record[key], fullPath, errors);
+  }
+}
+
 export function validatePublicSerializerBoundary(
   input: unknown
 ): DecisionValidationResult {
@@ -100,15 +129,7 @@ export function validatePublicSerializerBoundary(
     return { valid: false, errors, warnings };
   }
 
-  if (typeof input === "object" && input !== null) {
-    const obj = input as Record<string, unknown>;
-    const privateFields = ["privateOutput", "rawPhaseOutput", "repairLog", "validatorResults", "phaseOutputs"];
-    for (const field of privateFields) {
-      if (field in obj) {
-        errors.push(`Public serializer received private field: ${field}`);
-      }
-    }
-  }
+  scanObjectRecursive(input, "", errors);
 
   return { valid: errors.length === 0, errors, warnings };
 }

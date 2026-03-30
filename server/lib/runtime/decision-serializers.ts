@@ -2,16 +2,20 @@ import type { DecisionState } from "./decision-state";
 import { DecisionTerminalState, mapConfidenceScore, resolveTerminalState, type TerminalStateResolution } from "./decision-state";
 import { validatePublicSerializerBoundary } from "./decision-validators";
 import { applySynthesisCorrectionLayer, buildCorrectionLayerErrorOutput } from "./synthesis-correction-layer";
+import type { PublicDecisionDTO } from "../admin-access-control/public-dto";
+import { validatePublicSerializerBoundaryStrict, validatePublicDecisionAllowlist } from "../admin-access-control/validators";
 
 export interface PublicDecisionOutput {
   decision: string;
   primaryRisk: string;
   why: string;
-  whatCouldMakeThisWrong: string;
-  nextStep: string;
+  reversalCondition: string;
+  nextAction: string;
   confidence: string;
-  monitoringSignal?: string;
 }
+
+type _AssertPublicOutputMatchesDTO = PublicDecisionOutput extends PublicDecisionDTO ? true : never;
+const _typeCheck: _AssertPublicOutputMatchesDTO = true as _AssertPublicOutputMatchesDTO;
 
 function sanitizeForPublic(text: string): string {
   return text
@@ -45,8 +49,8 @@ export function composePublicDecision(
   }
 
   const why = buildWhySection(decisionState);
-  const whatCouldMakeThisWrong = buildReversalSection(decisionState);
-  const nextStep = buildNextStepSection(decisionState);
+  const reversalCondition = buildReversalSection(decisionState);
+  const nextAction = buildNextStepSection(decisionState);
   const confidence = buildConfidenceLabel(decisionState);
 
   if (!decisionState.primaryRisk?.trim()) {
@@ -57,12 +61,12 @@ export function composePublicDecision(
     console.error("[PUBLIC-COMPOSER] Missing required field: why (no constraint basis)");
     return null;
   }
-  if (!whatCouldMakeThisWrong.trim()) {
-    console.error("[PUBLIC-COMPOSER] Missing required field: reversal_condition");
+  if (!reversalCondition.trim()) {
+    console.error("[PUBLIC-COMPOSER] Missing required field: reversalCondition");
     return null;
   }
-  if (!nextStep.trim()) {
-    console.error("[PUBLIC-COMPOSER] Missing required field: next_action");
+  if (!nextAction.trim()) {
+    console.error("[PUBLIC-COMPOSER] Missing required field: nextAction");
     return null;
   }
 
@@ -70,13 +74,17 @@ export function composePublicDecision(
     decision: sanitizeForPublic(decisionState.finalDecision),
     primaryRisk: sanitizeForPublic(decisionState.primaryRisk),
     why: sanitizeForPublic(why),
-    whatCouldMakeThisWrong: sanitizeForPublic(whatCouldMakeThisWrong),
-    nextStep: sanitizeForPublic(nextStep),
+    reversalCondition: sanitizeForPublic(reversalCondition),
+    nextAction: sanitizeForPublic(nextAction),
     confidence,
   };
 
-  if (decisionState.monitoring.liveSignals.length > 0) {
-    output.monitoringSignal = decisionState.monitoring.liveSignals[0];
+  try {
+    validatePublicSerializerBoundaryStrict(output);
+    validatePublicDecisionAllowlist(output);
+  } catch (e) {
+    console.error("[PUBLIC-COMPOSER] Output boundary violation:", e);
+    return null;
   }
 
   return output;
@@ -131,6 +139,21 @@ function buildConfidenceLabel(state: DecisionState): string {
   return mapConfidenceScore(state.stability.confidenceScore);
 }
 
+function scanOutputForLeaks(output: string): string {
+  const { validateNoAdminLeak, AdminDataLeakDetected } = require("../admin-access-control/validators");
+  try {
+    validateNoAdminLeak(output);
+  } catch (e: unknown) {
+    if (e instanceof AdminDataLeakDetected) {
+      const errorMessage = e instanceof Error ? e.message : String(e);
+      console.error(`[PUBLIC-SERIALIZER] ADMIN_DATA_LEAK_DETECTED in serialized output: ${errorMessage}`);
+      throw e;
+    }
+    throw e;
+  }
+  return output;
+}
+
 export function serializePublicDecisionOutput(
   decisionState: DecisionState,
   integrity?: { unrecoverableCorruption: boolean; corruptionDetected: boolean; recoverySucceeded: boolean },
@@ -142,7 +165,7 @@ export function serializePublicDecisionOutput(
 
     switch (resolution.outputBehavior) {
       case "conflict_notice":
-        return buildConflictNoticeOutput(decisionState, resolution);
+        return scanOutputForLeaks(buildConflictNoticeOutput(decisionState, resolution));
       case "validation_failed":
       default:
         if (resolution.contractSignal === "FINAL_OUTPUT_VALIDATION_FAILED") {
@@ -154,14 +177,14 @@ export function serializePublicDecisionOutput(
 
   if (resolution.outputBehavior === "structured_low_confidence") {
     console.log(`[PUBLIC-SERIALIZER] Terminal state ${resolution.terminalState}: emitting structured low-confidence output`);
-    return buildLowConfidenceOutput(decisionState);
+    return scanOutputForLeaks(buildLowConfidenceOutput(decisionState));
   }
 
   const correctionResult = applySynthesisCorrectionLayer(decisionState);
 
   if (correctionResult.success && correctionResult.output) {
     console.log(`[PUBLIC-SERIALIZER] Synthesis correction layer applied successfully (${correctionResult.corrections.length} corrections)`);
-    return correctionResult.output;
+    return scanOutputForLeaks(correctionResult.output);
   }
 
   if (correctionResult.hardFail) {
@@ -184,7 +207,7 @@ export function serializePublicDecisionOutput(
   }
 
   console.warn("[PUBLIC-SERIALIZER] Synthesis correction layer returned no output, falling back to legacy serializer");
-  return legacySerializePublicDecisionOutput(decisionState);
+  return scanOutputForLeaks(legacySerializePublicDecisionOutput(decisionState));
 }
 
 function formatV2(decision: string, why: string, risk: string, reversal: string, action: string, confidence: string, baselineContrastLine?: string | null): string {
@@ -217,7 +240,7 @@ function buildLowConfidenceOutput(decisionState: DecisionState): string {
     return buildFailsafeOutput(decisionState);
   }
 
-  return formatV2(composed.decision, composed.why, composed.primaryRisk, composed.whatCouldMakeThisWrong, composed.nextStep, "Low", decisionState.baselineContrastLine);
+  return formatV2(composed.decision, composed.why, composed.primaryRisk, composed.reversalCondition, composed.nextAction, "Low", decisionState.baselineContrastLine);
 }
 
 function buildConflictNoticeOutput(decisionState: DecisionState, _resolution: TerminalStateResolution): string {
@@ -242,7 +265,7 @@ function legacySerializePublicDecisionOutput(
     return buildFailsafeOutput(decisionState);
   }
 
-  return formatV2(composed.decision, composed.why, composed.primaryRisk, composed.whatCouldMakeThisWrong, composed.nextStep, composed.confidence, decisionState.baselineContrastLine);
+  return formatV2(composed.decision, composed.why, composed.primaryRisk, composed.reversalCondition, composed.nextAction, composed.confidence, decisionState.baselineContrastLine);
 }
 
 function buildFailsafeOutput(_decisionState: DecisionState): string {

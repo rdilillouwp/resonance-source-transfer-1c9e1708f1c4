@@ -1,0 +1,301 @@
+import { ADMIN_ONLY_FIELDS } from "./public-dto";
+import { validateNoAdminLeak } from "./validators";
+
+const BUNDLE_ALLOWED_TOP_LEVEL_KEYS = new Set([
+  "sessionId",
+  "generatedAt",
+  "asset",
+  "analysisProfile",
+  "literalObservation",
+  "symbolicInterpretation",
+  "copyVariants",
+  "titleSuggestions",
+  "tagBlocks",
+  "identityStatus",
+  "legalTier",
+  "psychologicalProfile",
+]);
+
+export function serializeBundleForPublic(bundle: unknown): Record<string, unknown> {
+  if (!bundle || typeof bundle !== "object") {
+    return {};
+  }
+
+  const raw = bundle as Record<string, unknown>;
+  const output: Record<string, unknown> = {};
+
+  for (const key of Object.keys(raw)) {
+    if (BUNDLE_ALLOWED_TOP_LEVEL_KEYS.has(key)) {
+      output[key] = raw[key];
+    }
+  }
+
+  const serialized = JSON.stringify(output);
+  validateNoAdminLeak(serialized);
+
+  return output;
+}
+
+const SESSION_VIEW_ALLOWED_KEYS = new Set([
+  "sessionId",
+  "status",
+  "isAdmin",
+  "createdAt",
+  "routeProfile",
+  "routeDepthLabel",
+  "standardOutput",
+  "userInput",
+  "protocolOutput",
+  "displayMode",
+  "renderedCompressionLevel",
+  "integrityScore",
+  "certificationTier",
+  "proof",
+  "phaseTimeline",
+  "totalRetries",
+  "externalConstraintRetries",
+  "contentRetries",
+  "completedCount",
+  "routePhaseCount",
+  "hardlockReason",
+  "priorSessionId",
+  "autoCorrected",
+  "autoCorrectionNote",
+  "trustSignals",
+  "selfCorrectionReport",
+]);
+
+const SESSION_STATUS_ALLOWED_KEYS = new Set([
+  "sessionId",
+  "status",
+  "phase",
+  "totalPhases",
+  "progress",
+  "startedAt",
+  "currentPhaseName",
+  "error",
+  "output",
+  "standardOutput",
+  "protocolOutput",
+  "completedAt",
+  "recentConstraint",
+  "phaseRetries",
+  "externalConstraintRetries",
+  "phaseTimeline",
+  "integrityScore",
+  "routeDepthLabel",
+  "displayMode",
+  "certificationTier",
+  "tier",
+  "hardlockReason",
+  "isHardlocked",
+  "isReviewable",
+  "autoCorrected",
+  "autoCorrectionNote",
+  "selfCorrectionReport",
+  "structureBlocks",
+  "provider",
+  "proof",
+  "routePhaseCount",
+  "inputContentType",
+  "priorSessionId",
+  "trustSignals",
+]);
+
+const OBJECTIVE_SCORES_ALLOWED_KEYS = new Set([
+  "verdict",
+  "baseline",
+  "protocol",
+  "decisiveFactors",
+  "explanation",
+  "score",
+  "outcome",
+  "pros",
+  "cons",
+  "outcomeScore",
+  "processScore",
+]);
+
+const REPORT_ALLOWED_KEYS = new Set([
+  "sections",
+  "metadata",
+]);
+
+const REPORT_METADATA_ALLOWED_KEYS = new Set([
+  "phaseCount",
+  "routeProfile",
+  "runtimeDuration",
+  "status",
+  "executionMode",
+  "riskLevel",
+]);
+
+const PROOF_PAYLOAD_ALLOWED_KEYS = new Set([
+  "sessionId",
+  "status",
+  "proof",
+]);
+
+const COMPARATIVE_ANALYSIS_ALLOWED_KEYS = new Set([
+  "structured",
+  "analysis",
+  "bullets",
+]);
+
+export function serializeSessionViewForPublic(payload: Record<string, unknown>): Record<string, unknown> {
+  const output: Record<string, unknown> = {};
+  for (const key of Object.keys(payload)) {
+    if (SESSION_VIEW_ALLOWED_KEYS.has(key)) {
+      output[key] = payload[key];
+    }
+  }
+  output.isAdmin = false;
+  return output;
+}
+
+export function serializeSessionStatusForPublic(payload: Record<string, unknown>): Record<string, unknown> {
+  const output: Record<string, unknown> = {};
+  for (const key of Object.keys(payload)) {
+    if (SESSION_STATUS_ALLOWED_KEYS.has(key)) {
+      output[key] = payload[key];
+    }
+  }
+  return output;
+}
+
+export function serializeObjectiveScoresForPublic(scores: unknown): unknown {
+  if (!scores || typeof scores !== "object") return scores;
+  const raw = scores as Record<string, unknown>;
+  const output: Record<string, unknown> = {};
+  for (const key of Object.keys(raw)) {
+    if (OBJECTIVE_SCORES_ALLOWED_KEYS.has(key)) {
+      output[key] = raw[key];
+    }
+  }
+  return output;
+}
+
+export function serializeReportForPublic(report: Record<string, unknown>): Record<string, unknown> {
+  const output: Record<string, unknown> = {};
+  for (const key of Object.keys(report)) {
+    if (REPORT_ALLOWED_KEYS.has(key)) {
+      output[key] = report[key];
+    }
+  }
+  if (output.metadata && typeof output.metadata === "object") {
+    const rawMeta = output.metadata as Record<string, unknown>;
+    const safeMeta: Record<string, unknown> = {};
+    for (const key of Object.keys(rawMeta)) {
+      if (REPORT_METADATA_ALLOWED_KEYS.has(key)) {
+        safeMeta[key] = rawMeta[key];
+      }
+    }
+    output.metadata = safeMeta;
+  }
+  return output;
+}
+
+export function serializeProofPayloadForPublic(payload: Record<string, unknown>): Record<string, unknown> {
+  const output: Record<string, unknown> = {};
+  for (const key of Object.keys(payload)) {
+    if (PROOF_PAYLOAD_ALLOWED_KEYS.has(key)) {
+      output[key] = payload[key];
+    }
+  }
+  return output;
+}
+
+export function serializeComparativeAnalysisForPublic(payload: Record<string, unknown>): Record<string, unknown> {
+  const output: Record<string, unknown> = {};
+  for (const key of Object.keys(payload)) {
+    if (COMPARATIVE_ANALYSIS_ALLOWED_KEYS.has(key)) {
+      output[key] = payload[key];
+    }
+  }
+  return output;
+}
+
+export function stripAdminFieldsDeep(obj: unknown): unknown {
+  if (obj === null || obj === undefined) return obj;
+
+  if (Array.isArray(obj)) {
+    return obj.map(item => stripAdminFieldsDeep(item));
+  }
+
+  if (typeof obj === "object") {
+    const record = obj as Record<string, unknown>;
+    const result: Record<string, unknown> = {};
+
+    for (const key of Object.keys(record)) {
+      if (ADMIN_ONLY_FIELDS.includes(key)) {
+        continue;
+      }
+      result[key] = stripAdminFieldsDeep(record[key]);
+    }
+
+    return result;
+  }
+
+  return obj;
+}
+
+const AI_SUMMARY_ALLOWED_KEYS = new Set([
+  "structured",
+  "analysis",
+  "summary",
+  "sessionId",
+]);
+
+const AI_SUMMARY_ANALYSIS_ALLOWED_KEYS = new Set([
+  "standard",
+  "protocol",
+  "verdict",
+]);
+
+const AI_SUMMARY_SIDE_ALLOWED_KEYS = new Set([
+  "pros",
+  "cons",
+  "score",
+]);
+
+export function serializeAiSummaryForPublic(data: unknown): Record<string, unknown> {
+  if (!data || typeof data !== "object") return {};
+  const raw = data as Record<string, unknown>;
+  const output: Record<string, unknown> = {};
+
+  for (const key of Object.keys(raw)) {
+    if (!AI_SUMMARY_ALLOWED_KEYS.has(key)) continue;
+    if (key === "analysis" && raw[key] && typeof raw[key] === "object") {
+      const analysis = raw[key] as Record<string, unknown>;
+      const cleanAnalysis: Record<string, unknown> = {};
+      for (const aKey of Object.keys(analysis)) {
+        if (!AI_SUMMARY_ANALYSIS_ALLOWED_KEYS.has(aKey)) continue;
+        if ((aKey === "standard" || aKey === "protocol") && analysis[aKey] && typeof analysis[aKey] === "object") {
+          const side = analysis[aKey] as Record<string, unknown>;
+          const cleanSide: Record<string, unknown> = {};
+          for (const sKey of Object.keys(side)) {
+            if (AI_SUMMARY_SIDE_ALLOWED_KEYS.has(sKey)) {
+              cleanSide[sKey] = side[sKey];
+            }
+          }
+          cleanAnalysis[aKey] = cleanSide;
+        } else {
+          cleanAnalysis[aKey] = analysis[aKey];
+        }
+      }
+      output[key] = cleanAnalysis;
+    } else {
+      output[key] = raw[key];
+    }
+  }
+  return output;
+}
+
+export function enforcePublicResponse(data: unknown): unknown {
+  const stripped = stripAdminFieldsDeep(data);
+
+  const serialized = JSON.stringify(stripped);
+  validateNoAdminLeak(serialized);
+
+  return stripped;
+}

@@ -25,6 +25,7 @@ import { callModel, resolveAdminApiKey, getAdminIntegratedProviders } from "./li
 import { createHash, randomUUID } from "crypto";
 import { sanitizeProtocolOutput } from "./lib/output-sanitizer";
 import { sanitizeRouteProfile, sanitizeRecoveryReason, sanitizeSelfCorrectionReport, sanitizeSessionForPublic, sanitizePhaseId, sanitizeDisplayMode } from "@shared/public-mappings";
+import { adminCacheHeaders, publicErrorNormalization, publicResponseLeakGuard } from "./lib/admin-access-control/middleware";
 import { getLastHealthResult, checkSchemaHealth } from "./lib/schema-health";
 import { compressOutput, detectDisplayMode, isValidDisplayMode, type DisplayMode } from "./lib/runtime/output-compression-engine";
 import { computeObjectiveScores } from "./objective-scoring";
@@ -84,7 +85,7 @@ import {
 } from "./lib/runtime/execution-governor";
 import { generateCertificate } from "./lib/certificate-generator";
 import { generateProofCertificate } from "./lib/runtime/certificate-generator";
-import { generateDecisionCertificate, verifyCertificateIntegrity, renderCertificateHtml } from "./lib/runtime/decision-certificate-generator";
+import { generateDecisionCertificate, verifyCertificateIntegrity, renderCertificateHtml, renderCertificateHtmlPublic } from "./lib/runtime/decision-certificate-generator";
 import { sendCompletionNotification, sendRunCompletionEmail, sendRunStartEmail, sendStuckSessionNotification, isEmailConfigured } from "./lib/email-service";
 import { lookupIpIntelligence, getIpIntelligence } from "./lib/intelligence/ip-lookup";
 import { aggregateBehavior } from "./lib/intelligence/behavioral-aggregator";
@@ -93,6 +94,7 @@ import { runMultiPerspectiveAnalysis, getPerspectivePool, type PerspectiveAnalys
 import type { ProviderName } from "./lib/runtime/providers";
 import { verifyWebhookSignature, isPaypalConfigured, verifyPaypalConfiguration, createOrder, captureOrder } from "./lib/paypal-service";
 import { registerAuthRoutes, getAuthenticatedAccount, requireAdminAccount, checkIsAdmin, deleteAuthSession } from "./auth-routes";
+import { serializeBundleForPublic, serializeSessionViewForPublic, serializeSessionStatusForPublic, serializeObjectiveScoresForPublic, serializeReportForPublic, serializeProofPayloadForPublic, serializeComparativeAnalysisForPublic, serializeAiSummaryForPublic } from "./lib/admin-access-control/public-serializers";
 
 interface SelfCorrectionAuditDetails {
   auto_corrected?: boolean;
@@ -115,7 +117,7 @@ async function requireAdminToken(req: any, res: any): Promise<boolean> {
   const isAccountAdmin = await checkIsAdmin(req);
   if (isAccountAdmin) return true;
 
-  res.status(401).json({ message: "Admin authentication required. Please sign in with an admin account." });
+  res.status(404).end();
   return false;
 }
 
@@ -2233,6 +2235,8 @@ export async function registerRoutes(
   );
 
   app.use(cookieParser());
+  app.use(adminCacheHeaders);
+  app.use(publicResponseLeakGuard);
 
   await registerAuthRoutes(app);
 
@@ -2564,7 +2568,7 @@ export async function registerRoutes(
       const protocols = await storage.getProtocols();
       res.json(protocols);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -2577,7 +2581,7 @@ export async function registerRoutes(
       }
       res.json(protocol);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -2605,7 +2609,7 @@ export async function registerRoutes(
       const sessions = await storage.getSessions();
       res.json(sessions);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -2619,7 +2623,7 @@ export async function registerRoutes(
       const reasons = await storage.getSessionFailureReasons(failedSessionIds);
       res.json(reasons);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -2646,7 +2650,7 @@ export async function registerRoutes(
       res.json({ purged: true, sessionId, ipBanned });
     } catch (err: any) {
       console.error(`[PURGE] Failed to purge session ${req.params.id}:`, err);
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -2659,7 +2663,7 @@ export async function registerRoutes(
       }
       res.json(session);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -2878,7 +2882,7 @@ export async function registerRoutes(
       });
     } catch (err: any) {
       console.error("[RESONANCE] Execution error:", err);
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -2903,7 +2907,7 @@ export async function registerRoutes(
 
       res.json(result);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -2938,7 +2942,7 @@ export async function registerRoutes(
       res.json({ unstuck: true, sessionId, previousStatus: "running", newStatus: "in_progress" });
     } catch (err: any) {
       console.error(`[ADMIN] Failed to unstick session ${req.params.id}:`, err);
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -3014,7 +3018,7 @@ export async function registerRoutes(
       }
     } catch (err: any) {
       console.error(`[ADMIN] Failed to force-resume session ${req.params.id}:`, err);
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -3059,7 +3063,7 @@ export async function registerRoutes(
       res.json({ failed: true, sessionId, previousStatus: session.status });
     } catch (err: any) {
       console.error(`[ADMIN] Failed to force-fail session ${req.params.id}:`, err);
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -3085,7 +3089,7 @@ export async function registerRoutes(
       });
     } catch (err: any) {
       console.error("[ADMIN] Failed to detect stuck sessions:", err);
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -3097,7 +3101,7 @@ export async function registerRoutes(
       const logs = await storage.getAuditLogs(sessionId);
       res.json(logs);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -3109,7 +3113,7 @@ export async function registerRoutes(
       const phases = await storage.getPhaseExecutions(sessionId);
       res.json(phases);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -3174,12 +3178,12 @@ export async function registerRoutes(
   });
 
   app.get("/api/admin/check", async (req, res) => {
-    const sessionToken = getSessionToken(req);
-    if (sessionToken) {
-      return res.json({ authenticated: false });
-    }
     const isAccountAdmin = await checkIsAdmin(req);
-    res.json({ authenticated: isAccountAdmin });
+    if (!isAccountAdmin) {
+      res.status(404).end();
+      return;
+    }
+    res.json({ authenticated: true });
   });
 
   app.get("/api/admin/search", async (req, res) => {
@@ -3370,7 +3374,7 @@ export async function registerRoutes(
       const bans = await storage.listIpBans();
       res.json(bans);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -3382,7 +3386,7 @@ export async function registerRoutes(
       await storage.createAuditLog({ sessionId: null, action: "admin_ip_unbanned", details: { ip, timestamp: new Date().toISOString() } });
       res.json({ success: true });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -3399,7 +3403,7 @@ export async function registerRoutes(
       });
       res.json(enriched);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -3451,7 +3455,7 @@ export async function registerRoutes(
       await storage.createAuditLog({ sessionId: null, action: "admin_invite_updated", details: { inviteId: id, maxUses, timestamp: new Date().toISOString() } });
       res.json(updated);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -3485,7 +3489,7 @@ export async function registerRoutes(
       }));
       res.json(result);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -3497,7 +3501,7 @@ export async function registerRoutes(
       await storage.createAuditLog({ sessionId: null, action: "admin_invite_deleted", details: { inviteId: id, timestamp: new Date().toISOString() } });
       res.json({ success: true });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -3622,7 +3626,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       }
       res.json(personalization);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -3634,7 +3638,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       const requests = await storage.getAccessRequests(status || undefined);
       res.json(requests);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -3645,7 +3649,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       if (!request) return res.status(404).json({ message: "Request not found" });
       res.json(request);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -3679,7 +3683,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       res.json({ request: updated, inviteCode: inviteCode.code });
     } catch (err: any) {
       console.error("POST /api/admin/access-requests/:id/approve error:", err);
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -3706,7 +3710,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       res.json({ request: updated });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -3781,8 +3785,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         res.send(txt);
       }
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Internal server error";
-      res.status(500).json({ message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -3907,7 +3910,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       res.json({ userInput, finalOutput, sanitizedOutput, standardOutput, outputBundle, symbolExtractions, perspectiveAnalysis, compressionAudit, constraintSelection });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -3938,7 +3941,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       res.json({ constraintSelection, auditEvents: selectionLogs });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -3949,7 +3952,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       const sessions = await storage.getLogSessions();
       res.json(sessions);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -3962,7 +3965,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       const session = await storage.createLogSession({ title: title.trim(), startDate: new Date(startDate) });
       res.json(session);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -3972,7 +3975,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       await storage.deleteLogSession(Number(req.params.id));
       res.status(204).send();
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -3985,7 +3988,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       const waterLitersPer1m = parseFloat(await storage.getSetting("water_liters_per_1m_tokens") || "0.5");
       res.json({ inputPer1m, outputPer1m, waterLitersPer1m });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -4011,7 +4014,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       await storage.createAuditLog({ sessionId: null, action: "admin_pricing_updated", details: { inputPer1m, outputPer1m, waterLitersPer1m, timestamp: new Date().toISOString() } });
       res.json({ ok: true });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -4021,7 +4024,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       if (!(await requireAdminToken(req, res))) return;
       res.json({ enabled: true, mode: "deep-shield", locked: true });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -4030,7 +4033,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       if (!(await requireAdminToken(req, res))) return;
       res.json({ ok: true, enabled: true, mode: "deep-shield", locked: true, message: "Shield is always active (deep-shield). This setting cannot be changed." });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -4217,7 +4220,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         diffMetrics,
       });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -4307,7 +4310,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         },
       });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -4323,7 +4326,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       });
       res.json(functions);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -4334,7 +4337,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       if (!ef) return res.status(404).json({ message: "Emergent function not found" });
       res.json(ef);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -4360,7 +4363,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       res.json(updated);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -4409,7 +4412,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       res.json(updated);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -4419,7 +4422,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       const stats = await storage.getEmergentFunctionStats();
       res.json(stats);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -4524,7 +4527,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         pipelineHealthChecks
       });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -4558,7 +4561,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       res.json({ runId, status: "running" });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -4568,7 +4571,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       const latest = await storage.getLatestStressRun();
       res.json(latest || { runId: null });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -4579,7 +4582,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       if (!run) return res.status(404).json({ message: "Stress run not found" });
       res.json(run);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -4593,7 +4596,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       active.aborted = true;
       res.json({ message: "stop signal sent" });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -4629,7 +4632,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         });
       })().catch(err => console.error("[backfill] Unhandled error in backfill IIFE:", err));
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -4645,7 +4648,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       const result = await runBackfillForSession(sessionId);
       res.json({ sessionId, ...result });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -4701,8 +4704,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       res.json({ message: "Perspective analysis started", sessionId });
     } catch (err: unknown) {
-      const errMsg = err instanceof Error ? err.message : String(err);
-      res.status(500).json({ message: errMsg });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -4738,8 +4740,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       return res.json({ status: "completed", result: runState.result });
     } catch (err: unknown) {
-      const errMsg = err instanceof Error ? err.message : String(err);
-      res.status(500).json({ message: errMsg });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -4767,8 +4768,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         totalAnalyses: allLogs.rows.length,
       });
     } catch (err: unknown) {
-      const errMsg = err instanceof Error ? err.message : String(err);
-      res.status(500).json({ message: errMsg });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -4874,8 +4874,8 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       res.json({ sessions, byIp, summary, waterRateLitersPer1m: waterRate });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Usage query failed";
-      res.status(500).json({ message });
+      // err.message intentionally not leaked
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -4919,8 +4919,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       res.json(usage);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Session usage query failed";
-      res.status(500).json({ message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -5120,8 +5119,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         topUsers,
       });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Analytics query failed";
-      res.status(500).json({ message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -5250,8 +5248,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         })),
       });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Unknown error";
-      res.status(500).json({ message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -5553,7 +5550,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       res.json({ runId: session.id, totalModules: phaseRoute.length, status: "running", routeProfile, routeComplexityTier, fullProtocolOverride: useFullProtocol });
     } catch (err: any) {
       if (adminKey) activeAdminTestRuns.delete(adminKey);
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -5713,7 +5710,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         },
       });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -5926,7 +5923,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       });
       res.json({ ok: true });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -6010,7 +6007,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       res.json({ sessionId: session.id, totalPhases: ALL_PHASE_IDS.length, status: "running" });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -6091,7 +6088,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         loopActive: activeSequentialLoops.has(sessionId),
       });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -6110,7 +6107,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       res.json({ sessionId, events });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -6291,7 +6288,7 @@ Respond with valid JSON only. Be concise and specific.`,
       res.json(saved);
     } catch (err: any) {
       console.error("[EXEC_SUMMARY] Error:", err.message);
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -6339,7 +6336,7 @@ Respond with valid JSON only. Be concise and specific.`,
 
       res.json({ ok: true, sessionId, message: "Sequential loop resumed" });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -6367,7 +6364,7 @@ Respond with valid JSON only. Be concise and specific.`,
         totalSessions,
       });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -6378,7 +6375,7 @@ Respond with valid JSON only. Be concise and specific.`,
       const insights = await storage.getAllCreatorInsights();
       res.json(insights);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -6436,7 +6433,7 @@ Respond with valid JSON only. Be concise and specific.`,
 
       res.json({ imageBase64, prompt, cached: false });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -6454,7 +6451,7 @@ Respond with valid JSON only. Be concise and specific.`,
       const cert = await generateCertificate(sessionId);
       res.json(cert);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -6532,10 +6529,12 @@ Rules:
       }
 
       if (analysis && analysis.standard && analysis.protocol && analysis.verdict) {
-        res.json({ structured: true, analysis, sessionId });
+        const summaryResponse = { structured: true, analysis, sessionId };
+        res.json(summaryIsAdmin ? summaryResponse : serializeAiSummaryForPublic(summaryResponse));
       } else {
         const summary = typeof summaryResult.output === "string" ? summaryResult.output : "";
-        res.json({ summary, sessionId });
+        const summaryResponse = { summary, sessionId };
+        res.json(summaryIsAdmin ? summaryResponse : serializeAiSummaryForPublic(summaryResponse));
       }
     } catch (err: any) {
       console.error("[PUBLIC] Error generating AI summary:", err);
@@ -6546,13 +6545,24 @@ Rules:
   // --- OUTPUT BUNDLE ---
   app.get("/api/sessions/:id/output-bundle", async (req, res) => {
     try {
-      if (!(await requireAdminToken(req, res))) return;
+      const isAdmin = await checkAdminToken(req);
+      if (!isAdmin) {
+        if (!(await requireSessionToken(req, res))) return;
+      }
       const sessionId = Number(req.params.id);
       if (isNaN(sessionId)) return res.status(404).json({ message: "Session not found" });
 
       const session = await storage.getSession(sessionId);
       if (!session) {
         return res.status(404).json({ message: "Session not found" });
+      }
+
+      if (!isAdmin) {
+        const token = getSessionToken(req) as string;
+        const userSession = await storage.getUserSessionByToken(token);
+        if (!session.inviteCodeId || userSession?.inviteCodeId !== session.inviteCodeId) {
+          return res.status(404).json({ message: "Session not found" });
+        }
       }
 
       if (session.status === "hardlocked" || session.status === "hardlocked_reviewable") {
@@ -6601,20 +6611,30 @@ Rules:
           ? "This hardlock is terminal. The content cannot be processed. You may resubmit with different content using a new session."
           : "This hardlock is reviewable. An admin may override it to allow the session to continue. Request an admin override to proceed.";
 
+        if (isAdmin) {
+          return res.json({
+            hardlockReport: true,
+            reason: humanReason,
+            breachType,
+            firingRules: failingRules.map(r => ({
+              ruleId: r.ruleId,
+              ruleName: r.ruleName,
+              evidence: r.evidence || null,
+              message: r.message || null,
+            })),
+            phaseId: resolvedPhaseId,
+            phaseName: resolvedPhaseName,
+            originalPrompt: inputLog?.prompt || null,
+            timestamp: details.timestamp || hardlockLog?.createdAt || null,
+            status: isTerminal ? "terminal" : "reviewable_gate",
+            isRecoverable: !isTerminal,
+            nextSteps,
+            sessionId,
+          });
+        }
         return res.json({
           hardlockReport: true,
           reason: humanReason,
-          breachType,
-          firingRules: failingRules.map(r => ({
-            ruleId: r.ruleId,
-            ruleName: r.ruleName,
-            evidence: r.evidence || null,
-            message: r.message || null,
-          })),
-          phaseId: resolvedPhaseId,
-          phaseName: resolvedPhaseName,
-          originalPrompt: inputLog?.prompt || null,
-          timestamp: details.timestamp || hardlockLog?.createdAt || null,
           status: isTerminal ? "terminal" : "reviewable_gate",
           isRecoverable: !isTerminal,
           nextSteps,
@@ -6630,11 +6650,16 @@ Rules:
         const { assembleOutputBundle } = await import("./lib/runtime/output-bundle-assembler");
         await assembleOutputBundle(sessionId);
         bundle = await storage.getOutputBundleBySession(sessionId);
-        if (!bundle) return res.status(500).json({ message: "Bundle assembly failed" });
+        if (!bundle) return res.status(500).json({ message: "An internal error occurred." });
       }
-      res.json(bundle.bundle);
+      if (isAdmin) {
+        res.json(bundle.bundle);
+      } else {
+        res.json(serializeBundleForPublic(bundle.bundle));
+      }
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error fetching output bundle:", err);
+      res.status(500).json({ message: "An internal error occurred." });
     }
   });
 
@@ -6653,7 +6678,7 @@ Rules:
       if (!bundle) return res.status(500).json({ message: "Bundle assembly failed" });
       res.json({ success: true, bundle: bundle.bundle });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -6736,7 +6761,8 @@ Rules:
       }
 
       if (analysisData && analysisData.standard && analysisData.protocol && analysisData.verdict) {
-        res.json({ structured: true, analysis: analysisData });
+        const compResponse = { structured: true, analysis: analysisData };
+        res.json(compAnalysisIsAdmin ? compResponse : serializeComparativeAnalysisForPublic(compResponse));
       } else {
         let bullets: string[];
         try {
@@ -6745,7 +6771,8 @@ Rules:
         } catch {
           bullets = analysisResult.output.split("\n").filter((l: string) => l.trim().length > 10).slice(0, 7).map((l: string) => l.replace(/^[-•*\d.]\s*/, "").trim());
         }
-        res.json({ bullets });
+        const bulletsResponse = { bullets };
+        res.json(compAnalysisIsAdmin ? bulletsResponse : serializeComparativeAnalysisForPublic(bulletsResponse));
       }
     } catch (err: any) {
       console.error("[PUBLIC] Error running comparative analysis:", err);
@@ -6780,7 +6807,7 @@ Rules:
       if (session.objectiveScores) {
         const cached = session.objectiveScores as any;
         if (cached.verdict && cached.baseline?.outcome && cached.protocol?.outcome && cached.decisiveFactors) {
-          return res.json(cached);
+          return res.json(isAdmin ? cached : serializeObjectiveScoresForPublic(cached));
         }
       }
 
@@ -6806,7 +6833,11 @@ Rules:
 
       const scores = await computeObjectiveScores(input, standardOutput, protocolOutput);
       await storage.updateSessionObjectiveScores(sessionId, scores);
-      res.json(scores);
+      if (isAdmin) {
+        res.json(scores);
+      } else {
+        res.json(serializeObjectiveScoresForPublic(scores));
+      }
     } catch (err: any) {
       console.error("[PUBLIC] Error computing objective scores:", err);
       res.status(500).json({ message: "Internal server error." });
@@ -6816,14 +6847,12 @@ Rules:
   app.get("/api/sessions/:id/output-bundle/export", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;
-      const token = getSessionToken(req) as string;
-      const userSession = await storage.getUserSessionByToken(token);
 
       const sessionId = Number(req.params.id);
       if (isNaN(sessionId)) return res.status(404).json({ message: "Session not found" });
 
       const session = await storage.getSession(sessionId);
-      if (!session || !session.inviteCodeId || userSession?.inviteCodeId !== session.inviteCodeId) {
+      if (!session) {
         return res.status(404).json({ message: "Session not found" });
       }
 
@@ -6899,7 +6928,7 @@ Rules:
       res.setHeader("Content-Type", "text/plain");
       res.send(lines);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -8208,7 +8237,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       return res.json(stats);
     } catch (err: any) {
       console.error("GET /api/admin/memory/stats error:", err);
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -8239,7 +8268,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       });
     } catch (err: any) {
       console.error("GET /api/admin/memory/user/:inviteCodeId error:", err);
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -8454,7 +8483,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const layerSummary = await classifySessionLayers(sessionId, visibilityFilter);
       res.json(layerSummary);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -8521,7 +8550,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         routeMutationLog: mutLog,
       });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -8545,7 +8574,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         signals,
       });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -10334,7 +10363,12 @@ Be specific about content differences, not process details. Do not mention inter
         scheduleCleanup(sessionId);
       }
 
-      res.json(isAdmin ? statusPayload : sanitizeSessionForPublic(statusPayload));
+      if (isAdmin) {
+        res.json(statusPayload);
+      } else {
+        const sanitized = sanitizeSessionForPublic(statusPayload);
+        res.json(serializeSessionStatusForPublic(sanitized));
+      }
     } catch (err: any) {
       console.error("[PUBLIC] Error fetching session status:", err);
       res.status(500).json({ message: "Internal server error." });
@@ -10588,7 +10622,12 @@ Be specific about content differences, not process details. Do not mention inter
         }) : null,
       };
 
-      res.json(isAdminViewer ? responsePayload : sanitizeSessionForPublic(responsePayload));
+      if (isAdminViewer) {
+        res.json(responsePayload);
+      } else {
+        const sanitized = sanitizeSessionForPublic(responsePayload);
+        res.json(serializeSessionViewForPublic(sanitized));
+      }
     } catch (err: any) {
       console.error("[PUBLIC] Error viewing session:", err);
       res.status(500).json({ message: "Internal server error." });
@@ -10630,7 +10669,7 @@ Be specific about content differences, not process details. Do not mention inter
       }
 
       if (decisionCert) {
-        const certHtml = renderCertificateHtml(decisionCert);
+        const certHtml = isAdmin ? renderCertificateHtml(decisionCert) : renderCertificateHtmlPublic(decisionCert);
         res.setHeader("Content-Type", "text/html; charset=utf-8");
         res.setHeader("Content-Disposition", `attachment; filename="decision-certificate-${sessionId}.html"`);
         return res.send(certHtml);
@@ -10649,7 +10688,7 @@ Be specific about content differences, not process details. Do not mention inter
       res.send(html);
     } catch (err: any) {
       console.error("[PUBLIC] Error generating proof certificate:", err);
-      const msg = err?.message || "";
+      const msg = (err instanceof Error ? err.message : "") || "";
       if (msg.includes("not found")) {
         return res.status(404).json({ message: "Session not found" });
       }
@@ -11003,7 +11042,7 @@ Be specific about content differences, not process details. Do not mention inter
       const routeProfile = structured.header.routeProfile;
       const runtimeDuration = structured.header.runtimeDuration;
 
-      res.json({
+      const reportResponse = {
         sections,
         metadata: {
           phaseCount,
@@ -11013,7 +11052,8 @@ Be specific about content differences, not process details. Do not mention inter
           executionMode: structured.header.executionMode,
           riskLevel: structured.executiveSummary?.riskLevel ?? null,
         },
-      });
+      };
+      res.json(isAdmin ? reportResponse : serializeReportForPublic(reportResponse));
     } catch (err: any) {
       console.error("[PUBLIC] Synthesized report error:", err);
       res.status(500).json({ message: "Internal server error." });
@@ -11053,7 +11093,7 @@ Be specific about content differences, not process details. Do not mention inter
       if (session.objectiveScores) {
         const cached = session.objectiveScores as any;
         if (cached.verdict && cached.baseline?.outcome && cached.protocol?.outcome && cached.decisiveFactors) {
-          return res.json(cached);
+          return res.json(isAdmin ? cached : serializeObjectiveScoresForPublic(cached));
         }
       }
 
@@ -11079,7 +11119,11 @@ Be specific about content differences, not process details. Do not mention inter
 
       const scores = await computeObjectiveScores(input, standardOutput, protocolOutput);
       await storage.updateSessionObjectiveScores(sessionId, scores);
-      res.json(scores);
+      if (isAdmin) {
+        res.json(scores);
+      } else {
+        res.json(serializeObjectiveScoresForPublic(scores));
+      }
     } catch (err: any) {
       console.error("[PUBLIC] Error computing public objective scores:", err);
       res.status(500).json({ message: "Internal server error." });
@@ -11173,10 +11217,12 @@ Rules:
       }
 
       if (analysis && analysis.standard && analysis.protocol && analysis.verdict) {
-        res.json({ structured: true, analysis, sessionId });
+        const pubSummaryResponse = { structured: true, analysis, sessionId };
+        res.json(isAdmin ? pubSummaryResponse : serializeAiSummaryForPublic(pubSummaryResponse));
       } else {
         const summary = typeof summaryResult.output === "string" ? summaryResult.output : "";
-        res.json({ summary, sessionId });
+        const pubSummaryResponse = { summary, sessionId };
+        res.json(isAdmin ? pubSummaryResponse : serializeAiSummaryForPublic(pubSummaryResponse));
       }
     } catch (err: any) {
       console.error("[PUBLIC] Error generating public AI summary:", err);
@@ -11228,11 +11274,11 @@ Rules:
 
       const { inputHash, executionHash, provider: _p, ...safeProof } = proof;
 
-      res.json({
+      res.json(serializeProofPayloadForPublic({
         sessionId,
         status: session.status,
         proof: safeProof,
-      });
+      }));
     } catch (err: any) {
       console.error("[PUBLIC] Error fetching proof payload:", err);
       res.status(500).json({ message: "Internal server error." });
@@ -11418,7 +11464,7 @@ Rules:
         },
       });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -11561,7 +11607,7 @@ Rules:
       const customers = await storage.listPaypalCustomers();
       res.json(customers);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -11572,7 +11618,7 @@ Rules:
       const orgs = await storage.listBillingOrgs();
       res.json(orgs);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -11603,7 +11649,7 @@ Rules:
 
       res.json(customer);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -11625,7 +11671,7 @@ Rules:
 
       res.json({ success: true });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -11642,7 +11688,7 @@ Rules:
       const ledger = await storage.listCreditsLedger(org.id, 50);
       res.json({ org, keys, events, ledger });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -11673,7 +11719,7 @@ Rules:
       if (err.message?.includes("unique") || err.message?.includes("duplicate")) {
         return res.status(409).json({ message: "An organization with this slug already exists" });
       }
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -11697,7 +11743,7 @@ Rules:
       const org = await storage.updateBillingOrg(id, updates);
       res.json(org);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -11718,7 +11764,7 @@ Rules:
       const keys = await storage.listBillingApiKeys(orgId);
       res.json(keys.map(stripKeyHash));
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -11734,7 +11780,7 @@ Rules:
       const result = await storage.createBillingApiKey(orgId, label, scopes);
       res.json({ key: stripKeyHash(result.key), plaintext: result.plaintext });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -11749,7 +11795,7 @@ Rules:
       if (!key) return res.status(404).json({ message: "Key not found" });
       res.json(stripKeyHash(key));
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -11774,7 +11820,7 @@ Rules:
       const entry = await storage.addCredits(orgId, parsedAmount.toFixed(4), reason.trim());
       res.json(entry);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -11787,7 +11833,7 @@ Rules:
       const events = await storage.listBillingEvents(orgId, 200);
       res.json(events);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -11798,7 +11844,7 @@ Rules:
       const tiers = await storage.listProtocolTiers();
       res.json(tiers);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -11819,7 +11865,7 @@ Rules:
       });
       res.json(tier);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -11875,7 +11921,7 @@ Rules:
 
       res.json({ tierCosts, inputRate, outputRate });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12148,7 +12194,7 @@ Rules:
       res.json({ success: true, ...result });
     } catch (err: any) {
       console.error("POST /api/billing/subscribe error:", err);
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12173,7 +12219,7 @@ Rules:
       res.json({ success: true, ...result });
     } catch (err: any) {
       console.error("POST /api/billing/subscribe/capture error:", err);
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12199,7 +12245,7 @@ Rules:
       });
       res.json({ success: true, org: updated });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12212,7 +12258,7 @@ Rules:
       if (!status) return res.status(404).json({ message: "Organization not found." });
       res.json(status);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12242,7 +12288,7 @@ Rules:
       );
       res.json(withPlans);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12252,7 +12298,7 @@ Rules:
       const plans = await storage.listSubscriptionPlans();
       res.json(plans);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12284,7 +12330,7 @@ Rules:
       res.status(201).json(plan);
     } catch (err: any) {
       if (err.code === "23505") return res.status(409).json({ message: "A plan with that slug already exists." });
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12302,7 +12348,7 @@ Rules:
       const updated = await storage.updateSubscriptionPlan(id, parsed.data);
       res.json(updated);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12317,7 +12363,7 @@ Rules:
       const patterns = await storage.getCrossRunPatterns(filters);
       res.json(patterns);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12327,7 +12373,7 @@ Rules:
       const summary = await storage.getCrossRunPatternSummary();
       res.json(summary);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12338,7 +12384,7 @@ Rules:
       if (!pattern) return res.status(404).json({ message: "Pattern not found" });
       res.json(pattern);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12376,7 +12422,7 @@ Rules:
       const updated = await storage.updateCrossRunPattern(id, updates);
       res.json(updated);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12404,7 +12450,7 @@ Rules:
         driftWarnings: driftPatterns,
       });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12421,7 +12467,7 @@ Rules:
       const patterns = await storage.getCrossRunPatternsBySession(sessionId);
       res.json({ message: "Pattern scan complete", patternsFound: patterns.length });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12542,7 +12588,7 @@ Rules:
         results,
       });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12565,7 +12611,7 @@ Rules:
       const created = await storage.createBehavioralEvents(insertData);
       res.json({ count: created.length });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12575,7 +12621,7 @@ Rules:
       const events = await storage.getBehavioralEventsBySession(sessionId);
       res.json(events);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12587,7 +12633,7 @@ Rules:
       const events = await storage.getBehavioralEventsBySession(sessionId);
       res.json({ score: score || null, citations, eventCount: events.length });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12617,7 +12663,7 @@ Rules:
       const result = await executePhase15B({ sessionId, symbolStack: symbols, toneCodes, archetypes });
       res.json(result);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12748,7 +12794,7 @@ Rules:
         conflicts: transformedConflicts,
       });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12759,7 +12805,7 @@ Rules:
       const result = await executePhase9B({ sessionId });
       res.json(result);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12768,7 +12814,7 @@ Rules:
       const summary = await storage.getBehavioralResonanceSummary();
       res.json(summary);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12777,7 +12823,7 @@ Rules:
       const scores = await storage.getAllBehavioralResonanceScores();
       res.json(scores);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12787,7 +12833,7 @@ Rules:
       const patterns = await storage.getBehavioralPatterns({ emergentOnly });
       res.json(patterns);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12797,7 +12843,7 @@ Rules:
       const citations = await storage.getRecentResearchCitations(limit);
       res.json(citations);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12807,7 +12853,7 @@ Rules:
       const correlations = await getSymbolBehaviorCorrelations();
       res.json(correlations);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12858,7 +12904,7 @@ Rules:
       const relevantStatuses = statuses.filter(s => s.phase15Completed || s.behavioralEventCount > 0);
       res.json(relevantStatuses);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12873,7 +12919,7 @@ Rules:
       const patterns = await storage.getResonancePatterns(filters);
       res.json(patterns);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12884,7 +12930,7 @@ Rules:
       const summary = await getResonancePatternSummary();
       res.json(summary);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12894,7 +12940,7 @@ Rules:
       const emergent = await storage.getEmergentResonanceStructures();
       res.json(emergent);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12905,7 +12951,7 @@ Rules:
       if (!pattern) return res.status(404).json({ message: "Pattern not found" });
       res.json(pattern);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12915,7 +12961,7 @@ Rules:
       const logs = await storage.getPatternEvolutionLogs(Number(req.params.id));
       res.json(logs);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12926,7 +12972,7 @@ Rules:
       const logs = await storage.getAllPatternEvolutionLogs(limit);
       res.json(logs);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12951,7 +12997,7 @@ Rules:
       });
       res.status(201).json(evidence);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12969,7 +13015,7 @@ Rules:
       }
       res.json(report);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -12984,7 +13030,7 @@ Rules:
       const result = await evaluateEvidence(Number(evidenceId));
       res.json(result);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -13002,7 +13048,7 @@ Rules:
       }
       res.status(201).json(result);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -13013,7 +13059,7 @@ Rules:
       const evidence = await storage.listEvidenceObjects(limit);
       res.json(evidence);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -13030,7 +13076,7 @@ Rules:
       }));
       res.json({ evidence, claims: claimsWithScores });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -13042,7 +13088,7 @@ Rules:
       const evidence = await storage.quarantineEvidence(Number(req.params.id), reason);
       res.json(evidence);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -13052,7 +13098,7 @@ Rules:
       const evidence = await storage.flagAdversarialEvidence(Number(req.params.id));
       res.json(evidence);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -13069,7 +13115,7 @@ Rules:
       );
       res.json(result);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -13081,7 +13127,7 @@ Rules:
       await storage.removeCorruptedPattern(Number(req.params.id), reason);
       res.json({ success: true });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -13092,7 +13138,7 @@ Rules:
       const memory = await storage.listEcpePatternMemory(limit);
       res.json(memory);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -13135,7 +13181,7 @@ Rules:
 
       res.json({ nodes, edges });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -13154,7 +13200,7 @@ Rules:
       const result = await detectConflictPair(sessionId, claimIdA, claimIdB);
       res.json(result);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -13171,7 +13217,7 @@ Rules:
       const result = await resolveConflictPair(sessionId, claimIdA, claimIdB);
       res.json(result);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -13187,7 +13233,7 @@ Rules:
       const report = await runConflictDetection(sessionId);
       res.json(report);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -13206,7 +13252,7 @@ Rules:
       ]);
       res.json({ conflicts, weightAdjustments: weightAdj, quarantined, patternSafety });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -13739,7 +13785,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       });
     } catch (err: any) {
       console.error("[forensic-audit] Error:", err);
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -13753,7 +13799,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       const result = await storage.getGoalValidationResult(sessionId);
       res.json(result || null);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -13770,7 +13816,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
         goalValidation: goalValidation || null,
       });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -13854,7 +13900,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       res.json({ message: "Seed data loaded", count: created.length });
     } catch (err: any) {
       console.error("[BENCHMARK] Seed error:", err);
-      res.status(500).json({ message: err?.message || "Failed to seed benchmarks" });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -13938,7 +13984,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       })();
     } catch (err: any) {
       console.error("[BENCHMARK] Run error:", err);
-      res.status(500).json({ message: err?.message || "Failed to start benchmark run" });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -13959,7 +14005,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       res.json(data);
     } catch (err: any) {
       console.error("[BENCHMARK] List error:", err);
-      res.status(500).json({ message: err?.message || "Failed to list benchmarks" });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -14023,7 +14069,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       });
     } catch (err: any) {
       console.error("[BENCHMARK] Aggregate error:", err);
-      res.status(500).json({ message: err?.message || "Failed to compute aggregate stats" });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -14065,7 +14111,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       res.json(exportData);
     } catch (err: any) {
       console.error("[BENCHMARK] Export error:", err);
-      res.status(500).json({ message: err?.message || "Failed to export benchmarks" });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -14171,7 +14217,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
     } catch (err: any) {
       console.error("[BENCHMARK-BATCH] Batch run error:", err);
       if (!res.headersSent) {
-        res.status(500).json({ message: err?.message || "Batch benchmark run failed" });
+        res.status(500).json({ message: "Internal server error." });
       }
     }
   });
@@ -14289,7 +14335,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       });
     } catch (err: any) {
       console.error("[ANALYTICS] Trends query error:", err);
-      res.status(500).json({ message: err?.message || "Failed to compute analytics trends" });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -14653,6 +14699,10 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
   });
 
   registerV1Routes(app, requireAdminToken);
+
+  app.use((err: Error, req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) => {
+    publicErrorNormalization(err, req, res, next);
+  });
 
   verifyPaypalConfiguration().catch(err => console.error("[paypal] Configuration verification failed:", err));
 

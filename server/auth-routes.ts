@@ -115,12 +115,8 @@ export async function requireAuthAccount(req: Request, res: Response): Promise<A
 
 export async function requireAdminAccount(req: Request, res: Response): Promise<boolean> {
   const account = await getAuthenticatedAccount(req);
-  if (!account) {
-    res.status(401).json({ message: "Admin authentication required." });
-    return false;
-  }
-  if (account.role !== "admin") {
-    res.status(403).json({ message: "Admin access required." });
+  if (!account || account.role !== "admin") {
+    res.status(404).end();
     return false;
   }
   return true;
