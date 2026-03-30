@@ -1132,7 +1132,7 @@ async function runSequentialLoop(
             const fallbackAI = (preSynthSession.adaptiveIntelligence as Record<string, unknown>) || {};
             const fallbackDecisionState = extractDecisionStateFromSynthesis(synthStandard, sessionId, synthOriginalInput, synthRouteProfile, synthPhaseOutputs.length, fallbackAI.confidenceLevel, fallbackAI);
             if (fallbackDecisionState.constraintSelection && fallbackDecisionState.constraintSelection.candidates.length > 0) {
-              const preSynthCheck = await runPreSynthesisEnforcementSequence(fallbackDecisionState, synthOriginalInput);
+              const preSynthCheck = await runPreSynthesisEnforcementSequence(fallbackDecisionState, synthOriginalInput, { decisionInevitable: fallbackAI.decisionInevitable === true });
               if (!preSynthCheck.passed) {
                 console.error(`[PRE-SYNTHESIS-FALLBACK] Session ${sessionId}: Enforcement failed (mandatory): ${preSynthCheck.errors.join("; ")}`);
                 throw new Error(`Pre-synthesis enforcement hard-fail in fallback path: ${preSynthCheck.errors.join("; ")}`);
@@ -1325,7 +1325,7 @@ async function runSequentialLoop(
             const safetyAI = (freshSession.adaptiveIntelligence as Record<string, unknown>) || {};
             const safetyDecisionState = extractDecisionStateFromSynthesis(safetyStandard, sessionId, safetyInput, safetyRouteProfile, safetyPhaseOutputs.length, safetyAI.confidenceLevel, safetyAI);
             if (safetyDecisionState.constraintSelection && safetyDecisionState.constraintSelection.candidates.length > 0) {
-              const preSynthCheck = await runPreSynthesisEnforcementSequence(safetyDecisionState, safetyInput);
+              const preSynthCheck = await runPreSynthesisEnforcementSequence(safetyDecisionState, safetyInput, { decisionInevitable: safetyAI.decisionInevitable === true });
               if (!preSynthCheck.passed) {
                 console.error(`[PRE-SYNTHESIS-SAFETY] Session ${sessionId}: Enforcement failed (mandatory): ${preSynthCheck.errors.join("; ")}`);
                 throw new Error(`Pre-synthesis enforcement hard-fail in safety path: ${preSynthCheck.errors.join("; ")}`);
@@ -5613,7 +5613,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                 const testAI = (testSession.adaptiveIntelligence as Record<string, unknown>) || {};
                 const testDecisionState = extractDecisionStateFromSynthesis(synthStandard, session.id, synthOriginalInput, routeProfile || "test_mode", synthPhaseOutputs.length, testAI.confidenceLevel, testAI);
                 if (testDecisionState.constraintSelection && testDecisionState.constraintSelection.candidates.length > 0) {
-                  const preSynthCheck = await runPreSynthesisEnforcementSequence(testDecisionState, synthOriginalInput);
+                  const preSynthCheck = await runPreSynthesisEnforcementSequence(testDecisionState, synthOriginalInput, { decisionInevitable: testAI.decisionInevitable === true });
                   if (!preSynthCheck.passed) {
                     console.error(`[PRE-SYNTHESIS-TEST] Session ${session.id}: Enforcement failed (mandatory): ${preSynthCheck.errors.join("; ")}`);
                     throw new Error(`Pre-synthesis enforcement hard-fail in test path: ${preSynthCheck.errors.join("; ")}`);

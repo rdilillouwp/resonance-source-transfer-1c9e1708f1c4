@@ -23,7 +23,11 @@ export const INEVITABILITY_FORBIDDEN_FAMILIES: Set<PhaseFamily> = new Set([
   "content_object",
 ]);
 
-export const DIRECT_DECISION_PHASE_ROUTE = [...DECISION_CORE_PHASES];
+export const DIRECT_DECISION_PHASE_ROUTE = [
+  ...DECISION_CORE_PHASES.filter(p => p !== "phase_23" && p !== "phase_24"),
+  "phase_19", "phase_20", "phase_21", "phase_22",
+  "phase_23", "phase_24",
+];
 
 const INEVITABILITY_EVAL_PROMPT = `You are a pre-decision inevitability evaluator. Given a user's decision input, determine whether the decision outcome is already structurally determined — meaning the dominant constraint is so clear, grounded, and urgent that analytical decomposition would not change the result.
 

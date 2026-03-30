@@ -275,7 +275,8 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           }
         }
 
-        let gateResult = validateConstraintSelectionGate(synthProgressiveState);
+        const inevitabilityGateOptions = { decisionInevitable: synthCurrentAI.decisionInevitable === true };
+        let gateResult = validateConstraintSelectionGate(synthProgressiveState, inevitabilityGateOptions);
         if (!gateResult.valid) {
           console.warn(`[CONSTRAINT-SELECTION] Session ${sessionId}: Validation gate FAILED (attempt 1): ${gateResult.errors.join("; ")} — retrying selection`);
           await logSessionEvent(sessionId, "constraint_selection_gate_retry", { errors: gateResult.errors, attempt: 1 });
@@ -305,7 +306,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
                 synthProgressiveState.dominantConstraint = retryResult.constraintSelection.dominant;
               }
 
-              gateResult = validateConstraintSelectionGate(synthProgressiveState);
+              gateResult = validateConstraintSelectionGate(synthProgressiveState, inevitabilityGateOptions);
             }
           } catch (retryErr: any) {
             console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Retry failed:`, retryErr?.message);
@@ -433,7 +434,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
       if (synthProgressiveState?.constraintSelection) {
         try {
           const { runPreSynthesisEnforcementSequence } = await import("./constraint-selection-engine");
-          const preSynthResult = await runPreSynthesisEnforcementSequence(synthProgressiveState, synthOriginalInput);
+          const preSynthResult = await runPreSynthesisEnforcementSequence(synthProgressiveState, synthOriginalInput, inevitabilityGateOptions);
 
           if (!preSynthResult.passed) {
             console.error(`[PRE-SYNTHESIS] Session ${sessionId}: Enforcement sequence FAILED: ${preSynthResult.errors.join("; ")}`);
@@ -459,7 +460,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
                 constraintSelection: recomputeResult.constraintSelection,
                 dominantConstraint: recomputeResult.constraintSelection.dominant,
               };
-              const recheck = await runPreSynthesisEnforcementSequence(synthProgressiveState, synthOriginalInput);
+              const recheck = await runPreSynthesisEnforcementSequence(synthProgressiveState, synthOriginalInput, inevitabilityGateOptions);
               if (!recheck.passed) {
                 console.error(`[PRE-SYNTHESIS] Session ${sessionId}: Enforcement HARD FAIL after recomputation — session must fail: ${recheck.errors.join("; ")}`);
                 await logSessionEvent(sessionId, "pre_synthesis_enforcement_hard_fail", { errors: recheck.errors });

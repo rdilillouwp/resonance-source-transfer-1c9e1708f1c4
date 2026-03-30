@@ -1681,6 +1681,7 @@ export async function runPsychBoundaryGate(
 
 export function validateConstraintSelectionGate(
   decisionState: DecisionState,
+  options?: { decisionInevitable?: boolean },
 ): { valid: boolean; errors: string[] } {
   const errors: string[] = [];
 
@@ -1691,8 +1692,9 @@ export function validateConstraintSelectionGate(
 
   const cs = decisionState.constraintSelection;
 
-  if (cs.candidates.length < MIN_EXTRACTION_CANDIDATES) {
-    errors.push(`constraintSelection has ${cs.candidates.length} candidates — minimum ${MIN_EXTRACTION_CANDIDATES} required by extraction contract`);
+  const minCandidates = options?.decisionInevitable ? 1 : MIN_EXTRACTION_CANDIDATES;
+  if (cs.candidates.length < minCandidates) {
+    errors.push(`constraintSelection has ${cs.candidates.length} candidates — minimum ${minCandidates} required${options?.decisionInevitable ? " (inevitable decision — reduced minimum)" : " by extraction contract"}`);
   }
 
   if (cs.candidates.length > MAX_EXTRACTION_CANDIDATES) {
@@ -1882,11 +1884,12 @@ export function validateDecisionAlignment(
 export async function runPreSynthesisEnforcementSequence(
   decisionState: DecisionState,
   userInput: string,
+  options?: { decisionInevitable?: boolean },
 ): Promise<{ passed: boolean; errors: string[]; discardContext: string | null }> {
   const errors: string[] = [];
   const { validateConstraintCandidateIntegrity, validatePairwiseSelectionIntegrity } = await import("./decision-validators");
 
-  const integrityResult = validateConstraintCandidateIntegrity(decisionState);
+  const integrityResult = validateConstraintCandidateIntegrity(decisionState, options);
   if (!integrityResult.valid) {
     errors.push(...integrityResult.errors.map(e => `[candidate-integrity] ${e}`));
     return { passed: false, errors, discardContext: null };

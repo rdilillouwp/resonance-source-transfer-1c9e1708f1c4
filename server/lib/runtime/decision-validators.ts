@@ -533,6 +533,7 @@ export function validateOutputAuthority(
 
 export function validateConstraintCandidateIntegrity(
   decisionState: DecisionState,
+  options?: { decisionInevitable?: boolean },
 ): DecisionValidationResult {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -543,8 +544,9 @@ export function validateConstraintCandidateIntegrity(
     return { valid: false, errors, warnings };
   }
 
-  if (cs.candidates.length < 3) {
-    errors.push(`constraintSelection has ${cs.candidates.length} candidates — minimum 3 required by extraction contract`);
+  const minCandidates = options?.decisionInevitable ? 1 : 3;
+  if (cs.candidates.length < minCandidates) {
+    errors.push(`constraintSelection has ${cs.candidates.length} candidates — minimum ${minCandidates} required${options?.decisionInevitable ? " (inevitable decision — reduced minimum)" : " by extraction contract"}`);
   }
 
   if (cs.candidates.length > 7) {
@@ -855,11 +857,12 @@ export async function runBlockingValidators(
   decisionState: DecisionState,
   _publicOutput: string,
   userInput: string,
+  options?: { decisionInevitable?: boolean },
 ): Promise<{ allPassed: boolean; results: Record<string, DecisionValidationResult>; firstFailure: string | null }> {
   const { validateDominantConstraintGrounding, validateDecisionAlignment } = await import("./constraint-selection-engine");
 
   const orderedValidators: Array<{ name: string; fn: () => DecisionValidationResult }> = [
-    { name: "constraintCandidateIntegrity", fn: () => validateConstraintCandidateIntegrity(decisionState) },
+    { name: "constraintCandidateIntegrity", fn: () => validateConstraintCandidateIntegrity(decisionState, options) },
     { name: "dominantConstraintGrounding", fn: () => {
       if (!decisionState.dominantConstraint) return { valid: true, errors: [], warnings: [] };
       const result = validateDominantConstraintGrounding(decisionState, userInput);
@@ -919,7 +922,7 @@ export async function runAllDecisionValidators(
     noRawPhaseNames: validateNoRawPhaseNamesInPublicOutput(publicOutput),
     notGeneric: validatePublicOutputNotGeneric(publicOutput, decisionState),
     constraintSelection: validateConstraintSelection(decisionState),
-    constraintCandidateIntegrity: validateConstraintCandidateIntegrity(decisionState),
+    constraintCandidateIntegrity: validateConstraintCandidateIntegrity(decisionState, { decisionInevitable: inevitabilityContext?.decisionInevitable }),
     pairwiseSelectionIntegrity: validatePairwiseSelectionIntegrity(decisionState),
     noFinancialOverride: validateNoFinancialOverride(decisionState),
     noBlendedWhy: validateNoBlendedWhy(decisionState),
@@ -950,7 +953,7 @@ export async function runAllDecisionValidators(
   }
 
   if (userInput) {
-    const blockingResult = await runBlockingValidators(decisionState, publicOutput, userInput);
+    const blockingResult = await runBlockingValidators(decisionState, publicOutput, userInput, { decisionInevitable: inevitabilityContext?.decisionInevitable });
 
     if (!blockingResult.allPassed) {
       console.error(`[BLOCKING-VALIDATORS] Hard fail — first failure at validator: ${blockingResult.firstFailure}`);
