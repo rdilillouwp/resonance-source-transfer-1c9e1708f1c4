@@ -393,21 +393,13 @@ async function runSequentialLoop(
               routeAuthoritySource: "reroute_from_forbidden_family",
             },
           });
-          const completedPhases = new Set<string>();
-          const sess = await storage.getSession(sessionId);
-          if (sess?.phaseResults) {
-            for (const key of Object.keys(sess.phaseResults as Record<string, unknown>)) {
-              completedPhases.add(key);
-            }
-          }
-          let restartIdx = 0;
-          for (let j = 0; j < routePhases.length; j++) {
-            if (!completedPhases.has(routePhases[j])) {
-              restartIdx = j;
-              break;
-            }
-          }
-          i = restartIdx - 1;
+          await storage.updateSessionStatus(sessionId, "in_progress", 0);
+          await storage.createAuditLog({
+            sessionId,
+            action: "decision_route_hard_restart",
+            details: { reason: "forbidden_phase_encountered", restartFromPhase: routePhases[0], previousPhase: currentPhaseId },
+          });
+          i = -1;
           continue;
         }
       }
@@ -928,7 +920,8 @@ async function runSequentialLoop(
       } catch (e) {
         console.error(`[SEQ] Analysis pipeline error for session ${sessionId}:`, e);
       } finally {
-        if (finalStatus === "finalizing") {
+        const terminalStatuses = ["finalizing", "completed", "completed_with_errors"];
+        if (terminalStatuses.includes(finalStatus)) {
           try {
             const completionSession = await storage.getSession(sessionId);
             const completionAI = (completionSession?.adaptiveIntelligence as Record<string, unknown>) || {};
@@ -946,15 +939,18 @@ async function runSequentialLoop(
                     failureCode: completionTruth.failureCode,
                     hadPublicOutput: !!publicOutput,
                     publicOutputLength: publicOutput?.length ?? 0,
+                    originalFinalStatus: finalStatus,
                   },
                 });
                 await storage.updateSessionStatus(sessionId, "failed", routePhases.length);
                 console.error(`[COMPLETION-TRUTH] Session ${sessionId}: Marked FAILED — ${completionTruth.failureCode}`);
               } else {
-                await storage.updateSessionStatus(sessionId, "completed", routePhases.length);
+                const targetStatus = finalStatus === "finalizing" ? "completed" : finalStatus;
+                await storage.updateSessionStatus(sessionId, targetStatus, routePhases.length);
               }
             } else {
-              await storage.updateSessionStatus(sessionId, "completed", routePhases.length);
+              const targetStatus = finalStatus === "finalizing" ? "completed" : finalStatus;
+              await storage.updateSessionStatus(sessionId, targetStatus, routePhases.length);
             }
           } catch (ctErr) {
             const failAI = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> | undefined;

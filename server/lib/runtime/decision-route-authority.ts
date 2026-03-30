@@ -206,11 +206,6 @@ export function classifyDecisionInput(input: string): DecisionClassification {
     return { isDecision: true, confidence: "medium", signals, routeAuthoritySource: "pre_route_classifier" };
   }
 
-  if (nonExplicitMarkerCount >= 2 && !hasContentAnalysis) {
-    signals.push("implied_decision_fallback");
-    return { isDecision: true, confidence: "low", signals, routeAuthoritySource: "pre_route_classifier" };
-  }
-
   return {
     isDecision: false,
     confidence: hasContentAnalysis ? "high" : (nonExplicitMarkerCount === 0 ? "high" : "low"),
