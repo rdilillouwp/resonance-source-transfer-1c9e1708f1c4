@@ -20,6 +20,7 @@ import { detectPhaseCorruption, buildCorruptionRetryContext, createRunIntegrity,
 import { isEnhancingPhase } from "./sufficiency-gate";
 import { evaluateTerminalExitDecision } from "./execution-governor";
 import { shouldSkipPhase as governorShouldSkipPhase, classifyInput as governorClassifyInput, mapLegacyTier, type PhaseSkipDecision, type GovernorTier } from "./execution-governor";
+import { createActiveModeFromAI, shouldSkipGoalValidation, shouldSkipEcpe, shouldSkipEcpeIntake, shouldSkipSpineExtraction, shouldDowngradeBlockingValidatorExhaustion, buildAuditEntry, type InevitableDecisionModeState } from "./inevitable-decision-mode";
 
 const sessionTransitionLogs = new Map<number, StateTransitionRecord[]>();
 const sessionRunIntegrity = new Map<number, RunIntegrity>();
@@ -68,9 +69,16 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
 
   const finalizeSession_ = await storage.getSession(sessionId);
   const finalizeAI = (finalizeSession_?.adaptiveIntelligence as Record<string, unknown>) || {};
-  const finalizeInevitable = finalizeAI.executionOverrideApplied === true || finalizeAI.decisionInevitable === true;
+  const finalizeMode = createActiveModeFromAI(finalizeAI);
 
-  if (!finalizeInevitable) {
+  if (finalizeMode.active) {
+    const finalAudit = buildAuditEntry(sessionId, finalizeMode);
+    await logSessionEvent(sessionId, "inevitable_decision_mode_finalize", finalAudit as unknown as Record<string, unknown>).catch(err =>
+      console.error(`[INEVITABLE-MODE] Failed to log finalize audit for session ${sessionId}:`, err)
+    );
+  }
+
+  if (!shouldSkipEcpe(finalizeMode)) {
     try {
       const { generateCredibilityReportForSession } = await import("./ecpe/credibility-engine");
       const ecpeReports = await generateCredibilityReportForSession(sessionId);
@@ -208,6 +216,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
     const interactionSignal = getInteractionSignal(sessionId);
 
     const synthCurrentAI = (synthSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+    const synthInevitableMode = createActiveModeFromAI(synthCurrentAI);
     let synthProgressiveState = synthCurrentAI.decisionState as DecisionState | undefined;
     let leanSynthesisUsed = false;
 
@@ -281,8 +290,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           }
         }
 
-        const inevitabilityGateOptions = { decisionInevitable: synthCurrentAI.decisionInevitable === true };
-        let gateResult = validateConstraintSelectionGate(synthProgressiveState, inevitabilityGateOptions);
+        let gateResult = validateConstraintSelectionGate(synthProgressiveState, synthInevitableMode);
         if (!gateResult.valid) {
           console.warn(`[CONSTRAINT-SELECTION] Session ${sessionId}: Validation gate FAILED (attempt 1): ${gateResult.errors.join("; ")} — retrying selection`);
           await logSessionEvent(sessionId, "constraint_selection_gate_retry", { errors: gateResult.errors, attempt: 1 });
@@ -312,7 +320,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
                 synthProgressiveState.dominantConstraint = retryResult.constraintSelection.dominant;
               }
 
-              gateResult = validateConstraintSelectionGate(synthProgressiveState, inevitabilityGateOptions);
+              gateResult = validateConstraintSelectionGate(synthProgressiveState, synthInevitableMode);
             }
           } catch (retryErr: any) {
             console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Retry failed:`, retryErr?.message);
@@ -378,7 +386,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
 
           if (leanMissing.length === 0 && !leanTerminal.blocksOutput) {
             const transitions = getSessionTransitionLogs(sessionId);
-            const leanPublicOutput = serializePublicDecisionOutput(leanState, undefined, { decisionInevitable: synthCurrentAI.decisionInevitable === true });
+            const leanPublicOutput = serializePublicDecisionOutput(leanState, undefined, { decisionInevitable: synthInevitableMode.active });
             const leanPrivateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
             const leanInevCtx = buildInevitabilityContextFromAI(synthCurrentAI, synthPhaseOutputs.map(p => p.phaseId), synthCurrentAI.isDecisionSession === true);
             const leanValidation = await runAllDecisionValidators(leanPublicOutput, leanState, leanPrivateArtifacts, transitions, synthOriginalInput, leanInevCtx);
@@ -440,8 +448,8 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
       if (synthProgressiveState?.constraintSelection) {
         try {
           const { runPreSynthesisEnforcementSequence } = await import("./constraint-selection-engine");
-          const preSynthInevOptions = { decisionInevitable: synthAIForTier.decisionInevitable === true };
-          const preSynthResult = await runPreSynthesisEnforcementSequence(synthProgressiveState, synthOriginalInput, preSynthInevOptions);
+          const preSynthMode = createActiveModeFromAI(synthAIForTier);
+          const preSynthResult = await runPreSynthesisEnforcementSequence(synthProgressiveState, synthOriginalInput, preSynthMode);
 
           if (!preSynthResult.passed) {
             console.error(`[PRE-SYNTHESIS] Session ${sessionId}: Enforcement sequence FAILED: ${preSynthResult.errors.join("; ")}`);
@@ -467,7 +475,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
                 constraintSelection: recomputeResult.constraintSelection,
                 dominantConstraint: recomputeResult.constraintSelection.dominant,
               };
-              const recheck = await runPreSynthesisEnforcementSequence(synthProgressiveState, synthOriginalInput, preSynthInevOptions);
+              const recheck = await runPreSynthesisEnforcementSequence(synthProgressiveState, synthOriginalInput, preSynthMode);
               if (!recheck.passed) {
                 console.error(`[PRE-SYNTHESIS] Session ${sessionId}: Enforcement HARD FAIL after recomputation — session must fail: ${recheck.errors.join("; ")}`);
                 await logSessionEvent(sessionId, "pre_synthesis_enforcement_hard_fail", { errors: recheck.errors });
@@ -581,12 +589,11 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           synthResult.synthesizedOutput,
           synthOriginalInput,
           undefined,
-          { decisionInevitable: synthCurrentAI.decisionInevitable === true },
+          synthInevitableMode,
         );
 
         let postValidationState = finalState;
-        const pcInevOpts = { decisionInevitable: synthCurrentAI.decisionInevitable === true };
-        let postPublicOutput = serializePublicDecisionOutput(postValidationState, undefined, pcInevOpts);
+        let postPublicOutput = serializePublicDecisionOutput(postValidationState, undefined, { decisionInevitable: synthInevitableMode.active });
 
         const privateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
         let validationResults = await runAllDecisionValidators(postPublicOutput, postValidationState, privateArtifacts, transitions, synthOriginalInput, mainInevCtx);
@@ -608,7 +615,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
               constraintSelection: recomputeResult.constraintSelection,
               dominantConstraint: recomputeResult.constraintSelection.dominant,
             };
-            postPublicOutput = serializePublicDecisionOutput(postValidationState, undefined, pcInevOpts);
+            postPublicOutput = serializePublicDecisionOutput(postValidationState, undefined, { decisionInevitable: synthInevitableMode.active });
             validationResults = await runAllDecisionValidators(postPublicOutput, postValidationState, privateArtifacts, transitions, synthOriginalInput, mainInevCtx);
           } catch (recompErr: any) {
             console.error(`[POST-SYNTHESIS] Session ${sessionId}: Post-validation recomputation failed:`, recompErr?.message);
@@ -617,8 +624,8 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         }
 
         if (!validationResults.allPassed && validationResults.results._blockingValidatorHardFail && postSynthRecomputeCount >= MAX_GLOBAL_RECOMPUTES) {
-          if (synthCurrentAI.decisionInevitable === true) {
-            console.warn(`[POST-SYNTHESIS] Session ${sessionId}: Blocking validator recompute exhaustion DOWNGRADED to warning — decisionInevitable=true (session will proceed to terminal convergence)`);
+          if (shouldDowngradeBlockingValidatorExhaustion(synthInevitableMode)) {
+            console.warn(`[POST-SYNTHESIS] Session ${sessionId}: Blocking validator recompute exhaustion DOWNGRADED to warning — inevitable decision mode active (session will proceed to terminal convergence)`);
             await logSessionEvent(sessionId, "post_synthesis_blocking_validator_inevitability_bypass", {
               recomputeAttempts: postSynthRecomputeCount,
               maxAttempts: MAX_GLOBAL_RECOMPUTES,
@@ -910,7 +917,7 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
       unrecoverableCorruption: integrity.unrecoverableCorruption,
       corruptionDetected: integrity.corruptionDetected,
       recoverySucceeded: integrity.recoverySucceeded,
-    }, { decisionInevitable: ai.decisionInevitable === true });
+    }, createActiveModeFromAI(ai));
 
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
       terminalState: resolution.terminalState,
@@ -927,7 +934,7 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
         unrecoverableCorruption: integrity.unrecoverableCorruption,
         corruptionDetected: integrity.corruptionDetected,
         recoverySucceeded: integrity.recoverySucceeded,
-      }, { decisionInevitable: ai.decisionInevitable === true });
+      }, { decisionInevitable: createActiveModeFromAI(ai).active });
 
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
         publicDecisionOutput: enforcedOutput,
@@ -981,7 +988,7 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
         unrecoverableCorruption: integrity.unrecoverableCorruption,
         corruptionDetected: integrity.corruptionDetected,
         recoverySucceeded: integrity.recoverySucceeded,
-      }, { decisionInevitable: ai.decisionInevitable === true }).terminalState
+      }, createActiveModeFromAI(ai)).terminalState
     : DecisionTerminalState.VALID_DECISION;
 
   await storage.updateSessionAdaptiveIntelligence(sessionId, {
@@ -1109,9 +1116,10 @@ async function advanceSessionInner(
   }
 
   const pcSessionAI = (session.adaptiveIntelligence as Record<string, unknown>) || {};
-  const decisionInevitableActive = pcSessionAI.executionOverrideApplied === true || pcSessionAI.decisionInevitable === true;
+  const inevitableMode = createActiveModeFromAI(pcSessionAI);
+  const decisionInevitableActive = inevitableMode.active;
 
-  if (session.currentPhaseIndex === 0 && !decisionInevitableActive) {
+  if (session.currentPhaseIndex === 0 && !shouldSkipGoalValidation(inevitableMode)) {
     try {
       const existingValidation = await storage.getGoalValidationResult(sessionId);
       if (!existingValidation) {
@@ -1126,8 +1134,8 @@ async function advanceSessionInner(
     } catch (err) {
       console.error(`[phase-controller] Phase 0 goal validation failed for session ${sessionId}:`, err);
     }
-  } else if (session.currentPhaseIndex === 0 && decisionInevitableActive) {
-    console.log(`[phase-controller] Session ${sessionId}: Skipping phase-0 goal validation — decisionInevitableActive`);
+  } else if (session.currentPhaseIndex === 0 && shouldSkipGoalValidation(inevitableMode)) {
+    console.log(`[phase-controller] Session ${sessionId}: Skipping phase-0 goal validation — inevitable decision mode active`);
   }
 
   const allPhases = protocol.definition.phases;
@@ -1799,7 +1807,7 @@ async function advanceSessionInner(
   const phaseIsCorrupted = integrity.corruptedPhases.includes(currentPhase.id);
 
   const ECPE_INTAKE_PHASES = ["phase_1", "phase_2", "phase_3", "phase_4", "phase_5", "phase_6", "phase_7", "phase_8"];
-  if (!decisionInevitableActive && result.status === "passed" && result.output && result.output.length > 50 && ECPE_INTAKE_PHASES.includes(currentPhase.id)) {
+  if (!shouldSkipEcpeIntake(inevitableMode) && result.status === "passed" && result.output && result.output.length > 50 && ECPE_INTAKE_PHASES.includes(currentPhase.id)) {
     try {
       if (currentPhase.id === "phase_8") {
         const ecpeResult = await runEcpeInterception(sessionId, result.output, currentPhase.id);
@@ -1831,7 +1839,7 @@ async function advanceSessionInner(
   }
 
   if (result.status === "passed" && result.output) {
-    if (!decisionInevitableActive) {
+    if (!shouldSkipSpineExtraction(inevitableMode)) {
       const priorPhaseIds = phases.slice(0, currentPhaseIndex).map((p: any) => p.id);
       const validatorFailures = result.validatorResults?.corrections ?? [];
       const spine = extractSpineFromOutput(

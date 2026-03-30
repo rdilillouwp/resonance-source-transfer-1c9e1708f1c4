@@ -2,6 +2,8 @@ import { callModel } from "./providers";
 import { logSessionEvent } from "./audit-logger";
 import type { DecisionClassification, PhaseFamily } from "./decision-route-authority";
 import { DECISION_CORE_PHASES, PHASE_FAMILY_REGISTRY } from "./decision-route-authority";
+import type { InevitableDecisionModeState } from "./inevitable-decision-mode";
+import { createActiveModeFromAI, createInactiveMode, buildAuditEntry } from "./inevitable-decision-mode";
 
 export interface InevitabilityEvaluation {
   decisionInevitable: boolean;
@@ -117,6 +119,27 @@ export function applyDecisionExecutionOverride(
     overrideFailureReason: null,
     skippedFamilies: skippedInfo.skippedFamilies,
     skippedPhaseIds: skippedInfo.skippedPhaseIds,
+  };
+}
+
+export function createModeFromEvaluation(evaluation: InevitabilityEvaluation): InevitableDecisionModeState {
+  if (!evaluation.decisionInevitable) {
+    return createInactiveMode();
+  }
+  const overrideResult = applyDecisionExecutionOverride(evaluation, DECISION_OVERRIDE_MINIMAL_ROUTE);
+  return {
+    active: true,
+    activatedAt: Date.now(),
+    inevitabilityReason: evaluation.inevitabilityReason,
+    ambiguityReason: evaluation.ambiguityReason,
+    criteria: evaluation.criteria,
+    executionOverrideApplied: overrideResult.overrideApplied,
+    originalRouteDiscarded: overrideResult.originalRouteDiscarded,
+    routeProfile: overrideResult.routeProfile,
+    forbiddenFamilies: [...INEVITABILITY_FORBIDDEN_FAMILIES],
+    allowedFamilies: [...DECISION_OVERRIDE_ALLOWED_FAMILIES],
+    minimalRoute: DECISION_OVERRIDE_MINIMAL_ROUTE,
+    maxPhases: DECISION_OVERRIDE_MAX_PHASES,
   };
 }
 

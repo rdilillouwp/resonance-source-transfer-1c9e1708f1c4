@@ -34,6 +34,7 @@ import { runSelfCorrection, logSelfCorrectionEvent, type SelfCorrectionResult } 
 import { runGoalValidation } from "./lib/runtime/goal-validation-engine";
 import { retrieveMemoryForSession, writePostRunMemory } from "./lib/runtime/adaptive-memory-engine";
 import { isDrainingMode } from "./lib/runtime/session-tracker";
+import { createActiveModeFromAI, shouldSkipPreExecutionTransforms, shouldSkipRouteAdaptation, shouldSkipInvariantStructure, shouldEnforceForbiddenFamilies, buildAuditEntry as buildInevitableModeAudit } from "./lib/runtime/inevitable-decision-mode";
 import { isAtomicBypassCandidate, safeEvalArithmetic } from "./lib/arithmetic-bypass";
 import { isLowDepthCandidate } from "./lib/low-depth-classifier";
 import {
@@ -1209,7 +1210,8 @@ async function runSequentialLoop(
             const fallbackAI = (preSynthSession.adaptiveIntelligence as Record<string, unknown>) || {};
             const fallbackDecisionState = extractDecisionStateFromSynthesis(synthStandard, sessionId, synthOriginalInput, synthRouteProfile, synthPhaseOutputs.length, fallbackAI.confidenceLevel, fallbackAI);
             if (fallbackDecisionState.constraintSelection && fallbackDecisionState.constraintSelection.candidates.length > 0) {
-              const preSynthCheck = await runPreSynthesisEnforcementSequence(fallbackDecisionState, synthOriginalInput, { decisionInevitable: fallbackAI.decisionInevitable === true });
+              const fallbackMode = createActiveModeFromAI(fallbackAI);
+              const preSynthCheck = await runPreSynthesisEnforcementSequence(fallbackDecisionState, synthOriginalInput, fallbackMode);
               if (!preSynthCheck.passed) {
                 console.error(`[PRE-SYNTHESIS-FALLBACK] Session ${sessionId}: Enforcement failed (mandatory): ${preSynthCheck.errors.join("; ")}`);
                 throw new Error(`Pre-synthesis enforcement hard-fail in fallback path: ${preSynthCheck.errors.join("; ")}`);
@@ -1282,7 +1284,8 @@ async function runSequentialLoop(
               currentAI
             );
 
-            let { finalState, terminalResolution } = await enforcePostSynthesisContract(decisionState, synthResult.synthesizedOutput, synthOriginalInput, undefined, { decisionInevitable: currentAI.decisionInevitable === true });
+            const routeInevMode = createActiveModeFromAI(currentAI);
+            let { finalState, terminalResolution } = await enforcePostSynthesisContract(decisionState, synthResult.synthesizedOutput, synthOriginalInput, undefined, routeInevMode);
 
             if (finalState.constraintSelection?.dominant && finalState.constraintSelection.dominant !== finalState.dominantConstraint) {
               const unfrozen = { ...finalState, dominantConstraint: finalState.constraintSelection.dominant };
@@ -1290,8 +1293,7 @@ async function runSequentialLoop(
             }
 
             let routePostState = finalState;
-            const routeInevOpts = { decisionInevitable: currentAI.decisionInevitable === true };
-            let routePublicOutput = serializePublicDecisionOutput(routePostState, undefined, routeInevOpts);
+            let routePublicOutput = serializePublicDecisionOutput(routePostState, undefined, { decisionInevitable: routeInevMode.active });
 
             const privateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
             let validationResults = await runAllDecisionValidators(routePublicOutput, routePostState, privateArtifacts, [], synthOriginalInput, routeInevCtx);
@@ -1308,7 +1310,7 @@ async function runSequentialLoop(
                   recomputeResult.constraintSelection.selectionTrace.globalRecomputeCount = routeRecomputeCount;
                 }
                 routePostState = { ...routePostState, constraintSelection: recomputeResult.constraintSelection, dominantConstraint: recomputeResult.constraintSelection.dominant };
-                routePublicOutput = serializePublicDecisionOutput(routePostState, undefined, routeInevOpts);
+                routePublicOutput = serializePublicDecisionOutput(routePostState, undefined, { decisionInevitable: routeInevMode.active });
                 validationResults = await runAllDecisionValidators(routePublicOutput, routePostState, privateArtifacts, [], synthOriginalInput, routeInevCtx);
               } catch { break; }
             }
@@ -1401,9 +1403,10 @@ async function runSequentialLoop(
             const { runPreSynthesisEnforcementSequence } = await import("./lib/runtime/constraint-selection-engine");
             const { extractDecisionStateFromSynthesis } = await import("./lib/runtime/decision-state");
             const safetyAI = (freshSession.adaptiveIntelligence as Record<string, unknown>) || {};
+            const safetyMode = createActiveModeFromAI(safetyAI);
             const safetyDecisionState = extractDecisionStateFromSynthesis(safetyStandard, sessionId, safetyInput, safetyRouteProfile, safetyPhaseOutputs.length, safetyAI.confidenceLevel, safetyAI);
             if (safetyDecisionState.constraintSelection && safetyDecisionState.constraintSelection.candidates.length > 0) {
-              const preSynthCheck = await runPreSynthesisEnforcementSequence(safetyDecisionState, safetyInput, { decisionInevitable: safetyAI.decisionInevitable === true });
+              const preSynthCheck = await runPreSynthesisEnforcementSequence(safetyDecisionState, safetyInput, safetyMode);
               if (!preSynthCheck.passed) {
                 console.error(`[PRE-SYNTHESIS-SAFETY] Session ${sessionId}: Enforcement failed (mandatory): ${preSynthCheck.errors.join("; ")}`);
                 throw new Error(`Pre-synthesis enforcement hard-fail in safety path: ${preSynthCheck.errors.join("; ")}`);
@@ -1462,6 +1465,7 @@ async function runSequentialLoop(
             const { runAllDecisionValidators, buildInevitabilityContextFromAI: buildSafetyInevCtx } = await import("./lib/runtime/decision-validators");
 
             const currentAI = (freshSession.adaptiveIntelligence as Record<string, any>) || {};
+            const safetyPostMode = createActiveModeFromAI(currentAI);
             const confidenceLevel = (currentAI.confidenceLevel as string) || undefined;
             const safetyInevCtx = buildSafetyInevCtx(currentAI, safetyPhaseOutputs.map(p => p.phaseId), currentAI.isDecisionSession === true);
 
@@ -1477,8 +1481,7 @@ async function runSequentialLoop(
 
             const { finalState, terminalResolution } = await enforceSafety(decisionState, synthResult.synthesizedOutput, safetyInput);
             let safetyPostState = finalState;
-            const safetyInevOpts = { decisionInevitable: currentAI.decisionInevitable === true };
-            let safetyPublicOutput = serializePublicDecisionOutput(safetyPostState, undefined, safetyInevOpts);
+            let safetyPublicOutput = serializePublicDecisionOutput(safetyPostState, undefined, { decisionInevitable: safetyPostMode.active });
 
             const privateArtifacts = safetyPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
             let validationResults = await runAllDecisionValidators(safetyPublicOutput, safetyPostState, privateArtifacts, [], safetyInput, safetyInevCtx);
@@ -1495,7 +1498,7 @@ async function runSequentialLoop(
                   recomputeResult.constraintSelection.selectionTrace.globalRecomputeCount = safetyRecomputeCount;
                 }
                 safetyPostState = { ...safetyPostState, constraintSelection: recomputeResult.constraintSelection, dominantConstraint: recomputeResult.constraintSelection.dominant };
-                safetyPublicOutput = serializePublicDecisionOutput(safetyPostState, undefined, safetyInevOpts);
+                safetyPublicOutput = serializePublicDecisionOutput(safetyPostState, undefined, { decisionInevitable: safetyPostMode.active });
                 validationResults = await runAllDecisionValidators(safetyPublicOutput, safetyPostState, privateArtifacts, [], safetyInput, safetyInevCtx);
               } catch { break; }
             }
@@ -5738,7 +5741,8 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                 const testAI = (testSession.adaptiveIntelligence as Record<string, unknown>) || {};
                 const testDecisionState = extractDecisionStateFromSynthesis(synthStandard, session.id, synthOriginalInput, routeProfile || "test_mode", synthPhaseOutputs.length, testAI.confidenceLevel, testAI);
                 if (testDecisionState.constraintSelection && testDecisionState.constraintSelection.candidates.length > 0) {
-                  const preSynthCheck = await runPreSynthesisEnforcementSequence(testDecisionState, synthOriginalInput, { decisionInevitable: testAI.decisionInevitable === true });
+                  const testMode = createActiveModeFromAI(testAI);
+                  const preSynthCheck = await runPreSynthesisEnforcementSequence(testDecisionState, synthOriginalInput, testMode);
                   if (!preSynthCheck.passed) {
                     console.error(`[PRE-SYNTHESIS-TEST] Session ${session.id}: Enforcement failed (mandatory): ${preSynthCheck.errors.join("; ")}`);
                     throw new Error(`Pre-synthesis enforcement hard-fail in test path: ${preSynthCheck.errors.join("; ")}`);
@@ -5786,6 +5790,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                 const { runAllDecisionValidators, buildInevitabilityContextFromAI: buildTestInevCtx } = await import("./lib/runtime/decision-validators");
 
                 const currentAI = (testSession.adaptiveIntelligence as Record<string, any>) || {};
+                const testPostMode = createActiveModeFromAI(currentAI);
                 const confidenceLevel = (currentAI.confidenceLevel as string) || undefined;
                 const testInevCtx = buildTestInevCtx(currentAI, synthPhaseOutputs.map(p => p.phaseId), currentAI.isDecisionSession === true);
 
@@ -5801,8 +5806,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
                 const { finalState, terminalResolution } = await enforceTest(decisionState, synthResult.synthesizedOutput, synthOriginalInput);
                 let testPostState = finalState;
-                const testInevOpts = { decisionInevitable: currentAI.decisionInevitable === true };
-                let testPublicOutput = serializePublicDecisionOutput(testPostState, undefined, testInevOpts);
+                let testPublicOutput = serializePublicDecisionOutput(testPostState, undefined, { decisionInevitable: testPostMode.active });
 
                 const privateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
                 let validationResults = await runAllDecisionValidators(testPublicOutput, testPostState, privateArtifacts, [], synthOriginalInput, testInevCtx);
@@ -5819,7 +5823,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                       recomputeResult.constraintSelection.selectionTrace.globalRecomputeCount = testRecomputeCount;
                     }
                     testPostState = { ...testPostState, constraintSelection: recomputeResult.constraintSelection, dominantConstraint: recomputeResult.constraintSelection.dominant };
-                    testPublicOutput = serializePublicDecisionOutput(testPostState, undefined, testInevOpts);
+                    testPublicOutput = serializePublicDecisionOutput(testPostState, undefined, { decisionInevitable: testPostMode.active });
                     validationResults = await runAllDecisionValidators(testPublicOutput, testPostState, privateArtifacts, [], synthOriginalInput, testInevCtx);
                   } catch { break; }
                 }
@@ -9412,8 +9416,13 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       let effectiveAnalysisType = analysisType;
       let activePhaseRoute = phaseRoute;
 
-      if (decisionInevitableLock) {
-        console.log(`[INEVITABILITY-LOCK] Session ${session.id}: Self-correction, goal-validation, and simulated-memory detection SKIPPED — route frozen by decision override`);
+      const sessionSetupAI = ((await storage.getSession(session.id))?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const sessionInevitableMode = decisionInevitableLock
+        ? createActiveModeFromAI({ ...sessionSetupAI, decisionInevitable: true })
+        : createActiveModeFromAI(sessionSetupAI);
+
+      if (shouldSkipPreExecutionTransforms(sessionInevitableMode)) {
+        console.log(`[INEVITABILITY-LOCK] Session ${session.id}: Self-correction, goal-validation, and simulated-memory detection SKIPPED — inevitable decision mode active, route frozen by decision override`);
         await storage.updateSessionExecutionPath(session.id, "DECISION_OVERRIDE_BYPASS");
       } else {
         const selfCorrectionResult = runSelfCorrection(input, analysisType, detected.complexityTier);
@@ -9697,7 +9706,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               break;
             }
 
-            if (decisionInevitableLock) {
+            if (shouldEnforceForbiddenFamilies(sessionInevitableMode)) {
               const loopPhaseId = liveRoute[i];
               const { isPhaseAllowedUnderOverride } = await import("./lib/runtime/inevitability-evaluator");
               if (!isPhaseAllowedUnderOverride(loopPhaseId)) {
@@ -9736,14 +9745,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               completedIds.add(currentPhaseId);
             }
             if (advResult.success && advResult.result?.output && currentPhaseId) {
-              if (executionModeUser !== "express" && !decisionInevitableLock) {
+              if (executionModeUser !== "express" && !shouldSkipInvariantStructure(sessionInevitableMode)) {
                 try {
                   extractInvariantStructure(session.id, currentPhaseId, advResult.result.output, enrichedInput, i, liveRoute.length);
                 } catch (structErr) {
                   console.error(`[structure-stream] Extraction failed for session ${session.id}, phase ${currentPhaseId}:`, structErr);
                 }
               }
-              if (!decisionInevitableLock) {
+              if (!shouldSkipRouteAdaptation(sessionInevitableMode)) {
                 const govAdapt = governorAdaptRoute(governorSessionTier, currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: detected.routeMutationLog.lowDepthEntry === true, originalInput: input });
                 if (govAdapt.adaptation.added.length > 0 || govAdapt.adaptation.removed.length > 0) {
                   if (govAdapt.approved && govAdapt.newRoute) {
@@ -9846,7 +9855,15 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }
       })().catch(err => console.error(`[PUBLIC RUN] Unhandled error in background IIFE for session ${session.id}:`, err));
 
-      console.log(`[ROUTE-DEBUG] Session ${session.id}: activePhaseRoute.length=${activePhaseRoute.length}, phaseRoute.length=${phaseRoute.length}, tier=${detected.complexityTier}, scPath=${decisionInevitableLock ? "DECISION_OVERRIDE_BYPASS" : "standard"}, userMode=${executionModeUser || "none"}`);
+      console.log(`[ROUTE-DEBUG] Session ${session.id}: activePhaseRoute.length=${activePhaseRoute.length}, phaseRoute.length=${phaseRoute.length}, tier=${detected.complexityTier}, scPath=${sessionInevitableMode.active ? "DECISION_OVERRIDE_BYPASS" : "standard"}, userMode=${executionModeUser || "none"}`);
+
+      if (sessionInevitableMode.active) {
+        const inevitableAudit = buildInevitableModeAudit(session.id, sessionInevitableMode);
+        logSessionEvent(session.id, "inevitable_decision_mode_contract", inevitableAudit as unknown as Record<string, unknown>).catch(err =>
+          console.error(`[INEVITABLE-MODE] Failed to log contract audit for session ${session.id}:`, err)
+        );
+        console.log(`[INEVITABLE-MODE] Session ${session.id}: Logged inevitable decision mode contract — ${inevitableAudit.activeExemptions.length} exemptions active, ${inevitableAudit.enforcementGates.length} enforcement gates`);
+      }
       res.json({
         sessionId: session.id,
         inputContentType,

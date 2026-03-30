@@ -3,6 +3,7 @@ import { mapConfidenceScore, REQUIRED_OUTPUT_FIELDS } from "./decision-state";
 import { INEVITABILITY_FORBIDDEN_FAMILIES, DECISION_OVERRIDE_MINIMAL_ROUTE, DECISION_OVERRIDE_ALLOWED_FAMILIES, DECISION_OVERRIDE_ROUTE_PROFILE, DECISION_OVERRIDE_MAX_PHASES } from "./inevitability-evaluator";
 import type { PhaseFamily } from "./decision-route-authority";
 import { PHASE_FAMILY_REGISTRY } from "./decision-route-authority";
+import { getMinimumCandidateCount, shouldDowngradeMissingAffectedSystem, createInactiveMode, type InevitableDecisionModeState } from "./inevitable-decision-mode";
 
 export interface InevitabilityValidationContext {
   inevitabilityGateRan: boolean;
@@ -18,6 +19,23 @@ export interface InevitabilityValidationContext {
   originalRoute?: string[];
   injectedRoute?: string[];
   routeProfile?: string | null;
+}
+
+function createActiveModeFromContext(ctx: InevitabilityValidationContext): InevitableDecisionModeState {
+  return {
+    active: ctx.decisionInevitable,
+    activatedAt: ctx.decisionInevitable ? Date.now() : null,
+    inevitabilityReason: ctx.inevitabilityReason,
+    ambiguityReason: ctx.ambiguityReason,
+    criteria: null,
+    executionOverrideApplied: ctx.executionOverrideApplied === true,
+    originalRouteDiscarded: ctx.originalRouteDiscarded === true,
+    routeProfile: ctx.routeProfile ?? null,
+    forbiddenFamilies: [...INEVITABILITY_FORBIDDEN_FAMILIES],
+    allowedFamilies: [...DECISION_OVERRIDE_ALLOWED_FAMILIES],
+    minimalRoute: DECISION_OVERRIDE_MINIMAL_ROUTE,
+    maxPhases: DECISION_OVERRIDE_MAX_PHASES,
+  };
 }
 
 export function buildInevitabilityContextFromAI(
@@ -552,7 +570,7 @@ export function validateOutputAuthority(
 
 export function validateConstraintCandidateIntegrity(
   decisionState: DecisionState,
-  options?: { decisionInevitable?: boolean },
+  inevitableMode?: InevitableDecisionModeState,
 ): DecisionValidationResult {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -563,9 +581,10 @@ export function validateConstraintCandidateIntegrity(
     return { valid: false, errors, warnings };
   }
 
-  const minCandidates = options?.decisionInevitable ? 1 : 3;
+  const validatorMode = inevitableMode ?? createInactiveMode();
+  const minCandidates = getMinimumCandidateCount(validatorMode);
   if (cs.candidates.length < minCandidates) {
-    errors.push(`constraintSelection has ${cs.candidates.length} candidates — minimum ${minCandidates} required${options?.decisionInevitable ? " (inevitable decision — reduced minimum)" : " by extraction contract"}`);
+    errors.push(`constraintSelection has ${cs.candidates.length} candidates — minimum ${minCandidates} required${validatorMode.active ? " (inevitable decision — reduced minimum)" : " by extraction contract"}`);
   }
 
   if (cs.candidates.length > 7) {
@@ -583,22 +602,22 @@ export function validateConstraintCandidateIntegrity(
   for (let i = 0; i < cs.candidates.length; i++) {
     const c = cs.candidates[i];
     if (!c.affectedSystem) {
-      if (options?.decisionInevitable) {
-        warnings.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing affectedSystem — downgraded under inevitability`);
+      if (shouldDowngradeMissingAffectedSystem(validatorMode)) {
+        warnings.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing affectedSystem — downgraded under inevitable decision mode`);
       } else {
         errors.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing affectedSystem — 3-component integrity violated`);
       }
     }
     if (!c.failureMode) {
-      if (options?.decisionInevitable) {
-        warnings.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing failureMode — downgraded under inevitability`);
+      if (shouldDowngradeMissingAffectedSystem(validatorMode)) {
+        warnings.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing failureMode — downgraded under inevitable decision mode`);
       } else {
         errors.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing failureMode — 3-component integrity violated`);
       }
     }
     if (!c.consequencePath) {
-      if (options?.decisionInevitable) {
-        warnings.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing consequencePath — downgraded under inevitability`);
+      if (shouldDowngradeMissingAffectedSystem(validatorMode)) {
+        warnings.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing consequencePath — downgraded under inevitable decision mode`);
       } else {
         errors.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing consequencePath — 3-component integrity violated`);
       }
@@ -998,12 +1017,12 @@ export async function runBlockingValidators(
   decisionState: DecisionState,
   _publicOutput: string,
   userInput: string,
-  options?: { decisionInevitable?: boolean },
+  inevitableMode?: InevitableDecisionModeState,
 ): Promise<{ allPassed: boolean; results: Record<string, DecisionValidationResult>; firstFailure: string | null }> {
   const { validateDominantConstraintGrounding, validateDecisionAlignment } = await import("./constraint-selection-engine");
 
   const orderedValidators: Array<{ name: string; fn: () => DecisionValidationResult }> = [
-    { name: "constraintCandidateIntegrity", fn: () => validateConstraintCandidateIntegrity(decisionState, options) },
+    { name: "constraintCandidateIntegrity", fn: () => validateConstraintCandidateIntegrity(decisionState, inevitableMode) },
     { name: "dominantConstraintGrounding", fn: () => {
       if (!decisionState.dominantConstraint) return { valid: true, errors: [], warnings: [] };
       const result = validateDominantConstraintGrounding(decisionState, userInput);
@@ -1070,7 +1089,7 @@ export async function runAllDecisionValidators(
     noRawPhaseNames: validateNoRawPhaseNamesInPublicOutput(publicOutput),
     notGeneric: validatePublicOutputNotGeneric(publicOutput, decisionState),
     constraintSelection: validateConstraintSelection(decisionState),
-    constraintCandidateIntegrity: validateConstraintCandidateIntegrity(decisionState, { decisionInevitable: inevitabilityContext?.decisionInevitable }),
+    constraintCandidateIntegrity: validateConstraintCandidateIntegrity(decisionState, inevitabilityContext?.decisionInevitable ? createActiveModeFromContext(inevitabilityContext) : undefined),
     pairwiseSelectionIntegrity: validatePairwiseSelectionIntegrity(decisionState),
     noFinancialOverride: validateNoFinancialOverride(decisionState),
     noBlendedWhy: validateNoBlendedWhy(decisionState),
@@ -1105,7 +1124,7 @@ export async function runAllDecisionValidators(
   }
 
   if (userInput) {
-    const blockingResult = await runBlockingValidators(decisionState, publicOutput, userInput, { decisionInevitable: inevitabilityContext?.decisionInevitable });
+    const blockingResult = await runBlockingValidators(decisionState, publicOutput, userInput, inevitabilityContext?.decisionInevitable ? createActiveModeFromContext(inevitabilityContext) : undefined);
 
     if (!blockingResult.allPassed) {
       console.error(`[BLOCKING-VALIDATORS] Hard fail — first failure at validator: ${blockingResult.firstFailure}`);

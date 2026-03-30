@@ -1,3 +1,6 @@
+import type { InevitableDecisionModeState } from "./inevitable-decision-mode";
+import { shouldFailHardOnLowConfidence, shouldSkipConfidenceCap, createInactiveMode } from "./inevitable-decision-mode";
+
 export enum DecisionTerminalState {
   VALID_DECISION = "VALID_DECISION",
   INSUFFICIENT_CONFIDENCE = "INSUFFICIENT_CONFIDENCE",
@@ -30,7 +33,7 @@ export interface TerminalStateResolution {
 export function resolveTerminalState(
   state: DecisionState,
   integrity?: { unrecoverableCorruption: boolean; corruptionDetected: boolean; recoverySucceeded: boolean },
-  options?: { decisionInevitable?: boolean },
+  inevitableMode?: InevitableDecisionModeState,
 ): TerminalStateResolution {
   if (integrity?.unrecoverableCorruption) {
     return {
@@ -85,10 +88,10 @@ export function resolveTerminalState(
   const confidenceScore = state.stability.confidenceScore!;
   const confidenceLabel = mapConfidenceScore(confidenceScore);
   if (confidenceLabel === "Low") {
-    if (options?.decisionInevitable) {
+    if (inevitableMode && shouldFailHardOnLowConfidence(inevitableMode)) {
       return {
         terminalState: DecisionTerminalState.INVALID_CONFIDENCE_FOR_INEVITABLE_DECISION,
-        reason: `Confidence score ${confidenceScore ?? "null"} maps to Low but decisionInevitable=true — inevitable decisions must produce a valid decision or fail hard, never low-confidence equivocation`,
+        reason: `Confidence score ${confidenceScore ?? "null"} maps to Low but inevitable decision mode active — inevitable decisions must produce a valid decision or fail hard, never low-confidence equivocation`,
         blocksOutput: true,
         outputBehavior: "validation_failed",
         contractSignal: "FINAL_OUTPUT_VALIDATION_FAILED",
@@ -687,7 +690,7 @@ export async function enforcePostSynthesisContract(
   synthesizedOutput: string,
   userInput: string,
   integrity?: { unrecoverableCorruption: boolean; corruptionDetected: boolean; recoverySucceeded: boolean },
-  options?: { decisionInevitable?: boolean },
+  inevitableMode?: InevitableDecisionModeState,
 ): Promise<PostSynthesisEnforcementResult> {
   let current = await generatePublicOutputFields(state, synthesizedOutput, userInput);
 
@@ -720,7 +723,9 @@ export async function enforcePostSynthesisContract(
     console.warn(`[POST-SYNTH-ENFORCE] Session ${current.sessionId}: Confidence evaluation failed: ${confErr?.message}`);
   }
 
-  if (current.constraintSelection && !options?.decisionInevitable) {
+  const postSynthMode = inevitableMode ?? createInactiveMode();
+
+  if (current.constraintSelection && !shouldSkipConfidenceCap(postSynthMode)) {
     const cs = current.constraintSelection;
     const ambiguityTriggered = cs.secondaryScores && cs.secondaryScores.ambiguityRatio > 0.5;
     if (!cs.crossValidationPassed || cs.tieBreakUsed || ambiguityTriggered) {
@@ -737,12 +742,12 @@ export async function enforcePostSynthesisContract(
         };
       }
     }
-  } else if (current.constraintSelection && options?.decisionInevitable) {
-    console.log(`[POST-SYNTH-ENFORCE] Session ${current.sessionId}: Confidence cap SKIPPED — decisionInevitable=true (single-candidate cross-validation exemption)`);
+  } else if (current.constraintSelection && shouldSkipConfidenceCap(postSynthMode)) {
+    console.log(`[POST-SYNTH-ENFORCE] Session ${current.sessionId}: Confidence cap SKIPPED — inevitable decision mode active (single-candidate cross-validation exemption)`);
   }
 
   const finalState = finalizeDecisionState(current);
-  const terminalResolution = resolveTerminalState(finalState, integrity, { decisionInevitable: options?.decisionInevitable });
+  const terminalResolution = resolveTerminalState(finalState, integrity, postSynthMode);
 
   return { finalState, terminalResolution, riskRegenerated, confidenceEvaluated };
 }

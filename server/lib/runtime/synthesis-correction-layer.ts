@@ -2514,10 +2514,10 @@ function attemptWhyRecovery(state: DecisionState): string {
 
 const MAX_SHARPENING_ATTEMPTS = 3;
 
-export function applySynthesisCorrectionLayer(state: DecisionState, options?: { decisionInevitable?: boolean }): CorrectionResult {
+export function applySynthesisCorrectionLayer(state: DecisionState, options?: { decisionInevitable?: boolean } | import("./inevitable-decision-mode").InevitableDecisionModeState): CorrectionResult {
   const vFlags = validateInputState(state);
   const allCorrections: string[] = [];
-  const isInevitable = options?.decisionInevitable === true;
+  const isInevitable = options && 'active' in options ? options.active : (options as { decisionInevitable?: boolean } | undefined)?.decisionInevitable === true;
 
   if (vFlags.incompleteDecisionState) {
     console.warn("[SYNTHESIS-CORRECTION] Incomplete DecisionState — flagged, continuing through full pipeline. Missing:", vFlags.missingFields);
