@@ -57,7 +57,8 @@
       ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "decision"
     },
     {
       "id": "phase_2",
@@ -109,7 +110,8 @@
       ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "decision"
     },
     {
       "id": "phase_3",
@@ -156,7 +158,8 @@
       ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "decision"
     },
     {
       "id": "phase_4",
@@ -206,7 +209,8 @@
       ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "decision"
     },
     {
       "id": "phase_5",
@@ -255,7 +259,8 @@
       ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "decision"
     },
     {
       "id": "phase_6",
@@ -301,7 +306,8 @@
       ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "classification",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "decision"
     },
     {
       "id": "phase_7",
@@ -351,7 +357,8 @@
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "literal_observation"
     },
     {
       "id": "phase_8",
@@ -399,7 +406,8 @@
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "content_object"
     },
     {
       "id": "phase_9",
@@ -444,7 +452,8 @@
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "decision"
     },
     {
       "id": "phase_9b",
@@ -455,7 +464,8 @@
       "nextPhaseIds": [
         "phase_10"
       ],
-      "systemPhase": true
+      "systemPhase": true,
+      "phaseFamily": "decision"
     },
     {
       "id": "phase_10",
@@ -497,7 +507,8 @@
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "content_object"
     },
     {
       "id": "phase_11",
@@ -537,7 +548,8 @@
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "content_object"
     },
     {
       "id": "phase_12",
@@ -579,7 +591,8 @@
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "symbolic_interpretation"
     },
     {
       "id": "phase_13",
@@ -619,7 +632,8 @@
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "media_analysis"
     },
     {
       "id": "phase_14",
@@ -663,7 +677,8 @@
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "content_object"
     },
     {
       "id": "phase_15",
@@ -705,7 +720,8 @@
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "content_object"
     },
     {
       "id": "phase_15b",
@@ -716,7 +732,8 @@
       "nextPhaseIds": [
         "phase_16"
       ],
-      "systemPhase": true
+      "systemPhase": true,
+      "phaseFamily": "symbolic_interpretation"
     },
     {
       "id": "phase_16",
@@ -756,7 +773,8 @@
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "symbolic_interpretation"
     },
     {
       "id": "phase_17",
@@ -796,7 +814,8 @@
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "packaging"
     },
     {
       "id": "phase_18",
@@ -838,7 +857,8 @@
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "packaging"
     },
     {
       "id": "phase_19",
@@ -880,7 +900,8 @@
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "packaging"
     },
     {
       "id": "phase_20",
@@ -922,7 +943,8 @@
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "packaging"
     },
     {
       "id": "phase_21",
@@ -971,7 +993,8 @@
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "packaging"
     },
     {
       "id": "phase_22",
@@ -1020,7 +1043,8 @@
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "packaging"
     },
     {
       "id": "phase_23",
@@ -1065,7 +1089,8 @@
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "decision"
     },
     {
       "id": "phase_24",
@@ -1101,7 +1126,8 @@
       "nextPhaseIds": [],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "decision"
     },
     {
       "id": "psych_1",
@@ -1145,7 +1171,8 @@
       ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "psychological"
     },
     {
       "id": "psych_2",
@@ -1187,7 +1214,8 @@
       ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "psychological"
     },
     {
       "id": "psych_3",
@@ -1227,7 +1255,8 @@
       ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "psychological"
     },
     {
       "id": "psych_4",
@@ -1267,7 +1296,8 @@
       ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "psychological"
     },
     {
       "id": "psych_5",
@@ -1306,7 +1336,8 @@
       ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "classification",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "psychological"
     },
     {
       "id": "psych_6",
@@ -1348,7 +1379,8 @@
       ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "psychological"
     },
     {
       "id": "psych_7",
@@ -1392,7 +1424,8 @@
       ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "psychological"
     },
     {
       "id": "psych_8",
@@ -1433,7 +1466,8 @@
       ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "psychological"
     },
     {
       "id": "psych_9",
@@ -1475,7 +1509,8 @@
       ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "psychological"
     },
     {
       "id": "psych_10",
@@ -1518,7 +1553,8 @@
       "nextPhaseIds": [],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model"
+      "moduleOwner": "model",
+      "phaseFamily": "psychological"
     }
   ]
 }

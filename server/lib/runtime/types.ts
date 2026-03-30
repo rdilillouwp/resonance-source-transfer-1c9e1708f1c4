@@ -21,6 +21,7 @@ export interface PhaseDefinition {
   hardlockTriggers: string[];
   validators: string[];
   nextPhaseIds: string[];
+  phaseFamily?: "decision" | "literal_observation" | "symbolic_interpretation" | "media_analysis" | "content_object" | "packaging" | "psychological";
 }
 
 export interface ProtocolDefinition {

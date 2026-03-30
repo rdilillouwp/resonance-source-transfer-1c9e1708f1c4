@@ -2674,7 +2674,11 @@ export async function registerRoutes(
         await storage.updateSessionPhaseRoute(session.id, dialogDecisionRouteAuth.enforcedPhaseIds);
         const dv = validateDRADialog(dialogDecisionRouteAuth.enforcedPhaseIds, true);
         if (!dv.valid) {
-          console.error(`[DECISION-ROUTE-AUTHORITY] Dialog session ${session.id}: post-enforcement validation failed: ${dv.errors.join("; ")}`);
+          console.error(`[DECISION-ROUTE-AUTHORITY] Dialog session ${session.id}: post-enforcement validation failed: ${dv.errors.join("; ")} — re-enforcing`);
+          const { enforceDecisionRoute: reEnforceDRA } = await import("./lib/runtime/decision-route-authority");
+          const reEnforcement = reEnforceDRA(dialogDecisionRouteAuth.enforcedPhaseIds);
+          await storage.updateSessionPhaseRoute(session.id, reEnforcement.enforcedPhaseIds);
+          dialogDecisionRouteAuth.enforcedPhaseIds = reEnforcement.enforcedPhaseIds;
         }
       }
 
@@ -2694,11 +2698,9 @@ export async function registerRoutes(
         },
       }).catch(err => console.error(`[DECISION-ROUTE-AUTHORITY] Failed to persist for dialog session ${session.id}:`, err));
 
-      if (dialogIsDecisionSession) {
-        logDRADialog(session.id, dialogDecisionRouteAuth).catch(err =>
-          console.error(`[DECISION-ROUTE-AUTHORITY] Failed to log event for dialog session ${session.id}:`, err)
-        );
-      }
+      logDRADialog(session.id, dialogDecisionRouteAuth).catch(err =>
+        console.error(`[DECISION-ROUTE-AUTHORITY] Failed to log event for dialog session ${session.id}:`, err)
+      );
 
       await storage.createAuditLog({
         sessionId: session.id,
@@ -2779,6 +2781,25 @@ export async function registerRoutes(
       const userInput = req.body.input || "Proceed with phase execution. Apply all protocol requirements.";
       const provider = req.body.provider || "openai";
 
+      const sessionAI = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+      if (sessionAI.isDecisionSession) {
+        const phaseRoute = session.phaseRoute as string[] | null;
+        const nextPhaseIndex = session.currentPhaseIndex ?? 0;
+        const nextPhaseId = phaseRoute?.[nextPhaseIndex];
+        if (nextPhaseId) {
+          const { validateNoForbiddenPhaseFamily } = await import("./lib/runtime/decision-route-authority");
+          const familyCheck = validateNoForbiddenPhaseFamily(nextPhaseId, true);
+          if (!familyCheck.valid) {
+            return res.status(400).json({
+              message: `Decision session cannot advance into phase ${nextPhaseId} (family=${familyCheck.family}). Only decision and packaging phases are allowed.`,
+              routeAuthorityBlocked: true,
+              forbiddenPhase: nextPhaseId,
+              forbiddenFamily: familyCheck.family,
+            });
+          }
+        }
+      }
+
       const protocolDef = {
         id: protocol.id,
         name: protocol.name,
@@ -2786,7 +2807,6 @@ export async function registerRoutes(
         definition: protocol.definition as { phases: any[] },
       };
 
-      // Use the runtime phase controller
       const controllerResult = await advanceSession(sessionId, protocolDef, userInput, provider);
 
       // Get updated session and latest log
@@ -5294,7 +5314,10 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         }
         const av = validateDRAAdmin(phaseRoute, true);
         if (!av.valid) {
-          console.error(`[DECISION-ROUTE-AUTHORITY] Admin session: post-enforcement validation failed: ${av.errors.join("; ")}`);
+          console.error(`[DECISION-ROUTE-AUTHORITY] Admin session: post-enforcement validation failed: ${av.errors.join("; ")} — re-enforcing`);
+          const { enforceDecisionRoute: reEnforceDRAAdmin } = await import("./lib/runtime/decision-route-authority");
+          const reEnforcement = reEnforceDRAAdmin(phaseRoute);
+          phaseRoute = reEnforcement.enforcedPhaseIds;
         }
       }
 
@@ -5338,11 +5361,9 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         },
       }).catch(err => console.error(`[DECISION-ROUTE-AUTHORITY] Failed to persist for admin session ${session.id}:`, err));
 
-      if (adminIsDecisionSession) {
-        logDRAAdmin(session.id, adminDecisionRouteAuth).catch(err =>
-          console.error(`[DECISION-ROUTE-AUTHORITY] Failed to log event for admin session ${session.id}:`, err)
-        );
-      }
+      logDRAAdmin(session.id, adminDecisionRouteAuth).catch(err =>
+        console.error(`[DECISION-ROUTE-AUTHORITY] Failed to log event for admin session ${session.id}:`, err)
+      );
 
       await storage.createAuditLog({
         sessionId: session.id,
@@ -8666,7 +8687,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }
         const finalValidation = validateDRA(phaseRoute, true);
         if (!finalValidation.valid) {
-          console.error(`[DECISION-ROUTE-AUTHORITY] Session creation: post-enforcement validation failed: ${finalValidation.errors.join("; ")}`);
+          console.error(`[DECISION-ROUTE-AUTHORITY] Session creation: post-enforcement validation failed: ${finalValidation.errors.join("; ")} — re-enforcing`);
+          const { enforceDecisionRoute: reEnforceDRAMain } = await import("./lib/runtime/decision-route-authority");
+          const reEnforcement = reEnforceDRAMain(phaseRoute);
+          phaseRoute = reEnforcement.enforcedPhaseIds;
         }
       }
 
@@ -8814,11 +8838,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         },
       }).catch(err => console.error(`[GOVERNOR] Failed to persist governor state for session ${session.id}:`, err));
 
-      if (isDecisionSession) {
-        logRouteAuthorityEventFn(session.id, decisionRouteAuth).catch(err =>
-          console.error(`[DECISION-ROUTE-AUTHORITY] Failed to log event for session ${session.id}:`, err)
-        );
-      }
+      logRouteAuthorityEventFn(session.id, decisionRouteAuth).catch(err =>
+        console.error(`[DECISION-ROUTE-AUTHORITY] Failed to log event for session ${session.id}:`, err)
+      );
 
       logClassificationTelemetry(session.id, {
         sessionId: session.id,

@@ -613,10 +613,14 @@ export function governorDetectRoute(
 
     const validation = validateDecisionRouteAuthority(finalPhaseIds, true);
     if (!validation.valid) {
-      console.error(`[DECISION-ROUTE-AUTHORITY] Post-enforcement validation failed: ${validation.errors.join("; ")}`);
+      console.error(`[DECISION-ROUTE-AUTHORITY] Post-enforcement validation failed: ${validation.errors.join("; ")} — re-enforcing`);
       const reEnforcement = enforceDecisionRoute(finalPhaseIds);
       finalPhaseIds = reEnforcement.enforcedPhaseIds;
       adjustments.push(`Decision-Route Authority (re-enforcement): ${validation.errors.join("; ")}`);
+      const reValidation = validateDecisionRouteAuthority(finalPhaseIds, true);
+      if (!reValidation.valid) {
+        throw new Error(`[DECISION-ROUTE-AUTHORITY] HARD BLOCK: Decision route validation failed after re-enforcement: ${reValidation.errors.join("; ")}`);
+      }
     }
   }
 

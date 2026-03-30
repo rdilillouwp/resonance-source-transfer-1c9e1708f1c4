@@ -185,53 +185,57 @@ export function classifyDecisionInput(input: string): DecisionClassification {
     }
   }
 
-  if (!explicitDecisionRequest) {
-    return {
-      isDecision: false,
-      confidence: hasContentAnalysis ? "high" : "low",
-      signals: signals.length > 0 ? signals : ["no_decision_signals"],
-      routeAuthoritySource: "pre_route_classifier",
-    };
+  const nonExplicitMarkerCount = [hasTradeoff, hasConsequence, hasUserSituation].filter(Boolean).length;
+
+  if (explicitDecisionRequest) {
+    if (nonExplicitMarkerCount >= 2) {
+      return { isDecision: true, confidence: "high", signals, routeAuthoritySource: "pre_route_classifier" };
+    }
+    if (hasTradeoff || hasConsequence) {
+      return { isDecision: true, confidence: "high", signals, routeAuthoritySource: "pre_route_classifier" };
+    }
+    if (hasUserSituation) {
+      return { isDecision: true, confidence: "high", signals, routeAuthoritySource: "pre_route_classifier" };
+    }
+    if (hasContentAnalysis) {
+      return { isDecision: true, confidence: "low", signals, routeAuthoritySource: "pre_route_classifier" };
+    }
+    return { isDecision: true, confidence: "medium", signals, routeAuthoritySource: "pre_route_classifier" };
   }
 
-  const supportingMarkerCount = [hasTradeoff, hasConsequence, hasUserSituation].filter(Boolean).length;
-
-  if (supportingMarkerCount >= 2) {
-    return { isDecision: true, confidence: "high", signals, routeAuthoritySource: "pre_route_classifier" };
-  }
-
-  if (hasTradeoff || hasConsequence) {
-    return { isDecision: true, confidence: "high", signals, routeAuthoritySource: "pre_route_classifier" };
-  }
-
-  if (hasUserSituation) {
-    return { isDecision: true, confidence: "high", signals, routeAuthoritySource: "pre_route_classifier" };
-  }
-
-  if (hasContentAnalysis) {
+  if (nonExplicitMarkerCount >= 2 && !hasContentAnalysis) {
     return { isDecision: true, confidence: "low", signals, routeAuthoritySource: "pre_route_classifier" };
   }
 
-  return { isDecision: true, confidence: "medium", signals, routeAuthoritySource: "pre_route_classifier" };
+  if (hasContentAnalysis) {
+    return { isDecision: false, confidence: "high", signals: signals.length > 0 ? signals : ["no_decision_signals"], routeAuthoritySource: "pre_route_classifier" };
+  }
+
+  return {
+    isDecision: false,
+    confidence: nonExplicitMarkerCount === 0 ? "high" : "low",
+    signals: signals.length > 0 ? signals : ["no_decision_signals"],
+    routeAuthoritySource: "pre_route_classifier",
+  };
 }
 
 export function getPhaseFamily(phaseId: string): PhaseFamily | null {
   return PHASE_FAMILY_REGISTRY[phaseId] ?? null;
 }
 
-export function isForbiddenForDecision(phaseId: string): boolean {
-  const family = resolvePhaseFamily(phaseId);
+export function isForbiddenForDecision(phaseId: string, phaseDef?: { phaseFamily?: string }): boolean {
+  const family = resolvePhaseFamily(phaseId, phaseDef);
   if (!family) return false;
   return FORBIDDEN_FAMILIES_FOR_DECISION.has(family);
 }
 
-export function isAllowedForDecision(phaseId: string): boolean {
-  const family = resolvePhaseFamily(phaseId);
+export function isAllowedForDecision(phaseId: string, phaseDef?: { phaseFamily?: string }): boolean {
+  const family = resolvePhaseFamily(phaseId, phaseDef);
   if (!family) return false;
   return ALLOWED_FAMILIES_FOR_DECISION.has(family);
 }
 
-export function enforceDecisionRoute(currentPhaseIds: string[]): {
+export function enforceDecisionRoute(currentPhaseIds: string[], phaseDefs?: Array<{ id: string; phaseFamily?: string }>): {
   enforcedPhaseIds: string[];
   removedPhases: string[];
   addedPhases: string[];
@@ -240,9 +244,16 @@ export function enforceDecisionRoute(currentPhaseIds: string[]): {
   allowedPhaseFamilies: PhaseFamily[];
   outputMode: "decision_certificate";
 } {
+  const phaseDefMap = new Map<string, { phaseFamily?: string }>();
+  if (phaseDefs) {
+    for (const pd of phaseDefs) {
+      phaseDefMap.set(pd.id, pd);
+    }
+  }
+
   const removedPhases: string[] = [];
   const filtered = currentPhaseIds.filter(id => {
-    if (!isAllowedForDecision(id)) {
+    if (!isAllowedForDecision(id, phaseDefMap.get(id))) {
       removedPhases.push(id);
       return false;
     }
@@ -295,6 +306,7 @@ export interface RouteAuthorityResult {
 export function applyDecisionRouteAuthority(
   input: string,
   currentPhaseIds: string[],
+  phaseDefs?: Array<{ id: string; phaseFamily?: string }>,
 ): RouteAuthorityResult {
   const classification = classifyDecisionInput(input);
 
@@ -312,7 +324,7 @@ export function applyDecisionRouteAuthority(
     };
   }
 
-  const enforcement = enforceDecisionRoute(currentPhaseIds);
+  const enforcement = enforceDecisionRoute(currentPhaseIds, phaseDefs);
 
   return {
     classification,
@@ -330,14 +342,22 @@ export function applyDecisionRouteAuthority(
 export function validateDecisionRouteAuthority(
   phaseIds: string[],
   isDecisionSession: boolean,
+  phaseDefs?: Array<{ id: string; phaseFamily?: string }>,
 ): { valid: boolean; errors: string[] } {
   if (!isDecisionSession) return { valid: true, errors: [] };
+
+  const phaseDefMap = new Map<string, { phaseFamily?: string }>();
+  if (phaseDefs) {
+    for (const pd of phaseDefs) {
+      phaseDefMap.set(pd.id, pd);
+    }
+  }
 
   const errors: string[] = [];
 
   for (const phaseId of phaseIds) {
-    if (!isAllowedForDecision(phaseId)) {
-      const family = resolvePhaseFamily(phaseId);
+    const family = resolvePhaseFamily(phaseId, phaseDefMap.get(phaseId));
+    if (!family || !ALLOWED_FAMILIES_FOR_DECISION.has(family)) {
       errors.push(`Phase ${phaseId} (family=${family}) not in allowed families [decision, packaging] for decision route`);
     }
   }
@@ -354,13 +374,14 @@ export function validateDecisionRouteAuthority(
 export function validateNoForbiddenPhaseFamily(
   phaseId: string,
   isDecisionSession: boolean,
+  phaseDef?: { phaseFamily?: string },
 ): { valid: boolean; family: PhaseFamily | null; error: string | null } {
   if (!isDecisionSession) {
-    return { valid: true, family: resolvePhaseFamily(phaseId), error: null };
+    return { valid: true, family: resolvePhaseFamily(phaseId, phaseDef), error: null };
   }
 
-  if (!isAllowedForDecision(phaseId)) {
-    const family = resolvePhaseFamily(phaseId);
+  const family = resolvePhaseFamily(phaseId, phaseDef);
+  if (!family || !ALLOWED_FAMILIES_FOR_DECISION.has(family)) {
     return {
       valid: false,
       family,
@@ -368,7 +389,7 @@ export function validateNoForbiddenPhaseFamily(
     };
   }
 
-  return { valid: true, family: resolvePhaseFamily(phaseId), error: null };
+  return { valid: true, family, error: null };
 }
 
 export function validateDecisionOutputPresence(
@@ -414,15 +435,7 @@ export function validateDecisionOutputPresence(
   if (!output.includes("PRIMARY RISK:")) missingFields.push("primary_risk");
 
   if (missingFields.length > 0) {
-    const hasDecisionContent = /\b(should|do not|don'?t|quit|stay|leave|accept|reject|recommend|advise)\b/i.test(output);
-    const hasRiskContent = /\b(risk|danger|threat|loss|cost|downside|consequence|exposure|liability)\b/i.test(output);
-
-    if (!hasDecisionContent) missingFields.push("decision_content");
-    if (!hasRiskContent) missingFields.push("risk_content");
-
-    if (!hasDecisionContent || !hasRiskContent) {
-      return { valid: false, error: `Decision output missing required content: ${missingFields.join(", ")}`, missingFields };
-    }
+    return { valid: false, error: `Decision output missing required structural fields: ${missingFields.join(", ")}`, missingFields };
   }
 
   return { valid: true, error: null, missingFields: [] };
