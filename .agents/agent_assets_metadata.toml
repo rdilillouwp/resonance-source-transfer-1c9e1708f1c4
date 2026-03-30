@@ -600,3 +600,9 @@ id = "NkVPLfkiRIjH0Mn3qySZc"
 uri = "file://.local/publicDecisionOutput_bugfix_report.md"
 type = "text"
 title = "publicDecisionOutput Null Bug — Fix Report"
+
+[[outputs]]
+id = "2NDocPrbeN2-kc2k6eSRx"
+uri = "file://.local/session_769_report.md"
+type = "text"
+title = "Session 769 — Decision Pipeline Report"
