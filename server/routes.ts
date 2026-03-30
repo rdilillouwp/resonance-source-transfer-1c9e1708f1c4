@@ -2674,6 +2674,9 @@ export async function registerRoutes(
 
       if (dialogIsDecisionSession && dialogDecisionRouteAuth.enforcedPhaseIds) {
         await storage.updateSessionPhaseRoute(session.id, dialogDecisionRouteAuth.enforcedPhaseIds);
+        if (dialogDecisionRouteAuth.routeProfile) {
+          await storage.updateSessionRouteProfile(session.id, dialogDecisionRouteAuth.routeProfile);
+        }
         const dv = validateDRADialog(dialogDecisionRouteAuth.enforcedPhaseIds, true, dialogProtocolPhases);
         if (!dv.valid) {
           console.error(`[DECISION-ROUTE-AUTHORITY] Dialog session ${session.id}: post-enforcement validation failed: ${dv.errors.join("; ")} — re-enforcing`);
@@ -5940,15 +5943,32 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         definition: { phases: protocolJson.phases },
       };
 
+      const { applyDecisionRouteAuthorityToSession: applyDRASeq, buildDecisionAIMetadata: buildDRAMetaSeq, logRouteAuthorityEvent: logDRASeq } = await import("./lib/runtime/decision-route-authority");
+      const seqProtocolPhases = protocolJson.phases;
+      let seqPhaseRoute: string[] = ALL_PHASE_IDS;
+      let seqRouteProfile = "sequential_test";
+      const seqDRA = applyDRASeq(input, seqPhaseRoute, seqProtocolPhases);
+      if (seqDRA.isDecisionSession) {
+        seqPhaseRoute = seqDRA.phaseRoute;
+        if (seqDRA.routeProfile) seqRouteProfile = seqDRA.routeProfile;
+      }
+
       const seqAuthAccount = await getAuthenticatedAccount(req);
       const session = await storage.createSession({
         protocolId: protocol.id,
         provider,
-        phaseRoute: ALL_PHASE_IDS,
-        routeProfile: "sequential_test",
+        phaseRoute: seqPhaseRoute,
+        routeProfile: seqRouteProfile,
         clientIp: getClientIp(req),
         accountId: seqAuthAccount?.id ?? null,
       });
+
+      storage.updateSessionAdaptiveIntelligence(session.id, buildDRAMetaSeq(seqDRA)).catch(err =>
+        console.error(`[DECISION-ROUTE-AUTHORITY] Failed to persist for seq session ${session.id}:`, err)
+      );
+      logDRASeq(session.id, seqDRA.decisionRouteAuth).catch(err =>
+        console.error(`[DECISION-ROUTE-AUTHORITY] Failed to log for seq session ${session.id}:`, err)
+      );
 
       lookupIpIntelligence(getClientIp(req)).catch(err => console.error("[IP] IP intelligence lookup failed:", err));
 
@@ -5956,7 +5976,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         sessionId: session.id,
         action: "session_input",
         prompt: input,
-        details: { inputLength: input.length, provider, routeProfile: "sequential_test" },
+        details: { inputLength: input.length, provider, routeProfile: seqRouteProfile, isDecisionSession: seqDRA.isDecisionSession },
       });
 
       runSequentialLoop(session.id, input, provider, resolvedApiKey, protocolDef, inputContentType as "interpretive" | "factual").catch(err => {
@@ -8991,14 +9011,19 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
         (async () => {
           try {
+            const { applyDecisionRouteAuthorityToSession: applyDRAShadow, buildDecisionAIMetadata: buildDRAMetaShadow } = await import("./lib/runtime/decision-route-authority");
+            const shadowDRA = applyDRAShadow(shadowOrigInput, activePhaseRoute.slice(0, 3));
             const shadowSession = await storage.createSession({
               protocolId: session.protocolId,
               provider: shadowProvider,
-              phaseRoute: activePhaseRoute.slice(0, 3),
+              phaseRoute: shadowDRA.isDecisionSession ? shadowDRA.phaseRoute : activePhaseRoute.slice(0, 3),
               executionMode: "shadow",
               clientIp: session.clientIp,
               accountId: session.accountId ?? null,
             });
+            storage.updateSessionAdaptiveIntelligence(shadowSession.id, buildDRAMetaShadow(shadowDRA)).catch(err =>
+              console.error(`[DECISION-ROUTE-AUTHORITY] Failed to persist for shadow session ${shadowSession.id}:`, err)
+            );
             const shadowRoute = activePhaseRoute.slice(0, 3);
             let shadowOutput = "";
             for (let si = 0; si < shadowRoute.length; si++) {
@@ -9374,9 +9399,18 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const protocol = protocols[0];
       const govCompResult = governorDetectRoute(input, inputContentType, analysisType);
       const detected = govCompResult.detectionResult;
-      const routeProfile = detected.profile;
-      const phaseRoute = detected.phaseIds;
+      let routeProfile = detected.profile;
+      let phaseRoute = detected.phaseIds;
       const compRouteRationale = detected.rationale;
+
+      const { applyDecisionRouteAuthorityToSession: applyDRAComp, buildDecisionAIMetadata: buildDRAMetaComp, logRouteAuthorityEvent: logDRAComp } = await import("./lib/runtime/decision-route-authority");
+      const compProtocolPhases = (protocol.definition as any)?.phases ?? [];
+      const compDRA = applyDRAComp(input, phaseRoute, compProtocolPhases);
+      const compIsDecisionSession = compDRA.isDecisionSession;
+      if (compIsDecisionSession) {
+        phaseRoute = compDRA.phaseRoute;
+        if (compDRA.routeProfile) routeProfile = compDRA.routeProfile;
+      }
 
       if (runToken && !isAdminSession) {
         const claimed = await storage.tryMarkSessionTokenUsed(runToken);
@@ -9443,11 +9477,18 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         });
         sessionIds.push(session.id);
 
+        storage.updateSessionAdaptiveIntelligence(session.id, buildDRAMetaComp(compDRA)).catch(err =>
+          console.error(`[DECISION-ROUTE-AUTHORITY] Failed to persist for comparison session ${session.id}:`, err)
+        );
+        logDRAComp(session.id, compDRA.decisionRouteAuth).catch(err =>
+          console.error(`[DECISION-ROUTE-AUTHORITY] Failed to log for comparison session ${session.id}:`, err)
+        );
+
         await storage.createAuditLog({
           sessionId: session.id,
           action: "session_input",
           prompt: input,
-          details: { inputLength: input.length, contentType: inputContentType, routeProfile, provider: providerName, comparisonGroupId },
+          details: { inputLength: input.length, contentType: inputContentType, routeProfile, provider: providerName, comparisonGroupId, isDecisionSession: compIsDecisionSession },
         });
 
         await storage.createAuditLog({

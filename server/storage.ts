@@ -73,6 +73,7 @@ export interface IStorage {
   createSession(session: InsertSession & { executionMode?: string; displayMode?: string }): Promise<Session>;
   updateSessionStatus(id: number, status: string, phaseIndex: number, adminOverride?: boolean): Promise<Session>;
   updateSessionPhaseRoute(id: number, phaseRoute: string[]): Promise<Session>;
+  updateSessionRouteProfile(id: number, routeProfile: string): Promise<Session>;
   updateSessionNotifyEmail(id: number, email: string): Promise<Session>;
   touchSessionHeartbeat(id: number): Promise<void>;
 
@@ -546,6 +547,14 @@ export class DatabaseStorage implements IStorage {
   async updateSessionPhaseRoute(id: number, phaseRoute: string[]): Promise<Session> {
     const [updated] = await db.update(sessions)
       .set({ phaseRoute, updatedAt: new Date() })
+      .where(eq(sessions.id, id))
+      .returning();
+    return updated;
+  }
+
+  async updateSessionRouteProfile(id: number, routeProfile: string): Promise<Session> {
+    const [updated] = await db.update(sessions)
+      .set({ routeProfile, updatedAt: new Date() })
       .where(eq(sessions.id, id))
       .returning();
     return updated;

@@ -206,6 +206,11 @@ export function classifyDecisionInput(input: string): DecisionClassification {
     return { isDecision: true, confidence: "medium", signals, routeAuthoritySource: "pre_route_classifier" };
   }
 
+  if (nonExplicitMarkerCount >= 2 && !hasContentAnalysis) {
+    signals.push("implied_decision_fallback");
+    return { isDecision: true, confidence: "low", signals, routeAuthoritySource: "pre_route_classifier" };
+  }
+
   return {
     isDecision: false,
     confidence: hasContentAnalysis ? "high" : (nonExplicitMarkerCount === 0 ? "high" : "low"),
@@ -478,6 +483,54 @@ export async function logRouteAuthorityEvent(
     allowedPhaseFamilies: result.allowedPhaseFamilies,
     outputMode: result.outputMode,
   });
+}
+
+export interface SessionDRAResult {
+  isDecisionSession: boolean;
+  phaseRoute: string[];
+  routeProfile: string | null;
+  decisionRouteAuth: RouteAuthorityResult;
+}
+
+export function applyDecisionRouteAuthorityToSession(
+  input: string,
+  phaseRoute: string[],
+  protocolPhases?: any[],
+): SessionDRAResult {
+  const decisionRouteAuth = applyDecisionRouteAuthority(input, phaseRoute, protocolPhases);
+  const isDecisionSession = decisionRouteAuth.classification.isDecision;
+  let finalPhaseRoute = phaseRoute;
+  let routeProfile: string | null = null;
+
+  if (isDecisionSession && decisionRouteAuth.enforcedPhaseIds) {
+    finalPhaseRoute = decisionRouteAuth.enforcedPhaseIds;
+    routeProfile = decisionRouteAuth.routeProfile ?? "decision";
+    const validation = validateDecisionRouteAuthority(finalPhaseRoute, true, protocolPhases);
+    if (!validation.valid) {
+      const reEnforcement = enforceDecisionRoute(finalPhaseRoute, protocolPhases);
+      finalPhaseRoute = reEnforcement.enforcedPhaseIds;
+    }
+  }
+
+  return { isDecisionSession, phaseRoute: finalPhaseRoute, routeProfile, decisionRouteAuth };
+}
+
+export function buildDecisionAIMetadata(result: SessionDRAResult): Record<string, unknown> {
+  return {
+    isDecisionSession: result.isDecisionSession,
+    allowedPhaseFamilies: result.decisionRouteAuth.allowedPhaseFamilies,
+    outputMode: result.decisionRouteAuth.outputMode,
+    decisionRouteAuthority: {
+      isDecision: result.decisionRouteAuth.classification.isDecision,
+      confidence: result.decisionRouteAuth.classification.confidence,
+      signals: result.decisionRouteAuth.classification.signals,
+      routeEnforced: result.decisionRouteAuth.routeEnforced,
+      routeAuthoritySource: result.decisionRouteAuth.routeAuthoritySource,
+      routeProfile: result.decisionRouteAuth.routeProfile,
+      removedPhases: result.decisionRouteAuth.removedPhases,
+      addedPhases: result.decisionRouteAuth.addedPhases,
+    },
+  };
 }
 
 export async function logRouteAuthorityFailure(
