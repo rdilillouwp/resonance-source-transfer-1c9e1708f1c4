@@ -1,4 +1,5 @@
 import type { DecisionState } from "./decision-state";
+import { DecisionTerminalState } from "./decision-state";
 
 export interface CorrectedOutput {
   decision: string;
@@ -16,6 +17,7 @@ export interface CorrectionResult {
   corrections: string[];
   hardFail: boolean;
   hardFailReason: string | null;
+  terminalState?: DecisionTerminalState | null;
   validationFlags?: ValidationFlags;
 }
 
@@ -364,6 +366,35 @@ function removeDuplicatedPhrases(text: string): string {
 const HEDGING_WORDS = [
   "consider", "might", "could", "possibly", "potentially", "perhaps",
   "it depends", "generally", "typically", "usually", "in most cases",
+  "suggest", "recommend", "in most cases",
+];
+
+const ADVISORY_LANGUAGE_PATTERNS = [
+  "lean toward",
+  "best course",
+  "more prudent",
+  "safer path",
+  "safer move",
+  "better option",
+  "wise to",
+  "advisable",
+  "smarter move",
+];
+
+const COMPARATIVE_DECISION_PATTERNS = [
+  /\bsafer\s+move\b/i,
+  /\blean\s+toward\b/i,
+  /\bbest\s+course\b/i,
+  /\bmore\s+prudent\b/i,
+  /\bsafer\s+path\b/i,
+  /\bbetter\s+option\b/i,
+  /\bwise\s+to\b/i,
+  /\badvisable\b/i,
+  /\bsmarter\s+move\b/i,
+  /\bthe\s+safer\b/i,
+  /\bthe\s+better\b/i,
+  /\bthe\s+smarter\b/i,
+  /\byou\s+should\s+lean\b/i,
 ];
 
 const CONJUNCTION_LIST_PATTERN = /\b(?:because of|due to)\s+[^,]+,\s+[^,]+,?\s+and\s+/i;
@@ -423,6 +454,387 @@ function validateWhyIsSingleDriver(why: string): { valid: boolean; reasons: stri
     reasons.push("WHY contains multiple and/or connectors suggesting a list of drivers");
   }
   return { valid: reasons.length === 0, reasons };
+}
+
+function validateFieldBannedLanguage(
+  text: string,
+  fieldName: "decision" | "why" | "primaryRisk" | "whatWouldMakeThisWrong" | "doThisNext"
+): { valid: boolean; reasons: string[] } {
+  const reasons: string[] = [];
+  const lower = text.toLowerCase();
+
+  if (fieldName === "decision" || fieldName === "why") {
+    for (const hedge of HEDGING_WORDS) {
+      if (lower.includes(hedge)) {
+        reasons.push(`zero-tolerance hedging in ${fieldName}: '${hedge}'`);
+      }
+    }
+    for (const advisory of ADVISORY_LANGUAGE_PATTERNS) {
+      if (lower.includes(advisory)) {
+        reasons.push(`zero-tolerance advisory language in ${fieldName}: '${advisory}'`);
+      }
+    }
+  } else if (fieldName === "whatWouldMakeThisWrong" || fieldName === "doThisNext") {
+    for (const advisory of ADVISORY_LANGUAGE_PATTERNS) {
+      if (lower.includes(advisory)) {
+        reasons.push(`advisory language in ${fieldName}: '${advisory}'`);
+      }
+    }
+    for (const hedge of HEDGING_WORDS) {
+      if (lower.includes(hedge)) {
+        reasons.push(`hedging in ${fieldName}: '${hedge}'`);
+      }
+    }
+  } else if (fieldName === "primaryRisk") {
+    for (const advisory of ADVISORY_LANGUAGE_PATTERNS) {
+      if (lower.includes(advisory)) {
+        const isOutcomeFraming = /\b(safer|better|smarter|wiser)\s+(move|option|path|course|choice)\b/i.test(text);
+        if (isOutcomeFraming) {
+          reasons.push(`outcome-framing advisory language in RISK: '${advisory}'`);
+        }
+      }
+    }
+  }
+
+  return { valid: reasons.length === 0, reasons };
+}
+
+function validateDominantAssertion(text: string, fieldName: string): { valid: boolean; reason: string } {
+  if (!text.trim()) return { valid: true, reason: "" };
+
+  const semicolonClauses = text.split(/;\s*/);
+  if (semicolonClauses.length > 1) {
+    const substantiveClauses = semicolonClauses.filter(c => c.trim().split(/\s+/).length >= 4);
+    if (substantiveClauses.length > 1) {
+      return { valid: false, reason: `${fieldName} contains ${substantiveClauses.length} independent assertions joined by semicolons` };
+    }
+  }
+
+  const dashClauses = text.split(/\s+—\s+/);
+  if (dashClauses.length > 2) {
+    return { valid: false, reason: `${fieldName} contains ${dashClauses.length} em-dash-separated claims` };
+  }
+
+  const causalPatterns = [
+    /\bbecause\b/i, /\bsince\b/i, /\bdue to\b/i, /\bwhich means\b/i,
+    /\bwhich creates\b/i, /\bwhich causes\b/i, /\bleading to\b/i,
+    /\bresulting in\b/i, /\bcausing\b/i, /\btherefore\b/i,
+  ];
+  let causalCount = 0;
+  for (const p of causalPatterns) {
+    if (p.test(text)) causalCount++;
+  }
+  if (causalCount >= 2) {
+    const stripped = text.replace(/\bbecause\b[^,.]*/i, "").trim();
+    const hasSecondCause = causalPatterns.some(p => p.test(stripped));
+    if (hasSecondCause) {
+      return { valid: false, reason: `${fieldName} has multiple independent causal claims (${causalCount} causal connectors)` };
+    }
+  }
+
+  return { valid: true, reason: "" };
+}
+
+function validateDecisionFrame(decision: string): { valid: boolean; reasons: string[] } {
+  const reasons: string[] = [];
+  if (!decision.trim()) return { valid: false, reasons: ["empty"] };
+
+  for (const pattern of COMPARATIVE_DECISION_PATTERNS) {
+    if (pattern.test(decision)) {
+      reasons.push(`comparative/advisory framing: ${pattern.source}`);
+    }
+  }
+
+  const hasPresentTense = /\bis\b|\bare\b|\bcreates\b|\bremoves\b|\bintroduces\b|\bmeans\b|\brequires\b/i.test(decision);
+  const hasFutureWeak = /\bwould be\b|\bshould be\b|\bmight be\b/i.test(decision);
+  if (hasFutureWeak && !hasPresentTense) {
+    reasons.push("decision is not present-tense / outcome-final");
+  }
+
+  const isConstraintAnchored = /\bgiven\b|\bwith\b|\bunder\b|\bbecause\b|\bsince\b|\bbefore\b|\bafter\b|\bwithin\b/i.test(decision) ||
+    /\bis a mistake\b|\bis correct\b|\bis the (right|wrong)\b|\bcannot\b|\bmust not\b|\bdo not\b|\bdon't\b|\bshould not\b|\bshouldn't\b/i.test(decision);
+  const isDecisive = /\b(keep|stay|quit|leave|take|accept|reject|do not|don't|wait|hold|proceed|cancel|sell|buy|start|stop|fire|hire|sign|delay|enroll|move|switch|cut|close|open|deposit|withdraw|launch|deploy|submit)\b/i.test(decision);
+
+  const isImperativeForm = /^[A-Z][a-z]+\s+(the|your|my|this|that|a|an)\s/i.test(decision) && isDecisive;
+  const isOutcomeFinal = /\bnow\b|\btoday\b|\bimmediately\b|\bnot\b/i.test(decision);
+
+  if (!isConstraintAnchored && !isDecisive) {
+    reasons.push("decision is not constraint-anchored or deterministic");
+  }
+  if (!isConstraintAnchored && isDecisive && !isImperativeForm && !isOutcomeFinal) {
+    reasons.push("decision is decisive but not constraint-anchored — must reference the governing constraint or use imperative outcome-final form");
+  }
+
+  return { valid: reasons.length === 0, reasons };
+}
+
+function validateAntiBlending(
+  text: string,
+  fieldName: "why" | "primaryRisk" | "whatWouldMakeThisWrong"
+): { valid: boolean; reason: string } {
+  if (!text.trim()) return { valid: true, reason: "" };
+
+  if (fieldName === "why") {
+    const joiners = /\b(and|or|while|but)\b/gi;
+    const matches = text.match(joiners) || [];
+    if (matches.length >= 1) {
+      const parts = text.split(/\b(?:and|or|while|but)\b/i).map(p => p.trim()).filter(p => p.length > 10);
+      if (parts.length >= 2) {
+        const firstHasCausal = /\b(because|since|due to|risk|loss|harm|fail|creates|removes|threatens|cannot|without|income|savings|depend|child|family|financial|stability)\b/i.test(parts[0]);
+        const secondHasCausal = /\b(because|since|due to|risk|loss|harm|fail|creates|removes|threatens|cannot|without|income|savings|depend|child|family|financial|stability)\b/i.test(parts[1]);
+        if (firstHasCausal && secondHasCausal) {
+          return { valid: false, reason: "WHY contains multiple independent causal drivers joined by conjunction" };
+        }
+      }
+    }
+  }
+
+  if (fieldName === "primaryRisk") {
+    const andParts = text.split(/\band\b/i).map(p => p.trim()).filter(p => p.length > 15);
+    if (andParts.length >= 2) {
+      const bases = andParts.filter(p =>
+        /\b(risk|loss|harm|fail|collapse|regress|decline|drain|exhaust|damage|break|default|struggle)\b/i.test(p)
+      );
+      if (bases.length >= 2) {
+        const firstTopic = extractTopicKeywords(andParts[0]);
+        const secondTopic = extractTopicKeywords(andParts[1]);
+        const overlap = firstTopic.filter(w => secondTopic.includes(w));
+        if (overlap.length === 0) {
+          return { valid: false, reason: "RISK contains multiple independent causal bases" };
+        }
+      }
+    }
+  }
+
+  if (fieldName === "whatWouldMakeThisWrong") {
+    const andParts = text.split(/\band\b/i).map(p => p.trim()).filter(p => p.length > 10);
+    if (andParts.length >= 2) {
+      const firstTopic = extractTopicKeywords(andParts[0]);
+      const secondTopic = extractTopicKeywords(andParts[1]);
+      const overlap = firstTopic.filter(w => secondTopic.includes(w));
+      if (overlap.length === 0) {
+        return { valid: false, reason: "REVERSAL contains compound conditions representing different underlying shifts" };
+      }
+    }
+  }
+
+  return { valid: true, reason: "" };
+}
+
+function extractTopicKeywords(text: string): string[] {
+  return text.toLowerCase().replace(/[^a-z\s]/g, "").split(/\s+/).filter(w => w.length > 4);
+}
+
+function validateSingleAction(text: string): { valid: boolean; reason: string } {
+  if (!text.trim()) return { valid: true, reason: "" };
+
+  const verbPattern = /\b(cut|reduce|increase|save|earn|spend|secure|close|sign|deliver|complete|finish|submit|send|file|book|schedule|automate|cancel|negotiate|register|enroll|deposit|transfer|withdraw|hire|fire|assign|delegate|ship|publish|release|launch|deploy|open|create|build|set\s+up|apply|request|purchase|sell|list|post|call|email|meet|talk|speak|write|draft|prepare|gather|collect|calculate|update|notify|inform|tell|ask|pause|stop|start|begin|cancel|terminate|end|switch|move|relocate)\b/gi;
+  const verbs = text.match(verbPattern) || [];
+  const uniqueVerbs = [...new Set(verbs.map(v => v.toLowerCase()))];
+
+  const firstVerb = verbs[0];
+  const firstVerbIndex = firstVerb ? text.toLowerCase().indexOf(firstVerb.toLowerCase()) : -1;
+  const isFirstVerbLeading = firstVerbIndex >= 0 && firstVerbIndex < 15;
+
+  const temporalNounPatterns = /\b(end\s+of|start\s+of|beginning\s+of|close\s+of|open\s+of)\b/i;
+  const subordinateModifiers = verbs.filter((v, i) => {
+    if (i === 0) return false;
+    const vLower = v.toLowerCase();
+    const vPos = text.toLowerCase().indexOf(vLower, firstVerbIndex + 1);
+    if (vPos < 0) return false;
+    const preceding = text.slice(Math.max(0, vPos - 15), vPos).toLowerCase();
+    const isDeterminerModified = /\b(the|a|an|your|my|this|that|its|each)\b\s*\w*\s*$/.test(preceding);
+    const surrounding = text.slice(Math.max(0, vPos - 5), Math.min(text.length, vPos + vLower.length + 10));
+    const isTemporalNoun = temporalNounPatterns.test(surrounding);
+    return isDeterminerModified || isTemporalNoun;
+  });
+
+  const primaryVerbs = uniqueVerbs.filter(v => !subordinateModifiers.some(s => s.toLowerCase() === v));
+
+  if (primaryVerbs.length > 1) {
+    return { valid: false, reason: `DO THIS NEXT contains ${primaryVerbs.length} primary action verbs (${primaryVerbs.join(", ")}) — must have one primary action` };
+  }
+
+  const chainedPattern = /\b(and then|then|followed by|after that|next|also|additionally)\b/i;
+  if (chainedPattern.test(text)) {
+    return { valid: false, reason: "DO THIS NEXT contains chained action sequence" };
+  }
+
+  const byGerund = /\bby\s+\w+ing\b/i;
+  if (byGerund.test(text)) {
+    const afterBy = text.split(/\bby\b/i).slice(1).join(" ");
+    const gerundVerbs = afterBy.match(/\b\w+ing\b/gi) || [];
+    const uniqueGerunds = [...new Set(gerundVerbs.map(v => v.toLowerCase()))];
+    if (uniqueGerunds.length > 1) {
+      const hasAnd = /\band\b/i.test(afterBy);
+      if (hasAnd) {
+        return { valid: false, reason: "DO THIS NEXT introduces multiple action paths via 'by X-ing and Y-ing'" };
+      }
+    }
+  }
+
+  return { valid: true, reason: "" };
+}
+
+function validateReversalSufficiency(
+  reversal: string,
+  state: DecisionState
+): { valid: boolean; reason: string } {
+  if (!reversal.trim()) return { valid: true, reason: "" };
+  if (!state.constraintSelection) return { valid: true, reason: "" };
+
+  const dominant = state.constraintSelection.dominant;
+  const discarded = state.constraintSelection.discarded || [];
+  if (!dominant || discarded.length === 0) return { valid: true, reason: "" };
+
+  const reversalLower = reversal.toLowerCase();
+  const dominantLower = dominant.toLowerCase();
+  const dominantWords = dominantLower.replace(/[^a-z\s]/g, "").split(/\s+/).filter(w => w.length > 4);
+
+  const reversalRefsDominant = dominantWords.some(w => reversalLower.includes(w));
+  if (!reversalRefsDominant) {
+    return { valid: false, reason: "reversal condition does not reference the dominant constraint — cannot be sufficient to overturn it" };
+  }
+
+  const nextBest = findNextBestSurvivingConstraint(state);
+  if (nextBest) {
+    const nextBestWords = nextBest.toLowerCase().replace(/[^a-z\s]/g, "").split(/\s+/).filter(w => w.length > 4);
+    const reversalRefsNextBest = nextBestWords.some(w => reversalLower.includes(w));
+    const hasOverturnLanguage = /\b(if|when|unless|only\s+if|except\s+when|drops?\s+below|falls?\s+below|exceeds?|reaches|reverses?|changes?|shifts?|eliminates?|removes?|invalidates?|overrides?)\b/i.test(reversal);
+
+    if (!reversalRefsNextBest && !hasOverturnLanguage) {
+      return {
+        valid: false,
+        reason: `reversal does not demonstrate sufficiency to overturn dominant constraint against next-best surviving constraint "${nextBest.slice(0, 40)}" — must specify condition that would make the dominant no longer outweigh the alternative`,
+      };
+    }
+  }
+
+  return { valid: true, reason: "" };
+}
+
+function findNextBestSurvivingConstraint(state: DecisionState): string | null {
+  if (!state.constraintSelection) return null;
+
+  const eliminations = state.constraintSelection.eliminations || [];
+  if (eliminations.length === 0) return null;
+
+  const lastRound = eliminations[eliminations.length - 1];
+  if (lastRound && lastRound.loser) return lastRound.loser;
+
+  const discarded = state.constraintSelection.discarded || [];
+  if (discarded.length > 0) return discarded[0];
+
+  return null;
+}
+
+function validateSynthesisOverrideGuard(
+  fields: CorrectedOutput,
+  state: DecisionState
+): { valid: boolean; reasons: string[] } {
+  const reasons: string[] = [];
+  if (!state.constraintSelection) return { valid: true, reasons };
+
+  const discarded = state.constraintSelection.discarded || [];
+  if (discarded.length === 0) return { valid: true, reasons };
+
+  const fieldsToCheck: { name: string; value: string }[] = [
+    { name: "DECISION", value: fields.decision },
+    { name: "WHY", value: fields.why },
+    { name: "PRIMARY RISK", value: fields.primaryRisk },
+  ];
+
+  for (const discardedConstraint of discarded) {
+    const discardedWords = discardedConstraint.toLowerCase().replace(/[^a-z\s]/g, "").split(/\s+/).filter(w => w.length > 3);
+    if (discardedWords.length === 0) continue;
+
+    for (const field of fieldsToCheck) {
+      const fieldLower = field.value.toLowerCase();
+
+      if (discardedConstraint.length <= 20) {
+        const exactMatch = fieldLower.includes(discardedConstraint.toLowerCase());
+        if (exactMatch) {
+          reasons.push(`${field.name} contains exact discarded constraint "${discardedConstraint.slice(0, 60)}"`);
+          continue;
+        }
+      }
+
+      const matchCount = discardedWords.filter(w => fieldLower.includes(w)).length;
+      const matchRatio = discardedWords.length > 0 ? matchCount / discardedWords.length : 0;
+
+      if (matchRatio >= 0.5) {
+        reasons.push(`${field.name} semantically references discarded constraint "${discardedConstraint.slice(0, 60)}"`);
+      }
+    }
+  }
+
+  const dominant = state.constraintSelection.dominant;
+  if (dominant && state.dominantConstraint && dominant !== state.dominantConstraint) {
+    reasons.push("constraintSelection.dominant diverged from state.dominantConstraint — synthesis may have distorted outcome");
+  }
+
+  if (dominant) {
+    const dominantWords = dominant.toLowerCase().replace(/[^a-z\s]/g, "").split(/\s+/).filter(w => w.length > 4);
+    if (dominantWords.length > 0) {
+      const decisionLower = fields.decision.toLowerCase();
+      const whyLower = fields.why.toLowerCase();
+      const decisionAligned = dominantWords.some(w => decisionLower.includes(w));
+      const whyAligned = dominantWords.some(w => whyLower.includes(w));
+
+      if (!decisionAligned && !whyAligned && fields.decision.trim().length > 10 && fields.why.trim().length > 10) {
+        reasons.push(`DECISION and WHY do not semantically align with dominant constraint "${dominant.slice(0, 40)}" — synthesis may have drifted from actual state outcome`);
+      }
+    }
+  }
+
+  if (state.finalDecision && fields.decision.trim()) {
+    const stateDecisionWords = state.finalDecision.toLowerCase().replace(/[^a-z\s]/g, "").split(/\s+/).filter(w => w.length > 4);
+    const outputDecisionWords = fields.decision.toLowerCase().replace(/[^a-z\s]/g, "").split(/\s+/).filter(w => w.length > 4);
+    if (stateDecisionWords.length > 2 && outputDecisionWords.length > 2) {
+      const overlap = outputDecisionWords.filter(w => stateDecisionWords.includes(w));
+      if (overlap.length === 0) {
+        reasons.push("DECISION output has no semantic overlap with state.finalDecision — synthesis may have replaced the actual decision");
+      }
+    }
+  }
+
+  return { valid: reasons.length === 0, reasons };
+}
+
+function validateSparseInputConfidence(
+  state: DecisionState
+): { cappedAt: "High" | "Medium" | "Low" | null; reason: string } {
+  if (state.stability.stabilityVerdict === "unstable" ||
+      state.stability.volatilityLevel === "high" ||
+      state.monitoring.systemState === "critical") {
+    return { cappedAt: "Low", reason: "instability detected (unstable verdict, high volatility, or critical state) — caps at Low" };
+  }
+
+  if (state.constraintSelection?.tieBreakUsed) {
+    return { cappedAt: "Medium", reason: "tie-break was used during constraint selection — caps at Medium" };
+  }
+
+  const userInput = state.metadata.userInput || "";
+  const hasConcreteTradeoff = /\b(vs\.?|versus|or|instead of|compared to|trade.?off|cost.?benefit)\b/i.test(userInput) &&
+    /\b(money|income|salary|\$\d|savings|time|months?|years?|family|child|kids?|career|job)\b/i.test(userInput);
+  const hasConsequenceWeight = /\b(risk|lose|losing|fail|bankrupt|harm|damage|irreversible|permanent|critical|urgent)\b/i.test(userInput);
+  const hasEnoughEvidence = state.activeConstraints.length >= 1 && !!state.dominantConstraint;
+
+  if (!hasConcreteTradeoff && !hasConsequenceWeight) {
+    return { cappedAt: "Low", reason: "sparse input — missing concrete tradeoff and consequence weight" };
+  }
+  if (!hasEnoughEvidence) {
+    return { cappedAt: "Low", reason: "sparse input — insufficient evidence for dominant constraint grounding" };
+  }
+
+  const isFallbackMode = state.pressure.pressureVerdict === "fragile"
+    || state.stability.stabilityVerdict === "conditional"
+    || (state.stability.confidenceScore !== null && state.stability.confidenceScore <= 0.5);
+  if (isFallbackMode) {
+    return { cappedAt: "Low", reason: "fallback mode continuation — fragile pressure, conditional stability, or low confidence score caps at Low" };
+  }
+
+  return { cappedAt: null, reason: "" };
 }
 
 function validateDecision(decision: string): { valid: boolean; reason: string } {
@@ -509,11 +921,29 @@ function validateRiskWhoWhatWhen(risk: string): { valid: boolean; reasons: strin
   const hasWhat = /\b(lose|losing|loss|miss|missing|forfeit|drain|exhaust|deplete|cut|reduce|eliminate|destroy|collapse|fail|break|end|terminate|expire|default|burn|gap|shortfall|deficit|insolvency|bankrupt|evict|foreclose|suffer|struggle|decline|worsen|deteriorate|destabilize|disrupt|jeopardize|compromise|undermine|neglect|abandon|sacrifice|risk|erode|damage|harm|hurt|impact|strain|overwhelm|regress|stagnate|lack|unable|without|cannot)\b/i.test(lower);
   if (!hasWhat) reasons.push("missing WHAT breaks");
 
-  const hasWhen = /\b(within|before|after|by|during|in\s+\d|over\s+\d|\d+\s*(?:days?|weeks?|months?|years?)|immediately|today|tomorrow|this\s+(?:week|month|quarter|year)|next\s+(?:week|month|quarter|year)|once|when|until|as soon as|now|right now|currently|at this point|meantime|meanwhile|while|if\s+\w+\s+(?:leave|change|switch|quit|take|accept|start)|already|ongoing|transition|period|phase|stage|critical\s+time|formative|window)\b/i.test(lower);
-  if (!hasWhen && hasWho && hasWhat) {
-    // WHEN is soft — if WHO and WHAT are present and risk is specific, allow it
-  } else if (!hasWhen) {
-    reasons.push("missing WHEN it happens");
+  const FUZZY_WHEN_REJECTED = [
+    /\bbefore things get worse\b/i,
+    /\bin the near term\b/i,
+    /\beventually\b/i,
+    /\bat some point\b/i,
+    /\bdown the (road|line)\b/i,
+    /\bin time\b/i,
+    /\bsooner or later\b/i,
+  ];
+  const hasFuzzyWhen = FUZZY_WHEN_REJECTED.some(p => p.test(lower));
+  if (hasFuzzyWhen) {
+    reasons.push("WHEN uses rejected fuzzy temporal language");
+  }
+
+  const hasExplicitWhen = /\b(within|before|after|by|during|in\s+\d|over\s+\d|\d+\s*(?:days?|weeks?|months?|years?)|immediately|today|tomorrow|this\s+(?:week|month|quarter|year)|next\s+(?:week|month|quarter|year)|once|as soon as|now|right now|already|transition|critical\s+time|formative|window)\b/i.test(lower);
+  const hasContingencyWhen = /\b(if\s+\w+\s+(?:leave|change|switch|quit|take|accept|start|lose|drop|miss|fail)|when\s+\w+\s+(?:leave|change|switch|quit|take|happen|run out|expire|end)|until\s+\w+\s+(?:stabilize|recover|secure|find|land))\b/i.test(lower);
+  const hasWhen = hasExplicitWhen || hasContingencyWhen;
+  if (!hasWhen && !hasFuzzyWhen) {
+    if (hasWho && hasWhat) {
+      reasons.push("missing WHEN — no explicit timeframe, implied timing window, or contingency event");
+    } else {
+      reasons.push("missing WHEN it happens");
+    }
   }
 
   const GENERIC_RISK_PATTERNS = [
@@ -648,7 +1078,7 @@ function validateCausalChain(why: string, dominantConstraint: string | null): { 
   return { valid: true, reason: "" };
 }
 
-function validateWhy(why: string, dominantConstraint: string | null, decision: string): { valid: boolean; reasons: string[] } {
+function validateWhy(why: string, dominantConstraint: string | null, decision: string, state?: DecisionState | null): { valid: boolean; reasons: string[] } {
   const reasons: string[] = [];
   if (!why.trim()) { reasons.push("empty"); return { valid: false, reasons }; }
 
@@ -664,21 +1094,45 @@ function validateWhy(why: string, dominantConstraint: string | null, decision: s
     if (why.toLowerCase().includes(banned)) reasons.push(`banned language: '${banned}'`);
   }
 
+  const whyLower = why.toLowerCase();
+  const multiCauseJoiners = /\b(?:and|or|while|but)\b/gi;
+  const joinerMatches = whyLower.match(multiCauseJoiners) || [];
+  if (joinerMatches.length >= 1) {
+    const parts = why.split(/\b(?:and|or|while|but)\b/i).map(p => p.trim()).filter(p => p.length > 10);
+    if (parts.length >= 2) {
+      const p1HasCause = /\b(because|since|due to|risk|loss|harm|fail|income|savings|child|family|financial|stability|depend|deadline|runway|irreversib)\b/i.test(parts[0]);
+      const p2HasCause = /\b(because|since|due to|risk|loss|harm|fail|income|savings|child|family|financial|stability|depend|deadline|runway|irreversib)\b/i.test(parts[1]);
+      if (p1HasCause && p2HasCause) {
+        reasons.push("WHY joins multiple causal drivers with conjunction — must be single driver");
+      }
+    }
+  }
+
   const singleDriverCheck = validateWhyIsSingleDriver(why);
   if (!singleDriverCheck.valid) {
     reasons.push(...singleDriverCheck.reasons);
   }
 
-  // Post-sentence-gate: WHY must align to dominantConstraint — single-driver assertion check
   if (dominantConstraint && dominantConstraint.trim()) {
     const normalizedWhy = why.toLowerCase().replace(/[^a-z0-9\s]/g, "").trim();
     const normalizedDominant = dominantConstraint.toLowerCase().replace(/[^a-z0-9\s]/g, "").trim();
-    // WHY must contain or substantially overlap the dominant constraint text
     const dominantWords = normalizedDominant.split(/\s+/).filter(w => w.length > 4);
     const matchCount = dominantWords.filter(w => normalizedWhy.includes(w)).length;
     const overlapRatio = dominantWords.length > 0 ? matchCount / dominantWords.length : 1;
     if (overlapRatio < 0.4) {
       reasons.push("WHY does not align to dominantConstraint — must use dominant constraint verbatim");
+    }
+  }
+
+  if (state?.constraintSelection?.discarded && state.constraintSelection.discarded.length > 0) {
+    for (const discarded of state.constraintSelection.discarded) {
+      const discardedWords = discarded.toLowerCase().replace(/[^a-z\s]/g, "").split(/\s+/).filter(w => w.length > 5);
+      if (discardedWords.length < 2) continue;
+      const matchCount = discardedWords.filter(w => whyLower.includes(w)).length;
+      const matchRatio = discardedWords.length > 0 ? matchCount / discardedWords.length : 0;
+      if (matchRatio >= 0.5) {
+        reasons.push(`WHY semantically references discarded constraint: "${discarded.slice(0, 60)}"`);
+      }
     }
   }
 
@@ -1089,14 +1543,21 @@ function enforceWordLimit(fields: CorrectedOutput): CorrectedOutput {
 
   const result = { ...fields };
 
-  const whySentences = result.why.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
-  if (whySentences.length > 2) {
-    result.why = whySentences.slice(0, 2).join(" ");
-  }
+  const fieldOrder: (keyof CorrectedOutput)[] = ["primaryRisk", "why", "whatWouldMakeThisWrong", "doThisNext"];
+  for (const field of fieldOrder) {
+    const currentTotal = countWords(`${result.decision} ${result.primaryRisk} ${result.why} ${result.whatWouldMakeThisWrong} ${result.doThisNext} ${result.confidence}`);
+    if (currentTotal <= 120) break;
 
-  const riskSentences = result.primaryRisk.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
-  if (riskSentences.length > 2) {
-    result.primaryRisk = riskSentences.slice(0, 1).join(" ");
+    const val = result[field];
+    if (!val.trim()) continue;
+
+    const words = val.split(/\s+/);
+    if (words.length <= 8) continue;
+
+    const compressed = enforceSingleSentence(val);
+    if (compressed && countWords(compressed) < countWords(val)) {
+      (result as any)[field] = compressed;
+    }
   }
 
   return result;
@@ -1146,6 +1607,37 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
   const corrected = { ...fields };
 
   const textFields: (keyof CorrectedOutput)[] = ["decision", "primaryRisk", "why", "whatWouldMakeThisWrong", "doThisNext"];
+
+  // ═══ VALIDATOR ORDER (1): Single Sentence Enforcement ═══
+  for (const field of textFields) {
+    (corrected as any)[field] = fixUnmatchedParens(corrected[field]);
+  }
+
+  for (const field of textFields) {
+    if (/^[-•*]\s/m.test(corrected[field])) {
+      (corrected as any)[field] = corrected[field].replace(/^[-•*]\s+/gm, "").replace(/\n/g, " ").replace(/\s{2,}/g, " ").trim();
+      corrections.push(`${field}: removed bullet points`);
+    }
+  }
+
+  const singleSentenceFields: (keyof CorrectedOutput)[] = ["decision", "primaryRisk", "why", "whatWouldMakeThisWrong", "doThisNext"];
+  for (const field of singleSentenceFields) {
+    const gated = enforceSingleSentence(corrected[field]);
+    if (!gated && corrected[field].trim()) {
+      let fallback = "";
+      if (field === "decision") fallback = enforceSingleSentence(state.finalDecision || "") || "";
+      else if (field === "primaryRisk") fallback = enforceSingleSentence(state.primaryRisk || "") || "";
+      else if (field === "why") fallback = buildStructuredWhy(state);
+      else if (field === "whatWouldMakeThisWrong") fallback = enforceSingleSentence(buildReversal(state)) || "";
+      else if (field === "doThisNext") fallback = enforceSingleSentence(buildAction(state)) || "";
+      (corrected as any)[field] = fallback;
+      corrections.push(`${field}: hard-gated (multi-sentence) — regenerated from state`);
+    } else {
+      (corrected as any)[field] = gated;
+    }
+  }
+
+  // ═══ VALIDATOR ORDER (2): Banned Language ═══
   for (const field of textFields) {
     if (containsBannedPhrase(corrected[field])) {
       (corrected as any)[field] = stripBannedPhrases(corrected[field]);
@@ -1154,15 +1646,63 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
   }
 
   for (const field of textFields) {
-    (corrected as any)[field] = fixUnmatchedParens(corrected[field]);
-  }
-
-  for (const field of textFields) {
     if (containsGenericPhrase(corrected[field])) {
       const sentences = corrected[field].split(/(?<=[.!?])\s+/);
       const filtered = sentences.filter(s => !GENERIC_PHRASES.some(gp => s.toLowerCase().includes(gp.toLowerCase())));
       (corrected as any)[field] = filtered.join(" ").trim();
       corrections.push(`${field}: removed generic filler`);
+    }
+  }
+
+  const bannedFieldMap: Record<string, "decision" | "why" | "primaryRisk" | "whatWouldMakeThisWrong" | "doThisNext"> = {
+    decision: "decision", why: "why", primaryRisk: "primaryRisk",
+    whatWouldMakeThisWrong: "whatWouldMakeThisWrong", doThisNext: "doThisNext",
+  };
+  for (const field of textFields) {
+    const bannedCheck = validateFieldBannedLanguage(corrected[field], bannedFieldMap[field]);
+    if (!bannedCheck.valid) {
+      for (const hedge of HEDGING_WORDS) {
+        (corrected as any)[field] = corrected[field].replace(new RegExp(`\\b${hedge}\\b`, "gi"), "").replace(/\s{2,}/g, " ").trim();
+      }
+      for (const advisory of ADVISORY_LANGUAGE_PATTERNS) {
+        (corrected as any)[field] = corrected[field].replace(new RegExp(advisory.replace(/\s+/g, "\\s+"), "gi"), "").replace(/\s{2,}/g, " ").trim();
+      }
+      corrections.push(`${field}: removed banned language (${bannedCheck.reasons.join("; ")})`);
+    }
+  }
+
+  // ═══ VALIDATOR ORDER (3): Dominant Assertion / Anti-Blending ═══
+  for (const field of textFields) {
+    const assertionCheck = validateDominantAssertion(corrected[field], field);
+    if (!assertionCheck.valid) {
+      ruleViolations.push(`dominantAssertion_${field}`);
+      corrections.push(`${field}: DOMINANT ASSERTION violation — ${assertionCheck.reason}`);
+    }
+  }
+
+  const antiBlendFields: { field: keyof CorrectedOutput; name: "why" | "primaryRisk" | "whatWouldMakeThisWrong" }[] = [
+    { field: "why", name: "why" },
+    { field: "primaryRisk", name: "primaryRisk" },
+    { field: "whatWouldMakeThisWrong", name: "whatWouldMakeThisWrong" },
+  ];
+  for (const { field, name } of antiBlendFields) {
+    const blendCheck = validateAntiBlending(corrected[field], name);
+    if (!blendCheck.valid) {
+      ruleViolations.push(`antiBlending_${field}`);
+      corrections.push(`${field}: ANTI-BLENDING violation — ${blendCheck.reason}`);
+    }
+  }
+
+  // ═══ VALIDATOR ORDER (4): Field-Specific Semantic Checks ═══
+  const decFrameCheck = validateDecisionFrame(corrected.decision);
+  if (!decFrameCheck.valid) {
+    corrected.decision = rewriteDecision(corrected.decision);
+    corrections.push(`DECISION FRAME: rewritten (${decFrameCheck.reasons.join("; ")})`);
+
+    const recheckFrame = validateDecisionFrame(corrected.decision);
+    if (!recheckFrame.valid) {
+      ruleViolations.push("decisionFrameNotAnchored");
+      corrections.push(`DECISION FRAME: still not constraint-anchored after rewrite (${recheckFrame.reasons.join("; ")})`);
     }
   }
 
@@ -1191,11 +1731,12 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
   }
 
   corrected.why = enforceSingleSentence(corrected.why);
-  const whyCheck = validateWhy(corrected.why, state.dominantConstraint, corrected.decision);
+  const whyCheck = validateWhy(corrected.why, state.dominantConstraint, corrected.decision, state);
   if (!whyCheck.valid) {
     const needsFullRewrite = whyCheck.reasons.some(r =>
       r.includes("sentence fragment") || r === "empty" || r.includes("too many sentences")
       || r.includes("conjunction creates list") || r.includes("multiple and/or")
+      || r.includes("multiple causal drivers") || r.includes("discarded constraint")
     );
 
     if (needsFullRewrite) {
@@ -1209,7 +1750,6 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
         }
       }
     }
-    // Hard gate: if WHY is multi-sentence after correction, regenerate from dominantConstraint only
     const gatedWhy = enforceSingleSentence(corrected.why);
     if (!gatedWhy && corrected.why.trim()) {
       corrected.why = buildStructuredWhy(state);
@@ -1221,20 +1761,6 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
     if (whyCheck.reasons.includes("empty")) {
       ruleViolations.push("whyInsufficient");
     }
-  }
-
-  const hasBullets = /^[-•*]\s/m.test(corrected.why);
-  if (hasBullets) {
-    corrected.why = corrected.why.replace(/^[-•*]\s+/gm, "").replace(/\n/g, " ").replace(/\s{2,}/g, " ").trim();
-    // Hard gate after bullet removal: if multi-sentence, regenerate from state
-    const gatedWhy = enforceSingleSentence(corrected.why);
-    if (!gatedWhy && corrected.why.trim()) {
-      corrected.why = buildStructuredWhy(state);
-      corrections.push("WHY: hard-gated after bullet removal — regenerated from dominantConstraint");
-    } else {
-      corrected.why = gatedWhy;
-    }
-    corrections.push("WHY: removed bullet points");
   }
 
   const revCheck = validateReversal(corrected.whatWouldMakeThisWrong);
@@ -1253,40 +1779,8 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
     corrections.push(`REVERSAL: corrected (${revCheck.reasons.join("; ")})`);
   }
 
-  // Hard gate: sentence count enforcement — regenerate from DecisionState on multi-sentence (never truncate)
-  // After regeneration, re-apply sentence gate to ensure single-sentence from state as well.
-  const gatedDecision = enforceSingleSentence(corrected.decision);
-  if (!gatedDecision && corrected.decision.trim()) {
-    const fallbackDecision = state.finalDecision || "";
-    // Re-apply gate to state fallback — never allow multi-sentence text through
-    corrected.decision = enforceSingleSentence(fallbackDecision) || "";
-    corrections.push("DECISION: hard-gated (multi-sentence) — regenerated from state.finalDecision");
-  } else {
-    corrected.decision = gatedDecision;
-  }
-
-  const gatedRisk = enforceSingleSentence(corrected.primaryRisk);
-  if (!gatedRisk && corrected.primaryRisk.trim()) {
-    const fallbackRisk = state.primaryRisk || "";
-    // Re-apply gate to state fallback — never allow multi-sentence text through
-    corrected.primaryRisk = enforceSingleSentence(fallbackRisk) || "";
-    corrections.push("PRIMARY RISK: hard-gated (multi-sentence) — regenerated from state.primaryRisk");
-  } else {
-    corrected.primaryRisk = gatedRisk;
-  }
   if (corrected.primaryRisk && !corrected.primaryRisk.endsWith(".")) corrected.primaryRisk += ".";
 
-  const gatedReversal = enforceSingleSentence(corrected.whatWouldMakeThisWrong);
-  if (!gatedReversal && corrected.whatWouldMakeThisWrong.trim()) {
-    const fallbackReversal = buildReversal(state);
-    // Re-apply gate to state fallback — never allow multi-sentence text through
-    corrected.whatWouldMakeThisWrong = enforceSingleSentence(fallbackReversal) || "";
-    corrections.push("REVERSAL: hard-gated (multi-sentence) — regenerated from state");
-  } else {
-    corrected.whatWouldMakeThisWrong = gatedReversal;
-  }
-
-  // WHO/WHAT/WHEN structure required — try state.primaryRisk, then dominant-constraint-anchored re-synthesis
   const riskStructureCheck = validateRiskWhoWhatWhen(corrected.primaryRisk);
   if (!riskStructureCheck.valid) {
     const statePrimaryRisk = state.primaryRisk || "";
@@ -1302,21 +1796,12 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
         corrected.primaryRisk = constraintAnchored.endsWith(".") ? constraintAnchored : constraintAnchored + ".";
         corrections.push(`PRIMARY RISK STRUCTURE: re-synthesized from dominant constraint (${riskStructureCheck.reasons.join("; ")})`);
       } else {
-        const bestAvailable = constraintAnchored.trim().length > 20 ? constraintAnchored : (gatedStatePrimaryRisk.trim() || corrected.primaryRisk.trim());
-        if (bestAvailable.length > 20) {
-          console.warn(`[CORRECTION] PRIMARY RISK STRUCTURE: state also fails WHO/WHAT/WHEN — keeping best available (${recheck.reasons.join("; ")})`);
-          corrected.primaryRisk = bestAvailable.endsWith(".") ? bestAvailable : bestAvailable + ".";
-          corrections.push(`PRIMARY RISK STRUCTURE: WHO/WHAT/WHEN soft-fail — kept best available risk (${riskStructureCheck.reasons.join("; ")})`);
-        } else {
-          console.warn(`[CORRECTION] PRIMARY RISK STRUCTURE: state also fails WHO/WHAT/WHEN — blanking (${recheck.reasons.join("; ")})`);
-          corrected.primaryRisk = "";
-          corrections.push(`PRIMARY RISK STRUCTURE: hard-blocked (state also fails WHO/WHAT/WHEN: ${riskStructureCheck.reasons.join("; ")})`);
-        }
+        ruleViolations.push("riskWhoWhatWhenHardFail");
+        corrections.push(`PRIMARY RISK STRUCTURE: WHO/WHAT/WHEN hard-fail (${riskStructureCheck.reasons.join("; ")})`);
       }
     }
   }
 
-  // Reversal grounding — try buildReversal(state), then strip fabricated numbers, before blanking
   const reversalGroundingCheck = validateReversalGrounding(corrected.whatWouldMakeThisWrong, state);
   if (!reversalGroundingCheck.valid) {
     const stateReversal = buildReversal(state);
@@ -1335,16 +1820,20 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
           corrected.whatWouldMakeThisWrong = bestStripped;
           corrections.push(`REVERSAL GROUNDING: stripped fabricated numbers (${reversalGroundingCheck.reasons.join("; ")})`);
         } else {
-          console.warn(`[CORRECTION] REVERSAL GROUNDING: stripped reversal still fails grounding — blanking (${stripRecheck.reasons.join("; ")})`);
           corrected.whatWouldMakeThisWrong = "";
-          corrections.push(`REVERSAL GROUNDING: hard-blocked (stripped reversal still fails: ${stripRecheck.reasons.join("; ")})`);
+          corrections.push(`REVERSAL GROUNDING: hard-blocked (${stripRecheck.reasons.join("; ")})`);
         }
       } else {
-        console.warn(`[CORRECTION] REVERSAL GROUNDING: state also fails grounding — blanking (${recheck.reasons.join("; ")})`);
         corrected.whatWouldMakeThisWrong = "";
-        corrections.push(`REVERSAL GROUNDING: hard-blocked (state also fails grounding: ${reversalGroundingCheck.reasons.join("; ")})`);
+        corrections.push(`REVERSAL GROUNDING: hard-blocked (${reversalGroundingCheck.reasons.join("; ")})`);
       }
     }
+  }
+
+  const reversalSuffCheck = validateReversalSufficiency(corrected.whatWouldMakeThisWrong, state);
+  if (!reversalSuffCheck.valid) {
+    ruleViolations.push("reversalInsufficientToOverturn");
+    corrections.push(`REVERSAL SUFFICIENCY: ${reversalSuffCheck.reason}`);
   }
 
   const actionCheck = validateAction(corrected.doThisNext);
@@ -1380,11 +1869,15 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
     corrections.push(`ACTION: corrected (${actionCheck.reasons.join("; ")})`);
   }
 
-  // Hard gate: DO THIS NEXT must be single sentence — re-apply gate after state regeneration (never truncate, never fallback to multi-sentence)
+  const singleActionCheck = validateSingleAction(corrected.doThisNext);
+  if (!singleActionCheck.valid) {
+    ruleViolations.push("actionMultipleActions");
+    corrections.push(`ACTION SINGLE-ACTION: ${singleActionCheck.reason}`);
+  }
+
   const gatedAction = enforceSingleSentence(corrected.doThisNext);
   if (!gatedAction && corrected.doThisNext.trim()) {
     const fallbackAction = buildAction(state);
-    // Re-apply gate to state fallback — never allow multi-sentence text through
     corrected.doThisNext = enforceSingleSentence(fallbackAction) || "";
     corrections.push("ACTION: hard-gated (multi-sentence) — regenerated from state");
   } else if (gatedAction !== corrected.doThisNext) {
@@ -1408,16 +1901,18 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
   }
 
   for (const field of textFields) {
-    if (/^[-•*]\s/m.test(corrected[field])) {
-      (corrected as any)[field] = corrected[field].replace(/^[-•*]\s+/gm, "").replace(/\n/g, " ").replace(/\s{2,}/g, " ").trim();
-      corrections.push(`${field}: removed bullet points`);
-    }
-  }
-
-  for (const field of textFields) {
     if (hasDuplicatedPhrases(corrected[field])) {
       (corrected as any)[field] = removeDuplicatedPhrases(corrected[field]);
       corrections.push(`${field}: removed duplicated phrases`);
+    }
+  }
+
+  // ═══ VALIDATOR ORDER (5): Synthesis Override Guard ═══
+  const synthGuardCheck = validateSynthesisOverrideGuard(corrected, state);
+  if (!synthGuardCheck.valid) {
+    for (const r of synthGuardCheck.reasons) {
+      ruleViolations.push("synthesisOverrideGuard");
+      corrections.push(`SYNTHESIS OVERRIDE GUARD: ${r}`);
     }
   }
 
@@ -1439,8 +1934,6 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
     ruleViolations.push("wordLimitExceeded");
   }
 
-  // Hard-block at correction-layer exit: WHY must pass single-driver check — no conjunction/list violations
-  // If WHY still fails after all corrections, clear field (INCOMPLETE_STATE). Never allow conjunction WHY through.
   if (corrected.why.trim()) {
     const finalWhyCheck = validateWhyIsSingleDriver(corrected.why);
     if (!finalWhyCheck.valid) {
@@ -1448,6 +1941,19 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
       corrected.why = "";
       ruleViolations.push("whySingleDriverViolation");
       corrections.push(`WHY SINGLE-DRIVER: hard-blocked at exit (${finalWhyCheck.reasons.join("; ")})`);
+    }
+  }
+
+  // ═══ VALIDATOR ORDER (6): Confidence Validation ═══
+  const sparseCheck = validateSparseInputConfidence(state);
+  if (sparseCheck.cappedAt) {
+    const currentConf = corrected.confidence;
+    const confRank = { "High": 3, "Medium": 2, "Low": 1 };
+    const capRank = confRank[sparseCheck.cappedAt] || 1;
+    const currentRank = confRank[currentConf] || 1;
+    if (currentRank > capRank) {
+      corrected.confidence = sparseCheck.cappedAt;
+      corrections.push(`CONFIDENCE: capped to ${sparseCheck.cappedAt} (${sparseCheck.reason})`);
     }
   }
 
@@ -1954,6 +2460,8 @@ function attemptWhyRecovery(state: DecisionState): string {
   return buildStructuredWhy(state);
 }
 
+const MAX_SHARPENING_ATTEMPTS = 3;
+
 export function applySynthesisCorrectionLayer(state: DecisionState): CorrectionResult {
   const vFlags = validateInputState(state);
   const allCorrections: string[] = [];
@@ -1972,11 +2480,13 @@ export function applySynthesisCorrectionLayer(state: DecisionState): CorrectionR
     confidence: buildConfidence(state),
   };
 
-  const MAX_PASSES = 3;
   let current = { ...raw };
   let lastRuleViolations: string[] = [];
+  let totalSharpeningAttempts = 0;
 
-  for (let pass = 0; pass < MAX_PASSES; pass++) {
+  for (let pass = 0; pass < MAX_SHARPENING_ATTEMPTS; pass++) {
+    totalSharpeningAttempts++;
+
     if (!current.whatWouldMakeThisWrong.trim()) {
       current.whatWouldMakeThisWrong = attemptReversalRecovery(state);
       if (current.whatWouldMakeThisWrong) allCorrections.push("REVERSAL: recovered from fallback source");
@@ -1997,7 +2507,7 @@ export function applySynthesisCorrectionLayer(state: DecisionState): CorrectionR
 
     if (result.corrections.length === 0 && result.ruleViolations.length === 0) break;
 
-    if (pass === MAX_PASSES - 1 && lastRuleViolations.length > 0) {
+    if (pass === MAX_SHARPENING_ATTEMPTS - 1 && lastRuleViolations.length > 0) {
       console.warn("[SYNTHESIS-CORRECTION] Unresolved violations after main loop — continuing to downstream layers:", lastRuleViolations);
     }
   }
@@ -2064,6 +2574,34 @@ export function applySynthesisCorrectionLayer(state: DecisionState): CorrectionR
   const hasLeakage = ["decision", "primaryRisk", "why", "whatWouldMakeThisWrong", "doThisNext"].some(
     f => containsBannedPhrase((current as any)[f])
   );
+
+  const hasCriticalViolations = lastRuleViolations.some(v =>
+    v === "fieldsEmpty" || v === "whySingleDriverViolation" || v === "synthesisOverrideGuard"
+    || v === "riskWhoWhatWhenHardFail" || v === "actionMultipleActions"
+    || v.startsWith("dominantAssertion_") || v.startsWith("antiBlending_")
+    || v === "reversalInsufficientToOverturn" || v === "decisionFrameNotAnchored"
+  );
+
+  if (totalSharpeningAttempts >= MAX_SHARPENING_ATTEMPTS && (finalEmpty.length > 0 || hasLeakage || hasCriticalViolations)) {
+    vFlags.finalOutputBlocked = true;
+    vFlags.finalBlockReason = `SHARPENING_VALIDATION_EXHAUSTED: max ${MAX_SHARPENING_ATTEMPTS} attempts reached — `
+      + (finalEmpty.length > 0 ? `empty fields: ${finalEmpty.join(", ")}` : "")
+      + (hasLeakage ? " leakage persists" : "")
+      + (hasCriticalViolations ? ` critical violations: ${lastRuleViolations.join(", ")}` : "");
+
+    console.error("[SYNTHESIS-CORRECTION] SHARPENING_VALIDATION_EXHAUSTED —", vFlags.finalBlockReason);
+
+    return {
+      success: false,
+      output: null,
+      correctedFields: null,
+      corrections: allCorrections,
+      hardFail: true,
+      hardFailReason: vFlags.finalBlockReason,
+      terminalState: DecisionTerminalState.SHARPENING_VALIDATION_EXHAUSTED,
+      validationFlags: vFlags,
+    };
+  }
 
   if (finalEmpty.length > 0 || hasLeakage) {
     vFlags.finalOutputBlocked = true;

@@ -1,5 +1,5 @@
 import type { DecisionState } from "./decision-state";
-import { mapConfidenceScore, resolveTerminalState, type TerminalStateResolution } from "./decision-state";
+import { DecisionTerminalState, mapConfidenceScore, resolveTerminalState, type TerminalStateResolution } from "./decision-state";
 import { validatePublicSerializerBoundary } from "./decision-validators";
 import { applySynthesisCorrectionLayer, buildCorrectionLayerErrorOutput } from "./synthesis-correction-layer";
 
@@ -165,7 +165,21 @@ export function serializePublicDecisionOutput(
   }
 
   if (correctionResult.hardFail) {
-    console.error("[PUBLIC-SERIALIZER] Synthesis correction layer hard-failed:", correctionResult.hardFailReason);
+    const terminalLabel = correctionResult.terminalState
+      ? ` [terminal: ${correctionResult.terminalState}]`
+      : "";
+    console.error(`[PUBLIC-SERIALIZER] Synthesis correction layer hard-failed${terminalLabel}:`, correctionResult.hardFailReason);
+
+    if (correctionResult.terminalState === DecisionTerminalState.SHARPENING_VALIDATION_EXHAUSTED) {
+      return JSON.stringify({
+        error: true,
+        terminalState: DecisionTerminalState.SHARPENING_VALIDATION_EXHAUSTED,
+        reason: "Output sharpening could not produce a structurally valid decision within the maximum number of correction attempts.",
+        contractSignal: "SHARPENING_VALIDATION_EXHAUSTED",
+        output: null,
+      });
+    }
+
     return buildCorrectionLayerErrorOutput(correctionResult.hardFailReason || "Unknown correction failure");
   }
 
