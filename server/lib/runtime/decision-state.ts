@@ -923,6 +923,13 @@ export function extractDecisionStateFromSynthesis(
 
   state.baselineContrastLine = extractBaselineContrastLine(synthesizedOutput, userInput);
 
+  if (adaptiveIntelligence) {
+    const existingDS = adaptiveIntelligence.decisionState as Record<string, any> | undefined;
+    if (existingDS?.constraintSelection) {
+      state.constraintSelection = existingDS.constraintSelection;
+    }
+  }
+
   return state;
 }
 

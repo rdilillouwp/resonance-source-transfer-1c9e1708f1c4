@@ -719,6 +719,125 @@ async function runSequentialLoop(
 
     console.log(`[SEQ] Session ${sessionId} loop completed (governor: tier=${governorTier}, calls=${governorModelCallCount}, escalations=${governorEscalationEvents.length}, elapsed=${Date.now() - governorLoopStartMs}ms)`);
 
+    try {
+      const csSession = await storage.getSession(sessionId);
+      const csAI = (csSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+      let csState = csAI.decisionState as import("./lib/runtime/decision-state").DecisionState | undefined;
+
+      if (!csState || !csState.sessionId) {
+        const { createInitialDecisionState } = await import("./lib/runtime/decision-state");
+        csState = createInitialDecisionState(sessionId, input, (csSession?.routeProfile as string) || "standard");
+        console.log(`[SEQ-CONSTRAINT] Session ${sessionId}: Created initial DecisionState for constraint selection (no progressive DS found)`);
+      }
+
+      if (csState && !csState.constraintSelection) {
+        const { runConstraintSelectionEngine, runPsychBoundaryGate, validateConstraintSelectionGate } = await import("./lib/runtime/constraint-selection-engine");
+
+        const csLogs = await storage.getAuditLogs(sessionId);
+        const csPhaseOutputs = csLogs
+          .filter(l => l.action === "phase_passed" && l.output)
+          .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+          .map(l => ({ phaseId: (l.details as any)?.phaseId || "unknown", output: l.output || "" }));
+
+        const csCoreOutputs = csPhaseOutputs.filter(p => !p.phaseId.startsWith("psych_"));
+        const csPsychOutputs = csPhaseOutputs.filter(p => p.phaseId.startsWith("psych_"));
+
+        let updatedState = { ...csState };
+
+        const selectionResult = await runConstraintSelectionEngine(
+          sessionId,
+          updatedState,
+          csCoreOutputs,
+          input,
+        );
+
+        updatedState = {
+          ...updatedState,
+          constraintSelection: selectionResult.constraintSelection,
+        };
+
+        if (selectionResult.constraintSelection.dominant) {
+          updatedState.dominantConstraint = selectionResult.constraintSelection.dominant;
+        }
+
+        if (selectionResult.confidenceAdjustment !== null) {
+          updatedState = {
+            ...updatedState,
+            stability: {
+              ...updatedState.stability,
+              confidenceScore: selectionResult.confidenceAdjustment,
+            },
+          };
+        }
+
+        console.log(`[SEQ-CONSTRAINT] Session ${sessionId}: Selection complete — dominant="${selectionResult.constraintSelection.dominant?.slice(0, 60)}", candidates=${selectionResult.constraintSelection.candidates.length}, rounds=${selectionResult.constraintSelection.eliminations.length}`);
+
+        if (csPsychOutputs.length > 0 && updatedState.constraintSelection && !updatedState.constraintSelection.reselectionTriggered) {
+          const psychResult = await runPsychBoundaryGate(
+            sessionId,
+            updatedState,
+            csPsychOutputs,
+            csPhaseOutputs,
+            input,
+          );
+
+          if (psychResult) {
+            updatedState = {
+              ...updatedState,
+              constraintSelection: psychResult.constraintSelection,
+            };
+            if (psychResult.constraintSelection.dominant) {
+              updatedState.dominantConstraint = psychResult.constraintSelection.dominant;
+            }
+            if (psychResult.confidenceAdjustment !== null) {
+              updatedState = {
+                ...updatedState,
+                stability: {
+                  ...updatedState.stability,
+                  confidenceScore: psychResult.confidenceAdjustment,
+                },
+              };
+            }
+            console.log(`[SEQ-CONSTRAINT] Session ${sessionId}: Psych reselection — new dominant="${psychResult.constraintSelection.dominant?.slice(0, 60)}"`);
+          }
+        }
+
+        let gateResult = validateConstraintSelectionGate(updatedState);
+        if (!gateResult.valid) {
+          console.warn(`[SEQ-CONSTRAINT] Session ${sessionId}: Validation gate FAILED — ${gateResult.errors.join("; ")} — retrying`);
+          try {
+            const retryResult = await runConstraintSelectionEngine(
+              sessionId,
+              updatedState,
+              [...csCoreOutputs, ...csPsychOutputs],
+              input,
+            );
+            updatedState = {
+              ...updatedState,
+              constraintSelection: retryResult.constraintSelection,
+            };
+            if (retryResult.constraintSelection.dominant) {
+              updatedState.dominantConstraint = retryResult.constraintSelection.dominant;
+            }
+            gateResult = validateConstraintSelectionGate(updatedState);
+          } catch (retryErr: any) {
+            console.error(`[SEQ-CONSTRAINT] Session ${sessionId}: Retry failed:`, retryErr?.message);
+          }
+        }
+
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          decisionState: updatedState,
+        });
+
+        console.log(`[SEQ-CONSTRAINT] Session ${sessionId}: Constraint selection persisted (gate=${gateResult.valid ? "PASSED" : "FAILED"})`);
+      } else if (csState?.constraintSelection) {
+        console.log(`[SEQ-CONSTRAINT] Session ${sessionId}: Constraint selection already exists — skipping`);
+      }
+    } catch (csErr: any) {
+      console.error(`[SEQ-CONSTRAINT] Session ${sessionId}: Constraint selection engine error:`, csErr?.message ?? String(csErr));
+      await storage.createAuditLog({ sessionId, action: "seq_constraint_selection_failed", details: { error: (csErr?.message ?? String(csErr)).slice(0, 500) } }).catch(() => {});
+    }
+
     const finalSess = await storage.getSession(sessionId);
     const finalStatus = finalSess?.status || "completed";
 
@@ -947,7 +1066,14 @@ async function runSequentialLoop(
               currentAI
             );
 
-            const { finalState, terminalResolution } = await enforcePostSynthesisContract(decisionState, synthResult.synthesizedOutput, synthOriginalInput);
+            let { finalState, terminalResolution } = await enforcePostSynthesisContract(decisionState, synthResult.synthesizedOutput, synthOriginalInput);
+
+            if (finalState.constraintSelection && finalState.dominantConstraint && finalState.constraintSelection.dominant !== finalState.dominantConstraint) {
+              const syncedCS = { ...finalState.constraintSelection, dominant: finalState.dominantConstraint };
+              const unfrozen = { ...finalState, constraintSelection: syncedCS };
+              finalState = Object.freeze(unfrozen) as typeof finalState;
+            }
+
             const publicOutput = serializePublicDecisionOutput(finalState);
 
             const privateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);

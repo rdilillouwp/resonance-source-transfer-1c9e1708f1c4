@@ -457,7 +457,7 @@ function rewriteDecision(decision: string): string {
   return fixed.trim();
 }
 
-function validatePrimaryRisk(risk: string, dominantConstraint: string | null): { valid: boolean; reasons: string[] } {
+function validatePrimaryRisk(risk: string, dominantConstraint: string | null, userInput?: string): { valid: boolean; reasons: string[] } {
   const reasons: string[] = [];
   if (!risk.trim()) { reasons.push("empty"); return { valid: false, reasons }; }
 
@@ -482,6 +482,17 @@ function validatePrimaryRisk(risk: string, dominantConstraint: string | null): {
       if (overlap.length === 0) {
         reasons.push("misaligned with dominant constraint");
       }
+    }
+  }
+
+  if (userInput && userInput.trim()) {
+    const inputNumbers = (userInput.match(/\$?[\d,]+k?/gi) || []).map(n => n.replace(/[$,]/g, "").toLowerCase());
+    const inputSpecifics = userInput.toLowerCase().match(/\b(child|kid|son|daughter|spouse|partner|wife|husband|\d+[- ]year[- ]old|\d+\s*(?:years?|months?|weeks?)|school|behavioral|company|startup|role|position|leadership)\b/gi) || [];
+    const riskLower = risk.toLowerCase();
+    const hasInputNumber = inputNumbers.some(n => riskLower.includes(n));
+    const hasInputSpecific = inputSpecifics.some(s => riskLower.includes(s.toLowerCase()));
+    if (!hasInputNumber && !hasInputSpecific) {
+      reasons.push("risk contains no scenario-specific facts from user input (no numbers, names, or details)");
     }
   }
 
@@ -512,6 +523,8 @@ function validateRiskWhoWhatWhen(risk: string): { valid: boolean; reasons: strin
     /risk of adverse outcome/i,
     /you face financial risk/i,
     /financial consequences/i,
+    /^loss of (?:stable |current )?income\b/i,
+    /threatens (?:your )?(?:family'?s? )?financial (?:dependency|stability|security)/i,
   ];
   for (const p of GENERIC_RISK_PATTERNS) {
     if (p.test(lower)) {
@@ -536,16 +549,15 @@ function validateReversalGrounding(reversal: string, state: DecisionState): { va
     reasons.push("not grounded — no input number, binary event, or observable event category");
   }
 
-  const FABRICATED_PRECISION = /\b(?:exactly|precisely)\s+\d/i;
-  if (FABRICATED_PRECISION.test(reversal)) {
-    const inputNumbers = userInput.match(/\d[\d,.]*/g) || [];
-    const reversalNumbers = reversal.match(/\d[\d,.]*/g) || [];
+  if (hasNumber && userInput.trim()) {
+    const inputNumbers = (userInput.match(/\d[\d,.]*/g) || []).map(n => n.replace(/,/g, ""));
+    const reversalNumbers = (reversal.match(/\d[\d,.]*/g) || []).map(n => n.replace(/,/g, ""));
+    const TRIVIAL_NUMBERS = new Set(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
     for (const rn of reversalNumbers) {
-      const normalizedRn = rn.replace(/,/g, "");
-      const isFromInput = inputNumbers.some(inn => inn.replace(/,/g, "") === normalizedRn);
+      if (TRIVIAL_NUMBERS.has(rn)) continue;
+      const isFromInput = inputNumbers.some(inn => inn === rn);
       if (!isFromInput) {
-        reasons.push(`fabricated precision: '${rn}' not found in user input`);
-        break;
+        reasons.push(`fabricated number: '${rn}' not found in user input`);
       }
     }
   }
@@ -571,6 +583,28 @@ function validateReversalGrounding(reversal: string, state: DecisionState): { va
   }
 
   return { valid: reasons.length === 0, reasons };
+}
+
+function stripFabricatedNumbers(text: string, state: DecisionState): string {
+  if (!text.trim()) return "";
+  const userInput = state.metadata.userInput || "";
+  const inputNumbers = (userInput.match(/\d[\d,.]*/g) || []).map(n => n.replace(/,/g, ""));
+  const TRIVIAL_NUMBERS = new Set(["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+
+  let result = text;
+  const reversalNumbers = (text.match(/\$?\d[\d,.]*%?/g) || []);
+  for (const rn of reversalNumbers) {
+    const rawNum = rn.replace(/[$,%]/g, "").replace(/,/g, "");
+    if (TRIVIAL_NUMBERS.has(rawNum)) continue;
+    const isFromInput = inputNumbers.some(inn => inn === rawNum);
+    if (!isFromInput) {
+      result = result.replace(new RegExp(rn.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*", "g"), "");
+    }
+  }
+  result = result.replace(/\s{2,}/g, " ").replace(/\s+([.,;:!?])/g, "$1").trim();
+  if (result.endsWith(" or") || result.endsWith(" and")) result = result.slice(0, -3).trim();
+  if (!result.endsWith(".") && result.length > 0) result += ".";
+  return result;
 }
 
 function reduceToPrimaryRisk(text: string): string {
@@ -751,13 +785,43 @@ function cleanAndValidateSentence(text: string, prefix: string): string | null {
 }
 
 function buildStructuredWhy(state: DecisionState): string {
+  const selectionDominant = state.constraintSelection?.dominant;
+  if (selectionDominant && selectionDominant.trim().length > 15) {
+    let raw = selectionDominant.trim();
+    raw = raw.replace(/\s*\(family:\s*\w+\)\s*/gi, " ").trim();
+    raw = raw.replace(/\s*\(score:\s*\d+\)\s*/gi, " ").trim();
+    raw = raw.replace(/^[-•*]\s*/, "").trim();
+    const conjunctionSplit = raw.split(/[,;]\s*(?:and|or)\b/i);
+    if (conjunctionSplit.length > 1) {
+      raw = conjunctionSplit[0].trim();
+    }
+    const multiAndOr = /\b(?:and|or)\b.*\b(?:and|or)\b/i;
+    if (multiAndOr.test(raw)) {
+      raw = raw.split(/\b(?:and|or)\b/i)[0].trim();
+    }
+    if (countSentences(raw) <= 1 && raw.length > 15) {
+      let result = stripBannedPhrases(raw);
+      if (result.trim().length > 10) {
+        if (!result.endsWith(".") && !result.endsWith("!") && !result.endsWith("?")) result += ".";
+        return result;
+      }
+    }
+  }
+
   if (state.why && state.why.trim().length > 10) {
     let cleaned = state.why.trim();
     cleaned = cleaned.replace(/\s*\(family:\s*\w+\)\s*/gi, " ").trim();
     cleaned = cleaned.replace(/\s*\(score:\s*\d+\)\s*/gi, " ").trim();
+    cleaned = cleaned.replace(/^[-•*]\s*/, "").trim();
+    const conjSplit = cleaned.split(/[,;]\s*(?:and|or)\b/i);
+    if (conjSplit.length > 1) cleaned = conjSplit[0].trim();
     const whySentences = cleaned.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
     if (whySentences.length > 0) {
-      const firstSentence = stripBannedPhrases(whySentences[0].trim());
+      let firstSentence = stripBannedPhrases(whySentences[0].trim());
+      const multiAO = /\b(?:and|or)\b.*\b(?:and|or)\b/i;
+      if (multiAO.test(firstSentence)) {
+        firstSentence = firstSentence.split(/\b(?:and|or)\b/i)[0].trim();
+      }
       if (firstSentence.trim().length > 10) {
         let result = firstSentence;
         if (!result.endsWith(".") && !result.endsWith("!") && !result.endsWith("?")) result += ".";
@@ -975,7 +1039,7 @@ function buildSingleRisk(state: DecisionState): string {
   if (state.primaryRisk) {
     let risk = stripBannedPhrases(state.primaryRisk);
     risk = fixUnmatchedParens(risk);
-    const { valid } = validatePrimaryRisk(risk, state.dominantConstraint);
+    const { valid } = validatePrimaryRisk(risk, state.dominantConstraint, state.metadata.userInput);
     if (!valid) risk = reduceToPrimaryRisk(risk);
     if (!risk.endsWith(".")) risk += ".";
     return risk;
@@ -1079,7 +1143,7 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
     corrections.push(`DECISION: rewritten (${decCheck.reason})`);
   }
 
-  const riskCheck = validatePrimaryRisk(corrected.primaryRisk, state.dominantConstraint);
+  const riskCheck = validatePrimaryRisk(corrected.primaryRisk, state.dominantConstraint, state.metadata.userInput);
   if (!riskCheck.valid) {
     corrected.primaryRisk = reduceToPrimaryRisk(corrected.primaryRisk);
     if (!corrected.primaryRisk.endsWith(".")) corrected.primaryRisk += ".";
@@ -1206,21 +1270,34 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
     }
   }
 
-  // Reversal grounding — try buildReversal(state) before blanking
+  // Reversal grounding — try buildReversal(state), then strip fabricated numbers, before blanking
   const reversalGroundingCheck = validateReversalGrounding(corrected.whatWouldMakeThisWrong, state);
   if (!reversalGroundingCheck.valid) {
     const stateReversal = buildReversal(state);
-    // Never fallback to multi-sentence text — use "" if state fallback is also multi-sentence
     const gatedStateReversal = enforceSingleSentence(stateReversal) || "";
     const recheck = validateReversalGrounding(gatedStateReversal, state);
     if (recheck.valid) {
       corrected.whatWouldMakeThisWrong = gatedStateReversal;
       corrections.push(`REVERSAL GROUNDING: regenerated from state (${reversalGroundingCheck.reasons.join("; ")})`);
     } else {
-      // State also fails grounding — must signal INCOMPLETE_STATE
-      console.warn(`[CORRECTION] REVERSAL GROUNDING: state also fails grounding — blanking (${recheck.reasons.join("; ")})`);
-      corrected.whatWouldMakeThisWrong = "";
-      corrections.push(`REVERSAL GROUNDING: hard-blocked (state also fails grounding: ${reversalGroundingCheck.reasons.join("; ")})`);
+      const strippedReversal = stripFabricatedNumbers(corrected.whatWouldMakeThisWrong, state);
+      const strippedStateReversal = stripFabricatedNumbers(gatedStateReversal, state);
+      const bestStripped = strippedReversal.trim().length >= 20 ? strippedReversal : strippedStateReversal;
+      if (bestStripped.trim().length >= 20) {
+        const stripRecheck = validateReversalGrounding(bestStripped, state);
+        if (stripRecheck.valid || stripRecheck.reasons.every(r => !r.includes("not grounded"))) {
+          corrected.whatWouldMakeThisWrong = bestStripped;
+          corrections.push(`REVERSAL GROUNDING: stripped fabricated numbers (${reversalGroundingCheck.reasons.join("; ")})`);
+        } else {
+          console.warn(`[CORRECTION] REVERSAL GROUNDING: state also fails grounding — blanking (${recheck.reasons.join("; ")})`);
+          corrected.whatWouldMakeThisWrong = "";
+          corrections.push(`REVERSAL GROUNDING: hard-blocked (state also fails grounding: ${reversalGroundingCheck.reasons.join("; ")})`);
+        }
+      } else {
+        console.warn(`[CORRECTION] REVERSAL GROUNDING: state also fails grounding — blanking (${recheck.reasons.join("; ")})`);
+        corrected.whatWouldMakeThisWrong = "";
+        corrections.push(`REVERSAL GROUNDING: hard-blocked (state also fails grounding: ${reversalGroundingCheck.reasons.join("; ")})`);
+      }
     }
   }
 

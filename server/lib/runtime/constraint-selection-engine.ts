@@ -178,6 +178,7 @@ async function runPairwiseComparison(
 }
 
 const TIE_BREAK_CRITERIA = [
+  "non-recoverable dependency",
   "affects others",
   "shorter time-to-impact",
   "irreversible downside",
@@ -188,6 +189,8 @@ const TIE_BREAK_CRITERIA = [
 function constraintMatchesCriterion(constraint: string, criterion: string): boolean {
   const lower = constraint.toLowerCase();
   switch (criterion) {
+    case "non-recoverable dependency":
+      return /\b(child\s*develop|developmental|formative|school\s*age|behavioral\s*issue|parental\s*(?:attention|involvement|presence)|growing\s*up|adolescen|critical\s*(?:age|stage|window|period|years?)|one[- ]?time\s*window|irreversibl.*(?:child|kid|son|daughter|depend)|non[- ]?recover.*(?:child|kid|depend))/i.test(lower);
     case "affects others":
       return /\b(famil|child|depend|partner|spouse|people|others|team|employee|stakeholder|responsibilit)/i.test(lower);
     case "shorter time-to-impact":
@@ -203,10 +206,50 @@ function constraintMatchesCriterion(constraint: string, criterion: string): bool
   }
 }
 
+function isDevelopmentalDependency(constraint: string): boolean {
+  return /\b(child|kid|son|daughter|adolescen|school|behavioral|parental|develop|formative|growing\s*up|critical\s*(?:age|stage|window|period|years?))/i.test(constraint);
+}
+
+function isFinancialDependency(constraint: string): boolean {
+  return /\b(income|salary|financial|savings|mortgage|tuition|breadwinner|earner|expense|money|budget|debt|loan|rent|cost)/i.test(constraint);
+}
+
+function applyIntraCategoryComparison(
+  a: ConstraintSelectionCandidate,
+  b: ConstraintSelectionCandidate,
+): { winner: ConstraintSelectionCandidate; reason: string } | null {
+  if (a.category !== b.category) return null;
+
+  if (a.category === "dependency") {
+    const aIsDev = isDevelopmentalDependency(a.constraint);
+    const bIsDev = isDevelopmentalDependency(b.constraint);
+    const aIsFin = isFinancialDependency(a.constraint);
+    const bIsFin = isFinancialDependency(b.constraint);
+
+    if (aIsDev && !bIsDev && bIsFin) {
+      return {
+        winner: a,
+        reason: `Intra-category: developmental dependency outranks financial dependency — developmental windows are irreversible, financial risk is recoverable`,
+      };
+    }
+    if (bIsDev && !aIsDev && aIsFin) {
+      return {
+        winner: b,
+        reason: `Intra-category: developmental dependency outranks financial dependency — developmental windows are irreversible, financial risk is recoverable`,
+      };
+    }
+  }
+
+  return null;
+}
+
 function applyTieBreak(
   a: ConstraintSelectionCandidate,
   b: ConstraintSelectionCandidate,
 ): { winner: ConstraintSelectionCandidate; reason: string } {
+  const intraCategoryResult = applyIntraCategoryComparison(a, b);
+  if (intraCategoryResult) return intraCategoryResult;
+
   for (const criterion of TIE_BREAK_CRITERIA) {
     const aMatches = constraintMatchesCriterion(a.constraint, criterion);
     const bMatches = constraintMatchesCriterion(b.constraint, criterion);
