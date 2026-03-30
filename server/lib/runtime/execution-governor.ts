@@ -1,6 +1,7 @@
 import type { DecisionState } from "./decision-state";
 import { evaluateSufficiency, evaluateTerminalExit, isPsychEligibleInput, isEnhancingPhase, getLastCoreCriticalPhaseIndex, runSufficiencyGate } from "./sufficiency-gate";
 import { logTelemetryEvent, logSessionEvent } from "./audit-logger";
+import { applyDecisionRouteAuthority, type DecisionClassification } from "./decision-route-authority";
 
 export interface RouteAdaptation {
   added: string[];
@@ -567,6 +568,8 @@ export interface GovernorRouteSelection {
   adjustments: string[];
   authority: "governor";
   detectionResult: RouteDetectionResult;
+  decisionClassification?: DecisionClassification;
+  isDecisionSession?: boolean;
 }
 
 export function governorDetectRoute(
@@ -610,12 +613,29 @@ export function governorDetectRoute(
     adjustments.push(`${skipDecisions.length} phases pre-skipped by governor: ${skipDecisions.map(s => s.phaseId).join(", ")}`);
   }
 
+  const routeAuthority = applyDecisionRouteAuthority(input, finalPhaseIds);
+  let isDecisionSession = false;
+
+  if (routeAuthority.classification.isDecision && routeAuthority.routeEnforced && routeAuthority.enforcedPhaseIds) {
+    isDecisionSession = true;
+    const beforeCount = finalPhaseIds.length;
+    finalPhaseIds = routeAuthority.enforcedPhaseIds;
+    adjustments.push(`Decision-Route Authority enforced: ${routeAuthority.removedPhases.length} forbidden phases removed (${routeAuthority.removedPhases.join(", ")}), ${routeAuthority.addedPhases.length} decision phases ensured (${routeAuthority.addedPhases.join(", ")})`);
+    console.log(`[DECISION-ROUTE-AUTHORITY] Decision input detected (confidence=${routeAuthority.classification.confidence}), route enforced: ${beforeCount} → ${finalPhaseIds.length} phases`);
+  } else if (routeAuthority.classification.isDecision) {
+    isDecisionSession = true;
+    adjustments.push(`Decision-Route Authority: decision input detected (confidence=${routeAuthority.classification.confidence}), route already compliant`);
+    console.log(`[DECISION-ROUTE-AUTHORITY] Decision input detected (confidence=${routeAuthority.classification.confidence}), route already compliant`);
+  }
+
   return {
     phaseIds: finalPhaseIds,
     tier,
     adjustments,
     authority: "governor",
     detectionResult: { ...detected, phaseIds: finalPhaseIds },
+    decisionClassification: routeAuthority.classification,
+    isDecisionSession,
   };
 }
 

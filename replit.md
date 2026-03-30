@@ -71,6 +71,7 @@ The application features distinct Public User Interface and Admin Control Panel 
 - **Corruption Recovery & Hard Fail Enforcement**: Detects and recovers from corruption per phase, leading to hardlock on unrecoverable issues.
 - **Alignment Calibration Layer**: Classifies decision modes and input types, recomputing Value Per Run (VPR) and confidence.
 - **Session Finalization Pipeline**: A consolidated function for comprehensive session completion, including quality gates and scoring.
+- **Decision-Route Authority**: Hard gate that classifies decision-type inputs (personal tradeoffs, "what should I do") and enforces decision-only routing by stripping forbidden phase families (literal_observation, symbolic_interpretation, media_analysis, content_object), ensuring decision sessions produce `publicDecisionOutput` artifacts. Includes fail-fast forbidden-phase checks in the sequential loop and completion truth enforcement. Located in `server/lib/runtime/decision-route-authority.ts`.
 - **Execution Governor**: Sole authority for all routing decisions, including complexity classification, tier assignment, execution budgets, and phase skip decisions.
 - **Content-Aware Phase Skipping**: Dynamically skips irrelevant phases to optimize execution.
 - **Dual-Mode Execution (EXPRESS/ANALYZE)**: Allows users to select between full calibrated routes and a 2-phase pipeline.
