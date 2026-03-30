@@ -588,3 +588,9 @@ id = "VLijQWenTVoHR0aWb4LZ-"
 uri = "file://session-764-full-report.txt"
 type = "text"
 title = "Session 764 — Full Analysis Report"
+
+[[outputs]]
+id = "1e4KO7K51MW2qkuS4jMTt"
+uri = "file://session-765-full-report.txt"
+type = "text"
+title = "Session 765 — Full Analysis Report (Job Change Decision)"
