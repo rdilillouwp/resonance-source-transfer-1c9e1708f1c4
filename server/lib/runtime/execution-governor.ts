@@ -624,10 +624,12 @@ export function governorDetectRoute(
     }
   }
 
-  if (finalPhaseIds.length > budget.maxCalls) {
+  if (finalPhaseIds.length > budget.maxCalls && !isDecisionSession) {
     const excess = finalPhaseIds.length - budget.maxCalls;
     adjustments.push(`Route trimmed: ${excess} trailing phases removed to fit ${tier} tier budget of ${budget.maxCalls}`);
     finalPhaseIds = finalPhaseIds.slice(0, budget.maxCalls);
+  } else if (finalPhaseIds.length > budget.maxCalls && isDecisionSession) {
+    adjustments.push(`Decision session exempt from budget trimming: ${finalPhaseIds.length} phases retained (budget=${budget.maxCalls})`);
   }
 
   if (!isDecisionSession) {
@@ -733,10 +735,13 @@ export function governorValidateRoute(
   const adjustments: string[] = [];
   let finalPhaseIds = [...proposedPhaseIds];
 
-  if (finalPhaseIds.length > budget.maxCalls) {
+  const isDecisionValidation = decisionState?.isDecisionSession ?? false;
+  if (finalPhaseIds.length > budget.maxCalls && !isDecisionValidation) {
     const excess = finalPhaseIds.length - budget.maxCalls;
     adjustments.push(`Route trimmed: ${excess} trailing phases removed to fit ${tier} tier budget of ${budget.maxCalls}`);
     finalPhaseIds = finalPhaseIds.slice(0, budget.maxCalls);
+  } else if (finalPhaseIds.length > budget.maxCalls && isDecisionValidation) {
+    adjustments.push(`Decision session exempt from budget trimming: ${finalPhaseIds.length} phases retained`);
   }
 
   const skipDecisions: Array<{ idx: number; phaseId: string; reason: string }> = [];

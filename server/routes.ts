@@ -635,8 +635,10 @@ async function runSequentialLoop(
         }
       }
 
+      const budgetLoopAI = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const budgetDecisionExempt = !!budgetLoopAI.isDecisionSession;
       const budgetCheck = checkBudgetExceeded(governorTier, governorModelCallCount, Date.now() - governorLoopStartMs);
-      if (budgetCheck.exceeded) {
+      if (budgetCheck.exceeded && !budgetDecisionExempt) {
         console.log(`[GOVERNOR] Session ${sessionId}: Execution budget exceeded — ${budgetCheck.reason}. Terminating execution loop.`);
         await storage.createAuditLog({
           sessionId,
@@ -651,6 +653,13 @@ async function runSequentialLoop(
           },
         });
         break;
+      } else if (budgetCheck.exceeded && budgetDecisionExempt) {
+        console.log(`[GOVERNOR] Session ${sessionId}: Budget exceeded but decision session exempt — continuing to ensure decision output.`);
+        await storage.createAuditLog({
+          sessionId,
+          action: "governor_budget_exempt_decision",
+          details: { tier: governorTier, callCount: governorModelCallCount, reason: budgetCheck.reason, phaseIndex: i },
+        });
       }
 
       if (phaseResult.success && phaseResult.result?.output && currentPhaseId) {
@@ -943,6 +952,15 @@ async function runSequentialLoop(
                   },
                 });
                 await storage.updateSessionStatus(sessionId, "failed", routePhases.length);
+                await storage.updateSessionStandardError(sessionId, `DECISION_OUTPUT_MISSING: ${completionTruth.reason}`);
+                await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                  completionTruthFailure: {
+                    failureCode: completionTruth.failureCode,
+                    reason: completionTruth.reason,
+                    originalFinalStatus: finalStatus,
+                    timestamp: Date.now(),
+                  },
+                });
                 console.error(`[COMPLETION-TRUTH] Session ${sessionId}: Marked FAILED — ${completionTruth.failureCode}`);
               } else {
                 const targetStatus = finalStatus === "finalizing" ? "completed" : finalStatus;
@@ -964,6 +982,10 @@ async function runSequentialLoop(
               await storage.updateSessionStatus(sessionId, "failed", routePhases.length).catch(err =>
                 console.error(`[SEQ] Failed to mark decision session ${sessionId} as failed:`, err)
               );
+              await storage.updateSessionStandardError(sessionId, `DECISION_OUTPUT_MISSING: Completion truth check error — ${String(ctErr)}`).catch(() => {});
+              await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                completionTruthFailure: { failureCode: "DECISION_OUTPUT_MISSING", reason: String(ctErr), timestamp: Date.now() },
+              }).catch(() => {});
             } else {
               console.error(`[COMPLETION-TRUTH] Session ${sessionId}: Error during check, completing non-decision session:`, ctErr);
               await storage.updateSessionStatus(sessionId, "completed", routePhases.length).catch(err =>

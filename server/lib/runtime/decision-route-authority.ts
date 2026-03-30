@@ -202,23 +202,21 @@ export function classifyDecisionInput(input: string): DecisionClassification {
   const nonExplicitMarkerCount = [hasTradeoff, hasConsequence, hasUserSituation].filter(Boolean).length;
 
   if (explicitDecisionRequest) {
-    if (nonExplicitMarkerCount >= 2) {
+    if (hasContentAnalysis && nonExplicitMarkerCount === 0) {
+      return { isDecision: false, confidence: "high", signals: [...signals, "explicit_overridden_by_content"], routeAuthoritySource: "pre_route_classifier" };
+    }
+    if (nonExplicitMarkerCount >= 3) {
       return { isDecision: true, confidence: "high", signals, routeAuthoritySource: "pre_route_classifier" };
     }
     if (hasTradeoff || hasConsequence) {
       return { isDecision: true, confidence: "high", signals, routeAuthoritySource: "pre_route_classifier" };
     }
     if (hasUserSituation) {
-      return { isDecision: true, confidence: "high", signals, routeAuthoritySource: "pre_route_classifier" };
+      return { isDecision: true, confidence: "medium", signals, routeAuthoritySource: "pre_route_classifier" };
     }
     if (hasContentAnalysis) {
-      return { isDecision: true, confidence: "low", signals, routeAuthoritySource: "pre_route_classifier" };
+      return { isDecision: false, confidence: "medium", signals: [...signals, "explicit_with_content_no_markers"], routeAuthoritySource: "pre_route_classifier" };
     }
-    return { isDecision: true, confidence: "medium", signals, routeAuthoritySource: "pre_route_classifier" };
-  }
-
-  if (nonExplicitMarkerCount >= 2 && !hasContentAnalysis) {
-    signals.push("implied_decision_uncertainty_bias");
     return { isDecision: true, confidence: "low", signals, routeAuthoritySource: "pre_route_classifier" };
   }
 
