@@ -990,7 +990,7 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
   const publicOutput = (ai.publicDecisionOutput as string) || "";
   const integrity = sessionRunIntegrity.get(sessionId) || createRunIntegrity();
   const decisionState = ai.decisionState as DecisionState | undefined;
-  const convergenceUserInput = (session as any).input || (ai.userInput as string) || "";
+  const convergenceUserInput = session.input || (ai.userInput as string) || "";
 
   const { resolveTerminalState, DecisionTerminalState } = await import("./decision-state");
 
