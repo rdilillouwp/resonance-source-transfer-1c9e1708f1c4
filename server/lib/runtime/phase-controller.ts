@@ -900,27 +900,56 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         certificateRequired,
       });
 
-      if (certificateRequired && !certificateGenerated) {
-        const certFailReason = `Certificate required but failed: ${certificateSkipReason}`;
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
-          terminalState: DecisionTerminalState.DECISION_OUTPUT_INVALID,
-          decisionCompletionTruthPassed: false,
-          completionTruthFailureReason: certFailReason,
-          terminalConvergence: {
-            converged: false,
-            reason: certFailReason,
+      if (certificateRequired) {
+        const { validateDecisionCompletionTruth } = await import("./decision-validators");
+        const postCertSession = await storage.getSession(sessionId);
+        const postCertAI = (postCertSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+        const postCertDecisionState = (postCertAI.decisionState as import("./decision-state").DecisionState) || null;
+        const postCertOutput = (postCertAI.publicDecisionOutput as string) || "";
+
+        const dummyStrict = {
+          output: postCertOutput,
+          strictSerializerUsed: true,
+          serializerPassed: true,
+          sharpeningFailed: false,
+          sharpeningFallbackUsed: false,
+          correctedFields: null,
+          failureReason: null,
+          reconciledConfidenceScore: null,
+        } as import("./decision-serializers").StrictSerializationResult;
+
+        const certTruth = validateDecisionCompletionTruth(
+          dummyStrict,
+          postCertOutput,
+          postCertDecisionState,
+          certOutcome,
+        );
+
+        if (!certTruth.passed) {
+          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            terminalState: DecisionTerminalState.DECISION_OUTPUT_INVALID,
+            decisionCompletionTruthPassed: false,
+            completionTruthFailureReason: certTruth.failures.join("; "),
+            completionTruthAudit: certTruth.audit,
+            terminalConvergence: {
+              converged: false,
+              reason: `Certificate truth gate failed: ${certTruth.failures.join("; ")}`,
+              certificateOutcome: certOutcome,
+            },
+          });
+          await storage.updateSessionStatus(sessionId, "failed", -1);
+          console.error(`[FINALIZE] Session ${sessionId}: Certificate truth gate FAILED — ${certTruth.failures.join("; ")}`);
+          await logSessionEvent(sessionId, "terminal_convergence_failed", {
+            reason: certTruth.failures.join("; "),
             certificateOutcome: certOutcome,
-          },
-        });
-        await storage.updateSessionStatus(sessionId, "failed", -1);
-        console.error(`[FINALIZE] Session ${sessionId}: ${certFailReason} — session marked FAILED, terminal state overridden to DECISION_OUTPUT_INVALID`);
-        await logSessionEvent(sessionId, "terminal_convergence_failed", {
-          reason: certFailReason,
-          certificateOutcome: certOutcome,
-        });
+          });
+        } else {
+          await storage.updateSessionStatus(sessionId, "completed", -1);
+          console.log(`[FINALIZE] Session ${sessionId}: Certificate truth gate PASSED — session completed`);
+        }
       } else {
         await storage.updateSessionStatus(sessionId, "completed", -1);
-        console.log(`[FINALIZE] Session ${sessionId}: Terminal convergence PASSED — session completed (certificate=${certificateGenerated}, required=${certificateRequired})`);
+        console.log(`[FINALIZE] Session ${sessionId}: Terminal convergence PASSED — session completed (certificate not required)`);
       }
     } else {
       await storage.updateSessionStatus(sessionId, "failed", -1);

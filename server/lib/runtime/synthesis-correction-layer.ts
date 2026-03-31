@@ -2507,18 +2507,18 @@ function deriveReversalFromDominantConstraint(dominant: string, state: DecisionS
 
   const cleanDominant = stripBannedPhrases(dominant).trim();
   if (cleanDominant.length >= 10) {
-    return cleanDominant.substring(0, 150);
+    return `${cleanDominant.substring(0, 120)} ceases to be the binding constraint`;
   }
 
   const rawUserInput = (state.metadata.userInput || "").trim();
   if (rawUserInput.length >= 15) {
-    const inputSnippet = stripBannedPhrases(rawUserInput).trim().substring(0, 120);
+    const inputSnippet = stripBannedPhrases(rawUserInput).trim().substring(0, 100);
     if (inputSnippet.length >= 10) {
-      return inputSnippet;
+      return `the constraint described by "${inputSnippet}" is neutralized by a verified alternative`;
     }
   }
 
-  return dominant.trim().substring(0, 150);
+  return `${dominant.trim().substring(0, 120)} ceases to be the binding constraint`;
 }
 
 function attemptReversalRecovery(state: DecisionState): string {

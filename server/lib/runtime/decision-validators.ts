@@ -1301,10 +1301,12 @@ function validateTerminalStateMatchesOutputTruth(
   if (!decisionState) return failures;
 
   if (serializationResult.serializerPassed && serializationResult.output) {
-    const stateConfLabel = decisionState.stability.confidenceLabel;
     const corrected = serializationResult.correctedFields;
-    if (corrected && stateConfLabel && stateConfLabel !== corrected.confidence) {
-      failures.push(`TERMINAL_STATE_CONFIDENCE_MISMATCH: state label="${stateConfLabel}" but output label="${corrected.confidence}"`);
+    if (corrected && decisionState.stability.confidenceScore !== null) {
+      const stateConfLabel = mapConfidenceScore(decisionState.stability.confidenceScore);
+      if (stateConfLabel !== corrected.confidence) {
+        failures.push(`TERMINAL_STATE_CONFIDENCE_MISMATCH: state label="${stateConfLabel}" (from score=${decisionState.stability.confidenceScore}) but output label="${corrected.confidence}"`);
+      }
     }
   }
 
