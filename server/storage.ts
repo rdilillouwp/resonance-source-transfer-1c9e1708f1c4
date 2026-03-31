@@ -176,7 +176,7 @@ export interface IStorage {
   getEmergentFunctions(filters?: { status?: string; bucket?: string; detectionClass?: string }): Promise<EmergentFunction[]>;
   getEmergentFunction(efId: string): Promise<EmergentFunction | undefined>;
   getEmergentFunctionByHash(hash: string): Promise<EmergentFunction | undefined>;
-  updateEmergentFunction(efId: string, updates: Partial<EmergentFunction>): Promise<EmergentFunction>;
+  updateEmergentFunction(efId: string, updates: Partial<Omit<EmergentFunction, "id" | "createdAt" | "updatedAt">>): Promise<EmergentFunction>;
   getEmergentFunctionStats(): Promise<{ total: number; byStatus: Record<string,number>; byBucket: Record<string,number>; byClass: Record<string,number>; avgEcs: number; highRiskCount: number; seedHits: number; totalCompletedSessions: number }>;
   getNextEfId(): Promise<string>;
   getSeededEFs(): Promise<EmergentFunction[]>;
@@ -184,7 +184,7 @@ export interface IStorage {
   createStressRun(data: InsertEmergentStressRun): Promise<EmergentStressRun>;
   getStressRun(runId: string): Promise<EmergentStressRun | undefined>;
   getLatestStressRun(): Promise<EmergentStressRun | undefined>;
-  updateStressRun(runId: string, updates: Partial<EmergentStressRun>): Promise<EmergentStressRun>;
+  updateStressRun(runId: string, updates: Partial<Omit<EmergentStressRun, "id" | "createdAt">>): Promise<EmergentStressRun>;
   getNextStressRunId(): Promise<string>;
 
   getRuntimeStats(): Promise<{ tier: string; min: number; median: number; avg: number; max: number; sampleCount: number }[]>;
@@ -229,7 +229,7 @@ export interface IStorage {
   createParseRun(data: InsertParseRun): Promise<ParseRun>;
   getParseRun(id: number): Promise<ParseRun | undefined>;
   getParseRunByIdempotencyKey(orgId: number, idempotencyKey: string): Promise<ParseRun | undefined>;
-  updateParseRun(id: number, updates: Partial<ParseRun>): Promise<ParseRun>;
+  updateParseRun(id: number, updates: Partial<Omit<ParseRun, "id" | "createdAt">>): Promise<ParseRun>;
   countActiveParseRuns(orgId: number): Promise<number>;
 
   createParsePhaseEvent(data: InsertParsePhaseEvent): Promise<ParsePhaseEvent>;
@@ -240,19 +240,19 @@ export interface IStorage {
   createApiAccessRequest(data: InsertApiAccessRequest): Promise<ApiAccessRequest>;
   getApiAccessRequests(status?: string): Promise<ApiAccessRequest[]>;
   getApiAccessRequest(id: number): Promise<ApiAccessRequest | undefined>;
-  updateApiAccessRequest(id: number, updates: Partial<ApiAccessRequest>): Promise<ApiAccessRequest>;
+  updateApiAccessRequest(id: number, updates: Partial<Omit<ApiAccessRequest, "id" | "createdAt">>): Promise<ApiAccessRequest>;
 
   createAccessRequest(data: InsertAccessRequest): Promise<AccessRequest>;
   getAccessRequests(status?: string): Promise<AccessRequest[]>;
   getAccessRequest(id: number): Promise<AccessRequest | undefined>;
-  updateAccessRequest(id: number, updates: Partial<AccessRequest>): Promise<AccessRequest>;
+  updateAccessRequest(id: number, updates: Partial<Omit<AccessRequest, "id" | "createdAt">>): Promise<AccessRequest>;
 
   getEmailForSession(sessionId: number): Promise<string | null>;
 
   getPaypalCustomerByInviteCode(inviteCodeId: number): Promise<PaypalCustomer | undefined>;
   getPaypalCustomerByPayerId(paypalPayerId: string): Promise<PaypalCustomer | undefined>;
   createPaypalCustomer(data: InsertPaypalCustomer): Promise<PaypalCustomer>;
-  updatePaypalCustomer(id: number, updates: Partial<PaypalCustomer>): Promise<PaypalCustomer>;
+  updatePaypalCustomer(id: number, updates: Partial<Omit<PaypalCustomer, "id" | "createdAt" | "updatedAt">>): Promise<PaypalCustomer>;
   deletePaypalCustomer(id: number): Promise<void>;
   listPaypalCustomers(): Promise<PaypalCustomer[]>;
 
@@ -380,15 +380,15 @@ export interface IStorage {
   flagAdversarialEvidence(id: number): Promise<EvidenceObject>;
   removeCorruptedPattern(memoryId: number, reason: string): Promise<void>;
 
-  updateEvidenceConflict(id: number, updates: Partial<EvidenceConflict>): Promise<EvidenceConflict>;
+  updateEvidenceConflict(id: number, updates: Partial<Omit<EvidenceConflict, "id" | "createdAt">>): Promise<EvidenceConflict>;
 
   createClaimWeightAdjustment(data: InsertClaimWeightAdjustment): Promise<ClaimWeightAdjustment>;
   getClaimWeightAdjustmentsBySession(sessionId: number): Promise<ClaimWeightAdjustment[]>;
-  updateClaimWeightAdjustment(id: number, updates: Partial<ClaimWeightAdjustment>): Promise<ClaimWeightAdjustment>;
+  updateClaimWeightAdjustment(id: number, updates: Partial<Omit<ClaimWeightAdjustment, "id" | "createdAt">>): Promise<ClaimWeightAdjustment>;
 
   createEvidenceQuarantine(data: InsertEvidenceQuarantine): Promise<EvidenceQuarantineEntry>;
   getEvidenceQuarantineBySession(sessionId: number): Promise<EvidenceQuarantineEntry[]>;
-  updateEvidenceQuarantine(id: number, updates: Partial<EvidenceQuarantineEntry>): Promise<EvidenceQuarantineEntry>;
+  updateEvidenceQuarantine(id: number, updates: Partial<Omit<EvidenceQuarantineEntry, "id" | "createdAt">>): Promise<EvidenceQuarantineEntry>;
 
   getConflictMatrix(sessionId: number): Promise<EvidenceConflict[]>;
   getPatternSafetyChecksBySession(sessionId: number): Promise<{ patternId: number; blocked: boolean; reason: string }[]>;
@@ -622,17 +622,15 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getAuditLogs(sessionId?: number, limit?: number): Promise<AuditLog[]> {
-    let query = db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)) as any;
+    let query = db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).$dynamic();
     if (sessionId) {
-      query = db.select().from(auditLogs)
-        .where(eq(auditLogs.sessionId, sessionId))
-        .orderBy(desc(auditLogs.createdAt));
+      query = query.where(eq(auditLogs.sessionId, sessionId));
     }
     return await query;
   }
 
   async createAuditLog(log: Pick<AuditLog, "sessionId" | "action"> & Partial<Omit<AuditLog, "id" | "createdAt">>): Promise<AuditLog> {
-    const [created] = await db.insert(auditLogs).values(log as any).returning();
+    const [created] = await db.insert(auditLogs).values(log as typeof auditLogs.$inferInsert).returning();
     return created;
   }
 
@@ -1418,10 +1416,9 @@ export class DatabaseStorage implements IStorage {
     return row;
   }
 
-  async updateEmergentFunction(efId: string, updates: Partial<EmergentFunction>): Promise<EmergentFunction> {
-    const { id, createdAt, ...safeUpdates } = updates as any;
+  async updateEmergentFunction(efId: string, updates: Partial<Omit<EmergentFunction, "id" | "createdAt" | "updatedAt">>): Promise<EmergentFunction> {
     const [row] = await db.update(emergentFunctions)
-      .set({ ...safeUpdates, updatedAt: new Date() })
+      .set({ ...updates, updatedAt: new Date() })
       .where(eq(emergentFunctions.efId, efId))
       .returning();
     if (!row) throw new Error(`EmergentFunction ${efId} not found`);
@@ -1486,10 +1483,9 @@ export class DatabaseStorage implements IStorage {
     return row;
   }
 
-  async updateStressRun(runId: string, updates: Partial<EmergentStressRun>): Promise<EmergentStressRun> {
-    const { id, createdAt, ...safeUpdates } = updates as any;
+  async updateStressRun(runId: string, updates: Partial<Omit<EmergentStressRun, "id" | "createdAt">>): Promise<EmergentStressRun> {
     const [row] = await db.update(emergentStressRuns)
-      .set(safeUpdates)
+      .set(updates)
       .where(eq(emergentStressRuns.runId, runId))
       .returning();
     if (!row) throw new Error(`StressRun ${runId} not found`);
@@ -1717,9 +1713,8 @@ export class DatabaseStorage implements IStorage {
     return row;
   }
 
-  async updateParseRun(id: number, updates: Partial<ParseRun>): Promise<ParseRun> {
-    const { id: _id, createdAt: _ca, ...safeUpdates } = updates as any;
-    const [row] = await db.update(parseRuns).set(safeUpdates).where(eq(parseRuns.id, id)).returning();
+  async updateParseRun(id: number, updates: Partial<Omit<ParseRun, "id" | "createdAt">>): Promise<ParseRun> {
+    const [row] = await db.update(parseRuns).set(updates).where(eq(parseRuns.id, id)).returning();
     if (!row) throw new Error(`ParseRun ${id} not found`);
     return row;
   }
@@ -1741,7 +1736,7 @@ export class DatabaseStorage implements IStorage {
       return row;
     } catch (err: any) {
       if (err.code === "23505") {
-        const [existing] = await db.select().from(apiBillingEvents).where(eq(apiBillingEvents.parseRunId, (data as any).parseRunId));
+        const [existing] = await db.select().from(apiBillingEvents).where(eq(apiBillingEvents.parseRunId, data.parseRunId));
         return existing || null;
       }
       throw err;
@@ -1772,9 +1767,8 @@ export class DatabaseStorage implements IStorage {
     return row;
   }
 
-  async updateApiAccessRequest(id: number, updates: Partial<ApiAccessRequest>): Promise<ApiAccessRequest> {
-    const { id: _id, createdAt: _ca, ...safeUpdates } = updates as any;
-    const [row] = await db.update(apiAccessRequests).set(safeUpdates).where(eq(apiAccessRequests.id, id)).returning();
+  async updateApiAccessRequest(id: number, updates: Partial<Omit<ApiAccessRequest, "id" | "createdAt">>): Promise<ApiAccessRequest> {
+    const [row] = await db.update(apiAccessRequests).set(updates).where(eq(apiAccessRequests.id, id)).returning();
     if (!row) throw new Error(`ApiAccessRequest ${id} not found`);
     return row;
   }
@@ -1798,9 +1792,8 @@ export class DatabaseStorage implements IStorage {
     return row;
   }
 
-  async updateAccessRequest(id: number, updates: Partial<AccessRequest>): Promise<AccessRequest> {
-    const { id: _id, createdAt: _ca, ...safeUpdates } = updates as any;
-    const [row] = await db.update(accessRequests).set(safeUpdates).where(eq(accessRequests.id, id)).returning();
+  async updateAccessRequest(id: number, updates: Partial<Omit<AccessRequest, "id" | "createdAt">>): Promise<AccessRequest> {
+    const [row] = await db.update(accessRequests).set(updates).where(eq(accessRequests.id, id)).returning();
     if (!row) throw new Error(`AccessRequest ${id} not found`);
     return row;
   }
@@ -1853,10 +1846,9 @@ export class DatabaseStorage implements IStorage {
     return row;
   }
 
-  async updatePaypalCustomer(id: number, updates: Partial<PaypalCustomer>): Promise<PaypalCustomer> {
-    const { id: _id, createdAt, ...safeUpdates } = updates as any;
+  async updatePaypalCustomer(id: number, updates: Partial<Omit<PaypalCustomer, "id" | "createdAt" | "updatedAt">>): Promise<PaypalCustomer> {
     const [row] = await db.update(paypalCustomers)
-      .set({ ...safeUpdates, updatedAt: new Date() })
+      .set({ ...updates, updatedAt: new Date() })
       .where(eq(paypalCustomers.id, id))
       .returning();
     if (!row) throw new Error(`PaypalCustomer ${id} not found`);
@@ -2614,9 +2606,8 @@ export class DatabaseStorage implements IStorage {
     }
   }
 
-  async updateEvidenceConflict(id: number, updates: Partial<EvidenceConflict>): Promise<EvidenceConflict> {
-    const { id: _id, ...rest } = updates as any;
-    const [updated] = await db.update(evidenceConflicts).set(rest).where(eq(evidenceConflicts.id, id)).returning();
+  async updateEvidenceConflict(id: number, updates: Partial<Omit<EvidenceConflict, "id" | "createdAt">>): Promise<EvidenceConflict> {
+    const [updated] = await db.update(evidenceConflicts).set(updates).where(eq(evidenceConflicts.id, id)).returning();
     return updated;
   }
 
@@ -2631,9 +2622,8 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(claimWeightAdjustments.createdAt));
   }
 
-  async updateClaimWeightAdjustment(id: number, updates: Partial<ClaimWeightAdjustment>): Promise<ClaimWeightAdjustment> {
-    const { id: _id, ...rest } = updates as any;
-    const [updated] = await db.update(claimWeightAdjustments).set(rest).where(eq(claimWeightAdjustments.id, id)).returning();
+  async updateClaimWeightAdjustment(id: number, updates: Partial<Omit<ClaimWeightAdjustment, "id" | "createdAt">>): Promise<ClaimWeightAdjustment> {
+    const [updated] = await db.update(claimWeightAdjustments).set(updates).where(eq(claimWeightAdjustments.id, id)).returning();
     return updated;
   }
 
@@ -2648,9 +2638,8 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(evidenceQuarantine.createdAt));
   }
 
-  async updateEvidenceQuarantine(id: number, updates: Partial<EvidenceQuarantineEntry>): Promise<EvidenceQuarantineEntry> {
-    const { id: _id, ...rest } = updates as any;
-    const [updated] = await db.update(evidenceQuarantine).set(rest).where(eq(evidenceQuarantine.id, id)).returning();
+  async updateEvidenceQuarantine(id: number, updates: Partial<Omit<EvidenceQuarantineEntry, "id" | "createdAt">>): Promise<EvidenceQuarantineEntry> {
+    const [updated] = await db.update(evidenceQuarantine).set(updates).where(eq(evidenceQuarantine.id, id)).returning();
     return updated;
   }
 
