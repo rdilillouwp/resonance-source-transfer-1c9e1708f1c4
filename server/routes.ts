@@ -8662,7 +8662,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               sanitizedOutput = po.output ? (sanitizeProtocolOutput(po.output) || "Phase analysis complete.") : po.output;
             }
             return {
-              phaseId: po.phaseId ? sanitizePhaseId(po.phaseId) : po.phaseId,
+              phaseId: po.phaseId ? sanitizePhaseId(po.phaseId, session.routeProfile as string | undefined) : po.phaseId,
               output: sanitizedOutput,
               createdAt: po.createdAt,
             };

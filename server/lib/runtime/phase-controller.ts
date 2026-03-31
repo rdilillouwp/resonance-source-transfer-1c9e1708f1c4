@@ -21,6 +21,8 @@ import { isEnhancingPhase } from "./sufficiency-gate";
 import { evaluateTerminalExitDecision } from "./execution-governor";
 import { shouldSkipPhase as governorShouldSkipPhase, classifyInput as governorClassifyInput, mapLegacyTier, type PhaseSkipDecision, type GovernorTier } from "./execution-governor";
 import { createActiveModeFromAI, shouldSkipGoalValidation, shouldSkipEcpe, shouldSkipEcpeIntake, shouldSkipSpineExtraction, buildAuditEntry, type InevitableDecisionModeState } from "./inevitable-decision-mode";
+import { DECISION_OVERRIDE_ALLOWED_FAMILIES, DECISION_OVERRIDE_ROUTE_PROFILE } from "./inevitability-evaluator";
+import { PHASE_FAMILY_REGISTRY, type PhaseFamily } from "./decision-route-authority";
 
 const sessionTransitionLogs = new Map<number, StateTransitionRecord[]>();
 const sessionRunIntegrity = new Map<number, RunIntegrity>();
@@ -62,11 +64,69 @@ function setCachedPhaseResult(hash: string, output: string): void {
   phaseResultCache.set(hash, { output, timestamp: Date.now() });
 }
 
-async function finalizeSession(sessionId: number, userInput: string): Promise<{ ecpeSummary: Record<string, unknown> | null }> {
+async function finalizeSession(sessionId: number, userInput: string): Promise<{ ecpeSummary: Record<string, unknown> | null; integrityBreached?: boolean }> {
   let ecpeSummary: Record<string, unknown> | null = null;
 
   const preFinalizeSession = await storage.getSession(sessionId);
   const preFinalizeAI = (preFinalizeSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+  const finalizeRouteProfile = preFinalizeSession?.routeProfile as string | null;
+
+  const executedLogs = await storage.getAuditLogs(sessionId);
+  const attemptedPhaseActions = new Set(["phase_passed", "phase_started", "phase_failed"]);
+  const executedPhaseIds = executedLogs
+    .filter(l => attemptedPhaseActions.has(l.action))
+    .map(l => (l.details as any)?.phaseId)
+    .filter((id): id is string => typeof id === "string");
+  const uniqueExecutedPhaseIds = [...new Set(executedPhaseIds)];
+  const unmappedPhaseIds = uniqueExecutedPhaseIds.filter(id => !(id in PHASE_FAMILY_REGISTRY));
+  const executedPhaseFamilies: PhaseFamily[] = [...new Set(
+    uniqueExecutedPhaseIds
+      .map(id => PHASE_FAMILY_REGISTRY[id])
+      .filter((f): f is PhaseFamily => f != null)
+  )];
+  const synthesisLogs = executedLogs.filter(l => l.action === "synthesis_triggered" || l.action === "final_synthesis_completed");
+  const duplicateSynthesisInvocations = Math.max(0, synthesisLogs.filter(l => l.action === "synthesis_triggered").length - 1);
+
+  let forbiddenFamiliesAttempted: PhaseFamily[] = [];
+  let decisionOverrideFamilyIntegrityPassed = true;
+
+  if (finalizeRouteProfile === DECISION_OVERRIDE_ROUTE_PROFILE) {
+    forbiddenFamiliesAttempted = executedPhaseFamilies.filter(f => !DECISION_OVERRIDE_ALLOWED_FAMILIES.has(f));
+    const hasUnmappedPhases = unmappedPhaseIds.length > 0;
+    decisionOverrideFamilyIntegrityPassed = forbiddenFamiliesAttempted.length === 0 && !hasUnmappedPhases;
+
+    if (!decisionOverrideFamilyIntegrityPassed) {
+      const breachReasons = [
+        ...forbiddenFamiliesAttempted.map(f => `forbidden family: ${f}`),
+        ...unmappedPhaseIds.map(id => `unmapped phase: ${id}`),
+      ];
+      console.error(`[DECISION_OVERRIDE_FAMILY_BREACH] Session ${sessionId}: Post-execution verification FAILED — ${breachReasons.join(", ")}`);
+      await logSessionEvent(sessionId, "decision_override_post_execution_breach", {
+        executedPhaseFamilies,
+        forbiddenFamiliesAttempted,
+        unmappedPhaseIds,
+        executedPhaseIds: uniqueExecutedPhaseIds,
+        routeProfile: finalizeRouteProfile,
+      });
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        executedPhaseFamilies,
+        forbiddenFamiliesAttempted,
+        unmappedPhaseIds,
+        decisionOverrideFamilyIntegrityPassed: false,
+        duplicateSynthesisInvocations,
+      });
+      await storage.updateSessionStatus(sessionId, "failed", -1);
+      return { ecpeSummary: null, integrityBreached: true };
+    }
+  }
+
+  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+    executedPhaseFamilies,
+    forbiddenFamiliesAttempted,
+    decisionOverrideFamilyIntegrityPassed,
+    duplicateSynthesisInvocations,
+  });
+
   const preFinalizeConvergence = preFinalizeAI.terminalConvergence as { converged?: boolean } | undefined;
   const preFinalizeCompletionTruth = preFinalizeAI.completionTruth as { verdict?: string; lockedBuilderUsed?: boolean; serializerPassed?: boolean } | undefined;
   if (preFinalizeConvergence?.converged === true && preFinalizeAI.publicDecisionOutput && typeof preFinalizeAI.publicDecisionOutput === "string" && preFinalizeAI.publicDecisionOutput.length > 50) {
@@ -1465,7 +1525,17 @@ async function advanceSessionInner(
   const currentPhaseIndex = session.currentPhaseIndex;
 
   if (currentPhaseIndex >= phases.length) {
-    const { ecpeSummary } = await finalizeSession(sessionId, userInput);
+    const { ecpeSummary, integrityBreached } = await finalizeSession(sessionId, userInput);
+    if (integrityBreached) {
+      return {
+        success: false,
+        hardlocked: true,
+        hardlockReason: "DECISION_OVERRIDE_FAMILY_BREACH: Post-execution integrity verification failed.",
+        sessionComplete: false,
+        nextPhaseIndex: currentPhaseIndex,
+        message: "Session failed post-execution integrity verification.",
+      };
+    }
     return {
       success: true,
       hardlocked: false,
@@ -1477,6 +1547,30 @@ async function advanceSessionInner(
   }
 
   const currentPhase = phases[currentPhaseIndex];
+
+  const sessionRouteProfile = session.routeProfile as string | null;
+  if (sessionRouteProfile === DECISION_OVERRIDE_ROUTE_PROFILE) {
+    const phaseFamily = PHASE_FAMILY_REGISTRY[currentPhase.id];
+    if (!phaseFamily || !DECISION_OVERRIDE_ALLOWED_FAMILIES.has(phaseFamily)) {
+      console.error(`[DECISION_OVERRIDE_FAMILY_BREACH] Session ${sessionId}: Phase ${currentPhase.id} (family=${phaseFamily}) is forbidden under decision_override route — hard fail`);
+      await logSessionEvent(sessionId, "decision_override_family_breach", {
+        phaseId: currentPhase.id,
+        phaseFamily,
+        allowedFamilies: [...DECISION_OVERRIDE_ALLOWED_FAMILIES],
+        routeProfile: sessionRouteProfile,
+      });
+      await storage.updateSessionStatus(sessionId, "failed", currentPhaseIndex);
+      return {
+        success: false,
+        hardlocked: true,
+        hardlockReason: `DECISION_OVERRIDE_FAMILY_BREACH: Phase ${currentPhase.id} (family=${phaseFamily}) is not allowed in decision_override route`,
+        sessionComplete: false,
+        nextPhaseIndex: currentPhaseIndex,
+        message: `Phase ${currentPhase.id} belongs to forbidden family "${phaseFamily}" for decision_override route. Allowed families: decision, packaging.`,
+      };
+    }
+  }
+
   const isPackagingPhase = PACKAGING_PHASE_IDS.includes(currentPhase.id);
   const pipeline: "core" | "packaging" = isPackagingPhase ? "packaging" : "core";
   const startTs = Date.now();
@@ -1792,6 +1886,7 @@ async function advanceSessionInner(
     imageData,
     analysisType,
     shielded,
+    routeProfile: (session.routeProfile as string) || undefined,
   };
 
   if (currentPhase.id === "phase_9b") {
@@ -2304,6 +2399,21 @@ async function advanceSessionInner(
   if (isComplete) {
     const finResult = await finalizeSession(sessionId, userInput);
     ecpeSummary = finResult.ecpeSummary;
+    if (finResult.integrityBreached) {
+      return {
+        success: false,
+        result,
+        hardlocked: true,
+        hardlockReason: "DECISION_OVERRIDE_FAMILY_BREACH: Post-execution integrity verification failed.",
+        sessionComplete: false,
+        nextPhaseIndex,
+        message: "Session failed post-execution integrity verification.",
+        completionSignal: signal,
+        dependencyViolation: false,
+        ecpeSummary: null,
+        modelCallsConsumed: 1,
+      };
+    }
   }
 
   return {

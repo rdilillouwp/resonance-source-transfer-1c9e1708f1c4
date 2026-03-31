@@ -149,34 +149,55 @@ function sanitizePrompt(rawPrompt: string | null): string | null {
   return result.length > 20 ? result : "[Prompt redacted - internal content only]";
 }
 
-function getPhaseDisplayName(phaseId: string): string {
-  const PHASE_NAMES: Record<string, string> = {
-    phase_1: "Literal Observation",
-    phase_2: "Symbolic Parsing",
-    phase_3: "Emotional Tone Mapping",
-    phase_4: "Legal Risk Tiering",
-    phase_5: "Output Correction Layer",
-    phase_6: "Identity Tiering",
-    phase_7: "Output Construction",
-    phase_8: "Platform Risk Mitigation",
-    phase_9: "Tag Reporting",
-    phase_10: "Affiliate Prompts",
-    phase_11: "Bundle Construction",
-    phase_12: "Marketing Voice",
-    phase_13: "Placeholder Handling",
-    phase_14: "SEO Construction",
-    phase_15: "Suppression Risk",
-    phase_16: "Symbolic Variants",
-    phase_17: "Emotional Defense",
-    phase_18: "Cross-Platform Mapping",
-    phase_19: "Integrity Pre-Compilation",
-    phase_20: "Final Integrity Audit",
-    phase_21: "Decision Binding",
-    phase_22: "Collapse Point Localization",
-    phase_23: "Residual Signal Extraction",
-    phase_24: "Final Output Delivery",
-  };
-  return PHASE_NAMES[phaseId] ?? phaseId;
+const PHASE_NAMES_ANALYSIS: Record<string, string> = {
+  phase_1: "Literal Observation",
+  phase_2: "Symbolic Parsing",
+  phase_3: "Emotional Tone Mapping",
+  phase_4: "Legal Risk Tiering",
+  phase_5: "Output Correction Layer",
+  phase_6: "Identity Tiering",
+  phase_7: "Output Construction",
+  phase_8: "Platform Risk Mitigation",
+  phase_9: "Tag Reporting",
+  phase_10: "Affiliate Prompts",
+  phase_11: "Bundle Construction",
+  phase_12: "Marketing Voice",
+  phase_13: "Placeholder Handling",
+  phase_14: "SEO Construction",
+  phase_15: "Suppression Risk",
+  phase_16: "Symbolic Variants",
+  phase_17: "Emotional Defense",
+  phase_18: "Cross-Platform Mapping",
+  phase_19: "Integrity Pre-Compilation",
+  phase_20: "Final Integrity Audit",
+  phase_21: "Decision Binding",
+  phase_22: "Collapse Point Localization",
+  phase_23: "Residual Signal Extraction",
+  phase_24: "Final Output Delivery",
+};
+
+const PHASE_NAMES_DECISION: Record<string, string> = {
+  phase_1: "Constraint Identification",
+  phase_2: "Tradeoff Mapping",
+  phase_3: "Risk Assessment",
+  phase_4: "Legal Risk Tiering",
+  phase_5: "Decision Validation",
+  phase_6: "Alignment Enforcement",
+  phase_9: "Consequence Forecasting",
+  phase_9b: "Evidence Credibility",
+  phase_17: "Decision Framing",
+  phase_18: "Cross-Factor Mapping",
+  phase_19: "Integrity Verification",
+  phase_20: "Final Integrity Audit",
+  phase_23: "Decision Synthesis",
+  phase_24: "Decision Delivery",
+};
+
+function getPhaseDisplayName(phaseId: string, routeProfile?: string): string {
+  if (routeProfile === "decision_override" || routeProfile === "decision") {
+    return PHASE_NAMES_DECISION[phaseId] ?? PHASE_NAMES_ANALYSIS[phaseId] ?? phaseId;
+  }
+  return PHASE_NAMES_ANALYSIS[phaseId] ?? phaseId;
 }
 
 function formatDate(d: Date | string): string {
@@ -209,6 +230,7 @@ export function buildStructuredReport(data: ReportData): StructuredReportJson {
 
   const phaseRoute = (session.phaseRoute as string[] | null) ?? [];
   const routeSet = new Set(phaseRoute);
+  const sessionRouteProfile = session.routeProfile ?? undefined;
 
   const sortedLogs = [...auditLogs].sort(
     (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
@@ -221,7 +243,7 @@ export function buildStructuredReport(data: ReportData): StructuredReportJson {
     const phaseNum = parseInt(pe.phaseId.replace(/\D/g, ""), 10);
     phaseMap.set(pe.phaseId, {
       phaseId: pe.phaseId,
-      name: getPhaseDisplayName(pe.phaseId),
+      name: getPhaseDisplayName(pe.phaseId, sessionRouteProfile),
       order: phaseNum,
       status: pe.status,
       retries: pe.retries,

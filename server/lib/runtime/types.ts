@@ -52,6 +52,7 @@ export interface PhaseExecutionContext {
   isAdminRun?: boolean;
   analysisType?: AnalysisTypeSelection;
   shielded?: boolean;
+  routeProfile?: string;
 }
 
 export interface PhaseExecutionResult {

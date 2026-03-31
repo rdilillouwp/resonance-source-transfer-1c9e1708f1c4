@@ -5,6 +5,7 @@ export const ROUTE_PROFILE_LABELS: Record<string, string> = {
   psych: "Psychological Analysis",
   express: "Express Analysis",
   custom: "Custom Route",
+  decision_override: "Decision Override",
 };
 
 export function sanitizeRouteProfile(raw: string | null | undefined): string {
@@ -35,9 +36,9 @@ export function sanitizeRecoveryReason(raw: string | null | undefined): string |
 }
 
 export const PHASE_PUBLIC_NAMES: Record<string, string> = {
-  phase_1: "Content Reading",
-  phase_2: "Structural Examination",
-  phase_3: "Voice & Style Detection",
+  phase_1: "Initial Observation",
+  phase_2: "Pattern Recognition",
+  phase_3: "Emotional Tone Calibration",
   phase_4: "Emotional Tone Calibration",
   phase_5: "Deep Pattern Scan",
   phase_6: "Theme & Motif Matching",
@@ -55,12 +56,12 @@ export const PHASE_PUBLIC_NAMES: Record<string, string> = {
   phase_16: "Validation Checks",
   phase_17: "Review Pass",
   phase_18: "Quality Assurance",
-  phase_19: "Verification Generation",
+  phase_19: "Integrity Verification",
   phase_20: "Results Assembly",
   phase_21: "Final Quality Gate",
   phase_22: "Weak Point Localization",
-  phase_23: "Residual Signal Extraction",
-  phase_24: "Output Delivery",
+  phase_23: "Decision Synthesis",
+  phase_24: "Decision Delivery",
   psych_1: "Observation Cataloguing",
   psych_2: "Symbolic Structure Parsing",
   psych_3: "Emotional Tone Mapping",
@@ -73,7 +74,19 @@ export const PHASE_PUBLIC_NAMES: Record<string, string> = {
   psych_10: "Profile Compilation",
 };
 
-export function sanitizePhaseId(phaseId: string): string {
+const PHASE_PUBLIC_NAMES_DECISION: Record<string, string> = {
+  phase_1: "Constraint Identification",
+  phase_2: "Tradeoff Mapping",
+  phase_3: "Risk Assessment",
+  phase_23: "Decision Synthesis",
+  phase_24: "Decision Delivery",
+  phase_19: "Decision Integrity Verification",
+};
+
+export function sanitizePhaseId(phaseId: string, routeProfile?: string): string {
+  if (routeProfile === "decision_override" && PHASE_PUBLIC_NAMES_DECISION[phaseId]) {
+    return PHASE_PUBLIC_NAMES_DECISION[phaseId];
+  }
   return PHASE_PUBLIC_NAMES[phaseId] ?? `Step ${phaseId.replace(/^phase_/, "").replace(/^psych_/, "P")}`;
 }
 
@@ -164,10 +177,11 @@ export function sanitizeSessionForPublic<T extends Record<string, any>>(session:
     }
   }
 
+  const sessionRouteProfile = (session as any).routeProfile as string | undefined;
   if ("executionTrace" in sanitized && Array.isArray(sanitized.executionTrace)) {
     sanitized.executionTrace = (sanitized.executionTrace as any[]).map((signal: any) => ({
       phase: signal.phase,
-      phaseName: PHASE_PUBLIC_NAMES[signal.phaseId] || `Step ${signal.phase}`,
+      phaseName: sanitizePhaseId(signal.phaseId, sessionRouteProfile) || `Step ${signal.phase}`,
       pipeline: signal.pipeline,
       status: signal.status,
       started: signal.started,

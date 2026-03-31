@@ -66,10 +66,11 @@ export function buildPhasePrompt(
   userInput: string,
   priorOutputs: Record<string, string>,
   imageData?: string,
-  analysisType?: AnalysisTypeSelection
+  analysisType?: AnalysisTypeSelection,
+  routeProfile?: string,
 ): ModelMessage[] {
   const ambiguityResult = detectAmbiguity(userInput);
-  const systemPrompt = buildSystemPrompt(phase, analysisType, ambiguityResult, userInput);
+  const systemPrompt = buildSystemPrompt(phase, analysisType, ambiguityResult, userInput, routeProfile);
   const userText = buildUserPrompt(phase, userInput, priorOutputs, analysisType, ambiguityResult);
 
   const userContent: string | ContentBlock[] = imageData
@@ -89,12 +90,32 @@ export function getAmbiguityDetectionForInput(userInput: string): AmbiguityDetec
   return detectAmbiguity(userInput);
 }
 
+function buildDecisionOverrideSystemPrompt(phase: PhaseDefinition): string {
+  const lines = [
+    "You are a decision evaluation engine. Your task is to process a user's decision scenario efficiently.",
+    "",
+    "TASK REQUIREMENTS:",
+    "- Focus on the decision constraints, tradeoffs, and risks.",
+    "- Identify the dominant constraint and assess whether it determines the outcome.",
+    "- Do not produce analytical scaffolding, report-generation content, or content-analysis output.",
+    "- Be direct and concise.",
+    "",
+    `TASK SCOPE: ${phase.description}`,
+  ];
+  return lines.join("\n");
+}
+
 function buildSystemPrompt(
   phase: PhaseDefinition,
   analysisType?: AnalysisTypeSelection,
   ambiguityResult?: AmbiguityDetectionResult,
   userInput?: string,
+  routeProfile?: string,
 ): string {
+  if (routeProfile === "decision_override") {
+    return buildDecisionOverrideSystemPrompt(phase);
+  }
+
   const specializedPrompt = getSpecializedSystemPrompt(analysisType, phase.id);
   if (specializedPrompt) {
     if (userInput && !hasExplicitMusicSignals(userInput) && containsMusicVocabulary(specializedPrompt)) {

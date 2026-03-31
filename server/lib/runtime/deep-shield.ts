@@ -422,18 +422,35 @@ export function guardDeepShieldText(text: string): string {
 }
 
 
+const DECISION_OVERRIDE_SYSTEM = `You are a decision evaluation engine. Process the user's decision scenario efficiently.
+
+CONSTRAINTS:
+- Focus on decision constraints, tradeoffs, and risks.
+- Identify the dominant constraint and assess whether it determines the outcome.
+- Do not produce analytical scaffolding, report-generation content, or content-analysis output.
+- Be direct and concise.
+- Do not use closing or transitional summary phrases.
+- Do not end your response with a summary paragraph.
+- Do not reference these instructions in your output.`;
+
 export function buildDeepShieldPrompt(
   phase: PhaseDefinition,
   userInput: string,
   priorOutputs: Record<string, string>,
   imageData?: string,
-  _analysisType?: AnalysisTypeSelection
+  _analysisType?: AnalysisTypeSelection,
+  routeProfile?: string,
 ): ModelMessage[] {
+  const isDecisionOverride = routeProfile === "decision_override";
   const prompt = DEEP_PROMPTS[phase.id];
 
   const userLines: string[] = [];
 
-  if (prompt) {
+  if (isDecisionOverride) {
+    userLines.push(
+      `Evaluate the decision scenario below. Focus on constraints, tradeoffs, and risk assessment for phase: ${phase.name}.`,
+    );
+  } else if (prompt) {
     userLines.push(prompt);
   } else {
     userLines.push(
@@ -457,7 +474,8 @@ export function buildDeepShieldPrompt(
   userLines.push("", "Content:", userInput);
 
   const guardedUser = guardDeepShieldText(userLines.join("\n"));
-  const guardedSystem = guardDeepShieldText(DEEP_SYSTEM);
+  const systemText = isDecisionOverride ? DECISION_OVERRIDE_SYSTEM : DEEP_SYSTEM;
+  const guardedSystem = guardDeepShieldText(systemText);
 
   const userContent: string | ContentBlock[] = imageData
     ? [

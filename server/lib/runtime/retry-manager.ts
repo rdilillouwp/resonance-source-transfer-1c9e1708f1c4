@@ -176,7 +176,7 @@ export async function executeWithRetry(
   const retryStrategy = phase.retryStrategy ?? "rehydrate_then_repair";
 
   const buildPromptFn = buildDeepShieldPrompt;
-  let currentMessages = buildPromptFn(phase, ctx.userInput, ctx.priorOutputs, ctx.imageData, ctx.analysisType);
+  let currentMessages = buildPromptFn(phase, ctx.userInput, ctx.priorOutputs, ctx.imageData, ctx.analysisType, ctx.routeProfile);
   let lastOutput = "";
   let lastValidation = null;
   let retries = 0;
@@ -277,7 +277,7 @@ export async function executeWithRetry(
         if (priorPhaseIds.length > 0) {
           const rehydrated = await rehydrateFullCanonicalOutputs(ctx.sessionId, priorPhaseIds);
           if (Object.keys(rehydrated).length > 0) {
-            currentMessages = buildPromptFn(phase, ctx.userInput, rehydrated, ctx.imageData, ctx.analysisType);
+            currentMessages = buildPromptFn(phase, ctx.userInput, rehydrated, ctx.imageData, ctx.analysisType, ctx.routeProfile);
           }
         }
       }
