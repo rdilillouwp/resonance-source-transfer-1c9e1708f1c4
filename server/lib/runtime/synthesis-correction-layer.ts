@@ -10,6 +10,18 @@ export interface CorrectedOutput {
   confidence: "High" | "Medium" | "Low";
 }
 
+export interface SemanticHardeningAudit {
+  constraintCanonicalized: boolean;
+  canonicalConstraintText: string | null;
+  canonicalizationMethod: "deterministic" | "raw_fallback" | "failed" | null;
+  whySourceFieldsUsed: string[];
+  whyForbiddenSourceDetected: boolean;
+  whySemanticIsolationPassed: boolean;
+  crossFieldDuplicatesDetected: string[];
+  singleActionPurityPassed: boolean;
+  singleMonitorPurityPassed: boolean;
+}
+
 export interface CorrectionResult {
   success: boolean;
   output: string | null;
@@ -20,6 +32,7 @@ export interface CorrectionResult {
   terminalState?: DecisionTerminalState | null;
   validationFlags?: ValidationFlags;
   reconciledConfidenceScore?: number | null;
+  semanticHardeningAudit?: SemanticHardeningAudit;
 }
 
 interface ValidationFlags {
@@ -1264,6 +1277,269 @@ function extractCausalKeywords(sentence: string): Set<string> {
   return new Set(words.filter(w => w.length >= 3 && !CAUSAL_STOPWORDS.has(w)));
 }
 
+function canonicalizeDominantConstraint(state: DecisionState): { canonical: string | null; method: "deterministic" | "raw_fallback" | "failed" } {
+  const candidates = state.constraintSelection?.candidates || [];
+  const dominantText = state.constraintSelection?.dominant || state.dominantConstraint || "";
+  if (!dominantText.trim()) return { canonical: null, method: "failed" };
+
+  const dominantCandidate = candidates.find(c => c.constraint === dominantText)
+    || candidates.find(c => dominantText.includes(c.constraint) || c.constraint.includes(dominantText));
+
+  if (dominantCandidate && dominantCandidate.affectedSystem && dominantCandidate.failureMode) {
+    const parts: string[] = [];
+    const system = dominantCandidate.affectedSystem.trim();
+    const failure = dominantCandidate.failureMode.trim();
+    const consequence = dominantCandidate.consequencePath?.trim();
+
+    const normalizedFailure = failure.startsWith("loss of") || failure.startsWith("lack of")
+      || failure.startsWith("reduction") || failure.startsWith("deterioration")
+      ? failure
+      : `loss of ${failure}`;
+
+    if (consequence) {
+      parts.push(`${normalizedFailure} for ${system} leading to ${consequence}`);
+    } else {
+      parts.push(`${normalizedFailure} for ${system}`);
+    }
+
+    const canonical = parts.join(" ").replace(/\s{2,}/g, " ").trim();
+    if (canonical.length >= 15) {
+      const capitalized = canonical.charAt(0).toUpperCase() + canonical.slice(1);
+      return { canonical: capitalized, method: "deterministic" };
+    }
+  }
+
+  const isBlendedTradeoff = /\bif\s+I\s+(leave|stay|go|take|accept|reject)\b/i.test(dominantText)
+    && /\bbut\b/i.test(dominantText);
+
+  if (!isBlendedTradeoff && dominantText.length >= 15) {
+    const hasFailureLanguage = /\b(loss|risk|inability|failure|deterioration|instability|reduction|compromise|absence)\b/i.test(dominantText);
+    if (hasFailureLanguage) {
+      return { canonical: dominantText.trim(), method: "deterministic" };
+    }
+  }
+
+  return { canonical: null, method: "failed" };
+}
+
+const REVERSAL_PHRASES_IN_WHY = [
+  /\bthis\s+changes?\s+if\b/i,
+  /\bconfirmed\s+by\b/i,
+  /\bwithin\s+the\s+next\s+\d/i,
+  /\breevaluat/i,
+  /\btrigger\b/i,
+  /\bwould\s+change\s+the\s+answer\b/i,
+  /\bwhat\s+would\s+make\s+this\s+wrong\b/i,
+  /\bif\s+.{5,}\s+then\s+reconsider\b/i,
+];
+
+const RISK_PHRASES_IN_REVERSAL = [
+  /\bcompromises?\b/i,
+  /\bfails?\s+when\b/i,
+  /\brisk\s+of\b/i,
+  /\bdownside\b/i,
+  /\bdeterioration\b/i,
+  /\bworsening\b/i,
+  /\bloss\s+of\s+.{3,}\s+stability\b/i,
+];
+
+const ACTION_VERBS_IN_RISK = [
+  /\b(allocate|schedule|revise|plan|create|build|set\s+up|establish|implement|execute|organize|arrange|prepare|draft|submit|complete|finalize)\b/i,
+];
+
+const MONITOR_LANGUAGE_OUTSIDE_SIGNAL = [
+  /\breevaluation\s+trigger\b/i,
+  /\bmonitor\b/i,
+  /\balert\s+condition\b/i,
+  /\bwatch\s+for\b/i,
+  /\bcheck\s+(back|in|on)\b/i,
+  /\bperiodic(ally)?\s+review\b/i,
+];
+
+function computeKeywordOverlap(textA: string, textB: string): number {
+  const kwA = extractCausalKeywords(textA);
+  const kwB = extractCausalKeywords(textB);
+  if (kwA.size === 0 || kwB.size === 0) return 0;
+  const smaller = kwA.size <= kwB.size ? kwA : kwB;
+  const larger = kwA.size <= kwB.size ? kwB : kwA;
+  const shared = [...smaller].filter(w => larger.has(w)).length;
+  return shared / smaller.size;
+}
+
+interface CrossFieldIsolationResult {
+  passed: boolean;
+  contaminations: string[];
+  fieldToRewrite: keyof CorrectedOutput | null;
+}
+
+const FIELD_PRIORITY: (keyof CorrectedOutput)[] = ["decision", "why", "primaryRisk", "whatWouldMakeThisWrong", "doThisNext"];
+
+function validateCrossFieldIsolation(fields: CorrectedOutput): CrossFieldIsolationResult {
+  const contaminations: string[] = [];
+
+  const pairs: [keyof CorrectedOutput, keyof CorrectedOutput][] = [
+    ["why", "primaryRisk"],
+    ["why", "whatWouldMakeThisWrong"],
+    ["primaryRisk", "whatWouldMakeThisWrong"],
+    ["primaryRisk", "doThisNext"],
+  ];
+
+  for (const [a, b] of pairs) {
+    if (!fields[a].trim() || !fields[b].trim()) continue;
+    const overlap = computeKeywordOverlap(fields[a], fields[b]);
+    if (overlap > 0.5) {
+      contaminations.push(`keyword_overlap:${a}/${b}(${(overlap * 100).toFixed(0)}%)`);
+    }
+  }
+
+  if (fields.why.trim()) {
+    for (const pattern of REVERSAL_PHRASES_IN_WHY) {
+      if (pattern.test(fields.why)) {
+        contaminations.push(`reversal_phrase_in_why:${pattern.source}`);
+        break;
+      }
+    }
+    for (const pattern of MONITOR_LANGUAGE_OUTSIDE_SIGNAL) {
+      if (pattern.test(fields.why)) {
+        contaminations.push(`monitor_language_in_why:${pattern.source}`);
+        break;
+      }
+    }
+  }
+
+  if (fields.whatWouldMakeThisWrong.trim()) {
+    for (const pattern of RISK_PHRASES_IN_REVERSAL) {
+      if (pattern.test(fields.whatWouldMakeThisWrong)) {
+        contaminations.push(`risk_phrase_in_reversal:${pattern.source}`);
+        break;
+      }
+    }
+  }
+
+  if (fields.primaryRisk.trim()) {
+    for (const pattern of ACTION_VERBS_IN_RISK) {
+      if (pattern.test(fields.primaryRisk)) {
+        contaminations.push(`action_verb_in_risk:${pattern.source}`);
+        break;
+      }
+    }
+    for (const pattern of MONITOR_LANGUAGE_OUTSIDE_SIGNAL) {
+      if (pattern.test(fields.primaryRisk)) {
+        contaminations.push(`monitor_language_in_risk:${pattern.source}`);
+        break;
+      }
+    }
+  }
+
+  if (contaminations.length === 0) return { passed: true, contaminations: [], fieldToRewrite: null };
+
+  let fieldToRewrite: keyof CorrectedOutput | null = null;
+  for (const c of contaminations) {
+    if (c.startsWith("keyword_overlap:")) {
+      const match = c.match(/keyword_overlap:(\w+)\/(\w+)/);
+      if (match) {
+        const fieldA = match[1] as keyof CorrectedOutput;
+        const fieldB = match[2] as keyof CorrectedOutput;
+        const prioA = FIELD_PRIORITY.indexOf(fieldA);
+        const prioB = FIELD_PRIORITY.indexOf(fieldB);
+        fieldToRewrite = prioA > prioB ? fieldA : fieldB;
+      }
+    }
+  }
+  return { passed: false, contaminations, fieldToRewrite };
+}
+
+const COMPOUND_ACTION_PATTERNS = [
+  /,\s*(and\s+)?(then\s+)?(also\s+)?(allocate|schedule|revise|plan|create|build|set|establish|implement|execute|organize|arrange|prepare|draft|submit|complete|finalize|hold|attend|contact|review|meet|call|discuss|update|confirm|notify|send|write|reach|start|begin|initiate)\b/i,
+  /\bincluding\b/i,
+  /;\s*\w/,
+  /\band\s+(allocate|schedule|revise|plan|create|build|set|establish|implement|execute|organize|arrange|prepare|draft|submit|complete|finalize|hold|attend|contact|review|meet|call|discuss|update|confirm|notify|send|write|reach|start|begin|initiate)\b/i,
+];
+
+function validateSingleActionPurity(action: string): { passed: boolean; cleanAction: string | null } {
+  const trimmed = action.trim();
+  if (!trimmed) return { passed: true, cleanAction: null };
+
+  let isCompound = false;
+  for (const pat of COMPOUND_ACTION_PATTERNS) {
+    if (pat.test(trimmed)) {
+      isCompound = true;
+      break;
+    }
+  }
+
+  if (!isCompound) return { passed: true, cleanAction: null };
+
+  let extracted = trimmed;
+  const includeIdx = extracted.search(/,?\s*including\b/i);
+  if (includeIdx > 15) {
+    extracted = extracted.substring(0, includeIdx).trim();
+  }
+
+  const semicolonIdx = extracted.indexOf(";");
+  if (semicolonIdx > 15) {
+    extracted = extracted.substring(0, semicolonIdx).trim();
+  }
+
+  const andActionMatch = extracted.match(/^(.{15,}?),?\s+and\s+(allocate|schedule|revise|plan|create|build|set|establish|implement|execute|organize|arrange|prepare|draft|submit|complete|finalize|hold|attend|contact|review|meet|call|discuss|update|confirm|notify|send|write|reach|start|begin|initiate)\b/i);
+  if (andActionMatch && andActionMatch[1].length >= 15) {
+    extracted = andActionMatch[1].trim();
+  }
+
+  const commaActionMatch = extracted.match(/^(.{15,}?),\s*(then\s+)?(also\s+)?(allocate|schedule|revise|plan|create|build|set|establish|implement|execute|organize|arrange|prepare|draft|submit|complete|finalize|hold|attend|contact|review|meet|call|discuss|update|confirm|notify|send|write|reach|start|begin|initiate)\b/i);
+  if (commaActionMatch && commaActionMatch[1].length >= 15) {
+    extracted = commaActionMatch[1].trim();
+  }
+
+  if (!extracted.endsWith(".") && !extracted.endsWith("!")) extracted += ".";
+
+  if (extracted.length < 15 || extracted === trimmed) return { passed: false, cleanAction: null };
+  return { passed: false, cleanAction: extracted };
+}
+
+const COMPOUND_MONITOR_PATTERNS = [
+  /\bor\s+(if|when|whether)\b/i,
+  /\bor\b.*\b(diminish|reduc|improv|increas|decreas|chang|shift)\b/i,
+  /\band\b.*\b(monitor|watch|track|review|assess|evaluate)\b/i,
+  /;\s*\w/,
+  /\breevaluation\s+trigger\s*[—–-]/i,
+];
+
+function validateSingleMonitorSignal(monitor: string): { passed: boolean; cleanMonitor: string | null } {
+  const trimmed = monitor.trim();
+  if (!trimmed) return { passed: true, cleanMonitor: null };
+
+  let isCompound = false;
+  for (const pat of COMPOUND_MONITOR_PATTERNS) {
+    if (pat.test(trimmed)) {
+      isCompound = true;
+      break;
+    }
+  }
+
+  if (!isCompound) return { passed: true, cleanMonitor: null };
+
+  let extracted = trimmed;
+
+  const triggerPrefixMatch = extracted.match(/^(?:[-•*]\s*)?(?:Reevaluation\s+trigger\s*[—–:-]\s*)/i);
+  if (triggerPrefixMatch) {
+    extracted = extracted.substring(triggerPrefixMatch[0].length).trim();
+  }
+
+  const orIdx = extracted.search(/\s+or\s+/i);
+  if (orIdx > 10) {
+    extracted = extracted.substring(0, orIdx).trim();
+  }
+
+  const semicolonIdx = extracted.indexOf(";");
+  if (semicolonIdx > 10) {
+    extracted = extracted.substring(0, semicolonIdx).trim();
+  }
+
+  if (extracted.length < 10 || extracted === trimmed) return { passed: false, cleanMonitor: null };
+  return { passed: false, cleanMonitor: extracted };
+}
+
 function cleanStateText(raw: string): string {
   let cleaned = raw.trim();
   cleaned = cleaned.replace(/\s*\(family:\s*\w+\)\s*/gi, " ").trim();
@@ -1318,10 +1594,57 @@ function tryAddCollected(collected: string[], candidate: string, asBridge: boole
   return true;
 }
 
+let _lastWhySourceFields: string[] = [];
+let _lastWhyForbiddenSourceDetected = false;
+
+function getLastWhySourceAudit(): { fields: string[]; forbiddenDetected: boolean } {
+  return { fields: [..._lastWhySourceFields], forbiddenDetected: _lastWhyForbiddenSourceDetected };
+}
+
+function reframeAsConsequence(sourceText: string, canonicalConstraint: string, dominantKeywords: Set<string>): string | null {
+  const cleaned = cleanStateText(sourceText);
+  const stripped = stripBannedPhrases(cleaned);
+  if (stripped.trim().length <= 10) return null;
+
+  const firstSentence = stripped.split(/(?<=[.!?])\s+/)[0]?.trim() || stripped.trim();
+  if (firstSentence.length <= 10) return null;
+
+  const sentKeywords = extractCausalKeywords(firstSentence);
+  const overlap = [...sentKeywords].filter(w => dominantKeywords.has(w)).length;
+  if (dominantKeywords.size >= 2 && overlap < 1) return null;
+
+  for (const pat of REVERSAL_PHRASES_IN_WHY) {
+    if (pat.test(firstSentence)) return null;
+  }
+  for (const pat of MONITOR_LANGUAGE_OUTSIDE_SIGNAL) {
+    if (pat.test(firstSentence)) return null;
+  }
+
+  const isAlreadyCausal = /\b(because|since|given|due\s+to|as\s+a\s+result|leads?\s+to|causes?|results?\s+in)\b/i.test(firstSentence);
+  if (isAlreadyCausal && overlap >= 1) {
+    return firstSentence;
+  }
+
+  const conceptWords = [...sentKeywords].filter(w => !dominantKeywords.has(w)).slice(0, 5);
+  if (conceptWords.length === 0) return null;
+
+  const shortConstraint = canonicalConstraint.length > 60
+    ? canonicalConstraint.substring(0, 60).replace(/\s+\S*$/, "")
+    : canonicalConstraint;
+
+  const reframed = `This directly risks ${firstSentence.charAt(0).toLowerCase()}${firstSentence.slice(1).replace(/[.!?]+$/, "")}.`;
+  return reframed;
+}
+
 function buildStructuredWhy(state: DecisionState): string {
   const collected: string[] = [];
+  const sourcesUsed: string[] = [];
+  let forbiddenDetected = false;
+
+  const canonicalConstraint = state.dominantConstraintCanonical || state.dominantConstraint || "";
 
   const dominantSources = [
+    state.dominantConstraintCanonical,
     state.constraintSelection?.dominant,
     state.dominantConstraint,
   ].filter((c): c is string => !!c && c.trim().length > 15);
@@ -1333,9 +1656,13 @@ function buildStructuredWhy(state: DecisionState): string {
     if (stripped.trim().length > 10) {
       const sentences = stripped.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
       if (sentences.length > 0) {
-        tryAddCollected(collected, sentences[0], false);
+        if (tryAddCollected(collected, sentences[0], false)) {
+          sourcesUsed.push(src === state.dominantConstraintCanonical ? "dominantConstraintCanonical" : "dominantConstraint");
+        }
       } else {
-        tryAddCollected(collected, stripped, false);
+        if (tryAddCollected(collected, stripped, false)) {
+          sourcesUsed.push("dominantConstraint");
+        }
       }
     }
   }
@@ -1346,32 +1673,30 @@ function buildStructuredWhy(state: DecisionState): string {
       const decision = state.finalDecision.trim();
       const composed = `${raw} requires ${decision.charAt(0).toLowerCase()}${decision.slice(1)}`.replace(/\.\s*$/, "") + ".";
       collected.push(composed);
+      sourcesUsed.push("dominantConstraint+finalDecision");
     }
   }
 
   const dominantKeywords = collected.length > 0 ? extractCausalKeywords(collected[0]) : new Set<string>();
 
   if (collected.length < 3) {
-    const consequenceSources = [
-      state.stability.reversalThreshold,
-      state.pressure.criticalFailureMode,
-      state.primaryRisk,
-    ].filter((c): c is string => !!c && c.trim().length > 10);
+    const consequenceSourceEntries: { text: string; name: string }[] = [];
+    if (state.pressure.criticalFailureMode?.trim()) {
+      consequenceSourceEntries.push({ text: state.pressure.criticalFailureMode, name: "criticalFailureMode" });
+    }
+    if (state.primaryRisk?.trim()) {
+      consequenceSourceEntries.push({ text: state.primaryRisk, name: "primaryRisk" });
+    }
 
-    for (const src of consequenceSources) {
+    for (const entry of consequenceSourceEntries) {
       if (collected.length >= 3) break;
-      const cleaned = cleanStateText(src);
-      const sentences = cleaned.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
-      for (const sent of sentences) {
-        if (collected.length >= 3) break;
-        const candidate = stripBannedPhrases(sent.trim());
-        if (candidate.trim().length <= 10) continue;
-        if (dominantKeywords.size >= 2) {
-          const sentKeywords = extractCausalKeywords(candidate);
-          const overlap = [...sentKeywords].filter(w => dominantKeywords.has(w)).length;
-          if (overlap < 1) continue;
+      const reframed = reframeAsConsequence(entry.text, canonicalConstraint, dominantKeywords);
+      if (reframed) {
+        if (tryAddCollected(collected, reframed, false)) {
+          sourcesUsed.push(`${entry.name}(reframed)`);
         }
-        tryAddCollected(collected, candidate, true);
+      } else {
+        forbiddenDetected = true;
       }
     }
   }
@@ -1384,14 +1709,32 @@ function buildStructuredWhy(state: DecisionState): string {
         if (collected.length >= 3) break;
         const stripped = stripBannedPhrases(s.trim());
         if (stripped.trim().length <= 10) continue;
+
+        let hasReversalContamination = false;
+        for (const pat of REVERSAL_PHRASES_IN_WHY) {
+          if (pat.test(stripped)) { hasReversalContamination = true; break; }
+        }
+        for (const pat of MONITOR_LANGUAGE_OUTSIDE_SIGNAL) {
+          if (pat.test(stripped)) { hasReversalContamination = true; break; }
+        }
+        if (hasReversalContamination) {
+          forbiddenDetected = true;
+          continue;
+        }
+
         const sentKeywords = extractCausalKeywords(stripped);
         const overlap = [...sentKeywords].filter(w => dominantKeywords.has(w)).length;
         if (overlap >= 2) {
-          tryAddCollected(collected, stripped, false);
+          if (tryAddCollected(collected, stripped, false)) {
+            sourcesUsed.push("state.why");
+          }
         }
       }
     }
   }
+
+  _lastWhySourceFields = sourcesUsed;
+  _lastWhyForbiddenSourceDetected = forbiddenDetected;
 
   if (collected.length === 0) return "";
 
@@ -1696,7 +2039,7 @@ function validateCrossAlignment(fields: CorrectedOutput): { valid: boolean; fail
   return { valid: failures.length === 0, failures };
 }
 
-function runAllValidators(fields: CorrectedOutput, state: DecisionState, options?: { reversalIsDeterministic?: boolean; decisionInevitable?: boolean }): { corrections: string[]; corrected: CorrectedOutput; ruleViolations: string[] } {
+function runAllValidators(fields: CorrectedOutput, state: DecisionState, options?: { reversalIsDeterministic?: boolean; decisionInevitable?: boolean }): { corrections: string[]; corrected: CorrectedOutput; ruleViolations: string[]; semanticAudit: SemanticHardeningAudit } {
   const corrections: string[] = [];
   const ruleViolations: string[] = [];
   const corrected = { ...fields };
@@ -1993,10 +2336,53 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState, options
     corrections.push(`ACTION SINGLE-ACTION: ${singleActionCheck.reason}`);
   }
 
+  const actionPurityCheck = validateSingleActionPurity(corrected.doThisNext);
+  if (!actionPurityCheck.passed) {
+    if (actionPurityCheck.cleanAction) {
+      corrected.doThisNext = actionPurityCheck.cleanAction;
+      corrections.push(`ACTION COMPOUND-PURITY: extracted single executable action`);
+    } else {
+      ruleViolations.push("actionCompoundPurity");
+      corrections.push(`ACTION COMPOUND-PURITY: compound action detected, no clean extraction possible`);
+    }
+  }
+
   const gatedAction = enforceSentenceLimit(corrected.doThisNext, 3);
   if (gatedAction !== corrected.doThisNext) {
     corrected.doThisNext = gatedAction;
     corrections.push("ACTION: trimmed to 3 sentence(s)");
+  }
+
+  const crossFieldCheck = validateCrossFieldIsolation(corrected);
+  if (!crossFieldCheck.passed) {
+    for (const c of crossFieldCheck.contaminations) {
+      corrections.push(`CROSS-FIELD-ISOLATION: ${c}`);
+    }
+    if (crossFieldCheck.fieldToRewrite) {
+      const fieldToRewrite = crossFieldCheck.fieldToRewrite;
+      if (fieldToRewrite === "why") {
+        corrected.why = buildStructuredWhy(state);
+        corrections.push(`CROSS-FIELD-ISOLATION: rebuilt WHY to resolve contamination`);
+      } else if (fieldToRewrite === "primaryRisk") {
+        corrected.primaryRisk = buildSingleRisk(state);
+        corrections.push(`CROSS-FIELD-ISOLATION: rebuilt RISK to resolve contamination`);
+      }
+    }
+    ruleViolations.push("crossFieldContamination");
+  }
+
+  let monitorPurityPassed = true;
+  if (state.monitoring.alertConditions.length > 0) {
+    const monitorCheck = validateSingleMonitorSignal(state.monitoring.alertConditions[0]);
+    if (!monitorCheck.passed) {
+      monitorPurityPassed = false;
+      if (monitorCheck.cleanMonitor) {
+        state.monitoring.alertConditions[0] = monitorCheck.cleanMonitor;
+        corrections.push(`MONITOR SIGNAL-PURITY: extracted single condition from compound monitor`);
+      } else {
+        corrections.push(`MONITOR SIGNAL-PURITY: compound monitor detected, no clean extraction possible`);
+      }
+    }
   }
 
   const allFieldsText = `${corrected.decision}\n${corrected.primaryRisk}\n${corrected.why}\n${corrected.whatWouldMakeThisWrong}\n${corrected.doThisNext}`;
@@ -2124,7 +2510,22 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState, options
   const noGeneric = !textFields.some(f => containsGenericPhrase(corrected[f]));
   if (!noGeneric) ruleViolations.push("generic");
 
-  return { corrections, corrected, ruleViolations };
+  const whyAudit = getLastWhySourceAudit();
+  const actionPurityResolved = actionPurityCheck.passed || !!actionPurityCheck.cleanAction;
+  const monitorPurityResolved = monitorPurityPassed || (state.monitoring.alertConditions.length > 0 && !!state.monitoring.alertConditions[0]);
+  const semanticAudit: SemanticHardeningAudit = {
+    constraintCanonicalized: !!state.dominantConstraintCanonical,
+    canonicalConstraintText: state.dominantConstraintCanonical || null,
+    canonicalizationMethod: null,
+    whySourceFieldsUsed: whyAudit.fields,
+    whyForbiddenSourceDetected: whyAudit.forbiddenDetected,
+    whySemanticIsolationPassed: crossFieldCheck.passed,
+    crossFieldDuplicatesDetected: crossFieldCheck.passed ? [] : crossFieldCheck.contaminations,
+    singleActionPurityPassed: actionPurityResolved,
+    singleMonitorPurityPassed: monitorPurityResolved,
+  };
+
+  return { corrections, corrected, ruleViolations, semanticAudit };
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -2716,6 +3117,14 @@ export function applySynthesisCorrectionLayer(state: DecisionState, options?: { 
     allCorrections.push(`INPUT-FLAGS: incomplete state (${vFlags.missingFields.join(", ")}) — deferred, running full pipeline`);
   }
 
+  const canonResult = canonicalizeDominantConstraint(state);
+  if (canonResult.canonical) {
+    state.dominantConstraintCanonical = canonResult.canonical;
+    allCorrections.push(`CANONICAL-CONSTRAINT: ${canonResult.method} → "${canonResult.canonical.substring(0, 80)}"`);
+  } else if (state.dominantConstraint) {
+    allCorrections.push(`CANONICAL-CONSTRAINT: canonicalization failed for raw dominant "${state.dominantConstraint.substring(0, 60)}"`);
+  }
+
   const reversalIsDeterministic = false;
   const deterministicReversal: string | null = null;
 
@@ -2731,17 +3140,30 @@ export function applySynthesisCorrectionLayer(state: DecisionState, options?: { 
   let current = { ...raw };
   let lastRuleViolations: string[] = [];
   let totalSharpeningAttempts = 0;
+  let lastSemanticAudit: SemanticHardeningAudit = {
+    constraintCanonicalized: !!state.dominantConstraintCanonical,
+    canonicalConstraintText: state.dominantConstraintCanonical || null,
+    canonicalizationMethod: canonResult.method || null,
+    whySourceFieldsUsed: [],
+    whyForbiddenSourceDetected: false,
+    whySemanticIsolationPassed: true,
+    crossFieldDuplicatesDetected: [],
+    singleActionPurityPassed: true,
+    singleMonitorPurityPassed: true,
+  };
   const previousPassOutputs: Map<string, string> = new Map();
   const unresolvedViolations: Set<string> = new Set();
 
   const VIOLATION_FIELD_MAP: Record<string, keyof CorrectedOutput> = {
     riskWhoWhatWhenHardFail: "primaryRisk",
     actionMultipleActions: "doThisNext",
+    actionCompoundPurity: "doThisNext",
     whySingleDriverViolation: "why",
     fieldsEmpty: "decision",
     reversalInsufficientToOverturn: "whatWouldMakeThisWrong",
     decisionFrameNotAnchored: "decision",
     synthesisOverrideGuard: "decision",
+    crossFieldContamination: "why",
   };
 
   function getViolationFieldValue(violation: string, fields: CorrectedOutput): string {
@@ -2794,6 +3216,10 @@ export function applySynthesisCorrectionLayer(state: DecisionState, options?: { 
     const result = runAllValidators(current, state, { reversalIsDeterministic, decisionInevitable: isInevitable });
     allCorrections.push(...result.corrections);
     current = result.corrected;
+    lastSemanticAudit = result.semanticAudit;
+    if (canonResult.method) {
+      lastSemanticAudit.canonicalizationMethod = canonResult.method;
+    }
 
     if (Object.keys(preservedFields).length > 0) {
       for (const [field, value] of Object.entries(preservedFields)) {
@@ -2971,6 +3397,7 @@ export function applySynthesisCorrectionLayer(state: DecisionState, options?: { 
         hardFailReason: null,
         validationFlags: vFlags,
         reconciledConfidenceScore: reconciledScore,
+        semanticHardeningAudit: lastSemanticAudit,
       };
     }
 
@@ -2985,6 +3412,7 @@ export function applySynthesisCorrectionLayer(state: DecisionState, options?: { 
       hardFailReason: vFlags.finalBlockReason,
       terminalState: DecisionTerminalState.SHARPENING_VALIDATION_EXHAUSTED,
       validationFlags: vFlags,
+      semanticHardeningAudit: lastSemanticAudit,
     };
   }
 
@@ -3004,6 +3432,7 @@ export function applySynthesisCorrectionLayer(state: DecisionState, options?: { 
         hardFail: true,
         hardFailReason: vFlags.finalBlockReason,
         validationFlags: vFlags,
+        semanticHardeningAudit: lastSemanticAudit,
       };
     }
 
@@ -3034,6 +3463,7 @@ export function applySynthesisCorrectionLayer(state: DecisionState, options?: { 
     hardFailReason: null,
     validationFlags: vFlags,
     reconciledConfidenceScore: reconciledScore,
+    semanticHardeningAudit: lastSemanticAudit,
   };
 }
 

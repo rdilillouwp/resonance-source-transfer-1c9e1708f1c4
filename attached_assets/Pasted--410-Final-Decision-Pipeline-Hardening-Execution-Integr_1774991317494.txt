@@ -1,0 +1,269 @@
+#410 — Final Decision Pipeline Hardening (Execution Integrity + Semantic Isolation + Canonical Constraint Lock)
+
+Implement one final coordinated hardening pass to fix the remaining issues exposed by Session 856. Do not treat these as separate polish items. They are one integrated failure cluster.
+
+Current reality proven by Session 856:
+- The locked public builder can now pass structurally
+- But the system is still generating semantically contaminated output
+- The “decision_override” route is still executing analysis-family phases in the full report instead of true decision-only execution
+- The dominant constraint is still a blended tradeoff sentence instead of a canonical failure constraint
+- The Why section is still contaminated by reversal/risk content
+- The “What to do next” section still tends to become a mini-plan instead of one action
+- The “Decision signal” monitor item is still too broad and can contain multiple conditions
+- Token burn is still far too high for an override route
+
+This task is the final hardening pass for decision-mode integrity.
+
+GOALS
+
+1. Make decision_override a true decision-only route in practice, not just by label.
+2. Canonicalize the dominant constraint so it is always a real constraint, not a blended tradeoff sentence.
+3. Enforce semantic isolation between public sections so Why, Risk, Reversal, Action, and Decision Signal cannot contaminate each other.
+4. Tighten Action and Monitor outputs so they obey the locked public contract.
+5. Reduce token burn materially in inevitable decision mode.
+
+PRIORITY 1 — TRUE DECISION_OVERRIDE EXECUTION INTEGRITY
+
+The full report shows that a decision_override session still ran:
+- Literal Observation
+- Symbolic Parsing
+- Emotional Tone Mapping
+- Residual Signal Extraction
+- Integrity Pre-Compilation
+
+That is not acceptable. Those are analysis-family phases, even if the route profile says decision_override.
+
+Implement a true execution-family lock for decision_override:
+- Allowed phase families: decision, packaging
+- Forbidden phase families: literal_observation, symbolic_interpretation, emotional_mapping, residual_signal, integrity_precompilation, psychological, media_analysis, content_object
+- If any forbidden family is scheduled under decision_override, fail the session with a named error:
+  DECISION_OVERRIDE_FAMILY_BREACH
+- Do not merely log it
+- Do not allow it because the route “already passed”
+- Do not silently relabel the phase
+
+Add route-level verification:
+- routeProfile = decision_override is only valid if every executed phase family is decision or packaging
+- if not, invalidate the route and fail the session
+
+Add verification output in admin/audit data:
+- executedPhaseFamilies
+- forbiddenFamiliesAttempted
+- decisionOverrideFamilyIntegrityPassed
+
+PRIORITY 2 — CANONICAL DOMINANT CONSTRAINT LOCK
+
+The current dominant constraint is still too often a blended tradeoff sentence like:
+“If I leave, I increase income and career trajectory, but introduce instability and reduce my availability...”
+
+That is not a constraint. It is a comparative option summary.
+
+Implement canonical dominant constraint formatting:
+- Dominant constraint must always be normalized into a failure-constraint form
+- Required shape:
+  [who/what is at risk] + [failure mode] + [real-world consequence]
+- Example valid shape:
+  “Loss of stable parental presence and household stability during a critical support period for the child”
+- Example invalid shape:
+  “If I leave, I increase income but reduce availability”
+
+Add a normalization pass after selection and before public rendering:
+- Convert selected constraint into canonical label form
+- Public Decision signal must use the canonical label, not the raw blended selection text
+- Why builder must consume the canonical constraint, not the raw tradeoff statement
+
+If canonicalization fails:
+- fail the session
+- reason = DOMINANT_CONSTRAINT_CANONICALIZATION_FAILED
+
+PRIORITY 3 — SEMANTIC ISOLATION BETWEEN FIELDS
+
+Session 856 shows Why contamination:
+- Why contains decision framing
+- reversal content appears inside Why
+- risk language appears inside Why
+- the field passes structurally but fails semantically
+
+Implement hard semantic isolation for each public section.
+
+A. Why this is the right call
+Why may only contain:
+- dominant constraint explanation
+- dependency/timing/consequence elaboration tied to the same causal thread
+
+Why may not contain:
+- reversal conditions
+- monitor language
+- future trigger conditions
+- explicit risk framing
+- phrases like:
+  “this changes if”
+  “confirmed by”
+  “within the next”
+  “risk of”
+  “compromises”
+  “fails when”
+  “reevaluation trigger”
+
+Add a post-build validator:
+validateWhySemanticIsolation()
+
+B. Main risk
+Risk may only contain:
+- downside or failure mode
+- consequence of decision being wrong or conditions worsening
+
+Risk may not contain:
+- decision recommendation
+- reversal condition
+- action language
+- monitor language
+
+Add:
+validateRiskSemanticIsolation()
+
+C. What would change the answer
+Reversal may only contain:
+- observable real-world condition that would materially change the decision
+
+Reversal may not contain:
+- broad lifestyle advice
+- risk descriptions
+- monitoring plans
+- action steps
+
+Add:
+validateReversalSemanticIsolation()
+
+D. What to do next
+Action must contain:
+- exactly one action path
+- exactly one sentence
+- immediate execution focus
+
+Action may not contain:
+- sub-actions
+- “including”
+- multi-part plans
+- compound behavioral bundles
+- mini-roadmaps
+
+If an action sentence contains multiple actions joined by commas, “and”, “including”, or enumerated subcomponents, reject and rebuild.
+
+Add:
+validateSingleActionPurity()
+
+E. Decision signal
+Decision signal must contain exactly:
+- one canonical dominant constraint label
+- one confidence label
+- one monitor item
+
+The monitor item must be:
+- one observable signal only
+- not two conditions joined together
+- not a reevaluation paragraph
+- not a trigger bundle
+
+Example valid:
+Monitor: Weekly school feedback on behavioral stability
+
+Example invalid:
+Monitor: Reevaluation trigger — employer instability or reduced child dependency
+
+Add:
+validateSingleMonitorSignal()
+
+PRIORITY 4 — WHY BUILDER SOURCE GATING
+
+Lock buildStructuredWhy so it can only source from:
+- canonical dominant constraint
+- direct causal explanation tied to that constraint
+- dependency/timing consequence tied to the same thread
+
+Explicitly block Why from sourcing:
+- reversalThreshold
+- breakpoint
+- criticalFailureMode
+- primaryRisk text
+- monitor fields
+- reevaluation triggers
+- assumptions text that introduces new governing reasons
+
+If any forbidden source is pulled into Why:
+- reject the build
+- rebuild from allowed sources only
+- fail closed if a clean Why cannot be generated
+
+Add admin instrumentation:
+- whySourceFieldsUsed
+- whyForbiddenSourceDetected
+- whySemanticIsolationPassed
+
+PRIORITY 5 — TOKEN / OVERRIDE EFFICIENCY LOCK
+
+A 6-phase inevitable decision route should not consume ~59k tokens. That means the override path is still carrying analysis-grade prompt payloads.
+
+Implement token discipline for decision_override:
+- use decision-specific prompt payloads only
+- remove analytical scaffolding from override path
+- strip residual explanatory prompt baggage
+- remove any report-generation instructions from the override path
+- remove any duplicated synthesis invocations unless strictly required by validator recovery
+
+Add route metrics:
+- overrideTokenBudgetTarget
+- actualOverrideTokens
+- overrideEfficiencyPassed
+
+Set a hard expectation:
+- decision_override should be materially leaner than the old analysis path
+- if override tokens are still analysis-grade, fail verification for this task
+
+PRIORITY 6 — LIVE VERIFICATION
+
+Rerun the Session 856-class career-vs-family prompt and verify all of the following:
+
+1. routeProfile = decision_override
+2. executed phase families are only decision + packaging
+3. no literal/symbolic/emotional/residual/integrity phases execute
+4. dominant constraint is canonicalized into a real failure constraint
+5. Why is 2–3 sentences and semantically pure
+6. Main risk contains only risk content
+7. What would change the answer contains only reversal content
+8. What to do next is exactly one action sentence
+9. Decision signal contains exactly one monitor item
+10. token usage is materially lower than the current Session 856 run
+11. locked public builder still passes
+12. completion truth still passes
+
+Also run:
+- one simple inevitable decision case to confirm no overbuilding
+- one ambiguous financial case to confirm decision_override does not apply incorrectly
+
+OUT OF SCOPE
+
+- Changing the locked 6-section public architecture itself
+- Changing inevitable decision detection criteria
+- Changing admin-only reporting architecture beyond new audit fields
+- Reworking the entire constraint extraction engine in this task
+
+RELEVANT FILES
+
+- server/lib/runtime/phase-controller.ts
+- server/lib/runtime/execution-governor.ts
+- server/lib/runtime/decision-state.ts
+- server/lib/runtime/synthesis-correction-layer.ts
+- server/lib/runtime/decision-serializers.ts
+- server/lib/runtime/decision-validators.ts
+- server/lib/runtime/constraint-selection-engine.ts
+- server/routes.ts
+
+RETURN EXACTLY
+
+1. files changed
+2. execution-family lock added
+3. canonical dominant constraint rule implemented
+4. semantic-isolation validators added
+5. token-efficiency changes made to decision_override
+6. before/after comparison for Session 856-class run proving the remaining issues are fixed

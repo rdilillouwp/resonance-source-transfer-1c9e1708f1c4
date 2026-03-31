@@ -18,6 +18,7 @@ function buildBaseState(overrides: Partial<DecisionState> = {}): DecisionState {
     finalDecision: "Accept the offer.",
     rejectedAlternative: "Wait for a better offer.",
     dominantConstraint: "time pressure",
+    dominantConstraintCanonical: null,
     activeConstraints: ["time pressure", "financial risk"],
     resolvedConstraints: ["time pressure"],
     primaryRisk: "You lose negotiating leverage if the seller finds another buyer within 48 hours.",

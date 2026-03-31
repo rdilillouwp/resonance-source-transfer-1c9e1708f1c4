@@ -271,6 +271,7 @@ export interface DecisionState {
   finalDecision: string | null;
   rejectedAlternative: string | null;
   dominantConstraint: string | null;
+  dominantConstraintCanonical: string | null;
   activeConstraints: string[];
   resolvedConstraints: string[];
   primaryRisk: string | null;
@@ -411,6 +412,7 @@ export function createInitialDecisionState(sessionId: number, userInput: string,
     finalDecision: null,
     rejectedAlternative: null,
     dominantConstraint: null,
+    dominantConstraintCanonical: null,
     activeConstraints: [],
     resolvedConstraints: [],
     primaryRisk: null,
