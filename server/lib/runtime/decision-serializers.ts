@@ -16,6 +16,7 @@ export interface StrictSerializationResult {
   correctedFields: CorrectedOutput | null;
   reconciledConfidenceScore: number | null;
   failureReason: string | null;
+  lockedBuilderUsed: boolean;
 }
 
 export interface PublicDecisionOutput {
@@ -30,120 +31,380 @@ export interface PublicDecisionOutput {
 type _AssertPublicOutputMatchesDTO = PublicDecisionOutput extends PublicDecisionDTO ? true : never;
 const _typeCheck: _AssertPublicOutputMatchesDTO = true as _AssertPublicOutputMatchesDTO;
 
-function sanitizeForPublic(text: string): string {
-  return text
-    .replace(/^#{1,4}\s+SECTION\s+\d+[^\n]*/gm, "")
-    .replace(/^#{1,4}\s+[A-Z][^\n]*/gm, "")
-    .replace(/^SECTION\s+\d+[^\n]*/gm, "")
-    .replace(/^(?:ACTIVE|RESOLVED)\s+CONSTRAINTS?:\s*None\s*/gm, "")
-    .replace(/^-\s*(?:No dominant constraint|Confidence adjustment)[^\n]*/gm, "")
-    .replace(/^(?:TIME-SENSITIVE|CONTRADICTIONS?):\s*[^\n]*/gm, "")
-    .replace(/^RATIONALE\s*\(CONDENSED CORE\):\s*/gm, "")
-    .replace(/════+/g, "")
-    .replace(/\(family:\s*\w+\s*/g, "(")
-    .replace(/^\s*\d+\.\s*(?=\S)/gm, "")
-    .replace(/^None\s*$/gm, "")
-    .replace(/\(\s*\)/g, "")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+export const LOCKED_FAILURE_RESPONSE = `We couldn't produce a verified decision for this input.
+
+This may be because the question requires factual verification we can't complete, or the input needs more specific details.
+
+Try resubmitting with more specific details about your situation.`;
+
+export const LOCKED_SECTION_TITLES = [
+  "Decision",
+  "Why this is the right call",
+  "Main risk",
+  "What would change the answer",
+  "What to do next",
+  "Decision signal",
+] as const;
+
+export type LockedSectionTitle = typeof LOCKED_SECTION_TITLES[number];
+
+const HEDGING_WORDS = [
+  /\bmight\b/i,
+  /\bcould\b/i,
+  /\bconsider\b/i,
+  /\bit\s+depends\b/i,
+  /\blean\s+toward\b/i,
+  /\bbetter\s+option\b/i,
+  /\bsafer\s+move\b/i,
+];
+
+export interface LockedResponseFields {
+  decision: string;
+  why: string;
+  primaryRisk: string;
+  reversal: string;
+  nextAction: string;
+  confidence: "High" | "Medium" | "Low";
+  dominantConstraint: string;
+  monitorSignal: string;
 }
 
-export function composePublicDecision(
-  decisionState: DecisionState
-): PublicDecisionOutput | null {
-  if (!decisionState.finalDecision) {
-    return null;
-  }
+export function buildLockedPublicResponse(fields: LockedResponseFields): string | null {
+  const { decision, why, primaryRisk, reversal, nextAction, confidence, dominantConstraint, monitorSignal } = fields;
 
-  const why = buildWhySection(decisionState);
-  const reversalCondition = buildReversalSection(decisionState);
-  const nextAction = buildNextStepSection(decisionState);
-  const confidence = buildConfidenceLabel(decisionState);
-
-  if (!decisionState.primaryRisk?.trim()) {
-    console.error("[PUBLIC-COMPOSER] Missing required field: primaryRisk");
+  if (!decision.trim()) {
+    console.error("[LOCKED-BUILDER] Empty decision field");
     return null;
   }
   if (!why.trim()) {
-    console.error("[PUBLIC-COMPOSER] Missing required field: why (no constraint basis)");
+    console.error("[LOCKED-BUILDER] Empty why field");
     return null;
   }
-  if (!reversalCondition.trim()) {
-    console.error("[PUBLIC-COMPOSER] Missing required field: reversalCondition");
+  if (!primaryRisk.trim()) {
+    console.error("[LOCKED-BUILDER] Empty primaryRisk field");
+    return null;
+  }
+  if (!reversal.trim()) {
+    console.error("[LOCKED-BUILDER] Empty reversal field — cannot fabricate");
     return null;
   }
   if (!nextAction.trim()) {
-    console.error("[PUBLIC-COMPOSER] Missing required field: nextAction");
+    console.error("[LOCKED-BUILDER] Empty nextAction field");
+    return null;
+  }
+  if (!dominantConstraint.trim()) {
+    console.error("[LOCKED-BUILDER] Empty dominantConstraint field");
+    return null;
+  }
+  if (!monitorSignal.trim()) {
+    console.error("[LOCKED-BUILDER] Empty monitorSignal field");
     return null;
   }
 
-  const output: PublicDecisionOutput = {
-    decision: sanitizeForPublic(decisionState.finalDecision),
-    primaryRisk: sanitizeForPublic(decisionState.primaryRisk),
-    why: sanitizeForPublic(why),
-    reversalCondition: sanitizeForPublic(reversalCondition),
-    nextAction: sanitizeForPublic(nextAction),
+  const collapse = (s: string) => s.replace(/[\n\r]+/g, " ").replace(/\s{2,}/g, " ").trim();
+  const cleanDecision = collapse(decision.replace(/\.?\s*$/, ""));
+  const cleanWhy = collapse(why);
+  const cleanRisk = collapse(primaryRisk);
+  const cleanReversal = collapse(reversal);
+  const cleanAction = collapse(nextAction.replace(/\.?\s*$/, ""));
+
+  const lines: string[] = [
+    `Decision`,
+    cleanDecision.endsWith(".") || cleanDecision.endsWith("!") || cleanDecision.endsWith("?") ? cleanDecision : `${cleanDecision}.`,
+    "",
+    `Why this is the right call`,
+    cleanWhy.endsWith(".") ? cleanWhy : `${cleanWhy}.`,
+    "",
+    `Main risk`,
+    cleanRisk.endsWith(".") ? cleanRisk : `${cleanRisk}.`,
+    "",
+    `What would change the answer`,
+    cleanReversal.endsWith(".") ? cleanReversal : `${cleanReversal}.`,
+    "",
+    `What to do next`,
+    cleanAction.endsWith(".") || cleanAction.endsWith("!") ? cleanAction : `${cleanAction}.`,
+    "",
+    `Decision signal`,
+    `Dominant constraint: ${dominantConstraint.trim().replace(/[\n\r]+/g, " ").replace(/\s{2,}/g, " ")}`,
+    `Confidence: ${confidence}`,
+    `Monitor: ${monitorSignal.trim().replace(/[\n\r]+/g, " ").replace(/\s{2,}/g, " ")}`,
+  ];
+
+  return lines.join("\n");
+}
+
+export function extractLockedFieldsFromCorrected(
+  corrected: CorrectedOutput,
+  state: DecisionState,
+): LockedResponseFields {
+  const confidence = corrected.confidence;
+
+  let dominantConstraint = (state.dominantConstraint || "").trim();
+  if (!dominantConstraint && state.activeConstraints.length > 0) {
+    dominantConstraint = state.activeConstraints[0];
+  }
+
+  let monitorSignal = "";
+  if (state.monitoring.alertConditions.length > 0) {
+    monitorSignal = state.monitoring.alertConditions[0];
+  } else if (state.monitoring.nextCheckpoint) {
+    monitorSignal = state.monitoring.nextCheckpoint;
+  } else if (state.monitoring.liveSignals.length > 0) {
+    monitorSignal = state.monitoring.liveSignals[0];
+  } else if (state.execution.checkpoint) {
+    monitorSignal = state.execution.checkpoint;
+  } else {
+    monitorSignal = buildFallbackMonitorSignal(state);
+  }
+
+  monitorSignal = stripSystemLanguage(monitorSignal);
+
+  return {
+    decision: corrected.decision,
+    why: corrected.why,
+    primaryRisk: corrected.primaryRisk,
+    reversal: corrected.whatWouldMakeThisWrong,
+    nextAction: corrected.doThisNext,
     confidence,
+    dominantConstraint: stripSystemLanguage(dominantConstraint),
+    monitorSignal,
   };
-
-  try {
-    validatePublicSerializerBoundaryStrict(output);
-    validatePublicDecisionAllowlist(output);
-  } catch (e) {
-    console.error("[PUBLIC-COMPOSER] Output boundary violation:", e);
-    return null;
-  }
-
-  return output;
 }
 
-function buildWhySection(state: DecisionState): string {
-  // WHY must equal dominantConstraint ONLY — no fallbacks to state.why or any other field
-  if (state.dominantConstraint) {
-    return state.dominantConstraint;
-  }
-  return "";
-}
-
-function buildReversalSection(state: DecisionState): string {
-  const parts: string[] = [];
-
+function buildFallbackMonitorSignal(state: DecisionState): string {
   if (state.stability.reversalThreshold) {
-    parts.push(state.stability.reversalThreshold);
+    const cleaned = stripSystemLanguage(state.stability.reversalThreshold);
+    if (cleaned.length >= 5) return `Watch for changes in: ${cleaned.substring(0, 80)}`;
   }
-
-  if (state.pressure.criticalFailureMode) {
-    parts.push(state.pressure.criticalFailureMode);
+  if (state.dominantConstraint) {
+    return `Review status of: ${stripSystemLanguage(state.dominantConstraint).substring(0, 80)}`;
   }
-
-  const brokenAssumptions = state.assumptionStatus.assumptions
-    .filter(a => a.critical && a.confidence === "low");
-  if (brokenAssumptions.length > 0) {
-    parts.push(`Key assumption at risk: ${brokenAssumptions[0].text}`);
-  }
-
-  if (parts.length === 0 && state.pressure.breakpoint) {
-    parts.push(state.pressure.breakpoint);
-  }
-
-  return parts.join(" ");
+  return "Review decision conditions periodically";
 }
 
-function buildNextStepSection(state: DecisionState): string {
-  if (state.execution.doThisNow) {
-    return state.execution.doThisNow;
-  }
-  if (state.execution.doThisNext) {
-    return state.execution.doThisNext;
-  }
-  if (state.execution.criticalActions.length > 0) {
-    return state.execution.criticalActions[0];
-  }
-  return "";
+function stripSystemLanguage(text: string): string {
+  return text
+    .replace(/\b(PHASE|REPORT|DASHBOARD|SIMULATION|VALIDATOR|PRESSURE\s+TEST|STABILITY\s+REPORT|INTERNAL\s+OUTPUT|GPT\s+FAILURE|SECTION|CONSTRAINT\s+DOMINANCE|SYNTHESIS|GOVERNOR|CDL|SCAN[_-]LAYER|HARD[_-]OVERRIDE|DECISION[_-]STACK|PROGRESSIVE[_-]DS)\b/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
 }
 
-function buildConfidenceLabel(state: DecisionState): string {
-  return mapConfidenceScore(state.stability.confidenceScore);
+const CLEANLINESS_BANNED_KEYWORDS = [
+  /\bPHASE\b/,
+  /\bREPORT\b/,
+  /\bDASHBOARD\b/,
+  /\bSIMULATION\b/,
+  /\bVALIDATOR\b/,
+  /\bPRESSURE\s+TEST\b/i,
+  /\bSTABILITY\s+REPORT\b/i,
+  /\bINTERNAL\s+OUTPUT\b/i,
+  /\bGPT\s+FAILURE\b/i,
+  /\bSECTION\s+\d/,
+  /\bCONSTRAINT\s+DOMINANCE\b/i,
+  /\bSYNTHESIS\b/,
+  /\bGOVERNOR\b/,
+  /\bCDL\b/,
+  /\bSCAN[_-]LAYER\b/i,
+  /\bHARD[_-]OVERRIDE\b/i,
+  /\bDECISION[_-]STACK\b/i,
+  /\bPROGRESSIVE[_-]DS\b/i,
+  /\bSHARPENING\b/,
+  /\bCORRECTION\s+LAYER\b/i,
+  /\bTERMINAL[_-]CONVERGENCE\b/i,
+  /\bVALIDATION\s+(REPAIRED|FIXED|TRIGGERED|FAILED)\b/i,
+  /\bTARGETED\s+REPAIR\b/i,
+  /\bOUTPUT\s+CORRECTION\b/i,
+  /\bPHASE\s+EXECUTOR\b/i,
+  /\bAUTHORITY\s+TIER\b/i,
+  /\bFINAL_OUTPUT_VALIDATION_FAILED\b/,
+  /\bDECISION_OUTPUT_MISSING\b/,
+  /\bSHARPENING_VALIDATION_EXHAUSTED\b/,
+];
+
+const STRUCTURAL_PATTERNS = [
+  /^\s*\d+\.\s+Finding/im,
+  /^\s*\d+\.\s+Assessment/im,
+  /^\s*\d+\.\s+Result/im,
+  /^\s*\d+\.\s+Observation/im,
+  /^#{1,4}\s+Assessment/im,
+  /^#{1,4}\s+Findings/im,
+  /^#{1,4}\s+Analysis/im,
+  /^#{1,4}\s+Evaluation/im,
+  /^\s*[-*]\s+Score:/im,
+  /^\s*[-*]\s+Rating:/im,
+  /^\s*[-*]\s+Status:/im,
+  /\|\s*Score\s*\|/i,
+  /\|\s*Rating\s*\|/i,
+  /\|\s*Result\s*\|/i,
+  /^\s*Phase\s+\d+\s*:/im,
+  /^\s*Step\s+\d+\s*:/im,
+  /══+/,
+  /──+/,
+  /^EXECUTIVE\s+SUMMARY/im,
+  /^OVERALL\s+ASSESSMENT/im,
+];
+
+export interface CleanlinessResult {
+  clean: boolean;
+  violations: string[];
+}
+
+export function validatePublicOutputClean(output: string): CleanlinessResult {
+  const violations: string[] = [];
+
+  for (const pattern of CLEANLINESS_BANNED_KEYWORDS) {
+    pattern.lastIndex = 0;
+    const match = pattern.exec(output);
+    if (match) {
+      violations.push(`Banned keyword detected: "${match[0]}"`);
+    }
+  }
+
+  for (const pattern of STRUCTURAL_PATTERNS) {
+    pattern.lastIndex = 0;
+    const match = pattern.exec(output);
+    if (match) {
+      violations.push(`Report-style structural pattern detected: "${match[0].trim()}"`);
+    }
+  }
+
+  return { clean: violations.length === 0, violations };
+}
+
+const VAGUE_AUTHORITY_PATTERNS = [
+  /\bstudies\s+show\b/i,
+  /\bexperts\s+agree\b/i,
+  /\bresearch\s+confirms?\b/i,
+  /\bit\s+is\s+well\s+known\b/i,
+  /\bwidely\s+accepted\b/i,
+  /\bscientific\s+consensus\b/i,
+  /\bdata\s+suggests?\b/i,
+  /\bstatistics\s+show\b/i,
+  /\baccording\s+to\s+(?:recent\s+)?(?:studies|research|data|reports)\b/i,
+  /\bevidence\s+(?:shows?|suggests?|indicates?)\b/i,
+];
+
+const EXTERNAL_CLAIM_PATTERNS = [
+  /\b(?:under|per|according\s+to)\s+(?:the\s+)?(?:law|regulation|statute|act|code|ordinance)\b/i,
+  /\b(?:section|article|clause)\s+\d+/i,
+  /\b\d+(?:\.\d+)?%\s+(?:of|chance|probability|rate|return|growth|decline|increase|decrease)\b/i,
+  /\b(?:the\s+)?(?:average|median|typical)\s+(?:American|household|person|worker|employee|family)\b/i,
+  /\b(?:the\s+)?(?:IRS|SEC|FDA|AMA|WHO|CDC|EPA)\s+(?:requires?|states?|mandates?|recommends?)\b/i,
+  /\b(?:federal|state|local)\s+(?:law|regulation|policy)\s+(?:requires?|mandates?|prohibits?)\b/i,
+  /\b(?:in|since|as\s+of)\s+(?:19|20)\d{2}\b/i,
+  /\b(?:market|stock|bond|real\s+estate)\s+(?:returns?|prices?|values?|performance)\s+(?:average|typically|historically)\b/i,
+  /\b(?:clinically|medically)\s+(?:proven|shown|demonstrated)\b/i,
+];
+
+const QUALIFICATION_PATTERNS = [
+  /\bbased\s+on\s+(?:the\s+)?(?:details|information|facts|situation)\s+you\b/i,
+  /\bassuming\s+(?:your|the|this)\b/i,
+  /\bif\s+(?:local|current|your)\s+(?:policy|rules?|conditions?|situation)\b/i,
+  /\bthis\s+depends\s+on\s+your\s+(?:actual|specific)\b/i,
+  /\bgiven\s+what\s+you(?:'ve|\s+have)\s+(?:told|shared|described)\b/i,
+  /\bfrom\s+what\s+you(?:'ve|\s+have)\s+(?:described|shared|told)\b/i,
+];
+
+export interface FactualClaimResult {
+  valid: boolean;
+  violations: string[];
+}
+
+export function validateFactualClaims(output: string): FactualClaimResult {
+  const violations: string[] = [];
+
+  for (const pattern of VAGUE_AUTHORITY_PATTERNS) {
+    pattern.lastIndex = 0;
+    const match = pattern.exec(output);
+    if (match) {
+      violations.push(`Vague authority language detected: "${match[0]}"`);
+    }
+  }
+
+  for (const pattern of EXTERNAL_CLAIM_PATTERNS) {
+    pattern.lastIndex = 0;
+    const match = pattern.exec(output);
+    if (match) {
+      const matchIdx = match.index;
+      const surroundingStart = Math.max(0, matchIdx - 100);
+      const surroundingEnd = Math.min(output.length, matchIdx + match[0].length + 100);
+      const surroundingText = output.substring(surroundingStart, surroundingEnd);
+
+      const isQualified = QUALIFICATION_PATTERNS.some(qp => {
+        qp.lastIndex = 0;
+        return qp.test(surroundingText);
+      });
+
+      if (!isQualified) {
+        violations.push(`Unqualified external factual claim: "${match[0]}"`);
+      }
+    }
+  }
+
+  return { valid: violations.length === 0, violations };
+}
+
+export interface LockedFormatValidationResult {
+  valid: boolean;
+  errors: string[];
+}
+
+export function validateLockedFormat(output: string): LockedFormatValidationResult {
+  const errors: string[] = [];
+
+  const lines = output.split("\n");
+  const sectionIndices: { title: string; lineIndex: number }[] = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (LOCKED_SECTION_TITLES.includes(trimmed as LockedSectionTitle)) {
+      sectionIndices.push({ title: trimmed, lineIndex: i });
+    }
+  }
+
+  if (sectionIndices.length !== 6) {
+    errors.push(`Expected exactly 6 sections, found ${sectionIndices.length}: ${sectionIndices.map(s => s.title).join(", ")}`);
+    if (sectionIndices.length < 6) {
+      const found = new Set(sectionIndices.map(s => s.title));
+      const missing = LOCKED_SECTION_TITLES.filter(t => !found.has(t));
+      errors.push(`Missing sections: ${missing.join(", ")}`);
+    }
+    return { valid: false, errors };
+  }
+
+  for (let i = 0; i < 6; i++) {
+    if (sectionIndices[i].title !== LOCKED_SECTION_TITLES[i]) {
+      errors.push(`Section ${i + 1} should be "${LOCKED_SECTION_TITLES[i]}" but found "${sectionIndices[i].title}"`);
+    }
+  }
+
+  for (let i = 0; i < 6; i++) {
+    const startLine = sectionIndices[i].lineIndex + 1;
+    const endLine = i < 5 ? sectionIndices[i + 1].lineIndex : lines.length;
+    const contentLines = lines.slice(startLine, endLine).filter(l => l.trim().length > 0);
+
+    if (contentLines.length === 0) {
+      errors.push(`Section "${sectionIndices[i].title}" is empty`);
+    }
+  }
+
+  const signalStart = sectionIndices[5].lineIndex + 1;
+  const signalLines = lines.slice(signalStart).filter(l => l.trim().length > 0);
+  if (signalLines.length !== 3) {
+    errors.push(`Decision signal must have exactly 3 lines, found ${signalLines.length}`);
+  } else {
+    if (!signalLines[0].trim().startsWith("Dominant constraint:")) {
+      errors.push(`Decision signal line 1 must start with "Dominant constraint:"`);
+    }
+    if (!/^Confidence:\s*(High|Medium|Low)$/i.test(signalLines[1].trim())) {
+      errors.push(`Decision signal line 2 must be "Confidence: High|Medium|Low", got "${signalLines[1].trim()}"`);
+    }
+    if (!signalLines[2].trim().startsWith("Monitor:")) {
+      errors.push(`Decision signal line 3 must start with "Monitor:"`);
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
 }
 
 function scanOutputForLeaks(output: string): string {
@@ -161,6 +422,79 @@ function scanOutputForLeaks(output: string): string {
   return output;
 }
 
+function scrubFactualClaims(output: string): string {
+  const allPatterns = [...VAGUE_AUTHORITY_PATTERNS, ...EXTERNAL_CLAIM_PATTERNS];
+  const lines = output.split("\n");
+  const sectionTitleSet = new Set(LOCKED_SECTION_TITLES as readonly string[]);
+
+  const sectionBounds: { titleIdx: number; startIdx: number; endIdx: number }[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (sectionTitleSet.has(lines[i].trim())) {
+      sectionBounds.push({ titleIdx: i, startIdx: i + 1, endIdx: lines.length });
+    }
+  }
+  for (let i = 0; i < sectionBounds.length - 1; i++) {
+    sectionBounds[i].endIdx = sectionBounds[i + 1].titleIdx;
+  }
+
+  const linesToRemove = new Set<number>();
+
+  for (const line_i of lines.keys()) {
+    const trimmed = lines[line_i].trim();
+    if (sectionTitleSet.has(trimmed) || trimmed === "" || trimmed.startsWith("Dominant constraint:") || trimmed.startsWith("Confidence:") || trimmed.startsWith("Monitor:")) {
+      continue;
+    }
+
+    for (const pattern of allPatterns) {
+      pattern.lastIndex = 0;
+      if (pattern.test(trimmed)) {
+        const isQualified = QUALIFICATION_PATTERNS.some(qp => {
+          qp.lastIndex = 0;
+          return qp.test(trimmed);
+        });
+        if (!isQualified) {
+          linesToRemove.add(line_i);
+          break;
+        }
+      }
+    }
+  }
+
+  for (const section of sectionBounds) {
+    const contentLines = [];
+    for (let i = section.startIdx; i < section.endIdx; i++) {
+      if (lines[i].trim().length > 0) contentLines.push(i);
+    }
+    const remainingContent = contentLines.filter(i => !linesToRemove.has(i));
+    if (remainingContent.length === 0 && contentLines.length > 0) {
+      linesToRemove.delete(contentLines[0]);
+    }
+  }
+
+  return lines.filter((_, i) => !linesToRemove.has(i)).join("\n");
+}
+
+function runLockedOutputGates(output: string): { passed: boolean; errors: string[] } {
+  const allErrors: string[] = [];
+
+  const formatCheck = validateLockedFormat(output);
+  if (!formatCheck.valid) {
+    allErrors.push(...formatCheck.errors.map(e => `[FORMAT] ${e}`));
+  }
+
+  const cleanCheck = validatePublicOutputClean(output);
+  if (!cleanCheck.clean) {
+    allErrors.push(...cleanCheck.violations.map(v => `[CLEANLINESS] ${v}`));
+  }
+
+  const factCheck = validateFactualClaims(output);
+  if (!factCheck.valid) {
+    allErrors.push(...factCheck.violations.map(v => `[FACTUAL] ${v}`));
+  }
+
+  return { passed: allErrors.length === 0, errors: allErrors };
+}
+
 export function serializePublicDecisionOutput(
   decisionState: DecisionState,
   integrity?: { unrecoverableCorruption: boolean; corruptionDetected: boolean; recoverySucceeded: boolean },
@@ -168,45 +502,42 @@ export function serializePublicDecisionOutput(
 ): string {
   decisionState = stripSelectionTraceFromPublicOutput(decisionState);
 
-  const resolution = resolveTerminalState(decisionState, integrity);
-
-  if (resolution.blocksOutput) {
-    console.warn(`[PUBLIC-SERIALIZER] Terminal state ${resolution.terminalState} blocks output (${resolution.outputBehavior}): ${resolution.reason}`);
-
-    switch (resolution.outputBehavior) {
-      case "conflict_notice":
-        return scanOutputForLeaks(buildConflictNoticeOutput(decisionState, resolution));
-      case "validation_failed":
-      default:
-        if (resolution.contractSignal === "FINAL_OUTPUT_VALIDATION_FAILED") {
-          console.error(`[PUBLIC-SERIALIZER] Contract signal: ${resolution.contractSignal} for terminal state ${resolution.terminalState}`);
-        }
-        return buildCorrectionLayerErrorOutput(resolution.reason);
-    }
-  }
-
-  if (resolution.outputBehavior === "structured_low_confidence") {
-    console.log(`[PUBLIC-SERIALIZER] Terminal state ${resolution.terminalState}: emitting structured low-confidence output`);
-    return scanOutputForLeaks(buildLowConfidenceOutput(decisionState));
+  if (integrity?.unrecoverableCorruption || (integrity?.corruptionDetected && !integrity?.recoverySucceeded)) {
+    console.warn(`[PUBLIC-SERIALIZER] Corruption blocks output (unrecoverable=${integrity.unrecoverableCorruption}, detected=${integrity.corruptionDetected}, recovered=${integrity.recoverySucceeded})`);
+    return LOCKED_FAILURE_RESPONSE;
   }
 
   const correctionResult = applySynthesisCorrectionLayer(decisionState, { decisionInevitable: options?.decisionInevitable });
 
-  if (correctionResult.success && correctionResult.output) {
-    console.log(`[PUBLIC-SERIALIZER] Synthesis correction layer applied successfully (${correctionResult.corrections.length} corrections)`);
-    return scanOutputForLeaks(correctionResult.output);
+  if (correctionResult.success && correctionResult.correctedFields) {
+    const lockedFields = extractLockedFieldsFromCorrected(correctionResult.correctedFields, decisionState);
+    const lockedOutput = buildLockedPublicResponse(lockedFields);
+
+    if (lockedOutput) {
+      const scrubbedOutput = scrubFactualClaims(lockedOutput);
+      const gateResult = runLockedOutputGates(scrubbedOutput);
+      if (gateResult.passed) {
+        console.log(`[PUBLIC-SERIALIZER] Locked builder produced valid output (${correctionResult.corrections.length} corrections)`);
+        return scanOutputForLeaks(scrubbedOutput);
+      }
+      console.error(`[PUBLIC-SERIALIZER] Locked output failed gates: ${gateResult.errors.join("; ")}`);
+    } else {
+      console.error("[PUBLIC-SERIALIZER] Locked builder returned null — missing required fields");
+    }
+  }
+
+  const resolution = resolveTerminalState(decisionState, integrity);
+  if (resolution.blocksOutput) {
+    console.warn(`[PUBLIC-SERIALIZER] Terminal state ${resolution.terminalState} blocks output (${resolution.outputBehavior}): ${resolution.reason}`);
   }
 
   if (correctionResult.hardFail) {
-    const terminalLabel = correctionResult.terminalState
-      ? ` [terminal: ${correctionResult.terminalState}]`
-      : "";
-    console.error(`[PUBLIC-SERIALIZER] Synthesis correction layer hard-failed${terminalLabel}:`, correctionResult.hardFailReason);
-    console.warn("[PUBLIC-SERIALIZER] Correction layer exhausted — falling back to legacy serializer with valid decision state");
+    console.error(`[PUBLIC-SERIALIZER] Correction layer hard-failed: ${correctionResult.hardFailReason}`);
+  } else if (!correctionResult.success) {
+    console.error("[PUBLIC-SERIALIZER] Correction layer returned no corrected fields");
   }
 
-  console.warn("[PUBLIC-SERIALIZER] Synthesis correction layer returned no output, falling back to legacy serializer");
-  return scanOutputForLeaks(legacySerializePublicDecisionOutput(decisionState));
+  return LOCKED_FAILURE_RESPONSE;
 }
 
 export function serializePublicDecisionOutputStrict(
@@ -216,10 +547,58 @@ export function serializePublicDecisionOutputStrict(
 ): StrictSerializationResult {
   decisionState = stripSelectionTraceFromPublicOutput(decisionState);
 
-  const resolution = resolveTerminalState(decisionState, integrity);
+  if (integrity?.unrecoverableCorruption || (integrity?.corruptionDetected && !integrity?.recoverySucceeded)) {
+    console.warn(`[STRICT-SERIALIZER] Corruption blocks output (unrecoverable=${integrity.unrecoverableCorruption}, detected=${integrity.corruptionDetected}, recovered=${integrity.recoverySucceeded})`);
+    return {
+      output: null,
+      serializerPassed: false,
+      sharpeningFailed: false,
+      sharpeningFallbackUsed: false,
+      strictSerializerUsed: true,
+      correctedFields: null,
+      reconciledConfidenceScore: null,
+      failureReason: 'CORRUPTION_BLOCKS_OUTPUT',
+      lockedBuilderUsed: false,
+    };
+  }
 
-  if (resolution.blocksOutput) {
-    console.warn(`[STRICT-SERIALIZER] Terminal state ${resolution.terminalState} blocks output: ${resolution.reason}`);
+  const correctionResult = applySynthesisCorrectionLayer(decisionState, { decisionInevitable: options?.decisionInevitable });
+
+  if (correctionResult.success && correctionResult.correctedFields) {
+    const lockedFields = extractLockedFieldsFromCorrected(correctionResult.correctedFields, decisionState);
+    const lockedOutput = buildLockedPublicResponse(lockedFields);
+
+    if (lockedOutput) {
+      const scrubbedOutput = scrubFactualClaims(lockedOutput);
+      const gateResult = runLockedOutputGates(scrubbedOutput);
+      if (gateResult.passed) {
+        console.log(`[STRICT-SERIALIZER] Locked builder produced valid output (${correctionResult.corrections.length} corrections)`);
+        return {
+          output: scanOutputForLeaks(scrubbedOutput),
+          serializerPassed: true,
+          sharpeningFailed: false,
+          sharpeningFallbackUsed: false,
+          strictSerializerUsed: true,
+          correctedFields: correctionResult.correctedFields,
+          reconciledConfidenceScore: correctionResult.reconciledConfidenceScore ?? null,
+          failureReason: null,
+          lockedBuilderUsed: true,
+        };
+      }
+      console.error(`[STRICT-SERIALIZER] Locked output failed gates: ${gateResult.errors.join("; ")}`);
+      return {
+        output: null,
+        serializerPassed: false,
+        sharpeningFailed: true,
+        sharpeningFallbackUsed: false,
+        strictSerializerUsed: true,
+        correctedFields: null,
+        reconciledConfidenceScore: null,
+        failureReason: `Locked output failed validation gates: ${gateResult.errors.join("; ")}`,
+        lockedBuilderUsed: true,
+      };
+    }
+
     return {
       output: null,
       serializerPassed: false,
@@ -228,45 +607,15 @@ export function serializePublicDecisionOutputStrict(
       strictSerializerUsed: true,
       correctedFields: null,
       reconciledConfidenceScore: null,
-      failureReason: `Terminal state ${resolution.terminalState} blocks output: ${resolution.reason}`,
-    };
-  }
-
-  if (resolution.outputBehavior === "structured_low_confidence") {
-    console.log(`[STRICT-SERIALIZER] Terminal state ${resolution.terminalState}: emitting structured low-confidence output`);
-    const lowConfOutput = scanOutputForLeaks(buildLowConfidenceOutput(decisionState));
-    return {
-      output: lowConfOutput,
-      serializerPassed: true,
-      sharpeningFailed: false,
-      sharpeningFallbackUsed: false,
-      strictSerializerUsed: true,
-      correctedFields: null,
-      reconciledConfidenceScore: confidenceLabelToScore("Low"),
-      failureReason: null,
-    };
-  }
-
-  const correctionResult = applySynthesisCorrectionLayer(decisionState, { decisionInevitable: options?.decisionInevitable });
-
-  if (correctionResult.success && correctionResult.output) {
-    console.log(`[STRICT-SERIALIZER] Correction layer succeeded (${correctionResult.corrections.length} corrections)`);
-    return {
-      output: scanOutputForLeaks(correctionResult.output),
-      serializerPassed: true,
-      sharpeningFailed: false,
-      sharpeningFallbackUsed: false,
-      strictSerializerUsed: true,
-      correctedFields: correctionResult.correctedFields,
-      reconciledConfidenceScore: correctionResult.reconciledConfidenceScore ?? null,
-      failureReason: null,
+      failureReason: "Locked builder returned null — missing required fields",
+      lockedBuilderUsed: true,
     };
   }
 
   const failReason = correctionResult.hardFail
     ? correctionResult.hardFailReason || "Sharpening hard-failed"
     : "Correction layer returned no output";
-  console.error(`[STRICT-SERIALIZER] FAILED — ${failReason} (no legacy fallback allowed in public completion path)`);
+  console.error(`[STRICT-SERIALIZER] FAILED — ${failReason}`);
 
   return {
     output: null,
@@ -277,76 +626,8 @@ export function serializePublicDecisionOutputStrict(
     correctedFields: null,
     reconciledConfidenceScore: null,
     failureReason: failReason,
+    lockedBuilderUsed: false,
   };
-}
-
-function formatV2(decision: string, why: string, risk: string, reversal: string, action: string, confidence: string, baselineContrastLine?: string | null): string {
-  const dec = decision.replace(/\.?\s*$/, "");
-  const w = why.replace(/\.?\s*$/, "").replace(/^[A-Z]/, c => c.toLowerCase());
-  const r = risk.replace(/\.?\s*$/, "");
-  const rev = reversal.replace(/\.?\s*$/, "").replace(/^[A-Z]/, c => c.toLowerCase());
-  const act = action.replace(/\.?\s*$/, "");
-  const lines: string[] = [];
-  if (baselineContrastLine && baselineContrastLine.trim()) {
-    lines.push(baselineContrastLine.trim(), "");
-  }
-  lines.push(
-    `${dec}, because ${w}.`,
-    "",
-    `${r}.`,
-    "",
-    `This changes if ${rev}.`,
-    "",
-    `${act}.`,
-    "",
-    `Confidence: ${confidence}`,
-  );
-  return lines.join("\n");
-}
-
-function buildLowConfidenceOutput(decisionState: DecisionState): string {
-  const composed = composePublicDecision(decisionState);
-  if (!composed) {
-    return buildFailsafeOutput(decisionState);
-  }
-
-  return formatV2(composed.decision, composed.why, composed.primaryRisk, composed.reversalCondition, composed.nextAction, "Low", decisionState.baselineContrastLine);
-}
-
-function buildConflictNoticeOutput(decisionState: DecisionState, _resolution: TerminalStateResolution): string {
-  const constraints = decisionState.activeConstraints.slice(0, 3).join(", ") || "competing factors";
-  return formatV2(
-    `This question involves conflicting constraints (${constraints}) that prevent a single clear recommendation`,
-    `multiple constraints (${constraints}) pull in different directions with no single dominant factor identified`,
-    "Choosing without resolving the underlying constraint conflict leads to a suboptimal outcome",
-    "one constraint clearly dominates the others",
-    "Clarify which constraint matters most to you, then resubmit",
-    "Low",
-    decisionState.baselineContrastLine
-  );
-}
-
-function legacySerializePublicDecisionOutput(
-  decisionState: DecisionState
-): string {
-  const composed = composePublicDecision(decisionState);
-
-  if (!composed) {
-    return buildFailsafeOutput(decisionState);
-  }
-
-  return formatV2(composed.decision, composed.why, composed.primaryRisk, composed.reversalCondition, composed.nextAction, composed.confidence, decisionState.baselineContrastLine);
-}
-
-function buildFailsafeOutput(_decisionState: DecisionState): string {
-  return formatV2(
-    "Analysis could not produce a structured decision for this input",
-    "key fields could not be extracted from the input",
-    "Incomplete analysis prevents a reliable recommendation",
-    "resubmitting with more specific input resolves the extraction failure",
-    "Resubmit your question with more specific details today",
-    "Low"
-  );
 }
 
 const HARD_BLOCK_VALIDATORS = new Set([
@@ -375,6 +656,7 @@ export function buildValidatorFailsafeOutput(
       .flatMap(v => (validationResults.results[v]?.errors || []).slice(0, 2))
       .join("; ");
     console.error(`[VALIDATOR-FAILSAFE] Hard block on validators: ${hardBlockFailures.join(", ")} — ${errorDetails}`);
+    return LOCKED_FAILURE_RESPONSE;
   }
 
   return serializePublicDecisionOutput(decisionState, undefined, options);

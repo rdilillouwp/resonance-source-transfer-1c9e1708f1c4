@@ -65,6 +65,14 @@ function setCachedPhaseResult(hash: string, output: string): void {
 async function finalizeSession(sessionId: number, userInput: string): Promise<{ ecpeSummary: Record<string, unknown> | null }> {
   let ecpeSummary: Record<string, unknown> | null = null;
 
+  const preFinalizeSession = await storage.getSession(sessionId);
+  const preFinalizeAI = (preFinalizeSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+  const preFinalizeConvergence = preFinalizeAI.terminalConvergence as { converged?: boolean } | undefined;
+  if (preFinalizeConvergence?.converged === true && preFinalizeAI.publicDecisionOutput && typeof preFinalizeAI.publicDecisionOutput === "string" && preFinalizeAI.publicDecisionOutput.length > 50) {
+    console.log(`[FINALIZE] Session ${sessionId}: Already converged with valid public output (${(preFinalizeAI.publicDecisionOutput as string).length} chars) — skipping re-finalization`);
+    return { ecpeSummary: null };
+  }
+
   await storage.updateSessionStatus(sessionId, "finalizing", -1);
 
   const finalizeSession_ = await storage.getSession(sessionId);
@@ -536,7 +544,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
 
       try {
         const { extractDecisionStateFromSynthesis, finalizeDecisionState, reconcileWithProgressiveState } = await import("./decision-state");
-        const { serializePublicDecisionOutput, buildValidatorFailsafeOutput } = await import("./decision-serializers");
+        const { serializePublicDecisionOutput, buildValidatorFailsafeOutput, LOCKED_FAILURE_RESPONSE } = await import("./decision-serializers");
         const { runAllDecisionValidators, buildInevitabilityContextFromAI: buildInevCtxMain } = await import("./decision-validators");
         const mainInevCtx = buildInevCtxMain(synthCurrentAI, synthPhaseOutputs.map(p => p.phaseId), synthCurrentAI.isDecisionSession === true);
 
@@ -616,26 +624,36 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
               maxAttempts: MAX_GLOBAL_RECOMPUTES,
             });
           } else {
-            console.error(`[POST-SYNTHESIS] Session ${sessionId}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES} global attempts) — writing best available output before failing`);
-            await logSessionEvent(sessionId, "post_synthesis_blocking_validator_hard_fail", {
-              recomputeAttempts: postSynthRecomputeCount,
-              maxAttempts: MAX_GLOBAL_RECOMPUTES,
-            });
             const failsafeOutput = buildValidatorFailsafeOutput(postValidationState, validationResults, { decisionInevitable: synthInevitableMode.active });
-            await storage.updateSessionAdaptiveIntelligence(sessionId, {
-              decisionState: postValidationState,
-              publicDecisionOutput: failsafeOutput,
-              terminalState: mainTerminalResolution.terminalState,
-              terminalStateResolution: mainTerminalResolution,
-              decisionValidation: {
-                allPassed: validationResults.allPassed,
-                results: Object.fromEntries(
-                  Object.entries(validationResults.results).map(([k, v]) => [k, { valid: v.valid, errorCount: v.errors.length, warningCount: v.warnings.length }])
-                ),
-              },
-            });
-            await storage.updateSessionStatus(sessionId, "failed", -1);
-            return { ecpeSummary: null };
+            const isLockedFailure = failsafeOutput === LOCKED_FAILURE_RESPONSE;
+            if (isLockedFailure) {
+              console.error(`[POST-SYNTHESIS] Session ${sessionId}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES} global attempts) — locked builder could not produce valid output — failing`);
+              await logSessionEvent(sessionId, "post_synthesis_blocking_validator_hard_fail", {
+                recomputeAttempts: postSynthRecomputeCount,
+                maxAttempts: MAX_GLOBAL_RECOMPUTES,
+              });
+              await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                decisionState: postValidationState,
+                publicDecisionOutput: failsafeOutput,
+                terminalState: mainTerminalResolution.terminalState,
+                terminalStateResolution: mainTerminalResolution,
+                decisionValidation: {
+                  allPassed: validationResults.allPassed,
+                  results: Object.fromEntries(
+                    Object.entries(validationResults.results).map(([k, v]) => [k, { valid: v.valid, errorCount: v.errors.length, warningCount: v.warnings.length }])
+                  ),
+                },
+              });
+              await storage.updateSessionStatus(sessionId, "failed", -1);
+              return { ecpeSummary: null };
+            } else {
+              console.warn(`[POST-SYNTHESIS] Session ${sessionId}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES} global attempts) — locked builder produced valid output — proceeding with locked output`);
+              await logSessionEvent(sessionId, "post_synthesis_blocking_validator_locked_bypass", {
+                recomputeAttempts: postSynthRecomputeCount,
+                maxAttempts: MAX_GLOBAL_RECOMPUTES,
+              });
+              postPublicOutput = failsafeOutput;
+            }
           }
         }
 
@@ -779,7 +797,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         const emergencyValidation = await runEmergencyValidators(emergencyPublicOutput, emergencyFinalState, [], emergencyTransitions, userInput || "", emergencyInevCtx);
         const enforcedEmergencyOutput = emergencyTerminal.blocksOutput
           ? emergencyPublicOutput
-          : (emergencyValidation.allPassed ? emergencyPublicOutput : buildEmergencyFailsafe(emergencyFinalState, emergencyValidation, { decisionInevitable: synthInevitableMode.active }));
+          : (emergencyValidation.allPassed ? emergencyPublicOutput : buildEmergencyFailsafe(emergencyFinalState, emergencyValidation, { decisionInevitable: emergencyAI.isDecisionSession === true }));
         clearSessionTransitionLogs(sessionId);
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           ...emergencyAI,

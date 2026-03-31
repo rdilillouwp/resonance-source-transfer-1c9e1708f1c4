@@ -400,20 +400,10 @@ export function validateDecisionOutputPresence(
 
   const output = publicDecisionOutput.trim();
 
-  const placeholderPatterns = [
-    /^analysis could not produce/i,
-    /^decision could not be verified/i,
-    /resubmit your question/i,
-    /^no decision could be/i,
-    /^unable to determine/i,
-    /^decision pending/i,
-    /^N\/A$/i,
-    /^TBD$/i,
-  ];
-  for (const pattern of placeholderPatterns) {
-    if (pattern.test(output)) {
-      return { valid: false, error: "publicDecisionOutput contains placeholder/failsafe text", missingFields: ["decision"] };
-    }
+  const { LOCKED_FAILURE_RESPONSE, validateLockedFormat, validatePublicOutputClean, validateFactualClaims } = require("./decision-serializers");
+
+  if (output === LOCKED_FAILURE_RESPONSE.trim()) {
+    return { valid: false, error: "publicDecisionOutput is the locked failure response — no valid decision produced", missingFields: ["decision"] };
   }
 
   const words = output.split(/\s+/);
@@ -421,113 +411,34 @@ export function validateDecisionOutputPresence(
     return { valid: false, error: "Decision output too short to contain a substantive decision", missingFields: ["decision"] };
   }
 
-  const CANONICAL_SECTIONS: { label: string; patterns: RegExp[] }[] = [
-    { label: "DECISION", patterns: [/\bDECISION\s*:/i] },
-    { label: "PRIMARY RISK", patterns: [/\bPRIMARY\s+RISK\s*:/i] },
-    { label: "WHY", patterns: [/\bWHY\s*:/i] },
-    { label: "REVERSAL CONDITION", patterns: [/\bWHAT\s+WOULD\s+MAKE\s+THIS\s+WRONG\s*:/i, /\bREVERSAL\s*:/i, /\bTHRESHOLD\s*:/i] },
-    { label: "NEXT ACTION", patterns: [/\bDO\s+THIS\s+(NEXT|NOW)\s*:/i, /\bNEXT\s+ACTION\s*:/i] },
-    { label: "CONFIDENCE", patterns: [/\bCONFIDENCE\s*:/i] },
-  ];
-
-  const missingCanonical: string[] = [];
-  for (const section of CANONICAL_SECTIONS) {
-    const found = section.patterns.some(p => p.test(output));
-    if (!found) {
-      missingCanonical.push(section.label);
-    }
-  }
-
-  if (missingCanonical.length === 0) {
-    const HEDGE_ONLY_PATTERNS = [
-      /^(it depends|there are many factors|this is a complex|every situation is different|only you can decide)/i,
-      /^(consider all|weigh the pros|think about what)/i,
-    ];
-    const sentences = output.split(/[.!?]+/).map(s => s.trim()).filter(s => s.length > 5);
-    const hedgeCount = sentences.filter(s => HEDGE_ONLY_PATTERNS.some(p => p.test(s))).length;
-    if (sentences.length > 0 && hedgeCount / sentences.length > 0.6) {
-      return { valid: false, error: "Output is mostly generic hedging without a concrete decision", missingFields: ["decision"] };
-    }
-    return { valid: true, error: null, missingFields: [] };
-  }
-
-  const PROSE_HEURISTICS: { label: string; patterns: RegExp[] }[] = [
-    {
-      label: "DECISION",
-      patterns: [
-        /\b(should|must|do not|don['']t|quit|stay|leave|accept|reject|take|avoid|proceed|stop|wait)\b/i,
-        /\b(recommend|advise|suggest|choose|decide|go with|opt for)\b/i,
-        /\b(the (right|best|smart) (move|call|choice) is)\b/i,
-        /\b(you should|I would|the answer is|the call is)\b/i,
-      ],
-    },
-    {
-      label: "PRIMARY RISK",
-      patterns: [
-        /\b(risk|consequence|impact|outcome|tradeoff|trade-off|downside|upside)\b/i,
-        /\b(loss|lose|losing|prevent|fail|failure|threat|danger|jeopardize|undermine|compromise|damage|harm|unable|cannot)\b/i,
-        /\b(would not|could not|won't be able|wouldn't|can't cover|can't afford)\b/i,
-        /\bif\s+.*\s+is\s+violated\b/i,
-      ],
-    },
-    {
-      label: "WHY",
-      patterns: [
-        /\b(because|since|given that|due to|the reason|this is because|as a result)\b/i,
-        /,\s*because\b/i,
-      ],
-    },
-    {
-      label: "REVERSAL CONDITION",
-      patterns: [
-        /\bthis\s+changes\s+if\b/i,
-        /\b(would\s+(change|reverse|reconsider)|changes?\s+if|reconsider\s+if)\b/i,
-      ],
-    },
-    {
-      label: "NEXT ACTION",
-      patterns: [
-        /\b(next\s+step|first\s+step|start\s+by|begin\s+by|immediately)\b/i,
-        /\b(communicate|inform|notify|tell|schedule|contact|reach out|set up|establish|secure|review|evaluate|assess|prepare|update|confirm)\b/i,
-        /\b(do this|action|take action|move forward)\b/i,
-        /\b(continue|maintain|keep|monitor|stay|remain|hold|wait|decline|accept|negotiate)\b/i,
-      ],
-    },
-    {
-      label: "CONFIDENCE",
-      patterns: [
-        /\bconfidence\s*:/i,
-        /\b(high|medium|moderate|low)\s+confidence\b/i,
-        /\b(confident|certainty)\b/i,
-      ],
-    },
-  ];
-
-  const proseHeuristicMap = new Map(PROSE_HEURISTICS.map(h => [h.label, h]));
-  const failedSections: string[] = [];
-  for (const label of missingCanonical) {
-    const heuristic = proseHeuristicMap.get(label);
-    if (!heuristic || !heuristic.patterns.some(p => p.test(output))) {
-      failedSections.push(label);
-    }
-  }
-
-  if (failedSections.length > 0) {
+  const formatResult = validateLockedFormat(output);
+  if (!formatResult.valid) {
     return {
       valid: false,
-      error: `Output missing required section(s): ${failedSections.join(", ")}`,
-      missingFields: failedSections,
+      error: `Locked format validation failed: ${formatResult.errors.join("; ")}`,
+      missingFields: formatResult.errors.map((e: string) => {
+        const sectionMatch = e.match(/Section "([^"]+)"/);
+        return sectionMatch ? sectionMatch[1] : "format";
+      }),
     };
   }
 
-  const HEDGE_ONLY_PATTERNS = [
-    /^(it depends|there are many factors|this is a complex|every situation is different|only you can decide)/i,
-    /^(consider all|weigh the pros|think about what)/i,
-  ];
-  const sentences = output.split(/[.!?]+/).map(s => s.trim()).filter(s => s.length > 5);
-  const hedgeCount = sentences.filter(s => HEDGE_ONLY_PATTERNS.some(p => p.test(s))).length;
-  if (sentences.length > 0 && hedgeCount / sentences.length > 0.6) {
-    return { valid: false, error: "Output is mostly generic hedging without a concrete decision", missingFields: ["decision"] };
+  const cleanResult = validatePublicOutputClean(output);
+  if (!cleanResult.clean) {
+    return {
+      valid: false,
+      error: `Cleanliness validation failed: ${cleanResult.violations.join("; ")}`,
+      missingFields: ["cleanliness"],
+    };
+  }
+
+  const factualResult = validateFactualClaims(output);
+  if (!factualResult.valid) {
+    return {
+      valid: false,
+      error: `Factual claim validation failed: ${factualResult.violations.join("; ")}`,
+      missingFields: ["factual_integrity"],
+    };
   }
 
   return { valid: true, error: null, missingFields: [] };

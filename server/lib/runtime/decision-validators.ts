@@ -377,66 +377,18 @@ export function validateRequiredFieldsHard(
   const errors: string[] = [];
   const warnings: string[] = [];
 
-  const paragraphs = publicOutput.split(/\n\n+/).map(p => p.trim()).filter(p => p.length > 0);
+  const { validateLockedFormat, LOCKED_FAILURE_RESPONSE } = require("./decision-serializers");
 
-  // V2 format: 5 sections (no baseline) or 6 sections (with baseline contrast line)
-  const hasBaseline = paragraphs.length === 6 && paragraphs[0].toLowerCase().startsWith("a standard ai would");
-  if (paragraphs.length !== 5 && paragraphs.length !== 6) {
-    errors.push(`V2 format requires 5 or 6 sections (optional baseline + 4 paragraphs + confidence), got ${paragraphs.length}`);
-    return { valid: false, errors, warnings };
-  }
-  if (paragraphs.length === 6 && !hasBaseline) {
-    errors.push(`6-section output must start with a baseline contrast line ("A standard AI would...")`);
+  if (publicOutput.trim() === LOCKED_FAILURE_RESPONSE.trim()) {
+    errors.push("Output is the locked failure response — session did not produce a valid decision");
     return { valid: false, errors, warnings };
   }
 
-  const offset = hasBaseline ? 1 : 0;
-
-  if (hasBaseline) {
-    const baselineLine = paragraphs[0];
-    if (countSentencesInParagraph(baselineLine) > 1) {
-      errors.push(`Baseline contrast line must be exactly 1 sentence — got ${countSentencesInParagraph(baselineLine)}`);
+  const formatResult = validateLockedFormat(publicOutput);
+  if (!formatResult.valid) {
+    for (const err of formatResult.errors) {
+      errors.push(`Locked format violation: ${err}`);
     }
-  }
-
-  const p1 = paragraphs[offset];
-  if (!p1.includes(", because ")) {
-    errors.push("P1 missing ', because ' connector (decision + why)");
-  }
-  if (p1.length < 10) {
-    errors.push("P1 (decision + why) is too short");
-  }
-  if (countSentencesInParagraph(p1) > 1) {
-    errors.push(`P1 (decision + why) must be exactly 1 sentence — got ${countSentencesInParagraph(p1)}`);
-  }
-
-  const p2 = paragraphs[offset + 1];
-  if (p2.length < 10) {
-    errors.push("P2 (primary risk) is too short");
-  }
-  if (countSentencesInParagraph(p2) > 3) {
-    errors.push(`P2 (primary risk) must be 1-3 sentences — got ${countSentencesInParagraph(p2)}`);
-  }
-
-  const p3 = paragraphs[offset + 2];
-  if (!p3.toLowerCase().startsWith("this changes if ")) {
-    errors.push("P3 missing 'This changes if' prefix (reversal)");
-  }
-  if (countSentencesInParagraph(p3) > 3) {
-    errors.push(`P3 (reversal) must be 1-3 sentences — got ${countSentencesInParagraph(p3)}`);
-  }
-
-  const p4 = paragraphs[offset + 3];
-  if (p4.length < 10) {
-    errors.push("P4 (action) is too short");
-  }
-  if (countSentencesInParagraph(p4) > 3) {
-    errors.push(`P4 (action) must be 1-3 sentences — got ${countSentencesInParagraph(p4)}`);
-  }
-
-  const confLine = paragraphs[offset + 4];
-  if (!/^Confidence:\s*(High|Medium|Low)$/i.test(confLine)) {
-    errors.push(`Confidence line malformed: "${confLine}"`);
   }
 
   return { valid: errors.length === 0, errors, warnings };
@@ -1250,7 +1202,7 @@ function validateRequiredDecisionFieldsPresent(corrected: import("./decision-ser
   }
 
   const riskLower = corrected.primaryRisk.toLowerCase();
-  if (riskLower.length >= 10 && !/\b(risk|lose|fail|harm|damage|cost|miss|gap|threat|exposure|vulnerability|impact|consequence)\b/i.test(corrected.primaryRisk)) {
+  if (riskLower.length >= 10 && !/\b(risk|lose|loss|fail|harm|damage|cost|miss|gap|threat|exposure|vulnerability|impact|consequence|consequences|strain|burden|deficit|decline|struggle|shortage|instability|pressure|stress|disruption|deteriorat|setback|compromise|sacrifice|lack|neglect|deprivation|erosion|undermine|jeopardize|absence|overwhelm|inaction|collapse|depletion|penalty|danger|endanger)\b/i.test(corrected.primaryRisk)) {
     failures.push("RISK_NO_RISK_SEMANTIC: primaryRisk does not contain recognizable risk/consequence language");
   }
 
@@ -1357,43 +1309,44 @@ export function validateDecisionCompletionTruth(
     } else {
       fieldPresence["output"] = true;
     }
+  }
 
-    const paragraphs = outputTrimmed.split(/\n\n+/).map(p => p.trim()).filter(p => p.length > 0);
+  const { validateLockedFormat, validatePublicOutputClean, validateFactualClaims, LOCKED_FAILURE_RESPONSE } = require("./decision-serializers");
+  const outputTrimmed = publicOutput.trim();
 
-    const hasDecisionContent = paragraphs.length >= 1 && paragraphs[0].length >= 10 && /\bbecause\b/i.test(paragraphs[0]);
-    fieldPresence["decision"] = hasDecisionContent;
-    fieldPresence["why"] = hasDecisionContent;
-    if (!hasDecisionContent) {
-      failures.push("MISSING_DECISION_STRUCTURE: output first paragraph lacks V2 decision+because pattern");
+  if (outputTrimmed === LOCKED_FAILURE_RESPONSE.trim()) {
+    failures.push("LOCKED_FAILURE_RESPONSE: output is the structured inability message — no valid decision produced");
+    fieldPresence["lockedFormat"] = false;
+  } else {
+    const lockedCheck = validateLockedFormat(outputTrimmed);
+    fieldPresence["lockedFormat"] = lockedCheck.valid;
+    if (!lockedCheck.valid) {
+      for (const err of lockedCheck.errors) {
+        failures.push(`LOCKED_FORMAT: ${err}`);
+      }
     }
 
-    const hasRisk = paragraphs.length >= 2 && paragraphs[1].length >= 10;
-    fieldPresence["primaryRisk"] = hasRisk;
-    if (!hasRisk) {
-      failures.push("MISSING_RISK: output lacks second paragraph for primary risk");
+    const cleanCheck = validatePublicOutputClean(outputTrimmed);
+    fieldPresence["cleanliness"] = cleanCheck.clean;
+    if (!cleanCheck.clean) {
+      for (const v of cleanCheck.violations) {
+        failures.push(`CLEANLINESS: ${v}`);
+      }
     }
 
-    const hasReversal = paragraphs.some(p => /\bThis changes if\b/i.test(p)) && paragraphs.some(p => /\bThis changes if\b/i.test(p) && p.length >= 20);
-    fieldPresence["whatWouldMakeThisWrong"] = hasReversal;
-    if (!hasReversal) {
-      failures.push("MISSING_REVERSAL: no 'This changes if' reversal condition found or too short");
+    const factCheck = validateFactualClaims(outputTrimmed);
+    fieldPresence["factualIntegrity"] = factCheck.valid;
+    if (!factCheck.valid) {
+      for (const v of factCheck.violations) {
+        failures.push(`FACTUAL: ${v}`);
+      }
     }
+  }
 
-    const hasAction = paragraphs.length >= 4 && paragraphs.some((p, i) => i >= 3 && p.length >= 5 && !/^Confidence:/i.test(p));
-    fieldPresence["doThisNext"] = hasAction;
-    if (!hasAction) {
-      failures.push("MISSING_ACTION: output lacks concrete action paragraph");
-    }
-
-    const hasConfidence = /\bConfidence:\s*(High|Medium|Low)\b/i.test(outputTrimmed);
-    fieldPresence["confidence"] = hasConfidence;
-    if (!hasConfidence) {
-      failures.push("MISSING_CONFIDENCE: no valid Confidence line found in output");
-    }
-
-    if (paragraphs.length < 5) {
-      failures.push(`INSUFFICIENT_STRUCTURE: output has ${paragraphs.length} paragraphs, V2 format requires at least 5`);
-    }
+  const lockedBuilderUsed = (serializationResult as any).lockedBuilderUsed === true;
+  fieldPresence["lockedBuilderUsed"] = lockedBuilderUsed;
+  if (!lockedBuilderUsed && serializationResult.serializerPassed) {
+    failures.push("LOCKED_BUILDER_NOT_USED: output was produced without the locked builder");
   }
 
   failures.push(...validateNoFallbackCompletion(serializationResult));

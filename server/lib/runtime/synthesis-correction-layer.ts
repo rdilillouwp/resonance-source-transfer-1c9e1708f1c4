@@ -1864,12 +1864,24 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState, options
             corrected.whatWouldMakeThisWrong = bestStripped;
             corrections.push(`REVERSAL GROUNDING: stripped fabricated numbers (${reversalGroundingCheck.reasons.join("; ")})`);
           } else {
-            corrected.whatWouldMakeThisWrong = "";
-            corrections.push(`REVERSAL GROUNDING: hard-blocked (${stripRecheck.reasons.join("; ")})`);
+            const detFallback = buildDeterministicReversal(state);
+            if (detFallback) {
+              corrected.whatWouldMakeThisWrong = detFallback;
+              corrections.push(`REVERSAL GROUNDING: deterministic fallback after hard-block (${stripRecheck.reasons.join("; ")})`);
+            } else {
+              corrected.whatWouldMakeThisWrong = "";
+              corrections.push(`REVERSAL GROUNDING: hard-blocked (${stripRecheck.reasons.join("; ")})`);
+            }
           }
         } else {
-          corrected.whatWouldMakeThisWrong = "";
-          corrections.push(`REVERSAL GROUNDING: hard-blocked (${reversalGroundingCheck.reasons.join("; ")})`);
+          const detFallback = buildDeterministicReversal(state);
+          if (detFallback) {
+            corrected.whatWouldMakeThisWrong = detFallback;
+            corrections.push(`REVERSAL GROUNDING: deterministic fallback after hard-block (${reversalGroundingCheck.reasons.join("; ")})`);
+          } else {
+            corrected.whatWouldMakeThisWrong = "";
+            corrections.push(`REVERSAL GROUNDING: hard-blocked (${reversalGroundingCheck.reasons.join("; ")})`);
+          }
         }
       }
     }
