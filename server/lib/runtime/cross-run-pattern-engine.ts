@@ -413,6 +413,27 @@ export async function runCrossRunPatternDetection(currentSessionId: number): Pro
     if (!currentSession || currentSession.status !== "completed") return;
 
     const memoryGate = await checkCrossRunMemoryGate(currentSessionId);
+
+    if (memoryGate.status === "degraded") {
+      try {
+        const session = await storage.getSession(currentSessionId);
+        const ai = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
+        await storage.updateSessionAdaptiveIntelligence(currentSessionId, {
+          degradedSubsystems: {
+            ...(ai.degradedSubsystems as Record<string, unknown> || {}),
+            crossRunMemoryGate: {
+              degraded: true,
+              severity: "functional",
+              reason: `Cross-run memory gate degraded: penalty=${memoryGate.confidencePenalty}, eligible=${memoryGate.eligibleCount}/${memoryGate.totalCount}`,
+              timestamp: Date.now(),
+            },
+          },
+        });
+      } catch (trackErr) {
+        console.warn(`[CRP] Failed to track cross-run memory gate degradation for session ${currentSessionId}:`, trackErr);
+      }
+    }
+
     if (memoryGate.status === "ineligible") {
       await storage.createAuditLog({
         sessionId: currentSessionId,

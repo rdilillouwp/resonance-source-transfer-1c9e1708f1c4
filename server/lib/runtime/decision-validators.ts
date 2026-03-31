@@ -1108,11 +1108,14 @@ export interface CertificateOutcome {
   required: boolean;
   generated: boolean;
   skipReason: string | null;
+  skipCategory?: string | null;
+  skipCode?: string | null;
 }
 
 export interface CompletionTruthResult {
   passed: boolean;
   failures: string[];
+  advisoryFailures: string[];
   reconciledConfidenceScore: number | null;
   audit: {
     checkedAt: number;
@@ -1122,7 +1125,31 @@ export interface CompletionTruthResult {
     fallbackUsed: boolean;
     confidenceReconciled: boolean;
     certificateOutcome: CertificateOutcome | null;
+    tieredEvaluation: {
+      structuralFailures: string[];
+      advisoryFailures: string[];
+      degradedSubsystems: Record<string, unknown> | null;
+    };
   };
+}
+
+const STRUCTURAL_FAILURE_PREFIXES = [
+  "EMPTY_FIELD:",
+  "PLACEHOLDER_FIELD:",
+  "NO_OUTPUT:",
+  "OUTPUT_TOO_SHORT:",
+  "SERIALIZER_FAILED:",
+  "STRICT_SERIALIZER_NOT_USED:",
+  "SHARPENING_FAILED:",
+  "SHARPENING_FALLBACK:",
+  "LOCKED_FAILURE_RESPONSE:",
+  "LOCKED_FORMAT:",
+  "LOCKED_BUILDER_NOT_USED:",
+  "CERTIFICATE_REQUIRED_NOT_GENERATED:",
+];
+
+function isStructuralFailure(failure: string): boolean {
+  return STRUCTURAL_FAILURE_PREFIXES.some(prefix => failure.startsWith(prefix));
 }
 
 const PLACEHOLDER_PATTERNS = [
@@ -1291,6 +1318,7 @@ export function validateDecisionCompletionTruth(
   decisionState: DecisionState | null | undefined,
   certificateOutcome?: CertificateOutcome | null,
   userInput?: string,
+  degradedSubsystems?: Record<string, unknown> | null,
 ): CompletionTruthResult {
   const failures: string[] = [];
   const now = Date.now();
@@ -1382,12 +1410,22 @@ export function validateDecisionCompletionTruth(
 
   const certOutcome = certificateOutcome || null;
   if (certOutcome && certOutcome.required && !certOutcome.generated) {
-    failures.push(`CERTIFICATE_REQUIRED_NOT_GENERATED: certificate was required but failed (${certOutcome.skipReason || "unknown reason"})`);
+    const skipReason = certOutcome.skipReason || "unknown reason";
+    const isStructuralCertFailure = certOutcome.skipCategory === "structural";
+    if (isStructuralCertFailure) {
+      failures.push(`CERTIFICATE_REQUIRED_NOT_GENERATED: certificate was required but failed due to structural issue [${certOutcome.skipCode || "UNKNOWN"}] (${skipReason})`);
+    } else {
+      failures.push(`CERTIFICATE_ADVISORY_SKIP: certificate was required but skipped for non-structural reason [${certOutcome.skipCode || "UNKNOWN"}] (${skipReason})`);
+    }
   }
 
+  const structuralFailures = failures.filter(f => isStructuralFailure(f));
+  const advisoryFailures = failures.filter(f => !isStructuralFailure(f));
+
   return {
-    passed: failures.length === 0,
-    failures,
+    passed: structuralFailures.length === 0,
+    failures: structuralFailures,
+    advisoryFailures,
     reconciledConfidenceScore: reconciledScore,
     audit: {
       checkedAt: now,
@@ -1397,6 +1435,11 @@ export function validateDecisionCompletionTruth(
       fallbackUsed: serializationResult.sharpeningFallbackUsed,
       confidenceReconciled,
       certificateOutcome: certOutcome,
+      tieredEvaluation: {
+        structuralFailures,
+        advisoryFailures,
+        degradedSubsystems: degradedSubsystems || null,
+      },
     },
   };
 }

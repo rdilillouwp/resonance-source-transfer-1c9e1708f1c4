@@ -1287,11 +1287,11 @@ async function runSequentialLoop(
               try {
                 await storage.updateSessionStatus(sessionId, "completed", undefined);
                 const { generateDecisionCertificate } = await import("./lib/runtime/decision-certificate-generator");
-                const cert = await generateDecisionCertificate(sessionId);
-                if (cert) {
-                  console.log(`[CERTIFICATE] Session ${sessionId}: Decision certificate generated (hash=${cert.certificateHash.slice(0, 16)}...)`);
+                const certResult = await generateDecisionCertificate(sessionId);
+                if (certResult.certificate) {
+                  console.log(`[CERTIFICATE] Session ${sessionId}: Decision certificate generated (hash=${certResult.certificate.certificateHash.slice(0, 16)}...)`);
                 } else {
-                  console.warn(`[CERTIFICATE] Session ${sessionId}: Certificate generation returned null`);
+                  console.warn(`[CERTIFICATE] Session ${sessionId}: Certificate generation skipped (category=${certResult.skipCategory}, code=${certResult.skipCode}): ${certResult.skipReason}`);
                 }
               } catch (certErr: any) {
                 console.error(`[CERTIFICATE] Session ${sessionId}: Certificate generation failed:`, certErr?.message || certErr);
@@ -11176,7 +11176,8 @@ Be specific about content differences, not process details. Do not mention inter
 
       let decisionCert = await storage.getDecisionCertificateBySession(sessionId);
       if (!decisionCert && session.status === "completed") {
-        decisionCert = await generateDecisionCertificate(sessionId);
+        const certResult = await generateDecisionCertificate(sessionId);
+        decisionCert = certResult.certificate ?? undefined;
       }
 
       if (decisionCert) {
@@ -11324,7 +11325,8 @@ Be specific about content differences, not process details. Do not mention inter
 
       let cert = await storage.getDecisionCertificateBySession(sessionId);
       if (!cert) {
-        cert = await generateDecisionCertificate(sessionId);
+        const certResult = await generateDecisionCertificate(sessionId);
+        cert = certResult.certificate ?? undefined;
       }
       if (!cert) {
         return res.status(404).json({ message: "No certificate available for this session" });
@@ -11346,7 +11348,8 @@ Be specific about content differences, not process details. Do not mention inter
 
       let cert = await storage.getDecisionCertificateBySession(sessionId);
       if (!cert) {
-        cert = await generateDecisionCertificate(sessionId);
+        const certResult = await generateDecisionCertificate(sessionId);
+        cert = certResult.certificate ?? undefined;
       }
       if (!cert) {
         return res.status(404).json({ message: "No certificate available for this session" });

@@ -11,10 +11,22 @@ export async function extractMemoryEntries(
 ): Promise<void> {
   try {
     const [crossRunPatterns, symbolExtractions, behavioralEvents, phaseExecs] = await Promise.all([
-      storage.getCrossRunPatternsBySession(sessionId).catch(() => []),
-      storage.getSymbolExtractionsBySession(sessionId).catch(() => []),
-      storage.getBehavioralEventsBySession(sessionId).catch(() => []),
-      storage.getPhaseExecutions(sessionId).catch(() => []),
+      storage.getCrossRunPatternsBySession(sessionId).catch((err) => {
+        console.warn(`[MEMORY-GATE] Session ${sessionId}: Failed to fetch cross-run patterns: ${err?.message || err}`);
+        return [];
+      }),
+      storage.getSymbolExtractionsBySession(sessionId).catch((err) => {
+        console.warn(`[MEMORY-GATE] Session ${sessionId}: Failed to fetch symbol extractions: ${err?.message || err}`);
+        return [];
+      }),
+      storage.getBehavioralEventsBySession(sessionId).catch((err) => {
+        console.warn(`[MEMORY-GATE] Session ${sessionId}: Failed to fetch behavioral events: ${err?.message || err}`);
+        return [];
+      }),
+      storage.getPhaseExecutions(sessionId).catch((err) => {
+        console.warn(`[MEMORY-GATE] Session ${sessionId}: Failed to fetch phase executions: ${err?.message || err}`);
+        return [];
+      }),
     ]);
 
     const entries: { category: string; content: any; impactScore: number }[] = [];

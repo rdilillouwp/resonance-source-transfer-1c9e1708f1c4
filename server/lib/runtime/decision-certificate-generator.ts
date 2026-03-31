@@ -51,20 +51,29 @@ function buildHashChain(
   return step5;
 }
 
+export type CertificateSkipCategory = "structural" | "advisory";
+
+export interface CertificateGenerationResult {
+  certificate: DecisionCertificate | null;
+  skipCategory: CertificateSkipCategory | null;
+  skipCode: string | null;
+  skipReason: string | null;
+}
+
 export async function generateDecisionCertificate(
   sessionId: number,
-): Promise<DecisionCertificate | null> {
+): Promise<CertificateGenerationResult> {
   try {
     const existing = await storage.getDecisionCertificateBySession(sessionId);
     if (existing) {
       console.log(`[CERTIFICATE] Session ${sessionId}: Certificate already exists (hash=${existing.certificateHash.slice(0, 16)}...)`);
-      return existing;
+      return { certificate: existing, skipCategory: null, skipCode: null, skipReason: null };
     }
 
     const session = await storage.getSession(sessionId);
     if (!session) {
       console.warn(`[CERTIFICATE] Session ${sessionId}: Session not found`);
-      return null;
+      return { certificate: null, skipCategory: "structural", skipCode: "SESSION_NOT_FOUND", skipReason: "Session not found" };
     }
 
     const ai = (session.adaptiveIntelligence as Record<string, unknown>) || {};
@@ -75,28 +84,39 @@ export async function generateDecisionCertificate(
 
     if (!decisionState || !decisionState.sessionId) {
       console.warn(`[CERTIFICATE] Session ${sessionId}: No decision state — skipping certificate`);
-      return null;
+      return { certificate: null, skipCategory: "structural", skipCode: "NO_DECISION_STATE", skipReason: "No decision state" };
     }
 
     if (terminalState !== "VALID_DECISION") {
       console.warn(`[CERTIFICATE] Session ${sessionId}: Terminal state "${terminalState}" not eligible for certificate (requires VALID_DECISION)`);
-      return null;
+      return { certificate: null, skipCategory: "structural", skipCode: "WRONG_TERMINAL_STATE", skipReason: `Terminal state "${terminalState}" not eligible (requires VALID_DECISION)` };
     }
 
     if (!decisionValidation) {
       console.warn(`[CERTIFICATE] Session ${sessionId}: No validation results — skipping certificate`);
-      return null;
+      return { certificate: null, skipCategory: "structural", skipCode: "NO_VALIDATION_RESULTS", skipReason: "No validation results" };
     }
 
-    if (!decisionValidation.allPassed) {
-      console.warn(`[CERTIFICATE] Session ${sessionId}: Validation did not pass all checks (allPassed=false) — skipping certificate`);
-      return null;
+    const CERTIFICATE_BLOCKING_VALIDATORS = new Set([
+      "requiredFieldsHard",
+      "stateCompleteness",
+      "_blockingValidatorHardFail",
+    ]);
+
+    const certValidationResults = decisionValidation.results || {};
+    const structuralFailures = Object.entries(certValidationResults)
+      .filter(([key, val]) => CERTIFICATE_BLOCKING_VALIDATORS.has(key) && !val.valid)
+      .map(([key]) => key);
+
+    if (structuralFailures.length > 0) {
+      console.warn(`[CERTIFICATE] Session ${sessionId}: Structural validators failed (${structuralFailures.join(", ")}) — skipping certificate`);
+      return { certificate: null, skipCategory: "structural", skipCode: "STRUCTURAL_VALIDATORS_FAILED", skipReason: `Structural validators failed: ${structuralFailures.join(", ")}` };
     }
 
     const v2Output = publicDecisionOutput || session.synthesizedOutput || "";
     if (!v2Output.trim()) {
       console.warn(`[CERTIFICATE] Session ${sessionId}: No output — skipping certificate`);
-      return null;
+      return { certificate: null, skipCategory: "structural", skipCode: "NO_OUTPUT", skipReason: "No output" };
     }
 
     const logs = await storage.getAuditLogs(sessionId);
@@ -170,10 +190,22 @@ export async function generateDecisionCertificate(
       },
     });
 
-    return certificate;
+    return { certificate, skipCategory: null, skipCode: null, skipReason: null };
   } catch (err: any) {
-    console.error(`[CERTIFICATE] Session ${sessionId}: Generation failed:`, err?.message || String(err));
-    return null;
+    const errorDetail = err?.message || String(err);
+    console.error(`[CERTIFICATE] Session ${sessionId}: Generation failed:`, errorDetail);
+    try {
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        certificateGenerationError: {
+          error: errorDetail,
+          timestamp: Date.now(),
+          stack: err?.stack?.slice(0, 500) || null,
+        },
+      });
+    } catch (logErr) {
+      console.error(`[CERTIFICATE] Session ${sessionId}: Failed to record certificate generation error:`, logErr);
+    }
+    return { certificate: null, skipCategory: "structural" as CertificateSkipCategory, skipCode: "GENERATION_EXCEPTION", skipReason: errorDetail };
   }
 }
 

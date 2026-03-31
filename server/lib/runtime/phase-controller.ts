@@ -349,6 +349,15 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
 
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
               decisionState: synthProgressiveState,
+              degradedSubsystems: {
+                ...(synthCurrentAI.degradedSubsystems as Record<string, unknown> || {}),
+                constraintSelection: {
+                  degraded: true,
+                  severity: "functional",
+                  reason: `Constraint selection gate failed after retry: ${gateResult.errors.join("; ")}`,
+                  timestamp: Date.now(),
+                },
+              },
             });
           }
         }
@@ -363,6 +372,17 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         await logSessionEvent(sessionId, "constraint_selection_engine_error", {
           error: errMsg.slice(0, 500),
           action: "proceeding_degraded",
+        });
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          degradedSubsystems: {
+            ...(synthCurrentAI.degradedSubsystems as Record<string, unknown> || {}),
+            constraintSelection: {
+              degraded: true,
+              severity: "functional",
+              reason: `Constraint selection engine error: ${errMsg.slice(0, 300)}`,
+              timestamp: Date.now(),
+            },
+          },
         });
       }
     }
@@ -468,6 +488,18 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
               if (preSynthGlobalCount >= 2) {
                 console.warn(`[PRE-SYNTHESIS] Session ${sessionId}: Global recompute cap (2) already reached — proceeding with degraded constraints`);
                 await logSessionEvent(sessionId, "pre_synthesis_global_recompute_exhausted", { globalRecomputeCount: preSynthGlobalCount, action: "proceeding_degraded" });
+                const currentAIForCap = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
+                await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                  degradedSubsystems: {
+                    ...(currentAIForCap.degradedSubsystems as Record<string, unknown> || {}),
+                    preSynthesisEnforcement: {
+                      degraded: true,
+                      severity: "functional",
+                      reason: `Global recompute cap reached (${preSynthGlobalCount}/2) — proceeding with degraded constraints`,
+                      timestamp: Date.now(),
+                    },
+                  },
+                });
               } else {
                 const newGlobalCount = preSynthGlobalCount + 1;
                 console.warn(`[PRE-SYNTHESIS] Session ${sessionId}: Triggering constraint recomputation after pre-synthesis failure (global attempt ${newGlobalCount}/2)`);
@@ -484,6 +516,18 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
                 if (!recheck.passed) {
                   console.warn(`[PRE-SYNTHESIS] Session ${sessionId}: Enforcement still failing after recomputation — proceeding with degraded constraints: ${recheck.errors.join("; ")}`);
                   await logSessionEvent(sessionId, "pre_synthesis_enforcement_degraded", { errors: recheck.errors, action: "proceeding_degraded" });
+                  const currentAIForDegraded = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
+                  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                    degradedSubsystems: {
+                      ...(currentAIForDegraded.degradedSubsystems as Record<string, unknown> || {}),
+                      preSynthesisEnforcement: {
+                        degraded: true,
+                        severity: "functional",
+                        reason: `Pre-synthesis enforcement failed after recomputation: ${recheck.errors.join("; ")}`,
+                        timestamp: Date.now(),
+                      },
+                    },
+                  });
                 } else if (recheck.discardContext) {
                   synthPhaseOutputsWithDiscard = [
                     { phaseId: "constraint_discard_enforcement", output: recheck.discardContext },
@@ -494,6 +538,18 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
             } catch (recompErr: any) {
               console.warn(`[PRE-SYNTHESIS] Session ${sessionId}: Recomputation failed — proceeding with degraded constraints:`, recompErr?.message);
               await logSessionEvent(sessionId, "pre_synthesis_recomputation_failed", { error: recompErr?.message, action: "proceeding_degraded" });
+              const currentAIForRecomp = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
+              await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                degradedSubsystems: {
+                  ...(currentAIForRecomp.degradedSubsystems as Record<string, unknown> || {}),
+                  preSynthesisEnforcement: {
+                    degraded: true,
+                    severity: "functional",
+                    reason: `Pre-synthesis recomputation failed: ${recompErr?.message?.slice(0, 300) || "unknown"}`,
+                    timestamp: Date.now(),
+                  },
+                },
+              });
             }
           } else if (preSynthResult.discardContext) {
             synthPhaseOutputsWithDiscard = [
@@ -866,19 +922,25 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
 
       let certificateGenerated = false;
       let certificateSkipReason: string | null = null;
+      let certificateSkipCategory: string | null = null;
+      let certificateSkipCode: string | null = null;
 
       try {
         const { generateDecisionCertificate } = await import("./decision-certificate-generator");
-        const cert = await generateDecisionCertificate(sessionId);
-        if (cert) {
+        const certResult = await generateDecisionCertificate(sessionId);
+        if (certResult.certificate) {
           certificateGenerated = true;
-          console.log(`[FINALIZE] Session ${sessionId}: Decision certificate generated (hash=${cert.certificateHash.slice(0, 16)}...)`);
+          console.log(`[FINALIZE] Session ${sessionId}: Decision certificate generated (hash=${certResult.certificate.certificateHash.slice(0, 16)}...)`);
         } else {
-          certificateSkipReason = "Certificate generator returned null";
-          console.warn(`[FINALIZE] Session ${sessionId}: Certificate generation returned null`);
+          certificateSkipReason = certResult.skipReason || "Certificate generator returned null";
+          certificateSkipCategory = certResult.skipCategory;
+          certificateSkipCode = certResult.skipCode;
+          console.warn(`[FINALIZE] Session ${sessionId}: Certificate generation skipped (category=${certificateSkipCategory}, code=${certificateSkipCode}): ${certificateSkipReason}`);
         }
       } catch (certErr: any) {
         certificateSkipReason = certErr?.message || "Certificate generation threw an error";
+        certificateSkipCategory = "structural";
+        certificateSkipCode = "GENERATION_EXCEPTION";
         console.error(`[FINALIZE] Session ${sessionId}: Certificate generation failed:`, certErr?.message);
       }
 
@@ -886,11 +948,15 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         required: certificateRequired,
         generated: certificateGenerated,
         skipReason: certificateSkipReason,
+        skipCategory: certificateSkipCategory,
+        skipCode: certificateSkipCode,
       };
 
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
         certificateGenerated,
         certificateSkipReason,
+        certificateSkipCategory,
+        certificateSkipCode,
         certificateRequired,
       });
 
@@ -914,12 +980,17 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         const actualDecisionState = terminalResult.decisionState || null;
         const actualOutput = terminalResult.outputForTruth || "";
 
+        const convergedSessionForDegraded = await storage.getSession(sessionId);
+        const convergedAIForDegraded = (convergedSessionForDegraded?.adaptiveIntelligence as Record<string, unknown>) || {};
+        const degradedSubsystems = (convergedAIForDegraded.degradedSubsystems as Record<string, unknown>) || null;
+
         const certTruth = validateDecisionCompletionTruth(
           actualStrict,
           actualOutput,
           actualDecisionState,
           certOutcome,
           userInput,
+          degradedSubsystems,
         );
 
         if (!certTruth.passed) {
@@ -934,6 +1005,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
               fieldPresence: certTruth.audit.fieldPresence,
             },
             completionTruthFailureReason: certTruth.failures.join("; "),
+            completionTruthAdvisoryFailures: certTruth.advisoryFailures,
             completionTruthAudit: certTruth.audit,
             terminalConvergence: {
               converged: false,
@@ -942,14 +1014,23 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
             },
           });
           await storage.updateSessionStatus(sessionId, "failed", -1);
-          console.error(`[FINALIZE] Session ${sessionId}: Certificate truth gate FAILED — ${certTruth.failures.join("; ")}`);
+          console.error(`[FINALIZE] Session ${sessionId}: Certificate truth gate FAILED — structural: ${certTruth.failures.join("; ")}${certTruth.advisoryFailures.length > 0 ? ` | advisory: ${certTruth.advisoryFailures.join("; ")}` : ""}`);
           await logSessionEvent(sessionId, "terminal_convergence_failed", {
             reason: certTruth.failures.join("; "),
+            advisoryFailures: certTruth.advisoryFailures,
             certificateOutcome: certOutcome,
           });
         } else {
+          if (certTruth.advisoryFailures.length > 0) {
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              completionTruthAdvisoryFailures: certTruth.advisoryFailures,
+              completionTruthAudit: certTruth.audit,
+            });
+            console.log(`[FINALIZE] Session ${sessionId}: Certificate truth gate PASSED with advisory warnings — ${certTruth.advisoryFailures.join("; ")}`);
+          } else {
+            console.log(`[FINALIZE] Session ${sessionId}: Certificate truth gate PASSED — session completed`);
+          }
           await storage.updateSessionStatus(sessionId, "completed", -1);
-          console.log(`[FINALIZE] Session ${sessionId}: Certificate truth gate PASSED — session completed`);
         }
       } else {
         await storage.updateSessionStatus(sessionId, "completed", -1);

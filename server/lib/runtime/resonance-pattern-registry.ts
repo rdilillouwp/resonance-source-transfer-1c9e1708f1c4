@@ -275,6 +275,26 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
 
     const memoryGate = await checkEvidenceMemoryGate(sessionId);
 
+    if (memoryGate.status === "degraded") {
+      try {
+        const session = await storage.getSession(sessionId);
+        const ai = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          degradedSubsystems: {
+            ...(ai.degradedSubsystems as Record<string, unknown> || {}),
+            evidenceMemoryGate: {
+              degraded: true,
+              severity: "functional",
+              reason: `Evidence memory gate degraded: penalty=${memoryGate.confidencePenalty}, eligible=${memoryGate.eligibleCount}/${memoryGate.totalCount}`,
+              timestamp: Date.now(),
+            },
+          },
+        });
+      } catch (trackErr) {
+        console.warn(`[RPR] Failed to track evidence memory gate degradation for session ${sessionId}:`, trackErr);
+      }
+    }
+
     const allPatterns = await storage.getResonancePatterns();
 
     let bestMatch: ResonancePattern | null = null;
