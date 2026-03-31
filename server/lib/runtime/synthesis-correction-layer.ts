@@ -1251,6 +1251,19 @@ function cleanAndValidateSentence(text: string, prefix: string): string | null {
   return expanded;
 }
 
+const CAUSAL_STOPWORDS = new Set([
+  "the", "a", "an", "is", "are", "was", "were", "be", "been", "being",
+  "to", "of", "in", "for", "on", "with", "at", "by", "from", "as",
+  "or", "and", "but", "if", "not", "no", "this", "that", "it", "its",
+  "will", "would", "could", "should", "may", "might", "can", "has",
+  "have", "had", "do", "does", "did", "than", "more", "most", "very",
+]);
+
+function extractCausalKeywords(sentence: string): Set<string> {
+  const words = sentence.toLowerCase().replace(/[^a-z0-9\s]/g, "").split(/\s+/);
+  return new Set(words.filter(w => w.length >= 3 && !CAUSAL_STOPWORDS.has(w)));
+}
+
 function cleanStateText(raw: string): string {
   let cleaned = raw.trim();
   cleaned = cleaned.replace(/\s*\(family:\s*\w+\)\s*/gi, " ").trim();
@@ -1348,13 +1361,21 @@ function buildStructuredWhy(state: DecisionState): string {
     }
   }
 
-  if (collected.length < 3 && state.why && state.why.trim().length > 10) {
-    const cleaned = cleanStateText(state.why);
-    const whySentences = cleaned.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
-    for (const s of whySentences) {
-      if (collected.length >= 3) break;
-      const stripped = stripBannedPhrases(s.trim());
-      tryAddCollected(collected, stripped, false);
+  if (collected.length < 3 && collected.length >= 1 && state.why && state.why.trim().length > 10) {
+    const dominantKeywords = extractCausalKeywords(collected[0]);
+    if (dominantKeywords.size >= 2) {
+      const cleaned = cleanStateText(state.why);
+      const whySentences = cleaned.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
+      for (const s of whySentences) {
+        if (collected.length >= 3) break;
+        const stripped = stripBannedPhrases(s.trim());
+        if (stripped.trim().length <= 10) continue;
+        const sentKeywords = extractCausalKeywords(stripped);
+        const overlap = [...sentKeywords].filter(w => dominantKeywords.has(w)).length;
+        if (overlap >= 2) {
+          tryAddCollected(collected, stripped, false);
+        }
+      }
     }
   }
 
