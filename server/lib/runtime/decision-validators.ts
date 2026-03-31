@@ -1187,6 +1187,143 @@ function isPlaceholder(value: string): boolean {
   return PLACEHOLDER_PATTERNS.some(p => p.test(trimmed));
 }
 
+function validateRequiredDecisionFieldsPresent(corrected: import("./decision-serializers").CorrectedOutput): { failures: string[]; fieldPresence: Record<string, boolean> } {
+  const failures: string[] = [];
+  const fieldPresence: Record<string, boolean> = {};
+
+  const fieldChecks: { key: string; value: string; minLength: number }[] = [
+    { key: "decision", value: corrected.decision, minLength: 10 },
+    { key: "primaryRisk", value: corrected.primaryRisk, minLength: 10 },
+    { key: "why", value: corrected.why, minLength: 10 },
+    { key: "whatWouldMakeThisWrong", value: corrected.whatWouldMakeThisWrong, minLength: 10 },
+    { key: "doThisNext", value: corrected.doThisNext, minLength: 5 },
+    { key: "confidence", value: corrected.confidence, minLength: 3 },
+  ];
+
+  for (const { key, value, minLength } of fieldChecks) {
+    const trimmed = (value || "").trim();
+    if (!trimmed || trimmed.length < minLength) {
+      fieldPresence[key] = false;
+      failures.push(`EMPTY_FIELD: "${key}" is empty or too short (${trimmed.length} chars, min=${minLength})`);
+    } else if (isPlaceholder(trimmed)) {
+      fieldPresence[key] = false;
+      failures.push(`PLACEHOLDER_FIELD: "${key}" contains placeholder text`);
+    } else {
+      fieldPresence[key] = true;
+    }
+  }
+
+  const validConfidence = ["High", "Medium", "Low"];
+  if (!validConfidence.includes(corrected.confidence)) {
+    fieldPresence["confidence"] = false;
+    failures.push(`INVALID_CONFIDENCE: confidence label "${corrected.confidence}" is not a valid value`);
+  }
+
+  const contentFields = [
+    { key: "decision", value: corrected.decision.trim() },
+    { key: "why", value: corrected.why.trim() },
+    { key: "primaryRisk", value: corrected.primaryRisk.trim() },
+    { key: "whatWouldMakeThisWrong", value: corrected.whatWouldMakeThisWrong.trim() },
+    { key: "doThisNext", value: corrected.doThisNext.trim() },
+  ];
+  for (let i = 0; i < contentFields.length; i++) {
+    for (let j = i + 1; j < contentFields.length; j++) {
+      if (contentFields[i].value.length >= 15 && contentFields[i].value === contentFields[j].value) {
+        failures.push(`DUPLICATE_FIELD: "${contentFields[i].key}" and "${contentFields[j].key}" have identical content`);
+      }
+    }
+  }
+
+  const whyLower = corrected.why.toLowerCase();
+  const decisionLower = corrected.decision.toLowerCase();
+  if (whyLower.length >= 15 && decisionLower.length >= 15) {
+    if (whyLower === decisionLower || decisionLower.includes(whyLower) || whyLower.includes(decisionLower)) {
+      failures.push("WHY_NOT_DISTINCT: why field is not semantically distinct from decision (copy or subset)");
+    }
+  }
+
+  const riskLower = corrected.primaryRisk.toLowerCase();
+  if (riskLower.length >= 10 && !/\b(risk|lose|fail|harm|damage|cost|miss|gap|threat|exposure|vulnerability|impact|consequence)\b/i.test(corrected.primaryRisk)) {
+    failures.push("RISK_NO_RISK_SEMANTIC: primaryRisk does not contain recognizable risk/consequence language");
+  }
+
+  const reversalLower = corrected.whatWouldMakeThisWrong.toLowerCase();
+  if (reversalLower.length >= 10) {
+    const abstractPatterns = /^(things change|circumstances change|situation changes|conditions change|everything changes)$/i;
+    if (abstractPatterns.test(reversalLower.trim())) {
+      failures.push("REVERSAL_NOT_GROUNDED: reversal is abstract/symbolic rather than observable and grounded");
+    }
+  }
+
+  const actionLower = corrected.doThisNext.toLowerCase();
+  if (actionLower.length >= 5) {
+    const nonActionPatterns = /^(think about|consider|reflect|ponder|be aware|keep in mind|remember)\b/i;
+    if (nonActionPatterns.test(actionLower.trim())) {
+      failures.push("ACTION_NOT_CONCRETE: doThisNext is a cognitive/passive activity rather than a concrete action");
+    }
+  }
+
+  return { failures, fieldPresence };
+}
+
+function validateNoFallbackCompletion(serializationResult: StrictSerializationResult): string[] {
+  const failures: string[] = [];
+  if (serializationResult.sharpeningFailed) {
+    failures.push("SHARPENING_FAILED: correction layer could not produce valid output");
+  }
+  if (serializationResult.sharpeningFallbackUsed) {
+    failures.push("SHARPENING_FALLBACK: legacy serializer was used as fallback (strict path requires correction layer success)");
+  }
+  if (!serializationResult.strictSerializerUsed) {
+    failures.push("STRICT_SERIALIZER_NOT_USED: completion requires strict serializer path");
+  }
+  if (!serializationResult.serializerPassed) {
+    failures.push("SERIALIZER_FAILED: strict serializer did not pass");
+  }
+  if (!serializationResult.output || serializationResult.output.trim().length === 0) {
+    failures.push("NO_OUTPUT: serializer produced null or empty output");
+  }
+  return failures;
+}
+
+function validateTerminalStateMatchesOutputTruth(
+  serializationResult: StrictSerializationResult,
+  decisionState: DecisionState | null | undefined,
+): string[] {
+  const failures: string[] = [];
+  if (!decisionState) return failures;
+
+  if (serializationResult.serializerPassed && serializationResult.output) {
+    const stateConfLabel = decisionState.stability.confidenceLabel;
+    const corrected = serializationResult.correctedFields;
+    if (corrected && stateConfLabel && stateConfLabel !== corrected.confidence) {
+      failures.push(`TERMINAL_STATE_CONFIDENCE_MISMATCH: state label="${stateConfLabel}" but output label="${corrected.confidence}"`);
+    }
+  }
+
+  return failures;
+}
+
+function validateInevitableModeStillMeetsOutputContract(
+  corrected: import("./decision-serializers").CorrectedOutput | null,
+  decisionState: DecisionState | null | undefined,
+): string[] {
+  const failures: string[] = [];
+  if (!corrected || !decisionState) return failures;
+
+  const dominant = decisionState.dominantConstraint;
+  if (dominant && dominant.trim().length > 0) {
+    const whyLower = corrected.why.toLowerCase();
+    const dominantWords = dominant.toLowerCase().split(/\s+/).filter(w => w.length > 4).slice(0, 3);
+    const hasConstraintReference = dominantWords.some(w => whyLower.includes(w));
+    if (!hasConstraintReference && dominantWords.length > 0) {
+      failures.push("WHY_NOT_CONSTRAINT_GROUNDED: why field does not reference any key terms from dominant constraint");
+    }
+  }
+
+  return failures;
+}
+
 export function validateDecisionCompletionTruth(
   serializationResult: StrictSerializationResult,
   publicOutput: string,
@@ -1195,51 +1332,13 @@ export function validateDecisionCompletionTruth(
   const failures: string[] = [];
   const now = Date.now();
 
-  const fieldPresence: Record<string, boolean> = {};
+  let fieldPresence: Record<string, boolean> = {};
   const corrected = serializationResult.correctedFields;
 
   if (corrected) {
-    const fieldChecks: { key: string; value: string }[] = [
-      { key: "decision", value: corrected.decision },
-      { key: "primaryRisk", value: corrected.primaryRisk },
-      { key: "why", value: corrected.why },
-      { key: "whatWouldMakeThisWrong", value: corrected.whatWouldMakeThisWrong },
-      { key: "doThisNext", value: corrected.doThisNext },
-      { key: "confidence", value: corrected.confidence },
-    ];
-    for (const { key, value } of fieldChecks) {
-      const trimmed = (value || "").trim();
-      if (!trimmed || trimmed.length < 3) {
-        fieldPresence[key] = false;
-        failures.push(`EMPTY_FIELD: "${key}" is empty or too short (${trimmed.length} chars)`);
-      } else if (isPlaceholder(trimmed)) {
-        fieldPresence[key] = false;
-        failures.push(`PLACEHOLDER_FIELD: "${key}" contains placeholder text`);
-      } else {
-        fieldPresence[key] = true;
-      }
-    }
-
-    const validConfidence = ["High", "Medium", "Low"];
-    if (!validConfidence.includes(corrected.confidence)) {
-      fieldPresence["confidence"] = false;
-      failures.push(`INVALID_CONFIDENCE: confidence label "${corrected.confidence}" is not a valid value`);
-    }
-
-    const contentFields = [
-      { key: "decision", value: corrected.decision.trim() },
-      { key: "why", value: corrected.why.trim() },
-      { key: "primaryRisk", value: corrected.primaryRisk.trim() },
-      { key: "whatWouldMakeThisWrong", value: corrected.whatWouldMakeThisWrong.trim() },
-      { key: "doThisNext", value: corrected.doThisNext.trim() },
-    ];
-    for (let i = 0; i < contentFields.length; i++) {
-      for (let j = i + 1; j < contentFields.length; j++) {
-        if (contentFields[i].value.length >= 15 && contentFields[i].value === contentFields[j].value) {
-          failures.push(`DUPLICATE_FIELD: "${contentFields[i].key}" and "${contentFields[j].key}" have identical content`);
-        }
-      }
-    }
+    const fieldResult = validateRequiredDecisionFieldsPresent(corrected);
+    failures.push(...fieldResult.failures);
+    fieldPresence = fieldResult.fieldPresence;
   } else {
     const outputTrimmed = publicOutput.trim();
     if (outputTrimmed.length < 50) {
@@ -1268,16 +1367,11 @@ export function validateDecisionCompletionTruth(
     }
   }
 
-  if (serializationResult.sharpeningFailed) {
-    failures.push("SHARPENING_FAILED: correction layer could not produce valid output");
-  }
+  failures.push(...validateNoFallbackCompletion(serializationResult));
+  failures.push(...validateTerminalStateMatchesOutputTruth(serializationResult, decisionState));
 
-  if (serializationResult.sharpeningFallbackUsed) {
-    failures.push("SHARPENING_FALLBACK: legacy serializer was used as fallback (strict path requires correction layer success)");
-  }
-
-  if (!serializationResult.output || serializationResult.output.trim().length === 0) {
-    failures.push("NO_OUTPUT: serializer produced null or empty output");
+  if (corrected && decisionState) {
+    failures.push(...validateInevitableModeStillMeetsOutputContract(corrected, decisionState));
   }
 
   let confidenceReconciled = false;
@@ -1291,7 +1385,7 @@ export function validateDecisionCompletionTruth(
 
   if (decisionState && reconciledScore !== null) {
     const stateScore = decisionState.stability.confidenceScore;
-    if (stateScore !== null && stateScore !== reconciledScore) {
+    if (stateScore !== null && stateScore === reconciledScore) {
       confidenceReconciled = true;
     }
   }

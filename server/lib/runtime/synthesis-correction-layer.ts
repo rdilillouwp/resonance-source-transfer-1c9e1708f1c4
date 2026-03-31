@@ -2502,10 +2502,18 @@ function deriveReversalFromDominantConstraint(dominant: string, state: DecisionS
 
   const cleanDominant = stripBannedPhrases(dominant).trim();
   if (cleanDominant.length >= 10) {
-    return `the condition driving this constraint (${cleanDominant.substring(0, 80)}) materially resolves or is neutralized`;
+    return `${cleanDominant.substring(0, 120)} no longer applies`;
   }
 
-  return "the dominant constraint materially resolves or a guaranteed alternative eliminates the core risk";
+  const rawUserInput = (state.metadata.userInput || "").trim();
+  if (rawUserInput.length >= 15) {
+    const inputSnippet = stripBannedPhrases(rawUserInput).trim().substring(0, 100);
+    if (inputSnippet.length >= 10) {
+      return `the core factor in "${inputSnippet}" no longer applies`;
+    }
+  }
+
+  return `${dominant.trim().substring(0, 120)} is no longer a factor`;
 }
 
 function attemptReversalRecovery(state: DecisionState): string {
