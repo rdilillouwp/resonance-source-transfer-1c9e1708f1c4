@@ -1577,7 +1577,8 @@ function enforceWordLimit(fields: CorrectedOutput): CorrectedOutput {
     const words = val.split(/\s+/);
     if (words.length <= 8) continue;
 
-    const compressed = enforceSentenceLimit(val, 1);
+    const fieldLimit = field === "decision" ? 1 : 3;
+    const compressed = enforceSentenceLimit(val, fieldLimit);
     if (compressed && countWords(compressed) < countWords(val)) {
       (result as any)[field] = compressed;
     }
