@@ -1251,80 +1251,116 @@ function cleanAndValidateSentence(text: string, prefix: string): string | null {
   return expanded;
 }
 
+function cleanStateText(raw: string): string {
+  let cleaned = raw.trim();
+  cleaned = cleaned.replace(/\s*\(family:\s*\w+\)\s*/gi, " ").trim();
+  cleaned = cleaned.replace(/\s*\(score:\s*\d+\)\s*/gi, " ").trim();
+  cleaned = cleaned.replace(/^[-•*]\s*/gm, "").trim();
+  return cleaned;
+}
+
+function terminateSentence(s: string): string {
+  s = s.trim();
+  if (!s) return s;
+  if (!s.endsWith(".") && !s.endsWith("!") && !s.endsWith("?")) s += ".";
+  return s;
+}
+
+function isFillerSentence(sentence: string, firstSentence: string): boolean {
+  const lower = sentence.toLowerCase().trim();
+  const fillerPatterns = [
+    /^this\s+matters?\s+(right\s+now|now|most|greatly)\b/i,
+    /^that\s+is\s+why\s+this\s+(decision|choice|call)\s+is\s+(correct|right|best)\b/i,
+    /^this\s+is\s+the\s+(right|correct|best)\s+(call|decision|choice)\b/i,
+    /^(therefore|thus|hence|consequently),?\s+this\s+is\b/i,
+  ];
+  for (const p of fillerPatterns) {
+    if (p.test(lower)) return true;
+  }
+  const firstLower = firstSentence.toLowerCase().replace(/[.!?]+$/, "").trim();
+  const sentLower = lower.replace(/[.!?]+$/, "").trim();
+  if (firstLower.length > 20 && sentLower.length > 20) {
+    const firstWords = new Set(firstLower.split(/\s+/).filter(w => w.length > 3));
+    const sentWords = sentLower.split(/\s+/).filter(w => w.length > 3);
+    if (sentWords.length > 0) {
+      const overlap = sentWords.filter(w => firstWords.has(w)).length / sentWords.length;
+      if (overlap > 0.7) return true;
+    }
+  }
+  return false;
+}
+
+function tryAddCollected(collected: string[], candidate: string, asBridge: boolean): boolean {
+  if (candidate.trim().length <= 10) return false;
+  if (asBridge && collected.length > 0) {
+    const hasConnector = /^(this|that|which|because|since|given|without|failing)\b/i.test(candidate.toLowerCase());
+    if (!hasConnector) {
+      candidate = `Failing to act on this risks ${candidate.charAt(0).toLowerCase()}${candidate.slice(1)}`;
+    }
+  }
+  const terminated = terminateSentence(candidate);
+  if (collected.includes(terminated)) return false;
+  if (collected.length > 0 && isFillerSentence(candidate, collected[0])) return false;
+  collected.push(terminated);
+  return true;
+}
+
 function buildStructuredWhy(state: DecisionState): string {
-  const selectionDominant = state.constraintSelection?.dominant;
-  if (selectionDominant && selectionDominant.trim().length > 15) {
-    let raw = selectionDominant.trim();
-    raw = raw.replace(/\s*\(family:\s*\w+\)\s*/gi, " ").trim();
-    raw = raw.replace(/\s*\(score:\s*\d+\)\s*/gi, " ").trim();
-    raw = raw.replace(/^[-•*]\s*/, "").trim();
-    const conjunctionSplit = raw.split(/[,;]\s*(?:and|or)\b/i);
-    if (conjunctionSplit.length > 1) {
-      raw = conjunctionSplit[0].trim();
-    }
-    const multiAndOr = /\b(?:and|or)\b.*\b(?:and|or)\b/i;
-    if (multiAndOr.test(raw)) {
-      raw = raw.split(/\b(?:and|or)\b/i)[0].trim();
-    }
-    if (countSentences(raw) <= 1 && raw.length > 15) {
-      let result = stripBannedPhrases(raw);
-      if (result.trim().length > 10) {
-        if (!result.endsWith(".") && !result.endsWith("!") && !result.endsWith("?")) result += ".";
-        return result;
-      }
+  const collected: string[] = [];
+
+  const dominantSources = [
+    state.constraintSelection?.dominant,
+    state.dominantConstraint,
+  ].filter((c): c is string => !!c && c.trim().length > 15);
+
+  for (const src of dominantSources) {
+    if (collected.length >= 1) break;
+    const raw = cleanStateText(src);
+    const stripped = stripBannedPhrases(raw);
+    if (stripped.trim().length > 10) {
+      const sentences = stripped.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
+      tryAddCollected(collected, sentences[0] || stripped, false);
     }
   }
 
-  if (state.why && state.why.trim().length > 10) {
-    let cleaned = state.why.trim();
-    cleaned = cleaned.replace(/\s*\(family:\s*\w+\)\s*/gi, " ").trim();
-    cleaned = cleaned.replace(/\s*\(score:\s*\d+\)\s*/gi, " ").trim();
-    cleaned = cleaned.replace(/^[-•*]\s*/, "").trim();
-    const conjSplit = cleaned.split(/[,;]\s*(?:and|or)\b/i);
-    if (conjSplit.length > 1) cleaned = conjSplit[0].trim();
+  if (collected.length === 0 && state.dominantConstraint) {
+    const raw = cleanStateText(state.dominantConstraint);
+    if (raw.length > 0 && raw.length < 15 && state.finalDecision) {
+      const decision = state.finalDecision.trim();
+      const composed = `${raw} requires ${decision.charAt(0).toLowerCase()}${decision.slice(1)}`.replace(/\.\s*$/, "") + ".";
+      collected.push(composed);
+    }
+  }
+
+  if (collected.length < 2) {
+    const consequenceSources = [
+      state.stability.reversalThreshold,
+      state.pressure.criticalFailureMode,
+      state.primaryRisk,
+    ].filter((c): c is string => !!c && c.trim().length > 10);
+
+    for (const src of consequenceSources) {
+      if (collected.length >= 2) break;
+      const cleaned = cleanStateText(src);
+      const sentences = cleaned.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
+      const candidate = sentences[0] ? stripBannedPhrases(sentences[0].trim()) : stripBannedPhrases(cleaned);
+      tryAddCollected(collected, candidate, true);
+    }
+  }
+
+  if (collected.length < 3 && state.why && state.why.trim().length > 10) {
+    const cleaned = cleanStateText(state.why);
     const whySentences = cleaned.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
-    if (whySentences.length > 0) {
-      let firstSentence = stripBannedPhrases(whySentences[0].trim());
-      const multiAO = /\b(?:and|or)\b.*\b(?:and|or)\b/i;
-      if (multiAO.test(firstSentence)) {
-        firstSentence = firstSentence.split(/\b(?:and|or)\b/i)[0].trim();
-      }
-      if (firstSentence.trim().length > 10) {
-        let result = firstSentence;
-        if (!result.endsWith(".") && !result.endsWith("!") && !result.endsWith("?")) result += ".";
-        return result;
-      }
+    for (const s of whySentences) {
+      if (collected.length >= 3) break;
+      const stripped = stripBannedPhrases(s.trim());
+      tryAddCollected(collected, stripped, false);
     }
   }
 
-  if (!state.dominantConstraint) return "";
+  if (collected.length === 0) return "";
 
-  let raw = state.dominantConstraint.trim();
-  if (!raw) return "";
-
-  raw = raw.replace(/\s*\(family:\s*\w+\)\s*/gi, " ").trim();
-  raw = raw.replace(/\s*\(score:\s*\d+\)\s*/gi, " ").trim();
-  raw = raw.replace(/^[-•*]\s*/, "").trim();
-
-  if (raw.length < 15 && state.finalDecision) {
-    const decision = state.finalDecision.trim();
-    return `${raw} requires ${decision.charAt(0).toLowerCase()}${decision.slice(1)}`.replace(/\.\s*$/, "") + ".";
-  }
-
-  if (countSentences(raw) > 1) {
-    const firstSentence = raw.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3)[0];
-    if (firstSentence && firstSentence.trim().length > 10) {
-      let result = stripBannedPhrases(firstSentence.trim());
-      if (result.trim().length > 10) {
-        if (!result.endsWith(".") && !result.endsWith("!") && !result.endsWith("?")) result += ".";
-        return result;
-      }
-    }
-  }
-
-  let result = stripBannedPhrases(raw);
-  if (!result.trim()) return "";
-  if (!result.endsWith(".") && !result.endsWith("!") && !result.endsWith("?")) result += ".";
+  const result = collected.slice(0, 3).join(" ");
   return result;
 }
 
@@ -1981,13 +2017,20 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState, options
   if (corrected.why.trim()) {
     const finalWhyCheck = validateWhyIsSingleDriver(corrected.why);
     if (!finalWhyCheck.valid) {
-      console.warn(`[CORRECTION] WHY SINGLE-DRIVER EXIT: ${finalWhyCheck.reasons.join("; ")} — trimming to first sentence as best-effort`);
-      const trimmed = enforceSentenceLimit(corrected.why, 1);
-      if (trimmed.trim()) {
-        corrected.why = trimmed;
+      console.warn(`[CORRECTION] WHY SINGLE-DRIVER EXIT: ${finalWhyCheck.reasons.join("; ")} — trimming to 2 sentences as best-effort`);
+      const trimmed2 = enforceSentenceLimit(corrected.why, 2);
+      const recheck2 = validateWhyIsSingleDriver(trimmed2);
+      if (recheck2.valid && trimmed2.trim()) {
+        corrected.why = trimmed2;
+        corrections.push(`WHY SINGLE-DRIVER: trimmed to 2 sentences (${finalWhyCheck.reasons.join("; ")})`);
+      } else {
+        const trimmed1 = enforceSentenceLimit(corrected.why, 1);
+        if (trimmed1.trim()) {
+          corrected.why = trimmed1;
+        }
+        ruleViolations.push("whySingleDriverViolation");
+        corrections.push(`WHY SINGLE-DRIVER: trimmed to first sentence (${finalWhyCheck.reasons.join("; ")})`);
       }
-      ruleViolations.push("whySingleDriverViolation");
-      corrections.push(`WHY SINGLE-DRIVER: trimmed to first sentence (${finalWhyCheck.reasons.join("; ")})`);
     }
   }
 
@@ -2390,6 +2433,8 @@ function enforceWhyLogicCorrectness(
   const corrections: string[] = [];
   let currentWhy = enforceSentenceLimit(fields.why, 3);
   const MAX_LOGIC_PASSES = 3;
+  const WHY_MIN_SENTENCES = 2;
+  const WHY_MAX_SENTENCES = 3;
 
   const constraints = detectConstraintCategories(state, fields.decision, fields.primaryRisk);
 
@@ -2397,8 +2442,11 @@ function enforceWhyLogicCorrectness(
     const failures: string[] = [];
 
     const sentences = currentWhy.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
-    if (sentences.length > 3) {
-      failures.push(`structure: expected ≤3 sentences, got ${sentences.length}`);
+    if (sentences.length > WHY_MAX_SENTENCES) {
+      failures.push(`structure: expected ≤${WHY_MAX_SENTENCES} sentences, got ${sentences.length}`);
+    }
+    if (sentences.length < WHY_MIN_SENTENCES) {
+      failures.push(`structure: expected ≥${WHY_MIN_SENTENCES} sentences, got ${sentences.length} — expanding from state`);
     }
 
     for (const s of sentences) {
@@ -2424,18 +2472,28 @@ function enforceWhyLogicCorrectness(
 
     corrections.push(`WHY-LOGIC pass ${pass + 1}: ${failures.join("; ")}`);
 
+    if (sentences.length < WHY_MIN_SENTENCES) {
+      const expanded = buildStructuredWhy(state);
+      const expandedSentences = expanded.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
+      if (expandedSentences.length >= WHY_MIN_SENTENCES) {
+        currentWhy = enforceSentenceLimit(expanded, WHY_MAX_SENTENCES);
+        corrections.push(`WHY-LOGIC: expanded from ${sentences.length} to ${expandedSentences.length} sentences via buildStructuredWhy`);
+        continue;
+      }
+    }
+
     if (assertionCheck.valid === false && assertionCheck.pattern) {
       const reframed = reframeAssertion(currentWhy, assertionCheck.pattern);
       if (reframed !== currentWhy) {
-        currentWhy = enforceSentenceLimit(reframed, 3);
+        currentWhy = enforceSentenceLimit(reframed, WHY_MAX_SENTENCES);
         continue;
       }
     }
 
     currentWhy = buildLogicCorrectedWhy(state, fields.decision, fields.primaryRisk, constraints);
-    currentWhy = enforceSentenceLimit(currentWhy, 3);
+    currentWhy = enforceSentenceLimit(currentWhy, WHY_MAX_SENTENCES);
     if (!currentWhy.trim()) {
-      currentWhy = enforceSentenceLimit(fields.why, 3);
+      currentWhy = enforceSentenceLimit(fields.why, WHY_MAX_SENTENCES);
     }
   }
 
@@ -2801,6 +2859,52 @@ export function applySynthesisCorrectionLayer(state: DecisionState, options?: { 
   }
 
   vFlags.downstreamCorrectionsExecuted = true;
+
+  const normForOverlap = (s: string) => s.toLowerCase().replace(/[^a-z0-9\s]/g, "").replace(/\s+/g, " ").trim();
+  const normDec = normForOverlap(current.decision);
+  if (normDec.length >= 10) {
+    const normWhy = normForOverlap(current.why);
+    if (normWhy.includes(normDec) || normDec.includes(normWhy)) {
+      const whySentences = current.why.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
+      const deduped = whySentences.filter(s => {
+        const normS = normForOverlap(s);
+        return !normS.includes(normDec) && !normDec.includes(normS);
+      });
+      if (deduped.length > 0) {
+        current.why = deduped.join(" ");
+        allCorrections.push("WHY-DEDUP: removed sentence(s) that repeat Decision verbatim");
+      } else {
+        const freshWhy = buildStructuredWhy(state);
+        const freshNorm = normForOverlap(freshWhy);
+        if (freshWhy.trim().length > 10 && !freshNorm.includes(normDec) && !normDec.includes(freshNorm)) {
+          current.why = freshWhy;
+          allCorrections.push("WHY-DEDUP: rebuilt WHY to avoid Decision repetition");
+        }
+      }
+    }
+  }
+
+  if (!current.whatWouldMakeThisWrong.trim()) {
+    const recoveredReversal = attemptReversalRecovery(state);
+    if (recoveredReversal.trim().length >= 10) {
+      current.whatWouldMakeThisWrong = recoveredReversal;
+      allCorrections.push("REVERSAL-TERMINAL-RECOVERY: recovered from grounded state sources");
+    } else if (state.dominantConstraint && state.dominantConstraint.trim().length > 5) {
+      const derived = deriveReversalFromDominantConstraint(state.dominantConstraint, state);
+      if (derived.trim().length >= 10) {
+        current.whatWouldMakeThisWrong = derived;
+        allCorrections.push("REVERSAL-TERMINAL-RECOVERY: derived from dominant constraint as terminal fallback");
+      }
+    }
+  }
+
+  if (!current.why.trim() || countSentences(current.why) < 2) {
+    const expandedWhy = buildStructuredWhy(state);
+    if (expandedWhy.trim().length > 10 && countSentences(expandedWhy) >= 2) {
+      current.why = expandedWhy;
+      allCorrections.push(`WHY-TERMINAL-RECOVERY: expanded to ${countSentences(expandedWhy)} sentences via buildStructuredWhy`);
+    }
+  }
 
   const finalEmpty: string[] = [];
   if (!current.decision.trim()) finalEmpty.push("decision");
