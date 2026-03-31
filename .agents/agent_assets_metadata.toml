@@ -636,3 +636,15 @@ id = "0iUsQwg_6Ej_fpgcTHGIf"
 uri = "file://session-831-results.txt"
 type = "text"
 title = "Session 831 — RESONANCE Test Results"
+
+[[outputs]]
+id = "fbdFTizxlBvEpEoXjbfEa"
+uri = "file://session_856_results.txt"
+type = "text"
+title = "Session 856 — Decision Results"
+
+[[outputs]]
+id = "d7v7TrRAPKqgbK__dXkIP"
+uri = "file://session_856_full_report.txt"
+type = "text"
+title = "Session 856 — Full Analysis Report (2,255 lines)"

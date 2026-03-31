@@ -1,0 +1,214 @@
+════════════════════════════════════════════════════════════════════════
+  RESONANCE Protocol — Session #856 Results
+════════════════════════════════════════════════════════════════════════
+
+  Session ID:        856
+  Date:              2026-03-31 20:28:09 UTC
+  Status:            COMPLETED
+  Execution Mode:    user
+  Route Profile:     decision_override
+  Protocol Version:  1.1
+  Engine:            governor-v1
+  Runtime:           ~5m 53s
+  Total Tokens:      59,392
+  Phases Executed:   6
+  Value Score:       94/100
+  Terminal State:    VALID_DECISION (CONVERGED)
+  Certificate Hash:  3fa5d377659c6e45...
+
+════════════════════════════════════════════════════════════════════════
+  USER INPUT
+════════════════════════════════════════════════════════════════════════
+
+I'm 41, make about $112k a year, and have around $38k in savings. My
+monthly expenses are about $5,200.
+
+I've been working at my current company for 9 years. It's stable, but
+there's no real upward trajectory left, and I've been feeling
+increasingly stagnant.
+
+I've been offered a leadership role at a smaller company that would pay
+$145k, but it comes with significantly higher expectations, longer
+hours, and less job security. The company is growing, but it's not yet
+fully stable.
+
+At the same time, my 12-year-old child has been struggling in school
+and recently started showing signs of behavioral issues that their
+teachers believe may require more consistent parental involvement and
+structure over the next year.
+
+My spouse works part-time and contributes, but the majority of our
+financial stability and structure comes from me being present and
+consistent.
+
+If I stay, I maintain stability and availability at home, but likely
+remain professionally stagnant. If I leave, I increase income and
+career trajectory, but introduce instability and reduce my availability
+during a critical time for my child.
+
+What should I do?
+
+════════════════════════════════════════════════════════════════════════
+  PUBLIC DECISION OUTPUT (User-Facing)
+════════════════════════════════════════════════════════════════════════
+
+Decision
+Stay in your current job to maintain family stability and provide the
+necessary parental involvement for your child.
+
+Why this is the right call
+If I leave, I increase income and career trajectory, but introduce
+instability and reduce my availability during a critical time for my
+child. Failing to act on this risks your child demonstrates measurable
+behavioral improvement and schooling stabilization as confirmed by
+teachers in the next 12 months. Failing to act on this risks loss of
+stable household income and parental presence compromises your child's
+behavioral improvement during a critical developmental period.
+
+Main risk
+Loss of stable household income and parental presence compromises your
+child's behavioral improvement during a critical developmental period.
+
+What would change the answer
+Your child demonstrates measurable behavioral improvement and schooling
+stabilization as confirmed by teachers in the next 12 months.
+
+What to do next
+Allocate a block of at least 10 hours per week exclusively for focused
+family support activities, including attending parent-teacher meetings
+and regular engagement with your child's educational and
+extracurricular planning.
+
+Decision signal
+Dominant constraint: If I leave, I increase income and career
+trajectory, but introduce instability and reduce my availability during
+a critical time for my child
+Confidence: Medium
+Monitor: Reevaluation trigger — Notice from current employer of
+economic instability or if child's need for parental involvement
+diminishes measurably.
+
+════════════════════════════════════════════════════════════════════════
+  DECISION STATE (Full Internal State)
+════════════════════════════════════════════════════════════════════════
+
+  Decision:          Stay in your current job to maintain family
+                     stability and provide the necessary parental
+                     involvement for your child.
+
+  Dominant Constraint: If I leave, I increase income and career
+                     trajectory, but introduce instability and reduce
+                     my availability during a critical time for my child
+
+  Constraint Family: dependency / financial
+
+  Why (Internal):    The dominant constraint is your family's financial
+                     and emotional dependency on your stable income and
+                     availability, which forces you to prioritize
+                     staying in a stable job to ensure consistent
+                     parental involvement and financial security.
+                     Leaving the job introduces instability and less
+                     availability that would likely worsen your child's
+                     condition and family dynamic. The rejected
+                     alternative fails because the new role's
+                     instability and time demands would reduce parental
+                     involvement precisely when your child needs it most.
+
+  Primary Risk:      Loss of stable household income and parental
+                     presence compromises your child's behavioral
+                     improvement during a critical developmental period.
+
+  Reversal Threshold: Your child demonstrates measurable behavioral
+                     improvement and schooling stabilization as
+                     confirmed by teachers in the next 12 months.
+
+  Confidence Score:  55
+  Stability Verdict: stability
+  Contradiction Count: 11
+
+  Resilience Score:  53
+  Pressure Verdict:  pressure
+  Critical Failure:  Financial instability due to competitive and
+                     market shifts
+
+  Breakpoint:        Company announces layoffs, citing lasting market
+                     downturn or capital constraints impacting payroll.
+
+  Commitment Verdict: executable
+
+════════════════════════════════════════════════════════════════════════
+  EXECUTION ACTIONS
+════════════════════════════════════════════════════════════════════════
+
+  Do This Now:
+    Continue in the current job to maintain stability for your family.
+
+  Do This Next:
+    Schedule a family meeting within the next 72 hours to communicate
+    your decision and establish a structured plan for supporting your
+    child's needs.
+
+  Do Not Do:
+    Neglect scheduled family support activities or let budget revisions
+    lapse, leading to financial strain.
+
+  Critical Actions:
+    1. Allocate at least 10 hours per week exclusively for focused
+       family support activities, including parent-teacher meetings
+       and engagement with child's educational/extracurricular planning.
+
+    2. Revise and enforce a new household budget within 14 days to
+       reduce monthly expenses by at least $500, ensuring increased
+       emergency fund allocation to mitigate unexpected job instability.
+
+    3. Schedule and hold a meeting with your current manager within
+       7 days to discuss potential professional development
+       opportunities or lateral moves within your company to reduce
+       perceived stagnation.
+
+  Checkpoint:
+    Reevaluation trigger — Notice from current employer of economic
+    instability or if child's need for parental involvement diminishes
+    measurably.
+
+════════════════════════════════════════════════════════════════════════
+  ASSUMPTIONS
+════════════════════════════════════════════════════════════════════════
+
+  1. [HOLDING] Current job stability will continue without unexpected
+     layoffs or company downturns. (financial, medium confidence,
+     CRITICAL)
+
+  2. [HOLDING] The child's need for parental involvement remains
+     crucial for the foreseeable future to improve behavioral issues.
+     (psychological, high confidence)
+
+  3. [HOLDING] The higher demands of the new job will indeed limit
+     parental availability significantly. (operational, medium
+     confidence)
+
+════════════════════════════════════════════════════════════════════════
+  MONITORING
+════════════════════════════════════════════════════════════════════════
+
+  Decision Status:   valid
+  Required Action:   continue
+  Time Sensitivity:  medium
+  System State:      stable
+  Decision Locked:   true
+  Lock Phase:        finalization
+
+════════════════════════════════════════════════════════════════════════
+  CORRECTION LAYER METRICS
+════════════════════════════════════════════════════════════════════════
+
+  Locked Builder:    VALID (both PUBLIC-SERIALIZER and STRICT-SERIALIZER)
+  Corrections Applied: 26 (second synthesis path)
+  WHY Expansion:     Triggered (1 → 3 sentences via buildStructuredWhy)
+  Terminal State:    VALID_DECISION — CONVERGED
+  Certificate:       Generated (hash: 3fa5d377659c6e45...)
+  Completion Truth:  PASSED
+
+════════════════════════════════════════════════════════════════════════
+  END OF RESULTS
+════════════════════════════════════════════════════════════════════════
