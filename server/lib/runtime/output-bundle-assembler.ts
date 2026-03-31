@@ -315,7 +315,7 @@ export async function assembleOutputBundle(sessionId: number): Promise<void> {
     return raw.replace(/```json\n?|```/g, "").trim();
   };
 
-  const phaseRoute: string[] = (session.phaseRoute as string[] | null) ?? [];
+  const phaseRoute: string[] = session.phaseRoute ?? [];
   const routeSet = new Set(phaseRoute);
   const inRoute = (id: string) => routeSet.size === 0 || routeSet.has(id);
   const isPsychRoute = phaseRoute.some(id => id.startsWith("psych_"));

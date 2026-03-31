@@ -70,7 +70,7 @@ export async function runPipelineForBenchmark(input: string): Promise<{ output: 
     definition: { phases: phasesData.phases as ProtocolDefinition["definition"]["phases"] },
   };
 
-  const routePhases = (await storage.getSession(session.id))?.phaseRoute as string[] | null;
+  const routePhases = (await storage.getSession(session.id))?.phaseRoute ?? null;
   const phaseCount = Array.isArray(phasesData.phases) ? phasesData.phases.length : 0;
   const maxPhases = routePhases?.length || phaseCount || 50;
   let completedCount = 0;

@@ -73,7 +73,7 @@ export async function generateProofCertificate(sessionId: number, baseUrl: strin
   const totalExternalConstraintRetries = phaseExecutions.reduce((sum, pe) => sum + (pe.externalConstraintRetries ?? 0), 0);
   const totalInfrastructureRetries = phaseExecutions.reduce((sum, pe) => sum + (pe.infrastructureRetries ?? 0), 0);
 
-  const sessionPhaseRoute = (session.phaseRoute as string[] | null) || [];
+  const sessionPhaseRoute = session.phaseRoute || [];
   const routePhaseCount = sessionPhaseRoute.length;
   const completedCount = passedPhases.length;
 

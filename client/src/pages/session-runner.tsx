@@ -621,7 +621,7 @@ export default function SessionRunner() {
   }
 
   const phases = (protocol.definition as any).phases || [];
-  const sessionRoute = (session as any).phaseRoute as string[] | null;
+  const sessionRoute = session.phaseRoute;
   const displayPhaseIds = sessionRoute ?? ALL_PHASE_IDS;
   const staticTotalPhases = displayPhaseIds.length;
   const totalPhases = autoRunStatus?.totalPhases ?? staticTotalPhases;

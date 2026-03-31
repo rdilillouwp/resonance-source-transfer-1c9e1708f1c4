@@ -32,7 +32,7 @@ export async function correlateSymbolsWithBehavior(
 
   if (existing) {
     const newCount = existing.occurrenceCount + 1;
-    const existingSignals = (existing.behavioralSignals as any) || {};
+    const existingSignals = existing.behavioralSignals || {};
     const mergedEngagement = Math.round(
       ((existingSignals.engagementScore || 0) * existing.occurrenceCount + behavioralProfile.engagementScore) / newCount
     );
@@ -44,7 +44,7 @@ export async function correlateSymbolsWithBehavior(
       engagementScore: mergedEngagement,
       conversionScore: mergedConversion,
       avgViewDuration: Math.round(
-        ((existingSignals.avgViewDuration || 0) * existing.occurrenceCount + behavioralProfile.totalViewDuration) / newCount
+        ((Number(existingSignals.avgViewDuration) || 0) * existing.occurrenceCount + behavioralProfile.totalViewDuration) / newCount
       ),
       dominantStates: behavioralProfile.psychologicalSignals
         .filter(s => s.intensity > 3)
@@ -119,7 +119,7 @@ export async function getSymbolBehaviorCorrelations(): Promise<SymbolBehaviorCor
   }>();
 
   for (const pattern of patterns) {
-    const signals = pattern.behavioralSignals as any;
+    const signals = pattern.behavioralSignals;
     for (const symbol of pattern.symbolStack) {
       const existing = correlationMap.get(symbol) || {
         totalEngagement: 0,

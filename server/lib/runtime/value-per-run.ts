@@ -49,7 +49,7 @@ export async function computeValuePerRun(sessionId: number): Promise<ValuePerRun
   const userInput = inputLog?.prompt || "";
 
   const passedPhases = phaseExecs.filter(p => p.status === "passed");
-  const routePhaseCount = (session.phaseRoute as string[] | null)?.length || phaseExecs.length || 1;
+  const routePhaseCount = session.phaseRoute?.length || phaseExecs.length || 1;
   const totalRetries = phaseExecs.reduce((sum, p) => sum + (p.retries ?? 0), 0);
   const totalInfrastructureRetries = phaseExecs.reduce((sum, p) => sum + (p.infrastructureRetries ?? 0), 0);
   const contentRetries = Math.max(0, totalRetries - totalInfrastructureRetries);
@@ -71,7 +71,7 @@ export async function computeValuePerRun(sessionId: number): Promise<ValuePerRun
 
   let protocolDelta = 50;
   if (session.objectiveScores) {
-    const scores = session.objectiveScores as any;
+    const scores = session.objectiveScores;
     if (scores.compositeMargin !== undefined) {
       protocolDelta = Math.min(100, Math.max(0, 50 + scores.compositeMargin));
     }

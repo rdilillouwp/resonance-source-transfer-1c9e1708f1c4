@@ -3,6 +3,37 @@ import { relations, sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
+export interface BehavioralSignalsData {
+  engagementScore?: number;
+  conversionScore?: number;
+  resonanceRating?: number;
+  dominantStates?: string[];
+  [key: string]: unknown;
+}
+
+export interface ObjectiveScoresData {
+  compositeMargin?: number;
+  verdict?: string;
+  baseline?: { outcome?: string; [key: string]: unknown };
+  protocol?: { outcome?: string; [key: string]: unknown };
+  decisiveFactors?: unknown[];
+  [key: string]: unknown;
+}
+
+export interface MemoryEntryContent {
+  summary?: string;
+  patternId?: string;
+  confidenceScore?: number;
+  occurrenceCount?: number;
+  phaseId?: string;
+  retries?: number;
+  finalStatus?: string;
+  sessionId?: number;
+  routeProfile?: string;
+  status?: string;
+  [key: string]: unknown;
+}
+
 export const protocols = pgTable("protocols", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
@@ -19,7 +50,7 @@ export const sessions = pgTable("sessions", {
   status: text("status").notNull(),
   accountId: integer("account_id").references(() => accounts.id),
   currentPhaseIndex: integer("current_phase_index").notNull().default(0),
-  phaseRoute: json("phase_route"),
+  phaseRoute: json("phase_route").$type<string[]>(),
   routeProfile: text("route_profile"),
   clientIp: text("client_ip"),
   inviteCodeId: integer("invite_code_id"),
@@ -34,13 +65,13 @@ export const sessions = pgTable("sessions", {
   symbolStack: json("symbol_stack"),
   toneCode: json("tone_code"),
   archetypePrediction: json("archetype_prediction"),
-  behavioralSignals: json("behavioral_signals"),
+  behavioralSignals: json("behavioral_signals").$type<BehavioralSignalsData>(),
   researchCitations: json("research_citations"),
   deviceInfo: json("device_info"),
   engagementScore: real("engagement_score"),
   conversionScore: real("conversion_score"),
   resonanceRating: real("resonance_rating"),
-  objectiveScores: json("objective_scores"),
+  objectiveScores: json("objective_scores").$type<ObjectiveScoresData>(),
   executionMode: text("execution_mode").notNull().default("user"),
   executionPath: text("execution_path"),
   notifyEmail: text("notify_email"),
@@ -695,7 +726,7 @@ export const behavioralPatternArchive = pgTable("behavioral_pattern_archive", {
   symbolStack: text("symbol_stack").array().notNull().default(sql`'{}'::text[]`),
   toneCode: text("tone_code"),
   archetypePrediction: text("archetype_prediction"),
-  behavioralSignals: json("behavioral_signals"),
+  behavioralSignals: json("behavioral_signals").$type<BehavioralSignalsData>(),
   researchCitationIds: integer("research_citation_ids").array().notNull().default(sql`'{}'::integer[]`),
   engagementScore: integer("engagement_score").notNull().default(0),
   conversionScore: integer("conversion_score").notNull().default(0),
@@ -1094,7 +1125,7 @@ export const memoryEntries = pgTable("memory_entries", {
   id: serial("id").primaryKey(),
   inviteCodeId: integer("invite_code_id").references(() => inviteCodes.id).notNull(),
   category: text("category").notNull(),
-  content: json("content").notNull(),
+  content: json("content").$type<MemoryEntryContent>().notNull(),
   sourceSessionId: integer("source_session_id").references(() => sessions.id),
   impactScore: real("impact_score").notNull().default(0),
   active: boolean("active").notNull().default(true),

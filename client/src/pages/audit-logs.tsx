@@ -1045,7 +1045,7 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
   // ── Phase incident groups (session view) ──
   const phaseGroups = useMemo(() => {
     if (!sessionLogs) return [];
-    const sessionPhaseRoute = sessions?.find(s => s.id === selectedSessionId)?.phaseRoute as string[] | null | undefined;
+    const sessionPhaseRoute = sessions?.find(s => s.id === selectedSessionId)?.phaseRoute;
     return buildPhaseGroups(sessionLogs as unknown as AuditLog[], sessionPhaseRoute);
   }, [sessionLogs, selectedSessionId, sessions]);
 
@@ -1468,7 +1468,7 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
               <PhaseGrid
                 sessionId={selectedSessionId}
                 sessionDone={sessionDone}
-                phaseRoute={selectedSession?.phaseRoute as string[] | null}
+                phaseRoute={selectedSession?.phaseRoute ?? null}
               />
             </div>
 

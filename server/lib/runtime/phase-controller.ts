@@ -289,7 +289,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
       .map(l => ({ phaseId: (l.details as any)?.phaseId || "unknown", output: l.output || "" }));
     const synthStandard = synthSession?.standardOutput || "";
     const synthRouteProfile = (synthSession?.routeProfile as string) || "standard";
-    const synthPhaseRoute = (synthSession?.phaseRoute as string[]) || [];
+    const synthPhaseRoute = synthSession?.phaseRoute || [];
     const interactionSignal = getInteractionSignal(sessionId);
 
     const synthCurrentAI = (synthSession?.adaptiveIntelligence as Record<string, unknown>) || {};
@@ -981,7 +981,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         synthesisTimeMs: synthMs,
         totalTimeMs,
         routeProfile: timingSession?.routeProfile || "unknown",
-        phaseCount: (timingSession?.phaseRoute as string[] | null)?.length ?? 0,
+        phaseCount: timingSession?.phaseRoute?.length ?? 0,
       },
     });
   } catch (timingErr) {
@@ -1516,7 +1516,7 @@ async function advanceSessionInner(
   }
 
   const allPhases = protocol.definition.phases;
-  const sessionPhaseRoute = session.phaseRoute as string[] | null;
+  const sessionPhaseRoute = session.phaseRoute;
   const allPhasesById = new Map(allPhases.map((p: any) => [p.id, p]));
   const phases = sessionPhaseRoute
     ? sessionPhaseRoute.map(id => allPhasesById.get(id)).filter(Boolean) as typeof allPhases

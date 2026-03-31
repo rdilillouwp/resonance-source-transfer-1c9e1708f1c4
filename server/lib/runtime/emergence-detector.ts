@@ -120,12 +120,12 @@ export function autoClassify(data: SessionData, conditions: string[]): { detecti
   }
 
   // J3 Behavioral
-  if (session.phaseRoute && (session.phaseRoute as any).profile !== "full") {
+  if (session.phaseRoute && session.routeProfile !== "full") {
     return { detectionClass: "E3", registryBucket: "J3" };
   }
 
   // J5 Market
-  if (session.phaseRoute && (session.phaseRoute as any).profile === "creative") {
+  if (session.phaseRoute && session.routeProfile === "creative") {
     return { detectionClass: "E5", registryBucket: "J5" };
   }
 
@@ -177,7 +177,7 @@ export function computeConfidenceScore(data: SessionData, ef: Partial<EmergentFu
 
   let systemImpact = 0;
   if (data.session.status === "hardlocked") systemImpact += 8;
-  if (data.session.phaseRoute && (data.session.phaseRoute as any).profile !== "full") systemImpact += 4;
+  if (data.session.phaseRoute && data.session.routeProfile !== "full") systemImpact += 4;
   if (data.auditLogs.some(l => l.action === "security_violation")) systemImpact += 3;
   const passedPhaseCount = data.phaseExecutions.filter(p => p.status === "passed").length;
   if (passedPhaseCount >= 15) systemImpact += 2;
@@ -266,7 +266,7 @@ export async function detectDiagnosticEvents(data: SessionData, allEFs: Emergent
   }
   
   // D6: Archetype Resonance Expansion
-  if (data.session.phaseRoute && (data.session.phaseRoute as any).profile === "creative") {
+  if (data.session.phaseRoute && data.session.routeProfile === "creative") {
     const p7 = phaseExecutions.find(p => p.phaseId === "phase_7");
     if (p7?.status === "passed") {
       matched.push("M51-ArchetypeResonance");

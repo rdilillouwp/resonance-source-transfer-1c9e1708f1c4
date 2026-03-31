@@ -244,7 +244,7 @@ async function gatherCompletedRunData(): Promise<RunFeatures[]> {
       if (tb.instagramHashtags) tags.push(...tb.instagramHashtags);
     }
 
-    const phaseRoute = (session as Record<string, unknown>).phaseRoute as string[] | null;
+    const phaseRoute = session.phaseRoute;
     const phases = phaseRoute ?? [];
 
     const symInterp = bundleData.symbolicInterpretation ?? {

@@ -107,7 +107,7 @@ export async function generateCertificate(sessionId: number, statusOverride?: st
   const scDetails = selfCorrectionLog?.details as SelfCorrectionAuditDetails | undefined;
   const wasAutoCorrected = scDetails?.auto_corrected === true;
 
-  const phaseRoute = (session.phaseRoute as string[] | null) || [];
+  const phaseRoute = session.phaseRoute || [];
   const totalPhases = phaseRoute.length || 1;
   const completedPhases = logs.filter(l => l.action === "phase_passed").length;
   const totalRetries = logs.filter(l => l.action === "phase_retried").length;

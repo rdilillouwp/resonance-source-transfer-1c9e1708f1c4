@@ -76,7 +76,7 @@ export type StructuredReportJson = {
     engagement: number | null;
     conversion: number | null;
     resonance: number | null;
-    objectiveScores: Record<string, number> | null;
+    objectiveScores: Record<string, unknown> | null;
   };
   auditTrail: StructuredAuditEntry[];
   behavioralSignals: Record<string, unknown>[] | null;
@@ -228,7 +228,7 @@ export function buildStructuredReport(data: ReportData): StructuredReportJson {
     outputBundle, symbolExtractions, executiveSummary, userInput, runtimeDurationMs,
   } = data;
 
-  const phaseRoute = (session.phaseRoute as string[] | null) ?? [];
+  const phaseRoute = session.phaseRoute ?? [];
   const routeSet = new Set(phaseRoute);
   const sessionRouteProfile = session.routeProfile ?? undefined;
 
@@ -334,7 +334,7 @@ export function buildStructuredReport(data: ReportData): StructuredReportJson {
       engagement: session.engagementScore ?? null,
       conversion: session.conversionScore ?? null,
       resonance: session.resonanceRating ?? null,
-      objectiveScores: (session.objectiveScores as Record<string, number>) ?? null,
+      objectiveScores: session.objectiveScores ?? null,
     },
     auditTrail,
     behavioralSignals: parseBehavioralSignals(session.behavioralSignals),
@@ -905,7 +905,7 @@ function renderHtml(report: StructuredReportJson): string {
         ${scoring.objectiveScores ? `
           <h3 class="subsection-title">Objective Scores</h3>
           <div class="score-grid">
-            ${Object.entries(scoring.objectiveScores).map(([k, v]) => scoreCard(k, v)).join("")}
+            ${Object.entries(scoring.objectiveScores).map(([k, v]) => scoreCard(k, typeof v === "number" ? v : null)).join("")}
           </div>
         ` : ""}
       </div>

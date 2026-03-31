@@ -140,11 +140,11 @@ export async function extractMemoryEntries(
       .slice(0, 20);
 
     await storage.upsertMemoryProfile(inviteCodeId, {
-      patternsDetected: patternsDetected as any,
-      recurringErrors: recurringErrors as any,
-      reasoningPreferences: reasoningPreferences as any,
-      pastCorrections: pastCorrections as any,
-      projectContinuityMarkers: projectContinuityMarkers as any,
+      patternsDetected,
+      recurringErrors,
+      reasoningPreferences,
+      pastCorrections,
+      projectContinuityMarkers,
     });
 
     console.log(`[MEMORY] Extracted ${entries.length} memory entries for invite code ${inviteCodeId} from session ${sessionId}`);
@@ -256,8 +256,7 @@ export async function getMemoryContext(inviteCodeId: number): Promise<string | n
       if (patterns.length > 0) {
         sections.push("### Detected Patterns from Prior Runs");
         for (const p of patterns) {
-          const c = p.content as any;
-          sections.push(`- Pattern: ${c.summary || c.patternId} (confidence: ${c.confidenceScore || 0}%, seen ${c.occurrenceCount || 1}x)`);
+          sections.push(`- Pattern: ${p.content.summary || p.content.patternId} (confidence: ${p.content.confidenceScore || 0}%, seen ${p.content.occurrenceCount || 1}x)`);
         }
         sections.push("");
       }
@@ -266,8 +265,7 @@ export async function getMemoryContext(inviteCodeId: number): Promise<string | n
       if (errors.length > 0) {
         sections.push("### Recurring Error Alerts");
         for (const e of errors) {
-          const c = e.content as any;
-          sections.push(`- Phase ${c.phaseId}: ${c.retries} retries required (status: ${c.finalStatus})`);
+          sections.push(`- Phase ${e.content.phaseId}: ${e.content.retries} retries required (status: ${e.content.finalStatus})`);
         }
         sections.push("");
       }
@@ -276,8 +274,7 @@ export async function getMemoryContext(inviteCodeId: number): Promise<string | n
       if (continuity.length > 0) {
         sections.push("### Project Continuity");
         for (const m of continuity.slice(0, 3)) {
-          const c = m.content as any;
-          sections.push(`- Prior run #${c.sessionId} (${c.routeProfile || "standard"}, ${c.status})`);
+          sections.push(`- Prior run #${m.content.sessionId} (${m.content.routeProfile || "standard"}, ${m.content.status})`);
         }
         sections.push("");
       }

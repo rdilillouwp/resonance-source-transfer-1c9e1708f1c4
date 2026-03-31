@@ -1073,7 +1073,7 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any, mo
 
     let phaseIds: string[];
     if (tier.phaseRoute && Array.isArray(tier.phaseRoute)) {
-      phaseIds = tier.phaseRoute as string[];
+      phaseIds = tier.phaseRoute;
     } else {
       const phaseRangeStr = tier.phaseRange as string;
       if (phaseRangeStr.includes("+verify")) {
@@ -1108,7 +1108,7 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any, mo
       });
     }
 
-    const sessionRoute = (session.phaseRoute as string[] | null) ?? phaseIds;
+    const sessionRoute = session.phaseRoute ?? phaseIds;
 
     await storage.updateParseRun(parseRunId, { sessionId: session.id });
 

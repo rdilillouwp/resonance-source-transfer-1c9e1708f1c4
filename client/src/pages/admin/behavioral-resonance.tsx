@@ -748,7 +748,7 @@ function safeString(val: unknown): string {
 function PatternCard({ pattern, isEmergent }: { pattern: BehavioralPattern; isEmergent?: boolean }) {
   const stack = Array.isArray(pattern.symbolStack) ? pattern.symbolStack : [];
   const symbolLabel = stack.slice(0, 3).map(s => safeString(s)).join(" + ");
-  const signals = pattern.behavioralSignals as Record<string, unknown>;
+  const signals = pattern.behavioralSignals;
   const rawStates = Array.isArray(signals?.dominantStates) ? signals.dominantStates : [];
   const dominantStates = rawStates.map((s: unknown) => safeString(s));
   const toneCode = typeof pattern.toneCode === "string" ? pattern.toneCode : null;

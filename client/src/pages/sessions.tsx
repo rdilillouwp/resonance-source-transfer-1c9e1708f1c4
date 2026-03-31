@@ -404,7 +404,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                   const protocol = protocols?.find(p => p.id === session.protocolId);
                   const def = protocol?.definition as { phases?: Array<{ name?: string }> } | undefined;
                   const phases = def?.phases || [];
-                  const sessionRoute = (session as any).phaseRoute as string[] | null;
+                  const sessionRoute = session.phaseRoute;
                   const totalPhases = sessionRoute ? sessionRoute.length : phases.length;
                   const phasePct = totalPhases > 0 ? Math.round((session.currentPhaseIndex / totalPhases) * 100) : 0;
                   const currentPhaseId = sessionRoute?.[session.currentPhaseIndex];
@@ -655,7 +655,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
           const protocol = protocols?.find(p => p.id === selectedRow.protocolId);
           const def = protocol?.definition as { phases?: Array<{ name?: string }> } | undefined;
           const phases = def?.phases || [];
-          const selRoute = (selectedRow as any).phaseRoute as string[] | null;
+          const selRoute = selectedRow.phaseRoute;
           const totalPhases = selRoute ? selRoute.length : phases.length;
           const phasePct = totalPhases > 0 ? Math.round((selectedRow.currentPhaseIndex / totalPhases) * 100) : 0;
           const intel = ipIntelMap?.[selectedRow.clientIp ?? ""];

@@ -341,7 +341,7 @@ async function runSequentialLoop(
   console.log(`[SEQ] Starting sequential loop for session ${sessionId} (execution_version=${executionVersion}, mode=${isLegacy ? "legacy-sequential" : "governor-sequential"})`);
 
   const session = await storage.getSession(sessionId);
-  let routePhases = (session?.phaseRoute as string[] | null) ?? ALL_PHASE_IDS.slice();
+  let routePhases = session?.phaseRoute ?? ALL_PHASE_IDS.slice();
 
   const corePhaseIds = new Set(["phase_1","phase_2","phase_3","phase_4","phase_5","phase_6","phase_7","phase_8","phase_9","phase_9b","phase_10","phase_11","phase_12","phase_13","phase_14","phase_15","phase_15b","phase_16"]);
   const packagingPhaseIds = new Set(["phase_17","phase_18","phase_19","phase_20","phase_21","phase_22","phase_23","phase_24"]);
@@ -1140,7 +1140,7 @@ async function runSequentialLoop(
           .map(l => ({ phaseId: (l.details as any)?.phaseId || "unknown", output: l.output || "" }));
         const synthStandard = preSynthSession.standardOutput || "";
         const synthRouteProfile = (preSynthSession.routeProfile as string) || "standard";
-        const synthPhaseRoute = (preSynthSession.phaseRoute as string[]) || [];
+        const synthPhaseRoute = preSynthSession.phaseRoute || [];
         const interactionSignal = getInteractionSignal(sessionId);
 
         if (synthPhaseOutputs.length > 0 || synthStandard.length > 0) {
@@ -2900,7 +2900,7 @@ export async function registerRoutes(
 
       const { applyDecisionRouteAuthority: applyDRADialog, logRouteAuthorityEvent: logDRADialog, validateDecisionRouteAuthority: validateDRADialog } = await import("./lib/runtime/decision-route-authority");
       const dialogProtocolPhases = (protocol.definition as any)?.phases ?? [];
-      const dialogDecisionRouteAuth = applyDRADialog(trimmedInput, (session.phaseRoute as string[]) || [], dialogProtocolPhases);
+      const dialogDecisionRouteAuth = applyDRADialog(trimmedInput, session.phaseRoute || [], dialogProtocolPhases);
       const dialogIsDecisionSession = dialogDecisionRouteAuth.classification.isDecision;
 
       if (dialogIsDecisionSession && dialogDecisionRouteAuth.enforcedPhaseIds) {
@@ -3019,9 +3019,8 @@ export async function registerRoutes(
 
       const sessionAI = (session.adaptiveIntelligence as Record<string, unknown>) || {};
       if (sessionAI.isDecisionSession) {
-        const phaseRoute = session.phaseRoute as string[] | null;
         const nextPhaseIndex = session.currentPhaseIndex ?? 0;
-        const nextPhaseId = phaseRoute?.[nextPhaseIndex];
+        const nextPhaseId = session.phaseRoute?.[nextPhaseIndex];
         if (nextPhaseId) {
           const { validateNoForbiddenPhaseFamily } = await import("./lib/runtime/decision-route-authority");
           const executeProtocolPhases = (protocol.definition as any)?.phases ?? [];
@@ -4012,9 +4011,8 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       if (session?.synthesizedOutput) {
         finalOutput = sanitizeProtocolOutput(session.synthesizedOutput);
       } else if (passedLogs.length > 0) {
-        const phaseRoute = session?.phaseRoute as string[] | null;
-        if (phaseRoute && phaseRoute.length > 0) {
-          const routeIndexMap = new Map(phaseRoute.map((pid, idx) => [pid, idx]));
+        if (session?.phaseRoute && session.phaseRoute.length > 0) {
+          const routeIndexMap = new Map(session.phaseRoute.map((pid, idx) => [pid, idx]));
           const sortedByRoute = passedLogs
             .filter(l => routeIndexMap.has((l.details as any)?.phaseId))
             .sort((a, b) => (routeIndexMap.get((a.details as any)?.phaseId) ?? 0) - (routeIndexMap.get((b.details as any)?.phaseId) ?? 0));
@@ -4075,8 +4073,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         if (phaseId && typeof score === "number") phaseScores[phaseId] = score;
       }
 
-      const sessionPhaseRoute = session?.phaseRoute as string[] | null;
-      const executionPath = Array.isArray(sessionPhaseRoute) ? sessionPhaseRoute.join(" → ") : (session?.executionPath || "default");
+      const executionPath = session?.phaseRoute ? session.phaseRoute.join(" → ") : (session?.executionPath || "default");
 
       const adminAuditData = {
         executionPath,
@@ -5746,7 +5743,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
               .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
               .map(l => ({ phaseId: (l.details as any)?.phaseId || "unknown", output: l.output || "" }));
             const synthStandard = testSession.standardOutput || "";
-            const synthPhaseRoute = (testSession.phaseRoute as string[]) || [];
+            const synthPhaseRoute = testSession.phaseRoute || [];
             const interactionSignal = getInteractionSignal(session.id);
 
             if (synthPhaseOutputs.length > 0 || synthStandard.length > 0) {
@@ -5920,7 +5917,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         return res.status(404).json({ message: "Test run not found" });
       }
 
-      const sessionPhaseRoute = (session.phaseRoute as string[] | null) || ALL_PHASE_IDS;
+      const sessionPhaseRoute = session.phaseRoute || ALL_PHASE_IDS;
       const routedPhaseSet = new Set(sessionPhaseRoute);
       const allPhases: any[] = loadProtocolDefinition().phases.filter((p: any) => routedPhaseSet.has(p.id));
 
@@ -6154,8 +6151,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         return res.status(404).json({ message: "Protocol not found" });
       }
 
-      const routePhases = session.phaseRoute as string[] | null;
-      const phaseCount = routePhases ? routePhases.length : ALL_PHASE_IDS.length;
+      const phaseCount = session.phaseRoute ? session.phaseRoute.length : ALL_PHASE_IDS.length;
 
       const auditLogs = await storage.getAuditLogs(sessionId);
       const inputLog = auditLogs.find(l => l.action === "session_input");
@@ -6230,7 +6226,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       const phaseExecutions = await storage.getPhaseExecutions(sessionId);
       const passedCount = phaseExecutions.filter(pe => pe.status === "passed").length;
-      const totalPhases = (session.phaseRoute as string[] | null)?.length ?? ALL_PHASE_IDS.length;
+      const totalPhases = session.phaseRoute?.length ?? ALL_PHASE_IDS.length;
 
       const serverStartedAt = new Date(session.createdAt).getTime();
       const isTerminal = ["completed", "hardlocked", "hardlocked_reviewable", "knowledge_gap", "cancelled"].includes(session.status);
@@ -7161,7 +7157,7 @@ Rules:
       }
 
       if (session.objectiveScores) {
-        const cached = session.objectiveScores as any;
+        const cached = session.objectiveScores;
         if (cached.verdict && cached.baseline?.outcome && cached.protocol?.outcome && cached.decisiveFactors) {
           return res.json(isAdmin ? cached : serializeObjectiveScoresForPublic(cached));
         }
@@ -8873,7 +8869,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const goalValidationLog = logs.find(l => l.action === "goal_validation_result" || l.action === "goal_validation");
       const goalState = (goalValidationLog?.details as Record<string, unknown>)?.classification as string || mutLog?.goalValidationState || null;
 
-      const sessionPhaseRoute = (session.phaseRoute as string[] | null) || [];
+      const sessionPhaseRoute = session.phaseRoute || [];
       const finalTier = inferTierFromPhaseCount(sessionPhaseRoute.length);
 
       const initialPhaseCount = mutLog?.initialPhases?.length || 0;
@@ -10368,7 +10364,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         const passedPhases = phaseExecs.filter(pe => pe.status === "passed");
         const totalRetries = phaseExecs.reduce((sum, pe) => sum + pe.retries, 0);
 
-        const sessionPhaseRoute = (session.phaseRoute as string[] | null) || ALL_PHASE_IDS;
+        const sessionPhaseRoute = session.phaseRoute || ALL_PHASE_IDS;
         const totalPhases = sessionPhaseRoute.length;
         const completedCount = Math.min(passedPhases.length, totalPhases);
 
@@ -10591,8 +10587,8 @@ Be specific about content differences, not process details. Do not mention inter
       const currentPhase = session.currentPhaseIndex;
 
       // Get route info from session (null = full 21)
-      const sessionPhaseRoute = (session.phaseRoute as string[] | null) || ALL_PHASE_IDS;
-      const sessionRouteProfile = (session.routeProfile as string) || "full";
+      const sessionPhaseRoute = session.phaseRoute || ALL_PHASE_IDS;
+      const sessionRouteProfile = session.routeProfile || "full";
       const executedPhaseCount = passedPhases.length;
       const totalPhases = executedPhaseCount > 0 && executedPhaseCount < sessionPhaseRoute.length && (session.status === "completed" || session.status === "finalizing")
         ? executedPhaseCount
@@ -10962,16 +10958,16 @@ Be specific about content differences, not process details. Do not mention inter
       }
       const normalizedStatus = (session.status === "hardlocked_reviewable" ? "hardlocked" : session.status) as "completed" | "hardlocked";
       const executedViewPhaseCount = passedPhases.length;
-      const routePhaseCount = executedViewPhaseCount > 0 && executedViewPhaseCount < ((session.phaseRoute as string[] || ALL_PHASE_IDS).length) && (session.status === "completed" || (session.status as string) === "finalizing")
+      const routePhaseCount = executedViewPhaseCount > 0 && executedViewPhaseCount < ((session.phaseRoute || ALL_PHASE_IDS).length) && (session.status === "completed" || (session.status as string) === "finalizing")
         ? executedViewPhaseCount
-        : (session.phaseRoute as string[] || ALL_PHASE_IDS).length;
+        : (session.phaseRoute || ALL_PHASE_IDS).length;
 
       const publicScLog = logs.find(l => l.action === "self_correction");
       const publicScDetails = publicScLog?.details as SelfCorrectionAuditDetails | undefined;
       const publicWasAutoCorrected = publicScDetails?.auto_corrected === true;
 
-      const sessionPhaseRoute = (session.phaseRoute as string[] | null) || ALL_PHASE_IDS;
-      const sessionRouteProfile = (session.routeProfile as string) || "full";
+      const sessionPhaseRoute = session.phaseRoute || ALL_PHASE_IDS;
+      const sessionRouteProfile = session.routeProfile || "full";
 
       const routeSelectionLog = logs.find(l => l.action === "route_selection");
       const routeSelectionDetails = routeSelectionLog?.details as Record<string, unknown> | null;
@@ -11237,7 +11233,7 @@ Be specific about content differences, not process details. Do not mention inter
       const phaseExecutions = await storage.getPhaseExecutions(sessionId);
       const passedPhases = phaseExecutions.filter(pe => pe.status === "passed");
       const session = await storage.getSession(sessionId);
-      const sessionPhaseRoute = (session?.phaseRoute as string[] | null) || [];
+      const sessionPhaseRoute = session?.phaseRoute || [];
       const totalRetries = phaseExecutions.reduce((sum, pe) => sum + pe.retries, 0);
       const totalExternalConstraintRetries = phaseExecutions.reduce((sum, pe) => sum + (pe.externalConstraintRetries ?? 0), 0);
       const totalInfrastructureRetries = phaseExecutions.reduce((sum, pe) => sum + (pe.infrastructureRetries ?? 0), 0);
@@ -11609,7 +11605,7 @@ Be specific about content differences, not process details. Do not mention inter
       }
 
       if (session.objectiveScores) {
-        const cached = session.objectiveScores as any;
+        const cached = session.objectiveScores;
         if (cached.verdict && cached.baseline?.outcome && cached.protocol?.outcome && cached.decisiveFactors) {
           return res.json(isAdmin ? cached : serializeObjectiveScoresForPublic(cached));
         }
@@ -11780,7 +11776,7 @@ Rules:
       const scDetails = scLog?.details as SelfCorrectionAuditDetails | undefined;
       const wasAutoCorrected = scDetails?.auto_corrected === true;
 
-      const sessionPhaseRoute = (session.phaseRoute as string[] | null) || ALL_PHASE_IDS;
+      const sessionPhaseRoute = session.phaseRoute || ALL_PHASE_IDS;
       const routePhaseCount = sessionPhaseRoute.length;
 
       const routeSelectionLog = logs.find(l => l.action === "route_selection");
@@ -14013,8 +14009,8 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
         storage.getPhaseExecutions(sessionIdB),
       ]);
 
-      const routeA: string[] = (sessionA.phaseRoute as string[] | null) || ALL_PHASE_IDS;
-      const routeB: string[] = (sessionB.phaseRoute as string[] | null) || ALL_PHASE_IDS;
+      const routeA: string[] = sessionA.phaseRoute || ALL_PHASE_IDS;
+      const routeB: string[] = sessionB.phaseRoute || ALL_PHASE_IDS;
 
       const extractPhaseOutputs = (logs: AuditLog[]) => {
         const outputMap = new Map<string, string>();
