@@ -696,6 +696,7 @@ function validateSingleAction(text: string): { valid: boolean; reason: string } 
   return { valid: true, reason: "" };
 }
 
+
 function validateReversalSufficiency(
   reversal: string,
   state: DecisionState
@@ -1594,6 +1595,8 @@ function tryAddCollected(collected: string[], candidate: string, asBridge: boole
   return true;
 }
 
+const WHY_FORBIDDEN_SOURCES = ["reversalThreshold", "alertConditions", "nextCheckpoint"];
+
 let _lastWhySourceFields: string[] = [];
 let _lastWhyForbiddenSourceDetected = false;
 
@@ -1627,10 +1630,6 @@ function reframeAsConsequence(sourceText: string, canonicalConstraint: string, d
 
   const conceptWords = [...sentKeywords].filter(w => !dominantKeywords.has(w)).slice(0, 5);
   if (conceptWords.length === 0) return null;
-
-  const shortConstraint = canonicalConstraint.length > 60
-    ? canonicalConstraint.substring(0, 60).replace(/\s+\S*$/, "")
-    : canonicalConstraint;
 
   const reframed = `This directly risks ${firstSentence.charAt(0).toLowerCase()}${firstSentence.slice(1).replace(/[.!?]+$/, "")}.`;
   return reframed;
@@ -1690,6 +1689,13 @@ function buildStructuredWhy(state: DecisionState): string {
 
     for (const entry of consequenceSourceEntries) {
       if (collected.length >= 3) break;
+
+      if (WHY_FORBIDDEN_SOURCES.includes(entry.name)) {
+        sourcesUsed.push(`${entry.name}(blocked)`);
+        forbiddenDetected = true;
+        continue;
+      }
+
       const reframed = reframeAsConsequence(entry.text, canonicalConstraint, dominantKeywords);
       if (reframed) {
         if (tryAddCollected(collected, reframed, false)) {
@@ -3361,6 +3367,18 @@ export function applySynthesisCorrectionLayer(state: DecisionState, options?: { 
       allCorrections.push(`WHY-TERMINAL-RECOVERY: expanded to ${countSentences(expandedWhy)} sentences via buildStructuredWhy`);
     }
   }
+
+  const whySourceInfo = getLastWhySourceAudit();
+  lastSemanticAudit.whySourceFieldsUsed = whySourceInfo.fields;
+  lastSemanticAudit.whyForbiddenSourceDetected = whySourceInfo.forbiddenDetected;
+  const finalCrossFieldCheck = validateCrossFieldIsolation(current);
+  lastSemanticAudit.whySemanticIsolationPassed = finalCrossFieldCheck.passed;
+  lastSemanticAudit.crossFieldDuplicatesDetected = finalCrossFieldCheck.contaminations;
+  const finalActionPurity = validateSingleActionPurity(current.doThisNext);
+  lastSemanticAudit.singleActionPurityPassed = finalActionPurity.passed;
+  const monitorText = state.monitoring?.alertConditions?.[0] || state.monitoring?.nextCheckpoint || state.monitoring?.liveSignals?.[0] || state.execution?.checkpoint || "";
+  const finalMonitorSignal = validateSingleMonitorSignal(monitorText);
+  lastSemanticAudit.singleMonitorPurityPassed = finalMonitorSignal.passed;
 
   const finalEmpty: string[] = [];
   if (!current.decision.trim()) finalEmpty.push("decision");

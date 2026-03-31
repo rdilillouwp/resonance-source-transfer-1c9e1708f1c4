@@ -2,8 +2,8 @@ import type { DecisionState } from "./decision-state";
 import { DecisionTerminalState, mapConfidenceScore, confidenceLabelToScore, resolveTerminalState, type TerminalStateResolution } from "./decision-state";
 import { validatePublicSerializerBoundary } from "./decision-validators";
 import { applySynthesisCorrectionLayer, buildCorrectionLayerErrorOutput } from "./synthesis-correction-layer";
-import type { CorrectedOutput } from "./synthesis-correction-layer";
-export type { CorrectedOutput } from "./synthesis-correction-layer";
+import type { CorrectedOutput, SemanticHardeningAudit } from "./synthesis-correction-layer";
+export type { CorrectedOutput, SemanticHardeningAudit } from "./synthesis-correction-layer";
 import type { PublicDecisionDTO } from "../admin-access-control/public-dto";
 import { validatePublicSerializerBoundaryStrict, validatePublicDecisionAllowlist } from "../admin-access-control/validators";
 
@@ -235,9 +235,9 @@ export function extractLockedFieldsFromCorrected(
 ): LockedResponseFields {
   const confidence = corrected.confidence;
 
-  let dominantConstraint = (state.dominantConstraint || "").trim();
-  if (!dominantConstraint && state.activeConstraints.length > 0) {
-    dominantConstraint = state.activeConstraints[0];
+  let dominantConstraint = (state.dominantConstraintCanonical || "").trim();
+  if (!dominantConstraint) {
+    dominantConstraint = "";
   }
 
   let monitorSignal = "";
@@ -253,6 +253,8 @@ export function extractLockedFieldsFromCorrected(
     monitorSignal = buildFallbackMonitorSignal(state);
   }
 
+  monitorSignal = enforceSingleMonitorSignal(monitorSignal);
+
   return {
     decision: corrected.decision,
     why: corrected.why,
@@ -263,6 +265,40 @@ export function extractLockedFieldsFromCorrected(
     dominantConstraint,
     monitorSignal,
   };
+}
+
+function enforceSingleMonitorSignal(signal: string): string {
+  if (!signal.trim()) return signal;
+
+  const sentences = signal.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 5);
+  if (sentences.length > 1) {
+    return sentences[0].trim();
+  }
+
+  if (/\bor\b/i.test(signal)) {
+    const parts = signal.split(/\bor\b/i);
+    const first = parts[0].trim();
+    if (first.length >= 10) return first.replace(/[,;]?\s*$/, "");
+  }
+
+  const compoundAndPattern = /^(.{15,?})\s+and\s+(.{15,})$/i;
+  const andMatch = signal.match(compoundAndPattern);
+  if (andMatch) {
+    const beforeAnd = andMatch[1].trim();
+    const afterAnd = andMatch[2].trim();
+    const beforeHasVerb = /\b(drops?|falls?|exceeds?|reaches|changes?|rises?|declines?|increases?|decreases?)\b/i.test(beforeAnd);
+    const afterHasVerb = /\b(drops?|falls?|exceeds?|reaches|changes?|rises?|declines?|increases?|decreases?)\b/i.test(afterAnd);
+    if (beforeHasVerb && afterHasVerb) {
+      return beforeAnd.replace(/[,;]?\s*$/, "");
+    }
+  }
+
+  if (/\breevaluat/i.test(signal) && signal.length > 120) {
+    const firstClause = signal.split(/[.;,]/).filter(s => s.trim().length > 10)[0];
+    if (firstClause) return firstClause.trim();
+  }
+
+  return signal;
 }
 
 function buildFallbackMonitorSignal(state: DecisionState): string {
@@ -764,7 +800,8 @@ export function stripSelectionTraceFromPublicOutput(decisionState: DecisionState
 
 export function serializeAdminSession(
   decisionState: DecisionState,
-  privateSynthesizedOutput: string
+  privateSynthesizedOutput: string,
+  semanticHardeningAudit?: SemanticHardeningAudit | null,
 ): Record<string, unknown> {
   return {
     publicOutput: serializePublicDecisionOutput(decisionState),
@@ -777,6 +814,7 @@ export function serializeAdminSession(
     pressure: decisionState.pressure,
     execution: decisionState.execution,
     monitoring: decisionState.monitoring,
+    ...(semanticHardeningAudit ? { semanticHardeningAudit } : {}),
   };
 }
 
@@ -784,7 +822,8 @@ export function serializeAuditArtifact(
   decisionState: DecisionState,
   privateSynthesizedOutput: string,
   validatorResults: Record<string, unknown>,
-  phaseExecutionSummary: Array<{ phaseId: string; status: string }>
+  phaseExecutionSummary: Array<{ phaseId: string; status: string }>,
+  semanticHardeningAudit?: SemanticHardeningAudit | null,
 ): Record<string, unknown> {
   return {
     version: "1.0",
@@ -800,5 +839,6 @@ export function serializeAuditArtifact(
       ...decisionState.metadata,
       exportType: "audit",
     },
+    ...(semanticHardeningAudit ? { semanticHardeningAudit } : {}),
   };
 }
