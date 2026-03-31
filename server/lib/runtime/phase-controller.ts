@@ -1081,12 +1081,18 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
   const outputForTruth = strictResult?.output || publicOutput;
 
   if (!outputForTruth || outputForTruth.trim().length === 0) {
-    console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: No public output exists (strict serializer also failed)`);
+    console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: No public output exists (strict serializer also failed) — persisting LOCKED_FAILURE_RESPONSE`);
+    const { LOCKED_FAILURE_RESPONSE } = await import("./decision-serializers");
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      publicDecisionOutput: LOCKED_FAILURE_RESPONSE,
+    });
     return { converged: false, reason: "No public decision output produced", missingFields: ["publicDecisionOutput"], terminalState: DecisionTerminalState.INCOMPLETE_STATE };
   }
   if (!strictResult || !strictResult.strictSerializerUsed) {
-    console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Strict serializer was not used — decisionState missing or unavailable`);
+    console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Strict serializer was not used — persisting LOCKED_FAILURE_RESPONSE`);
+    const { LOCKED_FAILURE_RESPONSE } = await import("./decision-serializers");
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      publicDecisionOutput: LOCKED_FAILURE_RESPONSE,
       decisionCompletionTruthPassed: false,
       strictSerializerUsed: false,
       serializerPassed: false,
@@ -1101,8 +1107,10 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
   }
 
   if (!strictResult.serializerPassed) {
-    console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Strict serializer FAILED — ${strictResult.failureReason}`);
+    console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Strict serializer FAILED — ${strictResult.failureReason} — persisting LOCKED_FAILURE_RESPONSE`);
+    const { LOCKED_FAILURE_RESPONSE } = await import("./decision-serializers");
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      publicDecisionOutput: LOCKED_FAILURE_RESPONSE,
       decisionCompletionTruthPassed: false,
       strictSerializerUsed: true,
       serializerPassed: false,

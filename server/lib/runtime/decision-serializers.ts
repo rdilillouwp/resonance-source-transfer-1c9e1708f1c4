@@ -76,8 +76,24 @@ function countSentences(text: string): number {
   return matches ? matches.length : (cleaned.length > 0 ? 1 : 0);
 }
 
+const ADVISORY_PATTERNS = [
+  /\byou\s+should\b/i,
+  /\byou\s+could\b/i,
+  /\byou\s+might\s+want\s+to\b/i,
+  /\bI\s+(?:would\s+)?(?:recommend|suggest|advise)\b/i,
+  /\bit\s+(?:is|would\s+be)\s+(?:advisable|recommended|suggested)\b/i,
+  /\bmy\s+(?:recommendation|suggestion|advice)\b/i,
+];
+
 function containsHedging(text: string): boolean {
   return HEDGING_WORDS.some(pattern => {
+    pattern.lastIndex = 0;
+    return pattern.test(text);
+  });
+}
+
+function containsAdvisoryFraming(text: string): boolean {
+  return ADVISORY_PATTERNS.some(pattern => {
     pattern.lastIndex = 0;
     return pattern.test(text);
   });
@@ -140,6 +156,11 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
 
   if (containsHedging(cleanDecision)) {
     console.error("[LOCKED-BUILDER] Decision contains hedging language");
+    return null;
+  }
+
+  if (containsAdvisoryFraming(cleanDecision)) {
+    console.error("[LOCKED-BUILDER] Decision contains advisory framing");
     return null;
   }
 
@@ -465,6 +486,7 @@ export function validateLockedFormat(output: string): LockedFormatValidationResu
       const sc = countSentences(sectionText);
       if (sc > 1) errors.push(`Decision must be exactly 1 sentence, found ${sc}`);
       if (containsHedging(sectionText)) errors.push("Decision contains hedging language");
+      if (containsAdvisoryFraming(sectionText)) errors.push("Decision contains advisory framing");
     } else if (sectionTitle === "Why this is the right call") {
       const sc = countSentences(sectionText);
       if (sc < 2 || sc > 4) errors.push(`Why must be 2-4 sentences, found ${sc}`);
