@@ -69,8 +69,15 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
   const preFinalizeAI = (preFinalizeSession?.adaptiveIntelligence as Record<string, unknown>) || {};
   const preFinalizeConvergence = preFinalizeAI.terminalConvergence as { converged?: boolean } | undefined;
   if (preFinalizeConvergence?.converged === true && preFinalizeAI.publicDecisionOutput && typeof preFinalizeAI.publicDecisionOutput === "string" && preFinalizeAI.publicDecisionOutput.length > 50) {
-    console.log(`[FINALIZE] Session ${sessionId}: Already converged with valid public output (${(preFinalizeAI.publicDecisionOutput as string).length} chars) — skipping re-finalization`);
-    return { ecpeSummary: null };
+    const { validateLockedFormat, runLockedOutputGates } = require("./decision-serializers");
+    const existingOutput = preFinalizeAI.publicDecisionOutput as string;
+    const formatCheck = validateLockedFormat(existingOutput);
+    const gateCheck = runLockedOutputGates(existingOutput);
+    if (formatCheck.valid && gateCheck.passed) {
+      console.log(`[FINALIZE] Session ${sessionId}: Already converged with locked-format-valid public output (${existingOutput.length} chars) — skipping re-finalization`);
+      return { ecpeSummary: null };
+    }
+    console.warn(`[FINALIZE] Session ${sessionId}: Converged but existing output fails locked format (format=${formatCheck.valid}, gates=${gateCheck.passed}) — re-finalizing`);
   }
 
   await storage.updateSessionStatus(sessionId, "finalizing", -1);

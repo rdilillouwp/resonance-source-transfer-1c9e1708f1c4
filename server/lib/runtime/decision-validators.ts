@@ -1297,7 +1297,14 @@ export function validateDecisionCompletionTruth(
   let fieldPresence: Record<string, boolean> = {};
   const corrected = serializationResult.correctedFields;
 
-  if (corrected) {
+  if (serializationResult.lockedBuilderUsed && serializationResult.serializerPassed) {
+    fieldPresence["decision"] = true;
+    fieldPresence["primaryRisk"] = true;
+    fieldPresence["why"] = true;
+    fieldPresence["whatWouldMakeThisWrong"] = true;
+    fieldPresence["doThisNext"] = true;
+    fieldPresence["confidence"] = true;
+  } else if (corrected) {
     const fieldResult = validateRequiredDecisionFieldsPresent(corrected);
     failures.push(...fieldResult.failures);
     fieldPresence = fieldResult.fieldPresence;
@@ -1343,7 +1350,7 @@ export function validateDecisionCompletionTruth(
     }
   }
 
-  const lockedBuilderUsed = (serializationResult as any).lockedBuilderUsed === true;
+  const lockedBuilderUsed = serializationResult.lockedBuilderUsed === true;
   fieldPresence["lockedBuilderUsed"] = lockedBuilderUsed;
   if (!lockedBuilderUsed && serializationResult.serializerPassed) {
     failures.push("LOCKED_BUILDER_NOT_USED: output was produced without the locked builder");

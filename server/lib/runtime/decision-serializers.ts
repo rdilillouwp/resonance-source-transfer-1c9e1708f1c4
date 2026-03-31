@@ -69,36 +69,51 @@ export interface LockedResponseFields {
   monitorSignal: string;
 }
 
+function countSentences(text: string): number {
+  const cleaned = text.replace(/\s+/g, " ").trim();
+  if (!cleaned) return 0;
+  const matches = cleaned.match(/[^.!?]+[.!?]+/g);
+  return matches ? matches.length : (cleaned.length > 0 ? 1 : 0);
+}
+
+function containsHedging(text: string): boolean {
+  return HEDGING_WORDS.some(pattern => {
+    pattern.lastIndex = 0;
+    return pattern.test(text);
+  });
+}
+
+function containsChainedAction(text: string): boolean {
+  const chainPatterns = [
+    /\bthen\b/i,
+    /\bafter\s+that\b/i,
+    /\band\s+also\b/i,
+    /\bfollowed\s+by\b/i,
+    /;\s+\w/,
+  ];
+  return chainPatterns.some(p => {
+    p.lastIndex = 0;
+    return p.test(text);
+  });
+}
+
 export function buildLockedPublicResponse(fields: LockedResponseFields): string | null {
   const { decision, why, primaryRisk, reversal, nextAction, confidence, dominantConstraint, monitorSignal } = fields;
 
-  if (!decision.trim()) {
-    console.error("[LOCKED-BUILDER] Empty decision field");
-    return null;
-  }
-  if (!why.trim()) {
-    console.error("[LOCKED-BUILDER] Empty why field");
-    return null;
-  }
-  if (!primaryRisk.trim()) {
-    console.error("[LOCKED-BUILDER] Empty primaryRisk field");
-    return null;
-  }
-  if (!reversal.trim()) {
-    console.error("[LOCKED-BUILDER] Empty reversal field — cannot fabricate");
-    return null;
-  }
-  if (!nextAction.trim()) {
-    console.error("[LOCKED-BUILDER] Empty nextAction field");
-    return null;
-  }
-  if (!dominantConstraint.trim()) {
-    console.error("[LOCKED-BUILDER] Empty dominantConstraint field");
-    return null;
-  }
-  if (!monitorSignal.trim()) {
-    console.error("[LOCKED-BUILDER] Empty monitorSignal field");
-    return null;
+  const requiredFields: [string, string][] = [
+    ["decision", decision],
+    ["why", why],
+    ["primaryRisk", primaryRisk],
+    ["reversal", reversal],
+    ["nextAction", nextAction],
+    ["dominantConstraint", dominantConstraint],
+    ["monitorSignal", monitorSignal],
+  ];
+  for (const [name, value] of requiredFields) {
+    if (!value.trim()) {
+      console.error(`[LOCKED-BUILDER] Empty ${name} field`);
+      return null;
+    }
   }
 
   const collapse = (s: string) => s.replace(/[\n\r]+/g, " ").replace(/\s{2,}/g, " ").trim();
@@ -107,6 +122,52 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
   const cleanRisk = collapse(primaryRisk);
   const cleanReversal = collapse(reversal);
   const cleanAction = collapse(nextAction.replace(/\.?\s*$/, ""));
+
+  const decisionSentences = countSentences(cleanDecision);
+  if (decisionSentences > 1) {
+    console.error(`[LOCKED-BUILDER] Decision must be exactly 1 sentence, found ${decisionSentences}`);
+    return null;
+  }
+
+  if (containsHedging(cleanDecision)) {
+    console.error("[LOCKED-BUILDER] Decision contains hedging language");
+    return null;
+  }
+
+  const whySentences = countSentences(cleanWhy);
+  if (whySentences < 1 || whySentences > 4) {
+    console.error(`[LOCKED-BUILDER] Why must be 1-4 sentences, found ${whySentences}`);
+    return null;
+  }
+
+  const riskSentences = countSentences(cleanRisk);
+  if (riskSentences < 1 || riskSentences > 3) {
+    console.error(`[LOCKED-BUILDER] Main risk must be 1-3 sentences, found ${riskSentences}`);
+    return null;
+  }
+
+  const reversalSentences = countSentences(cleanReversal);
+  if (reversalSentences < 1 || reversalSentences > 2) {
+    console.error(`[LOCKED-BUILDER] Reversal must be 1-2 sentences, found ${reversalSentences}`);
+    return null;
+  }
+
+  const actionSentences = countSentences(cleanAction);
+  if (actionSentences > 1) {
+    console.error(`[LOCKED-BUILDER] Action must be exactly 1 sentence, found ${actionSentences}`);
+    return null;
+  }
+
+  if (containsChainedAction(cleanAction)) {
+    console.error("[LOCKED-BUILDER] Action contains chained actions");
+    return null;
+  }
+
+  const nonSignalText = [cleanDecision, cleanWhy, cleanRisk, cleanReversal, cleanAction].join(" ");
+  if (/\bconfidence:\s*(?:high|medium|low)\b/i.test(nonSignalText)) {
+    console.error("[LOCKED-BUILDER] Confidence label found outside Decision signal section");
+    return null;
+  }
 
   const lines: string[] = [
     `Decision`,
@@ -385,6 +446,33 @@ export function validateLockedFormat(output: string): LockedFormatValidationResu
 
     if (contentLines.length === 0) {
       errors.push(`Section "${sectionIndices[i].title}" is empty`);
+      continue;
+    }
+
+    const sectionText = contentLines.join(" ");
+    const sectionTitle = sectionIndices[i].title;
+
+    if (sectionTitle === "Decision") {
+      const sc = countSentences(sectionText);
+      if (sc > 1) errors.push(`Decision must be exactly 1 sentence, found ${sc}`);
+      if (containsHedging(sectionText)) errors.push("Decision contains hedging language");
+    } else if (sectionTitle === "Why this is the right call") {
+      const sc = countSentences(sectionText);
+      if (sc < 1 || sc > 4) errors.push(`Why must be 1-4 sentences, found ${sc}`);
+    } else if (sectionTitle === "Main risk") {
+      const sc = countSentences(sectionText);
+      if (sc < 1 || sc > 3) errors.push(`Main risk must be 1-3 sentences, found ${sc}`);
+    } else if (sectionTitle === "What would change the answer") {
+      const sc = countSentences(sectionText);
+      if (sc < 1 || sc > 2) errors.push(`Reversal must be 1-2 sentences, found ${sc}`);
+    } else if (sectionTitle === "What to do next") {
+      const sc = countSentences(sectionText);
+      if (sc > 1) errors.push(`Action must be exactly 1 sentence, found ${sc}`);
+      if (containsChainedAction(sectionText)) errors.push("Action contains chained actions");
+    }
+
+    if (sectionTitle !== "Decision signal" && /\bconfidence:\s*(?:high|medium|low)\b/i.test(sectionText)) {
+      errors.push(`Confidence label found outside Decision signal in section "${sectionTitle}"`);
     }
   }
 
@@ -422,59 +510,7 @@ function scanOutputForLeaks(output: string): string {
   return output;
 }
 
-function scrubFactualClaims(output: string): string {
-  const allPatterns = [...VAGUE_AUTHORITY_PATTERNS, ...EXTERNAL_CLAIM_PATTERNS];
-  const lines = output.split("\n");
-  const sectionTitleSet = new Set(LOCKED_SECTION_TITLES as readonly string[]);
-
-  const sectionBounds: { titleIdx: number; startIdx: number; endIdx: number }[] = [];
-  for (let i = 0; i < lines.length; i++) {
-    if (sectionTitleSet.has(lines[i].trim())) {
-      sectionBounds.push({ titleIdx: i, startIdx: i + 1, endIdx: lines.length });
-    }
-  }
-  for (let i = 0; i < sectionBounds.length - 1; i++) {
-    sectionBounds[i].endIdx = sectionBounds[i + 1].titleIdx;
-  }
-
-  const linesToRemove = new Set<number>();
-
-  for (const line_i of lines.keys()) {
-    const trimmed = lines[line_i].trim();
-    if (sectionTitleSet.has(trimmed) || trimmed === "" || trimmed.startsWith("Dominant constraint:") || trimmed.startsWith("Confidence:") || trimmed.startsWith("Monitor:")) {
-      continue;
-    }
-
-    for (const pattern of allPatterns) {
-      pattern.lastIndex = 0;
-      if (pattern.test(trimmed)) {
-        const isQualified = QUALIFICATION_PATTERNS.some(qp => {
-          qp.lastIndex = 0;
-          return qp.test(trimmed);
-        });
-        if (!isQualified) {
-          linesToRemove.add(line_i);
-          break;
-        }
-      }
-    }
-  }
-
-  for (const section of sectionBounds) {
-    const contentLines = [];
-    for (let i = section.startIdx; i < section.endIdx; i++) {
-      if (lines[i].trim().length > 0) contentLines.push(i);
-    }
-    const remainingContent = contentLines.filter(i => !linesToRemove.has(i));
-    if (remainingContent.length === 0 && contentLines.length > 0) {
-      linesToRemove.delete(contentLines[0]);
-    }
-  }
-
-  return lines.filter((_, i) => !linesToRemove.has(i)).join("\n");
-}
-
-function runLockedOutputGates(output: string): { passed: boolean; errors: string[] } {
+export function runLockedOutputGates(output: string): { passed: boolean; errors: string[] } {
   const allErrors: string[] = [];
 
   const formatCheck = validateLockedFormat(output);
@@ -514,11 +550,10 @@ export function serializePublicDecisionOutput(
     const lockedOutput = buildLockedPublicResponse(lockedFields);
 
     if (lockedOutput) {
-      const scrubbedOutput = scrubFactualClaims(lockedOutput);
-      const gateResult = runLockedOutputGates(scrubbedOutput);
+      const gateResult = runLockedOutputGates(lockedOutput);
       if (gateResult.passed) {
         console.log(`[PUBLIC-SERIALIZER] Locked builder produced valid output (${correctionResult.corrections.length} corrections)`);
-        return scanOutputForLeaks(scrubbedOutput);
+        return scanOutputForLeaks(lockedOutput);
       }
       console.error(`[PUBLIC-SERIALIZER] Locked output failed gates: ${gateResult.errors.join("; ")}`);
     } else {
@@ -569,12 +604,11 @@ export function serializePublicDecisionOutputStrict(
     const lockedOutput = buildLockedPublicResponse(lockedFields);
 
     if (lockedOutput) {
-      const scrubbedOutput = scrubFactualClaims(lockedOutput);
-      const gateResult = runLockedOutputGates(scrubbedOutput);
+      const gateResult = runLockedOutputGates(lockedOutput);
       if (gateResult.passed) {
         console.log(`[STRICT-SERIALIZER] Locked builder produced valid output (${correctionResult.corrections.length} corrections)`);
         return {
-          output: scanOutputForLeaks(scrubbedOutput),
+          output: scanOutputForLeaks(lockedOutput),
           serializerPassed: true,
           sharpeningFailed: false,
           sharpeningFallbackUsed: false,
