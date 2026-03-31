@@ -455,6 +455,7 @@ export function validateCompletionTruth(
   publicDecisionOutput: string | null | undefined,
   isDecisionSession: boolean,
   userInput?: string,
+  provenance?: { lockedBuilderUsed?: boolean; serializerPassed?: boolean },
 ): CompletionTruthResult {
   if (!isDecisionSession) {
     return { valid: true, reason: "Non-decision session — completion truth not enforced", failureCode: null };
@@ -469,7 +470,15 @@ export function validateCompletionTruth(
     };
   }
 
-  return { valid: true, reason: "Decision output structurally valid", failureCode: null };
+  if (!provenance?.lockedBuilderUsed || !provenance?.serializerPassed) {
+    return {
+      valid: false,
+      reason: `Output provenance verification failed (lockedBuilderUsed=${!!provenance?.lockedBuilderUsed}, serializerPassed=${!!provenance?.serializerPassed})`,
+      failureCode: "DECISION_OUTPUT_MISSING",
+    };
+  }
+
+  return { valid: true, reason: "Decision output structurally valid with verified provenance", failureCode: null };
 }
 
 export async function logRouteAuthorityEvent(

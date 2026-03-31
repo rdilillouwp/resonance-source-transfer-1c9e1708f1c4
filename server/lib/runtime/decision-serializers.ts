@@ -144,8 +144,8 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
   }
 
   const whySentences = countSentences(cleanWhy);
-  if (whySentences < 1 || whySentences > 4) {
-    console.error(`[LOCKED-BUILDER] Why must be 1-4 sentences, found ${whySentences}`);
+  if (whySentences < 2 || whySentences > 4) {
+    console.error(`[LOCKED-BUILDER] Why must be 2-4 sentences, found ${whySentences}`);
     return null;
   }
 
@@ -482,7 +482,7 @@ export function validateLockedFormat(output: string): LockedFormatValidationResu
       if (containsHedging(sectionText)) errors.push("Decision contains hedging language");
     } else if (sectionTitle === "Why this is the right call") {
       const sc = countSentences(sectionText);
-      if (sc < 1 || sc > 4) errors.push(`Why must be 1-4 sentences, found ${sc}`);
+      if (sc < 2 || sc > 4) errors.push(`Why must be 2-4 sentences, found ${sc}`);
       const decisionSection = sectionIndices.find(s => s.title === "Decision");
       if (decisionSection) {
         const decStart = decisionSection.lineIndex + 1;
@@ -567,7 +567,7 @@ export function runLockedOutputGates(output: string, userInput?: string): { pass
 export function serializePublicDecisionOutput(
   decisionState: DecisionState,
   integrity?: { unrecoverableCorruption: boolean; corruptionDetected: boolean; recoverySucceeded: boolean },
-  options?: { decisionInevitable?: boolean },
+  options?: { decisionInevitable?: boolean; userInput?: string },
 ): string {
   decisionState = stripSelectionTraceFromPublicOutput(decisionState);
 
@@ -583,7 +583,7 @@ export function serializePublicDecisionOutput(
     const lockedOutput = buildLockedPublicResponse(lockedFields);
 
     if (lockedOutput) {
-      const gateResult = runLockedOutputGates(lockedOutput);
+      const gateResult = runLockedOutputGates(lockedOutput, options?.userInput);
       if (gateResult.passed) {
         console.log(`[PUBLIC-SERIALIZER] Locked builder produced valid output (${correctionResult.corrections.length} corrections)`);
         return scanOutputForLeaks(lockedOutput);
@@ -611,7 +611,7 @@ export function serializePublicDecisionOutput(
 export function serializePublicDecisionOutputStrict(
   decisionState: DecisionState,
   integrity?: { unrecoverableCorruption: boolean; corruptionDetected: boolean; recoverySucceeded: boolean },
-  options?: { decisionInevitable?: boolean },
+  options?: { decisionInevitable?: boolean; userInput?: string },
 ): StrictSerializationResult {
   decisionState = stripSelectionTraceFromPublicOutput(decisionState);
 
@@ -637,7 +637,7 @@ export function serializePublicDecisionOutputStrict(
     const lockedOutput = buildLockedPublicResponse(lockedFields);
 
     if (lockedOutput) {
-      const gateResult = runLockedOutputGates(lockedOutput);
+      const gateResult = runLockedOutputGates(lockedOutput, options?.userInput);
       if (gateResult.passed) {
         console.log(`[STRICT-SERIALIZER] Locked builder produced valid output (${correctionResult.corrections.length} corrections)`);
         return {
