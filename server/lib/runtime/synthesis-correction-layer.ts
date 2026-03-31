@@ -2618,27 +2618,14 @@ function deriveReversalFromDominantConstraint(dominant: string, state: DecisionS
     return "the financial constraint materially resolves through a guaranteed alternative income source";
   }
 
-  const cleanDominant = stripBannedPhrases(dominant).trim();
-  if (cleanDominant.length >= 10) {
-    return `${cleanDominant.substring(0, 120)} is verified to have changed or been eliminated`;
-  }
-
-  const rawUserInput = (state.metadata.userInput || "").trim();
-  if (rawUserInput.length >= 15) {
-    const inputSnippet = stripBannedPhrases(rawUserInput).trim().substring(0, 100);
-    if (inputSnippet.length >= 10) {
-      return `the constraint described by "${inputSnippet}" is verified to have changed or been eliminated`;
-    }
-  }
-
-  return `${dominant.trim().substring(0, 120)} is verified to have changed or been eliminated`;
+  return "";
 }
 
 function attemptReversalRecovery(state: DecisionState): string {
   const candidates = [
+    state.stability.reversalThreshold,
     state.pressure.breakpoint,
     state.pressure.criticalFailureMode,
-    state.stability.reversalThreshold,
   ].filter((c): c is string => !!c && c.trim().length > 0);
 
   for (const c of candidates) {
