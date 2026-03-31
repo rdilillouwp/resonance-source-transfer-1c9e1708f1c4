@@ -631,36 +631,25 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
               maxAttempts: MAX_GLOBAL_RECOMPUTES,
             });
           } else {
-            const failsafeOutput = buildValidatorFailsafeOutput(postValidationState, validationResults, { decisionInevitable: synthInevitableMode.active });
-            const isLockedFailure = failsafeOutput === LOCKED_FAILURE_RESPONSE;
-            if (isLockedFailure) {
-              console.error(`[POST-SYNTHESIS] Session ${sessionId}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES} global attempts) — locked builder could not produce valid output — failing`);
-              await logSessionEvent(sessionId, "post_synthesis_blocking_validator_hard_fail", {
-                recomputeAttempts: postSynthRecomputeCount,
-                maxAttempts: MAX_GLOBAL_RECOMPUTES,
-              });
-              await storage.updateSessionAdaptiveIntelligence(sessionId, {
-                decisionState: postValidationState,
-                publicDecisionOutput: failsafeOutput,
-                terminalState: mainTerminalResolution.terminalState,
-                terminalStateResolution: mainTerminalResolution,
-                decisionValidation: {
-                  allPassed: validationResults.allPassed,
-                  results: Object.fromEntries(
-                    Object.entries(validationResults.results).map(([k, v]) => [k, { valid: v.valid, errorCount: v.errors.length, warningCount: v.warnings.length }])
-                  ),
-                },
-              });
-              await storage.updateSessionStatus(sessionId, "failed", -1);
-              return { ecpeSummary: null };
-            } else {
-              console.warn(`[POST-SYNTHESIS] Session ${sessionId}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES} global attempts) — locked builder produced valid output — proceeding with locked output`);
-              await logSessionEvent(sessionId, "post_synthesis_blocking_validator_locked_bypass", {
-                recomputeAttempts: postSynthRecomputeCount,
-                maxAttempts: MAX_GLOBAL_RECOMPUTES,
-              });
-              postPublicOutput = failsafeOutput;
-            }
+            console.error(`[POST-SYNTHESIS] Session ${sessionId}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES} global attempts) — hard fail`);
+            await logSessionEvent(sessionId, "post_synthesis_blocking_validator_hard_fail", {
+              recomputeAttempts: postSynthRecomputeCount,
+              maxAttempts: MAX_GLOBAL_RECOMPUTES,
+            });
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              decisionState: postValidationState,
+              publicDecisionOutput: LOCKED_FAILURE_RESPONSE,
+              terminalState: mainTerminalResolution.terminalState,
+              terminalStateResolution: mainTerminalResolution,
+              decisionValidation: {
+                allPassed: validationResults.allPassed,
+                results: Object.fromEntries(
+                  Object.entries(validationResults.results).map(([k, v]) => [k, { valid: v.valid, errorCount: v.errors.length, warningCount: v.warnings.length }])
+                ),
+              },
+            });
+            await storage.updateSessionStatus(sessionId, "failed", -1);
+            return { ecpeSummary: null };
           }
         }
 
@@ -1016,7 +1005,6 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
     console.log(`[TERMINAL-STATE] Session ${sessionId}: Resolved to ${resolution.terminalState} — ${resolution.reason}`);
 
     if (resolution.blocksOutput) {
-      const { buildCorrectionLayerErrorOutput } = await import("./synthesis-correction-layer");
       const { serializePublicDecisionOutput } = await import("./decision-serializers");
 
       const enforcedOutput = serializePublicDecisionOutput(decisionState, {
@@ -1039,10 +1027,9 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
       return { converged: false, reason: resolution.reason, missingFields: [], terminalState: resolution.terminalState };
     }
   } else if (integrity.unrecoverableCorruption) {
-    const { buildCorrectionLayerErrorOutput } = await import("./synthesis-correction-layer");
-    const failOutput = buildCorrectionLayerErrorOutput("Execution could not be completed reliably.");
+    const { LOCKED_FAILURE_RESPONSE } = await import("./decision-serializers");
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
-      publicDecisionOutput: failOutput,
+      publicDecisionOutput: LOCKED_FAILURE_RESPONSE,
       terminalState: DecisionTerminalState.CORRUPTED_EXECUTION,
       terminalConvergence: {
         converged: false,

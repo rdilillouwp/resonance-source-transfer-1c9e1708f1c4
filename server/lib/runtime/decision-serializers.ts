@@ -90,11 +90,20 @@ function containsChainedAction(text: string): boolean {
     /\band\s+also\b/i,
     /\bfollowed\s+by\b/i,
     /;\s+\w/,
+    /\band\s+(?:ask|call|check|compare|confirm|contact|create|decide|discuss|email|evaluate|explore|find|get|go|identify|look|make|meet|plan|reach|request|research|review|schedule|send|set|speak|start|talk|update|verify|visit|write)\b/i,
   ];
   return chainPatterns.some(p => {
     p.lastIndex = 0;
     return p.test(text);
   });
+}
+
+function whyRepeatsDecision(whyText: string, decisionText: string): boolean {
+  const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9\s]/g, "").replace(/\s+/g, " ").trim();
+  const normWhy = normalize(whyText);
+  const normDec = normalize(decisionText);
+  if (normDec.length < 10) return false;
+  return normWhy.includes(normDec) || normDec.includes(normWhy);
 }
 
 export function buildLockedPublicResponse(fields: LockedResponseFields): string | null {
@@ -160,6 +169,11 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
 
   if (containsChainedAction(cleanAction)) {
     console.error("[LOCKED-BUILDER] Action contains chained actions");
+    return null;
+  }
+
+  if (whyRepeatsDecision(cleanWhy, cleanDecision)) {
+    console.error("[LOCKED-BUILDER] Why section repeats the Decision sentence");
     return null;
   }
 
@@ -459,6 +473,15 @@ export function validateLockedFormat(output: string): LockedFormatValidationResu
     } else if (sectionTitle === "Why this is the right call") {
       const sc = countSentences(sectionText);
       if (sc < 1 || sc > 4) errors.push(`Why must be 1-4 sentences, found ${sc}`);
+      const decisionSection = sectionIndices.find(s => s.title === "Decision");
+      if (decisionSection) {
+        const decStart = decisionSection.lineIndex + 1;
+        const decEnd = sectionIndices.findIndex(s => s.title === "Why this is the right call");
+        const decText = lines.slice(decStart, sectionIndices[decEnd].lineIndex).filter(l => l.trim().length > 0).join(" ");
+        if (whyRepeatsDecision(sectionText, decText)) {
+          errors.push("Why section repeats the Decision sentence");
+        }
+      }
     } else if (sectionTitle === "Main risk") {
       const sc = countSentences(sectionText);
       if (sc < 1 || sc > 3) errors.push(`Main risk must be 1-3 sentences, found ${sc}`);
