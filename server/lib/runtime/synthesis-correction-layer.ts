@@ -648,8 +648,16 @@ function validateSingleAction(text: string): { valid: boolean; reason: string } 
 
   const primaryVerbs = uniqueVerbs.filter(v => !subordinateModifiers.some(s => s.toLowerCase() === v));
 
-  if (primaryVerbs.length > 1) {
-    return { valid: false, reason: `DO THIS NEXT contains ${primaryVerbs.length} primary action verbs (${primaryVerbs.join(", ")}) — must have one primary action` };
+  if (primaryVerbs.length > 2) {
+    return { valid: false, reason: `DO THIS NEXT contains ${primaryVerbs.length} primary action verbs (${primaryVerbs.join(", ")}) — must have one or two primary actions` };
+  }
+
+  if (primaryVerbs.length === 2) {
+    const hasSimpleAnd = /\band\b/i.test(text);
+    const hasSequentialChain = /\b(and then|then|followed by|after that|next|also|additionally)\b/i.test(text);
+    if (!hasSimpleAnd || hasSequentialChain) {
+      return { valid: false, reason: `DO THIS NEXT contains ${primaryVerbs.length} primary action verbs (${primaryVerbs.join(", ")}) without a simple conjunction — must form a single chained step` };
+    }
   }
 
   const chainedPattern = /\b(and then|then|followed by|after that|next|also|additionally)\b/i;
@@ -2068,8 +2076,8 @@ function runTrustGate(fields: CorrectedOutput, state: DecisionState): { passed: 
   const isConsultantAdvice = CONSULTANT_PATTERNS.some(p => p.test(actionLower));
   if (isConsultantAdvice) failedSections.push("ACTION");
 
-  const actionChangesState = /\b(cut|reduce|increase|save|earn|spend|secure|close|sign|deliver|complete|finish|submit|send|file|book|schedule|automate|cancel|negotiate|register|enroll|deposit|transfer|withdraw|hire|assign|delegate|ship|publish|release|launch|deploy|open|create|build|set up|apply|request|purchase|sell|list|post)\b/i.test(actionLower);
-  const actionHasTarget = /\d/.test(fields.doThisNext) || /\b(customers?|clients?|contracts?|proposals?|accounts?|dollars?|\$|invoices?|leads?|payments?|orders?|appointments?|meetings?)\b/i.test(actionLower);
+  const actionChangesState = /\b(cut|reduce|increase|save|earn|spend|secure|close|sign|deliver|complete|finish|submit|send|file|book|schedule|automate|cancel|negotiate|register|enroll|deposit|transfer|withdraw|hire|assign|delegate|ship|publish|release|launch|deploy|open|create|build|set\s+up|apply|request|purchase|sell|list|post|monitor|maintain|keep|continue|stay)\b/i.test(actionLower);
+  const actionHasTarget = /\d/.test(fields.doThisNext) || /\b(customers?|clients?|contracts?|proposals?|accounts?|dollars?|\$|invoices?|leads?|payments?|orders?|meetings?|appointments?|employment|job|position|role|income|savings|budget|expenses?|insurance|benefits?)\b/i.test(actionLower);
   if (!actionChangesState && !actionHasTarget) {
     if (!failedSections.includes("ACTION")) failedSections.push("ACTION");
   }
