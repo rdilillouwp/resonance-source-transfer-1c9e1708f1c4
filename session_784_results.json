@@ -1,0 +1,35 @@
+{
+  "sessionId": 784,
+  "status": "completed",
+  "createdAt": "2026-03-31T00:06:26.204Z",
+  "completedAt": "2026-03-31T00:13:16.950Z",
+  "terminalState": "VALID_DECISION",
+  "publicOutput": "Stay at your current stable job to maintain family stability and support your child's critical needs, because if I leave, I increase income and career trajectory, but introduce instability and reduce my availability during a critical time for my child.\n\nIf if i leave, i increase income and career trajectory, but introduce instability and reduce my availability during a critical time for my child is violated, stay at your current stable job to maintain family stability and support your child's critical needs fails — creating risk of adverse outcome.\n\nThis changes if your child's behavioral and academic issues show sustained improvement confirmed by school reports within 12 months, reducing the need for intensive parental involvement. Timing misalignment — a market shift or competitive offer occurs before stability in personal or market conditions is achieved, forcing a premature reevaluation.\n\nEngage in internal discussions for possible growth opportunities in the current organization.\n\nConfidence: Medium",
+  "decisionFields": {
+    "decision": "Stay at your current stable job to maintain family stability and support your child's critical needs.",
+    "primaryRisk": "If if i leave, i increase income and career trajectory, but introduce instability and reduce my availability during a critical time for my child is violated, stay at your current stable job to maintain family stability and support your child's critical needs fails — creating risk of adverse outcome.",
+    "why": "Dependence on your stable income and presence at home forces you to prioritize staying in a secure job to provide necessary parental support during your child's critical period. Leaving introduces instability and reduces availability, risking both financial security and family wellbeing. The rejected alternative fails because it sacrifices essential family stability for uncertain professional advancement, which could exacerbate current family challenges.",
+    "reversalCondition": null,
+    "nextAction": null,
+    "confidence": null,
+    "dominantConstraint": "If I leave, I increase income and career trajectory, but introduce instability and reduce my availability during a critical time for my child"
+  },
+  "stability": {
+    "confidenceScore": 55,
+    "stabilityVerdict": "stability",
+    "volatilityLevel": null,
+    "reversalThreshold": "Your child's behavioral and academic issues show sustained improvement confirmed by school reports within 12 months, reducing the need for intensive parental involvement.",
+    "contradictionCount": 6
+  },
+  "adversarialPressure": {
+    "pressureVerdict": "pressure",
+    "resilienceScore": 40,
+    "criticalFailureMode": "Timing misalignment — a market shift or competitive offer occurs before stability in personal or market conditions is achieved, forcing a premature reevaluation.\n\nSECTION 4 — COMPETITIVE TIMELINE SIMULATION",
+    "breakpoint": "The decision fails when:\nThe job no longer provides necessary stability or competitive conditions, concurrent with family needs stabilizing or unforeseen financial pressures emerge."
+  },
+  "valuePerRunScore": 63,
+  "pipeline": {
+    "inevitableDecisionMode": false,
+    "executionOverride": false
+  }
+}

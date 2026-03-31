@@ -618,3 +618,9 @@ id = "5Ti1B26ZnT1ajVZEBGy6A"
 uri = "file://.local/resonance_protocol_report.md"
 type = "text"
 title = "RESONANCE Protocol — Tasks #396 & #398 Engineering Report"
+
+[[outputs]]
+id = "m-zacLa0HEKb6mnjBIT89"
+uri = "file://session_784_results.json"
+type = "unspecified"
+title = "Session 784 — RESONANCE Protocol Results"
