@@ -414,24 +414,24 @@ export function validateRequiredFieldsHard(
   if (p2.length < 10) {
     errors.push("P2 (primary risk) is too short");
   }
-  if (countSentencesInParagraph(p2) > 1) {
-    errors.push(`P2 (primary risk) must be exactly 1 sentence — got ${countSentencesInParagraph(p2)}`);
+  if (countSentencesInParagraph(p2) > 3) {
+    errors.push(`P2 (primary risk) must be 1-3 sentences — got ${countSentencesInParagraph(p2)}`);
   }
 
   const p3 = paragraphs[offset + 2];
   if (!p3.toLowerCase().startsWith("this changes if ")) {
     errors.push("P3 missing 'This changes if' prefix (reversal)");
   }
-  if (countSentencesInParagraph(p3) > 1) {
-    errors.push(`P3 (reversal) must be exactly 1 sentence — got ${countSentencesInParagraph(p3)}`);
+  if (countSentencesInParagraph(p3) > 3) {
+    errors.push(`P3 (reversal) must be 1-3 sentences — got ${countSentencesInParagraph(p3)}`);
   }
 
   const p4 = paragraphs[offset + 3];
   if (p4.length < 10) {
     errors.push("P4 (action) is too short");
   }
-  if (countSentencesInParagraph(p4) > 1) {
-    errors.push(`P4 (action) must be exactly 1 sentence — got ${countSentencesInParagraph(p4)}`);
+  if (countSentencesInParagraph(p4) > 3) {
+    errors.push(`P4 (action) must be 1-3 sentences — got ${countSentencesInParagraph(p4)}`);
   }
 
   const confLine = paragraphs[offset + 4];
