@@ -865,6 +865,11 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
     const terminalResult = await runTerminalConvergence(sessionId);
 
     if (terminalResult.converged) {
+      const convergedSession = await storage.getSession(sessionId);
+      const convergedAI = (convergedSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const isDecisionSession = convergedAI.isDecisionSession === true;
+      const certificateRequired = isDecisionSession && terminalResult.terminalState === DecisionTerminalState.VALID_DECISION;
+
       let certificateGenerated = false;
       let certificateSkipReason: string | null = null;
 
@@ -886,19 +891,29 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
         certificateGenerated,
         certificateSkipReason,
+        certificateRequired,
       });
 
-      if (!certificateGenerated) {
+      if (certificateRequired && !certificateGenerated) {
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          terminalState: DecisionTerminalState.DECISION_OUTPUT_INVALID,
+          terminalConvergence: {
+            converged: false,
+            reason: `Certificate generation failed: ${certificateSkipReason}`,
+            certificateGenerated: false,
+            certificateRequired: true,
+          },
+        });
         await storage.updateSessionStatus(sessionId, "failed", -1);
-        console.error(`[FINALIZE] Session ${sessionId}: Certificate generation required but failed — session marked FAILED (reason: ${certificateSkipReason})`);
+        console.error(`[FINALIZE] Session ${sessionId}: Certificate required but failed — session marked FAILED, terminal state overridden to DECISION_OUTPUT_INVALID`);
         await logSessionEvent(sessionId, "terminal_convergence_failed", {
           reason: `Certificate generation failed: ${certificateSkipReason}`,
           certificateGenerated: false,
-          certificateSkipReason,
+          certificateRequired: true,
         });
       } else {
         await storage.updateSessionStatus(sessionId, "completed", -1);
-        console.log(`[FINALIZE] Session ${sessionId}: Terminal convergence PASSED — session completed (certificate=${certificateGenerated})`);
+        console.log(`[FINALIZE] Session ${sessionId}: Terminal convergence PASSED — session completed (certificate=${certificateGenerated}, required=${certificateRequired})`);
       }
     } else {
       await storage.updateSessionStatus(sessionId, "failed", -1);
@@ -1006,6 +1021,19 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
         publicDecisionOutput: strictResult.output,
       });
     }
+
+    if (strictResult.reconciledConfidenceScore !== null && decisionState) {
+      const currentScore = decisionState.stability.confidenceScore;
+      if (currentScore !== strictResult.reconciledConfidenceScore) {
+        decisionState.stability.confidenceScore = strictResult.reconciledConfidenceScore;
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          reconciledConfidenceScore: strictResult.reconciledConfidenceScore,
+          confidenceReconciliationApplied: true,
+          confidenceReconciliationPrior: currentScore,
+        });
+        console.log(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Confidence score reconciled ${currentScore} → ${strictResult.reconciledConfidenceScore}`);
+      }
+    }
   }
 
   const outputForTruth = strictResult?.output || publicOutput;
@@ -1053,12 +1081,6 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
     outputForTruth,
     decisionState,
   );
-
-  if (completionTruth.reconciledConfidenceScore !== null && decisionState) {
-    await storage.updateSessionAdaptiveIntelligence(sessionId, {
-      reconciledConfidenceScore: completionTruth.reconciledConfidenceScore,
-    });
-  }
 
   const missingFieldsList = Object.entries(completionTruth.audit.fieldPresence)
     .filter(([_, present]) => !present)

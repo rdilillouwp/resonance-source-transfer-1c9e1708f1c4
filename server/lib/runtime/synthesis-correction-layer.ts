@@ -2640,9 +2640,27 @@ export function applySynthesisCorrectionLayer(state: DecisionState, options?: { 
       if (current.why) allCorrections.push("WHY: recovered from fallback source");
     }
 
+    const preservedFields: Partial<CorrectedOutput> = {};
+    if (unresolvedViolations.size > 0) {
+      for (const violation of unresolvedViolations) {
+        const fieldKey = VIOLATION_FIELD_MAP[violation];
+        if (fieldKey) {
+          preservedFields[fieldKey] = current[fieldKey];
+        }
+      }
+    }
+
     const result = runAllValidators(current, state, { reversalIsDeterministic });
     allCorrections.push(...result.corrections);
     current = result.corrected;
+
+    if (Object.keys(preservedFields).length > 0) {
+      for (const [field, value] of Object.entries(preservedFields)) {
+        if (value !== undefined) {
+          (current as Record<string, string>)[field] = value;
+        }
+      }
+    }
 
     const activeViolations = result.ruleViolations.filter(v => !unresolvedViolations.has(v));
     lastRuleViolations = activeViolations;
