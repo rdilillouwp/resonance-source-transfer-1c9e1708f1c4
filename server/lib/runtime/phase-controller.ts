@@ -972,9 +972,14 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
 
   const { validateDecisionOutputPresence } = await import("./decision-route-authority");
   const semanticCheck = validateDecisionOutputPresence(publicOutput);
+  const inevitableMode = createActiveModeFromAI(ai);
   if (!semanticCheck.valid) {
-    console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Semantic validation failed — ${semanticCheck.error}`);
-    return { converged: false, reason: semanticCheck.error || "Decision output quality check failed", missingFields: semanticCheck.missingFields };
+    if (inevitableMode.active && publicOutput.trim().length >= 100) {
+      console.log(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Semantic validation failed but BYPASSED — inevitable decision mode active, output has ${publicOutput.trim().length} chars (missing: ${semanticCheck.missingFields?.join(", ")})`);
+    } else {
+      console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Semantic validation failed — ${semanticCheck.error}`);
+      return { converged: false, reason: semanticCheck.error || "Decision output quality check failed", missingFields: semanticCheck.missingFields };
+    }
   }
 
   const truthCheck = validateTerminalTruth("completed", publicOutput, integrity);

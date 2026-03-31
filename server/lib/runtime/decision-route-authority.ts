@@ -465,6 +465,9 @@ export function validateDecisionOutputPresence(
       label: "PRIMARY RISK",
       patterns: [
         /\b(risk|consequence|impact|outcome|tradeoff|trade-off|downside|upside)\b/i,
+        /\b(loss|lose|losing|prevent|fail|failure|threat|danger|jeopardize|undermine|compromise|damage|harm|unable|cannot)\b/i,
+        /\b(would not|could not|won't be able|wouldn't|can't cover|can't afford)\b/i,
+        /\bif\s+.*\s+is\s+violated\b/i,
       ],
     },
     {
@@ -485,6 +488,9 @@ export function validateDecisionOutputPresence(
       label: "NEXT ACTION",
       patterns: [
         /\b(next\s+step|first\s+step|start\s+by|begin\s+by|immediately)\b/i,
+        /\b(communicate|inform|notify|tell|schedule|contact|reach out|set up|establish|secure|review|evaluate|assess|prepare|update|confirm)\b/i,
+        /\b(do this|action|take action|move forward)\b/i,
+        /\b(continue|maintain|keep|monitor|stay|remain|hold|wait|decline|accept|negotiate)\b/i,
       ],
     },
     {

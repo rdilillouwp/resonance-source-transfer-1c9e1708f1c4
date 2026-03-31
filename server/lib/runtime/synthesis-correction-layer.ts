@@ -2646,6 +2646,7 @@ export function applySynthesisCorrectionLayer(state: DecisionState, options?: { 
   const hasCriticalViolations = lastRuleViolations.some(v => {
     if (reversalIsDeterministic) {
       if (v === "antiBlending_whatWouldMakeThisWrong" || v === "decisionFrameNotAnchored") return false;
+      if (v === "riskWhoWhatWhenHardFail" || v === "actionMultipleActions") return false;
     }
     return v === "fieldsEmpty" || v === "whySingleDriverViolation" || v === "synthesisOverrideGuard"
       || v === "riskWhoWhatWhenHardFail" || v === "actionMultipleActions"

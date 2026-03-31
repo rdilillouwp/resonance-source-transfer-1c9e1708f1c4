@@ -44,7 +44,8 @@ export function buildInevitabilityContextFromAI(
   isDecisionSession: boolean,
 ): InevitabilityValidationContext {
   const ai = adaptiveIntelligence || {};
-  const executedFamilies: PhaseFamily[] = executedPhaseIds
+  const uniqueExecutedPhaseIds = [...new Set(executedPhaseIds)];
+  const executedFamilies: PhaseFamily[] = uniqueExecutedPhaseIds
     .map(id => PHASE_FAMILY_REGISTRY[id])
     .filter((f): f is PhaseFamily => f != null);
 
@@ -54,7 +55,7 @@ export function buildInevitabilityContextFromAI(
     inevitabilityReason: ai.inevitabilityReason ?? null,
     ambiguityReason: ai.ambiguityReason ?? null,
     executedPhaseFamilies: executedFamilies,
-    executedPhaseIds: executedPhaseIds,
+    executedPhaseIds: uniqueExecutedPhaseIds,
     directDecisionPathUsed: ai.directDecisionPathUsed === true,
     isDecisionSession,
     executionOverrideApplied: ai.executionOverrideApplied === true,
