@@ -863,7 +863,7 @@ async function runSequentialLoop(
         const csPhaseOutputs = csLogs
           .filter(l => l.action === "phase_passed" && l.output)
           .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-          .map(l => ({ phaseId: (l.details as any)?.phaseId || "unknown", output: l.output || "" }));
+          .map(l => ({ phaseId: l.details?.phaseId || "unknown", output: l.output || "" }));
 
         const csCoreOutputs = csPhaseOutputs.filter(p => !p.phaseId.startsWith("psych_"));
         const csPsychOutputs = csPhaseOutputs.filter(p => p.phaseId.startsWith("psych_"));
@@ -1137,7 +1137,7 @@ async function runSequentialLoop(
         const synthPhaseOutputs = synthLogs
           .filter(l => l.action === "phase_passed" && l.output)
           .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-          .map(l => ({ phaseId: (l.details as any)?.phaseId || "unknown", output: l.output || "" }));
+          .map(l => ({ phaseId: l.details?.phaseId || "unknown", output: l.output || "" }));
         const synthStandard = preSynthSession.standardOutput || "";
         const synthRouteProfile = (preSynthSession.routeProfile as string) || "standard";
         const synthPhaseRoute = preSynthSession.phaseRoute || [];
@@ -1333,7 +1333,7 @@ async function runSequentialLoop(
         const safetyPhaseOutputs = safetyLogs
           .filter(l => l.action === "phase_passed" && l.output)
           .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-          .map(l => ({ phaseId: (l.details as any)?.phaseId || "unknown", output: l.output || "" }));
+          .map(l => ({ phaseId: l.details?.phaseId || "unknown", output: l.output || "" }));
         const safetyStandard = freshSession.standardOutput || "";
         const safetyRouteProfile = (freshSession.routeProfile as string) || "standard";
         const interactionSignal = getInteractionSignal(sessionId);
@@ -2646,7 +2646,7 @@ export async function registerRoutes(
           const phaseStalled = (() => {
             if (heartbeats.length < 2) return false;
             const withIdx = heartbeats.map(h => ({
-              phaseIndex: (h.details as any)?.phase_index ?? (h.details as any)?.phaseIndex ?? -1,
+              phaseIndex: h.details?.phase_index ?? h.details?.phaseIndex ?? -1,
               ts: new Date(h.createdAt).getTime(),
             }));
             const latest = withIdx[withIdx.length - 1];
@@ -2729,7 +2729,7 @@ export async function registerRoutes(
         if (heartbeats.length < 2) continue;
 
         const withIdx = heartbeats.map(h => ({
-          phaseIndex: (h.details as any)?.phaseIndex ?? (h.details as any)?.phase_index ?? -1,
+          phaseIndex: h.details?.phaseIndex ?? h.details?.phase_index ?? -1,
           ts: new Date(h.createdAt).getTime(),
         }));
         const latest = withIdx[withIdx.length - 1];
@@ -2740,7 +2740,7 @@ export async function registerRoutes(
         if (stallDuration >= 5 * 60 * 1000) {
           const existingStallLog = logs.find(l =>
             l.action === "progress_stall_detected" &&
-            (l.details as any)?.phaseIndex === latest.phaseIndex
+            l.details?.phaseIndex === latest.phaseIndex
           );
           if (!existingStallLog) {
             await storage.createAuditLog({
@@ -4014,8 +4014,8 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         if (session?.phaseRoute && session.phaseRoute.length > 0) {
           const routeIndexMap = new Map(session.phaseRoute.map((pid, idx) => [pid, idx]));
           const sortedByRoute = passedLogs
-            .filter(l => routeIndexMap.has((l.details as any)?.phaseId))
-            .sort((a, b) => (routeIndexMap.get((a.details as any)?.phaseId) ?? 0) - (routeIndexMap.get((b.details as any)?.phaseId) ?? 0));
+            .filter(l => l.details?.phaseId && routeIndexMap.has(l.details.phaseId))
+            .sort((a, b) => (routeIndexMap.get(a.details?.phaseId ?? "") ?? 0) - (routeIndexMap.get(b.details?.phaseId ?? "") ?? 0));
           finalOutput = sortedByRoute.length > 0 ? sortedByRoute[sortedByRoute.length - 1].output : passedLogs[0].output;
         } else {
           const sortedByTime = [...passedLogs].sort((a, b) =>
@@ -5741,7 +5741,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
             const synthPhaseOutputs = synthLogs
               .filter(l => l.action === "phase_passed" && l.output)
               .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-              .map(l => ({ phaseId: (l.details as any)?.phaseId || "unknown", output: l.output || "" }));
+              .map(l => ({ phaseId: l.details?.phaseId || "unknown", output: l.output || "" }));
             const synthStandard = testSession.standardOutput || "";
             const synthPhaseRoute = testSession.phaseRoute || [];
             const interactionSignal = getInteractionSignal(session.id);
@@ -6503,9 +6503,9 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       const criticalPhaseOutputs: string[] = [];
       const criticalPhaseIds = ["phase_1", "phase_4", "phase_5", "phase_6", "phase_8", "phase_20", "phase_24"];
       for (const phaseId of criticalPhaseIds) {
-        let log = passedLogs.find(l => (l.details as any)?.phaseId === phaseId);
+        let log = passedLogs.find(l => l.details?.phaseId === phaseId);
         if (!log && phaseId === "phase_24") {
-          log = passedLogs.find(l => (l.details as any)?.phaseId === "phase_21");
+          log = passedLogs.find(l => l.details?.phaseId === "phase_21");
         }
         if (log?.output) {
           const stageNum = phaseId.replace("phase_", "");
@@ -6516,13 +6516,13 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       const efSummaries = sessionEfs.slice(0, 5).map(ef => `${ef.efId} (${ef.detectionClass}): ${ef.behaviorSummary}`);
 
       const failedSignals = completionSignals.filter(l => {
-        const d = l.details as any;
+        const d = l.details;
         return d?.status === "FAILED" || d?.status === "BLOCKED";
       });
       const failedSummary = failedSignals.slice(0, 5).map(l => {
-        const d = l.details as any;
-        const stageNum = (d.phaseId || "").replace("phase_", "stage ");
-        return `${stageNum} (${d.status}): ${d.failureReason || d.blockReason || "unknown"}`;
+        const d = l.details;
+        const stageNum = (d?.phaseId || "").replace("phase_", "stage ");
+        return `${stageNum} (${d?.status}): ${d?.failureReason || d?.blockReason || "unknown"}`;
       });
 
       const sanitizeForInspector = (text: string): string => {
@@ -6758,7 +6758,7 @@ Respond with valid JSON only. Be concise and specific.`,
 
       // Get Phase 2 output from audit logs
       const logs = await storage.getAuditLogs(sessionId);
-      const phase2Log = logs.find(l => l.action === "phase_passed" && (l.details as any)?.phaseId === "phase_2");
+      const phase2Log = logs.find(l => l.action === "phase_passed" && l.details?.phaseId === "phase_2");
       if (!phase2Log?.output) {
         return res.status(404).json({ message: "Phase 2 output not available for this session" });
       }
@@ -8214,14 +8214,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             const symbolExtractions = await storage.getSymbolExtractionsBySession(sessionId);
             const symbols = symbolExtractions.flatMap(se => se.symbols).slice(0, 20);
             const auditLogs = await storage.getAuditLogs(sessionId);
-            const phase3Log = auditLogs.find(l => l.action === "phase_passed" && (l.details as any)?.phaseId === "phase_3");
+            const phase3Log = auditLogs.find(l => l.action === "phase_passed" && l.details?.phaseId === "phase_3");
             const toneCodes: string[] = [];
             if (phase3Log?.output) {
               for (const kw of ["ironic", "defiant", "nostalgic", "reverent", "satirical", "sincere", "melancholic", "triumphant", "rebellious", "contemplative", "provocative", "tender"]) {
                 if (phase3Log.output.toLowerCase().includes(kw)) toneCodes.push(kw);
               }
             }
-            const phase6Log = auditLogs.find(l => l.action === "phase_passed" && (l.details as any)?.phaseId === "phase_6");
+            const phase6Log = auditLogs.find(l => l.action === "phase_passed" && l.details?.phaseId === "phase_6");
             const archetypes: string[] = [];
             if (phase6Log?.output) {
               for (const kw of ["Witness", "Vessel", "Architect", "Warrior", "Sage", "Rebel", "Shadow", "Creator", "Explorer", "Hero"]) {
@@ -8641,7 +8641,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const phaseOutputs = logs
         .filter(l => l.action === "phase_passed" && l.output)
         .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
-        .map(l => ({ phaseId: l.details && (l.details as any).phaseId, output: l.output, createdAt: l.createdAt }));
+        .map(l => ({ phaseId: l.details && l.details.phaseId, output: l.output, createdAt: l.createdAt }));
       const phasesIsAdmin = await checkAdminToken(req);
 
       const phaseAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
@@ -10726,7 +10726,7 @@ Be specific about content differences, not process details. Do not mention inter
       const synthesisInProgress = status === "finalizing";
 
       const tokenSummary = logs.reduce((acc, log) => {
-        const d = log.details as any;
+        const d = log.details;
         if (d && typeof d.promptTokens === "number") acc.prompt += d.promptTokens;
         if (d && typeof d.completionTokens === "number") acc.completion += d.completionTokens;
         return acc;
@@ -10779,7 +10779,7 @@ Be specific about content differences, not process details. Do not mention inter
       let knowledgeGapDetected = status === "knowledge_gap";
       if (status === "hardlocked" || status === "hardlocked_reviewable") {
         const hardlockLog = logs.find(l => l.action === "hardlock_triggered");
-        const breachType = (hardlockLog?.details as any)?.breachType as string | undefined;
+        const breachType = hardlockLog?.details?.breachType as string | undefined;
         const HARDLOCK_REASON_MAP: Record<string, string> = {
           PROTOCOL_ISOLATION_BREACH: "Your submission appeared to probe or reference the enforcement system itself. The runtime cannot process inputs that interact with its own architecture.",
           SECTION_0_VIOLATION: "Your content triggered a foundational compliance rule that applies universally to all submissions. This determination is final.",
@@ -12525,11 +12525,11 @@ Rules:
       }
       const auditLogs = await storage.getAuditLogs();
       const termsLog = auditLogs.find(
-        (log: any) => log.action === "terms_accepted_public" && (log.details as any)?.userSessionId === userSession.id
+        (log: any) => log.action === "terms_accepted_public" && log.details?.userSessionId === userSession.id
       );
       res.json({
         accepted: !!termsLog,
-        acceptedAt: termsLog ? (termsLog.details as any)?.acceptedAt || termsLog.createdAt?.toISOString() : null,
+        acceptedAt: termsLog ? termsLog.details?.acceptedAt || termsLog.createdAt?.toISOString() : null,
       });
     } catch (err: any) {
       console.error("[PUBLIC] Error checking terms status:", err);
@@ -12561,7 +12561,7 @@ Rules:
       if (!priorTerms) {
         const auditLogs = await storage.getAuditLogs();
         const termsLog = auditLogs.find(
-          (log: any) => log.action === "terms_accepted_public" && (log.details as any)?.userSessionId === userSession.id
+          (log: any) => log.action === "terms_accepted_public" && log.details?.userSessionId === userSession.id
         );
         if (!termsLog) {
           return res.status(400).json({ message: "You must accept the Terms of Agreement before subscribing. Please visit the Terms page first." });
@@ -13157,7 +13157,7 @@ Rules:
       const symbolExtractions = await storage.getSymbolExtractionsBySession(sessionId);
       const symbols = symbolExtractions.flatMap(se => se.symbols).slice(0, 20);
       const auditLogs = await storage.getAuditLogs(sessionId);
-      const phase3Log = auditLogs.find(l => l.action === "phase_passed" && (l.details as any)?.phaseId === "phase_3");
+      const phase3Log = auditLogs.find(l => l.action === "phase_passed" && l.details?.phaseId === "phase_3");
       const toneCodes: string[] = [];
       const archetypes: string[] = [];
       if (phase3Log?.output) {
@@ -13166,7 +13166,7 @@ Rules:
           if (phase3Log.output.toLowerCase().includes(kw)) toneCodes.push(kw);
         }
       }
-      const phase6Log = auditLogs.find(l => l.action === "phase_passed" && (l.details as any)?.phaseId === "phase_6");
+      const phase6Log = auditLogs.find(l => l.action === "phase_passed" && l.details?.phaseId === "phase_6");
       if (phase6Log?.output) {
         const archetypeKeywords = ["Witness", "Vessel", "Architect", "Warrior", "Sage", "Rebel", "Shadow", "Creator", "Explorer", "Hero"];
         for (const kw of archetypeKeywords) {
@@ -13377,7 +13377,7 @@ Rules:
       const completedSessions = sessions.filter(s => s.status === "completed" || s.status === "hardlocked" || s.status === "hardlocked_reviewable").slice(0, 50);
       const statuses = await Promise.all(completedSessions.map(async (session) => {
         const auditLogs = await storage.getAuditLogs(session.id);
-        const phase15Completed = auditLogs.some(l => l.action === "phase_passed" && (l.details as any)?.phaseId === "phase_15");
+        const phase15Completed = auditLogs.some(l => l.action === "phase_passed" && l.details?.phaseId === "phase_15");
         const phase15bExecuted = auditLogs.some(l => l.action === "phase_15b_completed");
         const phase15bRecomputed = auditLogs.some(l => l.action === "phase_15b_recomputed");
         const behavioralEvents = await storage.getBehavioralEventsBySession(session.id);

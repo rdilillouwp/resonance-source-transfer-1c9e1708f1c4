@@ -90,7 +90,7 @@ function classifyPhaseOutput(
   blockIndex: { value: number }
 ): RuntimeLayerBlock[] {
   const blocks: RuntimeLayerBlock[] = [];
-  const details = log.details as any;
+  const details = log.details;
   const phaseId = details?.phaseId ?? "unknown";
   const phaseName = details?.phaseName ?? phaseId;
   const output = log.output ?? "";
@@ -182,7 +182,7 @@ function classifyAuditEvent(
   sessionId: number,
   blockIndex: { value: number }
 ): RuntimeLayerBlock {
-  const details = log.details as any;
+  const details = log.details;
   const phaseId = details?.phaseId ?? null;
   const timestamp = log.createdAt?.toISOString?.() ?? new Date().toISOString();
 
@@ -229,7 +229,7 @@ function classifyRetryEvent(
   sessionId: number,
   blockIndex: { value: number }
 ): RuntimeLayerBlock {
-  const details = log.details as any;
+  const details = log.details;
   const phaseId = details?.phaseId ?? null;
   const timestamp = log.createdAt?.toISOString?.() ?? new Date().toISOString();
   const corrections = details?.corrections ?? [];
@@ -259,7 +259,7 @@ function classifyEmergenceEvent(
   sessionId: number,
   blockIndex: { value: number }
 ): RuntimeLayerBlock {
-  const details = log.details as any;
+  const details = log.details;
   const timestamp = log.createdAt?.toISOString?.() ?? new Date().toISOString();
 
   const content = [
@@ -289,7 +289,7 @@ function classifyCompletionSignal(
   sessionId: number,
   blockIndex: { value: number }
 ): RuntimeLayerBlock | null {
-  const details = log.details as any;
+  const details = log.details;
   if (!details) return null;
   const timestamp = log.createdAt?.toISOString?.() ?? new Date().toISOString();
 
@@ -320,7 +320,7 @@ function classifyCompletionSignal(
       source_scope: "phase_controller",
       generation_reason: "phase_execution_failed",
       visibility_level: "admin_only",
-      content: `Phase ${phaseName} failed: ${details.failureReason ?? "execution error"}.\nPipeline: ${details.pipeline ?? "unknown"}. Duration: ${details.finished && details.started ? ((details.finished - details.started) / 1000).toFixed(1) + "s" : "unknown"}.`,
+      content: `Phase ${phaseName} failed: ${details?.failureReason ?? "execution error"}.\nPipeline: ${details?.pipeline ?? "unknown"}. Duration: ${details?.finished && details?.started ? ((Number(details.finished) - Number(details.started)) / 1000).toFixed(1) + "s" : "unknown"}.`,
       locked: false,
       timestamp,
     };
@@ -334,7 +334,7 @@ function classifyBundleEvent(
   sessionId: number,
   blockIndex: { value: number }
 ): RuntimeLayerBlock {
-  const details = log.details as any;
+  const details = log.details;
   const timestamp = log.createdAt?.toISOString?.() ?? new Date().toISOString();
 
   return {

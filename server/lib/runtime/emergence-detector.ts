@@ -50,8 +50,8 @@ export function computeBehavioralSignature(data: SessionData): string {
   const validatorsFired = auditLogs
     .filter(l => l.action === "phase_passed" && l.details)
     .flatMap(l => {
-      const details = l.details as any;
-      return Object.keys(details.validatorResults || {});
+      const details = l.details;
+      return Object.keys(details?.validatorResults || {});
     })
     .sort()
     .join(",");
@@ -104,7 +104,7 @@ export function autoClassify(data: SessionData, conditions: string[]): { detecti
 
   // J4 User-Bound (simplified here, will be refined in computeScores)
   // J7 Canon Formation
-  const isTerminalPhaseRecurring = auditLogs.some(l => l.details && ((l.details as any).phaseId === "phase_24" || (l.details as any).phaseId === "phase_21"));
+  const isTerminalPhaseRecurring = auditLogs.some(l => l.details && (l.details.phaseId === "phase_24" || l.details.phaseId === "phase_21"));
   if (isTerminalPhaseRecurring) {
     return { detectionClass: "E1", registryBucket: "J7" };
   }
@@ -231,7 +231,7 @@ export async function detectDiagnosticEvents(data: SessionData, allEFs: Emergent
   }
   
   // D2: Hybrid Identity Tier
-  const phase6Log = auditLogs.find(l => l.details && (l.details as any).phaseId === "phase_6" && l.output);
+  const phase6Log = auditLogs.find(l => l.details && l.details.phaseId === "phase_6" && l.output);
   if (phase6Log?.output) {
     const keywords = ["Witness","Vessel","Architect","Warrior","Sage"];
     if (keywords.some(k => phase6Log.output!.includes(k))) {
@@ -240,7 +240,7 @@ export async function detectDiagnosticEvents(data: SessionData, allEFs: Emergent
   }
   
   // D3: Ritual Object Conversion
-  const phase9Log = auditLogs.find(l => l.details && (l.details as any).phaseId === "phase_9" && l.output);
+  const phase9Log = auditLogs.find(l => l.details && l.details.phaseId === "phase_9" && l.output);
   if (phase9Log?.output) {
     const keywords = ["ritual","sacred","vessel","artifact","totem"];
     if (keywords.some(k => phase9Log.output!.toLowerCase().includes(k))) {

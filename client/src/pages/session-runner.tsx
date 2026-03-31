@@ -1545,7 +1545,7 @@ export default function SessionRunner() {
             .filter(l => l.action === "phase_passed")
             .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
             .find(l => {
-              const d = l.details as any;
+              const d = l.details;
               return d?.phaseId && finalPhaseIds.has(d.phaseId);
             });
           if (!finalLog || !finalLog.output?.trim()) return null;
@@ -1671,7 +1671,7 @@ export default function SessionRunner() {
                       .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
                       .filter(l => {
                         if (selectedPhaseIndex === null) return true;
-                        const d = l.details as any;
+                        const d = l.details;
                         return d?.phaseId === displayPhaseIds[selectedPhaseIndex];
                       });
                     if (!phaseLogs.length) {
@@ -1684,7 +1684,7 @@ export default function SessionRunner() {
                     return (
                       <div className="divide-y divide-border/20 max-h-[800px] overflow-auto" data-testid="completed-phase-outputs">
                         {phaseLogs.map((log, i) => {
-                          const details = log.details as any;
+                          const details = log.details;
                           const phaseId = details?.phaseId as string | undefined;
                           const phaseName = phaseId ? phaseLabel(phaseId) : `Phase ${i + 1}`;
                           const hasOutput = log.output && log.output.trim().length > 0;
@@ -1745,7 +1745,7 @@ export default function SessionRunner() {
                     {[...logs]
                       .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
                       .map((log, i) => {
-                        const details = log.details as any;
+                        const details = log.details;
                         const phaseId = details?.phaseId;
                         const isHardlock = log.action === "hardlock_triggered";
                         const isPhasePass = log.action === "phase_passed";

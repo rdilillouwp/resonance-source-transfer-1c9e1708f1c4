@@ -626,12 +626,12 @@ export class DatabaseStorage implements IStorage {
     if (sessionId) {
       query = query.where(eq(auditLogs.sessionId, sessionId));
     }
-    return await query;
+    return await query as AuditLog[];
   }
 
   async createAuditLog(log: Pick<AuditLog, "sessionId" | "action"> & Partial<Omit<AuditLog, "id" | "createdAt">>): Promise<AuditLog> {
     const [created] = await db.insert(auditLogs).values(log as typeof auditLogs.$inferInsert).returning();
-    return created;
+    return created as AuditLog;
   }
 
   async getSessionFailureReasons(sessionIds: number[]): Promise<Record<number, string>> {

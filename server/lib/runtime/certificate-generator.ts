@@ -89,7 +89,7 @@ export async function generateProofCertificate(sessionId: number, baseUrl: strin
   const qualityGatePassed = integrityScore >= 70;
 
   const scLog = logs.find(l => l.action === "self_correction");
-  const wasAutoCorrected = !!(scLog?.details as any)?.auto_corrected;
+  const wasAutoCorrected = !!scLog?.details?.auto_corrected;
 
   let validationResult: string;
   if (qualityGatePassed) {

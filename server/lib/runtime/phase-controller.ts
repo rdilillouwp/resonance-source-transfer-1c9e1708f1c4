@@ -75,7 +75,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
   const attemptedPhaseActions = new Set(["phase_passed", "phase_started", "phase_failed"]);
   const executedPhaseIds = executedLogs
     .filter(l => attemptedPhaseActions.has(l.action))
-    .map(l => (l.details as any)?.phaseId)
+    .map(l => l.details?.phaseId)
     .filter((id): id is string => typeof id === "string");
   const uniqueExecutedPhaseIds = [...new Set(executedPhaseIds)];
   const unmappedPhaseIds = uniqueExecutedPhaseIds.filter(id => !(id in PHASE_FAMILY_REGISTRY));
@@ -199,7 +199,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
     }
 
     const preSimMemLog = preFinalLogs.find(l => l.action === "simulated_memory_detected");
-    const preSimMemNote = preSimMemLog ? (preSimMemLog.details as any)?.outputNote : null;
+    const preSimMemNote = preSimMemLog ? preSimMemLog.details?.outputNote : null;
 
     if (preSimMemNote) {
       const simMemOutput = (await storage.getSession(sessionId))?.standardOutput;
@@ -286,7 +286,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
     const synthPhaseOutputs = synthLogs
       .filter(l => l.action === "phase_passed" && l.output)
       .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-      .map(l => ({ phaseId: (l.details as any)?.phaseId || "unknown", output: l.output || "" }));
+      .map(l => ({ phaseId: l.details?.phaseId || "unknown", output: l.output || "" }));
     const synthStandard = synthSession?.standardOutput || "";
     const synthRouteProfile = (synthSession?.routeProfile as string) || "standard";
     const synthPhaseRoute = synthSession?.phaseRoute || [];
@@ -865,9 +865,9 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
       const lastPhaseOutput = contractPassed.length > 0 ? contractPassed[contractPassed.length - 1].output || "" : "";
 
       const phasesCompleted = contractPassed.length;
-      const phaseIds = contractPassed.map(l => (l.details as any)?.phaseId || "unknown").filter((v, i, a) => a.indexOf(v) === i);
+      const phaseIds = contractPassed.map(l => l.details?.phaseId || "unknown").filter((v, i, a) => a.indexOf(v) === i);
       const synthFailLogs = contractLogs.filter(l => l.action === "synthesis_all_steps_failed");
-      const failureDetail = synthFailLogs.length > 0 ? (synthFailLogs[0].details as any)?.error || "" : "";
+      const failureDetail = synthFailLogs.length > 0 ? synthFailLogs[0].details?.error || "" : "";
 
       const truncatedQuestion = (userInput || "").slice(0, 200);
 
@@ -1601,7 +1601,7 @@ async function advanceSessionInner(
   const passedPhaseIds = new Set(
     priorLogs
       .filter(l => l.action === "phase_passed" || l.action === "phase_skipped_irrelevant" || l.action === "phase_skipped_sufficiency" || l.action === "phase_skipped_psych_irrelevant")
-      .map(l => (l.details as any)?.phaseId)
+      .map(l => l.details?.phaseId)
       .filter(Boolean)
   );
 
@@ -1691,9 +1691,9 @@ async function advanceSessionInner(
         const { runConstraintSelectionEngine } = await import("./constraint-selection-engine");
         const prePsychLogs = await storage.getAuditLogs(sessionId);
         const prePsychOutputs = prePsychLogs
-          .filter(l => l.action === "phase_passed" && l.output && !((l.details as any)?.phaseId || "").startsWith("psych_"))
+          .filter(l => l.action === "phase_passed" && l.output && !(l.details?.phaseId || "").startsWith("psych_"))
           .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-          .map(l => ({ phaseId: (l.details as any)?.phaseId || "unknown", output: l.output || "" }));
+          .map(l => ({ phaseId: l.details?.phaseId || "unknown", output: l.output || "" }));
 
         const selectionResult = await runConstraintSelectionEngine(
           sessionId,
@@ -2043,14 +2043,14 @@ async function advanceSessionInner(
     const symbolExtractions = await storage.getSymbolExtractionsBySession(sessionId);
     const symbols = symbolExtractions.flatMap(se => se.symbols).slice(0, 20);
     const auditLogs = await storage.getAuditLogs(sessionId);
-    const phase3Log = auditLogs.find(l => l.action === "phase_passed" && (l.details as any)?.phaseId === "phase_3");
+    const phase3Log = auditLogs.find(l => l.action === "phase_passed" && l.details?.phaseId === "phase_3");
     const toneCodes: string[] = [];
     if (phase3Log?.output) {
       for (const kw of ["ironic", "defiant", "nostalgic", "reverent", "satirical", "sincere", "melancholic", "triumphant", "rebellious", "contemplative", "provocative", "tender"]) {
         if (phase3Log.output.toLowerCase().includes(kw)) toneCodes.push(kw);
       }
     }
-    const phase6Log = auditLogs.find(l => l.action === "phase_passed" && (l.details as any)?.phaseId === "phase_6");
+    const phase6Log = auditLogs.find(l => l.action === "phase_passed" && l.details?.phaseId === "phase_6");
     const archetypes: string[] = [];
     if (phase6Log?.output) {
       for (const kw of ["Witness", "Vessel", "Architect", "Warrior", "Sage", "Rebel", "Shadow", "Creator", "Explorer", "Hero"]) {

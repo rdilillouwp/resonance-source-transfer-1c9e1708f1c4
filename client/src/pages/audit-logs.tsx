@@ -1,3 +1,4 @@
+import type { AuditLogDetails } from "@shared/schema";
 import { DiffPanel } from "@/components/diff-panel";
 import { WolfPageHeader } from "@/components/wolf-page-header";
 import { SectionHelper } from "@/components/section-helper";
@@ -228,7 +229,7 @@ type AuditLog = {
   action: string;
   prompt?: string | null;
   output?: string | null;
-  details?: Record<string, any> | null;
+  details?: AuditLogDetails | null;
   createdAt: string;
 };
 
@@ -251,7 +252,7 @@ function buildPhaseGroups(logs: AuditLog[], phaseRoute?: string[] | null): Phase
   const phaseMap = new Map<string, PhaseGroup>();
 
   for (const log of logs) {
-    const d = log.details as any;
+    const d = log.details;
     const phaseId = d?.phaseId as string | undefined;
     if (!phaseId) continue;
     const phaseNum = phaseOrderIndex(phaseId) + 1;
@@ -273,8 +274,8 @@ function buildPhaseGroups(logs: AuditLog[], phaseRoute?: string[] | null): Phase
 
     if (log.action === "retry_triggered") {
       group.retries.push({
-        attempt: d.attemptNumber ?? group.retries.length + 1,
-        corrections: Array.isArray(d.corrections) ? d.corrections : [],
+        attempt: d?.attemptNumber ?? group.retries.length + 1,
+        corrections: Array.isArray(d?.corrections) ? d.corrections : [],
       });
       group.retryCount = group.retries.length;
     }
@@ -282,7 +283,7 @@ function buildPhaseGroups(logs: AuditLog[], phaseRoute?: string[] | null): Phase
     if (log.action === "phase_passed" || log.action === "hardlock_triggered" || log.action === "phase_failed") {
       if (log.prompt || log.output) {
         group.modelCalls.push({
-          modelName: d?.model,
+          modelName: d?.model as string | undefined,
           prompt: log.prompt ?? undefined,
           response: log.output ?? undefined,
           action: log.action,
@@ -295,7 +296,7 @@ function buildPhaseGroups(logs: AuditLog[], phaseRoute?: string[] | null): Phase
     if (log.action === "phase_passed") {
       const hardlockReason = d?.hardlockReason as string | undefined;
       group.outcome = hardlockReason?.includes("exhausted") ? "accepted" : "passed";
-      group.validatorRules = d?.validatorResults?.rules;
+      group.validatorRules = d?.validatorResults?.rules as PhaseGroup["validatorRules"];
       group.promptTokens = d?.promptTokens;
       group.completionTokens = d?.completionTokens;
       group.retryCount = d?.retries ?? group.retries.length;
@@ -303,15 +304,15 @@ function buildPhaseGroups(logs: AuditLog[], phaseRoute?: string[] | null): Phase
 
     if (log.action === "hardlock_triggered") {
       group.outcome = "hardlocked";
-      group.hardlockReason = d?.hardlockReason || d?.reason;
-      group.validatorRules = d?.validatorResults?.rules;
+      group.hardlockReason = d?.hardlockReason || d?.reason || undefined;
+      group.validatorRules = d?.validatorResults?.rules as PhaseGroup["validatorRules"];
       group.promptTokens = d?.promptTokens;
       group.completionTokens = d?.completionTokens;
     }
 
     if (log.action === "phase_failed") {
       group.outcome = "failed";
-      group.validatorRules = d?.validatorResults?.rules;
+      group.validatorRules = d?.validatorResults?.rules as PhaseGroup["validatorRules"];
       group.promptTokens = d?.promptTokens;
       group.completionTokens = d?.completionTokens;
     }
@@ -650,7 +651,7 @@ function RawTrace({ logs }: { logs: AuditLog[] }) {
   };
 
   const summary = (log: AuditLog) => {
-    const d = log.details as any;
+    const d = log.details;
     const phase = d?.phaseId ? `${formatPhaseLabel(d.phaseId)} ` : "";
     if (log.action === "retry_triggered") {
       const c = Array.isArray(d?.corrections) && d.corrections[0] ? d.corrections[0] : "";
@@ -684,7 +685,7 @@ function RawTrace({ logs }: { logs: AuditLog[] }) {
         <div className="divide-y divide-border/20">
           {logs.map(log => {
             const isExpanded = expandedRows.has(log.id);
-            const d = log.details as any;
+            const d = log.details;
             const isHardlock = log.action === "hardlock_triggered";
             const isRetry = log.action === "retry_triggered";
             const isPassed = log.action === "phase_passed";
@@ -1059,7 +1060,7 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
     let totalCompletion = 0;
     for (const log of sessionLogs as unknown as AuditLog[]) {
       if (!tokenActions.has(log.action)) continue;
-      const d = log.details as any;
+      const d = log.details;
       const pt = Number(d?.promptTokens);
       const ct = Number(d?.completionTokens);
       if (Number.isFinite(pt)) totalPrompt += pt;

@@ -46,7 +46,7 @@ async function rehydrateFullCanonicalOutputs(
   for (const phaseId of priorOutputKeys) {
     const canonicalLog = logs.find(
       l => l.action === "phase_passed" &&
-        (l.details as any)?.phaseId === phaseId
+        l.details?.phaseId === phaseId
     );
     if (canonicalLog?.output) {
       rehydrated[phaseId] = canonicalLog.output;

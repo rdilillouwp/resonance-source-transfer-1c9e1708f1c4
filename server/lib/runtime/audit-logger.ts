@@ -68,7 +68,7 @@ export async function logPhaseExecution(
     details: {
       phaseId: result.phaseId,
       phaseName: result.phaseName,
-      validatorResults: result.validatorResults,
+      validatorResults: result.validatorResults ? { ...result.validatorResults } : undefined,
       retries: result.retries,
       promptHash: result.promptHash,
       model: result.model,

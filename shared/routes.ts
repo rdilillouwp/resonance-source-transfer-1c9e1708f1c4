@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { insertProtocolSchema, insertSessionSchema, protocols, sessions, phaseExecutions, auditLogs } from './schema';
+import { insertProtocolSchema, insertSessionSchema, protocols, sessions, phaseExecutions, auditLogs, type AuditLog } from './schema';
 export type { InsertProtocol, CreateSessionRequest } from './schema';
 
 export const errorSchemas = {
@@ -70,7 +70,7 @@ export const api = {
         200: z.object({
           session: z.custom<typeof sessions.$inferSelect>(),
           phaseExecution: z.custom<typeof phaseExecutions.$inferSelect>(),
-          logs: z.array(z.custom<typeof auditLogs.$inferSelect>()),
+          logs: z.array(z.custom<AuditLog>()),
         }),
         400: errorSchemas.validation,
         404: errorSchemas.notFound,
@@ -83,7 +83,7 @@ export const api = {
       path: '/api/logs' as const,
       input: z.object({ sessionId: z.string().optional() }).optional(),
       responses: {
-        200: z.array(z.custom<typeof auditLogs.$inferSelect>()),
+        200: z.array(z.custom<AuditLog>()),
       },
     },
   },
