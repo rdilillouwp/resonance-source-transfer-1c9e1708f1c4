@@ -1,0 +1,155 @@
+What is still missing
+
+1. Define the section contract more precisely
+
+You say 6 sections, which is good, but you should explicitly lock:
+	•	section titles
+	•	section order
+	•	whether empty sections are allowed
+	•	whether confidence appears only inside “Decision signal”
+
+Right now there is still room for drift.
+
+You want something like:
+	•	exactly these 6 sections
+	•	always in this order
+	•	no extra sections
+	•	no omitted sections
+	•	no merged sections
+
+2. “Decision signal” needs tighter limits
+
+This section can easily become a backdoor for internal jargon.
+
+You already said it may contain only:
+	•	dominant constraint
+	•	confidence
+	•	one monitor item
+
+Good. Make that hard.
+
+Do not allow:
+	•	justification prose
+	•	scores
+	•	validation language
+	•	system terminology
+
+Otherwise this becomes “internal stuff but smaller.”
+
+3. Factual verification needs a source policy
+
+You correctly say externally grounded claims require references.
+
+But what kinds of references are allowed?
+
+You should define:
+	•	accepted source classes for public output
+	•	whether citation is inline, footnote-style, or appended
+	•	whether unverifiable claims must be removed vs qualified
+
+Otherwise implementation will drift.
+
+4. “Qualification” needs a rule
+
+You say claims may be qualified if not fully verified.
+
+That needs a boundary.
+
+For example:
+	•	“Based on the details you gave me…”
+	•	“If local policy is unchanged…”
+	•	“This depends on your actual benefits package…”
+
+Good qualification.
+
+Not acceptable:
+	•	vague authority language that sounds verified but isn’t.
+
+5. Cleanliness validator should be semantic, not just keyword-based
+
+The banned list is good, but internal language can leak without exact keyword matches.
+
+You need:
+	•	keyword scan
+	•	plus pattern-based / semantic detection for report-style framing
+
+Otherwise the system will just paraphrase the junk.
+
+6. Remove “sanitize” as a product concept
+
+This is subtle but important.
+
+If the output is “sanitized,” it suggests the wrong thing is still being generated first and then cleaned.
+
+The better architecture is:
+	•	build the correct public output directly
+	•	not generate internal mess and strip it later
+
+So in implementation language, bias toward:
+	•	locked public builder as source of truth
+	•	validators as guardrails
+not “sanitize after the fact.”
+
+7. Completion truth needs to explicitly ban alternate output authorities
+
+You say remove competing serialization paths, which is right.
+
+I would make it explicit:
+	•	no route may return formatOutput, formatV2, buildFailsafeOutput, buildLowConfidenceOutput, or buildConflictNoticeOutput directly to the user
+	•	all public decision responses must flow through buildLockedPublicResponse
+
+That closes the loophole.
+
+8. The test set needs one additional case
+
+Your 3 cases are good:
+	•	inevitable family/dependency
+	•	financially ambiguous
+	•	factual/referential
+
+Add one more:
+	•	sparse-input case
+
+Because your new format must still behave well when information is thin, without turning into fake authority.
+
+9. Decide whether citations appear in all sections or only where needed
+
+This matters for UX.
+
+My recommendation:
+	•	only attach citations to the sentences that depend on external facts
+	•	do not force citations into pure reasoning based on the user’s input
+
+That will keep it readable.
+
+10. Define public failure behavior
+
+If validation fails, what does the user get?
+
+You say session should fail rather than complete with degraded output. Good.
+But define whether the user sees:
+	•	generic failure
+	•	retry message
+	•	structured inability to verify
+	•	request for more facts
+
+That matters a lot for trust.
+
+My verdict
+
+#406 is the right task.
+It is much stronger than the old six-field hard compression approach.
+
+It solves the real product problem:
+
+the user needs a clear, useful, trustworthy answer that still shows why your system is better
+
+I would absolutely move forward with it.
+
+What I would tighten before implementation
+
+Add these four hard rules:
+	1.	Exactly six sections, fixed titles, fixed order, no extras
+	2.	Decision signal is hard-limited to dominant constraint + confidence + one monitor item
+	3.	All public decision outputs must come only from buildLockedPublicResponse
+	4.	Add a sparse-input validation test case
