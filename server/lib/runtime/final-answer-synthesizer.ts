@@ -5702,7 +5702,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     if (/overexpansion/i.test(msg)) overexpansionTriggered = true;
     origLog(...args);
   };
-  console.log = synthLogProxy as any;
+  console.log = synthLogProxy;
 
   try {
     attemptCount++;

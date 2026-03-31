@@ -66,7 +66,7 @@ async function querySemanticScholar(terms: string[]): Promise<ResearchPaper[]> {
     const url = `https://api.semanticscholar.org/graph/v1/paper/search?query=${encodeURIComponent(query + " behavioral psychology")}&limit=5&fields=title,authors,year,externalIds,abstract`;
     const res = await fetchWithTimeout(url);
     if (!res.ok) return [];
-    const json = await res.json() as any;
+    const json = await res.json();
     const papers: ResearchPaper[] = (json.data || []).map((p: any) => ({
       title: p.title || "",
       authors: (p.authors || []).map((a: any) => a.name || "").slice(0, 5),
@@ -94,7 +94,7 @@ async function queryOpenAlex(terms: string[]): Promise<ResearchPaper[]> {
     const url = `https://api.openalex.org/works?search=${encodeURIComponent(query + " emotion behavior")}&per_page=5&select=title,authorships,publication_year,doi,abstract_inverted_index`;
     const res = await fetchWithTimeout(url);
     if (!res.ok) return [];
-    const json = await res.json() as any;
+    const json = await res.json();
     const papers: ResearchPaper[] = (json.results || []).map((w: any) => {
       let abstract: string | null = null;
       if (w.abstract_inverted_index) {
@@ -136,14 +136,14 @@ async function queryPubMed(terms: string[]): Promise<ResearchPaper[]> {
     const searchUrl = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=${encodeURIComponent(query + " behavioral psychology")}&retmax=5&retmode=json`;
     const searchRes = await fetchWithTimeout(searchUrl);
     if (!searchRes.ok) return [];
-    const searchJson = await searchRes.json() as any;
+    const searchJson = await searchRes.json();
     const ids = searchJson.esearchresult?.idlist || [];
     if (ids.length === 0) return [];
 
     const summaryUrl = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&id=${ids.join(",")}&retmode=json`;
     const summaryRes = await fetchWithTimeout(summaryUrl);
     if (!summaryRes.ok) return [];
-    const summaryJson = await summaryRes.json() as any;
+    const summaryJson = await summaryRes.json();
 
     const papers: ResearchPaper[] = ids.map((id: string) => {
       const doc = summaryJson.result?.[id];
@@ -177,7 +177,7 @@ async function queryCrossRef(terms: string[]): Promise<ResearchPaper[]> {
     const url = `https://api.crossref.org/works?query=${encodeURIComponent(query + " behavioral")}&rows=5&select=title,author,published-print,DOI,abstract`;
     const res = await fetchWithTimeout(url);
     if (!res.ok) return [];
-    const json = await res.json() as any;
+    const json = await res.json();
     const papers: ResearchPaper[] = (json.message?.items || []).map((item: any) => ({
       title: Array.isArray(item.title) ? item.title[0] || "" : item.title || "",
       authors: (item.author || []).map((a: any) => `${a.given || ""} ${a.family || ""}`.trim()).slice(0, 5),
@@ -205,7 +205,7 @@ async function queryPLOS(terms: string[]): Promise<ResearchPaper[]> {
     const url = `https://api.plos.org/search?q=${encodeURIComponent(query + " behavior")}&rows=5&wt=json&fl=title_display,author_display,publication_date,id,abstract`;
     const res = await fetchWithTimeout(url);
     if (!res.ok) return [];
-    const json = await res.json() as any;
+    const json = await res.json();
     const docs = json.response?.docs || [];
     const papers: ResearchPaper[] = docs.map((doc: any) => ({
       title: doc.title_display || "",

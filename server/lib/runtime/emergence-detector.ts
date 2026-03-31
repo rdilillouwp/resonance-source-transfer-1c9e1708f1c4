@@ -402,11 +402,11 @@ export async function runEmergenceDetection(sessionId: number): Promise<void> {
     const efId = await storage.getNextEfId();
     const modulesInvolved = phaseExecutions.map(p => PHASE_MODULE_MAP[p.phaseId]).filter(Boolean);
     
-    const initialEF: Partial<EmergentFunction> = {
+    const initialEF = {
       efId,
       detectionClass,
       registryBucket,
-      approvalStatus: "Observed",
+      approvalStatus: "Observed" as const,
       recurrenceCount: 1,
       observedPhases: phaseExecutions.map(p => p.phaseId),
       modulesInvolved,
@@ -417,7 +417,7 @@ export async function runEmergenceDetection(sessionId: number): Promise<void> {
       isSeed: false,
       firstSeenSessionId: sessionId,
       lastSeenSessionId: sessionId,
-      seenInSessionIds: [sessionId]
+      seenInSessionIds: [sessionId],
     };
     
     const scores = computeScores(data, initialEF);
@@ -425,7 +425,7 @@ export async function runEmergenceDetection(sessionId: number): Promise<void> {
     const graph = await mapToGraph(efId, modulesInvolved, allEFs);
     
     const created = await storage.createEmergentFunction({
-      ...(initialEF as any),
+      ...initialEF,
       userDependencyScore: scores.userDependencyScore,
       generalizationScore: scores.generalizationScore,
       riskClassification: scores.riskClassification,

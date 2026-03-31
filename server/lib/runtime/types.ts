@@ -71,6 +71,7 @@ export interface PhaseExecutionResult {
   provider: string;
   promptTokens: number;
   completionTokens: number;
+  _corruptionSkipped?: boolean;
 }
 
 export interface HardlockEvent {

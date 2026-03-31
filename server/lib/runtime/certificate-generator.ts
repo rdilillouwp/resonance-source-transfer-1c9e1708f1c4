@@ -109,9 +109,9 @@ export async function generateProofCertificate(sessionId: number, baseUrl: strin
     phaseId: pe.phaseId,
     outputHash: pe.stepHash || createHash("sha256").update(`${pe.phaseId}:${pe.status}`).digest("hex"),
     timestamp: pe.stepHashTimestamp ? parseInt(pe.stepHashTimestamp as string, 10) : new Date(pe.updatedAt).getTime(),
-    phaseInputHash: (pe as any).phaseInputHash ?? undefined,
-    phaseOutputHash: (pe as any).phaseOutputHash ?? undefined,
-    proofVersion: (pe as any).proofVersion ?? undefined,
+    phaseInputHash: pe.phaseInputHash ?? undefined,
+    phaseOutputHash: pe.phaseOutputHash ?? undefined,
+    proofVersion: pe.proofVersion ?? undefined,
   }));
 
   const proofChainResult = (() => {

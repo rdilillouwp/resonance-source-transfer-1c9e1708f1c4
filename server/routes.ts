@@ -336,7 +336,7 @@ async function runSequentialLoop(
   sessionAbortControllers.set(sessionId, sessionAbort);
 
   const versionCheckSession = await storage.getSession(sessionId);
-  const executionVersion = (versionCheckSession as any)?.executionVersion || "legacy";
+  const executionVersion = versionCheckSession?.executionVersion || "legacy";
   const isLegacy = !executionVersion || executionVersion === "legacy";
   console.log(`[SEQ] Starting sequential loop for session ${sessionId} (execution_version=${executionVersion}, mode=${isLegacy ? "legacy-sequential" : "governor-sequential"})`);
 
@@ -678,7 +678,7 @@ async function runSequentialLoop(
         break;
       }
 
-      const callsUsed = (phaseResult as any).governorSkipped ? 0 : ((phaseResult as any).modelCallsConsumed ?? 1);
+      const callsUsed = phaseResult.governorSkipped ? 0 : (phaseResult.modelCallsConsumed ?? 1);
       governorModelCallCount += callsUsed;
 
       if (phaseResult.success && currentPhaseId) {
@@ -1062,7 +1062,7 @@ async function runSequentialLoop(
         }
         const proofRisk = (proofSession.status as string) === "hardlocked" ? "HIGH" : proofSession.status === "completed_with_errors" ? "MEDIUM" : "LOW";
         const proofConfidence = computeIntegrityScore(
-          proofSession.status as any,
+          proofSession.status as "running" | "completed" | "hardlocked",
           proofPhaseExecs.reduce((s, p) => s + (p.retries ?? 0), 0),
           proofPhaseExecs.filter(p => p.status === "passed").length,
           routePhases.length,
@@ -1089,8 +1089,8 @@ async function runSequentialLoop(
             totalPhases: routePhases.length,
             routeProfile: proofSession.routeProfile,
           },
-          protocolVersion: (proofSession as any).protocolVersion || "1.1",
-          executionVersion: (proofSession as any).executionVersion || "legacy",
+          protocolVersion: proofSession.protocolVersion || "1.1",
+          executionVersion: proofSession.executionVersion || "legacy",
         });
         await storage.createDecisionProofObject({
           sessionId,
@@ -2899,7 +2899,7 @@ export async function registerRoutes(
       const trimmedInput = subjectInput.trim();
 
       const { applyDecisionRouteAuthority: applyDRADialog, logRouteAuthorityEvent: logDRADialog, validateDecisionRouteAuthority: validateDRADialog } = await import("./lib/runtime/decision-route-authority");
-      const dialogProtocolPhases = (protocol.definition as any)?.phases ?? [];
+      const dialogProtocolPhases = (protocol.definition as Record<string, unknown> | null)?.phases as Array<{ id: string; phaseFamily?: string }> ?? [];
       const dialogDecisionRouteAuth = applyDRADialog(trimmedInput, session.phaseRoute || [], dialogProtocolPhases);
       const dialogIsDecisionSession = dialogDecisionRouteAuth.classification.isDecision;
 
@@ -3023,8 +3023,8 @@ export async function registerRoutes(
         const nextPhaseId = session.phaseRoute?.[nextPhaseIndex];
         if (nextPhaseId) {
           const { validateNoForbiddenPhaseFamily } = await import("./lib/runtime/decision-route-authority");
-          const executeProtocolPhases = (protocol.definition as any)?.phases ?? [];
-          const executePhaseDef = executeProtocolPhases.find((p: any) => p.id === nextPhaseId);
+          const executeProtocolPhases = (protocol.definition as Record<string, unknown> | null)?.phases as Array<{ id: string; phaseFamily?: string }> ?? [];
+          const executePhaseDef = executeProtocolPhases.find((p) => p.id === nextPhaseId);
           const familyCheck = validateNoForbiddenPhaseFamily(nextPhaseId, true, executePhaseDef);
           if (!familyCheck.valid) {
             return res.status(400).json({
@@ -7218,64 +7218,66 @@ Rules:
         bundleRecord = await storage.getOutputBundleBySession(sessionId);
         if (!bundleRecord) return res.status(500).json({ message: "Bundle assembly failed" });
       }
-      const b = bundleRecord.bundle as any;
+      const b = bundleRecord.bundle as Record<string, unknown>;
+      const sec = (k: string) => b[k] as Record<string, unknown> | undefined;
+      const arr = (s: Record<string, unknown> | undefined, k: string) => s?.[k] as string[] | undefined;
       const lines = [
         `RESONANCE OUTPUT BUNDLE - SESSION ${sessionId}`,
         `Generated: ${b.generatedAt}`,
         "",
         "── ASSET IDENTITY ─────────────────────────────────────────",
-        `ID: ${b.asset?.assetId}`, `Protocol: ${b.asset?.protocolVersion}`,
-        `Source Type: ${b.asset?.sourceType}`, `Reference: ${b.asset?.sourceReference}`,
+        `ID: ${sec("asset")?.assetId}`, `Protocol: ${sec("asset")?.protocolVersion}`,
+        `Source Type: ${sec("asset")?.sourceType}`, `Reference: ${sec("asset")?.sourceReference}`,
         "",
         "── LITERAL OBSERVATION ────────────────────────────────────",
-        `Surface: ${b.literalObservation?.surfaceLayer}`,
-        `Structural: ${b.literalObservation?.structuralLayer}`,
-        `Contextual: ${b.literalObservation?.contextualLayer}`,
-        `Compositional: ${b.literalObservation?.compositionalAnalysis}`,
-        `Detail: ${b.literalObservation?.detailInventory}`,
+        `Surface: ${sec("literalObservation")?.surfaceLayer}`,
+        `Structural: ${sec("literalObservation")?.structuralLayer}`,
+        `Contextual: ${sec("literalObservation")?.contextualLayer}`,
+        `Compositional: ${sec("literalObservation")?.compositionalAnalysis}`,
+        `Detail: ${sec("literalObservation")?.detailInventory}`,
         "",
         "── SYMBOLIC INTERPRETATION ────────────────────────────────",
-        `Irony: ${b.symbolicInterpretation?.ironyAndContradiction}`,
-        `Nostalgia: ${b.symbolicInterpretation?.nostalgiaAndMemory}`,
-        `Identity: ${b.symbolicInterpretation?.identitySubtext}`,
-        `Protest: ${b.symbolicInterpretation?.protestAndDefiance}`,
-        `Metaphor: ${b.symbolicInterpretation?.metaphoricalContent}`,
-        `Emotion: ${b.symbolicInterpretation?.emotionalProjection}`,
-        `Thesis: ${b.symbolicInterpretation?.symbolicThesis}`,
+        `Irony: ${sec("symbolicInterpretation")?.ironyAndContradiction}`,
+        `Nostalgia: ${sec("symbolicInterpretation")?.nostalgiaAndMemory}`,
+        `Identity: ${sec("symbolicInterpretation")?.identitySubtext}`,
+        `Protest: ${sec("symbolicInterpretation")?.protestAndDefiance}`,
+        `Metaphor: ${sec("symbolicInterpretation")?.metaphoricalContent}`,
+        `Emotion: ${sec("symbolicInterpretation")?.emotionalProjection}`,
+        `Thesis: ${sec("symbolicInterpretation")?.symbolicThesis}`,
         "",
         "── COPY VARIANTS ───────────────────────────────────────────",
-        `A: ${b.copyVariants?.variantA}`, `B: ${b.copyVariants?.variantB}`, `C: ${b.copyVariants?.variantC}`,
+        `A: ${sec("copyVariants")?.variantA}`, `B: ${sec("copyVariants")?.variantB}`, `C: ${sec("copyVariants")?.variantC}`,
         "",
         "── TITLE SUGGESTIONS ───────────────────────────────────────",
-        ...(b.titleSuggestions?.titles?.map((t: string) => `• ${t}`) ?? []),
+        ...(arr(sec("titleSuggestions"), "titles")?.map((t: string) => `• ${t}`) ?? []),
         "",
         "── TAG BLOCKS ──────────────────────────────────────────────",
-        `UWP: ${(b.tagBlocks?.uwpTags ?? []).join(", ")}`,
-        `Stealth: ${(b.tagBlocks?.stealthTags ?? []).join(", ")}`,
-        `Wix: ${(b.tagBlocks?.wixTags ?? []).join(", ")}`,
-        `Instagram: ${(b.tagBlocks?.instagramHashtags ?? []).join(", ")}`,
+        `UWP: ${(arr(sec("tagBlocks"), "uwpTags") ?? []).join(", ")}`,
+        `Stealth: ${(arr(sec("tagBlocks"), "stealthTags") ?? []).join(", ")}`,
+        `Wix: ${(arr(sec("tagBlocks"), "wixTags") ?? []).join(", ")}`,
+        `Instagram: ${(arr(sec("tagBlocks"), "instagramHashtags") ?? []).join(", ")}`,
         "",
         "── IDENTITY STATUS ─────────────────────────────────────────",
-        `Tier: ${b.identityStatus?.tier}`, `Confidence: ${b.identityStatus?.confidence}`,
-        `Rationale: ${b.identityStatus?.rationale}`,
+        `Tier: ${sec("identityStatus")?.tier}`, `Confidence: ${sec("identityStatus")?.confidence}`,
+        `Rationale: ${sec("identityStatus")?.rationale}`,
         "",
         "── LEGAL TIER ──────────────────────────────────────────────",
-        `Tier: ${b.legalTier?.tier}`, `Rationale: ${b.legalTier?.rationale}`,
-        `Warnings: ${(b.legalTier?.warnings ?? []).join("; ")}`,
-        `Routing Flags: ${(b.legalTier?.routingFlags ?? []).join("; ")}`,
+        `Tier: ${sec("legalTier")?.tier}`, `Rationale: ${sec("legalTier")?.rationale}`,
+        `Warnings: ${(arr(sec("legalTier"), "warnings") ?? []).join("; ")}`,
+        `Routing Flags: ${(arr(sec("legalTier"), "routingFlags") ?? []).join("; ")}`,
         "",
         "── VALIDATION RECORD ───────────────────────────────────────",
-        `Passed: ${b.validationResult?.passed}`, `Corrections: ${b.validationResult?.correctionsApplied}`,
-        `Errors: ${(b.validationResult?.errors ?? []).join("; ")}`,
+        `Passed: ${sec("validationResult")?.passed}`, `Corrections: ${sec("validationResult")?.correctionsApplied}`,
+        `Errors: ${(arr(sec("validationResult"), "errors") ?? []).join("; ")}`,
         "",
         "── ISOLATION CHECK ─────────────────────────────────────────",
-        `Contamination: ${b.isolationCheck?.contaminationDetected}`,
-        `Memory Reference: ${b.isolationCheck?.memoryReferenceUsed}`,
-        `Integrity: ${b.isolationCheck?.executionIntegrity}`,
+        `Contamination: ${sec("isolationCheck")?.contaminationDetected}`,
+        `Memory Reference: ${sec("isolationCheck")?.memoryReferenceUsed}`,
+        `Integrity: ${sec("isolationCheck")?.executionIntegrity}`,
         "",
         "── AUDIT SUMMARY ───────────────────────────────────────────",
-        `Passes: ${b.auditLog?.passesCompleted}`, `Corrections: ${b.auditLog?.corrections}`,
-        `Hardlocks: ${b.auditLog?.hardlocks}`, `Final Status: ${b.auditLog?.finalStatus}`,
+        `Passes: ${sec("auditLog")?.passesCompleted}`, `Corrections: ${sec("auditLog")?.corrections}`,
+        `Hardlocks: ${sec("auditLog")?.hardlocks}`, `Final Status: ${sec("auditLog")?.finalStatus}`,
       ].join("\n");
       res.setHeader("Content-Type", "text/plain");
       res.send(lines);
@@ -7911,7 +7913,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       let isMember = false;
       try {
         isMember = await storage.checkMembershipByInviteCode(inviteCode.id);
-      } catch (e) {}
+      } catch (e) {
+        console.error(`[INVITE] Failed to check membership for invite code ${inviteCode.id}:`, e);
+      }
 
       return res.json({
         code: inviteCode.code,
@@ -8644,7 +8648,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         .map(l => ({ phaseId: l.details && l.details.phaseId, output: l.output, createdAt: l.createdAt }));
       const phasesIsAdmin = await checkAdminToken(req);
 
-      const phaseAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
+      const phaseAiData = (session.adaptiveIntelligence as Record<string, unknown>) || {};
       const phaseHasPublicDecision = !!(phaseAiData.publicDecisionOutput && typeof phaseAiData.publicDecisionOutput === "string" && phaseAiData.publicDecisionOutput.length > 30);
 
       const sanitizedPhaseOutputs = phasesIsAdmin
@@ -8652,7 +8656,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         : phaseOutputs.map((po, idx, arr) => {
             let sanitizedOutput: string | null;
             if (idx === arr.length - 1 && phaseHasPublicDecision) {
-              sanitizedOutput = phaseAiData.publicDecisionOutput;
+              sanitizedOutput = phaseAiData.publicDecisionOutput as string;
             } else if (idx === arr.length - 1) {
               sanitizedOutput = "Decision output is being finalized.";
             } else {
@@ -9149,7 +9153,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       let isDecisionSession = false;
       const { classifyDecisionInput: classifyDecisionInputFn, logRouteAuthorityEvent: logRouteAuthorityEventFn, applyDecisionRouteAuthority: applyDecisionRouteAuthorityFn, validateDecisionRouteAuthority: validateDRA } = await import("./lib/runtime/decision-route-authority");
-      const mainProtocolPhases = (protocol.definition as any)?.phases ?? [];
+      const mainProtocolPhases = (protocol.definition as Record<string, unknown> | null)?.phases as Array<{ id: string; phaseFamily?: string }> ?? [];
       const decisionRouteAuth = applyDecisionRouteAuthorityFn(input, phaseRoute, mainProtocolPhases);
       if (decisionRouteAuth.classification.isDecision) {
         isDecisionSession = true;
@@ -10015,7 +10019,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const governorSessionTier = govCompResult.tier;
 
       const { applyDecisionRouteAuthorityToSession: applyDRAComp, buildDecisionAIMetadata: buildDRAMetaComp, logRouteAuthorityEvent: logDRAComp } = await import("./lib/runtime/decision-route-authority");
-      const compProtocolPhases = (protocol.definition as any)?.phases ?? [];
+      const compProtocolPhases = (protocol.definition as Record<string, unknown> | null)?.phases as Array<{ id: string; phaseFamily?: string }> ?? [];
       const compDRA = applyDRAComp(input, phaseRoute, compProtocolPhases);
       const compIsDecisionSession = compDRA.isDecisionSession;
       if (compIsDecisionSession) {
@@ -10193,7 +10197,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               ? [{ type: "image_url" as const, image_url: { url: imageData } }, { type: "text" as const, text: input }]
               : input;
             const callResult = await callModel({
-              provider: providerName as any,
+              provider: providerName as ProviderName,
               ...(providerName === "openai" ? { model: "gpt-4o-mini" } : {}),
               messages: [
                 { role: "user", content: userContent },
@@ -11466,7 +11470,7 @@ Be specific about content differences, not process details. Do not mention inter
         protocolVersion: protocol?.version ?? "unknown",
         auditLogs: logs,
         phaseExecutions: executions,
-        outputBundle: (bundleRecord?.bundle as any) ?? null,
+        outputBundle: (bundleRecord?.bundle as OutputBundle) ?? null,
         symbolExtractions: symbolExtractionRows,
         executiveSummary: execSummary ?? null,
         userInput,
@@ -11828,7 +11832,7 @@ Rules:
         protocolVersion: protocol?.version ?? "unknown",
         auditLogs: logs,
         phaseExecutions: executions,
-        outputBundle: (bundleRecord?.bundle as any) ?? null,
+        outputBundle: (bundleRecord?.bundle as OutputBundle) ?? null,
         symbolExtractions: symbolExtractionRows,
         executiveSummary: execSummary ?? null,
         userInput,
@@ -11984,7 +11988,7 @@ Rules:
 
   app.post("/v1/webhooks/paypal", async (req, res) => {
     try {
-      const rawBody = (req as any).rawBody;
+      const rawBody = (req as Express.Request & { rawBody?: string | Buffer }).rawBody;
       if (!rawBody) {
         return res.status(400).json({ message: "Missing raw body" });
       }
@@ -12525,7 +12529,7 @@ Rules:
       }
       const auditLogs = await storage.getAuditLogs();
       const termsLog = auditLogs.find(
-        (log: any) => log.action === "terms_accepted_public" && log.details?.userSessionId === userSession.id
+        (log) => log.action === "terms_accepted_public" && log.details?.userSessionId === userSession.id
       );
       res.json({
         accepted: !!termsLog,
@@ -12561,7 +12565,7 @@ Rules:
       if (!priorTerms) {
         const auditLogs = await storage.getAuditLogs();
         const termsLog = auditLogs.find(
-          (log: any) => log.action === "terms_accepted_public" && log.details?.userSessionId === userSession.id
+          (log) => log.action === "terms_accepted_public" && log.details?.userSessionId === userSession.id
         );
         if (!termsLog) {
           return res.status(400).json({ message: "You must accept the Terms of Agreement before subscribing. Please visit the Terms page first." });

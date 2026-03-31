@@ -2,7 +2,7 @@ import { storage } from "../../storage";
 import { executePhase } from "./executors/phase-executor";
 import { runEmergenceDetection } from "./emergence-detector";
 import type { EmergentFunction } from "@shared/schema";
-import type { ProtocolDefinition } from "./types";
+import type { ProtocolDefinition, PhaseDefinition } from "./types";
 
 export const BRANCH_DEFINITIONS = [
   { id: "BRANCH_01", name: "Grief Interpretation",          lens: "grief" },
@@ -109,7 +109,7 @@ export async function generateDiagnosticReport(stressRun: any, allBranchResults:
   const confidenceTable = foundEFs.map(ef => ({
     efId: ef.efId,
     total: ef.emergenceConfidenceScore,
-    ...ef.confidenceBreakdown as any
+    ...(ef.confidenceBreakdown as Record<string, number> ?? {})
   }));
 
   // Section 3: Graph Summary
@@ -276,7 +276,7 @@ export async function runStressTest(runId: string, input: string, config: any) {
       break;
     }
 
-    const branchResult = await runBranch(branch, input, protocol.id, protocol as any, config.limits, runId);
+    const branchResult = await runBranch(branch, input, protocol.id, { ...protocol, description: protocol.description ?? undefined, definition: protocol.definition as { phases: PhaseDefinition[] } }, config.limits, runId);
     allBranchResults.push(branchResult);
 
     // Run emergence detection

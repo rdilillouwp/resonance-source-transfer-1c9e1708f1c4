@@ -2328,7 +2328,7 @@ async function advanceSessionInner(
   const finishTs = Date.now();
   const isHardlocked = result.status === "hardlocked";
   const isKnowledgeGap = result.status === "knowledge_gap";
-  const corruptionSkipped = result.status === "failed" && (result as any)._corruptionSkipped === true;
+  const corruptionSkipped = result.status === "failed" && result._corruptionSkipped === true;
   const shouldAdvance = result.status === "passed" || corruptionSkipped;
   const nextPhaseIndex = terminalExitTriggered ? phases.length : (shouldAdvance ? currentPhaseIndex + 1 : currentPhaseIndex);
   const isComplete = terminalExitTriggered || (result.status === "passed" && nextPhaseIndex >= phases.length);

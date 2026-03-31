@@ -190,13 +190,13 @@ function classifyAuditEvent(
   let visibility: VisibilityLevel = "admin_only";
 
   if (log.action === "hardlock_triggered") {
-    title = `HARDLOCK  -  ${details?.reason ?? "condition triggered"}`;
+    title = `HARDLOCK  -  ${(details?.reason as string) ?? "condition triggered"}`;
     visibility = "founder_only";
   } else if (log.action === "security_violation") {
-    title = `SECURITY VIOLATION  -  ${details?.violationType ?? "unknown"}`;
+    title = `SECURITY VIOLATION  -  ${(details?.violationType as string) ?? "unknown"}`;
     visibility = "founder_only";
   } else if (log.action === "phase_failed") {
-    title = `Phase Failed  -  ${details?.phaseName ?? phaseId ?? "unknown"}`;
+    title = `Phase Failed  -  ${(details?.phaseName as string) ?? phaseId ?? "unknown"}`;
   } else if (log.action === "validation_run") {
     title = `Validation Run  -  ${phaseId ?? "global"}`;
   }
@@ -232,7 +232,7 @@ function classifyRetryEvent(
   const details = log.details;
   const phaseId = details?.phaseId ?? null;
   const timestamp = log.createdAt?.toISOString?.() ?? new Date().toISOString();
-  const corrections = details?.corrections ?? [];
+  const corrections = (details?.corrections as string[]) ?? [];
 
   const content = [
     `Phase: ${phaseId ?? "unknown"}`,
@@ -294,18 +294,19 @@ function classifyCompletionSignal(
   const timestamp = log.createdAt?.toISOString?.() ?? new Date().toISOString();
 
   const status = details.status ?? "UNKNOWN";
-  const phaseName = details.phaseName ?? details.phaseId ?? "unknown";
+  const phaseName = (details.phaseName as string) ?? (details.phaseId as string) ?? "unknown";
+  const detailPhaseId = (details.phaseId as string) ?? null;
 
   if (status === "BLOCKED") {
     return {
       id: makeBlockId(sessionId, "deployment_guidance", blockIndex.value++),
       layer_type: "deployment_guidance",
       layer_title: `Phase Blocked  -  ${phaseName}`,
-      source_phase: details.phaseId ?? null,
+      source_phase: detailPhaseId,
       source_scope: "phase_controller",
       generation_reason: "dependency_violation",
       visibility_level: "admin_only",
-      content: `Phase ${phaseName} blocked: ${details.blockReason ?? "prerequisite not satisfied"}`,
+      content: `Phase ${phaseName} blocked: ${(details.blockReason as string) ?? "prerequisite not satisfied"}`,
       locked: false,
       timestamp,
     };
@@ -316,7 +317,7 @@ function classifyCompletionSignal(
       id: makeBlockId(sessionId, "deployment_guidance", blockIndex.value++),
       layer_type: "deployment_guidance",
       layer_title: `Phase Failed  -  ${phaseName}`,
-      source_phase: details.phaseId ?? null,
+      source_phase: detailPhaseId,
       source_scope: "phase_controller",
       generation_reason: "phase_execution_failed",
       visibility_level: "admin_only",

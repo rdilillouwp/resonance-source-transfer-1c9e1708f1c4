@@ -10,6 +10,8 @@ export interface CorrectedOutput {
   confidence: "High" | "Medium" | "Low";
 }
 
+export type CorrectedTextField = Exclude<keyof CorrectedOutput, "confidence">;
+
 export interface SemanticHardeningAudit {
   constraintCanonicalized: boolean;
   canonicalConstraintText: string | null;
@@ -1994,7 +1996,7 @@ function enforceWordLimit(fields: CorrectedOutput): CorrectedOutput {
 
   const result = { ...fields };
 
-  const fieldOrder: (keyof CorrectedOutput)[] = ["primaryRisk", "why", "whatWouldMakeThisWrong", "doThisNext"];
+  const fieldOrder: CorrectedTextField[] = ["primaryRisk", "why", "whatWouldMakeThisWrong", "doThisNext"];
   for (const field of fieldOrder) {
     const currentTotal = countWords(`${result.decision} ${result.primaryRisk} ${result.why} ${result.whatWouldMakeThisWrong} ${result.doThisNext} ${result.confidence}`);
     if (currentTotal <= 120) break;
@@ -2008,7 +2010,7 @@ function enforceWordLimit(fields: CorrectedOutput): CorrectedOutput {
     const fieldLimit = field === "decision" ? 1 : 3;
     const compressed = enforceSentenceLimit(val, fieldLimit);
     if (compressed && countWords(compressed) < countWords(val)) {
-      (result as any)[field] = compressed;
+      result[field] = compressed;
     }
   }
 
@@ -2058,21 +2060,21 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState, options
   const ruleViolations: string[] = [];
   const corrected = { ...fields };
 
-  const textFields: (keyof CorrectedOutput)[] = ["decision", "primaryRisk", "why", "whatWouldMakeThisWrong", "doThisNext"];
+  const textFields: CorrectedTextField[] = ["decision", "primaryRisk", "why", "whatWouldMakeThisWrong", "doThisNext"];
 
   // ═══ VALIDATOR ORDER (1): Single Sentence Enforcement ═══
   for (const field of textFields) {
-    (corrected as any)[field] = fixUnmatchedParens(corrected[field]);
+    corrected[field] = fixUnmatchedParens(corrected[field]);
   }
 
   for (const field of textFields) {
     if (/^[-•*]\s/m.test(corrected[field])) {
-      (corrected as any)[field] = corrected[field].replace(/^[-•*]\s+/gm, "").replace(/\n/g, " ").replace(/\s{2,}/g, " ").trim();
+      corrected[field] = corrected[field].replace(/^[-•*]\s+/gm, "").replace(/\n/g, " ").replace(/\s{2,}/g, " ").trim();
       corrections.push(`${field}: removed bullet points`);
     }
   }
 
-  const sentenceLimitFields: (keyof CorrectedOutput)[] = ["decision", "primaryRisk", "why", "whatWouldMakeThisWrong", "doThisNext"];
+  const sentenceLimitFields: CorrectedTextField[] = ["decision", "primaryRisk", "why", "whatWouldMakeThisWrong", "doThisNext"];
   const FIELD_SENTENCE_LIMITS: Record<string, number> = { decision: 1, primaryRisk: 3, why: 3, whatWouldMakeThisWrong: 3, doThisNext: 3 };
   for (const field of sentenceLimitFields) {
     if (field === "whatWouldMakeThisWrong" && options?.reversalIsDeterministic) {
@@ -2087,20 +2089,20 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState, options
       else if (field === "why") fallback = buildStructuredWhy(state);
       else if (field === "whatWouldMakeThisWrong") fallback = enforceSentenceLimit(buildReversal(state), 3) || "";
       else if (field === "doThisNext") fallback = enforceSentenceLimit(buildAction(state), 3) || "";
-      (corrected as any)[field] = fallback;
+      corrected[field] = fallback;
       corrections.push(`${field}: empty — regenerated from state`);
     } else if (gated !== corrected[field]) {
-      (corrected as any)[field] = gated;
+      corrected[field] = gated;
       corrections.push(`${field}: trimmed to ${limit} sentence(s)`);
     } else {
-      (corrected as any)[field] = gated;
+      corrected[field] = gated;
     }
   }
 
   // ═══ VALIDATOR ORDER (2): Banned Language ═══
   for (const field of textFields) {
     if (containsBannedPhrase(corrected[field])) {
-      (corrected as any)[field] = stripBannedPhrases(corrected[field]);
+      corrected[field] = stripBannedPhrases(corrected[field]);
       corrections.push(`${field}: removed internal language leakage`);
     }
   }
@@ -2109,7 +2111,7 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState, options
     if (containsGenericPhrase(corrected[field])) {
       const sentences = corrected[field].split(/(?<=[.!?])\s+/);
       const filtered = sentences.filter(s => !GENERIC_PHRASES.some(gp => s.toLowerCase().includes(gp.toLowerCase())));
-      (corrected as any)[field] = filtered.join(" ").trim();
+      corrected[field] = filtered.join(" ").trim();
       corrections.push(`${field}: removed generic filler`);
     }
   }
@@ -2122,10 +2124,10 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState, options
     const bannedCheck = validateFieldBannedLanguage(corrected[field], bannedFieldMap[field]);
     if (!bannedCheck.valid) {
       for (const hedge of HEDGING_WORDS) {
-        (corrected as any)[field] = corrected[field].replace(new RegExp(`\\b${hedge}\\b`, "gi"), "").replace(/\s{2,}/g, " ").trim();
+        corrected[field] = corrected[field].replace(new RegExp(`\\b${hedge}\\b`, "gi"), "").replace(/\s{2,}/g, " ").trim();
       }
       for (const advisory of ADVISORY_LANGUAGE_PATTERNS) {
-        (corrected as any)[field] = corrected[field].replace(new RegExp(advisory.replace(/\s+/g, "\\s+"), "gi"), "").replace(/\s{2,}/g, " ").trim();
+        corrected[field] = corrected[field].replace(new RegExp(advisory.replace(/\s+/g, "\\s+"), "gi"), "").replace(/\s{2,}/g, " ").trim();
       }
       corrections.push(`${field}: removed banned language (${bannedCheck.reasons.join("; ")})`);
     }
@@ -2410,14 +2412,14 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState, options
       return r.trim();
     };
     for (const field of textFields) {
-      (corrected as any)[field] = stripHeaders(corrected[field]);
+      corrected[field] = stripHeaders(corrected[field]);
     }
     corrections.push("Removed extra section headers");
   }
 
   for (const field of textFields) {
     if (hasDuplicatedPhrases(corrected[field])) {
-      (corrected as any)[field] = removeDuplicatedPhrases(corrected[field]);
+      corrected[field] = removeDuplicatedPhrases(corrected[field]);
       corrections.push(`${field}: removed duplicated phrases`);
     }
   }
@@ -3387,8 +3389,8 @@ export function applySynthesisCorrectionLayer(state: DecisionState, options?: { 
   if (!current.whatWouldMakeThisWrong.trim()) finalEmpty.push("whatWouldMakeThisWrong");
   if (!current.doThisNext.trim()) finalEmpty.push("doThisNext");
 
-  const hasLeakage = ["decision", "primaryRisk", "why", "whatWouldMakeThisWrong", "doThisNext"].some(
-    f => containsBannedPhrase((current as any)[f])
+  const hasLeakage = (["decision", "primaryRisk", "why", "whatWouldMakeThisWrong", "doThisNext"] as const).some(
+    f => containsBannedPhrase(current[f])
   );
 
   const hasCriticalViolations = lastRuleViolations.some(v => {
