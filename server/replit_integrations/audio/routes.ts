@@ -1,6 +1,11 @@
 import express, { type Express, type Request, type Response } from "express";
+import type { ChatCompletionChunk } from "openai/resources/chat/completions";
 import { chatStorage } from "../chat/storage";
 import { openai, speechToText, ensureCompatibleFormat } from "./client";
+
+interface AudioDelta extends ChatCompletionChunk.Choice.Delta {
+  audio?: { transcript?: string; data?: string };
+}
 
 // Body parser with 50MB limit for audio payloads
 const audioBodyParser = express.json({ limit: "50mb" });
@@ -108,10 +113,10 @@ export function registerAudioRoutes(app: Express): void {
       let assistantTranscript = "";
 
       for await (const chunk of stream) {
-        const delta = chunk.choices?.[0]?.delta as any;
+        const delta = chunk.choices?.[0]?.delta as AudioDelta | undefined;
         if (!delta) continue;
 
-        if (delta?.audio?.transcript) {
+        if (delta.audio?.transcript) {
           assistantTranscript += delta.audio.transcript;
           res.write(`data: ${JSON.stringify({ type: "transcript", data: delta.audio.transcript })}\n\n`);
         }

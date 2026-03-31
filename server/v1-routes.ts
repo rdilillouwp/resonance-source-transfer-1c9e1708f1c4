@@ -2,7 +2,18 @@ import type { Express, Request, Response, NextFunction } from "express";
 import { createHmac, createHash, randomBytes } from "crypto";
 import { storage } from "./storage";
 import { pool } from "./db";
-import { insertApiAccessRequestSchema } from "@shared/schema";
+import { insertApiAccessRequestSchema, type ApiKey, type Organization, type Entitlement } from "@shared/schema";
+import type { DecisionProofObject } from "./lib/runtime/proof/decision-proof";
+
+declare global {
+  namespace Express {
+    interface Request {
+      apiKey?: ApiKey;
+      org?: Organization;
+      entitlement?: Entitlement;
+    }
+  }
+}
 import { z } from "zod";
 import { createOrder, captureOrder, isPaypalConfigured } from "./lib/paypal-service";
 
@@ -123,9 +134,9 @@ async function apiKeyAuth(req: Request, res: Response, next: NextFunction) {
 
   storage.touchApiKey(apiKey.id).catch(err => console.error("[V1] Failed to touch API key:", err));
 
-  (req as any).apiKey = apiKey;
-  (req as any).org = org;
-  (req as any).entitlement = entitlement;
+  req.apiKey = apiKey;
+  req.org = org;
+  req.entitlement = entitlement;
   next();
 }
 
@@ -200,9 +211,9 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
       if (isDrainingMode()) {
         return res.status(503).json({ error: "Server is restarting. Please retry shortly." });
       }
-      const apiKey = (req as any).apiKey;
-      let org = (req as any).org;
-      const entitlement = (req as any).entitlement;
+      const apiKey = req.apiKey!;
+      let org = req.org!;
+      const entitlement = req.entitlement!;
 
       const idempotencyKey = req.headers["idempotency-key"] as string;
       if (!idempotencyKey || typeof idempotencyKey !== "string") {
@@ -448,7 +459,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
 
   app.get("/v1/parses/:id", apiKeyAuth, async (req: Request, res: Response) => {
     try {
-      const org = (req as any).org;
+      const org = req.org!;
       const runId = parseInt(String(req.params.id), 10);
       if (isNaN(runId)) {
         return res.status(400).json({ error: "Invalid parse run ID." });
@@ -477,8 +488,8 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
 
   app.get("/v1/usage", apiKeyAuth, async (req: Request, res: Response) => {
     try {
-      const org = (req as any).org;
-      const entitlement = (req as any).entitlement;
+      const org = req.org!;
+      const entitlement = req.entitlement!;
       const balance = await storage.getApiCreditsBalance(org.id);
       const tier = await storage.getApiProtocolTier(entitlement.tierId);
 
@@ -783,7 +794,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
       const decisionProofParsed = decisionProofSchema.safeParse(req.body);
       if (decisionProofParsed.success) {
         const { verifyDecisionProof } = await import("./lib/runtime/proof/decision-proof");
-        const proof = decisionProofParsed.data as any;
+        const proof = decisionProofParsed.data as DecisionProofObject;
         const result = verifyDecisionProof(proof);
 
         const storedProof = await storage.getDecisionProofObject(proof.sessionId);

@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
 
 const replitApiKey  = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
 const replitBaseURL = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
@@ -85,7 +86,7 @@ async function doCall(
   const response = await client.chat.completions.create(
     {
       model,
-      messages: messages as any,
+      messages: messages as ChatCompletionMessageParam[],
       max_completion_tokens: maxTokens,
     },
     { signal }
@@ -93,7 +94,7 @@ async function doCall(
 
   const choice = response.choices[0];
   const content = choice?.message?.content;
-  const refusal = (choice?.message as any)?.refusal;
+  const refusal = choice?.message?.refusal;
   const output = content || (refusal ? `[REFUSAL]: ${refusal}` : "");
   return {
     output,
