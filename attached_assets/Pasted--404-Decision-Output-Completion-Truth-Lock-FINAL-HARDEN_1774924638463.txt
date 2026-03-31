@@ -1,0 +1,480 @@
+#404 — Decision Output Completion Truth Lock (FINAL HARDENED VERSION)
+
+What & Why
+
+Session 820 proved that the routing, inevitability, and execution override stack can now behave correctly, but it also exposed the final illegal success path in the system:
+
+A session can currently be marked:
+- completed
+- terminalState = VALID_DECISION
+
+even when:
+- sharpening failed
+- legacy serializer fallback was used
+- required decision fields were missing
+- certificate generation did not succeed
+
+That is not a quality issue.  
+That is a truth breach.
+
+The system is currently capable of surviving the pipeline and falsely claiming a valid decision artifact even though the public output contract was not satisfied.
+
+This task hard-locks completion truth so that a session is only considered complete if the final public decision artifact is fully valid.
+
+Pipeline survival is not completion.  
+Finalization is not truth.  
+VALID_DECISION is not legal unless the output contract actually passed.
+
+This task removes all remaining false-success paths from the decision stack.
+
+Core principle
+
+A decision session is valid only if the final public decision artifact satisfies the full decision contract.
+
+Completion must reflect output truth, not merely the fact that execution reached the end of the pipeline.
+
+If the final artifact is incomplete, structurally invalid, fallback-derived, or missing any required field, the session must fail.
+
+Done looks like
+
+- A session cannot be marked completed if sharpening failed
+- A session cannot be marked completed if any serializer fallback was used in a public completion path
+- A session cannot be marked completed if any of the 6 required decision fields are missing, null, empty, whitespace-only, placeholder, or structurally invalid
+- A session cannot be marked completed if certificate generation was required by the route but did not succeed
+- terminalState = VALID_DECISION is illegal unless completion truth passes
+- Legacy serializer fallback is removed from all user-facing completion paths
+- The strict serializer is the only serializer allowed in public decision completion paths
+- Inevitable-mode sessions still must satisfy the full output contract; they do not get truth bypasses
+- The inevitable-mode reversal builder produces a grounded, observable reversal instead of returning null
+- Confidence alignment no longer causes cascading re-sharpening because field-level confidence and numeric score are reconciled before validation
+- Session 820-class runs now have only two legal outcomes:
+  - fully valid decision output + completed
+  - hard failure with DECISION_OUTPUT_INVALID
+- No session may ever again produce:
+  - completed + VALID_DECISION + missing fields + sharpening failure + serializer fallback
+
+Out of scope
+
+- Changing routing authority logic
+- Changing dominant constraint selection internals
+- Changing inevitability detection logic
+- Changing execution override logic
+- Frontend/UI redesign
+- Public serializer shape changes unrelated to completion truth
+- Admin-only reporting flows that do not determine public completion status
+
+Problem to fix exactly
+
+The current false-success path is:
+
+1. decision pipeline runs correctly
+2. sharpening fails
+3. serializer fallback activates
+4. one or more required fields remain missing
+5. certificate is not generated
+6. terminal convergence still allows VALID_DECISION
+7. session still reaches completed
+
+That path must be eliminated completely.
+
+Illegal states that must become impossible
+
+Any of the following must hard-fail the session:
+
+1. status = completed AND sharpeningFailed = true
+2. status = completed AND sharpeningFallbackUsed = true
+3. status = completed AND decisionFields.decision missing or invalid
+4. status = completed AND decisionFields.why missing or invalid
+5. status = completed AND decisionFields.primaryRisk missing or invalid
+6. status = completed AND decisionFields.reversalCondition missing or invalid
+7. status = completed AND decisionFields.nextAction missing or invalid
+8. status = completed AND decisionFields.confidence missing or invalid
+9. terminalState = VALID_DECISION AND completion truth validator failed
+10. publicOutput present but field-level artifact incomplete
+11. inevitable-mode session completed through fallback or partial output path
+12. certificate required but not generated
+13. strict serializer failed but public completion continued anyway
+
+Any one of these is enough to fail the session.
+
+Required decision artifact contract
+
+Before a session may be marked completed, ALL of the following must be true:
+
+Field requirements:
+1. decisionFields.decision exists
+2. decisionFields.why exists
+3. decisionFields.primaryRisk exists
+4. decisionFields.reversalCondition exists
+5. decisionFields.nextAction exists
+6. decisionFields.confidence exists and is exactly one of:
+   - High
+   - Medium
+   - Low
+
+Content validity requirements:
+7. none of the above may be:
+   - null
+   - undefined
+   - empty string
+   - whitespace-only
+   - placeholder text
+   - structurally invalid for its field type
+
+Placeholder-invalid values include at minimum:
+- "NOT SPECIFIED"
+- "N/A"
+- "UNKNOWN"
+- "NULL"
+- "TBD"
+- empty fallback filler
+- copied text from another field where different semantics are required
+
+Output consistency requirements:
+8. publicOutput must contain the semantic content of all required fields
+9. no required field may be silently omitted, merged away, or replaced by fallback prose
+10. confidence shown in publicOutput must match decisionFields.confidence
+
+Sharpening and serializer requirements:
+11. sharpeningFailed must be false
+12. sharpeningFallbackUsed must be false
+13. strict serializer must succeed
+14. no alternate serializer may be attempted in a public completion path after strict serializer failure
+
+Certificate requirements:
+15. if the current route profile requires certificate generation, certificateGenerated must be true
+16. certificate skip due to validator failure is completion-blocking
+
+If any requirement fails:
+- status must not equal completed
+- terminalState must not remain VALID_DECISION
+
+Strict serializer hardlock
+
+Create or enforce:
+
+serializePublicDecisionOutputStrict()
+
+This is the only serializer permitted in any user-facing decision completion path.
+
+Rules:
+- It serializes only the public decision artifact
+- It returns structured metadata:
+  - sharpeningFailed
+  - sharpeningFallbackUsed
+  - correctedFields
+  - serializerPassed
+- If sharpening hard-fails, serializer must fail closed
+- If strict serializer cannot produce a valid output, it must return a hard failure result or throw
+- No alternate serializer may be attempted afterward in a public completion path
+
+Legacy serializer rule:
+- Legacy serializer may remain available for admin-only or audit-only flows
+- Legacy serializer is forbidden in any path that can end in public completed decision output
+
+If legacy serializer is used in a public completion path:
+- fail session
+- reason = DECISION_OUTPUT_INVALID
+
+Placeholder and structural validity rules by field
+
+DECISION:
+- must be non-empty
+- must not be placeholder
+- must be semantically different from WHY / RISK / ACTION
+
+WHY:
+- must be non-empty
+- must explain the dominant constraint
+- must not simply restate DECISION verbatim
+
+PRIMARY RISK:
+- must be non-empty
+- must express actual risk semantics
+- must not be a malformed loop or copied tradeoff fragment
+
+REVERSAL CONDITION:
+- must be non-empty
+- must be grounded
+- must represent a real observable change
+- must not be placeholder
+- must not be abstract filler
+
+NEXT ACTION:
+- must be non-empty
+- must contain a concrete action
+- must not be generic filler
+
+CONFIDENCE:
+- must be exactly High, Medium, or Low
+- no null
+- no numeric-only
+- no descriptive paragraph
+
+Output consistency definition
+
+“publicOutput is consistent with field-level artifact” means ALL of the following:
+
+1. every required field’s semantic content is represented in the final public artifact
+2. no required field is omitted from the public artifact
+3. no field is replaced by generic fallback prose
+4. public confidence matches decisionFields.confidence exactly
+5. public artifact does not silently substitute legacy or partial data for failed sharpened fields
+
+This must be checked explicitly, not assumed.
+
+Certificate requirement definition
+
+Certificate generation is required for:
+- public decision completion routes
+- decision override routes that terminate in public decision output
+- any route whose completion contract includes a validated decision artifact
+
+Certificate generation is not required only for:
+- admin-only audit/report paths that do not determine public completion state
+- non-decision routes outside this task’s scope
+
+If the route requires certificate generation and certificateGenerated = false:
+- fail session
+- reason = DECISION_OUTPUT_INVALID
+
+Inevitable-mode enforcement
+
+Inevitable-mode does not weaken truth requirements.
+
+If:
+- decisionInevitable = true
+- executionOverrideApplied = true
+
+The session still must satisfy:
+- all 6 required fields
+- sharpeningFailed = false
+- sharpeningFallbackUsed = false
+- strict serializer success
+- valid certificate when required
+- completion truth validator pass
+
+Inevitable-mode may optimize execution.  
+It may not bypass completion truth.
+
+Inevitable-mode reversal rule
+
+Session 820 showed reversal generation is one of the main collapse points under inevitable-mode.
+
+Fix this without weakening the contract.
+
+For decisionInevitable = true:
+
+- reversalCondition must still exist
+- reversalCondition must still be grounded
+- reversalCondition must still be observable
+- reversalCondition must still be sufficient to matter in reality
+
+But:
+- it does not need full multi-alternative tournament proof when only one dominant constraint existed in practice
+
+Allowed inevitable-mode reversal derivation:
+If no grounded reversal can be built from existing reversalThreshold, breakpoint, criticalFailureMode, assumptions, or alertConditions, then derive reversal from the removal or neutralization of the dominant constraint using explicit input facts or their direct negation/removal.
+
+Allowed examples:
+- dependent care need materially resolves
+- equivalent benefits become contractually guaranteed
+- stable guaranteed runway materially removes the income-risk structure
+- rent/childcare dependency materially changes in an observable way
+
+Forbidden:
+- invented thresholds
+- invented dates
+- invented metrics
+- abstract phrases without observable reality
+- symbolic or interpretive reversals
+
+Confidence alignment hardlock
+
+The confidenceUnified validator and correction layer must no longer disagree.
+
+Rules:
+- field-level confidence label is authoritative for the output contract
+- numeric confidence score must be reconciled to the label before validation
+- if reconciliation succeeds, validator passes
+- if reconciliation fails, fail session
+
+Do not allow:
+- correction layer to cap confidence to one label
+- decision state to retain an incompatible numeric score
+- validator to trigger a second sharpening cascade due only to unreconciled confidence representations
+
+Completion truth validator
+
+Add:
+
+validateDecisionCompletionTruth(session)
+
+This is mandatory and blocking.
+
+It must run:
+- after synthesis
+- after strict serialization
+- before terminalState is finalized
+- before completedAt is written
+- before status = completed
+- before certificate is accepted as completion-valid
+
+It must check:
+
+A. Required field presence
+- all 6 required decision fields exist
+
+B. Required field validity
+- no null / undefined / empty / whitespace / placeholder / structurally invalid values
+
+C. Sharpening truth
+- sharpeningFailed === false
+
+D. No fallback completion
+- sharpeningFallbackUsed === false
+
+E. Strict serializer truth
+- serializerPassed === true
+
+F. Certificate truth
+- certificateGenerated === true when required
+
+G. Output consistency
+- publicOutput semantically contains all required fields
+- publicOutput matches field-level confidence
+
+H. Terminal-state truth
+- VALID_DECISION is allowed only if all above pass
+
+If any fail:
+- return blocking failure
+- set reason = DECISION_OUTPUT_INVALID or SHARPENING_VALIDATION_EXHAUSTED as appropriate
+- do not allow completed state
+
+Additional blocking validators to add or strengthen
+
+1. validateDecisionCompletionTruth()
+   Full completion contract validator
+
+2. validateNoFallbackCompletion()
+   Fails if any serializer fallback was used in a public completion path
+
+3. validateRequiredDecisionFieldsPresent()
+   Fails if any required field is missing, null, empty, whitespace-only, or placeholder
+
+4. validateTerminalStateMatchesOutputTruth()
+   Fails if terminalState = VALID_DECISION without completion truth pass
+
+5. validateInevitableModeStillMeetsOutputContract()
+   Ensures inevitable-mode sessions still satisfy the full decision artifact contract
+
+These are blocking.
+No warnings.
+No downgrade path.
+No post-completion correction.
+
+Finalization hardlock
+
+In finalizeSession() and runTerminalConvergence():
+
+- use strict serializer only
+- run completion truth validator before any completed state is written
+- remove any inevitable-mode bypass that allows missing fields through
+- remove any public completion path that can continue after serializer fallback
+- no downstream function may set:
+  - status = completed
+  - terminalState = VALID_DECISION
+after completion truth validator failure
+
+If validation fails:
+- status = failed
+- reason = DECISION_OUTPUT_INVALID or SHARPENING_VALIDATION_EXHAUSTED
+- completedAt must not be written as success
+- public completed artifact must not be accepted
+
+No-bypass rule
+
+No function, recovery path, exception path, or inevitable-mode path may:
+- set completed
+- set VALID_DECISION
+- emit public success artifact
+
+after validateDecisionCompletionTruth() fails.
+
+This includes:
+- terminal convergence
+- serializer fallback
+- inevitable-mode bypasses
+- late-stage route handlers
+
+Admin-only audit persistence
+
+Persist the following on admin/session/audit objects only:
+
+- decisionCompletionTruthPassed
+- sharpeningFailed
+- sharpeningFallbackUsed
+- missingDecisionFields
+- certificateGenerated
+- certificateSkipReason
+- completionTruthFailureReason
+- serializerPassed
+- strictSerializerUsed
+
+These are admin-only.
+They must not exist on public DTOs.
+They must be treated as forbidden by the public serializer boundary.
+
+Live verification
+
+Run two live tests.
+
+Test A — Success path
+Use a Session 820-class inevitable decision that should succeed.
+
+Must produce:
+- decisionInevitable = true
+- executionOverrideApplied = true
+- sharpeningFailed = false
+- sharpeningFallbackUsed = false
+- all 6 decision fields present and valid
+- strictSerializerUsed = true
+- serializerPassed = true
+- certificateGenerated = true when required
+- decisionCompletionTruthPassed = true
+- terminalState = VALID_DECISION
+- status = completed
+
+Test B — Forced failure path
+Use a decision case that intentionally triggers sharpening collapse or withhold one required field during test instrumentation.
+
+Must produce:
+- sharpeningFailed = true or field missing
+- status = failed
+- reason = DECISION_OUTPUT_INVALID or SHARPENING_VALIDATION_EXHAUSTED
+- terminalState must not remain VALID_DECISION
+- completed state must not be written
+- no legacy serializer fallback used in public path
+
+The system must never again produce:
+completed + VALID_DECISION + missing fields + sharpening failure + serializer fallback
+
+Relevant files
+
+- server/lib/runtime/decision-serializers.ts
+- server/lib/runtime/synthesis-correction-layer.ts
+- server/lib/runtime/decision-validators.ts
+- server/lib/runtime/decision-state.ts
+- server/lib/runtime/phase-controller.ts
+- server/lib/runtime/decision-certificate-generator.ts
+- server/routes.ts
+
+Absolute rule
+
+A decision session is complete only if the final decision artifact is fully valid.
+
+Pipeline survival is not decision completion.
+Fallback survival is not output truth.
+VALID_DECISION without a complete artifact is illegal.
+A structurally invalid decision must fail, even if everything upstream worked.

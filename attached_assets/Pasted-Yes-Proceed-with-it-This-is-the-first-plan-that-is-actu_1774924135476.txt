@@ -1,0 +1,46 @@
+Yes. Proceed with it.
+
+This is the first plan that is actually aimed at the real failure state Session 820 exposed, instead of dancing around it.
+
+Your plan is directionally right because it does all four things that matter:
+
+It makes the serializer stop lying about success.
+
+It attacks the actual sharpening collapse points instead of only adding more validators downstream.
+
+It introduces a true completion-truth gate.
+
+It wires that gate into finalization instead of trusting upstream stages.
+
+That is the correct architecture.
+
+What I would tighten before implementation so this does not drift:
+
+First, in part 1, the strict serializer must not just “return metadata.” It must be the only serializer allowed in public completion paths. Make that explicit. If finalization can still call the legacy serializer anywhere in a user-facing completion path, the breach survives.
+
+Second, in part 2, be careful with “construct a grounded reversal from the dominant constraint itself.” That is right in principle, but it must still be observable and real, not abstract. The rule should be:
+	•	if inevitable-mode reversal cannot be built from existing grounded signals,
+	•	derive it from the removal or neutralization of the dominant constraint,
+	•	but only in terms of concrete events or conditions the user could actually recognize.
+
+Third, in part 3, validateDecisionCompletionTruth() should explicitly check all of these:
+	•	required fields present and non-empty
+	•	no placeholder strings
+	•	sharpeningFailed is false
+	•	fallbackUsed is false
+	•	certificateGenerated is true when required
+	•	terminalState is not VALID_DECISION unless this validator passes
+	•	publicOutput matches the field-level artifact
+
+Fourth, in part 4, when you say “remove the existing inevitable-mode bypass,” that is exactly right. Inevitable-mode can change execution, but it must not weaken truth. Keep that principle hard.
+
+So the clean instruction is:
+
+Proceed, but lock these implementation rules:
+	•	strict serializer is mandatory for all public completion paths
+	•	no legacy serializer in any user-facing success path
+	•	inevitable-mode reversal must remain grounded and observable
+	•	completion truth validator must gate terminal convergence and completed status
+	•	terminalState VALID_DECISION is illegal unless completion truth passes
+
+That is the correct fix.
