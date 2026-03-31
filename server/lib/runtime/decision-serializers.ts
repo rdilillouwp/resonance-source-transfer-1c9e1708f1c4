@@ -232,8 +232,6 @@ export function extractLockedFieldsFromCorrected(
     monitorSignal = buildFallbackMonitorSignal(state);
   }
 
-  monitorSignal = stripSystemLanguage(monitorSignal);
-
   return {
     decision: corrected.decision,
     why: corrected.why,
@@ -241,49 +239,41 @@ export function extractLockedFieldsFromCorrected(
     reversal: corrected.whatWouldMakeThisWrong,
     nextAction: corrected.doThisNext,
     confidence,
-    dominantConstraint: stripSystemLanguage(dominantConstraint),
+    dominantConstraint,
     monitorSignal,
   };
 }
 
 function buildFallbackMonitorSignal(state: DecisionState): string {
   if (state.stability.reversalThreshold) {
-    const cleaned = stripSystemLanguage(state.stability.reversalThreshold);
-    if (cleaned.length >= 5) return `Watch for changes in: ${cleaned.substring(0, 80)}`;
+    if (state.stability.reversalThreshold.trim().length >= 5) return `Watch for changes in: ${state.stability.reversalThreshold.trim().substring(0, 80)}`;
   }
   if (state.dominantConstraint) {
-    return `Review status of: ${stripSystemLanguage(state.dominantConstraint).substring(0, 80)}`;
+    return `Review status of: ${state.dominantConstraint.substring(0, 80)}`;
   }
   return "Review decision conditions periodically";
 }
 
-function stripSystemLanguage(text: string): string {
-  return text
-    .replace(/\b(PHASE|REPORT|DASHBOARD|SIMULATION|VALIDATOR|PRESSURE\s+TEST|STABILITY\s+REPORT|INTERNAL\s+OUTPUT|GPT\s+FAILURE|SECTION|CONSTRAINT\s+DOMINANCE|SYNTHESIS|GOVERNOR|CDL|SCAN[_-]LAYER|HARD[_-]OVERRIDE|DECISION[_-]STACK|PROGRESSIVE[_-]DS)\b/gi, "")
-    .replace(/\s{2,}/g, " ")
-    .trim();
-}
-
 const CLEANLINESS_BANNED_KEYWORDS = [
-  /\bPHASE\b/,
-  /\bREPORT\b/,
-  /\bDASHBOARD\b/,
-  /\bSIMULATION\b/,
-  /\bVALIDATOR\b/,
+  /\bPHASE\b/i,
+  /\bREPORT\b/i,
+  /\bDASHBOARD\b/i,
+  /\bSIMULATION\b/i,
+  /\bVALIDATOR\b/i,
   /\bPRESSURE\s+TEST\b/i,
   /\bSTABILITY\s+REPORT\b/i,
   /\bINTERNAL\s+OUTPUT\b/i,
   /\bGPT\s+FAILURE\b/i,
-  /\bSECTION\s+\d/,
+  /\bSECTION\b/i,
   /\bCONSTRAINT\s+DOMINANCE\b/i,
-  /\bSYNTHESIS\b/,
-  /\bGOVERNOR\b/,
-  /\bCDL\b/,
+  /\bSYNTHESIS\b/i,
+  /\bGOVERNOR\b/i,
+  /\bCDL\b/i,
   /\bSCAN[_-]LAYER\b/i,
   /\bHARD[_-]OVERRIDE\b/i,
   /\bDECISION[_-]STACK\b/i,
   /\bPROGRESSIVE[_-]DS\b/i,
-  /\bSHARPENING\b/,
+  /\bSHARPENING\b/i,
   /\bCORRECTION\s+LAYER\b/i,
   /\bTERMINAL[_-]CONVERGENCE\b/i,
   /\bVALIDATION\s+(REPAIRED|FIXED|TRIGGERED|FAILED)\b/i,
@@ -291,9 +281,9 @@ const CLEANLINESS_BANNED_KEYWORDS = [
   /\bOUTPUT\s+CORRECTION\b/i,
   /\bPHASE\s+EXECUTOR\b/i,
   /\bAUTHORITY\s+TIER\b/i,
-  /\bFINAL_OUTPUT_VALIDATION_FAILED\b/,
-  /\bDECISION_OUTPUT_MISSING\b/,
-  /\bSHARPENING_VALIDATION_EXHAUSTED\b/,
+  /\bFINAL_OUTPUT_VALIDATION_FAILED\b/i,
+  /\bDECISION_OUTPUT_MISSING\b/i,
+  /\bSHARPENING_VALIDATION_EXHAUSTED\b/i,
 ];
 
 const STRUCTURAL_PATTERNS = [
@@ -388,36 +378,31 @@ export interface FactualClaimResult {
 export function validateFactualClaims(output: string, userInput?: string): FactualClaimResult {
   const violations: string[] = [];
   const normalizedInput = userInput ? userInput.toLowerCase() : "";
-  const userNumbers = userInput ? Array.from(userInput.matchAll(/\$?[\d,]+(?:\.\d+)?%?/g)).map(m => m[0].replace(/[$,]/g, "")) : [];
 
   for (const pattern of VAGUE_AUTHORITY_PATTERNS) {
-    pattern.lastIndex = 0;
-    const match = pattern.exec(output);
-    if (match) {
+    const globalPattern = new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : pattern.flags + "g");
+    for (const match of output.matchAll(globalPattern)) {
       violations.push(`Vague authority language detected: "${match[0]}"`);
     }
   }
 
   for (const pattern of EXTERNAL_CLAIM_PATTERNS) {
-    pattern.lastIndex = 0;
-    const match = pattern.exec(output);
-    if (match) {
-      const matchIdx = match.index;
+    const globalPattern = new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : pattern.flags + "g");
+    for (const match of output.matchAll(globalPattern)) {
+      const matchIdx = match.index!;
       const surroundingStart = Math.max(0, matchIdx - 100);
       const surroundingEnd = Math.min(output.length, matchIdx + match[0].length + 100);
       const surroundingText = output.substring(surroundingStart, surroundingEnd);
 
       const isQualified = QUALIFICATION_PATTERNS.some(qp => {
-        qp.lastIndex = 0;
-        return qp.test(surroundingText);
+        const testPattern = new RegExp(qp.source, qp.flags);
+        return testPattern.test(surroundingText);
       });
 
       if (!isQualified) {
         const claimText = match[0].toLowerCase();
-        const isUserDerived = normalizedInput.length > 0 && (
-          normalizedInput.includes(claimText) ||
-          userNumbers.some(num => claimText.includes(num))
-        );
+        const isUserDerived = normalizedInput.length > 0 &&
+          normalizedInput.includes(claimText);
 
         if (!isUserDerived) {
           violations.push(`Unqualified external factual claim: "${match[0]}"`);
