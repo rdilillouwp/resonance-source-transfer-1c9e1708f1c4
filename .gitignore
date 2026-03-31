@@ -3,4 +3,6 @@ dist
 .DS_Store
 server/public
 vite.config.ts.*
-*.tar.gz
+*.tar.gzcookiejar
+resonance-protocol.tar.gz
+session_856_results.txt

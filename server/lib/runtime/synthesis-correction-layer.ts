@@ -1701,23 +1701,31 @@ function buildStructuredWhy(state: DecisionState): string {
     }
   }
 
-  if (collected.length < 3 && collected.length >= 1 && state.why && state.why.trim().length > 10) {
+  const discardedConstraints = state.constraintSelection?.discarded || [];
+
+  if (collected.length < 2 && collected.length >= 1 && state.why && state.why.trim().length > 10) {
     if (dominantKeywords.size >= 2) {
       const cleaned = cleanStateText(state.why);
       const whySentences = cleaned.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
       for (const s of whySentences) {
-        if (collected.length >= 3) break;
+        if (collected.length >= 2) break;
         const stripped = stripBannedPhrases(s.trim());
         if (stripped.trim().length <= 10) continue;
 
-        let hasReversalContamination = false;
+        let hasContamination = false;
         for (const pat of REVERSAL_PHRASES_IN_WHY) {
-          if (pat.test(stripped)) { hasReversalContamination = true; break; }
+          if (pat.test(stripped)) { hasContamination = true; break; }
         }
         for (const pat of MONITOR_LANGUAGE_OUTSIDE_SIGNAL) {
-          if (pat.test(stripped)) { hasReversalContamination = true; break; }
+          if (pat.test(stripped)) { hasContamination = true; break; }
         }
-        if (hasReversalContamination) {
+        for (const disc of discardedConstraints) {
+          if (disc && stripped.toLowerCase().includes(disc.toLowerCase())) {
+            hasContamination = true;
+            break;
+          }
+        }
+        if (hasContamination) {
           forbiddenDetected = true;
           continue;
         }
@@ -1738,8 +1746,8 @@ function buildStructuredWhy(state: DecisionState): string {
 
   if (collected.length === 0) return "";
 
-  const result = collected.slice(0, 3).join(" ");
-  return result;
+  const first = terminateSentence(collected[0]);
+  return first;
 }
 
 function enforceLinearWhy(text: string): string {
