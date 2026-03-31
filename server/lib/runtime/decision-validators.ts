@@ -1358,10 +1358,31 @@ export function validateDecisionCompletionTruth(
       fieldPresence["output"] = true;
     }
 
-    const hasDecisionContent = outputTrimmed.length >= 20 && /\bbecause\b/i.test(outputTrimmed);
+    const paragraphs = outputTrimmed.split(/\n\n+/).map(p => p.trim()).filter(p => p.length > 0);
+
+    const hasDecisionContent = paragraphs.length >= 1 && paragraphs[0].length >= 10 && /\bbecause\b/i.test(paragraphs[0]);
     fieldPresence["decision"] = hasDecisionContent;
+    fieldPresence["why"] = hasDecisionContent;
     if (!hasDecisionContent) {
-      failures.push("MISSING_DECISION_STRUCTURE: output lacks V2 decision+reasoning pattern");
+      failures.push("MISSING_DECISION_STRUCTURE: output first paragraph lacks V2 decision+because pattern");
+    }
+
+    const hasRisk = paragraphs.length >= 2 && paragraphs[1].length >= 10;
+    fieldPresence["primaryRisk"] = hasRisk;
+    if (!hasRisk) {
+      failures.push("MISSING_RISK: output lacks second paragraph for primary risk");
+    }
+
+    const hasReversal = paragraphs.some(p => /\bThis changes if\b/i.test(p)) && paragraphs.some(p => /\bThis changes if\b/i.test(p) && p.length >= 20);
+    fieldPresence["whatWouldMakeThisWrong"] = hasReversal;
+    if (!hasReversal) {
+      failures.push("MISSING_REVERSAL: no 'This changes if' reversal condition found or too short");
+    }
+
+    const hasAction = paragraphs.length >= 4 && paragraphs.some((p, i) => i >= 3 && p.length >= 5 && !/^Confidence:/i.test(p));
+    fieldPresence["doThisNext"] = hasAction;
+    if (!hasAction) {
+      failures.push("MISSING_ACTION: output lacks concrete action paragraph");
     }
 
     const hasConfidence = /\bConfidence:\s*(High|Medium|Low)\b/i.test(outputTrimmed);
@@ -1370,10 +1391,8 @@ export function validateDecisionCompletionTruth(
       failures.push("MISSING_CONFIDENCE: no valid Confidence line found in output");
     }
 
-    const hasReversal = /\bThis changes if\b/i.test(outputTrimmed);
-    fieldPresence["reversal"] = hasReversal;
-    if (!hasReversal) {
-      failures.push("MISSING_REVERSAL: no 'This changes if' reversal condition found");
+    if (paragraphs.length < 5) {
+      failures.push(`INSUFFICIENT_STRUCTURE: output has ${paragraphs.length} paragraphs, V2 format requires at least 5`);
     }
   }
 

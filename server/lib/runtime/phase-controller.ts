@@ -902,16 +902,21 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
 
       if (certificateRequired) {
         const { validateDecisionCompletionTruth } = await import("./decision-validators");
-        const actualStrict = terminalResult.strictSerializationResult || {
-          output: (terminalResult.outputForTruth || ""),
-          strictSerializerUsed: true,
-          serializerPassed: true,
-          sharpeningFailed: false,
-          sharpeningFallbackUsed: false,
-          correctedFields: null,
-          failureReason: null,
-          reconciledConfidenceScore: null,
-        } as import("./decision-serializers").StrictSerializationResult;
+        if (!terminalResult.strictSerializationResult) {
+          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            terminalState: DecisionTerminalState.DECISION_OUTPUT_INVALID,
+            decisionCompletionTruthPassed: false,
+            completionTruthFailureReason: "Strict serialization metadata missing from terminal convergence — fail closed",
+          });
+          await storage.updateSessionStatus(sessionId, "failed", -1);
+          console.error(`[FINALIZE] Session ${sessionId}: Strict serialization metadata missing — fail closed`);
+          await logSessionEvent(sessionId, "terminal_convergence_failed", {
+            reason: "Strict serialization metadata missing from convergence result",
+            certificateOutcome: certOutcome,
+          });
+          return;
+        }
+        const actualStrict = terminalResult.strictSerializationResult;
         const actualDecisionState = terminalResult.decisionState || null;
         const actualOutput = terminalResult.outputForTruth || "";
 
