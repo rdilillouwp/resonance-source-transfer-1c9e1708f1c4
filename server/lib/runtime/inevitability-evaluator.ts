@@ -204,7 +204,20 @@ export async function evaluateDecisionInevitability(
       skipInspection: true,
     });
 
-    const parsed = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim());
+    let cleanedOutput = result.output.replace(/```json\n?|```/g, "").trim();
+    const firstBrace = cleanedOutput.indexOf("{");
+    const lastBrace = cleanedOutput.lastIndexOf("}");
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      cleanedOutput = cleanedOutput.substring(firstBrace, lastBrace + 1);
+    }
+    cleanedOutput = cleanedOutput.replace(/,\s*}/g, "}").replace(/,\s*]/g, "]");
+    let parsed: any;
+    try {
+      parsed = JSON.parse(cleanedOutput);
+    } catch (jsonErr: any) {
+      console.error(`[INEVITABILITY-EVALUATOR] JSON parse failed (pos ${jsonErr.message?.match(/position (\d+)/)?.[1] || '?'}), raw length=${cleanedOutput.length}, snippet: ${cleanedOutput.substring(0, 200)}...`);
+      throw jsonErr;
+    }
 
     const criteria = {
       dominantConstraintIdentifiable: !!parsed.dominant_constraint_identifiable,
