@@ -1327,12 +1327,15 @@ function buildStructuredWhy(state: DecisionState): string {
   ].filter((c): c is string => !!c && c.trim().length > 15);
 
   for (const src of dominantSources) {
-    if (collected.length >= 1) break;
+    if (collected.length >= 2) break;
     const raw = cleanStateText(src);
     const stripped = stripBannedPhrases(raw);
     if (stripped.trim().length > 10) {
       const sentences = stripped.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
-      tryAddCollected(collected, sentences[0] || stripped, false);
+      for (const sent of sentences) {
+        if (collected.length >= 2) break;
+        tryAddCollected(collected, sent, false);
+      }
     }
   }
 
@@ -1345,7 +1348,9 @@ function buildStructuredWhy(state: DecisionState): string {
     }
   }
 
-  if (collected.length < 2) {
+  const dominantKeywords = collected.length > 0 ? extractCausalKeywords(collected[0]) : new Set<string>();
+
+  if (collected.length < 3) {
     const consequenceSources = [
       state.stability.reversalThreshold,
       state.pressure.criticalFailureMode,
@@ -1353,16 +1358,24 @@ function buildStructuredWhy(state: DecisionState): string {
     ].filter((c): c is string => !!c && c.trim().length > 10);
 
     for (const src of consequenceSources) {
-      if (collected.length >= 2) break;
+      if (collected.length >= 3) break;
       const cleaned = cleanStateText(src);
       const sentences = cleaned.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
-      const candidate = sentences[0] ? stripBannedPhrases(sentences[0].trim()) : stripBannedPhrases(cleaned);
-      tryAddCollected(collected, candidate, true);
+      for (const sent of sentences) {
+        if (collected.length >= 3) break;
+        const candidate = stripBannedPhrases(sent.trim());
+        if (candidate.trim().length <= 10) continue;
+        if (dominantKeywords.size >= 2) {
+          const sentKeywords = extractCausalKeywords(candidate);
+          const overlap = [...sentKeywords].filter(w => dominantKeywords.has(w)).length;
+          if (overlap < 1) continue;
+        }
+        tryAddCollected(collected, candidate, true);
+      }
     }
   }
 
   if (collected.length < 3 && collected.length >= 1 && state.why && state.why.trim().length > 10) {
-    const dominantKeywords = extractCausalKeywords(collected[0]);
     if (dominantKeywords.size >= 2) {
       const cleaned = cleanStateText(state.why);
       const whySentences = cleaned.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
@@ -2624,19 +2637,19 @@ function deriveReversalFromDominantConstraint(dominant: string, state: DecisionS
   const riskPatterns = /\b(risk|lose|losing|fail|bankrupt|harm|damage|irreversible)\b/i;
 
   if (incomePatterns.test(lower) && dependencyPatterns.test(lower + " " + userInput)) {
-    return "the dependent care financial obligation materially resolves or equivalent income with benefits becomes contractually guaranteed";
+    return "a signed offer letter or executed contract guarantees equivalent or greater total compensation including dependent care coverage";
   }
   if (incomePatterns.test(lower) && stabilityPatterns.test(lower + " " + userInput)) {
-    return "equivalent or greater income stability becomes contractually guaranteed through an alternative arrangement";
+    return "a signed employment contract or executed agreement guarantees equivalent or greater base salary and benefits";
   }
   if (dependencyPatterns.test(lower)) {
-    return "the dependency obligation materially changes such that the current arrangement is no longer the only viable path";
+    return "a documented alternative care or support arrangement is confirmed and operational";
   }
   if (stabilityPatterns.test(lower) && riskPatterns.test(lower + " " + userInput)) {
-    return "the stability requirement is met through a contractually guaranteed alternative with equivalent or better protections";
+    return "a signed contract or binding agreement provides equivalent or better stability protections than the current arrangement";
   }
   if (incomePatterns.test(lower)) {
-    return "the financial constraint materially resolves through a guaranteed alternative income source";
+    return "a signed offer letter or binding agreement confirms equivalent or greater income from an identified alternative source";
   }
 
   return "";
