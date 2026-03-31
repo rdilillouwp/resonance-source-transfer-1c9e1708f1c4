@@ -1491,7 +1491,8 @@ async function runSequentialLoop(
         if (completionTruthAI.isDecisionSession) {
           const { validateCompletionTruth } = await import("./lib/runtime/decision-route-authority");
           const publicOutput = completionTruthAI.publicDecisionOutput as string | null | undefined;
-          const completionTruth = validateCompletionTruth(publicOutput, true);
+          const routeUserInput = (postSynthFresh as any).input || (completionTruthAI.userInput as string) || "";
+          const completionTruth = validateCompletionTruth(publicOutput, true, routeUserInput);
           if (!completionTruth.valid) {
             console.error(`[COMPLETION-TRUTH] Session ${sessionId}: Decision session failed completion truth — ${completionTruth.reason} (code=${completionTruth.failureCode})`);
             await storage.createAuditLog({

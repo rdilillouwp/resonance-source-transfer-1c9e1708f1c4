@@ -393,6 +393,7 @@ export function validateNoForbiddenPhaseFamily(
 
 export function validateDecisionOutputPresence(
   publicDecisionOutput: string | null | undefined,
+  userInput?: string,
 ): { valid: boolean; error: string | null; missingFields: string[] } {
   if (!publicDecisionOutput || !publicDecisionOutput.trim()) {
     return { valid: false, error: "publicDecisionOutput is missing or empty", missingFields: ["publicDecisionOutput"] };
@@ -432,7 +433,7 @@ export function validateDecisionOutputPresence(
     };
   }
 
-  const factualResult = validateFactualClaims(output);
+  const factualResult = validateFactualClaims(output, userInput);
   if (!factualResult.valid) {
     return {
       valid: false,
@@ -453,12 +454,13 @@ export interface CompletionTruthResult {
 export function validateCompletionTruth(
   publicDecisionOutput: string | null | undefined,
   isDecisionSession: boolean,
+  userInput?: string,
 ): CompletionTruthResult {
   if (!isDecisionSession) {
     return { valid: true, reason: "Non-decision session — completion truth not enforced", failureCode: null };
   }
 
-  const presenceCheck = validateDecisionOutputPresence(publicDecisionOutput);
+  const presenceCheck = validateDecisionOutputPresence(publicDecisionOutput, userInput);
   if (!presenceCheck.valid) {
     return {
       valid: false,

@@ -20,7 +20,7 @@ import { detectPhaseCorruption, buildCorruptionRetryContext, createRunIntegrity,
 import { isEnhancingPhase } from "./sufficiency-gate";
 import { evaluateTerminalExitDecision } from "./execution-governor";
 import { shouldSkipPhase as governorShouldSkipPhase, classifyInput as governorClassifyInput, mapLegacyTier, type PhaseSkipDecision, type GovernorTier } from "./execution-governor";
-import { createActiveModeFromAI, shouldSkipGoalValidation, shouldSkipEcpe, shouldSkipEcpeIntake, shouldSkipSpineExtraction, shouldDowngradeBlockingValidatorExhaustion, buildAuditEntry, type InevitableDecisionModeState } from "./inevitable-decision-mode";
+import { createActiveModeFromAI, shouldSkipGoalValidation, shouldSkipEcpe, shouldSkipEcpeIntake, shouldSkipSpineExtraction, buildAuditEntry, type InevitableDecisionModeState } from "./inevitable-decision-mode";
 
 const sessionTransitionLogs = new Map<number, StateTransitionRecord[]>();
 const sessionRunIntegrity = new Map<number, RunIntegrity>();
@@ -68,16 +68,18 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
   const preFinalizeSession = await storage.getSession(sessionId);
   const preFinalizeAI = (preFinalizeSession?.adaptiveIntelligence as Record<string, unknown>) || {};
   const preFinalizeConvergence = preFinalizeAI.terminalConvergence as { converged?: boolean } | undefined;
+  const preFinalizeCompletionTruth = preFinalizeAI.completionTruth as { verdict?: string; lockedBuilderUsed?: boolean; serializerPassed?: boolean } | undefined;
   if (preFinalizeConvergence?.converged === true && preFinalizeAI.publicDecisionOutput && typeof preFinalizeAI.publicDecisionOutput === "string" && preFinalizeAI.publicDecisionOutput.length > 50) {
     const { validateLockedFormat, runLockedOutputGates } = require("./decision-serializers");
     const existingOutput = preFinalizeAI.publicDecisionOutput as string;
     const formatCheck = validateLockedFormat(existingOutput);
-    const gateCheck = runLockedOutputGates(existingOutput);
-    if (formatCheck.valid && gateCheck.passed) {
-      console.log(`[FINALIZE] Session ${sessionId}: Already converged with locked-format-valid public output (${existingOutput.length} chars) — skipping re-finalization`);
+    const gateCheck = runLockedOutputGates(existingOutput, userInput);
+    const hasProvenance = preFinalizeCompletionTruth?.lockedBuilderUsed === true && preFinalizeCompletionTruth?.serializerPassed === true;
+    if (formatCheck.valid && gateCheck.passed && hasProvenance) {
+      console.log(`[FINALIZE] Session ${sessionId}: Already converged with locked-format-valid public output (${existingOutput.length} chars, provenance=verified) — skipping re-finalization`);
       return { ecpeSummary: null };
     }
-    console.warn(`[FINALIZE] Session ${sessionId}: Converged but existing output fails locked format (format=${formatCheck.valid}, gates=${gateCheck.passed}) — re-finalizing`);
+    console.warn(`[FINALIZE] Session ${sessionId}: Converged but existing output fails locked checks (format=${formatCheck.valid}, gates=${gateCheck.passed}, provenance=${hasProvenance}) — re-finalizing`);
   }
 
   await storage.updateSessionStatus(sessionId, "finalizing", -1);
@@ -624,33 +626,26 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         }
 
         if (!validationResults.allPassed && validationResults.results._blockingValidatorHardFail && postSynthRecomputeCount >= MAX_GLOBAL_RECOMPUTES) {
-          if (shouldDowngradeBlockingValidatorExhaustion(synthInevitableMode)) {
-            console.warn(`[POST-SYNTHESIS] Session ${sessionId}: Blocking validator recompute exhaustion DOWNGRADED to warning — inevitable decision mode active (session will proceed to terminal convergence)`);
-            await logSessionEvent(sessionId, "post_synthesis_blocking_validator_inevitability_bypass", {
-              recomputeAttempts: postSynthRecomputeCount,
-              maxAttempts: MAX_GLOBAL_RECOMPUTES,
-            });
-          } else {
-            console.error(`[POST-SYNTHESIS] Session ${sessionId}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES} global attempts) — hard fail`);
-            await logSessionEvent(sessionId, "post_synthesis_blocking_validator_hard_fail", {
-              recomputeAttempts: postSynthRecomputeCount,
-              maxAttempts: MAX_GLOBAL_RECOMPUTES,
-            });
-            await storage.updateSessionAdaptiveIntelligence(sessionId, {
-              decisionState: postValidationState,
-              publicDecisionOutput: LOCKED_FAILURE_RESPONSE,
-              terminalState: mainTerminalResolution.terminalState,
-              terminalStateResolution: mainTerminalResolution,
-              decisionValidation: {
-                allPassed: validationResults.allPassed,
-                results: Object.fromEntries(
-                  Object.entries(validationResults.results).map(([k, v]) => [k, { valid: v.valid, errorCount: v.errors.length, warningCount: v.warnings.length }])
-                ),
-              },
-            });
-            await storage.updateSessionStatus(sessionId, "failed", -1);
-            return { ecpeSummary: null };
-          }
+          console.error(`[POST-SYNTHESIS] Session ${sessionId}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES} global attempts) — hard fail (inevitable=${synthInevitableMode.active})`);
+          await logSessionEvent(sessionId, "post_synthesis_blocking_validator_hard_fail", {
+            recomputeAttempts: postSynthRecomputeCount,
+            maxAttempts: MAX_GLOBAL_RECOMPUTES,
+            inevitableMode: synthInevitableMode.active,
+          });
+          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            decisionState: postValidationState,
+            publicDecisionOutput: LOCKED_FAILURE_RESPONSE,
+            terminalState: mainTerminalResolution.terminalState,
+            terminalStateResolution: mainTerminalResolution,
+            decisionValidation: {
+              allPassed: validationResults.allPassed,
+              results: Object.fromEntries(
+                Object.entries(validationResults.results).map(([k, v]) => [k, { valid: v.valid, errorCount: v.errors.length, warningCount: v.warnings.length }])
+              ),
+            },
+          });
+          await storage.updateSessionStatus(sessionId, "failed", -1);
+          return { ecpeSummary: null };
         }
 
         const enforcedPublicOutput = mainTerminalResolution.blocksOutput
@@ -924,6 +919,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           actualOutput,
           actualDecisionState,
           certOutcome,
+          userInput,
         );
 
         if (!certTruth.passed) {
@@ -987,6 +983,7 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
   const publicOutput = (ai.publicDecisionOutput as string) || "";
   const integrity = sessionRunIntegrity.get(sessionId) || createRunIntegrity();
   const decisionState = ai.decisionState as DecisionState | undefined;
+  const convergenceUserInput = (session as any).input || (ai.userInput as string) || "";
 
   const { resolveTerminalState, DecisionTerminalState } = await import("./decision-state");
 
@@ -1118,6 +1115,8 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
     strictResult,
     outputForTruth,
     decisionState,
+    null,
+    convergenceUserInput,
   );
 
   const missingFieldsList = Object.entries(completionTruth.audit.fieldPresence)

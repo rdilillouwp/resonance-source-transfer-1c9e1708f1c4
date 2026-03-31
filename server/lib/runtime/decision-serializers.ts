@@ -385,8 +385,10 @@ export interface FactualClaimResult {
   violations: string[];
 }
 
-export function validateFactualClaims(output: string): FactualClaimResult {
+export function validateFactualClaims(output: string, userInput?: string): FactualClaimResult {
   const violations: string[] = [];
+  const normalizedInput = userInput ? userInput.toLowerCase() : "";
+  const userNumbers = userInput ? Array.from(userInput.matchAll(/\$?[\d,]+(?:\.\d+)?%?/g)).map(m => m[0].replace(/[$,]/g, "")) : [];
 
   for (const pattern of VAGUE_AUTHORITY_PATTERNS) {
     pattern.lastIndex = 0;
@@ -411,7 +413,15 @@ export function validateFactualClaims(output: string): FactualClaimResult {
       });
 
       if (!isQualified) {
-        violations.push(`Unqualified external factual claim: "${match[0]}"`);
+        const claimText = match[0].toLowerCase();
+        const isUserDerived = normalizedInput.length > 0 && (
+          normalizedInput.includes(claimText) ||
+          userNumbers.some(num => claimText.includes(num))
+        );
+
+        if (!isUserDerived) {
+          violations.push(`Unqualified external factual claim: "${match[0]}"`);
+        }
       }
     }
   }
@@ -533,7 +543,7 @@ function scanOutputForLeaks(output: string): string {
   return output;
 }
 
-export function runLockedOutputGates(output: string): { passed: boolean; errors: string[] } {
+export function runLockedOutputGates(output: string, userInput?: string): { passed: boolean; errors: string[] } {
   const allErrors: string[] = [];
 
   const formatCheck = validateLockedFormat(output);
@@ -546,7 +556,7 @@ export function runLockedOutputGates(output: string): { passed: boolean; errors:
     allErrors.push(...cleanCheck.violations.map(v => `[CLEANLINESS] ${v}`));
   }
 
-  const factCheck = validateFactualClaims(output);
+  const factCheck = validateFactualClaims(output, userInput);
   if (!factCheck.valid) {
     allErrors.push(...factCheck.violations.map(v => `[FACTUAL] ${v}`));
   }

@@ -1290,6 +1290,7 @@ export function validateDecisionCompletionTruth(
   publicOutput: string,
   decisionState: DecisionState | null | undefined,
   certificateOutcome?: CertificateOutcome | null,
+  userInput?: string,
 ): CompletionTruthResult {
   const failures: string[] = [];
   const now = Date.now();
@@ -1341,7 +1342,7 @@ export function validateDecisionCompletionTruth(
       }
     }
 
-    const factCheck = validateFactualClaims(outputTrimmed);
+    const factCheck = validateFactualClaims(outputTrimmed, userInput);
     fieldPresence["factualIntegrity"] = factCheck.valid;
     if (!factCheck.valid) {
       for (const v of factCheck.violations) {
