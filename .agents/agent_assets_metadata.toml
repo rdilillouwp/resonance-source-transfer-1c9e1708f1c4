@@ -624,3 +624,9 @@ id = "m-zacLa0HEKb6mnjBIT89"
 uri = "file://session_784_results.json"
 type = "unspecified"
 title = "Session 784 — RESONANCE Protocol Results"
+
+[[outputs]]
+id = "-GcbyJctW1OHtpnw9cpTp"
+uri = "file://session_820_results.json"
+type = "unspecified"
+title = "Session 820 — Diagnostic Test Results (User Run)"

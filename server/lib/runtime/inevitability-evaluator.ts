@@ -206,9 +206,22 @@ export async function evaluateDecisionInevitability(
 
     let cleanedOutput = result.output.replace(/```json\n?|```/g, "").trim();
     const firstBrace = cleanedOutput.indexOf("{");
-    const lastBrace = cleanedOutput.lastIndexOf("}");
-    if (firstBrace !== -1 && lastBrace > firstBrace) {
-      cleanedOutput = cleanedOutput.substring(firstBrace, lastBrace + 1);
+    if (firstBrace === -1) throw new Error("No JSON object found in LLM output");
+    let depth = 0;
+    let endPos = -1;
+    let inString = false;
+    let escape = false;
+    for (let i = firstBrace; i < cleanedOutput.length; i++) {
+      const ch = cleanedOutput[i];
+      if (escape) { escape = false; continue; }
+      if (ch === "\\") { escape = true; continue; }
+      if (ch === '"') { inString = !inString; continue; }
+      if (inString) continue;
+      if (ch === "{") depth++;
+      else if (ch === "}") { depth--; if (depth === 0) { endPos = i; break; } }
+    }
+    if (endPos > firstBrace) {
+      cleanedOutput = cleanedOutput.substring(firstBrace, endPos + 1);
     }
     cleanedOutput = cleanedOutput.replace(/,\s*}/g, "}").replace(/,\s*]/g, "]");
     let parsed: any;

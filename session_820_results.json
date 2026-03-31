@@ -1,0 +1,60 @@
+{
+  "sessionId": 820,
+  "status": "completed",
+  "createdAt": "2026-03-31T02:12:58.465Z",
+  "completedAt": "2026-03-31T02:19:41.038Z",
+  "inviteCode": "25EDBA4D16F5",
+  "runAsUser": true,
+  "runAsAdmin": false,
+  "terminalState": "VALID_DECISION",
+  "publicOutput": "Stay in your current stable job at $85k with benefits to maintain financial security, because income, I won't be able to cover rent or childcare.\n\nLoss of stable income or job benefits prevents covering rent and childcare expenses within 12 months.\n\nThis changes if the startup secures at least $1 million in funding and maintains a guaranteed 12-month runway for operations.\n\nSchedule a meeting with your manager within one week to discuss growth opportunities.\n\nConfidence: High",
+  "decisionFields": {
+    "decision": "Stay in your current stable job at $85k with benefits to maintain financial security.",
+    "primaryRisk": "Loss of stable income or job benefits prevents covering rent and childcare expenses within 12 months.",
+    "why": "Income stability is critical to support your dependent child and cover non-recoverable expenses like rent and childcare, forcing you to avoid financial risks. Losing income or benefits would directly threaten your ability to meet these obligations. The rejected startup role fails because it lacks benefits and carries a high risk of failure, threatening your financial stability.",
+    "reversalCondition": null,
+    "nextAction": null,
+    "confidence": null,
+    "dominantConstraint": "income, I won't be able to cover rent or childcare"
+  },
+  "stability": {
+    "confidenceScore": 85,
+    "stabilityVerdict": "stability",
+    "volatilityLevel": "medium",
+    "reversalThreshold": "The startup secures at least $1 million in funding and maintains a guaranteed 12-month runway for operations.",
+    "contradictionCount": 7
+  },
+  "adversarialPressure": {
+    "pressureVerdict": null,
+    "resilienceScore": null,
+    "criticalFailureMode": null,
+    "breakpoint": "NOT SPECIFIED"
+  },
+  "valuePerRunScore": 55,
+  "pipelineDiagnostics": {
+    "decisionInevitable": true,
+    "inevitabilityReason": "Decision inevitable: Maintaining stable income to cover rent and childcare for a dependent child is paramount.",
+    "inevitabilityCriteria": {
+      "dominantConstraintIdentifiable": true,
+      "nonRecoverableDownside": true,
+      "timeSensitive": true,
+      "noCompetingFactorOutranks": true,
+      "isDecisionRequest": true
+    },
+    "inevitabilityGateRan": true,
+    "executionOverrideApplied": true,
+    "overrideRouteProfile": "decision_override",
+    "originalRoutePhaseCount": 11,
+    "finalRoutePhaseCount": 6,
+    "analysisPhaseSkipped": true,
+    "overrideAllowedPhaseFamilies": [
+      "decision",
+      "packaging"
+    ],
+    "sharpeningFailed": true,
+    "sharpeningFallback": "legacy_serializer",
+    "certificateGenerated": false,
+    "certificateSkipReason": "Validator checks not all passed (sharpening violations)",
+    "internalDataLeaked": false
+  }
+}
