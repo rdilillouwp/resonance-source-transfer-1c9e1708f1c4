@@ -865,18 +865,31 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
     const terminalResult = await runTerminalConvergence(sessionId);
 
     if (terminalResult.converged) {
-      await storage.updateSessionStatus(sessionId, "completed", -1);
-      console.log(`[FINALIZE] Session ${sessionId}: Terminal convergence PASSED — session completed`);
+      let certificateGenerated = false;
+      let certificateSkipReason: string | null = null;
 
       try {
         const { generateDecisionCertificate } = await import("./decision-certificate-generator");
         const cert = await generateDecisionCertificate(sessionId);
         if (cert) {
+          certificateGenerated = true;
           console.log(`[FINALIZE] Session ${sessionId}: Decision certificate generated (hash=${cert.certificateHash.slice(0, 16)}...)`);
+        } else {
+          certificateSkipReason = "Certificate generator returned null";
+          console.warn(`[FINALIZE] Session ${sessionId}: Certificate generation returned null — proceeding with completion`);
         }
       } catch (certErr: any) {
+        certificateSkipReason = certErr?.message || "Certificate generation threw an error";
         console.error(`[FINALIZE] Session ${sessionId}: Certificate generation failed:`, certErr?.message);
       }
+
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        certificateGenerated,
+        certificateSkipReason,
+      });
+
+      await storage.updateSessionStatus(sessionId, "completed", -1);
+      console.log(`[FINALIZE] Session ${sessionId}: Terminal convergence PASSED — session completed (certificate=${certificateGenerated})`);
     } else {
       await storage.updateSessionStatus(sessionId, "failed", -1);
       console.error(`[FINALIZE] Session ${sessionId}: Terminal convergence FAILED — session marked failed. Reason: ${terminalResult.reason}`);
@@ -991,17 +1004,42 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
     console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: No public output exists (strict serializer also failed)`);
     return { converged: false, reason: "No public decision output produced", missingFields: ["publicDecisionOutput"], terminalState: DecisionTerminalState.INCOMPLETE_STATE };
   }
-  const completionTruth = validateDecisionCompletionTruth(
-    strictResult || {
-      output: publicOutput,
-      serializerPassed: true,
-      sharpeningFailed: false,
-      sharpeningFallbackUsed: false,
+  if (!strictResult || !strictResult.strictSerializerUsed) {
+    console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Strict serializer was not used — decisionState missing or unavailable`);
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      decisionCompletionTruthPassed: false,
       strictSerializerUsed: false,
-      correctedFields: null,
-      reconciledConfidenceScore: null,
-      failureReason: null,
-    },
+      serializerPassed: false,
+      completionTruthFailureReason: "Strict serializer not available (no decisionState)",
+    });
+    return {
+      converged: false,
+      reason: "Strict serializer not available — decisionState missing",
+      missingFields: ["decisionState"],
+      terminalState: DecisionTerminalState.DECISION_OUTPUT_INVALID,
+    };
+  }
+
+  if (!strictResult.serializerPassed) {
+    console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Strict serializer FAILED — ${strictResult.failureReason}`);
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      decisionCompletionTruthPassed: false,
+      strictSerializerUsed: true,
+      serializerPassed: false,
+      sharpeningFailed: strictResult.sharpeningFailed,
+      sharpeningFallbackUsed: strictResult.sharpeningFallbackUsed,
+      completionTruthFailureReason: strictResult.failureReason,
+    });
+    return {
+      converged: false,
+      reason: `Strict serializer failed: ${strictResult.failureReason}`,
+      missingFields: [],
+      terminalState: DecisionTerminalState.DECISION_OUTPUT_INVALID,
+    };
+  }
+
+  const completionTruth = validateDecisionCompletionTruth(
+    strictResult,
     outputForTruth,
     decisionState,
   );
@@ -1012,8 +1050,19 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
     });
   }
 
+  const missingFieldsList = Object.entries(completionTruth.audit.fieldPresence)
+    .filter(([_, present]) => !present)
+    .map(([field]) => field);
+
   await storage.updateSessionAdaptiveIntelligence(sessionId, {
     completionTruthAudit: completionTruth.audit,
+    decisionCompletionTruthPassed: completionTruth.passed,
+    strictSerializerUsed: true,
+    serializerPassed: true,
+    sharpeningFailed: strictResult.sharpeningFailed,
+    sharpeningFallbackUsed: strictResult.sharpeningFallbackUsed,
+    missingDecisionFields: missingFieldsList.length > 0 ? missingFieldsList : null,
+    completionTruthFailureReason: completionTruth.passed ? null : completionTruth.failures.join("; "),
   });
 
   if (!completionTruth.passed) {
@@ -1030,10 +1079,8 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
     return {
       converged: false,
       reason: `Decision output completion truth failed: ${completionTruth.failures.join("; ")}`,
-      missingFields: Object.entries(completionTruth.audit.fieldPresence)
-        .filter(([_, present]) => !present)
-        .map(([field]) => field),
-      terminalState: "DECISION_OUTPUT_INVALID",
+      missingFields: missingFieldsList,
+      terminalState: DecisionTerminalState.DECISION_OUTPUT_INVALID,
     };
   }
 

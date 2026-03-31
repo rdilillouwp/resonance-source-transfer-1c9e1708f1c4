@@ -2469,15 +2469,11 @@ function buildDeterministicReversal(state: DecisionState): string | null {
   }
 
   const derivedReversal = deriveReversalFromDominantConstraint(dominant, state);
-  if (derivedReversal && derivedReversal.trim().length >= 10) {
-    console.log("[SYNTHESIS-CORRECTION] Deterministic reversal derived from dominant constraint neutralization");
-    return derivedReversal;
-  }
-
-  return null;
+  console.log("[SYNTHESIS-CORRECTION] Deterministic reversal derived from dominant constraint neutralization");
+  return derivedReversal;
 }
 
-function deriveReversalFromDominantConstraint(dominant: string, state: DecisionState): string | null {
+function deriveReversalFromDominantConstraint(dominant: string, state: DecisionState): string {
   const lower = dominant.toLowerCase();
   const userInput = (state.metadata.userInput || "").toLowerCase();
 
@@ -2509,7 +2505,7 @@ function deriveReversalFromDominantConstraint(dominant: string, state: DecisionS
     return `the condition driving this constraint (${cleanDominant.substring(0, 80)}) materially resolves or is neutralized`;
   }
 
-  return null;
+  return "the dominant constraint materially resolves or a guaranteed alternative eliminates the core risk";
 }
 
 function attemptReversalRecovery(state: DecisionState): string {
@@ -2597,6 +2593,32 @@ export function applySynthesisCorrectionLayer(state: DecisionState, options?: { 
   const previousPassOutputs: Map<string, string> = new Map();
   const unresolvedViolations: Set<string> = new Set();
 
+  const VIOLATION_FIELD_MAP: Record<string, keyof CorrectedOutput> = {
+    riskWhoWhatWhenHardFail: "primaryRisk",
+    actionMultipleActions: "doThisNext",
+    whySingleDriverViolation: "why",
+    fieldsEmpty: "decision",
+    reversalInsufficientToOverturn: "whatWouldMakeThisWrong",
+    decisionFrameNotAnchored: "decision",
+    synthesisOverrideGuard: "decision",
+  };
+
+  function getViolationFieldValue(violation: string, fields: CorrectedOutput): string {
+    const directField = VIOLATION_FIELD_MAP[violation];
+    if (directField) return fields[directField];
+
+    if (violation.startsWith("antiBlending_")) {
+      const suffix = violation.slice("antiBlending_".length) as keyof CorrectedOutput;
+      if (suffix in fields) return fields[suffix];
+    }
+    if (violation.startsWith("dominantAssertion_")) {
+      const suffix = violation.slice("dominantAssertion_".length) as keyof CorrectedOutput;
+      if (suffix in fields) return fields[suffix];
+    }
+
+    return JSON.stringify([fields.decision, fields.primaryRisk, fields.why, fields.whatWouldMakeThisWrong, fields.doThisNext, fields.confidence]);
+  }
+
   for (let pass = 0; pass < MAX_SHARPENING_ATTEMPTS; pass++) {
     totalSharpeningAttempts++;
 
@@ -2627,8 +2649,7 @@ export function applySynthesisCorrectionLayer(state: DecisionState, options?: { 
 
     if (pass > 0) {
       for (const violation of result.ruleViolations) {
-        const fieldKey = violation.includes("_") ? violation.split("_").slice(1).join("_") : violation;
-        const currentOutput = (current as any)[fieldKey] || "";
+        const currentOutput = getViolationFieldValue(violation, current);
         const prevOutput = previousPassOutputs.get(violation) || "";
         if (prevOutput && currentOutput === prevOutput) {
           unresolvedViolations.add(violation);
@@ -2639,8 +2660,7 @@ export function applySynthesisCorrectionLayer(state: DecisionState, options?: { 
       lastRuleViolations = result.ruleViolations.filter(v => !unresolvedViolations.has(v));
     } else {
       for (const violation of result.ruleViolations) {
-        const fieldKey = violation.includes("_") ? violation.split("_").slice(1).join("_") : violation;
-        previousPassOutputs.set(violation, (current as any)[fieldKey] || "");
+        previousPassOutputs.set(violation, getViolationFieldValue(violation, current));
       }
     }
 
