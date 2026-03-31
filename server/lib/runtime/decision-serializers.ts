@@ -583,6 +583,12 @@ export function serializePublicDecisionOutput(
     return LOCKED_FAILURE_RESPONSE;
   }
 
+  const resolution = resolveTerminalState(decisionState, integrity);
+  if (resolution.blocksOutput) {
+    console.warn(`[PUBLIC-SERIALIZER] Terminal state ${resolution.terminalState} blocks output (${resolution.outputBehavior}): ${resolution.reason}`);
+    return LOCKED_FAILURE_RESPONSE;
+  }
+
   const correctionResult = applySynthesisCorrectionLayer(decisionState, { decisionInevitable: options?.decisionInevitable });
 
   if (correctionResult.success && correctionResult.correctedFields) {
@@ -599,11 +605,6 @@ export function serializePublicDecisionOutput(
     } else {
       console.error("[PUBLIC-SERIALIZER] Locked builder returned null — missing required fields");
     }
-  }
-
-  const resolution = resolveTerminalState(decisionState, integrity);
-  if (resolution.blocksOutput) {
-    console.warn(`[PUBLIC-SERIALIZER] Terminal state ${resolution.terminalState} blocks output (${resolution.outputBehavior}): ${resolution.reason}`);
   }
 
   if (correctionResult.hardFail) {
@@ -633,6 +634,22 @@ export function serializePublicDecisionOutputStrict(
       correctedFields: null,
       reconciledConfidenceScore: null,
       failureReason: 'CORRUPTION_BLOCKS_OUTPUT',
+      lockedBuilderUsed: false,
+    };
+  }
+
+  const resolution = resolveTerminalState(decisionState, integrity);
+  if (resolution.blocksOutput) {
+    console.warn(`[STRICT-SERIALIZER] Terminal state ${resolution.terminalState} blocks output (${resolution.outputBehavior}): ${resolution.reason}`);
+    return {
+      output: null,
+      serializerPassed: false,
+      sharpeningFailed: false,
+      sharpeningFallbackUsed: false,
+      strictSerializerUsed: true,
+      correctedFields: null,
+      reconciledConfidenceScore: null,
+      failureReason: `TERMINAL_STATE_BLOCKS_OUTPUT: ${resolution.terminalState}`,
       lockedBuilderUsed: false,
     };
   }
