@@ -2441,9 +2441,34 @@ function formatOutput(fields: CorrectedOutput, baselineContrastLine?: string | n
   return lines.join("\n");
 }
 
-function buildDeterministicReversal(state: DecisionState): string | null {
+function buildDeterministicReversal(state: DecisionState): string {
   const dominant = state.dominantConstraint;
-  if (!dominant || !dominant.trim()) return null;
+  if (!dominant || !dominant.trim()) {
+    const fallbackSources = [
+      state.stability.reversalThreshold,
+      state.pressure.breakpoint,
+      state.pressure.criticalFailureMode,
+      ...(state.assumptionStatus.assumptions.filter(a => a.critical).map(a => a.text)),
+      ...(state.monitoring.alertConditions),
+    ].filter((s): s is string => !!s && s.trim().length >= 10);
+
+    if (fallbackSources.length > 0) {
+      const cleaned = stripBannedPhrases(fallbackSources[0]).trim();
+      if (cleaned.length >= 10) {
+        return `${cleaned.substring(0, 120)} is verified to have changed`;
+      }
+    }
+
+    const userInput = (state.metadata.userInput || "").trim();
+    if (userInput.length >= 10) {
+      const snippet = stripBannedPhrases(userInput).trim().substring(0, 100);
+      if (snippet.length >= 10) {
+        return `the primary factor in "${snippet}" is verified to have changed`;
+      }
+    }
+
+    return "the conditions underlying this decision are verified to have materially changed";
+  }
 
   const reversalThreshold = state.stability.reversalThreshold;
   if (reversalThreshold && reversalThreshold.trim().length >= 10) {
@@ -2507,18 +2532,18 @@ function deriveReversalFromDominantConstraint(dominant: string, state: DecisionS
 
   const cleanDominant = stripBannedPhrases(dominant).trim();
   if (cleanDominant.length >= 10) {
-    return `${cleanDominant.substring(0, 120)} ceases to be the binding constraint`;
+    return `${cleanDominant.substring(0, 120)} is verified to have changed or been eliminated`;
   }
 
   const rawUserInput = (state.metadata.userInput || "").trim();
   if (rawUserInput.length >= 15) {
     const inputSnippet = stripBannedPhrases(rawUserInput).trim().substring(0, 100);
     if (inputSnippet.length >= 10) {
-      return `the constraint described by "${inputSnippet}" is neutralized by a verified alternative`;
+      return `the constraint described by "${inputSnippet}" is verified to have changed or been eliminated`;
     }
   }
 
-  return `${dominant.trim().substring(0, 120)} ceases to be the binding constraint`;
+  return `${dominant.trim().substring(0, 120)} is verified to have changed or been eliminated`;
 }
 
 function attemptReversalRecovery(state: DecisionState): string {

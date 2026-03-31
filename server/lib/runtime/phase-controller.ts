@@ -902,13 +902,8 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
 
       if (certificateRequired) {
         const { validateDecisionCompletionTruth } = await import("./decision-validators");
-        const postCertSession = await storage.getSession(sessionId);
-        const postCertAI = (postCertSession?.adaptiveIntelligence as Record<string, unknown>) || {};
-        const postCertDecisionState = (postCertAI.decisionState as import("./decision-state").DecisionState) || null;
-        const postCertOutput = (postCertAI.publicDecisionOutput as string) || "";
-
-        const dummyStrict = {
-          output: postCertOutput,
+        const actualStrict = terminalResult.strictSerializationResult || {
+          output: (terminalResult.outputForTruth || ""),
           strictSerializerUsed: true,
           serializerPassed: true,
           sharpeningFailed: false,
@@ -917,11 +912,13 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           failureReason: null,
           reconciledConfidenceScore: null,
         } as import("./decision-serializers").StrictSerializationResult;
+        const actualDecisionState = terminalResult.decisionState || null;
+        const actualOutput = terminalResult.outputForTruth || "";
 
         const certTruth = validateDecisionCompletionTruth(
-          dummyStrict,
-          postCertOutput,
-          postCertDecisionState,
+          actualStrict,
+          actualOutput,
+          actualDecisionState,
           certOutcome,
         );
 
@@ -971,6 +968,9 @@ interface TerminalConvergenceResult {
   reason: string;
   missingFields: string[];
   terminalState?: string;
+  strictSerializationResult?: import("./decision-serializers").StrictSerializationResult | null;
+  decisionState?: import("./decision-state").DecisionState | null;
+  outputForTruth?: string;
 }
 
 async function runTerminalConvergence(sessionId: number): Promise<TerminalConvergenceResult> {
@@ -1178,7 +1178,15 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
   });
 
   console.log(`[TERMINAL-CONVERGENCE] Session ${sessionId}: CONVERGED — completion truth PASSED (terminal=${finalTerminalState})`);
-  return { converged: true, reason: "Valid public output — completion truth verified", missingFields: [], terminalState: finalTerminalState };
+  return {
+    converged: true,
+    reason: "Valid public output — completion truth verified",
+    missingFields: [],
+    terminalState: finalTerminalState,
+    strictSerializationResult: strictResult,
+    decisionState: decisionState,
+    outputForTruth,
+  };
 }
 
 function extractSectionValues(output: string, sections: string[]): Record<string, string> {
