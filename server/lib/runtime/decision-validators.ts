@@ -1174,6 +1174,12 @@ const PLACEHOLDER_PATTERNS = [
   /^TODO$/i,
   /^undefined$/i,
   /^null$/i,
+  /^NOT\s+SPECIFIED$/i,
+  /^UNKNOWN$/i,
+  /^NONE$/i,
+  /^pending$/i,
+  /^not\s+available$/i,
+  /^not\s+applicable$/i,
 ];
 
 function isPlaceholder(value: string): boolean {
@@ -1219,6 +1225,21 @@ export function validateDecisionCompletionTruth(
       fieldPresence["confidence"] = false;
       failures.push(`INVALID_CONFIDENCE: confidence label "${corrected.confidence}" is not a valid value`);
     }
+
+    const contentFields = [
+      { key: "decision", value: corrected.decision.trim() },
+      { key: "why", value: corrected.why.trim() },
+      { key: "primaryRisk", value: corrected.primaryRisk.trim() },
+      { key: "whatWouldMakeThisWrong", value: corrected.whatWouldMakeThisWrong.trim() },
+      { key: "doThisNext", value: corrected.doThisNext.trim() },
+    ];
+    for (let i = 0; i < contentFields.length; i++) {
+      for (let j = i + 1; j < contentFields.length; j++) {
+        if (contentFields[i].value.length >= 15 && contentFields[i].value === contentFields[j].value) {
+          failures.push(`DUPLICATE_FIELD: "${contentFields[i].key}" and "${contentFields[j].key}" have identical content`);
+        }
+      }
+    }
   } else {
     const outputTrimmed = publicOutput.trim();
     if (outputTrimmed.length < 50) {
@@ -1261,17 +1282,17 @@ export function validateDecisionCompletionTruth(
 
   let confidenceReconciled = false;
   let reconciledScore = serializationResult.reconciledConfidenceScore;
+  if (corrected && reconciledScore !== null) {
+    const expectedScore = confidenceLabelToScore(corrected.confidence);
+    if (expectedScore !== reconciledScore) {
+      failures.push(`CONFIDENCE_SCORE_LABEL_MISMATCH: label "${corrected.confidence}" maps to score ${expectedScore} but reconciled score is ${reconciledScore}`);
+    }
+  }
+
   if (decisionState && reconciledScore !== null) {
     const stateScore = decisionState.stability.confidenceScore;
     if (stateScore !== null && stateScore !== reconciledScore) {
       confidenceReconciled = true;
-    }
-  }
-
-  if (corrected && reconciledScore !== null) {
-    const expectedScore = confidenceLabelToScore(corrected.confidence);
-    if (expectedScore !== reconciledScore) {
-      failures.push(`CONFIDENCE_MISMATCH: label "${corrected.confidence}" maps to score ${expectedScore} but reconciled score is ${reconciledScore}`);
     }
   }
 

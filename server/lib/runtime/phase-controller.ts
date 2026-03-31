@@ -876,7 +876,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           console.log(`[FINALIZE] Session ${sessionId}: Decision certificate generated (hash=${cert.certificateHash.slice(0, 16)}...)`);
         } else {
           certificateSkipReason = "Certificate generator returned null";
-          console.warn(`[FINALIZE] Session ${sessionId}: Certificate generation returned null — proceeding with completion`);
+          console.warn(`[FINALIZE] Session ${sessionId}: Certificate generation returned null`);
         }
       } catch (certErr: any) {
         certificateSkipReason = certErr?.message || "Certificate generation threw an error";
@@ -888,8 +888,18 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         certificateSkipReason,
       });
 
-      await storage.updateSessionStatus(sessionId, "completed", -1);
-      console.log(`[FINALIZE] Session ${sessionId}: Terminal convergence PASSED — session completed (certificate=${certificateGenerated})`);
+      if (!certificateGenerated) {
+        await storage.updateSessionStatus(sessionId, "failed", -1);
+        console.error(`[FINALIZE] Session ${sessionId}: Certificate generation required but failed — session marked FAILED (reason: ${certificateSkipReason})`);
+        await logSessionEvent(sessionId, "terminal_convergence_failed", {
+          reason: `Certificate generation failed: ${certificateSkipReason}`,
+          certificateGenerated: false,
+          certificateSkipReason,
+        });
+      } else {
+        await storage.updateSessionStatus(sessionId, "completed", -1);
+        console.log(`[FINALIZE] Session ${sessionId}: Terminal convergence PASSED — session completed (certificate=${certificateGenerated})`);
+      }
     } else {
       await storage.updateSessionStatus(sessionId, "failed", -1);
       console.error(`[FINALIZE] Session ${sessionId}: Terminal convergence FAILED — session marked failed. Reason: ${terminalResult.reason}`);
