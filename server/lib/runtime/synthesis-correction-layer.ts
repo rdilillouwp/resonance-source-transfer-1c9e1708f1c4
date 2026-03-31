@@ -1966,7 +1966,7 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState, options
     }
   }
 
-  // ═══ VALIDATOR ORDER (6): Confidence Validation ═══
+  // ═══ VALIDATOR ORDER (6): Confidence Validation + Score Reconciliation ═══
   const sparseCheck = validateSparseInputConfidence(state);
   if (sparseCheck.cappedAt) {
     const currentConf = corrected.confidence;
@@ -1977,6 +1977,13 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState, options
       corrected.confidence = sparseCheck.cappedAt;
       corrections.push(`CONFIDENCE: capped to ${sparseCheck.cappedAt} (${sparseCheck.reason})`);
     }
+  }
+
+  const inlineReconciledScore = confidenceLabelToScore(corrected.confidence);
+  if (state.stability.confidenceScore !== null && inlineReconciledScore !== state.stability.confidenceScore) {
+    const priorScore = state.stability.confidenceScore;
+    state.stability.confidenceScore = inlineReconciledScore;
+    corrections.push(`CONFIDENCE-SCORE-RECONCILED: state score ${priorScore} → ${inlineReconciledScore} (aligned to label=${corrected.confidence})`);
   }
 
   const allPresent = corrected.decision.trim().length > 0
@@ -2482,8 +2489,6 @@ function deriveReversalFromDominantConstraint(dominant: string, state: DecisionS
   const stabilityPatterns = /\b(stable|stability|secure|security|steady|reliable|consistent|benefits?|insurance|healthcare)\b/i;
   const riskPatterns = /\b(risk|lose|losing|fail|bankrupt|harm|damage|irreversible)\b/i;
 
-  const inputForContext = state.metadata.userInput || dominant;
-
   if (incomePatterns.test(lower) && dependencyPatterns.test(lower + " " + userInput)) {
     return "the dependent care financial obligation materially resolves or equivalent income with benefits becomes contractually guaranteed";
   }
@@ -2502,18 +2507,18 @@ function deriveReversalFromDominantConstraint(dominant: string, state: DecisionS
 
   const cleanDominant = stripBannedPhrases(dominant).trim();
   if (cleanDominant.length >= 10) {
-    return `${cleanDominant.substring(0, 120)} no longer applies`;
+    return cleanDominant.substring(0, 150);
   }
 
   const rawUserInput = (state.metadata.userInput || "").trim();
   if (rawUserInput.length >= 15) {
-    const inputSnippet = stripBannedPhrases(rawUserInput).trim().substring(0, 100);
+    const inputSnippet = stripBannedPhrases(rawUserInput).trim().substring(0, 120);
     if (inputSnippet.length >= 10) {
-      return `the core factor in "${inputSnippet}" no longer applies`;
+      return inputSnippet;
     }
   }
 
-  return `${dominant.trim().substring(0, 120)} is no longer a factor`;
+  return dominant.trim().substring(0, 150);
 }
 
 function attemptReversalRecovery(state: DecisionState): string {

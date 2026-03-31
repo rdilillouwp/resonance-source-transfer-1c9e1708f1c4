@@ -901,34 +901,22 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
       });
 
       if (certificateRequired && !certificateGenerated) {
-        const { validateDecisionCompletionTruth } = await import("./decision-validators");
-        const postCertTruth = validateDecisionCompletionTruth(
-          { output: null, strictSerializerUsed: true, serializerPassed: true, sharpeningFailed: false, sharpeningFallbackUsed: false, correctedFields: null, failureReason: null, reconciledConfidenceScore: null },
-          "",
-          null,
-          certOutcome,
-        );
+        const certFailReason = `Certificate required but failed: ${certificateSkipReason}`;
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           terminalState: DecisionTerminalState.DECISION_OUTPUT_INVALID,
-          completionTruthCertificateGate: {
-            passed: false,
-            failures: postCertTruth.failures,
-            certificateOutcome: certOutcome,
-          },
+          decisionCompletionTruthPassed: false,
+          completionTruthFailureReason: certFailReason,
           terminalConvergence: {
             converged: false,
-            reason: `Certificate generation failed: ${certificateSkipReason}`,
-            certificateGenerated: false,
-            certificateRequired: true,
+            reason: certFailReason,
+            certificateOutcome: certOutcome,
           },
         });
         await storage.updateSessionStatus(sessionId, "failed", -1);
-        console.error(`[FINALIZE] Session ${sessionId}: Certificate required but failed — session marked FAILED, terminal state overridden to DECISION_OUTPUT_INVALID`);
+        console.error(`[FINALIZE] Session ${sessionId}: ${certFailReason} — session marked FAILED, terminal state overridden to DECISION_OUTPUT_INVALID`);
         await logSessionEvent(sessionId, "terminal_convergence_failed", {
-          reason: `Certificate generation failed: ${certificateSkipReason}`,
-          certificateGenerated: false,
-          certificateRequired: true,
-          completionTruthCertGateFailures: postCertTruth.failures,
+          reason: certFailReason,
+          certificateOutcome: certOutcome,
         });
       } else {
         await storage.updateSessionStatus(sessionId, "completed", -1);
