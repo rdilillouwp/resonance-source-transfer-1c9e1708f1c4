@@ -1152,6 +1152,12 @@ export async function runAllDecisionValidators(
   return { allPassed, results };
 }
 
+export interface CertificateOutcome {
+  required: boolean;
+  generated: boolean;
+  skipReason: string | null;
+}
+
 export interface CompletionTruthResult {
   passed: boolean;
   failures: string[];
@@ -1163,6 +1169,7 @@ export interface CompletionTruthResult {
     sharpeningPassed: boolean;
     fallbackUsed: boolean;
     confidenceReconciled: boolean;
+    certificateOutcome: CertificateOutcome | null;
   };
 }
 
@@ -1328,6 +1335,7 @@ export function validateDecisionCompletionTruth(
   serializationResult: StrictSerializationResult,
   publicOutput: string,
   decisionState: DecisionState | null | undefined,
+  certificateOutcome?: CertificateOutcome | null,
 ): CompletionTruthResult {
   const failures: string[] = [];
   const now = Date.now();
@@ -1390,6 +1398,11 @@ export function validateDecisionCompletionTruth(
     }
   }
 
+  const certOutcome = certificateOutcome || null;
+  if (certOutcome && certOutcome.required && !certOutcome.generated) {
+    failures.push(`CERTIFICATE_REQUIRED_NOT_GENERATED: certificate was required but failed (${certOutcome.skipReason || "unknown reason"})`);
+  }
+
   return {
     passed: failures.length === 0,
     failures,
@@ -1401,6 +1414,7 @@ export function validateDecisionCompletionTruth(
       sharpeningPassed: !serializationResult.sharpeningFailed,
       fallbackUsed: serializationResult.sharpeningFallbackUsed,
       confidenceReconciled,
+      certificateOutcome: certOutcome,
     },
   };
 }

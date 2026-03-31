@@ -15,7 +15,7 @@ import { runPostSessionIntelligencePipelines } from "./intelligence-pipeline-tri
 import { runGoalValidation } from "./goal-validation-engine";
 import { getMemoryContext } from "../memory-gate";
 import { createHash } from "crypto";
-import { createInitialDecisionState, mergeStateDelta, extractStateDeltaFromPhaseOutput, type DecisionState, type StateTransitionRecord } from "./decision-state";
+import { createInitialDecisionState, mergeStateDelta, extractStateDeltaFromPhaseOutput, DecisionTerminalState, type DecisionState, type StateTransitionRecord } from "./decision-state";
 import { detectPhaseCorruption, buildCorruptionRetryContext, createRunIntegrity, validateTerminalTruth, MAX_CORRUPTION_RECOVERY_ATTEMPTS, type RunIntegrity } from "./corruption-detector";
 import { isEnhancingPhase } from "./sufficiency-gate";
 import { evaluateTerminalExitDecision } from "./execution-governor";
@@ -888,6 +888,12 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         console.error(`[FINALIZE] Session ${sessionId}: Certificate generation failed:`, certErr?.message);
       }
 
+      const certOutcome = {
+        required: certificateRequired,
+        generated: certificateGenerated,
+        skipReason: certificateSkipReason,
+      };
+
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
         certificateGenerated,
         certificateSkipReason,
@@ -895,8 +901,20 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
       });
 
       if (certificateRequired && !certificateGenerated) {
+        const { validateDecisionCompletionTruth } = await import("./decision-validators");
+        const postCertTruth = validateDecisionCompletionTruth(
+          { output: null, strictSerializerUsed: true, serializerPassed: true, sharpeningFailed: false, sharpeningFallbackUsed: false, correctedFields: null, failureReason: null, reconciledConfidenceScore: null },
+          "",
+          null,
+          certOutcome,
+        );
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           terminalState: DecisionTerminalState.DECISION_OUTPUT_INVALID,
+          completionTruthCertificateGate: {
+            passed: false,
+            failures: postCertTruth.failures,
+            certificateOutcome: certOutcome,
+          },
           terminalConvergence: {
             converged: false,
             reason: `Certificate generation failed: ${certificateSkipReason}`,
@@ -910,6 +928,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           reason: `Certificate generation failed: ${certificateSkipReason}`,
           certificateGenerated: false,
           certificateRequired: true,
+          completionTruthCertGateFailures: postCertTruth.failures,
         });
       } else {
         await storage.updateSessionStatus(sessionId, "completed", -1);

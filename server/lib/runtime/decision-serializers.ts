@@ -3,6 +3,7 @@ import { DecisionTerminalState, mapConfidenceScore, confidenceLabelToScore, reso
 import { validatePublicSerializerBoundary } from "./decision-validators";
 import { applySynthesisCorrectionLayer, buildCorrectionLayerErrorOutput } from "./synthesis-correction-layer";
 import type { CorrectedOutput } from "./synthesis-correction-layer";
+export type { CorrectedOutput } from "./synthesis-correction-layer";
 import type { PublicDecisionDTO } from "../admin-access-control/public-dto";
 import { validatePublicSerializerBoundaryStrict, validatePublicDecisionAllowlist } from "../admin-access-control/validators";
 
