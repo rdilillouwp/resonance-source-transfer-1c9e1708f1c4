@@ -1,7 +1,7 @@
-export type ComplexityTier = "express" | "standard" | "deep";
+export type ComplexityTier = "express" | "low-depth" | "standard" | "deep";
 export type RouteProfile = "full" | "creative" | "analysis" | "psych" | "express";
 
-export const COMPLEXITY_TIERS: readonly ComplexityTier[] = ["express", "standard", "deep"] as const;
+export const COMPLEXITY_TIERS: readonly ComplexityTier[] = ["express", "low-depth", "standard", "deep"] as const;
 
 export const PROTECTED_CATEGORIES: readonly string[] = [
   "identity-analysis",
@@ -141,6 +141,12 @@ export const SCORING_PROFILES: Record<ComplexityTier, ScoringExpectations> = {
     baselineCompletionThreshold: 1.0,
     expectedDepthLevel: "shallow",
   },
+  "low-depth": {
+    minExpectedPhases: 2,
+    maxRetryPenaltyMultiplier: 0.5,
+    baselineCompletionThreshold: 1.0,
+    expectedDepthLevel: "shallow",
+  },
   standard: {
     minExpectedPhases: 7,
     maxRetryPenaltyMultiplier: 0.75,
@@ -221,6 +227,7 @@ export interface RouteMutationLog {
   calibrationFlags: CalibrationMetricKey[];
   lowDepthEntry?: boolean;
   depthCalibration: DepthCalibrationLogEntry | null;
+  [key: string]: unknown;
 }
 
 export function createInitialMutationLog(

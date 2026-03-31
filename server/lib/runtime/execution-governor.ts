@@ -17,6 +17,7 @@ export interface RouteDetectionResult {
   rationale: string[];
   complexityTier: ComplexityTier;
   routeMutationLog: Record<string, unknown> | null | undefined;
+  [key: string]: unknown;
   routeDepthLabel: string;
 }
 
@@ -735,7 +736,7 @@ export function governorValidateRoute(
   const adjustments: string[] = [];
   let finalPhaseIds = [...proposedPhaseIds];
 
-  const isDecisionValidation = decisionState?.isDecisionSession ?? false;
+  const isDecisionValidation = decisionState?.inputType === "decision";
   if (finalPhaseIds.length > budget.maxCalls && !isDecisionValidation) {
     const excess = finalPhaseIds.length - budget.maxCalls;
     adjustments.push(`Route trimmed: ${excess} trailing phases removed to fit ${tier} tier budget of ${budget.maxCalls}`);
@@ -901,7 +902,7 @@ export async function logClassificationTelemetry(
       attempt: 0,
       tier: telemetry.assignedTier,
       composite_score: telemetry.scores.composite,
-      hard_override: telemetry.hardOverride,
+      hard_override: !!telemetry.hardOverride,
       config_version: telemetry.configVersion,
       retries_triggered: telemetry.retriesTriggered,
       validation_failures: telemetry.validationFailures,

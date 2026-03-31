@@ -29,6 +29,11 @@ interface SessionProof {
   inputHash?: string;
   executionHash?: string;
   validationResult: string;
+  hashChain?: {
+    proofVersion?: number;
+    chain?: string[];
+    rootHash?: string;
+  };
 }
 
 interface SelfCorrectionReport {

@@ -213,7 +213,7 @@ app.use((req, res, next) => {
         for (const s of stuckSessions) {
           if (s.status === "finalizing") {
             console.log(`[RECOVERY] Session ${s.id}: Was finalizing — marking completed (synthesis may be lost)`);
-            await storage.updateSessionStatus(s.id, "completed", undefined);
+            await storage.updateSessionStatus(s.id, "completed", s.currentPhaseIndex);
             await storage.createAuditLog({
               sessionId: s.id,
               action: "session_recovery_finalized",
@@ -236,7 +236,7 @@ app.use((req, res, next) => {
               });
             } else {
               console.log(`[RECOVERY] Session ${s.id}: No progress — marking failed`);
-              await storage.updateSessionStatus(s.id, "failed", undefined);
+              await storage.updateSessionStatus(s.id, "failed", 0);
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "session_recovery_failed",

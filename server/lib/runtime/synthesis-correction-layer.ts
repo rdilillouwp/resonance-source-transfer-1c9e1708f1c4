@@ -3217,7 +3217,7 @@ export function applySynthesisCorrectionLayer(state: DecisionState, options?: { 
       if (current.why) allCorrections.push("WHY: recovered from fallback source");
     }
 
-    const preservedFields: Partial<CorrectedOutput> = {};
+    const preservedFields: Record<string, unknown> = {};
     if (unresolvedViolations.size > 0) {
       for (const violation of unresolvedViolations) {
         const fieldKey = VIOLATION_FIELD_MAP[violation];
@@ -3238,7 +3238,7 @@ export function applySynthesisCorrectionLayer(state: DecisionState, options?: { 
     if (Object.keys(preservedFields).length > 0) {
       for (const [field, value] of Object.entries(preservedFields)) {
         if (value !== undefined) {
-          (current as Record<string, string>)[field] = value;
+          (current as Record<string, string>)[field] = value as string;
         }
       }
     }

@@ -1063,7 +1063,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
             reason: "Strict serialization metadata missing from convergence result",
             certificateOutcome: certOutcome,
           });
-          return;
+          return { ecpeSummary: null };
         }
         const actualStrict = terminalResult.strictSerializationResult;
         const actualDecisionState = terminalResult.decisionState || null;
@@ -1160,7 +1160,7 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
   const publicOutput = (ai.publicDecisionOutput as string) || "";
   const integrity = sessionRunIntegrity.get(sessionId) || createRunIntegrity();
   const decisionState = ai.decisionState as DecisionState | undefined;
-  const convergenceUserInput = session.input || (ai.userInput as string) || "";
+  const convergenceUserInput = (ai.userInput as string) || "";
 
   const { resolveTerminalState, DecisionTerminalState } = await import("./decision-state");
 

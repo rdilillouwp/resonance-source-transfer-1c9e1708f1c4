@@ -244,11 +244,11 @@ export function ExecutionProofPanel({ proof, integrityScore }: { proof: Executio
       <SystemBundleField label="Provider" value={proof.provider} />
       <SystemBundleField label="Input Hash" value={proof.inputHash} />
       <SystemBundleField label="Verification ID" value={proof.executionHash} />
-      {proof.rootHash && (
-        <SystemBundleField label="Root Hash" value={proof.rootHash} data-testid="text-root-hash" />
+      {proof.hashChain?.rootHash && (
+        <SystemBundleField label="Root Hash" value={proof.hashChain.rootHash} data-testid="text-root-hash" />
       )}
-      {proof.chain && proof.chain.length > 0 && (
-        <SystemBundleField label="Chain Length" value={String(proof.chain.length)} data-testid="text-chain-length" />
+      {proof.hashChain?.chain && proof.hashChain.chain.length > 0 && (
+        <SystemBundleField label="Chain Length" value={String(proof.hashChain.chain.length)} data-testid="text-chain-length" />
       )}
       <SystemBundleField label="Quality Score" value={integrityScore != null ? `${(integrityScore * 100).toFixed(1)}%` : undefined} />
       <SystemBundleField label="Quality Checks" value={String(proof.totalRetries)} />

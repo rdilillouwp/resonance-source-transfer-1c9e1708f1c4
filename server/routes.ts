@@ -662,6 +662,7 @@ async function runSequentialLoop(
         continue;
       }
 
+      if ("timedOut" in advResult) continue;
       const phaseResult = advResult;
 
       if (phaseResult.dependencyViolation) {
@@ -1059,7 +1060,7 @@ async function runSequentialLoop(
             (cd.reasons as string[]).forEach((r, i) => { proofConstraints[`constraint_${i}`] = r; });
           }
         }
-        const proofRisk = proofSession.status === "hardlocked" ? "HIGH" : proofSession.status === "completed_with_errors" ? "MEDIUM" : "LOW";
+        const proofRisk = (proofSession.status as string) === "hardlocked" ? "HIGH" : proofSession.status === "completed_with_errors" ? "MEDIUM" : "LOW";
         const proofConfidence = computeIntegrityScore(
           proofSession.status as any,
           proofPhaseExecs.reduce((s, p) => s + (p.retries ?? 0), 0),
@@ -1151,7 +1152,7 @@ async function runSequentialLoop(
             const { runPreSynthesisEnforcementSequence } = await import("./lib/runtime/constraint-selection-engine");
             const { extractDecisionStateFromSynthesis } = await import("./lib/runtime/decision-state");
             const fallbackAI = (preSynthSession.adaptiveIntelligence as Record<string, unknown>) || {};
-            const fallbackDecisionState = extractDecisionStateFromSynthesis(synthStandard, sessionId, synthOriginalInput, synthRouteProfile, synthPhaseOutputs.length, fallbackAI.confidenceLevel, fallbackAI);
+            const fallbackDecisionState = extractDecisionStateFromSynthesis(synthStandard, sessionId, synthOriginalInput, synthRouteProfile, synthPhaseOutputs.length, fallbackAI.confidenceLevel as string | undefined, fallbackAI);
             if (fallbackDecisionState.constraintSelection && fallbackDecisionState.constraintSelection.candidates.length > 0) {
               const fallbackMode = createActiveModeFromAI(fallbackAI);
               const preSynthCheck = await runPreSynthesisEnforcementSequence(fallbackDecisionState, synthOriginalInput, fallbackMode);
@@ -1285,7 +1286,7 @@ async function runSequentialLoop(
 
             if (validationResults.allPassed && terminalResolution.terminalState === "VALID_DECISION") {
               try {
-                await storage.updateSessionStatus(sessionId, "completed", undefined);
+                await storage.updateSessionStatus(sessionId, "completed", -1);
                 const { generateDecisionCertificate } = await import("./lib/runtime/decision-certificate-generator");
                 const certResult = await generateDecisionCertificate(sessionId);
                 if (certResult.certificate) {
@@ -1347,7 +1348,7 @@ async function runSequentialLoop(
             const { extractDecisionStateFromSynthesis } = await import("./lib/runtime/decision-state");
             const safetyAI = (freshSession.adaptiveIntelligence as Record<string, unknown>) || {};
             const safetyMode = createActiveModeFromAI(safetyAI);
-            const safetyDecisionState = extractDecisionStateFromSynthesis(safetyStandard, sessionId, safetyInput, safetyRouteProfile, safetyPhaseOutputs.length, safetyAI.confidenceLevel, safetyAI);
+            const safetyDecisionState = extractDecisionStateFromSynthesis(safetyStandard, sessionId, safetyInput, safetyRouteProfile, safetyPhaseOutputs.length, safetyAI.confidenceLevel as string | undefined, safetyAI);
             if (safetyDecisionState.constraintSelection && safetyDecisionState.constraintSelection.candidates.length > 0) {
               const preSynthCheck = await runPreSynthesisEnforcementSequence(safetyDecisionState, safetyInput, safetyMode);
               if (!preSynthCheck.passed) {
@@ -1491,7 +1492,7 @@ async function runSequentialLoop(
         if (completionTruthAI.isDecisionSession) {
           const { validateCompletionTruth } = await import("./lib/runtime/decision-route-authority");
           const publicOutput = completionTruthAI.publicDecisionOutput as string | null | undefined;
-          const routeUserInput = postSynthFresh.input || (completionTruthAI.userInput as string) || "";
+          const routeUserInput = (completionTruthAI.userInput as string) || "";
           const routeCompletionTruthData = completionTruthAI.completionTruth as { lockedBuilderUsed?: boolean; serializerPassed?: boolean } | undefined;
           const completionTruth = validateCompletionTruth(publicOutput, true, routeUserInput, {
             lockedBuilderUsed: routeCompletionTruthData?.lockedBuilderUsed,
@@ -1840,7 +1841,7 @@ function classifyComplexity(
 
   function applyFloor(tier: ComplexityTier): ComplexityTier {
     if (!hasProtection) return tier;
-    const tierRank: Record<ComplexityTier, number> = { express: 0, standard: 1, deep: 2 };
+    const tierRank: Record<ComplexityTier, number> = { express: 0, "low-depth": 0, standard: 1, deep: 2 };
     return tierRank[tier] >= tierRank[protectedFloor] ? tier : protectedFloor;
   }
 
@@ -5756,7 +5757,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                 const { runPreSynthesisEnforcementSequence } = await import("./lib/runtime/constraint-selection-engine");
                 const { extractDecisionStateFromSynthesis } = await import("./lib/runtime/decision-state");
                 const testAI = (testSession.adaptiveIntelligence as Record<string, unknown>) || {};
-                const testDecisionState = extractDecisionStateFromSynthesis(synthStandard, session.id, synthOriginalInput, routeProfile || "test_mode", synthPhaseOutputs.length, testAI.confidenceLevel, testAI);
+                const testDecisionState = extractDecisionStateFromSynthesis(synthStandard, session.id, synthOriginalInput, routeProfile || "test_mode", synthPhaseOutputs.length, testAI.confidenceLevel as string | undefined, testAI);
                 if (testDecisionState.constraintSelection && testDecisionState.constraintSelection.candidates.length > 0) {
                   const testMode = createActiveModeFromAI(testAI);
                   const preSynthCheck = await runPreSynthesisEnforcementSequence(testDecisionState, synthOriginalInput, testMode);
@@ -7782,16 +7783,16 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       try {
         const adminKey = await resolveAdminApiKey("openai");
-        const aiResponse = await callModel(
-          "openai",
-          adminKey || undefined,
-          [{ role: "system", content: "You generate personalized onboarding content. Respond only with valid JSON." }, { role: "user", content: prompt }],
-          1200
-        );
+        const aiResponse = await callModel({
+          provider: "openai",
+          userApiKey: adminKey || undefined,
+          messages: [{ role: "system", content: "You generate personalized onboarding content. Respond only with valid JSON." }, { role: "user", content: prompt }],
+          maxTokens: 1200,
+        });
 
         let landing: { greeting: string; description: string; prompts: { title: string; prompt: string }[] };
         try {
-          const cleaned = aiResponse.replace(/```json\n?|\n?```/g, "").trim();
+          const cleaned = aiResponse.output.replace(/```json\n?|\n?```/g, "").trim();
           landing = JSON.parse(cleaned);
         } catch {
           landing = {
@@ -9093,8 +9094,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         phaseIds: string[];
         rationale: string[];
         complexityTier: ComplexityTier;
-        routeMutationLog: RouteMutationLog;
+        routeMutationLog: RouteMutationLog | Record<string, unknown> | null | undefined;
         routeDepthLabel: string;
+        [key: string]: unknown;
       };
 
       let complexityWarning: string | null = null;
@@ -9156,7 +9158,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       if (decisionRouteAuth.classification.isDecision) {
         isDecisionSession = true;
         if (decisionRouteAuth.routeProfile) {
-          routeProfile = decisionRouteAuth.routeProfile;
+          routeProfile = decisionRouteAuth.routeProfile as typeof routeProfile;
         }
         if (decisionRouteAuth.enforcedPhaseIds) {
           phaseRoute = decisionRouteAuth.enforcedPhaseIds;
@@ -9274,8 +9276,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             routeFinal: routeProfile,
             bypassEligible: lowDepthCandidate,
             bypassReason: lowDepthCandidate ? "low-depth classifier matched" : "low-depth classifier rejected",
-            depthCalibrationFired: detected.routeMutationLog?.depthCalibration?.overrideToFullProtocol ?? false,
-            depthCalibrationReasons: detected.routeMutationLog?.depthCalibration?.firedReasons ?? [],
+            depthCalibrationFired: (detected.routeMutationLog as RouteMutationLog | null)?.depthCalibration?.overrideToFullProtocol ?? false,
+            depthCalibrationReasons: (detected.routeMutationLog as RouteMutationLog | null)?.depthCalibration?.firedReasons ?? [],
             wordCount: input.trim().split(/\s+/).filter(Boolean).length,
             routeDecisionPath: routeRationale.join(" → "),
           },
@@ -9770,7 +9772,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                 }
               }
               if (!shouldSkipRouteAdaptation(sessionInevitableMode)) {
-                const govAdapt = governorAdaptRoute(governorSessionTier, currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: detected.routeMutationLog.lowDepthEntry === true, originalInput: input });
+                const govAdapt = governorAdaptRoute(governorSessionTier, currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: (detected.routeMutationLog as RouteMutationLog | null)?.lowDepthEntry === true, originalInput: input });
                 if (govAdapt.adaptation.added.length > 0 || govAdapt.adaptation.removed.length > 0) {
                   if (govAdapt.approved && govAdapt.newRoute) {
                     liveRoute = govAdapt.newRoute;
@@ -10014,6 +10016,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       let routeProfile = detected.profile;
       let phaseRoute = detected.phaseIds;
       const compRouteRationale = detected.rationale;
+      const governorSessionTier = govCompResult.tier;
 
       const { applyDecisionRouteAuthorityToSession: applyDRAComp, buildDecisionAIMetadata: buildDRAMetaComp, logRouteAuthorityEvent: logDRAComp } = await import("./lib/runtime/decision-route-authority");
       const compProtocolPhases = (protocol.definition as any)?.phases ?? [];
@@ -10021,7 +10024,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const compIsDecisionSession = compDRA.isDecisionSession;
       if (compIsDecisionSession) {
         phaseRoute = compDRA.phaseRoute;
-        if (compDRA.routeProfile) routeProfile = compDRA.routeProfile;
+        if (compDRA.routeProfile) routeProfile = compDRA.routeProfile as typeof routeProfile;
       }
 
       if (runToken && !isAdminSession) {
@@ -10256,7 +10259,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                   } catch (structErr) {
                     console.error(`[structure-stream] Extraction failed for comp session ${currentSid}:`, structErr);
                   }
-                  const govAdapt = governorAdaptRoute(governorSessionTier, currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: detected.routeMutationLog.lowDepthEntry === true, originalInput: compEnrichedInput });
+                  const govAdapt = governorAdaptRoute(governorSessionTier, currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: (detected.routeMutationLog as RouteMutationLog | null)?.lowDepthEntry === true, originalInput: compEnrichedInput });
                   if (govAdapt.adaptation.added.length > 0 || govAdapt.adaptation.removed.length > 0) {
                     if (govAdapt.approved && govAdapt.newRoute) {
                       liveRoute = govAdapt.newRoute;
@@ -10959,7 +10962,7 @@ Be specific about content differences, not process details. Do not mention inter
       }
       const normalizedStatus = (session.status === "hardlocked_reviewable" ? "hardlocked" : session.status) as "completed" | "hardlocked";
       const executedViewPhaseCount = passedPhases.length;
-      const routePhaseCount = executedViewPhaseCount > 0 && executedViewPhaseCount < ((session.phaseRoute as string[] || ALL_PHASE_IDS).length) && (session.status === "completed" || session.status === "finalizing")
+      const routePhaseCount = executedViewPhaseCount > 0 && executedViewPhaseCount < ((session.phaseRoute as string[] || ALL_PHASE_IDS).length) && (session.status === "completed" || (session.status as string) === "finalizing")
         ? executedViewPhaseCount
         : (session.phaseRoute as string[] || ALL_PHASE_IDS).length;
 
@@ -14686,8 +14689,8 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
               benchmarkId: benchmark.id, status: "completed",
               singlePassOutput: benchResult.singlePassOutput || "",
               pipelineOutput: benchResult.pipelineOutput || "",
-              singlePassScore: { composite: scoreResult.singlePassScore },
-              pipelineScore: { composite: scoreResult.pipelineScore },
+              singlePassScore: scoreResult.singlePassScore,
+              pipelineScore: scoreResult.pipelineScore,
               contradictionCountSingle: scoreResult.contradictionCountSingle,
               contradictionCountPipeline: scoreResult.contradictionCountPipeline,
               citationCountSingle: scoreResult.citationCountSingle,

@@ -848,7 +848,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
         return res.status(429).json({ error: "Rate limit exceeded. Max 20 requests per minute." });
       }
 
-      const sessionId = parseInt(req.params.sessionId, 10);
+      const sessionId = parseInt(String(req.params.sessionId), 10);
       if (isNaN(sessionId) || sessionId <= 0) {
         return res.status(400).json({ error: "Invalid session ID." });
       }

@@ -500,7 +500,7 @@ export function mergeStateDelta(
         ...state.overrideAuditTrail,
         {
           previousDecision: state.finalDecision || "",
-          newDecision: delta.finalDecision,
+          newDecision: delta.finalDecision || "",
           sourcePhase,
           reason: `tier_${tier}_rejected`,
           triggeringCondition: state.authority.decisionLocked ? "authority_block" : "tier_restriction",
@@ -513,7 +513,7 @@ export function mergeStateDelta(
           ...state.overrideAuditTrail,
           {
             previousDecision: state.finalDecision,
-            newDecision: delta.finalDecision,
+            newDecision: delta.finalDecision || "",
             sourcePhase,
             reason: state.authority.decisionLocked ? "tier_1_override" : "progressive_update",
             triggeringCondition: state.authority.decisionLocked ? "governing_phase_update" : "progressive_phase_completion",

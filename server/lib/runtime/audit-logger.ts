@@ -8,7 +8,9 @@ export type TelemetryEventType =
   | "module_completed"
   | "retry_scheduled"
   | "retry_exhausted"
-  | "run_completed";
+  | "run_completed"
+  | "phase_timeout"
+  | "governor_classification";
 
 export interface TelemetryEvent {
   event: TelemetryEventType;
@@ -25,6 +27,11 @@ export interface TelemetryEvent {
   completion_tokens?: number;
   phase_count?: number;
   ef_count?: number;
+  timeout_ms?: number;
+  tier?: string;
+  composite_score?: number;
+  hard_override?: boolean;
+  [key: string]: unknown;
 }
 
 export async function logTelemetryEvent(

@@ -40,7 +40,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = useCallback(async (email: string, password: string, totpCode?: string): Promise<{ requires2FA?: boolean; error?: string }> => {
     try {
       const csrf = getCsrfToken();
-      const csrfHeaders = csrf ? { "x-csrf-token": csrf } : {};
+      const csrfHeaders: Record<string, string> = csrf ? { "x-csrf-token": csrf } : {};
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...csrfHeaders },
@@ -61,7 +61,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const register = useCallback(async (email: string, password: string, displayName: string): Promise<{ error?: string }> => {
     try {
       const csrf = getCsrfToken();
-      const csrfHeaders = csrf ? { "x-csrf-token": csrf } : {};
+      const csrfHeaders: Record<string, string> = csrf ? { "x-csrf-token": csrf } : {};
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...csrfHeaders },

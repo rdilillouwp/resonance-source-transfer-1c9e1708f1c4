@@ -98,7 +98,7 @@ export function generateDecisionProof(input: DecisionProofInput): DecisionProofO
   const reasoningFingerprint = computeReasoningFingerprint(input.reasoning);
   const timestamp = Date.now();
 
-  const partial: Omit<DecisionProofObject, "executionHash"> = {
+  const core = {
     proofVersion: DECISION_PROOF_VERSION,
     protocolVersion: input.protocolVersion || "1.1",
     executionVersion: input.executionVersion || "legacy",
@@ -108,6 +108,7 @@ export function generateDecisionProof(input: DecisionProofInput): DecisionProofO
     reasoningFingerprint,
     constraintMap: input.constraints,
     confidence: input.confidence,
+    signature: "",
     timestamp,
     replay: {
       executionPath: input.executionPath,
@@ -119,10 +120,10 @@ export function generateDecisionProof(input: DecisionProofInput): DecisionProofO
     runId: `RUN-${input.sessionId.toString().padStart(5, "0")}`,
   };
 
-  const executionHash = computeExecutionHash(partial);
+  const executionHash = computeExecutionHash(core);
   const signature = computeSignature(executionHash);
 
-  return { ...partial, executionHash, signature };
+  return { ...core, executionHash, signature };
 }
 
 export interface VerifyDecisionProofResult {
@@ -138,7 +139,7 @@ export function verifyDecisionProof(proof: DecisionProofObject): VerifyDecisionP
   const mismatches: string[] = [];
 
   const { executionHash, signature, ...rest } = proof;
-  const recomputedHash = computeExecutionHash(rest);
+  const recomputedHash = computeExecutionHash(rest as Omit<DecisionProofObject, "executionHash">);
 
   if (recomputedHash !== executionHash) {
     mismatches.push(`execution_hash: expected ${recomputedHash.slice(0, 16)}..., got ${executionHash.slice(0, 16)}...`);

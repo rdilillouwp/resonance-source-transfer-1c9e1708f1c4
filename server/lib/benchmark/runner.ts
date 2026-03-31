@@ -1,5 +1,6 @@
 import { callModel } from "../runtime/providers";
 import { storage } from "../../storage";
+import type { ProtocolDefinition } from "../runtime/types";
 
 export interface BenchmarkRunResult {
   singlePassOutput: string;
@@ -62,11 +63,11 @@ export async function runPipelineForBenchmark(input: string): Promise<{ output: 
 
   const { advanceSession } = await import("../runtime/phase-controller");
 
-  const protocolDef = {
+  const protocolDef: ProtocolDefinition = {
     id: protocolRow.id,
     name: protocolRow.name,
     version: protocolRow.version,
-    definition: { phases: phasesData.phases },
+    definition: { phases: phasesData.phases as ProtocolDefinition["definition"]["phases"] },
   };
 
   const routePhases = (await storage.getSession(session.id))?.phaseRoute as string[] | null;

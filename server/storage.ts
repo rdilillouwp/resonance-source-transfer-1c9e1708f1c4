@@ -891,6 +891,11 @@ export class DatabaseStorage implements IStorage {
       if (isSingleUseFullyConsumed) {
         const codeAge = code.createdAt ? now - new Date(code.createdAt).getTime() : 0;
         if (codeAge > 24 * 60 * 60 * 1000) {
+          const referencingAccounts = await db.select({ id: accounts.id }).from(accounts).where(eq(accounts.inviteCodeId, code.id));
+          if (referencingAccounts.length > 0) {
+            console.log(`[invite-cleanup] Skipping code ${code.id} (${code.code}) — still referenced by ${referencingAccounts.length} account(s)`);
+            continue;
+          }
           await this.deleteInviteCode(code.id);
           deletedCount++;
           console.log(`[invite-cleanup] Deleted fully-used single-use code ${code.id} (${code.code})`);

@@ -89,7 +89,7 @@ export const getQueryFn: <T>(options: {
     if (isAdminPath(url)) {
       return json;
     }
-    return stripAdminFieldsFromResponse(json) as Awaited<ReturnType<QueryFunction<T>>>;
+    return stripAdminFieldsFromResponse(json);
   };
 
 export const ADMIN_QUERY_KEY_PREFIX = "admin" as const;
