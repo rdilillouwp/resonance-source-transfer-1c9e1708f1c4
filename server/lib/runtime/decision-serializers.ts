@@ -360,7 +360,8 @@ const HARD_BLOCK_VALIDATORS = new Set([
 
 export function buildValidatorFailsafeOutput(
   decisionState: DecisionState,
-  validationResults: { allPassed: boolean; results: Record<string, { valid: boolean; errors: string[]; warnings: string[] }> }
+  validationResults: { allPassed: boolean; results: Record<string, { valid: boolean; errors: string[]; warnings: string[] }> },
+  options?: { decisionInevitable?: boolean },
 ): string {
   const failedValidators = Object.entries(validationResults.results)
     .filter(([, v]) => !v.valid)
@@ -376,7 +377,7 @@ export function buildValidatorFailsafeOutput(
     console.error(`[VALIDATOR-FAILSAFE] Hard block on validators: ${hardBlockFailures.join(", ")} — ${errorDetails}`);
   }
 
-  return serializePublicDecisionOutput(decisionState);
+  return serializePublicDecisionOutput(decisionState, undefined, options);
 }
 
 export function stripSelectionTraceFromPublicOutput(decisionState: DecisionState): DecisionState {

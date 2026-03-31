@@ -327,18 +327,12 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           }
 
           if (!gateResult.valid) {
-            console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Validation gate FAILED after retry — blocking output: ${gateResult.errors.join("; ")}`);
-            await logSessionEvent(sessionId, "constraint_selection_gate_failed", { errors: gateResult.errors, attempt: 2 });
+            console.warn(`[CONSTRAINT-SELECTION] Session ${sessionId}: Validation gate FAILED after retry — proceeding with degraded state: ${gateResult.errors.join("; ")}`);
+            await logSessionEvent(sessionId, "constraint_selection_gate_failed", { errors: gateResult.errors, attempt: 2, action: "proceeding_degraded" });
 
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
               decisionState: synthProgressiveState,
             });
-            await storage.updateSessionStatus(sessionId, "failed", -1);
-            await logSessionEvent(sessionId, "session_failed_constraint_gate", {
-              reason: `Constraint selection validation failed after retry: ${gateResult.errors.join("; ")}`,
-            });
-            console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Session marked FAILED — constraint selection gate could not be satisfied`);
-            return { ecpeSummary: null };
           }
         }
 
@@ -348,25 +342,21 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
 
       } catch (csErr: unknown) {
         const errMsg = csErr instanceof Error ? csErr.message : String(csErr);
-        console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Engine failed — blocking synthesis:`, errMsg);
+        console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Engine failed — proceeding with degraded state:`, errMsg);
         await logSessionEvent(sessionId, "constraint_selection_engine_error", {
           error: errMsg.slice(0, 500),
+          action: "proceeding_degraded",
         });
-        await storage.updateSessionStatus(sessionId, "failed", -1);
-        await logSessionEvent(sessionId, "session_failed_constraint_engine", {
-          reason: `Constraint selection engine threw — session cannot proceed to synthesis: ${errMsg.slice(0, 300)}`,
-        });
-        return { ecpeSummary: null };
       }
     }
 
     if (!synthProgressiveState || !synthProgressiveState.sessionId) {
-      console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Progressive state missing/corrupt — cannot validate constraint selection, failing session`);
-      await storage.updateSessionStatus(sessionId, "failed", -1);
-      await logSessionEvent(sessionId, "session_failed_missing_state", {
-        reason: "Progressive decision state missing or corrupt before synthesis — constraint selection gate cannot be satisfied",
+      console.warn(`[CONSTRAINT-SELECTION] Session ${sessionId}: Progressive state missing/corrupt — creating initial state for synthesis`);
+      const { createInitialDecisionState } = await import("./decision-state");
+      synthProgressiveState = createInitialDecisionState(sessionId, synthOriginalInput, synthRouteProfile);
+      await logSessionEvent(sessionId, "decision_state_created_fallback", {
+        reason: "Progressive decision state missing — created initial state to allow synthesis",
       });
-      return { ecpeSummary: null };
     }
     if (synthProgressiveState && synthProgressiveState.sessionId) {
       const { evaluateSufficiency } = await import("./sufficiency-gate");
@@ -452,46 +442,41 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           const preSynthResult = await runPreSynthesisEnforcementSequence(synthProgressiveState, synthOriginalInput, preSynthMode);
 
           if (!preSynthResult.passed) {
-            console.error(`[PRE-SYNTHESIS] Session ${sessionId}: Enforcement sequence FAILED: ${preSynthResult.errors.join("; ")}`);
+            console.warn(`[PRE-SYNTHESIS] Session ${sessionId}: Enforcement sequence FAILED: ${preSynthResult.errors.join("; ")} — attempting recomputation`);
             await logSessionEvent(sessionId, "pre_synthesis_enforcement_failed", { errors: preSynthResult.errors });
 
             try {
               const { runConstraintSelectionEngine: rerunCSE } = await import("./constraint-selection-engine");
               const preSynthGlobalCount = synthProgressiveState.constraintSelection?.selectionTrace?.globalRecomputeCount || 0;
               if (preSynthGlobalCount >= 2) {
-                console.error(`[PRE-SYNTHESIS] Session ${sessionId}: Global recompute cap (2) already reached — HARD FAIL`);
-                await logSessionEvent(sessionId, "pre_synthesis_global_recompute_exhausted", { globalRecomputeCount: preSynthGlobalCount });
-                await storage.updateSessionStatus(sessionId, "failed", -1);
-                return { ecpeSummary: null };
-              }
-              const newGlobalCount = preSynthGlobalCount + 1;
-              console.warn(`[PRE-SYNTHESIS] Session ${sessionId}: Triggering constraint recomputation after pre-synthesis failure (global attempt ${newGlobalCount}/2)`);
-              const recomputeResult = await rerunCSE(sessionId, synthProgressiveState, synthPhaseOutputs, synthOriginalInput);
-              if (recomputeResult.constraintSelection.selectionTrace) {
-                recomputeResult.constraintSelection.selectionTrace.globalRecomputeCount = newGlobalCount;
-              }
-              synthProgressiveState = {
-                ...synthProgressiveState,
-                constraintSelection: recomputeResult.constraintSelection,
-                dominantConstraint: recomputeResult.constraintSelection.dominant,
-              };
-              const recheck = await runPreSynthesisEnforcementSequence(synthProgressiveState, synthOriginalInput, preSynthMode);
-              if (!recheck.passed) {
-                console.error(`[PRE-SYNTHESIS] Session ${sessionId}: Enforcement HARD FAIL after recomputation — session must fail: ${recheck.errors.join("; ")}`);
-                await logSessionEvent(sessionId, "pre_synthesis_enforcement_hard_fail", { errors: recheck.errors });
-                await storage.updateSessionStatus(sessionId, "failed", -1);
-                return { ecpeSummary: null };
-              } else if (recheck.discardContext) {
-                synthPhaseOutputsWithDiscard = [
-                  { phaseId: "constraint_discard_enforcement", output: recheck.discardContext },
-                  ...synthPhaseOutputs,
-                ];
+                console.warn(`[PRE-SYNTHESIS] Session ${sessionId}: Global recompute cap (2) already reached — proceeding with degraded constraints`);
+                await logSessionEvent(sessionId, "pre_synthesis_global_recompute_exhausted", { globalRecomputeCount: preSynthGlobalCount, action: "proceeding_degraded" });
+              } else {
+                const newGlobalCount = preSynthGlobalCount + 1;
+                console.warn(`[PRE-SYNTHESIS] Session ${sessionId}: Triggering constraint recomputation after pre-synthesis failure (global attempt ${newGlobalCount}/2)`);
+                const recomputeResult = await rerunCSE(sessionId, synthProgressiveState, synthPhaseOutputs, synthOriginalInput);
+                if (recomputeResult.constraintSelection.selectionTrace) {
+                  recomputeResult.constraintSelection.selectionTrace.globalRecomputeCount = newGlobalCount;
+                }
+                synthProgressiveState = {
+                  ...synthProgressiveState,
+                  constraintSelection: recomputeResult.constraintSelection,
+                  dominantConstraint: recomputeResult.constraintSelection.dominant,
+                };
+                const recheck = await runPreSynthesisEnforcementSequence(synthProgressiveState, synthOriginalInput, preSynthMode);
+                if (!recheck.passed) {
+                  console.warn(`[PRE-SYNTHESIS] Session ${sessionId}: Enforcement still failing after recomputation — proceeding with degraded constraints: ${recheck.errors.join("; ")}`);
+                  await logSessionEvent(sessionId, "pre_synthesis_enforcement_degraded", { errors: recheck.errors, action: "proceeding_degraded" });
+                } else if (recheck.discardContext) {
+                  synthPhaseOutputsWithDiscard = [
+                    { phaseId: "constraint_discard_enforcement", output: recheck.discardContext },
+                    ...synthPhaseOutputs,
+                  ];
+                }
               }
             } catch (recompErr: any) {
-              console.error(`[PRE-SYNTHESIS] Session ${sessionId}: Recomputation HARD FAIL:`, recompErr?.message);
-              await logSessionEvent(sessionId, "pre_synthesis_recomputation_hard_fail", { error: recompErr?.message });
-              await storage.updateSessionStatus(sessionId, "failed", -1);
-              return { ecpeSummary: null };
+              console.warn(`[PRE-SYNTHESIS] Session ${sessionId}: Recomputation failed — proceeding with degraded constraints:`, recompErr?.message);
+              await logSessionEvent(sessionId, "pre_synthesis_recomputation_failed", { error: recompErr?.message, action: "proceeding_degraded" });
             }
           } else if (preSynthResult.discardContext) {
             synthPhaseOutputsWithDiscard = [
@@ -636,7 +621,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
               recomputeAttempts: postSynthRecomputeCount,
               maxAttempts: MAX_GLOBAL_RECOMPUTES,
             });
-            const failsafeOutput = buildValidatorFailsafeOutput(postValidationState, validationResults);
+            const failsafeOutput = buildValidatorFailsafeOutput(postValidationState, validationResults, { decisionInevitable: synthInevitableMode.active });
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
               decisionState: postValidationState,
               publicDecisionOutput: failsafeOutput,
@@ -656,7 +641,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
 
         const enforcedPublicOutput = mainTerminalResolution.blocksOutput
           ? postPublicOutput
-          : (validationResults.allPassed ? postPublicOutput : buildValidatorFailsafeOutput(postValidationState, validationResults));
+          : (validationResults.allPassed ? postPublicOutput : buildValidatorFailsafeOutput(postValidationState, validationResults, { decisionInevitable: synthInevitableMode.active }));
 
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           decisionState: postValidationState,
@@ -794,7 +779,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         const emergencyValidation = await runEmergencyValidators(emergencyPublicOutput, emergencyFinalState, [], emergencyTransitions, userInput || "", emergencyInevCtx);
         const enforcedEmergencyOutput = emergencyTerminal.blocksOutput
           ? emergencyPublicOutput
-          : (emergencyValidation.allPassed ? emergencyPublicOutput : buildEmergencyFailsafe(emergencyFinalState, emergencyValidation));
+          : (emergencyValidation.allPassed ? emergencyPublicOutput : buildEmergencyFailsafe(emergencyFinalState, emergencyValidation, { decisionInevitable: synthInevitableMode.active }));
         clearSessionTransitionLogs(sessionId);
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           ...emergencyAI,

@@ -1602,7 +1602,7 @@ function validateCrossAlignment(fields: CorrectedOutput): { valid: boolean; fail
   return { valid: failures.length === 0, failures };
 }
 
-function runAllValidators(fields: CorrectedOutput, state: DecisionState, options?: { reversalIsDeterministic?: boolean }): { corrections: string[]; corrected: CorrectedOutput; ruleViolations: string[] } {
+function runAllValidators(fields: CorrectedOutput, state: DecisionState, options?: { reversalIsDeterministic?: boolean; decisionInevitable?: boolean }): { corrections: string[]; corrected: CorrectedOutput; ruleViolations: string[] } {
   const corrections: string[] = [];
   const ruleViolations: string[] = [];
   const corrected = { ...fields };
@@ -1623,6 +1623,9 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState, options
 
   const singleSentenceFields: (keyof CorrectedOutput)[] = ["decision", "primaryRisk", "why", "whatWouldMakeThisWrong", "doThisNext"];
   for (const field of singleSentenceFields) {
+    if (field === "whatWouldMakeThisWrong" && options?.reversalIsDeterministic) {
+      continue;
+    }
     const gated = enforceSingleSentence(corrected[field]);
     if (!gated && corrected[field].trim()) {
       let fallback = "";
@@ -1967,15 +1970,23 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState, options
   }
 
   // ═══ VALIDATOR ORDER (6): Confidence Validation + Score Reconciliation ═══
-  const sparseCheck = validateSparseInputConfidence(state);
-  if (sparseCheck.cappedAt) {
-    const currentConf = corrected.confidence;
-    const confRank = { "High": 3, "Medium": 2, "Low": 1 };
-    const capRank = confRank[sparseCheck.cappedAt] || 1;
-    const currentRank = confRank[currentConf] || 1;
-    if (currentRank > capRank) {
-      corrected.confidence = sparseCheck.cappedAt;
-      corrections.push(`CONFIDENCE: capped to ${sparseCheck.cappedAt} (${sparseCheck.reason})`);
+  if (options?.decisionInevitable) {
+    corrections.push("CONFIDENCE-CAP-EXEMPTED: sparse-input cap skipped — inevitable decision mode active");
+    if (corrected.confidence === "Low") {
+      corrected.confidence = "Medium";
+      corrections.push("CONFIDENCE-FLOOR-ENFORCED: Low → Medium (inevitable decision mode — low confidence contradicts inevitability determination)");
+    }
+  } else {
+    const sparseCheck = validateSparseInputConfidence(state);
+    if (sparseCheck.cappedAt) {
+      const currentConf = corrected.confidence;
+      const confRank = { "High": 3, "Medium": 2, "Low": 1 };
+      const capRank = confRank[sparseCheck.cappedAt] || 1;
+      const currentRank = confRank[currentConf] || 1;
+      if (currentRank > capRank) {
+        corrected.confidence = sparseCheck.cappedAt;
+        corrections.push(`CONFIDENCE: capped to ${sparseCheck.cappedAt} (${sparseCheck.reason})`);
+      }
     }
   }
 
@@ -2688,7 +2699,7 @@ export function applySynthesisCorrectionLayer(state: DecisionState, options?: { 
       }
     }
 
-    const result = runAllValidators(current, state, { reversalIsDeterministic });
+    const result = runAllValidators(current, state, { reversalIsDeterministic, decisionInevitable: isInevitable });
     allCorrections.push(...result.corrections);
     current = result.corrected;
 

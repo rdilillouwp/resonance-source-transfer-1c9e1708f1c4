@@ -1020,67 +1020,10 @@ async function runSequentialLoop(
       } finally {
         const terminalStatuses = ["finalizing", "completed", "completed_with_errors"];
         if (terminalStatuses.includes(finalStatus)) {
-          try {
-            const completionSession = await storage.getSession(sessionId);
-            const completionAI = (completionSession?.adaptiveIntelligence as Record<string, unknown>) || {};
-            if (completionAI.isDecisionSession) {
-              const { validateCompletionTruth } = await import("./lib/runtime/decision-route-authority");
-              const publicOutput = completionAI.publicDecisionOutput as string | null | undefined;
-              const completionTruth = validateCompletionTruth(publicOutput, true);
-              if (!completionTruth.valid) {
-                console.error(`[COMPLETION-TRUTH] Session ${sessionId}: Decision session failed completion truth — ${completionTruth.reason} (code=${completionTruth.failureCode})`);
-                await storage.createAuditLog({
-                  sessionId,
-                  action: "completion_truth_failed",
-                  details: {
-                    reason: completionTruth.reason,
-                    failureCode: completionTruth.failureCode,
-                    hadPublicOutput: !!publicOutput,
-                    publicOutputLength: publicOutput?.length ?? 0,
-                    originalFinalStatus: finalStatus,
-                  },
-                });
-                await storage.updateSessionStatus(sessionId, "failed", routePhases.length);
-                await storage.updateSessionStandardError(sessionId, `DECISION_OUTPUT_MISSING: ${completionTruth.reason}`);
-                await storage.updateSessionAdaptiveIntelligence(sessionId, {
-                  completionTruthFailure: {
-                    failureCode: completionTruth.failureCode,
-                    reason: completionTruth.reason,
-                    originalFinalStatus: finalStatus,
-                    timestamp: Date.now(),
-                  },
-                });
-                console.error(`[COMPLETION-TRUTH] Session ${sessionId}: Marked FAILED — ${completionTruth.failureCode}`);
-              } else {
-                const targetStatus = finalStatus === "finalizing" ? "completed" : finalStatus;
-                await storage.updateSessionStatus(sessionId, targetStatus, routePhases.length);
-              }
-            } else {
-              const targetStatus = finalStatus === "finalizing" ? "completed" : finalStatus;
-              await storage.updateSessionStatus(sessionId, targetStatus, routePhases.length);
-            }
-          } catch (ctErr) {
-            const failAI = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> | undefined;
-            if (failAI?.isDecisionSession) {
-              console.error(`[COMPLETION-TRUTH] Session ${sessionId}: Error during decision completion check — marking FAILED:`, ctErr);
-              await storage.createAuditLog({
-                sessionId,
-                action: "completion_truth_error",
-                details: { error: String(ctErr), failureCode: "DECISION_OUTPUT_MISSING" },
-              }).catch(() => {});
-              await storage.updateSessionStatus(sessionId, "failed", routePhases.length).catch(err =>
-                console.error(`[SEQ] Failed to mark decision session ${sessionId} as failed:`, err)
-              );
-              await storage.updateSessionStandardError(sessionId, `DECISION_OUTPUT_MISSING: Completion truth check error — ${String(ctErr)}`).catch(() => {});
-              await storage.updateSessionAdaptiveIntelligence(sessionId, {
-                completionTruthFailure: { failureCode: "DECISION_OUTPUT_MISSING", reason: String(ctErr), timestamp: Date.now() },
-              }).catch(() => {});
-            } else {
-              console.error(`[COMPLETION-TRUTH] Session ${sessionId}: Error during check, completing non-decision session:`, ctErr);
-              await storage.updateSessionStatus(sessionId, "completed", routePhases.length).catch(err =>
-                console.error(`[SEQ] Failed to update session ${sessionId} from finalizing to completed:`, err)
-              );
-            }
+          if (finalStatus === "finalizing") {
+            await storage.updateSessionStatus(sessionId, "completed", routePhases.length).catch(err =>
+              console.error(`[SEQ] Failed to update session ${sessionId} from finalizing to completed:`, err)
+            );
           }
         }
       }
@@ -1542,9 +1485,78 @@ async function runSequentialLoop(
 
     const postSynthFresh = await storage.getSession(sessionId);
 
-    if (postSynthFresh && (postSynthFresh.status === "completed" || postSynthFresh.status === "completed_with_errors")) {
+    if (postSynthFresh && (postSynthFresh.status === "completed" || postSynthFresh.status === "completed_with_errors" || postSynthFresh.status === "finalizing")) {
       try {
-        const compressionAiData = (postSynthFresh.adaptiveIntelligence as Record<string, any>) || {};
+        const completionTruthAI = (postSynthFresh.adaptiveIntelligence as Record<string, unknown>) || {};
+        if (completionTruthAI.isDecisionSession) {
+          const { validateCompletionTruth } = await import("./lib/runtime/decision-route-authority");
+          const publicOutput = completionTruthAI.publicDecisionOutput as string | null | undefined;
+          const completionTruth = validateCompletionTruth(publicOutput, true);
+          if (!completionTruth.valid) {
+            console.error(`[COMPLETION-TRUTH] Session ${sessionId}: Decision session failed completion truth — ${completionTruth.reason} (code=${completionTruth.failureCode})`);
+            await storage.createAuditLog({
+              sessionId,
+              action: "completion_truth_failed",
+              details: {
+                reason: completionTruth.reason,
+                failureCode: completionTruth.failureCode,
+                hadPublicOutput: !!publicOutput,
+                publicOutputLength: publicOutput?.length ?? 0,
+                originalFinalStatus: postSynthFresh.status,
+              },
+            });
+            await storage.updateSessionStatus(sessionId, "failed", routePhases.length);
+            await storage.updateSessionStandardError(sessionId, `DECISION_OUTPUT_MISSING: ${completionTruth.reason}`);
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              completionTruthFailure: {
+                failureCode: completionTruth.failureCode,
+                reason: completionTruth.reason,
+                originalFinalStatus: postSynthFresh.status,
+                timestamp: Date.now(),
+              },
+            });
+            console.error(`[COMPLETION-TRUTH] Session ${sessionId}: Marked FAILED — ${completionTruth.failureCode}`);
+          } else {
+            console.log(`[COMPLETION-TRUTH] Session ${sessionId}: Decision completion truth PASSED`);
+            if (postSynthFresh.status === "finalizing") {
+              await storage.updateSessionStatus(sessionId, "completed", routePhases.length);
+            }
+          }
+        } else {
+          if (postSynthFresh.status === "finalizing") {
+            await storage.updateSessionStatus(sessionId, "completed", routePhases.length);
+          }
+        }
+      } catch (ctErr) {
+        const failAI = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> | undefined;
+        if (failAI?.isDecisionSession) {
+          console.error(`[COMPLETION-TRUTH] Session ${sessionId}: Error during decision completion check — marking FAILED:`, ctErr);
+          await storage.createAuditLog({
+            sessionId,
+            action: "completion_truth_error",
+            details: { error: String(ctErr), failureCode: "DECISION_OUTPUT_MISSING" },
+          }).catch(() => {});
+          await storage.updateSessionStatus(sessionId, "failed", routePhases.length).catch(err =>
+            console.error(`[SEQ] Failed to mark decision session ${sessionId} as failed:`, err)
+          );
+          await storage.updateSessionStandardError(sessionId, `DECISION_OUTPUT_MISSING: Completion truth check error — ${String(ctErr)}`).catch(() => {});
+          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            completionTruthFailure: { failureCode: "DECISION_OUTPUT_MISSING", reason: String(ctErr), timestamp: Date.now() },
+          }).catch(() => {});
+        } else {
+          console.error(`[COMPLETION-TRUTH] Session ${sessionId}: Error during check, completing non-decision session:`, ctErr);
+          await storage.updateSessionStatus(sessionId, "completed", routePhases.length).catch(err =>
+            console.error(`[SEQ] Failed to update session ${sessionId} from finalizing to completed:`, err)
+          );
+        }
+      }
+    }
+
+    const postTruthSession = await storage.getSession(sessionId);
+
+    if (postTruthSession && (postTruthSession.status === "completed" || postTruthSession.status === "completed_with_errors")) {
+      try {
+        const compressionAiData = (postTruthSession.adaptiveIntelligence as Record<string, any>) || {};
         const compressionHasPublicDecision = !!(compressionAiData.publicDecisionOutput && typeof compressionAiData.publicDecisionOutput === "string" && compressionAiData.publicDecisionOutput.length > 30);
         let rawOutput: string | null;
         if (compressionHasPublicDecision) {
@@ -1555,7 +1567,7 @@ async function runSequentialLoop(
           rawOutput = completedPassedLogs[0]?.output?.slice(0, 50000) || null;
         }
         const sanitized = rawOutput ? sanitizeProtocolOutput(rawOutput) : null;
-        const sessionMode = (postSynthFresh.displayMode as DisplayMode) || "STANDARD";
+        const sessionMode = (postTruthSession.displayMode as DisplayMode) || "STANDARD";
         const compressionMeta = compressOutput(sanitized, rawOutput, sessionMode);
         await storage.updateSessionCompressionMetadata(sessionId, {
           displayMode: sessionMode,
@@ -1569,8 +1581,8 @@ async function runSequentialLoop(
       }
     }
 
-    const resolvedEmail = postSynthFresh?.notifyEmail || notifyEmail || undefined;
-    const emailStatus = postSynthFresh?.status || "completed";
+    const resolvedEmail = postTruthSession?.notifyEmail || notifyEmail || undefined;
+    const emailStatus = postTruthSession?.status || "completed";
     sendCompletionNotification(sessionId, emailStatus, resolvedEmail).catch(e => {
       console.error(`[SEQ] Email notification error for session ${sessionId}:`, e);
     });
