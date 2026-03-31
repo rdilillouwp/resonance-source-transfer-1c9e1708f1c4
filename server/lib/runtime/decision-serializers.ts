@@ -1,9 +1,21 @@
 import type { DecisionState } from "./decision-state";
-import { DecisionTerminalState, mapConfidenceScore, resolveTerminalState, type TerminalStateResolution } from "./decision-state";
+import { DecisionTerminalState, mapConfidenceScore, confidenceLabelToScore, resolveTerminalState, type TerminalStateResolution } from "./decision-state";
 import { validatePublicSerializerBoundary } from "./decision-validators";
 import { applySynthesisCorrectionLayer, buildCorrectionLayerErrorOutput } from "./synthesis-correction-layer";
+import type { CorrectedOutput } from "./synthesis-correction-layer";
 import type { PublicDecisionDTO } from "../admin-access-control/public-dto";
 import { validatePublicSerializerBoundaryStrict, validatePublicDecisionAllowlist } from "../admin-access-control/validators";
+
+export interface StrictSerializationResult {
+  output: string | null;
+  serializerPassed: boolean;
+  sharpeningFailed: boolean;
+  sharpeningFallbackUsed: boolean;
+  strictSerializerUsed: boolean;
+  correctedFields: CorrectedOutput | null;
+  reconciledConfidenceScore: number | null;
+  failureReason: string | null;
+}
 
 export interface PublicDecisionOutput {
   decision: string;
@@ -194,6 +206,77 @@ export function serializePublicDecisionOutput(
 
   console.warn("[PUBLIC-SERIALIZER] Synthesis correction layer returned no output, falling back to legacy serializer");
   return scanOutputForLeaks(legacySerializePublicDecisionOutput(decisionState));
+}
+
+export function serializePublicDecisionOutputStrict(
+  decisionState: DecisionState,
+  integrity?: { unrecoverableCorruption: boolean; corruptionDetected: boolean; recoverySucceeded: boolean },
+  options?: { decisionInevitable?: boolean },
+): StrictSerializationResult {
+  decisionState = stripSelectionTraceFromPublicOutput(decisionState);
+
+  const resolution = resolveTerminalState(decisionState, integrity);
+
+  if (resolution.blocksOutput) {
+    console.warn(`[STRICT-SERIALIZER] Terminal state ${resolution.terminalState} blocks output: ${resolution.reason}`);
+    return {
+      output: null,
+      serializerPassed: false,
+      sharpeningFailed: true,
+      sharpeningFallbackUsed: false,
+      strictSerializerUsed: true,
+      correctedFields: null,
+      reconciledConfidenceScore: null,
+      failureReason: `Terminal state ${resolution.terminalState} blocks output: ${resolution.reason}`,
+    };
+  }
+
+  if (resolution.outputBehavior === "structured_low_confidence") {
+    console.log(`[STRICT-SERIALIZER] Terminal state ${resolution.terminalState}: emitting structured low-confidence output`);
+    const lowConfOutput = scanOutputForLeaks(buildLowConfidenceOutput(decisionState));
+    return {
+      output: lowConfOutput,
+      serializerPassed: true,
+      sharpeningFailed: false,
+      sharpeningFallbackUsed: false,
+      strictSerializerUsed: true,
+      correctedFields: null,
+      reconciledConfidenceScore: confidenceLabelToScore("Low"),
+      failureReason: null,
+    };
+  }
+
+  const correctionResult = applySynthesisCorrectionLayer(decisionState, { decisionInevitable: options?.decisionInevitable });
+
+  if (correctionResult.success && correctionResult.output) {
+    console.log(`[STRICT-SERIALIZER] Correction layer succeeded (${correctionResult.corrections.length} corrections)`);
+    return {
+      output: scanOutputForLeaks(correctionResult.output),
+      serializerPassed: true,
+      sharpeningFailed: false,
+      sharpeningFallbackUsed: false,
+      strictSerializerUsed: true,
+      correctedFields: correctionResult.correctedFields,
+      reconciledConfidenceScore: correctionResult.reconciledConfidenceScore ?? null,
+      failureReason: null,
+    };
+  }
+
+  const failReason = correctionResult.hardFail
+    ? correctionResult.hardFailReason || "Sharpening hard-failed"
+    : "Correction layer returned no output";
+  console.error(`[STRICT-SERIALIZER] FAILED — ${failReason} (no legacy fallback allowed in public completion path)`);
+
+  return {
+    output: null,
+    serializerPassed: false,
+    sharpeningFailed: true,
+    sharpeningFallbackUsed: false,
+    strictSerializerUsed: true,
+    correctedFields: null,
+    reconciledConfidenceScore: null,
+    failureReason: failReason,
+  };
 }
 
 function formatV2(decision: string, why: string, risk: string, reversal: string, action: string, confidence: string, baselineContrastLine?: string | null): string {

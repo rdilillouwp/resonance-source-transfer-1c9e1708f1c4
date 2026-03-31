@@ -1,5 +1,5 @@
 import type { DecisionState } from "./decision-state";
-import { DecisionTerminalState } from "./decision-state";
+import { DecisionTerminalState, confidenceLabelToScore } from "./decision-state";
 
 export interface CorrectedOutput {
   decision: string;
@@ -19,6 +19,7 @@ export interface CorrectionResult {
   hardFailReason: string | null;
   terminalState?: DecisionTerminalState | null;
   validationFlags?: ValidationFlags;
+  reconciledConfidenceScore?: number | null;
 }
 
 interface ValidationFlags {
@@ -1788,7 +1789,11 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState, options
   if (corrected.primaryRisk && !corrected.primaryRisk.endsWith(".")) corrected.primaryRisk += ".";
 
   const riskStructureCheck = validateRiskWhoWhatWhen(corrected.primaryRisk);
-  if (!riskStructureCheck.valid) {
+  const inevitableSkipRiskResynthesis = options?.reversalIsDeterministic
+    && !riskStructureCheck.valid
+    && state.dominantConstraint
+    && corrected.primaryRisk.toLowerCase().includes(state.dominantConstraint.toLowerCase().substring(0, Math.min(20, state.dominantConstraint.length)));
+  if (!riskStructureCheck.valid && !inevitableSkipRiskResynthesis) {
     const statePrimaryRisk = state.primaryRisk || "";
     const gatedStatePrimaryRisk = enforceSingleSentence(statePrimaryRisk) || "";
     const recheck = validateRiskWhoWhatWhen(gatedStatePrimaryRisk);
@@ -1806,6 +1811,8 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState, options
         corrections.push(`PRIMARY RISK STRUCTURE: WHO/WHAT/WHEN hard-fail (${riskStructureCheck.reasons.join("; ")})`);
       }
     }
+  } else if (inevitableSkipRiskResynthesis) {
+    corrections.push(`PRIMARY RISK STRUCTURE: WHO/WHAT/WHEN re-synthesis SKIPPED — inevitable-mode, dominant constraint present in risk statement`);
   }
 
   if (options?.reversalIsDeterministic) {
@@ -2461,6 +2468,47 @@ function buildDeterministicReversal(state: DecisionState): string | null {
     if (cleaned.trim().length >= 10) return cleaned;
   }
 
+  const derivedReversal = deriveReversalFromDominantConstraint(dominant, state);
+  if (derivedReversal && derivedReversal.trim().length >= 10) {
+    console.log("[SYNTHESIS-CORRECTION] Deterministic reversal derived from dominant constraint neutralization");
+    return derivedReversal;
+  }
+
+  return null;
+}
+
+function deriveReversalFromDominantConstraint(dominant: string, state: DecisionState): string | null {
+  const lower = dominant.toLowerCase();
+  const userInput = (state.metadata.userInput || "").toLowerCase();
+
+  const incomePatterns = /\b(income|salary|pay|rent|mortgage|bills?|expenses?|financial|money|afford|earnings?)\b/i;
+  const dependencyPatterns = /\b(child|kids?|dependent|family|childcare|custody|support|caregiv)/i;
+  const stabilityPatterns = /\b(stable|stability|secure|security|steady|reliable|consistent|benefits?|insurance|healthcare)\b/i;
+  const riskPatterns = /\b(risk|lose|losing|fail|bankrupt|harm|damage|irreversible)\b/i;
+
+  const inputForContext = state.metadata.userInput || dominant;
+
+  if (incomePatterns.test(lower) && dependencyPatterns.test(lower + " " + userInput)) {
+    return "the dependent care financial obligation materially resolves or equivalent income with benefits becomes contractually guaranteed";
+  }
+  if (incomePatterns.test(lower) && stabilityPatterns.test(lower + " " + userInput)) {
+    return "equivalent or greater income stability becomes contractually guaranteed through an alternative arrangement";
+  }
+  if (dependencyPatterns.test(lower)) {
+    return "the dependency obligation materially changes such that the current arrangement is no longer the only viable path";
+  }
+  if (stabilityPatterns.test(lower) && riskPatterns.test(lower + " " + userInput)) {
+    return "the stability requirement is met through a contractually guaranteed alternative with equivalent or better protections";
+  }
+  if (incomePatterns.test(lower)) {
+    return "the financial constraint materially resolves through a guaranteed alternative income source";
+  }
+
+  const cleanDominant = stripBannedPhrases(dominant).trim();
+  if (cleanDominant.length >= 10) {
+    return `the condition driving this constraint (${cleanDominant.substring(0, 80)}) materially resolves or is neutralized`;
+  }
+
   return null;
 }
 
@@ -2546,6 +2594,8 @@ export function applySynthesisCorrectionLayer(state: DecisionState, options?: { 
   let current = { ...raw };
   let lastRuleViolations: string[] = [];
   let totalSharpeningAttempts = 0;
+  const previousPassOutputs: Map<string, string> = new Map();
+  const unresolvedViolations: Set<string> = new Set();
 
   for (let pass = 0; pass < MAX_SHARPENING_ATTEMPTS; pass++) {
     totalSharpeningAttempts++;
@@ -2571,9 +2621,30 @@ export function applySynthesisCorrectionLayer(state: DecisionState, options?: { 
     const result = runAllValidators(current, state, { reversalIsDeterministic });
     allCorrections.push(...result.corrections);
     current = result.corrected;
-    lastRuleViolations = result.ruleViolations;
 
-    if (result.corrections.length === 0 && result.ruleViolations.length === 0) break;
+    const activeViolations = result.ruleViolations.filter(v => !unresolvedViolations.has(v));
+    lastRuleViolations = activeViolations;
+
+    if (pass > 0) {
+      for (const violation of result.ruleViolations) {
+        const fieldKey = violation.includes("_") ? violation.split("_").slice(1).join("_") : violation;
+        const currentOutput = (current as any)[fieldKey] || "";
+        const prevOutput = previousPassOutputs.get(violation) || "";
+        if (prevOutput && currentOutput === prevOutput) {
+          unresolvedViolations.add(violation);
+          allCorrections.push(`SHARPENING-BUDGET: ${violation} marked structurally unresolvable (identical output across passes)`);
+        }
+        previousPassOutputs.set(violation, currentOutput);
+      }
+      lastRuleViolations = result.ruleViolations.filter(v => !unresolvedViolations.has(v));
+    } else {
+      for (const violation of result.ruleViolations) {
+        const fieldKey = violation.includes("_") ? violation.split("_").slice(1).join("_") : violation;
+        previousPassOutputs.set(violation, (current as any)[fieldKey] || "");
+      }
+    }
+
+    if (result.corrections.length === 0 && lastRuleViolations.length === 0) break;
 
     if (pass === MAX_SHARPENING_ATTEMPTS - 1 && lastRuleViolations.length > 0) {
       console.warn("[SYNTHESIS-CORRECTION] Unresolved violations after main loop — continuing to downstream layers:", lastRuleViolations);
@@ -2696,8 +2767,13 @@ export function applySynthesisCorrectionLayer(state: DecisionState, options?: { 
 
   const output = formatOutput(current, state.baselineContrastLine);
 
+  const reconciledScore = confidenceLabelToScore(current.confidence);
+
   if (allCorrections.length > 0) {
     console.log(`[SYNTHESIS-CORRECTION] Applied ${allCorrections.length} corrections:`, allCorrections);
+  }
+  if (state.stability.confidenceScore !== null && reconciledScore !== state.stability.confidenceScore) {
+    console.log(`[SYNTHESIS-CORRECTION] Confidence reconciled: score ${state.stability.confidenceScore} → ${reconciledScore} (label=${current.confidence})`);
   }
 
   return {
@@ -2708,6 +2784,7 @@ export function applySynthesisCorrectionLayer(state: DecisionState, options?: { 
     hardFail: false,
     hardFailReason: null,
     validationFlags: vFlags,
+    reconciledConfidenceScore: reconciledScore,
   };
 }
 

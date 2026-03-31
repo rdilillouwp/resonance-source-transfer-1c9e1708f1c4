@@ -965,24 +965,79 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
     return { converged: false, reason: integrity.terminalFailureReason || "Unrecoverable corruption", missingFields: [], terminalState: DecisionTerminalState.CORRUPTED_EXECUTION };
   }
 
-  if (!publicOutput || publicOutput.trim().length === 0) {
-    console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: No public output exists`);
-    return { converged: false, reason: "No public decision output produced", missingFields: ["publicDecisionOutput"], terminalState: DecisionTerminalState.INCOMPLETE_STATE };
-  }
-
-  const { validateDecisionOutputPresence } = await import("./decision-route-authority");
-  const semanticCheck = validateDecisionOutputPresence(publicOutput);
   const inevitableMode = createActiveModeFromAI(ai);
-  if (!semanticCheck.valid) {
-    if (inevitableMode.active && publicOutput.trim().length >= 100) {
-      console.log(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Semantic validation failed but BYPASSED — inevitable decision mode active, output has ${publicOutput.trim().length} chars (missing: ${semanticCheck.missingFields?.join(", ")})`);
-    } else {
-      console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Semantic validation failed — ${semanticCheck.error}`);
-      return { converged: false, reason: semanticCheck.error || "Decision output quality check failed", missingFields: semanticCheck.missingFields };
+
+  const { serializePublicDecisionOutputStrict } = await import("./decision-serializers");
+  const { validateDecisionCompletionTruth } = await import("./decision-validators");
+
+  let strictResult = null as import("./decision-serializers").StrictSerializationResult | null;
+  if (decisionState) {
+    strictResult = serializePublicDecisionOutputStrict(decisionState, {
+      unrecoverableCorruption: integrity.unrecoverableCorruption,
+      corruptionDetected: integrity.corruptionDetected,
+      recoverySucceeded: integrity.recoverySucceeded,
+    }, { decisionInevitable: inevitableMode.active });
+
+    if (strictResult.output) {
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        publicDecisionOutput: strictResult.output,
+      });
     }
   }
 
-  const truthCheck = validateTerminalTruth("completed", publicOutput, integrity);
+  const outputForTruth = strictResult?.output || publicOutput;
+
+  if (!outputForTruth || outputForTruth.trim().length === 0) {
+    console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: No public output exists (strict serializer also failed)`);
+    return { converged: false, reason: "No public decision output produced", missingFields: ["publicDecisionOutput"], terminalState: DecisionTerminalState.INCOMPLETE_STATE };
+  }
+  const completionTruth = validateDecisionCompletionTruth(
+    strictResult || {
+      output: publicOutput,
+      serializerPassed: true,
+      sharpeningFailed: false,
+      sharpeningFallbackUsed: false,
+      strictSerializerUsed: false,
+      correctedFields: null,
+      reconciledConfidenceScore: null,
+      failureReason: null,
+    },
+    outputForTruth,
+    decisionState,
+  );
+
+  if (completionTruth.reconciledConfidenceScore !== null && decisionState) {
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      reconciledConfidenceScore: completionTruth.reconciledConfidenceScore,
+    });
+  }
+
+  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+    completionTruthAudit: completionTruth.audit,
+  });
+
+  if (!completionTruth.passed) {
+    console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Completion truth FAILED — ${completionTruth.failures.join("; ")}`);
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      terminalState: DecisionTerminalState.DECISION_OUTPUT_INVALID,
+      terminalConvergence: {
+        converged: false,
+        reason: `Completion truth check failed: ${completionTruth.failures.join("; ")}`,
+        completionTruthFailures: completionTruth.failures,
+        audit: completionTruth.audit,
+      },
+    });
+    return {
+      converged: false,
+      reason: `Decision output completion truth failed: ${completionTruth.failures.join("; ")}`,
+      missingFields: Object.entries(completionTruth.audit.fieldPresence)
+        .filter(([_, present]) => !present)
+        .map(([field]) => field),
+      terminalState: "DECISION_OUTPUT_INVALID",
+    };
+  }
+
+  const truthCheck = validateTerminalTruth("completed", outputForTruth, integrity);
   if (!truthCheck.valid) {
     console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Truth validation failed — ${truthCheck.reason}`);
     return { converged: false, reason: truthCheck.reason, missingFields: [] };
@@ -1000,14 +1055,15 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
     terminalState: finalTerminalState,
     terminalConvergence: {
       converged: true,
-      reason: "All required public output sections present and valid",
+      reason: "Completion truth check passed — all required output sections present and valid",
       terminalState: finalTerminalState,
+      completionTruthAudit: completionTruth.audit,
       ...(integrity.corruptionDetected ? { runIntegrity: integrity } : {}),
     },
   });
 
-  console.log(`[TERMINAL-CONVERGENCE] Session ${sessionId}: CONVERGED — valid public output confirmed (terminal=${finalTerminalState})`);
-  return { converged: true, reason: "Valid public output", missingFields: [], terminalState: finalTerminalState };
+  console.log(`[TERMINAL-CONVERGENCE] Session ${sessionId}: CONVERGED — completion truth PASSED (terminal=${finalTerminalState})`);
+  return { converged: true, reason: "Valid public output — completion truth verified", missingFields: [], terminalState: finalTerminalState };
 }
 
 function extractSectionValues(output: string, sections: string[]): Record<string, string> {

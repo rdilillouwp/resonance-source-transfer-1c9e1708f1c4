@@ -1,5 +1,6 @@
 import type { DecisionState, UserInstructionFlags } from "./decision-state";
-import { mapConfidenceScore, REQUIRED_OUTPUT_FIELDS } from "./decision-state";
+import { mapConfidenceScore, confidenceLabelToScore, REQUIRED_OUTPUT_FIELDS } from "./decision-state";
+import type { StrictSerializationResult } from "./decision-serializers";
 import { INEVITABILITY_FORBIDDEN_FAMILIES, DECISION_OVERRIDE_MINIMAL_ROUTE, DECISION_OVERRIDE_ALLOWED_FAMILIES, DECISION_OVERRIDE_ROUTE_PROFILE, DECISION_OVERRIDE_MAX_PHASES } from "./inevitability-evaluator";
 import type { PhaseFamily } from "./decision-route-authority";
 import { PHASE_FAMILY_REGISTRY } from "./decision-route-authority";
@@ -1149,4 +1150,142 @@ export async function runAllDecisionValidators(
 
   const allPassed = Object.values(results).every(r => r.valid);
   return { allPassed, results };
+}
+
+export interface CompletionTruthResult {
+  passed: boolean;
+  failures: string[];
+  reconciledConfidenceScore: number | null;
+  audit: {
+    checkedAt: number;
+    outputLength: number;
+    fieldPresence: Record<string, boolean>;
+    sharpeningPassed: boolean;
+    fallbackUsed: boolean;
+    confidenceReconciled: boolean;
+  };
+}
+
+const PLACEHOLDER_PATTERNS = [
+  /^\[.*\]$/,
+  /^placeholder$/i,
+  /^TBD$/i,
+  /^N\/A$/i,
+  /^TODO$/i,
+  /^undefined$/i,
+  /^null$/i,
+];
+
+function isPlaceholder(value: string): boolean {
+  const trimmed = value.trim();
+  return PLACEHOLDER_PATTERNS.some(p => p.test(trimmed));
+}
+
+export function validateDecisionCompletionTruth(
+  serializationResult: StrictSerializationResult,
+  publicOutput: string,
+  decisionState: DecisionState | null | undefined,
+): CompletionTruthResult {
+  const failures: string[] = [];
+  const now = Date.now();
+
+  const fieldPresence: Record<string, boolean> = {};
+  const corrected = serializationResult.correctedFields;
+
+  if (corrected) {
+    const fieldChecks: { key: string; value: string }[] = [
+      { key: "decision", value: corrected.decision },
+      { key: "primaryRisk", value: corrected.primaryRisk },
+      { key: "why", value: corrected.why },
+      { key: "whatWouldMakeThisWrong", value: corrected.whatWouldMakeThisWrong },
+      { key: "doThisNext", value: corrected.doThisNext },
+      { key: "confidence", value: corrected.confidence },
+    ];
+    for (const { key, value } of fieldChecks) {
+      const trimmed = (value || "").trim();
+      if (!trimmed || trimmed.length < 3) {
+        fieldPresence[key] = false;
+        failures.push(`EMPTY_FIELD: "${key}" is empty or too short (${trimmed.length} chars)`);
+      } else if (isPlaceholder(trimmed)) {
+        fieldPresence[key] = false;
+        failures.push(`PLACEHOLDER_FIELD: "${key}" contains placeholder text`);
+      } else {
+        fieldPresence[key] = true;
+      }
+    }
+
+    const validConfidence = ["High", "Medium", "Low"];
+    if (!validConfidence.includes(corrected.confidence)) {
+      fieldPresence["confidence"] = false;
+      failures.push(`INVALID_CONFIDENCE: confidence label "${corrected.confidence}" is not a valid value`);
+    }
+  } else {
+    const outputTrimmed = publicOutput.trim();
+    if (outputTrimmed.length < 50) {
+      failures.push("OUTPUT_TOO_SHORT: public output is less than 50 characters");
+      fieldPresence["output"] = false;
+    } else {
+      fieldPresence["output"] = true;
+    }
+
+    const hasDecisionContent = outputTrimmed.length >= 20 && /\bbecause\b/i.test(outputTrimmed);
+    fieldPresence["decision"] = hasDecisionContent;
+    if (!hasDecisionContent) {
+      failures.push("MISSING_DECISION_STRUCTURE: output lacks V2 decision+reasoning pattern");
+    }
+
+    const hasConfidence = /\bConfidence:\s*(High|Medium|Low)\b/i.test(outputTrimmed);
+    fieldPresence["confidence"] = hasConfidence;
+    if (!hasConfidence) {
+      failures.push("MISSING_CONFIDENCE: no valid Confidence line found in output");
+    }
+
+    const hasReversal = /\bThis changes if\b/i.test(outputTrimmed);
+    fieldPresence["reversal"] = hasReversal;
+    if (!hasReversal) {
+      failures.push("MISSING_REVERSAL: no 'This changes if' reversal condition found");
+    }
+  }
+
+  if (serializationResult.sharpeningFailed) {
+    failures.push("SHARPENING_FAILED: correction layer could not produce valid output");
+  }
+
+  if (serializationResult.sharpeningFallbackUsed) {
+    failures.push("SHARPENING_FALLBACK: legacy serializer was used as fallback (strict path requires correction layer success)");
+  }
+
+  if (!serializationResult.output || serializationResult.output.trim().length === 0) {
+    failures.push("NO_OUTPUT: serializer produced null or empty output");
+  }
+
+  let confidenceReconciled = false;
+  let reconciledScore = serializationResult.reconciledConfidenceScore;
+  if (decisionState && reconciledScore !== null) {
+    const stateScore = decisionState.stability.confidenceScore;
+    if (stateScore !== null && stateScore !== reconciledScore) {
+      confidenceReconciled = true;
+    }
+  }
+
+  if (corrected && reconciledScore !== null) {
+    const expectedScore = confidenceLabelToScore(corrected.confidence);
+    if (expectedScore !== reconciledScore) {
+      failures.push(`CONFIDENCE_MISMATCH: label "${corrected.confidence}" maps to score ${expectedScore} but reconciled score is ${reconciledScore}`);
+    }
+  }
+
+  return {
+    passed: failures.length === 0,
+    failures,
+    reconciledConfidenceScore: reconciledScore,
+    audit: {
+      checkedAt: now,
+      outputLength: publicOutput.length,
+      fieldPresence,
+      sharpeningPassed: !serializationResult.sharpeningFailed,
+      fallbackUsed: serializationResult.sharpeningFallbackUsed,
+      confidenceReconciled,
+    },
+  };
 }
