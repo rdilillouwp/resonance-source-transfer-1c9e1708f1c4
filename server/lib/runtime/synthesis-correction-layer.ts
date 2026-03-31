@@ -2088,10 +2088,22 @@ function runTrustGate(fields: CorrectedOutput, state: DecisionState): { passed: 
 function validateActionChangesState(text: string): { valid: boolean; reason: string } {
   const lower = text.toLowerCase();
 
-  const hasStateChange = /\b(cut|reduce|increase|save|earn|spend|secure|close|sign|deliver|complete|finish|submit|send|file|book|schedule|automate|cancel|negotiate|register|enroll|deposit|transfer|withdraw|hire|assign|delegate|ship|publish|release|launch|deploy|open|create|build|set\s+up|apply|request|purchase|sell|list|post|monitor|maintain|keep|continue|stay)\b/i.test(lower);
+  const ACTIVE_VERBS = /\b(cut|reduce|increase|save|earn|spend|secure|close|sign|deliver|complete|finish|submit|send|file|book|schedule|automate|cancel|negotiate|register|enroll|deposit|transfer|withdraw|hire|assign|delegate|ship|publish|release|launch|deploy|open|create|build|set\s+up|apply|request|purchase|sell|list|post)\b/i;
+  const MAINTENANCE_VERBS = /\b(monitor|maintain|keep|continue|stay)\b/i;
   const hasSpecificTarget = /\d/.test(text) || /\b(customers?|clients?|contracts?|proposals?|accounts?|dollars?|\$|invoices?|leads?|payments?|orders?|meetings?|appointments?|employment|job|position|role|income|savings|budget|expenses?|insurance|benefits?)\b/i.test(lower);
 
-  if (!hasStateChange && !hasSpecificTarget) {
+  const hasActiveVerb = ACTIVE_VERBS.test(lower);
+  const hasMaintenanceVerb = MAINTENANCE_VERBS.test(lower);
+
+  if (hasActiveVerb) return { valid: true, reason: "" };
+
+  if (hasMaintenanceVerb && hasSpecificTarget) return { valid: true, reason: "" };
+
+  if (hasMaintenanceVerb && !hasSpecificTarget) {
+    return { valid: false, reason: "maintenance verb without concrete target — action too vague" };
+  }
+
+  if (!hasActiveVerb && !hasMaintenanceVerb && !hasSpecificTarget) {
     return { valid: false, reason: "action does not produce a measurable state change" };
   }
 
