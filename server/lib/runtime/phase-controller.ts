@@ -926,6 +926,13 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           await storage.updateSessionAdaptiveIntelligence(sessionId, {
             terminalState: DecisionTerminalState.DECISION_OUTPUT_INVALID,
             decisionCompletionTruthPassed: false,
+            completionTruth: {
+              verdict: "FAILED",
+              lockedBuilderUsed: actualStrict.lockedBuilderUsed === true,
+              serializerPassed: actualStrict.serializerPassed === true,
+              failures: certTruth.failures,
+              fieldPresence: certTruth.audit.fieldPresence,
+            },
             completionTruthFailureReason: certTruth.failures.join("; "),
             completionTruthAudit: certTruth.audit,
             terminalConvergence: {
@@ -1125,6 +1132,13 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
 
   await storage.updateSessionAdaptiveIntelligence(sessionId, {
     completionTruthAudit: completionTruth.audit,
+    completionTruth: {
+      verdict: completionTruth.passed ? "PASSED" : "FAILED",
+      lockedBuilderUsed: strictResult.lockedBuilderUsed === true,
+      serializerPassed: strictResult.serializerPassed === true,
+      failures: completionTruth.failures,
+      fieldPresence: completionTruth.audit.fieldPresence,
+    },
     decisionCompletionTruthPassed: completionTruth.passed,
     strictSerializerUsed: true,
     serializerPassed: true,
