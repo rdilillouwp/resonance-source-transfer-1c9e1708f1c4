@@ -1327,14 +1327,15 @@ function buildStructuredWhy(state: DecisionState): string {
   ].filter((c): c is string => !!c && c.trim().length > 15);
 
   for (const src of dominantSources) {
-    if (collected.length >= 2) break;
+    if (collected.length >= 1) break;
     const raw = cleanStateText(src);
     const stripped = stripBannedPhrases(raw);
     if (stripped.trim().length > 10) {
       const sentences = stripped.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
-      for (const sent of sentences) {
-        if (collected.length >= 2) break;
-        tryAddCollected(collected, sent, false);
+      if (sentences.length > 0) {
+        tryAddCollected(collected, sentences[0], false);
+      } else {
+        tryAddCollected(collected, stripped, false);
       }
     }
   }
