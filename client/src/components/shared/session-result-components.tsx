@@ -219,7 +219,7 @@ export function CertificationSeal({
             {titleText}
           </span>
           <span className="text-sm" style={{ color: "rgba(255,255,255,0.3)" }}>
-            Quality: {data.integrityScore}%
+            Completion: {data.integrityScore}%
           </span>
           {data.autoCorrected && data.autoCorrectionNote && (
             <span

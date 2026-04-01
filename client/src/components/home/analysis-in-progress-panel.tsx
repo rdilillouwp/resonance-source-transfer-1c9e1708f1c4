@@ -102,7 +102,6 @@ function deriveActivityFeed(
   }
 
   if (runState === "completed") {
-    entries.forEach(e => { e.state = "completed"; });
     entries.push({ id: ++idCounter, label: "Analysis complete", state: "completed" });
   }
 

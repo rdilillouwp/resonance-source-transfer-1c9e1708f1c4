@@ -477,10 +477,10 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
             </div>
             <div>
               <div className="font-orbitron text-sm tracking-wider" style={{ color: "rgba(229,233,240,0.90)" }}>
-                Invite Only Access
+                Private Access
               </div>
               <div className="text-xs font-mono" style={{ color: "rgba(229,233,240,0.55)" }}>
-                Enter your code to start analyzing
+                This system is invite-only
               </div>
             </div>
           </div>
@@ -497,6 +497,9 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6 sm:py-6 space-y-4">
+          <div className="text-[12px] font-mono text-center leading-relaxed" style={{ color: "rgba(229,233,240,0.55)" }} data-testid="text-gate-explanation">
+            This is a private analysis system. Enter an invite code below, or request access to get started.
+          </div>
           <div className="space-y-4">
             <input
               data-testid="input-invite-code"
@@ -555,8 +558,22 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
               className="w-full font-mono text-sm tracking-wider py-3 h-auto"
               style={{ borderColor: "rgba(0,229,255,0.25)", color: "#00e5ff", background: "rgba(0,229,255,0.04)" }}
             >
-              Don't have a code? Request Access
+              Request Access
             </Button>
+
+            <Link href="/reviews" data-testid="link-view-demo">
+              <div
+                className="rounded-lg px-3 py-2.5 flex items-center gap-2.5 cursor-pointer transition-colors"
+                style={{ background: "rgba(74,222,128,0.04)", border: "1px solid rgba(74,222,128,0.15)" }}
+                onMouseEnter={e => (e.currentTarget.style.background = "rgba(74,222,128,0.08)")}
+                onMouseLeave={e => (e.currentTarget.style.background = "rgba(74,222,128,0.04)")}
+              >
+                <FileText className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.7)" }} />
+                <div className="text-[11px] font-mono" style={{ color: "rgba(74,222,128,0.80)" }}>
+                  View example analyses to see what the system produces
+                </div>
+              </div>
+            </Link>
 
             <div className="flex items-center justify-center gap-3">
               <Link href="/login" data-testid="link-login-header">

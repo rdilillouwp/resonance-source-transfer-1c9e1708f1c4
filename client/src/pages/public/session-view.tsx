@@ -6,9 +6,10 @@ import { startBehavioralTracking, stopBehavioralTracking, trackSaveBookmark, tra
 import {
   Shield, CheckCircle2, Lock, Copy, Download, ChevronDown, ChevronRight,
   AlertCircle, Hash, Clock, Loader2, ExternalLink, MessageSquare, Brain,
-  Zap, ArrowLeftRight, FileCheck, Award,
+  Zap, ArrowLeftRight, FileCheck, Award, Info,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
@@ -286,7 +287,7 @@ function AtAGlanceSummary({ data }: { data: PublicSessionViewData }) {
   const confLevel = data.trustSignals?.confidenceLevel;
   const confColor = confLevel ? CONFIDENCE_GLANCE_COLORS[confLevel] : undefined;
   const items: { label: string; value: string; color?: string }[] = [
-    { label: "Quality", value: `${data.integrityScore}%` },
+    { label: "Completion", value: `${data.integrityScore}%` },
     { label: "Phases", value: `${data.completedCount}/${data.routePhaseCount}` },
     { label: "Route", value: data.routeProfile },
     ...(data.provider ? [{ label: "Provider", value: data.provider }] : []),
@@ -428,7 +429,7 @@ function generateRunReportDoc(data: PublicSessionViewData): string {
     "",
     "─── ANALYSIS METRICS ─────────────────────────────────────────",
     "",
-    `Quality Score:     ${data.integrityScore}%`,
+    `Completion:        ${data.integrityScore}%`,
     `Steps Completed:   ${data.completedCount} / ${data.routePhaseCount}`,
     `Quality Gate:      ${data.status === "completed" ? ((data.trustSignals?.qualityGatePassed ?? (data.integrityScore >= 70)) ? "PASS" : "REVIEW") : "N/A"}`,
     `Result: ${data.proof?.validationResult || "Pending"}`,
@@ -1096,22 +1097,32 @@ export default function SessionView() {
               <Hash className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.5)" }} />
               <span className="font-orbitron text-xs tracking-[0.15em]" style={{ color: "rgba(0,229,255,0.6)" }}>Execution Proof & Verification</span>
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleVerifySession}
-              disabled={verifyState === "loading"}
-              className="gap-1.5 text-xs"
-              style={{
-                borderColor: verifyState === "valid" ? "rgba(34,197,94,0.4)" : verifyState === "invalid" ? "rgba(239,68,68,0.4)" : "rgba(0,229,255,0.3)",
-                color: verifyState === "valid" ? "rgba(34,197,94,0.9)" : verifyState === "invalid" ? "rgba(239,68,68,0.9)" : "rgba(0,229,255,0.7)",
-                background: verifyState === "valid" ? "rgba(34,197,94,0.08)" : verifyState === "invalid" ? "rgba(239,68,68,0.08)" : "transparent",
-              }}
-              data-testid="button-verify-session"
-            >
-              {verifyState === "loading" ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle2 className="w-3 h-3" />}
-              {verifyState === "idle" ? "Verify This Result" : verifyState === "loading" ? "Verifying..." : verifyState === "valid" ? "Verified" : "Verification Failed"}
-            </Button>
+            <div className="flex items-center gap-1.5">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleVerifySession}
+                disabled={verifyState === "loading"}
+                className="gap-1.5 text-xs"
+                style={{
+                  borderColor: verifyState === "valid" ? "rgba(34,197,94,0.4)" : verifyState === "invalid" ? "rgba(239,68,68,0.4)" : "rgba(0,229,255,0.3)",
+                  color: verifyState === "valid" ? "rgba(34,197,94,0.9)" : verifyState === "invalid" ? "rgba(239,68,68,0.9)" : "rgba(0,229,255,0.7)",
+                  background: verifyState === "valid" ? "rgba(34,197,94,0.08)" : verifyState === "invalid" ? "rgba(239,68,68,0.08)" : "transparent",
+                }}
+                data-testid="button-verify-session"
+              >
+                {verifyState === "loading" ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle2 className="w-3 h-3" />}
+                {verifyState === "idle" ? "Verify Integrity (Internal)" : verifyState === "loading" ? "Verifying..." : verifyState === "valid" ? "Integrity Verified" : "Verification Failed"}
+              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Info className="w-3 h-3 cursor-help" style={{ color: "rgba(0,229,255,0.4)" }} data-testid="tooltip-verify-session-info" />
+                </TooltipTrigger>
+                <TooltipContent side="top" className="max-w-[220px] text-[11px]">
+                  Confirms internal data integrity by re-checking stored hashes. This is not a third-party validation.
+                </TooltipContent>
+              </Tooltip>
+            </div>
           </div>
           <div className="p-4">
             {verifyDetails && (

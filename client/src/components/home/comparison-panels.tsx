@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { Shield, Lock, Loader2, CheckCircle2, AlertTriangle, ImageIcon, FileText, RefreshCw, ChevronRight, ScrollText, X } from "lucide-react";
@@ -73,84 +73,8 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
     return Math.min((completedCount + 0.5) / routePhaseCount, 1);
   }, [completedCount, routePhaseCount, runState]);
 
-  const displayedRevealRef = useRef(0);
-  const revealAnimRef = useRef<number | null>(null);
-  const [displayedRevealCount, setDisplayedRevealCount] = useState(0);
-  const prevRunStateRef = useRef(runState);
-
-  useEffect(() => {
-    if (prevRunStateRef.current !== "running" && runState === "running") {
-      displayedRevealRef.current = 0;
-      setDisplayedRevealCount(0);
-    }
-    prevRunStateRef.current = runState;
-  }, [runState]);
-
-  const fullStandardWords = useMemo(() => {
-    const full = status?.standardOutput ?? null;
-    if (!full) return null;
-    return full.split(/(\s+)/);
-  }, [status?.standardOutput]);
-
   const standardLoading = status?.standardLoading;
-
-  useEffect(() => {
-    if (revealAnimRef.current) { cancelAnimationFrame(revealAnimRef.current); revealAnimRef.current = null; }
-
-    if (!fullStandardWords) return;
-
-    if (runState !== "running") {
-      displayedRevealRef.current = fullStandardWords.length;
-      setDisplayedRevealCount(fullStandardWords.length);
-      return;
-    }
-
-    if (standardLoading) return;
-
-    const totalTokens = fullStandardWords.length;
-    const wordCount = fullStandardWords.filter(t => t.trim().length > 0).length;
-
-    if (wordCount < 100) {
-      displayedRevealRef.current = totalTokens;
-      setDisplayedRevealCount(totalTokens);
-      return;
-    }
-
-    const wordsPerSecond = wordCount < 300 ? 80 : 25;
-    const tokensPerWord = totalTokens / Math.max(wordCount, 1);
-    const tokensPerSecond = wordsPerSecond * tokensPerWord;
-
-    let lastTime = 0;
-    const animate = (time: number) => {
-      if (!lastTime) lastTime = time;
-      const delta = time - lastTime;
-      lastTime = time;
-
-      const current = displayedRevealRef.current;
-      if (current < totalTokens) {
-        const increment = Math.max(1, Math.floor((delta / 1000) * tokensPerSecond));
-        const next = Math.min(current + increment, totalTokens);
-        displayedRevealRef.current = next;
-        setDisplayedRevealCount(next);
-        revealAnimRef.current = requestAnimationFrame(animate);
-      } else {
-        revealAnimRef.current = null;
-      }
-    };
-    revealAnimRef.current = requestAnimationFrame(animate);
-    return () => { if (revealAnimRef.current) { cancelAnimationFrame(revealAnimRef.current); revealAnimRef.current = null; } };
-  }, [runState, fullStandardWords, standardLoading]);
-
-  const revealedStandardOutput = useMemo(() => {
-    if (!fullStandardWords) return null;
-    if (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") {
-      return fullStandardWords.join("");
-    }
-    if (runState === "running") {
-      return fullStandardWords.slice(0, displayedRevealCount).join("") || null;
-    }
-    return fullStandardWords.join("");
-  }, [fullStandardWords, runState, displayedRevealCount]);
+  const revealedStandardOutput = status?.standardOutput ?? null;
 
   const isTerminal = runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap";
   const showSection = (tab: ResultTab) => !activeTab || activeTab === tab;
@@ -174,7 +98,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           {runState === "running" ? (
             <span className="inline-flex items-center gap-1 text-[12px] font-mono px-1.5 py-0.5 rounded"
               style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.92)" }}>
-              <Loader2 className="w-2 h-2 animate-spin" />STREAMING
+              {revealedStandardOutput ? "READY" : <><Loader2 className="w-2 h-2 animate-spin" />Rendering response…</>}
             </span>
           ) : (
             <span className="text-[12px] font-mono px-1.5 py-0.5 rounded" style={{ color: "rgba(255,255,255,0.18)", border: "1px solid rgba(255,255,255,0.06)" }}>BASELINE</span>
@@ -197,9 +121,6 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
             <>
               <pre className="text-[12px] font-mono text-white/70 whitespace-pre-wrap break-words leading-relaxed flex-1">
                 {revealedStandardOutput}
-                {runState === "running" && revealedStandardOutput !== status?.standardOutput && (
-                  <span className="animate-pulse text-white/50">▋</span>
-                )}
               </pre>
             </>
           ) : runState === "running" ? (
@@ -574,7 +495,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 "",
                 "─── EXECUTION METRICS ────────────────────────────────────────",
                 "",
-                `Quality Score:     ${status?.integrityScore != null ? `${status.integrityScore}%` : "Pending"}`,
+                `Completion:        ${status?.integrityScore != null ? `${status.integrityScore}%` : "Pending"}`,
                 `Steps Completed:   ${status?.completedCount ?? "?"}/${status?.routePhaseCount ?? "?"}`,
                 ...(isAdmin
                   ? [`Quality Checks:    ${status?.totalRetries ?? 0}${(status?.externalConstraintRetries ?? 0) > 0 ? ` (${status?.externalConstraintRetries} external constraint, not penalized)` : ""}`]

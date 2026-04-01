@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Activity, Shield, CheckCircle, XCircle, Loader2 } from "lucide-react";
+import { Activity, Shield, CheckCircle, XCircle, Loader2, Info } from "lucide-react";
 import { type PhaseTimelineEntry, type ExecutionTraceSignal, type ExecutionProof } from "./types";
 import { SystemBundleCard, SystemBundleField } from "./system-mode";
+import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { PHASE_INFO } from "@shared/constants";
 
 const TRACE_PHASE_NAMES: Record<string, string> = Object.fromEntries(
@@ -250,7 +251,7 @@ export function ExecutionProofPanel({ proof, integrityScore }: { proof: Executio
       {proof.hashChain?.chain && proof.hashChain.chain.length > 0 && (
         <SystemBundleField label="Chain Length" value={String(proof.hashChain.chain.length)} data-testid="text-chain-length" />
       )}
-      <SystemBundleField label="Quality Score" value={integrityScore != null ? `${(integrityScore * 100).toFixed(1)}%` : undefined} />
+      <SystemBundleField label="Completion Progress" value={integrityScore != null ? `${(integrityScore * 100).toFixed(1)}%` : undefined} />
       <SystemBundleField label="Quality Checks" value={String(proof.totalRetries)} />
       <SystemBundleField label="Paused Steps" value={String(proof.hardlocks)} />
       <SystemBundleField label="Result" value={proof.validationResult} />
@@ -259,24 +260,34 @@ export function ExecutionProofPanel({ proof, integrityScore }: { proof: Executio
       )}
       {proof.hashChain && (
         <div className="mt-2 pt-2" style={{ borderTop: "1px solid rgba(0,229,255,0.08)" }}>
-          <button
-            data-testid="button-verify-proof"
-            onClick={handleVerify}
-            disabled={verifyState === "loading"}
-            className="flex items-center gap-2 px-3 py-1.5 rounded text-[12px] font-mono font-bold transition-colors"
-            style={{
-              background: verifyState === "valid" ? "rgba(0,229,255,0.15)" : verifyState === "invalid" ? "rgba(255,92,92,0.15)" : "rgba(0,229,255,0.08)",
-              border: `1px solid ${verifyState === "valid" ? "rgba(0,229,255,0.3)" : verifyState === "invalid" ? "rgba(255,92,92,0.3)" : "rgba(0,229,255,0.15)"}`,
-              color: verifyState === "valid" ? "rgba(0,229,255,0.95)" : verifyState === "invalid" ? "rgba(255,92,92,0.9)" : "rgba(0,229,255,0.7)",
-              cursor: verifyState === "loading" ? "wait" : "pointer",
-            }}
-          >
-            {verifyState === "loading" && <Loader2 className="w-3 h-3 animate-spin" />}
-            {verifyState === "valid" && <CheckCircle className="w-3 h-3" />}
-            {verifyState === "invalid" && <XCircle className="w-3 h-3" />}
-            {verifyState === "idle" && <Shield className="w-3 h-3" />}
-            {verifyState === "idle" ? "Verify This Result" : verifyState === "loading" ? "Verifying..." : verifyState === "valid" ? "Verified" : "Verification Failed"}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              data-testid="button-verify-proof"
+              onClick={handleVerify}
+              disabled={verifyState === "loading"}
+              className="flex items-center gap-2 px-3 py-1.5 rounded text-[12px] font-mono font-bold transition-colors"
+              style={{
+                background: verifyState === "valid" ? "rgba(0,229,255,0.15)" : verifyState === "invalid" ? "rgba(255,92,92,0.15)" : "rgba(0,229,255,0.08)",
+                border: `1px solid ${verifyState === "valid" ? "rgba(0,229,255,0.3)" : verifyState === "invalid" ? "rgba(255,92,92,0.3)" : "rgba(0,229,255,0.15)"}`,
+                color: verifyState === "valid" ? "rgba(0,229,255,0.95)" : verifyState === "invalid" ? "rgba(255,92,92,0.9)" : "rgba(0,229,255,0.7)",
+                cursor: verifyState === "loading" ? "wait" : "pointer",
+              }}
+            >
+              {verifyState === "loading" && <Loader2 className="w-3 h-3 animate-spin" />}
+              {verifyState === "valid" && <CheckCircle className="w-3 h-3" />}
+              {verifyState === "invalid" && <XCircle className="w-3 h-3" />}
+              {verifyState === "idle" && <Shield className="w-3 h-3" />}
+              {verifyState === "idle" ? "Verify Integrity (Internal)" : verifyState === "loading" ? "Verifying..." : verifyState === "valid" ? "Integrity Verified" : "Verification Failed"}
+            </button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Info className="w-3 h-3 cursor-help" style={{ color: "rgba(0,229,255,0.4)" }} data-testid="tooltip-verify-info" />
+              </TooltipTrigger>
+              <TooltipContent side="top" className="max-w-[220px] text-[11px]">
+                Confirms internal data integrity by re-checking stored hashes. This is not a third-party validation.
+              </TooltipContent>
+            </Tooltip>
+          </div>
           {verifyDetails && (
             <div className="mt-1.5 text-[11px] font-mono" style={{ color: verifyState === "valid" ? "rgba(0,229,255,0.6)" : "rgba(255,92,92,0.6)" }}>
               {verifyState === "valid" && (

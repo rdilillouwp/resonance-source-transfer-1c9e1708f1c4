@@ -206,34 +206,37 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
             onClick={() => !isRunning && setExecutionMode("express")}
             disabled={isRunning}
             aria-pressed={executionMode === "express"}
-            className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 min-h-[44px] rounded-md text-[12px] font-mono tracking-wide transition-all border ${
+            className={`flex flex-col items-start gap-0.5 px-3 sm:px-4 py-2 min-h-[44px] rounded-md text-[12px] font-mono tracking-wide transition-all border ${
               executionMode === "express"
                 ? "border"
                 : "text-white/60 border border-white/8 hover:text-white/70 hover:border-white/15"
             }`}
             style={executionMode === "express" ? { background: "rgba(250,204,21,0.12)", color: "rgba(250,204,21,0.95)", borderColor: "rgba(250,204,21,0.50)" } : undefined}
           >
-            <Gauge className="w-3.5 h-3.5" />
-            EXPRESS
+            <span className="flex items-center gap-1.5">
+              <Gauge className="w-3.5 h-3.5" />
+              EXPRESS
+            </span>
+            <span className="text-[10px] font-normal opacity-70 tracking-normal">Fast, focused answer</span>
           </button>
           <button
             data-testid="mode-analyze"
             onClick={() => !isRunning && setExecutionMode("analyze")}
             disabled={isRunning}
             aria-pressed={executionMode === "analyze"}
-            className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 min-h-[44px] rounded-md text-[12px] font-mono tracking-wide transition-all border ${
+            className={`flex flex-col items-start gap-0.5 px-3 sm:px-4 py-2 min-h-[44px] rounded-md text-[12px] font-mono tracking-wide transition-all border ${
               executionMode === "analyze"
                 ? "border"
                 : "text-white/60 border border-white/8 hover:text-white/70 hover:border-white/15"
             }`}
             style={executionMode === "analyze" ? { background: "rgba(0,229,255,0.12)", color: "rgba(0,229,255,0.95)", borderColor: "rgba(0,229,255,0.50)" } : undefined}
           >
-            <Microscope className="w-3.5 h-3.5" />
-            ANALYZE
+            <span className="flex items-center gap-1.5">
+              <Microscope className="w-3.5 h-3.5" />
+              ANALYZE
+            </span>
+            <span className="text-[10px] font-normal opacity-70 tracking-normal">Full multi-phase verification</span>
           </button>
-          <span className="text-[11px] font-mono hidden sm:inline" style={{ color: "rgba(229,233,240,0.45)" }}>
-            {executionMode === "express" ? "Fast, focused answer · Under 60s · Auto-switches to Analyze if deeper analysis is needed" : executionMode === "analyze" ? "Full protocol · Multi-phase verification" : "Choose a mode to continue"}
-          </span>
         </div>
         {executionMode === "analyze" && !isRunning && (
           <div className="mt-2 flex items-start gap-2 px-3 py-2 rounded-md" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.15)" }} data-testid="analyze-entry-message">
