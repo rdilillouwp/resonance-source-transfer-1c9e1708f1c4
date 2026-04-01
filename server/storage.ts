@@ -1004,12 +1004,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   async cleanupStaleSessions(): Promise<number> {
-    const progressCutoff = new Date(Date.now() - 5 * 60 * 1000);   // 5 min no phase progress
+    const progressCutoff = new Date(Date.now() - 10 * 60 * 1000);  // 10 min no phase progress (synthesis phases take 5+ min)
     const testCutoff = new Date(Date.now() - 30 * 60 * 1000);      // 30 min for test-mode sessions
     const seqCutoff  = new Date(Date.now() - 8 * 60 * 60 * 1000);  // 8 hr for sequential_test sessions
-    const hardUpperBound = new Date(Date.now() - 15 * 60 * 1000);  // 15 min hard upper bound
+    const hardUpperBound = new Date(Date.now() - 20 * 60 * 1000);  // 20 min hard upper bound (accounts for synthesis)
 
-    // 1a. User sessions: no phase completed in 5+ min (uses lastPhaseCompletedAt, falls back to createdAt)
+    // 1a. User sessions: no phase completed in 10+ min (uses lastPhaseCompletedAt, falls back to createdAt)
     const staleUserSessions = await db.select({ id: sessions.id })
       .from(sessions)
       .where(and(

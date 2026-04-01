@@ -560,6 +560,10 @@ async function runSequentialLoop(
         break;
       }
 
+      storage.touchLastPhaseCompleted(sessionId).catch(err =>
+        console.warn(`[SEQ] Failed to touch lastPhaseCompletedAt at phase start for session ${sessionId}:`, err)
+      );
+
       const phaseAbort = new AbortController();
       let phaseTimedOut = false;
       const timeoutId = setTimeout(() => {

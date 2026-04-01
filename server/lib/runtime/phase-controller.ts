@@ -560,6 +560,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
 
       let synthPhaseOutputsWithDiscard = synthPhaseOutputs;
       if (synthProgressiveState?.constraintSelection) {
+        await storage.touchLastPhaseCompleted(sessionId).catch(() => {});
         try {
           const { runPreSynthesisEnforcementSequence } = await import("./constraint-selection-engine");
           const preSynthMode = createActiveModeFromAI(synthAIForTier);
@@ -655,18 +656,27 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
       }
 
       console.log(`[SYNTHESIS] Session ${sessionId}: Starting synthesis recovery ladder from ${synthPhaseOutputs.length} phase outputs...${interactionSignal ? ` (interaction: ${interactionSignal})` : ""}${synthGovernorTier ? ` (governorTier: ${synthGovernorTier})` : ""}`);
-      const synthResult = await synthesizeFinalAnswer({
-        originalUserInput: synthOriginalInput,
-        phaseOutputs: synthPhaseOutputsWithDiscard,
-        standardOutput: synthStandard,
-        routeProfile: synthRouteProfile,
-        integrityScore: 0,
-        totalRetries: 0,
-        completionStatus: "completed",
-        phaseCount: synthPhaseRoute.length,
-        interactionSignal,
-        governorTier: synthGovernorTier,
-      });
+      await storage.touchLastPhaseCompleted(sessionId).catch(() => {});
+      const synthHeartbeatInterval = setInterval(() => {
+        storage.touchLastPhaseCompleted(sessionId).catch(() => {});
+      }, 90_000);
+      let synthResult;
+      try {
+        synthResult = await synthesizeFinalAnswer({
+          originalUserInput: synthOriginalInput,
+          phaseOutputs: synthPhaseOutputsWithDiscard,
+          standardOutput: synthStandard,
+          routeProfile: synthRouteProfile,
+          integrityScore: 0,
+          totalRetries: 0,
+          completionStatus: "completed",
+          phaseCount: synthPhaseRoute.length,
+          interactionSignal,
+          governorTier: synthGovernorTier,
+        });
+      } finally {
+        clearInterval(synthHeartbeatInterval);
+      }
 
       await storage.updateSessionSynthesizedOutput(sessionId, synthResult.synthesizedOutput);
       await storage.createAuditLog({
@@ -694,6 +704,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
       });
       console.log(`[SYNTHESIS] Session ${sessionId}: triggered from finalizeSession`);
       console.log(`[SYNTHESIS] Session ${sessionId}: Synthesis complete via ${synthResult.synthesisModeUsed} (${synthResult.synthesizedOutput.length} chars, attempts=${synthResult.synthesisAttemptCount}, quality=${synthResult.qualityPass})`);
+      await storage.touchLastPhaseCompleted(sessionId).catch(() => {});
 
       try {
         const { extractDecisionStateFromSynthesis, finalizeDecisionState, reconcileWithProgressiveState } = await import("./decision-state");
