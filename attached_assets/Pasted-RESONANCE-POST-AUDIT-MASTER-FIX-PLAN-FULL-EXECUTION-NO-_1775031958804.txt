@@ -1,0 +1,345 @@
+RESONANCE POST-AUDIT MASTER FIX PLAN (FULL EXECUTION — NO COMPROMISE)
+
+OBJECTIVE:
+Take RESONANCE from “close but not ready” to “publicly launchable, trustworthy, and acquisition-grade” by fixing ALL issues identified in the April 1 hostile audit.
+
+This is NOT a redesign.
+This is NOT feature expansion.
+This is NOT experimentation.
+
+This is a surgical hardening of:
+- System integrity
+- Trust
+- Concurrency safety
+- Output reliability
+- Commercial readiness
+
+Preserve the core engine at all costs.
+
+---
+
+NON-NEGOTIABLE RULES
+
+DO NOT:
+- Remove or weaken the multi-phase engine
+- Remove or weaken hardlock
+- Replace real logic with simplified UX shortcuts
+- Add fake intelligence, simulated features, or “AI theater”
+- Introduce arbitrary limits, thresholds, or defaults without evidence
+- Break any currently working functionality
+
+ALWAYS:
+- Prefer truth over polish
+- Prefer transparency over illusion
+- Prefer system integrity over UX cosmetics
+
+---
+
+SUCCESS CRITERIA (ALL MUST BE TRUE)
+
+1. Every completed session ALWAYS has a valid synthesized output OR a visible failure reason
+2. No race conditions can corrupt system state under concurrent usage
+3. No UI element falsely represents behavior (no fake streaming, fake verification, fake scores)
+4. Payments work end-to-end without failure
+5. New users can access the product without confusion or dead ends
+6. Benchmarks are real, visible, and defensible
+7. The system’s real value (protocol vs baseline) is obvious immediately
+8. No silent failures exist anywhere in the system
+
+---
+
+EXECUTION ORDER — DO NOT SKIP OR REORDER
+
+---
+
+PHASE 1 — CRITICAL OUTPUT INTEGRITY (HIGHEST PRIORITY)
+
+Task 1.1 — FIX SYNTHESIZED OUTPUT REGRESSION
+
+Problem:
+Completed sessions are being saved with NULL synthesizedOutput.
+
+This is a CRITICAL SYSTEM FAILURE.
+
+Required Actions:
+- Trace full execution pipeline:
+  phase execution → synthesis → serialization → database write
+- Identify failure point (async issue, conditional skip, race, or overwrite)
+- Enforce hard guarantees:
+  - A session CANNOT be marked "completed" without synthesized output
+  - If synthesis fails → mark as FAILED with surfaced reason
+  - NEVER silently complete without output
+
+Add safeguards:
+- Assertion before completion write:
+  if (!synthesizedOutput) → throw error
+- Logging at every step of synthesis pipeline
+- Fallback retry ONCE before failure
+
+Deliverable:
+- 100% of completed sessions contain valid output
+- Zero NULL outputs moving forward
+
+---
+
+PHASE 2 — CONCURRENCY & DATA INTEGRITY
+
+Task 2.1 — FIX INVITE CODE RACE CONDITION
+
+Problem:
+Concurrent requests can over-redeem invite codes.
+
+Fix:
+- Add SELECT ... FOR UPDATE locking
+- Ensure atomic transaction
+- Re-check use_count inside transaction before update
+
+---
+
+Task 2.2 — FIX SESSION STATUS RACE CONDITION
+
+Problem:
+Check-then-act pattern allows state corruption.
+
+Fix:
+- Replace with atomic update:
+  UPDATE sessions
+  SET status = new_status
+  WHERE id = session_id AND status = expected_status
+
+---
+
+Task 2.3 — FIX IP OFFENSE NON-ATOMIC WRITES
+
+Fix:
+- Convert to atomic increment operation
+- Prevent overwrite under concurrency
+
+---
+
+Task 2.4 — ADD UNIQUE CONSTRAINT
+
+Fix:
+- Add DB constraint:
+  UNIQUE(session_id, phase_id)
+
+- Handle existing duplicates safely before applying
+
+---
+
+PHASE 3 — TRUST CORRECTION (CRITICAL UX HONESTY)
+
+Task 3.1 — REMOVE FAKE STREAMING
+
+Problem:
+Baseline output is preloaded but displayed as “streaming”
+
+Fix:
+- Either:
+  A) Display instantly
+  OR
+  B) Label clearly: “Rendering response…”
+
+DO NOT simulate generation
+
+---
+
+Task 3.2 — FIX “VERIFY RESULT” MISREPRESENTATION
+
+Problem:
+It is self-check, not independent verification
+
+Fix:
+- Rename to:
+  “Verify Integrity (Internal)”
+
+- Add explanation:
+  “This confirms data integrity, not third-party validation”
+
+---
+
+Task 3.3 — FIX “QUALITY SCORE”
+
+Problem:
+It is actually progress, not quality
+
+Fix:
+- Rename to:
+  “Completion Progress”
+
+- OR implement real scoring (only if truly computed)
+
+---
+
+Task 3.4 — REMOVE FAKE “DONE” STATES
+
+Problem:
+UI marks steps complete before validation
+
+Fix:
+- Bind UI strictly to real completion states
+- No hardcoded “complete”
+
+---
+
+PHASE 4 — PAYMENT SYSTEM HARDENING (DO NOT REMOVE)
+
+CRITICAL RULE:
+Payments MUST remain active and MUST work perfectly.
+
+Task 4.1 — END-TO-END PAYPAL VALIDATION
+
+User flow must succeed 100%:
+1. Select plan
+2. Complete PayPal checkout
+3. Return to app
+4. Backend verifies payment
+5. Account updated instantly
+
+Fixes:
+- Implement/verify webhook handling
+- Validate transactions server-side
+- Never trust client redirect alone
+
+---
+
+Task 4.2 — FAIL-SAFE PAYMENT HANDLING
+
+If anything fails:
+- Show clear error
+- Do NOT partially upgrade account
+- Do NOT silently fail
+
+---
+
+Task 4.3 — UI PROTECTION
+
+If payment system degraded:
+- Disable purchase button temporarily
+- Show message:
+  “Payments temporarily unavailable”
+
+---
+
+PHASE 5 — ONBOARDING & ACCESS
+
+Task 5.1 — FIX INVITE GATE CONFUSION
+
+Problem:
+Users hit a wall immediately
+
+Fix:
+- Add clear explanation:
+  “This is a private system. Request access here: [button]”
+
+- Add fallback path:
+  “View demo” OR “Try sample”
+
+---
+
+Task 5.2 — CLARIFY EXPRESS VS ANALYZE
+
+Fix:
+- Add inline explanation:
+  Express = fast/simple
+  Analyze = deep/multi-phase
+
+---
+
+PHASE 6 — BENCHMARK & PROOF LAYER
+
+Task 6.1 — POPULATE BENCHMARKS
+
+Problem:
+Empty benchmarks destroy credibility
+
+Fix:
+- Use real session comparisons
+- Show:
+  baseline vs protocol differences
+  error detection examples
+  structured improvements
+
+---
+
+Task 6.2 — MAKE DIFFERENCE OBVIOUS
+
+Highlight:
+“What standard AI missed”
+“What protocol caught”
+
+---
+
+PHASE 7 — ERROR VISIBILITY (NO MORE SILENT FAILURES)
+
+Task 7.1 — REMOVE EMPTY CATCH BLOCKS
+
+Fix:
+- Replace with:
+  logging + user-safe fallback message
+
+---
+
+Task 7.2 — SURFACE SERVER FAILURES
+
+Fix:
+- Critical errors must appear in:
+  admin dashboard OR logs visible to operator
+
+---
+
+Task 7.3 — MIGRATION FAILURE HANDLING
+
+Fix:
+- If DB migration fails → BLOCK startup OR show critical warning
+
+---
+
+PHASE 8 — PERFORMANCE
+
+Task 8.1 — REDUCE BUNDLE SIZE
+
+Fix:
+- Split admin bundle using dynamic imports
+- Lazy load heavy components
+
+---
+
+PHASE 9 — FINAL VALIDATION
+
+Before marking complete:
+
+Run:
+- Full multi-user concurrency simulation
+- Payment flow test
+- Session execution test
+- UI honesty audit
+
+Confirm:
+- No silent failures
+- No fake states
+- No broken flows
+
+---
+
+FINAL DIRECTIVE
+
+This system is already powerful.
+
+The goal is NOT to make it smarter.
+
+The goal is to make it:
+- Honest
+- Reliable
+- Trustworthy
+- Safe under real-world conditions
+
+If done correctly, this transitions RESONANCE from:
+“Impressive internal system”
+to
+“Credible, investable, must-have product”
+
+DO NOT CUT CORNERS.
+DO NOT SIMPLIFY THE CORE.
+
+EXECUTE EXACTLY.
