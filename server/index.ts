@@ -153,6 +153,16 @@ app.use((req, res, next) => {
     if (!idxCheck) {
       console.log("[MIGRATION] Deduplicating phase_executions before adding unique constraint...");
       await migDb.execute(migSql`
+        DELETE FROM audit_logs WHERE phase_execution_id IN (
+          SELECT id FROM phase_executions
+          WHERE id NOT IN (
+            SELECT DISTINCT ON (session_id, phase_id) id
+            FROM phase_executions
+            ORDER BY session_id, phase_id, updated_at DESC
+          )
+        )
+      `);
+      await migDb.execute(migSql`
         DELETE FROM phase_executions
         WHERE id NOT IN (
           SELECT DISTINCT ON (session_id, phase_id) id

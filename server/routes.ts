@@ -2,7 +2,7 @@ import type { Express } from "express";
 import type { Server } from "http";
 import cookieParser from "cookie-parser";
 import { storage } from "./storage";
-import type { CrossRunPattern, PhaseExecution, AuditLog } from "@shared/schema";
+import type { CrossRunPattern, PhaseExecution, AuditLog, InsertBenchmarkCase, BenchmarkCaseCategory, BenchmarkCaseVerdict, BenchmarkCaseConfidence, BenchmarkCaseProtocolStatus, BenchmarkCaseSourceType } from "@shared/schema";
 import type { OutputBundle } from "@shared/canonical-types";
 import { sessions, auditLogs, crossRunPatterns, resonancePatterns, organizations, inviteCodes, userSessions, evidenceClaims, billingOrganizations } from "@shared/schema";
 import { db } from "./db";
@@ -15092,6 +15092,336 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       if (!res.headersSent) {
         res.status(500).json({ message: "Internal server error." });
       }
+    }
+  });
+
+  // ── Benchmark Cases (Evidence-Based Proving Ground) ──────────────────
+
+  app.get("/api/admin/benchmark-cases", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const cases = await storage.listBenchmarkCases();
+      res.json(cases);
+    } catch (err: any) {
+      console.error("[BENCHMARK-CASES] List error:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.post("/api/admin/benchmark-cases", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const { insertBenchmarkCaseSchema } = await import("@shared/schema");
+      const parsed = insertBenchmarkCaseSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ message: "Invalid data", errors: parsed.error.flatten() });
+      const created = await storage.createBenchmarkCase(parsed.data);
+      res.json(created);
+    } catch (err: any) {
+      console.error("[BENCHMARK-CASES] Create error:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.put("/api/admin/benchmark-cases/:id", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
+      const existing = await storage.getBenchmarkCase(id);
+      if (!existing) return res.status(404).json({ message: "Not found" });
+      const allowedFields = [
+        "slug", "title", "category", "prompt", "baselineOutput", "protocolOutput",
+        "protocolStatus", "whatBaselineMissed", "whatProtocolAdded", "verdict",
+        "confidence", "evaluatorRationale", "sourceType", "sessionId",
+        "baselineIssues", "protocolAdvantages", "methodologyLabel",
+        "approved", "featured", "archived",
+      ];
+      const validCategories = ["hardlock", "contradiction_detection", "unsupported_certainty", "ambiguous_decision_quality", "crux_detection"];
+      const validVerdicts = ["protocol_win", "baseline_win", "mixed"];
+      const validConfidences = ["high", "medium", "low"];
+      const validStatuses = ["completed", "flagged", "hardlocked", "failed_safely"];
+      const validSourceTypes = ["live_session", "curated_real_case", "controlled_case"];
+      const sanitized: Partial<Record<string, string | number | boolean | string[] | null>> = {};
+      for (const key of allowedFields) {
+        if (key in req.body) sanitized[key] = req.body[key];
+      }
+      if (sanitized.category && !validCategories.includes(String(sanitized.category))) return res.status(400).json({ message: "Invalid category" });
+      if (sanitized.verdict && !validVerdicts.includes(String(sanitized.verdict))) return res.status(400).json({ message: "Invalid verdict" });
+      if (sanitized.confidence && !validConfidences.includes(String(sanitized.confidence))) return res.status(400).json({ message: "Invalid confidence" });
+      if (sanitized.protocolStatus && !validStatuses.includes(String(sanitized.protocolStatus))) return res.status(400).json({ message: "Invalid protocol status" });
+      if (sanitized.sourceType && !validSourceTypes.includes(String(sanitized.sourceType))) return res.status(400).json({ message: "Invalid source type" });
+      const updated = await storage.updateBenchmarkCase(id, sanitized);
+      res.json(updated);
+    } catch (err: any) {
+      console.error("[BENCHMARK-CASES] Update error:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.post("/api/admin/benchmark-cases/:id/approve", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
+      const updated = await storage.updateBenchmarkCase(id, { approved: true });
+      res.json(updated);
+    } catch (err: any) {
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.post("/api/admin/benchmark-cases/:id/reject", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
+      const updated = await storage.updateBenchmarkCase(id, { approved: false });
+      res.json(updated);
+    } catch (err: any) {
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.post("/api/admin/benchmark-cases/:id/feature", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
+      const updated = await storage.updateBenchmarkCase(id, { featured: true });
+      res.json(updated);
+    } catch (err: any) {
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.post("/api/admin/benchmark-cases/:id/unfeature", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
+      const updated = await storage.updateBenchmarkCase(id, { featured: false });
+      res.json(updated);
+    } catch (err: any) {
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.post("/api/admin/benchmark-cases/:id/archive", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
+      const updated = await storage.updateBenchmarkCase(id, { archived: true });
+      res.json(updated);
+    } catch (err: any) {
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.post("/api/admin/benchmark-cases/:id/unarchive", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
+      const updated = await storage.updateBenchmarkCase(id, { archived: false });
+      res.json(updated);
+    } catch (err: any) {
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.post("/api/admin/benchmark-cases/:id/duplicate", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
+      const existing = await storage.getBenchmarkCase(id);
+      if (!existing) return res.status(404).json({ message: "Not found" });
+      const duplicateData: InsertBenchmarkCase = {
+        slug: `${existing.slug}-copy-${Date.now()}`,
+        title: `${existing.title} (Copy)`,
+        category: existing.category as BenchmarkCaseCategory,
+        prompt: existing.prompt,
+        baselineOutput: existing.baselineOutput,
+        protocolOutput: existing.protocolOutput,
+        protocolStatus: existing.protocolStatus as BenchmarkCaseProtocolStatus,
+        whatBaselineMissed: existing.whatBaselineMissed,
+        whatProtocolAdded: existing.whatProtocolAdded,
+        verdict: existing.verdict as BenchmarkCaseVerdict,
+        confidence: existing.confidence as BenchmarkCaseConfidence,
+        evaluatorRationale: existing.evaluatorRationale,
+        sourceType: existing.sourceType as BenchmarkCaseSourceType,
+        sessionId: existing.sessionId,
+        baselineIssues: existing.baselineIssues,
+        protocolAdvantages: existing.protocolAdvantages,
+        methodologyLabel: existing.methodologyLabel,
+        approved: false,
+        featured: false,
+        archived: false,
+      };
+      const duplicate = await storage.createBenchmarkCase(duplicateData);
+      res.json(duplicate);
+    } catch (err: any) {
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.delete("/api/admin/benchmark-cases/:id", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
+      await storage.deleteBenchmarkCase(id);
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.post("/api/admin/benchmark-cases/:id/hide", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
+      const updated = await storage.updateBenchmarkCase(id, { approved: false, featured: false });
+      res.json(updated);
+    } catch (err: any) {
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.post("/api/admin/benchmark-cases/:id/unhide", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
+      const updated = await storage.updateBenchmarkCase(id, { approved: true });
+      res.json(updated);
+    } catch (err: any) {
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.get("/api/admin/benchmark-cases/:id/preview", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
+      const existing = await storage.getBenchmarkCase(id);
+      if (!existing) return res.status(404).json({ message: "Not found" });
+      const preview = {
+        id: existing.id,
+        slug: existing.slug,
+        title: existing.title,
+        category: existing.category,
+        prompt: existing.prompt,
+        baselineOutput: existing.baselineOutput,
+        protocolOutput: existing.protocolOutput,
+        protocolStatus: existing.protocolStatus,
+        whatBaselineMissed: existing.whatBaselineMissed,
+        whatProtocolAdded: existing.whatProtocolAdded,
+        verdict: existing.verdict,
+        confidence: existing.confidence,
+        evaluatorRationale: existing.evaluatorRationale,
+        sourceType: existing.sourceType,
+        baselineIssues: existing.baselineIssues,
+        protocolAdvantages: existing.protocolAdvantages,
+        methodologyLabel: existing.methodologyLabel,
+        featured: existing.featured,
+      };
+      res.json({ preview, isPublished: existing.approved && !existing.archived });
+    } catch (err: any) {
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.post("/api/admin/benchmark-cases/convert-session", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const { sessionId } = req.body;
+      if (!sessionId) return res.status(400).json({ message: "sessionId is required" });
+      const session = await storage.getSession(parseInt(sessionId));
+      if (!session) return res.status(404).json({ message: "Session not found" });
+      const slug = `session-${sessionId}-${Date.now()}`;
+      const caseData: InsertBenchmarkCase = {
+        slug,
+        title: `Session #${sessionId}: ${(session.inputText || "").slice(0, 80)}`,
+        category: session.status === "hardlocked" ? "hardlock" as BenchmarkCaseCategory : "ambiguous_decision_quality" as BenchmarkCaseCategory,
+        prompt: session.inputText || "",
+        baselineOutput: session.baselineOutput || "(no baseline captured)",
+        protocolOutput: session.protocolOutput || session.synthesizedOutput || "(no protocol output)",
+        protocolStatus: (session.status === "hardlocked" ? "hardlocked" : "completed") as BenchmarkCaseProtocolStatus,
+        whatBaselineMissed: "",
+        whatProtocolAdded: "",
+        verdict: "protocol_win" as BenchmarkCaseVerdict,
+        confidence: "medium" as BenchmarkCaseConfidence,
+        evaluatorRationale: "Converted from live session — rationale pending human review.",
+        sourceType: "live_session" as BenchmarkCaseSourceType,
+        sessionId: parseInt(sessionId),
+        baselineIssues: [],
+        protocolAdvantages: [],
+        methodologyLabel: null,
+        approved: false,
+        featured: false,
+        archived: false,
+      };
+      const created = await storage.createBenchmarkCase(caseData);
+      res.json(created);
+    } catch (err: any) {
+      console.error("[BENCHMARK-CASES] Convert session error:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.post("/api/admin/benchmark-cases/seed", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const { BENCHMARK_CASE_SEEDS } = await import("./lib/benchmark/benchmark-case-seeds");
+      const existing = await storage.listBenchmarkCases();
+      if (existing.length > 0) {
+        return res.json({ message: "Benchmark cases already seeded", count: existing.length });
+      }
+      let count = 0;
+      for (const seed of BENCHMARK_CASE_SEEDS) {
+        await storage.createBenchmarkCase(seed);
+        count++;
+      }
+      res.json({ message: `Seeded ${count} benchmark cases`, count });
+    } catch (err: any) {
+      console.error("[BENCHMARK-CASES] Seed error:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // ── Public Benchmark Cases API ──────────────────────────────────────
+
+  app.get("/api/public/benchmark-cases", async (_req, res) => {
+    try {
+      const cases = await storage.listApprovedBenchmarkCases();
+      const publicCases = cases.map(c => ({
+        id: c.id,
+        slug: c.slug,
+        title: c.title,
+        category: c.category,
+        prompt: c.prompt,
+        baselineOutput: c.baselineOutput,
+        protocolOutput: c.protocolOutput,
+        protocolStatus: c.protocolStatus,
+        whatBaselineMissed: c.whatBaselineMissed,
+        whatProtocolAdded: c.whatProtocolAdded,
+        verdict: c.verdict,
+        confidence: c.confidence,
+        evaluatorRationale: c.evaluatorRationale,
+        sourceType: c.sourceType,
+        baselineIssues: c.baselineIssues,
+        protocolAdvantages: c.protocolAdvantages,
+        methodologyLabel: c.methodologyLabel,
+        featured: c.featured,
+      }));
+      res.json(publicCases);
+    } catch (err: any) {
+      console.error("[PUBLIC] Error fetching benchmark cases:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 

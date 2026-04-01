@@ -44,6 +44,8 @@ import {
 benchmarks, benchmarkResults,
   type Benchmark, type InsertBenchmark,
   type BenchmarkResult, type InsertBenchmarkResult,
+  benchmarkCases,
+  type BenchmarkCase, type InsertBenchmarkCase,
   evaluationSets, evaluationResponses,
   type EvaluationSet, type InsertEvaluationSet, type EvaluationResponse, type InsertEvaluationResponse,
   calibrationProfiles,
@@ -467,6 +469,14 @@ export interface IStorage {
   getBenchmarkResultsByBenchmark(benchmarkId: number): Promise<BenchmarkResult[]>;
   listBenchmarkResults(): Promise<BenchmarkResult[]>;
   updateBenchmarkResult(id: number, updates: Partial<BenchmarkResult>): Promise<BenchmarkResult>;
+
+  createBenchmarkCase(data: InsertBenchmarkCase): Promise<BenchmarkCase>;
+  getBenchmarkCase(id: number): Promise<BenchmarkCase | undefined>;
+  getBenchmarkCaseBySlug(slug: string): Promise<BenchmarkCase | undefined>;
+  listBenchmarkCases(): Promise<BenchmarkCase[]>;
+  listApprovedBenchmarkCases(): Promise<BenchmarkCase[]>;
+  updateBenchmarkCase(id: number, updates: Partial<Omit<BenchmarkCase, "id" | "createdAt">>): Promise<BenchmarkCase>;
+  deleteBenchmarkCase(id: number): Promise<void>;
 
   createEvaluationSet(data: InsertEvaluationSet): Promise<EvaluationSet>;
   getEvaluationSet(id: number): Promise<EvaluationSet | undefined>;
@@ -3346,6 +3356,43 @@ export class DatabaseStorage implements IStorage {
       .where(eq(benchmarkResults.id, id))
       .returning();
     return updated;
+  }
+
+  async createBenchmarkCase(data: InsertBenchmarkCase): Promise<BenchmarkCase> {
+    const [created] = await db.insert(benchmarkCases).values(data).returning();
+    return created;
+  }
+
+  async getBenchmarkCase(id: number): Promise<BenchmarkCase | undefined> {
+    const [row] = await db.select().from(benchmarkCases).where(eq(benchmarkCases.id, id));
+    return row;
+  }
+
+  async getBenchmarkCaseBySlug(slug: string): Promise<BenchmarkCase | undefined> {
+    const [row] = await db.select().from(benchmarkCases).where(eq(benchmarkCases.slug, slug));
+    return row;
+  }
+
+  async listBenchmarkCases(): Promise<BenchmarkCase[]> {
+    return await db.select().from(benchmarkCases).orderBy(desc(benchmarkCases.createdAt));
+  }
+
+  async listApprovedBenchmarkCases(): Promise<BenchmarkCase[]> {
+    return await db.select().from(benchmarkCases)
+      .where(and(eq(benchmarkCases.approved, true), eq(benchmarkCases.archived, false)))
+      .orderBy(desc(benchmarkCases.createdAt));
+  }
+
+  async updateBenchmarkCase(id: number, updates: Partial<Omit<BenchmarkCase, "id" | "createdAt">>): Promise<BenchmarkCase> {
+    const [updated] = await db.update(benchmarkCases)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(benchmarkCases.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteBenchmarkCase(id: number): Promise<void> {
+    await db.delete(benchmarkCases).where(eq(benchmarkCases.id, id));
   }
 
   async createEvaluationSet(data: InsertEvaluationSet): Promise<EvaluationSet> {

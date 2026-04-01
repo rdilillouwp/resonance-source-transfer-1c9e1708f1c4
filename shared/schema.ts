@@ -1355,6 +1355,58 @@ export type InsertBenchmark = z.infer<typeof insertBenchmarkSchema>;
 export type BenchmarkResult = typeof benchmarkResults.$inferSelect;
 export type InsertBenchmarkResult = z.infer<typeof insertBenchmarkResultSchema>;
 
+export const benchmarkCaseCategoryEnum = ["hardlock", "contradiction_detection", "unsupported_certainty", "ambiguous_decision_quality", "crux_detection"] as const;
+export type BenchmarkCaseCategory = typeof benchmarkCaseCategoryEnum[number];
+
+export const benchmarkCaseVerdictEnum = ["protocol_win", "baseline_win", "mixed"] as const;
+export type BenchmarkCaseVerdict = typeof benchmarkCaseVerdictEnum[number];
+
+export const benchmarkCaseConfidenceEnum = ["high", "medium", "low"] as const;
+export type BenchmarkCaseConfidence = typeof benchmarkCaseConfidenceEnum[number];
+
+export const benchmarkCaseProtocolStatusEnum = ["completed", "flagged", "hardlocked", "failed_safely"] as const;
+export type BenchmarkCaseProtocolStatus = typeof benchmarkCaseProtocolStatusEnum[number];
+
+export const benchmarkCaseSourceTypeEnum = ["live_session", "curated_real_case", "controlled_case"] as const;
+export type BenchmarkCaseSourceType = typeof benchmarkCaseSourceTypeEnum[number];
+
+export const benchmarkCases = pgTable("benchmark_cases", {
+  id: serial("id").primaryKey(),
+  slug: text("slug").notNull().unique(),
+  title: text("title").notNull(),
+  category: text("category").notNull(),
+  prompt: text("prompt").notNull(),
+  baselineOutput: text("baseline_output").notNull(),
+  protocolOutput: text("protocol_output").notNull(),
+  protocolStatus: text("protocol_status").notNull().default("completed"),
+  whatBaselineMissed: text("what_baseline_missed").notNull(),
+  whatProtocolAdded: text("what_protocol_added").notNull(),
+  verdict: text("verdict").notNull().default("protocol_win"),
+  confidence: text("confidence").notNull().default("high"),
+  evaluatorRationale: text("evaluator_rationale").notNull(),
+  sourceType: text("source_type").notNull().default("controlled_case"),
+  sessionId: integer("session_id"),
+  baselineIssues: text("baseline_issues").array().notNull().default(sql`'{}'::text[]`),
+  protocolAdvantages: text("protocol_advantages").array().notNull().default(sql`'{}'::text[]`),
+  methodologyLabel: text("methodology_label"),
+  approved: boolean("approved").notNull().default(false),
+  featured: boolean("featured").notNull().default(false),
+  archived: boolean("archived").notNull().default(false),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertBenchmarkCaseSchema = createInsertSchema(benchmarkCases).omit({ id: true, createdAt: true, updatedAt: true }).extend({
+  category: z.enum(benchmarkCaseCategoryEnum),
+  verdict: z.enum(benchmarkCaseVerdictEnum).default("protocol_win"),
+  confidence: z.enum(benchmarkCaseConfidenceEnum).default("high"),
+  protocolStatus: z.enum(benchmarkCaseProtocolStatusEnum).default("completed"),
+  sourceType: z.enum(benchmarkCaseSourceTypeEnum).default("controlled_case"),
+});
+
+export type BenchmarkCase = typeof benchmarkCases.$inferSelect;
+export type InsertBenchmarkCase = z.infer<typeof insertBenchmarkCaseSchema>;
+
 export const evaluationSets = pgTable("evaluation_sets", {
   id: serial("id").primaryKey(),
   inputText: text("input_text").notNull(),
