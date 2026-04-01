@@ -1456,8 +1456,8 @@ export default function PublicHome() {
         runState={runState}
       />
 
-      {termsAccepted && accessToken && !onboarding.dismissed && (
-        <OnboardingOverlay onDismiss={onboarding.dismiss} />
+      {(onboarding.manuallyOpened || (termsAccepted && accessToken && !onboarding.dismissed)) && (
+        <OnboardingOverlay onDismiss={onboarding.dismiss} isAuthenticated={!!accessToken} />
       )}
 
       {isRunActive && (

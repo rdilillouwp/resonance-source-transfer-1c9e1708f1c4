@@ -5,9 +5,10 @@ import { useRuntimeStats } from "@/hooks/use-runtime-stats";
 
 const STORAGE_KEY = "resonance_onboarding_dismissed";
 
-function useSteps() {
+function useSteps(isAuthenticated: boolean) {
   const { tierTimes } = useRuntimeStats();
-  return [
+
+  const generalSteps = [
     {
       title: "RESONANCE: AI Content Intelligence",
       body: "RESONANCE analyzes text, documents, and creative works from multiple angles — surfacing meaning, patterns, and connections that a standard AI consistently misses.",
@@ -19,6 +20,19 @@ function useSteps() {
       target: "#resonance-wheel, [data-testid='panel-circular-engine']",
     },
     {
+      title: "Sidebar Navigation",
+      body: "Use the sidebar to move between sections. 'Analyze' opens the main analysis workspace. 'Reviews' shows past analysis results you can revisit. 'Benchmarks' displays performance metrics across different analysis types and configurations.",
+      target: null,
+    },
+    {
+      title: "Status Indicators",
+      body: "Look for status indicators throughout the interface. The engine wheel pulses during active analysis. Color-coded badges show analysis state — active, queued, complete, or error. The sidebar highlights the current section so you always know where you are.",
+      target: null,
+    },
+  ];
+
+  const authenticatedSteps = [
+    {
       title: "Command Input",
       body: `Navigate to 'Analyze' in the sidebar. Paste or upload your content in the Command Input area, choose a Focus Area for targeted depth (or leave it on Auto), then press Analyze. Tip: Use Ctrl+K (or ⌘K) to jump straight to the input from anywhere. Results arrive in ${tierTimes.express.min}–${tierTimes.full.max} minutes depending on the depth selected.`,
       target: "[data-testid='input-subject']",
@@ -29,10 +43,34 @@ function useSteps() {
       target: "#output-area, [data-testid='result-tabs']",
     },
     {
-      title: "Depth at Your Pace",
-      body: "The default view gives you everything you need to run an analysis. Expand 'Advanced Options' to access provider selection, content type tuning, model comparison, and notification settings. Full control when you want it.",
+      title: "Engine Visualization Details",
+      body: "Click the engine wheel during an active analysis to see a detailed phase timeline. Each concentric ring corresponds to a processing phase — you can track exactly which stage the engine is working through and how long each phase takes.",
+      target: "#resonance-wheel, [data-testid='panel-circular-engine']",
+    },
+    {
+      title: "Advanced Options & API Access",
+      body: "Expand 'Advanced Options' below the command input to access provider selection, content type tuning, model comparison, and notification settings. For programmatic access, open 'API Access' from the sidebar to get your endpoint and authentication details.",
       target: null,
     },
+    {
+      title: "Admin Panel",
+      body: "If you have admin privileges, click the gear icon in the sidebar to access the Admin Panel. From there you can manage users, monitor system health, review usage statistics, and configure engine parameters.",
+      target: null,
+    },
+  ];
+
+  const closingStep = {
+    title: "Depth at Your Pace",
+    body: isAuthenticated
+      ? "You're all set. Full control is available when you want it — explore at your own pace. Reopen this guide anytime from 'Quick Guide' in the sidebar."
+      : "Explore the interface at your own pace. Sign in to unlock the full analysis engine, access your review history, and configure advanced settings. Reopen this guide anytime from 'Quick Guide' in the sidebar.",
+    target: null,
+  };
+
+  return [
+    ...generalSteps,
+    ...(isAuthenticated ? authenticatedSteps : []),
+    closingStep,
   ];
 }
 
@@ -45,26 +83,50 @@ export function useOnboarding() {
     }
   });
 
+  const [manuallyOpened, setManuallyOpened] = useState(false);
+
   const dismiss = () => {
     try {
       localStorage.setItem(STORAGE_KEY, "true");
     } catch {}
     setDismissed(true);
+    setManuallyOpened(false);
   };
 
   const reopen = () => {
+    setManuallyOpened(true);
     setDismissed(false);
   };
 
-  return { dismissed, dismiss, reopen };
+  return { dismissed, dismiss, reopen, manuallyOpened };
 }
 
-export function OnboardingOverlay({ onDismiss }: { onDismiss: () => void }) {
-  const steps = useSteps();
+export function OnboardingOverlay({
+  onDismiss,
+  isAuthenticated = false,
+}: {
+  onDismiss: () => void;
+  isAuthenticated?: boolean;
+}) {
+  const steps = useSteps(isAuthenticated);
   const [step, setStep] = useState(0);
   const current = steps[step];
   const isLast = step === steps.length - 1;
   const isFirst = step === 0;
+
+  useEffect(() => {
+    setStep(0);
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onDismiss();
+      }
+    };
+    window.addEventListener("keydown", handleEsc);
+    return () => window.removeEventListener("keydown", handleEsc);
+  }, [onDismiss]);
 
   useEffect(() => {
     if (current.target) {
@@ -102,12 +164,12 @@ export function OnboardingOverlay({ onDismiss }: { onDismiss: () => void }) {
         }}
       >
         <div
-          className="px-5 py-4 flex items-center justify-between"
+          className="px-4 sm:px-5 py-3 sm:py-4 flex items-center justify-between"
           style={{ borderBottom: "1px solid rgba(0,229,255,0.10)" }}
         >
           <div className="flex items-center gap-2">
             <div
-              className="w-6 h-6 rounded-md flex items-center justify-center"
+              className="w-6 h-6 rounded-md flex items-center justify-center flex-shrink-0"
               style={{
                 border: "1px solid rgba(0,229,255,0.25)",
                 background: "rgba(0,229,255,0.06)",
@@ -119,7 +181,7 @@ export function OnboardingOverlay({ onDismiss }: { onDismiss: () => void }) {
               />
             </div>
             <span
-              className="text-[11px] font-mono uppercase tracking-[0.18em]"
+              className="text-[10px] sm:text-[11px] font-mono uppercase tracking-[0.18em]"
               style={{ color: "rgba(0,229,255,0.80)" }}
             >
               Orientation: {step + 1} of {steps.length}
@@ -135,16 +197,16 @@ export function OnboardingOverlay({ onDismiss }: { onDismiss: () => void }) {
           </button>
         </div>
 
-        <div className="px-5 py-5 sm:py-6 space-y-3">
+        <div className="px-4 sm:px-5 py-4 sm:py-6 space-y-2 sm:space-y-3 max-h-[50vh] overflow-y-auto">
           <h3
-            className="font-orbitron text-sm tracking-[0.10em] leading-tight"
+            className="font-orbitron text-[13px] sm:text-sm tracking-[0.10em] leading-tight"
             style={{ color: "rgba(229,233,240,0.92)" }}
             data-testid="text-onboarding-title"
           >
             {current.title}
           </h3>
           <p
-            className="text-[13px] font-mono leading-relaxed"
+            className="text-[12px] sm:text-[13px] font-mono leading-relaxed"
             style={{ color: "rgba(229,233,240,0.68)" }}
             data-testid="text-onboarding-body"
           >
@@ -152,7 +214,7 @@ export function OnboardingOverlay({ onDismiss }: { onDismiss: () => void }) {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 justify-center pb-3">
+        <div className="flex items-center gap-1.5 sm:gap-2 justify-center pb-2 sm:pb-3 flex-wrap px-4">
           {steps.map((_, i) => (
             <div
               key={i}
@@ -171,12 +233,12 @@ export function OnboardingOverlay({ onDismiss }: { onDismiss: () => void }) {
         </div>
 
         <div
-          className="px-5 py-4 flex items-center justify-between"
+          className="px-4 sm:px-5 py-3 sm:py-4 flex items-center justify-between"
           style={{ borderTop: "1px solid rgba(0,229,255,0.10)" }}
         >
           <button
             onClick={onDismiss}
-            className="text-[12px] font-mono tracking-wider uppercase transition-colors"
+            className="text-[11px] sm:text-[12px] font-mono tracking-wider uppercase transition-colors"
             style={{ color: "rgba(229,233,240,0.45)" }}
             data-testid="button-skip-onboarding"
           >
