@@ -52,12 +52,6 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
   const synthesizing = !!status?.synthesisInProgress;
   const hasProgressiveOutput = !!status?.protocolOutput && !status?.protocolComplete && !synthesizing && runState !== "hardlocked";
 
-  const timeEstimate = useMemo(() => {
-    if (routePhaseCount <= 6) return "~15\u201345 seconds";
-    if (routePhaseCount <= 12) return "~2\u20135 minutes";
-    return "~3\u20138 minutes";
-  }, [routePhaseCount]);
-
   const stageLabel = useMemo(() => {
     if (synthesizing) return "Synthesizing final answer";
     if (completedCount < 1) return "Initializing analysis";
@@ -404,11 +398,9 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 <span className="text-[12px] font-mono font-semibold" style={{ color: "rgba(0,229,255,0.92)" }}>
                   {stageLabel}
                 </span>
-                <div className="flex items-center gap-2 ml-auto text-[11px] font-mono">
-                  {elapsedSeconds > 0 && <span style={{ color: "rgba(255,255,255,0.35)" }}>{fmtTime(elapsedSeconds)}</span>}
-                  {etaSecs === "calculating" && <span style={{ color: "rgba(0,229,255,0.35)" }}>Calculating…</span>}
-                  {typeof etaSecs === "number" && etaSecs > 5 && <span style={{ color: "rgba(0,229,255,0.35)" }}>~{fmtTime(etaSecs)}</span>}
-                </div>
+                <span className="ml-auto text-[11px] font-mono" style={{ color: "rgba(255,255,255,0.35)" }}>
+                  {completedCount}/{routePhaseCount}
+                </span>
               </div>
               <div className="w-full h-0.5 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.04)" }}>
                 <div className="h-full rounded-full transition-all duration-700"
@@ -430,7 +422,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               ) : (
                 <div className="flex flex-col items-center justify-center flex-1 gap-2 pt-2">
                   <span className="text-[10px] font-mono text-center max-w-[280px] leading-relaxed" style={{ color: "rgba(255,255,255,0.25)" }}>
-                    Deep analysis in progress · Estimated: {timeEstimate}
+                    Deep analysis in progress
                   </span>
                   <span className="text-[10px] font-mono text-center max-w-[300px] leading-relaxed" style={{ color: "rgba(255,255,255,0.20)" }}>
                     RESONANCE validates, compares, and synthesizes rather than returning an instant draft.
