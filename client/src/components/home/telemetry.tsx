@@ -25,7 +25,7 @@ export function TelemetryConsole({ runState, completedCount, totalPhases, elapse
   const modules = [
     { label: "ENGINE STATUS", value: stateLabel, color: stateColor },
     { label: "ANALYSIS STATE", value: protoState, color: isRunning ? "rgba(102,240,255,0.70)" : "rgba(0,229,255,0.92)" },
-    { label: "STEP PROGRESS", value: isIdle ? "READY" : `${completedCount} / ${totalPhases}`, color: "rgba(0,229,255,0.62)" },
+    { label: "STEP PROGRESS", value: isIdle ? "READY" : `${isRunning ? Math.min(completedCount + 1, totalPhases) : completedCount} / ${totalPhases}`, color: "rgba(0,229,255,0.62)" },
     { label: "QUALITY", value: "ENFORCED", color: "rgba(0,229,255,0.88)" },
     { label: "RUNTIME", value: elapsedSeconds !== undefined && elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "ACTIVE", color: "rgba(0,229,255,0.88)" },
   ];
@@ -123,7 +123,7 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
         {sep}
         <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>STEP</span>
         <span className={`text-[12px] font-mono ml-1.5 ${isRunning ? "animate-telemetry" : ""}`} style={{ color: "rgba(0,229,255,0.90)" }}>
-          {completedCount}/{totalPhases}
+          {isRunning ? Math.min(completedCount + 1, totalPhases) : completedCount}/{totalPhases}
         </span>
         {sep}
         <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>ELAPSED</span>
@@ -135,7 +135,7 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
             {sep}
             <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>ETA</span>
             <span className="text-[12px] font-mono ml-1.5 animate-telemetry" data-testid="text-eta" style={{ color: "rgba(0,229,255,0.92)" }}>
-              {etaSecs === "calculating" ? "Calculating…" : etaSecs === "imminent" ? "Any moment…" : (etaSecs as number) <= 60 ? "< 1m" : fmtTime(etaSecs as number)}
+              {etaSecs === "calculating" ? "Calculating…" : etaSecs === "imminent" ? "Any moment…" : `~${fmtTime(etaSecs as number)}`}
             </span>
           </>
         )}

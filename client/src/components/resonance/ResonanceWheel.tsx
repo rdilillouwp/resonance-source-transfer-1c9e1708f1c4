@@ -281,7 +281,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
 
       {/* Live status region outside SVG for screen readers */}
       <div role="status" aria-live="polite" className="sr-only">
-        Step {completedCount} of {TOTAL}. Status: {statusLabel}.
+        Step {runState === "running" ? Math.min(completedCount + 1, TOTAL) : completedCount} of {TOTAL}. Status: {statusLabel}.
       </div>
 
       <CenterCoreHTML
