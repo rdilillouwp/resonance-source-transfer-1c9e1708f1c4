@@ -114,8 +114,10 @@ export function useEta(
       return "calculating";
     }
 
+    const MIN_SECS_PER_PHASE = 30;
     const traceVelocity = executionTrace ? computeTraceVelocity(executionTrace) : null;
-    const avgSecsPerPhase = traceVelocity !== null ? traceVelocity : elapsedSeconds / completedCount;
+    const baseEstimate = traceVelocity !== null ? traceVelocity : elapsedSeconds / completedCount;
+    const avgSecsPerPhase = Math.max(baseEstimate, MIN_SECS_PER_PHASE);
     const rawEta = Math.round(avgSecsPerPhase * remaining);
 
     if (!etaRef.current || etaRef.current.lastCompleted !== completedCount) {
