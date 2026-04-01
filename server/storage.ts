@@ -54,6 +54,9 @@ benchmarks, benchmarkResults,
   type EnterpriseAuditEntry, type InsertEnterpriseAuditEntry,
   decisionCertificates,
   type DecisionCertificate, type InsertDecisionCertificate,
+  rewardsClaimed, referrals,
+  type RewardClaimed, type InsertRewardClaimed,
+  type Referral, type InsertReferral,
 } from "@shared/schema";
 import { eq, desc, asc, and, gte, gt, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -438,6 +441,16 @@ export interface IStorage {
   createPasswordResetToken(data: InsertPasswordResetToken): Promise<PasswordResetToken>;
   getPasswordResetToken(token: string): Promise<PasswordResetToken | undefined>;
   markPasswordResetTokenUsed(id: number): Promise<void>;
+
+  getRewardsClaimed(inviteCodeId: number): Promise<RewardClaimed[]>;
+  getRewardClaimed(inviteCodeId: number, rewardType: string): Promise<RewardClaimed | undefined>;
+  createRewardClaimed(data: InsertRewardClaimed): Promise<RewardClaimed>;
+  createReferral(data: InsertReferral): Promise<Referral>;
+  getReferralByAccessRequest(accessRequestId: number): Promise<Referral | undefined>;
+  getReferralByReferredInviteCode(inviteCodeId: number): Promise<Referral | undefined>;
+  updateReferral(id: number, updates: Partial<Omit<Referral, "id" | "createdAt">>): Promise<Referral>;
+  getInviteCodeByReferralSlug(slug: string): Promise<InviteCode | undefined>;
+  setInviteCodeReferralSlug(id: number, slug: string): Promise<InviteCode | undefined>;
 
   createBenchmark(data: InsertBenchmark): Promise<Benchmark>;
   getBenchmark(id: number): Promise<Benchmark | undefined>;
@@ -3246,6 +3259,60 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(decisionCertificates.generatedAt))
       .limit(limit)
       .offset(offset);
+  }
+
+  async getRewardsClaimed(inviteCodeId: number): Promise<RewardClaimed[]> {
+    return await db.select().from(rewardsClaimed)
+      .where(eq(rewardsClaimed.inviteCodeId, inviteCodeId))
+      .orderBy(desc(rewardsClaimed.grantedAt));
+  }
+
+  async getRewardClaimed(inviteCodeId: number, rewardType: string): Promise<RewardClaimed | undefined> {
+    const [row] = await db.select().from(rewardsClaimed)
+      .where(and(eq(rewardsClaimed.inviteCodeId, inviteCodeId), eq(rewardsClaimed.rewardType, rewardType)));
+    return row;
+  }
+
+  async createRewardClaimed(data: InsertRewardClaimed): Promise<RewardClaimed> {
+    const [row] = await db.insert(rewardsClaimed).values(data).returning();
+    return row;
+  }
+
+  async createReferral(data: InsertReferral): Promise<Referral> {
+    const [row] = await db.insert(referrals).values(data).returning();
+    return row;
+  }
+
+  async getReferralByAccessRequest(accessRequestId: number): Promise<Referral | undefined> {
+    const [row] = await db.select().from(referrals)
+      .where(eq(referrals.referredAccessRequestId, accessRequestId));
+    return row;
+  }
+
+  async getReferralByReferredInviteCode(inviteCodeId: number): Promise<Referral | undefined> {
+    const [row] = await db.select().from(referrals)
+      .where(eq(referrals.referredInviteCodeId, inviteCodeId));
+    return row;
+  }
+
+  async updateReferral(id: number, updates: Partial<Omit<Referral, "id" | "createdAt">>): Promise<Referral> {
+    const [row] = await db.update(referrals).set(updates).where(eq(referrals.id, id)).returning();
+    if (!row) throw new Error(`Referral ${id} not found`);
+    return row;
+  }
+
+  async getInviteCodeByReferralSlug(slug: string): Promise<InviteCode | undefined> {
+    const [row] = await db.select().from(inviteCodes)
+      .where(eq(inviteCodes.referralSlug, slug));
+    return row;
+  }
+
+  async setInviteCodeReferralSlug(id: number, slug: string): Promise<InviteCode | undefined> {
+    const [row] = await db.update(inviteCodes)
+      .set({ referralSlug: slug })
+      .where(eq(inviteCodes.id, id))
+      .returning();
+    return row;
   }
 }
 

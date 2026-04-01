@@ -11,7 +11,7 @@ import { SessionTimestamps } from "@/components/session-timestamps";
 import {
   User, ArrowLeft, Clock, CheckCircle2, Lock, AlertCircle,
   Loader2, Send, ShoppingCart, Eye, CreditCard, Package, Brain,
-  Shield, Mail, KeyRound, LogOut, XCircle, UserPlus,
+  Shield, Mail, KeyRound, LogOut, XCircle, Gift, Copy, Link, Star, UserPlus,
 } from "lucide-react";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { LegalFooterLinks } from "@/components/legal-footer";
@@ -437,6 +437,163 @@ function AccountSection() {
   );
 }
 
+interface RewardsData {
+  claimed: { rewardType: string; grantedAt: string }[];
+  referralSlug: string | null;
+  referralLink: string | null;
+  status: {
+    hasAccount: boolean;
+    emailVerified: boolean;
+    hasCompletedRun: boolean;
+    hasReview: boolean;
+  };
+}
+
+function RewardsSection() {
+  const { toast } = useToast();
+  const rewardsQuery = useQuery<RewardsData>({
+    queryKey: ["/api/public/rewards"],
+    retry: false,
+  });
+
+  if (rewardsQuery.isLoading) {
+    return (
+      <SectionPanel title="Rewards" icon={Gift}>
+        <div className="flex items-center gap-2 text-xs font-mono" style={{ color: "rgba(255,255,255,0.4)" }}>
+          <Loader2 className="w-3 h-3 animate-spin" /> Loading rewards...
+        </div>
+      </SectionPanel>
+    );
+  }
+
+  if (rewardsQuery.isError || !rewardsQuery.data) return null;
+
+  const rewards = rewardsQuery.data;
+  const claimedTypes = new Set(rewards.claimed.map(c => c.rewardType));
+
+  const rewardItems = [
+    {
+      type: "verified_profile",
+      label: "Verify Email",
+      description: "Verify your email address to earn a bonus use",
+      icon: Mail,
+      completed: claimedTypes.has("verified_profile"),
+      eligible: rewards.status.hasAccount && !rewards.status.emailVerified && !claimedTypes.has("verified_profile"),
+    },
+    {
+      type: "review",
+      label: "Leave a Review",
+      description: "Submit feedback after a completed run",
+      icon: Star,
+      completed: claimedTypes.has("review"),
+      eligible: rewards.status.hasCompletedRun && !claimedTypes.has("review"),
+    },
+    {
+      type: "referral",
+      label: "Refer a Friend",
+      description: "Share your referral link and earn a bonus use when they complete a run",
+      icon: UserPlus,
+      completed: claimedTypes.has("referral"),
+      eligible: !claimedTypes.has("referral"),
+    },
+  ];
+
+  const totalEarned = rewards.claimed.length;
+
+  return (
+    <SectionPanel title="Rewards" icon={Gift}>
+      <div className="space-y-4">
+        <div className="flex items-center gap-3">
+          <div className="text-xs font-mono uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.4)" }}>
+            Bonus Uses Earned
+          </div>
+          <span className="text-sm font-mono font-bold px-2 py-0.5 rounded-full" style={{ background: "rgba(74,222,128,0.12)", border: "1px solid rgba(74,222,128,0.3)", color: "#4ade80" }} data-testid="text-rewards-earned">
+            +{totalEarned}
+          </span>
+        </div>
+
+        <div className="space-y-2">
+          {rewardItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.type}
+                className="flex items-center gap-3 px-4 py-3 rounded-lg"
+                style={{
+                  background: item.completed ? "rgba(74,222,128,0.04)" : "rgba(255,255,255,0.02)",
+                  border: `1px solid ${item.completed ? "rgba(74,222,128,0.15)" : "rgba(0,229,255,0.08)"}`,
+                }}
+                data-testid={`reward-item-${item.type}`}
+              >
+                <div
+                  className="w-8 h-8 rounded-md flex items-center justify-center shrink-0"
+                  style={{
+                    background: item.completed ? "rgba(74,222,128,0.1)" : "rgba(0,229,255,0.06)",
+                    border: `1px solid ${item.completed ? "rgba(74,222,128,0.25)" : "rgba(0,229,255,0.15)"}`,
+                  }}
+                >
+                  {item.completed ? (
+                    <CheckCircle2 className="w-4 h-4" style={{ color: "#4ade80" }} />
+                  ) : (
+                    <Icon className="w-4 h-4" style={{ color: "rgba(0,229,255,0.7)" }} />
+                  )}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-xs font-mono font-bold" style={{ color: item.completed ? "#4ade80" : "rgba(255,255,255,0.8)" }}>
+                    {item.label}
+                    {item.completed && (
+                      <span className="ml-2 text-[10px] font-normal" style={{ color: "rgba(74,222,128,0.6)" }}>+1 USE EARNED</span>
+                    )}
+                  </div>
+                  <div className="text-[11px] font-mono" style={{ color: "rgba(255,255,255,0.35)" }}>
+                    {item.description}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {rewards.referralLink && (
+          <div className="rounded-lg p-4" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.12)" }}>
+            <div className="flex items-center gap-2 mb-2">
+              <Link className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.8)" }} />
+              <span className="text-xs font-mono uppercase tracking-widest font-semibold" style={{ color: "rgba(0,229,255,0.8)" }}>
+                Your Referral Link
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <div
+                className="flex-1 text-[11px] font-mono px-3 py-2 rounded truncate"
+                style={{ background: "rgba(0,0,0,0.3)", border: "1px solid rgba(0,229,255,0.1)", color: "rgba(0,229,255,0.7)" }}
+                data-testid="text-referral-link"
+              >
+                {rewards.referralLink}
+              </div>
+              <Button
+                size="sm"
+                onClick={() => {
+                  navigator.clipboard.writeText(rewards.referralLink!);
+                  toast({ title: "Copied!", description: "Referral link copied to clipboard." });
+                }}
+                className="font-mono text-[11px] shrink-0"
+                style={{ background: "rgba(0,229,255,0.1)", border: "1px solid rgba(0,229,255,0.25)", color: "#00e5ff" }}
+                data-testid="button-copy-referral"
+              >
+                <Copy className="w-3 h-3 mr-1" />
+                Copy
+              </Button>
+            </div>
+            <p className="text-[10px] font-mono mt-2" style={{ color: "rgba(255,255,255,0.3)" }}>
+              Share this link. When your referral completes their first run, you both earn a bonus use.
+            </p>
+          </div>
+        )}
+      </div>
+    </SectionPanel>
+  );
+}
+
 export default function ProfilePage() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
@@ -560,6 +717,8 @@ export default function ProfilePage() {
 
         <div className="grid gap-6">
           {hasAccount && <AccountSection />}
+
+          {profile && <RewardsSection />}
 
           {profile && (
             <>

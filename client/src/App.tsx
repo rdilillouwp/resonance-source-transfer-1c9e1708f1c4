@@ -1,4 +1,4 @@
-import { Switch, Route, useLocation } from "wouter";
+import { Switch, Route, useLocation, useParams } from "wouter";
 import { useState, useEffect, lazy, Suspense } from "react";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -111,6 +111,18 @@ function AdminPanel() {
 }
 
 
+function ReferralRedirect() {
+  const { slug } = useParams<{ slug: string }>();
+  const [, setLocation] = useLocation();
+  useEffect(() => {
+    if (slug) {
+      sessionStorage.setItem("referralSlug", slug);
+    }
+    setLocation("/", { replace: true });
+  }, [slug, setLocation]);
+  return null;
+}
+
 function EmailVerificationBanner() {
   const { user } = useAuth();
   const [dismissed, setDismissed] = useState(false);
@@ -148,6 +160,7 @@ function AppRouter() {
           <Route path="/verify">{() => <PublicLayoutWrapper><VerifyPage /></PublicLayoutWrapper>}</Route>
           <Route path="/evaluate/:token" component={EvaluatePage} />
           <Route path="/invite/preview/:code" component={InvitePreviewPage} />
+          <Route path="/refer/:slug" component={ReferralRedirect} />
           <Route path="/analyze">{() => <Redirect to="/" />}</Route>
           <Route path="/dashboard">{() => <Redirect to="/" />}</Route>
           <Route path="/execution">{() => <Redirect to="/" />}</Route>

@@ -1592,6 +1592,16 @@ async function runSequentialLoop(
     sendCompletionNotification(sessionId, emailStatus, resolvedEmail).catch(e => {
       console.error(`[SEQ] Email notification error for session ${sessionId}:`, e);
     });
+
+    try {
+      const completedSession = await storage.getSession(sessionId);
+      if (completedSession && completedSession.inviteCodeId && (completedSession.status === "completed" || completedSession.status === "completed_with_errors")) {
+        const { checkAndGrantReferralRewards } = await import("./lib/rewards");
+        await checkAndGrantReferralRewards(completedSession.inviteCodeId);
+      }
+    } catch (rewardErr) {
+      console.error(`[REWARDS] Failed to check referral rewards for session ${sessionId}:`, rewardErr);
+    }
   } catch (err) {
     console.error(`[SEQ] Session ${sessionId} execution error:`, err);
     const errSession = await storage.getSession(sessionId).catch(getErr => { console.error(`[SEQ] Failed to get session ${sessionId} during error handling:`, getErr); return null; });
@@ -3880,6 +3890,17 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         action: "access_request_approved",
         details: { requestId: id, inviteCodeId: inviteCode.id, inviteCode: inviteCode.code },
       });
+
+      if (request.referredBy) {
+        try {
+          const referral = await storage.getReferralByAccessRequest(id);
+          if (referral) {
+            await storage.updateReferral(referral.id, { referredInviteCodeId: inviteCode.id });
+          }
+        } catch (refErr) {
+          console.error("[REFERRAL] Failed to link invite code to referral:", refErr);
+        }
+      }
 
       res.json({ request: updated, inviteCode: inviteCode.code });
     } catch (err: any) {
@@ -7879,6 +7900,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         email: z.string().email().max(300),
         company: z.string().max(200).optional(),
         reason: z.string().min(10).max(2000),
+        referredBy: z.string().max(200).optional(),
       });
 
       const parsed = schema.safeParse(req.body);
@@ -7888,15 +7910,59 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       const ip = getClientIp(req);
 
+      let validatedReferredBy: string | null = null;
+      if (parsed.data.referredBy) {
+        try {
+          const referrerCode = await storage.getInviteCodeByReferralSlug(parsed.data.referredBy);
+          if (referrerCode) {
+            validatedReferredBy = parsed.data.referredBy;
+          }
+        } catch {
+        }
+      }
+
       const request = await storage.createAccessRequest({
         ...parsed.data,
         company: parsed.data.company || null,
+        referredBy: validatedReferredBy,
         ip,
       });
+
+      if (validatedReferredBy) {
+        try {
+          const referrerCode = await storage.getInviteCodeByReferralSlug(validatedReferredBy);
+          if (referrerCode) {
+            await storage.createReferral({
+              referrerInviteCodeId: referrerCode.id,
+              referredAccessRequestId: request.id,
+              referredInviteCodeId: null,
+              referredCompletedRun: false,
+              rewardGranted: false,
+            });
+          }
+        } catch (refErr) {
+          console.error("[REFERRAL] Failed to create referral record:", refErr);
+        }
+      }
 
       return res.status(201).json({ id: request.id, status: request.status });
     } catch (err: any) {
       console.error("POST /api/public/access-request error:", err);
+      return res.status(500).json({ error: "Internal server error." });
+    }
+  });
+
+  app.get("/api/public/referral/:slug", async (req, res) => {
+    try {
+      const { slug } = req.params;
+      const inviteCode = await storage.getInviteCodeByReferralSlug(slug);
+      if (!inviteCode) {
+        return res.status(404).json({ error: "Invalid referral link." });
+      }
+      const label = inviteCode.label || inviteCode.code;
+      return res.json({ referralSlug: slug, referrerLabel: label });
+    } catch (err: any) {
+      console.error("GET /api/public/referral/:slug error:", err);
       return res.status(500).json({ error: "Internal server error." });
     }
   });
@@ -7950,6 +8016,61 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       });
     } catch (err: any) {
       console.error("GET /api/public/profile error:", err);
+      return res.status(500).json({ error: "Internal server error." });
+    }
+  });
+
+  app.get("/api/public/rewards", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) {
+        return res.status(401).json({ message: "Invalid session." });
+      }
+
+      const inviteCode = await storage.getInviteCodeById(userSession.inviteCodeId);
+      if (!inviteCode) {
+        return res.status(404).json({ message: "Invite code not found." });
+      }
+
+      const claimed = await storage.getRewardsClaimed(inviteCode.id);
+
+      const { getOrCreateReferralSlug } = await import("./lib/rewards");
+      const referralSlug = await getOrCreateReferralSlug(inviteCode.id);
+
+      let emailVerified = false;
+      let hasAccount = false;
+      const accountRows = await db.execute(sql`SELECT id, email_verified FROM accounts WHERE invite_code_id = ${inviteCode.id} LIMIT 1`);
+      if (accountRows.rows.length > 0) {
+        hasAccount = true;
+        emailVerified = (accountRows.rows[0] as { email_verified: boolean }).email_verified;
+      }
+
+      const hasCompletedRun = (await storage.getSessionsByInviteCode(inviteCode.id))
+        .some(s => s.status === "completed" || s.status === "completed_with_errors");
+
+      const feedbackList = await storage.listFeedback();
+      const sessionIds = (await storage.getSessionsByInviteCode(inviteCode.id)).map(s => s.id);
+      const hasReview = feedbackList.some(f => f.sessionId && sessionIds.includes(f.sessionId));
+
+      const domain = process.env.REPLIT_DOMAINS?.split(",")[0] || process.env.REPLIT_DEV_DOMAIN || "localhost:5000";
+      const protocol = domain.includes("localhost") ? "http" : "https";
+      const referralLink = referralSlug ? `${protocol}://${domain}/refer/${referralSlug}` : null;
+
+      return res.json({
+        claimed: claimed.map(c => ({ rewardType: c.rewardType, grantedAt: c.grantedAt })),
+        referralSlug,
+        referralLink,
+        status: {
+          hasAccount,
+          emailVerified,
+          hasCompletedRun,
+          hasReview,
+        },
+      });
+    } catch (err: any) {
+      console.error("GET /api/public/rewards error:", err);
       return res.status(500).json({ error: "Internal server error." });
     }
   });
@@ -8171,7 +8292,25 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         return res.status(400).json({ message: "Rating must be a number between 1 and 5" });
       }
       const result = await storage.submitFeedback({ sessionId: sessionId ?? null, rating, comment: comment || null });
-      res.json({ success: true, id: result.id });
+
+      let rewardGranted = false;
+      try {
+        if (sessionId) {
+          const feedbackSession = await storage.getSession(sessionId);
+          if (feedbackSession?.inviteCodeId) {
+            const { grantReward } = await import("./lib/rewards");
+            const rewardResult = await grantReward(feedbackSession.inviteCodeId, "review", {
+              sessionId,
+              feedbackId: result.id,
+            });
+            rewardGranted = rewardResult.granted;
+          }
+        }
+      } catch (rewardErr) {
+        console.error("[REWARDS] Failed to grant review reward:", rewardErr);
+      }
+
+      res.json({ success: true, id: result.id, rewardGranted });
     } catch (err: any) {
       console.error("[PUBLIC] Error submitting feedback:", err);
       res.status(500).json({ message: "Internal server error." });

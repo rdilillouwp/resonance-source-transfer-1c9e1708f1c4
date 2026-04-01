@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { useToast } from "@/hooks/use-toast";
 import {
   CheckCircle2, XCircle, Clock, User, Mail, Building2,
-  Copy, Eye, Key, Shield,
+  Copy, Eye, Key, Shield, UserPlus,
 } from "lucide-react";
 
 type AccessRequest = {
@@ -27,6 +27,7 @@ type AccessRequest = {
   ip: string | null;
   reviewedAt: string | null;
   createdAt: string;
+  referredBy: string | null;
 };
 
 export default function AccessRequests() {
@@ -147,6 +148,11 @@ export default function AccessRequests() {
                       <User className="w-4 h-4 text-muted-foreground" />
                       <span className="font-medium" data-testid={`text-name-${req.id}`}>{req.fullName}</span>
                       {statusBadge(req.status)}
+                      {req.referredBy && (
+                        <Badge variant="outline" className="text-emerald-600 border-emerald-600 text-[10px]" data-testid={`badge-referred-${req.id}`}>
+                          <UserPlus className="w-3 h-3 mr-0.5" />Referred
+                        </Badge>
+                      )}
                     </div>
                     <div className="flex items-center gap-4 text-sm text-muted-foreground">
                       <span className="flex items-center gap-1"><Mail className="w-3 h-3" />{req.email}</span>
@@ -202,6 +208,15 @@ export default function AccessRequests() {
                   <label className="text-xs font-medium text-muted-foreground">Status</label>
                   <div>{statusBadge(selectedDetail.status)}</div>
                 </div>
+                {selectedDetail.referredBy && (
+                  <div>
+                    <label className="text-xs font-medium text-muted-foreground">Referred By</label>
+                    <p className="text-sm font-mono flex items-center gap-1" data-testid="text-detail-referred-by">
+                      <UserPlus className="w-3 h-3 text-emerald-600" />
+                      {selectedDetail.referredBy}
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div>

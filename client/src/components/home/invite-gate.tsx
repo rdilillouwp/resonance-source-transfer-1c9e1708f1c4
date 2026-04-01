@@ -164,6 +164,13 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
   const [error, setError]     = useState<string | null>(initialError ?? null);
   useEffect(() => { if (initialError) setError(initialError); }, [initialError]);
   const [requestAccessOpen, setRequestAccessOpen] = useState(false);
+
+  useEffect(() => {
+    const slug = sessionStorage.getItem("referralSlug");
+    if (slug) {
+      setRequestAccessOpen(true);
+    }
+  }, []);
   const [welcomeData, setWelcomeData] = useState<{ token: string; code: string; isAdmin: boolean; remainingUses: number; expiresAt: string | null; suggestion: { main: string; category: string } | null; personalization: { recipientName: string; generatedPitch: string } | null; adaptiveCalibrationEnabled?: boolean; calibrationProfile?: { completed: boolean; personalizedLanding: any } | null } | null>(null);
   const [certificateOnlyData, setCertificateOnlyData] = useState<CertificateOnlyData | null>(null);
   const [termsChecked, setTermsChecked] = useState(!showTermsConsent);

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback, type CSSProperties } from "react";
+import { useToast } from "@/hooks/use-toast";
 import CircularProtocolEngine from "@/components/CircularProtocolEngine";
 import InsightFeed from "@/components/InsightFeed";
 import { Button } from "@/components/ui/button";
@@ -49,6 +50,7 @@ import { KeyboardShortcutsSheet } from "@/components/home/keyboard-shortcuts-she
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 
 export default function PublicHome() {
+  const { toast: homeToast } = useToast();
   const [activeSection, setActiveSection] = useState<Section>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -56,6 +58,20 @@ export default function PublicHome() {
     } catch {}
     return "runtime";
   });
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("verified") === "true") {
+        homeToast({
+          title: "Email Verified!",
+          description: "Your email has been verified. You may have earned a bonus use — check your profile rewards.",
+        });
+        window.history.replaceState({}, "", window.location.pathname);
+      }
+    } catch {}
+  }, [homeToast]);
+
   const [input, setInput]         = useState("");
   const [runState, setRunState]   = useState<RunState>("idle");
   const [sessionId, setSessionId] = useState<number | null>(null);
@@ -110,6 +126,13 @@ export default function PublicHome() {
   const [phaseDetailOpen, setPhaseDetailOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const onboarding = useOnboarding();
+
+  useEffect(() => {
+    const slug = sessionStorage.getItem("referralSlug");
+    if (slug && !accessToken) {
+      setShowInviteGateModal(true);
+    }
+  }, [accessToken]);
 
   const focusCommandInput = useCallback(() => {
     if (!accessToken) {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRuntimeStats } from "@/hooks/use-runtime-stats";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -91,6 +91,8 @@ export function TermsModal({ onAccept }: { onAccept: () => void }) {
 }
 
 export function RequestAccessDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const referralSlug = typeof window !== "undefined" ? sessionStorage.getItem("referralSlug") : null;
+  const [referrerLabel, setReferrerLabel] = useState<string | null>(null);
   const [formData, setFormData] = useState({
     fullName: "",
     email: "",
@@ -101,6 +103,17 @@ export function RequestAccessDialog({ open, onOpenChange }: { open: boolean; onO
   const [submitted, setSubmitted] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (referralSlug && open) {
+      fetch(`/api/public/referral/${encodeURIComponent(referralSlug)}`)
+        .then(res => res.ok ? res.json() : null)
+        .then(data => {
+          if (data?.referrerLabel) setReferrerLabel(data.referrerLabel);
+        })
+        .catch(() => {});
+    }
+  }, [referralSlug, open]);
+
   const handleSubmit = async () => {
     setFormError(null);
     if (!formData.fullName.trim() || !formData.email.trim() || formData.reason.trim().length < 10) {
@@ -109,16 +122,23 @@ export function RequestAccessDialog({ open, onOpenChange }: { open: boolean; onO
     }
     setSubmitting(true);
     try {
+      const payload: Record<string, string> = { ...formData };
+      if (referralSlug) {
+        payload.referredBy = referralSlug;
+      }
       const res = await fetch("/api/public/access-request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify(formData),
+        body: JSON.stringify(payload),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         setFormError(data.error || "Failed to submit request.");
         return;
+      }
+      if (referralSlug) {
+        sessionStorage.removeItem("referralSlug");
       }
       setSubmitted(true);
     } catch {
@@ -149,6 +169,13 @@ export function RequestAccessDialog({ open, onOpenChange }: { open: boolean; onO
             </DialogDescription>
           )}
         </DialogHeader>
+
+        {referralSlug && !submitted && (
+          <div className="flex items-center gap-2 px-3 py-2 rounded-md text-[12px] font-mono" style={{ background: "rgba(74,222,128,0.08)", border: "1px solid rgba(74,222,128,0.25)", color: "#4ade80" }} data-testid="banner-referred-by">
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+            {referrerLabel ? `Referred by ${referrerLabel}` : "You were referred by a RESONANCE user"}
+          </div>
+        )}
 
         {submitted ? (
           <div className="py-6 text-center space-y-3">

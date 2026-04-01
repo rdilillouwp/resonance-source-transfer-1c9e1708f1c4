@@ -250,6 +250,37 @@ export async function ensureAccountTables(): Promise<void> {
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
     )
   `).catch(err => console.error("[auth] Failed to create auth_sessions table:", err));
+
+  await db.execute(sql`
+    ALTER TABLE invite_codes ADD COLUMN IF NOT EXISTS referral_slug TEXT UNIQUE
+  `).catch(() => {});
+
+  await db.execute(sql`
+    ALTER TABLE access_requests ADD COLUMN IF NOT EXISTS referred_by TEXT
+  `).catch(() => {});
+
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS rewards_claimed (
+      id SERIAL PRIMARY KEY,
+      invite_code_id INTEGER NOT NULL REFERENCES invite_codes(id),
+      reward_type TEXT NOT NULL,
+      metadata JSONB,
+      granted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+      UNIQUE(invite_code_id, reward_type)
+    )
+  `).catch(err => console.error("[auth] Failed to create rewards_claimed table:", err));
+
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS referrals (
+      id SERIAL PRIMARY KEY,
+      referrer_invite_code_id INTEGER NOT NULL REFERENCES invite_codes(id),
+      referred_access_request_id INTEGER REFERENCES access_requests(id),
+      referred_invite_code_id INTEGER REFERENCES invite_codes(id),
+      referred_completed_run BOOLEAN NOT NULL DEFAULT false,
+      reward_granted BOOLEAN NOT NULL DEFAULT false,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+    )
+  `).catch(err => console.error("[auth] Failed to create referrals table:", err));
 }
 
 async function seedAdminAccount(): Promise<void> {
@@ -485,6 +516,19 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
         emailVerificationToken: null,
         emailVerificationExpires: null,
       });
+
+      try {
+        const account = await storage.getAccountById(row.id);
+        if (account?.inviteCodeId) {
+          const { grantReward } = await import("./lib/rewards");
+          await grantReward(account.inviteCodeId, "verified_profile", {
+            accountId: account.id,
+            email: account.email,
+          });
+        }
+      } catch (rewardErr) {
+        console.error("[auth] Failed to grant verified_profile reward:", rewardErr);
+      }
 
       res.redirect("/?verified=true");
     } catch (err: any) {

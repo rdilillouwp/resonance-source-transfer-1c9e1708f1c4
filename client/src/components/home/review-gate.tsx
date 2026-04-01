@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { CheckCircle2, Star, AlertCircle, Loader2 } from "lucide-react";
+import { CheckCircle2, Star, AlertCircle, Loader2, Gift } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
 import { USE_CASE_OPTIONS, COMPARISON_OPTIONS, RECOMMEND_OPTIONS, RATING_CATEGORIES } from "@shared/constants";
 
 export { USE_CASE_OPTIONS, COMPARISON_OPTIONS, RECOMMEND_OPTIONS, RATING_CATEGORIES };
 
 export function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number | null; accessToken: string | null; onSubmitted: () => void }) {
+  const { toast } = useToast();
   const [useCase, setUseCase]           = useState("");
   const [ratings, setRatings]           = useState<Record<string, number | null>>({ accuracy: null, depth: null, usefulness: null, clarity: null, overall: null });
   const [finding, setFinding]           = useState("");
@@ -40,6 +42,13 @@ export function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId:
       });
       if (!feedbackRes.ok) {
         throw new Error("Failed to submit feedback");
+      }
+      const feedbackData = await feedbackRes.json().catch(() => ({}));
+      if (feedbackData.rewardGranted) {
+        toast({
+          title: "Bonus Use Earned!",
+          description: "You earned +1 bonus use for leaving a review.",
+        });
       }
       setSubmitted(true);
       onSubmitted();

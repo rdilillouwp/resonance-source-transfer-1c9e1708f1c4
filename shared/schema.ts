@@ -145,6 +145,7 @@ export const inviteCodes = pgTable("invite_codes", {
   maxUses: integer("max_uses").notNull().default(1),
   useCount: integer("use_count").notNull().default(0),
   adaptiveCalibrationEnabled: boolean("adaptive_calibration_enabled").notNull().default(true),
+  referralSlug: text("referral_slug").unique(),
   createdAt: timestamp("created_at").defaultNow(),
   expiresAt: timestamp("expires_at").$defaultFn(() => new Date(Date.now() + 5 * 24 * 60 * 60 * 1000)),
 });
@@ -583,6 +584,7 @@ export const accessRequests = pgTable("access_requests", {
   adminNote: text("admin_note"),
   inviteCodeId: integer("invite_code_id").references(() => inviteCodes.id),
   ip: text("ip"),
+  referredBy: text("referred_by"),
   reviewedAt: timestamp("reviewed_at"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
@@ -1474,3 +1476,36 @@ export const insertDecisionCertificateSchema = createInsertSchema(decisionCertif
 
 export type DecisionCertificate = typeof decisionCertificates.$inferSelect;
 export type InsertDecisionCertificate = z.infer<typeof insertDecisionCertificateSchema>;
+
+// ── Reward System ─────────────────────────────────────────────────────
+
+export const REWARD_TYPES = ["verified_profile", "review", "referral"] as const;
+export type RewardType = typeof REWARD_TYPES[number];
+
+export const rewardsClaimed = pgTable("rewards_claimed", {
+  id: serial("id").primaryKey(),
+  inviteCodeId: integer("invite_code_id").references(() => inviteCodes.id).notNull(),
+  rewardType: text("reward_type").notNull(),
+  metadata: json("metadata"),
+  grantedAt: timestamp("granted_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => [
+  uniqueIndex("rewards_claimed_code_type_idx").on(table.inviteCodeId, table.rewardType),
+]);
+
+export const referrals = pgTable("referrals", {
+  id: serial("id").primaryKey(),
+  referrerInviteCodeId: integer("referrer_invite_code_id").references(() => inviteCodes.id).notNull(),
+  referredAccessRequestId: integer("referred_access_request_id").references(() => accessRequests.id),
+  referredInviteCodeId: integer("referred_invite_code_id").references(() => inviteCodes.id),
+  referredCompletedRun: boolean("referred_completed_run").notNull().default(false),
+  rewardGranted: boolean("reward_granted").notNull().default(false),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertRewardClaimedSchema = createInsertSchema(rewardsClaimed).omit({ id: true, grantedAt: true });
+export const insertReferralSchema = createInsertSchema(referrals).omit({ id: true, createdAt: true });
+
+export type RewardClaimed = typeof rewardsClaimed.$inferSelect;
+export type InsertRewardClaimed = z.infer<typeof insertRewardClaimedSchema>;
+export type Referral = typeof referrals.$inferSelect;
+export type InsertReferral = z.infer<typeof insertReferralSchema>;
