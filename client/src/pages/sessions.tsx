@@ -387,7 +387,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                   <TableHead className={`hidden md:table-cell ${sortHeaderClass}`} onClick={() => toggleSort("provider")} data-testid="sort-session-provider">
                     Provider{sortIndicator("provider", sortConfig)}
                   </TableHead>
-                  <TableHead className={`hidden lg:table-cell ${sortHeaderClass}`} onClick={() => toggleSort("createdAt")} data-testid="sort-session-createdAt">
+                  <TableHead className={`hidden md:table-cell ${sortHeaderClass}`} onClick={() => toggleSort("createdAt")} data-testid="sort-session-createdAt">
                     Timing{sortIndicator("createdAt", sortConfig)}
                   </TableHead>
                   <TableHead className="text-right">Action</TableHead>
@@ -526,7 +526,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                           </span>
                         )}
                       </TableCell>
-                      <TableCell className="hidden lg:table-cell text-muted-foreground text-xs">
+                      <TableCell className="hidden md:table-cell text-muted-foreground text-xs">
                         <SessionTimestamps
                           startTime={session.createdAt}
                           endTime={session.updatedAt}

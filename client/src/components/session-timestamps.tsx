@@ -1,4 +1,4 @@
-import { format } from "date-fns";
+import { format, isToday, isYesterday, isThisYear } from "date-fns";
 import { Clock } from "lucide-react";
 
 function formatDuration(startDate: Date, endDate: Date): string {
@@ -21,6 +21,21 @@ function formatTime(date: Date): string {
   return format(date, "h:mm a");
 }
 
+function formatDatePrefix(date: Date): string {
+  if (!isValidDate(date)) return "";
+  if (isToday(date)) return "Today";
+  if (isYesterday(date)) return "Yesterday";
+  if (isThisYear(date)) return format(date, "MMM d");
+  return format(date, "MMM d, yyyy");
+}
+
+function formatFullDateTime(date: Date): string {
+  if (!isValidDate(date)) return "Pending";
+  const datePrefix = formatDatePrefix(date);
+  const time = formatTime(date);
+  return `${datePrefix}, ${time}`;
+}
+
 export function SessionTimestamps({
   startTime,
   endTime,
@@ -40,30 +55,33 @@ export function SessionTimestamps({
 
   if (!isValidDate(start)) return <span className={`text-xs font-mono text-muted-foreground/30 ${className}`}>Pending</span>;
 
-  const startStr = formatTime(start);
   const durationStr = isRunning
     ? formatDuration(start, now)
     : end && isValidDate(end)
     ? formatDuration(start, end)
     : "Pending";
-  const endStr = isRunning ? "running…" : end && isValidDate(end) ? formatTime(end) : "Pending";
 
   if (compact) {
+    const datePrefix = formatDatePrefix(start);
+    const timeStr = formatTime(start);
     return (
       <span className={`text-xs font-mono text-muted-foreground/50 ${className}`} data-testid="session-timestamps">
-        {startStr} · {isRunning ? `${durationStr}…` : durationStr} · {endStr}
+        {datePrefix}, {timeStr} · {isRunning ? `${durationStr}…` : durationStr}
       </span>
     );
   }
 
+  const startFullStr = formatFullDateTime(start);
+  const endFullStr = isRunning ? "running…" : end && isValidDate(end) ? formatFullDateTime(end) : "Pending";
+
   return (
-    <span className={`text-xs font-mono text-muted-foreground/50 inline-flex items-center gap-1 ${className}`} data-testid="session-timestamps">
+    <span className={`text-xs font-mono text-muted-foreground/50 inline-flex items-center gap-1 flex-wrap ${className}`} data-testid="session-timestamps">
       <Clock className="w-3 h-3 shrink-0" />
-      <span>Started {startStr}</span>
+      <span>Started {startFullStr}</span>
       <span className="text-muted-foreground/30">·</span>
       <span>{isRunning ? `Running ${durationStr}` : `Ran ${durationStr}`}</span>
       <span className="text-muted-foreground/30">·</span>
-      <span>{isRunning ? <span className="text-blue-400/60">running…</span> : `Ended ${endStr}`}</span>
+      <span>{isRunning ? <span className="text-blue-400/60">running…</span> : `Ended ${endFullStr}`}</span>
     </span>
   );
 }
