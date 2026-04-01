@@ -1,4 +1,5 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, type ComponentPropsWithoutRef } from "react";
+import ReactMarkdown from "react-markdown";
 import { useParams } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { startBehavioralTracking, stopBehavioralTracking, trackSaveBookmark, trackShare } from "@/lib/behavioral-tracker";
@@ -231,11 +232,31 @@ function FormattedOutput({ text, testId, textColor = "text-white/75" }: { text: 
 
 
 function PlainAIOutput({ text, testId }: { text: string; testId: string }) {
+  const mdComponents = useMemo(() => ({
+    h1: (props: ComponentPropsWithoutRef<"h1">) => <h1 className="text-base font-bold text-white/50 mt-4 mb-2" {...props} />,
+    h2: (props: ComponentPropsWithoutRef<"h2">) => <h2 className="text-[15px] font-bold text-white/50 mt-4 mb-2" {...props} />,
+    h3: (props: ComponentPropsWithoutRef<"h3">) => <h3 className="text-sm font-bold text-white/50 mt-3 mb-1.5" {...props} />,
+    h4: (props: ComponentPropsWithoutRef<"h4">) => <h4 className="text-sm font-semibold text-white/45 mt-3 mb-1" {...props} />,
+    p: (props: ComponentPropsWithoutRef<"p">) => <p className="text-sm text-white/40 leading-relaxed mb-2" {...props} />,
+    strong: (props: ComponentPropsWithoutRef<"strong">) => <strong className="font-semibold text-white/50" {...props} />,
+    em: (props: ComponentPropsWithoutRef<"em">) => <em className="italic text-white/40" {...props} />,
+    ul: (props: ComponentPropsWithoutRef<"ul">) => <ul className="list-disc pl-5 mb-2 space-y-1" {...props} />,
+    ol: (props: ComponentPropsWithoutRef<"ol">) => <ol className="list-decimal pl-5 mb-2 space-y-1" {...props} />,
+    li: (props: ComponentPropsWithoutRef<"li">) => <li className="text-sm text-white/40 leading-relaxed" {...props} />,
+    blockquote: (props: ComponentPropsWithoutRef<"blockquote">) => <blockquote className="border-l-2 border-white/15 pl-3 my-2 italic text-white/35" {...props} />,
+    hr: () => <hr className="border-white/10 my-4" />,
+    code: ({ children, className: codeClassName, ...rest }: ComponentPropsWithoutRef<"code">) => {
+      const isBlock = typeof children === "string" && children.includes("\n");
+      if (isBlock) return <pre className="bg-white/5 rounded p-3 my-2 overflow-x-auto"><code className="text-xs text-white/45 font-mono" {...rest}>{children}</code></pre>;
+      return <code className="bg-white/5 rounded px-1 py-0.5 text-xs text-white/45 font-mono" {...rest}>{children}</code>;
+    },
+    a: (props: ComponentPropsWithoutRef<"a">) => <a className="text-blue-400/60 underline" {...props} />,
+  }), []);
+
   return (
-    <pre
-      className="text-sm text-white/40 whitespace-pre-wrap break-words leading-relaxed"
-      data-testid={testId}
-    >{text}</pre>
+    <div data-testid={testId}>
+      <ReactMarkdown components={mdComponents}>{text}</ReactMarkdown>
+    </div>
   );
 }
 
