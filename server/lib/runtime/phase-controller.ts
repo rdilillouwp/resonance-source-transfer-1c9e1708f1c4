@@ -1421,7 +1421,8 @@ export async function advanceSession(
   inputContentType?: "interpretive" | "factual",
   imageData?: string,
   analysisType?: AnalysisTypeSelection,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  modelOverride?: string
 ): Promise<PhaseControllerResult> {
   const lockAcquired = await storage.tryAcquireSessionLock(sessionId);
   if (!lockAcquired) {
@@ -1435,7 +1436,7 @@ export async function advanceSession(
   }
   incrementActiveSessions();
   try {
-    return await advanceSessionInner(sessionId, protocol, userInput, provider, userApiKey, inputContentType, imageData, analysisType, signal);
+    return await advanceSessionInner(sessionId, protocol, userInput, provider, userApiKey, inputContentType, imageData, analysisType, signal, modelOverride);
   } finally {
     decrementActiveSessions();
     await storage.releaseSessionLock(sessionId);
@@ -1451,7 +1452,8 @@ async function advanceSessionInner(
   inputContentType?: "interpretive" | "factual",
   imageData?: string,
   analysisType?: AnalysisTypeSelection,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  modelOverride?: string
 ): Promise<PhaseControllerResult> {
   const session = await storage.getSession(sessionId);
   if (!session) {
@@ -1887,6 +1889,7 @@ async function advanceSessionInner(
     phaseDefinition: currentPhase,
     phaseIndex: currentPhaseIndex,
     provider,
+    model: modelOverride,
     userInput: processedInput,
     priorOutputs: augmentedPriorOutputs,
     userApiKey,

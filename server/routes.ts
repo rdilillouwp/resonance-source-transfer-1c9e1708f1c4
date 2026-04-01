@@ -14971,9 +14971,15 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       const benchmark = await storage.getBenchmark(benchmarkId);
       if (!benchmark) return res.status(404).json({ message: "Benchmark not found" });
 
+      const { baselineModel, pipelineModel } = req.body || {};
+      const bModel = baselineModel || "gpt-4.1";
+      const pModel = pipelineModel || "gpt-4.1";
+
       const resultRow = await storage.createBenchmarkResult({
         benchmarkId: benchmark.id,
         status: "running",
+        baselineModel: bModel,
+        pipelineModel: pModel,
       });
 
       res.json({ message: "Benchmark run started", resultId: resultRow.id });
@@ -14982,7 +14988,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
         try {
           const { runBenchmark } = await import("./lib/benchmark/runner");
           const { scoreBenchmark } = await import("./lib/benchmark/scorer");
-          const runResult = await runBenchmark(benchmark.inputText);
+          const runResult = await runBenchmark(benchmark.inputText, { baselineModel: bModel, pipelineModel: pModel });
 
           const errors: string[] = [];
           if (runResult.singlePassFailed) errors.push(`Single-pass failed: ${runResult.singlePassError || "Unknown error"}`);
@@ -15008,7 +15014,6 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
               status: "failed",
               errorMessage: `Scoring failed: ${scoreResult.error}`,
             });
-            console.log(`[BENCHMARK] Scoring failed for benchmark ${benchmarkId}, result ${resultRow.id}: ${scoreResult.error}`);
             return;
           }
 
@@ -15050,8 +15055,12 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
   app.get("/api/admin/benchmarks", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;
+      const rawRunId = req.query.runId ? parseInt(req.query.runId as string) : null;
+      const runIdParam = rawRunId !== null && !isNaN(rawRunId) ? rawRunId : null;
       const allBenchmarks = await storage.listBenchmarks();
-      const allResults = await storage.listBenchmarkResults();
+      const allResults = runIdParam
+        ? await storage.getBenchmarkResultsByRun(runIdParam)
+        : await storage.listBenchmarkResults();
       const resultsByBenchmark = new Map<number, typeof allResults>();
       for (const r of allResults) {
         if (!resultsByBenchmark.has(r.benchmarkId)) resultsByBenchmark.set(r.benchmarkId, []);
@@ -15071,8 +15080,12 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
   app.get("/api/admin/benchmarks/aggregate", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;
+      const rawRunId = req.query.runId ? parseInt(req.query.runId as string) : null;
+      const runIdParam = rawRunId !== null && !isNaN(rawRunId) ? rawRunId : null;
       const allBenchmarks = await storage.listBenchmarks();
-      const allResults = await storage.listBenchmarkResults();
+      const allResults = runIdParam
+        ? await storage.getBenchmarkResultsByRun(runIdParam)
+        : await storage.listBenchmarkResults();
       const completed = allResults.filter(r => r.status === "completed" && r.verdict);
 
       const protocolWins = completed.filter(r => r.verdict === "PROTOCOL_WIN" || r.verdict === "TIE_OUTCOME_PROTOCOL_WIN_PROCESS").length;
@@ -15081,6 +15094,9 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       const totalCompleted = completed.length;
 
       const winRate = totalCompleted > 0 ? Math.round((protocolWins / totalCompleted) * 100) : 0;
+      const avgScoreDelta = totalCompleted > 0
+        ? Math.round(completed.reduce((sum, r) => sum + ((r.pipelineScore ?? 0) - (r.singlePassScore ?? 0)), 0) / totalCompleted)
+        : 0;
 
       const categories = [...new Set(allBenchmarks.map(b => b.category))];
       const winRateByCategory: Record<string, { total: number; wins: number; rate: number }> = {};
@@ -15123,6 +15139,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
         baselineWins,
         ties,
         winRate,
+        avgScoreDelta,
         winRateByCategory,
         metricAverages,
       });
@@ -15146,6 +15163,8 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
         results: allResults.filter(r => r.benchmarkId === b.id).map(r => ({
           id: r.id,
           status: r.status,
+          baselineModel: r.baselineModel,
+          pipelineModel: r.pipelineModel,
           singlePassScore: r.singlePassScore,
           pipelineScore: r.pipelineScore,
           contradictionCountSingle: r.contradictionCountSingle,
@@ -15174,105 +15193,185 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
     }
   });
 
+  app.get("/api/admin/benchmarks/models", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const { AVAILABLE_MODELS } = await import("./lib/benchmark/runner");
+      res.json(AVAILABLE_MODELS);
+    } catch (err: any) {
+      console.error("[BENCHMARK] Models list error:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.get("/api/admin/benchmarks/runs", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const runs = await storage.listBenchmarkRuns();
+      res.json(runs);
+    } catch (err: any) {
+      console.error("[BENCHMARK] List runs error:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.get("/api/admin/benchmarks/runs/:id", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const runId = parseInt(req.params.id);
+      if (isNaN(runId)) return res.status(400).json({ message: "Invalid run ID" });
+      const run = await storage.getBenchmarkRun(runId);
+      if (!run) return res.status(404).json({ message: "Run not found" });
+      const results = await storage.getBenchmarkResultsByRun(runId);
+      const allBenchmarks = await storage.listBenchmarks();
+      const benchmarkMap = new Map(allBenchmarks.map(b => [b.id, b]));
+      const enrichedResults = results.map(r => ({
+        ...r,
+        inputText: benchmarkMap.get(r.benchmarkId)?.inputText || "",
+        category: benchmarkMap.get(r.benchmarkId)?.category || "",
+      }));
+      res.json({ ...run, results: enrichedResults });
+    } catch (err: any) {
+      console.error("[BENCHMARK] Get run error:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
   app.post("/api/admin/benchmarks/run-batch", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;
-      const { category, limit: batchLimit } = req.body;
-      const maxRuns = Math.min(Number(batchLimit) || 5, 20);
+      const { AVAILABLE_MODELS } = await import("./lib/benchmark/runner");
+      const validModelIds = new Set(AVAILABLE_MODELS.map((m: { id: string }) => m.id));
+      const { category, limit: batchLimit, baselineModel, pipelineModel, name } = req.body;
+      const maxRuns = Math.min(Number(batchLimit) || 25, 50);
+      const bModel = baselineModel && validModelIds.has(baselineModel) ? baselineModel : "gpt-4.1";
+      const pModel = pipelineModel && validModelIds.has(pipelineModel) ? pipelineModel : "gpt-4.1";
 
       const allBenchmarks = await storage.listBenchmarks();
-      const allResults = await storage.listBenchmarkResults();
-      const resultsMap = new Map<number, boolean>();
-      for (const r of allResults) {
-        if (r.status === "completed") resultsMap.set(r.benchmarkId, true);
-      }
-
-      let candidates = allBenchmarks.filter(b => !resultsMap.has(b.id));
-      if (category) {
-        candidates = candidates.filter(b => b.category === category);
-      }
+      let candidates = category
+        ? allBenchmarks.filter(b => b.category === category)
+        : allBenchmarks;
       const toRun = candidates.slice(0, maxRuns);
 
       if (toRun.length === 0) {
-        return res.json({ message: "No unrun benchmarks found", started: 0, ids: [] });
+        return res.json({ message: "No benchmarks found to run", started: 0, runId: null });
       }
 
-      res.json({ message: `Starting ${toRun.length} benchmark runs`, started: toRun.length, ids: toRun.map(b => b.id) });
+      const runRow = await storage.createBenchmarkRun({
+        name: name || `${bModel} vs Pipeline(${pModel}) — ${new Date().toISOString().slice(0, 16)}`,
+        status: "running",
+        baselineModel: bModel,
+        pipelineModel: pModel,
+        totalScenarios: toRun.length,
+        startedAt: new Date(),
+      });
 
-      const { runBenchmark } = await import("./lib/benchmark/runner");
-      const { scoreBenchmark } = await import("./lib/benchmark/scorer");
+      res.json({ message: `Starting ${toRun.length} benchmark runs`, started: toRun.length, runId: runRow.id, ids: toRun.map(b => b.id) });
 
-      for (const benchmark of toRun) {
-        try {
-          console.log(`[BENCHMARK-BATCH] Running benchmark ${benchmark.id}: "${benchmark.inputText.slice(0, 60)}..."`);
-          const benchResult = await runBenchmark(benchmark.inputText);
+      (async () => {
+        const { runBenchmark } = await import("./lib/benchmark/runner");
+        const { scoreBenchmark } = await import("./lib/benchmark/scorer");
+        let completedCount = 0;
+        let failedCount = 0;
+        let pWins = 0;
+        let bWins = 0;
+        let tieCount = 0;
 
-          if (benchResult.singlePassFailed && benchResult.pipelineFailed) {
+        for (const benchmark of toRun) {
+          try {
+            console.log(`[BENCHMARK-BATCH] Run ${runRow.id}: Running benchmark ${benchmark.id}: "${benchmark.inputText.slice(0, 60)}..."`);
+            const benchResult = await runBenchmark(benchmark.inputText, { baselineModel: bModel, pipelineModel: pModel });
+
+            if (benchResult.singlePassFailed || benchResult.pipelineFailed) {
+              const failedSide = benchResult.singlePassFailed && benchResult.pipelineFailed ? "both"
+                : benchResult.singlePassFailed ? "baseline" : "pipeline";
+              const errorParts: string[] = [];
+              if (benchResult.singlePassFailed) errorParts.push(`Baseline: ${benchResult.singlePassError || "failed"}`);
+              if (benchResult.pipelineFailed) errorParts.push(`Pipeline: ${benchResult.pipelineError || "failed"}`);
+              await storage.createBenchmarkResult({
+                benchmarkId: benchmark.id, runId: runRow.id, status: "failed",
+                baselineModel: bModel, pipelineModel: pModel,
+                singlePassOutput: benchResult.singlePassOutput || "",
+                pipelineOutput: benchResult.pipelineOutput || "",
+                errorMessage: `${failedSide} failed: ${errorParts.join("; ")}`,
+              });
+              failedCount++;
+              await storage.updateBenchmarkRun(runRow.id, { completedScenarios: completedCount, failedScenarios: failedCount });
+              continue;
+            }
+
+            const scoreResult = await scoreBenchmark(benchmark.inputText, benchResult.singlePassOutput, benchResult.pipelineOutput);
+            if (scoreResult.scored) {
+              const verdict = scoreResult.verdict;
+              if (verdict === "PROTOCOL_WIN" || verdict === "TIE_OUTCOME_PROTOCOL_WIN_PROCESS") pWins++;
+              else if (verdict === "BASELINE_WIN") bWins++;
+              else tieCount++;
+
+              await storage.createBenchmarkResult({
+                benchmarkId: benchmark.id, runId: runRow.id, status: "completed",
+                baselineModel: bModel, pipelineModel: pModel,
+                singlePassOutput: benchResult.singlePassOutput || "",
+                pipelineOutput: benchResult.pipelineOutput || "",
+                singlePassScore: scoreResult.singlePassScore,
+                pipelineScore: scoreResult.pipelineScore,
+                contradictionCountSingle: scoreResult.contradictionCountSingle,
+                contradictionCountPipeline: scoreResult.contradictionCountPipeline,
+                citationCountSingle: scoreResult.citationCountSingle,
+                citationCountPipeline: scoreResult.citationCountPipeline,
+                structuralScoreSingle: scoreResult.structuralScoreSingle,
+                structuralScorePipeline: scoreResult.structuralScorePipeline,
+                clarityScoreSingle: scoreResult.clarityScoreSingle,
+                clarityScorePipeline: scoreResult.clarityScorePipeline,
+                findingSpecificitySingle: scoreResult.findingSpecificitySingle,
+                findingSpecificityPipeline: scoreResult.findingSpecificityPipeline,
+                verdict,
+              });
+              completedCount++;
+            } else {
+              await storage.createBenchmarkResult({
+                benchmarkId: benchmark.id, runId: runRow.id, status: "failed",
+                baselineModel: bModel, pipelineModel: pModel,
+                singlePassOutput: benchResult.singlePassOutput || "",
+                pipelineOutput: benchResult.pipelineOutput || "",
+                errorMessage: `Scoring failed: ${scoreResult.error}`,
+              });
+              failedCount++;
+            }
+
+            await storage.updateBenchmarkRun(runRow.id, {
+              completedScenarios: completedCount,
+              failedScenarios: failedCount,
+              protocolWins: pWins,
+              baselineWins: bWins,
+              ties: tieCount,
+            });
+          } catch (err: any) {
+            console.error(`[BENCHMARK-BATCH] Run ${runRow.id}: Benchmark ${benchmark.id} failed:`, err);
             await storage.createBenchmarkResult({
-              benchmarkId: benchmark.id, status: "failed",
+              benchmarkId: benchmark.id, runId: runRow.id, status: "failed",
+              baselineModel: bModel, pipelineModel: pModel,
               singlePassOutput: "", pipelineOutput: "",
-              singlePassScore: null, pipelineScore: null,
-              contradictionCountSingle: 0, contradictionCountPipeline: 0,
-              citationCountSingle: 0, citationCountPipeline: 0,
-              structuralScoreSingle: 0, structuralScorePipeline: 0,
-              clarityScoreSingle: 0, clarityScorePipeline: 0,
-              findingSpecificitySingle: 0, findingSpecificityPipeline: 0,
-              verdict: "ERROR",
+              errorMessage: err.message || String(err),
             });
-            continue;
+            failedCount++;
+            await storage.updateBenchmarkRun(runRow.id, { completedScenarios: completedCount, failedScenarios: failedCount });
           }
-
-          const scoreResult = await scoreBenchmark(benchmark.inputText, benchResult.singlePassOutput || "", benchResult.pipelineOutput || "");
-          if (scoreResult.scored) {
-            await storage.createBenchmarkResult({
-              benchmarkId: benchmark.id, status: "completed",
-              singlePassOutput: benchResult.singlePassOutput || "",
-              pipelineOutput: benchResult.pipelineOutput || "",
-              singlePassScore: scoreResult.singlePassScore,
-              pipelineScore: scoreResult.pipelineScore,
-              contradictionCountSingle: scoreResult.contradictionCountSingle,
-              contradictionCountPipeline: scoreResult.contradictionCountPipeline,
-              citationCountSingle: scoreResult.citationCountSingle,
-              citationCountPipeline: scoreResult.citationCountPipeline,
-              structuralScoreSingle: scoreResult.structuralScoreSingle,
-              structuralScorePipeline: scoreResult.structuralScorePipeline,
-              clarityScoreSingle: scoreResult.clarityScoreSingle,
-              clarityScorePipeline: scoreResult.clarityScorePipeline,
-              findingSpecificitySingle: scoreResult.findingSpecificitySingle,
-              findingSpecificityPipeline: scoreResult.findingSpecificityPipeline,
-              verdict: scoreResult.verdict,
-            });
-            console.log(`[BENCHMARK-BATCH] Benchmark ${benchmark.id} complete: ${scoreResult.verdict}`);
-          } else {
-            await storage.createBenchmarkResult({
-              benchmarkId: benchmark.id, status: "completed",
-              singlePassOutput: benchResult.singlePassOutput || "",
-              pipelineOutput: benchResult.pipelineOutput || "",
-              singlePassScore: null, pipelineScore: null,
-              contradictionCountSingle: 0, contradictionCountPipeline: 0,
-              citationCountSingle: 0, citationCountPipeline: 0,
-              structuralScoreSingle: 0, structuralScorePipeline: 0,
-              clarityScoreSingle: 0, clarityScorePipeline: 0,
-              findingSpecificitySingle: 0, findingSpecificityPipeline: 0,
-              verdict: "SCORING_ERROR",
-            });
-          }
-        } catch (err: any) {
-          console.error(`[BENCHMARK-BATCH] Benchmark ${benchmark.id} failed:`, err);
-          await storage.createBenchmarkResult({
-            benchmarkId: benchmark.id, status: "failed",
-            singlePassOutput: "", pipelineOutput: "",
-            singlePassScore: null, pipelineScore: null,
-            contradictionCountSingle: 0, contradictionCountPipeline: 0,
-            citationCountSingle: 0, citationCountPipeline: 0,
-            structuralScoreSingle: 0, structuralScorePipeline: 0,
-            clarityScoreSingle: 0, clarityScorePipeline: 0,
-            findingSpecificitySingle: 0, findingSpecificityPipeline: 0,
-            verdict: "ERROR",
-          });
         }
-      }
-      console.log(`[BENCHMARK-BATCH] Batch complete: ${toRun.length} benchmarks processed`);
+
+        await storage.updateBenchmarkRun(runRow.id, {
+          status: "completed",
+          completedScenarios: completedCount,
+          failedScenarios: failedCount,
+          protocolWins: pWins,
+          baselineWins: bWins,
+          ties: tieCount,
+          completedAt: new Date(),
+        });
+        console.log(`[BENCHMARK-BATCH] Run ${runRow.id} complete: ${completedCount} succeeded, ${failedCount} failed, ${pWins} protocol wins`);
+      })().catch(err => {
+        console.error(`[BENCHMARK-BATCH] Run ${runRow.id} crashed:`, err);
+        storage.updateBenchmarkRun(runRow.id, { status: "failed", completedAt: new Date() }).catch(() => {});
+      });
     } catch (err: any) {
       console.error("[BENCHMARK-BATCH] Batch run error:", err);
       if (!res.headersSent) {

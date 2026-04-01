@@ -326,6 +326,7 @@ export async function executeWithRetry(
         callModel({
           provider: activeProvider,
           messages: currentMessages,
+          model: ctx.model,
           maxTokens: 25000,
           userApiKey: ctx.userApiKey,
           skipInspection: false,
@@ -365,6 +366,7 @@ export async function executeWithRetry(
           callModel({
             provider: activeProvider,
             messages: continuationMessages,
+            model: ctx.model,
             maxTokens: CONTINUATION_TOKENS,
             userApiKey: ctx.userApiKey,
             skipInspection: true,

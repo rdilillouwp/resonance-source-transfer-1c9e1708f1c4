@@ -44,6 +44,7 @@ export interface PhaseExecutionContext {
   phaseDefinition: PhaseDefinition;
   phaseIndex: number;
   provider: string;
+  model?: string;
   userInput: string;
   priorOutputs: Record<string, string>;
   userApiKey?: string;

@@ -2,6 +2,24 @@ import { callModel } from "../runtime/providers";
 import { storage } from "../../storage";
 import type { ProtocolDefinition } from "../runtime/types";
 
+export interface BenchmarkModelConfig {
+  baselineModel: string;
+  pipelineModel: string;
+}
+
+export const DEFAULT_MODEL_CONFIG: BenchmarkModelConfig = {
+  baselineModel: "gpt-4.1",
+  pipelineModel: "gpt-4.1",
+};
+
+export const AVAILABLE_MODELS = [
+  { id: "gpt-4.1", label: "GPT-4.1", tier: "flagship" },
+  { id: "gpt-4.1-mini", label: "GPT-4.1 Mini", tier: "mid" },
+  { id: "gpt-4.1-nano", label: "GPT-4.1 Nano", tier: "budget" },
+  { id: "gpt-4o", label: "GPT-4o", tier: "flagship" },
+  { id: "gpt-4o-mini", label: "GPT-4o Mini", tier: "budget" },
+] as const;
+
 export interface BenchmarkRunResult {
   singlePassOutput: string;
   singlePassFailed: boolean;
@@ -11,10 +29,10 @@ export interface BenchmarkRunResult {
   pipelineError?: string;
 }
 
-export async function runSinglePass(input: string): Promise<string> {
+export async function runSinglePass(input: string, model: string = "gpt-4.1"): Promise<string> {
   const result = await callModel({
     provider: "openai",
-    model: "gpt-4.1",
+    model,
     messages: [
       {
         role: "system",
@@ -28,7 +46,7 @@ export async function runSinglePass(input: string): Promise<string> {
   return result.output;
 }
 
-export async function runPipelineForBenchmark(input: string): Promise<{ output: string; failed: boolean; error?: string }> {
+export async function runPipelineForBenchmark(input: string, model: string = "gpt-4.1"): Promise<{ output: string; failed: boolean; error?: string }> {
   const { readFileSync } = await import("fs");
   const { join } = await import("path");
 
@@ -85,7 +103,7 @@ export async function runPipelineForBenchmark(input: string): Promise<{ output: 
     }
 
     try {
-      const result = await advanceSession(session.id, protocolDef, input, "openai", undefined, "factual");
+      const result = await advanceSession(session.id, protocolDef, input, "openai", undefined, "factual", undefined, undefined, undefined, model);
       if (result.success && result.result?.output) {
         lastSuccessfulOutput = result.result.output;
         completedCount++;
@@ -130,10 +148,12 @@ export async function runPipelineForBenchmark(input: string): Promise<{ output: 
   };
 }
 
-export async function runBenchmark(input: string): Promise<BenchmarkRunResult> {
+export async function runBenchmark(input: string, modelConfig?: BenchmarkModelConfig): Promise<BenchmarkRunResult> {
+  const config = modelConfig || DEFAULT_MODEL_CONFIG;
+
   const results = await Promise.allSettled([
-    runSinglePass(input),
-    runPipelineForBenchmark(input),
+    runSinglePass(input, config.baselineModel),
+    runPipelineForBenchmark(input, config.pipelineModel),
   ]);
 
   const singlePassResult = results[0];

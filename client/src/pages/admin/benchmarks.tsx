@@ -18,10 +18,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  Loader2, Database, Trophy, BarChart3, Plus, Edit2, Trash2,
+  Loader2, Play, Download, Database, Trophy, BarChart3, Plus, Edit2, Trash2,
   CheckCircle, XCircle, Star, StarOff, Archive, ArchiveRestore,
   Copy, Eye, EyeOff, ChevronDown, ChevronRight, ShieldCheck, ShieldX, Minus,
   ShieldAlert, AlertTriangle, Search, GitBranch, ExternalLink, Upload,
+  Zap, Clock, Settings2,
 } from "lucide-react";
 import {
   Dialog,
@@ -29,6 +30,42 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+
+interface BenchmarkResult {
+  id: number;
+  benchmarkId: number;
+  runId: number | null;
+  baselineModel: string | null;
+  pipelineModel: string | null;
+  singlePassOutput: string | null;
+  pipelineOutput: string | null;
+  singlePassScore: number | null;
+  pipelineScore: number | null;
+  contradictionCountSingle: number | null;
+  contradictionCountPipeline: number | null;
+  citationCountSingle: number | null;
+  citationCountPipeline: number | null;
+  structuralScoreSingle: number | null;
+  structuralScorePipeline: number | null;
+  clarityScoreSingle: number | null;
+  clarityScorePipeline: number | null;
+  findingSpecificitySingle: number | null;
+  findingSpecificityPipeline: number | null;
+  verdict: string | null;
+  status: string;
+  errorMessage: string | null;
+  scoredAt: string | null;
+  createdAt: string;
+}
+
+interface BenchmarkWithResults {
+  id: number;
+  inputText: string;
+  category: string;
+  createdAt: string;
+  results: BenchmarkResult[];
+}
 
 interface BenchmarkCase {
   id: number;
@@ -56,6 +93,49 @@ interface BenchmarkCase {
   updatedAt: string;
 }
 
+interface BenchmarkRun {
+  id: number;
+  name: string | null;
+  status: string;
+  baselineModel: string;
+  pipelineModel: string;
+  totalScenarios: number;
+  completedScenarios: number;
+  failedScenarios: number;
+  protocolWins: number;
+  baselineWins: number;
+  ties: number;
+  startedAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+}
+
+interface AggregateData {
+  totalBenchmarks: number;
+  totalResults: number;
+  totalCompleted: number;
+  protocolWins: number;
+  baselineWins: number;
+  ties: number;
+  winRate: number;
+  avgScoreDelta: number;
+  winRateByCategory: Record<string, { total: number; wins: number; rate: number }>;
+  metricAverages: Record<string, number>;
+}
+
+const CYAN = "rgba(0,229,255,";
+const CATEGORY_COLORS: Record<string, string> = {
+  personal: "#a78bfa",
+  legal: "#f59e0b",
+  creative: "#34d399",
+  corporate: "#60a5fa",
+  social: "#f472b6",
+  financial: "#22c55e",
+  career: "#06b6d4",
+  ethical: "#ef4444",
+  medical: "#8b5cf6",
+};
+
 const CATEGORY_LABELS: Record<string, string> = {
   hardlock: "Failure Prevention",
   contradiction_detection: "Contradiction Detection",
@@ -78,13 +158,76 @@ const VERDICT_COLORS: Record<string, string> = {
   mixed: "text-amber-400 border-amber-500/25 bg-amber-500/10",
 };
 
-function VerdictBadge({ verdict }: { verdict: string }) {
+function CaseVerdictBadge({ verdict }: { verdict: string }) {
   const Icon = verdict === "protocol_win" ? ShieldCheck : verdict === "baseline_win" ? ShieldX : Minus;
   return (
     <Badge variant="outline" data-testid={`badge-verdict-${verdict}`} className={`text-xs font-mono ${VERDICT_COLORS[verdict] || VERDICT_COLORS.mixed}`}>
       <Icon className="w-3 h-3 mr-1" />
       {verdict.replace(/_/g, " ").toUpperCase()}
     </Badge>
+  );
+}
+
+function RunnerVerdictBadge({ verdict }: { verdict: string | null }) {
+  if (!verdict) return <Badge variant="outline" className="text-white/40 border-white/10">Pending</Badge>;
+  const isWin = verdict === "PROTOCOL_WIN" || verdict === "TIE_OUTCOME_PROTOCOL_WIN_PROCESS";
+  const isLoss = verdict === "BASELINE_WIN";
+  const label = verdict.replace(/_/g, " ");
+  return (
+    <Badge
+      variant="outline"
+      data-testid={`badge-verdict-${verdict}`}
+      className={`text-xs font-mono ${
+        isWin ? "text-green-400 border-green-500/25 bg-green-500/10" :
+        isLoss ? "text-red-400 border-red-500/25 bg-red-500/10" :
+        "text-amber-400 border-amber-500/25 bg-amber-500/10"
+      }`}
+    >
+      {isWin ? <CheckCircle className="w-3 h-3 mr-1" /> : isLoss ? <XCircle className="w-3 h-3 mr-1" /> : <Minus className="w-3 h-3 mr-1" />}
+      {label}
+    </Badge>
+  );
+}
+
+function MetricCompare({ label, single, pipeline }: { label: string; single: number | null; pipeline: number | null }) {
+  const s = single ?? 0;
+  const p = pipeline ?? 0;
+  const diff = p - s;
+  return (
+    <div className="flex items-center justify-between py-1.5 px-2 rounded" style={{ background: "rgba(255,255,255,0.02)" }}>
+      <span className="text-xs font-mono text-white/55">{label}</span>
+      <div className="flex items-center gap-3 text-xs font-mono">
+        <span className="text-white/50">{s}</span>
+        <span className="text-white/25">vs</span>
+        <span className={diff > 0 ? "text-green-400" : diff < 0 ? "text-red-400" : "text-white/50"}>{p}</span>
+        {diff !== 0 && (
+          <span className={`text-xs ${diff > 0 ? "text-green-400/60" : "text-red-400/60"}`}>
+            ({diff > 0 ? "+" : ""}{diff})
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ProgressBar({ completed, total, failed }: { completed: number; total: number; failed: number }) {
+  const pct = total > 0 ? Math.round(((completed + failed) / total) * 100) : 0;
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between text-xs font-mono text-white/50">
+        <span>{completed + failed} / {total}</span>
+        <span>{pct}%</span>
+      </div>
+      <div className="w-full h-1.5 bg-white/5 rounded-full overflow-hidden">
+        <div
+          className="h-full rounded-full transition-all duration-500"
+          style={{
+            width: `${pct}%`,
+            background: `linear-gradient(90deg, rgba(0,229,255,0.6), rgba(34,197,94,0.6))`,
+          }}
+        />
+      </div>
+    </div>
   );
 }
 
@@ -306,13 +449,31 @@ function CaseFormDialog({
 
 export default function AdminBenchmarks() {
   const { toast } = useToast();
+  const [activeTab, setActiveTab] = useState<"runner" | "cases">("runner");
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editCase, setEditCase] = useState<BenchmarkCase | null>(null);
   const [filter, setFilter] = useState<"all" | "approved" | "draft" | "archived">("all");
   const [convertSessionId, setConvertSessionId] = useState("");
+  const [showOutputId, setShowOutputId] = useState<number | null>(null);
+  const [statsOpen, setStatsOpen] = useState(true);
+  const [runsOpen, setRunsOpen] = useState(true);
+  const [configOpen, setConfigOpen] = useState(false);
+  const [baselineModel, setBaselineModel] = useState("gpt-4.1");
+  const [pipelineModel, setPipelineModel] = useState("gpt-4.1");
+  const [selectedRunId, setSelectedRunId] = useState<number | null>(null);
 
-  const { data: cases, isLoading } = useQuery<BenchmarkCase[]>({
+  const { data: availableModels } = useQuery<{ id: string; label: string; tier: string }[]>({
+    queryKey: ["/api/admin/benchmarks/models"],
+    queryFn: async () => {
+      const res = await adminFetch("/api/admin/benchmarks/models");
+      if (!res.ok) return [];
+      return res.json();
+    },
+    staleTime: 60000,
+  });
+
+  const { data: cases, isLoading: casesLoading } = useQuery<BenchmarkCase[]>({
     queryKey: ["/api/admin/benchmark-cases"],
     queryFn: async () => {
       const res = await adminFetch("/api/admin/benchmark-cases");
@@ -322,7 +483,43 @@ export default function AdminBenchmarks() {
     refetchInterval: 10000,
   });
 
-  const seedMutation = useMutation({
+  const { data: benchmarks, isLoading: benchmarksLoading } = useQuery<BenchmarkWithResults[]>({
+    queryKey: ["/api/admin/benchmarks", selectedRunId],
+    queryFn: async () => {
+      const url = selectedRunId
+        ? `/api/admin/benchmarks?runId=${selectedRunId}`
+        : "/api/admin/benchmarks";
+      const res = await adminFetch(url);
+      if (!res.ok) throw new Error("Failed to load benchmarks");
+      return res.json();
+    },
+    refetchInterval: 10000,
+  });
+
+  const { data: aggregate } = useQuery<AggregateData>({
+    queryKey: ["/api/admin/benchmarks/aggregate", selectedRunId],
+    queryFn: async () => {
+      const url = selectedRunId
+        ? `/api/admin/benchmarks/aggregate?runId=${selectedRunId}`
+        : "/api/admin/benchmarks/aggregate";
+      const res = await adminFetch(url);
+      if (!res.ok) throw new Error("Failed to load aggregate data");
+      return res.json();
+    },
+    refetchInterval: 15000,
+  });
+
+  const { data: runs } = useQuery<BenchmarkRun[]>({
+    queryKey: ["/api/admin/benchmarks/runs"],
+    queryFn: async () => {
+      const res = await adminFetch("/api/admin/benchmarks/runs");
+      if (!res.ok) throw new Error("Failed to load runs");
+      return res.json();
+    },
+    refetchInterval: 8000,
+  });
+
+  const caseSeedMutation = useMutation({
     mutationFn: async () => {
       const res = await adminFetch("/api/admin/benchmark-cases/seed", { method: "POST" });
       if (!res.ok) throw new Error("Failed to seed benchmark cases");
@@ -331,6 +528,22 @@ export default function AdminBenchmarks() {
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/benchmark-cases"] });
       toast({ title: "Seed data loaded", description: `${data.count} benchmark cases created` });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Failed to seed", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const runnerSeedMutation = useMutation({
+    mutationFn: async () => {
+      const res = await adminFetch("/api/admin/benchmarks/seed", { method: "POST" });
+      if (!res.ok) throw new Error("Failed to seed benchmarks");
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/benchmarks"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/benchmarks/aggregate"] });
+      toast({ title: "Seed data loaded", description: `${data.count} curated benchmark scenarios are ready` });
     },
     onError: (err: Error) => {
       toast({ title: "Failed to seed", description: err.message, variant: "destructive" });
@@ -390,6 +603,64 @@ export default function AdminBenchmarks() {
     },
   });
 
+  const runMutation = useMutation({
+    mutationFn: async (id: number) => {
+      const res = await adminFetch(`/api/admin/benchmarks/${id}/run`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ baselineModel, pipelineModel }),
+      });
+      if (!res.ok) throw new Error("Failed to run benchmark");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/benchmarks"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/benchmarks/aggregate"] });
+      toast({ title: "Benchmark run started" });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Run failed", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const batchMutation = useMutation({
+    mutationFn: async () => {
+      const res = await adminFetch("/api/admin/benchmarks/run-batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          baselineModel,
+          pipelineModel,
+          limit: 25,
+          name: `${baselineModel} (raw) vs Pipeline(${pipelineModel})`,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to start batch run");
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/benchmarks"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/benchmarks/aggregate"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/benchmarks/runs"] });
+      toast({ title: "Batch run started", description: `${data.started} scenarios queued` });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Failed to start batch", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const handleExport = async () => {
+    const res = await adminFetch("/api/admin/benchmarks/export");
+    if (!res.ok) return;
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `benchmark-results-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const filteredCases = (cases || []).filter(c => {
     if (filter === "approved") return c.approved && !c.archived;
     if (filter === "draft") return !c.approved && !c.archived;
@@ -397,7 +668,7 @@ export default function AdminBenchmarks() {
     return true;
   });
 
-  const stats = {
+  const caseStats = {
     total: (cases || []).length,
     approved: (cases || []).filter(c => c.approved && !c.archived).length,
     drafts: (cases || []).filter(c => !c.approved && !c.archived).length,
@@ -408,332 +679,789 @@ export default function AdminBenchmarks() {
     mixed: (cases || []).filter(c => c.verdict === "mixed").length,
   };
 
+  const hasData = benchmarks && benchmarks.length > 0;
+  const activeRun = runs?.find(r => r.status === "running");
+
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       <div className="flex items-center justify-between">
         <div>
-          <WolfPageHeader title="Benchmark Proving Ground" subtitle="Evidence-based performance cases" icon={Trophy} />
-          <SectionHelper text="Create, review, approve, and publish benchmark evidence cases comparing RESONANCE vs standard AI" />
-        </div>
-        <div className="flex items-center gap-2">
-          {(!cases || cases.length === 0) && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => seedMutation.mutate()}
-              disabled={seedMutation.isPending}
-              data-testid="button-seed-cases"
-              className="font-mono text-xs"
-            >
-              {seedMutation.isPending ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <Database className="w-3 h-3 mr-1" />}
-              Load Seed Cases
-            </Button>
-          )}
-          <div className="flex items-center gap-1">
-            <Input
-              data-testid="input-convert-session"
-              type="number"
-              placeholder="Session ID"
-              value={convertSessionId}
-              onChange={e => setConvertSessionId(e.target.value)}
-              className="w-24 h-8 font-mono text-xs bg-black/30 border-white/10"
-            />
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => convertSessionId && convertMutation.mutate(convertSessionId)}
-              disabled={!convertSessionId || convertMutation.isPending}
-              data-testid="button-convert-session"
-              className="font-mono text-xs"
-            >
-              {convertMutation.isPending ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <Upload className="w-3 h-3 mr-1" />}
-              Convert
-            </Button>
-          </div>
-          <Button
-            size="sm"
-            onClick={() => { setEditCase(null); setFormOpen(true); }}
-            data-testid="button-create-case"
-            className="font-mono text-xs"
-          >
-            <Plus className="w-3 h-3 mr-1" />
-            New Case
-          </Button>
+          <WolfPageHeader title="Benchmark Proving Ground" subtitle="Evidence-based performance validation" icon={Trophy} />
+          <SectionHelper text="Run automated benchmarks and curate evidence cases proving RESONANCE delivers measurably better answers" />
         </div>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard label="Total Cases" value={stats.total} color="cyan" />
-        <StatCard label="Approved / Published" value={stats.approved} sub={`${stats.featured} featured`} color="green" />
-        <StatCard label="Drafts" value={stats.drafts} color="amber" />
-        <StatCard label="Verdicts" value={`${stats.protocolWins}W / ${stats.baselineWins}L / ${stats.mixed}M`} color="blue" />
+      <div className="flex items-center gap-2 border-b border-white/10 pb-2">
+        <Button
+          variant={activeTab === "runner" ? "secondary" : "ghost"}
+          size="sm"
+          onClick={() => setActiveTab("runner")}
+          data-testid="tab-runner"
+          className="font-mono text-xs"
+        >
+          <Zap className="w-3 h-3 mr-1" />
+          Automated Runner
+        </Button>
+        <Button
+          variant={activeTab === "cases" ? "secondary" : "ghost"}
+          size="sm"
+          onClick={() => setActiveTab("cases")}
+          data-testid="tab-cases"
+          className="font-mono text-xs"
+        >
+          <Edit2 className="w-3 h-3 mr-1" />
+          Curated Cases
+        </Button>
       </div>
 
-      <div className="flex items-center gap-2">
-        {(["all", "approved", "draft", "archived"] as const).map(f => (
-          <Button
-            key={f}
-            variant={filter === f ? "secondary" : "ghost"}
-            size="sm"
-            onClick={() => setFilter(f)}
-            data-testid={`button-filter-${f}`}
-            className="font-mono text-xs capitalize"
-          >
-            {f}
-            {f === "all" && ` (${stats.total})`}
-            {f === "approved" && ` (${stats.approved})`}
-            {f === "draft" && ` (${stats.drafts})`}
-            {f === "archived" && ` (${stats.archived})`}
-          </Button>
-        ))}
-      </div>
-
-      {isLoading ? (
-        <div className="space-y-3" data-testid="skeleton-cases">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="rounded-xl border border-border/30 p-4 space-y-3">
-              <Skeleton className="h-3 w-32" />
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className="h-3 w-24" />
-            </div>
-          ))}
-        </div>
-      ) : filteredCases.length === 0 ? (
-        <Card className="glass-panel">
-          <CardContent className="p-8 text-center">
-            <Database className="w-8 h-8 mx-auto mb-3 text-white/30" />
-            <p className="text-sm text-white/55 font-mono mb-4">
-              {filter === "all" ? "No benchmark cases yet" : `No ${filter} cases`}
-            </p>
-            {filter === "all" && (
+      {activeTab === "runner" && (
+        <div className="space-y-4">
+          <div className="flex items-center gap-2">
+            {(!benchmarks || benchmarks.length === 0) && (
               <Button
                 variant="outline"
-                onClick={() => seedMutation.mutate()}
-                disabled={seedMutation.isPending}
-                data-testid="button-seed-cases-empty"
+                size="sm"
+                onClick={() => runnerSeedMutation.mutate()}
+                disabled={runnerSeedMutation.isPending}
+                data-testid="button-seed-benchmarks"
                 className="font-mono text-xs"
               >
-                {seedMutation.isPending ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <Database className="w-3 h-3 mr-1" />}
-                Load 10 Curated Seed Cases
+                {runnerSeedMutation.isPending ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <Database className="w-3 h-3 mr-1" />}
+                Load Seed Scenarios
               </Button>
             )}
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-2">
-          {filteredCases.map(c => {
-            const isExpanded = expandedId === c.id;
-            const CatIcon = CATEGORY_ICONS[c.category] || BarChart3;
-            return (
-              <Card key={c.id} className="glass-panel overflow-hidden" data-testid={`case-row-${c.id}`}>
-                <CardContent className="p-0">
-                  <div
-                    className="flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-white/[0.02] transition-colors"
-                    onClick={() => setExpandedId(isExpanded ? null : c.id)}
-                  >
-                    {isExpanded ? <ChevronDown className="w-4 h-4 text-white/40 shrink-0" /> : <ChevronRight className="w-4 h-4 text-white/40 shrink-0" />}
-                    <CatIcon className="w-4 h-4 shrink-0" style={{ color: "rgba(0,229,255,0.5)" }} />
-                    <span className="text-xs font-mono text-white/75 truncate flex-1">{c.title}</span>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Badge variant="outline" className="text-xs font-mono text-cyan-400/60 border-cyan-500/20">
-                        {CATEGORY_LABELS[c.category] || c.category}
-                      </Badge>
-                      <VerdictBadge verdict={c.verdict} />
-                      {c.approved && (
-                        <Badge variant="outline" className="text-xs font-mono text-green-400 border-green-500/25 bg-green-500/10">
-                          <CheckCircle className="w-3 h-3 mr-1" />Published
-                        </Badge>
-                      )}
-                      {c.featured && (
-                        <Badge variant="outline" className="text-xs font-mono text-amber-400 border-amber-500/25 bg-amber-500/10">
-                          <Star className="w-3 h-3 mr-1" />Featured
-                        </Badge>
-                      )}
-                      {c.archived && (
-                        <Badge variant="outline" className="text-xs font-mono text-white/30 border-white/10">
-                          <Archive className="w-3 h-3 mr-1" />Archived
-                        </Badge>
-                      )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExport}
+              data-testid="button-export"
+              className="font-mono text-xs ml-auto"
+            >
+              <Download className="w-3 h-3 mr-1" />
+              Export
+            </Button>
+          </div>
+
+          {hasData && (
+            <Card className="glass-panel" data-testid="card-run-config">
+              <CardContent className="p-4">
+                <Collapsible open={configOpen} onOpenChange={setConfigOpen}>
+                  <CollapsibleTrigger className="w-full flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Settings2 className="w-4 h-4" style={{ color: `${CYAN}0.6)` }} />
+                      <span className="text-xs font-mono uppercase tracking-wider" style={{ color: `${CYAN}0.6)` }}>Run Configuration</span>
                     </div>
+                    {configOpen ? <ChevronDown className="w-4 h-4 text-white/50" /> : <ChevronRight className="w-4 h-4 text-white/50" />}
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="mt-4 space-y-4">
+                    <div className="grid grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <label className="text-xs font-mono text-white/55 uppercase tracking-wider">Baseline Model (raw single-pass)</label>
+                        <Select value={baselineModel} onValueChange={setBaselineModel}>
+                          <SelectTrigger className="font-mono text-xs" data-testid="select-baseline-model">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {(availableModels || []).map((m) => (
+                              <SelectItem key={m.id} value={m.id}>{m.label} ({m.tier})</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-2">
+                        <label className="text-xs font-mono text-white/55 uppercase tracking-wider">Pipeline Model (RESONANCE)</label>
+                        <Select value={pipelineModel} onValueChange={setPipelineModel}>
+                          <SelectTrigger className="font-mono text-xs" data-testid="select-pipeline-model">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {(availableModels || []).map((m) => (
+                              <SelectItem key={m.id} value={m.id}>{m.label} ({m.tier})</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 pt-2">
+                      <Button
+                        onClick={() => batchMutation.mutate()}
+                        disabled={batchMutation.isPending || !!activeRun}
+                        data-testid="button-run-batch"
+                        className="font-mono text-xs"
+                        size="sm"
+                      >
+                        {batchMutation.isPending ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <Zap className="w-3 h-3 mr-1" />}
+                        Run Full Benchmark Suite
+                      </Button>
+                      {activeRun && (
+                        <span className="text-xs font-mono text-amber-400/70 flex items-center gap-1">
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                          Run in progress...
+                        </span>
+                      )}
+                      <span className="text-xs font-mono text-white/35 ml-auto">
+                        {baselineModel} (raw) vs Pipeline({pipelineModel})
+                      </span>
+                    </div>
+                  </CollapsibleContent>
+                </Collapsible>
+              </CardContent>
+            </Card>
+          )}
+
+          {activeRun && (
+            <Card className="glass-panel border-amber-500/20" data-testid="card-active-run">
+              <CardContent className="p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+                    <span className="text-sm font-mono text-white/80">Active Run: {activeRun.name || `Run #${activeRun.id}`}</span>
                   </div>
+                  <Badge variant="outline" className="text-xs font-mono text-amber-400 border-amber-500/25 bg-amber-500/10">
+                    {activeRun.completedScenarios + activeRun.failedScenarios} / {activeRun.totalScenarios}
+                  </Badge>
+                </div>
+                <ProgressBar
+                  completed={activeRun.completedScenarios}
+                  total={activeRun.totalScenarios}
+                  failed={activeRun.failedScenarios}
+                />
+                <div className="grid grid-cols-4 gap-2 text-xs font-mono">
+                  <div className="rounded p-2" style={{ background: "rgba(34,197,94,0.1)" }}>
+                    <span className="text-green-400">{activeRun.protocolWins}</span>
+                    <span className="text-white/40 ml-1">wins</span>
+                  </div>
+                  <div className="rounded p-2" style={{ background: "rgba(239,68,68,0.1)" }}>
+                    <span className="text-red-400">{activeRun.baselineWins}</span>
+                    <span className="text-white/40 ml-1">losses</span>
+                  </div>
+                  <div className="rounded p-2" style={{ background: "rgba(245,158,11,0.1)" }}>
+                    <span className="text-amber-400">{activeRun.ties}</span>
+                    <span className="text-white/40 ml-1">ties</span>
+                  </div>
+                  <div className="rounded p-2" style={{ background: "rgba(239,68,68,0.05)" }}>
+                    <span className="text-red-400/60">{activeRun.failedScenarios}</span>
+                    <span className="text-white/40 ml-1">failed</span>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
-                  {isExpanded && (
-                    <div className="px-4 py-3 border-t border-white/5 bg-black/20 space-y-3">
-                      <div className="grid grid-cols-4 gap-3 text-xs font-mono">
-                        <div>
-                          <span className="text-white/40 block mb-0.5">Source Type</span>
-                          <span className="text-white/70 capitalize">{c.sourceType.replace(/_/g, " ")}</span>
-                        </div>
-                        <div>
-                          <span className="text-white/40 block mb-0.5">Confidence</span>
-                          <span className="text-white/70 uppercase">{c.confidence}</span>
-                        </div>
-                        <div>
-                          <span className="text-white/40 block mb-0.5">Protocol Status</span>
-                          <span className="text-white/70 capitalize">{c.protocolStatus.replace(/_/g, " ")}</span>
-                        </div>
-                        <div>
-                          <span className="text-white/40 block mb-0.5">Scoring Provenance</span>
-                          <Badge variant="outline" data-testid={`badge-provenance-${c.id}`} className={`text-[10px] font-mono ${c.sourceType === "live_session" ? "text-blue-400 border-blue-500/20" : c.sourceType === "curated_real_case" ? "text-purple-400 border-purple-500/20" : "text-white/50 border-white/10"}`}>
-                            {c.sourceType === "live_session" ? "Automated" : c.sourceType === "curated_real_case" ? "Human-Reviewed" : "Rule-Assisted"}
-                          </Badge>
-                        </div>
-                      </div>
-                      {c.sessionId && (
-                        <div className="text-xs font-mono text-cyan-400/50">
-                          Linked Session: #{c.sessionId}
-                        </div>
-                      )}
+          {aggregate && aggregate.totalCompleted > 0 && (
+            <Collapsible open={statsOpen} onOpenChange={setStatsOpen}>
+              <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2 mb-2">
+                <span className="text-xs font-mono text-white/55 uppercase tracking-widest">Aggregate Statistics</span>
+                {statsOpen ? <ChevronDown className="w-4 h-4 text-white/50" /> : <ChevronRight className="w-4 h-4 text-white/50" />}
+              </CollapsibleTrigger>
+              <CollapsibleContent className="space-y-4">
+                <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
+                  <StatCard label="Win Rate" value={`${aggregate.winRate}%`} sub={`${aggregate.protocolWins} of ${aggregate.totalCompleted} runs`} color="green" />
+                  <StatCard label="Avg Score Delta" value={aggregate.avgScoreDelta > 0 ? `+${aggregate.avgScoreDelta}` : `${aggregate.avgScoreDelta}`} sub="pipeline - baseline" color={aggregate.avgScoreDelta > 0 ? "green" : "red"} />
+                  <StatCard label="Protocol Wins" value={aggregate.protocolWins} color="green" />
+                  <StatCard label="Baseline Wins" value={aggregate.baselineWins} color="red" />
+                  <StatCard label="Ties / Inconclusive" value={aggregate.ties} color="amber" />
+                  <StatCard label="Total Completed" value={aggregate.totalCompleted} sub={`of ${aggregate.totalResults} runs`} color="cyan" />
+                </div>
 
-                      <div className="rounded p-2" style={{ background: "rgba(255,255,255,0.02)" }}>
-                        <span className="text-[10px] font-mono text-white/40 uppercase tracking-wider">Prompt</span>
-                        <p className="text-xs font-mono text-white/60 mt-1">{c.prompt}</p>
+                {Object.keys(aggregate.winRateByCategory).length > 0 && (
+                  <Card className="glass-panel" data-testid="card-category-win-rates">
+                    <CardContent className="p-4">
+                      <div className="flex items-center gap-2 mb-3">
+                        <BarChart3 className="w-4 h-4" style={{ color: `${CYAN}0.5)` }} />
+                        <span className="text-xs font-mono uppercase tracking-wider" style={{ color: `${CYAN}0.5)` }}>Win Rate by Category</span>
                       </div>
+                      <div className="grid grid-cols-3 lg:grid-cols-5 gap-2">
+                        {Object.entries(aggregate.winRateByCategory)
+                          .filter(([, data]) => data.total > 0)
+                          .map(([cat, data]) => (
+                          <div key={cat} className="rounded-lg p-3" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.04)" }}>
+                            <div className="flex items-center gap-1.5 mb-1">
+                              <div className="w-2 h-2 rounded-full" style={{ background: CATEGORY_COLORS[cat] || "#888" }} />
+                              <span className="text-xs font-mono text-white/70 capitalize">{cat}</span>
+                            </div>
+                            <div className="text-lg font-bold font-mono" style={{ color: CATEGORY_COLORS[cat] || "#888" }}>{data.rate}%</div>
+                            <div className="text-xs font-mono text-white/40">{data.wins}/{data.total} wins</div>
+                          </div>
+                        ))}
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
 
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className="rounded p-2" style={{ background: "rgba(239,68,68,0.03)", border: "1px solid rgba(239,68,68,0.08)" }}>
-                          <span className="text-[10px] font-mono text-red-400/60 uppercase tracking-wider">Baseline Output</span>
-                          <p className="text-xs font-mono text-white/50 mt-1 max-h-[200px] overflow-auto">{c.baselineOutput}</p>
-                        </div>
-                        <div className="rounded p-2" style={{ background: "rgba(34,197,94,0.03)", border: "1px solid rgba(34,197,94,0.08)" }}>
-                          <span className="text-[10px] font-mono text-green-400/60 uppercase tracking-wider">Protocol Output</span>
-                          <p className="text-xs font-mono text-white/50 mt-1 max-h-[200px] overflow-auto">{c.protocolOutput}</p>
-                        </div>
-                      </div>
-
-                      <div className="rounded p-2" style={{ background: "rgba(245,158,11,0.03)" }}>
-                        <span className="text-[10px] font-mono text-amber-400/60 uppercase tracking-wider">What Baseline Missed</span>
-                        <p className="text-xs font-mono text-white/60 mt-1">{c.whatBaselineMissed}</p>
-                      </div>
-
-                      <div className="rounded p-2" style={{ background: "rgba(255,255,255,0.02)" }}>
-                        <span className="text-[10px] font-mono text-white/40 uppercase tracking-wider">Evaluator Rationale</span>
-                        <p className="text-xs font-mono text-white/60 mt-1">{c.evaluatorRationale}</p>
-                      </div>
-
-                      <div className="flex items-center gap-2 flex-wrap pt-1">
-                        <Button
-                          variant="ghost" size="sm"
-                          onClick={() => { setEditCase(c); setFormOpen(true); }}
-                          data-testid={`button-edit-${c.id}`}
-                          className="h-7 px-2 text-xs font-mono text-white/50 hover:text-white/80"
-                        >
-                          <Edit2 className="w-3 h-3 mr-1" />Edit
-                        </Button>
-                        {!c.approved ? (
-                          <Button
-                            variant="ghost" size="sm"
-                            onClick={() => actionMutation.mutate({ id: c.id, action: "approve" })}
-                            data-testid={`button-approve-${c.id}`}
-                            className="h-7 px-2 text-xs font-mono text-green-400/60 hover:text-green-400"
-                          >
-                            <CheckCircle className="w-3 h-3 mr-1" />Approve
-                          </Button>
-                        ) : (
-                          <Button
-                            variant="ghost" size="sm"
-                            onClick={() => actionMutation.mutate({ id: c.id, action: "reject" })}
-                            data-testid={`button-reject-${c.id}`}
-                            className="h-7 px-2 text-xs font-mono text-red-400/60 hover:text-red-400"
-                          >
-                            <XCircle className="w-3 h-3 mr-1" />Unpublish
-                          </Button>
-                        )}
-                        {!c.featured ? (
-                          <Button
-                            variant="ghost" size="sm"
-                            onClick={() => actionMutation.mutate({ id: c.id, action: "feature" })}
-                            data-testid={`button-feature-${c.id}`}
-                            className="h-7 px-2 text-xs font-mono text-amber-400/60 hover:text-amber-400"
-                          >
-                            <Star className="w-3 h-3 mr-1" />Feature
-                          </Button>
-                        ) : (
-                          <Button
-                            variant="ghost" size="sm"
-                            onClick={() => actionMutation.mutate({ id: c.id, action: "unfeature" })}
-                            data-testid={`button-unfeature-${c.id}`}
-                            className="h-7 px-2 text-xs font-mono text-amber-400/60 hover:text-amber-400"
-                          >
-                            <StarOff className="w-3 h-3 mr-1" />Unfeature
-                          </Button>
-                        )}
-                        {!c.archived ? (
-                          <Button
-                            variant="ghost" size="sm"
-                            onClick={() => actionMutation.mutate({ id: c.id, action: "archive" })}
-                            data-testid={`button-archive-${c.id}`}
-                            className="h-7 px-2 text-xs font-mono text-white/40 hover:text-white/60"
-                          >
-                            <Archive className="w-3 h-3 mr-1" />Archive
-                          </Button>
-                        ) : (
-                          <Button
-                            variant="ghost" size="sm"
-                            onClick={() => actionMutation.mutate({ id: c.id, action: "unarchive" })}
-                            data-testid={`button-unarchive-${c.id}`}
-                            className="h-7 px-2 text-xs font-mono text-white/40 hover:text-white/60"
-                          >
-                            <ArchiveRestore className="w-3 h-3 mr-1" />Unarchive
-                          </Button>
-                        )}
-                        {c.approved && !c.archived && (
-                          <Button
-                            variant="ghost" size="sm"
-                            onClick={() => actionMutation.mutate({ id: c.id, action: "hide" })}
-                            data-testid={`button-hide-${c.id}`}
-                            className="h-7 px-2 text-xs font-mono text-white/40 hover:text-white/60"
-                          >
-                            <EyeOff className="w-3 h-3 mr-1" />Hide
-                          </Button>
-                        )}
-                        <Button
-                          variant="ghost" size="sm"
-                          onClick={() => {
-                            window.open(`/benchmarks?preview=${c.slug}`, "_blank");
-                          }}
-                          data-testid={`button-preview-${c.id}`}
-                          className="h-7 px-2 text-xs font-mono text-cyan-400/50 hover:text-cyan-400"
-                        >
-                          <ExternalLink className="w-3 h-3 mr-1" />Preview
-                        </Button>
-                        <Button
-                          variant="ghost" size="sm"
-                          onClick={() => actionMutation.mutate({ id: c.id, action: "duplicate" })}
-                          data-testid={`button-duplicate-${c.id}`}
-                          className="h-7 px-2 text-xs font-mono text-white/40 hover:text-white/60"
-                        >
-                          <Copy className="w-3 h-3 mr-1" />Duplicate
-                        </Button>
-                        <Button
-                          variant="ghost" size="sm"
-                          onClick={() => {
-                            if (confirm("Delete this benchmark case permanently?")) {
-                              deleteMutation.mutate(c.id);
-                            }
-                          }}
-                          data-testid={`button-delete-${c.id}`}
-                          className="h-7 px-2 text-xs font-mono text-red-400/40 hover:text-red-400"
-                        >
-                          <Trash2 className="w-3 h-3 mr-1" />Delete
-                        </Button>
-                      </div>
+                <Card className="glass-panel" data-testid="card-metric-averages">
+                  <CardContent className="p-4">
+                    <div className="flex items-center gap-2 mb-3">
+                      <BarChart3 className="w-4 h-4" style={{ color: `${CYAN}0.5)` }} />
+                      <span className="text-xs font-mono uppercase tracking-wider" style={{ color: `${CYAN}0.5)` }}>Average Metrics (Single-Pass vs Pipeline)</span>
                     </div>
-                  )}
-                </CardContent>
-              </Card>
-            );
-          })}
+                    <div className="space-y-1">
+                      <MetricCompare label="Overall Score" single={aggregate.metricAverages.singlePassScore} pipeline={aggregate.metricAverages.pipelineScore} />
+                      <MetricCompare label="Structural Score" single={aggregate.metricAverages.structuralScoreSingle} pipeline={aggregate.metricAverages.structuralScorePipeline} />
+                      <MetricCompare label="Clarity Score" single={aggregate.metricAverages.clarityScoreSingle} pipeline={aggregate.metricAverages.clarityScorePipeline} />
+                      <MetricCompare label="Finding Specificity" single={aggregate.metricAverages.findingSpecificitySingle} pipeline={aggregate.metricAverages.findingSpecificityPipeline} />
+                      <MetricCompare label="Citation Count" single={aggregate.metricAverages.citationCountSingle} pipeline={aggregate.metricAverages.citationCountPipeline} />
+                      <MetricCompare label="Contradiction Count" single={aggregate.metricAverages.contradictionCountSingle} pipeline={aggregate.metricAverages.contradictionCountPipeline} />
+                    </div>
+                  </CardContent>
+                </Card>
+              </CollapsibleContent>
+            </Collapsible>
+          )}
+
+          {runs && runs.length > 0 && (
+            <Collapsible open={runsOpen} onOpenChange={setRunsOpen}>
+              <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2 mb-2">
+                <span className="text-xs font-mono text-white/55 uppercase tracking-widest">Run History ({runs.length})</span>
+                {runsOpen ? <ChevronDown className="w-4 h-4 text-white/50" /> : <ChevronRight className="w-4 h-4 text-white/50" />}
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <div className="space-y-2">
+                  {runs.map(run => {
+                    const isActive = run.status === "running";
+                    const totalDone = run.completedScenarios + run.failedScenarios;
+                    const winRate = run.completedScenarios > 0
+                      ? Math.round((run.protocolWins / run.completedScenarios) * 100)
+                      : 0;
+                    const isSelected = selectedRunId === run.id;
+                    return (
+                      <Card
+                        key={run.id}
+                        className={`glass-panel cursor-pointer transition-colors ${isSelected ? "ring-1 ring-cyan-500/30" : ""}`}
+                        data-testid={`card-run-${run.id}`}
+                        onClick={() => setSelectedRunId(isSelected ? null : run.id)}
+                      >
+                        <CardContent className="p-3">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              {isActive ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
+                              ) : run.status === "completed" ? (
+                                <CheckCircle className="w-3.5 h-3.5 text-green-400" />
+                              ) : (
+                                <XCircle className="w-3.5 h-3.5 text-red-400" />
+                              )}
+                              <span className="text-xs font-mono text-white/75">{run.name || `Run #${run.id}`}</span>
+                            </div>
+                            <div className="flex items-center gap-3 text-xs font-mono">
+                              <span className="text-white/40">{run.baselineModel} vs Pipeline({run.pipelineModel})</span>
+                              <span className="text-green-400">{run.protocolWins}W</span>
+                              <span className="text-red-400">{run.baselineWins}L</span>
+                              <span className="text-amber-400">{run.ties}T</span>
+                              {run.completedScenarios > 0 && (
+                                <Badge variant="outline" className={`text-xs font-mono ${winRate >= 50 ? "text-green-400 border-green-500/25" : "text-red-400 border-red-500/25"}`}>
+                                  {winRate}%
+                                </Badge>
+                              )}
+                              <span className="text-white/30">{totalDone}/{run.totalScenarios}</span>
+                              {run.startedAt && (
+                                <span className="text-white/25 flex items-center gap-1">
+                                  <Clock className="w-3 h-3" />
+                                  {new Date(run.startedAt).toLocaleDateString()}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          {isActive && (
+                            <div className="mt-2">
+                              <ProgressBar completed={run.completedScenarios} total={run.totalScenarios} failed={run.failedScenarios} />
+                            </div>
+                          )}
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
+          )}
+
+          {benchmarksLoading ? (
+            <div className="space-y-3" data-testid="skeleton-benchmarks">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <div key={i} className="rounded-xl border border-border/30 p-4 space-y-3">
+                  <Skeleton className="h-3 w-32" />
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-3 w-24" />
+                </div>
+              ))}
+            </div>
+          ) : !hasData ? (
+            <Card className="glass-panel">
+              <CardContent className="p-8 text-center">
+                <Database className="w-8 h-8 mx-auto mb-3 text-white/30" />
+                <p className="text-sm text-white/55 font-mono mb-4">No benchmark data loaded yet</p>
+                <Button
+                  variant="outline"
+                  onClick={() => runnerSeedMutation.mutate()}
+                  disabled={runnerSeedMutation.isPending}
+                  data-testid="button-seed-benchmarks-empty"
+                  className="font-mono text-xs"
+                >
+                  {runnerSeedMutation.isPending ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <Database className="w-3 h-3 mr-1" />}
+                  Load 25 Curated Seed Scenarios
+                </Button>
+              </CardContent>
+            </Card>
+          ) : (
+            <Card className="glass-panel overflow-hidden" data-testid="table-benchmarks">
+              <CardContent className="p-0">
+                <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center gap-2">
+                  <Trophy className="w-4 h-4 text-white/50" />
+                  <span className="text-sm font-mono text-white/75">Benchmark Scenarios</span>
+                  <span className="text-xs font-mono text-white/40 ml-auto">{benchmarks.length} scenarios</span>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <div className="min-w-[800px]">
+                    <div className="grid grid-cols-[1fr_100px_120px_120px_100px] px-4 py-2 bg-black/30 border-b border-white/5">
+                      <span className="text-xs font-mono text-white/55 uppercase">Input</span>
+                      <span className="text-xs font-mono text-white/55 uppercase">Category</span>
+                      <span className="text-xs font-mono text-white/55 uppercase text-center">Status</span>
+                      <span className="text-xs font-mono text-white/55 uppercase text-center">Verdict</span>
+                      <span className="text-xs font-mono text-white/55 uppercase text-right">Action</span>
+                    </div>
+                    {benchmarks.map((b, i) => {
+                      const latestResult = b.results[0];
+                      const isRunning = latestResult?.status === "running";
+                      const isExpanded = expandedId === b.id;
+
+                      return (
+                        <div key={b.id}>
+                          <div
+                            className={`grid grid-cols-[1fr_100px_120px_120px_100px] px-4 py-2.5 border-b border-white/5 text-xs font-mono transition-colors cursor-pointer ${
+                              i % 2 === 0 ? "bg-transparent" : "bg-white/[0.015]"
+                            } hover:bg-white/[0.04]`}
+                            data-testid={`row-benchmark-${b.id}`}
+                            onClick={() => setExpandedId(isExpanded ? null : b.id)}
+                          >
+                            <span className="text-white/75 truncate pr-2" title={b.inputText}>
+                              {b.inputText.slice(0, 100)}{b.inputText.length > 100 ? "..." : ""}
+                            </span>
+                            <span>
+                              <Badge variant="outline" className="text-xs font-mono capitalize" style={{ color: CATEGORY_COLORS[b.category], borderColor: `${CATEGORY_COLORS[b.category]}40` }}>
+                                {b.category}
+                              </Badge>
+                            </span>
+                            <span className="text-center">
+                              {isRunning ? (
+                                <Badge variant="outline" className="text-xs font-mono text-amber-400 border-amber-500/25 bg-amber-500/10">
+                                  <Loader2 className="w-3 h-3 mr-1 animate-spin" />Running
+                                </Badge>
+                              ) : latestResult?.status === "completed" ? (
+                                <Badge variant="outline" className="text-xs font-mono text-green-400 border-green-500/25 bg-green-500/10">Done</Badge>
+                              ) : latestResult?.status === "failed" ? (
+                                <Badge variant="outline" className="text-xs font-mono text-red-400 border-red-500/25 bg-red-500/10">
+                                  <AlertTriangle className="w-3 h-3 mr-1" />Failed
+                                </Badge>
+                              ) : (
+                                <Badge variant="outline" className="text-xs font-mono text-white/40 border-white/10">Not run</Badge>
+                              )}
+                            </span>
+                            <span className="text-center">
+                              <RunnerVerdictBadge verdict={latestResult?.verdict || null} />
+                            </span>
+                            <span className="text-right">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={(e) => { e.stopPropagation(); runMutation.mutate(b.id); }}
+                                disabled={isRunning || runMutation.isPending}
+                                data-testid={`button-run-benchmark-${b.id}`}
+                                className="h-6 px-2 text-xs font-mono"
+                              >
+                                {isRunning ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3" />}
+                              </Button>
+                            </span>
+                          </div>
+
+                          {isExpanded && latestResult && latestResult.status === "completed" && (
+                            <div className="px-4 py-3 border-b border-white/5 bg-black/20 space-y-3" data-testid={`detail-benchmark-${b.id}`}>
+                              {latestResult.baselineModel && (
+                                <div className="text-xs font-mono text-white/35">
+                                  Models: {latestResult.baselineModel} (raw) vs Pipeline({latestResult.pipelineModel || "gpt-4.1"})
+                                </div>
+                              )}
+                              <div className="grid grid-cols-2 gap-3">
+                                <div className="space-y-1">
+                                  <MetricCompare label="Overall Score" single={latestResult.singlePassScore} pipeline={latestResult.pipelineScore} />
+                                  <MetricCompare label="Structural" single={latestResult.structuralScoreSingle} pipeline={latestResult.structuralScorePipeline} />
+                                  <MetricCompare label="Clarity" single={latestResult.clarityScoreSingle} pipeline={latestResult.clarityScorePipeline} />
+                                </div>
+                                <div className="space-y-1">
+                                  <MetricCompare label="Specificity" single={latestResult.findingSpecificitySingle} pipeline={latestResult.findingSpecificityPipeline} />
+                                  <MetricCompare label="Citations" single={latestResult.citationCountSingle} pipeline={latestResult.citationCountPipeline} />
+                                  <MetricCompare label="Contradictions" single={latestResult.contradictionCountSingle} pipeline={latestResult.contradictionCountPipeline} />
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => setShowOutputId(showOutputId === latestResult.id ? null : latestResult.id)}
+                                  data-testid={`button-toggle-output-${b.id}`}
+                                  className="h-6 px-2 text-xs font-mono text-white/50"
+                                >
+                                  {showOutputId === latestResult.id ? "Hide Outputs" : "Show Outputs Side-by-Side"}
+                                </Button>
+                              </div>
+
+                              {showOutputId === latestResult.id && (
+                                <div className="grid grid-cols-2 gap-3 mt-2">
+                                  <div className="rounded-lg p-3 overflow-auto max-h-[400px]" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)" }}>
+                                    <div className="text-xs font-mono text-red-400/70 mb-2 uppercase tracking-wider">
+                                      Single-Pass {latestResult.baselineModel || "GPT-4.1"}
+                                    </div>
+                                    <pre className="text-xs text-white/60 whitespace-pre-wrap font-mono" data-testid={`output-single-${b.id}`}>
+                                      {latestResult.singlePassOutput || "[No output]"}
+                                    </pre>
+                                  </div>
+                                  <div className="rounded-lg p-3 overflow-auto max-h-[400px]" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.1)" }}>
+                                    <div className="text-xs font-mono text-green-400/70 mb-2 uppercase tracking-wider">
+                                      RESONANCE Pipeline ({latestResult.pipelineModel || "GPT-4.1"})
+                                    </div>
+                                    <pre className="text-xs text-white/60 whitespace-pre-wrap font-mono" data-testid={`output-pipeline-${b.id}`}>
+                                      {latestResult.pipelineOutput || "[No output]"}
+                                    </pre>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
         </div>
       )}
 
-      {formOpen && (
-        <CaseFormDialog
-          open={formOpen}
-          onClose={() => { setFormOpen(false); setEditCase(null); }}
-          initialData={editCase || EMPTY_FORM}
-          mode={editCase ? "edit" : "create"}
-        />
+      {activeTab === "cases" && (
+        <div className="space-y-4">
+          <div className="flex items-center gap-2">
+            {(!cases || cases.length === 0) && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => caseSeedMutation.mutate()}
+                disabled={caseSeedMutation.isPending}
+                data-testid="button-seed-cases"
+                className="font-mono text-xs"
+              >
+                {caseSeedMutation.isPending ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <Database className="w-3 h-3 mr-1" />}
+                Load Seed Cases
+              </Button>
+            )}
+            <div className="flex items-center gap-1">
+              <Input
+                data-testid="input-convert-session"
+                type="number"
+                placeholder="Session ID"
+                value={convertSessionId}
+                onChange={e => setConvertSessionId(e.target.value)}
+                className="w-24 h-8 font-mono text-xs bg-black/30 border-white/10"
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => convertSessionId && convertMutation.mutate(convertSessionId)}
+                disabled={!convertSessionId || convertMutation.isPending}
+                data-testid="button-convert-session"
+                className="font-mono text-xs"
+              >
+                {convertMutation.isPending ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <Upload className="w-3 h-3 mr-1" />}
+                Convert
+              </Button>
+            </div>
+            <Button
+              size="sm"
+              onClick={() => { setEditCase(null); setFormOpen(true); }}
+              data-testid="button-create-case"
+              className="font-mono text-xs ml-auto"
+            >
+              <Plus className="w-3 h-3 mr-1" />
+              New Case
+            </Button>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <StatCard label="Total Cases" value={caseStats.total} color="cyan" />
+            <StatCard label="Approved / Published" value={caseStats.approved} sub={`${caseStats.featured} featured`} color="green" />
+            <StatCard label="Drafts" value={caseStats.drafts} color="amber" />
+            <StatCard label="Verdicts" value={`${caseStats.protocolWins}W / ${caseStats.baselineWins}L / ${caseStats.mixed}M`} color="blue" />
+          </div>
+
+          <div className="flex items-center gap-2">
+            {(["all", "approved", "draft", "archived"] as const).map(f => (
+              <Button
+                key={f}
+                variant={filter === f ? "secondary" : "ghost"}
+                size="sm"
+                onClick={() => setFilter(f)}
+                data-testid={`button-filter-${f}`}
+                className="font-mono text-xs capitalize"
+              >
+                {f}
+                {f === "all" && ` (${caseStats.total})`}
+                {f === "approved" && ` (${caseStats.approved})`}
+                {f === "draft" && ` (${caseStats.drafts})`}
+                {f === "archived" && ` (${caseStats.archived})`}
+              </Button>
+            ))}
+          </div>
+
+          {casesLoading ? (
+            <div className="space-y-3" data-testid="skeleton-cases">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <div key={i} className="rounded-xl border border-border/30 p-4 space-y-3">
+                  <Skeleton className="h-3 w-32" />
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-3 w-24" />
+                </div>
+              ))}
+            </div>
+          ) : filteredCases.length === 0 ? (
+            <Card className="glass-panel">
+              <CardContent className="p-8 text-center">
+                <Database className="w-8 h-8 mx-auto mb-3 text-white/30" />
+                <p className="text-sm text-white/55 font-mono mb-4">
+                  {filter === "all" ? "No benchmark cases yet" : `No ${filter} cases`}
+                </p>
+                {filter === "all" && (
+                  <Button
+                    variant="outline"
+                    onClick={() => caseSeedMutation.mutate()}
+                    disabled={caseSeedMutation.isPending}
+                    data-testid="button-seed-cases-empty"
+                    className="font-mono text-xs"
+                  >
+                    {caseSeedMutation.isPending ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <Database className="w-3 h-3 mr-1" />}
+                    Load 10 Curated Seed Cases
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="space-y-2">
+              {filteredCases.map(c => {
+                const isExpanded = expandedId === c.id;
+                const CatIcon = CATEGORY_ICONS[c.category] || BarChart3;
+                return (
+                  <Card key={c.id} className="glass-panel overflow-hidden" data-testid={`case-row-${c.id}`}>
+                    <CardContent className="p-0">
+                      <div
+                        className="flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-white/[0.02] transition-colors"
+                        onClick={() => setExpandedId(isExpanded ? null : c.id)}
+                      >
+                        {isExpanded ? <ChevronDown className="w-4 h-4 text-white/40 shrink-0" /> : <ChevronRight className="w-4 h-4 text-white/40 shrink-0" />}
+                        <CatIcon className="w-4 h-4 shrink-0" style={{ color: "rgba(0,229,255,0.5)" }} />
+                        <span className="text-xs font-mono text-white/75 truncate flex-1">{c.title}</span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Badge variant="outline" className="text-xs font-mono text-cyan-400/60 border-cyan-500/20">
+                            {CATEGORY_LABELS[c.category] || c.category}
+                          </Badge>
+                          <CaseVerdictBadge verdict={c.verdict} />
+                          {c.approved && (
+                            <Badge variant="outline" className="text-xs font-mono text-green-400 border-green-500/25 bg-green-500/10">
+                              <CheckCircle className="w-3 h-3 mr-1" />Published
+                            </Badge>
+                          )}
+                          {c.featured && (
+                            <Badge variant="outline" className="text-xs font-mono text-amber-400 border-amber-500/25 bg-amber-500/10">
+                              <Star className="w-3 h-3 mr-1" />Featured
+                            </Badge>
+                          )}
+                          {c.archived && (
+                            <Badge variant="outline" className="text-xs font-mono text-white/30 border-white/10">
+                              <Archive className="w-3 h-3 mr-1" />Archived
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+
+                      {isExpanded && (
+                        <div className="px-4 py-3 border-t border-white/5 bg-black/20 space-y-3">
+                          <div className="grid grid-cols-4 gap-3 text-xs font-mono">
+                            <div>
+                              <span className="text-white/40 block mb-0.5">Source Type</span>
+                              <span className="text-white/70 capitalize">{c.sourceType.replace(/_/g, " ")}</span>
+                            </div>
+                            <div>
+                              <span className="text-white/40 block mb-0.5">Confidence</span>
+                              <span className="text-white/70 uppercase">{c.confidence}</span>
+                            </div>
+                            <div>
+                              <span className="text-white/40 block mb-0.5">Protocol Status</span>
+                              <span className="text-white/70 capitalize">{c.protocolStatus.replace(/_/g, " ")}</span>
+                            </div>
+                            <div>
+                              <span className="text-white/40 block mb-0.5">Scoring Provenance</span>
+                              <Badge variant="outline" data-testid={`badge-provenance-${c.id}`} className={`text-[10px] font-mono ${c.sourceType === "live_session" ? "text-blue-400 border-blue-500/20" : c.sourceType === "curated_real_case" ? "text-purple-400 border-purple-500/20" : "text-white/50 border-white/10"}`}>
+                                {c.sourceType === "live_session" ? "Automated" : c.sourceType === "curated_real_case" ? "Human-Reviewed" : "Rule-Assisted"}
+                              </Badge>
+                            </div>
+                          </div>
+                          {c.sessionId && (
+                            <div className="text-xs font-mono text-cyan-400/50">
+                              Linked Session: #{c.sessionId}
+                            </div>
+                          )}
+
+                          <div className="rounded p-2" style={{ background: "rgba(255,255,255,0.02)" }}>
+                            <span className="text-[10px] font-mono text-white/40 uppercase tracking-wider">Prompt</span>
+                            <p className="text-xs font-mono text-white/60 mt-1">{c.prompt}</p>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-3">
+                            <div className="rounded p-2" style={{ background: "rgba(239,68,68,0.03)", border: "1px solid rgba(239,68,68,0.08)" }}>
+                              <span className="text-[10px] font-mono text-red-400/60 uppercase tracking-wider">Baseline Output</span>
+                              <p className="text-xs font-mono text-white/50 mt-1 max-h-[200px] overflow-auto">{c.baselineOutput}</p>
+                            </div>
+                            <div className="rounded p-2" style={{ background: "rgba(34,197,94,0.03)", border: "1px solid rgba(34,197,94,0.08)" }}>
+                              <span className="text-[10px] font-mono text-green-400/60 uppercase tracking-wider">Protocol Output</span>
+                              <p className="text-xs font-mono text-white/50 mt-1 max-h-[200px] overflow-auto">{c.protocolOutput}</p>
+                            </div>
+                          </div>
+
+                          <div className="rounded p-2" style={{ background: "rgba(245,158,11,0.03)" }}>
+                            <span className="text-[10px] font-mono text-amber-400/60 uppercase tracking-wider">What Baseline Missed</span>
+                            <p className="text-xs font-mono text-white/60 mt-1">{c.whatBaselineMissed}</p>
+                          </div>
+
+                          <div className="rounded p-2" style={{ background: "rgba(255,255,255,0.02)" }}>
+                            <span className="text-[10px] font-mono text-white/40 uppercase tracking-wider">Evaluator Rationale</span>
+                            <p className="text-xs font-mono text-white/60 mt-1">{c.evaluatorRationale}</p>
+                          </div>
+
+                          <div className="flex items-center gap-2 flex-wrap pt-1">
+                            <Button
+                              variant="ghost" size="sm"
+                              onClick={() => { setEditCase(c); setFormOpen(true); }}
+                              data-testid={`button-edit-${c.id}`}
+                              className="h-7 px-2 text-xs font-mono text-white/50 hover:text-white/80"
+                            >
+                              <Edit2 className="w-3 h-3 mr-1" />Edit
+                            </Button>
+                            {!c.approved ? (
+                              <Button
+                                variant="ghost" size="sm"
+                                onClick={() => actionMutation.mutate({ id: c.id, action: "approve" })}
+                                data-testid={`button-approve-${c.id}`}
+                                className="h-7 px-2 text-xs font-mono text-green-400/60 hover:text-green-400"
+                              >
+                                <CheckCircle className="w-3 h-3 mr-1" />Approve
+                              </Button>
+                            ) : (
+                              <Button
+                                variant="ghost" size="sm"
+                                onClick={() => actionMutation.mutate({ id: c.id, action: "reject" })}
+                                data-testid={`button-reject-${c.id}`}
+                                className="h-7 px-2 text-xs font-mono text-red-400/60 hover:text-red-400"
+                              >
+                                <XCircle className="w-3 h-3 mr-1" />Unpublish
+                              </Button>
+                            )}
+                            {!c.featured ? (
+                              <Button
+                                variant="ghost" size="sm"
+                                onClick={() => actionMutation.mutate({ id: c.id, action: "feature" })}
+                                data-testid={`button-feature-${c.id}`}
+                                className="h-7 px-2 text-xs font-mono text-amber-400/60 hover:text-amber-400"
+                              >
+                                <Star className="w-3 h-3 mr-1" />Feature
+                              </Button>
+                            ) : (
+                              <Button
+                                variant="ghost" size="sm"
+                                onClick={() => actionMutation.mutate({ id: c.id, action: "unfeature" })}
+                                data-testid={`button-unfeature-${c.id}`}
+                                className="h-7 px-2 text-xs font-mono text-amber-400/60 hover:text-amber-400"
+                              >
+                                <StarOff className="w-3 h-3 mr-1" />Unfeature
+                              </Button>
+                            )}
+                            {!c.archived ? (
+                              <Button
+                                variant="ghost" size="sm"
+                                onClick={() => actionMutation.mutate({ id: c.id, action: "archive" })}
+                                data-testid={`button-archive-${c.id}`}
+                                className="h-7 px-2 text-xs font-mono text-white/40 hover:text-white/60"
+                              >
+                                <Archive className="w-3 h-3 mr-1" />Archive
+                              </Button>
+                            ) : (
+                              <Button
+                                variant="ghost" size="sm"
+                                onClick={() => actionMutation.mutate({ id: c.id, action: "unarchive" })}
+                                data-testid={`button-unarchive-${c.id}`}
+                                className="h-7 px-2 text-xs font-mono text-white/40 hover:text-white/60"
+                              >
+                                <ArchiveRestore className="w-3 h-3 mr-1" />Unarchive
+                              </Button>
+                            )}
+                            {c.approved && !c.archived && (
+                              <Button
+                                variant="ghost" size="sm"
+                                onClick={() => actionMutation.mutate({ id: c.id, action: "hide" })}
+                                data-testid={`button-hide-${c.id}`}
+                                className="h-7 px-2 text-xs font-mono text-white/40 hover:text-white/60"
+                              >
+                                <EyeOff className="w-3 h-3 mr-1" />Hide
+                              </Button>
+                            )}
+                            <Button
+                              variant="ghost" size="sm"
+                              onClick={() => {
+                                window.open(`/benchmarks?preview=${c.slug}`, "_blank");
+                              }}
+                              data-testid={`button-preview-${c.id}`}
+                              className="h-7 px-2 text-xs font-mono text-cyan-400/50 hover:text-cyan-400"
+                            >
+                              <ExternalLink className="w-3 h-3 mr-1" />Preview
+                            </Button>
+                            <Button
+                              variant="ghost" size="sm"
+                              onClick={() => actionMutation.mutate({ id: c.id, action: "duplicate" })}
+                              data-testid={`button-duplicate-${c.id}`}
+                              className="h-7 px-2 text-xs font-mono text-white/40 hover:text-white/60"
+                            >
+                              <Copy className="w-3 h-3 mr-1" />Duplicate
+                            </Button>
+                            <Button
+                              variant="ghost" size="sm"
+                              onClick={() => {
+                                if (confirm("Delete this benchmark case permanently?")) {
+                                  deleteMutation.mutate(c.id);
+                                }
+                              }}
+                              data-testid={`button-delete-${c.id}`}
+                              className="h-7 px-2 text-xs font-mono text-red-400/40 hover:text-red-400"
+                            >
+                              <Trash2 className="w-3 h-3 mr-1" />Delete
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+
+          {formOpen && (
+            <CaseFormDialog
+              open={formOpen}
+              onClose={() => { setFormOpen(false); setEditCase(null); }}
+              initialData={editCase || EMPTY_FORM}
+              mode={editCase ? "edit" : "create"}
+            />
+          )}
+        </div>
       )}
     </div>
   );

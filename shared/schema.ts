@@ -1311,7 +1311,7 @@ export type AuthSession = typeof authSessions.$inferSelect;
 
 // ── Benchmark System ──────────────────────────────────────────────────
 
-export const benchmarkCategoryEnum = ["personal", "legal", "creative", "corporate", "social"] as const;
+export const benchmarkCategoryEnum = ["personal", "legal", "creative", "corporate", "social", "financial", "career", "ethical", "medical"] as const;
 export type BenchmarkCategory = typeof benchmarkCategoryEnum[number];
 
 export const benchmarks = pgTable("benchmarks", {
@@ -1321,9 +1321,29 @@ export const benchmarks = pgTable("benchmarks", {
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
+export const benchmarkRuns = pgTable("benchmark_runs", {
+  id: serial("id").primaryKey(),
+  name: text("name"),
+  status: text("status").notNull().default("pending"),
+  baselineModel: text("baseline_model").notNull().default("gpt-4.1"),
+  pipelineModel: text("pipeline_model").notNull().default("gpt-4.1"),
+  totalScenarios: integer("total_scenarios").notNull().default(0),
+  completedScenarios: integer("completed_scenarios").notNull().default(0),
+  failedScenarios: integer("failed_scenarios").notNull().default(0),
+  protocolWins: integer("protocol_wins").notNull().default(0),
+  baselineWins: integer("baseline_wins").notNull().default(0),
+  ties: integer("ties").notNull().default(0),
+  startedAt: timestamp("started_at"),
+  completedAt: timestamp("completed_at"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
 export const benchmarkResults = pgTable("benchmark_results", {
   id: serial("id").primaryKey(),
   benchmarkId: integer("benchmark_id").references(() => benchmarks.id).notNull(),
+  runId: integer("run_id").references(() => benchmarkRuns.id),
+  baselineModel: text("baseline_model").default("gpt-4.1"),
+  pipelineModel: text("pipeline_model").default("gpt-4.1"),
   singlePassOutput: text("single_pass_output"),
   pipelineOutput: text("pipeline_output"),
   singlePassScore: integer("single_pass_score"),
@@ -1348,10 +1368,13 @@ export const benchmarkResults = pgTable("benchmark_results", {
 export const insertBenchmarkSchema = createInsertSchema(benchmarks).omit({ id: true, createdAt: true }).extend({
   category: z.enum(benchmarkCategoryEnum),
 });
+export const insertBenchmarkRunSchema = createInsertSchema(benchmarkRuns).omit({ id: true, createdAt: true });
 export const insertBenchmarkResultSchema = createInsertSchema(benchmarkResults).omit({ id: true, createdAt: true });
 
 export type Benchmark = typeof benchmarks.$inferSelect;
 export type InsertBenchmark = z.infer<typeof insertBenchmarkSchema>;
+export type BenchmarkRun = typeof benchmarkRuns.$inferSelect;
+export type InsertBenchmarkRun = z.infer<typeof insertBenchmarkRunSchema>;
 export type BenchmarkResult = typeof benchmarkResults.$inferSelect;
 export type InsertBenchmarkResult = z.infer<typeof insertBenchmarkResultSchema>;
 

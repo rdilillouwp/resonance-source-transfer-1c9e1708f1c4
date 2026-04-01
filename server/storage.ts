@@ -41,8 +41,9 @@ import {
   accounts, passwordResetTokens,
   type Account, type InsertAccount,
   type PasswordResetToken, type InsertPasswordResetToken,
-benchmarks, benchmarkResults,
+benchmarks, benchmarkRuns, benchmarkResults,
   type Benchmark, type InsertBenchmark,
+  type BenchmarkRun, type InsertBenchmarkRun,
   type BenchmarkResult, type InsertBenchmarkResult,
   benchmarkCases,
   type BenchmarkCase, type InsertBenchmarkCase,
@@ -464,9 +465,14 @@ export interface IStorage {
   getBenchmark(id: number): Promise<Benchmark | undefined>;
   listBenchmarks(): Promise<Benchmark[]>;
   deleteBenchmark(id: number): Promise<void>;
+  createBenchmarkRun(data: InsertBenchmarkRun): Promise<BenchmarkRun>;
+  getBenchmarkRun(id: number): Promise<BenchmarkRun | undefined>;
+  listBenchmarkRuns(): Promise<BenchmarkRun[]>;
+  updateBenchmarkRun(id: number, updates: Partial<BenchmarkRun>): Promise<BenchmarkRun>;
   createBenchmarkResult(data: InsertBenchmarkResult): Promise<BenchmarkResult>;
   getBenchmarkResult(id: number): Promise<BenchmarkResult | undefined>;
   getBenchmarkResultsByBenchmark(benchmarkId: number): Promise<BenchmarkResult[]>;
+  getBenchmarkResultsByRun(runId: number): Promise<BenchmarkResult[]>;
   listBenchmarkResults(): Promise<BenchmarkResult[]>;
   updateBenchmarkResult(id: number, updates: Partial<BenchmarkResult>): Promise<BenchmarkResult>;
 
@@ -3330,6 +3336,28 @@ export class DatabaseStorage implements IStorage {
     await db.delete(benchmarks).where(eq(benchmarks.id, id));
   }
 
+  async createBenchmarkRun(data: InsertBenchmarkRun): Promise<BenchmarkRun> {
+    const [created] = await db.insert(benchmarkRuns).values(data).returning();
+    return created;
+  }
+
+  async getBenchmarkRun(id: number): Promise<BenchmarkRun | undefined> {
+    const [row] = await db.select().from(benchmarkRuns).where(eq(benchmarkRuns.id, id));
+    return row;
+  }
+
+  async listBenchmarkRuns(): Promise<BenchmarkRun[]> {
+    return await db.select().from(benchmarkRuns).orderBy(desc(benchmarkRuns.createdAt));
+  }
+
+  async updateBenchmarkRun(id: number, updates: Partial<BenchmarkRun>): Promise<BenchmarkRun> {
+    const [updated] = await db.update(benchmarkRuns)
+      .set(updates)
+      .where(eq(benchmarkRuns.id, id))
+      .returning();
+    return updated;
+  }
+
   async createBenchmarkResult(data: InsertBenchmarkResult): Promise<BenchmarkResult> {
     const [created] = await db.insert(benchmarkResults).values(data).returning();
     return created;
@@ -3344,6 +3372,12 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(benchmarkResults)
       .where(eq(benchmarkResults.benchmarkId, benchmarkId))
       .orderBy(desc(benchmarkResults.createdAt));
+  }
+
+  async getBenchmarkResultsByRun(runId: number): Promise<BenchmarkResult[]> {
+    return await db.select().from(benchmarkResults)
+      .where(eq(benchmarkResults.runId, runId))
+      .orderBy(asc(benchmarkResults.id));
   }
 
   async listBenchmarkResults(): Promise<BenchmarkResult[]> {
