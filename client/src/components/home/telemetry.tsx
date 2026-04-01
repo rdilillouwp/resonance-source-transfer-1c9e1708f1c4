@@ -18,7 +18,7 @@ export function TelemetryConsole({ runState, completedCount, totalPhases, elapse
   const stateColor = isRunning ? "rgba(102,240,255,0.85)" : isComplete ? "rgba(0,229,255,0.95)" : isLocked ? "rgba(255,92,92,0.80)" : "rgba(0,229,255,0.88)";
   const protoState = isRunning ? "PROCESSING" : isComplete ? "COMPLETE" : isLocked ? "ERROR" : "STANDBY";
 
-  const sealFilled = isIdle || totalPhases <= 0 ? 0 : Math.round(8 * Math.min(1, completedCount / totalPhases));
+  const sealFilled = isIdle || totalPhases <= 0 ? 0 : Math.round(8 * Math.min(1, (isRunning ? (completedCount + 0.5) : completedCount) / totalPhases));
 
   const fmtTime = (s: number) => {
     if (!Number.isFinite(s) || s < 0) return "--:--";
@@ -96,7 +96,7 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
   const stateLabel = isRunning ? (synthesizing ? "SYNTHESIZING" : "ANALYZING") : isComplete ? "COMPLETE" : isLocked ? "BLOCKED" : "READY";
   const stateColor = isRunning ? "rgba(102,240,255,0.85)" : isComplete ? "rgba(0,229,255,0.92)" : isLocked ? "rgba(255,92,92,0.80)" : "rgba(0,229,255,0.95)";
 
-  const sealFilled = totalPhases <= 0 ? 0 : Math.round(8 * Math.min(1, completedCount / totalPhases));
+  const sealFilled = totalPhases <= 0 ? 0 : Math.round(8 * Math.min(1, (isRunning ? (completedCount + 0.5) : completedCount) / totalPhases));
 
   const fmtTime = (s: number) => {
     if (!Number.isFinite(s) || s < 0) return "--:--";
