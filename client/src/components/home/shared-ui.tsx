@@ -83,14 +83,30 @@ export function useEta(
   routePhaseCount: number,
   runState: RunState,
   executionTrace?: ExecutionTraceSignal[] | null,
+  synthesizing?: boolean,
 ): EtaResult {
   const etaRef = useRef<{ targetSecs: number; snapshotElapsed: number; lastCompleted: number } | null>(null);
+  const synthStartRef = useRef<number | null>(null);
 
   return useMemo(() => {
     if (runState !== "running") {
       etaRef.current = null;
+      synthStartRef.current = null;
       return null;
     }
+
+    if (synthesizing) {
+      if (synthStartRef.current === null) {
+        synthStartRef.current = elapsedSeconds;
+      }
+      const synthElapsed = elapsedSeconds - synthStartRef.current;
+      const synthEstimate = 45;
+      const remaining = Math.max(0, synthEstimate - synthElapsed);
+      if (remaining <= 0) return "imminent";
+      return remaining;
+    }
+
+    synthStartRef.current = null;
     const remaining = routePhaseCount - completedCount;
     if (remaining <= 0) return null;
 
@@ -110,5 +126,5 @@ export function useEta(
     const countdown = Math.max(0, targetSecs - delta);
     if (countdown === 0 && remaining > 0) return "imminent";
     return countdown;
-  }, [completedCount, elapsedSeconds, routePhaseCount, runState, executionTrace]);
+  }, [completedCount, elapsedSeconds, routePhaseCount, runState, executionTrace, synthesizing]);
 }

@@ -15,6 +15,7 @@ export interface CircularProtocolEngineProps {
   completedCount: number;
   size?: number;
   onCenterClick?: () => void;
+  synthesizing?: boolean;
 }
 
 export interface CategoryDef {

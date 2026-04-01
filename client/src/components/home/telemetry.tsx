@@ -71,7 +71,7 @@ export function TelemetryConsole({ runState, completedCount, totalPhases, elapse
   );
 }
 
-export function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSeconds, provider, executionHash, hasRetried, stopping, onStop, sessionId, etaSecs }: {
+export function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSeconds, provider, executionHash, hasRetried, stopping, onStop, sessionId, etaSecs, synthesizing }: {
   runState: RunState;
   completedCount: number;
   totalPhases: number;
@@ -83,12 +83,13 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
   onStop?: () => void;
   sessionId?: number | null;
   etaSecs?: EtaResult;
+  synthesizing?: boolean;
 }) {
   const isRunning = runState === "running";
   const isComplete = runState === "completed";
   const isLocked = runState === "hardlocked";
 
-  const stateLabel = isRunning ? "ANALYZING" : isComplete ? "COMPLETE" : isLocked ? "BLOCKED" : "READY";
+  const stateLabel = isRunning ? (synthesizing ? "SYNTHESIZING" : "ANALYZING") : isComplete ? "COMPLETE" : isLocked ? "BLOCKED" : "READY";
   const stateColor = isRunning ? "rgba(102,240,255,0.85)" : isComplete ? "rgba(0,229,255,0.92)" : isLocked ? "rgba(255,92,92,0.80)" : "rgba(0,229,255,0.95)";
 
   const sealFilled = Math.round(8 * Math.min(1, completedCount / totalPhases));
@@ -123,7 +124,7 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
         {sep}
         <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>STEP</span>
         <span className={`text-[12px] font-mono ml-1.5 ${isRunning ? "animate-telemetry" : ""}`} style={{ color: "rgba(0,229,255,0.90)" }}>
-          {isRunning ? Math.min(completedCount + 1, totalPhases) : completedCount}/{totalPhases}
+          {synthesizing ? `${totalPhases}/${totalPhases} ✦` : isRunning ? `${Math.min(completedCount + 1, totalPhases)}/${totalPhases}` : `${completedCount}/${totalPhases}`}
         </span>
         {sep}
         <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>ELAPSED</span>

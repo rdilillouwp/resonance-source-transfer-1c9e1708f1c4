@@ -15,7 +15,7 @@ import { WheelTooltip } from "./WheelTooltip";
 import { getPhaseAngle } from "./wheelMath";
 import { RING_START_R, RING_THICKNESS } from "./wheelConfig";
 
-export default function ResonanceWheel({ phaseTimeline, runState, completedCount, size = 480, onCenterClick }: CircularProtocolEngineProps) {
+export default function ResonanceWheel({ phaseTimeline, runState, completedCount, size = 480, onCenterClick, synthesizing }: CircularProtocolEngineProps) {
   const scale = size / 480;
 
   const {
@@ -36,7 +36,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
   const { pulseI } = CenterCore({ runState, scale, sigilPulse, torquePulse, heartbeat, energyLevel });
 
   const statusLabel = runState === "idle" || runState === "error" ? "READY"
-    : runState === "running" ? "ANALYZING"
+    : runState === "running" ? (synthesizing ? "SYNTHESIZING" : "ANALYZING")
     : runState === "failed" ? "FAILED"
     : runState === "completed_with_errors" ? "COMPLETE"
     : runState === "completed" ? "COMPLETE" : "NEEDS REVIEW";
@@ -281,7 +281,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
 
       {/* Live status region outside SVG for screen readers */}
       <div role="status" aria-live="polite" className="sr-only">
-        Step {runState === "running" ? Math.min(completedCount + 1, TOTAL) : completedCount} of {TOTAL}. Status: {statusLabel}.
+        {synthesizing ? `Synthesizing final result.` : `Step ${runState === "running" ? Math.min(completedCount + 1, TOTAL) : completedCount} of ${TOTAL}.`} Status: {statusLabel}.
       </div>
 
       <CenterCoreHTML

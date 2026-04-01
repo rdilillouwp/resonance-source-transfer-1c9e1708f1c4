@@ -1,5 +1,4 @@
 import { useState, useRef } from "react";
-import { useSmartSuggestions } from "@/hooks/use-smart-suggestions";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
@@ -45,9 +44,6 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
   const fileConfig = ACCEPTED_FILE_TYPES[selectedProvider];
-  const suggestions = useSmartSuggestions();
-  const [isInputFocused, setIsInputFocused] = useState(false);
-  const showSuggestionOverlay = !input.trim() && !isRunning && !isInputFocused;
   const { tierTimes } = useRuntimeStats();
   const { toast } = useToast();
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -319,34 +315,12 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
         )}
       </div>
       <div className="m-3 sm:m-4 rounded-lg input-glow-box" style={{ background: "rgba(74,222,128,0.08)", border: "1px solid rgba(74,222,128,0.30)", boxShadow: "0 0 15px rgba(74,222,128,0.12), 0 0 30px rgba(74,222,128,0.06), inset 0 1px 0 rgba(74,222,128,0.10), inset 0 2px 8px rgba(0, 0, 0, 0.25)" }}>
-        {showSuggestionOverlay && (
-          <div className="px-4 pt-3 pb-1 pointer-events-none flex flex-col gap-1" data-testid="suggestion-overlay">
-            <span
-              className="text-base transition-opacity duration-500 ease-in-out"
-              style={{ opacity: suggestions.visible ? 0.50 : 0, color: "rgba(74,222,128,0.90)" }}
-              data-testid="text-suggestion-main"
-            >
-              {suggestions.current.main}
-            </span>
-          </div>
-        )}
         <Textarea
           data-testid="input-subject"
-          placeholder={suggestions.visible ? suggestions.current.helper : "Paste or type your text here..."}
+          placeholder="Your text here."
           value={input}
           autoComplete="off"
-          onChange={e => {
-            setInput(e.target.value);
-            suggestions.onInputChange(e.target.value);
-          }}
-          onFocus={() => {
-            setIsInputFocused(true);
-            suggestions.onFocus();
-          }}
-          onBlur={() => {
-            setIsInputFocused(false);
-            suggestions.onBlur(input);
-          }}
+          onChange={e => setInput(e.target.value)}
           disabled={isRunning}
           className="resize-none h-32 border-0 bg-transparent text-base focus-visible:ring-0 rounded-none text-white/80 placeholder:text-white/50"
           style={{ fontSize: "16px" }}

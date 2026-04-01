@@ -971,9 +971,13 @@ export default function PublicHome() {
   }, [runState, isFinished]);
   const completedCount = status?.completedCount ?? 0;
   const mainRoutePhaseCount = status?.routePhaseCount ?? TOTAL_PHASES;
+  const synthSeenRef = useRef(false);
+  if (runState !== "running") synthSeenRef.current = false;
+  if (runState === "running" && status?.synthesisInProgress) synthSeenRef.current = true;
+  const synthesizing = !!(runState === "running" && synthSeenRef.current);
 
   const executionTrace = status?.executionTrace ?? null;
-  const etaSecs = useEta(completedCount, elapsedSeconds, mainRoutePhaseCount, runState, executionTrace);
+  const etaSecs = useEta(completedCount, elapsedSeconds, mainRoutePhaseCount, runState, executionTrace, synthesizing);
 
   const smoothProgress = useMemo(() => {
     if (mainRoutePhaseCount <= 0) return 0;
@@ -1295,6 +1299,7 @@ export default function PublicHome() {
                             completedCount={completedCount}
                             size={execEngineSize}
                             onCenterClick={() => setPhaseDetailOpen(true)}
+                            synthesizing={synthesizing}
                           />
                           {runState === "running" && (
                             <InsightFeed
@@ -1323,6 +1328,7 @@ export default function PublicHome() {
                             onStop={() => setShowStopConfirm(true)}
                             sessionId={sessionId}
                             etaSecs={etaSecs}
+                            synthesizing={synthesizing}
                           />
                           {runState === "running" && (
                             <div className="h-0.5 overflow-hidden" style={{ background: "rgba(0,229,255,0.06)" }}>
@@ -1698,11 +1704,12 @@ export default function PublicHome() {
                 runState={runState}
                 completedCount={completedCount}
                 size={execEngineSize >= 340 ? 110 : 96}
+                synthesizing={synthesizing}
               />
             </div>
             <div className="flex items-center gap-2 mt-1 px-1">
               <span className="text-[10px] font-mono font-bold tracking-wider" data-testid="text-thumb-phase" style={{ color: "rgba(0,229,255,0.90)" }}>
-                Step {status?.currentPhaseIndex != null ? status.currentPhaseIndex + 1 : completedCount}/{mainRoutePhaseCount}
+                {synthesizing ? "Synthesizing" : `Step ${status?.currentPhaseIndex != null ? status.currentPhaseIndex + 1 : completedCount}/${mainRoutePhaseCount}`}
               </span>
               <span className="text-[10px] font-mono" style={{ color: "rgba(0,229,255,0.55)" }}>|</span>
               <span className="text-[10px] font-mono tabular-nums" style={{ color: "rgba(0,229,255,0.80)" }}>
