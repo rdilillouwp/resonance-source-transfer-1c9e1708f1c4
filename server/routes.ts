@@ -8075,7 +8075,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           if (referrerCode) {
             validatedReferredBy = parsed.data.referredBy;
           }
-        } catch {
+        } catch (err) {
+          console.warn("[access-request] referral slug lookup failed:", (err as Error).message);
         }
       }
 
@@ -15631,14 +15632,16 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       if (!sessionId) return res.status(400).json({ message: "sessionId is required" });
       const session = await storage.getSession(parseInt(sessionId));
       if (!session) return res.status(404).json({ message: "Session not found" });
+      const logs = await storage.getAuditLogs(parseInt(sessionId));
+      const firstPrompt = logs.find(l => l.prompt)?.prompt || "";
       const slug = `session-${sessionId}-${Date.now()}`;
       const caseData: InsertBenchmarkCase = {
         slug,
-        title: `Session #${sessionId}: ${(session.inputText || "").slice(0, 80)}`,
+        title: `Session #${sessionId}: ${firstPrompt.slice(0, 80)}`,
         category: session.status === "hardlocked" ? "hardlock" as BenchmarkCaseCategory : "ambiguous_decision_quality" as BenchmarkCaseCategory,
-        prompt: session.inputText || "",
-        baselineOutput: session.baselineOutput || "(no baseline captured)",
-        protocolOutput: session.protocolOutput || session.synthesizedOutput || "(no protocol output)",
+        prompt: firstPrompt,
+        baselineOutput: session.standardOutput || "(no baseline captured)",
+        protocolOutput: session.synthesizedOutput || "(no protocol output)",
         protocolStatus: (session.status === "hardlocked" ? "hardlocked" : "completed") as BenchmarkCaseProtocolStatus,
         whatBaselineMissed: "",
         whatProtocolAdded: "",
