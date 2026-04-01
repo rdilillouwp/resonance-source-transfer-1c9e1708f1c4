@@ -654,3 +654,9 @@ id = "ZGvLgFSkqOR4XH_r3og1g"
 uri = "file://.local/full-spectrum-hostile-audit-report.md"
 type = "text"
 title = "RESONANCE Full-Spectrum Hostile System Audit Report"
+
+[[outputs]]
+id = "dnKwtEref6sME8VnY7nXM"
+uri = "file://full-spectrum-hostile-audit-report.md"
+type = "text"
+title = "Full-Spectrum Hostile System Audit Report"
