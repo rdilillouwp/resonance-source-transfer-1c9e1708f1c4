@@ -2339,7 +2339,12 @@ async function advanceSessionInner(
 
       if (terminalCheck.shouldTerminate && currentPhaseIndex + 1 < phases.length) {
         const remainingPhases = phases.slice(currentPhaseIndex + 1);
-        const allRemainingEnhancing = remainingPhases.every((p: any) => isEnhancingPhase(p.id));
+        const SYNTHESIS_PHASE_IDS = new Set(["phase_23", "phase_24"]);
+        const hasSynthesisRemaining = remainingPhases.some((p: any) => SYNTHESIS_PHASE_IDS.has(p.id));
+        if (hasSynthesisRemaining) {
+          console.log(`[TERMINAL-EXIT] Session ${sessionId}: Terminal conditions met but synthesis phases remain — terminal exit BLOCKED`);
+        }
+        const allRemainingEnhancing = !hasSynthesisRemaining && remainingPhases.every((p: any) => isEnhancingPhase(p.id));
 
         if (allRemainingEnhancing) {
           terminalExitTriggered = true;
