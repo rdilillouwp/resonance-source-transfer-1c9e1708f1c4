@@ -1,6 +1,6 @@
 import type { RunState, PhaseState, CategoryDef, CategoryCompletion, CategoryRingLayout } from "./wheelTypes";
 import { CX, CY, CATEGORY_RING_COLORS, VALIDATION_RING_COLOR, DEFAULT_PHASE_LABELS } from "./wheelConfig";
-import { toRoman } from "./wheelMath";
+
 import { DiamondIndicator } from "./DiamondIndicator";
 
 interface OutputRingProps {
@@ -20,17 +20,20 @@ export function OutputRing({
 }: OutputRingProps) {
   return (
     <>
-      {categories.map((cat, catIdx) => {
+      {(() => {
+        const maxPhases = Math.max(...categories.map(c => c.phases.length), 1);
+        const uniformSlots = maxPhases;
+        const uniformAngle = (2 * Math.PI) / uniformSlots;
+
+        return categories.map((cat, catIdx) => {
         if (catIdx >= categoryRingLayout.length) return null;
         const ring = categoryRingLayout[catIdx];
         const catColor = CATEGORY_RING_COLORS[catIdx % CATEGORY_RING_COLORS.length];
         const cc = categoryCompletion[catIdx];
         const phases = cat.phases;
-        const segmentAngle = (2 * Math.PI) / phases.length;
         const segGap = 0.04;
-        const ringDirection = catIdx % 2 === 0 ? 1 : -1;
         const ringSpeed = 0.12 + catIdx * 0.03;
-        const ringRotationDeg = cogRotation * ringSpeed * ringDirection;
+        const ringRotationDeg = cogRotation * ringSpeed;
 
         return (
           <g key={`catring-${catIdx}`} style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${ringRotationDeg}deg)` }}>
@@ -43,14 +46,26 @@ export function OutputRing({
               strokeWidth={ring.outerR - ring.innerR}
               strokeOpacity={0.03} />
 
-            {phases.map((phaseNum, pi) => {
-              const sa1 = -Math.PI / 2 + pi * segmentAngle + segGap;
-              const sa2 = -Math.PI / 2 + (pi + 1) * segmentAngle - segGap;
+            {Array.from({ length: uniformSlots }, (_, slotIdx) => {
+              const sa1 = -Math.PI / 2 + slotIdx * uniformAngle + segGap;
+              const sa2 = -Math.PI / 2 + (slotIdx + 1) * uniformAngle - segGap;
+              const pi = slotIdx < phases.length ? slotIdx : -1;
+              const phaseNum = pi >= 0 ? phases[pi] : null;
               const arcSpan = sa2 - sa1;
               const largeArc = arcSpan > Math.PI ? 1 : 0;
               const oR = ring.outerR - 1;
               const iR = ring.innerR + 1;
               const segPath = `M ${CX + oR * Math.cos(sa1)} ${CY + oR * Math.sin(sa1)} A ${oR} ${oR} 0 ${largeArc} 1 ${CX + oR * Math.cos(sa2)} ${CY + oR * Math.sin(sa2)} L ${CX + iR * Math.cos(sa2)} ${CY + iR * Math.sin(sa2)} A ${iR} ${iR} 0 ${largeArc} 0 ${CX + iR * Math.cos(sa1)} ${CY + iR * Math.sin(sa1)} Z`;
+
+              if (phaseNum === null) {
+                return (
+                  <g key={`catseg-${catIdx}-empty-${slotIdx}`}>
+                    <path d={segPath}
+                      fill={catColor.color} fillOpacity={0.02}
+                      stroke="rgba(255,255,255,0.03)" strokeWidth={0.3} />
+                  </g>
+                );
+              }
 
               const state = getState(phaseNum);
               const isComplete = state === "complete";
@@ -66,8 +81,7 @@ export function OutputRing({
               else if (isError) { fillColor = "#8B0000"; fillOp = 0.45; }
 
               const midA = (sa1 + sa2) / 2;
-              const rawLabel = phaseLabels[phaseNum] ?? `P${phaseNum}`;
-              const phaseName = `${toRoman(phaseNum)}·${rawLabel}`;
+              const phaseName = phaseLabels[phaseNum] ?? `P${phaseNum}`;
               const arcR = ring.midR;
               const arcLength = arcSpan * arcR;
               const ringThickness = ring.outerR - ring.innerR;
@@ -75,7 +89,7 @@ export function OutputRing({
               const maxByHeight = ringThickness * 0.80;
               const fontSize = Math.max(6.5, Math.min(maxByArc, maxByHeight, 18));
 
-              const catArcId = `catArc-${catIdx}-${pi}`;
+              const catArcId = `catArc-${catIdx}-${slotIdx}`;
               const ringRotationRad = ringRotationDeg * Math.PI / 180;
               const visualCatMidA = midA + ringRotationRad;
               const needsFlip = Math.sin(visualCatMidA) > 0;
@@ -84,7 +98,7 @@ export function OutputRing({
                 : `M ${CX + arcR * Math.cos(sa1)} ${CY + arcR * Math.sin(sa1)} A ${arcR} ${arcR} 0 0 1 ${CX + arcR * Math.cos(sa2)} ${CY + arcR * Math.sin(sa2)}`;
 
               return (
-                <g key={`catseg-${catIdx}-${pi}`}>
+                <g key={`catseg-${catIdx}-${slotIdx}`}>
                   <defs>
                     <path id={catArcId} d={catArcPath} fill="none" />
                   </defs>
@@ -141,15 +155,8 @@ export function OutputRing({
             })}
 
             {(() => {
-              const staggerAngles = [
-                -Math.PI / 2 + 0.15,
-                -Math.PI / 2 + Math.PI / 3,
-                -Math.PI / 2 + (2 * Math.PI) / 3,
-                Math.PI / 2 + 0.15,
-                Math.PI / 2 + Math.PI / 3,
-                Math.PI / 2 + (2 * Math.PI) / 3,
-              ];
-              const labelAngle = staggerAngles[catIdx % staggerAngles.length];
+              const totalCats = categories.length || 1;
+              const labelAngle = -Math.PI / 2 + catIdx * (2 * Math.PI / totalCats);
               const labelDist = ring.outerR + 5;
               const lx = CX + labelDist * Math.cos(labelAngle);
               const ly = CY + labelDist * Math.sin(labelAngle);
@@ -188,7 +195,8 @@ export function OutputRing({
             })()}
           </g>
         );
-      })}
+      });
+      })()}
     </>
   );
 }

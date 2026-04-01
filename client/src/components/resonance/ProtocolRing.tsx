@@ -162,7 +162,7 @@ export function ProtocolRingSegments({
                 <text
                   x={lx} y={ly}
                   textAnchor="middle" dominantBaseline="central"
-                  fontSize="7.5" fontFamily="'Orbitron', monospace" fontWeight="600"
+                  fontSize="10" fontFamily="'Orbitron', monospace" fontWeight="600"
                   fill={labelColor} fillOpacity={labelOpacity}
                   transform={`rotate(${counterRotDeg}, ${lx}, ${ly})`}
                   style={{ pointerEvents: "none" }}

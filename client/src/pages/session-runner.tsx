@@ -58,15 +58,6 @@ const ALL_PHASE_IDS = [
   "psych_6","psych_7","psych_8","psych_9","psych_10",
 ];
 
-function toRoman(n: number): string {
-  const vals = [1000,900,500,400,100,90,50,40,10,9,5,4,1];
-  const syms = ["M","CM","D","CD","C","XC","L","XL","X","IX","V","IV","I"];
-  let result = "";
-  for (let i = 0; i < vals.length; i++) {
-    while (n >= vals[i]) { result += syms[i]; n -= vals[i]; }
-  }
-  return result;
-}
 
 const PHASE_NAME_MAP: Record<string, string> = {
   phase_1: "Literal Observation", phase_2: "Symbolic Parsing", phase_3: "Emotional Tone Mapping",
@@ -363,6 +354,19 @@ export default function SessionRunner() {
   });
 
   const { toast } = useToast();
+  const [cogSize, setCogSize] = useState(() => {
+    const w = typeof window !== "undefined" ? window.innerWidth : 1024;
+    return w < 640 ? 360 : w < 1024 ? 400 : 420;
+  });
+  useEffect(() => {
+    const onResize = () => {
+      const w = window.innerWidth;
+      setCogSize(w < 640 ? 360 : w < 1024 ? 400 : 420);
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
   const [notifyEmail, setNotifyEmail] = useState("");
   const [notifyEmailSubmitted, setNotifyEmailSubmitted] = useState(false);
   const notifyEmailMutation = useMutation({
@@ -648,9 +652,9 @@ export default function SessionRunner() {
     }
     prevTotalPhasesRef.current = totalPhases;
   }, [totalPhases]);
-  const phaseRoman = (phaseId: string, fallbackIdx: number) => {
+  const phaseNumber = (phaseId: string, fallbackIdx: number) => {
     const routeIdx = displayPhaseIds.indexOf(phaseId);
-    return routeIdx >= 0 ? toRoman(routeIdx + 1) : String(fallbackIdx + 1);
+    return String(routeIdx >= 0 ? routeIdx + 1 : fallbackIdx + 1);
   };
   const phaseLabel = (phaseId: string) => PHASE_NAME_MAP[phaseId] ?? phaseId;
   const isSessionInProgress = session.status === "in_progress";
@@ -1014,7 +1018,7 @@ export default function SessionRunner() {
                       {isReviewableGate ? "Needs Review: Admin Override Available" : "Run Blocked: Quality Check Failed"}
                     </p>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      Blocked at Phase {phaseRoman(displayPhaseIds[Math.max(0, currentPhaseIndex - 1)], Math.max(0, currentPhaseIndex - 1))}.
+                      Blocked at Phase {phaseNumber(displayPhaseIds[Math.max(0, currentPhaseIndex - 1)], Math.max(0, currentPhaseIndex - 1))}.
                       {isReviewableGate ? " Provide justification below to resume." : " Manual review required."}
                     </p>
                   </div>
@@ -1369,13 +1373,13 @@ export default function SessionRunner() {
         )}
 
         {/* Engine visualization + stats */}
-        <div className="grid grid-cols-1 md:grid-cols-[auto_1fr] gap-4 items-start">
+        <div className="flex flex-col items-center gap-4">
           <div className="flex flex-col items-center">
             <CircularProtocolEngine
               phaseTimeline={phaseTimeline}
               runState={engineRunState}
               completedCount={engineCompletedCount}
-              size={280}
+              size={cogSize}
             />
             {engineRunState === "running" && (
               <InsightFeed
@@ -1387,8 +1391,8 @@ export default function SessionRunner() {
               />
             )}
           </div>
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
+          <div className="w-full space-y-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <Card className="glass-panel" data-testid="stat-phase-progress">
                 <CardContent className="p-3 text-center">
                   <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-1">Phase Progress</p>
@@ -1435,7 +1439,7 @@ export default function SessionRunner() {
                 <CardContent className="p-3">
                   <div className="flex items-center gap-2">
                     <div className="px-1.5 py-0.5 bg-primary/20 rounded text-primary text-xs font-mono font-bold">
-                      PHASE {phaseRoman(displayPhaseIds[currentPhaseIndex], currentPhaseIndex)}
+                      PHASE {phaseNumber(displayPhaseIds[currentPhaseIndex], currentPhaseIndex)}
                     </div>
                     <span className="text-sm font-medium">{currentPhase.name}</span>
                   </div>
@@ -1481,7 +1485,7 @@ export default function SessionRunner() {
                       }}
                       data-testid={`row-flagged-phase-${pe.phaseId}`}
                     >
-                      <span className="font-mono w-7 shrink-0 text-muted-foreground/60">{idx >= 0 ? toRoman(idx + 1) : pe.phaseId}</span>
+                      <span className="font-mono w-7 shrink-0 text-muted-foreground/60">{idx >= 0 ? String(idx + 1) : pe.phaseId}</span>
                       <span className="flex-1">{phaseLabel(pe.phaseId)}</span>
                       <PhaseStatusIcon status={pe.status} />
                       {pe.retries > 0 && <span className="text-xs font-mono text-yellow-400/60">{pe.retries} retries</span>}
@@ -1516,7 +1520,7 @@ export default function SessionRunner() {
                         ${!isCurrent && !phaseExec && !isSelected ? "text-muted-foreground/50" : ""}
                       `}
                     >
-                      <span className="font-mono w-7 shrink-0 text-muted-foreground/60">{phaseRoman(phaseId, idx)}</span>
+                      <span className="font-mono w-7 shrink-0 text-muted-foreground/60">{phaseNumber(phaseId, idx)}</span>
                       <span className={`flex-1 break-words ${isSelected ? "text-primary font-medium" : isCurrent ? "text-primary font-medium" : isPast ? "text-foreground/70" : ""}`}>
                         {phaseName}
                       </span>
@@ -1633,7 +1637,7 @@ export default function SessionRunner() {
                 <div className="flex items-center gap-2">
                   <FileText className="w-4 h-4 text-muted-foreground" />
                   <span className="text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground">
-                    {selectedPhaseIndex !== null ? `Phase ${phaseRoman(displayPhaseIds[selectedPhaseIndex], selectedPhaseIndex)} Output` : "All Phase Outputs"}
+                    {selectedPhaseIndex !== null ? `Phase ${phaseNumber(displayPhaseIds[selectedPhaseIndex], selectedPhaseIndex)} Output` : "All Phase Outputs"}
                   </span>
                   <span className="text-xs text-muted-foreground hidden sm:inline">Detailed output from each engine phase</span>
                 </div>
@@ -1679,7 +1683,7 @@ export default function SessionRunner() {
                     if (!phaseLogs.length) {
                       return (
                         <div className="p-8 text-center text-muted-foreground text-sm">
-                          {selectedPhaseIndex !== null ? `No output recorded for Phase ${phaseRoman(displayPhaseIds[selectedPhaseIndex], selectedPhaseIndex)}.` : "No phase outputs recorded."}
+                          {selectedPhaseIndex !== null ? `No output recorded for Phase ${phaseNumber(displayPhaseIds[selectedPhaseIndex], selectedPhaseIndex)}.` : "No phase outputs recorded."}
                         </div>
                       );
                     }
@@ -1695,7 +1699,7 @@ export default function SessionRunner() {
                               <div className="flex items-center gap-2 px-4 py-2 bg-green-950/10 border-b border-border/20 sticky top-0">
                                 <Check className="w-3 h-3 text-green-500 shrink-0" />
                                 <span className="text-xs font-mono font-bold text-green-400/80">
-                                  PHASE {phaseId ? phaseRoman(phaseId, i) : (i + 1)}: {phaseName}
+                                  PHASE {phaseId ? phaseNumber(phaseId, i) : (i + 1)}: {phaseName}
                                 </span>
                                 <span className="text-xs font-mono text-muted-foreground/40 ml-auto">{format(new Date(log.createdAt), "HH:mm:ss")}</span>
                               </div>

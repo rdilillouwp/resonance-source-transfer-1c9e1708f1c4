@@ -45,15 +45,8 @@ function countryCodeToFlag(code: string | null | undefined): string {
   );
 }
 
-function toRoman(n: number): string {
-  const vals = [1000,900,500,400,100,90,50,40,10,9,5,4,1];
-  const syms = ["M","CM","D","CD","C","XC","L","XL","X","IX","V","IV","I"];
-  let result = "";
-  for (let i = 0; i < vals.length; i++) {
-    while (n >= vals[i]) { result += syms[i]; n -= vals[i]; }
-  }
-  return result;
-}
+
+
 
 const PROVIDERS = [
   { value: "openai", label: "OpenAI (GPT-5.1)", status: "ACTIVE" },
@@ -431,7 +424,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                           <span className="font-medium text-sm">{protocol?.name || (session.routeProfile ? session.routeProfile.charAt(0).toUpperCase() + session.routeProfile.slice(1) : "Unknown")}</span>
                           {currentPhaseName && (
                             <div className="text-xs text-muted-foreground truncate max-w-[160px]">
-                              {toRoman(session.currentPhaseIndex + 1)}: {currentPhaseName}
+                              Phase {session.currentPhaseIndex + 1}: {currentPhaseName}
                             </div>
                           )}
                         </div>
