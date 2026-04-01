@@ -125,10 +125,7 @@ export function useEta(
     const delta = elapsedSeconds - snapshotElapsed;
     const countdown = Math.max(0, targetSecs - delta);
     if (countdown === 0 && remaining > 0) {
-      const liveEta = Math.round(avgSecsPerPhase * remaining);
-      if (liveEta <= 5) return "imminent";
-      etaRef.current = { targetSecs: liveEta, snapshotElapsed: elapsedSeconds, lastCompleted: completedCount };
-      return liveEta;
+      return "imminent";
     }
     return countdown;
   }, [completedCount, elapsedSeconds, routePhaseCount, runState, executionTrace, synthesizing]);
