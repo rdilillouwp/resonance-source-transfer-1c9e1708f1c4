@@ -8,17 +8,29 @@ export function useWheelState(phaseTimeline: PhaseTimelineEntry[], runState: Run
     phaseTimeline.filter(p => p.state !== "skipped").map(p => p.phaseNumber),
     [phaseTimeline]
   );
-  const TOTAL = activePhaseNums.length || 36;
+  const TOTAL = activePhaseNums.length || 1;
 
   const PHASE_LABELS = useMemo(() => {
     const labels: Record<number, string> = {};
+    const timelineMap = new Map(phaseTimeline.map(p => [p.phaseNumber, p]));
     activePhaseNums.forEach((num) => {
-      labels[num] = DEFAULT_PHASE_LABELS[num] ?? `P${num}`;
+      const entry = timelineMap.get(num);
+      labels[num] = entry?.label || DEFAULT_PHASE_LABELS[num] || `P${num}`;
     });
     return labels;
-  }, [activePhaseNums]);
+  }, [activePhaseNums, phaseTimeline]);
 
-  const PHASE_CATEGORIES = useMemo(() => buildDynamicCategories(activePhaseNums, PHASE_LABELS), [activePhaseNums, PHASE_LABELS]);
+  const PHASE_IDS = useMemo(() => {
+    const ids: Record<number, string> = {};
+    const timelineMap = new Map(phaseTimeline.map(p => [p.phaseNumber, p]));
+    activePhaseNums.forEach((num) => {
+      const entry = timelineMap.get(num);
+      if (entry?.phaseId) ids[num] = entry.phaseId;
+    });
+    return ids;
+  }, [activePhaseNums, phaseTimeline]);
+
+  const PHASE_CATEGORIES = useMemo(() => buildDynamicCategories(activePhaseNums, PHASE_LABELS, PHASE_IDS), [activePhaseNums, PHASE_LABELS, PHASE_IDS]);
 
   const phaseToIdx = useMemo(() => {
     const m: Record<number, number> = {};

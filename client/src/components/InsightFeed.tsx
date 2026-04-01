@@ -4,6 +4,8 @@ type StageState = "pending" | "processing" | "complete" | "retry" | "hardlock" |
 
 interface PhaseTimelineEntry {
   phaseNumber: number | string;
+  phaseId?: string;
+  label?: string;
   state: StageState;
   retries: number;
 }
@@ -219,7 +221,13 @@ export default function InsightFeed({ phaseTimeline, completedCount, runState, t
 
   const activePhase = useMemo(() => {
     const active = phaseTimeline.find(p => p.state === "processing" || p.state === "retry");
-    return active ? String(active.phaseNumber) : null;
+    if (!active) return null;
+    if (active.phaseId) {
+      const id = active.phaseId;
+      if (id.startsWith("phase_")) return id.replace("phase_", "");
+      if (id.startsWith("psych_")) return "P" + id.replace("psych_", "");
+    }
+    return String(active.phaseNumber);
   }, [phaseTimeline]);
 
   const microStats = useMemo(

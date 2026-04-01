@@ -32,6 +32,16 @@ export const PHASE_CATEGORY_MAP: Record<number, string> = {
   33: "PSYCH", 34: "PSYCH", 35: "PSYCH", 36: "PSYCH",
 };
 
+export const PHASE_ID_CATEGORY_MAP: Record<string, string> = {
+  phase_1: "READING", phase_2: "READING", phase_3: "READING", phase_4: "READING",
+  phase_5: "ANALYSIS", phase_6: "ANALYSIS", phase_7: "ANALYSIS", phase_8: "ANALYSIS", phase_9: "ANALYSIS", phase_9b: "ANALYSIS", phase_10: "ANALYSIS",
+  phase_11: "STRUCTURE", phase_12: "STRUCTURE", phase_13: "STRUCTURE", phase_14: "STRUCTURE", phase_15: "STRUCTURE", phase_15b: "STRUCTURE",
+  phase_16: "REVIEW", phase_17: "REVIEW", phase_18: "REVIEW", phase_19: "REVIEW", phase_20: "REVIEW",
+  phase_21: "QUALITY", phase_22: "QUALITY", phase_23: "QUALITY", phase_24: "QUALITY",
+  psych_1: "PSYCH", psych_2: "PSYCH", psych_3: "PSYCH", psych_4: "PSYCH", psych_5: "PSYCH",
+  psych_6: "PSYCH", psych_7: "PSYCH", psych_8: "PSYCH", psych_9: "PSYCH", psych_10: "PSYCH",
+};
+
 export const CATEGORY_ORDER = ["READING", "ANALYSIS", "STRUCTURE", "REVIEW", "QUALITY", "PSYCH"];
 
 export const CATEGORY_RING_COLORS: CategoryColor[] = [

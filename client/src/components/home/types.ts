@@ -97,6 +97,8 @@ export interface TimelineStage { name: string; state: StageState; retries?: numb
 
 export interface PhaseTimelineEntry {
   phaseNumber: number | string;
+  phaseId?: string;
+  label?: string;
   state: "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped";
   retries: number;
   externalConstraintRetries?: number;

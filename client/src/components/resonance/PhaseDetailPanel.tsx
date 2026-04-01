@@ -1,7 +1,7 @@
-import { useEffect, useCallback } from "react";
+import { useEffect, useCallback, useMemo } from "react";
 import { X, CheckCircle2, Loader2, Circle, AlertTriangle, SkipForward, RotateCw } from "lucide-react";
 import type { PhaseTimelineEntry, RunState, PhaseState } from "./wheelTypes";
-import { DEFAULT_PHASE_LABELS, PHASE_CATEGORY_MAP, CATEGORY_ORDER, CATEGORY_RING_COLORS, PHASE_DESCRIPTIONS } from "./wheelConfig";
+import { DEFAULT_PHASE_LABELS, PHASE_CATEGORY_MAP, PHASE_ID_CATEGORY_MAP, CATEGORY_ORDER, CATEGORY_RING_COLORS, PHASE_DESCRIPTIONS } from "./wheelConfig";
 
 interface PhaseDetailPanelProps {
   open: boolean;
@@ -41,20 +41,57 @@ export function PhaseDetailPanel({ open, onClose, phaseTimeline, runState }: Pha
     return () => document.removeEventListener("keydown", handleEscape);
   }, [open, handleEscape]);
 
+  const stateMap = useMemo(() => {
+    const m = new Map<number, PhaseState>();
+    phaseTimeline.forEach(p => m.set(p.phaseNumber, p.state));
+    return m;
+  }, [phaseTimeline]);
+
+  const getState = useCallback((n: number): PhaseState => stateMap.get(n) ?? "pending", [stateMap]);
+
+  const timelineLabels = useMemo(() => {
+    const m: Record<number, string> = {};
+    phaseTimeline.forEach(p => { m[p.phaseNumber] = p.label || DEFAULT_PHASE_LABELS[p.phaseNumber] || `Phase ${p.phaseNumber}`; });
+    return m;
+  }, [phaseTimeline]);
+
+  const grouped = useMemo(() => {
+    const activeEntries = phaseTimeline.filter(p => p.state !== "skipped");
+    if (activeEntries.length === 0) return [];
+
+    const buckets = new Map<string, number[]>();
+    for (const entry of activeEntries) {
+      let cat: string;
+      if (entry.phaseId && PHASE_ID_CATEGORY_MAP[entry.phaseId]) {
+        cat = PHASE_ID_CATEGORY_MAP[entry.phaseId];
+      } else if (PHASE_CATEGORY_MAP[entry.phaseNumber]) {
+        cat = PHASE_CATEGORY_MAP[entry.phaseNumber];
+      } else {
+        cat = "OTHER";
+      }
+      if (!buckets.has(cat)) buckets.set(cat, []);
+      buckets.get(cat)!.push(entry.phaseNumber);
+    }
+
+    const result: { name: string; phases: number[]; catIdx: number; doneCount: number }[] = [];
+    let catIdx = 0;
+    for (const cat of CATEGORY_ORDER) {
+      const phases = buckets.get(cat);
+      if (phases && phases.length > 0) {
+        const doneCount = phases.filter(n => getState(n) === "complete").length;
+        result.push({ name: cat, phases, catIdx, doneCount });
+        catIdx++;
+      }
+    }
+    const other = buckets.get("OTHER");
+    if (other && other.length > 0) {
+      const doneCount = other.filter(n => getState(n) === "complete").length;
+      result.push({ name: "OTHER", phases: other, catIdx, doneCount });
+    }
+    return result;
+  }, [phaseTimeline, getState]);
+
   if (!open) return null;
-
-  const stateMap = new Map<number, PhaseState>();
-  phaseTimeline.forEach(p => stateMap.set(p.phaseNumber, p.state));
-  const getState = (n: number): PhaseState => stateMap.get(n) ?? "pending";
-
-  const grouped = CATEGORY_ORDER.map((cat, catIdx) => {
-    const phases = Object.entries(PHASE_CATEGORY_MAP)
-      .filter(([, c]) => c === cat)
-      .map(([n]) => parseInt(n, 10))
-      .sort((a, b) => a - b);
-    const doneCount = phases.filter(n => getState(n) === "complete").length;
-    return { name: cat, phases, catIdx, doneCount };
-  });
 
   const statusLabel = runState === "idle" || runState === "error" ? "Ready"
     : runState === "running" ? "Analyzing"
@@ -141,7 +178,7 @@ export function PhaseDetailPanel({ open, onClose, phaseTimeline, runState }: Pha
                 <div className="space-y-1">
                   {phases.map(num => {
                     const state = getState(num);
-                    const label = DEFAULT_PHASE_LABELS[num] ?? `Phase ${num}`;
+                    const label = timelineLabels[num] ?? DEFAULT_PHASE_LABELS[num] ?? `Phase ${num}`;
                     const desc = PHASE_DESCRIPTIONS[num] ?? "";
                     const cfg = STATE_CONFIG[state] ?? STATE_CONFIG.pending;
                     return (

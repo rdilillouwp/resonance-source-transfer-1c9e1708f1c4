@@ -295,6 +295,8 @@ const ALL_PHASE_IDS = [
   "psych_6","psych_7","psych_8","psych_9","psych_10",
 ];
 
+const MINIMAL_FALLBACK_PHASE_IDS = ["phase_1", "phase_2", "phase_3", "phase_4", "phase_5", "phase_6"];
+
 const PHASE_DISPLAY_NUMBERS: Record<string, string> = {};
 ALL_PHASE_IDS.forEach((id) => {
   if (id.startsWith("psych_")) {
@@ -305,6 +307,23 @@ ALL_PHASE_IDS.forEach((id) => {
     PHASE_DISPLAY_NUMBERS[id] = suffix;
   }
 });
+
+const PHASE_NAME_MAP: Record<string, string> = {
+  phase_1: "Literal Observation", phase_2: "Symbolic Parsing", phase_3: "Emotional Tone Mapping",
+  phase_4: "Legal Risk Tiering", phase_5: "Output Correction Layer", phase_6: "Identity Tiering",
+  phase_7: "Output Construction", phase_8: "Platform Risk Mitigation", phase_9: "Tag Reporting",
+  phase_9b: "Evidence Credibility", phase_10: "Affiliate Prompts", phase_11: "Bundle Construction",
+  phase_12: "Marketing Voice", phase_13: "Placeholder Handling", phase_14: "SEO Construction",
+  phase_15: "Suppression Risk", phase_15b: "Resonance Synthesis", phase_16: "Symbolic Variants",
+  phase_17: "Emotional Defense", phase_18: "Cross-Platform Mapping", phase_19: "Integrity Pre-Compilation",
+  phase_20: "Final Integrity Audit", phase_21: "Decision Binding", phase_22: "Collapse Point Localization",
+  phase_23: "Residual Signal Extraction", phase_24: "Final Output Delivery",
+  psych_1: "Psych: Literal Observation Lock", psych_2: "Psych: Symbolic Parsing",
+  psych_3: "Psych: Emotional Tone Mapping", psych_4: "Psych: Trauma Signal Reconstruction",
+  psych_5: "Psych: Identity Tiering", psych_6: "Psych: Psychographic Resonance",
+  psych_7: "Psych: Therapeutic Readiness", psych_8: "Psych: Trauma Sequence Unpacking",
+  psych_9: "Psych: Integration & Synthesis", psych_10: "Psych: Final Psychological Profile",
+};
 
 const activeSequentialLoops = new Set<number>();
 const sessionAbortControllers = new Map<number, AbortController>();
@@ -10809,9 +10828,13 @@ Be specific about content differences, not process details. Do not mention inter
 
       const currentPhase = session.currentPhaseIndex;
 
-      // Get route info from session (null = full 21)
-      const sessionPhaseRoute = session.phaseRoute || ALL_PHASE_IDS;
-      const sessionRouteProfile = session.routeProfile || "full";
+      const hasExplicitRoute = !!session.phaseRoute;
+      const sessionPhaseRoute = hasExplicitRoute
+        ? session.phaseRoute!
+        : (phaseExecutions.length > 0
+          ? ALL_PHASE_IDS.filter(id => phaseExecutions.some(pe => pe.phaseId === id))
+          : MINIMAL_FALLBACK_PHASE_IDS);
+      const sessionRouteProfile = session.routeProfile || (hasExplicitRoute ? "full" : "derived");
       const executedPhaseCount = passedPhases.length;
       const totalPhases = executedPhaseCount > 0 && executedPhaseCount < sessionPhaseRoute.length && (session.status === "completed" || session.status === "finalizing")
         ? executedPhaseCount
@@ -10841,9 +10864,10 @@ Be specific about content differences, not process details. Do not mention inter
         const exec = phaseExecMap.get(phaseId);
         const canonicalOrdinal = ALL_PHASE_IDS.indexOf(phaseId) + 1;
         const phaseNumber = canonicalOrdinal > 0 ? canonicalOrdinal : 0;
+        const label = PHASE_NAME_MAP[phaseId] ?? phaseId;
 
         if (!inRoute) {
-          return { phaseNumber, state: "skipped" as const, retries: 0, externalConstraintRetries: 0 };
+          return { phaseNumber, phaseId, label, state: "skipped" as const, retries: 0, externalConstraintRetries: 0 };
         }
 
         if (!exec) {
@@ -10851,6 +10875,8 @@ Be specific about content differences, not process details. Do not mention inter
           const isNext = routeIdx === currentPhase;
           return {
             phaseNumber,
+            phaseId,
+            label,
             state: (status === "running" && isNext) ? "processing" as const : "pending" as const,
             retries: 0,
             externalConstraintRetries: 0,
@@ -10864,7 +10890,7 @@ Be specific about content differences, not process details. Do not mention inter
           : exec.retries > 0 ? "retry" as const
           : "processing" as const;
 
-        return { phaseNumber, state: phaseState, retries: exec.retries, externalConstraintRetries: exec.externalConstraintRetries ?? 0 };
+        return { phaseNumber, phaseId, label, state: phaseState, retries: exec.retries, externalConstraintRetries: exec.externalConstraintRetries ?? 0 };
       });
 
       // Derive behavioral timeline stages (high-level view)
@@ -11183,16 +11209,22 @@ Be specific about content differences, not process details. Do not mention inter
       }
       const normalizedStatus = (session.status === "hardlocked_reviewable" ? "hardlocked" : session.status) as "completed" | "hardlocked";
       const executedViewPhaseCount = passedPhases.length;
-      const routePhaseCount = executedViewPhaseCount > 0 && executedViewPhaseCount < ((session.phaseRoute || ALL_PHASE_IDS).length) && (session.status === "completed" || (session.status as string) === "finalizing")
+      const hasExplicitRoute2 = !!session.phaseRoute;
+      const derivedRoute2 = hasExplicitRoute2
+        ? session.phaseRoute!
+        : (phaseExecutions.length > 0
+          ? ALL_PHASE_IDS.filter(id => phaseExecutions.some(pe => pe.phaseId === id))
+          : MINIMAL_FALLBACK_PHASE_IDS);
+      const routePhaseCount = executedViewPhaseCount > 0 && executedViewPhaseCount < derivedRoute2.length && (session.status === "completed" || (session.status as string) === "finalizing")
         ? executedViewPhaseCount
-        : (session.phaseRoute || ALL_PHASE_IDS).length;
+        : derivedRoute2.length;
 
       const publicScLog = logs.find(l => l.action === "self_correction");
       const publicScDetails = publicScLog?.details as SelfCorrectionAuditDetails | undefined;
       const publicWasAutoCorrected = publicScDetails?.auto_corrected === true;
 
-      const sessionPhaseRoute = session.phaseRoute || ALL_PHASE_IDS;
-      const sessionRouteProfile = session.routeProfile || "full";
+      const sessionPhaseRoute = derivedRoute2;
+      const sessionRouteProfile = session.routeProfile || (hasExplicitRoute2 ? "full" : "derived");
 
       const routeSelectionLog = logs.find(l => l.action === "route_selection");
       const routeSelectionDetails = routeSelectionLog?.details as Record<string, unknown> | null;
@@ -11208,13 +11240,14 @@ Be specific about content differences, not process details. Do not mention inter
         const exec = phaseExecMap.get(phaseId);
         const canonicalOrdinal = ALL_PHASE_IDS.indexOf(phaseId) + 1;
         const phaseNumber = canonicalOrdinal > 0 ? canonicalOrdinal : 0;
-        if (!inRoute) return { phaseNumber, state: "skipped" as const, retries: 0, externalConstraintRetries: 0 };
-        if (!exec) return { phaseNumber, state: "pending" as const, retries: 0, externalConstraintRetries: 0 };
+        const label = PHASE_NAME_MAP[phaseId] ?? phaseId;
+        if (!inRoute) return { phaseNumber, phaseId, label, state: "skipped" as const, retries: 0, externalConstraintRetries: 0 };
+        if (!exec) return { phaseNumber, phaseId, label, state: "pending" as const, retries: 0, externalConstraintRetries: 0 };
         const phaseState = exec.status === "passed" && exec.retries > 0 ? "retry" as const
           : exec.status === "passed" ? "complete" as const
           : exec.status === "hardlocked" ? "hardlock" as const
           : exec.retries > 0 ? "retry" as const : "pending" as const;
-        return { phaseNumber, state: phaseState, retries: exec.retries, externalConstraintRetries: exec.externalConstraintRetries ?? 0 };
+        return { phaseNumber, phaseId, label, state: phaseState, retries: exec.retries, externalConstraintRetries: exec.externalConstraintRetries ?? 0 };
       });
 
       const storedDisplayMode = (session.displayMode as DisplayMode) || "STANDARD";

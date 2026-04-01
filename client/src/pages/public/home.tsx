@@ -986,6 +986,8 @@ export default function PublicHome() {
     if (runState !== "idle" && runState !== "error" && status?.phaseTimeline && Array.isArray(status.phaseTimeline) && status.phaseTimeline.length > 0) {
       return status.phaseTimeline.map((p: PhaseTimelineEntry) => ({
         phaseNumber: typeof p.phaseNumber === "number" ? p.phaseNumber : (parseInt(String(p.phaseNumber), 10) || 0),
+        phaseId: p.phaseId,
+        label: p.label,
         state: p.state as "complete" | "processing" | "pending" | "hardlock" | "retry" | "skipped",
         retries: p.retries ?? 0,
       }));

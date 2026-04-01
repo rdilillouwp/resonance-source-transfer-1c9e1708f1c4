@@ -628,7 +628,16 @@ export default function SessionRunner() {
 
   const phases = (protocol.definition as ProtocolDefinition).phases || [];
   const sessionRoute = session.phaseRoute;
-  const displayPhaseIds = sessionRoute ?? ALL_PHASE_IDS;
+  const MINIMAL_PHASE_IDS = ["phase_1", "phase_2", "phase_3", "phase_4", "phase_5", "phase_6"];
+  const displayPhaseIds = useMemo(() => {
+    if (sessionRoute) return sessionRoute;
+    if (phaseExecutions && phaseExecutions.length > 0) {
+      const executedIds = phaseExecutions.map(pe => pe.phaseId).filter(Boolean);
+      const ordered = ALL_PHASE_IDS.filter(id => executedIds.includes(id));
+      if (ordered.length > 0) return ordered;
+    }
+    return MINIMAL_PHASE_IDS;
+  }, [sessionRoute, phaseExecutions]);
   const staticTotalPhases = displayPhaseIds.length;
   const totalPhases = autoRunStatus?.totalPhases ?? staticTotalPhases;
 
@@ -679,7 +688,7 @@ export default function SessionRunner() {
   const progressPct = isComplete ? 100 : totalPhases > 0 ? Math.round((effectiveCompletedCount / totalPhases) * 100) : 0;
 
   const phaseTimeline = useMemo(() => {
-    const baseTimeline = displayPhaseIds.map((phaseId, idx) => {
+    const baseTimeline: { phaseNumber: number; phaseId?: string; label?: string; state: "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped"; retries: number }[] = displayPhaseIds.map((phaseId, idx) => {
       const pe = phaseExecutions?.find(p => p.phaseId === phaseId);
       let state: "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped" = "pending";
       if (pe) {
@@ -697,15 +706,13 @@ export default function SessionRunner() {
       }
       return {
         phaseNumber: idx + 1,
+        phaseId: phaseId,
+        label: PHASE_NAME_MAP[phaseId] ?? phaseId,
         state,
         retries: pe?.retries ?? 0,
       };
     });
-    if (totalPhases > baseTimeline.length) {
-      for (let i = baseTimeline.length; i < totalPhases; i++) {
-        baseTimeline.push({ phaseNumber: i + 1, state: "pending", retries: 0 });
-      }
-    } else if (totalPhases < baseTimeline.length) {
+    if (totalPhases < baseTimeline.length) {
       return baseTimeline.slice(0, totalPhases);
     }
     return baseTimeline;

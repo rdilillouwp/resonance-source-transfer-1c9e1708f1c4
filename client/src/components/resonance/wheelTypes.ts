@@ -3,6 +3,8 @@ export type PhaseState = "pending" | "processing" | "complete" | "retry" | "hard
 
 export interface PhaseTimelineEntry {
   phaseNumber: number;
+  phaseId?: string;
+  label?: string;
   state: PhaseState;
   retries?: number;
 }
