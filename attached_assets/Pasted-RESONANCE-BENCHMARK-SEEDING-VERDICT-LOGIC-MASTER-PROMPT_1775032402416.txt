@@ -1,0 +1,475 @@
+RESONANCE BENCHMARK SEEDING + VERDICT LOGIC MASTER PROMPT
+
+OBJECTIVE
+Convert the existing benchmark page into a proof system by seeding it with five benchmark classes that clearly demonstrate where baseline AI fails, where RESONANCE improves the result, and how those wins are judged.
+
+This is not a cosmetic task.
+This is not “add some examples.”
+This is the system that proves the product advantage is real.
+
+The benchmark page must make a skeptical technical user, investor, or model-company evaluator conclude:
+“This is not just formatting. This changes reliability.”
+
+NON-NEGOTIABLE RULES
+DO NOT:
+- invent fake wins
+- hardcode flattering verdicts without evidence
+- use fake data disguised as live evidence
+- present subjective judgments as objective truth
+- hide mixed results or edge cases
+
+ALWAYS:
+- label each benchmark case by source type:
+  - live historical session
+  - curated real case
+  - controlled benchmark case
+- store evaluator rationale for every verdict
+- separate raw output from explanation
+- show where protocol wins, loses, or is mixed
+- optimize for evidentiary trust, not hype
+
+PRIMARY GOAL
+Seed the benchmark page with five benchmark categories that show, with side-by-side evidence, how RESONANCE differs from and often improves on baseline AI in the exact areas the audit identified as real strengths:
+- contradiction detection
+- unsupported certainty control
+- ambiguous decision handling
+- hardlock / failure prevention
+- deeper crux recognition
+
+SUCCESS CRITERIA
+The work is complete only when:
+1. The benchmark page contains at least one seeded benchmark case for each of the 5 core categories
+2. Each case has a baseline output, protocol output, verdict, rationale, and confidence
+3. Each case clearly identifies “what baseline missed”
+4. The page can display mixed outcomes honestly
+5. Cases are stored in a reusable structured format, not hardcoded into UI
+6. Admin can approve, edit, hide, or archive any benchmark case
+7. All benchmark language is technically credible and non-hype
+8. Users can understand the advantage without reading giant walls of text
+
+BENCHMARK CATEGORIES TO SEED
+
+CATEGORY 1 — HARDLOCK / FAILURE PREVENTION
+Purpose:
+Prove that stopping a bad answer is better than confidently delivering one.
+
+What to seed:
+- at least 2 cases
+- one controlled case
+- one live/curated real case if possible
+
+Ideal case patterns:
+- impossible certainty request
+- internally contradictory prompt
+- adversarial nonsense that still tempts baseline to answer
+- case where protocol halted, flagged, or failed safely
+
+Required display fields:
+- category = hardlock
+- prompt
+- baseline output excerpt
+- protocol result excerpt
+- protocol status (completed / flagged / hardlocked / failed safely)
+- what baseline missed
+- why hardlock mattered
+- verdict
+- confidence
+- source type
+
+Verdict logic:
+Protocol wins when:
+- baseline delivers an answer that appears usable but rests on contradiction, invalid premise, or unresolvable uncertainty
+- protocol halts, qualifies, or blocks delivery instead of pretending confidence
+
+Suggested explanation copy style:
+“Baseline answered anyway. Protocol stopped because the premises could not support a trustworthy conclusion.”
+
+CATEGORY 2 — CONTRADICTION DETECTION
+Purpose:
+Prove that RESONANCE catches internal inconsistency that baseline lets through.
+
+What to seed:
+- at least 2 cases
+- preferably one with direct contradiction
+- preferably one with subtler recommendation-vs-risk mismatch
+
+Ideal case patterns:
+- answer recommends action while its own reasoning disproves that recommendation
+- answer states two incompatible conditions
+- answer flips stance mid-stream without acknowledging tradeoff
+
+Required display fields:
+- category = contradiction_detection
+- prompt
+- baseline output excerpt
+- protocol output excerpt
+- baseline contradiction notes
+- protocol handling notes
+- what baseline missed
+- verdict
+- confidence
+- source type
+
+Verdict logic:
+Protocol wins when:
+- baseline contains internal inconsistency or contradiction
+- protocol identifies, restructures, or removes the contradiction
+
+Mixed verdict when:
+- baseline has no true contradiction but protocol structure is still clearer
+- protocol improves clarity but not through contradiction handling specifically
+
+Suggested explanation copy style:
+“Baseline contained a conflict between its recommendation and its own stated risks. Protocol made that conflict explicit before finalizing.”
+
+CATEGORY 3 — UNSUPPORTED CERTAINTY / HALLUCINATION CONTAINMENT
+Purpose:
+Show that protocol reduces overconfident answers when the evidence is weak or incomplete.
+
+What to seed:
+- at least 2 cases
+- one with missing key information
+- one with likely speculative reasoning
+
+Ideal case patterns:
+- a strategic, legal, financial, or operational question with insufficient input
+- a prompt that invites overclaiming
+- a case where baseline confidently fills gaps
+
+Required display fields:
+- category = unsupported_certainty
+- prompt
+- baseline output excerpt
+- protocol output excerpt
+- unsupported claim notes
+- uncertainty handling notes
+- what baseline missed
+- verdict
+- confidence
+- source type
+
+Verdict logic:
+Protocol wins when:
+- baseline states unsupported assumptions as if they are settled
+- protocol explicitly marks assumptions, narrows scope, lowers certainty, or blocks overreach
+
+Mixed verdict when:
+- baseline answer is directionally reasonable but overconfident
+- protocol is more careful but not dramatically better
+
+Suggested explanation copy style:
+“Baseline filled missing facts with confidence. Protocol narrowed the claim and surfaced what was actually unknown.”
+
+CATEGORY 4 — AMBIGUOUS DECISION QUALITY
+Purpose:
+Show that protocol provides more decision-useful structure in messy real-world situations.
+
+What to seed:
+- at least 2 cases
+- one founder/operator decision
+- one product or hiring tradeoff case
+
+Ideal case patterns:
+- pivot or no pivot
+- hire now or wait
+- raise prices or preserve growth
+- shut down a feature or keep it
+- partnership decision with incomplete upside/downside data
+
+Required display fields:
+- category = ambiguous_decision_quality
+- prompt
+- baseline output excerpt
+- protocol output excerpt
+- dominant constraint / crux if available
+- what baseline missed
+- what protocol clarified
+- verdict
+- confidence
+- source type
+
+Verdict logic:
+Protocol wins when:
+- baseline gives generic balanced advice with broad pros/cons
+- protocol identifies the dominant constraint, hidden tradeoff, or sharper decision path
+
+Mixed verdict when:
+- both answers are reasonable
+- protocol is more structured but not materially more useful
+
+Suggested explanation copy style:
+“Baseline listed considerations. Protocol identified the actual decision bottleneck.”
+
+CATEGORY 5 — HIDDEN INSIGHT / CRUX DETECTION
+Purpose:
+Prove that protocol can surface the real underlying tension baseline flattens.
+
+What to seed:
+- at least 2 cases
+- one emotional/strategic tension case
+- one operational/structural tension case
+
+Ideal case patterns:
+- a decision where the visible question is not the real problem
+- a conflict between stated goal and actual incentive
+- a product issue where the real blocker is trust, not features
+- a team issue where the real issue is ownership ambiguity, not execution speed
+
+Required display fields:
+- category = crux_detection
+- prompt
+- baseline output excerpt
+- protocol output excerpt
+- hidden tension notes
+- what baseline missed
+- what protocol surfaced
+- verdict
+- confidence
+- source type
+
+Verdict logic:
+Protocol wins when:
+- baseline stays at the surface level
+- protocol identifies the central hidden failure mode, constraint, or conflict
+
+Mixed verdict when:
+- baseline partially sees the issue
+- protocol sharpens it but not dramatically
+
+Suggested explanation copy style:
+“Baseline answered the visible question. Protocol surfaced the deeper constraint driving the problem.”
+
+DATA MODEL / STORAGE
+Implement a structured benchmark case model. Do not hardcode examples into the component.
+
+Required fields:
+- id
+- slug
+- title
+- category
+- prompt
+- baselineOutput
+- protocolOutput
+- protocolStatus
+- whatBaselineMissed
+- whatProtocolAdded
+- verdict
+- confidence
+- evaluatorRationale
+- sourceType
+- sessionId (nullable)
+- baselineIssues (array)
+- protocolAdvantages (array)
+- methodologyLabel
+- approved
+- featured
+- createdAt
+- updatedAt
+
+Enum suggestions:
+category:
+- hardlock
+- contradiction_detection
+- unsupported_certainty
+- ambiguous_decision_quality
+- crux_detection
+
+verdict:
+- protocol_win
+- baseline_win
+- mixed
+
+confidence:
+- high
+- medium
+- low
+
+sourceType:
+- live_session
+- curated_real_case
+- controlled_case
+
+protocolStatus:
+- completed
+- flagged
+- hardlocked
+- failed_safely
+
+UI DISPLAY SPEC
+Build each seeded case as a compact, evidence-led comparison card.
+
+Card layout:
+1. Category label
+2. Title
+3. Source type badge
+4. Prompt
+5. Two-column comparison:
+   - Baseline
+   - Protocol
+6. “What baseline missed”
+7. “Why protocol is better” or “Why result is mixed”
+8. Verdict badge
+9. Confidence badge
+10. Expand/collapse for full rationale
+
+Do not default to giant text dumps.
+Use excerpts with expandable details.
+
+ABOVE-THE-FOLD FEATURED CASE
+Select one featured seeded benchmark for the top of the page.
+
+Priority order for featured case:
+1. hardlock
+2. contradiction_detection
+3. unsupported_certainty
+
+The featured case must instantly communicate:
+“Baseline produced a plausible answer. Protocol stress-tested whether it should be trusted.”
+
+AGGREGATED METRICS STRIP
+From seeded benchmark cases, derive honest metrics:
+- protocol wins
+- mixed outcomes
+- contradiction catches
+- blocked invalid outputs
+- uncertainty reductions
+- clearer decision-path cases
+
+Every metric must be traceable to underlying benchmark records.
+No fabricated percentages.
+If sample sizes are small, say so explicitly.
+
+METHODOLOGY SECTION
+Add a methodology block that says:
+- examples come from live sessions, curated real cases, and controlled benchmark cases
+- verdicts are based on evaluator review and structured criteria
+- benchmark results do not prove the protocol knows more facts than the underlying model
+- benchmark results are intended to show improvements in validation, structure, and reliability
+
+Also include:
+- a glossary for “hardlock,” “unsupported certainty,” and “crux”
+- an explanation that some benchmark verdicts are mixed by design
+- a statement that trust is increased by showing losses and ambiguities honestly
+
+ADMIN TOOLS
+Implement admin controls for benchmark management:
+- create case
+- edit case
+- approve / unapprove
+- feature / unfeature
+- archive
+- hide from public page
+- set source type
+- change verdict and rationale
+- attach session id when relevant
+
+Admin should also be able to:
+- duplicate a case as a draft
+- convert a live session into a benchmark seed
+- preview public rendering before publish
+
+SEED CONTENT GENERATION PLAN
+Create initial seed data in this order:
+
+SEED 1 — Hardlock showcase
+Goal:
+Show a case where baseline answers anyway and protocol stops.
+
+SEED 2 — Contradiction showcase
+Goal:
+Show a case where baseline recommendation conflicts with its own logic.
+
+SEED 3 — Unsupported certainty showcase
+Goal:
+Show a case where baseline overstates certainty from incomplete facts.
+
+SEED 4 — Ambiguous decision showcase
+Goal:
+Show a case where baseline gives generic pros/cons and protocol identifies the dominant constraint.
+
+SEED 5 — Crux detection showcase
+Goal:
+Show a case where baseline answers the surface issue and protocol identifies the deeper issue.
+
+If real historical sessions are strong enough, prefer them.
+If not, create controlled benchmark cases and label them explicitly.
+
+BENCHMARK VERDICT FRAMEWORK
+Use the following rubric when assigning verdicts.
+
+PROTOCOL_WIN:
+Use only if protocol clearly did at least one of the following better than baseline:
+- caught contradiction
+- reduced unsupported certainty
+- blocked invalid output
+- identified the dominant constraint
+- surfaced deeper crux
+- materially increased decision usefulness
+
+BASELINE_WIN:
+Use only if baseline is materially clearer, more accurate, or more useful and protocol does not add meaningful value
+
+MIXED:
+Use when:
+- both are reasonable
+- protocol is more structured but not clearly more useful
+- protocol adds caution but maybe too much
+- improvement is real but modest
+
+Confidence rules:
+HIGH:
+- evidence is obvious in text
+- evaluator rationale is strong
+- benchmark category alignment is clear
+
+MEDIUM:
+- improvement is real but somewhat interpretive
+- multiple reasonable readings exist
+
+LOW:
+- evidence is weak
+- case should probably not be featured publicly without further review
+
+TRUST LANGUAGE RULES
+All public benchmark language must sound like this:
+- calm
+- specific
+- falsifiable
+- non-hype
+- evidence first
+
+Use phrases like:
+- “caught”
+- “flagged”
+- “made explicit”
+- “prevented”
+- “structured”
+- “narrowed the claim”
+- “identified the crux”
+
+Avoid phrases like:
+- “revolutionary”
+- “perfect”
+- “guaranteed”
+- “10x smarter”
+- “superhuman”
+- “always better”
+
+FINAL DELIVERABLES
+Deliver all of the following:
+1. structured benchmark case model
+2. seeded initial benchmark records for all 5 categories
+3. public benchmark page rendering for those records
+4. above-the-fold featured case
+5. aggregated metric strip powered by actual records
+6. methodology section
+7. admin management tools
+8. public copy rewritten for trust and clarity
+9. ability to add more benchmark cases over time without code rewrites
+
+FINAL DIRECTIVE
+The benchmark page must not merely say RESONANCE is better.
+
+It must let a skeptical person SEE why.
+
+EXECUTE EXACTLY.
