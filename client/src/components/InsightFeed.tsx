@@ -358,7 +358,7 @@ export default function InsightFeed({ phaseTimeline, completedCount, runState, t
 
   return (
     <div
-      className="w-full px-4 py-3 overflow-hidden"
+      className="w-full px-4 sm:px-6 py-3 overflow-hidden"
       data-testid="insight-feed"
       style={{
         background: "linear-gradient(180deg, rgba(0,229,255,0.03) 0%, transparent 100%)",
@@ -366,21 +366,21 @@ export default function InsightFeed({ phaseTimeline, completedCount, runState, t
       }}
     >
       <div className={`insight-feed-message ${visible ? "insight-feed-visible" : "insight-feed-hidden"}`}>
-        <div className="flex items-center gap-2 mb-1">
+        <div className="flex items-center gap-2 mb-0.5">
           <div
             className="w-1.5 h-1.5 rounded-full shrink-0"
             style={{ background: categoryColor, boxShadow: `0 0 6px ${categoryColor}` }}
           />
           <span
-            className="text-xs uppercase tracking-[0.2em] select-none"
+            className="text-[11px] uppercase tracking-[0.2em] select-none font-medium"
             style={{ color: categoryColor }}
           >
             {categoryLabel}
           </span>
         </div>
         <p
-          className="text-sm sm:text-base leading-relaxed select-none line-clamp-2 sm:line-clamp-none"
-          style={{ color: "rgba(0,229,255,0.65)" }}
+          className="text-sm sm:text-[15px] leading-relaxed select-none line-clamp-3 sm:line-clamp-none break-words"
+          style={{ color: "rgba(0,229,255,0.7)", paddingLeft: "14px" }}
           data-testid="insight-feed-text"
         >
           {currentMessage.text}
