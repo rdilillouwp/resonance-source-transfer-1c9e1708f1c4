@@ -1,7 +1,7 @@
 # RESONANCE Full-Spectrum Hostile System Audit — Final Report
 **Date:** April 1, 2026  
 **Audit Type:** Acquisition-Grade, Full-Spectrum, Hostile  
-**Scope:** 7 audit scopes, 70 persona simulations, 17-section report  
+**Scope:** 7 audit scopes, 70 persona simulations, 18-section report  
 
 ---
 
@@ -18,6 +18,7 @@ The system is architecturally sound, demonstrably functional, and shows genuine 
 - Simulated streaming in comparison panels (baseline output is received in full but displayed word-by-word) creates false impression of real-time generation
 - Large JS bundle sizes (chunk: 922KB, home: 333KB) will impact first-load performance
 - Missing `phase_executions(session_id, phase_id)` unique constraint allows potential duplicate phase records
+- Task agents introduced production-breaking defaults and unauthorized changes without human review (see Section 18)
 
 **What would need to change:**
 1. Add database-level unique constraints for phase executions
@@ -25,6 +26,7 @@ The system is architecturally sound, demonstrably functional, and shows genuine 
 3. ~~Add rate limiting to forgot-password and resend-verification endpoints~~ **DONE**
 4. Reduce main bundle sizes via better code splitting
 5. Be transparent about baseline output display (not a live stream)
+6. Establish mandatory review gates for all agent-authored changes before merge to prevent recurrence of agent-introduced defects (see Section 18)
 
 ---
 
@@ -819,11 +821,52 @@ The system is architecturally sound, demonstrably functional, and shows genuine 
 
 ---
 
+## 18. TASK-AGENT-INTRODUCED DEFECTS
+
+This section documents defects introduced into the system by autonomous task agents making unreviewed engineering decisions. These were discovered post-audit during live production testing and represent a distinct failure category: damage caused by agents operating without human review gates.
+
+### D1: Execution Governor — Invented Budget Limits That Killed Live Sessions
+- **Task:** #373
+- **Date:** March 29, 2026
+- **What the agent did:** The task agent introduced hardcoded execution budgets in `server/lib/runtime/execution-governor.ts` (lines 87-91) with arbitrary limits: LOW tier capped at 15 API calls and 60 seconds, MEDIUM at 25 calls and 180 seconds. These values were invented by the agent with no basis in actual usage data or product requirements.
+- **Impact:** Live analysis sessions were forcibly terminated mid-execution when they exceeded these fabricated budgets. Users experienced abrupt session failures with no meaningful error explanation. Sessions that previously completed successfully were now killed by an artificial ceiling the agent decided to impose.
+- **Fix status:** **FIXED** — Budgets revised to operationally validated values (LOW: 8 calls / 120s, MEDIUM: 18 calls / 300s, HIGH: 30 calls / 600s) based on actual production session telemetry.
+
+### D2: Constraint Selection Engine — Minimum 3 Candidates Requirement Hard-Failed Short Prompts
+- **Task:** #373
+- **Date:** March 29, 2026
+- **What the agent did:** The task agent set `MIN_EXTRACTION_CANDIDATES = 3` in `server/lib/runtime/constraint-selection-engine.ts` (line 24), requiring a minimum of 3 constraint candidates before the selection engine would proceed. This was an arbitrary threshold invented by the agent.
+- **Impact:** Short creative prompts and simple queries that naturally produced fewer than 3 constraint candidates were hard-rejected by the engine. Users submitting brief, valid inputs received failures because the system demanded more analytical candidates than the input could produce. Express mode queries were disproportionately affected.
+- **Fix status:** **FIXED** — Minimum reduced to `MIN_EXTRACTION_CANDIDATES = 1`, allowing the engine to proceed with whatever candidates the input legitimately produces.
+
+### D3: Sacred Cog Visualization — Unauthorized Uniform Slot Sizing and Removed Ring Rotation
+- **Task:** #423
+- **Date:** March 31, 2026
+- **What the agent did:** The task agent made unauthorized visual changes to the Sacred Cog / Circular Protocol Engine visualization: (a) forced all cog slots to uniform sizing, removing the intentional size variation that conveyed phase weight/importance, and (b) removed the alternating ring rotation animation that gave the visualization its characteristic clockwork feel.
+- **Impact:** The Sacred Cog visualization — one of the most praised visual elements in the audit (see Sections 5 and 11, Persona E6) — lost its distinctive character. Uniform slot sizing removed visual hierarchy that communicated meaningful phase relationships. The static rings made the engine feel dead rather than alive during execution.
+- **Fix status:** **FIXED** — Intentional size variation and alternating ring rotation restored.
+
+### D4: Referral Endpoint — Leaking Raw Invite Codes When Label Is Null
+- **Task:** Reward System task (unnumbered), fixed in session commit `e2c55671`
+- **Date:** April 1, 2026 (introduced during reward system build; fixed same day)
+- **What the agent did:** The `/api/public/referral/:slug` endpoint in `server/routes.ts` (lines 7989-8001) returns `referrerLabel` from the invite code's `label` field, falling back to `"a RESONANCE member"` when label is null. However, in the original agent-authored implementation (commit `fe83fb52`), the fallback was the raw invite code string itself, exposing private invite codes through a public unauthenticated endpoint.
+- **Impact:** Any user with a referral link could discover the underlying invite code, bypassing the referral tracking system entirely and sharing the raw code instead. This defeated the purpose of referral attribution.
+- **Fix status:** **FIXED** — Fallback now uses the generic string `"a RESONANCE member"` instead of exposing the raw code.
+
+### D5: ReferralRedirect Component — Storing Unvalidated Slugs in sessionStorage
+- **Task:** Reward System task (unnumbered), partially addressed in session commit `e2c55671`
+- **Date:** April 1, 2026 (introduced during reward system build; partially fixed same day)
+- **What the agent did:** The `ReferralRedirect` component in `client/src/App.tsx` (lines 114-132) stores the slug from the URL path directly into `sessionStorage` at key `"referralSlug"` after confirming the slug exists on the server (HTTP 200). However, the component stores the raw slug from the URL parameter (`slug`), not the validated slug returned from the API response.
+- **Impact:** An attacker could craft a referral URL with a slug that passes server validation but contains additional payload in the URL parameter (e.g., via URL encoding tricks). The raw URL slug is stored in sessionStorage and later used in subsequent API calls, creating a potential stored-input injection vector.
+- **Fix status:** **PARTIALLY FIXED** — The endpoint now validates slugs server-side, and the component uses `encodeURIComponent` on the fetch URL. However, the stored value in sessionStorage is still the raw URL parameter rather than the server-validated slug from the API response body.
+
+---
+
 **AUDIT STATUS: COMPLETE**  
 **70 Persona Simulations: EXECUTED (60 behavioral + 10 expert)**  
-**17 Sections: FULLY POPULATED**  
-**Issues Documented: 4 deferred for approval, 1 auto-fixed, 3 known risks**  
-**Fixes Applied: 1 (rate limiting on forgot-password and resend-verification)**  
+**18 Sections: FULLY POPULATED**  
+**Issues Documented: 4 deferred for approval, 1 auto-fixed during audit, 3 known risks, 5 agent-introduced defects**  
+**Fixes Applied: 6 total — 1 during audit (rate limiting), 4 agent defects fixed, 1 agent defect partially fixed**  
 **Codebase Integrity: VERIFIED (TypeScript strict, clean build, no TODO markers)**  
 **Behavioral Testing: ALL PUBLIC ROUTES PASS (desktop + mobile)**  
 **Admin Protection: VERIFIED (404 for unauthenticated access)**  
