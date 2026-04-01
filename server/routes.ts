@@ -2606,10 +2606,7 @@ export async function registerRoutes(
               const callResult = await callModel({
                 provider: "openai",
                 model: "gpt-4o-mini",
-                messages: [
-                  { role: "system", content: "You are a helpful assistant. Respond naturally in plain conversational paragraphs. Do not use markdown headers, bullet points, numbered lists, or bold/italic formatting. Write your response as flowing text, the way you would speak to someone in a conversation." },
-                  { role: "user", content: input },
-                ],
+                messages: [{ role: "user", content: input }],
                 maxTokens: 4096,
               });
               storage.updateSessionStandardOutput(s.id, callResult.output).catch(err2 => console.error(`[standard-output] Failed to save standard output for session ${s.id}:`, err2));
@@ -5712,7 +5709,6 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
               provider: "openai",
               model: "gpt-4o-mini",
               messages: [
-                { role: "system", content: "You are a helpful assistant. Respond naturally in plain conversational paragraphs. Do not use markdown headers, bullet points, numbered lists, or bold/italic formatting. Write your response as flowing text, the way you would speak to someone in a conversation." },
                 { role: "user", content: input },
               ],
               maxTokens: 4096,
@@ -10208,7 +10204,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               provider: providerName as ProviderName,
               ...(providerName === "openai" ? { model: "gpt-4o-mini" } : {}),
               messages: [
-                { role: "system", content: "You are a helpful assistant. Respond naturally in plain conversational paragraphs. Do not use markdown headers, bullet points, numbered lists, or bold/italic formatting. Write your response as flowing text, the way you would speak to someone in a conversation." },
                 { role: "user", content: userContent },
               ],
               maxTokens: 4096,

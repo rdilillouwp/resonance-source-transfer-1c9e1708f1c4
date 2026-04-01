@@ -230,6 +230,33 @@ function FormattedOutput({ text, testId, textColor = "text-white/75" }: { text: 
 }
 
 
+function PlainAIOutput({ text, testId }: { text: string; testId: string }) {
+  const html = useMemo(() => {
+    return text
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*(.+?)\*/g, '<em>$1</em>')
+      .replace(/^### (.+)$/gm, '<h4 class="font-semibold text-white/45 text-sm mt-3 mb-1">$1</h4>')
+      .replace(/^## (.+)$/gm, '<h3 class="font-semibold text-white/45 text-sm mt-3 mb-1">$1</h3>')
+      .replace(/^# (.+)$/gm, '<h3 class="font-semibold text-white/45 text-sm mt-3 mb-1">$1</h3>')
+      .replace(/^[-•] (.+)$/gm, '<div class="flex gap-2 pl-2 my-0.5"><span class="shrink-0 mt-1.5 w-1 h-1 rounded-full bg-white/20"></span><span>$1</span></div>')
+      .replace(/^\d+\.\s+(.+)$/gm, '<div class="pl-2 my-0.5">$1</div>')
+      .replace(/\n{2,}/g, '<br/><br/>')
+      .replace(/\n/g, '<br/>');
+  }, [text]);
+
+  return (
+    <div
+      className="text-sm leading-relaxed text-white/35"
+      style={{ fontFamily: "'Inter', system-ui, sans-serif" }}
+      data-testid={testId}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
+}
+
 function CompactHeader({ data }: { data: PublicSessionViewData }) {
   const sealData = {
     ...data,
@@ -1018,7 +1045,7 @@ export default function SessionView() {
               <span className="text-[10px] font-mono text-white/20">Immediate single-pass response, shown for comparison.</span>
             </div>
             <div className="p-4">
-              <FormattedOutput text={data.standardOutput} testId="text-baseline-output" textColor="text-white/40" />
+              <PlainAIOutput text={data.standardOutput} testId="text-baseline-output" />
             </div>
           </div>
         )}
@@ -1030,7 +1057,7 @@ export default function SessionView() {
               <span className="text-sm text-white/20 border border-white/8 px-2 py-0.5 rounded">Unverified</span>
             </div>
             <div className="p-4">
-              <FormattedOutput text={data.standardOutput} testId="text-standard-output-fallback" textColor="text-white/55" />
+              <PlainAIOutput text={data.standardOutput} testId="text-standard-output-fallback" />
             </div>
           </div>
         )}
