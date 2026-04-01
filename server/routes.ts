@@ -1259,10 +1259,17 @@ async function runSequentialLoop(
               } catch (e) { console.warn("[routes] Retry loop interrupted:", e); break; }
             }
 
+            let validatorExhaustionTriggered = false;
             if (!validationResults.allPassed && validationResults.results._blockingValidatorHardFail && routeRecomputeCount >= MAX_GLOBAL_RECOMPUTES) {
-              console.error(`[ROUTES] Session ${sessionId}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES} global attempts) — hard fail`);
-              await storage.updateSessionStatus(sessionId, "failed", -1);
-              return;
+              console.warn(`[ROUTES] Session ${sessionId}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES} global attempts) — graceful fallback to best available output`);
+              validatorExhaustionTriggered = true;
+              const failedValidatorNames = Object.entries(validationResults.results).filter(([, v]) => !v.valid).map(([k]) => k);
+              await logSessionEvent(sessionId, "post_synthesis_validator_exhaustion_fallback", {
+                recomputeAttempts: routeRecomputeCount,
+                maxAttempts: MAX_GLOBAL_RECOMPUTES,
+                failedValidators: failedValidatorNames,
+                route: "main_sequential",
+              });
             }
 
             const enforcedPublicOutput = terminalResolution.blocksOutput
@@ -1284,7 +1291,20 @@ async function runSequentialLoop(
 
             console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted (decision=${!!routePostState.finalDecision}, risk=${!!routePostState.primaryRisk}, terminal=${terminalResolution.terminalState}, validation=${validationResults.allPassed ? "PASS" : "FAIL"}, publicOutput=${routePublicOutput.length} chars)`);
 
-            if (validationResults.allPassed && terminalResolution.terminalState === "VALID_DECISION") {
+            if (validatorExhaustionTriggered) {
+              try {
+                await storage.updateSessionStatus(sessionId, "completed_with_errors", -1);
+                const { generateDecisionCertificate } = await import("./lib/runtime/decision-certificate-generator");
+                const certResult = await generateDecisionCertificate(sessionId);
+                if (certResult.certificate) {
+                  console.log(`[CERTIFICATE] Session ${sessionId}: Decision certificate generated with reduced validation confidence (hash=${certResult.certificate.certificateHash.slice(0, 16)}...)`);
+                } else {
+                  console.warn(`[CERTIFICATE] Session ${sessionId}: Certificate generation skipped (category=${certResult.skipCategory}, code=${certResult.skipCode}): ${certResult.skipReason}`);
+                }
+              } catch (certErr: any) {
+                console.error(`[CERTIFICATE] Session ${sessionId}: Certificate generation failed:`, certErr?.message || certErr);
+              }
+            } else if (validationResults.allPassed && terminalResolution.terminalState === "VALID_DECISION") {
               try {
                 await storage.updateSessionStatus(sessionId, "completed", -1);
                 const { generateDecisionCertificate } = await import("./lib/runtime/decision-certificate-generator");
@@ -1448,8 +1468,15 @@ async function runSequentialLoop(
             }
 
             if (!validationResults.allPassed && validationResults.results._blockingValidatorHardFail && safetyRecomputeCount >= MAX_GLOBAL_RECOMPUTES_SAFETY) {
-              console.error(`[ROUTES-SAFETY] Session ${sessionId}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES_SAFETY} global attempts) — hard fail`);
-              await storage.updateSessionStatus(sessionId, "failed", -1);
+              console.warn(`[ROUTES-SAFETY] Session ${sessionId}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES_SAFETY} global attempts) — graceful fallback to best available output`);
+              const failedValidatorNames = Object.entries(validationResults.results).filter(([, v]) => !v.valid).map(([k]) => k);
+              await logSessionEvent(sessionId, "post_synthesis_validator_exhaustion_fallback", {
+                recomputeAttempts: safetyRecomputeCount,
+                maxAttempts: MAX_GLOBAL_RECOMPUTES_SAFETY,
+                failedValidators: failedValidatorNames,
+                route: "safety_net",
+              });
+              await storage.updateSessionStatus(sessionId, "completed_with_errors", -1);
             }
 
             const enforcedPublicOutput = terminalResolution.blocksOutput
@@ -5866,8 +5893,15 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                 }
 
                 if (!validationResults.allPassed && validationResults.results._blockingValidatorHardFail && testRecomputeCount >= MAX_GLOBAL_RECOMPUTES_TEST) {
-                  console.error(`[ROUTES-TEST] Session ${session.id}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES_TEST} global attempts) — writing best available output before failing`);
+                  console.warn(`[ROUTES-TEST] Session ${session.id}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES_TEST} global attempts) — graceful fallback to best available output`);
                   const exhaustionOutput = buildValidatorFailsafeOutput(testPostState, validationResults);
+                  const failedValidatorNames = Object.entries(validationResults.results).filter(([, v]) => !v.valid).map(([k]) => k);
+                  await logSessionEvent(session.id, "post_synthesis_validator_exhaustion_fallback", {
+                    recomputeAttempts: testRecomputeCount,
+                    maxAttempts: MAX_GLOBAL_RECOMPUTES_TEST,
+                    failedValidators: failedValidatorNames,
+                    route: "test_mode",
+                  });
                   await storage.updateSessionAdaptiveIntelligence(session.id, {
                     decisionState: testPostState,
                     publicDecisionOutput: exhaustionOutput,
@@ -5880,7 +5914,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                       ),
                     },
                   });
-                  await storage.updateSessionStatus(session.id, "failed", -1);
+                  await storage.updateSessionStatus(session.id, "completed_with_errors", -1);
                 }
 
                 const enforcedPublicOutput = terminalResolution.blocksOutput

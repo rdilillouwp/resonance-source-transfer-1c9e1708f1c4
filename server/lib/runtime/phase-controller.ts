@@ -771,26 +771,16 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         }
 
         if (!validationResults.allPassed && validationResults.results._blockingValidatorHardFail && postSynthRecomputeCount >= MAX_GLOBAL_RECOMPUTES) {
-          console.error(`[POST-SYNTHESIS] Session ${sessionId}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES} global attempts) — hard fail (inevitable=${synthInevitableMode.active})`);
-          await logSessionEvent(sessionId, "post_synthesis_blocking_validator_hard_fail", {
+          console.warn(`[POST-SYNTHESIS] Session ${sessionId}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES} global attempts) — graceful fallback to best available output (inevitable=${synthInevitableMode.active})`);
+          const failedValidatorNames = Object.entries(validationResults.results).filter(([, v]) => !v.valid).map(([k]) => k);
+          await logSessionEvent(sessionId, "post_synthesis_validator_exhaustion_fallback", {
             recomputeAttempts: postSynthRecomputeCount,
             maxAttempts: MAX_GLOBAL_RECOMPUTES,
             inevitableMode: synthInevitableMode.active,
+            failedValidators: failedValidatorNames,
+            route: "phase_controller",
           });
-          await storage.updateSessionAdaptiveIntelligence(sessionId, {
-            decisionState: postValidationState,
-            publicDecisionOutput: LOCKED_FAILURE_RESPONSE,
-            terminalState: mainTerminalResolution.terminalState,
-            terminalStateResolution: mainTerminalResolution,
-            decisionValidation: {
-              allPassed: validationResults.allPassed,
-              results: Object.fromEntries(
-                Object.entries(validationResults.results).map(([k, v]) => [k, { valid: v.valid, errorCount: v.errors.length, warningCount: v.warnings.length }])
-              ),
-            },
-          });
-          await storage.updateSessionStatus(sessionId, "failed", -1);
-          return { ecpeSummary: null };
+          await storage.updateSessionStatus(sessionId, "completed_with_errors", -1);
         }
 
         const enforcedPublicOutput = mainTerminalResolution.blocksOutput
@@ -1119,11 +1109,14 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           } else {
             console.log(`[FINALIZE] Session ${sessionId}: Certificate truth gate PASSED — session completed`);
           }
-          await storage.updateSessionStatus(sessionId, "completed", -1);
+          const certFinalStatus = convergedSessionForDegraded?.status === "completed_with_errors" ? "completed_with_errors" : "completed";
+          await storage.updateSessionStatus(sessionId, certFinalStatus, -1);
         }
       } else {
-        await storage.updateSessionStatus(sessionId, "completed", -1);
-        console.log(`[FINALIZE] Session ${sessionId}: Terminal convergence PASSED — session completed (certificate not required)`);
+        const noReqCertSession = await storage.getSession(sessionId);
+        const noReqCertFinalStatus = noReqCertSession?.status === "completed_with_errors" ? "completed_with_errors" : "completed";
+        await storage.updateSessionStatus(sessionId, noReqCertFinalStatus, -1);
+        console.log(`[FINALIZE] Session ${sessionId}: Terminal convergence PASSED — session ${noReqCertFinalStatus} (certificate not required)`);
       }
     } else {
       await storage.updateSessionStatus(sessionId, "failed", -1);
