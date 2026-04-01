@@ -10796,18 +10796,20 @@ Be specific about content differences, not process details. Do not mention inter
         : sessionPhaseRoute.length;
       const completedCount = Math.min(completedPhases.length, totalPhases);
 
-      let status: "running" | "completed" | "finalizing" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" | "cancelled" = "running";
+      let status: "running" | "completed" | "completed_with_errors" | "finalizing" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" | "cancelled" | "failed" = "running";
       if (session.status === "completed") status = "completed";
+      else if (session.status === "completed_with_errors") status = "completed_with_errors";
       else if (session.status === "finalizing") status = "finalizing";
       else if (session.status === "knowledge_gap") status = "knowledge_gap";
       else if (session.status === "hardlocked_reviewable") status = "hardlocked_reviewable";
       else if (session.status === "hardlocked") status = "hardlocked";
       else if (session.status === "cancelled") status = "cancelled";
+      else if (session.status === "failed") status = "failed";
 
       const phaseExecMap = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
       const isPsychRoute = sessionPhaseRoute.some(id => id.startsWith("psych_"));
       const isSubRoute = sessionRouteProfile !== "full" || isPsychRoute;
-      const isTerminalSession = ["completed", "finalizing", "hardlocked", "hardlocked_reviewable", "knowledge_gap", "cancelled"].includes(session.status);
+      const isTerminalSession = ["completed", "completed_with_errors", "finalizing", "hardlocked", "hardlocked_reviewable", "knowledge_gap", "cancelled", "failed"].includes(session.status);
       const executedPhaseIds = new Set(phaseExecutions.map(pe => pe.phaseId));
       const effectiveTimelineIds = isTerminalSession && executedPhaseIds.size > 0
         ? sessionPhaseRoute.filter(id => executedPhaseIds.has(id))

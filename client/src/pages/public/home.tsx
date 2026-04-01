@@ -125,6 +125,8 @@ export default function PublicHome() {
   const [showInviteGateModal, setShowInviteGateModal] = useState(false);
   const [phaseDetailOpen, setPhaseDetailOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [completedWithWarning, setCompletedWithWarning] = useState(false);
+  const pollingStartTimeRef = useRef<number | null>(null);
   const onboarding = useOnboarding();
 
   useEffect(() => {
@@ -463,6 +465,7 @@ export default function PublicHome() {
   const startPolling = (sid: number, token?: string) => {
     prevCompletedRef.current = 0;
     outputSeenRef.current = false;
+    pollingStartTimeRef.current = Date.now();
     const poll = async () => {
       if (pollInFlightRef.current) return;
       pollInFlightRef.current = true;
@@ -496,16 +499,43 @@ export default function PublicHome() {
           prevCompletedRef.current = newCount;
         }
 
-        const isTerminal = data.status === "completed" || data.status === "hardlocked" || data.status === "hardlocked_reviewable" || data.status === "knowledge_gap" || data.status === "cancelled";
+        const isTerminal = data.status === "completed" || data.status === "completed_with_errors" || data.status === "hardlocked" || data.status === "hardlocked_reviewable" || data.status === "knowledge_gap" || data.status === "cancelled" || data.status === "failed";
         if (isTerminal) {
           if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
           if (data.serverStartedAt && data.serverCompletedAt) {
             setElapsedSeconds(Math.floor((data.serverCompletedAt - data.serverStartedAt) / 1000));
           }
+          pollingStartTimeRef.current = null;
+        }
+
+        if (pollingStartTimeRef.current && !isTerminal) {
+          const elapsed = Date.now() - pollingStartTimeRef.current;
+          const POLLING_TIMEOUT_MS = 10 * 60 * 1000;
+          if (elapsed > POLLING_TIMEOUT_MS) {
+            stopPolling();
+            pollingStartTimeRef.current = null;
+            if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+            setRunState("failed");
+            setError("Analysis timed out. The server may be experiencing high load. Please try again later.");
+            refreshTokenInfo();
+            return;
+          }
         }
 
         if (data.status === "completed") {
           setRunState("completed");
+          stopPolling();
+          refreshTokenInfo();
+        }
+        else if (data.status === "completed_with_errors") {
+          setRunState("completed");
+          setCompletedWithWarning(true);
+          stopPolling();
+          refreshTokenInfo();
+        }
+        else if (data.status === "failed") {
+          setRunState("failed");
+          setError("Analysis could not be completed. Your credits have been refunded. Please try again.");
           stopPolling();
           refreshTokenInfo();
         }
@@ -540,6 +570,8 @@ export default function PublicHome() {
     setBypassResult(null);
     setComplexityWarning(null);
     setInteractionSignal(null);
+    setCompletedWithWarning(false);
+    pollingStartTimeRef.current = null;
     const effectiveContentType = contentType === "auto" ? undefined : contentType;
     setLastRunContext({ input: input.trim(), provider, userApiKey, inputContentType: effectiveContentType });
     try {
@@ -622,6 +654,8 @@ export default function PublicHome() {
     setExecutionMode("analyze");
     setComplexityWarning(null);
     setInteractionSignal(null);
+    setCompletedWithWarning(false);
+    pollingStartTimeRef.current = null;
     outputSeenRef.current = false;
     setComparisonGroupId(null); setComparisonGroupStatus(null);
     setCrossModelSummary(null); setCrossModelSummaryLoading(false);
@@ -736,7 +770,11 @@ export default function PublicHome() {
             const mappedState: RunState = statusData.status === "hardlocked" ? "hardlocked"
               : statusData.status === "hardlocked_reviewable" ? "hardlocked_reviewable"
               : statusData.status === "knowledge_gap" ? "knowledge_gap"
+              : statusData.status === "failed" ? "failed"
+              : statusData.status === "completed_with_errors" ? "completed"
               : "completed";
+            if (statusData.status === "completed_with_errors") setCompletedWithWarning(true);
+            if (statusData.status === "failed") setError("Analysis could not be completed. Your credits have been refunded. Please try again.");
             setRunState(mappedState);
             setViewOnly(true);
           }
@@ -786,8 +824,8 @@ export default function PublicHome() {
   }, []);
 
 
-  const isRunActive = runState === "running" || runState === "completed" || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap";
-  const isFinished  = runState === "completed" || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap";
+  const isRunActive = runState === "running" || runState === "completed" || runState === "completed_with_errors" || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap" || runState === "failed";
+  const isFinished  = runState === "completed" || runState === "completed_with_errors" || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap";
 
   useEffect(() => {
     if (runState === "running") {
@@ -796,7 +834,7 @@ export default function PublicHome() {
         clearTimeout(analysisPanelTimerRef.current);
         analysisPanelTimerRef.current = null;
       }
-    } else if ((isFinished || runState === "error") && analysisPanelLocked) {
+    } else if ((isFinished || runState === "error" || runState === "failed") && analysisPanelLocked) {
       analysisPanelTimerRef.current = setTimeout(() => {
         setAnalysisPanelLocked(false);
         analysisPanelTimerRef.current = null;
@@ -1094,20 +1132,39 @@ export default function PublicHome() {
                   )}
 
                   {runState === "error" && (
-                    <div className="glass-panel rounded-xl p-4 flex items-start gap-3 border-yellow-500/15">
+                    <div className="glass-panel rounded-xl p-4 flex items-start gap-3 border-yellow-500/15" data-testid="panel-connection-error">
                       <AlertCircle className="w-5 h-5 text-yellow-500 shrink-0 mt-0.5" />
                       <div>
                         <div className="text-sm font-bold text-yellow-400/80 mb-1">Connection Error</div>
                         <div className="text-xs text-white/55 font-mono">{error}</div>
                       </div>
-                      <Button onClick={handleReset} variant="outline" size="sm" className="ml-auto shrink-0 text-xs border-white/10">Reset</Button>
+                      <Button onClick={handleReset} variant="outline" size="sm" className="ml-auto shrink-0 text-xs border-white/10" data-testid="button-reset-error">Reset</Button>
+                    </div>
+                  )}
+
+                  {runState === "failed" && (
+                    <div className="glass-panel rounded-xl p-4 flex items-start gap-3 border-red-500/20" data-testid="panel-analysis-failed">
+                      <AlertCircle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
+                      <div>
+                        <div className="text-sm font-bold text-red-400/80 mb-1">Analysis Failed</div>
+                        <div className="text-xs text-white/55 font-mono">{error}</div>
+                      </div>
+                      <Button onClick={handleReset} variant="outline" size="sm" className="ml-auto shrink-0 text-xs border-white/10" data-testid="button-try-again">Try Again</Button>
                     </div>
                   )}
 
                   {isRunActive && (
                     <>
+                      {completedWithWarning && isFinished && (
+                        <div className="glass-panel rounded-xl p-3 flex items-start gap-3 border-amber-500/15 mb-3" data-testid="panel-completed-with-warning">
+                          <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                          <div className="text-xs text-amber-300/80">
+                            Analysis completed, but some verification steps encountered issues. Results may be less comprehensive than usual.
+                          </div>
+                        </div>
+                      )}
                       {/* ── Engine Chamber — visible only during/after execution ── */}
-                      {(runState === "running" || isFinished) && (
+                      {(runState === "running" || runState === "failed" || isFinished) && (
                         <div ref={inlineEngineRef} className="flex flex-col items-center animate-fade-up" data-testid="panel-circular-engine" id="resonance-wheel"
                           style={{ background: "radial-gradient(ellipse at 50% 60%, rgba(0,229,255,0.04) 0%, transparent 65%)", marginBottom: 0 }}>
                           <div className="flex justify-end w-full px-2 mb-1">

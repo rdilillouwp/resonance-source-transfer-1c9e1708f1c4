@@ -37,13 +37,16 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
 
   const statusLabel = runState === "idle" || runState === "error" ? "READY"
     : runState === "running" ? "ANALYZING"
+    : runState === "failed" ? "FAILED"
+    : runState === "completed_with_errors" ? "COMPLETE"
     : runState === "completed" ? "COMPLETE" : "NEEDS REVIEW";
 
-  const statusColor = runState === "completed" ? "#00b8d4"
+  const statusColor = runState === "completed" || runState === "completed_with_errors" ? "#00b8d4"
     : runState === "running" ? "#00e5ff"
+    : runState === "failed" ? "#dc2626"
     : runState === "hardlocked" ? "#8B0000" : "rgba(0,100,120,0.30)";
 
-  const containerClass = runState === "idle" || runState === "error" ? "engine-idle-breathe"
+  const containerClass = runState === "idle" || runState === "error" || runState === "failed" ? "engine-idle-breathe"
     : runState === "hardlocked" ? "cog-hardlock-glow" : "";
 
   const wheelRotationDeg = wheelRotation * 180 / Math.PI;

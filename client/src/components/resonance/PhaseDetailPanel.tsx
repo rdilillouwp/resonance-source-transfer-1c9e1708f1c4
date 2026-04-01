@@ -58,7 +58,8 @@ export function PhaseDetailPanel({ open, onClose, phaseTimeline, runState }: Pha
 
   const statusLabel = runState === "idle" || runState === "error" ? "Ready"
     : runState === "running" ? "Analyzing"
-    : runState === "completed" ? "Complete" : "Needs Review";
+    : runState === "failed" ? "Failed"
+    : runState === "completed" || runState === "completed_with_errors" ? "Complete" : "Needs Review";
 
   return (
     <div

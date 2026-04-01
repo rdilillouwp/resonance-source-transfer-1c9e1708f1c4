@@ -1,4 +1,4 @@
-export type RunState = "idle" | "running" | "completed" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" | "error";
+export type RunState = "idle" | "running" | "completed" | "completed_with_errors" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" | "error" | "failed";
 export type PhaseState = "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped";
 
 export interface PhaseTimelineEntry {

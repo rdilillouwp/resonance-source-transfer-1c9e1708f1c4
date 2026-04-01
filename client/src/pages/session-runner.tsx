@@ -255,14 +255,14 @@ export default function SessionRunner() {
       return r.json();
     },
     enabled: !!sessionId,
-    refetchInterval: session?.status === "completed" ? false : 6000,
+    refetchInterval: session?.status === "completed" || session?.status === "completed_with_errors" || session?.status === "failed" ? false : 6000,
   });
 
   const { data: sequentialRunData } = useQuery<{ emergentFunctions: EmergentFunction[] }>({
     queryKey: ["/api/admin/sequential-run", sessionId],
     queryFn: () => adminFetch(`/api/admin/sequential-run/${sessionId}`).then(r => r.ok ? r.json() : { emergentFunctions: [] }),
     enabled: !!sessionId,
-    refetchInterval: session?.status === "completed" ? false : 6000,
+    refetchInterval: session?.status === "completed" || session?.status === "completed_with_errors" || session?.status === "failed" ? false : 6000,
   });
 
   const { data: execSummary, isLoading: isExecSummaryLoading } = useQuery<{
@@ -282,7 +282,7 @@ export default function SessionRunner() {
       if (!res.ok) throw new Error("Failed to load executive summary");
       return res.json();
     },
-    enabled: !!sessionId && (session?.status === "completed" || session?.status === "knowledge_gap"),
+    enabled: !!sessionId && (session?.status === "completed" || session?.status === "completed_with_errors" || session?.status === "knowledge_gap"),
     retry: 1,
     staleTime: Infinity,
   });
@@ -328,7 +328,7 @@ export default function SessionRunner() {
       return r.json();
     },
     enabled: !!sessionId,
-    refetchInterval: session?.status === "completed" ? false : 6000,
+    refetchInterval: session?.status === "completed" || session?.status === "completed_with_errors" || session?.status === "failed" ? false : 6000,
   });
 
   const { data: sessionContent } = useQuery<{
@@ -666,11 +666,13 @@ export default function SessionRunner() {
     description: phases[currentPhaseIndex]?.description ?? "",
   } : phases[currentPhaseIndex];
   const currentPhase = currentPhaseFromRoute;
-  const isComplete = session.status === "completed";
+  const isComplete = session.status === "completed" || session.status === "completed_with_errors";
+  const isCompletedWithWarning = session.status === "completed_with_errors";
+  const isFailed = session.status === "failed";
   const isLocked = session.status === "hardlocked" || session.status === "hardlocked_reviewable";
   const isReviewableGate = session.status === "hardlocked_reviewable";
   const isKnowledgeGap = session.status === "knowledge_gap";
-  const isDone = isComplete || isLocked || isKnowledgeGap;
+  const isDone = isComplete || isLocked || isKnowledgeGap || isFailed;
   const autoCompletedCount = autoRunStatus?.completedCount ?? 0;
   const sessionCompletedCount = phaseExecutions?.filter(pe => pe.status === "passed").length ?? 0;
   const effectiveCompletedCount = Math.max(autoCompletedCount, sessionCompletedCount);
@@ -690,7 +692,7 @@ export default function SessionRunner() {
           case "knowledge_gap": state = "skipped"; break;
           default: state = "pending";
         }
-      } else if (idx === currentPhaseIndex && !isComplete && !isLocked && !isKnowledgeGap) {
+      } else if (idx === currentPhaseIndex && !isComplete && !isLocked && !isKnowledgeGap && !isFailed) {
         state = "processing";
       }
       return {
@@ -707,25 +709,27 @@ export default function SessionRunner() {
       return baseTimeline.slice(0, totalPhases);
     }
     return baseTimeline;
-  }, [displayPhaseIds, phaseExecutions, currentPhaseIndex, isComplete, isLocked, isKnowledgeGap, totalPhases]);
+  }, [displayPhaseIds, phaseExecutions, currentPhaseIndex, isComplete, isLocked, isKnowledgeGap, isFailed, totalPhases]);
 
   const engineCompletedCount = useMemo(() => {
     return phaseTimeline.filter(p => p.state === "complete").length;
   }, [phaseTimeline]);
 
   const engineRunState = useMemo(() => {
+    if (isFailed) return "failed" as const;
+    if (isCompletedWithWarning) return "completed_with_errors" as const;
     if (isComplete) return "completed" as const;
     if (session.status === "hardlocked") return "hardlocked" as const;
     if (session.status === "hardlocked_reviewable") return "hardlocked_reviewable" as const;
     if (isKnowledgeGap) return "knowledge_gap" as const;
     if (session.status === "in_progress") return "running" as const;
     return "idle" as const;
-  }, [isComplete, isLocked, isKnowledgeGap, session.status]);
+  }, [isComplete, isCompletedWithWarning, isFailed, isLocked, isKnowledgeGap, session.status]);
 
   const sessionStartTime = useMemo(() => new Date(session.createdAt).getTime(), [session.createdAt]);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   useEffect(() => {
-    if (isComplete || isLocked || isKnowledgeGap) {
+    if (isComplete || isLocked || isKnowledgeGap || isFailed) {
       if (execSummary?.executionTimeMs) {
         setElapsedSeconds(Math.round(execSummary.executionTimeMs / 1000));
       }
@@ -735,7 +739,7 @@ export default function SessionRunner() {
     tick();
     const interval = setInterval(tick, 1000);
     return () => clearInterval(interval);
-  }, [sessionStartTime, isComplete, isLocked, isKnowledgeGap, execSummary?.executionTimeMs]);
+  }, [sessionStartTime, isComplete, isLocked, isKnowledgeGap, isFailed, execSummary?.executionTimeMs]);
 
   const formatElapsed = (s: number) => {
     const m = Math.floor(s / 60);
@@ -954,7 +958,7 @@ export default function SessionRunner() {
           </div>
           <div className="h-1.5 bg-black/40 rounded-full border border-border/30 overflow-hidden">
             <div
-              className={`h-full rounded-full transition-all duration-500 ${isKnowledgeGap ? "bg-amber-500" : isLocked ? "bg-destructive" : isComplete ? "bg-green-500" : "bg-primary"}`}
+              className={`h-full rounded-full transition-all duration-500 ${isFailed ? "bg-red-500" : isKnowledgeGap ? "bg-amber-500" : isLocked ? "bg-destructive" : isComplete && isCompletedWithWarning ? "bg-amber-500" : isComplete ? "bg-green-500" : "bg-primary"}`}
               style={{ width: `${progressPct}%` }}
             />
           </div>
@@ -972,12 +976,30 @@ export default function SessionRunner() {
           />
 
           {/* Status banner */}
-          {isComplete && (
+          {isComplete && !isCompletedWithWarning && (
             <div className="flex items-center gap-3 p-4 rounded-lg border border-green-500/30 bg-green-950/10 mb-4" data-testid="banner-completed">
               <Check className="w-6 h-6 text-green-500 shrink-0" />
               <div>
                 <p className="text-green-500 font-semibold text-sm">Session Completed Successfully</p>
                 <p className="text-xs text-muted-foreground mt-0.5">All {totalPhases} phases completed. Final output delivered.</p>
+              </div>
+            </div>
+          )}
+          {isCompletedWithWarning && (
+            <div className="flex items-center gap-3 p-4 rounded-lg border border-amber-500/30 bg-amber-950/10 mb-4" data-testid="banner-completed-with-warning">
+              <AlertTriangle className="w-6 h-6 text-amber-400 shrink-0" />
+              <div>
+                <p className="text-amber-400 font-semibold text-sm">Completed With Issues</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Analysis completed, but some verification steps encountered issues. Results may be less comprehensive than usual.</p>
+              </div>
+            </div>
+          )}
+          {isFailed && (
+            <div className="flex items-center gap-3 p-4 rounded-lg border border-red-500/30 bg-red-950/10 mb-4" data-testid="banner-failed">
+              <AlertCircle className="w-6 h-6 text-red-500 shrink-0" />
+              <div>
+                <p className="text-red-500 font-semibold text-sm">Analysis Failed</p>
+                <p className="text-xs text-muted-foreground mt-0.5">This session could not be completed. The run was terminated due to internal errors.</p>
               </div>
             </div>
           )}
@@ -1418,13 +1440,16 @@ export default function SessionRunner() {
                   <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-1">Status</p>
                   <p className={`text-base font-bold font-mono ${
                     engineRunState === "running" ? "text-blue-400" :
-                    engineRunState === "completed" ? "text-green-400" :
+                    engineRunState === "completed" || engineRunState === "completed_with_errors" ? "text-green-400" :
+                    engineRunState === "failed" ? "text-red-400" :
                     engineRunState === "hardlocked" || engineRunState === "hardlocked_reviewable" ? "text-red-400" :
                     engineRunState === "knowledge_gap" ? "text-amber-400" :
                     "text-muted-foreground"
                   }`} data-testid="text-engine-status">
                     {engineRunState === "running" ? "RUNNING" :
+                     engineRunState === "completed_with_errors" ? "COMPLETE*" :
                      engineRunState === "completed" ? "COMPLETE" :
+                     engineRunState === "failed" ? "FAILED" :
                      engineRunState === "hardlocked" ? "BLOCKED" :
                      engineRunState === "hardlocked_reviewable" ? "REVIEW" :
                      engineRunState === "knowledge_gap" ? "GAP" :
@@ -1434,7 +1459,7 @@ export default function SessionRunner() {
               </Card>
             </div>
 
-            {currentPhase && !isComplete && !isLocked && !isKnowledgeGap && (
+            {currentPhase && !isComplete && !isLocked && !isKnowledgeGap && !isFailed && (
               <Card className="glass-panel border-l-4 border-l-primary" data-testid="card-current-phase">
                 <CardContent className="p-3">
                   <div className="flex items-center gap-2">
@@ -1500,7 +1525,7 @@ export default function SessionRunner() {
                 {displayPhaseIds.map((phaseId, idx) => {
                   const phaseName = phaseLabel(phaseId);
                   const phaseExec = phaseExecutions?.find(pe => pe.phaseId === phaseId);
-                  const isCurrent = idx === currentPhaseIndex && !isComplete && !isLocked;
+                  const isCurrent = idx === currentPhaseIndex && !isComplete && !isLocked && !isFailed;
                   const isPast = idx < currentPhaseIndex;
                   const isSelected = selectedPhaseIndex === idx;
 

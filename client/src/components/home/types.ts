@@ -1,7 +1,7 @@
 export const TOTAL_PHASES = 36;
 export const DEFAULT_SECS_PER_PHASE = 15;
 
-export type RunState = "idle" | "running" | "completed" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" | "error";
+export type RunState = "idle" | "running" | "completed" | "completed_with_errors" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" | "error" | "failed";
 export type StageState = "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped";
 export type Section = "runtime" | "execution";
 export type ResultTab = "results" | "analysis" | "certification" | "actions";
@@ -148,7 +148,7 @@ export interface StructureBlock {
 }
 
 export interface PublicStatus {
-  status: "running" | "completed" | "hardlocked" | "hardlocked_reviewable" | "cancelled" | "knowledge_gap";
+  status: "running" | "completed" | "completed_with_errors" | "hardlocked" | "hardlocked_reviewable" | "cancelled" | "knowledge_gap" | "failed";
   provider?: string;
   completedCount: number;
   currentPhaseIndex?: number;
