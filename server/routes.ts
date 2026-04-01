@@ -1123,9 +1123,21 @@ async function runSequentialLoop(
         const terminalStatuses = ["finalizing", "completed", "completed_with_errors"];
         if (terminalStatuses.includes(finalStatus)) {
           if (finalStatus === "finalizing") {
-            await storage.updateSessionStatus(sessionId, "completed", routePhases.length).catch(err =>
-              console.error(`[SEQ] Failed to update session ${sessionId} from finalizing to completed:`, err)
-            );
+            try {
+              const finalizeResult = await storage.atomicFinalizeSession(sessionId, routePhases.length);
+              if (!finalizeResult.success) {
+                console.error(`[SYNTH-GUARD] Session ${sessionId}: Atomic finalization failed — ${finalizeResult.reason}. Marking failed.`);
+                await storage.updateSessionStatus(sessionId, "failed", routePhases.length);
+                await storage.updateSessionStandardError(sessionId, `SYNTHESIS_OUTPUT_MISSING: ${finalizeResult.reason}`).catch(() => {});
+                await storage.createAuditLog({
+                  sessionId,
+                  action: "synthesis_output_guard_failed",
+                  details: { trigger: "finalizing_to_completed", reason: finalizeResult.reason },
+                }).catch(() => {});
+              }
+            } catch (err) {
+              console.error(`[SEQ] Failed atomic finalization for session ${sessionId}:`, err);
+            }
           }
         }
       }
@@ -1653,12 +1665,24 @@ async function runSequentialLoop(
           } else {
             console.log(`[COMPLETION-TRUTH] Session ${sessionId}: Decision completion truth PASSED`);
             if (postSynthFresh.status === "finalizing") {
-              await storage.updateSessionStatus(sessionId, "completed", routePhases.length);
+              const truthFinalizeResult = await storage.atomicFinalizeSession(sessionId, routePhases.length);
+              if (!truthFinalizeResult.success) {
+                console.error(`[SYNTH-GUARD] Session ${sessionId}: Atomic finalization failed after completion truth — ${truthFinalizeResult.reason}. Marking failed.`);
+                await storage.updateSessionStatus(sessionId, "failed", routePhases.length);
+                await storage.updateSessionStandardError(sessionId, `SYNTHESIS_OUTPUT_MISSING: ${truthFinalizeResult.reason}`).catch(() => {});
+                await storage.createAuditLog({ sessionId, action: "synthesis_output_guard_failed", details: { trigger: "completion_truth_passed", reason: truthFinalizeResult.reason } }).catch(() => {});
+              }
             }
           }
         } else {
           if (postSynthFresh.status === "finalizing") {
-            await storage.updateSessionStatus(sessionId, "completed", routePhases.length);
+            const nonDecisionFinalizeResult = await storage.atomicFinalizeSession(sessionId, routePhases.length);
+            if (!nonDecisionFinalizeResult.success) {
+              console.error(`[SYNTH-GUARD] Session ${sessionId}: Atomic finalization failed (non-decision) — ${nonDecisionFinalizeResult.reason}. Marking failed.`);
+              await storage.updateSessionStatus(sessionId, "failed", routePhases.length);
+              await storage.updateSessionStandardError(sessionId, `SYNTHESIS_OUTPUT_MISSING: ${nonDecisionFinalizeResult.reason}`).catch(() => {});
+              await storage.createAuditLog({ sessionId, action: "synthesis_output_guard_failed", details: { trigger: "non_decision_completion", reason: nonDecisionFinalizeResult.reason } }).catch(() => {});
+            }
           }
         }
       } catch (ctErr) {
@@ -1678,10 +1702,17 @@ async function runSequentialLoop(
             completionTruthFailure: { failureCode: "DECISION_OUTPUT_MISSING", reason: String(ctErr), timestamp: Date.now() },
           }).catch(() => {});
         } else {
-          console.error(`[COMPLETION-TRUTH] Session ${sessionId}: Error during check, completing non-decision session:`, ctErr);
-          await storage.updateSessionStatus(sessionId, "completed", routePhases.length).catch(err =>
-            console.error(`[SEQ] Failed to update session ${sessionId} from finalizing to completed:`, err)
-          );
+          console.error(`[COMPLETION-TRUTH] Session ${sessionId}: Error during check — attempting atomic finalization for non-decision session:`, ctErr);
+          const errorFinalizeResult = await storage.atomicFinalizeSession(sessionId, routePhases.length).catch(() => null);
+          if (!errorFinalizeResult?.success) {
+            const reason = errorFinalizeResult?.reason || "atomic finalization failed during error recovery";
+            console.error(`[SYNTH-GUARD] Session ${sessionId}: Atomic finalization failed in error fallback — ${reason}. Marking failed.`);
+            await storage.updateSessionStatus(sessionId, "failed", routePhases.length).catch(err =>
+              console.error(`[SEQ] Failed to mark session ${sessionId} as failed:`, err)
+            );
+            await storage.updateSessionStandardError(sessionId, `SYNTHESIS_OUTPUT_MISSING: ${reason}`).catch(() => {});
+            await storage.createAuditLog({ sessionId, action: "synthesis_output_guard_failed", details: { trigger: "completion_truth_error_fallback", reason, error: String(ctErr) } }).catch(() => {});
+          }
         }
       }
     }

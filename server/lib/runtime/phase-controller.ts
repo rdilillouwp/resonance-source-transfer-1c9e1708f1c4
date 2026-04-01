@@ -840,8 +840,10 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
       details: {
         error: (synthErr?.message || "Unknown synthesis failure").slice(0, 2000),
         inputPreview: (userInput || "").slice(0, 200),
+        severity: "critical",
       },
     });
+    await storage.updateSessionStandardError(sessionId, `SYNTHESIS_FAILURE: All recovery steps failed — ${(synthErr?.message || "Unknown").slice(0, 500)}`).catch(() => {});
   }
 
   const postSynthSession = await storage.getSession(sessionId);

@@ -109,7 +109,9 @@ export const phaseExecutions = pgTable("phase_executions", {
   executionMode: text("execution_mode"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
-});
+}, (table) => ({
+  sessionPhaseUnique: uniqueIndex("phase_executions_session_phase_unique").on(table.sessionId, table.phaseId),
+}));
 
 export const auditLogs = pgTable("audit_logs", {
   id: serial("id").primaryKey(),

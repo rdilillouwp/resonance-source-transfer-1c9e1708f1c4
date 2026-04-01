@@ -144,6 +144,33 @@ app.use((req, res, next) => {
     console.error("[SECURITY] Failed to clear legacy admin sessions:", err);
   }
 
+  try {
+    const { db: migDb } = await import("./db");
+    const { sql: migSql } = await import("drizzle-orm");
+    const [idxCheck] = await migDb.execute(migSql`
+      SELECT 1 FROM pg_indexes WHERE indexname = 'phase_executions_session_phase_unique'
+    `).then(r => r.rows);
+    if (!idxCheck) {
+      console.log("[MIGRATION] Deduplicating phase_executions before adding unique constraint...");
+      await migDb.execute(migSql`
+        DELETE FROM phase_executions
+        WHERE id NOT IN (
+          SELECT DISTINCT ON (session_id, phase_id) id
+          FROM phase_executions
+          ORDER BY session_id, phase_id, updated_at DESC
+        )
+      `);
+      await migDb.execute(migSql`
+        CREATE UNIQUE INDEX IF NOT EXISTS phase_executions_session_phase_unique
+        ON phase_executions (session_id, phase_id)
+      `);
+      console.log("[MIGRATION] phase_executions unique constraint applied successfully");
+    }
+  } catch (err) {
+    console.error("[MIGRATION] FATAL: Failed to apply phase_executions unique constraint:", err);
+    process.exit(1);
+  }
+
   await registerRoutes(httpServer, app);
 
   app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
@@ -212,13 +239,23 @@ app.use((req, res, next) => {
         console.log(`[RECOVERY] Found ${stuckSessions.length} interrupted session(s) from prior run`);
         for (const s of stuckSessions) {
           if (s.status === "finalizing") {
-            console.log(`[RECOVERY] Session ${s.id}: Was finalizing — marking completed (synthesis may be lost)`);
-            await storage.updateSessionStatus(s.id, "completed", s.currentPhaseIndex);
-            await storage.createAuditLog({
-              sessionId: s.id,
-              action: "session_recovery_finalized",
-              details: { previousStatus: "finalizing", recoveredAt: new Date().toISOString() },
-            });
+            const finalizeResult = await storage.atomicFinalizeSession(s.id, s.currentPhaseIndex);
+            if (finalizeResult.success) {
+              console.log(`[RECOVERY] Session ${s.id}: Was finalizing with synthesizedOutput — atomically marked completed`);
+              await storage.createAuditLog({
+                sessionId: s.id,
+                action: "session_recovery_finalized",
+                details: { previousStatus: "finalizing", recoveredAt: new Date().toISOString() },
+              });
+            } else {
+              console.log(`[RECOVERY] Session ${s.id}: Was finalizing but atomic finalization failed (${finalizeResult.reason}) — marking failed`);
+              await storage.updateSessionStatus(s.id, "failed", s.currentPhaseIndex);
+              await storage.createAuditLog({
+                sessionId: s.id,
+                action: "session_recovery_failed",
+                details: { previousStatus: "finalizing", reason: finalizeResult.reason || "synthesizedOutput was NULL at recovery", recoveredAt: new Date().toISOString(), severity: "critical" },
+              });
+            }
           } else {
             const phaseExecs = await storage.getPhaseExecutions(s.id);
             const passedCount = phaseExecs.filter(pe => pe.status === "passed").length;

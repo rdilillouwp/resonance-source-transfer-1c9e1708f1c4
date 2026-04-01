@@ -74,7 +74,8 @@ export interface IStorage {
   getSessions(): Promise<Session[]>;
   getSession(id: number): Promise<Session | undefined>;
   createSession(session: InsertSession & { executionMode?: string; displayMode?: string }): Promise<Session>;
-  updateSessionStatus(id: number, status: string, phaseIndex: number, adminOverride?: boolean): Promise<Session>;
+  updateSessionStatus(id: number, status: string, phaseIndex: number, adminOverride?: boolean, expectedStatus?: string): Promise<Session>;
+  atomicFinalizeSession(id: number, phaseIndex: number): Promise<{ success: boolean; session: Session; reason?: string }>;
   updateSessionPhaseRoute(id: number, phaseRoute: string[]): Promise<Session>;
   updateSessionRouteProfile(id: number, routeProfile: string): Promise<Session>;
   updateSessionNotifyEmail(id: number, email: string): Promise<Session>;
@@ -574,17 +575,48 @@ export class DatabaseStorage implements IStorage {
     return created;
   }
 
-  async updateSessionStatus(id: number, status: string, phaseIndex: number, adminOverride: boolean = false): Promise<Session> {
+  async updateSessionStatus(id: number, status: string, phaseIndex: number, adminOverride: boolean = false, expectedStatus?: string): Promise<Session> {
+    if (expectedStatus) {
+      const [updated] = await db.update(sessions)
+        .set({ status, currentPhaseIndex: phaseIndex, updatedAt: new Date() })
+        .where(and(
+          eq(sessions.id, id),
+          eq(sessions.status, expectedStatus)
+        ))
+        .returning();
+
+      if (!updated) {
+        const [current] = await db.select().from(sessions).where(eq(sessions.id, id));
+        if (current) {
+          console.warn(`[STORAGE] CAS conflict: expected '${expectedStatus}' but found '${current.status}' for session ${id} (target: '${status}')`);
+          return current;
+        }
+        throw new Error(`Session ${id} not found during CAS status update`);
+      }
+      return updated;
+    }
+
     const terminalStatuses = new Set(["failed", "completed", "hardlocked", "hardlocked_reviewable", "knowledge_gap"]);
     const nonTerminalTargets = new Set(["in_progress", "running", "finalizing", "completed_with_errors"]);
 
     if (!adminOverride && nonTerminalTargets.has(status)) {
-      const [current] = await db.select({ status: sessions.status }).from(sessions).where(eq(sessions.id, id));
-      if (current && terminalStatuses.has(current.status)) {
-        console.warn(`[STORAGE] Blocked status transition ${current.status} → ${status} for session ${id} (terminal state is immutable for non-terminal targets)`);
-        const [unchanged] = await db.select().from(sessions).where(eq(sessions.id, id));
-        return unchanged;
+      const [updated] = await db.update(sessions)
+        .set({ status, currentPhaseIndex: phaseIndex, updatedAt: new Date() })
+        .where(and(
+          eq(sessions.id, id),
+          sql`${sessions.status} NOT IN ('failed', 'completed', 'hardlocked', 'hardlocked_reviewable', 'knowledge_gap')`
+        ))
+        .returning();
+
+      if (!updated) {
+        const [current] = await db.select().from(sessions).where(eq(sessions.id, id));
+        if (current) {
+          console.warn(`[STORAGE] Blocked status transition ${current.status} → ${status} for session ${id} (atomic guard — terminal state is immutable)`);
+          return current;
+        }
+        throw new Error(`Session ${id} not found during atomic status update`);
       }
+      return updated;
     }
 
     const [updated] = await db.update(sessions)
@@ -592,6 +624,32 @@ export class DatabaseStorage implements IStorage {
       .where(eq(sessions.id, id))
       .returning();
     return updated;
+  }
+
+  async atomicFinalizeSession(id: number, phaseIndex: number): Promise<{ success: boolean; session: Session; reason?: string }> {
+    const [updated] = await db.update(sessions)
+      .set({ status: "completed", currentPhaseIndex: phaseIndex, updatedAt: new Date() })
+      .where(and(
+        eq(sessions.id, id),
+        eq(sessions.status, "finalizing"),
+        isNotNull(sessions.synthesizedOutput),
+      ))
+      .returning();
+
+    if (updated) {
+      return { success: true, session: updated };
+    }
+
+    const [current] = await db.select().from(sessions).where(eq(sessions.id, id));
+    if (!current) {
+      throw new Error(`Session ${id} not found during atomic finalization`);
+    }
+
+    if (current.status !== "finalizing") {
+      return { success: false, session: current, reason: `Session status is '${current.status}', not 'finalizing'` };
+    }
+
+    return { success: false, session: current, reason: "synthesizedOutput is NULL" };
   }
 
   async updateSessionPhaseRoute(id: number, phaseRoute: string[]): Promise<Session> {
@@ -706,6 +764,23 @@ export class DatabaseStorage implements IStorage {
     const [created] = await db.insert(phaseExecutions).values({
       ...execution,
       updatedAt: new Date(),
+    }).onConflictDoUpdate({
+      target: [phaseExecutions.sessionId, phaseExecutions.phaseId],
+      set: {
+        status: execution.status,
+        retries: execution.retries,
+        externalConstraintRetries: execution.externalConstraintRetries,
+        infrastructureRetries: execution.infrastructureRetries,
+        stepHash: execution.stepHash,
+        stepHashTimestamp: execution.stepHashTimestamp,
+        phaseInputHash: execution.phaseInputHash,
+        phaseOutputHash: execution.phaseOutputHash,
+        proofVersion: execution.proofVersion,
+        providerUsed: execution.providerUsed,
+        executionUnitId: execution.executionUnitId,
+        executionMode: execution.executionMode,
+        updatedAt: new Date(),
+      },
     }).returning();
     return created;
   }
@@ -855,18 +930,18 @@ export class DatabaseStorage implements IStorage {
   }
 
   async recordIpOffense(ip: string): Promise<IpBan> {
-    const existing = await this.getIpBan(ip);
-    if (!existing) {
-      const [created] = await db.insert(ipBans).values({ ip, offenseCount: 1, isPermanent: false }).returning();
-      return created;
-    }
-    const newCount = existing.offenseCount + 1;
-    const isPermanent = newCount >= 3;
-    const [updated] = await db.update(ipBans)
-      .set({ offenseCount: newCount, isPermanent, updatedAt: new Date() })
-      .where(eq(ipBans.id, existing.id))
+    const [result] = await db.insert(ipBans)
+      .values({ ip, offenseCount: 1, isPermanent: false })
+      .onConflictDoUpdate({
+        target: ipBans.ip,
+        set: {
+          offenseCount: sql`${ipBans.offenseCount} + 1`,
+          isPermanent: sql`(${ipBans.offenseCount} + 1) >= 3`,
+          updatedAt: new Date(),
+        },
+      })
       .returning();
-    return updated;
+    return result;
   }
 
   async listIpBans(): Promise<IpBan[]> {
@@ -1122,8 +1197,10 @@ export class DatabaseStorage implements IStorage {
 
   async redeemInviteCode(code: string): Promise<{ token: string; remainingUses: number; expired?: boolean; fullyUsed?: boolean } | null> {
     return await db.transaction(async (tx) => {
-      const [invite] = await tx.select().from(inviteCodes)
-        .where(eq(inviteCodes.code, code.toUpperCase()));
+      const lockedRows = await tx.select().from(inviteCodes)
+        .where(eq(inviteCodes.code, code.toUpperCase()))
+        .for("update");
+      const invite = lockedRows[0];
       if (!invite) return null;
 
       if (invite.useCount >= invite.maxUses) {
@@ -1144,7 +1221,16 @@ export class DatabaseStorage implements IStorage {
       const token = randomUUID();
       await tx.insert(userSessions).values({ inviteCodeId: invite.id, sessionToken: token, termsAcceptedAt: new Date() });
 
-      return { token, remainingUses: invite.maxUses - invite.useCount };
+      const [incrementResult] = await tx.update(inviteCodes)
+        .set({ useCount: sql`${inviteCodes.useCount} + 1` })
+        .where(and(eq(inviteCodes.id, invite.id), lt(inviteCodes.useCount, inviteCodes.maxUses)))
+        .returning({ id: inviteCodes.id, useCount: inviteCodes.useCount, maxUses: inviteCodes.maxUses });
+
+      if (!incrementResult) {
+        throw new Error(`Invite code ${invite.id} over-redeemed — concurrent race detected`);
+      }
+
+      return { token, remainingUses: incrementResult.maxUses - incrementResult.useCount };
     });
   }
 
