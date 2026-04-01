@@ -63,8 +63,10 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
   }, [completedCount, routePhaseCount, synthesizing]);
 
   const fmtTime = (secs: number) => {
-    const m = Math.floor(secs / 60);
-    const s = secs % 60;
+    if (!Number.isFinite(secs) || secs < 0) return "0s";
+    const rounded = Math.round(secs);
+    const m = Math.floor(rounded / 60);
+    const s = rounded % 60;
     return m > 0 ? `${m}m ${s.toString().padStart(2, "0")}s` : `${s}s`;
   };
 

@@ -18,9 +18,13 @@ export function TelemetryConsole({ runState, completedCount, totalPhases, elapse
   const stateColor = isRunning ? "rgba(102,240,255,0.85)" : isComplete ? "rgba(0,229,255,0.95)" : isLocked ? "rgba(255,92,92,0.80)" : "rgba(0,229,255,0.88)";
   const protoState = isRunning ? "PROCESSING" : isComplete ? "COMPLETE" : isLocked ? "ERROR" : "STANDBY";
 
-  const sealFilled = isIdle ? 0 : Math.round(8 * Math.min(1, completedCount / totalPhases));
+  const sealFilled = isIdle || totalPhases <= 0 ? 0 : Math.round(8 * Math.min(1, completedCount / totalPhases));
 
-  const fmtTime = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  const fmtTime = (s: number) => {
+    if (!Number.isFinite(s) || s < 0) return "--:--";
+    const r = Math.round(s);
+    return `${String(Math.floor(r / 60)).padStart(2, "0")}:${String(r % 60).padStart(2, "0")}`;
+  };
 
   const modules = [
     { label: "ENGINE STATUS", value: stateLabel, color: stateColor },
@@ -92,9 +96,13 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
   const stateLabel = isRunning ? (synthesizing ? "SYNTHESIZING" : "ANALYZING") : isComplete ? "COMPLETE" : isLocked ? "BLOCKED" : "READY";
   const stateColor = isRunning ? "rgba(102,240,255,0.85)" : isComplete ? "rgba(0,229,255,0.92)" : isLocked ? "rgba(255,92,92,0.80)" : "rgba(0,229,255,0.95)";
 
-  const sealFilled = Math.round(8 * Math.min(1, completedCount / totalPhases));
+  const sealFilled = totalPhases <= 0 ? 0 : Math.round(8 * Math.min(1, completedCount / totalPhases));
 
-  const fmtTime = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  const fmtTime = (s: number) => {
+    if (!Number.isFinite(s) || s < 0) return "--:--";
+    const r = Math.round(s);
+    return `${String(Math.floor(r / 60)).padStart(2, "0")}:${String(r % 60).padStart(2, "0")}`;
+  };
 
   const providerShort = provider === "openai" ? "GPT-5" : provider === "anthropic" ? "CLAUDE" : provider === "google" ? "GEMINI" : provider.toUpperCase().slice(0, 6);
 

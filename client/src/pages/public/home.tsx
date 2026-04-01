@@ -1050,7 +1050,11 @@ export default function PublicHome() {
     inlineEngineRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, []);
 
-  const fmtTimeThumb = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  const fmtTimeThumb = (s: number) => {
+    if (!Number.isFinite(s) || s < 0) return "--:--";
+    const r = Math.round(s);
+    return `${String(Math.floor(r / 60)).padStart(2, "0")}:${String(r % 60).padStart(2, "0")}`;
+  };
 
   return (
     <SidebarProvider style={{ "--sidebar-width": "13rem" } as CSSProperties}>

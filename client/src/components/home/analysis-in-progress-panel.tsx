@@ -133,8 +133,10 @@ function badgeBg(badge: StatusBadge): string {
 }
 
 function fmtTime(secs: number): string {
-  const m = Math.floor(secs / 60);
-  const s = secs % 60;
+  if (!Number.isFinite(secs) || secs < 0) return "0s";
+  const rounded = Math.round(secs);
+  const m = Math.floor(rounded / 60);
+  const s = rounded % 60;
   return m > 0 ? `${m}m ${s.toString().padStart(2, "0")}s` : `${s}s`;
 }
 
@@ -166,7 +168,7 @@ function SubheaderMessage({
   if (badge === "Validating") return <span>Running final validation checks</span>;
   if (badge === "Adjusting") return <span>Rechecking output accuracy</span>;
   if (isSlow) return <span>Running additional verification passes</span>;
-  return <span>Step {completedCount + 1} of {routePhaseCount} — analyzing</span>;
+  return <span>Step {Math.min(completedCount + 1, routePhaseCount)} of {routePhaseCount} — analyzing</span>;
 }
 
 export function AnalysisInProgressPanel({
@@ -206,6 +208,7 @@ export function AnalysisInProgressPanel({
   const progressPct = useMemo(() => {
     if (routePhaseCount <= 0) return 0;
     if (runState === "completed") return 1;
+    if (runState === "running") return Math.min((completedCount + 0.5) / Math.max(routePhaseCount, 1), 1);
     return Math.min(completedCount / Math.max(routePhaseCount, 1), 1);
   }, [completedCount, routePhaseCount, runState]);
 
