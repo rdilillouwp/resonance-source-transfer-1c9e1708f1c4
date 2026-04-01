@@ -9177,6 +9177,22 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
     }
   });
 
+  app.post("/api/public/prepare-new-run", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = getSessionToken(req) as string;
+      const result = await storage.prepareNewRun(token);
+      if (!result.ok) {
+        const status = result.viewOnly ? 403 : result.reason?.includes("in progress") ? 409 : 403;
+        return res.status(status).json({ message: result.reason, ...(result.viewOnly ? { viewOnly: true } : {}) });
+      }
+      return res.json({ ok: true });
+    } catch (err: any) {
+      console.error("[PUBLIC] Error preparing new run:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
   app.get("/api/public/system-stats", async (_req, res) => {
     try {
       const totalSessions = await storage.getTotalSessionCount();
@@ -10283,6 +10299,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           routeProfile,
           clientIp,
           inviteCodeId: runUserSession?.inviteCodeId ?? null,
+          userSessionId: runUserSession?.id ?? null,
           comparisonGroupId,
           analysisType: analysisType ?? null,
           deviceInfo: compDeviceInfo,

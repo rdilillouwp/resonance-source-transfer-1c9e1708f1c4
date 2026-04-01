@@ -125,6 +125,8 @@ export interface IStorage {
   tryMarkSessionTokenUsed(token: string): Promise<boolean>;
   unmarkSessionTokenUsed(token: string): Promise<void>;
   tryUnmarkSessionTokenUsed(token: string): Promise<boolean>;
+  hasActiveSessionForToken(token: string): Promise<boolean>;
+  prepareNewRun(token: string): Promise<{ ok: boolean; reason?: string; viewOnly?: boolean }>;
   incrementInviteCodeUseCount(inviteCodeId: number): Promise<boolean>;
   decrementInviteCodeUseCount(inviteCodeId: number): Promise<boolean>;
   updateInviteCodeMaxUses(id: number, maxUses: number): Promise<InviteCode | null>;
@@ -1108,6 +1110,49 @@ export class DatabaseStorage implements IStorage {
       .where(and(eq(userSessions.sessionToken, token), eq(userSessions.hasRun, true)))
       .returning({ id: userSessions.id });
     return result.length > 0;
+  }
+
+  async hasActiveSessionForToken(token: string): Promise<boolean> {
+    const userSession = await this.getUserSessionByToken(token);
+    if (!userSession) return false;
+    const activeSessions = await db.select({ id: sessions.id }).from(sessions)
+      .where(and(
+        eq(sessions.userSessionId, userSession.id),
+        sql`status IN ('in_progress', 'running', 'finalizing')`
+      ))
+      .limit(1);
+    return activeSessions.length > 0;
+  }
+
+  async prepareNewRun(token: string): Promise<{ ok: boolean; reason?: string; viewOnly?: boolean }> {
+    return await db.transaction(async (tx) => {
+      const [userSession] = await tx.select().from(userSessions)
+        .where(eq(userSessions.sessionToken, token));
+      if (!userSession) return { ok: false, reason: "Invalid session." };
+      if (userSession.isAdmin) return { ok: true };
+
+      const activeSessions = await tx.select({ id: sessions.id }).from(sessions)
+        .where(and(
+          eq(sessions.userSessionId, userSession.id),
+          sql`status IN ('in_progress', 'running', 'finalizing')`
+        ))
+        .limit(1);
+      if (activeSessions.length > 0) {
+        return { ok: false, reason: "A run is still in progress for this session." };
+      }
+
+      const [invite] = await tx.select().from(inviteCodes)
+        .where(eq(inviteCodes.id, userSession.inviteCodeId));
+      if (!invite) return { ok: false, reason: "Invite code not found." };
+      if (invite.maxUses - invite.useCount <= 0) {
+        return { ok: false, reason: "No remaining uses on this invite code.", viewOnly: true };
+      }
+
+      await tx.update(userSessions)
+        .set({ hasRun: false })
+        .where(eq(userSessions.sessionToken, token));
+      return { ok: true };
+    });
   }
 
   async decrementInviteCodeUseCount(inviteCodeId: number): Promise<boolean> {

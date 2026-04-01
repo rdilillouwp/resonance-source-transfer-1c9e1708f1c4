@@ -322,6 +322,24 @@ export default function PublicHome() {
     comparisonPollRef.current = setInterval(poll, POLLING_INTERVAL_ACTIVE_MS);
   };
 
+  const prepareRunIfNeeded = async (): Promise<boolean> => {
+    try {
+      const res = await fetch("/api/public/prepare-new-run", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        if (body.viewOnly && !isAdminRef.current) setViewOnly(true);
+        return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const handleRunComparison = async () => {
     if (!input.trim() && !imageData) return;
     if (selectedProviders.length < 2) return;
@@ -365,10 +383,37 @@ export default function PublicHome() {
       if (res.status === 403) {
         const body = await res.json();
         if (body.viewOnly) {
-          if (!isAdminRef.current) {
-            setViewOnly(true);
+          const prepared = await prepareRunIfNeeded();
+          if (!prepared) {
+            setRunState("idle");
+            return;
           }
-          setRunState("idle"); return;
+          const retryRes = await fetch("/api/public/run-comparison", {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              input: input.trim(),
+              providers: selectedProviders,
+              byokKeys: clientKeys,
+              ...(effectiveContentType ? { inputContentType: effectiveContentType } : {}),
+              ...(imageData ? { imageData } : {}),
+              ...(analysisType ? { analysisType: { categoryId: analysisType.categoryId, typeId: analysisType.typeId } } : {}),
+              ...(notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) ? { notifyEmail: notifyEmail.trim() } : {}),
+              ...(disableMemory ? { disableMemory: true } : {}),
+              deviceInfo: getDeviceInfo(),
+            }),
+          });
+          if (!retryRes.ok) {
+            const retryBody = await retryRes.json().catch(() => ({}));
+            if (retryBody.viewOnly && !isAdminRef.current) setViewOnly(true);
+            setRunState("idle");
+            return;
+          }
+          const retryData = await retryRes.json();
+          setComparisonGroupId(retryData.comparisonGroupId);
+          startComparisonPolling(retryData.comparisonGroupId, accessToken ?? undefined);
+          return;
         }
         throw new Error(body.message || "Forbidden");
       }
@@ -602,10 +647,46 @@ export default function PublicHome() {
       if (res.status === 403) {
         const body = await res.json();
         if (body.viewOnly) {
-          if (!isAdminRef.current) {
-            setViewOnly(true);
+          const prepared = await prepareRunIfNeeded();
+          if (!prepared) {
+            setRunState("idle");
+            return;
           }
-          setRunState("idle");
+          const retryRes = await fetch("/api/public/run", {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              input: input.trim(),
+              provider,
+              ...(userApiKey ? { userApiKey } : {}),
+              ...(effectiveContentType ? { inputContentType: effectiveContentType } : {}),
+              ...(imageData ? { imageData } : {}),
+              ...(analysisType ? { analysisType: { categoryId: analysisType.categoryId, typeId: analysisType.typeId } } : {}),
+              ...(notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) ? { notifyEmail: notifyEmail.trim() } : {}),
+              ...(disableMemory ? { disableMemory: true } : {}),
+              ...(executionMode ? { executionMode } : {}),
+              deviceInfo: getDeviceInfo(),
+            }),
+          });
+          if (!retryRes.ok) {
+            const retryBody = await retryRes.json().catch(() => ({}));
+            if (retryBody.viewOnly && !isAdminRef.current) setViewOnly(true);
+            setRunState("idle");
+            return;
+          }
+          const retryData = await retryRes.json();
+          if (retryData.bypass) {
+            setBypassResult({ result: retryData.result, label: retryData.label });
+            setRunState("idle");
+            return;
+          }
+          if (retryData.complexityWarning) {
+            setComplexityWarning(retryData.complexityWarning);
+          }
+          setSessionId(retryData.sessionId);
+          startPolling(retryData.sessionId, accessToken ?? undefined);
+          refreshTokenInfo();
           return;
         }
         throw new Error(body.message || "Forbidden");
@@ -667,6 +748,20 @@ export default function PublicHome() {
     try {
       stopPolling();
       stopComparisonPolling();
+      const prepRes = await fetch("/api/public/prepare-new-run", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!prepRes.ok) {
+        const body = await prepRes.json().catch(() => ({}));
+        if (body.viewOnly) {
+          setViewOnly(true);
+        } else {
+          setError(body.message || "Unable to prepare a new run.");
+        }
+        return;
+      }
       setViewOnly(false);
       setRunState("idle");
       setSessionId(null);
