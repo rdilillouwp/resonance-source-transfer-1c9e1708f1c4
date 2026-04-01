@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect, useRef } from "react";
 import { CheckCircle2, ArrowRight, Circle, ChevronDown, ChevronUp, Clock } from "lucide-react";
 import type { RunState, PublicStatus, ExecutionTraceSignal, PhaseTimelineEntry } from "./types";
 import { DEFAULT_SECS_PER_PHASE } from "./types";
+import type { EtaResult } from "./shared-ui";
 
 type StatusBadge = "Running" | "Validating" | "Adjusting" | "Finalizing" | "Complete" | "Interrupted" | "Error";
 
@@ -147,15 +148,17 @@ function SubheaderMessage({
 }: {
   badge: StatusBadge;
   elapsedSeconds: number;
-  etaSecs: number | null;
+  etaSecs: EtaResult;
   completedCount: number;
   routePhaseCount: number;
 }) {
-  const expectedTotalSecs = etaSecs !== null ? etaSecs + elapsedSeconds : null;
+  const numericEta = typeof etaSecs === "number" ? etaSecs : null;
+  const expectedTotalSecs = numericEta !== null ? numericEta + elapsedSeconds : null;
   const initialEstimate = routePhaseCount * DEFAULT_SECS_PER_PHASE;
-  const isSlow = expectedTotalSecs !== null && completedCount > 0 &&
+  const isSlow = (expectedTotalSecs !== null && completedCount > 0 &&
     completedCount < routePhaseCount * 0.85 &&
-    expectedTotalSecs > initialEstimate * 1.5;
+    expectedTotalSecs > initialEstimate * 1.5) ||
+    (completedCount === 0 && elapsedSeconds > initialEstimate);
 
   if (badge === "Complete") return <span>All checks passed — results ready</span>;
   if (badge === "Interrupted") return <span>Analysis interrupted — output held for review</span>;
@@ -178,7 +181,7 @@ export function AnalysisInProgressPanel({
   runState: RunState;
   status: PublicStatus | null;
   elapsedSeconds: number;
-  etaSecs: number | null;
+  etaSecs: EtaResult;
   isAdmin: boolean;
   sessionId?: number | null;
 }) {
@@ -315,7 +318,15 @@ export function AnalysisInProgressPanel({
               {elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "--"}
             </span>
           </div>
-          {etaSecs != null && etaSecs > 0 && runState === "running" && (
+          {runState === "running" && etaSecs === "calculating" && (
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-mono uppercase" style={{ color: "rgba(0,229,255,0.50)" }}>ETA</span>
+              <span className="text-[11px] font-mono" style={{ color: "rgba(0,229,255,0.70)" }} data-testid="text-eta-analysis">
+                Calculating…
+              </span>
+            </div>
+          )}
+          {runState === "running" && typeof etaSecs === "number" && etaSecs > 0 && (
             <div className="flex items-center gap-1.5">
               <span className="text-[11px] font-mono uppercase" style={{ color: "rgba(0,229,255,0.50)" }}>ETA</span>
               <span className="text-[11px] font-mono" style={{ color: "rgba(0,229,255,0.70)" }} data-testid="text-eta-analysis">

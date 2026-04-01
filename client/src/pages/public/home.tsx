@@ -794,7 +794,8 @@ export default function PublicHome() {
   const completedCount = status?.completedCount ?? 0;
   const mainRoutePhaseCount = status?.routePhaseCount ?? TOTAL_PHASES;
 
-  const etaSecs = useEta(completedCount, elapsedSeconds, mainRoutePhaseCount, runState);
+  const executionTrace = status?.executionTrace ?? null;
+  const etaSecs = useEta(completedCount, elapsedSeconds, mainRoutePhaseCount, runState, executionTrace);
 
   const smoothProgress = useMemo(() => {
     if (mainRoutePhaseCount <= 0) return 0;
@@ -1502,7 +1503,12 @@ export default function PublicHome() {
                 {elapsedSeconds > 0 ? fmtTimeThumb(elapsedSeconds) : "--:--"}
               </span>
             </div>
-            {etaSecs != null && etaSecs > 5 && (
+            {etaSecs === "calculating" && (
+              <span className="text-[9px] font-mono tabular-nums mt-0.5" data-testid="text-floating-thumb-eta" style={{ color: "rgba(0,229,255,0.60)" }}>
+                Calculating…
+              </span>
+            )}
+            {typeof etaSecs === "number" && etaSecs > 5 && (
               <span className="text-[9px] font-mono tabular-nums mt-0.5" data-testid="text-floating-thumb-eta" style={{ color: "rgba(0,229,255,0.60)" }}>
                 ~{fmtTimeThumb(Math.round(etaSecs))} left
               </span>

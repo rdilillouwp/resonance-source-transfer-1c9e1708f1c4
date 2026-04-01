@@ -1,5 +1,6 @@
 import { Square } from "lucide-react";
 import type { RunState } from "./types";
+import type { EtaResult } from "./shared-ui";
 
 export function TelemetryConsole({ runState, completedCount, totalPhases, elapsedSeconds, provider }: {
   runState: RunState;
@@ -81,7 +82,7 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
   stopping?: boolean;
   onStop?: () => void;
   sessionId?: number | null;
-  etaSecs?: number | null;
+  etaSecs?: EtaResult;
 }) {
   const isRunning = runState === "running";
   const isComplete = runState === "completed";
@@ -129,7 +130,16 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
         <span className={`text-[12px] font-mono ml-1.5 ${isRunning ? "animate-telemetry" : ""}`} style={{ color: "rgba(0,229,255,0.92)" }}>
           {elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "--:--"}
         </span>
-        {isRunning && etaSecs != null && etaSecs > 0 && (
+        {isRunning && etaSecs === "calculating" && (
+          <>
+            {sep}
+            <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>ETA</span>
+            <span className="text-[12px] font-mono ml-1.5 animate-telemetry" data-testid="text-eta" style={{ color: "rgba(0,229,255,0.92)" }}>
+              Calculating…
+            </span>
+          </>
+        )}
+        {isRunning && typeof etaSecs === "number" && etaSecs > 0 && (
           <>
             {sep}
             <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>ETA</span>

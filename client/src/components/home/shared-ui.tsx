@@ -1,7 +1,7 @@
 import { useRef, useMemo } from "react";
 import { HelpCircle } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { type RunState, DEFAULT_SECS_PER_PHASE } from "./types";
+import { type RunState, type ExecutionTraceSignal, DEFAULT_SECS_PER_PHASE } from "./types";
 
 export function HelpIcon({ text, side = "bottom", testId }: { text: string; side?: "top" | "bottom" | "left" | "right"; testId?: string }) {
   return (
@@ -66,7 +66,24 @@ export function CircularGauge({ score, label, size = 108 }: { score: number | nu
   );
 }
 
-export function useEta(completedCount: number, elapsedSeconds: number, routePhaseCount: number, runState: RunState) {
+export type EtaResult = number | "calculating" | null;
+
+function computeTraceVelocity(trace: ExecutionTraceSignal[]): number | null {
+  const completedEntries = trace.filter(
+    t => (t.status === "PASS" || t.status === "PARTIAL") && t.finished > t.started
+  );
+  if (completedEntries.length === 0) return null;
+  const totalDurationMs = completedEntries.reduce((sum, t) => sum + (t.finished - t.started), 0);
+  return (totalDurationMs / 1000) / completedEntries.length;
+}
+
+export function useEta(
+  completedCount: number,
+  elapsedSeconds: number,
+  routePhaseCount: number,
+  runState: RunState,
+  executionTrace?: ExecutionTraceSignal[] | null,
+): EtaResult {
   const etaRef = useRef<{ targetSecs: number; snapshotElapsed: number; lastCompleted: number } | null>(null);
 
   return useMemo(() => {
@@ -78,15 +95,18 @@ export function useEta(completedCount: number, elapsedSeconds: number, routePhas
     if (remaining <= 0) return null;
 
     if (completedCount <= 0 || elapsedSeconds <= 0) {
-      return remaining * DEFAULT_SECS_PER_PHASE;
+      return "calculating";
     }
 
-    const rawEta = Math.round((elapsedSeconds / completedCount) * remaining);
+    const traceVelocity = executionTrace ? computeTraceVelocity(executionTrace) : null;
+    const avgSecsPerPhase = traceVelocity !== null ? traceVelocity : elapsedSeconds / completedCount;
+    const rawEta = Math.round(avgSecsPerPhase * remaining);
+
     if (!etaRef.current || etaRef.current.lastCompleted !== completedCount) {
       etaRef.current = { targetSecs: rawEta, snapshotElapsed: elapsedSeconds, lastCompleted: completedCount };
     }
     const { targetSecs, snapshotElapsed } = etaRef.current;
     const delta = elapsedSeconds - snapshotElapsed;
     return Math.max(0, targetSecs - delta);
-  }, [completedCount, elapsedSeconds, routePhaseCount, runState]);
+  }, [completedCount, elapsedSeconds, routePhaseCount, runState, executionTrace]);
 }

@@ -8,9 +8,10 @@ import { PhaseBreakdownSection } from "./phase-components";
 import { StructureStreamPanel } from "./live-structure-stream";
 import type { PublicStatus, RunState, PhaseTimelineEntry, ResultTab, StructureInteractionSignal } from "./types";
 import { TOTAL_PHASES } from "./types";
+import type { EtaResult } from "./shared-ui";
 
 export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin, activeTab, etaSecs, onInteractionSignal, interactionSignal, showInteraction }: {
-  status: PublicStatus | null; runState: RunState; elapsedSeconds: number; sessionId: number | null; isAdmin?: boolean; activeTab?: ResultTab; etaSecs: number | null;
+  status: PublicStatus | null; runState: RunState; elapsedSeconds: number; sessionId: number | null; isAdmin?: boolean; activeTab?: ResultTab; etaSecs: EtaResult;
   onInteractionSignal?: (signal: StructureInteractionSignal) => void;
   interactionSignal?: StructureInteractionSignal | null;
   showInteraction?: boolean;
@@ -390,7 +391,8 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                   </span>
                   <span className="flex items-center gap-2 shrink-0">
                     {elapsedSeconds > 0 && <span className="text-white/55">{fmtTime(elapsedSeconds)} elapsed</span>}
-                    {etaSecs !== null && etaSecs > 5 && <span style={{ color: "rgba(0,229,255,0.38)" }}>~{fmtTime(etaSecs)} left</span>}
+                    {etaSecs === "calculating" && <span style={{ color: "rgba(0,229,255,0.38)" }}>Calculating…</span>}
+                    {typeof etaSecs === "number" && etaSecs > 5 && <span style={{ color: "rgba(0,229,255,0.38)" }}>~{fmtTime(etaSecs)} left</span>}
                   </span>
                 </div>
               )}
@@ -404,7 +406,8 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 </span>
                 <div className="flex items-center gap-2 ml-auto text-[11px] font-mono">
                   {elapsedSeconds > 0 && <span style={{ color: "rgba(255,255,255,0.35)" }}>{fmtTime(elapsedSeconds)}</span>}
-                  {etaSecs !== null && etaSecs > 5 && <span style={{ color: "rgba(0,229,255,0.35)" }}>~{fmtTime(etaSecs)}</span>}
+                  {etaSecs === "calculating" && <span style={{ color: "rgba(0,229,255,0.35)" }}>Calculating…</span>}
+                  {typeof etaSecs === "number" && etaSecs > 5 && <span style={{ color: "rgba(0,229,255,0.35)" }}>~{fmtTime(etaSecs)}</span>}
                 </div>
               </div>
               <div className="w-full h-0.5 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.04)" }}>
