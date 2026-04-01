@@ -1395,7 +1395,7 @@ export default function SessionRunner() {
         )}
 
         {/* Engine visualization + stats */}
-        <div className="flex flex-col items-center gap-4">
+        <div className={`flex flex-col items-center gap-4${engineRunState === "running" ? " pt-[60px]" : ""}`}>
           <div className="flex flex-col items-center">
             <CircularProtocolEngine
               phaseTimeline={phaseTimeline}
