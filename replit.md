@@ -76,6 +76,7 @@ The application has distinct Public User Interface and Admin Control Panel layer
 - **Decision-Route Authority**: Hard gate classifying decision-type inputs and enforcing decision-only routing by stripping forbidden phase families, ensuring `publicDecisionOutput` artifacts.
 - **Pre-Decision Inevitability Gate**: Evaluates if a decision is structurally determined, skipping analytical phases for inevitable cases.
 - **Execution Governor**: Sole authority for routing decisions, complexity classification, tier assignment, execution budgets, and phase skips.
+- **Cost & Speed Dashboard**: Admin page showing per-session cost breakdown (tokens, estimated $ using model-specific pricing), aggregate stats (avg cost/latency by route profile), model usage breakdown, 30-day trend visualization, and route governance savings from phase skipping. API routes at `/api/admin/operations/*`.
 - **Content-Aware Phase Skipping**: Dynamically skips irrelevant phases to optimize execution.
 - **Dual-Mode Execution (EXPRESS/ANALYZE)**: Allows users to select between full calibrated routes and a 2-phase pipeline.
 - **Phase Result Cache**: In-memory, hash-based cache for benchmark mode.
