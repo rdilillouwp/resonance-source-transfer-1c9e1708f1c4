@@ -971,19 +971,20 @@ export default function PublicHome() {
   }, [runState, isFinished]);
   const completedCount = status?.completedCount ?? 0;
   const mainRoutePhaseCount = status?.routePhaseCount ?? TOTAL_PHASES;
-  const synthSeenRef = useRef(false);
-  if (runState !== "running") synthSeenRef.current = false;
-  if (runState === "running" && status?.synthesisInProgress) synthSeenRef.current = true;
-  const synthesizing = !!(runState === "running" && synthSeenRef.current);
+  const synthesisInProgress = !!(status?.synthesisInProgress);
+
+  const displayTotalPhases = synthesisInProgress ? mainRoutePhaseCount + 1 : mainRoutePhaseCount;
+  const displayCompletedCount = synthesisInProgress ? mainRoutePhaseCount + 1 : completedCount;
 
   const executionTrace = status?.executionTrace ?? null;
-  const etaSecs = useEta(completedCount, elapsedSeconds, mainRoutePhaseCount, runState, executionTrace, synthesizing);
+  const etaSecs = useEta(completedCount, elapsedSeconds, mainRoutePhaseCount, runState, executionTrace, synthesisInProgress);
 
   const smoothProgress = useMemo(() => {
-    if (mainRoutePhaseCount <= 0) return 0;
+    if (displayTotalPhases <= 0) return 0;
     if (runState !== "running") return completedCount / mainRoutePhaseCount;
+    if (synthesisInProgress) return Math.min((mainRoutePhaseCount + 0.5) / displayTotalPhases, 0.95);
     return Math.min((completedCount + 0.5) / mainRoutePhaseCount, 1);
-  }, [completedCount, mainRoutePhaseCount, runState]);
+  }, [completedCount, mainRoutePhaseCount, displayTotalPhases, runState, synthesisInProgress]);
 
   const [execEngineSize, setExecEngineSize] = useState(() => {
     const w = typeof window !== "undefined" ? window.innerWidth : 1024;
@@ -1299,7 +1300,7 @@ export default function PublicHome() {
                             completedCount={completedCount}
                             size={execEngineSize}
                             onCenterClick={() => setPhaseDetailOpen(true)}
-                            synthesizing={synthesizing}
+                            synthesizing={synthesisInProgress}
                           />
                           {runState === "running" && (
                             <InsightFeed
@@ -1320,15 +1321,15 @@ export default function PublicHome() {
                         <div className="rounded-lg overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.12)" }}>
                           <EngineTelemetryStrip
                             runState={runState}
-                            completedCount={completedCount}
-                            totalPhases={status?.routePhaseCount ?? TOTAL_PHASES}
+                            completedCount={displayCompletedCount}
+                            totalPhases={displayTotalPhases}
                             elapsedSeconds={elapsedSeconds}
                             provider={provider}
                             stopping={stopping}
                             onStop={() => setShowStopConfirm(true)}
                             sessionId={sessionId}
                             etaSecs={etaSecs}
-                            synthesizing={synthesizing}
+                            synthesizing={synthesisInProgress}
                           />
                           {runState === "running" && (
                             <div className="h-0.5 overflow-hidden" style={{ background: "rgba(0,229,255,0.06)" }}>
@@ -1704,12 +1705,12 @@ export default function PublicHome() {
                 runState={runState}
                 completedCount={completedCount}
                 size={execEngineSize >= 340 ? 110 : 96}
-                synthesizing={synthesizing}
+                synthesizing={synthesisInProgress}
               />
             </div>
             <div className="flex items-center gap-2 mt-1 px-1">
               <span className="text-[10px] font-mono font-bold tracking-wider" data-testid="text-thumb-phase" style={{ color: "rgba(0,229,255,0.90)" }}>
-                {synthesizing ? "Synthesizing" : `Step ${status?.currentPhaseIndex != null ? status.currentPhaseIndex + 1 : completedCount}/${mainRoutePhaseCount}`}
+                {synthesisInProgress ? "Synthesizing" : `Step ${status?.currentPhaseIndex != null ? status.currentPhaseIndex + 1 : completedCount}/${mainRoutePhaseCount}`}
               </span>
               <span className="text-[10px] font-mono" style={{ color: "rgba(0,229,255,0.55)" }}>|</span>
               <span className="text-[10px] font-mono tabular-nums" style={{ color: "rgba(0,229,255,0.80)" }}>

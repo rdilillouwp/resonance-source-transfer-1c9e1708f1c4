@@ -107,7 +107,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
       style={{ width: size, height: size, overflow: "visible", cursor: onCenterClick ? "pointer" : undefined }}
       onClick={handleWheelClick}
       data-testid="protocol-engine"
-      aria-label={`Resonance analysis engine. Status: ${statusLabel}. ${completedCount} of ${TOTAL} steps completed.`}
+      aria-label={`Resonance analysis engine. Status: ${statusLabel}. ${synthesizing ? `${TOTAL + 1} of ${TOTAL + 1}` : `${completedCount} of ${TOTAL}`} steps completed.`}
     >
       <svg width={size} height={size} viewBox={`${-viewBoxPadding} ${-viewBoxPadding} ${viewBoxSize} ${viewBoxSize}`} xmlns="http://www.w3.org/2000/svg"
         style={{ position: "absolute", inset: 0, overflow: "visible" }}
@@ -198,8 +198,8 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
 
         <CountRing
           runState={runState}
-          completedCount={completedCount}
-          total={TOTAL}
+          completedCount={synthesizing ? TOTAL + 1 : completedCount}
+          total={synthesizing ? TOTAL + 1 : TOTAL}
           statusLabel={statusLabel}
           statusColor={statusColor}
         />
@@ -281,7 +281,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
 
       {/* Live status region outside SVG for screen readers */}
       <div role="status" aria-live="polite" className="sr-only">
-        {synthesizing ? `Synthesizing final result.` : `Step ${runState === "running" ? Math.min(completedCount + 1, TOTAL) : completedCount} of ${TOTAL}.`} Status: {statusLabel}.
+        {synthesizing ? `Step ${TOTAL + 1} of ${TOTAL + 1}` : `Step ${runState === "running" ? Math.min(completedCount + 1, TOTAL) : completedCount} of ${TOTAL}`}. Status: {statusLabel}.
       </div>
 
       <CenterCoreHTML

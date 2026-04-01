@@ -320,7 +320,9 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           placeholder="Your text here."
           value={input}
           autoComplete="off"
-          onChange={e => setInput(e.target.value)}
+          onChange={e => {
+            setInput(e.target.value);
+          }}
           disabled={isRunning}
           className="resize-none h-32 border-0 bg-transparent text-base focus-visible:ring-0 rounded-none text-white/80 placeholder:text-white/50"
           style={{ fontSize: "16px" }}

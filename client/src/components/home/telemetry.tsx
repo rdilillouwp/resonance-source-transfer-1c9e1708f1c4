@@ -124,7 +124,7 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
         {sep}
         <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>STEP</span>
         <span className={`text-[12px] font-mono ml-1.5 ${isRunning ? "animate-telemetry" : ""}`} style={{ color: "rgba(0,229,255,0.90)" }}>
-          {synthesizing ? `${totalPhases}/${totalPhases} ✦` : isRunning ? `${Math.min(completedCount + 1, totalPhases)}/${totalPhases}` : `${completedCount}/${totalPhases}`}
+          {synthesizing ? `${totalPhases}/${totalPhases} — synthesizing` : isRunning ? `${Math.min(completedCount + 1, totalPhases)}/${totalPhases}` : `${completedCount}/${totalPhases}`}
         </span>
         {sep}
         <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>ELAPSED</span>
