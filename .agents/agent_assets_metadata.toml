@@ -660,3 +660,9 @@ id = "dnKwtEref6sME8VnY7nXM"
 uri = "file://full-spectrum-hostile-audit-report.md"
 type = "text"
 title = "Full-Spectrum Hostile System Audit Report"
+
+[[outputs]]
+id = "f84f50N_TeDnuw2nv_Mfe"
+uri = "file://RESONANCE_Patent_Preparation_Package.md"
+type = "text"
+title = "RESONANCE Patent Preparation Package — 5 Patentable Inventions"
