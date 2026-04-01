@@ -2642,8 +2642,11 @@ export async function registerRoutes(
             try {
               const callResult = await callModel({
                 provider: "openai",
-                model: "gpt-4o-mini",
-                messages: [{ role: "user", content: input }],
+                model: "gpt-5.1",
+                messages: [
+                  { role: "system", content: "You are a helpful AI assistant. Provide clear, well-structured, and concise responses. Use numbered lists or bullet points when presenting multiple items or steps. Keep your tone friendly and professional. Avoid unnecessary preamble — get straight to the answer." },
+                  { role: "user", content: input },
+                ],
                 maxTokens: 4096,
               });
               storage.updateSessionStandardOutput(s.id, callResult.output).catch(err2 => console.error(`[standard-output] Failed to save standard output for session ${s.id}:`, err2));
@@ -5756,8 +5759,9 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
           try {
             const callResult = await callModel({
               provider: "openai",
-              model: "gpt-4o-mini",
+              model: "gpt-5.1",
               messages: [
+                { role: "system", content: "You are a helpful AI assistant. Provide clear, well-structured, and concise responses. Use numbered lists or bullet points when presenting multiple items or steps. Keep your tone friendly and professional. Avoid unnecessary preamble — get straight to the answer." },
                 { role: "user", content: input },
               ],
               maxTokens: 4096,
@@ -10394,8 +10398,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               : input;
             const callResult = await callModel({
               provider: providerName as ProviderName,
-              ...(providerName === "openai" ? { model: "gpt-4o-mini" } : {}),
+              ...(providerName === "openai" ? { model: "gpt-5.1" } : {}),
               messages: [
+                { role: "system", content: "You are a helpful AI assistant. Provide clear, well-structured, and concise responses. Use numbered lists or bullet points when presenting multiple items or steps. Keep your tone friendly and professional. Avoid unnecessary preamble — get straight to the answer." },
                 { role: "user", content: userContent },
               ],
               maxTokens: 4096,

@@ -201,11 +201,6 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                   <span className="animate-pulse text-white/50">▋</span>
                 )}
               </pre>
-              {runState === "running" && !synthesizing && (
-                <div className="mt-2 pt-2 text-[10px] font-mono" style={{ borderTop: "1px solid rgba(255,255,255,0.04)", color: "rgba(0,229,255,0.50)" }}>
-                  The protocol is still building the validated final answer.
-                </div>
-              )}
             </>
           ) : runState === "running" ? (
             <div className="flex flex-col items-center justify-center flex-1 gap-2">
@@ -573,7 +568,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 `Run ID:            ${proof?.runId || `RUN-${String(sessionId).padStart(5,"0")}`}`,
                 `Session ID:        ${sessionId}`,
                 `Version:           ${proof?.protocolVersion || "1.1"}`,
-                `Provider/Model:    ${status?.provider || "openai"} / gpt-4o-mini`,
+                `Provider/Model:    ${status?.provider || "openai"} / gpt-5.1`,
                 `Report Generated:  ${timestamp}`,
                 `Execution:         ${runState === "completed" ? "COMPLETE" : "INCOMPLETE"}`,
                 "",
