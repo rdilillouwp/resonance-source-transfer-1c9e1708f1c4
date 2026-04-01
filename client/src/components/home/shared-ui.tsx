@@ -83,9 +83,9 @@ export function useEta(
   routePhaseCount: number,
   runState: RunState,
   executionTrace?: ExecutionTraceSignal[] | null,
-  synthesisInProgress?: boolean,
+  synthesizing?: boolean,
 ): EtaResult {
-  const etaRef = useRef<{ targetSecs: number; snapshotElapsed: number; lastCompleted: number; isSynthesis?: boolean } | null>(null);
+  const etaRef = useRef<{ targetSecs: number; snapshotElapsed: number; lastCompleted: number } | null>(null);
   const synthStartRef = useRef<number | null>(null);
 
   return useMemo(() => {
@@ -95,16 +95,18 @@ export function useEta(
       return null;
     }
 
-    if (synthesisInProgress) {
-      const SYNTHESIS_ESTIMATE_SECS = 45;
-      if (!etaRef.current || !etaRef.current.isSynthesis) {
-        etaRef.current = { targetSecs: SYNTHESIS_ESTIMATE_SECS, snapshotElapsed: elapsedSeconds, lastCompleted: completedCount, isSynthesis: true };
+    if (synthesizing) {
+      if (synthStartRef.current === null) {
+        synthStartRef.current = elapsedSeconds;
       }
-      const delta = elapsedSeconds - etaRef.current.snapshotElapsed;
-      const countdown = Math.max(0, etaRef.current.targetSecs - delta);
-      if (countdown === 0) return "imminent";
-      return countdown;
+      const synthElapsed = elapsedSeconds - synthStartRef.current;
+      const synthEstimate = 45;
+      const remaining = Math.max(0, synthEstimate - synthElapsed);
+      if (remaining <= 0) return "imminent";
+      return remaining;
     }
+
+    synthStartRef.current = null;
     const remaining = routePhaseCount - completedCount;
     if (remaining <= 0) return null;
 
@@ -122,7 +124,11 @@ export function useEta(
     const { targetSecs, snapshotElapsed } = etaRef.current;
     const delta = elapsedSeconds - snapshotElapsed;
     const countdown = Math.max(0, targetSecs - delta);
-    if (countdown === 0 && remaining > 0) return "imminent";
+    if (countdown === 0 && remaining > 0) {
+      const liveEta = Math.round(avgSecsPerPhase * remaining);
+      if (liveEta > 5) return liveEta;
+      return "imminent";
+    }
     return countdown;
-  }, [completedCount, elapsedSeconds, routePhaseCount, runState, executionTrace, synthesisInProgress]);
+  }, [completedCount, elapsedSeconds, routePhaseCount, runState, executionTrace, synthesizing]);
 }
