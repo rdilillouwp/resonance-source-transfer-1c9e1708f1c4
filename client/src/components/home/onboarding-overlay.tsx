@@ -10,7 +10,7 @@ function useSteps() {
   return [
     {
       title: "RESONANCE: AI Content Intelligence",
-      body: "RESONANCE is a deep analysis engine. It examines text, documents, and creative works across multiple analytical dimensions, surfacing meaning, patterns, and connections that surface-level AI tools consistently miss.",
+      body: "RESONANCE analyzes text, documents, and creative works from multiple angles — surfacing meaning, patterns, and connections that a standard AI consistently misses.",
       target: null,
     },
     {

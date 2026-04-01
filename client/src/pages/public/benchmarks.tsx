@@ -335,10 +335,10 @@ function EmptyState() {
         <BarChart3 className="w-8 h-8" style={{ color: "rgba(0,229,255,0.4)" }} />
       </div>
       <h2 className="font-orbitron text-lg font-bold tracking-wider uppercase mb-3" style={{ color: "rgba(0,229,255,0.7)" }}>
-        No Benchmark Data Available Yet
+        Benchmarks Coming Soon
       </h2>
       <p className="text-sm font-mono max-w-md" style={{ color: "rgba(229,233,240,0.45)" }}>
-        Benchmark evaluations are currently being conducted. Check back soon to see how RESONANCE compares to single-pass AI output across multiple categories.
+        This page will show side-by-side quality comparisons between RESONANCE's multi-step analysis and a standard AI response — measuring accuracy, depth, and completeness across real content.
       </p>
     </div>
   );
@@ -360,7 +360,7 @@ function BenchmarksContent({ data }: { data: BenchmarkStats }) {
           Benchmark Results
         </h1>
         <p className="text-sm font-mono max-w-2xl mx-auto" style={{ color: "rgba(229,233,240,0.5)" }}>
-          Quantified performance comparison: RESONANCE multi-phase analysis vs. single-pass LLM output
+          How RESONANCE's multi-step analysis compares to a standard AI response — scored on accuracy, depth, and completeness
         </p>
       </div>
 
@@ -374,7 +374,7 @@ function BenchmarksContent({ data }: { data: BenchmarkStats }) {
           {overallWinRate}%
         </div>
         <p className="text-sm font-mono" style={{ color: "rgba(229,233,240,0.6)" }}>
-          RESONANCE outperformed single-pass AI in <strong style={{ color: "#00e5ff" }}>{overallWinRate}%</strong> of evaluations
+          RESONANCE produced a higher-quality result than standard AI in <strong style={{ color: "#00e5ff" }}>{overallWinRate}%</strong> of tests
         </p>
         <div className="flex items-center justify-center gap-6 mt-4">
           <div className="text-center">
@@ -484,19 +484,19 @@ function BenchmarksContent({ data }: { data: BenchmarkStats }) {
               border: "1px solid rgba(0,229,255,0.08)",
             }}>
             <MetricBar
-              label="Contradiction Detection"
+              label="Errors & Contradictions Found"
               resonance={metrics.contradictions.resonance}
               baseline={metrics.contradictions.baseline}
               higherIsBetter={true}
             />
             <MetricBar
-              label="Citation Count"
+              label="Sources Cited"
               resonance={metrics.citations.resonance}
               baseline={metrics.citations.baseline}
               higherIsBetter={true}
             />
             <MetricBar
-              label="Structural Completeness"
+              label="Coverage of Key Topics"
               resonance={metrics.structuralCompleteness.resonance}
               baseline={metrics.structuralCompleteness.baseline}
               unit="%"

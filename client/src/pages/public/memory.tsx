@@ -219,7 +219,7 @@ export default function MemoryPage() {
           {filtered.length === 0 && (
             <div className="text-center py-12" data-testid="memory-empty">
               <Brain className="w-10 h-10 mx-auto mb-3" style={{ color: "rgba(147,51,234,0.15)" }} />
-              <p className="text-sm" style={{ color: "rgba(255,255,255,0.3)" }}>No memory entries yet. Run an analysis to start building memory.</p>
+              <p className="text-sm" style={{ color: "rgba(255,255,255,0.3)" }}>No memory entries yet. As you run analyses, RESONANCE remembers key context so future results are more relevant and personalized.</p>
             </div>
           )}
           {filtered.map(entry => {

@@ -116,7 +116,7 @@ export default function VerifyPage() {
             Verify Analysis Result
           </h1>
           <p className="text-sm" style={{ color: "rgba(255,255,255,0.4)" }}>
-            Independently verify the cryptographic proof chain of any RESONANCE analysis session.
+            Confirm that any RESONANCE analysis is authentic and hasn't been altered. Every session is cryptographically signed so you can independently verify its integrity.
           </p>
         </div>
 

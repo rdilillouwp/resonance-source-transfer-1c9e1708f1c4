@@ -582,7 +582,7 @@ export default function ProfilePage() {
               <SectionPanel title="Session History" icon={Clock}>
                 {profile.sessions.length === 0 ? (
                   <p className="text-xs font-mono" style={{ color: "rgba(255,255,255,0.4)" }} data-testid="text-no-sessions">
-                    No sessions yet. Run the protocol to see your history here.
+                    No sessions yet. Submit content for analysis and your past results will appear here.
                   </p>
                 ) : (
                   <div className="space-y-2">

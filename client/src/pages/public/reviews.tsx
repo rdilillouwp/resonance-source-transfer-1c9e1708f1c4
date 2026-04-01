@@ -265,7 +265,7 @@ function ReviewsContent() {
       {!isLoading && parsed.length === 0 && (
         <div className="glass-panel rounded-xl p-6 text-center space-y-2">
           <Star className="w-6 h-6 text-white/30 mx-auto" />
-          <div className="text-xs font-mono text-white/40">No reviews yet. RESONANCE is in early access. Run an analysis and share your experience.</div>
+          <div className="text-xs font-mono text-white/40">No reviews yet — be the first! After running an analysis, come back here to share what you thought. We welcome feedback on quality, speed, or anything else.</div>
         </div>
       )}
 

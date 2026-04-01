@@ -66,10 +66,10 @@ export const PHASE_INFO: Record<string, { name: string; desc: string }> = {
 };
 
 export const NAV_ITEMS_DATA = [
-  { key: "runtime", label: "Overview", tip: "See how the analysis engine works", path: "/", hash: "" },
+  { key: "runtime", label: "Overview", tip: "See what RESONANCE is and how it works", path: "/", hash: "" },
   { key: "execution", label: "Analyze", tip: "Submit content to be analyzed", path: "/", hash: "#analyze" },
   { key: "reviews", label: "Reviews", tip: "What others are saying", path: "/reviews", hash: "" },
-  { key: "benchmarks", label: "Benchmarks", tip: "Quantified performance results", path: "/benchmarks", hash: "" },
+  { key: "benchmarks", label: "Benchmarks", tip: "Side-by-side quality comparison vs. standard AI", path: "/benchmarks", hash: "" },
 ] as const;
 
 export const POLLING_INTERVAL_ACTIVE_MS = 3000;

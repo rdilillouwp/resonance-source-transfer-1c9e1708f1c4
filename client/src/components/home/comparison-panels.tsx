@@ -175,7 +175,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           <div className="flex items-center gap-2">
             <div className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${runState === "running" ? "animate-pulse" : ""}`}
               style={{ background: runState === "running" ? "rgba(0,229,255,0.88)" : "rgba(255,255,255,0.15)" }} />
-            <span className="text-sm font-semibold tracking-wide" style={{ color: runState === "running" ? "rgba(0,229,255,0.90)" : "rgba(255,255,255,0.50)" }}>Standard AI First-Pass</span>
+            <span className="text-sm font-semibold tracking-wide" style={{ color: runState === "running" ? "rgba(0,229,255,0.90)" : "rgba(255,255,255,0.50)" }}>Standard AI Response</span>
           </div>
           {runState === "running" ? (
             <span className="inline-flex items-center gap-1 text-[12px] font-mono px-1.5 py-0.5 rounded"
@@ -187,7 +187,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           )}
         </div>
         <span className="text-[10px] font-mono leading-tight pl-3.5" style={{ color: "rgba(255,255,255,0.30)" }}>
-          {isTerminal ? "Immediate single-pass response, shown for comparison." : "This first-pass answer appears early so you can compare it to the protocol\u2019s final result."}
+          {isTerminal ? "What a standard AI returns — shown here so you can compare." : "This standard AI answer appears early so you can compare it to the final result."}
         </span>
       </div>
         <div className="flex-1 p-3 min-h-[120px] flex flex-col overflow-auto" style={{ maxHeight: "600px" }}>
@@ -374,7 +374,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 <div>
                   <span className="text-[12px] font-semibold" style={{ color: "rgba(0,229,255,0.92)" }}>Final analysis ready</span>
                   <span className="text-[10px] font-mono ml-2" style={{ color: "rgba(255,255,255,0.35)" }}>
-                    Compared against the standard single-pass baseline.
+                    A standard AI response is shown alongside for comparison.
                   </span>
                 </div>
               </div>
@@ -433,7 +433,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                     Deep analysis in progress · Estimated: {timeEstimate}
                   </span>
                   <span className="text-[10px] font-mono text-center max-w-[300px] leading-relaxed" style={{ color: "rgba(255,255,255,0.20)" }}>
-                    The protocol validates, compares, and synthesizes rather than returning a first-pass draft.
+                    RESONANCE validates, compares, and synthesizes rather than returning an instant draft.
                   </span>
                 </div>
               )}

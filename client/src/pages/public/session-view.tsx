@@ -1031,7 +1031,7 @@ export default function SessionView() {
             {data.standardOutput && (
               <div className="px-4 pb-3">
                 <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.25)" }}>
-                  Compare this validated result to the standard single-pass baseline below.
+                  A standard AI response to the same prompt is shown below for comparison.
                 </span>
               </div>
             )}
@@ -1042,10 +1042,10 @@ export default function SessionView() {
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.015)", border: "1px solid rgba(255,255,255,0.06)" }}>
             <div className="px-4 py-2.5 flex flex-col gap-0.5" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
               <div className="flex items-center gap-2">
-                <span className="text-sm font-bold text-white/35">Standard AI First-Pass</span>
+                <span className="text-sm font-bold text-white/35">Standard AI Response</span>
                 <span className="text-[11px] text-white/20 border border-white/8 px-1.5 py-0.5 rounded">Baseline</span>
               </div>
-              <span className="text-[10px] font-mono text-white/20">Immediate single-pass response, shown for comparison.</span>
+              <span className="text-[10px] font-mono text-white/20">What a standard AI returns instantly — shown here so you can see the difference.</span>
             </div>
             <div className="p-4">
               <PlainAIOutput text={data.standardOutput} testId="text-baseline-output" />
