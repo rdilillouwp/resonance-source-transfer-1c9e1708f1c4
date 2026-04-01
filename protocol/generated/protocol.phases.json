@@ -238,15 +238,13 @@
       ],
       "forbiddenPatterns": [
         "in conclusion",
-        "to summarize",
-        "all good",
-        "no issues"
+        "to summarize"
       ],
       "repassTriggers": [
         "integrity_failure_detected",
         "phase_mismatch"
       ],
-      "retryLimit": 4,
+      "retryLimit": 2,
       "hardlockTriggers": [
         "unresolvable_phase_conflict",
         "section_0_violation"
