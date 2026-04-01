@@ -2,10 +2,11 @@ import { useState, useRef } from "react";
 import { useSmartSuggestions } from "@/hooks/use-smart-suggestions";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import {
   Loader2, Zap, Shield, FileText, Terminal, Clock,
   Upload, XCircle, Mail, ChevronDown, ChevronRight,
-  Gauge, Microscope, AlertTriangle,
+  Gauge, Microscope, AlertTriangle, Lightbulb,
 } from "lucide-react";
 import { useRuntimeStats } from "@/hooks/use-runtime-stats";
 import { useToast } from "@/hooks/use-toast";
@@ -50,6 +51,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
   const { tierTimes } = useRuntimeStats();
   const { toast } = useToast();
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [samplePromptsOpen, setSamplePromptsOpen] = useState(false);
 
   const isImageFile = (file: File) => file.type.startsWith("image/");
 
@@ -125,38 +127,63 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
       </div>
       {!input.trim() && !isRunning && (
         <div className="px-3 sm:px-5 py-3 border-b border-white/5" data-testid="section-getting-started">
-          <p className="text-[13px] font-mono leading-relaxed mb-3" style={{ color: "rgba(229,233,240,0.72)" }}>
-            Realistic decision scenarios designed to show how the system handles high-stakes questions.
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2" data-testid="demo-gallery">
-            {DEMO_PROMPTS.map((demo, i) => (
+          <Popover open={samplePromptsOpen} onOpenChange={setSamplePromptsOpen}>
+            <PopoverTrigger asChild>
               <button
-                key={i}
-                onClick={() => handleDemoSelect(demo)}
-                data-testid={`demo-card-${i}`}
-                className="text-left px-3 py-2.5 rounded-lg text-[12px] font-mono transition-all border group"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[12px] font-mono transition-all border cursor-pointer"
                 style={{
-                  borderColor: "rgba(74,222,128,0.12)",
-                  background: "rgba(74,222,128,0.03)",
+                  borderColor: "rgba(74,222,128,0.20)",
+                  background: "rgba(74,222,128,0.05)",
+                  color: "rgba(74,222,128,0.85)",
                 }}
-                onMouseEnter={e => {
-                  (e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(74,222,128,0.35)";
-                  (e.currentTarget as HTMLButtonElement).style.background = "rgba(74,222,128,0.07)";
-                }}
-                onMouseLeave={e => {
-                  (e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(74,222,128,0.12)";
-                  (e.currentTarget as HTMLButtonElement).style.background = "rgba(74,222,128,0.03)";
-                }}
+                data-testid="sample-prompts-trigger"
               >
-                <span className="block font-semibold tracking-wide mb-1 transition-colors group-hover:brightness-125" style={{ color: "rgba(74,222,128,0.90)" }}>
-                  {demo.title}
-                </span>
-                <span className="block leading-relaxed line-clamp-2" style={{ color: "rgba(229,233,240,0.55)" }}>
-                  {demo.prompt.split("\n")[0]}
-                </span>
+                <Lightbulb className="w-3.5 h-3.5" />
+                Try an example
+                <ChevronDown className="w-3 h-3 ml-0.5 opacity-60" />
               </button>
-            ))}
-          </div>
+            </PopoverTrigger>
+            <PopoverContent
+              align="start"
+              sideOffset={6}
+              className="w-80 p-1.5 border rounded-lg shadow-xl backdrop-blur-md"
+              style={{
+                borderColor: "rgba(74,222,128,0.15)",
+                background: "rgba(10,15,10,0.95)",
+              }}
+              data-testid="sample-prompts-dropdown"
+            >
+              <div className="space-y-0.5" data-testid="demo-gallery">
+                {DEMO_PROMPTS.map((demo, i) => (
+                  <button
+                    key={i}
+                    onClick={() => {
+                      handleDemoSelect(demo);
+                      setSamplePromptsOpen(false);
+                    }}
+                    data-testid={`demo-card-${i}`}
+                    className="w-full text-left px-3 py-2 rounded-md text-[12px] font-mono transition-all group"
+                    style={{
+                      background: "transparent",
+                    }}
+                    onMouseEnter={e => {
+                      (e.currentTarget as HTMLButtonElement).style.background = "rgba(74,222,128,0.08)";
+                    }}
+                    onMouseLeave={e => {
+                      (e.currentTarget as HTMLButtonElement).style.background = "transparent";
+                    }}
+                  >
+                    <span className="block font-semibold tracking-wide transition-colors group-hover:brightness-125" style={{ color: "rgba(74,222,128,0.90)" }}>
+                      {demo.title}
+                    </span>
+                    <span className="block leading-relaxed text-[11px] mt-0.5 line-clamp-1" style={{ color: "rgba(229,233,240,0.45)" }}>
+                      {demo.prompt.split("\n")[0]}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </PopoverContent>
+          </Popover>
         </div>
       )}
       <div className="px-3 sm:px-5 py-2.5 border-b border-white/5 flex items-center gap-2 sm:gap-3 min-w-0">
