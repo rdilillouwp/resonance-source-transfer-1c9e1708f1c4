@@ -1256,7 +1256,7 @@ async function runSequentialLoop(
                 routePostState = { ...routePostState, constraintSelection: recomputeResult.constraintSelection, dominantConstraint: recomputeResult.constraintSelection.dominant };
                 routePublicOutput = serializePublicDecisionOutput(routePostState, undefined, { decisionInevitable: routeInevMode.active });
                 validationResults = await runAllDecisionValidators(routePublicOutput, routePostState, privateArtifacts, [], synthOriginalInput, routeInevCtx);
-              } catch { break; }
+              } catch (e) { console.warn("[routes] Retry loop interrupted:", e); break; }
             }
 
             if (!validationResults.allPassed && validationResults.results._blockingValidatorHardFail && routeRecomputeCount >= MAX_GLOBAL_RECOMPUTES) {
@@ -1444,7 +1444,7 @@ async function runSequentialLoop(
                 safetyPostState = { ...safetyPostState, constraintSelection: recomputeResult.constraintSelection, dominantConstraint: recomputeResult.constraintSelection.dominant };
                 safetyPublicOutput = serializePublicDecisionOutput(safetyPostState, undefined, { decisionInevitable: safetyPostMode.active });
                 validationResults = await runAllDecisionValidators(safetyPublicOutput, safetyPostState, privateArtifacts, [], safetyInput, safetyInevCtx);
-              } catch { break; }
+              } catch (e) { console.warn("[routes] Retry loop interrupted:", e); break; }
             }
 
             if (!validationResults.allPassed && validationResults.results._blockingValidatorHardFail && safetyRecomputeCount >= MAX_GLOBAL_RECOMPUTES_SAFETY) {
@@ -4350,7 +4350,8 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         const { computeObjectiveScores } = await import("./objective-scoring");
         const scores = await computeObjectiveScores(userInput, stdOutput, shldOutput);
         comparisonVerdict = scores.verdict;
-      } catch {
+      } catch (e) {
+        console.warn("[routes] Objective scoring failed:", e);
         comparisonVerdict = undefined;
       }
 
@@ -5840,7 +5841,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                     testPostState = { ...testPostState, constraintSelection: recomputeResult.constraintSelection, dominantConstraint: recomputeResult.constraintSelection.dominant };
                     testPublicOutput = serializePublicDecisionOutput(testPostState, undefined, { decisionInevitable: testPostMode.active });
                     validationResults = await runAllDecisionValidators(testPublicOutput, testPostState, privateArtifacts, [], synthOriginalInput, testInevCtx);
-                  } catch { break; }
+                  } catch (e) { console.warn("[routes] Retry loop interrupted:", e); break; }
                 }
 
                 if (!validationResults.allPassed && validationResults.results._blockingValidatorHardFail && testRecomputeCount >= MAX_GLOBAL_RECOMPUTES_TEST) {
@@ -6607,7 +6608,8 @@ Respond with valid JSON only. Be concise and specific.`,
 
         try {
           parsed = JSON.parse(summaryResult.output.replace(/```json\n?|```/g, "").trim());
-        } catch {
+        } catch (e) {
+          console.warn("[routes] Session summary JSON parse failed:", e);
           parsed = {
             riskLevel: session.status === "hardlocked" ? "CRITICAL" : totalRetries > 5 ? "HIGH" : totalRetries > 0 ? "MEDIUM" : "LOW",
             keyFindings: [`Session ${session.status} with ${passedLogs.length} phases passed and ${totalRetries} retries.`],
@@ -6888,7 +6890,8 @@ Rules:
       try {
         const rawOutput = typeof summaryResult.output === "string" ? summaryResult.output : "";
         analysis = JSON.parse(rawOutput.replace(/```json\n?|```/g, "").trim());
-      } catch {
+      } catch (e) {
+        console.warn("[routes] Analysis JSON parse failed:", e);
         analysis = null;
       }
 
@@ -6968,7 +6971,7 @@ Rules:
             const protocolJson = loadProtocolDefinition();
             const phaseDef = (protocolJson.phases as ProtocolPhase[]).find(p => p.id === resolvedPhaseId);
             if (phaseDef?.name) resolvedPhaseName = phaseDef.name;
-          } catch {}
+          } catch (e) { console.warn("[routes] Phase name lookup failed:", e); }
         }
 
         const nextSteps = isTerminal
@@ -7120,7 +7123,8 @@ Rules:
       let analysisData;
       try {
         analysisData = JSON.parse(analysisResult.output.replace(/```json\n?|```/g, "").trim());
-      } catch {
+      } catch (e) {
+        console.warn("[routes] Analysis data JSON parse failed:", e);
         analysisData = null;
       }
 
@@ -7132,7 +7136,8 @@ Rules:
         try {
           const parsed = JSON.parse(analysisResult.output.replace(/```json\n?|```/g, "").trim());
           bullets = Array.isArray(parsed) ? parsed.map(String).slice(0, 7) : ["Analysis could not be parsed"];
-        } catch {
+        } catch (e) {
+          console.warn("[routes] Analysis bullets JSON parse failed:", e);
           bullets = analysisResult.output.split("\n").filter((l: string) => l.trim().length > 10).slice(0, 7).map((l: string) => l.replace(/^[-•*\d.]\s*/, "").trim());
         }
         const bulletsResponse = { bullets };
@@ -7467,7 +7472,7 @@ Rules:
         if (pInvite) {
           personalization = { recipientName: pInvite.recipientName, generatedPitch: pInvite.generatedPitch };
         }
-      } catch {}
+      } catch (e) { console.warn("[routes] Personalized invite lookup failed:", e); }
 
       let calibrationProfile = null;
       if (invite.adaptiveCalibrationEnabled) {
@@ -7479,7 +7484,7 @@ Rules:
               personalizedLanding: profile.personalizedLanding,
             };
           }
-        } catch {}
+        } catch (e) { console.warn("[routes] Calibration profile lookup failed:", e); }
       }
 
       res.json({
@@ -7804,7 +7809,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         try {
           const cleaned = aiResponse.output.replace(/```json\n?|\n?```/g, "").trim();
           landing = JSON.parse(cleaned);
-        } catch {
+        } catch (e) {
+          console.warn("[routes] Landing page JSON parse failed:", e);
           landing = {
             greeting: "Welcome to RESONANCE. The system is calibrated to match your style and context.",
             description: "Based on your preferences, responses will be tailored to be genuinely useful for your specific needs.",
@@ -7847,7 +7853,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       }
       const authToken = req.cookies?.resonance_auth;
       if (authToken) {
-        try { await deleteAuthSession(authToken); } catch {}
+        try { await deleteAuthSession(authToken); } catch (e) { console.warn("[routes] Auth session cleanup failed:", e); }
       }
       res.clearCookie("resonance_session", { path: "/" });
       res.clearCookie("resonance_auth", { path: "/" });
@@ -10555,7 +10561,8 @@ Be specific about content differences, not process details. Do not mention inter
       try {
         const parsed = JSON.parse(summaryResult.output.replace(/```json\n?|```/g, "").trim());
         res.json(parsed);
-      } catch {
+      } catch (e) {
+        console.warn("[routes] Summary JSON parse failed:", e);
         res.json({
           summary: summaryResult.output,
           modelRankings: [],
@@ -11404,7 +11411,7 @@ Be specific about content differences, not process details. Do not mention inter
           const inputLog = logs.find(l => l.action === "session_input");
           const rawInput = inputLog?.prompt || "";
           questionSummary = rawInput.length > 120 ? rawInput.slice(0, 120) + "..." : rawInput;
-        } catch {}
+        } catch (e) { console.warn("[routes] Certificate question summary lookup failed:", e); }
         return {
           id: cert.id,
           sessionId: cert.sessionId,
@@ -11746,7 +11753,8 @@ Rules:
       try {
         const rawOutput = typeof summaryResult.output === "string" ? summaryResult.output : "";
         analysis = JSON.parse(rawOutput.replace(/```json\n?|```/g, "").trim());
-      } catch {
+      } catch (e) {
+        console.warn("[routes] Analysis JSON parse failed:", e);
         analysis = null;
       }
 
@@ -12470,7 +12478,8 @@ Rules:
         return res.json({ authenticated: false });
       }
       return res.json({ authenticated: true, sessionId: userSession.id });
-    } catch {
+    } catch (e) {
+      console.warn("[routes] Auth check failed:", e);
       return res.json({ authenticated: false });
     }
   });

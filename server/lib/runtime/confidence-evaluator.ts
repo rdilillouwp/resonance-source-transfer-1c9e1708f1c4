@@ -90,7 +90,8 @@ export async function evaluateConfidence(
     let parsed: any;
     try {
       parsed = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim());
-    } catch {
+    } catch (e) {
+      console.warn("[confidence-evaluator] JSON parse failed:", e);
       return defaultResult;
     }
 

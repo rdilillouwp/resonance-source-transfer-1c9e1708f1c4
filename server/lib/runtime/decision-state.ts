@@ -1436,7 +1436,7 @@ CRITICAL RULES:
     let parsed: Record<string, string>;
     try {
       parsed = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim());
-    } catch {
+    } catch (e) {
       console.warn(`[FIELD-GEN] Session ${state.sessionId}: Failed to parse field-first generation response`);
       return state;
     }

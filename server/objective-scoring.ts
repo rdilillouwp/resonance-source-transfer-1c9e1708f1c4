@@ -129,7 +129,8 @@ Rules:
   let parseQualityLow = false;
   try {
     parsed = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim());
-  } catch {
+  } catch (e) {
+    console.warn("[objective-scoring] JSON parse failed:", e);
     parsed = {};
     parseQualityLow = true;
   }

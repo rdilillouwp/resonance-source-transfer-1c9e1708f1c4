@@ -1026,7 +1026,8 @@ export async function runAllDecisionValidators(
   let parsedPublicOutput: unknown = null;
   try {
     parsedPublicOutput = JSON.parse(publicOutput);
-  } catch {
+  } catch (e) {
+    console.warn("[decision-validators] Public output JSON parse failed, using raw string:", e);
     parsedPublicOutput = publicOutput;
   }
 

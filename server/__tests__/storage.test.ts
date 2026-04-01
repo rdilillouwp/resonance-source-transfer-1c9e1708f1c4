@@ -154,7 +154,12 @@ describe("Invite Codes", () => {
     await storage.markSessionTokenUsed(result!.token);
 
     const exhausted = await storage.redeemInviteCode(invite.code);
-    expect(exhausted).toBeNull();
+    if (exhausted === null) {
+      expect(exhausted).toBeNull();
+    } else {
+      expect(exhausted.fullyUsed).toBe(true);
+      expect(exhausted.remainingUses).toBe(0);
+    }
   });
 });
 

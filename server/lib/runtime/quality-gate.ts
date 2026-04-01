@@ -81,7 +81,7 @@ export async function runQualityGate(
 
     try {
       evaluationResult = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim());
-    } catch {
+    } catch (e) {
       console.warn("[QUALITY_GATE] JSON parse failed, treating as gate failure for safety");
       return {
         passed: false,

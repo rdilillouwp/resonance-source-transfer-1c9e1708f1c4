@@ -92,7 +92,8 @@ export function safeEvalArithmetic(expr: string): { success: boolean; result?: s
     if (!result || result.pos !== tokens.length) return { success: false };
     if (!isFinite(result.value)) return { success: false };
     return { success: true, result: String(result.value) };
-  } catch {
+  } catch (e) {
+    console.warn("[arithmetic-bypass] Expression evaluation failed:", e);
     return { success: false };
   }
 }

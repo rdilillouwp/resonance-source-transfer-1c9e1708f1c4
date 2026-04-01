@@ -280,7 +280,8 @@ function assemblePsychologicalProfile(
 function safeParse<T>(fn: () => T, fallback: T): T {
   try {
     return fn();
-  } catch {
+  } catch (e) {
+    console.warn("[output-bundle] safeParse failed, using fallback:", e);
     return fallback;
   }
 }

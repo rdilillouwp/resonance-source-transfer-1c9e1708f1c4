@@ -2,6 +2,7 @@ import { WolfPageHeader } from "@/components/wolf-page-header";
 import { useState, useMemo, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { useSessions, useCreateSession } from "@/hooks/use-sessions";
+import type { ProtocolDefinition } from "@shared/schema";
 import { useProtocols } from "@/hooks/use-protocols";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { adminFetch, apiRequest, queryClient } from "@/lib/queryClient";
@@ -283,7 +284,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                     </SelectTrigger>
                     <SelectContent>
                       {protocols?.map(p => {
-                        const phases = (p.definition as any)?.phases?.length || 0;
+                        const phases = ((p.definition as ProtocolDefinition))?.phases?.length || 0;
                         return (
                           <SelectItem key={p.id} value={p.id.toString()} data-testid={`option-protocol-${p.id}`}>
                             <div className="flex items-center gap-2">
@@ -427,7 +428,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                       </TableCell>
                       <TableCell>
                         <div>
-                          <span className="font-medium text-sm">{protocol?.name || ((session as any).routeProfile ? (session as any).routeProfile.charAt(0).toUpperCase() + (session as any).routeProfile.slice(1) : "Unknown")}</span>
+                          <span className="font-medium text-sm">{protocol?.name || (session.routeProfile ? session.routeProfile.charAt(0).toUpperCase() + session.routeProfile.slice(1) : "Unknown")}</span>
                           {currentPhaseName && (
                             <div className="text-xs text-muted-foreground truncate max-w-[160px]">
                               {toRoman(session.currentPhaseIndex + 1)}: {currentPhaseName}
@@ -526,7 +527,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                       </TableCell>
                       <TableCell className="hidden md:table-cell text-muted-foreground text-xs font-mono">
                         <span>{session.provider.toUpperCase()}</span>
-                        {(session as any).comparisonGroupId && (
+                        {session.comparisonGroupId && (
                           <span className="ml-1.5 text-xs px-1 py-0.5 rounded border border-amber-500/20 text-amber-400/60 bg-amber-500/5" data-testid={`badge-comparison-${session.id}`}>
                             CMP
                           </span>

@@ -252,7 +252,8 @@ async function modelAssistedSemanticGrouping(
       }
     }
     return groups;
-  } catch {
+  } catch (e) {
+    console.warn("[constraint-selection] Failed to parse constraint groups:", e);
     return null;
   }
 }
@@ -513,7 +514,8 @@ async function applyProtectedSystemOverride(
             failReason = `won against protected "${protectedCandidate.constraint.slice(0, 50)}" but on criterion="${comparison.winningCriterion}" instead of required "non_recoverability"`;
             break;
           }
-        } catch {
+        } catch (e) {
+          console.warn("[constraint-selection] Pairwise comparison failed during full-contract check:", e);
           survivesFullContract = false;
           failReason = `comparison error against protected "${protectedCandidate.constraint.slice(0, 50)}"`;
           break;
@@ -574,7 +576,7 @@ async function classifyNonConstraintsWithModel(
         }
       }
     }
-  } catch {}
+  } catch (e) { console.warn("[constraint-selection] Non-constraint filtering failed:", e); }
 
   return nonConstraints;
 }
@@ -648,7 +650,8 @@ async function classifyConstraintsWithModel(
         return constraints.map(c => buildCandidate(c, classifyConstraintLocally(c), userInput, true, isPsych));
       }
       parsed = rawParsed as ClassificationModelEntry[];
-    } catch {
+    } catch (e) {
+      console.warn("[constraint-selection] Classification model JSON parse failed:", e);
       return constraints.map(c => buildCandidate(c, classifyConstraintLocally(c), userInput, true, isPsych));
     }
 
@@ -659,7 +662,8 @@ async function classifyConstraintsWithModel(
       const category: ConstraintCategory = modelCategory && validCategories.includes(modelCategory) ? modelCategory : classifyConstraintLocally(c);
       return buildCandidate(c, category, userInput, true, isPsych);
     });
-  } catch {
+  } catch (e) {
+    console.warn("[constraint-selection] Classification model mapping failed:", e);
     return constraints.map(c => buildCandidate(c, classifyConstraintLocally(c), userInput, true, isPsych));
   }
 }
@@ -1223,7 +1227,8 @@ export async function runConstraintSelectionEngine(
           if (comparison.winningCriterion === "non_recoverability") {
             criterion1WinCounts.set(winner.constraint, (criterion1WinCounts.get(winner.constraint) || 0) + 1);
           }
-        } catch {
+        } catch (e) {
+          console.warn("[constraint-selection] Tournament pairwise comparison failed:", e);
           const rankA = CONSTRAINT_CATEGORY_RANK[a.category] || 0;
           const rankB = CONSTRAINT_CATEGORY_RANK[b.category] || 0;
           tieBreakUsed = true;
@@ -1426,7 +1431,8 @@ async function runEliminationOnFixedCandidates(
         const comparison = await runStructuredPairwiseComparison(a.constraint, b.constraint);
         const winner = comparison.winner === "A" ? a : b;
         winCounts.set(winner.constraint, (winCounts.get(winner.constraint) || 0) + 1);
-      } catch {
+      } catch (e) {
+        console.warn("[constraint-selection] Round-robin comparison failed:", e);
         const rankA = CONSTRAINT_CATEGORY_RANK[a.category] || 0;
         const rankB = CONSTRAINT_CATEGORY_RANK[b.category] || 0;
         const winner = rankA >= rankB ? a : b;

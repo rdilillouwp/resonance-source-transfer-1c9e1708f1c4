@@ -1,4 +1,5 @@
 import { WolfPageHeader } from "@/components/wolf-page-header";
+import type { ProtocolDefinition } from "@shared/schema";
 import { SectionHelper } from "@/components/section-helper";
 import { useState } from "react";
 import { useProtocols, useProtocol } from "@/hooks/use-protocols";
@@ -99,7 +100,7 @@ function ProtocolDetail({ protocolId }: { protocolId: number }) {
   if (isLoading) return <div className="flex justify-center p-8"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>;
   if (!protocol) return null;
 
-  const def = protocol.definition as any;
+  const def = (protocol.definition as ProtocolDefinition);
   const phases = def?.phases || [];
   const metadata = def?.metadata;
 
@@ -201,7 +202,7 @@ export default function Protocols({ embedded }: { embedded?: boolean } = {}) {
       ) : (
         <div className="space-y-4">
           {protocols.map((protocol) => {
-            const def = protocol.definition as any;
+            const def = (protocol.definition as ProtocolDefinition);
             const phases = def?.phases || [];
             return (
               <Card key={protocol.id} className="glass-panel hover:border-primary/30 transition-colors cursor-pointer" data-testid={`card-protocol-${protocol.id}`} onClick={() => setSelectedId(protocol.id)}>

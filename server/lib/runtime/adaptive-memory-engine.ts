@@ -145,7 +145,7 @@ async function getExistingTelemetry(sessionId: number): Promise<Record<string, u
     if (session?.adaptiveIntelligence && typeof session.adaptiveIntelligence === "object") {
       return session.adaptiveIntelligence as Record<string, unknown>;
     }
-  } catch {}
+  } catch (e) { console.warn("[adaptive-memory] Failed to read adaptive intelligence:", e); }
   return {};
 }
 

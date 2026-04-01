@@ -27,8 +27,8 @@ import {
 
 describe("Route Governance Module", () => {
   describe("Complexity Tiers", () => {
-    it("defines exactly three tiers", () => {
-      expect(COMPLEXITY_TIERS).toEqual(["express", "standard", "deep"]);
+    it("defines exactly four tiers", () => {
+      expect(COMPLEXITY_TIERS).toEqual(["express", "low-depth", "standard", "deep"]);
     });
 
     it("inferTierFromPhaseCount correctly maps phase counts", () => {

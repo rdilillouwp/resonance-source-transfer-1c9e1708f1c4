@@ -485,6 +485,11 @@ export const insertApiAccessRequestSchema = createInsertSchema(apiAccessRequests
 
 export type Protocol = typeof protocols.$inferSelect;
 export type InsertProtocol = z.infer<typeof insertProtocolSchema>;
+
+export interface ProtocolDefinition {
+  phases?: Array<{ id: string; name?: string; prompt?: string; [key: string]: unknown }>;
+  [key: string]: unknown;
+}
 export type Session = typeof sessions.$inferSelect;
 export type InsertSession = z.infer<typeof insertSessionSchema>;
 export type PhaseExecution = typeof phaseExecutions.$inferSelect;

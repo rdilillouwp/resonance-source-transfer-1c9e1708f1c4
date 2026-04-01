@@ -126,7 +126,7 @@ describe("Credits Ledger", () => {
     const entry = await storage.addCredits(orgId, "100", "initial deposit");
     expect(entry).toBeDefined();
     expect(entry.orgId).toBe(orgId);
-    expect(entry.amount).toBe(100);
+    expect(Number(entry.amount)).toBe(100);
     expect(entry.type).toBe("credit");
   });
 

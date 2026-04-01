@@ -148,7 +148,8 @@ async function selectPerspectives(input: string, provider: ProviderName, userApi
       .filter((p): p is PerspectiveType => p !== undefined);
 
     return selected.length >= 3 ? { perspectives: selected, degradedMode: false } : fallback;
-  } catch {
+  } catch (e) {
+    console.warn("[perspective-engine] Perspective selection failed:", e);
     return fallback;
   }
 }

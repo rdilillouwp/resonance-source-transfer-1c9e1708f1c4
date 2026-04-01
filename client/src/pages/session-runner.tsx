@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useParams, Link } from "wouter";
 import { useSession, usePhaseExecutions } from "@/hooks/use-sessions";
+import type { ProtocolDefinition } from "@shared/schema";
 import { useProtocol } from "@/hooks/use-protocols";
 import { useLogs } from "@/hooks/use-logs";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -621,7 +622,7 @@ export default function SessionRunner() {
     );
   }
 
-  const phases = (protocol.definition as any).phases || [];
+  const phases = (protocol.definition as ProtocolDefinition).phases || [];
   const sessionRoute = session.phaseRoute;
   const displayPhaseIds = sessionRoute ?? ALL_PHASE_IDS;
   const staticTotalPhases = displayPhaseIds.length;

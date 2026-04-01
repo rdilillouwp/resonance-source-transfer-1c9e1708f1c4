@@ -1930,7 +1930,8 @@ export class DatabaseStorage implements IStorage {
         return { row: found!, isNew: false };
       }
       return { row, isNew: true };
-    } catch {
+    } catch (e) {
+      console.warn("[storage] PayPal webhook upsert failed, retrying lookup:", e);
       const found = await this.getPaypalWebhookEvent(data.eventId);
       if (found) return { row: found, isNew: false };
       throw new Error(`Failed to upsert webhook event ${data.eventId}`);

@@ -127,7 +127,8 @@ export function parseCombinedExecutionOutput(
 
     try {
       structuredOutput = JSON.parse(rawPhaseOutput);
-    } catch {
+    } catch (e) {
+      console.warn("[phase-output-parser] JSON parse failed, using raw content:", e);
       structuredOutput = { content: rawPhaseOutput };
     }
 

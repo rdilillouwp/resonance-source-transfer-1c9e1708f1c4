@@ -78,7 +78,8 @@ async function querySemanticScholar(terms: string[]): Promise<ResearchPaper[]> {
     }));
     apiCache.set(cacheKey, { data: papers, timestamp: Date.now() });
     return papers;
-  } catch {
+  } catch (e) {
+    console.warn("[research-data] Semantic Scholar fetch failed:", e);
     return [];
   }
 }
@@ -120,7 +121,8 @@ async function queryOpenAlex(terms: string[]): Promise<ResearchPaper[]> {
     });
     apiCache.set(cacheKey, { data: papers, timestamp: Date.now() });
     return papers;
-  } catch {
+  } catch (e) {
+    console.warn("[research-data] Wikipedia fetch failed:", e);
     return [];
   }
 }
@@ -161,7 +163,8 @@ async function queryPubMed(terms: string[]): Promise<ResearchPaper[]> {
 
     apiCache.set(cacheKey, { data: papers, timestamp: Date.now() });
     return papers;
-  } catch {
+  } catch (e) {
+    console.warn("[research-data] CrossRef fetch failed:", e);
     return [];
   }
 }
@@ -189,7 +192,8 @@ async function queryCrossRef(terms: string[]): Promise<ResearchPaper[]> {
     }));
     apiCache.set(cacheKey, { data: papers, timestamp: Date.now() });
     return papers;
-  } catch {
+  } catch (e) {
+    console.warn("[research-data] arXiv fetch failed:", e);
     return [];
   }
 }
@@ -218,7 +222,8 @@ async function queryPLOS(terms: string[]): Promise<ResearchPaper[]> {
     }));
     apiCache.set(cacheKey, { data: papers, timestamp: Date.now() });
     return papers;
-  } catch {
+  } catch (e) {
+    console.warn("[research-data] DOAJ fetch failed:", e);
     return [];
   }
 }
@@ -272,8 +277,8 @@ export async function queryAcademicResearch(
         queryTerms: uniqueTerms,
       });
       citations.push(citation);
-    } catch {
-      // skip duplicates or errors
+    } catch (e) {
+      console.warn("[research-data] Citation build skipped:", e);
     }
   }
 
