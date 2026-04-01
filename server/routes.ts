@@ -4,7 +4,7 @@ import cookieParser from "cookie-parser";
 import { storage } from "./storage";
 import type { CrossRunPattern, PhaseExecution, AuditLog, InsertBenchmarkCase, BenchmarkCaseCategory, BenchmarkCaseVerdict, BenchmarkCaseConfidence, BenchmarkCaseProtocolStatus, BenchmarkCaseSourceType } from "@shared/schema";
 import type { OutputBundle } from "@shared/canonical-types";
-import { sessions, auditLogs, crossRunPatterns, resonancePatterns, organizations, inviteCodes, userSessions, evidenceClaims, billingOrganizations, creditsLedger } from "@shared/schema";
+import { sessions, auditLogs, crossRunPatterns, resonancePatterns, organizations, inviteCodes, userSessions, evidenceClaims, billingOrganizations, creditsLedger, phaseExecutions } from "@shared/schema";
 import { db } from "./db";
 import { sql, eq, and, or, desc, ilike } from "drizzle-orm";
 import { api } from "@shared/routes";
@@ -2698,18 +2698,30 @@ export async function registerRoutes(
       }
 
       const orphanedSessions = await db.select().from(sessions)
-        .where(sql`status = 'in_progress' AND route_profile NOT IN ('sequential_test', 'test_mode')`);
+        .where(sql`status IN ('in_progress', 'running') AND route_profile NOT IN ('sequential_test', 'test_mode')`);
       for (const orphan of orphanedSessions) {
-        await storage.markSessionFailedWithRetry(orphan.id, orphan.currentPhaseIndex, "Orphaned in_progress session from restart");
+        const execs = await db.select().from(phaseExecutions)
+          .where(and(eq(phaseExecutions.sessionId, orphan.id), eq(phaseExecutions.status, "passed")));
+        const hasProgress = orphan.currentPhaseIndex > 0 || execs.length > 0;
+
+        if (hasProgress) {
+          await db.update(sessions)
+            .set({ status: "interrupted", updatedAt: new Date() })
+            .where(eq(sessions.id, orphan.id));
+          console.log(`[startup] Session ${orphan.id}: Had progress (phase ${orphan.currentPhaseIndex}, ${execs.length} passed) — marked interrupted`);
+        } else {
+          await storage.markSessionFailedWithRetry(orphan.id, orphan.currentPhaseIndex, "Orphaned session from restart (no progress)");
+          console.log(`[startup] Session ${orphan.id}: No progress — marked failed`);
+        }
         await storage.restoreSessionCredits(orphan.id);
         await storage.createAuditLog({
           sessionId: orphan.id,
           action: "session_interrupted_by_restart",
-          details: { sessionId: orphan.id, lastPhaseIndex: orphan.currentPhaseIndex },
+          details: { sessionId: orphan.id, lastPhaseIndex: orphan.currentPhaseIndex, previousStatus: orphan.status, hadProgress: hasProgress },
         });
       }
       if (orphanedSessions.length > 0) {
-        console.log(`[startup] Failed and restored ${orphanedSessions.length} orphaned in_progress session(s) from restart.`);
+        console.log(`[startup] Processed ${orphanedSessions.length} orphaned session(s) from restart.`);
       }
 
       await db.execute(sql`

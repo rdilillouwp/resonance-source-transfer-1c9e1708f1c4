@@ -268,11 +268,12 @@ app.use((req, res, next) => {
           } else {
             const phaseExecs = await storage.getPhaseExecutions(s.id);
             const passedCount = phaseExecs.filter(pe => pe.status === "passed").length;
-            if (passedCount > 0 && s.currentPhaseIndex > 0) {
-              console.log(`[RECOVERY] Session ${s.id}: Resumable — ${passedCount} phases passed, current index ${s.currentPhaseIndex}. Marking recoverable.`);
+            if (passedCount > 0 || s.currentPhaseIndex > 0) {
+              await storage.updateSessionStatus(s.id, "interrupted", s.currentPhaseIndex);
+              console.log(`[RECOVERY] Session ${s.id}: Had progress (${passedCount} phases passed, index ${s.currentPhaseIndex}) — marked interrupted`);
               await storage.createAuditLog({
                 sessionId: s.id,
-                action: "session_recovery_detected",
+                action: "session_recovery_interrupted",
                 details: {
                   passedPhases: passedCount,
                   currentPhaseIndex: s.currentPhaseIndex,
@@ -309,22 +310,36 @@ app.use((req, res, next) => {
   }, 5 * 60_000);
   rateLimitCleanupInterval.unref();
 
-  const shutdown = async () => {
+  const shutdown = async (signal: string) => {
+    console.log(`[SHUTDOWN] Received ${signal} at ${new Date().toISOString()}`);
     const { waitForActiveSessions, getActiveSessionCount, setDrainingMode } = await import("./lib/runtime/session-tracker");
     setDrainingMode();
     console.log(`[SHUTDOWN] Draining mode activated. No new sessions will be accepted.`);
 
     const activeCount = getActiveSessionCount();
     if (activeCount > 0) {
-      console.log(`[SHUTDOWN] ${activeCount} active session(s) detected. Waiting up to 120s...`);
-      await waitForActiveSessions(120000);
+      console.log(`[SHUTDOWN] ${activeCount} active session(s) detected. Waiting up to 120s for completion...`);
+      const drained = await waitForActiveSessions(120000);
+      if (drained) {
+        console.log(`[SHUTDOWN] All sessions completed gracefully.`);
+      } else {
+        console.log(`[SHUTDOWN] Drain timeout reached. ${getActiveSessionCount()} session(s) will be interrupted.`);
+      }
+    } else {
+      console.log(`[SHUTDOWN] No active sessions. Clean shutdown.`);
     }
 
-    httpServer.close(() => process.exit(0));
-    setTimeout(() => process.exit(0), 5000).unref();
+    httpServer.close(() => {
+      console.log(`[SHUTDOWN] HTTP server closed. Exiting.`);
+      process.exit(0);
+    });
+    setTimeout(() => {
+      console.log(`[SHUTDOWN] Forced exit after 5s failsafe.`);
+      process.exit(0);
+    }, 5000).unref();
   };
-  process.on("SIGTERM", shutdown);
-  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
 })();
 
 process.on("unhandledRejection", (reason, promise) => {

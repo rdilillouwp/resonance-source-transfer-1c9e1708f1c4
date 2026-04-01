@@ -1100,7 +1100,7 @@ export class DatabaseStorage implements IStorage {
   async detectAndMarkInterruptedSessions(): Promise<Session[]> {
     const inProgressSessions = await db.select().from(sessions)
       .where(and(
-        eq(sessions.status, "in_progress"),
+        sql`status IN ('in_progress', 'running')`,
         sql`route_profile NOT IN ('sequential_test', 'test_mode')`
       ));
 
