@@ -2082,7 +2082,7 @@ async function advanceSessionInner(
     }
     try {
       const phase15bResult = await executePhase15B({ sessionId, symbolStack: symbols, toneCodes, archetypes });
-      const output = `Phase XV-B Behavioral Resonance Synthesis\n\nCombined Score: ${phase15bResult.combinedScore}/10\nSymbolic Strength: ${phase15bResult.symbolicStrength}/10\nEmotional Alignment: ${phase15bResult.emotionalAlignment}/10\nIdentity Resonance: ${phase15bResult.identityResonance}/10\nBehavioral Confirmation: ${phase15bResult.behavioralConfirmation}/10\n\nResearch Citations: ${phase15bResult.researchCitations.length} papers referenced\nDimensions backed by research: ${Object.entries(phase15bResult.researchBackedDimensions).filter(([,v]) => v.length > 0).length}/4`;
+      const output = `Phase XV-B Behavioral Signal Synthesis\n\nCombined Score: ${phase15bResult.combinedScore}/10\nSymbolic Strength: ${phase15bResult.symbolicStrength}/10\nEmotional Alignment: ${phase15bResult.emotionalAlignment}/10\nIdentity Resonance: ${phase15bResult.identityResonance}/10\nBehavioral Confirmation: ${phase15bResult.behavioralConfirmation}/10\n\nResearch Citations: ${phase15bResult.researchCitations.length} papers referenced\nDimensions backed by research: ${Object.entries(phase15bResult.researchBackedDimensions).filter(([,v]) => v.length > 0).length}/4`;
       const prevHash15b = await getPreviousStepHash(sessionId);
       const ts15b = Date.now();
       const inputHash15b = hashText("phase_15b_internal");

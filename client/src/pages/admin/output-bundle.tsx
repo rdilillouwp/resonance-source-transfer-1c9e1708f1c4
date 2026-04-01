@@ -194,7 +194,7 @@ export default function OutputBundlePage() {
             <Field label="Source Reference" value={bundle.asset?.sourceReference} />
           </BundleCard>
 
-          <BundleCard title="Literal Observation" icon={FileText} isEmpty={litObsEmpty}>
+          <BundleCard title="Raw Input Cataloguing" icon={FileText} isEmpty={litObsEmpty}>
             <Field label="Surface Layer" value={litObs?.surfaceLayer} />
             <Field label="Structural Layer" value={litObs?.structuralLayer} />
             <Field label="Contextual Layer" value={litObs?.contextualLayer} />

@@ -150,12 +150,12 @@ function sanitizePrompt(rawPrompt: string | null): string | null {
 }
 
 const PHASE_NAMES_ANALYSIS: Record<string, string> = {
-  phase_1: "Literal Observation",
-  phase_2: "Symbolic Parsing",
-  phase_3: "Emotional Tone Mapping",
-  phase_4: "Legal Risk Tiering",
-  phase_5: "Output Correction Layer",
-  phase_6: "Identity Tiering",
+  phase_1: "Raw Input Cataloguing",
+  phase_2: "Signal Decomposition",
+  phase_3: "Sentiment Vector Mapping",
+  phase_4: "Compliance Risk Tiering",
+  phase_5: "Recursive Validation Layer",
+  phase_6: "Priority Hierarchy Construction",
   phase_7: "Output Construction",
   phase_8: "Platform Risk Mitigation",
   phase_9: "Tag Reporting",
@@ -165,14 +165,14 @@ const PHASE_NAMES_ANALYSIS: Record<string, string> = {
   phase_13: "Placeholder Handling",
   phase_14: "SEO Construction",
   phase_15: "Suppression Risk",
-  phase_16: "Symbolic Variants",
-  phase_17: "Emotional Defense",
+  phase_16: "Use-Case Variants",
+  phase_17: "Constraint Boundary Protection",
   phase_18: "Cross-Platform Mapping",
   phase_19: "Integrity Pre-Compilation",
   phase_20: "Final Integrity Audit",
   phase_21: "Decision Binding",
-  phase_22: "Collapse Point Localization",
-  phase_23: "Residual Signal Extraction",
+  phase_22: "Reasoning Boundary Localization",
+  phase_23: "Persistent Signal Extraction",
   phase_24: "Final Output Delivery",
 };
 
@@ -475,7 +475,7 @@ function renderText(report: StructuredReportJson): string {
       lines.push(`  ${label}: ${items.join(", ")}`);
     };
 
-    lines.push("  ── Literal Observation ──");
+    lines.push("  ── Raw Input Cataloguing ──");
     textField("Surface Layer", b.literalObservation?.surfaceLayer);
     textField("Structural Layer", b.literalObservation?.structuralLayer);
     textField("Contextual Layer", b.literalObservation?.contextualLayer);
@@ -800,7 +800,7 @@ function renderHtml(report: StructuredReportJson): string {
         <h2 class="section-title">Output Bundle</h2>
 
         <div class="bundle-group">
-          <h3 class="subsection-title">Literal Observation</h3>
+          <h3 class="subsection-title">Raw Input Cataloguing</h3>
           <div class="bundle-fields">
             ${bundleField("Surface Layer", b.literalObservation?.surfaceLayer)}
             ${bundleField("Structural Layer", b.literalObservation?.structuralLayer)}

@@ -309,20 +309,20 @@ ALL_PHASE_IDS.forEach((id) => {
 });
 
 const PHASE_NAME_MAP: Record<string, string> = {
-  phase_1: "Literal Observation", phase_2: "Symbolic Parsing", phase_3: "Emotional Tone Mapping",
-  phase_4: "Legal Risk Tiering", phase_5: "Output Correction Layer", phase_6: "Identity Tiering",
+  phase_1: "Raw Input Cataloguing", phase_2: "Signal Decomposition", phase_3: "Sentiment Vector Mapping",
+  phase_4: "Compliance Risk Tiering", phase_5: "Recursive Validation Layer", phase_6: "Priority Hierarchy Construction",
   phase_7: "Output Construction", phase_8: "Platform Risk Mitigation", phase_9: "Tag Reporting",
   phase_9b: "Evidence Credibility", phase_10: "Affiliate Prompts", phase_11: "Bundle Construction",
   phase_12: "Marketing Voice", phase_13: "Placeholder Handling", phase_14: "SEO Construction",
-  phase_15: "Suppression Risk", phase_15b: "Resonance Synthesis", phase_16: "Symbolic Variants",
-  phase_17: "Emotional Defense", phase_18: "Cross-Platform Mapping", phase_19: "Integrity Pre-Compilation",
-  phase_20: "Final Integrity Audit", phase_21: "Decision Binding", phase_22: "Collapse Point Localization",
-  phase_23: "Residual Signal Extraction", phase_24: "Final Output Delivery",
-  psych_1: "Psych: Literal Observation Lock", psych_2: "Psych: Symbolic Parsing",
-  psych_3: "Psych: Emotional Tone Mapping", psych_4: "Psych: Trauma Signal Reconstruction",
-  psych_5: "Psych: Identity Tiering", psych_6: "Psych: Psychographic Resonance",
-  psych_7: "Psych: Therapeutic Readiness", psych_8: "Psych: Trauma Sequence Unpacking",
-  psych_9: "Psych: Integration & Synthesis", psych_10: "Psych: Final Psychological Profile",
+  phase_15: "Suppression Risk", phase_15b: "Behavioral Signal Synthesis", phase_16: "Use-Case Variants",
+  phase_17: "Constraint Boundary Protection", phase_18: "Cross-Platform Mapping", phase_19: "Integrity Pre-Compilation",
+  phase_20: "Final Integrity Audit", phase_21: "Decision Binding", phase_22: "Reasoning Boundary Localization",
+  phase_23: "Persistent Signal Extraction", phase_24: "Final Output Delivery",
+  psych_1: "Deep: Raw Input Cataloguing", psych_2: "Deep: Signal Decomposition",
+  psych_3: "Deep: Sentiment Vector Mapping", psych_4: "Deep: Causal Chain Reconstruction",
+  psych_5: "Deep: Priority Hierarchy Construction", psych_6: "Deep: Pattern Alignment Mapping",
+  psych_7: "Deep: Actionability Assessment", psych_8: "Deep: Causal Sequence Analysis",
+  psych_9: "Deep: Compatibility Mapping", psych_10: "Deep: Integration & Synthesis",
 };
 
 const activeSequentialLoops = new Set<number>();
@@ -2443,13 +2443,13 @@ export function _legacyEvaluateRouteAdaptation(
         && !/\b(emotional|vulnerable|personal|sensitive|intimate)\b/i.test(spineOutput)) {
       if (remaining.has("phase_17") && !completedPhaseIds.has("phase_17")) {
         result.removed.push("phase_17");
-        result.reasons.push("phase_3 determines content is factual/clinical with no emotional vulnerability → deactivating phase_17 (Emotional Defense)");
+        result.reasons.push("phase_3 determines content is factual/clinical with no emotional vulnerability → deactivating phase_17 (Constraint Boundary Protection)");
       }
     }
     if (/\b(identity\s+conflict|self.?concept\s+tension|role\s+confusion|identity\s+crisis)\b/i.test(spineOutput)) {
       if (!remaining.has("phase_6") && !completedPhaseIds.has("phase_6")) {
         result.added.push("phase_6");
-        result.reasons.push("phase_3 detected identity conflict signals → reactivating phase_6 (Identity Tiering)");
+        result.reasons.push("phase_3 detected identity conflict signals → reactivating phase_6 (Priority Hierarchy Construction)");
       }
     }
   }
@@ -2467,7 +2467,7 @@ export function _legacyEvaluateRouteAdaptation(
     if (/\b(identity\s+conflict|self.?concept|identity\s+crisis|identity\s+fragmentation)\b/i.test(spineOutput)) {
       if (!remaining.has("phase_6") && !completedPhaseIds.has("phase_6")) {
         result.added.push("phase_6");
-        result.reasons.push("psych_4 (Trauma Signal) surfaced identity conflict → reactivating phase_6 (Identity Tiering)");
+        result.reasons.push("psych_4 (Causal Chain) surfaced identity conflict → reactivating phase_6 (Priority Hierarchy Construction)");
       }
     }
   }

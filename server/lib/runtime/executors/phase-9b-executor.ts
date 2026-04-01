@@ -1767,8 +1767,8 @@ function extractEvidenceFromAuditLogs(logs: Array<{ action: string; output?: str
       const phaseId = details?.phaseId as string | undefined;
 
       let sourceName = "protocol phase output";
-      if (phaseId === "phase_1") sourceName = "Phase I: Literal Observation";
-      else if (phaseId === "phase_2") sourceName = "Phase II: Symbolic Interpretation";
+      if (phaseId === "phase_1") sourceName = "Phase I: Raw Input Cataloguing";
+      else if (phaseId === "phase_2") sourceName = "Phase II: Signal Decomposition";
       else if (phaseId === "phase_3") sourceName = "Phase III: Emotional/Tonal Analysis";
       else if (phaseId === "phase_9") sourceName = "Phase IX: Traffic Simulation and Discovery Forecasting";
       else if (phaseId) sourceName = `Phase ${phaseId} output`;
@@ -1807,8 +1807,8 @@ function extractEvidenceFromAuditLogs(logs: Array<{ action: string; output?: str
       if (details) {
         items.push({
           rawText: `Behavioral resonance scores: symbolic=${details.symbolicStrength}, emotional=${details.emotionalAlignment}, identity=${details.identityResonance}, behavioral=${details.behavioralConfirmation}, combined=${details.combinedScore}. Citation count: ${details.citationCount}. Behavioral events: ${details.behavioralEventCount}.`,
-          sourceName: "Phase XV-B Behavioral Resonance Synthesis (aggregated behavioral metrics)",
-          collectionContext: "System-computed behavioral resonance synthesis",
+          sourceName: "Phase XV-B Behavioral Signal Synthesis (aggregated behavioral metrics)",
+          collectionContext: "System-computed behavioral signal synthesis",
           timestampOrDateRange: "current_session",
         });
       }

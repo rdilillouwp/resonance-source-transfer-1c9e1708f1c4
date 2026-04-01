@@ -5,7 +5,7 @@
   "phases": [
     {
       "id": "phase_1",
-      "name": "Literal Observation Layer",
+      "name": "Raw Input Cataloguing Layer",
       "order": 1,
       "description": "Pure visual/textual analysis with zero symbolic interpretation. Separates form from meaning. All literal elements catalogued before any interpretation begins.",
       "requiredInputs": [
@@ -62,9 +62,9 @@
     },
     {
       "id": "phase_2",
-      "name": "Symbolic Parsing Layer",
+      "name": "Signal Decomposition Layer",
       "order": 2,
-      "description": "Systematic symbolic interpretation of literal elements from Phase I. Applies multiple symbolic lenses including irony, nostalgia, kink signals, queer coding, protest/defiance, visual metaphor, and emotional projection.",
+      "description": "Systematic signal decomposition of catalogued elements from Phase I. Applies multiple analytical lenses including irony detection, temporal references, identity subtext, opposition signals, metaphorical content, and projected sentiment.",
       "requiredInputs": [
         "phase_1_output"
       ],
@@ -115,9 +115,9 @@
     },
     {
       "id": "phase_3",
-      "name": "Emotional Tone Mapping and Recursive Resonance Assignment",
+      "name": "Sentiment Vector Mapping and Recursive Calibration",
       "order": 3,
-      "description": "Maps emotional tone from symbolic layer. Assigns tone codes, emotional arcs, and resonance frequencies. Feeds into copy generation and platform calibration.",
+      "description": "Maps sentiment vectors from the decomposition layer. Assigns tone codes, sentiment arcs, and calibration frequencies. Feeds into copy generation and platform calibration.",
       "requiredInputs": [
         "phase_2_output"
       ],
@@ -163,9 +163,9 @@
     },
     {
       "id": "phase_4",
-      "name": "Legal Risk Tiering and Symbolic Transformation Defense",
+      "name": "Compliance Risk Tiering and Transformation Defense",
       "order": 4,
-      "description": "Classifies content by legal risk tier. Applies symbolic transformation defenses. Determines protected expression status. Assigns parody, satire, and commentary qualifiers.",
+      "description": "Classifies content by compliance risk tier. Applies transformation defenses. Determines protected expression status. Assigns parody, satire, and commentary qualifiers.",
       "requiredInputs": [
         "phase_3_output"
       ],
@@ -214,7 +214,7 @@
     },
     {
       "id": "phase_5",
-      "name": "Emotional Validation and Output Correction Layer",
+      "name": "Recursive Validation and Output Correction Layer",
       "order": 5,
       "description": "Recursive validation pass. Checks all prior phases for coherence and completeness. Triggers re-execution of failed phases. Ensures no structural compression occurred.",
       "requiredInputs": [
@@ -264,9 +264,9 @@
     },
     {
       "id": "phase_6",
-      "name": "Identity Tiering and Symbolic Alignment Enforcement",
+      "name": "Priority Hierarchy Construction and Alignment Enforcement",
       "order": 6,
-      "description": "Detects and classifies identity signals. Assigns identity tier. Enforces alignment between symbolic layer and identity expression. Applies appropriate voice and tone constraints.",
+      "description": "Detects and classifies priority signals. Assigns priority tier. Enforces alignment between decomposition layer and priority expression. Applies appropriate voice and tone constraints.",
       "requiredInputs": [
         "phase_5_output"
       ],
@@ -553,9 +553,9 @@
     },
     {
       "id": "phase_12",
-      "name": "Marketing Voice, Audience Resonance, and Tone Variant Finalization",
+      "name": "Marketing Voice, Audience Alignment, and Tone Variant Finalization",
       "order": 12,
-      "description": "Finalizes marketing voice for each audience segment. Applies audience resonance prediction. Generates final tone variants for all platforms.",
+      "description": "Finalizes marketing voice for each audience segment. Applies audience alignment prediction. Generates final tone variants for all platforms.",
       "requiredInputs": [
         "phase_11_output"
       ],
@@ -596,9 +596,9 @@
     },
     {
       "id": "phase_13",
-      "name": "Placeholder Handling and Symbolic Use-Case Embedding",
+      "name": "Placeholder Handling and Use-Case Constraint Embedding",
       "order": 13,
-      "description": "Handles placeholder content with protocol-compliant symbolic substitutions. Embeds use-case symbolism for edge cases and ambiguous inputs.",
+      "description": "Handles placeholder content with protocol-compliant constraint substitutions. Embeds use-case constraints for edge cases and ambiguous inputs.",
       "requiredInputs": [
         "phase_12_output"
       ],
@@ -725,8 +725,8 @@
     },
     {
       "id": "phase_15b",
-      "name": "Behavioral Resonance Synthesis",
-      "description": "System-computed phase that synthesizes behavioral observation data, academic research citations, and symbolic structure into evidence-backed resonance scores. Uses AI model to produce a resonance assessment combining heuristic scoring with research validation.",
+      "name": "Behavioral Signal Synthesis",
+      "description": "System-computed phase that synthesizes behavioral observation data, academic research citations, and structured analysis into evidence-backed signal scores. Uses AI model to produce an assessment combining heuristic scoring with research validation.",
       "moduleOwner": "system",
       "requiredHeadings": [],
       "nextPhaseIds": [
@@ -737,9 +737,9 @@
     },
     {
       "id": "phase_16",
-      "name": "Symbolic Use-Case Variant Generation",
+      "name": "Use-Case Variant Generation",
       "order": 16,
-      "description": "Generates symbolic use-case variants for edge cases, niche markets, and cross-platform deployment.",
+      "description": "Generates use-case variants for edge cases, niche markets, and cross-platform deployment.",
       "requiredInputs": [
         "phase_15_output"
       ],
@@ -778,9 +778,9 @@
     },
     {
       "id": "phase_17",
-      "name": "Emotional Defense and Identity Protection Layer",
+      "name": "Constraint Boundary and Output Protection Layer",
       "order": 17,
-      "description": "Applies emotional defense protocols. Protects identity-sensitive outputs. Enforces representation safety guidelines.",
+      "description": "Applies constraint boundary protocols. Protects sensitive outputs. Enforces representation safety guidelines.",
       "requiredInputs": [
         "phase_16_output"
       ],
@@ -998,7 +998,7 @@
     },
     {
       "id": "phase_22",
-      "name": "Collapse Point Localization",
+      "name": "Reasoning Boundary Localization",
       "order": 22,
       "description": "Identifies the precise point where all prior reasoning becomes insufficient, unstable, or self-contradictory. Does NOT generate new conclusions — it isolates the structural limit.",
       "requiredInputs": [
@@ -1048,9 +1048,9 @@
     },
     {
       "id": "phase_23",
-      "name": "Residual Signal Extraction",
+      "name": "Persistent Signal Extraction",
       "order": 23,
-      "description": "Identifies what remains structurally valid after the collapse point. Extracts persistent tensions, values, and conditions that survive despite reasoning failure.",
+      "description": "Identifies what remains structurally valid after the reasoning boundary. Extracts persistent tensions, values, and conditions that survive despite reasoning failure.",
       "requiredInputs": [
         "phase_22_output"
       ],
@@ -1131,7 +1131,7 @@
     },
     {
       "id": "psych_1",
-      "name": "Literal Observation Lock",
+      "name": "Raw Input Cataloguing",
       "order": 101,
       "description": "Pure cataloguing of every song, artist, album, or playlist item. Zero symbolic interpretation. Extract language, delivery style, instrumentation, textual elements, and visual themes for each item. No tone assignment, no metaphor, no emotional inference.",
       "requiredInputs": [
@@ -1176,9 +1176,9 @@
     },
     {
       "id": "psych_2",
-      "name": "Symbolic Parsing",
+      "name": "Signal Decomposition",
       "order": 102,
-      "description": "Transform each observed element from literal to symbolic function. Identify stacked symbols across tracks. Perform symbolic recasting of every catalogued item from Phase I. No emotional tone assignment yet.",
+      "description": "Transform each observed element from literal to signal function. Identify stacked signals across tracks. Perform signal recasting of every catalogued item from Phase I. No sentiment assignment yet.",
       "requiredInputs": [
         "psych_1_output"
       ],
@@ -1219,9 +1219,9 @@
     },
     {
       "id": "psych_3",
-      "name": "Emotional Tone Mapping",
+      "name": "Sentiment Vector Mapping",
       "order": 103,
-      "description": "Assign emotional tone codes to each track via structural resonance, not mood inference. Map primary tone code, secondary tones, emotional arc, and detect the overall emotional shape. Identify recursive contradictions in the emotional architecture.",
+      "description": "Assign sentiment codes to each track via structural analysis, not mood inference. Map primary tone code, secondary tones, sentiment arc, and detect the overall sentiment shape. Identify recursive contradictions in the architecture.",
       "requiredInputs": [
         "psych_2_output"
       ],
@@ -1260,9 +1260,9 @@
     },
     {
       "id": "psych_4",
-      "name": "Trauma Signal Reconstruction",
+      "name": "Causal Chain Reconstruction",
       "order": 104,
-      "description": "Triangulate each track against emotional reversal indicators to reconstruct trauma signals. Identify symbol clusters, map them to trauma signals and profile outcomes. Detect the central emotional paradox. This is structural observation, not diagnosis.",
+      "description": "Triangulate each track against reversal indicators to reconstruct causal chains. Identify signal clusters, map them to causal signals and profile outcomes. Detect the central structural paradox. This is structural observation, not diagnosis.",
       "requiredInputs": [
         "psych_3_output"
       ],
@@ -1301,9 +1301,9 @@
     },
     {
       "id": "psych_5",
-      "name": "Identity Tiering",
+      "name": "Priority Hierarchy Construction",
       "order": 105,
-      "description": "Identify all symbolic voices the subject speaks from. Assign identity tiers with justification grounded in specific track evidence. Build an identity map showing how tiers interact. Verify multiple-voice condition and symbolic recursion.",
+      "description": "Identify all distinct voices the subject speaks from. Assign priority tiers with justification grounded in specific track evidence. Build a hierarchy map showing how tiers interact. Verify multiple-voice condition and structural recursion.",
       "requiredInputs": [
         "psych_4_output"
       ],
@@ -1341,9 +1341,9 @@
     },
     {
       "id": "psych_6",
-      "name": "Psychographic Resonance Map",
+      "name": "Pattern Alignment Mapping",
       "order": 106,
-      "description": "Match the subject's symbolic and emotional output against deep psychological archetypes. Identify primary, secondary, and tertiary resonance archetypes with signature markers. Build a resistance map showing traits, symbolic evidence, and psychological manifestation. Identify primary wound and primary defense. Construct the symbolic core.",
+      "description": "Match the subject's signal and sentiment output against deep structural archetypes. Identify primary, secondary, and tertiary alignment archetypes with signature markers. Build a resistance map showing traits, signal evidence, and structural manifestation. Identify primary constraint and primary defense. Construct the structural core.",
       "requiredInputs": [
         "psych_5_output"
       ],
@@ -1384,9 +1384,9 @@
     },
     {
       "id": "psych_7",
-      "name": "Therapeutic Readiness Assessment",
+      "name": "Actionability Assessment",
       "order": 107,
-      "description": "Decode what therapy must pass through for this subject. Identify readiness factors (what they can do), resistance vectors (what will be rejected), the trauma loop reconstruction, and therapy red flags. This phase does not diagnose — it maps the structural landscape a therapist would navigate.",
+      "description": "Assess actionability pathways for this subject. Identify readiness factors (what they can do), resistance vectors (what will be rejected), the feedback loop reconstruction, and intervention red flags. This phase does not diagnose — it maps the structural landscape for intervention.",
       "requiredInputs": [
         "psych_6_output"
       ],
@@ -1429,9 +1429,9 @@
     },
     {
       "id": "psych_8",
-      "name": "Trauma Sequence Unpacking",
+      "name": "Causal Sequence Analysis",
       "order": 108,
-      "description": "Full chronological and structural unpacking of the trauma sequence. Identify the order of wounding, the adaptive responses at each stage, the current stabilization strategy, and what remains unprocessed. Map the full trauma architecture as a system, not a list of events.",
+      "description": "Full chronological and structural unpacking of the causal sequence. Identify the order of events, the adaptive responses at each stage, the current stabilization strategy, and what remains unprocessed. Map the full causal architecture as a system, not a list of events.",
       "requiredInputs": [
         "psych_7_output"
       ],
@@ -1471,9 +1471,9 @@
     },
     {
       "id": "psych_9",
-      "name": "Relationship Compatibility Map",
+      "name": "Compatibility Structure Mapping",
       "order": 109,
-      "description": "Construct the ideal partner symbol structure based on the subject's emotional architecture. Identify what the subject needs vs what they seek, compatible archetypes, incompatible patterns, and the relationship paradox. Map attachment style indicators and intimacy architecture.",
+      "description": "Construct the ideal partner structure based on the subject's structural architecture. Identify what the subject needs vs what they seek, compatible archetypes, incompatible patterns, and the structural paradox. Map attachment style indicators and relationship architecture.",
       "requiredInputs": [
         "psych_8_output"
       ],
@@ -1514,9 +1514,9 @@
     },
     {
       "id": "psych_10",
-      "name": "Ritual Repair and Healing Gateway",
+      "name": "Integration and Synthesis Gateway",
       "order": 110,
-      "description": "Final synthesis and integration. Render the complete psychological portrait: core self, mask, hidden voice. Identify healing pathways grounded in the symbolic evidence. Construct ritual repair suggestions based on the subject's own symbolic language. Produce the unified resonance profile.",
+      "description": "Final synthesis and integration. Render the complete structural profile: core self, projected self, latent patterns. Identify integration pathways grounded in the signal evidence. Construct integration suggestions based on the subject's own structural language. Produce the unified profile.",
       "requiredInputs": [
         "psych_9_output"
       ],
