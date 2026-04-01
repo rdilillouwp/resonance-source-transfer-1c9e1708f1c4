@@ -401,11 +401,14 @@ export function shouldQuarantine(
 }
 
 export async function runConflictDetection(
-  sessionId: number
+  sessionId: number,
+  signal?: AbortSignal
 ): Promise<ConflictReport> {
   const claims = await storage.getEvidenceClaimsBySession(sessionId);
   const items = await storage.getEvidenceItemsBySession(sessionId);
   const scores = await storage.getCredibilityScoresBySession(sessionId);
+
+  if (signal?.aborted) throw new Error("ECRE conflict detection aborted by signal");
 
   const itemMap = new Map(items.map(i => [i.id, i]));
   const scoreMap = new Map(scores.map(s => [s.claimId, s]));
@@ -431,9 +434,16 @@ export async function runConflictDetection(
 
   const quarantinedClaimIds = new Set<number>();
   const memoryBlockedClaimIds = new Set<number>();
+  let comparisonsInBatch = 0;
 
   for (let i = 0; i < claims.length; i++) {
     for (let j = i + 1; j < claims.length; j++) {
+      if (signal?.aborted) throw new Error("ECRE conflict detection aborted by signal");
+      comparisonsInBatch++;
+      if (comparisonsInBatch >= 50) {
+        await new Promise<void>(resolve => setImmediate(resolve));
+        comparisonsInBatch = 0;
+      }
       const claimA = claims[i];
       const claimB = claims[j];
       const itemA = claimToItem.get(claimA.id);

@@ -253,6 +253,10 @@ export async function executeWithRetry(
   }
 
   for (let attempt = 0; attempt <= phase.retryLimit; attempt++) {
+    if (ctx.signal?.aborted) {
+      throw new Error(`Phase ${phase.id} aborted by signal before attempt ${attempt}`);
+    }
+
     if (attempt > 0) {
       let retryType: "content_failure" | "external_constraint" | "infrastructure_retry" = "content_failure";
       if (lastAttemptWasInfrastructureFailure) {
@@ -334,6 +338,10 @@ export async function executeWithRetry(
       completionTokens += callResult.completionTokens;
       model = callResult.model;
 
+      if (ctx.signal?.aborted) {
+        throw new Error(`Phase ${phase.id} aborted by signal after model call`);
+      }
+
       const MAX_CONTINUATIONS = 3;
       const CONTINUATION_TOKENS = 16000;
       const CONTINUATION_TAIL_CHARS = 6000;
@@ -344,7 +352,7 @@ export async function executeWithRetry(
       let continuations = 0;
       let lastFinishReason = callResult.finishReason;
 
-      while (isTruncated(lastFinishReason) && continuations < MAX_CONTINUATIONS) {
+      while (isTruncated(lastFinishReason) && continuations < MAX_CONTINUATIONS && !ctx.signal?.aborted) {
         continuationMessages = [
           ...continuationMessages,
           { role: "assistant" as const, content: output.slice(-CONTINUATION_TAIL_CHARS) },

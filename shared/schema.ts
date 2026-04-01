@@ -86,6 +86,7 @@ export const sessions = pgTable("sessions", {
   verificationId: text("verification_id"),
   executionVersion: text("execution_version"),
   protocolVersion: text("protocol_version"),
+  lastPhaseCompletedAt: timestamp("last_phase_completed_at"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });

@@ -1,4 +1,4 @@
-import { storage } from "../../../storage";
+import { storage, type TransactionDB } from "../../../storage";
 import { logSessionEvent } from "../audit-logger";
 import { createHash } from "crypto";
 import type {
@@ -8,6 +8,14 @@ import type {
   EvidenceConflict,
   BroadTermDefinition,
   EvidenceDecisionOutcome,
+} from "@shared/schema";
+import {
+  evidenceItems,
+  evidenceClaims,
+  credibilityDimensionScores,
+  evidenceConflicts,
+  broadTermDefinitions,
+  evidenceDecisionOutcomes,
 } from "@shared/schema";
 
 // ── Source Type Classification (Section 3) ────────────────────────────────────
@@ -1373,11 +1381,78 @@ interface SummaryTableRow {
   decisionClass: number;
 }
 
-export async function executePhase9B(input: Phase9BInput): Promise<Phase9BResult> {
-  const { sessionId } = input;
+const PHASE_9B_TIMEOUT_MS = 120_000;
+const PHASE_9B_MAX_RETRIES = 2;
+const CONFLICT_BATCH_SIZE = 50;
 
-  await storage.clearEvidenceBySession(sessionId);
+function yieldToEventLoop(): Promise<void> {
+  return new Promise(resolve => setImmediate(resolve));
+}
 
+export async function executePhase9B(input: Phase9BInput & { signal?: AbortSignal }): Promise<Phase9BResult> {
+  const { sessionId, signal: externalSignal } = input;
+
+  for (let attempt = 0; attempt <= PHASE_9B_MAX_RETRIES; attempt++) {
+    if (externalSignal?.aborted) throw new Error("Phase 9b aborted by signal");
+
+    const attemptAbort = new AbortController();
+    const combinedSignal = attemptAbort.signal;
+
+    if (externalSignal) {
+      const onExternalAbort = () => attemptAbort.abort();
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+
+    try {
+      if (attempt > 0) {
+        await logSessionEvent(sessionId, "phase_9b_retry", { sessionId, attempt });
+        await storage.clearEvidenceBySession(sessionId);
+      }
+
+      let timeoutTimer: ReturnType<typeof setTimeout> | null = null;
+      try {
+        const result = await Promise.race([
+          executePhase9BInternal(sessionId, combinedSignal),
+          new Promise<never>((_, reject) => {
+            timeoutTimer = setTimeout(() => {
+              attemptAbort.abort();
+              reject(new Error(`Phase 9b timed out after ${PHASE_9B_TIMEOUT_MS / 1000}s`));
+            }, PHASE_9B_TIMEOUT_MS);
+            combinedSignal.addEventListener("abort", () => { if (timeoutTimer) clearTimeout(timeoutTimer); reject(new Error("Phase 9b aborted by signal")); }, { once: true });
+          }),
+        ]);
+        return result;
+      } finally {
+        if (timeoutTimer) clearTimeout(timeoutTimer);
+      }
+    } catch (err: unknown) {
+      attemptAbort.abort();
+      const errMsg = err instanceof Error ? err.message : String(err);
+
+      const isAbort = externalSignal?.aborted || errMsg.includes("aborted");
+      if (isAbort && externalSignal?.aborted) throw err;
+
+      await logSessionEvent(sessionId, "phase_9b_attempt_failed", {
+        sessionId,
+        attempt,
+        error: errMsg,
+        maxRetries: PHASE_9B_MAX_RETRIES,
+      });
+
+      if (attempt >= PHASE_9B_MAX_RETRIES) {
+        try { await storage.clearEvidenceBySession(sessionId); } catch {}
+        throw err;
+      }
+
+      try { await storage.clearEvidenceBySession(sessionId); } catch {}
+      await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
+    }
+  }
+
+  throw new Error("Phase 9b exhausted all retries");
+}
+
+async function executePhase9BInternal(sessionId: number, signal?: AbortSignal): Promise<Phase9BResult> {
   await logSessionEvent(sessionId, "phase_9b_started", { sessionId });
 
   const auditLogs = await storage.getAuditLogs(sessionId);
@@ -1400,6 +1475,8 @@ export async function executePhase9B(input: Phase9BInput): Promise<Phase9BResult
     };
   }
 
+  if (signal?.aborted) throw new Error("Phase 9b aborted by signal");
+
   const processedWithRaw = rawEvidenceItems.map(raw => ({
     raw,
     processed: processEvidenceItem(raw),
@@ -1409,137 +1486,150 @@ export async function executePhase9B(input: Phase9BInput): Promise<Phase9BResult
   const allStoredClaims: EvidenceClaim[] = [];
   const allStoredScores: CredibilityDimensionScore[] = [];
   const allStoredDecisions: EvidenceDecisionOutcome[] = [];
-
-  for (const { raw, processed } of processedWithRaw) {
-    const storedItem = await storage.createEvidenceItem({
-      sessionId,
-      evidenceItemId: processed.evidenceItemId,
-      rawText: raw.rawText,
-      sourceName: raw.sourceName,
-      sourceType: processed.sourceType,
-      sourceClass: processed.sourceClass,
-      evidenceType: processed.evidenceType,
-      collectionContext: raw.collectionContext || null,
-      timestampOrDateRange: raw.timestampOrDateRange || null,
-      targetModel: raw.targetModel || null,
-      sourceDefaultPrior: String(processed.defaultPrior),
-      baseCredibilityScore: String(processed.baseCredibilityScore),
-      evidentiaryStrength: String(processed.evidentiaryStrength),
-      reasoningWeight: String(processed.reasoningWeight),
-      decisionClass: processed.decision.decisionClass,
-      eliminationPrivilege: processed.eliminationPrivilege,
-      memoryStatus: processed.memoryStatus,
-      explanatoryNotes: processed.explanatoryNotes,
-    });
-    allStoredItems.push(storedItem);
-
-    for (const claim of processed.claims) {
-      const storedClaim = await storage.createEvidenceClaim({
-        evidenceItemId: storedItem.id,
-        sessionId,
-        claimId: claim.claimId,
-        claimText: claim.claimText,
-        claimCategory: claim.claimCategory,
-        claimTarget: claim.claimTarget,
-        claimScope: claim.claimScope,
-        temporalScope: claim.temporalScope,
-        populationScope: claim.populationScope,
-        measurementType: claim.measurementType,
-        normalizedText: claim.claimText.toLowerCase().trim().replace(/\s+/g, " "),
-        originalSourceReference: raw.sourceName || null,
-      });
-      allStoredClaims.push(storedClaim);
-
-      const storedScore = await storage.createCredibilityDimensionScore({
-        claimId: storedClaim.id,
-        sessionId,
-        traceability: String(claim.dimensions.traceability),
-        verification: String(claim.dimensions.verification),
-        methodologicalQuality: String(claim.dimensions.methodologicalQuality),
-        sampleAdequacy: String(claim.dimensions.sampleAdequacy),
-        domainRelevance: String(claim.dimensions.domainRelevance),
-        temporalRelevance: String(claim.dimensions.temporalRelevance),
-        independence: String(claim.dimensions.independence),
-        internalConsistency: String(claim.dimensions.internalConsistency),
-        crossEvidenceConsistency: String(claim.dimensions.crossEvidenceConsistency),
-        falsifiability: String(claim.dimensions.falsifiability),
-        constructPrecision: String(claim.dimensions.constructPrecision),
-        manipulationRisk: String(claim.dimensions.manipulationRisk),
-        baseCredibilityScore: String(claim.baseCredibility),
-        evidentiaryStrength: String(claim.evidentiaryStrength),
-        reasoningWeight: String(claim.reasoningWeight),
-        researchSpecific: processed.researchSpecific,
-        telemetrySpecific: processed.telemetrySpecific,
-        surveySpecific: processed.surveySpecific,
-      });
-      allStoredScores.push(storedScore);
-    }
-
-    for (const btDef of processed.broadTermDefinitions) {
-      await storage.createBroadTermDefinition({
-        sessionId,
-        termName: btDef.termName,
-        localOperationalDefinition: btDef.definition,
-        measurableIndicators: btDef.indicators,
-        ambiguityNotes: btDef.notes,
-      });
-    }
-
-    const storedDecision = await storage.createEvidenceDecisionOutcome({
-      sessionId,
-      evidenceItemId: storedItem.id,
-      decisionClass: processed.decision.decisionClass,
-      decisionLabel: processed.decision.label,
-      canInfluencePredictions: processed.decision.canInfluencePredictions,
-      canEliminateModels: processed.decision.canEliminateModels,
-      canEnterMemory: processed.decision.canEnterMemory,
-      reasoning: processed.explanatoryNotes,
-    });
-    allStoredDecisions.push(storedDecision);
-  }
-
   let conflictCount = 0;
-  const allProcessedForConflict = processedWithRaw.map(pw => pw.processed);
-  for (let i = 0; i < allStoredClaims.length; i++) {
-    for (let j = i + 1; j < allStoredClaims.length; j++) {
-      const claimA = allStoredClaims[i];
-      const claimB = allStoredClaims[j];
 
-      if (!claimsAreContradictory(
-        { text: claimA.claimText, claimCategory: claimA.claimCategory, claimTarget: claimA.claimTarget },
-        { text: claimB.claimText, claimCategory: claimB.claimCategory, claimTarget: claimB.claimTarget },
-      )) continue;
+  await storage.runPhase9BTransaction(sessionId, async (tx: TransactionDB) => {
+    for (const { raw, processed } of processedWithRaw) {
+      if (signal?.aborted) throw new Error("Phase 9b aborted by signal");
 
-      const procA = allProcessedForConflict.flatMap(p => p.claims).find(c => c.claimId === claimA.claimId);
-      const procB = allProcessedForConflict.flatMap(p => p.claims).find(c => c.claimId === claimB.claimId);
-      if (!procA || !procB) continue;
+      const [storedItem] = await tx.insert(evidenceItems).values({
+        sessionId,
+        evidenceItemId: processed.evidenceItemId,
+        rawText: raw.rawText,
+        sourceName: raw.sourceName,
+        sourceType: processed.sourceType,
+        sourceClass: processed.sourceClass,
+        evidenceType: processed.evidenceType,
+        collectionContext: raw.collectionContext || null,
+        timestampOrDateRange: raw.timestampOrDateRange || null,
+        targetModel: raw.targetModel || null,
+        sourceDefaultPrior: String(processed.defaultPrior),
+        baseCredibilityScore: String(processed.baseCredibilityScore),
+        evidentiaryStrength: String(processed.evidentiaryStrength),
+        reasoningWeight: String(processed.reasoningWeight),
+        decisionClass: processed.decision.decisionClass,
+        eliminationPrivilege: processed.eliminationPrivilege,
+        memoryStatus: processed.memoryStatus,
+        explanatoryNotes: processed.explanatoryNotes,
+      }).returning();
+      allStoredItems.push(storedItem);
 
-      const srcA = allProcessedForConflict.find(p => p.claims.some(c => c.claimId === claimA.claimId));
-      const srcB = allProcessedForConflict.find(p => p.claims.some(c => c.claimId === claimB.claimId));
-      if (!srcA || !srcB) continue;
-
-      const conflict = resolveConflict(
-        { text: claimA.claimText, scope: claimA.claimScope || undefined, temporalScope: claimA.temporalScope || undefined, measurementType: claimA.measurementType || undefined, credibility: procA.baseCredibility, sourceClass: srcA.sourceClass },
-        { text: claimB.claimText, scope: claimB.claimScope || undefined, temporalScope: claimB.temporalScope || undefined, measurementType: claimB.measurementType || undefined, credibility: procB.baseCredibility, sourceClass: srcB.sourceClass },
-      );
-
-      if (conflict.conflictStatus !== "no_real_conflict") {
-        await storage.createEvidenceConflict({
+      for (const claim of processed.claims) {
+        const [storedClaim] = await tx.insert(evidenceClaims).values({
+          evidenceItemId: storedItem.id,
           sessionId,
-          claimIdA: claimA.id,
-          claimIdB: claimB.id,
-          scopeMismatch: conflict.scopeMismatch,
-          measurementMismatch: conflict.measurementMismatch,
-          reliabilityAsymmetry: conflict.reliabilityAsymmetry,
-          independenceCheck: conflict.independenceCheck,
-          temporalSequenceCheck: conflict.temporalSequenceCheck,
-          conflictStatus: conflict.conflictStatus,
-          notes: conflict.notes,
+          claimId: claim.claimId,
+          claimText: claim.claimText,
+          claimCategory: claim.claimCategory,
+          claimTarget: claim.claimTarget,
+          claimScope: claim.claimScope,
+          temporalScope: claim.temporalScope,
+          populationScope: claim.populationScope,
+          measurementType: claim.measurementType,
+          normalizedText: claim.claimText.toLowerCase().trim().replace(/\s+/g, " "),
+          originalSourceReference: raw.sourceName || null,
+        }).returning();
+        allStoredClaims.push(storedClaim);
+
+        const [storedScore] = await tx.insert(credibilityDimensionScores).values({
+          claimId: storedClaim.id,
+          sessionId,
+          traceability: String(claim.dimensions.traceability),
+          verification: String(claim.dimensions.verification),
+          methodologicalQuality: String(claim.dimensions.methodologicalQuality),
+          sampleAdequacy: String(claim.dimensions.sampleAdequacy),
+          domainRelevance: String(claim.dimensions.domainRelevance),
+          temporalRelevance: String(claim.dimensions.temporalRelevance),
+          independence: String(claim.dimensions.independence),
+          internalConsistency: String(claim.dimensions.internalConsistency),
+          crossEvidenceConsistency: String(claim.dimensions.crossEvidenceConsistency),
+          falsifiability: String(claim.dimensions.falsifiability),
+          constructPrecision: String(claim.dimensions.constructPrecision),
+          manipulationRisk: String(claim.dimensions.manipulationRisk),
+          baseCredibilityScore: String(claim.baseCredibility),
+          evidentiaryStrength: String(claim.evidentiaryStrength),
+          reasoningWeight: String(claim.reasoningWeight),
+          researchSpecific: processed.researchSpecific,
+          telemetrySpecific: processed.telemetrySpecific,
+          surveySpecific: processed.surveySpecific,
+        }).returning();
+        allStoredScores.push(storedScore);
+      }
+
+      for (const btDef of processed.broadTermDefinitions) {
+        await tx.insert(broadTermDefinitions).values({
+          sessionId,
+          termName: btDef.termName,
+          localOperationalDefinition: btDef.definition,
+          measurableIndicators: btDef.indicators,
+          ambiguityNotes: btDef.notes,
         });
-        conflictCount++;
+      }
+
+      const [storedDecision] = await tx.insert(evidenceDecisionOutcomes).values({
+        sessionId,
+        evidenceItemId: storedItem.id,
+        decisionClass: processed.decision.decisionClass,
+        decisionLabel: processed.decision.label,
+        canInfluencePredictions: processed.decision.canInfluencePredictions,
+        canEliminateModels: processed.decision.canEliminateModels,
+        canEnterMemory: processed.decision.canEnterMemory,
+        reasoning: processed.explanatoryNotes,
+      }).returning();
+      allStoredDecisions.push(storedDecision);
+    }
+
+    const allProcessedForConflict = processedWithRaw.map(pw => pw.processed);
+    let comparisonsInBatch = 0;
+    for (let i = 0; i < allStoredClaims.length; i++) {
+      for (let j = i + 1; j < allStoredClaims.length; j++) {
+        if (signal?.aborted) throw new Error("Phase 9b aborted by signal during conflict resolution");
+
+        comparisonsInBatch++;
+        if (comparisonsInBatch >= CONFLICT_BATCH_SIZE) {
+          await yieldToEventLoop();
+          comparisonsInBatch = 0;
+        }
+
+        const claimA = allStoredClaims[i];
+        const claimB = allStoredClaims[j];
+
+        if (!claimsAreContradictory(
+          { text: claimA.claimText, claimCategory: claimA.claimCategory, claimTarget: claimA.claimTarget },
+          { text: claimB.claimText, claimCategory: claimB.claimCategory, claimTarget: claimB.claimTarget },
+        )) continue;
+
+        const procA = allProcessedForConflict.flatMap(p => p.claims).find(c => c.claimId === claimA.claimId);
+        const procB = allProcessedForConflict.flatMap(p => p.claims).find(c => c.claimId === claimB.claimId);
+        if (!procA || !procB) continue;
+
+        const srcA = allProcessedForConflict.find(p => p.claims.some(c => c.claimId === claimA.claimId));
+        const srcB = allProcessedForConflict.find(p => p.claims.some(c => c.claimId === claimB.claimId));
+        if (!srcA || !srcB) continue;
+
+        const conflict = resolveConflict(
+          { text: claimA.claimText, scope: claimA.claimScope || undefined, temporalScope: claimA.temporalScope || undefined, measurementType: claimA.measurementType || undefined, credibility: procA.baseCredibility, sourceClass: srcA.sourceClass },
+          { text: claimB.claimText, scope: claimB.claimScope || undefined, temporalScope: claimB.temporalScope || undefined, measurementType: claimB.measurementType || undefined, credibility: procB.baseCredibility, sourceClass: srcB.sourceClass },
+        );
+
+        if (conflict.conflictStatus !== "no_real_conflict") {
+          await tx.insert(evidenceConflicts).values({
+            sessionId,
+            claimIdA: claimA.id,
+            claimIdB: claimB.id,
+            scopeMismatch: conflict.scopeMismatch,
+            measurementMismatch: conflict.measurementMismatch,
+            reliabilityAsymmetry: conflict.reliabilityAsymmetry,
+            independenceCheck: conflict.independenceCheck,
+            temporalSequenceCheck: conflict.temporalSequenceCheck,
+            conflictStatus: conflict.conflictStatus,
+            notes: conflict.notes,
+          });
+          conflictCount++;
+        }
       }
     }
-  }
+  });
 
   const allProcessedFinal = processedWithRaw.map(pw => pw.processed);
   const nonQuarantinedForElim = processedWithRaw.filter(pw =>

@@ -1418,13 +1418,25 @@ export async function advanceSession(
   userApiKey?: string,
   inputContentType?: "interpretive" | "factual",
   imageData?: string,
-  analysisType?: AnalysisTypeSelection
+  analysisType?: AnalysisTypeSelection,
+  signal?: AbortSignal
 ): Promise<PhaseControllerResult> {
+  const lockAcquired = await storage.tryAcquireSessionLock(sessionId);
+  if (!lockAcquired) {
+    return {
+      success: false,
+      hardlocked: false,
+      sessionComplete: false,
+      nextPhaseIndex: -1,
+      message: `Session ${sessionId} is already being executed by another process`,
+    };
+  }
   incrementActiveSessions();
   try {
-    return await advanceSessionInner(sessionId, protocol, userInput, provider, userApiKey, inputContentType, imageData, analysisType);
+    return await advanceSessionInner(sessionId, protocol, userInput, provider, userApiKey, inputContentType, imageData, analysisType, signal);
   } finally {
     decrementActiveSessions();
+    await storage.releaseSessionLock(sessionId);
   }
 }
 
@@ -1436,7 +1448,8 @@ async function advanceSessionInner(
   userApiKey?: string,
   inputContentType?: "interpretive" | "factual",
   imageData?: string,
-  analysisType?: AnalysisTypeSelection
+  analysisType?: AnalysisTypeSelection,
+  signal?: AbortSignal
 ): Promise<PhaseControllerResult> {
   const session = await storage.getSession(sessionId);
   if (!session) {
@@ -1601,7 +1614,7 @@ async function advanceSessionInner(
   for (let i = 0; i < currentPhaseIndex; i++) {
     const priorPhase = phases[i];
     if (!passedPhaseIds.has(priorPhase.id)) {
-      const signal: PhaseCompletionSignal = {
+      const blockSignal: PhaseCompletionSignal = {
         phase: currentPhaseIndex + 1,
         phaseId: currentPhase.id,
         phaseName: currentPhase.name,
@@ -1614,14 +1627,14 @@ async function advanceSessionInner(
         dependenciesVerified: false,
         blockReason: `Prerequisite ${priorPhase.id} (${priorPhase.name}) has not passed`,
       };
-      await logPhaseCompletionSignal(sessionId, signal);
+      await logPhaseCompletionSignal(sessionId, blockSignal);
       return {
         success: false,
         hardlocked: false,
         sessionComplete: false,
         nextPhaseIndex: currentPhaseIndex,
         message: `BLOCKED: Phase ${currentPhaseIndex + 1} cannot execute  -  prerequisite ${priorPhase.id} not satisfied.`,
-        completionSignal: signal,
+        completionSignal: blockSignal,
         dependencyViolation: true,
       };
     }
@@ -1880,6 +1893,7 @@ async function advanceSessionInner(
     analysisType,
     shielded,
     routeProfile: (session.routeProfile as string) || undefined,
+    signal,
   };
 
   if (currentPhase.id === "phase_9b") {
@@ -1901,7 +1915,7 @@ async function advanceSessionInner(
     });
     const { executePhase9B } = await import("./executors/phase-9b-executor");
     try {
-      const phase9bResult = await executePhase9B({ sessionId });
+      const phase9bResult = await executePhase9B({ sessionId, signal });
       const { validatePhase9BOutput } = await import("./validators/index");
       const validation = validatePhase9BOutput(phase9bResult);
       if (validation.warnings.length > 0) {
@@ -1934,9 +1948,25 @@ async function advanceSessionInner(
         };
       }
       let ecreReport: { totalConflictPairs: number; resolvedCount: number; unresolvedCount: number; quarantinedClaims: number; memoryBlockedClaims: number } | null = null;
+      const ECRE_TIMEOUT_MS = 60_000;
       try {
         const { runConflictDetection } = await import("./ecre/conflict-engine");
-        ecreReport = await runConflictDetection(sessionId);
+        const ecreAbort = new AbortController();
+        if (signal) {
+          signal.addEventListener("abort", () => ecreAbort.abort(), { once: true });
+        }
+        let ecreTimer: ReturnType<typeof setTimeout> | null = null;
+        try {
+          ecreReport = await Promise.race([
+            runConflictDetection(sessionId, ecreAbort.signal),
+            new Promise<never>((_, reject) => {
+              ecreTimer = setTimeout(() => { ecreAbort.abort(); reject(new Error(`ECRE conflict detection timed out after ${ECRE_TIMEOUT_MS / 1000}s`)); }, ECRE_TIMEOUT_MS);
+              ecreAbort.signal.addEventListener("abort", () => { if (ecreTimer) clearTimeout(ecreTimer); reject(new Error("ECRE aborted by signal")); }, { once: true });
+            }),
+          ]);
+        } finally {
+          if (ecreTimer) clearTimeout(ecreTimer);
+        }
         await logSessionEvent(sessionId, "ecre_phase_complete", {
           totalConflictPairs: ecreReport.totalConflictPairs,
           resolvedCount: ecreReport.resolvedCount,
@@ -1945,7 +1975,7 @@ async function advanceSessionInner(
           memoryBlockedClaims: ecreReport.memoryBlockedClaims,
         });
       } catch (ecreErr: any) {
-        await logSessionEvent(sessionId, "ecre_error", { error: ecreErr?.message || String(ecreErr) });
+        await logSessionEvent(sessionId, "ecre_error", { error: ecreErr?.message || String(ecreErr), timedOut: ecreErr?.message?.includes("timed out") });
       }
 
       const ecreInfo = ecreReport
@@ -1965,7 +1995,7 @@ async function advanceSessionInner(
         phaseName: currentPhase.name,
         pipeline: "core",
       });
-      const signal: PhaseCompletionSignal = {
+      const passSignal: PhaseCompletionSignal = {
         phase: currentPhaseIndex + 1,
         phaseId: "phase_9b",
         phaseName: currentPhase.name,
@@ -1977,19 +2007,19 @@ async function advanceSessionInner(
         outputSize: output.length,
         dependenciesVerified: true,
       };
-      await logPhaseCompletionSignal(sessionId, signal);
+      await logPhaseCompletionSignal(sessionId, passSignal);
       return {
         success: true,
         hardlocked: false,
         sessionComplete: false,
         nextPhaseIndex: currentPhaseIndex + 1,
         message: `Phase IX-B completed. Evidence: ${phase9bResult.evidenceCount}, Claims: ${phase9bResult.claimCount}, Memory: ${phase9bResult.overallMemoryStatus}${ecreReport ? `. ECRE: ${ecreReport.totalConflictPairs} conflicts, ${ecreReport.quarantinedClaims} quarantined` : ""}`,
-        completionSignal: signal,
+        completionSignal: passSignal,
       };
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : String(err);
       await storage.updatePhaseExecution(phaseExec.id, "failed", 0);
-      await logSessionEvent(sessionId, "phase_9b_controller_error", { error: err?.message || String(err) });
-      await storage.updateSessionStatus(sessionId, session.status, currentPhaseIndex + 1);
+      await logSessionEvent(sessionId, "phase_9b_controller_error", { error: errMsg });
       const failSignal: PhaseCompletionSignal = {
         phase: currentPhaseIndex + 1,
         phaseId: "phase_9b",
@@ -2001,15 +2031,15 @@ async function advanceSessionInner(
         inputSize: 0,
         outputSize: 0,
         dependenciesVerified: true,
-        failureReason: err?.message || String(err),
+        failureReason: errMsg,
       };
       await logPhaseCompletionSignal(sessionId, failSignal);
       return {
         success: false,
         hardlocked: false,
         sessionComplete: false,
-        nextPhaseIndex: currentPhaseIndex + 1,
-        message: `Phase IX-B failed (non-blocking, advancing): ${err?.message || String(err)}`,
+        nextPhaseIndex: currentPhaseIndex,
+        message: `Phase IX-B failed (terminal — must succeed): ${errMsg}`,
         completionSignal: failSignal,
       };
     }
@@ -2066,7 +2096,7 @@ async function advanceSessionInner(
         phaseName: currentPhase.name,
         pipeline: "core",
       });
-      const signal: PhaseCompletionSignal = {
+      const p15bSignal: PhaseCompletionSignal = {
         phase: currentPhaseIndex + 1,
         phaseId: "phase_15b",
         phaseName: currentPhase.name,
@@ -2078,18 +2108,19 @@ async function advanceSessionInner(
         outputSize: output.length,
         dependenciesVerified: true,
       };
-      await logPhaseCompletionSignal(sessionId, signal);
+      await logPhaseCompletionSignal(sessionId, p15bSignal);
       return {
         success: true,
         hardlocked: false,
         sessionComplete: false,
         nextPhaseIndex: currentPhaseIndex + 1,
         message: `Phase XV-B completed. Combined resonance: ${phase15bResult.combinedScore}/10`,
-        completionSignal: signal,
+        completionSignal: p15bSignal,
       };
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const errMsg15b = err instanceof Error ? err.message : String(err);
       await storage.updatePhaseExecution(phaseExec.id, "failed", 0);
-      await logSessionEvent(sessionId, "phase_15b_controller_error", { error: err?.message || String(err) });
+      await logSessionEvent(sessionId, "phase_15b_controller_error", { error: errMsg15b });
       const failSignal: PhaseCompletionSignal = {
         phase: currentPhaseIndex + 1,
         phaseId: "phase_15b",
@@ -2101,7 +2132,7 @@ async function advanceSessionInner(
         inputSize: 0,
         outputSize: 0,
         dependenciesVerified: true,
-        failureReason: err?.message || String(err),
+        failureReason: errMsg15b,
       };
       await logPhaseCompletionSignal(sessionId, failSignal);
       return {
@@ -2109,7 +2140,7 @@ async function advanceSessionInner(
         hardlocked: false,
         sessionComplete: false,
         nextPhaseIndex: currentPhaseIndex,
-        message: `Phase XV-B failed: ${err?.message || String(err)}`,
+        message: `Phase XV-B failed: ${errMsg15b}`,
         completionSignal: failSignal,
       };
     }
@@ -2360,7 +2391,7 @@ async function advanceSessionInner(
     };
   }
 
-  const signal: PhaseCompletionSignal = {
+  const completionSignal: PhaseCompletionSignal = {
     phase: currentPhaseIndex + 1,
     phaseId: currentPhase.id,
     phaseName: currentPhase.name,
@@ -2374,7 +2405,7 @@ async function advanceSessionInner(
     failureReason: result.status !== "passed" ? (result.hardlockReason || "Phase execution failed") : undefined,
     adapterNote: adapterTranslated ? "External observation schema detected and translated to Phase I structure." : undefined,
   };
-  await logPhaseCompletionSignal(sessionId, signal);
+  await logPhaseCompletionSignal(sessionId, completionSignal);
 
 
   classifySessionLayers(sessionId).then(async (layerSummary) => {
@@ -2401,7 +2432,7 @@ async function advanceSessionInner(
         sessionComplete: false,
         nextPhaseIndex,
         message: "Session failed post-execution integrity verification.",
-        completionSignal: signal,
+        completionSignal: completionSignal,
         dependencyViolation: false,
         ecpeSummary: null,
         modelCallsConsumed: 1,
@@ -2426,7 +2457,7 @@ async function advanceSessionInner(
           : result.status === "passed"
             ? `Phase ${currentPhaseIndex + 1} (${currentPhase.name}) passed validation.`
             : `Phase ${currentPhaseIndex + 1} failed validation.`,
-    completionSignal: signal,
+    completionSignal: completionSignal,
     dependencyViolation: false,
     adapterNote: adapterTranslated ? "External observation schema detected and translated to Phase I structure." : undefined,
     ecpeSummary,

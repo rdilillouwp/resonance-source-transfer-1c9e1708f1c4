@@ -568,7 +568,7 @@ async function runSequentialLoop(
       }, PHASE_TIMEOUT_MS);
 
       let advResult: Awaited<ReturnType<typeof advanceSession>> | PhaseTimeoutResult;
-      const advancePromise = advanceSession(sessionId, protocolDef, input, provider, resolvedApiKey, inputContentType);
+      const advancePromise = advanceSession(sessionId, protocolDef, input, provider, resolvedApiKey, inputContentType, undefined, undefined, phaseAbort.signal);
       try {
         advResult = await Promise.race([
           advancePromise,
@@ -639,7 +639,8 @@ async function runSequentialLoop(
         if (!wasTimeout) {
           const currentStatus = await storage.getSession(sessionId);
           if (currentStatus && currentStatus.status !== "failed") {
-            await storage.updateSessionStatus(sessionId, "failed", i);
+            await storage.markSessionFailedWithRetry(sessionId, i, `${reason} — session terminated (admin/watchdog abort)`);
+            await storage.restoreSessionCredits(sessionId).catch(creditErr => console.error(`[SEQ] Failed to restore credits on abort for session ${sessionId}:`, creditErr));
             await storage.createAuditLog({
               sessionId,
               action: "session_failed_aborted",
@@ -650,6 +651,42 @@ async function runSequentialLoop(
                 timestamp: Date.now(),
               },
             });
+
+            if (completedPhaseIds.size >= 3) {
+              try {
+                const abortSynthLogs = await storage.getAuditLogs(sessionId);
+                const abortPhaseOutputs = abortSynthLogs
+                  .filter(l => l.action === "phase_passed" && l.output)
+                  .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+                  .map(l => ({ phaseId: l.details?.phaseId || "unknown", output: l.output || "" }));
+
+                if (abortPhaseOutputs.length >= 3) {
+                  const { synthesizeFinalAnswer } = await import("./lib/runtime/final-answer-synthesizer");
+                  const abortInputLog = abortSynthLogs.find(l => l.action === "session_input");
+                  const abortOriginalInput = abortInputLog?.prompt || input;
+                  const abortRouteProfile = (currentStatus?.routeProfile as string) || "standard";
+
+                  const partialResult = await synthesizeFinalAnswer({
+                    originalUserInput: abortOriginalInput,
+                    phaseOutputs: abortPhaseOutputs,
+                    standardOutput: currentStatus?.standardOutput || "",
+                    routeProfile: abortRouteProfile,
+                    integrityScore: 0,
+                    totalRetries: 0,
+                    phaseCount: routePhases.length,
+                    completionStatus: "failed",
+                  });
+                  if (partialResult?.synthesizedOutput) {
+                    const partialWarning = `\n\n---\n⚠️ Note: This analysis was generated from partial results (${completedPhaseIds.size} of ${routePhases.length} phases completed). The session was interrupted by an abort.`;
+                    await storage.updateSessionSynthesizedOutput(sessionId, partialResult.synthesizedOutput + partialWarning);
+                    await storage.updateSessionStatus(sessionId, "completed_with_errors", i);
+                    console.log(`[SEQ] Session ${sessionId}: Partial synthesis on abort generated from ${completedPhaseIds.size} completed phases`);
+                  }
+                }
+              } catch (synthErr) {
+                console.error(`[SEQ] Session ${sessionId}: Failed to generate partial synthesis on abort:`, synthErr);
+              }
+            }
           }
           break;
         }
@@ -658,21 +695,63 @@ async function runSequentialLoop(
           timedOutPhases.push(currentPhaseId);
         }
 
+        const isCoreTimeout = currentPhaseId ? corePhaseIds.has(currentPhaseId) : false;
+
         await storage.createAuditLog({
           sessionId,
-          action: "phase_timeout_skipped",
+          action: isCoreTimeout ? "phase_timeout_session_failed" : "phase_timeout_skipped",
           details: {
             phaseId: currentPhaseId,
             phaseIndex: i + 1,
-            reason: `${reason} — phase skipped, session continues`,
-            isCore: currentPhaseId ? corePhaseIds.has(currentPhaseId) : false,
+            reason: isCoreTimeout ? `${reason} — core phase timed out, session failed` : `${reason} — phase skipped, session continues`,
+            isCore: isCoreTimeout,
             timestamp: Date.now(),
           },
         });
 
-        if (currentPhaseId && corePhaseIds.has(currentPhaseId)) {
-          coreFailed = true;
-          console.log(`[SEQ] Session ${sessionId} core phase ${currentPhaseId} timed out — marking core as failed, skipping dependents`);
+        if (isCoreTimeout) {
+          console.log(`[SEQ] Session ${sessionId} core phase ${currentPhaseId} timed out — failing session immediately`);
+          await storage.markSessionFailedWithRetry(sessionId, i, `Core phase ${currentPhaseId} timed out after ${PHASE_TIMEOUT_MS / 1000}s`);
+          await storage.restoreSessionCredits(sessionId).catch(creditErr => console.error(`[SEQ] Failed to restore credits on timeout for session ${sessionId}:`, creditErr));
+
+          if (completedPhaseIds.size >= 3) {
+            try {
+              const timeoutSynthLogs = await storage.getAuditLogs(sessionId);
+              const timeoutPhaseOutputs = timeoutSynthLogs
+                .filter(l => l.action === "phase_passed" && l.output)
+                .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+                .map(l => ({ phaseId: l.details?.phaseId || "unknown", output: l.output || "" }));
+
+              if (timeoutPhaseOutputs.length >= 3) {
+                const { synthesizeFinalAnswer } = await import("./lib/runtime/final-answer-synthesizer");
+                const timeoutInputLog = timeoutSynthLogs.find(l => l.action === "session_input");
+                const timeoutOriginalInput = timeoutInputLog?.prompt || input;
+                const timeoutSession = await storage.getSession(sessionId);
+                const timeoutRouteProfile = (timeoutSession?.routeProfile as string) || "standard";
+
+                const partialResult = await synthesizeFinalAnswer({
+                  originalUserInput: timeoutOriginalInput,
+                  phaseOutputs: timeoutPhaseOutputs,
+                  standardOutput: timeoutSession?.standardOutput || "",
+                  routeProfile: timeoutRouteProfile,
+                  integrityScore: 0,
+                  totalRetries: 0,
+                  phaseCount: routePhases.length,
+                  completionStatus: "failed",
+                });
+                if (partialResult?.synthesizedOutput) {
+                  const partialWarning = `\n\n---\n⚠️ Note: This analysis was generated from partial results (${completedPhaseIds.size} of ${routePhases.length} phases completed). The analysis was interrupted by a phase timeout.`;
+                  await storage.updateSessionSynthesizedOutput(sessionId, partialResult.synthesizedOutput + partialWarning);
+                  await storage.updateSessionStatus(sessionId, "completed_with_errors", i);
+                  console.log(`[SEQ] Session ${sessionId}: Partial synthesis on timeout generated from ${completedPhaseIds.size} completed phases`);
+                }
+              }
+            } catch (synthErr) {
+              console.error(`[SEQ] Session ${sessionId}: Failed to generate partial synthesis on timeout:`, synthErr);
+            }
+          }
+
+          break;
         } else {
           console.log(`[SEQ] Session ${sessionId} non-core phase ${currentPhaseId} timed out — skipping and continuing`);
         }
@@ -702,6 +781,9 @@ async function runSequentialLoop(
 
       if (phaseResult.success && currentPhaseId) {
         completedPhaseIds.add(currentPhaseId);
+        storage.touchLastPhaseCompleted(sessionId).catch(err =>
+          console.warn(`[SEQ] Failed to touch lastPhaseCompletedAt for session ${sessionId}:`, err)
+        );
       }
 
       if (!phaseResult.success && !phaseResult.sessionComplete) {
@@ -1652,7 +1734,46 @@ async function runSequentialLoop(
     console.error(`[SEQ] Session ${sessionId} execution error:`, err);
     const errSession = await storage.getSession(sessionId).catch(getErr => { console.error(`[SEQ] Failed to get session ${sessionId} during error handling:`, getErr); return null; });
     const errPhaseIndex = errSession?.currentPhaseIndex ?? 0;
-    await storage.updateSessionStatus(sessionId, "failed", errPhaseIndex).catch(statusErr => console.error(`[SEQ] Failed to update session ${sessionId} status to failed:`, statusErr));
+
+    await storage.markSessionFailedWithRetry(sessionId, errPhaseIndex, `Execution error: ${err instanceof Error ? err.message : String(err)}`).catch(statusErr => console.error(`[SEQ] Failed to update session ${sessionId} status to failed:`, statusErr));
+
+    await storage.restoreSessionCredits(sessionId).catch(creditErr => console.error(`[SEQ] Failed to restore credits for session ${sessionId}:`, creditErr));
+
+    if (completedPhaseIds.size >= 3) {
+      try {
+        const synthLogs = await storage.getAuditLogs(sessionId);
+        const synthPhaseOutputs = synthLogs
+          .filter(l => l.action === "phase_passed" && l.output)
+          .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+          .map(l => ({ phaseId: l.details?.phaseId || "unknown", output: l.output || "" }));
+
+        if (synthPhaseOutputs.length >= 3) {
+          const { synthesizeFinalAnswer } = await import("./lib/runtime/final-answer-synthesizer");
+          const synthInputLog = synthLogs.find(l => l.action === "session_input");
+          const synthOriginalInput = synthInputLog?.prompt || input;
+          const synthRouteProfile = (errSession?.routeProfile as string) || "standard";
+
+          const partialResult = await synthesizeFinalAnswer({
+            originalUserInput: synthOriginalInput,
+            phaseOutputs: synthPhaseOutputs,
+            standardOutput: errSession?.standardOutput || "",
+            routeProfile: synthRouteProfile,
+            integrityScore: 0,
+            totalRetries: 0,
+            phaseCount: routePhases.length,
+            completionStatus: "failed",
+          });
+          if (partialResult?.synthesizedOutput) {
+            const partialWarning = `\n\n---\n⚠️ Note: This analysis was generated from partial results (${completedPhaseIds.size} of ${routePhases.length} phases completed). Some sections may be incomplete.`;
+            await storage.updateSessionSynthesizedOutput(sessionId, partialResult.synthesizedOutput + partialWarning);
+            await storage.updateSessionStatus(sessionId, "completed_with_errors", errPhaseIndex);
+            console.log(`[SEQ] Session ${sessionId}: Partial synthesis generated from ${completedPhaseIds.size} completed phases`);
+          }
+        }
+      } catch (synthErr) {
+        console.error(`[SEQ] Session ${sessionId}: Failed to generate partial synthesis:`, synthErr);
+      }
+    }
 
     const resolvedErrEmail = errSession?.notifyEmail || notifyEmail || undefined;
     sendCompletionNotification(sessionId, "failed", resolvedErrEmail).catch(e => {
@@ -2512,6 +2633,10 @@ export async function registerRoutes(
   `).catch(err => console.error("[STARTUP] Failed to ensure notify_email column:", err));
 
   await db.execute(sql`
+    ALTER TABLE sessions ADD COLUMN IF NOT EXISTS last_phase_completed_at timestamp
+  `).catch(err => console.error("[STARTUP] Failed to ensure last_phase_completed_at column:", err));
+
+  await db.execute(sql`
     DELETE FROM credibility_scores WHERE id NOT IN (
       SELECT DISTINCT ON (claim_id) id FROM credibility_scores ORDER BY claim_id, updated_at DESC
     )
@@ -2524,43 +2649,11 @@ export async function registerRoutes(
   // --- STARTUP: detect restart-interrupted sessions & restore tokens ---
   (async () => {
     try {
-      const { userSessions } = await import("@shared/schema");
       const interrupted = await storage.detectAndMarkInterruptedSessions();
       if (interrupted.length > 0) {
         console.log(`[startup] Detected ${interrupted.length} restart-interrupted session(s).`);
         for (const s of interrupted) {
-          let restoredToken = false;
-
-          if (s.userSessionId) {
-            const [tokenRow] = await db.select().from(userSessions).where(
-              sql`id = ${s.userSessionId} AND has_run = true AND is_admin = false`
-            );
-            if (tokenRow) {
-              const wasMarked = await storage.tryUnmarkSessionTokenUsed(tokenRow.sessionToken);
-              if (wasMarked && tokenRow.inviteCodeId) {
-                await storage.decrementInviteCodeUseCount(tokenRow.inviteCodeId);
-              }
-              console.log(`[startup] Restored token ${tokenRow.id} for session ${s.id} (by userSessionId)`);
-              restoredToken = true;
-            }
-          }
-
-          if (!restoredToken && s.inviteCodeId) {
-            const fallbackRows = await db.select().from(userSessions).where(
-              sql`invite_code_id = ${s.inviteCodeId} AND has_run = true AND is_admin = false`
-            );
-            const mostRecent = fallbackRows
-              .sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0))
-              [0];
-            if (mostRecent) {
-              const wasMarked = await storage.tryUnmarkSessionTokenUsed(mostRecent.sessionToken);
-              if (wasMarked && mostRecent.inviteCodeId) {
-                await storage.decrementInviteCodeUseCount(mostRecent.inviteCodeId);
-              }
-              console.log(`[startup] Restored token ${mostRecent.id} for session ${s.id} (by inviteCodeId fallback)`);
-              restoredToken = true;
-            }
-          }
+          await storage.restoreSessionCredits(s.id);
           await storage.createAuditLog({
             sessionId: s.id,
             action: "session_interrupted_by_restart",
@@ -2569,53 +2662,26 @@ export async function registerRoutes(
         }
       }
 
-      const zeroProgressSessions = await db.select().from(sessions)
+      const orphanedSessions = await db.select().from(sessions)
         .where(sql`status = 'in_progress' AND route_profile NOT IN ('sequential_test', 'test_mode')`);
-      for (const zps of zeroProgressSessions) {
-        const execs = await storage.getPhaseExecutions(zps.id);
-        const hasPassedExecs = execs.some(e => e.status === "passed");
-        if (!hasPassedExecs) {
-          await storage.updateSessionStatus(zps.id, "failed", zps.currentPhaseIndex);
-          let restoredZpToken = false;
-          if (zps.userSessionId) {
-            const [tokenRow] = await db.select().from(userSessions).where(
-              sql`id = ${zps.userSessionId} AND has_run = true AND is_admin = false`
-            );
-            if (tokenRow) {
-              const wasMarked = await storage.tryUnmarkSessionTokenUsed(tokenRow.sessionToken);
-              if (wasMarked && tokenRow.inviteCodeId) {
-                await storage.decrementInviteCodeUseCount(tokenRow.inviteCodeId);
-              }
-              console.log(`[startup] Restored token ${tokenRow.id} for zero-progress session ${zps.id} (by userSessionId)`);
-              restoredZpToken = true;
-            }
-          }
-          if (!restoredZpToken && zps.inviteCodeId) {
-            const fallbackRows = await db.select().from(userSessions).where(
-              sql`invite_code_id = ${zps.inviteCodeId} AND has_run = true AND is_admin = false`
-            );
-            const mostRecent = fallbackRows
-              .sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0))
-              [0];
-            if (mostRecent) {
-              const wasMarked = await storage.tryUnmarkSessionTokenUsed(mostRecent.sessionToken);
-              if (wasMarked && mostRecent.inviteCodeId) {
-                await storage.decrementInviteCodeUseCount(mostRecent.inviteCodeId);
-              }
-              console.log(`[startup] Restored token ${mostRecent.id} for zero-progress session ${zps.id} (by inviteCodeId fallback)`);
-            }
-          }
-          await storage.createAuditLog({
-            sessionId: zps.id,
-            action: "session_interrupted_by_restart",
-            details: { sessionId: zps.id, zeroProgress: true, lastPhaseIndex: zps.currentPhaseIndex },
-          });
-        }
+      for (const orphan of orphanedSessions) {
+        await storage.markSessionFailedWithRetry(orphan.id, orphan.currentPhaseIndex, "Orphaned in_progress session from restart");
+        await storage.restoreSessionCredits(orphan.id);
+        await storage.createAuditLog({
+          sessionId: orphan.id,
+          action: "session_interrupted_by_restart",
+          details: { sessionId: orphan.id, lastPhaseIndex: orphan.currentPhaseIndex },
+        });
       }
-      if (zeroProgressSessions.length > 0) {
-        const restored = zeroProgressSessions.length;
-        console.log(`[startup] Processed ${restored} zero-progress session(s) from restart.`);
+      if (orphanedSessions.length > 0) {
+        console.log(`[startup] Failed and restored ${orphanedSessions.length} orphaned in_progress session(s) from restart.`);
       }
+
+      await db.execute(sql`
+        UPDATE phase_executions SET status = 'failed', updated_at = CURRENT_TIMESTAMP
+        WHERE status IN ('executing', 'retrying', 'running')
+      `);
+      console.log(`[startup] Marked orphaned phase executions (executing/retrying/running) as failed.`);
     } catch (err) {
       console.error("[startup] Interrupted session detection error:", err);
     }

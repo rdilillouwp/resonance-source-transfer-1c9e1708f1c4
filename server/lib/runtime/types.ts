@@ -53,6 +53,7 @@ export interface PhaseExecutionContext {
   analysisType?: AnalysisTypeSelection;
   shielded?: boolean;
   routeProfile?: string;
+  signal?: AbortSignal;
 }
 
 export interface PhaseExecutionResult {

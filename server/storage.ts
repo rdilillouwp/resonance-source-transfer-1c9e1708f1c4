@@ -79,6 +79,9 @@ export interface IStorage {
   updateSessionRouteProfile(id: number, routeProfile: string): Promise<Session>;
   updateSessionNotifyEmail(id: number, email: string): Promise<Session>;
   touchSessionHeartbeat(id: number): Promise<void>;
+  touchLastPhaseCompleted(id: number): Promise<void>;
+  restoreSessionCredits(sessionId: number): Promise<boolean>;
+  markSessionFailedWithRetry(sessionId: number, phaseIndex: number, errorMessage?: string, maxRetries?: number): Promise<boolean>;
 
   createPhaseExecution(execution: Omit<PhaseExecution, "id" | "createdAt" | "updatedAt">): Promise<PhaseExecution>;
   updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number, providerUsed?: string, infrastructureRetries?: number): Promise<PhaseExecution>;
@@ -493,7 +496,36 @@ export interface IStorage {
   listDecisionCertificates(limit?: number, offset?: number): Promise<DecisionCertificate[]>;
 }
 
+export type TransactionDB = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
 export class DatabaseStorage implements IStorage {
+  async tryAcquireSessionLock(sessionId: number): Promise<boolean> {
+    const result = await db.execute(sql`SELECT pg_try_advisory_lock(${sessionId}) AS acquired`);
+    const rows = result.rows as Array<{ acquired: boolean }>;
+    return rows[0]?.acquired === true;
+  }
+
+  async releaseSessionLock(sessionId: number): Promise<void> {
+    await db.execute(sql`SELECT pg_advisory_unlock(${sessionId})`);
+  }
+
+  async runPhase9BTransaction(
+    sessionId: number,
+    writeFn: (tx: TransactionDB) => Promise<void>
+  ): Promise<void> {
+    await db.transaction(async (tx) => {
+      await tx.delete(evidenceQuarantine).where(eq(evidenceQuarantine.sessionId, sessionId));
+      await tx.delete(claimWeightAdjustments).where(eq(claimWeightAdjustments.sessionId, sessionId));
+      await tx.delete(evidenceDecisionOutcomes).where(eq(evidenceDecisionOutcomes.sessionId, sessionId));
+      await tx.delete(evidenceConflicts).where(eq(evidenceConflicts.sessionId, sessionId));
+      await tx.delete(broadTermDefinitions).where(eq(broadTermDefinitions.sessionId, sessionId));
+      await tx.delete(credibilityDimensionScores).where(eq(credibilityDimensionScores.sessionId, sessionId));
+      await tx.delete(evidenceClaims).where(eq(evidenceClaims.sessionId, sessionId));
+      await tx.delete(evidenceItems).where(eq(evidenceItems.sessionId, sessionId));
+      await writeFn(tx);
+    });
+  }
+
   async getProtocols(): Promise<Protocol[]> {
     return await db.select().from(protocols).orderBy(desc(protocols.createdAt));
   }
@@ -590,6 +622,84 @@ export class DatabaseStorage implements IStorage {
     await db.update(sessions)
       .set({ updatedAt: new Date() })
       .where(eq(sessions.id, id));
+  }
+
+  async touchLastPhaseCompleted(id: number): Promise<void> {
+    await db.update(sessions)
+      .set({ lastPhaseCompletedAt: new Date(), updatedAt: new Date() })
+      .where(eq(sessions.id, id));
+  }
+
+  async restoreSessionCredits(sessionId: number): Promise<boolean> {
+    const [session] = await db.select().from(sessions).where(eq(sessions.id, sessionId));
+    if (!session) return false;
+
+    let restored = false;
+    if (session.userSessionId) {
+      const [tokenRow] = await db.select().from(userSessions).where(
+        sql`id = ${session.userSessionId} AND has_run = true AND is_admin = false`
+      );
+      if (tokenRow) {
+        const wasMarked = await this.tryUnmarkSessionTokenUsed(tokenRow.sessionToken);
+        if (wasMarked && tokenRow.inviteCodeId) {
+          await this.decrementInviteCodeUseCount(tokenRow.inviteCodeId);
+        }
+        console.log(`[credit-restore] Restored token ${tokenRow.id} for session ${sessionId} (by userSessionId)`);
+        restored = true;
+      }
+    }
+    if (!restored && session.inviteCodeId) {
+      const fallbackRows = await db.select().from(userSessions).where(
+        sql`invite_code_id = ${session.inviteCodeId} AND has_run = true AND is_admin = false`
+      );
+      const mostRecent = fallbackRows
+        .sort((a, b) => ((b.createdAt?.getTime?.() ?? 0) - (a.createdAt?.getTime?.() ?? 0)))
+        [0];
+      if (mostRecent) {
+        const wasMarked = await this.tryUnmarkSessionTokenUsed(mostRecent.sessionToken);
+        if (wasMarked && mostRecent.inviteCodeId) {
+          await this.decrementInviteCodeUseCount(mostRecent.inviteCodeId);
+        }
+        console.log(`[credit-restore] Restored token ${mostRecent.id} for session ${sessionId} (by inviteCodeId fallback)`);
+        restored = true;
+      }
+    }
+    return restored;
+  }
+
+  async markSessionFailedWithRetry(sessionId: number, phaseIndex: number, errorMessage?: string, maxRetries: number = 3): Promise<boolean> {
+    for (let attempt = 0; attempt < maxRetries; attempt++) {
+      try {
+        await db.update(phaseExecutions)
+          .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP` })
+          .where(and(eq(phaseExecutions.sessionId, sessionId), sql`status IN ('executing','retrying','running')`));
+        if (phaseIndex >= 0 && errorMessage) {
+          await db.update(sessions)
+            .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP`, currentPhaseIndex: phaseIndex, standardError: errorMessage })
+            .where(eq(sessions.id, sessionId));
+        } else if (phaseIndex >= 0) {
+          await db.update(sessions)
+            .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP`, currentPhaseIndex: phaseIndex })
+            .where(eq(sessions.id, sessionId));
+        } else if (errorMessage) {
+          await db.update(sessions)
+            .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP`, standardError: errorMessage })
+            .where(eq(sessions.id, sessionId));
+        } else {
+          await db.update(sessions)
+            .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP` })
+            .where(eq(sessions.id, sessionId));
+        }
+        return true;
+      } catch (err) {
+        console.error(`[markSessionFailedWithRetry] Session ${sessionId} attempt ${attempt + 1}/${maxRetries} failed:`, err);
+        if (attempt < maxRetries - 1) {
+          await new Promise(resolve => setTimeout(resolve, 500 * Math.pow(2, attempt)));
+        }
+      }
+    }
+    console.error(`[CRITICAL] Failed to mark session ${sessionId} as failed after ${maxRetries} attempts`);
+    return false;
   }
 
   async createPhaseExecution(execution: Omit<PhaseExecution, "id" | "createdAt" | "updatedAt">): Promise<PhaseExecution> {
@@ -803,20 +913,30 @@ export class DatabaseStorage implements IStorage {
   }
 
   async cleanupStaleSessions(): Promise<number> {
-    const userCutoff = new Date(Date.now() - 5 * 60 * 1000);    // 5 min for user sessions
-    const testCutoff = new Date(Date.now() - 30 * 60 * 1000);     // 30 min for test-mode sessions
-    const seqCutoff  = new Date(Date.now() - 8 * 60 * 60 * 1000); // 8 hr for sequential_test sessions
+    const progressCutoff = new Date(Date.now() - 5 * 60 * 1000);   // 5 min no phase progress
+    const testCutoff = new Date(Date.now() - 30 * 60 * 1000);      // 30 min for test-mode sessions
+    const seqCutoff  = new Date(Date.now() - 8 * 60 * 60 * 1000);  // 8 hr for sequential_test sessions
+    const hardUpperBound = new Date(Date.now() - 15 * 60 * 1000);  // 15 min hard upper bound
 
-    // 1a. Mark stale user sessions (non-test-mode, non-sequential) older than 5 min as failed
+    // 1a. User sessions: no phase completed in 5+ min (uses lastPhaseCompletedAt, falls back to createdAt)
     const staleUserSessions = await db.select({ id: sessions.id })
       .from(sessions)
       .where(and(
         eq(sessions.status, "in_progress"),
-        lt(sessions.updatedAt, userCutoff),
+        sql`route_profile NOT IN ('test_mode', 'sequential_test')`,
+        sql`COALESCE(last_phase_completed_at, created_at) < ${progressCutoff.toISOString()}`
+      ));
+
+    // 1b. Hard upper bound: any in_progress session older than 15 minutes total (regardless of heartbeat/progress)
+    const hardBoundSessions = await db.select({ id: sessions.id })
+      .from(sessions)
+      .where(and(
+        eq(sessions.status, "in_progress"),
+        lt(sessions.createdAt, hardUpperBound),
         sql`route_profile NOT IN ('test_mode', 'sequential_test')`
       ));
 
-    // 1b. Mark stale test-mode sessions older than 30 min as failed
+    // 1c. Mark stale test-mode sessions older than 30 min as failed
     const staleTestSessions = await db.select({ id: sessions.id })
       .from(sessions)
       .where(and(
@@ -825,7 +945,7 @@ export class DatabaseStorage implements IStorage {
         sql`route_profile = 'test_mode'`
       ));
 
-    // 1c. Mark stale sequential_test sessions older than 8 hr as failed
+    // 1d. Mark stale sequential_test sessions older than 8 hr as failed
     const staleSeqSessions = await db.select({ id: sessions.id })
       .from(sessions)
       .where(and(
@@ -834,55 +954,19 @@ export class DatabaseStorage implements IStorage {
         sql`route_profile = 'sequential_test'`
       ));
 
-    const staleSessions = [...staleUserSessions, ...staleTestSessions, ...staleSeqSessions];
+    const uniqueIds = new Set<number>();
+    for (const s of [...staleUserSessions, ...hardBoundSessions, ...staleTestSessions, ...staleSeqSessions]) {
+      uniqueIds.add(s.id);
+    }
+    const staleSessions = Array.from(uniqueIds).map(id => ({ id }));
 
     for (const { id } of staleSessions) {
-      await db.update(phaseExecutions)
-        .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP` })
-        .where(and(eq(phaseExecutions.sessionId, id), sql`status IN ('executing','retrying')`));
-      await db.update(sessions)
-        .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP` })
-        .where(eq(sessions.id, id));
-
-      const passedExecs = await db.select({ id: phaseExecutions.id }).from(phaseExecutions)
-        .where(and(eq(phaseExecutions.sessionId, id), eq(phaseExecutions.status, "passed")))
-        .limit(1);
-      if (passedExecs.length === 0) {
-        const [staleSession] = await db.select().from(sessions).where(eq(sessions.id, id));
-        let restoredStaleToken = false;
-        if (staleSession?.userSessionId) {
-          const [tokenRow] = await db.select().from(userSessions).where(
-            sql`id = ${staleSession.userSessionId} AND has_run = true AND is_admin = false`
-          );
-          if (tokenRow) {
-            const wasMarked = await this.tryUnmarkSessionTokenUsed(tokenRow.sessionToken);
-            if (wasMarked && tokenRow.inviteCodeId) {
-              await this.decrementInviteCodeUseCount(tokenRow.inviteCodeId);
-            }
-            console.log(`[stale-cleanup] Restored token ${tokenRow.id} for stale session ${id} (by userSessionId)`);
-            restoredStaleToken = true;
-          }
-        }
-        if (!restoredStaleToken && staleSession?.inviteCodeId) {
-          const fallbackRows = await db.select().from(userSessions).where(
-            sql`invite_code_id = ${staleSession.inviteCodeId} AND has_run = true AND is_admin = false`
-          );
-          const mostRecent = fallbackRows
-            .sort((a, b) => ((b.createdAt?.getTime?.() ?? 0) - (a.createdAt?.getTime?.() ?? 0)))
-            [0];
-          if (mostRecent) {
-            const wasMarked = await this.tryUnmarkSessionTokenUsed(mostRecent.sessionToken);
-            if (wasMarked && mostRecent.inviteCodeId) {
-              await this.decrementInviteCodeUseCount(mostRecent.inviteCodeId);
-            }
-            console.log(`[stale-cleanup] Restored token ${mostRecent.id} for stale session ${id} (by inviteCodeId fallback)`);
-          }
-        }
-      }
+      await this.markSessionFailedWithRetry(id, -1, "Session stuck — cleaned up by watchdog");
+      await this.restoreSessionCredits(id);
+      console.log(`[stale-cleanup] Cleaned up stuck session ${id}`);
     }
 
     // 2. Fix phase_executions stuck in retrying/executing for already-terminal sessions
-    //    Only apply to sessions older than 30 min to avoid interrupting active runs
     const oldTerminalCutoff = new Date(Date.now() - 30 * 60 * 1000);
     await db.update(phaseExecutions)
       .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP` })

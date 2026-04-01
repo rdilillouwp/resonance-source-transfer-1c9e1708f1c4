@@ -507,10 +507,14 @@ export default function PublicHome() {
 
 
   const pollInFlightRef = useRef(false);
+  const consecutivePollErrorsRef = useRef(0);
+  const [pollWarning, setPollWarning] = useState<string | null>(null);
   const startPolling = (sid: number, token?: string) => {
     prevCompletedRef.current = 0;
     outputSeenRef.current = false;
     pollingStartTimeRef.current = Date.now();
+    consecutivePollErrorsRef.current = 0;
+    setPollWarning(null);
     const poll = async () => {
       if (pollInFlightRef.current) return;
       pollInFlightRef.current = true;
@@ -518,7 +522,15 @@ export default function PublicHome() {
         const res = await fetch(`/api/public/status/${sid}`, {
           credentials: "include",
         });
-        if (!res.ok) return;
+        if (!res.ok) {
+          consecutivePollErrorsRef.current++;
+          if (consecutivePollErrorsRef.current >= 3) {
+            setPollWarning("Having trouble reaching the server. Your analysis may still be running — we'll keep trying.");
+          }
+          return;
+        }
+        consecutivePollErrorsRef.current = 0;
+        setPollWarning(null);
         const data: PublicStatus = await res.json();
         setStatus(data);
 
@@ -580,7 +592,12 @@ export default function PublicHome() {
         }
         else if (data.status === "failed") {
           setRunState("failed");
-          setError("Analysis could not be completed. Your credits have been refunded. Please try again.");
+          const hasPartialOutput = !!(data.standardOutput?.length || data.protocolOutput?.length);
+          if (hasPartialOutput) {
+            setError("Analysis encountered an error but partial results are available below. Your credits have been refunded.");
+          } else {
+            setError("Analysis could not be completed. Your credits have been refunded. Please try again.");
+          }
           stopPolling();
           refreshTokenInfo();
         }
@@ -595,7 +612,12 @@ export default function PublicHome() {
           setRunState("idle");
           refreshTokenInfo();
         }
-      } catch { } finally { pollInFlightRef.current = false; }
+      } catch {
+        consecutivePollErrorsRef.current++;
+        if (consecutivePollErrorsRef.current >= 3) {
+          setPollWarning("Having trouble reaching the server. Your analysis may still be running — we'll keep trying.");
+        }
+      } finally { pollInFlightRef.current = false; }
     };
     pollFnRef.current = poll;
     poll();
@@ -1428,14 +1450,21 @@ export default function PublicHome() {
                       ) : outputMode === "system" || runState === "running" || analysisPanelLocked ? (
                         <div className="flex flex-col gap-4">
                           {(runState === "running" || analysisPanelLocked) && (
-                            <AnalysisInProgressPanel
-                              runState={runState}
-                              status={status}
-                              elapsedSeconds={elapsedSeconds}
-                              etaSecs={etaSecs}
-                              isAdmin={isAdmin}
-                              sessionId={sessionId}
-                            />
+                            <>
+                              <AnalysisInProgressPanel
+                                runState={runState}
+                                status={status}
+                                elapsedSeconds={elapsedSeconds}
+                                etaSecs={etaSecs}
+                                isAdmin={isAdmin}
+                                sessionId={sessionId}
+                              />
+                              {pollWarning && (
+                                <div data-testid="poll-warning-banner" className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-200">
+                                  {pollWarning}
+                                </div>
+                              )}
+                            </>
                           )}
                           <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} activeTab={isFinished ? resultTab : undefined} etaSecs={etaSecs} onInteractionSignal={handleInteractionSignal} interactionSignal={interactionSignal} showInteraction={executionMode === "analyze"} />
                         </div>
