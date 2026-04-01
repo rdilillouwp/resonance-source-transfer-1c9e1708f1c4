@@ -10,11 +10,12 @@ import type { PublicStatus, RunState, PhaseTimelineEntry, ResultTab, StructureIn
 import { TOTAL_PHASES } from "./types";
 import type { EtaResult } from "./shared-ui";
 
-export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin, activeTab, etaSecs, onInteractionSignal, interactionSignal, showInteraction }: {
+export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin, activeTab, etaSecs, onInteractionSignal, interactionSignal, showInteraction, synthesizing: synthesizingProp }: {
   status: PublicStatus | null; runState: RunState; elapsedSeconds: number; sessionId: number | null; isAdmin?: boolean; activeTab?: ResultTab; etaSecs: EtaResult;
   onInteractionSignal?: (signal: StructureInteractionSignal) => void;
   interactionSignal?: StructureInteractionSignal | null;
   showInteraction?: boolean;
+  synthesizing?: boolean;
 }) {
   const [generatedImage, setGeneratedImage] = useState<{ imageBase64: string; prompt: string } | null>(null);
   const [showIpModal, setShowIpModal] = useState(false);
@@ -49,7 +50,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
 
   const completedCount = status?.completedCount ?? 0;
   const routePhaseCount = status?.routePhaseCount ?? TOTAL_PHASES;
-  const synthesizing = !!status?.synthesisInProgress;
+  const synthesizing = synthesizingProp ?? !!status?.synthesisInProgress;
   const hasProgressiveOutput = !!status?.protocolOutput && !status?.protocolComplete && !synthesizing && runState !== "hardlocked";
 
   const stageLabel = useMemo(() => {

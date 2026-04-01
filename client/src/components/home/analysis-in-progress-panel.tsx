@@ -176,6 +176,7 @@ export function AnalysisInProgressPanel({
   etaSecs,
   isAdmin,
   sessionId,
+  synthesizing,
 }: {
   runState: RunState;
   status: PublicStatus | null;
@@ -183,6 +184,7 @@ export function AnalysisInProgressPanel({
   etaSecs: EtaResult;
   isAdmin: boolean;
   sessionId?: number | null;
+  synthesizing?: boolean;
 }) {
   const [adminExpanded, setAdminExpanded] = useState(false);
   const feedRef = useRef<HTMLDivElement>(null);
@@ -190,7 +192,7 @@ export function AnalysisInProgressPanel({
   const completedCount = status?.completedCount ?? 0;
   const routePhaseCount = status?.routePhaseCount ?? 1;
   const totalRetries = status?.totalRetries ?? 0;
-  const synthesisInProgress = !!status?.synthesisInProgress;
+  const synthesisInProgress = synthesizing ?? !!status?.synthesisInProgress;
   const phaseTimeline = status?.phaseTimeline ?? [];
   const executionTrace = status?.executionTrace ?? null;
 
