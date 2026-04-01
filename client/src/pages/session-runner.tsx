@@ -880,7 +880,7 @@ export default function SessionRunner() {
                       {purgeLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
                       {purgeLoading ? "Purging..." : "Purge Session"}
                     </button>
-                    <Link href={`/admin/output-bundle/${sessionId}`}>
+                    <Link href={`/sessions/${sessionId}/bundle`}>
                       <button
                         className="w-full flex items-center gap-2 px-3 py-2 text-xs font-mono rounded hover:bg-white/[0.05] text-foreground/70 transition-colors text-left"
                         data-testid="action-view-bundle"
