@@ -9,6 +9,20 @@ interface TierRuntimeStat {
   sampleCount: number;
 }
 
+interface CategoryRuntimeStat {
+  categoryId: string;
+  p25: number;
+  p75: number;
+  sampleCount: number;
+}
+
+interface RuntimeStatsResponse {
+  tiers: TierRuntimeStat[];
+  categories: CategoryRuntimeStat[];
+}
+
+const MIN_SAMPLE_COUNT = 5;
+
 const DEFAULT_TIMES: Record<RouteTier, { min: number; max: number }> = {
   express: { min: 1, max: 5 },
   analysis: { min: 8, max: 45 },
@@ -18,7 +32,7 @@ const DEFAULT_TIMES: Record<RouteTier, { min: number; max: number }> = {
 };
 
 export function useRuntimeStats() {
-  const { data: stats } = useQuery<TierRuntimeStat[]>({
+  const { data: stats } = useQuery<RuntimeStatsResponse>({
     queryKey: ["/api/runtime-stats"],
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
@@ -26,19 +40,34 @@ export function useRuntimeStats() {
 
   const tierTimes: Record<RouteTier, { min: number; max: number }> = { ...DEFAULT_TIMES };
 
-  if (stats && stats.length > 0) {
-    for (const s of stats) {
+  if (stats?.tiers && stats.tiers.length > 0) {
+    for (const s of stats.tiers) {
       if (s.tier in tierTimes) {
         tierTimes[s.tier as RouteTier] = { min: s.min, max: s.max };
       }
     }
   }
 
-  const categories = ANALYSIS_CATEGORIES.map((cat) => ({
-    ...cat,
-    minTime: tierTimes[cat.routeTier].min,
-    maxTime: tierTimes[cat.routeTier].max,
-  }));
+  const categoryStatsMap = new Map<string, CategoryRuntimeStat>();
+  if (stats?.categories) {
+    for (const c of stats.categories) {
+      categoryStatsMap.set(c.categoryId, c);
+    }
+  }
+
+  const categories = ANALYSIS_CATEGORIES.map((cat) => {
+    const catStat = categoryStatsMap.get(cat.id);
+    if (catStat && catStat.sampleCount >= MIN_SAMPLE_COUNT) {
+      return {
+        ...cat,
+        minTime: catStat.p25,
+        maxTime: catStat.p75,
+      };
+    }
+    return {
+      ...cat,
+    };
+  });
 
   return { categories, tierTimes };
 }

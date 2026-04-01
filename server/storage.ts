@@ -187,7 +187,10 @@ export interface IStorage {
   updateStressRun(runId: string, updates: Partial<Omit<EmergentStressRun, "id" | "createdAt">>): Promise<EmergentStressRun>;
   getNextStressRunId(): Promise<string>;
 
-  getRuntimeStats(): Promise<{ tier: string; min: number; median: number; avg: number; max: number; sampleCount: number }[]>;
+  getRuntimeStats(): Promise<{
+    tiers: { tier: string; min: number; median: number; avg: number; max: number; sampleCount: number }[];
+    categories: { categoryId: string; p25: number; p75: number; sampleCount: number }[];
+  }>;
 
   getSessionsByComparisonGroup(groupId: string): Promise<Session[]>;
   createOrganization(data: InsertOrganization): Promise<Organization>;
@@ -1498,7 +1501,10 @@ export class DatabaseStorage implements IStorage {
     return `STRESS-${String(next).padStart(3, "0")}`;
   }
 
-  async getRuntimeStats(): Promise<{ tier: string; min: number; median: number; avg: number; max: number; sampleCount: number }[]> {
+  async getRuntimeStats(): Promise<{
+    tiers: { tier: string; min: number; median: number; avg: number; max: number; sampleCount: number }[];
+    categories: { categoryId: string; p25: number; p75: number; sampleCount: number }[];
+  }> {
     const routeProfileMap: Record<string, string> = {
       analysis: "analysis",
       creative: "creative",
@@ -1507,7 +1513,7 @@ export class DatabaseStorage implements IStorage {
       express: "express",
     };
 
-    const results: { tier: string; min: number; median: number; avg: number; max: number; sampleCount: number }[] = [];
+    const tiers: { tier: string; min: number; median: number; avg: number; max: number; sampleCount: number }[] = [];
 
     for (const [profile, tier] of Object.entries(routeProfileMap)) {
       const rows = await db
@@ -1544,10 +1550,45 @@ export class DatabaseStorage implements IStorage {
 
       const avg = Math.round(durationsMinutes.reduce((sum, d) => sum + d, 0) / durationsMinutes.length);
 
-      results.push({ tier, min, median, avg, max, sampleCount: durationsMinutes.length });
+      tiers.push({ tier, min, median, avg, max, sampleCount: durationsMinutes.length });
     }
 
-    return results;
+    const allCompleted = await db
+      .select({
+        createdAt: sessions.createdAt,
+        updatedAt: sessions.updatedAt,
+        analysisType: sessions.analysisType,
+        routeProfile: sessions.routeProfile,
+      })
+      .from(sessions)
+      .where(
+        and(
+          eq(sessions.status, "completed"),
+          isNotNull(sessions.updatedAt)
+        )
+      );
+
+    const categoryDurations: Record<string, number[]> = {};
+    for (const row of allCompleted) {
+      const at = row.analysisType as { categoryId?: string } | null;
+      const catId = at?.categoryId ?? row.routeProfile;
+      if (!catId) continue;
+      const diff = new Date(row.updatedAt).getTime() - new Date(row.createdAt).getTime();
+      const mins = Math.max(1, Math.round(diff / 60000));
+      if (!categoryDurations[catId]) categoryDurations[catId] = [];
+      categoryDurations[catId].push(mins);
+    }
+
+    const categories: { categoryId: string; p25: number; p75: number; sampleCount: number }[] = [];
+    for (const [categoryId, durations] of Object.entries(categoryDurations)) {
+      durations.sort((a, b) => a - b);
+      const n = durations.length;
+      const p25 = durations[Math.floor(n * 0.25)];
+      const p75 = durations[Math.floor(n * 0.75)];
+      categories.push({ categoryId, p25, p75, sampleCount: n });
+    }
+
+    return { tiers, categories };
   }
 
   async getSessionsByComparisonGroup(groupId: string): Promise<Session[]> {
