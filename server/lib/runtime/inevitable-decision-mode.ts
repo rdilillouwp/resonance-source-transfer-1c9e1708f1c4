@@ -201,7 +201,7 @@ export function shouldDowngradeBlockingValidatorExhaustion(mode: InevitableDecis
 }
 
 export function getMinimumCandidateCount(mode: InevitableDecisionModeState): number {
-  return mode.active ? 1 : 3;
+  return 1;
 }
 
 export function shouldDowngradeCandidateIntegrityFields(mode: InevitableDecisionModeState): boolean {

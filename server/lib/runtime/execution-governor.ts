@@ -85,9 +85,9 @@ export interface ExecutionBudget {
 }
 
 export const TIER_BUDGETS: Record<GovernorTier, ExecutionBudget> = {
-  LOW: { maxCalls: 2, maxTimeMs: 3000 },
-  MEDIUM: { maxCalls: 5, maxTimeMs: 15000 },
-  HIGH: { maxCalls: 15, maxTimeMs: 60000 },
+  LOW: { maxCalls: 8, maxTimeMs: 120_000 },
+  MEDIUM: { maxCalls: 18, maxTimeMs: 300_000 },
+  HIGH: { maxCalls: 30, maxTimeMs: 600_000 },
 };
 
 export type SynthesisPolicy = "single_shot" | "bounded_retry" | "full_ladder";
