@@ -648,3 +648,9 @@ id = "d7v7TrRAPKqgbK__dXkIP"
 uri = "file://session_856_full_report.txt"
 type = "text"
 title = "Session 856 — Full Analysis Report (2,255 lines)"
+
+[[outputs]]
+id = "ZGvLgFSkqOR4XH_r3og1g"
+uri = "file://.local/full-spectrum-hostile-audit-report.md"
+type = "text"
+title = "RESONANCE Full-Spectrum Hostile System Audit Report"

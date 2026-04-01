@@ -23,8 +23,18 @@ const AUTH_COOKIE_OPTIONS = {
 
 const LOGIN_MAX_ATTEMPTS = 5;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const EMAIL_ACTION_MAX_ATTEMPTS = 5;
+const EMAIL_ACTION_WINDOW_MS = 15 * 60 * 1000;
 async function checkLoginRateLimit(key: string): Promise<{ allowed: boolean; retryAfterMs?: number }> {
   const result = await storage.checkAndIncrementRateLimit(key, LOGIN_MAX_ATTEMPTS, LOGIN_WINDOW_MS);
+  if (!result.allowed) {
+    const retryAfterMs = Math.max(0, result.resetAt.getTime() - Date.now());
+    return { allowed: false, retryAfterMs };
+  }
+  return { allowed: true };
+}
+async function checkEmailActionRateLimit(key: string): Promise<{ allowed: boolean; retryAfterMs?: number }> {
+  const result = await storage.checkAndIncrementRateLimit(key, EMAIL_ACTION_MAX_ATTEMPTS, EMAIL_ACTION_WINDOW_MS);
   if (!result.allowed) {
     const retryAfterMs = Math.max(0, result.resetAt.getTime() - Date.now());
     return { allowed: false, retryAfterMs };
@@ -541,6 +551,14 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
     const account = await requireAuthAccount(req, res);
     if (!account) return;
 
+    const ip = req.ip || req.socket.remoteAddress || "unknown";
+    const rateLimitKey = `resend-verify:${ip}`;
+    const rateCheck = await checkEmailActionRateLimit(rateLimitKey);
+    if (!rateCheck.allowed) {
+      const retryMinutes = Math.ceil((rateCheck.retryAfterMs || 0) / 60000);
+      return res.status(429).json({ message: `Too many requests. Please try again in ${retryMinutes} ${retryMinutes === 1 ? "minute" : "minutes"}.` });
+    }
+
     if (account.emailVerified) {
       return res.json({ message: "Email is already verified." });
     }
@@ -560,6 +578,14 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
     const { email } = req.body;
     if (!email || typeof email !== "string") {
       return res.status(400).json({ message: "Email is required." });
+    }
+
+    const ip = req.ip || req.socket.remoteAddress || "unknown";
+    const rateLimitKey = `forgot-pw:${ip}`;
+    const rateCheck = await checkEmailActionRateLimit(rateLimitKey);
+    if (!rateCheck.allowed) {
+      const retryMinutes = Math.ceil((rateCheck.retryAfterMs || 0) / 60000);
+      return res.status(429).json({ message: `Too many requests. Please try again in ${retryMinutes} ${retryMinutes === 1 ? "minute" : "minutes"}.` });
     }
 
     const account = await storage.getAccountByEmail(email.toLowerCase());
