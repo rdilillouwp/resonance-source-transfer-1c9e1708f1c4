@@ -1443,7 +1443,7 @@ export default function SessionRunner() {
                     </div>
                     <span className="text-sm font-medium">{currentPhase.name}</span>
                   </div>
-                  {currentPhase.description && <p className="text-xs text-muted-foreground mt-1">{currentPhase.description}</p>}
+                  {typeof currentPhase.description === "string" && currentPhase.description && <p className="text-xs text-muted-foreground mt-1">{currentPhase.description}</p>}
                 </CardContent>
               </Card>
             )}

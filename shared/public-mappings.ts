@@ -177,11 +177,11 @@ export function sanitizeSessionForPublic<T extends Record<string, any>>(session:
     }
   }
 
-  const sessionRouteProfile = (session as any).routeProfile as string | undefined;
+  const sessionRouteProfile = (session as Record<string, unknown>).routeProfile as string | undefined;
   if ("executionTrace" in sanitized && Array.isArray(sanitized.executionTrace)) {
-    sanitized.executionTrace = (sanitized.executionTrace as any[]).map((signal: any) => ({
+    sanitized.executionTrace = (sanitized.executionTrace as Array<Record<string, unknown>>).map((signal) => ({
       phase: signal.phase,
-      phaseName: sanitizePhaseId(signal.phaseId, sessionRouteProfile) || `Step ${signal.phase}`,
+      phaseName: sanitizePhaseId(signal.phaseId as string, sessionRouteProfile) || `Step ${signal.phase}`,
       pipeline: signal.pipeline,
       status: signal.status,
       started: signal.started,

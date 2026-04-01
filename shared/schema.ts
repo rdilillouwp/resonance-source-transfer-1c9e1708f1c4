@@ -489,6 +489,7 @@ export type InsertProtocol = z.infer<typeof insertProtocolSchema>;
 
 export interface ProtocolDefinition {
   phases?: Array<{ id: string; name?: string; prompt?: string; [key: string]: unknown }>;
+  metadata?: Record<string, { definition?: string; rules?: string[]; [key: string]: unknown }>;
   [key: string]: unknown;
 }
 export type Session = typeof sessions.$inferSelect;
