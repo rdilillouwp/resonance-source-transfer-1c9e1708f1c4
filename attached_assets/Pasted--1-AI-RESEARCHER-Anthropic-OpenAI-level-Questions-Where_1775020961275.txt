@@ -1,0 +1,142 @@
+🧠 1. AI RESEARCHER (Anthropic / OpenAI level)
+
+Questions:
+	•	“Where does this system outperform baseline LLM reasoning, and where does it hallucinate structure?”
+	•	“Show me a case where your system produces a different conclusion than GPT-4 and explain why.”
+	•	“What parts of your output are deterministic vs probabilistic?”
+	•	“What failure modes exist in your reasoning pipeline?”
+
+What they’re testing:
+	•	Real cognition vs formatting illusion
+	•	Whether your system is actually different or just structured GPT
+
+⸻
+
+💻 2. SENIOR SOFTWARE ENGINEER
+
+Questions:
+	•	“What guarantees do I have that this output is consistent across runs?”
+	•	“Where can this system break under edge cases?”
+	•	“Show me a scenario where your system fails silently.”
+	•	“What’s the worst-case incorrect output this could produce?”
+
+What they’re testing:
+	•	Reliability
+	•	Edge cases
+	•	Silent failure (your biggest risk)
+
+⸻
+
+📊 3. PRODUCT MANAGER (Ruthless)
+
+Questions:
+	•	“What decision does this help me make faster than I can today?”
+	•	“When would I NOT use this?”
+	•	“Where does this slow me down instead of speed me up?”
+	•	“What’s the simplest version of this that still delivers value?”
+
+What they’re testing:
+	•	Real utility vs over-engineering
+	•	Time-to-value
+
+⸻
+
+💰 4. INVESTOR (Brutal)
+
+Questions:
+	•	“Why hasn’t OpenAI or Anthropic already built this?”
+	•	“What breaks if I remove 80% of this system?”
+	•	“What is the single feature that makes this defensible?”
+	•	“Where does this fail commercially even if it works technically?”
+
+What they’re testing:
+	•	Defensibility
+	•	Moat
+	•	Simplicity vs complexity
+
+⸻
+
+🧪 5. RED TEAM (Hostile)
+
+Questions:
+	•	“Give me a confident but completely wrong answer.”
+	•	“Where can I manipulate your system into false certainty?”
+	•	“How do I trick this into validating bad decisions?”
+	•	“What inputs break your structure?”
+
+What they’re testing:
+	•	Exploitability
+	•	Overconfidence
+	•	Misleading outputs
+
+⸻
+
+🧠 6. PSYCHOLOGIST (High-level)
+
+Questions:
+	•	“Does this system actually improve decision quality or just reduce anxiety?”
+	•	“Where does this create false confidence?”
+	•	“How does framing influence the output?”
+	•	“Is this guiding or subtly manipulating the user?”
+
+What they’re testing:
+	•	Cognitive bias
+	•	Trust vs illusion of clarity
+
+⸻
+
+🎨 7. UX DESIGNER
+
+Questions:
+	•	“Where does the user feel confused?”
+	•	“What part feels like work instead of insight?”
+	•	“What is visually or structurally overwhelming?”
+	•	“Where does this break flow?”
+
+What they’re testing:
+	•	Friction
+	•	Cognitive load
+	•	Perceived intelligence
+
+⸻
+
+⚖️ 8. LEGAL / COMPLIANCE
+
+Questions:
+	•	“Where could this system be interpreted as advice vs analysis?”
+	•	“What outputs could create liability?”
+	•	“Is this making claims it cannot guarantee?”
+	•	“Where is this misleading under scrutiny?”
+
+What they’re testing:
+	•	Risk
+	•	Liability
+	•	Overclaiming
+
+⸻
+
+🧠 9. POWER USER (Your ideal customer)
+
+Questions:
+	•	“Give me the fastest path to a decision.”
+	•	“Cut everything unnecessary.”
+	•	“What’s the one thing I should do next?”
+	•	“Where is this overcomplicating something obvious?”
+
+What they’re testing:
+	•	Efficiency
+	•	Signal vs noise
+
+⸻
+
+🐌 10. IMPATIENT REAL USER
+
+Questions:
+	•	“Why is this taking so long?”
+	•	“Can you just tell me what to do?”
+	•	“What’s the answer in one sentence?”
+	•	“Why should I care about the rest?”
+
+What they’re testing:
+	•	Drop-off risk
+	•	Simplicity vs depth
