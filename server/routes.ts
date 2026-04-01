@@ -7959,7 +7959,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       if (!inviteCode) {
         return res.status(404).json({ error: "Invalid referral link." });
       }
-      const label = inviteCode.label || inviteCode.code;
+      const label = inviteCode.label || "a RESONANCE member";
       return res.json({ referralSlug: slug, referrerLabel: label });
     } catch (err: any) {
       console.error("GET /api/public/referral/:slug error:", err);

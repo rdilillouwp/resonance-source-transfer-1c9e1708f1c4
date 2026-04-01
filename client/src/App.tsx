@@ -116,9 +116,17 @@ function ReferralRedirect() {
   const [, setLocation] = useLocation();
   useEffect(() => {
     if (slug) {
-      sessionStorage.setItem("referralSlug", slug);
+      fetch(`/api/public/referral/${encodeURIComponent(slug)}`)
+        .then(res => {
+          if (res.ok) {
+            sessionStorage.setItem("referralSlug", slug);
+          }
+        })
+        .catch(() => {})
+        .finally(() => setLocation("/", { replace: true }));
+    } else {
+      setLocation("/", { replace: true });
     }
-    setLocation("/", { replace: true });
   }, [slug, setLocation]);
   return null;
 }
