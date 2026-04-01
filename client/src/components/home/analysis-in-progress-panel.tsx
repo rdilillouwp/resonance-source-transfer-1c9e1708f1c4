@@ -162,11 +162,11 @@ function SubheaderMessage({
   if (badge === "Complete") return <span>All checks passed — results ready</span>;
   if (badge === "Interrupted") return <span>Analysis interrupted — output held for review</span>;
   if (badge === "Error") return <span>Unable to complete analysis</span>;
-  if (isSlow) return <span>Running additional verification passes</span>;
-  if (badge === "Adjusting") return <span>Rechecking output accuracy</span>;
   if (badge === "Finalizing") return <span>Assembling final results</span>;
   if (badge === "Validating") return <span>Running final validation checks</span>;
-  return <span>Structured analysis is underway</span>;
+  if (badge === "Adjusting") return <span>Rechecking output accuracy</span>;
+  if (isSlow) return <span>Running additional verification passes</span>;
+  return <span>Step {completedCount + 1} of {routePhaseCount} — analyzing</span>;
 }
 
 export function AnalysisInProgressPanel({
@@ -317,19 +317,11 @@ export function AnalysisInProgressPanel({
               {elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "--"}
             </span>
           </div>
-          {runState === "running" && etaSecs === "calculating" && (
+          {runState === "running" && (etaSecs === "calculating" || etaSecs === "imminent" || (typeof etaSecs === "number" && etaSecs > 0)) && (
             <div className="flex items-center gap-1.5">
               <span className="text-[11px] font-mono uppercase" style={{ color: "rgba(0,229,255,0.50)" }}>ETA</span>
               <span className="text-[11px] font-mono" style={{ color: "rgba(0,229,255,0.70)" }} data-testid="text-eta-analysis">
-                Calculating…
-              </span>
-            </div>
-          )}
-          {runState === "running" && typeof etaSecs === "number" && etaSecs > 0 && (
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-mono uppercase" style={{ color: "rgba(0,229,255,0.50)" }}>ETA</span>
-              <span className="text-[11px] font-mono" style={{ color: "rgba(0,229,255,0.70)" }} data-testid="text-eta-analysis">
-                ~{fmtTime(etaSecs)}
+                {etaSecs === "calculating" ? "Calculating…" : etaSecs === "imminent" ? "Any moment…" : `~${fmtTime(etaSecs as number)}`}
               </span>
             </div>
           )}

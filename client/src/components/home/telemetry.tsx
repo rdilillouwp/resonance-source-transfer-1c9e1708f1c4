@@ -130,21 +130,12 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
         <span className={`text-[12px] font-mono ml-1.5 ${isRunning ? "animate-telemetry" : ""}`} style={{ color: "rgba(0,229,255,0.92)" }}>
           {elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "--:--"}
         </span>
-        {isRunning && etaSecs === "calculating" && (
+        {isRunning && (etaSecs === "calculating" || etaSecs === "imminent" || (typeof etaSecs === "number" && etaSecs > 0)) && (
           <>
             {sep}
             <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>ETA</span>
             <span className="text-[12px] font-mono ml-1.5 animate-telemetry" data-testid="text-eta" style={{ color: "rgba(0,229,255,0.92)" }}>
-              Calculating…
-            </span>
-          </>
-        )}
-        {isRunning && typeof etaSecs === "number" && etaSecs > 0 && (
-          <>
-            {sep}
-            <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>ETA</span>
-            <span className="text-[12px] font-mono ml-1.5 animate-telemetry" data-testid="text-eta" style={{ color: "rgba(0,229,255,0.92)" }}>
-              {etaSecs <= 60 ? "< 1m" : fmtTime(etaSecs)}
+              {etaSecs === "calculating" ? "Calculating…" : etaSecs === "imminent" ? "Any moment…" : (etaSecs as number) <= 60 ? "< 1m" : fmtTime(etaSecs as number)}
             </span>
           </>
         )}

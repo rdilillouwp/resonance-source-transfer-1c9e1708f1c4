@@ -302,6 +302,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                   <span className="flex items-center gap-2 shrink-0">
                     {elapsedSeconds > 0 && <span className="text-white/55">{fmtTime(elapsedSeconds)} elapsed</span>}
                     {etaSecs === "calculating" && <span style={{ color: "rgba(0,229,255,0.38)" }}>Calculating…</span>}
+                    {etaSecs === "imminent" && <span style={{ color: "rgba(0,229,255,0.38)" }}>Any moment…</span>}
                     {typeof etaSecs === "number" && etaSecs > 5 && <span style={{ color: "rgba(0,229,255,0.38)" }}>~{fmtTime(etaSecs)} left</span>}
                   </span>
                 </div>

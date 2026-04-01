@@ -1714,6 +1714,11 @@ export default function PublicHome() {
                 Calculating…
               </span>
             )}
+            {etaSecs === "imminent" && (
+              <span className="text-[9px] font-mono tabular-nums mt-0.5" data-testid="text-floating-thumb-eta" style={{ color: "rgba(0,229,255,0.60)" }}>
+                Any moment…
+              </span>
+            )}
             {typeof etaSecs === "number" && etaSecs > 5 && (
               <span className="text-[9px] font-mono tabular-nums mt-0.5" data-testid="text-floating-thumb-eta" style={{ color: "rgba(0,229,255,0.60)" }}>
                 ~{fmtTimeThumb(Math.round(etaSecs))} left

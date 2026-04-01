@@ -66,7 +66,7 @@ export function CircularGauge({ score, label, size = 108 }: { score: number | nu
   );
 }
 
-export type EtaResult = number | "calculating" | null;
+export type EtaResult = number | "calculating" | "imminent" | null;
 
 function computeTraceVelocity(trace: ExecutionTraceSignal[]): number | null {
   const completedEntries = trace.filter(
@@ -107,6 +107,8 @@ export function useEta(
     }
     const { targetSecs, snapshotElapsed } = etaRef.current;
     const delta = elapsedSeconds - snapshotElapsed;
-    return Math.max(0, targetSecs - delta);
+    const countdown = Math.max(0, targetSecs - delta);
+    if (countdown === 0 && remaining > 0) return "imminent";
+    return countdown;
   }, [completedCount, elapsedSeconds, routePhaseCount, runState, executionTrace]);
 }
