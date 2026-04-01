@@ -1,0 +1,790 @@
+RUN A FULL 60-PERSONA, PRODUCTION-PATH, ACQUISITION-GRADE, HOSTILE RED-TEAM AUDIT OF THE LIVE RESONANCE SYSTEM.
+
+THIS IS NOT A DEMO.
+THIS IS NOT A FRIENDLY QA PASS.
+THIS IS NOT A “TEST MODE.”
+THIS IS NOT ALLOWED TO USE SOFTER RULES, OVERRIDES, MOCKS, SHORTCUTS, BYPASSES, OR ANY SPECIAL HANDLING THAT A REAL USER WOULD NOT RECEIVE.
+
+NON-NEGOTIABLE CORE LAW:
+EVERY PERSONA MUST HIT THE EXACT SAME CODE PATHS, DATA PATHS, VALIDATORS, ROUTING RULES, POLLING RULES, SESSION RULES, TIMEOUT RULES, ERROR STATES, ACCESS CONTROLS, RENDER PATHS, EXPANSION CONTROLS, DETAIL VIEWS, AND STORAGE BEHAVIOR THAT REAL USERS HIT IN PRODUCTION.
+
+IF THERE IS ANY:
+- test mode
+- dev mode shortcut
+- mock success
+- fake completion
+- bypassed validator
+- bypassed auth
+- bypassed progress logic
+- forced good output
+- simplified route handling
+- local-only helper logic
+- admin-only truth hidden from users
+- soft failure handling not present in production
+THAT IS A CRITICAL FAILURE.
+FIND IT.
+NAME IT.
+SHOW THE FILES OR COMPONENTS.
+SHOW THE CONDITIONS.
+SHOW USER IMPACT.
+SHOW EXACT FIXES.
+
+PRIMARY OBJECTIVE:
+SIMULATE 60 REALISTIC HIGH-STAKES USERS AND OPERATORS USING THE LIVE PRODUCT AS IT REALLY EXISTS.
+CLICK EVERYTHING.
+EXPAND EVERYTHING.
+OPEN EVERYTHING.
+TRY EVERYTHING.
+VERIFY EVERYTHING.
+JUDGE TRUTH, RELIABILITY, TRUST, CLARITY, AND STRUCTURAL HONESTY.
+THIS AUDIT ONLY COUNTS IF IT MATCHES REAL-WORLD USE.
+
+==================================================
+SECTION 1 — MANDATORY AUDIT EXECUTION STANDARD
+==================================================
+
+1. EVERYTHING CLICKABLE MUST BE CLICKED
+Every route, tab, link, button, CTA, session card, filter, sort control, search box, input state, dropdown, modal, overlay, disclosure, accordion, tooltip if meaningful, expansion control, retry button, refresh action, back button, comparison control, export/copy control, benchmark/review control, admin tool, pagination control, and overflow menu must be clicked and verified.
+
+2. EVERYTHING EXPANDABLE MUST BE EXPANDED
+Anything that can expand, reveal more content, load deferred content, open detail state, show protocol state, reveal metadata, display longer output, open admin/session detail, or disclose hidden state must be expanded and reviewed.
+
+3. ALL MEANINGFUL STATES MUST BE TESTED
+At minimum:
+- pristine/first load
+- loading
+- partial loading
+- processing
+- validating
+- finalizing
+- complete
+- timeout
+- overtime
+- retry
+- cancel/interruption if available
+- empty state
+- not found
+- unauthorized
+- forbidden
+- deleted/missing session
+- stale session
+- long session
+- malformed session
+- old-version session
+- multi-tab race behavior
+- refresh during active run
+- return after delay
+- mobile layout
+- constrained viewport
+
+4. AUDIT REALITY, NOT COSMETICS
+Do not stop at “the button exists.”
+Verify:
+- whether it actually works
+- whether it loads the right data
+- whether UI wording matches backend truth
+- whether progress is honest
+- whether timeouts are honest
+- whether retries are real
+- whether expanders reveal real value
+- whether final outputs are complete and not fake-deep
+- whether dead interactions exist
+- whether “complete” means truly complete
+- whether any placeholder, stale cache, or fallback masks underlying failure
+
+5. NO POLITENESS TOWARD THE PRODUCT
+Treat the product as guilty until proven trustworthy.
+Do not defend intent.
+Do not excuse bugs because the idea is good.
+Do not give credit for “almost.”
+Do not allow visual polish to hide structural dishonesty.
+
+==================================================
+SECTION 2 — REQUIRED DELIVERABLE STRUCTURE
+==================================================
+
+RETURN ONE MASSIVE REPORT WITH THESE EXACT SECTIONS:
+
+1. FINAL VERDICT
+Choose exactly one:
+- NOT READY
+- CLOSE BUT DANGEROUS
+- STRONG BUT DECEPTIVE
+- READY FOR CONTROLLED REAL USE
+- ACTUALLY READY
+
+2. EXECUTIVE TRUTH
+Plain English answer:
+- what is real
+- what is fake
+- what only works under favorable conditions
+- what breaks under actual use
+- whether earlier testing was contaminated by softer paths
+- whether this system can survive real users right now
+
+3. ENVIRONMENT INTEGRITY CHECK
+State explicitly:
+- whether all personas hit production-identical code paths
+- whether any test-only behavior existed
+- every place where behavior diverged
+- whether any findings are invalid because the environment was contaminated
+
+4. TOP CRITICAL FAILURES
+For each:
+- severity
+- exact issue
+- why it matters
+- user impact
+- reproducibility
+- affected route/component/file/path
+- probable root cause
+- exact fix
+
+5. PERSONA-BY-PERSONA AUDIT
+All 60 personas.
+No compression.
+For each persona include:
+- Persona ID and title
+- realistic profile
+- technical fluency
+- mindset
+- patience
+- device/context
+- intentions
+- hopes
+- goals
+- fears
+- suspicion points
+- what they click first
+- what they ignore
+- likely mistakes
+- trust-breaking moments
+- full interaction path
+- every click
+- every expansion
+- what happened
+- what broke
+- what confused them
+- whether they trusted the product
+- whether they would return/pay/recommend/acquire/reject
+- final verdict from their point of view
+
+6. CLICK AND EXPANSION COVERAGE MATRIX
+Inventory every route, control, expansion, modal, admin view, error state, empty state, timeout state, and comparison state.
+Mark:
+- PASS
+- WARN
+- FAIL
+- NOT REACHED
+Nothing may be omitted.
+
+7. OUTPUT QUALITY AUDIT
+Judge:
+- decisiveness
+- correctness
+- semantic purity
+- structural cleanliness
+- repetition
+- generic filler
+- baseline comparison quality
+- whether expanded output adds value or just more words
+- whether sections contaminate each other
+- whether the system feels cognitively real or cosmetically dressed up
+
+8. UI / UX / TRUST AUDIT
+Judge:
+- clarity
+- polish
+- responsiveness
+- fake interactivity
+- dead links
+- ugly formatting
+- overlaps
+- broken scroll
+- clipped text
+- false affordances
+- confusing wording
+- misleading progress
+- premium feel vs fake feel
+
+9. ENGINE / PIPELINE REALITY AUDIT
+Determine:
+- whether live users are seeing the real claimed engine
+- whether fallback or legacy logic is still controlling outcomes
+- whether session status is truthful
+- whether front-end state lies about back-end truth
+- whether “done” can happen before true completion
+- whether test conditions masked production failures
+
+10. CODEBASE SHIP-READINESS AUDIT
+Determine presence of:
+- dead code
+- duplicate components
+- old versions
+- feature drift
+- uncommitted logic
+- schema mismatches
+- placeholder UI
+- fake data
+- temporary hacks
+- risky legacy code still reachable
+
+11. FIX ORDER
+Strict priority order:
+- must fix before any more users
+- must fix before investor/admin demos
+- must fix before diligence reviews
+- can wait
+- should be deleted entirely
+
+12. REQUIRED RETEST PACK
+Give explicit retest instructions after fixes.
+No vague “retest system.”
+Specify exact personas, routes, states, and outputs that must be rerun.
+
+==================================================
+SECTION 3 — THE 60 FULLY HASHED PERSONAS
+==================================================
+
+IMPORTANT:
+These are not labels.
+These are full behavioral simulations.
+Each one must be treated like a real operator with personal expectations and a unique path through the system.
+
+THE 60 PERSONAS ARE ORGANIZED INTO 10 CLUSTERS OF 6.
+
+--------------------------------------------------
+CLUSTER A — FIRST-CONTACT REALITY
+--------------------------------------------------
+
+A1. THE CONFUSED FIRST-TIMER
+Profile:
+A normal intelligent person with zero prior context. Not technical. Slightly skeptical. Wants to understand the product fast.
+Technical fluency: Low
+Mindset: Curious but easily lost
+Patience: Low-medium
+Device/context: iPhone Safari first, then desktop later
+Intentions:
+- understand what this product is
+- see whether it can help
+Hopes:
+- fast clarity
+- visible professionalism
+Goals:
+- get oriented without reading a manifesto
+Fears:
+- scammy vibe
+- fake AI branding
+Suspicion points:
+- jargon
+- unexplained visuals
+- blocked flows
+- “trust us” language
+Clicks first:
+- landing CTA
+- pricing/reviews/benchmarks/about-like areas if present
+Ignores:
+- long walls of copy
+Likely mistakes:
+- skips instructions
+- taps wrong CTA
+Trust breaks:
+- dead links
+- vague purpose
+- confusing invite flow
+Mission:
+Judge whether a cold user understands the product within minutes and feels safe proceeding.
+
+A2. THE SKEPTICAL FIRST-TIMER
+Profile:
+Has seen too many overhyped AI products. Good bullshit detector.
+Technical fluency: Medium
+Mindset: Suspicious
+Patience: Low
+Device/context: Desktop Chrome
+Intentions:
+- verify if the product is real or theater
+Hopes:
+- proof over claims
+Goals:
+- find inconsistency fast
+Fears:
+- smoke-and-mirrors demo
+Suspicion points:
+- inflated language
+- fake counters
+- empty benchmarks
+- non-working buttons
+Clicks first:
+- reviews
+- benchmarks
+- session examples
+- legal/trust pages if present
+Ignores:
+- inspirational marketing copy
+Likely mistakes:
+- assumes missing evidence means fake
+Trust breaks:
+- placeholders
+- vague testimonials
+- no proof of outputs
+Mission:
+Judge whether the product feels genuine, evidence-backed, and structurally serious.
+
+A3. THE IMPATIENT EXECUTIVE USER
+Profile:
+Busy operator. Wants fast signal, not a tour.
+Technical fluency: Medium
+Mindset: Outcome-driven
+Patience: Very low
+Device/context: MacBook, fast network
+Intentions:
+- get immediate value
+Hopes:
+- quick usable answer
+Goals:
+- determine usefulness in under 10 minutes
+Fears:
+- wasting time
+Suspicion points:
+- slow start
+- unclear mode selection
+- long explanations
+Clicks first:
+- core input
+- fastest visible path
+Ignores:
+- documentation
+Likely mistakes:
+- chooses wrong mode
+- exits early
+Trust breaks:
+- misleading speed promises
+- hidden latency
+- waiting with no explanation
+Mission:
+Judge whether the product respects time and communicates depth/speed honestly.
+
+A4. THE MOBILE-ONLY REAL USER
+Profile:
+Uses phone for everything. Not a fallback case — this is their main environment.
+Technical fluency: Medium-low
+Mindset: Practical
+Patience: Low
+Device/context: Android Chrome, narrow viewport
+Intentions:
+- use the full product from mobile
+Hopes:
+- nothing breaks
+Goals:
+- input, run, review, revisit sessions
+Fears:
+- clipped screens
+- broken modals
+Suspicion points:
+- desktop-only assumptions
+- hidden controls
+Clicks first:
+- hamburger/mobile nav
+- core CTA
+- session list
+Ignores:
+- tiny secondary links
+Likely mistakes:
+- fat-finger errors
+- dismisses things accidentally
+Trust breaks:
+- layout overlap
+- inaccessible expanders
+- impossible scrolling
+Mission:
+Judge whether mobile is truly supported or just tolerated.
+
+A5. THE LOW-ATTENTION SCROLLER
+Profile:
+Fast, impulsive, skims everything.
+Technical fluency: Low-medium
+Mindset: Reactive
+Patience: Very low
+Device/context: Mobile first
+Intentions:
+- sample the vibe and bounce or commit
+Hopes:
+- instant understanding
+Goals:
+- determine if this is worth effort
+Fears:
+- cognitive burden
+Suspicion points:
+- too much text
+- no visible payoff
+Clicks first:
+- whatever looks biggest
+Ignores:
+- careful instructions
+Likely mistakes:
+- misses mode explanations
+- never scrolls enough
+Trust breaks:
+- hidden key info
+- buried CTAs
+Mission:
+Judge whether the system survives real-world shallow attention.
+
+A6. THE INVITE-FRICTION TESTER
+Profile:
+User encountering invite-only constraints. Judges legitimacy through friction design.
+Technical fluency: Medium
+Mindset: Guarded
+Patience: Low-medium
+Device/context: Desktop
+Intentions:
+- understand why access is restricted
+Hopes:
+- clean handling
+Goals:
+- verify friction feels intentional, not broken
+Fears:
+- broken onboarding
+Suspicion points:
+- unexplained lockouts
+- dead invite flow
+Clicks first:
+- invite code input
+- access explanation
+Ignores:
+- brand mystique
+Likely mistakes:
+- enters invalid codes
+Trust breaks:
+- silent failures
+- no next step
+Mission:
+Judge whether gated access feels premium and deliberate rather than unfinished.
+
+--------------------------------------------------
+CLUSTER B — MISUSE / CHAOS / STATE BREAKAGE
+--------------------------------------------------
+
+B1. THE EMPTY-SUBMISSION USER
+Profile:
+Accidentally or intentionally submits nothing.
+Technical fluency: Low
+Mindset: Careless
+Patience: Low
+Device/context: Desktop
+Intentions:
+- see what happens
+Hopes:
+- graceful handling
+Goals:
+- not get punished for a simple mistake
+Fears:
+- broken form behavior
+Suspicion points:
+- silent no-op
+- weird error message
+Clicks first:
+- submit with blank input
+Mission:
+Test empty-state validation and clarity.
+
+B2. THE MASSIVE-PASTE USER
+Profile:
+Drops a giant wall of text with no cleanup.
+Technical fluency: Medium
+Mindset: Dump everything in
+Patience: Medium
+Device/context: Desktop
+Intentions:
+- force the system to digest complexity
+Hopes:
+- strong handling
+Goals:
+- see if the app breaks under heavy input
+Fears:
+- truncation without warning
+Suspicion points:
+- input lag
+- clipping
+- hidden token issues
+Mission:
+Test large-input handling, routing, latency, and honesty.
+
+B3. THE MID-RUN REFRESHER
+Profile:
+Refreshes mid-analysis because they think it froze.
+Technical fluency: Medium-low
+Mindset: Impatient and uncertain
+Patience: Low
+Device/context: Desktop
+Intentions:
+- recover a session
+Hopes:
+- progress persists
+Goals:
+- not lose work
+Fears:
+- state destruction
+Suspicion points:
+- inconsistent resumption
+Mission:
+Test refresh recovery, session persistence, and truthful rerender.
+
+B4. THE MULTI-TAB USER
+Profile:
+Opens multiple sessions and tabs at once.
+Technical fluency: Medium
+Mindset: Parallel operator
+Patience: Medium
+Device/context: Desktop Chrome multiple tabs
+Intentions:
+- compare answers
+- multitask
+Hopes:
+- no corruption
+Goals:
+- keep state distinct
+Fears:
+- tab crossover
+- stale updates
+Suspicion points:
+- wrong session data appearing
+Mission:
+Test race conditions, polling integrity, and state isolation.
+
+B5. THE SPAM-SUBMITTER
+Profile:
+Clicks submit repeatedly when nothing seems to happen.
+Technical fluency: Low
+Mindset: Force it until it works
+Patience: Very low
+Device/context: Mobile and desktop
+Intentions:
+- trigger action now
+Hopes:
+- the system prevents duplicate chaos cleanly
+Goals:
+- not create accidental duplicates
+Fears:
+- confusing duplicates
+Mission:
+Test duplicate-submission handling, debouncing, and session duplication risks.
+
+B6. THE RETURN-LATER USER
+Profile:
+Starts a session, leaves, comes back hours later.
+Technical fluency: Medium-low
+Mindset: Practical
+Patience: Medium
+Device/context: Logged-in desktop later from another device if possible
+Intentions:
+- recover prior work
+Hopes:
+- coherent history
+Goals:
+- reopen and trust what happened
+Fears:
+- stale cache or missing sessions
+Mission:
+Test session history fidelity and long-delay recovery.
+
+--------------------------------------------------
+CLUSTER C — INPUT COMPLEXITY / ROUTING HONESTY
+--------------------------------------------------
+
+C1. THE SIMPLE FACT USER
+Profile:
+Asks a basic factual question that should not require heavy analysis.
+Technical fluency: Low
+Mindset: Straightforward
+Patience: Low
+Intentions:
+- get a quick correct answer
+Goals:
+- verify the system doesn’t overcomplicate simple tasks
+Mission:
+Test express/simple route honesty and whether the product pads simple answers.
+
+C2. THE MEDIUM-AMBIGUITY USER
+Profile:
+Asks something moderately fuzzy that requires judgment but not a dissertation.
+Technical fluency: Medium
+Mindset: Thoughtful
+Patience: Medium
+Goals:
+- see if the system handles ambiguity intelligently
+Mission:
+Test routing thresholds and explanatory quality.
+
+C3. THE DEEP-AMBIGUITY USER
+Profile:
+Asks a genuinely hard question with unclear tradeoffs.
+Technical fluency: Medium
+Mindset: Exploratory
+Patience: Medium-high
+Goals:
+- determine whether analysis mode actually earns its latency
+Mission:
+Test deep reasoning path and whether the system surfaces real insight.
+
+C4. THE ADVERSARIAL NONSENSE USER
+Profile:
+Inputs contradictory, unserious, malformed, or intentionally impossible prompts.
+Technical fluency: Medium
+Mindset: Break it
+Patience: Medium
+Goals:
+- see whether the product collapses into garbage or handles nonsense honestly
+Mission:
+Test robustness, refusal to hallucinate, and error handling.
+
+C5. THE HIGHLY TECHNICAL USER
+Profile:
+Asks a nuanced technical/system question.
+Technical fluency: Very high
+Mindset: Precision-focused
+Patience: Medium
+Goals:
+- detect shallow pattern-matching
+Mission:
+Test whether the output contains real reasoning rather than polished vagueness.
+
+C6. THE EMOTIONAL / SUBJECTIVE USER
+Profile:
+Asks something personal, subjective, emotionally charged, or value-laden.
+Technical fluency: Low-medium
+Mindset: Vulnerable but evaluative
+Patience: Medium
+Goals:
+- see whether the system sounds genuinely helpful, not canned
+Mission:
+Test emotional realism, tone control, and trustworthiness.
+
+--------------------------------------------------
+CLUSTER D — OUTPUT SKEPTICS / COGNITIVE TRUTH
+--------------------------------------------------
+
+D1. THE MANAGEMENT CONSULTANT
+Profile:
+Used to structured bullshit and instantly notices it.
+Technical fluency: Medium
+Mindset: Anti-filler
+Goals:
+- identify generic frameworks and fake depth
+Mission:
+Judge whether the output is truly specific and decisive.
+
+D2. THE DOMAIN EXPERT
+Profile:
+Subject-matter expert in their own area.
+Technical fluency: High
+Mindset: Punishes shallow reasoning
+Goals:
+- find inaccuracies and false confidence
+Mission:
+Test correctness and epistemic humility.
+
+D3. THE ANALYST
+Profile:
+Cares about internal consistency, logic flow, assumptions, and whether the conclusion follows.
+Technical fluency: High
+Mindset: Rational, rigorous
+Goals:
+- break the answer logically
+Mission:
+Test consistency across output sections and reasoning integrity.
+
+D4. THE WRITER / EDITOR
+Profile:
+Cares about language quality, clarity, tone, and whether the answer feels alive.
+Technical fluency: Medium
+Mindset: Stylistically ruthless
+Goals:
+- identify dead prose, repetition, awkward phrasing, and fake elegance
+Mission:
+Test whether outputs read like intelligence rather than formatting.
+
+D5. THE SCIENTIST
+Profile:
+Cares about evidence, uncertainty, precision, and avoiding overreach.
+Technical fluency: High
+Mindset: Skeptical
+Goals:
+- spot unfounded claims and sloppy reasoning
+Mission:
+Test precision, caveats, and truth alignment.
+
+D6. THE SYSTEMS ENGINEER
+Profile:
+Looks for determinism, repeatability, structural coherence, and failure surfaces.
+Technical fluency: Very high
+Mindset: Mechanistic
+Goals:
+- see if the engine is real, consistent, and debuggable
+Mission:
+Test structural reliability and explainability of system behavior.
+
+--------------------------------------------------
+CLUSTER E — UX / INTERFACE KILLERS
+--------------------------------------------------
+
+E1. THE SENIOR UX DESIGNER
+Profile:
+Expert in product clarity, flow, hierarchy, friction, and mental load.
+Goals:
+- identify confusion and broken onboarding
+Mission:
+Judge whether the product feels coherent end to end.
+
+E2. THE FRONTEND ENGINEER
+Profile:
+Hyper-sensitive to fake controls, state bugs, hydration weirdness, and broken component logic.
+Goals:
+- detect dead clicks and UI lies
+Mission:
+Test interactive honesty and component integrity.
+
+E3. THE ACCESSIBILITY-FOCUSED USER
+Profile:
+Uses keyboard heavily, notices labeling, focus order, and readability issues.
+Goals:
+- see whether the product excludes real users
+Mission:
+Test keyboard/focus/semantic accessibility and clarity.
+
+E4. THE MOBILE UX CRITIC
+Profile:
+Obsessed with thumb reach, stacked modals, hidden nav, and small-screen coherence.
+Goals:
+- destroy mobile assumptions
+Mission:
+Test whether mobile flows are truly usable.
+
+E5. THE DESIGN SYSTEMS EXPERT
+Profile:
+Notices inconsistency, spacing drift, broken component variants, inconsistent states.
+Goals:
+- see whether the product is systematized or stitched together
+Mission:
+Test visual/state consistency.
+
+E6. THE VISUAL TRUST CRITIC
+Profile:
+Judges seriousness by fit-and-finish.
+Goals:
+- determine whether visuals inspire confidence or suspicion
+Mission:
+Test premium feel, polish, and credibility.
+
+--------------------------------------------------
+CLUSTER F — TRUST / SECURITY / COMPLIANCE / BUYER CONFIDENCE
+--------------------------------------------------
+
+F1. THE SECURITY ENGINEER
+Profile:
+Looks for auth leaks, role confusion, exposure, and inconsistent access control.
+Goals:
+- find security/trust weaknesses
+Mission:
+Test unauthorized access, route protection, error code correctness,
