@@ -41,7 +41,7 @@ const PHASE_CLASSIFICATION_MAP: Record<string, PhaseRole> = {
   phase_16: "enhancing",
   phase_17: "enhancing",
   phase_18: "enhancing",
-  phase_19: "enhancing",
+  phase_19: "critical",
   phase_20: "enhancing",
   phase_21: "critical",
   phase_22: "enhancing",
