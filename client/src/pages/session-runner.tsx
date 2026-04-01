@@ -464,6 +464,7 @@ export default function SessionRunner() {
     currentPhaseIndex: number;
     totalPhases: number;
     completedCount: number;
+    executingCount?: number;
     serverStartedAt?: number;
     serverCompletedAt?: number | null;
   } | null>({

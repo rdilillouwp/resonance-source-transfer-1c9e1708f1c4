@@ -6226,7 +6226,18 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       const phaseExecutions = await storage.getPhaseExecutions(sessionId);
       const passedCount = phaseExecutions.filter(pe => pe.status === "passed").length;
+      const executingCount = phaseExecutions.filter(pe => pe.status === "executing").length;
       const totalPhases = session.phaseRoute?.length ?? ALL_PHASE_IDS.length;
+
+      let effectiveCompleted = passedCount;
+      if (passedCount === 0 && session.status === "in_progress") {
+        const phaseIndex = session.currentPhaseIndex ?? 0;
+        if (phaseIndex > 0) {
+          effectiveCompleted = phaseIndex;
+        } else if (executingCount > 0) {
+          effectiveCompleted = 0;
+        }
+      }
 
       const serverStartedAt = new Date(session.createdAt).getTime();
       const isTerminal = ["completed", "hardlocked", "hardlocked_reviewable", "knowledge_gap", "cancelled"].includes(session.status);
@@ -6241,7 +6252,8 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         status: session.status,
         currentPhaseIndex: session.currentPhaseIndex,
         totalPhases,
-        completedCount: Math.min(passedCount, totalPhases),
+        completedCount: Math.min(effectiveCompleted, totalPhases),
+        executingCount,
         serverStartedAt,
         serverCompletedAt,
       });

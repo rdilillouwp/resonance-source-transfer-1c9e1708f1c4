@@ -122,88 +122,74 @@ function whyRepeatsDecision(whyText: string, decisionText: string): boolean {
   return normWhy.includes(normDec) || normDec.includes(normWhy);
 }
 
-export function buildLockedPublicResponse(fields: LockedResponseFields): string | null {
-  const { decision, why, primaryRisk, reversal, nextAction, confidence, dominantConstraint, monitorSignal } = fields;
+function truncateToFirstSentence(text: string): string {
+  const match = text.match(/^([^.!?]+[.!?])/);
+  return match ? match[1].trim() : text;
+}
 
-  const requiredFields: [string, string][] = [
-    ["decision", decision],
-    ["why", why],
-    ["primaryRisk", primaryRisk],
-    ["reversal", reversal],
-    ["nextAction", nextAction],
-    ["dominantConstraint", dominantConstraint],
-    ["monitorSignal", monitorSignal],
+function truncateToNSentences(text: string, maxSentences: number): string {
+  const sentences = text.match(/[^.!?]+[.!?]+/g);
+  if (!sentences || sentences.length <= maxSentences) return text;
+  return sentences.slice(0, maxSentences).join(" ").trim();
+}
+
+function stripHedgingFromText(text: string): string {
+  let result = text;
+  for (const pattern of HEDGING_WORDS) {
+    result = result.replace(pattern, "").replace(/\s{2,}/g, " ").trim();
+  }
+  return result;
+}
+
+function stripAdvisoryFramingFromText(text: string): string {
+  let result = text;
+  for (const pattern of ADVISORY_PATTERNS) {
+    result = result.replace(pattern, "").replace(/\s{2,}/g, " ").trim();
+  }
+  if (result.length < 5 && text.length >= 5) return text;
+  return result;
+}
+
+function stripChainedActionFromText(text: string): string {
+  const chainSplitPatterns = [
+    /\s*;\s+\w.*/,
+    /\s+then\b.*/i,
+    /\s+after\s+that\b.*/i,
+    /\s+and\s+also\b.*/i,
+    /\s+followed\s+by\b.*/i,
   ];
-  for (const [name, value] of requiredFields) {
-    if (!value.trim()) {
-      console.error(`[LOCKED-BUILDER] Empty ${name} field`);
-      return null;
+  let result = text;
+  for (const p of chainSplitPatterns) {
+    if (p.test(result)) {
+      const cleaned = result.replace(p, "").trim();
+      if (cleaned.length >= 10) {
+        result = cleaned;
+        break;
+      }
     }
   }
-
-  const collapse = (s: string) => s.replace(/[\n\r]+/g, " ").replace(/\s{2,}/g, " ").trim();
-  const cleanDecision = collapse(decision.replace(/\.?\s*$/, ""));
-  const cleanWhy = collapse(why);
-  const cleanRisk = collapse(primaryRisk);
-  const cleanReversal = collapse(reversal);
-  const cleanAction = collapse(nextAction.replace(/\.?\s*$/, ""));
-
-  const decisionSentences = countSentences(cleanDecision);
-  if (decisionSentences > 1) {
-    console.error(`[LOCKED-BUILDER] Decision must be exactly 1 sentence, found ${decisionSentences}`);
-    return null;
+  const andVerbPattern = /\s+and\s+(?:ask|call|check|compare|confirm|contact|create|decide|discuss|email|evaluate|explore|find|get|go|identify|look|make|meet|plan|reach|request|research|review|schedule|send|set|speak|start|talk|update|verify|visit|write)\b.*/i;
+  if (andVerbPattern.test(result)) {
+    const cleaned = result.replace(andVerbPattern, "").trim();
+    if (cleaned.length >= 10) result = cleaned;
   }
+  return result;
+}
 
-  if (containsHedging(cleanDecision)) {
-    console.error("[LOCKED-BUILDER] Decision contains hedging language");
-    return null;
-  }
+function stripConfidenceLabelsFromText(text: string): string {
+  return text.replace(/\bconfidence:\s*(?:high|medium|low)\b/gi, "").replace(/\s{2,}/g, " ").trim();
+}
 
-  if (containsAdvisoryFraming(cleanDecision)) {
-    console.error("[LOCKED-BUILDER] Decision contains advisory framing");
-    return null;
-  }
-
-  const whySentences = countSentences(cleanWhy);
-  if (whySentences < 2 || whySentences > 4) {
-    console.error(`[LOCKED-BUILDER] Why must be 2-4 sentences, found ${whySentences}`);
-    return null;
-  }
-
-  const riskSentences = countSentences(cleanRisk);
-  if (riskSentences < 1 || riskSentences > 3) {
-    console.error(`[LOCKED-BUILDER] Main risk must be 1-3 sentences, found ${riskSentences}`);
-    return null;
-  }
-
-  const reversalSentences = countSentences(cleanReversal);
-  if (reversalSentences < 1 || reversalSentences > 2) {
-    console.error(`[LOCKED-BUILDER] Reversal must be 1-2 sentences, found ${reversalSentences}`);
-    return null;
-  }
-
-  const actionSentences = countSentences(cleanAction);
-  if (actionSentences > 1) {
-    console.error(`[LOCKED-BUILDER] Action must be exactly 1 sentence, found ${actionSentences}`);
-    return null;
-  }
-
-  if (containsChainedAction(cleanAction)) {
-    console.error("[LOCKED-BUILDER] Action contains chained actions");
-    return null;
-  }
-
-  if (whyRepeatsDecision(cleanWhy, cleanDecision)) {
-    console.error("[LOCKED-BUILDER] Why section repeats the Decision sentence");
-    return null;
-  }
-
-  const nonSignalText = [cleanDecision, cleanWhy, cleanRisk, cleanReversal, cleanAction].join(" ");
-  if (/\bconfidence:\s*(?:high|medium|low)\b/i.test(nonSignalText)) {
-    console.error("[LOCKED-BUILDER] Confidence label found outside Decision signal section");
-    return null;
-  }
-
+function assembleLockedOutput(
+  cleanDecision: string,
+  cleanWhy: string,
+  cleanRisk: string,
+  cleanReversal: string,
+  cleanAction: string,
+  confidence: string,
+  dominantConstraint: string,
+  monitorSignal: string,
+): string {
   const lines: string[] = [
     `Decision`,
     cleanDecision.endsWith(".") || cleanDecision.endsWith("!") || cleanDecision.endsWith("?") ? cleanDecision : `${cleanDecision}.`,
@@ -225,8 +211,142 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
     `Confidence: ${confidence}`,
     `Monitor: ${monitorSignal.trim().replace(/[\n\r]+/g, " ").replace(/\s{2,}/g, " ")}`,
   ];
-
   return lines.join("\n");
+}
+
+export function buildLockedPublicResponse(fields: LockedResponseFields): string | null {
+  const { decision, why, primaryRisk, reversal, nextAction, confidence, dominantConstraint, monitorSignal } = fields;
+
+  const requiredFields: [string, string][] = [
+    ["decision", decision],
+    ["why", why],
+    ["primaryRisk", primaryRisk],
+    ["reversal", reversal],
+    ["nextAction", nextAction],
+    ["dominantConstraint", dominantConstraint],
+    ["monitorSignal", monitorSignal],
+  ];
+  for (const [name, value] of requiredFields) {
+    if (!value.trim()) {
+      console.error(`[LOCKED-BUILDER] Field validation failed: ${name} is empty`);
+      return null;
+    }
+  }
+
+  const collapse = (s: string) => s.replace(/[\n\r]+/g, " ").replace(/\s{2,}/g, " ").trim();
+  let cleanDecision = collapse(decision.replace(/\.?\s*$/, ""));
+  let cleanWhy = collapse(why);
+  let cleanRisk = collapse(primaryRisk);
+  let cleanReversal = collapse(reversal);
+  let cleanAction = collapse(nextAction.replace(/\.?\s*$/, ""));
+
+  const repairs: string[] = [];
+  const fieldFailures: string[] = [];
+
+  const decisionSentences = countSentences(cleanDecision);
+  if (decisionSentences > 1) {
+    fieldFailures.push(`decision: ${decisionSentences} sentences, max 1`);
+    cleanDecision = truncateToFirstSentence(cleanDecision).replace(/\.?\s*$/, "");
+    repairs.push(`decision: truncated from ${decisionSentences} to 1 sentence`);
+  }
+
+  if (containsHedging(cleanDecision)) {
+    fieldFailures.push(`decision: contains hedging language`);
+    cleanDecision = stripHedgingFromText(cleanDecision);
+    repairs.push("decision: stripped hedging language");
+  }
+
+  if (containsAdvisoryFraming(cleanDecision)) {
+    fieldFailures.push(`decision: contains advisory framing`);
+    cleanDecision = stripAdvisoryFramingFromText(cleanDecision);
+    repairs.push("decision: stripped advisory framing");
+  }
+
+  if (!cleanDecision.trim() || cleanDecision.trim().length < 5) {
+    console.error(`[LOCKED-BUILDER] Field validation failed after repair: decision is too short (${cleanDecision.length} chars). Original failures: ${fieldFailures.join("; ")}`);
+    return null;
+  }
+
+  const whySentences = countSentences(cleanWhy);
+  if (whySentences > 4) {
+    fieldFailures.push(`why: ${whySentences} sentences, max 4`);
+    cleanWhy = truncateToNSentences(cleanWhy, 4);
+    repairs.push(`why: truncated from ${whySentences} to 4 sentences`);
+  } else if (whySentences < 2) {
+    fieldFailures.push(`why: ${whySentences} sentences, min 2`);
+  }
+
+  const riskSentences = countSentences(cleanRisk);
+  if (riskSentences > 3) {
+    fieldFailures.push(`primaryRisk: ${riskSentences} sentences, max 3`);
+    cleanRisk = truncateToNSentences(cleanRisk, 3);
+    repairs.push(`primaryRisk: truncated from ${riskSentences} to 3 sentences`);
+  }
+
+  const reversalSentences = countSentences(cleanReversal);
+  if (reversalSentences > 2) {
+    fieldFailures.push(`reversal: ${reversalSentences} sentences, max 2`);
+    cleanReversal = truncateToNSentences(cleanReversal, 2);
+    repairs.push(`reversal: truncated from ${reversalSentences} to 2 sentences`);
+  }
+
+  const actionSentences = countSentences(cleanAction);
+  if (actionSentences > 1) {
+    fieldFailures.push(`nextAction: ${actionSentences} sentences, max 1`);
+    cleanAction = truncateToFirstSentence(cleanAction).replace(/\.?\s*$/, "");
+    repairs.push(`nextAction: truncated from ${actionSentences} to 1 sentence`);
+  }
+
+  if (containsChainedAction(cleanAction)) {
+    fieldFailures.push(`nextAction: contains chained action`);
+    cleanAction = stripChainedActionFromText(cleanAction);
+    repairs.push("nextAction: stripped chained action");
+  }
+
+  if (whyRepeatsDecision(cleanWhy, cleanDecision)) {
+    fieldFailures.push(`why: repeats decision sentence verbatim`);
+    console.error(`[LOCKED-BUILDER] Field validation failed: why repeats decision — not auto-repairable. Failures: ${fieldFailures.join("; ")}`);
+    return null;
+  }
+
+  const nonSignalText = [cleanDecision, cleanWhy, cleanRisk, cleanReversal, cleanAction].join(" ");
+  if (/\bconfidence:\s*(?:high|medium|low)\b/i.test(nonSignalText)) {
+    fieldFailures.push(`confidence label found outside Decision signal section`);
+    cleanDecision = stripConfidenceLabelsFromText(cleanDecision);
+    cleanWhy = stripConfidenceLabelsFromText(cleanWhy);
+    cleanRisk = stripConfidenceLabelsFromText(cleanRisk);
+    cleanReversal = stripConfidenceLabelsFromText(cleanReversal);
+    cleanAction = stripConfidenceLabelsFromText(cleanAction);
+    repairs.push("stripped confidence labels from non-signal text");
+
+    const recheckText = [cleanDecision, cleanWhy, cleanRisk, cleanReversal, cleanAction].join(" ");
+    if (/\bconfidence:\s*(?:high|medium|low)\b/i.test(recheckText)) {
+      console.error(`[LOCKED-BUILDER] Field validation failed after repair: confidence label still present. Failures: ${fieldFailures.join("; ")}`);
+      return null;
+    }
+  }
+
+  if (repairs.length > 0) {
+    console.log(`[LOCKED-BUILDER] Applied ${repairs.length} formatting repairs: ${repairs.join("; ")}`);
+  }
+
+  const repairedDecisionSentences = countSentences(cleanDecision);
+  if (repairedDecisionSentences > 1) {
+    console.error(`[LOCKED-BUILDER] Field validation failed after repair: decision still has ${repairedDecisionSentences} sentences. Failures: ${fieldFailures.join("; ")}`);
+    return null;
+  }
+
+  if (containsHedging(cleanDecision)) {
+    console.error(`[LOCKED-BUILDER] Field validation failed after repair: decision still contains hedging. Failures: ${fieldFailures.join("; ")}`);
+    return null;
+  }
+
+  if (containsChainedAction(cleanAction)) {
+    console.error(`[LOCKED-BUILDER] Field validation failed after repair: nextAction still contains chained actions. Failures: ${fieldFailures.join("; ")}`);
+    return null;
+  }
+
+  return assembleLockedOutput(cleanDecision, cleanWhy, cleanRisk, cleanReversal, cleanAction, confidence, dominantConstraint, monitorSignal);
 }
 
 export function extractLockedFieldsFromCorrected(
@@ -639,7 +759,7 @@ export function serializePublicDecisionOutput(
       }
       console.error(`[PUBLIC-SERIALIZER] Locked output failed gates: ${gateResult.errors.join("; ")}`);
     } else {
-      console.error("[PUBLIC-SERIALIZER] Locked builder returned null — missing required fields");
+      console.error("[PUBLIC-SERIALIZER] Locked builder returned null after repair attempt");
     }
   }
 
@@ -647,6 +767,18 @@ export function serializePublicDecisionOutput(
     console.error(`[PUBLIC-SERIALIZER] Correction layer hard-failed: ${correctionResult.hardFailReason}`);
   } else if (!correctionResult.success) {
     console.error("[PUBLIC-SERIALIZER] Correction layer returned no corrected fields");
+  }
+
+  const fallbackOutput = buildMinimalOutputFromDecisionState(decisionState);
+  if (fallbackOutput) {
+    const fallbackGateResult = runLockedOutputGates(fallbackOutput, options?.userInput);
+    if (fallbackGateResult.passed) {
+      console.log("[PUBLIC-SERIALIZER] Fallback: built valid output from raw decision state fields");
+      return scanOutputForLeaks(fallbackOutput);
+    }
+    console.error(`[PUBLIC-SERIALIZER] Fallback output also failed gates: ${fallbackGateResult.errors.join("; ")}`);
+  } else {
+    console.error("[PUBLIC-SERIALIZER] Fallback: could not build minimal output from raw decision state");
   }
 
   return LOCKED_FAILURE_RESPONSE;
@@ -726,6 +858,27 @@ export function serializePublicDecisionOutputStrict(
       };
     }
 
+    console.error("[STRICT-SERIALIZER] Locked builder returned null after repair attempt — trying fallback from raw state");
+    const fallbackOutput = buildMinimalOutputFromDecisionState(decisionState);
+    if (fallbackOutput) {
+      const fallbackGateResult = runLockedOutputGates(fallbackOutput, options?.userInput);
+      if (fallbackGateResult.passed) {
+        console.log("[STRICT-SERIALIZER] Fallback: built valid output from raw decision state fields");
+        return {
+          output: scanOutputForLeaks(fallbackOutput),
+          serializerPassed: true,
+          sharpeningFailed: false,
+          sharpeningFallbackUsed: true,
+          strictSerializerUsed: true,
+          correctedFields: correctionResult.correctedFields,
+          reconciledConfidenceScore: correctionResult.reconciledConfidenceScore ?? null,
+          failureReason: null,
+          lockedBuilderUsed: false,
+        };
+      }
+      console.error(`[STRICT-SERIALIZER] Fallback output also failed gates: ${fallbackGateResult.errors.join("; ")}`);
+    }
+
     return {
       output: null,
       serializerPassed: false,
@@ -734,7 +887,7 @@ export function serializePublicDecisionOutputStrict(
       strictSerializerUsed: true,
       correctedFields: null,
       reconciledConfidenceScore: null,
-      failureReason: "Locked builder returned null — missing required fields",
+      failureReason: "Locked builder returned null after repair — fallback also failed",
       lockedBuilderUsed: true,
     };
   }
@@ -765,6 +918,70 @@ const HARD_BLOCK_VALIDATORS = new Set([
   "primaryRiskAlignment",
   "confidenceUnified",
 ]);
+
+function buildMinimalOutputFromDecisionState(decisionState: DecisionState): string | null {
+  const collapse = (s: string) => s.replace(/[\n\r]+/g, " ").replace(/\s{2,}/g, " ").trim();
+
+  let decision = collapse(decisionState.finalDecision || "");
+  const why = collapse(decisionState.why || "");
+  const primaryRisk = collapse(decisionState.primaryRisk || "");
+  const reversal = collapse(decisionState.stability?.reversalThreshold || "");
+  let nextAction = collapse(decisionState.execution?.doThisNext || decisionState.execution?.doThisNow || "");
+  const dominantConstraint = collapse(decisionState.dominantConstraintCanonical || decisionState.dominantConstraint || "");
+
+  if (!decision || !why || !primaryRisk) {
+    console.error(`[FALLBACK-BUILDER] Cannot build minimal output — missing core fields (decision=${!!decision}, why=${!!why}, primaryRisk=${!!primaryRisk})`);
+    return null;
+  }
+
+  if (countSentences(decision) > 1) {
+    decision = truncateToFirstSentence(decision).replace(/\.?\s*$/, "");
+  }
+  if (containsHedging(decision)) {
+    decision = stripHedgingFromText(decision);
+  }
+  if (countSentences(nextAction) > 1) {
+    nextAction = truncateToFirstSentence(nextAction).replace(/\.?\s*$/, "");
+  }
+  if (containsChainedAction(nextAction)) {
+    nextAction = stripChainedActionFromText(nextAction);
+  }
+
+  const confidence = mapConfidenceScore(decisionState.stability?.confidenceScore ?? 50);
+  let monitorSignal = "";
+  if (decisionState.monitoring?.alertConditions?.length > 0) {
+    monitorSignal = decisionState.monitoring.alertConditions[0];
+  } else if (decisionState.monitoring?.nextCheckpoint) {
+    monitorSignal = decisionState.monitoring.nextCheckpoint;
+  } else if (decisionState.monitoring?.liveSignals?.length > 0) {
+    monitorSignal = decisionState.monitoring.liveSignals[0];
+  } else {
+    monitorSignal = "Review decision conditions periodically";
+  }
+
+  const fallbackReversal = reversal || "Significant change in underlying conditions";
+  const fallbackAction = nextAction || "Review this decision within the relevant timeframe";
+  const fallbackConstraint = dominantConstraint || "Primary consideration";
+
+  const fields: LockedResponseFields = {
+    decision,
+    why,
+    primaryRisk,
+    reversal: fallbackReversal,
+    nextAction: fallbackAction,
+    confidence,
+    dominantConstraint: fallbackConstraint,
+    monitorSignal,
+  };
+
+  const result = buildLockedPublicResponse(fields);
+  if (result) {
+    console.log("[FALLBACK-BUILDER] Successfully built output from raw decision state fields");
+  } else {
+    console.error("[FALLBACK-BUILDER] Raw decision state fields also failed locked builder validation");
+  }
+  return result;
+}
 
 export function buildValidatorFailsafeOutput(
   decisionState: DecisionState,
