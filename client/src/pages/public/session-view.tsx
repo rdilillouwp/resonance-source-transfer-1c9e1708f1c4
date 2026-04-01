@@ -231,29 +231,11 @@ function FormattedOutput({ text, testId, textColor = "text-white/75" }: { text: 
 
 
 function PlainAIOutput({ text, testId }: { text: string; testId: string }) {
-  const html = useMemo(() => {
-    return text
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-      .replace(/\*(.+?)\*/g, '<em>$1</em>')
-      .replace(/^### (.+)$/gm, '<h4 class="font-semibold text-white/45 text-sm mt-3 mb-1">$1</h4>')
-      .replace(/^## (.+)$/gm, '<h3 class="font-semibold text-white/45 text-sm mt-3 mb-1">$1</h3>')
-      .replace(/^# (.+)$/gm, '<h3 class="font-semibold text-white/45 text-sm mt-3 mb-1">$1</h3>')
-      .replace(/^[-•] (.+)$/gm, '<div class="flex gap-2 pl-2 my-0.5"><span class="shrink-0 mt-1.5 w-1 h-1 rounded-full bg-white/20"></span><span>$1</span></div>')
-      .replace(/^\d+\.\s+(.+)$/gm, '<div class="pl-2 my-0.5">$1</div>')
-      .replace(/\n{2,}/g, '<br/><br/>')
-      .replace(/\n/g, '<br/>');
-  }, [text]);
-
   return (
-    <div
-      className="text-sm leading-relaxed text-white/35"
-      style={{ fontFamily: "'Inter', system-ui, sans-serif" }}
+    <pre
+      className="text-sm text-white/40 whitespace-pre-wrap break-words leading-relaxed"
       data-testid={testId}
-      dangerouslySetInnerHTML={{ __html: html }}
-    />
+    >{text}</pre>
   );
 }
 
