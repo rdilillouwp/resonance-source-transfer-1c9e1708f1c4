@@ -1,5 +1,5 @@
 import { WolfPageHeader } from "@/components/wolf-page-header";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, adminFetch } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
@@ -295,21 +295,17 @@ function SubscribeOrgForm({ plans, onClose }: { plans: Plan[]; onClose: () => vo
         throw new Error(err.message || "Failed to subscribe");
       }
       const data = await res.json();
-      if (data.requiresCapture && data.orderId) {
-        const captureRes = await adminFetch("/api/billing/subscribe/capture", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ orderId: data.orderId }),
-        });
-        if (!captureRes.ok) {
-          const captureErr = await captureRes.json();
-          throw new Error(captureErr.message || "PayPal capture failed");
-        }
-        return captureRes.json();
+      if (data.requiresApproval && data.approvalUrl) {
+        localStorage.setItem("paypal_admin_pending_order", JSON.stringify({ orderId: data.orderId, planSlug: data.planSlug, orgId }));
+        window.location.href = data.approvalUrl;
+        return { ...data, redirecting: true };
+      } else if (data.requiresApproval && !data.approvalUrl) {
+        throw new Error("Could not get PayPal approval URL. Please try again.");
       }
       return data;
     },
-    onSuccess: () => {
+    onSuccess: (data: Record<string, unknown>) => {
+      if (data?.redirecting) return;
       toast({ title: "Subscription activated", description: `Org ${orgId} subscribed to ${planSlug}` });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/billing/org-subscriptions"] });
       onClose();
@@ -370,6 +366,61 @@ export default function BillingPlans() {
   const [showEditor, setShowEditor] = useState(false);
   const [editingPlan, setEditingPlan] = useState<Plan | undefined>(undefined);
   const [showSubscribeForm, setShowSubscribeForm] = useState(false);
+  const [capturingPaypal, setCapturingPaypal] = useState(false);
+  const { toast } = useToast();
+  const paypalReturnProcessed = useRef(false);
+
+  useEffect(() => {
+    if (paypalReturnProcessed.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const isReturn = params.get("paypal_return") === "true";
+    const isCancel = params.get("paypal_cancel") === "true";
+    const paypalToken = params.get("token");
+
+    if (isCancel) {
+      paypalReturnProcessed.current = true;
+      localStorage.removeItem("paypal_admin_pending_order");
+      toast({ title: "Payment cancelled", description: "PayPal payment was cancelled.", variant: "destructive" });
+      window.history.replaceState({}, "", "/billing");
+      return;
+    }
+
+    if (!isReturn || !paypalToken) return;
+    paypalReturnProcessed.current = true;
+
+    const pendingStr = localStorage.getItem("paypal_admin_pending_order");
+    if (!pendingStr) {
+      toast({ title: "Payment error", description: "No pending order found.", variant: "destructive" });
+      window.history.replaceState({}, "", "/billing");
+      return;
+    }
+
+    const pending = JSON.parse(pendingStr);
+    setCapturingPaypal(true);
+
+    (async () => {
+      try {
+        const captureRes = await adminFetch("/api/billing/subscribe/capture", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderId: pending.orderId }),
+        });
+        const captureData = await captureRes.json();
+        if (captureData.success) {
+          toast({ title: "Subscription activated", description: `Org ${pending.orgId} subscribed to ${pending.planSlug}` });
+          queryClient.invalidateQueries({ queryKey: ["/api/admin/billing/org-subscriptions"] });
+        } else {
+          toast({ title: "Payment failed", description: captureData.message || "Could not complete payment.", variant: "destructive" });
+        }
+      } catch {
+        toast({ title: "Payment error", description: "An error occurred processing the payment.", variant: "destructive" });
+      } finally {
+        localStorage.removeItem("paypal_admin_pending_order");
+        setCapturingPaypal(false);
+        window.history.replaceState({}, "", "/billing");
+      }
+    })();
+  }, [toast]);
 
   const { data: plans = [], isLoading, error } = useQuery<Plan[]>({
     queryKey: ["/api/admin/billing/subscription-plans"],
@@ -402,6 +453,18 @@ export default function BillingPlans() {
   function handleNewPlan() {
     setEditingPlan(undefined);
     setShowEditor(true);
+  }
+
+  if (capturingPaypal) {
+    return (
+      <div className="flex items-center justify-center py-20" data-testid="billing-capturing-paypal">
+        <div className="text-center space-y-4">
+          <Loader2 className="w-8 h-8 animate-spin mx-auto text-violet-400" />
+          <p className="text-white/70 font-mono text-sm">Processing PayPal payment...</p>
+          <p className="text-white/40 font-mono text-xs">Please do not close this page.</p>
+        </div>
+      </div>
+    );
   }
 
   return (

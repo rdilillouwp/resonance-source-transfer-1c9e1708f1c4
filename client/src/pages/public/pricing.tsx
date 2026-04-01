@@ -3,12 +3,18 @@ import { useLocation } from "wouter";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Loader2, Check, Zap, Layers, Shield, ArrowLeft, Crown, Sparkles, Target, CreditCard, AlertCircle, TrendingUp } from "lucide-react";
-import { useState } from "react";
+import { Loader2, Check, Zap, Layers, Shield, ArrowLeft, Crown, Sparkles, Target, CreditCard, AlertCircle, TrendingUp, Ban } from "lucide-react";
+import { useState, useEffect, useRef } from "react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { LegalFooterLinks } from "@/components/legal-footer";
+
+type PaypalHealth = {
+  configured: boolean;
+  apiReachable: boolean;
+  webhookConfigured: boolean;
+};
 
 type AuthStatus = {
   authenticated: boolean;
@@ -187,7 +193,7 @@ function CurrentPlanBanner({ status }: { status: OrgSubscriptionStatus }) {
   );
 }
 
-function PlanCard({ plan, currentPlanSlug, onSubscribe, isSubscribing }: { plan: SubscriptionPlan; currentPlanSlug?: string | null; onSubscribe: (slug: string) => void; isSubscribing: boolean }) {
+function PlanCard({ plan, currentPlanSlug, onSubscribe, isSubscribing, paypalUnavailable }: { plan: SubscriptionPlan; currentPlanSlug?: string | null; onSubscribe: (slug: string) => void; isSubscribing: boolean; paypalUnavailable?: boolean }) {
   const style = PLAN_STYLES[plan.slug] || PLAN_STYLES.spark;
   const Icon = style.icon;
   const isCurrentPlan = currentPlanSlug === plan.slug;
@@ -298,27 +304,35 @@ function PlanCard({ plan, currentPlanSlug, onSubscribe, isSubscribing }: { plan:
         <Button
           className="w-full font-mono text-xs tracking-wide"
           style={{
-            background: plan.slug === "resonance"
-              ? "rgba(0,229,255,0.15)"
-              : plan.slug === "arc"
-                ? "rgba(139,92,246,0.15)"
-                : "rgba(245,158,11,0.15)",
-            border: `1px solid ${plan.slug === "resonance"
-              ? "rgba(0,229,255,0.25)"
-              : plan.slug === "arc"
-                ? "rgba(139,92,246,0.25)"
-                : "rgba(245,158,11,0.25)"}`,
-            color: plan.slug === "resonance"
-              ? "rgba(0,229,255,0.85)"
-              : plan.slug === "arc"
-                ? "rgba(139,92,246,0.85)"
-                : "rgba(245,158,11,0.85)",
+            background: paypalUnavailable
+              ? "rgba(255,255,255,0.05)"
+              : plan.slug === "resonance"
+                ? "rgba(0,229,255,0.15)"
+                : plan.slug === "arc"
+                  ? "rgba(139,92,246,0.15)"
+                  : "rgba(245,158,11,0.15)",
+            border: `1px solid ${paypalUnavailable
+              ? "rgba(255,255,255,0.08)"
+              : plan.slug === "resonance"
+                ? "rgba(0,229,255,0.25)"
+                : plan.slug === "arc"
+                  ? "rgba(139,92,246,0.25)"
+                  : "rgba(245,158,11,0.25)"}`,
+            color: paypalUnavailable
+              ? "rgba(255,255,255,0.3)"
+              : plan.slug === "resonance"
+                ? "rgba(0,229,255,0.85)"
+                : plan.slug === "arc"
+                  ? "rgba(139,92,246,0.85)"
+                  : "rgba(245,158,11,0.85)",
           }}
           onClick={() => onSubscribe(plan.slug)}
-          disabled={isCurrentPlan || isSubscribing}
+          disabled={isCurrentPlan || isSubscribing || paypalUnavailable}
           data-testid={`button-subscribe-${plan.slug}`}
         >
-          {isSubscribing ? (
+          {paypalUnavailable ? (
+            <span className="flex items-center gap-2"><Ban className="w-3 h-3" /> Payments temporarily unavailable</span>
+          ) : isSubscribing ? (
             <span className="flex items-center gap-2"><Loader2 className="w-3 h-3 animate-spin" /> Processing...</span>
           ) : isCurrentPlan ? "Current Plan" : `Subscribe to ${plan.name}`}
         </Button>
@@ -429,6 +443,13 @@ export default function PricingPage() {
     queryKey: ["/api/public/subscription-plans"],
   });
 
+  const { data: paypalHealth, isError: paypalHealthError } = useQuery<PaypalHealth>({
+    queryKey: ["/api/public/paypal-health"],
+    staleTime: 60000,
+    retry: 1,
+  });
+  const paypalUnavailable = !paypalHealth || paypalHealthError || !paypalHealth.configured || !paypalHealth.apiReachable || !paypalHealth.webhookConfigured;
+
   const { data: authStatus } = useQuery<AuthStatus>({
     queryKey: ["/api/public/auth-status"],
   });
@@ -447,6 +468,60 @@ export default function PricingPage() {
   });
   const termsAccepted = termsStatus?.accepted === true;
 
+  const [capturingPaypal, setCapturingPaypal] = useState(false);
+  const paypalReturnProcessed = useRef(false);
+
+  useEffect(() => {
+    if (paypalReturnProcessed.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const isReturn = params.get("paypal_return") === "true";
+    const isCancel = params.get("paypal_cancel") === "true";
+    const paypalToken = params.get("token");
+
+    if (isCancel) {
+      paypalReturnProcessed.current = true;
+      localStorage.removeItem("paypal_pending_order");
+      toast({ title: "Payment cancelled", description: "You cancelled the PayPal payment.", variant: "destructive" });
+      window.history.replaceState({}, "", "/pricing");
+      return;
+    }
+
+    if (!isReturn || !paypalToken) return;
+    paypalReturnProcessed.current = true;
+
+    const pendingStr = localStorage.getItem("paypal_pending_order");
+    if (!pendingStr) {
+      toast({ title: "Payment error", description: "No pending order found. Please try again.", variant: "destructive" });
+      window.history.replaceState({}, "", "/pricing");
+      return;
+    }
+
+    const pending = JSON.parse(pendingStr);
+    setCapturingPaypal(true);
+
+    (async () => {
+      try {
+        const captureRes = await apiRequest("POST", "/api/public/subscribe/capture", {
+          orderId: pending.orderId,
+        });
+        const captureData = await captureRes.json();
+        if (captureData.success) {
+          toast({ title: "Subscription activated!", description: `You are now on the ${pending.planName} plan.` });
+          queryClient.invalidateQueries({ queryKey: ["/api/public/my-subscription"] });
+          queryClient.invalidateQueries({ queryKey: ["/api/admin/billing/org-subscriptions"] });
+        } else {
+          toast({ title: "Payment failed", description: captureData.message || "Could not complete the payment. Please try again.", variant: "destructive" });
+        }
+      } catch {
+        toast({ title: "Payment error", description: "An error occurred while processing your payment. Please contact support.", variant: "destructive" });
+      } finally {
+        localStorage.removeItem("paypal_pending_order");
+        setCapturingPaypal(false);
+        window.history.replaceState({}, "", "/pricing");
+      }
+    })();
+  }, [toast]);
+
   const subscribeMutation = useMutation({
     mutationFn: async (planSlug: string) => {
       const res = await apiRequest("POST", "/api/public/subscribe", {
@@ -455,20 +530,14 @@ export default function PricingPage() {
       return res.json();
     },
     onSuccess: async (data) => {
-      if (data.requiresCapture && data.orderId) {
-        try {
-          const captureRes = await apiRequest("POST", "/api/public/subscribe/capture", {
-            orderId: data.orderId,
-          });
-          const captureData = await captureRes.json();
-          if (captureData.success) {
-            toast({ title: "Subscription activated!", description: `You are now on the ${data.planName} plan.` });
-          } else {
-            toast({ title: "Payment processing", description: "Your PayPal payment is being processed. Subscription will activate once confirmed.", variant: "destructive" });
-          }
-        } catch {
-          toast({ title: "Payment pending", description: "PayPal payment requires approval. Please check your PayPal account.", variant: "destructive" });
-        }
+      if (data.requiresApproval && data.approvalUrl) {
+        localStorage.setItem("paypal_pending_order", JSON.stringify({ orderId: data.orderId, planName: data.planName }));
+        window.location.href = data.approvalUrl;
+        return;
+      } else if (data.requiresApproval && !data.approvalUrl) {
+        toast({ title: "Payment error", description: "Could not get PayPal approval URL. Please try again.", variant: "destructive" });
+        setSubscribingPlan(null);
+        return;
       } else if (data.success) {
         toast({ title: "Subscription activated!", description: `You are now on the ${data.plan?.name || "selected"} plan.` });
       }
@@ -509,6 +578,22 @@ export default function PricingPage() {
       monthlyCreditsUsed: mySubscription.monthlyCreditsUsed || 0,
       overageChargesAccrued: mySubscription.overageChargesAccrued || "0",
     };
+  }
+
+  if (capturingPaypal) {
+    return (
+      <div
+        className="min-h-screen flex items-center justify-center"
+        style={{ background: "linear-gradient(180deg, #06080c 0%, #0a0e14 40%, #0d1117 100%)" }}
+        data-testid="page-pricing-capturing"
+      >
+        <div className="text-center space-y-4">
+          <Loader2 className="w-8 h-8 animate-spin mx-auto" style={{ color: "rgba(0,229,255,0.7)" }} />
+          <p className="text-white/70 font-mono text-sm">Processing your PayPal payment...</p>
+          <p className="text-white/40 font-mono text-xs">Please do not close this page.</p>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -561,6 +646,26 @@ export default function PricingPage() {
           </div>
         ) : (
           <>
+            {paypalUnavailable && (
+              <Card
+                className="glass-panel mb-8 overflow-hidden"
+                style={{ border: "1px solid rgba(239,68,68,0.25)" }}
+                data-testid="card-paypal-unavailable"
+              >
+                <CardContent className="p-4 flex items-center gap-3">
+                  <AlertCircle className="w-5 h-5 shrink-0" style={{ color: "rgba(239,68,68,0.7)" }} />
+                  <div>
+                    <p className="text-sm font-mono font-bold" style={{ color: "rgba(239,68,68,0.85)" }}>
+                      Payments temporarily unavailable
+                    </p>
+                    <p className="text-xs font-mono text-white/45 mt-0.5">
+                      Our payment system is currently experiencing issues. Please try again later.
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
               {plans.map(plan => (
                 <PlanCard
@@ -569,6 +674,7 @@ export default function PricingPage() {
                   currentPlanSlug={subscriptionStatus?.org?.subscriptionPlanSlug}
                   onSubscribe={handleSubscribe}
                   isSubscribing={subscribingPlan === plan.slug}
+                  paypalUnavailable={paypalUnavailable}
                 />
               ))}
             </div>

@@ -118,29 +118,43 @@ export async function cancelSubscription(subscriptionId: string, reason: string 
   }
 }
 
-export async function createOrder(amount: string, description: string): Promise<{ id: string } | null> {
+export async function createOrder(amount: string, description: string, returnUrl?: string, cancelUrl?: string): Promise<{ id: string; approvalUrl: string | null } | null> {
   const token = await getAccessToken();
   if (!token) return null;
 
   try {
+    const orderBody: {
+      intent: string;
+      purchase_units: Array<{ amount: { currency_code: string; value: string }; description: string }>;
+      application_context?: { return_url: string; cancel_url: string; user_action: string };
+    } = {
+      intent: "CAPTURE",
+      purchase_units: [
+        {
+          amount: {
+            currency_code: "USD",
+            value: amount,
+          },
+          description,
+        },
+      ],
+    };
+
+    if (returnUrl && cancelUrl) {
+      orderBody.application_context = {
+        return_url: returnUrl,
+        cancel_url: cancelUrl,
+        user_action: "PAY_NOW",
+      };
+    }
+
     const response = await fetch(`${getBaseUrl()}/v2/checkout/orders`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        intent: "CAPTURE",
-        purchase_units: [
-          {
-            amount: {
-              currency_code: "USD",
-              value: amount,
-            },
-            description,
-          },
-        ],
-      }),
+      body: JSON.stringify(orderBody),
     });
 
     if (!response.ok) {
@@ -148,15 +162,54 @@ export async function createOrder(amount: string, description: string): Promise<
       return null;
     }
 
-    const data = (await response.json()) as { id: string };
-    return { id: data.id };
+    const data = (await response.json()) as { id: string; links?: Array<{ rel: string; href: string }> };
+    const approvalLink = data.links?.find(l => l.rel === "approve")?.href || null;
+    return { id: data.id, approvalUrl: approvalLink };
   } catch (err: any) {
     console.error("[paypal] Failed to create order:", err.message);
     return null;
   }
 }
 
-export async function captureOrder(orderId: string): Promise<{ id: string; status: string; payer?: { payer_id: string } } | null> {
+export interface CaptureResult {
+  id: string;
+  status: string;
+  payer?: { payer_id: string };
+  purchase_units?: Array<{
+    payments?: {
+      captures?: Array<{
+        amount?: { currency_code?: string; value?: string };
+        status?: string;
+      }>;
+    };
+  }>;
+}
+
+export function validateCapturedAmount(captured: CaptureResult, expectedAmount: string, expectedCurrency: string = "USD"): { valid: boolean; reason?: string } {
+  const captures = captured.purchase_units?.[0]?.payments?.captures;
+  if (!captures || captures.length === 0) {
+    return { valid: false, reason: "No capture records found in PayPal response" };
+  }
+  const firstCapture = captures[0];
+  const capturedAmount = firstCapture.amount?.value;
+  const capturedCurrency = firstCapture.amount?.currency_code;
+
+  if (!capturedAmount || !capturedCurrency) {
+    return { valid: false, reason: "Missing amount or currency in capture response" };
+  }
+
+  if (capturedCurrency !== expectedCurrency) {
+    return { valid: false, reason: `Currency mismatch: expected ${expectedCurrency}, got ${capturedCurrency}` };
+  }
+
+  if (parseFloat(capturedAmount) !== parseFloat(expectedAmount)) {
+    return { valid: false, reason: `Amount mismatch: expected ${expectedAmount}, got ${capturedAmount}` };
+  }
+
+  return { valid: true };
+}
+
+export async function captureOrder(orderId: string): Promise<CaptureResult | null> {
   const token = await getAccessToken();
   if (!token) return null;
 
@@ -174,11 +227,31 @@ export async function captureOrder(orderId: string): Promise<{ id: string; statu
       return null;
     }
 
-    return (await response.json()) as { id: string; status: string; payer?: { payer_id: string } };
+    return (await response.json()) as CaptureResult;
   } catch (err: any) {
     console.error("[paypal] Failed to capture order:", err.message);
     return null;
   }
+}
+
+export async function checkPaypalHealth(): Promise<{ configured: boolean; apiReachable: boolean; webhookConfigured: boolean }> {
+  if (!isPaypalConfigured()) {
+    return { configured: false, apiReachable: false, webhookConfigured: false };
+  }
+
+  let apiReachable = false;
+  try {
+    const token = await getAccessToken();
+    apiReachable = !!token;
+  } catch {
+    apiReachable = false;
+  }
+
+  return {
+    configured: true,
+    apiReachable,
+    webhookConfigured: !!process.env.PAYPAL_WEBHOOK_ID,
+  };
 }
 
 export async function verifyPaypalConfiguration(): Promise<void> {

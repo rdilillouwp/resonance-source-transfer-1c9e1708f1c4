@@ -4,7 +4,7 @@ import cookieParser from "cookie-parser";
 import { storage } from "./storage";
 import type { CrossRunPattern, PhaseExecution, AuditLog, InsertBenchmarkCase, BenchmarkCaseCategory, BenchmarkCaseVerdict, BenchmarkCaseConfidence, BenchmarkCaseProtocolStatus, BenchmarkCaseSourceType } from "@shared/schema";
 import type { OutputBundle } from "@shared/canonical-types";
-import { sessions, auditLogs, crossRunPatterns, resonancePatterns, organizations, inviteCodes, userSessions, evidenceClaims, billingOrganizations } from "@shared/schema";
+import { sessions, auditLogs, crossRunPatterns, resonancePatterns, organizations, inviteCodes, userSessions, evidenceClaims, billingOrganizations, creditsLedger } from "@shared/schema";
 import { db } from "./db";
 import { sql, eq, and, or, desc, ilike } from "drizzle-orm";
 import { api } from "@shared/routes";
@@ -93,7 +93,7 @@ import { aggregateBehavior } from "./lib/intelligence/behavioral-aggregator";
 import { generateRiskAnalysis, saveUserProfile, getUserProfile } from "./lib/intelligence/risk-scorer";
 import { runMultiPerspectiveAnalysis, getPerspectivePool, type PerspectiveAnalysisResult } from "./lib/runtime/perspective-engine";
 import type { ProviderName } from "./lib/runtime/providers";
-import { verifyWebhookSignature, isPaypalConfigured, verifyPaypalConfiguration, createOrder, captureOrder } from "./lib/paypal-service";
+import { verifyWebhookSignature, isPaypalConfigured, verifyPaypalConfiguration, createOrder, captureOrder, checkPaypalHealth, validateCapturedAmount } from "./lib/paypal-service";
 import { registerAuthRoutes, getAuthenticatedAccount, requireAdminAccount, checkIsAdmin, deleteAuthSession } from "./auth-routes";
 import { serializeBundleForPublic, serializeSessionViewForPublic, serializeSessionStatusForPublic, serializeObjectiveScoresForPublic, serializeReportForPublic, serializeProofPayloadForPublic, serializeComparativeAnalysisForPublic, serializeAiSummaryForPublic } from "./lib/admin-access-control/public-serializers";
 
@@ -8323,8 +8323,20 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       }
 
       const tier = TIER_PRICING[parsed.data.tier];
-      const order = await createOrder(tier.price, `Resonance ${tier.name}`);
+
+      const domain = process.env.REPLIT_DOMAINS?.split(",")[0] || process.env.REPLIT_DEV_DOMAIN || req.get("host") || "localhost:5000";
+      const protocol = domain.includes("localhost") ? "http" : "https";
+      const baseUrl = `${protocol}://${domain}`;
+      const returnUrl = `${baseUrl}/pricing?paypal_return=true&credits_tier=${parsed.data.tier}`;
+      const cancelUrl = `${baseUrl}/pricing?paypal_cancel=true`;
+
+      const order = await createOrder(tier.price, `Resonance ${tier.name}`, returnUrl, cancelUrl);
       if (!order) {
+        await storage.createAuditLog({
+          sessionId: null,
+          action: "payment_order_creation_failed",
+          details: { tier: parsed.data.tier, inviteCodeId: userSession.inviteCodeId, context: "purchase-credits: PayPal order creation returned null", timestamp: new Date().toISOString() },
+        });
         return res.status(500).json({ error: "Failed to create PayPal order." });
       }
 
@@ -8336,7 +8348,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         createdAt: Date.now(),
       });
 
-      return res.json({ orderId: order.id, tier: parsed.data.tier, credits: tier.credits, price: tier.price });
+      return res.json({ orderId: order.id, approvalUrl: order.approvalUrl, tier: parsed.data.tier, credits: tier.credits, price: tier.price });
     } catch (err: any) {
       console.error("POST /api/public/purchase-credits/create-order error:", err);
       return res.status(500).json({ error: "Internal server error." });
@@ -8382,7 +8394,38 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       const captured = await captureOrder(parsed.data.orderId);
       if (!captured || captured.status !== "COMPLETED") {
+        await storage.createAuditLog({
+          sessionId: null,
+          action: "payment_capture_failed",
+          details: {
+            orderId: parsed.data.orderId,
+            tier: pendingOrder.tier,
+            captureStatus: captured?.status || "null_response",
+            inviteCodeId: userSession.inviteCodeId,
+            context: "purchase-credits/capture: PayPal capture did not return COMPLETED",
+            timestamp: new Date().toISOString(),
+          },
+        });
         return res.status(400).json({ error: "Payment could not be captured." });
+      }
+
+      const amountCheck = validateCapturedAmount(captured, pendingOrder.price);
+      if (!amountCheck.valid) {
+        await storage.createAuditLog({
+          sessionId: null,
+          action: "payment_amount_mismatch",
+          details: {
+            orderId: parsed.data.orderId,
+            tier: pendingOrder.tier,
+            expectedPrice: pendingOrder.price,
+            reason: amountCheck.reason,
+            inviteCodeId: userSession.inviteCodeId,
+            context: "purchase-credits/capture: Captured amount does not match expected order amount",
+            timestamp: new Date().toISOString(),
+          },
+        });
+        pendingOrders.delete(parsed.data.orderId);
+        return res.status(400).json({ error: "Payment amount verification failed. Please contact support." });
       }
 
       pendingOrders.delete(parsed.data.orderId);
@@ -12354,6 +12397,15 @@ Rules:
       const bodyStr = typeof rawBody === "string" ? rawBody : rawBody.toString("utf8");
       const verified = await verifyWebhookSignature(headers, bodyStr);
       if (!verified) {
+        await storage.createAuditLog({
+          sessionId: null,
+          action: "webhook_signature_mismatch",
+          details: {
+            transmissionId: headers["paypal-transmission-id"] || "unknown",
+            context: "PayPal webhook signature verification failed",
+            timestamp: new Date().toISOString(),
+          },
+        });
         return res.status(400).json({ message: "Invalid webhook signature" });
       }
 
@@ -12443,6 +12495,17 @@ Rules:
               console.log(`[paypal-webhook] Subscription payment failed: ${subId}`);
             }
           }
+          await storage.createAuditLog({
+            sessionId: null,
+            action: "payment_webhook_failure",
+            details: {
+              eventId,
+              eventType,
+              subscriptionId: subId || null,
+              context: "PayPal subscription payment failed",
+              timestamp: new Date().toISOString(),
+            },
+          });
           break;
         }
 
@@ -12456,6 +12519,19 @@ Rules:
               console.log(`[paypal-webhook] Payment denied for subscription ${billingAgreementId}`);
             }
           }
+          await storage.createAuditLog({
+            sessionId: null,
+            action: "payment_webhook_failure",
+            details: {
+              eventId,
+              eventType,
+              billingAgreementId: billingAgreementId || null,
+              amount: resource.amount?.total || null,
+              currency: resource.amount?.currency || null,
+              context: "PayPal payment sale denied",
+              timestamp: new Date().toISOString(),
+            },
+          });
           break;
         }
 
@@ -12812,6 +12888,16 @@ Rules:
     }
   });
 
+  app.get("/api/public/paypal-health", async (_req, res) => {
+    try {
+      const health = await checkPaypalHealth();
+      res.json(health);
+    } catch (err: any) {
+      console.error("[PUBLIC] Error checking PayPal health:", err);
+      res.json({ configured: false, apiReachable: false, webhookConfigured: false });
+    }
+  });
+
   app.get("/api/public/subscription-plans", async (_req, res) => {
     try {
       const plans = await storage.listSubscriptionPlans(true);
@@ -12825,26 +12911,51 @@ Rules:
   async function activateSubscription(orgId: number, planSlug: string, paypalOrderId?: string): Promise<{ org: any; plan: any }> {
     const plan = await storage.getSubscriptionPlanBySlug(planSlug);
     if (!plan) throw new Error("Plan not found.");
-    const updated = await storage.updateOrganizationSubscription(orgId, {
-      subscriptionPlanSlug: planSlug,
-      termsAcceptedAt: new Date(),
-      currentPeriodStart: new Date(),
-      monthlyCreditsUsed: 0,
-      overageChargesAccrued: "0",
-      ...(paypalOrderId ? { paypalSubscriptionId: paypalOrderId } : {}),
-    });
-    await storage.addApiCredits({
-      orgId,
-      amount: String(plan.monthlyCredits),
-      type: "subscription_grant",
-      description: `Monthly credit grant for ${plan.name} plan${paypalOrderId ? ` (PayPal: ${paypalOrderId})` : ""}`,
-    });
-    await storage.createAuditLog({
-      sessionId: null,
-      action: "subscription_activated",
-      details: { orgId, planSlug, planName: plan.name, monthlyCredits: plan.monthlyCredits, monthlyPrice: plan.monthlyPrice, paypalOrderId: paypalOrderId || null },
-    });
-    return { org: updated, plan };
+
+    try {
+      const updated = await db.transaction(async (tx) => {
+        const [orgRow] = await tx.update(organizations).set({
+          subscriptionPlanSlug: planSlug,
+          termsAcceptedAt: new Date(),
+          currentPeriodStart: new Date(),
+          monthlyCreditsUsed: 0,
+          overageChargesAccrued: "0",
+          ...(paypalOrderId ? { paypalSubscriptionId: paypalOrderId } : {}),
+        }).where(eq(organizations.id, orgId)).returning();
+
+        await tx.insert(creditsLedger).values({
+          orgId,
+          amount: String(plan.monthlyCredits),
+          type: "subscription_grant",
+          description: `Monthly credit grant for ${plan.name} plan${paypalOrderId ? ` (PayPal: ${paypalOrderId})` : ""}`,
+        });
+
+        await tx.insert(auditLogs).values({
+          sessionId: null,
+          action: "subscription_activated",
+          details: { orgId, planSlug, planName: plan.name, monthlyCredits: plan.monthlyCredits, monthlyPrice: plan.monthlyPrice, paypalOrderId: paypalOrderId || null },
+        });
+
+        return orgRow;
+      });
+
+      return { org: updated, plan };
+    } catch (dbErr: any) {
+      console.error(`[payment] DB transaction failed for subscription activation (orgId=${orgId}, plan=${planSlug}, paypal=${paypalOrderId}):`, dbErr.message);
+      await storage.createAuditLog({
+        sessionId: null,
+        action: "payment_activation_failed",
+        details: {
+          orgId,
+          planSlug,
+          paypalOrderId: paypalOrderId || null,
+          error: dbErr.message,
+          context: "Database transaction failed after PayPal capture succeeded. Manual resolution required.",
+          timestamp: new Date().toISOString(),
+        },
+      });
+      throw new Error("Subscription activation failed. Your payment was received but the account upgrade could not be completed. Please contact support for assistance.");
+    }
   }
 
   app.post("/api/public/accept-terms", async (req, res) => {
@@ -12942,8 +13053,19 @@ Rules:
         });
       }
       if (isPaypalConfigured()) {
-        const order = await createOrder(plan.monthlyPrice, `Resonance Protocol - ${plan.name} Plan`);
+        const domain = process.env.REPLIT_DOMAINS?.split(",")[0] || process.env.REPLIT_DEV_DOMAIN || req.get("host") || "localhost:5000";
+        const protocol = domain.includes("localhost") ? "http" : "https";
+        const baseUrl = `${protocol}://${domain}`;
+        const returnUrl = `${baseUrl}/pricing?paypal_return=true&plan=${planSlug}`;
+        const cancelUrl = `${baseUrl}/pricing?paypal_cancel=true`;
+
+        const order = await createOrder(plan.monthlyPrice, `Resonance Protocol - ${plan.name} Plan`, returnUrl, cancelUrl);
         if (!order) {
+          await storage.createAuditLog({
+            sessionId: null,
+            action: "payment_order_creation_failed",
+            details: { orgId: org.id, planSlug, planName: plan.name, context: "subscribe: PayPal order creation returned null", timestamp: new Date().toISOString() },
+          });
           return res.status(500).json({ message: "Failed to create PayPal order." });
         }
         pendingOrders.set(order.id, {
@@ -12956,13 +13078,13 @@ Rules:
           orgId: org.id,
           planSlug,
         });
-        return res.json({ orderId: order.id, orgId: org.id, planSlug, planName: plan.name, monthlyPrice: plan.monthlyPrice, requiresCapture: true });
+        return res.json({ orderId: order.id, approvalUrl: order.approvalUrl, orgId: org.id, planSlug, planName: plan.name, monthlyPrice: plan.monthlyPrice, requiresApproval: true });
       }
       const result = await activateSubscription(org.id, planSlug);
       res.json({ success: true, orgId: org.id, ...result });
     } catch (err: any) {
       console.error("POST /api/public/subscribe error:", err);
-      res.status(500).json({ message: "Internal server error." });
+      res.status(500).json({ message: err.message?.includes("account upgrade") ? err.message : "Internal server error." });
     }
   });
 
@@ -12988,14 +13110,44 @@ Rules:
       }
       const captured = await captureOrder(parsed.data.orderId);
       if (!captured || captured.status !== "COMPLETED") {
+        await storage.createAuditLog({
+          sessionId: null,
+          action: "payment_capture_failed",
+          details: {
+            orderId: parsed.data.orderId,
+            orgId: pending.orgId,
+            planSlug: pending.planSlug,
+            captureStatus: captured?.status || "null_response",
+            context: "subscribe/capture: PayPal capture did not return COMPLETED",
+            timestamp: new Date().toISOString(),
+          },
+        });
         return res.status(400).json({ message: "Payment could not be captured." });
+      }
+      const amountCheck = validateCapturedAmount(captured, pending.price);
+      if (!amountCheck.valid) {
+        await storage.createAuditLog({
+          sessionId: null,
+          action: "payment_amount_mismatch",
+          details: {
+            orderId: parsed.data.orderId,
+            orgId: pending.orgId,
+            planSlug: pending.planSlug,
+            expectedPrice: pending.price,
+            reason: amountCheck.reason,
+            context: "subscribe/capture: Captured amount does not match expected subscription price",
+            timestamp: new Date().toISOString(),
+          },
+        });
+        pendingOrders.delete(parsed.data.orderId);
+        return res.status(400).json({ message: "Payment amount verification failed. Please contact support." });
       }
       pendingOrders.delete(parsed.data.orderId);
       const result = await activateSubscription(pending.orgId, pending.planSlug, parsed.data.orderId);
       res.json({ success: true, orgId: pending.orgId, ...result });
     } catch (err: any) {
       console.error("POST /api/public/subscribe/capture error:", err);
-      res.status(500).json({ message: "Internal server error." });
+      res.status(500).json({ message: err.message?.includes("account upgrade") ? err.message : "Internal server error." });
     }
   });
 
@@ -13045,9 +13197,28 @@ Rules:
         return res.status(404).json({ message: "Organization not found." });
       }
       if (isPaypalConfigured()) {
-        const order = await createOrder(plan.monthlyPrice, `Resonance Protocol - ${plan.name} Plan`);
+        const domain = process.env.REPLIT_DOMAINS?.split(",")[0] || process.env.REPLIT_DEV_DOMAIN || req.get("host") || "localhost:5000";
+        const protocol = domain.includes("localhost") ? "http" : "https";
+        const baseUrl = `${protocol}://${domain}`;
+        const returnUrl = `${baseUrl}/billing?paypal_return=true&plan=${planSlug}`;
+        const cancelUrl = `${baseUrl}/billing?paypal_cancel=true`;
+
+        const order = await createOrder(plan.monthlyPrice, `Resonance Protocol - ${plan.name} Plan`, returnUrl, cancelUrl);
         if (!order) {
+          await storage.createAuditLog({
+            sessionId: null,
+            action: "payment_order_creation_failed",
+            details: { orgId, planSlug, planName: plan.name, context: "admin-subscribe: PayPal order creation returned null", timestamp: new Date().toISOString() },
+          });
           return res.status(500).json({ message: "Failed to create PayPal order." });
+        }
+        if (!order.approvalUrl) {
+          await storage.createAuditLog({
+            sessionId: null,
+            action: "payment_order_creation_failed",
+            details: { orgId, planSlug, planName: plan.name, orderId: order.id, context: "admin-subscribe: PayPal order created but no approval URL returned", timestamp: new Date().toISOString() },
+          });
+          return res.status(500).json({ message: "PayPal order created but approval URL missing. Please try again." });
         }
         pendingOrders.set(order.id, {
           tier: planSlug,
@@ -13059,7 +13230,7 @@ Rules:
           orgId,
           planSlug,
         });
-        return res.json({ orderId: order.id, planSlug, planName: plan.name, monthlyPrice: plan.monthlyPrice, requiresCapture: true });
+        return res.json({ orderId: order.id, approvalUrl: order.approvalUrl, planSlug, planName: plan.name, monthlyPrice: plan.monthlyPrice, requiresApproval: true });
       }
       const result = await activateSubscription(orgId, planSlug);
       res.json({ success: true, ...result });
@@ -13083,14 +13254,29 @@ Rules:
       }
       const captured = await captureOrder(parsed.data.orderId);
       if (!captured || captured.status !== "COMPLETED") {
+        await storage.createAuditLog({
+          sessionId: null,
+          action: "payment_capture_failed",
+          details: { orderId: parsed.data.orderId, orgId: pending.orgId, planSlug: pending.planSlug, captureStatus: captured?.status || "null", context: "admin-subscribe-capture", timestamp: new Date().toISOString() },
+        });
         return res.status(400).json({ message: "Payment could not be captured." });
+      }
+      const amountCheck = validateCapturedAmount(captured, pending.price, "USD");
+      if (!amountCheck.valid) {
+        await storage.createAuditLog({
+          sessionId: null,
+          action: "payment_amount_mismatch",
+          details: { orderId: parsed.data.orderId, orgId: pending.orgId, planSlug: pending.planSlug, expectedAmount: pending.price, capturedPurchaseUnits: captured.purchase_units, reason: amountCheck.reason, context: "admin-subscribe-capture", timestamp: new Date().toISOString() },
+        });
+        pendingOrders.delete(parsed.data.orderId);
+        return res.status(400).json({ message: "Payment amount does not match the expected plan price." });
       }
       pendingOrders.delete(parsed.data.orderId);
       const result = await activateSubscription(pending.orgId, pending.planSlug, parsed.data.orderId);
       res.json({ success: true, ...result });
     } catch (err: any) {
       console.error("POST /api/billing/subscribe/capture error:", err);
-      res.status(500).json({ message: "Internal server error." });
+      res.status(500).json({ message: err.message?.includes("account upgrade") ? err.message : "Internal server error." });
     }
   });
 
