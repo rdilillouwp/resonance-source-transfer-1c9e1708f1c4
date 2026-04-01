@@ -100,6 +100,21 @@ const SESSION_STATUS_ALLOWED_KEYS = new Set([
   "inputContentType",
   "priorSessionId",
   "trustSignals",
+  "completedCount",
+  "totalRetries",
+  "contentRetries",
+  "executionTrace",
+  "serverStartedAt",
+  "serverCompletedAt",
+  "currentPhaseIndex",
+  "knowledgeGapDetected",
+  "timeline",
+  "qualityGatePassed",
+  "standardLoading",
+  "standardError",
+  "synthesisInProgress",
+  "estimatedCostUsd",
+  "estimatedWaterMl",
 ]);
 
 const OBJECTIVE_SCORES_ALLOWED_KEYS = new Set([

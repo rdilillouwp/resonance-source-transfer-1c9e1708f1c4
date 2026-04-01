@@ -89,3 +89,4 @@ describe("validateSynthesisInputGuard", () => {
     })).toThrow(SynthesisAdminLeak);
   });
 });
+
