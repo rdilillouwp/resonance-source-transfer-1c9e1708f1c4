@@ -41,8 +41,11 @@ export default function VerifyPage() {
     setVerifyDetails(null);
     setProofMeta(null);
 
+    const rawId = sessionId.trim();
+    const numericId = rawId.startsWith("RUN-") ? rawId.replace("RUN-", "").replace(/^0+/, "") : rawId;
+
     try {
-      const res = await fetch(`/api/public/session/${sessionId}/proof-payload`);
+      const res = await fetch(`/api/public/session/${numericId}/proof-payload`);
       if (!res.ok) {
         setVerifyState("invalid");
         setVerifyDetails("Session not found or not yet completed.");

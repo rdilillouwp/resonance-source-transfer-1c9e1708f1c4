@@ -11245,7 +11245,7 @@ Be specific about content differences, not process details. Do not mention inter
         standardOutput: compressedStandardOutput || session.standardOutput || null,
         userInput,
         protocolOutput: compressionResult.renderedOutput ?? protocolOutput,
-        ...(hasSynthesizedOutput && isAdminViewer ? { rawProtocolOutput } : {}),
+        ...(hasSynthesizedOutput && isAdminViewer ? { adminRawOutput: rawProtocolOutput } : {}),
         displayMode: isAdminViewer ? effectiveDisplayMode : sanitizeDisplayMode(effectiveDisplayMode),
         renderedCompressionLevel: compressionResult.renderedCompressionLevel,
         integrityScore,
