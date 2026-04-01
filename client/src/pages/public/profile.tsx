@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { apiRequest, queryClient, getQueryFn } from "@/lib/queryClient";
@@ -11,7 +11,7 @@ import { SessionTimestamps } from "@/components/session-timestamps";
 import {
   User, ArrowLeft, Clock, CheckCircle2, Lock, AlertCircle,
   Loader2, Send, ShoppingCart, Eye, CreditCard, Package, Brain,
-  Shield, Mail, KeyRound, LogOut, XCircle,
+  Shield, Mail, KeyRound, LogOut, XCircle, UserPlus,
 } from "lucide-react";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { LegalFooterLinks } from "@/components/legal-footer";
@@ -33,8 +33,40 @@ interface ProfileData {
   useCount: number;
   remainingUses: number;
   createdAt: string;
+  expiresAt: string | null;
   sessions: ProfileSession[];
   paypalConfigured: boolean;
+  isMember?: boolean;
+}
+
+function ExpiryCountdown({ expiresAt }: { expiresAt: string }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, []);
+  const exp = new Date(expiresAt).getTime();
+  const diff = exp - now;
+  const expired = diff <= 0;
+  let countdown = "Expired";
+  if (!expired) {
+    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+    const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+    const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+    if (days > 0) countdown = `${days}d ${hours}h left`;
+    else if (hours > 0) countdown = `${hours}h ${minutes}m left`;
+    else countdown = `${minutes}m left`;
+  }
+  return (
+    <div data-testid="text-code-expires">
+      <div className="text-sm font-mono font-bold" style={{ color: expired ? "#ef4444" : "#4ade80" }}>
+        {countdown}
+      </div>
+      <div className="text-[10px] font-mono mt-0.5" style={{ color: "rgba(255,255,255,0.4)" }}>
+        {new Date(expiresAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+      </div>
+    </div>
+  );
 }
 
 const CREDIT_TIERS = [
@@ -532,7 +564,7 @@ export default function ProfilePage() {
           {profile && (
             <>
               <SectionPanel title="Code Information" icon={CreditCard}>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
                   <div>
                     <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Code</div>
                     <div className="text-sm font-mono font-bold" style={{ color: "rgba(0,229,255,0.9)" }} data-testid="text-invite-code">{profile.code}</div>
@@ -551,7 +583,40 @@ export default function ProfilePage() {
                     <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Sessions Run</div>
                     <div className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="text-session-count">{profile.sessions.length}</div>
                   </div>
+                  <div>
+                    <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Expires</div>
+                    {profile.expiresAt ? (
+                      <ExpiryCountdown expiresAt={profile.expiresAt} />
+                    ) : (
+                      <div className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="text-code-expires">No expiration</div>
+                    )}
+                  </div>
                 </div>
+
+                {!hasAccount && (
+                  <div
+                    className="mt-4 rounded-lg px-4 py-3 flex items-start gap-3"
+                    style={{ background: "rgba(0,229,255,0.05)", border: "1px solid rgba(0,229,255,0.18)" }}
+                    data-testid="banner-create-account"
+                  >
+                    <UserPlus className="w-5 h-5 shrink-0 mt-0.5" style={{ color: "rgba(0,229,255,0.8)" }} />
+                    <div className="flex-1">
+                      <div className="text-xs font-mono font-bold mb-1" style={{ color: "rgba(0,229,255,0.9)" }}>Create a free account</div>
+                      <div className="text-[11px] font-mono mb-2" style={{ color: "rgba(229,233,240,0.6)" }}>
+                        Save your results, track sessions, and keep access beyond your code's expiration.
+                      </div>
+                      <Button
+                        onClick={() => setLocation("/register")}
+                        size="sm"
+                        className="font-mono text-[11px] h-7 px-3"
+                        style={{ background: "rgba(0,229,255,0.15)", color: "#00e5ff", border: "1px solid rgba(0,229,255,0.3)" }}
+                        data-testid="button-create-account-cta"
+                      >
+                        Create Account
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </SectionPanel>
 
               <button

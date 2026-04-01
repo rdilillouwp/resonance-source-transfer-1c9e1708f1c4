@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useParams } from "wouter";
-import { Loader2, Shield } from "lucide-react";
+import { Loader2, Shield, Info } from "lucide-react";
 
 export default function InvitePreviewPage() {
   const params = useParams<{ code: string }>();
@@ -116,6 +116,17 @@ export default function InvitePreviewPage() {
               </div>
               <div className="text-[10px] font-mono mt-1.5" style={{ color: "rgba(229,233,240,0.45)" }}>
                 Enter this code at {typeof window !== "undefined" ? window.location.origin : ""} to begin
+              </div>
+            </div>
+
+            <div
+              className="rounded-lg px-3.5 py-2.5 flex items-center gap-2.5"
+              style={{ background: "rgba(255,191,36,0.04)", border: "1px solid rgba(255,191,36,0.15)" }}
+              data-testid="text-invite-limits-note"
+            >
+              <Info className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(255,191,36,0.6)" }} />
+              <div className="text-[10px] font-mono" style={{ color: "rgba(229,233,240,0.55)" }}>
+                This code has limited uses and will expire. Redeem it soon to secure your access.
               </div>
             </div>
           </div>

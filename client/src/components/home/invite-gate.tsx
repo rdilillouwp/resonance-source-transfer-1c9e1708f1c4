@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { suggestions as welcomeSuggestions } from "@/lib/suggestion-config";
 import { RequestAccessDialog } from "./modals";
-import { Loader2, CheckCircle2, AlertCircle, FileText, LogIn } from "lucide-react";
+import { Loader2, CheckCircle2, AlertCircle, FileText, LogIn, Info, UserPlus } from "lucide-react";
 import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { CalibrationIntake, PersonalizedLanding, type CalibrationResult } from "./calibration-intake";
 
@@ -409,6 +409,24 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
             >
               BEGIN
             </Button>
+
+            <div
+              className="rounded-lg px-3.5 py-2.5 flex items-center gap-2.5"
+              style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.12)" }}
+              data-testid="banner-create-profile-cta"
+            >
+              <UserPlus className="w-4 h-4 shrink-0" style={{ color: "rgba(0,229,255,0.7)" }} />
+              <div className="flex-1">
+                <div className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.7)" }}>
+                  Save your results and track sessions
+                </div>
+              </div>
+              <Link href="/register">
+                <span className="text-[10px] font-mono font-bold tracking-wider whitespace-nowrap cursor-pointer" style={{ color: "#00e5ff" }} data-testid="link-create-profile">
+                  CREATE PROFILE →
+                </span>
+              </Link>
+            </div>
           </div>
           <div className="px-4 pb-3 sm:px-6 sm:pb-4 text-center">
             <div className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.62)" }}>
@@ -547,8 +565,15 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
               </Link>
             </div>
 
-            <div className="text-[10px] font-mono text-center" style={{ color: "rgba(229,233,240,0.40)" }} data-testid="text-invite-expiry-note">
-              Invite codes are valid for 5 days. Single-use codes are removed 24h after use.
+            <div
+              className="rounded-lg px-3 py-2.5 flex items-center gap-2.5"
+              style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.12)" }}
+              data-testid="text-invite-expiry-note"
+            >
+              <Info className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(0,229,255,0.6)" }} />
+              <div className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.55)" }}>
+                Invite codes are valid for 5 days. Single-use codes are removed 24h after use.
+              </div>
             </div>
           </div>
         </div>

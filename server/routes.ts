@@ -7942,6 +7942,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         useCount: inviteCode.useCount,
         remainingUses: inviteCode.maxUses - inviteCode.useCount,
         createdAt: inviteCode.createdAt,
+        expiresAt: inviteCode.expiresAt,
         sessions: sessionHistory,
         paypalConfigured: isPaypalConfigured(),
         isMember,
