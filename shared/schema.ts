@@ -110,6 +110,8 @@ export const phaseExecutions = pgTable("phase_executions", {
   providerUsed: text("provider_used"),
   executionUnitId: text("execution_unit_id"),
   executionMode: text("execution_mode"),
+  coherenceScore: real("coherence_score"),
+  semanticVerdict: text("semantic_verdict"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 }, (table) => ({

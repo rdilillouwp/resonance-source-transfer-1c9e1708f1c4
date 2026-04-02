@@ -38,37 +38,49 @@ interface DomainSignal {
   domain: string;
 }
 
-const DOMAIN_SIGNALS: DomainSignal[] = [
-  { pattern: /\b(song|songs|lyric|lyrics|album|albums|track|tracks|cover art|music video|vocal delivery|instrumentation|tempo|BPM|melody|chord progression|chord chart)\b/gi, domain: "music" },
-  { pattern: /\b(recipe|ingredient|tablespoon|teaspoon|preheat|oven|bake|simmer|sauté|garnish|serving size|cup of|grams of)\b/gi, domain: "cooking" },
-  { pattern: /\b(patient|diagnosis|symptom|prescription|dosage|mg\/day|blood pressure|heart rate|CT scan|MRI|prognosis|clinical trial)\b/gi, domain: "medical" },
-  { pattern: /\b(defendant|plaintiff|statute|jurisdiction|habeas corpus|tort|deposition|subpoena|indictment|arraignment)\b/gi, domain: "legal_proceedings" },
-  { pattern: /\b(photosynthesis|mitosis|meiosis|ribosome|enzyme|catalyst|oxidation|reduction|electron|neutron|proton|isotope)\b/gi, domain: "science" },
-  { pattern: /\b(carburetor|transmission|horsepower|torque|cylinder|crankshaft|camshaft|exhaust|turbo|supercharger)\b/gi, domain: "automotive" },
-  { pattern: /\b(tackle|touchdown|goal|penalty kick|free throw|batting average|home run|quarterback|midfielder|goalkeeper)\b/gi, domain: "sports" },
-  { pattern: /\b(stitch|crochet|knitting|bobbin|seam|hemline|embroidery|quilting|selvage|warp and weft)\b/gi, domain: "textiles" },
-];
+const DOMAIN_KEYWORD_BANKS: Record<string, RegExp> = {
+  music: /\b(song|songs|lyric|lyrics|album|albums|track|tracks|cover art|music video|vocal delivery|instrumentation|tempo|BPM|melody|chord progression|chord chart|genre|playlist|concert|musician|singer|guitarist|drummer|bassist|remix|beat|verse|chorus|bridge|hook|riff)\b/gi,
+  cooking: /\b(recipe|ingredient|tablespoon|teaspoon|preheat|oven|bake|simmer|sauté|garnish|serving size|cuisine|marinate|dice|mince|blanch|braise|seasoning|appetizer|entree|dessert)\b/gi,
+  medical: /\b(patient|diagnosis|symptom|prescription|dosage|mg\/day|blood pressure|heart rate|CT scan|MRI|pathology|prognosis|treatment plan|contraindication|clinical trial|adverse effect|therapeutic|radiology)\b/gi,
+  legal_proceedings: /\b(defendant|plaintiff|statute|jurisdiction|habeas corpus|tort|deposition|subpoena|verdict|litigation|arbitration|indictment|arraignment|bail|sentencing|appellate|injunction)\b/gi,
+  software_engineering: /\b(API|endpoint|database|schema|deploy|repository|commit|merge|branch|refactor|microservice|serverless|kubernetes|docker|CI\/CD|frontend|backend|middleware|ORM)\b/gi,
+  finance: /\b(portfolio|dividend|equity|bond|derivative|hedge fund|market cap|P\/E ratio|asset allocation|yield curve|securities|IPO|mutual fund|ETF|forex|commodities|inflation rate)\b/gi,
+  real_estate: /\b(mortgage|appraisal|escrow|zoning|deed|title insurance|foreclosure|HOA|square footage|listing|MLS|closing costs|property tax|tenant|landlord|lease agreement)\b/gi,
+  education: /\b(curriculum|syllabus|enrollment|transcript|GPA|accreditation|pedagogy|semester|tuition|scholarship|dissertation|thesis|dean|faculty|matriculation|commencement)\b/gi,
+  sports: /\b(quarterback|touchdown|goalkeeper|penalty kick|home run|batting average|free throw|slam dunk|hat trick|offside|red card|championship|playoff|tournament|draft pick|MVP)\b/gi,
+  automotive: /\b(horsepower|torque|displacement|transmission|catalytic converter|turbocharger|suspension|drivetrain|odometer|VIN|recall|fuel injection|crankshaft|camshaft)\b/gi,
+};
 
 function inferInputDomains(userInput: string): Set<string> {
-  const inputDomains = new Set<string>();
-  for (const signal of DOMAIN_SIGNALS) {
-    signal.pattern.lastIndex = 0;
-    const matches = userInput.match(signal.pattern);
+  const domains = new Set<string>();
+  const inputLower = userInput.toLowerCase();
+
+  for (const [domain, pattern] of Object.entries(DOMAIN_KEYWORD_BANKS)) {
+    pattern.lastIndex = 0;
+    const matches = inputLower.match(pattern);
     if (matches && matches.length >= 2) {
-      inputDomains.add(signal.domain);
+      domains.add(domain);
     }
   }
 
-  const words = userInput.toLowerCase().split(/\s+/).filter(w => w.length > 3);
-  if (words.length > 0) {
-    const wordSet = new Set(words);
-    if (wordSet.size > 5) {
-      inputDomains.add("_user_context");
-    }
+  if (domains.size === 0) {
+    domains.add("general");
   }
 
-  return inputDomains;
+  return domains;
 }
+
+function buildDomainSignals(inputDomains: Set<string>): DomainSignal[] {
+  const signals: DomainSignal[] = [];
+  for (const [domain, pattern] of Object.entries(DOMAIN_KEYWORD_BANKS)) {
+    if (!inputDomains.has(domain)) {
+      signals.push({ pattern, domain });
+    }
+  }
+  return signals;
+}
+
+const DYNAMIC_CORRUPTION_THRESHOLD = 0.40;
 
 const DECISION_CORE_ENTITIES = [
   /\b(job|employment|salary|income|earning|paycheck)\b/i,
@@ -103,9 +115,7 @@ export function detectPhaseCorruption(
     return { corrupted: false, reasons: [] };
   }
 
-  const inputDomains = inferInputDomains(userInput);
-
-  const domainResult = checkDomainMatch(phaseId, phaseOutput, userInput, inputDomains);
+  const domainResult = checkDomainMatch(phaseId, phaseOutput, userInput);
   if (domainResult) reasons.push(domainResult);
 
   const taskResult = checkTaskMatch(phaseId, phaseOutput, userInput, routeType);
@@ -125,13 +135,14 @@ export function detectPhaseCorruption(
   };
 }
 
-function checkDomainMatch(phaseId: string, output: string, userInput: string, inputDomains: Set<string>): CorruptionReason | null {
-  for (const signal of DOMAIN_SIGNALS) {
+function checkDomainMatch(phaseId: string, output: string, userInput: string): CorruptionReason | null {
+  const inputDomains = inferInputDomains(userInput);
+  const foreignSignals = buildDomainSignals(inputDomains);
+
+  for (const signal of foreignSignals) {
     signal.pattern.lastIndex = 0;
     const matches = output.match(signal.pattern);
     if (!matches) continue;
-
-    if (inputDomains.has(signal.domain)) continue;
 
     signal.pattern.lastIndex = 0;
     const inputMatches = userInput.match(signal.pattern);
@@ -141,7 +152,7 @@ function checkDomainMatch(phaseId: string, output: string, userInput: string, in
     const wordCount = output.split(/\s+/).length;
     const density = matchCount / wordCount;
 
-    if (matchCount < 8 && density <= 0.03) continue;
+    if (density <= DYNAMIC_CORRUPTION_THRESHOLD) continue;
 
     const lines = output.split("\n");
     let affirmativeSignalLines = 0;
@@ -158,17 +169,17 @@ function checkDomainMatch(phaseId: string, output: string, userInput: string, in
 
     if (affirmativeSignalLines < 3 && negationSignalLines > affirmativeSignalLines) continue;
 
-    const isExplanatory = /\b(if you intended|if you.*meant|please provide|this is.*not.*(?:song|music|album|track))\b/i.test(output);
+    const isExplanatory = /\b(if you intended|if you.*meant|please provide|this is.*not)\b/i.test(output);
     if (isExplanatory && affirmativeSignalLines < 5) continue;
 
-    const minSignalLines = wordCount > 1000 ? 10 : 5;
-    if (affirmativeSignalLines >= minSignalLines || density > 0.05) {
-      return {
-        phaseId,
-        reason: `Wrong domain detected: ${signal.domain} (${affirmativeSignalLines} affirmative signal lines, density=${(density * 100).toFixed(1)}%). User input has no ${signal.domain} content.`,
-        category: "domain",
-      };
-    }
+    console.log(`[CORRUPTION-DETECT] Phase ${phaseId}: Domain "${signal.domain}" density=${(density * 100).toFixed(1)}% (threshold=${DYNAMIC_CORRUPTION_THRESHOLD * 100}%), ` +
+      `inputDomains=[${[...inputDomains].join(",")}], affirmativeLines=${affirmativeSignalLines}, negationLines=${negationSignalLines}`);
+
+    return {
+      phaseId,
+      reason: `Wrong domain detected: ${signal.domain} (density=${(density * 100).toFixed(1)}% > ${DYNAMIC_CORRUPTION_THRESHOLD * 100}% threshold, ${affirmativeSignalLines} affirmative signal lines). Input domains: [${[...inputDomains].join(", ")}]. Zero overlap with output domain.`,
+      category: "domain",
+    };
   }
   return null;
 }

@@ -183,11 +183,39 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
     await storage.createAuditLog({
       sessionId,
       action: "quality_gate_result",
-      details: { passed: preGateResult.passed, issues: preGateResult.issues, checksRun: preGateResult.checksRun, refined: !!preGateResult.refinedOutput },
+      details: { passed: preGateResult.passed, issues: preGateResult.issues, checksRun: preGateResult.checksRun, refined: !!preGateResult.refinedOutput, outputModified: preGateResult.outputModified },
     });
     if (!preGateResult.passed && preGateResult.refinedOutput) {
       await storage.updateSessionStandardOutput(sessionId, preGateResult.refinedOutput);
       console.log(`[QUALITY_GATE] Session ${sessionId}: Pre-completion quality gate failed, refinement applied`);
+
+      const qgAI = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        qualityGate: { passed: false, issues: preGateResult.issues, outputModified: true },
+        degradedSubsystems: {
+          ...(qgAI.degradedSubsystems as Record<string, unknown> || {}),
+          qualityGate: {
+            degraded: true,
+            severity: "functional",
+            reason: `Quality gate failed and output was modified: ${preGateResult.issues.join("; ").slice(0, 300)}`,
+            timestamp: Date.now(),
+          },
+        },
+      });
+    } else if (!preGateResult.passed) {
+      const qgAI2 = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        qualityGate: { passed: false, issues: preGateResult.issues, outputModified: false },
+        degradedSubsystems: {
+          ...(qgAI2.degradedSubsystems as Record<string, unknown> || {}),
+          qualityGate: {
+            degraded: true,
+            severity: "functional",
+            reason: `Quality gate failed: ${preGateResult.issues.join("; ").slice(0, 300)}`,
+            timestamp: Date.now(),
+          },
+        },
+      });
     }
 
     const { evaluateConfidence, buildConfidenceHeader } = await import("./confidence-evaluator");
@@ -1005,6 +1033,88 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
   }
 
   try {
+    const evidenceGateSession = await storage.getSession(sessionId);
+    const evidenceGateAI = (evidenceGateSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+    const isDecisionSessionForEvidence = evidenceGateAI.isDecisionSession === true;
+
+    if (isDecisionSessionForEvidence && evidenceGateAI.publicDecisionOutput) {
+      try {
+        const { runEvidenceAlignmentGate } = await import("./evidence-alignment-gate");
+        const evidencePhaseOutputs = (await storage.getAuditLogs(sessionId))
+          .filter(l => l.action === "phase_passed" && l.output)
+          .map(l => l.output || "")
+          .join("\n---\n");
+        const evidenceResult = await runEvidenceAlignmentGate(
+          sessionId,
+          evidenceGateAI.publicDecisionOutput as string,
+          evidencePhaseOutputs,
+          userInput,
+        );
+
+        if (evidenceResult.repairSucceeded && Object.keys(evidenceResult.repairedFields).length > 0) {
+          let currentPublicOutput = evidenceGateAI.publicDecisionOutput as string;
+          for (const [field, repairedText] of Object.entries(evidenceResult.repairedFields)) {
+            const fieldPatterns: Record<string, RegExp> = {
+              "DECISION": /(?:##?\s*Decision[:\s]*\n)([\s\S]*?)(?=\n##?\s|$)/i,
+              "WHY": /(?:##?\s*Why[:\s]*\n)([\s\S]*?)(?=\n##?\s|$)/i,
+              "RISK": /(?:##?\s*Risk[s]?[:\s]*\n)([\s\S]*?)(?=\n##?\s|$)/i,
+              "ACTION": /(?:##?\s*Action[s]?[:\s]*\n)([\s\S]*?)(?=\n##?\s|$)/i,
+            };
+            const pattern = fieldPatterns[field.toUpperCase()];
+            if (pattern && pattern.test(currentPublicOutput)) {
+              currentPublicOutput = currentPublicOutput.replace(pattern, (match, _group) => {
+                const header = match.split("\n")[0];
+                return `${header}\n${repairedText}`;
+              });
+            }
+          }
+          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            publicDecisionOutput: currentPublicOutput,
+            evidenceRepairApplied: true,
+            evidenceRepairedFields: Object.keys(evidenceResult.repairedFields),
+          });
+          console.log(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: Repaired fields applied to publicDecisionOutput: ${Object.keys(evidenceResult.repairedFields).join(", ")}`);
+        }
+
+        await storage.createAuditLog({
+          sessionId,
+          action: "evidence_alignment_gate",
+          details: {
+            verdict: evidenceResult.verdict,
+            missingEvidence: evidenceResult.missingEvidence,
+            weakFields: evidenceResult.weakFields,
+            repairAttempted: evidenceResult.repairAttempted,
+            repairSucceeded: evidenceResult.repairSucceeded,
+            repairedFieldNames: Object.keys(evidenceResult.repairedFields),
+            reason: evidenceResult.reason,
+          },
+        });
+
+        if (evidenceResult.verdict !== "pass") {
+          await storage.updateSessionFinalizationStatus(sessionId, "degraded", "degraded", `Evidence alignment ${evidenceResult.verdict}: ${evidenceResult.missingEvidence.join(", ")}`);
+        }
+
+        console.log(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: verdict=${evidenceResult.verdict} (missing=[${evidenceResult.missingEvidence.join(",")}], repair=${evidenceResult.repairAttempted ? (evidenceResult.repairSucceeded ? "success" : "failed") : "not_needed"})`);
+      } catch (eaErr: any) {
+        console.warn(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: Gate error (fail-safe to degraded for decision sessions) — ${eaErr?.message?.slice(0, 200)}`);
+        await storage.updateSessionFinalizationStatus(sessionId, "degraded", "degraded", `Evidence alignment gate error: ${eaErr?.message?.slice(0, 100) || "unknown"}`);
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          evidenceAlignmentResult: {
+            verdict: "repairable",
+            missingEvidence: [],
+            weakFields: [],
+            repairAttempted: false,
+            repairSucceeded: false,
+            reason: `Gate error (fail-safe to degraded): ${eaErr?.message?.slice(0, 100)}`,
+          },
+        });
+      }
+    }
+  } catch (evidenceGateErr: any) {
+    console.error(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: Evidence gate outer error:`, evidenceGateErr);
+  }
+
+  try {
     const terminalResult = await runTerminalConvergence(sessionId);
 
     if (terminalResult.converged) {
@@ -1125,12 +1235,26 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           }
           const certFinalStatus = convergedSessionForDegraded?.status === "completed_with_errors" ? "completed_with_errors" : "completed";
           await storage.updateSessionStatus(sessionId, certFinalStatus, -1);
+          if (certFinalStatus === "completed") {
+            const certFinSession = await storage.getSession(sessionId);
+            if (!certFinSession?.synthesizedOutput || certFinSession.synthesizedOutput.trim().length === 0) {
+              await storage.updateSessionFinalizationStatus(sessionId, "failed", "failed", "synthesizedOutput is empty at terminal completion");
+              await storage.updateSessionStatus(sessionId, "failed", -1);
+              console.error(`[FINALIZE] Session ${sessionId}: Blocked empty-output completion — forced to failed`);
+            }
+          }
         }
       } else {
         const noReqCertSession = await storage.getSession(sessionId);
-        const noReqCertFinalStatus = noReqCertSession?.status === "completed_with_errors" ? "completed_with_errors" : "completed";
-        await storage.updateSessionStatus(sessionId, noReqCertFinalStatus, -1);
-        console.log(`[FINALIZE] Session ${sessionId}: Terminal convergence PASSED — session ${noReqCertFinalStatus} (certificate not required)`);
+        if (noReqCertSession?.synthesizedOutput && noReqCertSession.synthesizedOutput.trim().length > 0) {
+          const noReqCertFinalStatus = noReqCertSession?.status === "completed_with_errors" ? "completed_with_errors" : "completed";
+          await storage.updateSessionStatus(sessionId, noReqCertFinalStatus, -1);
+          console.log(`[FINALIZE] Session ${sessionId}: Terminal convergence PASSED — session ${noReqCertFinalStatus} (certificate not required)`);
+        } else {
+          await storage.updateSessionFinalizationStatus(sessionId, "failed", "failed", "synthesizedOutput is empty at terminal completion (no-cert path)");
+          await storage.updateSessionStatus(sessionId, "failed", -1);
+          console.error(`[FINALIZE] Session ${sessionId}: Blocked empty-output completion (no-cert path) — forced to failed`);
+        }
       }
     } else {
       await storage.updateSessionStatus(sessionId, "failed", -1);
@@ -2327,28 +2451,119 @@ async function advanceSessionInner(
       logRuntimeSpine(sessionId, currentPhase.id, spine as unknown as Record<string, unknown>).catch(err => console.error(`[runtime-spine] Failed to log runtime spine for session ${sessionId}:`, err));
     }
 
-    if (phases.length > 3 && currentPhaseIndex > 0) {
+    if (currentPhaseIndex > 0) {
       try {
-        const priorPhaseOutputList: string[] = [];
-        const cohLogs = await storage.getAuditLogs(sessionId, 100);
-        for (const log of cohLogs) {
-          if (log.action === "phase_passed" && log.output && typeof log.output === "string") {
-            priorPhaseOutputList.push(log.output);
+        const { runInterPhaseSemanticVerification } = await import("./semantic-verifier");
+        const priorOutputSummary = Object.values(priorOutputs).filter(v => typeof v === "string").join("\n---\n").slice(0, 4000);
+        const totalPhasesInRoute = phases.length;
+        let semanticResult = await runInterPhaseSemanticVerification(
+          sessionId,
+          currentPhase.id,
+          result.output,
+          priorOutputSummary,
+          userInput,
+          totalPhasesInRoute,
+        );
+
+        if ((semanticResult.verdict === "repairable" || semanticResult.verdict === "major_failure") && result.output) {
+          console.log(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhase.id}: verdict=${semanticResult.verdict} — triggering phase rerun with coherence context`);
+          await logSessionEvent(sessionId, "semantic_phase_rerun_triggered", {
+            phaseId: currentPhase.id,
+            originalVerdict: semanticResult.verdict,
+            coherenceScore: semanticResult.coherenceScore,
+            reason: semanticResult.reason,
+          });
+
+          try {
+            const semanticRetryCtx: PhaseExecutionContext = {
+              ...ctx,
+              userInput: `[COHERENCE CORRECTION CONTEXT: The previous output for this phase had semantic issues: ${semanticResult.reason}. Ensure your output is logically consistent with prior analysis phases and grounded in the user's input.]\n\n${processedInput}`,
+            };
+            const retryResult = await executePhase(semanticRetryCtx);
+
+            if (retryResult.status === "passed" && retryResult.output) {
+              const retryVerification = await runInterPhaseSemanticVerification(
+                sessionId,
+                currentPhase.id,
+                retryResult.output,
+                priorOutputSummary,
+                userInput,
+                totalPhasesInRoute,
+              );
+
+              if (retryVerification.verdict === "pass" || retryVerification.coherenceScore > semanticResult.coherenceScore) {
+                console.log(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhase.id}: Phase rerun improved coherence (${semanticResult.coherenceScore}/10 → ${retryVerification.coherenceScore}/10)`);
+                result = retryResult;
+                semanticResult = retryVerification;
+                await logSessionEvent(sessionId, "semantic_phase_rerun_succeeded", {
+                  phaseId: currentPhase.id,
+                  newCoherence: retryVerification.coherenceScore,
+                  newVerdict: retryVerification.verdict,
+                });
+              } else {
+                console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhase.id}: Phase rerun did not improve coherence — keeping original`);
+                await logSessionEvent(sessionId, "semantic_phase_rerun_no_improvement", {
+                  phaseId: currentPhase.id,
+                  retryCoherence: retryVerification.coherenceScore,
+                  retryVerdict: retryVerification.verdict,
+                });
+              }
+            }
+          } catch (rerunErr: any) {
+            console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhase.id}: Phase rerun failed (fail-open) — ${rerunErr?.message?.slice(0, 150)}`);
           }
         }
-        if (priorPhaseOutputList.length > 0) {
-          const coherenceResult = checkInterPhaseCoherence(result.output, priorPhaseOutputList, userInput, phases.length);
-          if (!coherenceResult.passed) {
-            console.warn(`[COHERENCE] Session ${sessionId} phase ${currentPhase.id}: coherence score=${coherenceResult.score.toFixed(2)}, issues: ${coherenceResult.issues.join("; ")}`);
-            await logSessionEvent(sessionId, "coherence_check_failed", {
+
+        const phaseExecsForSemantic = await storage.getPhaseExecutions(sessionId);
+        const currentPhaseExec = phaseExecsForSemantic.find(pe => pe.phaseId === currentPhase.id);
+        if (currentPhaseExec) {
+          await storage.updatePhaseExecution(
+            currentPhaseExec.id,
+            currentPhaseExec.status,
+            currentPhaseExec.retries,
+            undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+            semanticResult.coherenceScore,
+            semanticResult.verdict,
+          );
+        }
+
+        if (semanticResult.verdict === "repairable" || semanticResult.verdict === "major_failure") {
+          const severity = semanticResult.verdict === "major_failure" ? "critical" : "warning";
+          await storage.createAuditLog({
+            sessionId,
+            action: `semantic_verification_${semanticResult.verdict}`,
+            details: {
               phaseId: currentPhase.id,
-              score: coherenceResult.score,
-              issues: coherenceResult.issues,
-            });
-          }
+              coherenceScore: semanticResult.coherenceScore,
+              contradictionDetected: semanticResult.contradictionDetected,
+              unsupportedInference: semanticResult.unsupportedInference,
+              reason: semanticResult.reason,
+              phaseRerunAttempted: true,
+            },
+          });
+          const currentAIForDegraded = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
+          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            degradedSubsystems: {
+              ...(currentAIForDegraded.degradedSubsystems as Record<string, unknown> || {}),
+              semanticCoherence: {
+                degraded: true,
+                severity,
+                reason: `Phase ${currentPhase.id}: coherence=${semanticResult.coherenceScore}/10, verdict=${semanticResult.verdict}, ${semanticResult.reason}`,
+                timestamp: Date.now(),
+              },
+            },
+          });
         }
-      } catch (cohErr) {
-        console.error(`[COHERENCE] Session ${sessionId} phase ${currentPhase.id}: check failed:`, cohErr);
+
+        await logSessionEvent(sessionId, "semantic_verification_complete", {
+          phaseId: currentPhase.id,
+          coherenceScore: semanticResult.coherenceScore,
+          verdict: semanticResult.verdict,
+          contradictionDetected: semanticResult.contradictionDetected,
+          unsupportedInference: semanticResult.unsupportedInference,
+        });
+      } catch (semErr: any) {
+        console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhase.id}: Verification error (fail-open) — ${semErr?.message?.slice(0, 200)}`)
       }
     }
 
@@ -2427,6 +2642,15 @@ async function advanceSessionInner(
         : "in_progress";
 
     await storage.updateSessionStatus(sessionId, newStatus, nextPhaseIndex);
+
+    if (isHardlocked) {
+      await storage.updateSessionFinalizationStatus(
+        sessionId,
+        "hardlocked",
+        "hardlocked",
+        result.hardlockReason || "Session hardlocked due to integrity violation"
+      );
+    }
   }
 
   const completionStatus: PhaseCompletionStatus =

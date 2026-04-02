@@ -1,16 +1,11 @@
 import { storage } from "../../storage";
 
-export type OutputStatus = "certified" | "degraded" | "failed" | "hardlocked" | "delivered" | "withheld" | "missing" | "partial";
+export type OutputStatus = "certified" | "degraded" | "failed" | "hardlocked";
 export type FinalStatus =
-  | "completed_successfully"
-  | "completed_partial"
-  | "completed_withheld"
-  | "completed_degraded"
-  | "partial_failure"
-  | "timed_out"
-  | "synthesis_missing"
-  | "execution_failure"
-  | "failed";
+  | "certified"
+  | "degraded"
+  | "failed"
+  | "hardlocked";
 
 export interface FinalizationResult {
   finalStatus: FinalStatus;
@@ -25,6 +20,8 @@ export interface FinalizationResult {
     validationPassed: boolean | null;
     timedOutPhases: string[];
     stuckRunningPhases: string[];
+    degradedSubsystems: string[];
+    evidenceAlignmentPassed: boolean | null;
   };
 }
 
@@ -33,7 +30,7 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
   if (!session) {
     return {
       finalStatus: "failed",
-      outputStatus: "missing",
+      outputStatus: "failed",
       failureReason: "Session not found",
       details: {
         completedPhases: 0,
@@ -44,6 +41,28 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
         validationPassed: null,
         timedOutPhases: [],
         stuckRunningPhases: [],
+        degradedSubsystems: [],
+        evidenceAlignmentPassed: null,
+      },
+    };
+  }
+
+  if (session.status === "hardlocked" || session.status === "hardlocked_reviewable") {
+    return {
+      finalStatus: "hardlocked",
+      outputStatus: "hardlocked",
+      failureReason: `Session hardlocked: ${session.standardError || "integrity violation"}`,
+      details: {
+        completedPhases: 0,
+        requiredPhases: 0,
+        hasPublicDecisionOutput: false,
+        hasSynthesizedOutput: false,
+        hasStandardOutput: false,
+        validationPassed: null,
+        timedOutPhases: [],
+        stuckRunningPhases: [],
+        degradedSubsystems: [],
+        evidenceAlignmentPassed: null,
       },
     };
   }
@@ -69,45 +88,75 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
   const qualityGate = ai.qualityGate as { passed?: boolean } | undefined;
   const validationPassed = qualityGate?.passed ?? null;
 
-  const hasFullDeliverableOutput = hasPublicDecisionOutput;
+  const degradedSubs = ai.degradedSubsystems as Record<string, unknown> | undefined;
+  const degradedSubsystems: string[] = degradedSubs ? Object.keys(degradedSubs).filter(k => {
+    const sub = degradedSubs[k] as { degraded?: boolean } | undefined;
+    return sub?.degraded === true;
+  }) : [];
+
+  const evidenceAlignment = ai.evidenceAlignmentResult as { verdict?: string; passed?: boolean } | undefined;
+  const evidenceAlignmentPassed = evidenceAlignment
+    ? (evidenceAlignment.verdict === "pass" || evidenceAlignment.passed === true)
+    : null;
+
+  const isDecisionSession = ai.isDecisionSession === true;
+  const hasFullDeliverableOutput = isDecisionSession ? hasPublicDecisionOutput : (hasSynthesizedOutput || hasStandardOutput);
   const hasFallbackOutput = hasSynthesizedOutput || hasStandardOutput;
 
   let outputStatus: OutputStatus;
   let finalStatus: FinalStatus;
   let failureReason: string | null = null;
 
-  if (timedOutPhases.length > 0 && !hasFullDeliverableOutput && !hasFallbackOutput) {
+  if (session.status === "failed") {
     outputStatus = "failed";
-    finalStatus = "timed_out";
+    finalStatus = "failed";
+    failureReason = session.standardError || `Session failed. ${completedPhases}/${requiredPhases} phases completed.`;
+  } else if (timedOutPhases.length > 0 && !hasFullDeliverableOutput && !hasFallbackOutput) {
+    outputStatus = "failed";
+    finalStatus = "failed";
     failureReason = `${timedOutPhases.length} phase(s) timed out: ${timedOutPhases.join(", ")}. No output was produced.`;
-  } else if (stuckRunningPhases.length > 0) {
+  } else if (stuckRunningPhases.length > 0 && !hasFullDeliverableOutput && !hasFallbackOutput) {
     outputStatus = "failed";
-    finalStatus = "partial_failure";
+    finalStatus = "failed";
     failureReason = `${stuckRunningPhases.length} phase(s) still stuck in running state: ${stuckRunningPhases.join(", ")}`;
   } else if (hasFullDeliverableOutput && validationPassed === false) {
-    outputStatus = "hardlocked";
-    finalStatus = "completed_withheld";
-    failureReason = "Output was generated but failed validation checks — hardlocked";
+    outputStatus = "degraded";
+    finalStatus = "degraded";
+    failureReason = "Output was generated but failed validation checks";
   } else if (hasFullDeliverableOutput) {
-    if (completedPhases < requiredPhases && requiredPhases > 0) {
+    const isDegraded = degradedSubsystems.length > 0 ||
+      evidenceAlignmentPassed === false ||
+      (completedPhases < requiredPhases && requiredPhases > 0);
+
+    if (isDegraded) {
       outputStatus = "degraded";
-      finalStatus = "completed_degraded";
-      failureReason = `Only ${completedPhases}/${requiredPhases} phases completed — output degraded`;
+      finalStatus = "degraded";
+      const reasons: string[] = [];
+      if (completedPhases < requiredPhases && requiredPhases > 0) {
+        reasons.push(`Only ${completedPhases}/${requiredPhases} phases completed`);
+      }
+      if (degradedSubsystems.length > 0) {
+        reasons.push(`Degraded subsystems: ${degradedSubsystems.join(", ")}`);
+      }
+      if (evidenceAlignmentPassed === false) {
+        reasons.push("Evidence alignment check failed");
+      }
+      failureReason = reasons.join("; ");
     } else {
       outputStatus = "certified";
-      finalStatus = "completed_successfully";
+      finalStatus = "certified";
     }
   } else if (hasSynthesizedOutput && completedPhases > 0) {
     outputStatus = "degraded";
-    finalStatus = "completed_degraded";
+    finalStatus = "degraded";
     failureReason = `Synthesized output available but public decision output missing. ${completedPhases}/${requiredPhases} phases completed.`;
   } else if (hasStandardOutput && completedPhases > 0) {
     outputStatus = "degraded";
-    finalStatus = "completed_degraded";
+    finalStatus = "degraded";
     failureReason = `Standard output available but protocol output missing. ${completedPhases}/${requiredPhases} phases completed.`;
   } else {
     outputStatus = "failed";
-    finalStatus = "partial_failure";
+    finalStatus = "failed";
     failureReason = `No deliverable output produced. ${completedPhases}/${requiredPhases} phases completed.`;
   }
 
@@ -120,13 +169,16 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     validationPassed,
     timedOutPhases,
     stuckRunningPhases,
+    degradedSubsystems,
+    evidenceAlignmentPassed,
   };
 
   console.log(`[FINALIZATION-GATE] Session ${sessionId}: finalStatus=${finalStatus}, outputStatus=${outputStatus}, ` +
     `completed=${completedPhases}/${requiredPhases}, hasPublicDecision=${hasPublicDecisionOutput}, ` +
     `hasSynthesized=${hasSynthesizedOutput}, hasStandard=${hasStandardOutput}, ` +
     `validation=${validationPassed}, timedOut=[${timedOutPhases.join(",")}], ` +
-    `stuck=[${stuckRunningPhases.join(",")}], reason=${failureReason || "none"}`);
+    `stuck=[${stuckRunningPhases.join(",")}], degraded=[${degradedSubsystems.join(",")}], ` +
+    `evidenceAlignment=${evidenceAlignmentPassed}, reason=${failureReason || "none"}`);
 
   return { finalStatus, outputStatus, failureReason, details };
 }
@@ -140,13 +192,9 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
 
   const SEVERITY_ORDER: Record<string, number> = {
     "certified": 0,
-    "delivered": 0,
     "degraded": 1,
-    "partial": 1,
     "hardlocked": 2,
-    "withheld": 2,
     "failed": 3,
-    "missing": 3,
   };
 
   const existingSeverity = SEVERITY_ORDER[existingOutputStatus || ""] ?? -1;

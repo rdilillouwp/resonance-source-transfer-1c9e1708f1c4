@@ -1,0 +1,174 @@
+import { callModel } from "./providers";
+
+export type SemanticVerdict = "pass" | "repairable" | "major_failure" | "skip";
+
+export interface SemanticVerificationResult {
+  coherenceScore: number;
+  contradictionDetected: boolean;
+  unsupportedInference: boolean;
+  verdict: SemanticVerdict;
+  reason: string;
+}
+
+const SEMANTIC_VERIFICATION_TIMEOUT_MS = 15_000;
+const SEMANTIC_VERIFICATION_MAX_TOKENS = 500;
+const SEMANTIC_VERIFICATION_MODEL = "gpt-4.1-mini";
+const MIN_PHASES_FOR_VERIFICATION = 4;
+
+const VERIFICATION_PROMPT = `You are a semantic coherence verifier. Given prior phase outputs and the current phase output from an analytical pipeline, evaluate:
+
+1. COHERENCE: Does the current output logically follow from prior outputs? Score 0-10.
+2. CONTRADICTION: Does the current output contradict any claim from prior outputs?
+3. UNSUPPORTED_INFERENCE: Does the current output make claims that have no grounding in prior outputs or the user input?
+
+Verdict rules:
+- "pass": coherence >= 7, no contradictions, no unsupported inferences
+- "repairable": coherence 4-6, OR minor contradiction/unsupported inference that could be resolved with context
+- "major_failure": coherence < 4, OR critical contradiction, OR major unsupported inference
+
+Return ONLY valid JSON:
+{"coherence_score": 0-10, "contradiction_detected": true/false, "unsupported_inference": true/false, "verdict": "pass"|"repairable"|"major_failure", "reason": "brief explanation", "failure_context": "what specifically failed (for retry context)"}`;
+
+export async function runInterPhaseSemanticVerification(
+  sessionId: number,
+  currentPhaseId: string,
+  currentOutput: string,
+  priorOutputsSummary: string,
+  userInput: string,
+  totalPhasesInRoute: number,
+): Promise<SemanticVerificationResult> {
+  if (totalPhasesInRoute <= MIN_PHASES_FOR_VERIFICATION - 1) {
+    return {
+      coherenceScore: 10,
+      contradictionDetected: false,
+      unsupportedInference: false,
+      verdict: "skip",
+      reason: `Skipped: session has ≤${MIN_PHASES_FOR_VERIFICATION - 1} phases in route (throughput guard)`,
+    };
+  }
+
+  if (!priorOutputsSummary || priorOutputsSummary.trim().length < 50) {
+    return {
+      coherenceScore: 10,
+      contradictionDetected: false,
+      unsupportedInference: false,
+      verdict: "skip",
+      reason: "Skipped: insufficient prior output for comparison",
+    };
+  }
+
+  const truncatedPrior = priorOutputsSummary.slice(0, 4000);
+  const truncatedCurrent = currentOutput.slice(0, 3000);
+  const truncatedInput = userInput.slice(0, 1000);
+
+  try {
+    const firstResult = await callWithTimeout(truncatedInput, truncatedPrior, truncatedCurrent, currentPhaseId);
+
+    if (firstResult.verdict === "pass") {
+      console.log(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhaseId}: coherence=${firstResult.coherenceScore}/10, verdict=pass`);
+      return firstResult;
+    }
+
+    if (firstResult.verdict === "repairable" || firstResult.verdict === "major_failure") {
+      console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhaseId}: coherence=${firstResult.coherenceScore}/10, verdict=${firstResult.verdict} — attempting retry with failure context`);
+
+      try {
+        const retryResult = await callWithTimeout(
+          truncatedInput,
+          truncatedPrior,
+          truncatedCurrent,
+          currentPhaseId,
+          firstResult.reason,
+        );
+
+        console.log(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhaseId}: retry coherence=${retryResult.coherenceScore}/10, verdict=${retryResult.verdict}`);
+
+        if (retryResult.verdict === "pass") {
+          return retryResult;
+        }
+
+        return {
+          ...retryResult,
+          verdict: retryResult.verdict === "major_failure" ? "major_failure" : "repairable",
+        };
+      } catch (retryErr: any) {
+        console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhaseId}: Retry failed (fail-open to degraded) — ${retryErr?.message?.slice(0, 100)}`);
+        return {
+          ...firstResult,
+          verdict: "repairable",
+          reason: `${firstResult.reason} (retry failed: ${retryErr?.message?.slice(0, 100)})`,
+        };
+      }
+    }
+
+    return firstResult;
+  } catch (err: any) {
+    const isTimeout = err?.message?.includes("timed out") || err?.message?.includes("timeout");
+    console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhaseId}: Verification failed (fail-open, skip) — ${isTimeout ? "timeout" : err?.message?.slice(0, 200)}`);
+
+    return {
+      coherenceScore: 10,
+      contradictionDetected: false,
+      unsupportedInference: false,
+      verdict: "skip",
+      reason: `Verification skipped (fail-open): ${isTimeout ? "timeout exceeded 15s" : (err?.message?.slice(0, 100) || "unknown error")}`,
+    };
+  }
+}
+
+async function callWithTimeout(
+  truncatedInput: string,
+  truncatedPrior: string,
+  truncatedCurrent: string,
+  currentPhaseId: string,
+  failureContext?: string,
+): Promise<SemanticVerificationResult> {
+  const userContent = failureContext
+    ? `RETRY — previous verification found: ${failureContext}\n\nRe-evaluate with this context.\n\nUSER INPUT:\n${truncatedInput}\n\nPRIOR PHASE OUTPUTS (summary):\n${truncatedPrior}\n\nCURRENT PHASE OUTPUT (${currentPhaseId}):\n${truncatedCurrent}`
+    : `USER INPUT:\n${truncatedInput}\n\nPRIOR PHASE OUTPUTS (summary):\n${truncatedPrior}\n\nCURRENT PHASE OUTPUT (${currentPhaseId}):\n${truncatedCurrent}`;
+
+  const modelCallPromise = callModel({
+    provider: "openai",
+    model: SEMANTIC_VERIFICATION_MODEL,
+    messages: [
+      { role: "system", content: VERIFICATION_PROMPT },
+      { role: "user", content: userContent },
+    ],
+    maxTokens: SEMANTIC_VERIFICATION_MAX_TOKENS,
+    skipInspection: true,
+  });
+
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    setTimeout(() => reject(new Error("Semantic verification timed out after 15s")), SEMANTIC_VERIFICATION_TIMEOUT_MS);
+  });
+
+  const result = await Promise.race([modelCallPromise, timeoutPromise]);
+
+  const parsed = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim());
+
+  const coherenceScore = typeof parsed.coherence_score === "number"
+    ? Math.max(0, Math.min(10, Math.round(parsed.coherence_score)))
+    : 10;
+  const contradictionDetected = parsed.contradiction_detected === true;
+  const unsupportedInference = parsed.unsupported_inference === true;
+
+  let verdict: SemanticVerdict;
+  const rawVerdict = parsed.verdict;
+  if (rawVerdict === "pass" || rawVerdict === "repairable" || rawVerdict === "major_failure") {
+    verdict = rawVerdict;
+  } else if (contradictionDetected && coherenceScore < 4) {
+    verdict = "major_failure";
+  } else if (contradictionDetected || unsupportedInference || coherenceScore < 7) {
+    verdict = "repairable";
+  } else {
+    verdict = "pass";
+  }
+
+  return {
+    coherenceScore,
+    contradictionDetected,
+    unsupportedInference,
+    verdict,
+    reason: parsed.reason || parsed.failure_context || "",
+  };
+}

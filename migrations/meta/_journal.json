@@ -99,6 +99,13 @@
       "when": 1775264400000,
       "tag": "0013_honest_status_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1775350800000,
+      "tag": "0014_semantic_verification_and_completion_constraint",
+      "breakpoints": true
     }
   ]
 }

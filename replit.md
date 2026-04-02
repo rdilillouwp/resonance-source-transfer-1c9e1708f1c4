@@ -70,10 +70,12 @@ The application features distinct Public User Interface and Admin Control Panel 
 - **Terminal Convergence Enforcement**: Ensures sessions conclude in a "completed" or "failed" state, validating public output sections.
 - **Field-First Generation Layer**: Generates all 6 public output fields directly via a targeted LLM call.
 - **Confidence Unification**: Ensures a single confidence value flows from the post-synthesis evaluator to public output.
-- **Corruption Recovery & Hard Fail Enforcement**: Detects and recovers from corruption per phase with dynamic multi-domain inference.
-- **Semantic Coherence Checker**: Inter-phase coherence validation.
-- **Decision Alignment Gate**: Validates that final decision claims are supported by phase evidence.
-- **Finalization Status Fields**: Every terminal session populates `output_status`, `final_status`, and `failure_reason`.
+- **Corruption Recovery & Hard Fail Enforcement**: Detects and recovers from corruption per phase, leading to hardlock on unrecoverable issues. Dynamic domain inference replaces static domain lists; corruption triggers at >40% keyword density from zero-overlap domains.
+- **Inter-Phase Semantic Verification**: AI-powered coherence checks between phases using gpt-4.1-mini (500 tokens, 15s timeout). Skips for sessions with ≤3 phases. Fail-open to degraded mode, never fail-closed. Stores coherence_score and semantic_verdict on phase_executions.
+- **Spine Grounding Enforcement**: Entity overlap verification between source output and spine; falls back to first-sentence-per-section extraction when grounding score < 15%.
+- **Decision-to-Evidence Alignment Gate**: Validates Decision/Why/Risk/Action evidence backing for decision sessions. One repair attempt; degrades output status if alignment fails.
+- **Finalization Status Model**: Sessions use certified/degraded/failed/hardlocked status taxonomy. All terminal paths (failed, hardlocked, completed) populate output_status, final_status, and failure_reason fields. Quality gate modifications and degraded subsystems automatically set output_status=degraded.
+- **Expanded Protocol Leak Detection**: Covers all internal component names (spine-generator, execution-governor, sufficiency-gate, corruption-detector, constraint-selection-engine, synthesis-correction-layer, decision-route-authority, inevitability-evaluator, evidence-credibility, phase-controller, session-tracker, hardlock-manager, quality-gate, finalization-gate, semantic-verifier, runtime spine, governor tier, progressive decision state).
 - **Alignment Calibration Layer**: Classifies decision modes and input types, recomputing Value Per Run (VPR) and confidence.
 - **Session Finalization Pipeline**: A consolidated function for comprehensive session completion.
 - **Decision-Route Authority**: Hard gate classifying decision-type inputs and enforcing decision-only routing.

@@ -9,8 +9,89 @@ export interface RuntimeSpine {
   keyFindings: string;
   reloadTriggers: string[];
   mustConsult: string[];
-  entityOverlapScore: number;
+  groundingScore?: number;
+  groundingFallbackUsed?: boolean;
 }
+
+export interface SpineGroundingResult {
+  score: number;
+  fallbackUsed: boolean;
+  entityOverlapRatio: number;
+  sourceEntityCount: number;
+  spineEntityCount: number;
+  matchedEntities: number;
+}
+
+function extractEntities(text: string): Set<string> {
+  const entities = new Set<string>();
+  const words = text.toLowerCase().replace(/[^a-z0-9\s'-]/g, " ").split(/\s+/).filter(w => w.length > 3);
+  const stopWords = new Set([
+    "this", "that", "with", "from", "have", "been", "were", "will", "would", "could",
+    "should", "there", "their", "about", "which", "when", "what", "where", "they",
+    "than", "then", "also", "into", "more", "some", "such", "only", "other", "very",
+    "just", "because", "most", "does", "each", "both", "these", "those", "being",
+    "between", "after", "before", "while", "during", "through", "under", "over",
+    "against", "above", "below", "however", "although", "analysis", "assessment",
+    "evaluation", "conclusion", "summary", "finding", "result", "section", "phase",
+    "output", "input", "data", "information", "note", "based",
+  ]);
+  for (const w of words) {
+    if (!stopWords.has(w) && !/^\d+$/.test(w)) {
+      entities.add(w);
+    }
+  }
+  return entities;
+}
+
+function extractFirstSentencePerSection(output: string): string {
+  const sections = output.split(/^#{1,4}\s+.+$/m).filter(s => s.trim().length > 0);
+  if (sections.length === 0) {
+    const paragraphs = output.split(/\n\s*\n/).filter(p => p.trim().length > 20);
+    return paragraphs.map(p => {
+      const sentenceMatch = p.trim().match(/^[^.!?]+[.!?]/);
+      return sentenceMatch ? sentenceMatch[0].trim() : p.trim().slice(0, 200);
+    }).slice(0, 10).join("\n\n");
+  }
+  return sections.map(section => {
+    const trimmed = section.trim();
+    const sentenceMatch = trimmed.match(/^[^.!?]+[.!?]/);
+    return sentenceMatch ? sentenceMatch[0].trim() : trimmed.slice(0, 200);
+  }).slice(0, 10).join("\n\n");
+}
+
+export function computeSpineGrounding(sourceOutput: string, spineText: string): SpineGroundingResult {
+  const sourceEntities = extractEntities(sourceOutput);
+  const spineEntities = extractEntities(spineText);
+
+  if (sourceEntities.size === 0 || spineEntities.size === 0) {
+    return {
+      score: 0,
+      fallbackUsed: false,
+      entityOverlapRatio: 0,
+      sourceEntityCount: sourceEntities.size,
+      spineEntityCount: spineEntities.size,
+      matchedEntities: 0,
+    };
+  }
+
+  let matched = 0;
+  for (const entity of spineEntities) {
+    if (sourceEntities.has(entity)) matched++;
+  }
+
+  const overlapRatio = matched / spineEntities.size;
+
+  return {
+    score: overlapRatio,
+    fallbackUsed: false,
+    entityOverlapRatio: overlapRatio,
+    sourceEntityCount: sourceEntities.size,
+    spineEntityCount: spineEntities.size,
+    matchedEntities: matched,
+  };
+}
+
+const GROUNDING_THRESHOLD = 0.15;
 
 export function extractSpineFromOutput(
   phaseId: string,
@@ -20,23 +101,18 @@ export function extractSpineFromOutput(
   priorPhaseIds: string[],
   userInput?: string
 ): RuntimeSpine {
-  const keyFindings = extractKeyFindings(output);
-  const overlapScore = userInput ? computeEntityOverlap(keyFindings, userInput) : 1.0;
+  const candidateFindings = extractKeyFindings(output);
+  const grounding = computeSpineGrounding(output, candidateFindings);
 
-  if (overlapScore < 0.15 && userInput) {
-    const structuredFallback = extractStructuredFallback(output);
-    const fallbackOverlap = computeEntityOverlap(structuredFallback, userInput);
-    if (fallbackOverlap > overlapScore) {
-      return {
-        phaseId,
-        phaseName,
-        locks: extractLocks(output),
-        keyFindings: structuredFallback,
-        reloadTriggers: [...deriveReloadTriggers(validatorFailures, output), "spine_entity_fallback"],
-        mustConsult: priorPhaseIds,
-        entityOverlapScore: fallbackOverlap,
-      };
-    }
+  let keyFindings: string;
+  let groundingFallbackUsed = false;
+
+  if (grounding.entityOverlapRatio < GROUNDING_THRESHOLD) {
+    keyFindings = extractFirstSentencePerSection(output);
+    groundingFallbackUsed = true;
+    console.log(`[SPINE-GROUNDING] Phase ${phaseId}: Overlap ${(grounding.entityOverlapRatio * 100).toFixed(1)}% < ${GROUNDING_THRESHOLD * 100}% threshold — using first-sentence-per-section fallback`);
+  } else {
+    keyFindings = candidateFindings;
   }
 
   return {
@@ -46,7 +122,8 @@ export function extractSpineFromOutput(
     keyFindings,
     reloadTriggers: deriveReloadTriggers(validatorFailures, output),
     mustConsult: priorPhaseIds,
-    entityOverlapScore: overlapScore,
+    groundingScore: grounding.entityOverlapRatio,
+    groundingFallbackUsed,
   };
 }
 
@@ -65,69 +142,8 @@ function extractKeyFindings(output: string): string {
     }
   }
 
-  return extractStructuredFallback(output);
-}
-
-function extractStructuredFallback(output: string): string {
-  const sections = output.split(/^#{1,3}\s+/m);
-  const sentences: string[] = [];
-
-  for (const section of sections) {
-    const trimmed = section.trim();
-    if (!trimmed) continue;
-    const firstSentence = trimmed.match(/^[^.!?\n]+[.!?]/);
-    if (firstSentence && firstSentence[0].length > 20) {
-      sentences.push(firstSentence[0].trim());
-    }
-  }
-
-  if (sentences.length > 0) {
-    return sentences.slice(0, 10).join("\n");
-  }
-
-  const paragraphs = output.split(/\n\n+/);
-  const firstSubstantive = paragraphs.find(p => p.trim().length > 50);
-  if (firstSubstantive) {
-    return firstSubstantive.trim().slice(0, 2000);
-  }
-
-  return output.slice(0, 2000).trim();
-}
-
-function computeEntityOverlap(spineText: string, userInput: string): number {
-  const inputWords = extractSignificantWords(userInput);
-  if (inputWords.length === 0) return 1.0;
-
-  let hits = 0;
-  const spineLower = spineText.toLowerCase();
-  for (const word of inputWords) {
-    if (spineLower.includes(word)) hits++;
-  }
-
-  return hits / inputWords.length;
-}
-
-function extractSignificantWords(text: string): string[] {
-  const stopWords = new Set([
-    "the", "a", "an", "is", "are", "was", "were", "be", "been", "being",
-    "have", "has", "had", "do", "does", "did", "will", "would", "could",
-    "should", "may", "might", "shall", "can", "need", "dare", "ought",
-    "used", "to", "of", "in", "for", "on", "with", "at", "by", "from",
-    "as", "into", "through", "during", "before", "after", "above", "below",
-    "between", "out", "off", "over", "under", "again", "further", "then",
-    "once", "here", "there", "when", "where", "why", "how", "all", "both",
-    "each", "few", "more", "most", "other", "some", "such", "no", "nor",
-    "not", "only", "own", "same", "so", "than", "too", "very", "just",
-    "because", "but", "and", "or", "if", "while", "about", "this", "that",
-    "these", "those", "i", "me", "my", "we", "our", "you", "your", "it",
-    "its", "they", "them", "their", "what", "which", "who", "whom",
-  ]);
-
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
-    .split(/\s+/)
-    .filter(w => w.length > 2 && !stopWords.has(w));
+  const sectionFallback = extractFirstSentencePerSection(output);
+  return sectionFallback && sectionFallback.trim().length > 0 ? sectionFallback : "";
 }
 
 function extractLocks(output: string): RuntimeSpine["locks"] {

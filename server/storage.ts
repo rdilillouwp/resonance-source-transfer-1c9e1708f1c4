@@ -94,7 +94,7 @@ export interface IStorage {
   markSessionFailedWithRetry(sessionId: number, phaseIndex: number, errorMessage?: string, maxRetries?: number): Promise<boolean>;
 
   createPhaseExecution(execution: Omit<PhaseExecution, "id" | "createdAt" | "updatedAt">): Promise<PhaseExecution>;
-  updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number, providerUsed?: string, infrastructureRetries?: number): Promise<PhaseExecution>;
+  updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number, providerUsed?: string, infrastructureRetries?: number, coherenceScore?: number, semanticVerdict?: string): Promise<PhaseExecution>;
   getPhaseExecutions(sessionId: number): Promise<PhaseExecution[]>;
 
   getAuditLogs(sessionId?: number, limit?: number): Promise<AuditLog[]>;
@@ -648,9 +648,52 @@ export class DatabaseStorage implements IStorage {
 
   async updateSessionStatus(id: number, status: string, phaseIndex: number, adminOverride: boolean = false, expectedStatus?: string): Promise<Session> {
     return retryQuery(async () => {
+      const terminalStates = new Set(["failed", "completed", "hardlocked", "hardlocked_reviewable", "knowledge_gap"]);
+      const isTerminalTransition = terminalStates.has(status);
+
+      let terminalFields: Record<string, unknown> = {};
+      if (isTerminalTransition) {
+        const statusToFinalization: Record<string, { outputStatus: string; finalStatus: string; failureReason: string }> = {
+          "failed": { outputStatus: "failed", finalStatus: "failed", failureReason: "Session failed" },
+          "hardlocked": { outputStatus: "hardlocked", finalStatus: "hardlocked", failureReason: "Session hardlocked due to integrity violation" },
+          "hardlocked_reviewable": { outputStatus: "hardlocked", finalStatus: "hardlocked", failureReason: "Session hardlocked (reviewable)" },
+          "knowledge_gap": { outputStatus: "failed", finalStatus: "failed", failureReason: "Session failed due to knowledge gap" },
+        };
+        const mapping = statusToFinalization[status];
+        if (mapping) {
+          const [existingSession] = await db.select().from(sessions).where(eq(sessions.id, id));
+          terminalFields = {
+            outputStatus: existingSession?.outputStatus || mapping.outputStatus,
+            finalStatus: existingSession?.finalStatus || mapping.finalStatus,
+            failureReason: existingSession?.failureReason || mapping.failureReason,
+          };
+        }
+
+        if (status === "completed") {
+          const [currentForCheck] = await db.select().from(sessions).where(eq(sessions.id, id));
+          if (!currentForCheck?.synthesizedOutput || currentForCheck.synthesizedOutput.trim().length === 0) {
+            console.error(`[STORAGE] Blocked completion with empty synthesizedOutput for session ${id} — forcing failed`);
+            terminalFields = {
+              outputStatus: "failed",
+              finalStatus: "failed",
+              failureReason: "Blocked: attempted completion with empty synthesizedOutput",
+            };
+            status = "failed";
+          } else {
+            terminalFields = {
+              outputStatus: currentForCheck.outputStatus || "certified",
+              finalStatus: currentForCheck.finalStatus || "certified",
+              failureReason: currentForCheck.failureReason || null,
+            };
+          }
+        }
+      }
+
+      const setFields = { status, currentPhaseIndex: phaseIndex, updatedAt: new Date(), ...terminalFields };
+
       if (expectedStatus) {
         const [updated] = await db.update(sessions)
-          .set({ status, currentPhaseIndex: phaseIndex, updatedAt: new Date() })
+          .set(setFields)
           .where(and(
             eq(sessions.id, id),
             eq(sessions.status, expectedStatus)
@@ -672,7 +715,7 @@ export class DatabaseStorage implements IStorage {
 
       if (!adminOverride && nonTerminalTargets.has(status)) {
         const [updated] = await db.update(sessions)
-          .set({ status, currentPhaseIndex: phaseIndex, updatedAt: new Date() })
+          .set(setFields)
           .where(and(
             eq(sessions.id, id),
             sql`${sessions.status} NOT IN ('failed', 'completed', 'hardlocked', 'hardlocked_reviewable', 'knowledge_gap')`
@@ -691,7 +734,7 @@ export class DatabaseStorage implements IStorage {
       }
 
       const [updated] = await db.update(sessions)
-        .set({ status, currentPhaseIndex: phaseIndex, updatedAt: new Date() })
+        .set(setFields)
         .where(eq(sessions.id, id))
         .returning();
       return updated;
@@ -699,26 +742,6 @@ export class DatabaseStorage implements IStorage {
   }
 
   async atomicFinalizeSession(id: number, phaseIndex: number): Promise<{ success: boolean; session: Session; reason?: string }> {
-    const [updated] = await db.update(sessions)
-      .set({
-        status: "completed",
-        currentPhaseIndex: phaseIndex,
-        updatedAt: new Date(),
-        outputStatus: "certified",
-        finalStatus: "completed_successfully",
-      })
-      .where(and(
-        eq(sessions.id, id),
-        eq(sessions.status, "finalizing"),
-        isNotNull(sessions.synthesizedOutput),
-        sql`LENGTH(TRIM(COALESCE(${sessions.synthesizedOutput}, ''))) > 0`,
-      ))
-      .returning();
-
-    if (updated) {
-      return { success: true, session: updated };
-    }
-
     const [current] = await db.select().from(sessions).where(eq(sessions.id, id));
     if (!current) {
       throw new Error(`Session ${id} not found during atomic finalization`);
@@ -728,18 +751,40 @@ export class DatabaseStorage implements IStorage {
       return { success: false, session: current, reason: `Session status is '${current.status}', not 'finalizing'` };
     }
 
-    console.error(`[FINALIZE-GUARD] Session ${id} blocked from completing: synthesizedOutput is NULL or empty`);
-    await db.update(sessions)
+    if (!current.synthesizedOutput || current.synthesizedOutput.trim().length === 0) {
+      await db.update(sessions)
+        .set({
+          status: "failed",
+          outputStatus: "failed",
+          finalStatus: "failed",
+          failureReason: "synthesizedOutput is NULL or empty at finalization",
+          updatedAt: new Date(),
+        })
+        .where(eq(sessions.id, id));
+      const [failedSession] = await db.select().from(sessions).where(eq(sessions.id, id));
+      return { success: false, session: failedSession, reason: "synthesizedOutput is NULL or empty" };
+    }
+
+    const [updated] = await db.update(sessions)
       .set({
-        status: "failed",
-        outputStatus: "failed",
-        finalStatus: "synthesis_missing",
-        failureReason: "Session reached finalization but synthesized output is null or empty",
+        status: "completed",
+        currentPhaseIndex: phaseIndex,
+        outputStatus: "certified",
+        finalStatus: "certified",
         updatedAt: new Date(),
       })
-      .where(eq(sessions.id, id));
-    const [failed] = await db.select().from(sessions).where(eq(sessions.id, id));
-    return { success: false, session: failed || current, reason: "synthesizedOutput is NULL or empty — session marked failed" };
+      .where(and(
+        eq(sessions.id, id),
+        eq(sessions.status, "finalizing"),
+      ))
+      .returning();
+
+    if (updated) {
+      return { success: true, session: updated };
+    }
+
+    const [refreshed] = await db.select().from(sessions).where(eq(sessions.id, id));
+    return { success: false, session: refreshed, reason: "Atomic update failed — status may have changed concurrently" };
   }
 
   async updateSessionPhaseRoute(id: number, phaseRoute: string[]): Promise<Session> {
@@ -824,19 +869,20 @@ export class DatabaseStorage implements IStorage {
           .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP` })
           .where(and(eq(phaseExecutions.sessionId, sessionId), sql`status IN ('executing','retrying','running')`));
 
-        const failureFields: Record<string, unknown> = {
-          status: "failed",
+        const failureFields = {
+          status: "failed" as const,
           updatedAt: sql`CURRENT_TIMESTAMP`,
           outputStatus: "failed",
-          finalStatus: "execution_failure",
-          failureReason: errorMessage || "Session execution failed",
+          finalStatus: "failed",
+          failureReason: errorMessage || "Session failed",
+          ...(phaseIndex >= 0 ? { currentPhaseIndex: phaseIndex } : {}),
+          ...(errorMessage ? { standardError: errorMessage } : {}),
         };
-        if (phaseIndex >= 0) failureFields.currentPhaseIndex = phaseIndex;
-        if (errorMessage) failureFields.standardError = errorMessage;
 
         await db.update(sessions)
           .set(failureFields)
           .where(eq(sessions.id, sessionId));
+
         return true;
       } catch (err) {
         console.error(`[markSessionFailedWithRetry] Session ${sessionId} attempt ${attempt + 1}/${maxRetries} failed:`, err);
@@ -874,7 +920,7 @@ export class DatabaseStorage implements IStorage {
     return created;
   }
 
-  async updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number, providerUsed?: string, infrastructureRetries?: number): Promise<PhaseExecution> {
+  async updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number, providerUsed?: string, infrastructureRetries?: number, coherenceScore?: number, semanticVerdict?: string): Promise<PhaseExecution> {
     const setData: Record<string, unknown> = { status, retries, updatedAt: new Date() };
     if (externalConstraintRetries !== undefined) {
       setData.externalConstraintRetries = externalConstraintRetries;
@@ -899,6 +945,12 @@ export class DatabaseStorage implements IStorage {
     }
     if (providerUsed !== undefined) {
       setData.providerUsed = providerUsed;
+    }
+    if (coherenceScore !== undefined) {
+      setData.coherenceScore = coherenceScore;
+    }
+    if (semanticVerdict !== undefined) {
+      setData.semanticVerdict = semanticVerdict;
     }
     const [updated] = await db.update(phaseExecutions)
       .set(setData)

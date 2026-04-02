@@ -266,6 +266,12 @@ app.use((req, res, next) => {
           if (s.status === "finalizing") {
             const finalizeResult = await storage.atomicFinalizeSession(s.id, s.currentPhaseIndex);
             if (finalizeResult.success) {
+              try {
+                const { applyFinalizationGate } = await import("./lib/runtime/finalization-gate");
+                await applyFinalizationGate(s.id);
+              } catch (fgErr) {
+                console.warn(`[RECOVERY] Session ${s.id}: Finalization gate failed during recovery — status may be inaccurate`, fgErr);
+              }
               console.log(`[RECOVERY] Session ${s.id}: Was finalizing with synthesizedOutput — atomically marked completed`);
               await storage.createAuditLog({
                 sessionId: s.id,

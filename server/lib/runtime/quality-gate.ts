@@ -4,6 +4,7 @@ export interface QualityGateResult {
   passed: boolean;
   issues: string[];
   refinedOutput?: string;
+  outputModified?: boolean;
   checksRun: {
     contradictions: boolean;
     synthesisAlignment: boolean;
@@ -176,6 +177,7 @@ export async function runQualityGate(
     passed: false,
     issues,
     refinedOutput,
+    outputModified: !!refinedOutput,
     checksRun: {
       contradictions: true,
       synthesisAlignment: true,
