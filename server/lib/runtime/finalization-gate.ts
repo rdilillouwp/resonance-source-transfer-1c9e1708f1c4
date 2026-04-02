@@ -200,13 +200,25 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
   const existingSeverity = SEVERITY_ORDER[existingOutputStatus || ""] ?? -1;
   const newSeverity = SEVERITY_ORDER[result.outputStatus] ?? -1;
 
-  if (existingSeverity > newSeverity && existingOutputStatus) {
+  const hasSynthNow = result.details.hasSynthesizedOutput || result.details.hasPublicDecisionOutput || result.details.hasStandardOutput;
+  const existingFailureReason = session?.failureReason || "";
+  const wasFailedWithNoOutput = existingOutputStatus === "failed" && existingFinalStatus === "failed" && existingFailureReason.includes("No deliverable output produced");
+  const shouldAllowUpgrade = wasFailedWithNoOutput && hasSynthNow && newSeverity < existingSeverity;
+
+  if (existingSeverity > newSeverity && existingOutputStatus && !shouldAllowUpgrade) {
     console.log(`[FINALIZATION-GATE] Session ${sessionId}: Preserving stricter prior status ${existingOutputStatus}/${existingFinalStatus} (severity ${existingSeverity}) over computed ${result.outputStatus}/${result.finalStatus} (severity ${newSeverity})`);
     result.outputStatus = existingOutputStatus as OutputStatus;
     result.finalStatus = (existingFinalStatus || result.finalStatus) as FinalStatus;
+  } else if (shouldAllowUpgrade) {
+    console.log(`[FINALIZATION-GATE] Session ${sessionId}: Upgrading status from ${existingOutputStatus}/${existingFinalStatus} to ${result.outputStatus}/${result.finalStatus} — synthesis output now available`);
   }
 
   await storage.updateSessionFinalizationStatus(sessionId, result.finalStatus, result.outputStatus, result.failureReason);
+
+  if (shouldAllowUpgrade && result.outputStatus === "certified" && session?.status === "completed_with_errors") {
+    await storage.updateSessionStatus(sessionId, "completed", session.currentPhaseIndex ?? 0);
+    console.log(`[FINALIZATION-GATE] Session ${sessionId}: Session status upgraded from completed_with_errors to completed (output is ${result.outputStatus})`);
+  }
 
   await storage.createAuditLog({
     sessionId,

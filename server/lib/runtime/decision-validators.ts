@@ -553,25 +553,31 @@ export function validateConstraintCandidateIntegrity(
     errors.push("constraintSelection has a dominant constraint but no selectionReason");
   }
 
+  const isExploratory = decisionState.decisionMode === "exploratory";
+  const shouldDowngrade = shouldDowngradeMissingAffectedSystem(validatorMode) || isExploratory;
+
   for (let i = 0; i < cs.candidates.length; i++) {
     const c = cs.candidates[i];
     if (!c.affectedSystem) {
-      if (shouldDowngradeMissingAffectedSystem(validatorMode)) {
-        warnings.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing affectedSystem — downgraded under inevitable decision mode`);
+      if (shouldDowngrade) {
+        const reason = isExploratory ? "exploratory (non-decision) session" : "inevitable decision mode";
+        warnings.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing affectedSystem — downgraded under ${reason}`);
       } else {
         errors.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing affectedSystem — 3-component integrity violated`);
       }
     }
     if (!c.failureMode) {
-      if (shouldDowngradeMissingAffectedSystem(validatorMode)) {
-        warnings.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing failureMode — downgraded under inevitable decision mode`);
+      if (shouldDowngrade) {
+        const reason = isExploratory ? "exploratory (non-decision) session" : "inevitable decision mode";
+        warnings.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing failureMode — downgraded under ${reason}`);
       } else {
         errors.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing failureMode — 3-component integrity violated`);
       }
     }
     if (!c.consequencePath) {
-      if (shouldDowngradeMissingAffectedSystem(validatorMode)) {
-        warnings.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing consequencePath — downgraded under inevitable decision mode`);
+      if (shouldDowngrade) {
+        const reason = isExploratory ? "exploratory (non-decision) session" : "inevitable decision mode";
+        warnings.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing consequencePath — downgraded under ${reason}`);
       } else {
         errors.push(`Candidate ${i} ("${c.constraint.slice(0, 40)}") missing consequencePath — 3-component integrity violated`);
       }

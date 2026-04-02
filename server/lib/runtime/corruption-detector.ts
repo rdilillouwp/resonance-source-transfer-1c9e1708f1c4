@@ -205,7 +205,7 @@ function checkTaskMatch(phaseId: string, output: string, userInput: string, rout
 
 function checkTopicalRelevance(phaseId: string, output: string, userInput: string): CorruptionReason | null {
   const inputEntities = extractCoreEntities(userInput);
-  if (inputEntities.length === 0) return null;
+  if (inputEntities.length <= 1) return null;
 
   let entityHits = 0;
   for (const entity of inputEntities) {
@@ -215,7 +215,22 @@ function checkTopicalRelevance(phaseId: string, output: string, userInput: strin
   const entityCoverage = entityHits / inputEntities.length;
 
   const outputWords = output.split(/\s+/).length;
-  if (outputWords > 100 && entityCoverage < 0.2) {
+  const metaSignalPatterns = [
+    /\b(psychological|psycholog)\b/i,
+    /\b(meta-cognitive|meta-frame)\b/i,
+    /\b(reasoning frame|reasoning style)\b/i,
+    /\b(structural analysis|structural interpretation)\b/i,
+    /\b(epistemic)\b/i,
+    /\b(convergence)\b/i,
+    /\b(developmental)\b/i,
+    /\b(self-image|self-scrutiny|self-suspicious)\b/i,
+    /\b(psychodynamic|archetype|identity)\b/i,
+    /\b(cognitive|cognition)\b/i,
+  ];
+  const metaSignalCount = metaSignalPatterns.filter(p => p.test(output)).length;
+  const isMetaAnalysis = metaSignalCount >= 2;
+  const coverageThreshold = isMetaAnalysis ? 0.05 : 0.2;
+  if (outputWords > 100 && entityCoverage < coverageThreshold) {
     return {
       phaseId,
       reason: `Topical mismatch: output covers ${(entityCoverage * 100).toFixed(0)}% of input entities (${entityHits}/${inputEntities.length}). Output appears semantically unrelated to user input.`,

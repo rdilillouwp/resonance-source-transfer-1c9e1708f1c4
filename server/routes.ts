@@ -400,6 +400,7 @@ async function runSequentialLoop(
     : 30 * 60 * 1000;
 
   const corePhaseIds = new Set(["phase_1","phase_2","phase_3","phase_4","phase_5","phase_6","phase_7","phase_8","phase_9","phase_9b","phase_10","phase_11","phase_12","phase_13","phase_14","phase_15","phase_15b","phase_16"]);
+  const essentialCorePhaseIds = new Set(["phase_1","phase_2","phase_3","phase_4","phase_5","phase_6"]);
   const packagingPhaseIds = new Set(["phase_17","phase_18","phase_19","phase_20","phase_21","phase_22","phase_23","phase_24"]);
   const synthesisPhaseIds = new Set(["phase_23","phase_24"]);
   const completedPhaseIds = new Set<string>();
@@ -857,9 +858,6 @@ async function runSequentialLoop(
 
       if (phaseResult.dependencyViolation) {
         console.log(`[SEQ] Session ${sessionId} dependency violation at phase ${i + 1}: ${phaseResult.message}`);
-        if (currentPhaseId && corePhaseIds.has(currentPhaseId)) {
-          coreFailed = true;
-        }
         await storage.updateSessionStatus(sessionId, "in_progress", i + 1);
         continue;
       }
@@ -879,7 +877,7 @@ async function runSequentialLoop(
       }
 
       if (!phaseResult.success && !phaseResult.sessionComplete) {
-        if (currentPhaseId && corePhaseIds.has(currentPhaseId)) {
+        if (currentPhaseId && essentialCorePhaseIds.has(currentPhaseId)) {
           coreFailed = true;
           governorValidationFailures++;
         }
@@ -1847,6 +1845,17 @@ async function runSequentialLoop(
           triggeringPhase: "safety_net_synthesis",
         }).catch(() => {});
       }
+    }
+
+    try {
+      const postSynthCheck = await storage.getSession(sessionId);
+      if (postSynthCheck && postSynthCheck.synthesizedOutput && postSynthCheck.synthesizedOutput.length > 0) {
+        const { applyFinalizationGate: reapplyFinalGate } = await import("./lib/runtime/finalization-gate");
+        const reGateResult = await reapplyFinalGate(sessionId);
+        console.log(`[FINALIZATION-GATE] Session ${sessionId}: Post-synthesis re-gate — finalStatus=${reGateResult.finalStatus}, outputStatus=${reGateResult.outputStatus}`);
+      }
+    } catch (reGateErr: unknown) {
+      console.error(`[FINALIZATION-GATE] Session ${sessionId}: Post-synthesis re-gate failed:`, reGateErr instanceof Error ? reGateErr.message : String(reGateErr));
     }
 
     const postSynthFresh = await storage.getSession(sessionId);

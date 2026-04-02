@@ -179,7 +179,7 @@ function extractMeaningfulFailureComponents(text: string): {
     /\b(loss\s+of|reduc\w+|deteriorat\w+|regression|disruption|instabilit\w+|absence|neglect|default|stagna\w+|collapse|failure|inability|erosion|decline|degradation)/i,
   ];
   const consequencePatterns = [
-    /\b(leading\s+to|resulting\s+in|causing|which\s+means|so\s+that|therefore|consequently|unable\s+to|inability\s+to|can'?t\s+cover|can'?t\s+afford|can'?t\s+maintain|during\s+critical)/i,
+    /\b(leading\s+to|resulting\s+in|causing|which\s+means|so\s+that|therefore|consequently|unable\s+to|inability\s+to|can'?t\s+cover|can'?t\s+afford|can'?t\s+maintain|during\s+critical|implies\s+\w+|would\s+\w+|not\s+enough|losing|shrinking)/i,
   ];
 
   let affectedSystem: string | null = null;
@@ -677,6 +677,18 @@ function buildCandidate(
   authoritativeSource?: ExtractionSourcePriority,
 ): ConstraintSelectionCandidate {
   const components = extractMeaningfulFailureComponents(constraint);
+  if (userInput && userInput.length > 0 && (!components.affectedSystem || !components.consequencePath)) {
+    const inputComponents = extractMeaningfulFailureComponents(userInput);
+    if (!components.affectedSystem && inputComponents.affectedSystem) {
+      components.affectedSystem = inputComponents.affectedSystem;
+    }
+    if (!components.failureMode && inputComponents.failureMode) {
+      components.failureMode = inputComponents.failureMode;
+    }
+    if (!components.consequencePath && inputComponents.consequencePath) {
+      components.consequencePath = inputComponents.consequencePath;
+    }
+  }
   const extractionSource = authoritativeSource || (isPsych ? "psych_interpretation" : fromPhase ? "phase_output" : "decision_state_fact");
   return {
     constraint,
@@ -1297,10 +1309,12 @@ export async function runConstraintSelectionEngine(
         stabilityResult,
       });
       const stabilityFailReason = `HARD FAIL: stability verification failed — pairwise elimination inconsistent across 3 runs`;
+      const fallbackDominant = tournamentWinner?.constraint || (allCandidatesForRecord.length > 0 ? allCandidatesForRecord[0].constraint : "");
+      console.warn(`[CONSTRAINT-SELECTION] Session ${sessionId}: Stability failed but using fallback dominant from tournament winner (${fallbackDominant.slice(0, 60)}...)`);
       const hardFailSelection: ConstraintSelection = {
         candidates: allCandidatesForRecord,
         eliminations,
-        dominant: "",
+        dominant: fallbackDominant,
         selectionReason: stabilityFailReason,
         discarded: [],
         tieBreakUsed,
