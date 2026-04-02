@@ -8948,6 +8948,129 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
     }
   });
 
+  // --- OUTCOME FEEDBACK ---
+  app.post("/api/public/outcome-feedback", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) {
+        return res.status(401).json({ message: "Invalid session." });
+      }
+
+      const schema = z.object({
+        sessionId: z.number().int().positive(),
+        rating: z.enum(["spot_on", "partially_right", "missed_the_mark", "too_early"]),
+        note: z.string().max(1000).optional(),
+      });
+
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Validation failed.", details: parsed.error.flatten().fieldErrors });
+      }
+
+      const session = await storage.getSession(parsed.data.sessionId);
+      if (!session) {
+        return res.status(404).json({ error: "Session not found." });
+      }
+
+      if (session.userSessionId !== userSession.id) {
+        return res.status(403).json({ error: "You can only submit feedback for your own sessions." });
+      }
+
+      if (session.status !== "completed" && session.status !== "hardlocked") {
+        return res.status(400).json({ error: "Outcome feedback is only available for completed sessions." });
+      }
+
+      const delayDays = parseInt((await storage.getSetting("outcome_feedback_delay_days")) || "7", 10);
+      const sessionAge = (Date.now() - new Date(session.createdAt).getTime()) / (1000 * 60 * 60 * 24);
+      if (sessionAge < delayDays) {
+        return res.status(400).json({ error: `Feedback can only be submitted after ${delayDays} day(s).` });
+      }
+
+      const existing = await storage.getOutcomeFeedbackBySession(parsed.data.sessionId);
+      if (existing) {
+        return res.status(409).json({ error: "Outcome feedback already submitted for this session." });
+      }
+
+      const inviteCode = await storage.getInviteCodeById(userSession.inviteCodeId);
+      const account = await getAuthenticatedAccount(req);
+
+      const feedback = await storage.createOutcomeFeedback({
+        sessionId: parsed.data.sessionId,
+        accountId: account?.id || null,
+        inviteCodeId: inviteCode?.id || null,
+        rating: parsed.data.rating,
+        note: parsed.data.note || null,
+        feedbackDelayDays: delayDays,
+      });
+
+      return res.json({ success: true, feedback });
+    } catch (err: any) {
+      logApiError(req, err, "outcome-feedback");
+      return res.status(500).json({ error: "Internal server error." });
+    }
+  });
+
+  app.get("/api/public/outcome-feedback/:sessionId", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) {
+        return res.status(401).json({ message: "Invalid session." });
+      }
+
+      const sessionId = parseInt(req.params.sessionId, 10);
+      if (isNaN(sessionId)) {
+        return res.status(400).json({ error: "Invalid session ID." });
+      }
+
+      const session = await storage.getSession(sessionId);
+      if (!session) {
+        return res.status(404).json({ error: "Session not found." });
+      }
+
+      if (session.userSessionId !== userSession.id) {
+        return res.status(403).json({ error: "Access denied." });
+      }
+
+      const existing = await storage.getOutcomeFeedbackBySession(sessionId);
+      if (!existing) {
+        const delayDays = parseInt((await storage.getSetting("outcome_feedback_delay_days")) || "7", 10);
+        const sessionAge = (Date.now() - new Date(session.createdAt).getTime()) / (1000 * 60 * 60 * 24);
+        const eligible = (session.status === "completed" || session.status === "hardlocked") && sessionAge >= delayDays;
+
+        return res.json({ submitted: false, eligible, delayDays, sessionAgeDays: Math.round(sessionAge) });
+      }
+
+      return res.json({ submitted: true, feedback: existing });
+    } catch (err: any) {
+      logApiError(req, err, "outcome-feedback-get");
+      return res.status(500).json({ error: "Internal server error." });
+    }
+  });
+
+  app.get("/api/public/outcome-accuracy", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) {
+        return res.status(401).json({ message: "Invalid session." });
+      }
+
+      const account = await getAuthenticatedAccount(req);
+      const inviteCode = await storage.getInviteCodeById(userSession.inviteCodeId);
+
+      const stats = await storage.getOutcomeAccuracyStats(account?.id, inviteCode?.id);
+      return res.json(stats);
+    } catch (err: any) {
+      logApiError(req, err, "outcome-accuracy");
+      return res.status(500).json({ error: "Internal server error." });
+    }
+  });
+
   // --- PUBLIC REQUEST MORE USES ---
   app.post("/api/public/request-uses", async (req, res) => {
     try {
@@ -9668,6 +9791,17 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       return res.json(stats);
     } catch (err: any) {
       console.error("GET /api/admin/memory/stats error:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.get("/api/admin/outcome-stats", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const stats = await storage.getAggregateOutcomeStats();
+      return res.json(stats);
+    } catch (err: any) {
+      console.error("GET /api/admin/outcome-stats error:", err);
       res.status(500).json({ message: "Internal server error." });
     }
   });

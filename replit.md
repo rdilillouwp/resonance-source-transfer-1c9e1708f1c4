@@ -1,7 +1,7 @@
 # RESONANCE Runtime Engine
 
 ## Overview
-RESONANCE Runtime Engine is a full-stack application for multi-phase AI content analysis and structured output generation. It aims to provide a reliable, certifiable, and reproducible AI content generation platform by ensuring "Controlled AI, Certified Output." This is achieved through strict phase sequencing, deterministic validation, robust retry logic, global constraint enforcement, and verifiable execution proofs. The platform delivers trustworthy and consistent AI-generated content with high integrity, addressing the market demand for auditable AI.
+RESONANCE Runtime Engine is a full-stack application for multi-phase AI content analysis and structured output generation. It aims to provide a reliable, certifiable, and reproducible AI content generation platform by ensuring "Controlled AI, Certified Output." This is achieved through strict phase sequencing, deterministic validation, robust retry logic, global constraint enforcement, and verifiable execution proofs. The platform delivers trustworthy and consistent AI-generated content with high integrity, addressing the market demand for auditable AI content.
 
 ## User Preferences
 - I prefer a premium command-platform visual design with a three-zone layout (left sidebar, center workspace, right telemetry panel).
@@ -27,19 +27,21 @@ RESONANCE Runtime Engine is a full-stack application for multi-phase AI content 
 
 ## System Architecture
 
-The application has a Public User Interface and an Admin Control Panel with a two-tier role system (User and Admin).
+The application has distinct Public User Interface and Admin Control Panel layers with a two-tier role system (User and Admin).
 
 **Frontend:**
 - **Technology Stack**: React, TypeScript, Vite, Wouter, TanStack Query, Shadcn/ui, and Tailwind CSS.
 - **UI/UX**: Dark mode, three-zone layout, cyberpunk/luxury color palette, specific typography, analysis type selection, image upload, comparative analysis panels, telemetry display, proof modal, and reproducibility features.
 - **Visualization**: CircularProtocolEngine for progress and InsightFeed for contextual messages.
+- **Admin Interface**: Dedicated navigation for sessions, analytics, intelligence, downloads, and settings.
+- **Public UX Enhancements**: Mobile bottom navigation, keyboard shortcuts, Recent Sessions popover, system health status bar, and first-run onboarding tooltip tour.
 
 **Backend:**
 - **Technology Stack**: Express.js, TypeScript, PostgreSQL (Drizzle ORM).
 - **Core Engine**: Manages multi-phase processing with validation, retry logic, hardlock management, audit logging, global constraint enforcement, adaptive phase routing, self-correction, auto-recovery, and a 3-tier certification integrity score system.
 - **Key Features**:
     - **Emergent Function Detection Layer (EFDL)**: Monitors and manages novel AI behaviors.
-    - **Canonical Proof Chain**: Ensures verifiable execution proofs using a logical-phase-aware hashing.
+    - **Canonical Proof Chain**: Ensures verifiable execution proofs using a logical-phase-aware hashing formula.
     - **Final Answer Synthesis Engine**: Transforms multi-phase protocol output into human-readable answers via a 5-step recovery ladder.
     - **Decision Proof Objects**: Standardized, HMAC-signed objects for tamper resistance.
     - **Decision Certificate System**: Hash-chain cryptographic certificates auto-generated after valid session completion.
@@ -62,6 +64,8 @@ The application has a Public User Interface and an Admin Control Panel with a tw
     - **REST API Spec**: OpenAPI-style specification with `/v1/health` and `/v1/system-manifest` endpoints.
     - **Integration SDKs**: Node.js and Python SDKs.
     - **Database Resilience**: Configured with production-grade pool settings, `retryQuery` helper, pool health checks, and a consolidated watchdog.
+    - **Public Session Evidence Layer**: Provides public-facing session details including synthesis, comparative analysis, objective scorecard, execution profile, proof verification, and phase timeline, accessible via a dedicated `/verify` page.
+    - **Outcome Feedback Loop**: Users can report whether analyses were correct after a configurable delay (default 7 days). Ratings: Spot On, Partially Right, Missed the Mark, Too Early to Tell. Accuracy metrics appear on user profile pages. Aggregate outcome stats (with recent feedback list) are visible on the admin Operations Dashboard. Outcome data is surfaced in adaptive memory retrieval to calibrate future analysis confidence. Schema: `outcomeFeedback` table with unique constraint per session. Routes: POST/GET `/api/public/outcome-feedback`, GET `/api/public/outcome-accuracy`, GET `/api/admin/outcome-stats`. Configurable via `appSettings` key `outcome_feedback_delay_days`.
 
 ## External Dependencies
 - **Database**: PostgreSQL

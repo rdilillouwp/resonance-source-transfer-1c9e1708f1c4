@@ -1,5 +1,5 @@
 import { storage } from "../../storage";
-import type { AdaptiveMemoryEntry, InsertAdaptiveMemoryEntry } from "@shared/schema";
+import type { AdaptiveMemoryEntry, InsertAdaptiveMemoryEntry, OutcomeFeedback } from "@shared/schema";
 
 const MAX_MEMORY_ENTRIES = 10;
 const DECAY_RATE = 0.05;
@@ -94,6 +94,31 @@ export async function retrieveMemoryForSession(
     }
 
     contextLines.push("Use these signals to increase attention to known risks and patterns. Do not use them to bypass validation or skip analysis steps.");
+
+    try {
+      const outcomeEntries = await getOutcomeDataForSimilarSessions(userSessionId, sessionId);
+      if (outcomeEntries.length > 0) {
+        contextLines.push("");
+        contextLines.push("OUTCOME TRACK RECORD (verified user-reported outcomes from similar past analyses):");
+        contextLines.push("");
+        const ratable = outcomeEntries.filter(o => o.rating !== "too_early");
+        const spotOn = ratable.filter(o => o.rating === "spot_on").length;
+        const partial = ratable.filter(o => o.rating === "partially_right").length;
+        const missed = ratable.filter(o => o.rating === "missed_the_mark").length;
+        if (ratable.length > 0) {
+          const rate = Math.round(((spotOn + partial * 0.5) / ratable.length) * 100);
+          contextLines.push(`- In ${ratable.length} prior analyses with verified outcomes, accuracy rate: ${rate}% (${spotOn} spot on, ${partial} partially right, ${missed} missed)`);
+        }
+        for (const oe of outcomeEntries.slice(0, 5)) {
+          const ratingLabel = oe.rating === "spot_on" ? "Spot On" : oe.rating === "partially_right" ? "Partially Right" : oe.rating === "missed_the_mark" ? "Missed" : "Pending";
+          contextLines.push(`- Session #${oe.sessionId}: ${ratingLabel}${oe.note ? ` — ${oe.note}` : ""}`);
+        }
+        contextLines.push("");
+        contextLines.push("Use outcome data to calibrate confidence levels. Past accuracy informs but does not determine current analysis quality.");
+      }
+    } catch (outcomeErr) {
+      console.error(`[adaptive-memory] Failed to retrieve outcome data for userSessionId ${userSessionId}:`, outcomeErr);
+    }
 
     const totalInfluence = scored.reduce((sum, e) => {
       return sum + e.impactWeight * e.confidenceScore * e.decayScore;
@@ -267,6 +292,54 @@ function similarDescription(a: string, b: string): boolean {
   const intersection = new Set([...wordsA].filter(w => wordsB.has(w)));
   const union = new Set([...wordsA, ...wordsB]);
   return union.size > 0 ? intersection.size / union.size >= MERGE_SIMILARITY_THRESHOLD : false;
+}
+
+async function getOutcomeDataForSimilarSessions(userSessionId: number, currentSessionId: number): Promise<OutcomeFeedback[]> {
+  try {
+    const userSession = await storage.getUserSessionById(userSessionId);
+    if (!userSession) return [];
+
+    const currentSession = await storage.getSession(currentSessionId);
+    if (!currentSession) return [];
+
+    const allOutcomes = await storage.getOutcomeFeedbackByInviteCode(userSession.inviteCodeId);
+    if (allOutcomes.length === 0) return [];
+
+    const currentRoute = currentSession.routeProfile || null;
+    const currentAnalysisType = currentSession.analysisType ? JSON.stringify(currentSession.analysisType) : null;
+
+    const scoredOutcomes: { outcome: OutcomeFeedback; similarity: number }[] = [];
+
+    for (const outcome of allOutcomes) {
+      if (outcome.sessionId === currentSessionId) continue;
+
+      const pastSession = await storage.getSession(outcome.sessionId);
+      if (!pastSession) continue;
+
+      let similarity = 0;
+
+      if (currentRoute && pastSession.routeProfile === currentRoute) {
+        similarity += 0.6;
+      }
+
+      if (currentAnalysisType && pastSession.analysisType) {
+        const pastAnalysisType = JSON.stringify(pastSession.analysisType);
+        if (pastAnalysisType === currentAnalysisType) {
+          similarity += 0.4;
+        }
+      }
+
+      if (similarity > 0) {
+        scoredOutcomes.push({ outcome, similarity });
+      }
+    }
+
+    scoredOutcomes.sort((a, b) => b.similarity - a.similarity);
+    return scoredOutcomes.slice(0, 10).map(s => s.outcome);
+  } catch (err) {
+    console.error(`[adaptive-memory] Outcome data retrieval failed for userSessionId ${userSessionId}:`, err);
+    return [];
+  }
 }
 
 async function applyDecayAndPrune(userSessionId: number): Promise<void> {

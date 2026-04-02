@@ -60,8 +60,10 @@ benchmarks, benchmarkRuns, benchmarkResults,
   rewardsClaimed, referrals,
   type RewardClaimed, type InsertRewardClaimed,
   type Referral, type InsertReferral,
+  outcomeFeedback,
+  type OutcomeFeedback, type InsertOutcomeFeedback,
 } from "@shared/schema";
-import { eq, desc, asc, and, gte, gt, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
+import { eq, desc, asc, and, or, gte, gt, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
 
 function generateCode(): string {
@@ -521,6 +523,13 @@ export interface IStorage {
   getDecisionCertificateBySession(sessionId: number): Promise<DecisionCertificate | undefined>;
   getDecisionCertificateByHash(certificateHash: string): Promise<DecisionCertificate | undefined>;
   listDecisionCertificates(limit?: number, offset?: number): Promise<DecisionCertificate[]>;
+
+  createOutcomeFeedback(data: InsertOutcomeFeedback): Promise<OutcomeFeedback>;
+  getOutcomeFeedbackBySession(sessionId: number): Promise<OutcomeFeedback | undefined>;
+  getOutcomeFeedbackByAccount(accountId: number): Promise<OutcomeFeedback[]>;
+  getOutcomeFeedbackByInviteCode(inviteCodeId: number): Promise<OutcomeFeedback[]>;
+  getOutcomeAccuracyStats(accountId?: number, inviteCodeId?: number): Promise<{ total: number; spotOn: number; partiallyRight: number; missedTheMark: number; tooEarly: number; accuracyRate: number }>;
+  getAggregateOutcomeStats(): Promise<{ total: number; spotOn: number; partiallyRight: number; missedTheMark: number; tooEarly: number; accuracyRate: number; uniqueUsers: number; recentFeedback: { id: number; sessionId: number; rating: string; note: string | null; createdAt: string }[] }>;
 }
 
 export type TransactionDB = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -3786,6 +3795,72 @@ export class DatabaseStorage implements IStorage {
       .where(eq(inviteCodes.id, id))
       .returning();
     return row;
+  }
+
+  async createOutcomeFeedback(data: InsertOutcomeFeedback): Promise<OutcomeFeedback> {
+    const [row] = await db.insert(outcomeFeedback).values(data).returning();
+    return row;
+  }
+
+  async getOutcomeFeedbackBySession(sessionId: number): Promise<OutcomeFeedback | undefined> {
+    const [row] = await db.select().from(outcomeFeedback)
+      .where(eq(outcomeFeedback.sessionId, sessionId));
+    return row;
+  }
+
+  async getOutcomeFeedbackByAccount(accountId: number): Promise<OutcomeFeedback[]> {
+    return await db.select().from(outcomeFeedback)
+      .where(eq(outcomeFeedback.accountId, accountId))
+      .orderBy(desc(outcomeFeedback.createdAt));
+  }
+
+  async getOutcomeFeedbackByInviteCode(inviteCodeId: number): Promise<OutcomeFeedback[]> {
+    return await db.select().from(outcomeFeedback)
+      .where(eq(outcomeFeedback.inviteCodeId, inviteCodeId))
+      .orderBy(desc(outcomeFeedback.createdAt));
+  }
+
+  async getOutcomeAccuracyStats(accountId?: number, inviteCodeId?: number): Promise<{ total: number; spotOn: number; partiallyRight: number; missedTheMark: number; tooEarly: number; accuracyRate: number }> {
+    const conditions = [];
+    if (accountId) conditions.push(eq(outcomeFeedback.accountId, accountId));
+    if (inviteCodeId) conditions.push(eq(outcomeFeedback.inviteCodeId, inviteCodeId));
+
+    const whereClause = conditions.length > 0 ? or(...conditions) : undefined;
+    const rows = whereClause
+      ? await db.select().from(outcomeFeedback).where(whereClause)
+      : await db.select().from(outcomeFeedback);
+
+    const spotOn = rows.filter(r => r.rating === "spot_on").length;
+    const partiallyRight = rows.filter(r => r.rating === "partially_right").length;
+    const missedTheMark = rows.filter(r => r.rating === "missed_the_mark").length;
+    const tooEarly = rows.filter(r => r.rating === "too_early").length;
+    const ratable = spotOn + partiallyRight + missedTheMark;
+    const accuracyRate = ratable > 0 ? Math.round(((spotOn + partiallyRight * 0.5) / ratable) * 100) : 0;
+
+    return { total: rows.length, spotOn, partiallyRight, missedTheMark, tooEarly, accuracyRate };
+  }
+
+  async getAggregateOutcomeStats(): Promise<{ total: number; spotOn: number; partiallyRight: number; missedTheMark: number; tooEarly: number; accuracyRate: number; uniqueUsers: number; recentFeedback: { id: number; sessionId: number; rating: string; note: string | null; createdAt: string }[] }> {
+    const rows = await db.select().from(outcomeFeedback).orderBy(desc(outcomeFeedback.createdAt));
+    const spotOn = rows.filter(r => r.rating === "spot_on").length;
+    const partiallyRight = rows.filter(r => r.rating === "partially_right").length;
+    const missedTheMark = rows.filter(r => r.rating === "missed_the_mark").length;
+    const tooEarly = rows.filter(r => r.rating === "too_early").length;
+    const ratable = spotOn + partiallyRight + missedTheMark;
+    const accuracyRate = ratable > 0 ? Math.round(((spotOn + partiallyRight * 0.5) / ratable) * 100) : 0;
+    const uniqueAccountIds = new Set(rows.filter(r => r.accountId).map(r => r.accountId));
+    const uniqueInviteCodeIds = new Set(rows.filter(r => r.inviteCodeId && !r.accountId).map(r => r.inviteCodeId));
+    const uniqueUsers = uniqueAccountIds.size + uniqueInviteCodeIds.size;
+
+    const recentFeedback = rows.slice(0, 10).map(r => ({
+      id: r.id,
+      sessionId: r.sessionId,
+      rating: r.rating,
+      note: r.note,
+      createdAt: r.createdAt ? r.createdAt.toISOString() : new Date().toISOString(),
+    }));
+
+    return { total: rows.length, spotOn, partiallyRight, missedTheMark, tooEarly, accuracyRate, uniqueUsers, recentFeedback };
   }
 }
 

@@ -1,12 +1,13 @@
 import { useState, useMemo, useEffect, type ComponentPropsWithoutRef } from "react";
 import ReactMarkdown from "react-markdown";
 import { useParams } from "wouter";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 import { startBehavioralTracking, stopBehavioralTracking, trackSaveBookmark, trackShare } from "@/lib/behavioral-tracker";
 import {
   Shield, CheckCircle2, Lock, Copy, Download, ChevronDown, ChevronRight,
   AlertCircle, Hash, Clock, Loader2, ExternalLink, MessageSquare, Brain,
-  Zap, ArrowLeftRight, FileCheck, Award, Info,
+  Zap, ArrowLeftRight, FileCheck, Award, Info, ThumbsUp,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
@@ -680,6 +681,175 @@ function MemoryInsightsSection({ sessionId }: { sessionId: number }) {
   );
 }
 
+const OUTCOME_RATING_OPTIONS = [
+  { value: "spot_on", label: "Spot On", emoji: "\u2705", color: "#22c55e" },
+  { value: "partially_right", label: "Partially Right", emoji: "\u25d4", color: "#f59e0b" },
+  { value: "missed_the_mark", label: "Missed the Mark", emoji: "\u274c", color: "#ef4444" },
+  { value: "too_early", label: "Too Early to Tell", emoji: "\u23f3", color: "rgba(0,229,255,0.7)" },
+] as const;
+
+function OutcomeFeedbackPrompt({ sessionId }: { sessionId: number }) {
+  const [showNote, setShowNote] = useState(false);
+  const [note, setNote] = useState("");
+  const [selectedRating, setSelectedRating] = useState<string | null>(null);
+  const { toast } = useToast();
+
+  const { data: feedbackStatus } = useQuery<{
+    submitted: boolean;
+    eligible?: boolean;
+    delayDays?: number;
+    sessionAgeDays?: number;
+    feedback?: { rating: string; note: string | null; createdAt: string };
+  }>({
+    queryKey: ["/api/public/outcome-feedback", sessionId],
+    queryFn: async () => {
+      const res = await fetch(`/api/public/outcome-feedback/${sessionId}`, { credentials: "include" });
+      if (!res.ok) return { submitted: false, eligible: false };
+      return res.json();
+    },
+  });
+
+  const submitMutation = useMutation({
+    mutationFn: async ({ rating, note }: { rating: string; note?: string }) => {
+      const res = await apiRequest("POST", "/api/public/outcome-feedback", {
+        sessionId,
+        rating,
+        note: note || undefined,
+      });
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Feedback recorded", description: "Thank you for helping improve accuracy." });
+      queryClient.invalidateQueries({ queryKey: ["/api/public/outcome-feedback", sessionId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/public/outcome-accuracy"] });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Error", description: err.message || "Could not submit feedback.", variant: "destructive" });
+    },
+  });
+
+  if (!feedbackStatus) return null;
+
+  if (feedbackStatus.submitted && feedbackStatus.feedback) {
+    const ratingOption = OUTCOME_RATING_OPTIONS.find(o => o.value === feedbackStatus.feedback!.rating);
+    return (
+      <div
+        className="rounded-xl overflow-hidden mb-6"
+        style={{ background: "rgba(34,197,94,0.03)", border: "1px solid rgba(34,197,94,0.12)" }}
+        data-testid="outcome-feedback-submitted"
+      >
+        <div className="px-4 py-3 flex items-center gap-2">
+          <ThumbsUp className="w-4 h-4" style={{ color: "rgba(34,197,94,0.7)" }} />
+          <span className="text-xs font-mono uppercase tracking-widest font-semibold" style={{ color: "rgba(34,197,94,0.8)" }}>
+            Outcome Reported
+          </span>
+          {ratingOption && (
+            <span className="text-xs font-mono px-2 py-0.5 rounded-full" style={{
+              background: `${ratingOption.color}15`,
+              border: `1px solid ${ratingOption.color}30`,
+              color: ratingOption.color,
+            }} data-testid="text-outcome-rating">
+              {ratingOption.emoji} {ratingOption.label}
+            </span>
+          )}
+        </div>
+        {feedbackStatus.feedback.note && (
+          <div className="px-4 pb-3">
+            <p className="text-xs font-mono" style={{ color: "rgba(255,255,255,0.4)" }} data-testid="text-outcome-note">
+              {feedbackStatus.feedback.note}
+            </p>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (!feedbackStatus.eligible) return null;
+
+  const handleSubmit = () => {
+    if (!selectedRating) return;
+    submitMutation.mutate({ rating: selectedRating, note: showNote ? note : undefined });
+  };
+
+  return (
+    <div
+      className="rounded-xl overflow-hidden mb-6"
+      style={{ background: "rgba(0,229,255,0.02)", border: "1px solid rgba(0,229,255,0.12)" }}
+      data-testid="outcome-feedback-prompt"
+    >
+      <div className="px-4 py-3 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.08)" }}>
+        <ThumbsUp className="w-4 h-4" style={{ color: "rgba(0,229,255,0.6)" }} />
+        <span className="text-xs font-mono uppercase tracking-widest font-semibold" style={{ color: "rgba(0,229,255,0.7)" }}>
+          How did this turn out?
+        </span>
+      </div>
+      <div className="p-4 space-y-3">
+        <p className="text-xs font-mono" style={{ color: "rgba(255,255,255,0.4)" }}>
+          Your feedback helps track real-world accuracy and improve future analyses.
+        </p>
+        <div className="flex flex-wrap gap-2" data-testid="outcome-rating-options">
+          {OUTCOME_RATING_OPTIONS.map((option) => {
+            const isSelected = selectedRating === option.value;
+            return (
+              <button
+                key={option.value}
+                onClick={() => setSelectedRating(option.value)}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-mono transition-all"
+                style={{
+                  background: isSelected ? `${option.color}18` : "rgba(255,255,255,0.03)",
+                  border: `1px solid ${isSelected ? `${option.color}50` : "rgba(255,255,255,0.08)"}`,
+                  color: isSelected ? option.color : "rgba(255,255,255,0.5)",
+                }}
+                data-testid={`button-outcome-${option.value}`}
+              >
+                <span>{option.emoji}</span>
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {selectedRating && (
+          <div className="space-y-2">
+            {!showNote ? (
+              <button
+                onClick={() => setShowNote(true)}
+                className="text-[11px] font-mono transition-colors"
+                style={{ color: "rgba(0,229,255,0.5)" }}
+                data-testid="button-add-outcome-note"
+              >
+                + Add a note (optional)
+              </button>
+            ) : (
+              <Textarea
+                value={note}
+                onChange={e => setNote(e.target.value)}
+                placeholder="What happened? (optional)"
+                rows={2}
+                maxLength={1000}
+                className="font-mono text-xs bg-transparent border-white/10 text-white/70 placeholder:text-white/20 resize-none"
+                style={{ fontSize: "16px" }}
+                data-testid="textarea-outcome-note"
+              />
+            )}
+            <Button
+              onClick={handleSubmit}
+              disabled={submitMutation.isPending}
+              size="sm"
+              className="font-mono text-xs"
+              style={{ background: "rgba(0,229,255,0.12)", border: "1px solid rgba(0,229,255,0.25)", color: "#00e5ff" }}
+              data-testid="button-submit-outcome"
+            >
+              {submitMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <ThumbsUp className="w-3 h-3 mr-1" />}
+              Submit Feedback
+            </Button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function SessionView() {
   const params = useParams<{ id: string }>();
   const sessionId = Number(params.id);
@@ -1203,6 +1373,8 @@ export default function SessionView() {
         )}
 
         <MemoryInsightsSection sessionId={data.sessionId} />
+
+        <OutcomeFeedbackPrompt sessionId={data.sessionId} />
 
         <p className="text-[11px] text-center italic leading-relaxed px-4 pt-4" style={{ color: "rgba(255,255,255,0.35)" }} data-testid="text-ai-disclaimer">
           This system is engineered for structured, high-confidence analysis with built-in validation layers. As with all AI systems, rare imperfections are possible, but safeguards are in place to minimize them.

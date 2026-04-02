@@ -15,6 +15,7 @@ import {
   SkipForward,
   Activity,
   Gauge,
+  Target,
 } from "lucide-react";
 import { WolfPageHeader } from "@/components/wolf-page-header";
 import { format } from "date-fns";
@@ -464,6 +465,161 @@ export default function OperationsDashboard() {
           </div>
         </div>
       </Card>
+
+      <Card className="border-0 bg-transparent" data-testid="card-outcome-metrics">
+        <OutcomeMetricsPanel />
+      </Card>
     </div>
+  );
+}
+
+function OutcomeMetricsPanel() {
+  const { data, isLoading, isError } = useQuery<{
+    total: number;
+    spotOn: number;
+    partiallyRight: number;
+    missedTheMark: number;
+    tooEarly: number;
+    accuracyRate: number;
+    recentFeedback: {
+      id: number;
+      sessionId: number;
+      rating: string;
+      note: string | null;
+      createdAt: string;
+    }[];
+  }>({
+    queryKey: ["/api/admin/outcome-stats"],
+    queryFn: async () => {
+      const res = await adminFetch("/api/admin/outcome-stats");
+      if (!res.ok) throw new Error("Failed to fetch outcome stats");
+      return res.json();
+    },
+  });
+
+  if (isLoading) {
+    return (
+      <CardContent className="py-6">
+        <div className="flex items-center gap-2 text-xs font-mono" style={{ color: "rgba(255,255,255,0.4)" }}>
+          <Loader2 className="w-3 h-3 animate-spin" /> Loading outcome metrics...
+        </div>
+      </CardContent>
+    );
+  }
+
+  if (isError || !data || data.total === 0) {
+    return (
+      <CardContent className="py-6">
+        <div className="flex items-center gap-2 mb-4">
+          <Target className="w-4 h-4" style={{ color: "rgba(0,229,255,0.6)" }} />
+          <h3 className="text-sm font-mono font-semibold" style={{ color: "rgba(0,229,255,0.8)" }}>
+            Outcome Feedback
+          </h3>
+        </div>
+        <p className="text-xs font-mono" style={{ color: "rgba(255,255,255,0.3)" }}>
+          No outcome feedback data available yet.
+        </p>
+      </CardContent>
+    );
+  }
+
+  const ratable = data.spotOn + data.partiallyRight + data.missedTheMark;
+  const accuracyColor = data.accuracyRate >= 75 ? "#22c55e" : data.accuracyRate >= 50 ? "#f59e0b" : "#ef4444";
+
+  const ratingLabels: Record<string, { label: string; emoji: string; color: string }> = {
+    spot_on: { label: "Spot On", emoji: "✅", color: "#22c55e" },
+    partially_right: { label: "Partially Right", emoji: "◔", color: "#f59e0b" },
+    missed_the_mark: { label: "Missed", emoji: "❌", color: "#ef4444" },
+    too_early: { label: "Too Early", emoji: "⏳", color: "rgba(0,229,255,0.7)" },
+  };
+
+  return (
+    <CardContent className="py-6">
+      <div className="flex items-center gap-2 mb-4">
+        <Target className="w-4 h-4" style={{ color: "rgba(0,229,255,0.6)" }} />
+        <h3 className="text-sm font-mono font-semibold" style={{ color: "rgba(0,229,255,0.8)" }}>
+          Outcome Feedback
+        </h3>
+        <Badge variant="outline" className="ml-auto text-[10px] font-mono" style={{
+          borderColor: "rgba(0,229,255,0.2)",
+          color: "rgba(0,229,255,0.6)",
+        }}>
+          {data.total} total
+        </Badge>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-4">
+        <div className="flex flex-col items-center justify-center p-3 rounded-lg" style={{
+          background: `${accuracyColor}08`,
+          border: `1px solid ${accuracyColor}25`,
+        }} data-testid="admin-outcome-accuracy">
+          <span className="text-lg font-mono font-bold" style={{ color: accuracyColor }}>{data.accuracyRate}%</span>
+          <span className="text-[9px] font-mono uppercase" style={{ color: `${accuracyColor}90` }}>Accuracy</span>
+        </div>
+        {[
+          { key: "spotOn", label: "Spot On", count: data.spotOn, color: "#22c55e" },
+          { key: "partial", label: "Partial", count: data.partiallyRight, color: "#f59e0b" },
+          { key: "missed", label: "Missed", count: data.missedTheMark, color: "#ef4444" },
+          { key: "pending", label: "Pending", count: data.tooEarly, color: "rgba(0,229,255,0.7)" },
+        ].map(({ key, label, count, color }) => (
+          <div key={key} className="flex flex-col items-center p-3 rounded-lg" style={{
+            background: `${color}06`,
+            border: `1px solid ${color}15`,
+          }} data-testid={`admin-outcome-${key}`}>
+            <span className="text-sm font-mono font-bold" style={{ color }}>{count}</span>
+            <span className="text-[9px] font-mono uppercase" style={{ color: `${color}80` }}>{label}</span>
+          </div>
+        ))}
+      </div>
+
+      {ratable > 0 && (
+        <div className="mb-4 rounded-lg overflow-hidden" style={{ background: "rgba(255,255,255,0.02)" }}>
+          <div className="flex h-2">
+            {data.spotOn > 0 && (
+              <div style={{ width: `${(data.spotOn / ratable) * 100}%`, background: "#22c55e" }} />
+            )}
+            {data.partiallyRight > 0 && (
+              <div style={{ width: `${(data.partiallyRight / ratable) * 100}%`, background: "#f59e0b" }} />
+            )}
+            {data.missedTheMark > 0 && (
+              <div style={{ width: `${(data.missedTheMark / ratable) * 100}%`, background: "#ef4444" }} />
+            )}
+          </div>
+        </div>
+      )}
+
+      {data.recentFeedback && data.recentFeedback.length > 0 && (
+        <div>
+          <h4 className="text-[10px] font-mono uppercase tracking-widest mb-2" style={{ color: "rgba(255,255,255,0.3)" }}>
+            Recent Feedback
+          </h4>
+          <div className="space-y-1">
+            {data.recentFeedback.map((fb) => {
+              const r = ratingLabels[fb.rating] || { label: fb.rating, emoji: "?", color: "rgba(255,255,255,0.5)" };
+              return (
+                <div key={fb.id} className="flex items-center gap-2 px-3 py-1.5 rounded-lg" style={{
+                  background: "rgba(255,255,255,0.02)",
+                  border: "1px solid rgba(255,255,255,0.04)",
+                }} data-testid={`admin-feedback-${fb.id}`}>
+                  <span className="text-xs">{r.emoji}</span>
+                  <span className="text-[11px] font-mono" style={{ color: r.color }}>{r.label}</span>
+                  <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.3)" }}>
+                    Session #{fb.sessionId}
+                  </span>
+                  {fb.note && (
+                    <span className="text-[10px] font-mono truncate max-w-[200px]" style={{ color: "rgba(255,255,255,0.25)" }}>
+                      — {fb.note}
+                    </span>
+                  )}
+                  <span className="ml-auto text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.2)" }}>
+                    {format(new Date(fb.createdAt), "MMM d")}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </CardContent>
   );
 }

@@ -11,7 +11,7 @@ import { SessionTimestamps } from "@/components/session-timestamps";
 import {
   User, ArrowLeft, Clock, CheckCircle2, Lock, AlertCircle,
   Loader2, Send, ShoppingCart, Eye, CreditCard, Package, Brain,
-  Shield, Mail, KeyRound, LogOut, XCircle, Gift, Copy, Link, Star, UserPlus,
+  Shield, Mail, KeyRound, LogOut, XCircle, Gift, Copy, Link, Star, UserPlus, Target,
 } from "lucide-react";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { LegalFooterLinks } from "@/components/legal-footer";
@@ -449,6 +449,72 @@ interface RewardsData {
   };
 }
 
+function OutcomeAccuracySection() {
+  const accuracyQuery = useQuery<{
+    total: number;
+    spotOn: number;
+    partiallyRight: number;
+    missedTheMark: number;
+    tooEarly: number;
+    accuracyRate: number;
+  }>({
+    queryKey: ["/api/public/outcome-accuracy"],
+    retry: false,
+  });
+
+  if (accuracyQuery.isLoading) {
+    return (
+      <SectionPanel title="Outcome Accuracy" icon={Target}>
+        <div className="flex items-center gap-2 text-xs font-mono" style={{ color: "rgba(255,255,255,0.4)" }}>
+          <Loader2 className="w-3 h-3 animate-spin" /> Loading accuracy data...
+        </div>
+      </SectionPanel>
+    );
+  }
+
+  if (accuracyQuery.isError || !accuracyQuery.data || accuracyQuery.data.total === 0) return null;
+
+  const stats = accuracyQuery.data;
+  const ratable = stats.spotOn + stats.partiallyRight + stats.missedTheMark;
+  const accuracyColor = stats.accuracyRate >= 75 ? "#22c55e" : stats.accuracyRate >= 50 ? "#f59e0b" : "#ef4444";
+
+  return (
+    <SectionPanel title="Outcome Accuracy" icon={Target}>
+      <div className="space-y-4">
+        <div className="flex items-center gap-4">
+          <div className="flex flex-col items-center justify-center w-20 h-20 rounded-full" style={{
+            background: `${accuracyColor}10`,
+            border: `2px solid ${accuracyColor}40`,
+          }} data-testid="outcome-accuracy-gauge">
+            <span className="text-xl font-mono font-bold" style={{ color: accuracyColor }}>{stats.accuracyRate}%</span>
+            <span className="text-[9px] font-mono uppercase" style={{ color: `${accuracyColor}80` }}>Accuracy</span>
+          </div>
+          <div className="flex-1">
+            <p className="text-xs font-mono mb-2" style={{ color: "rgba(255,255,255,0.5)" }}>
+              Based on {ratable} rated outcome{ratable !== 1 ? "s" : ""} ({stats.tooEarly} pending)
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { label: "Spot On", count: stats.spotOn, color: "#22c55e" },
+                { label: "Partial", count: stats.partiallyRight, color: "#f59e0b" },
+                { label: "Missed", count: stats.missedTheMark, color: "#ef4444" },
+              ].map(({ label, count, color }) => (
+                <div key={label} className="text-center px-2 py-1.5 rounded-lg" style={{
+                  background: `${color}08`,
+                  border: `1px solid ${color}20`,
+                }} data-testid={`outcome-stat-${label.toLowerCase().replace(/\s/g, "-")}`}>
+                  <div className="text-sm font-mono font-bold" style={{ color }}>{count}</div>
+                  <div className="text-[10px] font-mono uppercase" style={{ color: `${color}80` }}>{label}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </SectionPanel>
+  );
+}
+
 function RewardsSection() {
   const { toast } = useToast();
   const rewardsQuery = useQuery<RewardsData>({
@@ -719,6 +785,8 @@ export default function ProfilePage() {
           {hasAccount && <AccountSection />}
 
           {profile && <RewardsSection />}
+
+          {profile && <OutcomeAccuracySection />}
 
           {profile && (
             <>

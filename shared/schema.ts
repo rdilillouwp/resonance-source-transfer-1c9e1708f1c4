@@ -1561,6 +1561,28 @@ export const insertDecisionCertificateSchema = createInsertSchema(decisionCertif
 export type DecisionCertificate = typeof decisionCertificates.$inferSelect;
 export type InsertDecisionCertificate = z.infer<typeof insertDecisionCertificateSchema>;
 
+// ── Outcome Feedback Loop ─────────────────────────────────────────────
+
+export const OUTCOME_RATINGS = ["spot_on", "partially_right", "missed_the_mark", "too_early"] as const;
+export type OutcomeRating = typeof OUTCOME_RATINGS[number];
+
+export const outcomeFeedback = pgTable("outcome_feedback", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id).notNull(),
+  accountId: integer("account_id").references(() => accounts.id),
+  inviteCodeId: integer("invite_code_id").references(() => inviteCodes.id),
+  rating: text("rating").notNull(),
+  note: text("note"),
+  feedbackDelayDays: integer("feedback_delay_days").notNull().default(7),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => [
+  uniqueIndex("outcome_feedback_session_idx").on(table.sessionId),
+]);
+
+export const insertOutcomeFeedbackSchema = createInsertSchema(outcomeFeedback).omit({ id: true, createdAt: true });
+export type OutcomeFeedback = typeof outcomeFeedback.$inferSelect;
+export type InsertOutcomeFeedback = z.infer<typeof insertOutcomeFeedbackSchema>;
+
 // ── Reward System ─────────────────────────────────────────────────────
 
 export const REWARD_TYPES = ["verified_profile", "review", "referral"] as const;
