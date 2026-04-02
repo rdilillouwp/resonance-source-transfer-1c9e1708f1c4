@@ -243,7 +243,8 @@ export async function checkPaypalHealth(): Promise<{ configured: boolean; apiRea
   try {
     const token = await getAccessToken();
     apiReachable = !!token;
-  } catch {
+  } catch (err) {
+    console.warn("[paypal] Health check failed:", (err instanceof Error ? err.message : String(err)));
     apiReachable = false;
   }
 
