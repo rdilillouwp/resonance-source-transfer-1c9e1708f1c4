@@ -1480,7 +1480,18 @@ ABSOLUTE PROHIBITIONS — your output MUST NOT contain:
 - References to: "the system", "the protocol", "analysis process", "our analysis"
 - Music/modality detection language unless the user asked about music
 - Meta-commentary about what was done internally
-- Section headers from any fixed template`;
+- Section headers from any fixed template${input.routeProfile === "express" ? `
+
+DEPTH PREVIEW APPENDIX (EXPRESS MODE ONLY):
+After your main answer, append a depth preview section using EXACTLY this format:
+
+<!-- DEPTH_PREVIEW -->
+- [bullet 1: what a full multi-phase analysis would additionally uncover]
+- [bullet 2: a risk, tension, or causal pattern not examined in this fast pass]
+- [bullet 3: a cross-domain implication or structural contradiction missed]
+<!-- /DEPTH_PREVIEW -->
+
+Generate exactly 2-3 bullets. Each bullet must describe what a FULL analysis would additionally surface — structural contradictions, hidden risk factors, deeper causal patterns, or cross-domain implications that the EXPRESS pass did not cover. Keep bullets concise (1-2 sentences each). The depth preview MUST appear AFTER the main answer, wrapped in the exact HTML comment markers shown above.` : ""}`;
 }
 
 function scorePhaseRelevance(phaseOutput: string, userInput: string): number {

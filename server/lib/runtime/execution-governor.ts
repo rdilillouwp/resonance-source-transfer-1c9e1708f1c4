@@ -90,6 +90,8 @@ export const TIER_BUDGETS: Record<GovernorTier, ExecutionBudget> = {
   HIGH: { maxCalls: 36, maxTimeMs: 600_000 },
 };
 
+export const EXPRESS_BUDGET_OVERRIDE: ExecutionBudget = { maxCalls: 8, maxTimeMs: 20_000 };
+
 export type SynthesisPolicy = "single_shot" | "bounded_retry" | "full_ladder";
 
 export interface SynthesisBudget {
@@ -824,7 +826,8 @@ export function classifyDecisionType(output: string): DecisionType {
   return "conditional";
 }
 
-export function getExecutionBudget(tier: GovernorTier): ExecutionBudget {
+export function getExecutionBudget(tier: GovernorTier, routeProfile?: string): ExecutionBudget {
+  if (routeProfile === "express") return { ...EXPRESS_BUDGET_OVERRIDE };
   return { ...TIER_BUDGETS[tier] };
 }
 
@@ -864,8 +867,9 @@ export function checkBudgetExceeded(
   tier: GovernorTier,
   callCount: number,
   elapsedMs: number,
+  routeProfile?: string,
 ): { exceeded: boolean; reason: string | null } {
-  const budget = TIER_BUDGETS[tier];
+  const budget = (routeProfile === "express") ? EXPRESS_BUDGET_OVERRIDE : TIER_BUDGETS[tier];
   if (callCount > budget.maxCalls) {
     return { exceeded: true, reason: `Call budget exceeded: ${callCount}/${budget.maxCalls} calls for ${tier} tier` };
   }

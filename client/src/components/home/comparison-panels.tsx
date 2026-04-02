@@ -1,7 +1,9 @@
 import { useState, useMemo } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
-import { Shield, Lock, Loader2, CheckCircle2, AlertTriangle, ImageIcon, FileText, RefreshCw, ChevronRight, ScrollText, X } from "lucide-react";
+import { Shield, Lock, Loader2, CheckCircle2, AlertTriangle, ImageIcon, FileText, RefreshCw, ChevronRight, ScrollText, X, Microscope, Gauge } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
 import { DiffPanel } from "@/components/diff-panel";
 import { PHASE_INFO } from "@shared/constants";
 import { PhaseBreakdownSection } from "./phase-components";
@@ -10,12 +12,124 @@ import type { PublicStatus, RunState, PhaseTimelineEntry, ResultTab, StructureIn
 import { TOTAL_PHASES } from "./types";
 import type { EtaResult } from "./shared-ui";
 
-export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin, activeTab, etaSecs, onInteractionSignal, interactionSignal, showInteraction, synthesizing: synthesizingProp }: {
+function parseDepthPreview(text: string | null | undefined): { cleanOutput: string; depthBullets: string[] } {
+  if (!text) return { cleanOutput: "", depthBullets: [] };
+  const startMarker = "<!-- DEPTH_PREVIEW -->";
+  const endMarker = "<!-- /DEPTH_PREVIEW -->";
+  const startIdx = text.indexOf(startMarker);
+  const endIdx = text.indexOf(endMarker);
+  if (startIdx === -1 || endIdx === -1) return { cleanOutput: text, depthBullets: [] };
+  const previewBlock = text.slice(startIdx + startMarker.length, endIdx).trim();
+  const bullets = previewBlock
+    .split("\n")
+    .map(l => l.replace(/^-\s*/, "").trim())
+    .filter(l => l.length > 0);
+  const cleanOutput = (text.slice(0, startIdx) + text.slice(endIdx + endMarker.length)).trim();
+  return { cleanOutput, depthBullets: bullets };
+}
+
+function HomeDepthPreviewPanel({ bullets, userInput, sessionId }: { bullets: string[]; userInput?: string | null; sessionId: number | null }) {
+  const [submitting, setSubmitting] = useState(false);
+  const { toast } = useToast();
+
+  const handleRunFullAnalysis = async () => {
+    if (!userInput || !sessionId || submitting) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/public/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          input: userInput,
+          provider: "openai",
+          contentType: "auto",
+          executionMode: "analyze",
+          priorSessionId: sessionId,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ message: "Failed to start analysis" }));
+        toast({ title: "Error", description: err.message || "Could not start full analysis", variant: "destructive" });
+        return;
+      }
+      const data = await res.json();
+      if (data.sessionId) {
+        window.location.href = `/?sessionId=${data.sessionId}`;
+      } else {
+        toast({ title: "Error", description: "Analysis started but no session ID returned", variant: "destructive" });
+      }
+    } catch {
+      toast({ title: "Error", description: "Failed to start full analysis", variant: "destructive" });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="rounded-lg overflow-hidden mt-4"
+      style={{
+        background: "rgba(0,229,255,0.02)",
+        border: "1px solid rgba(0,229,255,0.18)",
+      }}
+      data-testid="section-depth-preview-home"
+    >
+      <div className="px-3 py-2 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.10)", background: "rgba(0,229,255,0.04)" }}>
+        <Microscope className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.80)" }} />
+        <span className="text-[11px] font-mono uppercase tracking-wider font-bold" style={{ color: "rgba(0,229,255,0.85)" }}>
+          What Full Analysis Would Uncover
+        </span>
+        <span className="text-[9px] ml-auto px-1.5 py-0.5 rounded-full" style={{
+          background: "rgba(250,204,21,0.08)",
+          color: "rgba(250,204,21,0.65)",
+          border: "1px solid rgba(250,204,21,0.15)",
+        }}>
+          <Gauge className="w-2.5 h-2.5 inline mr-0.5" style={{ verticalAlign: "middle" }} />
+          EXPRESS
+        </span>
+      </div>
+      <div className="p-3 space-y-2">
+        {bullets.map((bullet, idx) => (
+          <div key={idx} className="flex gap-2 pl-1" data-testid={`depth-bullet-home-${idx}`}>
+            <span className="shrink-0 mt-1.5 w-1.5 h-1.5 rounded-full" style={{ background: "rgba(0,229,255,0.5)" }} />
+            <p className="text-[11px] leading-relaxed font-mono" style={{ color: "rgba(255,255,255,0.65)" }}>{bullet}</p>
+          </div>
+        ))}
+        {userInput && sessionId && (
+          <div className="pt-2 flex items-center gap-2" style={{ borderTop: "1px solid rgba(0,229,255,0.08)" }}>
+            <Button
+              onClick={handleRunFullAnalysis}
+              disabled={submitting}
+              size="sm"
+              className="gap-1 text-[10px] font-mono tracking-wider h-7 px-2.5"
+              style={{
+                background: "rgba(0,229,255,0.15)",
+                color: "rgba(0,229,255,0.95)",
+                border: "1px solid rgba(0,229,255,0.40)",
+              }}
+              data-testid="button-run-full-analysis-home"
+            >
+              {submitting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Microscope className="w-3 h-3" />}
+              Run Full Analysis
+            </Button>
+            <span className="text-[9px] font-mono" style={{ color: "rgba(255,255,255,0.25)" }}>
+              Re-submits with full multi-phase verification
+            </span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin, activeTab, etaSecs, onInteractionSignal, interactionSignal, showInteraction, synthesizing: synthesizingProp, userInput }: {
   status: PublicStatus | null; runState: RunState; elapsedSeconds: number; sessionId: number | null; isAdmin?: boolean; activeTab?: ResultTab; etaSecs: EtaResult;
   onInteractionSignal?: (signal: StructureInteractionSignal) => void;
   interactionSignal?: StructureInteractionSignal | null;
   showInteraction?: boolean;
   synthesizing?: boolean;
+  userInput?: string;
 }) {
   const [generatedImage, setGeneratedImage] = useState<{ imageBase64: string; prompt: string } | null>(null);
   const [showIpModal, setShowIpModal] = useState(false);
@@ -281,36 +395,49 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               </span>
             </div>
           ) : status?.protocolComplete && status?.protocolOutput ? (
-            <>
-              <div className="mb-3 px-3 py-2 rounded-lg flex items-center gap-2" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.15)" }} data-testid="completion-banner">
-                <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: "rgba(0,229,255,0.90)" }} />
-                <div>
-                  <span className="text-[12px] font-semibold" style={{ color: "rgba(0,229,255,0.92)" }}>Final analysis ready</span>
-                  <span className="text-[10px] font-mono ml-2" style={{ color: "rgba(255,255,255,0.35)" }}>
-                    A standard AI response is shown alongside for comparison.
-                  </span>
-                </div>
-              </div>
-              <pre className="text-[12.5px] font-mono text-white/75 whitespace-pre-wrap break-words leading-relaxed flex-1">{status.protocolOutput}</pre>
-            </>
+            (() => {
+              const { cleanOutput, depthBullets } = parseDepthPreview(status.protocolOutput);
+              return (
+                <>
+                  <div className="mb-3 px-3 py-2 rounded-lg flex items-center gap-2" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.15)" }} data-testid="completion-banner">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: "rgba(0,229,255,0.90)" }} />
+                    <div>
+                      <span className="text-[12px] font-semibold" style={{ color: "rgba(0,229,255,0.92)" }}>Final analysis ready</span>
+                      <span className="text-[10px] font-mono ml-2" style={{ color: "rgba(255,255,255,0.35)" }}>
+                        A standard AI response is shown alongside for comparison.
+                      </span>
+                    </div>
+                  </div>
+                  <pre className="text-[12.5px] font-mono text-white/75 whitespace-pre-wrap break-words leading-relaxed flex-1">{cleanOutput}</pre>
+                  {depthBullets.length > 0 && (
+                    <HomeDepthPreviewPanel bullets={depthBullets} userInput={userInput} sessionId={sessionId} />
+                  )}
+                </>
+              );
+            })()
           ) : status?.protocolOutput ? (
-            <>
-              <pre className="text-[12px] font-mono text-white/70 whitespace-pre-wrap break-words leading-relaxed flex-1">{status.protocolOutput}</pre>
-              {hasProgressiveOutput && (
-                <div className="mt-2 pt-2 flex items-center justify-between gap-2 text-[12px] font-mono" style={{ borderTop: "1px solid rgba(0,229,255,0.06)", color: "rgba(0,229,255,0.88)" }}>
-                  <span className="flex items-center gap-1.5">
-                    <Loader2 className="w-2.5 h-2.5 animate-spin" style={{ color: "rgba(0,229,255,0.92)" }} />
-                    {completedCount}/{routePhaseCount} · {stageLabel.toLowerCase()}
-                  </span>
-                  <span className="flex items-center gap-2 shrink-0">
-                    {elapsedSeconds > 0 && <span className="text-white/55">{fmtTime(elapsedSeconds)} elapsed</span>}
-                    {etaSecs === "calculating" && <span style={{ color: "rgba(0,229,255,0.38)" }}>Calculating…</span>}
-                    {etaSecs === "imminent" && <span style={{ color: "rgba(0,229,255,0.38)" }}>Any moment…</span>}
-                    {typeof etaSecs === "number" && etaSecs > 5 && <span style={{ color: "rgba(0,229,255,0.38)" }}>~{fmtTime(etaSecs)} left</span>}
-                  </span>
-                </div>
-              )}
-            </>
+            (() => {
+              const { cleanOutput } = parseDepthPreview(status.protocolOutput);
+              return (
+                <>
+                  <pre className="text-[12px] font-mono text-white/70 whitespace-pre-wrap break-words leading-relaxed flex-1">{cleanOutput}</pre>
+                  {hasProgressiveOutput && (
+                    <div className="mt-2 pt-2 flex items-center justify-between gap-2 text-[12px] font-mono" style={{ borderTop: "1px solid rgba(0,229,255,0.06)", color: "rgba(0,229,255,0.88)" }}>
+                      <span className="flex items-center gap-1.5">
+                        <Loader2 className="w-2.5 h-2.5 animate-spin" style={{ color: "rgba(0,229,255,0.92)" }} />
+                        {completedCount}/{routePhaseCount} · {stageLabel.toLowerCase()}
+                      </span>
+                      <span className="flex items-center gap-2 shrink-0">
+                        {elapsedSeconds > 0 && <span className="text-white/55">{fmtTime(elapsedSeconds)} elapsed</span>}
+                        {etaSecs === "calculating" && <span style={{ color: "rgba(0,229,255,0.38)" }}>Calculating…</span>}
+                        {etaSecs === "imminent" && <span style={{ color: "rgba(0,229,255,0.38)" }}>Any moment…</span>}
+                        {typeof etaSecs === "number" && etaSecs > 5 && <span style={{ color: "rgba(0,229,255,0.38)" }}>~{fmtTime(etaSecs)} left</span>}
+                      </span>
+                    </div>
+                  )}
+                </>
+              );
+            })()
           ) : (
             <div className="flex flex-col flex-1 gap-3">
               <div className="flex items-center gap-3 mb-1">
@@ -473,7 +600,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
       )}
 
       {showSection("analysis") && runState === "completed" && status?.standardOutput && status?.protocolOutput && (
-        <DiffPanel baseline={status.standardOutput} protocol={status.protocolOutput} sessionId={sessionId} isAdmin={isAdmin} />
+        <DiffPanel baseline={status.standardOutput} protocol={parseDepthPreview(status.protocolOutput).cleanOutput} sessionId={sessionId} isAdmin={isAdmin} />
       )}
 
 
@@ -532,7 +659,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 "",
                 "─── PROTOCOL OUTPUT ───────────────────────────────────────────",
                 "",
-                status?.protocolOutput || "[OUTPUT WITHHELD]",
+                parseDepthPreview(status?.protocolOutput).cleanOutput || "[OUTPUT WITHHELD]",
                 "",
                 "──────────────────────────────────────────────────────────────",
                 "Generated by RESONANCE Protocol Runtime Engine v1.1",

@@ -909,7 +909,7 @@ async function runSequentialLoop(
 
       const budgetLoopAI = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
       const budgetDecisionExempt = !!budgetLoopAI.isDecisionSession;
-      const budgetCheck = checkBudgetExceeded(governorTier, governorModelCallCount, Date.now() - governorLoopStartMs);
+      const budgetCheck = checkBudgetExceeded(governorTier, governorModelCallCount, Date.now() - governorLoopStartMs, routeProfile);
       if (budgetCheck.exceeded && !budgetDecisionExempt) {
         console.log(`[GOVERNOR] Session ${sessionId}: Execution budget exceeded — ${budgetCheck.reason}. Terminating execution loop.`);
         await storage.createAuditLog({
@@ -8642,7 +8642,9 @@ Rules:
       }
 
       const profile = await storage.getCalibrationProfileByInviteCode(invite.id);
-      res.json({ enabled: true, profile: profile || null });
+      const sessions = await storage.getSessionsByInviteCode(invite.id);
+      const completedSessionCount = sessions.filter(s => s.status === "completed").length;
+      res.json({ enabled: true, profile: profile || null, completedSessionCount });
     } catch (err: any) {
       console.error("[PUBLIC] Error fetching calibration profile:", err);
       res.status(500).json({ message: "Internal server error." });

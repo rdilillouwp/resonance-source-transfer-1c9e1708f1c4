@@ -1,11 +1,11 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import {
   Loader2, Zap, Shield, FileText, Terminal, Clock,
   Upload, XCircle, Mail, ChevronDown, ChevronRight,
-  Gauge, Microscope, AlertTriangle, Lightbulb,
+  Gauge, Microscope, AlertTriangle, Lightbulb, Sparkles,
 } from "lucide-react";
 import { useRuntimeStats } from "@/hooks/use-runtime-stats";
 import { useToast } from "@/hooks/use-toast";
@@ -14,6 +14,7 @@ import {
   type RunState, type ProviderName, type ExecutionMode,
   CONTENT_TYPE_OPTIONS, ACCEPTED_FILE_TYPES, PROVIDER_LIST, INPUT_LIMIT,
   DEMO_PROMPTS, type DemoPrompt,
+  CALIBRATION_PROMPTS, type CalibrationPrompt,
 } from "./types";
 import { HelpIcon } from "./shared-ui";
 import { AnalysisTypeSelector } from "./analysis-type-selector";
@@ -48,6 +49,24 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
   const { toast } = useToast();
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [samplePromptsOpen, setSamplePromptsOpen] = useState(false);
+  const [calibrationContext, setCalibrationContext] = useState<string | null>(null);
+  const [calibrationPrompts, setCalibrationPrompts] = useState<CalibrationPrompt[]>([]);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await fetch("/api/public/calibration-profile", { credentials: "include" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.enabled && data.profile?.contextPrimary && (data.completedSessionCount ?? 0) === 0) {
+          const ctx = data.profile.contextPrimary;
+          setCalibrationContext(ctx);
+          const matched = CALIBRATION_PROMPTS[ctx] || [];
+          setCalibrationPrompts(matched);
+        }
+      } catch { }
+    })();
+  }, []);
 
   const isImageFile = (file: File) => file.type.startsWith("image/");
 
@@ -107,6 +126,26 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
     }
   }
 
+  const [pendingCalibrationRun, setPendingCalibrationRun] = useState(false);
+
+  useEffect(() => {
+    if (pendingCalibrationRun && input.trim() && executionMode === "express" && !isRunning) {
+      setPendingCalibrationRun(false);
+      onRun();
+    }
+  }, [pendingCalibrationRun, input, executionMode, isRunning, onRun]);
+
+  function handleCalibrationPromptSelect(cp: CalibrationPrompt) {
+    setInput(cp.prompt);
+    setImageData(null);
+    setUploadedFileName(null);
+    if (cp.contentTypeHint) {
+      setContentType(cp.contentTypeHint);
+    }
+    setExecutionMode("express");
+    setPendingCalibrationRun(true);
+  }
+
   return (
     <div className="glass-panel rounded-xl overflow-hidden command-input" style={{ border: "1px solid rgba(74,222,128,0.10)" }}>
       <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-b flex flex-wrap items-center gap-x-2 gap-y-1 justify-between" style={{ borderColor: "rgba(74,222,128,0.08)", background: "rgba(74,222,128,0.02)" }}>
@@ -121,6 +160,53 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           {PROVIDER_LIST.find(p => p.id === selectedProvider)?.label ?? "OpenAI"}
         </div>
       </div>
+      {!input.trim() && !isRunning && calibrationPrompts.length > 0 && (
+        <div className="px-3 sm:px-5 py-3 border-b border-white/5" data-testid="section-calibration-prompts">
+          <div className="flex items-center gap-2 mb-2">
+            <Sparkles className="w-3.5 h-3.5" style={{ color: "rgba(250,204,21,0.85)" }} />
+            <span className="text-[12px] font-mono uppercase tracking-wider" style={{ color: "rgba(250,204,21,0.75)" }}>
+              Matched to your profile
+            </span>
+            {calibrationContext && (
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded" style={{ background: "rgba(250,204,21,0.08)", color: "rgba(250,204,21,0.55)", border: "1px solid rgba(250,204,21,0.15)" }}>
+                {calibrationContext}
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {calibrationPrompts.map((cp) => (
+              <button
+                key={cp.id}
+                onClick={() => handleCalibrationPromptSelect(cp)}
+                data-testid={`calibration-prompt-${cp.id}`}
+                className="text-left px-3 py-2 rounded-md text-[12px] font-mono transition-all border group"
+                style={{
+                  borderColor: "rgba(250,204,21,0.18)",
+                  background: "rgba(250,204,21,0.04)",
+                }}
+                onMouseEnter={e => {
+                  (e.currentTarget as HTMLButtonElement).style.background = "rgba(250,204,21,0.10)";
+                  (e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(250,204,21,0.35)";
+                }}
+                onMouseLeave={e => {
+                  (e.currentTarget as HTMLButtonElement).style.background = "rgba(250,204,21,0.04)";
+                  (e.currentTarget as HTMLButtonElement).style.borderColor = "rgba(250,204,21,0.18)";
+                }}
+              >
+                <span className="flex items-center gap-1.5">
+                  <Gauge className="w-3 h-3" style={{ color: "rgba(250,204,21,0.70)" }} />
+                  <span className="font-semibold tracking-wide" style={{ color: "rgba(250,204,21,0.90)" }}>
+                    {cp.title}
+                  </span>
+                </span>
+                <span className="block text-[10px] mt-0.5 opacity-50" style={{ color: "rgba(229,233,240,0.50)" }}>
+                  Tap to run EXPRESS
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {!input.trim() && !isRunning && (
         <div className="px-3 sm:px-5 py-3 border-b border-white/5" data-testid="section-getting-started">
           <Popover open={samplePromptsOpen} onOpenChange={setSamplePromptsOpen}>
@@ -194,7 +280,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
       <div className="px-3 sm:px-5 py-2.5 border-b border-white/5">
         <div className="flex items-center gap-2 sm:gap-3 mb-2">
           <span className="text-sm font-semibold uppercase tracking-wider shrink-0" style={{ color: "rgba(74,222,128,0.65)" }}>Mode</span>
-          <HelpIcon testId="help-execution-mode" text="EXPRESS delivers a fast, focused answer in under 60 seconds. ANALYZE runs the full multi-phase protocol for maximum depth and verification." />
+          <HelpIcon testId="help-execution-mode" text="EXPRESS delivers a fast, focused answer in 15-20 seconds. ANALYZE runs the full multi-phase protocol for maximum depth and verification." />
         </div>
         <div className="flex items-center gap-2" data-testid="toggle-execution-mode">
           <button

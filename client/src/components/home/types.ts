@@ -24,6 +24,110 @@ export interface DemoPrompt {
   contentTypeHint: "auto" | "interpretive" | "factual";
 }
 
+export interface CalibrationPrompt {
+  id: string;
+  title: string;
+  prompt: string;
+  contentTypeHint: "auto" | "interpretive" | "factual";
+}
+
+export const CALIBRATION_PROMPTS: Record<string, CalibrationPrompt[]> = {
+  "Work / professional": [
+    {
+      id: "cal-work-1",
+      title: "Should I push back on this decision?",
+      contentTypeHint: "auto",
+      prompt: "My manager wants to launch a product feature I think isn't ready. The data shows low test coverage and we've had complaints from early users. But there's pressure from leadership to hit the quarterly target. Should I push back or let it ship?",
+    },
+    {
+      id: "cal-work-2",
+      title: "Am I being managed out?",
+      contentTypeHint: "auto",
+      prompt: "Over the past 3 months my responsibilities have slowly been reassigned to other people. My manager says it's just restructuring, but I'm not getting new projects and my last performance review was vague. Am I being managed out, and what should I do?",
+    },
+    {
+      id: "cal-work-3",
+      title: "Take the promotion or stay technical?",
+      contentTypeHint: "auto",
+      prompt: "I've been offered a management role that comes with a 20% raise, but I'd stop doing the technical work I'm best at. I'm worried I'll lose my edge and end up stuck in meetings. But turning it down might signal I'm not ambitious. What should I do?",
+    },
+  ],
+  "Personal thinking / decisions": [
+    {
+      id: "cal-personal-1",
+      title: "Am I settling or being realistic?",
+      contentTypeHint: "auto",
+      prompt: "I'm 34, in a stable relationship, and we get along well. But I don't feel the deep connection I expected by now. Part of me wonders if I'm settling, and part of me thinks I'm being unrealistic about what relationships are supposed to feel like. How do I figure this out?",
+    },
+    {
+      id: "cal-personal-2",
+      title: "Should I cut off a toxic friend?",
+      contentTypeHint: "auto",
+      prompt: "I have a close friend of 10 years who has become increasingly negative and draining. Every conversation turns into their problems, and they dismiss mine. I feel guilty thinking about ending it because we have so much history. Should I cut them off or try to fix it?",
+    },
+    {
+      id: "cal-personal-3",
+      title: "Move closer to family or keep my life here?",
+      contentTypeHint: "auto",
+      prompt: "My parents are aging and live 1,000 miles away. I've built a career and social circle where I am now. Moving back would mean starting over professionally but being there for family. Staying means guilt and missed time. What's the right call?",
+    },
+  ],
+  "Creative / ideas": [
+    {
+      id: "cal-creative-1",
+      title: "Is my idea actually original?",
+      contentTypeHint: "auto",
+      prompt: "I've been working on a concept for a storytelling app that adapts to the reader's emotional state. I think it's novel, but every time I research I find overlapping ideas. How do I evaluate whether this is genuinely differentiated or just a variation of what already exists?",
+    },
+    {
+      id: "cal-creative-2",
+      title: "Finish this project or start the better one?",
+      contentTypeHint: "auto",
+      prompt: "I'm 60% through a creative project that I've lost excitement for. Meanwhile, a new idea has taken hold and feels much stronger. Do I push through and finish the original, or pivot to the new one? I have a pattern of abandoning things.",
+    },
+    {
+      id: "cal-creative-3",
+      title: "How do I get honest feedback?",
+      contentTypeHint: "auto",
+      prompt: "I've shared my work with friends and colleagues but I only get positive or vague feedback. I can't tell if it's actually good or if people are just being nice. How do I find out what's really working and what isn't?",
+    },
+  ],
+  "Learning / skill building": [
+    {
+      id: "cal-learning-1",
+      title: "Am I learning the wrong thing?",
+      contentTypeHint: "auto",
+      prompt: "I've been teaching myself data science for 6 months. I can follow tutorials but I struggle with real problems. I'm starting to wonder if I'm learning the wrong way, or if data science isn't the right field for my strengths. How do I evaluate this honestly?",
+    },
+    {
+      id: "cal-learning-2",
+      title: "Depth vs breadth in my career skills",
+      contentTypeHint: "auto",
+      prompt: "I'm decent at several things but not exceptional at any one thing. Some people say specialization is key, others say being a generalist is an advantage. Given limited time, should I go deep on one skill or keep building breadth?",
+    },
+    {
+      id: "cal-learning-3",
+      title: "How do I break through a learning plateau?",
+      contentTypeHint: "auto",
+      prompt: "I've been practicing piano for 2 years and hit a wall. I can play intermediate pieces but can't seem to advance further. Practice feels repetitive and I'm losing motivation. What's actually happening and how do I push through?",
+    },
+  ],
+  "Something specific": [
+    {
+      id: "cal-specific-1",
+      title: "Analyze a decision I'm stuck on",
+      contentTypeHint: "auto",
+      prompt: "I need to make a significant decision and I keep going back and forth. I can see arguments on both sides and I don't trust my gut anymore. Help me break down what's actually driving my hesitation and what I should weigh most heavily.",
+    },
+    {
+      id: "cal-specific-2",
+      title: "Find what I'm missing in this situation",
+      contentTypeHint: "auto",
+      prompt: "I have a situation where I feel like something important isn't visible to me. I can describe the facts, but I suspect there are dynamics or risks I'm not seeing. Help me surface what might be hidden.",
+    },
+  ],
+};
+
 export const DEMO_PROMPTS: DemoPrompt[] = [
   {
     id: "demo-job-move",

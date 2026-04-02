@@ -7,7 +7,7 @@ import { startBehavioralTracking, stopBehavioralTracking, trackSaveBookmark, tra
 import {
   Shield, CheckCircle2, Lock, Copy, Download, ChevronDown, ChevronRight,
   AlertCircle, Hash, Clock, Loader2, ExternalLink, MessageSquare, Brain,
-  Zap, ArrowLeftRight, FileCheck, Award, Info, ThumbsUp,
+  Zap, ArrowLeftRight, FileCheck, Award, Info, ThumbsUp, Microscope, Gauge,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
@@ -244,6 +244,122 @@ function FormattedOutput({ text, testId, textColor = "text-white/75" }: { text: 
 }
 
 
+function parseDepthPreview(text: string | null): { cleanOutput: string; depthBullets: string[] } {
+  if (!text) return { cleanOutput: "", depthBullets: [] };
+  const startMarker = "<!-- DEPTH_PREVIEW -->";
+  const endMarker = "<!-- /DEPTH_PREVIEW -->";
+  const startIdx = text.indexOf(startMarker);
+  const endIdx = text.indexOf(endMarker);
+  if (startIdx === -1 || endIdx === -1) return { cleanOutput: text, depthBullets: [] };
+  const previewBlock = text.slice(startIdx + startMarker.length, endIdx).trim();
+  const bullets = previewBlock
+    .split("\n")
+    .map(l => l.replace(/^-\s*/, "").trim())
+    .filter(l => l.length > 0);
+  const cleanOutput = (text.slice(0, startIdx) + text.slice(endIdx + endMarker.length)).trim();
+  return { cleanOutput, depthBullets: bullets };
+}
+
+function DepthPreviewPanel({ bullets, userInput, sessionId }: { bullets: string[]; userInput: string | null; sessionId: number }) {
+  const [submitting, setSubmitting] = useState(false);
+  const { toast } = useToast();
+
+  const handleRunFullAnalysis = async () => {
+    if (!userInput || submitting) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/public/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          input: userInput,
+          provider: "openai",
+          contentType: "auto",
+          executionMode: "analyze",
+          priorSessionId: sessionId,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ message: "Failed to start analysis" }));
+        toast({ title: "Error", description: err.message || "Could not start full analysis", variant: "destructive" });
+        return;
+      }
+      const data = await res.json();
+      if (data.sessionId) {
+        window.location.href = `/?sessionId=${data.sessionId}`;
+      } else {
+        toast({ title: "Error", description: "Analysis started but no session ID returned", variant: "destructive" });
+      }
+    } catch {
+      toast({ title: "Error", description: "Failed to start full analysis", variant: "destructive" });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="rounded-xl overflow-hidden mb-6"
+      style={{
+        background: "rgba(0,229,255,0.02)",
+        border: "1px solid rgba(0,229,255,0.18)",
+      }}
+      data-testid="section-depth-preview"
+    >
+      <div className="px-4 py-3 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.10)", background: "rgba(0,229,255,0.04)" }}>
+        <Microscope className="w-4 h-4" style={{ color: "rgba(0,229,255,0.80)" }} />
+        <span className="font-orbitron text-xs tracking-[0.15em] uppercase font-bold" style={{ color: "rgba(0,229,255,0.85)" }}>
+          What Full Analysis Would Uncover
+        </span>
+        <span className="text-[10px] ml-auto px-2 py-0.5 rounded-full" style={{
+          background: "rgba(250,204,21,0.08)",
+          color: "rgba(250,204,21,0.65)",
+          border: "1px solid rgba(250,204,21,0.15)",
+        }}>
+          <Gauge className="w-3 h-3 inline mr-1" style={{ verticalAlign: "middle" }} />
+          EXPRESS mode
+        </span>
+      </div>
+      <div className="p-4 space-y-3">
+        <p className="text-[12px] font-mono" style={{ color: "rgba(0,229,255,0.55)" }}>
+          The EXPRESS analysis covered the essentials. A full ANALYZE run would additionally surface:
+        </p>
+        <div className="space-y-2">
+          {bullets.map((bullet, idx) => (
+            <div key={idx} className="flex gap-2.5 pl-2" data-testid={`depth-bullet-${idx}`}>
+              <span className="shrink-0 mt-1.5 w-1.5 h-1.5 rounded-full" style={{ background: "rgba(0,229,255,0.5)" }} />
+              <p className="text-sm leading-relaxed" style={{ color: "rgba(255,255,255,0.70)" }}>{bullet}</p>
+            </div>
+          ))}
+        </div>
+        {userInput && (
+          <div className="pt-3 flex items-center gap-3" style={{ borderTop: "1px solid rgba(0,229,255,0.08)" }}>
+            <Button
+              onClick={handleRunFullAnalysis}
+              disabled={submitting}
+              size="sm"
+              className="gap-1.5 font-orbitron tracking-wider text-xs"
+              style={{
+                background: "rgba(0,229,255,0.15)",
+                color: "rgba(0,229,255,0.95)",
+                border: "1px solid rgba(0,229,255,0.40)",
+              }}
+              data-testid="button-run-full-analysis"
+            >
+              {submitting ? <Loader2 className="w-3 h-3 animate-spin" /> : <Microscope className="w-3 h-3" />}
+              Run Full Analysis
+            </Button>
+            <span className="text-[11px] font-mono" style={{ color: "rgba(255,255,255,0.30)" }}>
+              Re-submits the same input with full multi-phase verification
+            </span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function PlainAIOutput({ text, testId }: { text: string; testId: string }) {
   const mdComponents = useMemo(() => ({
     h1: (props: ComponentPropsWithoutRef<"h1">) => <h1 className="text-base font-bold text-white/50 mt-4 mb-2" {...props} />,
@@ -473,7 +589,7 @@ function generateRunReportDoc(data: PublicSessionViewData): string {
   lines.push("");
 
   if (data.protocolOutput) {
-    lines.push(data.protocolOutput);
+    lines.push(parseDepthPreview(data.protocolOutput).cleanOutput);
   } else if (data.hardlockReason) {
     lines.push("[OUTPUT HELD BACK - QUALITY REVIEW REQUIRED]");
     lines.push("The analysis engine could not fully verify this content.");
@@ -1207,7 +1323,7 @@ export default function SessionView() {
             <div className="p-4">
               <DiffPanel
                 baseline={data.standardOutput}
-                protocol={data.protocolOutput}
+                protocol={parseDepthPreview(data.protocolOutput).cleanOutput}
                 sessionId={data.sessionId}
                 isPublic={true}
               />
@@ -1215,25 +1331,33 @@ export default function SessionView() {
           </div>
         )}
 
-        {data.protocolOutput && (
-          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.15)", border: "1px solid rgba(0,229,255,0.18)" }}>
-            <div className="px-4 py-3 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.12)", background: "rgba(0,229,255,0.03)" }}>
-              <Shield className="w-4 h-4" style={{ color: "rgba(0,229,255,0.8)" }} />
-              <span className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.8)" }}>Protocol Complete</span>
-              <span className="text-[11px] font-mono px-1.5 py-0.5 rounded" style={{ color: "rgba(0,229,255,0.55)", border: "1px solid rgba(0,229,255,0.15)" }}>Synthesized</span>
-            </div>
-            <div className="p-4">
-              <FormattedOutput text={data.protocolOutput} testId="text-protocol-output" textColor="text-white/75" />
-            </div>
-            {data.standardOutput && (
-              <div className="px-4 pb-3">
-                <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.25)" }}>
-                  A standard AI response to the same prompt is shown below for comparison.
-                </span>
+        {data.protocolOutput && (() => {
+          const { cleanOutput, depthBullets } = parseDepthPreview(data.protocolOutput);
+          return (
+            <>
+              <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.15)", border: "1px solid rgba(0,229,255,0.18)" }}>
+                <div className="px-4 py-3 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.12)", background: "rgba(0,229,255,0.03)" }}>
+                  <Shield className="w-4 h-4" style={{ color: "rgba(0,229,255,0.8)" }} />
+                  <span className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.8)" }}>Protocol Complete</span>
+                  <span className="text-[11px] font-mono px-1.5 py-0.5 rounded" style={{ color: "rgba(0,229,255,0.55)", border: "1px solid rgba(0,229,255,0.15)" }}>Synthesized</span>
+                </div>
+                <div className="p-4">
+                  <FormattedOutput text={cleanOutput} testId="text-protocol-output" textColor="text-white/75" />
+                </div>
+                {data.standardOutput && (
+                  <div className="px-4 pb-3">
+                    <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.25)" }}>
+                      A standard AI response to the same prompt is shown below for comparison.
+                    </span>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-        )}
+              {depthBullets.length > 0 && (
+                <DepthPreviewPanel bullets={depthBullets} userInput={data.userInput} sessionId={data.sessionId} />
+              )}
+            </>
+          );
+        })()}
 
         {data.standardOutput && !(data.status === "hardlocked" && !data.protocolOutput) && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.015)", border: "1px solid rgba(255,255,255,0.06)" }}>
