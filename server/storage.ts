@@ -119,6 +119,8 @@ export interface IStorage {
   detectStuckSessions(inactivityMinutes?: number): Promise<Session[]>;
   findRecentInterruptedSession(userSessionId: number): Promise<Session | undefined>;
   findRecentInterruptedSessionByInviteCode(inviteCodeId: number): Promise<Session | undefined>;
+  findActiveSessionByUserSession(userSessionId: number): Promise<Session | undefined>;
+  findRecentSessionByUserSession(userSessionId: number): Promise<Session | undefined>;
 
   getSessionByVerificationId(verificationId: string): Promise<Session | undefined>;
   setSessionVerificationId(sessionId: number, verificationId: string): Promise<void>;
@@ -1188,6 +1190,29 @@ export class DatabaseStorage implements IStorage {
     const [row] = await db.select().from(sessions)
       .where(and(
         eq(sessions.status, "interrupted"),
+        eq(sessions.userSessionId, userSessionId),
+        gte(sessions.createdAt, cutoff),
+      ))
+      .orderBy(desc(sessions.createdAt))
+      .limit(1);
+    return row;
+  }
+
+  async findActiveSessionByUserSession(userSessionId: number): Promise<Session | undefined> {
+    const [row] = await db.select().from(sessions)
+      .where(and(
+        eq(sessions.userSessionId, userSessionId),
+        sql`status IN ('in_progress', 'running', 'finalizing')`
+      ))
+      .orderBy(desc(sessions.createdAt))
+      .limit(1);
+    return row;
+  }
+
+  async findRecentSessionByUserSession(userSessionId: number): Promise<Session | undefined> {
+    const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const [row] = await db.select().from(sessions)
+      .where(and(
         eq(sessions.userSessionId, userSessionId),
         gte(sessions.createdAt, cutoff),
       ))

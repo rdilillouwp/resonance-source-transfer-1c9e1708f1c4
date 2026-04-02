@@ -5,7 +5,7 @@ import {
   SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Activity, Play, Star, Terminal, KeyRound, History, LogOut, HelpCircle, BarChart3 } from "lucide-react";
+import { Activity, Play, Star, Terminal, KeyRound, History, LogOut, BarChart3 } from "lucide-react";
 import { NAV_ITEMS_DATA } from "@shared/constants";
 import { PatentNoticeSidebar } from "@/components/patent-notice";
 import { KeyboardShortcutsHint } from "@/components/home/keyboard-shortcuts-sheet";
@@ -39,7 +39,7 @@ const EXTERNAL_NAV_ITEMS = NAV_ITEMS_DATA
     path: item.path,
   }));
 
-export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick, isAuthenticated, onLogout, onReopenGuide, onOpenShortcuts, accessToken, maxUses }: { activeSection: Section; onSelect: (s: Section) => void; onCogClick: () => void; onApiAccessClick: () => void; isAuthenticated: boolean; onLogout: () => void; onReopenGuide?: () => void; onOpenShortcuts?: () => void; accessToken?: string | null; maxUses?: number | null }) {
+export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick, isAuthenticated, onLogout, onOpenShortcuts, accessToken, maxUses }: { activeSection: Section; onSelect: (s: Section) => void; onCogClick: () => void; onApiAccessClick: () => void; isAuthenticated: boolean; onLogout: () => void; onOpenShortcuts?: () => void; accessToken?: string | null; maxUses?: number | null }) {
   const [, setLocation] = useLocation();
   return (
     <Sidebar style={{ background: "#060910", borderRight: "1px solid rgba(0,229,255,0.08)" }}>
@@ -191,19 +191,6 @@ export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccess
             <Terminal className="w-3 h-3" />
             <span>API Access</span>
           </button>
-          {onReopenGuide && (
-            <button
-              data-testid="button-reopen-onboarding"
-              onClick={onReopenGuide}
-              className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-1.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(0,229,255,0.05)]"
-              style={{ color: "rgba(0,229,255,0.55)" }}
-              onMouseEnter={e => (e.currentTarget.style.color = "rgba(0,229,255,0.85)")}
-              onMouseLeave={e => (e.currentTarget.style.color = "rgba(0,229,255,0.55)")}
-            >
-              <HelpCircle className="w-3 h-3" />
-              <span>Quick Guide</span>
-            </button>
-          )}
           {onOpenShortcuts && (
             <KeyboardShortcutsHint onClick={onOpenShortcuts} />
           )}

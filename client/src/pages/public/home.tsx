@@ -40,7 +40,6 @@ import { POLLING_INTERVAL_ACTIVE_MS, POLLING_INTERVAL_IDLE_MS } from "@shared/co
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { AttestationSummary } from "@/components/shared/attestation-summary";
 import { LegalFooterLinks } from "@/components/legal-footer";
-import { OnboardingOverlay, useOnboarding } from "@/components/home/onboarding-overlay";
 import { WheelLegend } from "@/components/home/wheel-legend";
 import { PhaseDetailPanel } from "@/components/resonance/PhaseDetailPanel";
 import { useAuth } from "@/lib/auth";
@@ -127,7 +126,6 @@ export default function PublicHome() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [completedWithWarning, setCompletedWithWarning] = useState(false);
   const pollingStartTimeRef = useRef<number | null>(null);
-  const onboarding = useOnboarding();
 
   useEffect(() => {
     const slug = sessionStorage.getItem("referralSlug");
@@ -331,6 +329,10 @@ export default function PublicHome() {
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
+        if (res.status === 409) {
+          checkAndResumeActiveSession();
+          return false;
+        }
         if (body.viewOnly && !isAdminRef.current) setViewOnly(true);
         return false;
       }
@@ -451,6 +453,51 @@ export default function PublicHome() {
   const pollFnRef = useRef<(() => void) | null>(null);
   const comparisonPollFnRef = useRef<(() => void) | null>(null);
 
+  const resumeSessionRef = useRef<(() => Promise<void>) | null>(null);
+
+  const checkAndResumeActiveSession = useCallback(async () => {
+    if (!accessToken || pollRef.current) return;
+    if (runState === "running" || runState === "completed") return;
+    try {
+      const res = await fetch("/api/public/active-session", { credentials: "include" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.activeSession) {
+        const { id, notifyEmail: sessionEmail } = data.activeSession;
+        setSessionId(id);
+        setRunState("running");
+        setActiveSection("execution");
+        if (sessionEmail) setNotifyEmail(sessionEmail);
+        startPolling(id, accessToken ?? undefined);
+      } else if (data.recentSession) {
+        const { id, status: recentStatus } = data.recentSession;
+        setSessionId(id);
+        setActiveSection("execution");
+        if (recentStatus === "completed" || recentStatus === "completed_with_errors") {
+          setRunState("completed");
+          if (recentStatus === "completed_with_errors") setCompletedWithWarning(true);
+        } else if (recentStatus === "hardlocked" || recentStatus === "hardlocked_reviewable") {
+          setRunState(recentStatus);
+        } else if (recentStatus === "failed") {
+          setRunState("failed");
+        } else if (recentStatus === "knowledge_gap") {
+          setRunState("knowledge_gap");
+        }
+        startPolling(id, accessToken ?? undefined);
+      }
+    } catch {}
+  }, [accessToken, runState]);
+
+  useEffect(() => {
+    resumeSessionRef.current = checkAndResumeActiveSession;
+  }, [checkAndResumeActiveSession]);
+
+  useEffect(() => {
+    if (accessToken && runState === "idle" && !sessionId) {
+      checkAndResumeActiveSession();
+    }
+  }, [accessToken]);
+
   useEffect(() => {
     const onVisChange = () => {
       if (document.hidden) {
@@ -467,6 +514,8 @@ export default function PublicHome() {
           clearInterval(pollRef.current);
           pollFnRef.current();
           pollRef.current = setInterval(pollFnRef.current, POLLING_INTERVAL_ACTIVE_MS);
+        } else {
+          resumeSessionRef.current?.();
         }
         if (comparisonPollRef.current && comparisonPollFnRef.current) {
           clearInterval(comparisonPollRef.current);
@@ -777,6 +826,10 @@ export default function PublicHome() {
       });
       if (!prepRes.ok) {
         const body = await prepRes.json().catch(() => ({}));
+        if (prepRes.status === 409) {
+          checkAndResumeActiveSession();
+          return;
+        }
         if (body.viewOnly) {
           setViewOnly(true);
         } else {
@@ -989,21 +1042,23 @@ export default function PublicHome() {
   const [execEngineSize, setExecEngineSize] = useState(() => {
     const w = typeof window !== "undefined" ? window.innerWidth : 1024;
     const h = typeof window !== "undefined" ? window.innerHeight : 800;
-    if (w < 480 || h < 500) return 200;
-    if (w < 640) return Math.min(w - 48, 280);
-    if (w < 1024) return 340;
-    return 400;
+    let size: number;
+    if (w < 480 || h < 500) size = 260;
+    else if (w < 640) size = Math.min(w - 32, 340);
+    else if (w < 1024) size = 400;
+    else size = 480;
+    return Math.min(size, Math.floor(h * 0.55));
   });
 
   useEffect(() => {
     function handleResize() {
       const w = window.innerWidth;
       const h = window.innerHeight;
-      let size = 400;
-      if (w < 480 || h < 500) size = 200;
-      else if (w < 640) size = Math.min(w - 48, 280);
-      else if (w < 1024) size = 340;
-      setExecEngineSize(size);
+      let size = 480;
+      if (w < 480 || h < 500) size = 260;
+      else if (w < 640) size = Math.min(w - 32, 340);
+      else if (w < 1024) size = 400;
+      setExecEngineSize(Math.min(size, Math.floor(h * 0.55)));
     }
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
@@ -1066,7 +1121,7 @@ export default function PublicHome() {
           } else {
             setActiveSection(s);
           }
-        }} onCogClick={handleCogClick} onApiAccessClick={() => setApiAccessDialogOpen(true)} isAuthenticated={!!accessToken} onLogout={handleLogout} onReopenGuide={onboarding.reopen} onOpenShortcuts={() => setShortcutsOpen(true)} accessToken={accessToken} maxUses={maxUses} />
+        }} onCogClick={handleCogClick} onApiAccessClick={() => setApiAccessDialogOpen(true)} isAuthenticated={!!accessToken} onLogout={handleLogout} onOpenShortcuts={() => setShortcutsOpen(true)} accessToken={accessToken} maxUses={maxUses} />
 
         <SidebarInset className="flex flex-col flex-1 min-h-0 overflow-hidden relative z-10">
           <SystemStatusBar />
@@ -1470,6 +1525,8 @@ export default function PublicHome() {
                                 isAdmin={isAdmin}
                                 sessionId={sessionId}
                                 synthesizing={synthesizing}
+                                notifyEmail={notifyEmail}
+                                onNotifyEmailChange={setNotifyEmail}
                               />
                               {pollWarning && (
                                 <div data-testid="poll-warning-banner" className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-200">
@@ -1674,9 +1731,6 @@ export default function PublicHome() {
         runState={runState}
       />
 
-      {(onboarding.manuallyOpened || (termsAccepted && accessToken && !onboarding.dismissed)) && (
-        <OnboardingOverlay onDismiss={onboarding.dismiss} isAuthenticated={!!accessToken} />
-      )}
 
       {isRunActive && (
         <button

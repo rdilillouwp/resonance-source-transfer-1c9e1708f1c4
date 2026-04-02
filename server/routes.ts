@@ -9653,6 +9653,60 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
     }
   });
 
+  app.patch("/api/public/active-session/notify-email", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) return res.status(404).json({ message: "Session not found." });
+      const active = await storage.findActiveSessionByUserSession(userSession.id);
+      if (!active) return res.status(404).json({ message: "No active session." });
+      const { email } = req.body;
+      if (!email || typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+        return res.status(400).json({ message: "Invalid email." });
+      }
+      const updated = await storage.updateSessionNotifyEmail(active.id, email.trim());
+      res.json({ success: true, email: updated.notifyEmail });
+    } catch (err: any) {
+      console.error("[PUBLIC] Error updating notify email:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.get("/api/public/active-session", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) return res.json({ activeSession: null, recentSession: null });
+      const active = await storage.findActiveSessionByUserSession(userSession.id);
+      if (active) {
+        return res.json({
+          activeSession: {
+            id: active.id,
+            status: active.status,
+            notifyEmail: active.notifyEmail ?? null,
+          },
+          recentSession: null,
+        });
+      }
+      const recent = await storage.findRecentSessionByUserSession(userSession.id);
+      if (recent && (recent.status === "completed" || recent.status === "completed_with_errors" || recent.status === "hardlocked" || recent.status === "hardlocked_reviewable" || recent.status === "failed" || recent.status === "knowledge_gap")) {
+        return res.json({
+          activeSession: null,
+          recentSession: {
+            id: recent.id,
+            status: recent.status,
+          },
+        });
+      }
+      return res.json({ activeSession: null, recentSession: null });
+    } catch (err: any) {
+      console.error("[PUBLIC] Error checking active session:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
   app.post("/api/public/prepare-new-run", async (req, res) => {
     try {
       if (!(await requireSessionToken(req, res))) return;

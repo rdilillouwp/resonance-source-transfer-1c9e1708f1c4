@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from "react";
-import { CheckCircle2, ArrowRight, Circle, ChevronDown, ChevronUp, Clock } from "lucide-react";
+import { CheckCircle2, ArrowRight, Circle, ChevronDown, ChevronUp, Clock, Shield, Mail } from "lucide-react";
 import type { RunState, PublicStatus, ExecutionTraceSignal, PhaseTimelineEntry } from "./types";
 import { DEFAULT_SECS_PER_PHASE } from "./types";
 import type { EtaResult } from "./shared-ui";
@@ -179,6 +179,8 @@ export function AnalysisInProgressPanel({
   isAdmin,
   sessionId,
   synthesizing,
+  notifyEmail,
+  onNotifyEmailChange,
 }: {
   runState: RunState;
   status: PublicStatus | null;
@@ -187,9 +189,13 @@ export function AnalysisInProgressPanel({
   isAdmin: boolean;
   sessionId?: number | null;
   synthesizing?: boolean;
+  notifyEmail?: string;
+  onNotifyEmailChange?: (email: string) => void;
 }) {
   const [adminExpanded, setAdminExpanded] = useState(false);
+  const [emailSaved, setEmailSaved] = useState(false);
   const feedRef = useRef<HTMLDivElement>(null);
+  const emailSaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const completedCount = status?.completedCount ?? 0;
   const routePhaseCount = status?.routePhaseCount ?? 1;
@@ -204,6 +210,31 @@ export function AnalysisInProgressPanel({
   );
 
   const isTerminalFailure = runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "error" || runState === "knowledge_gap";
+  const isActiveRun = runState === "running";
+  const hasValidEmail = !!(notifyEmail && notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()));
+
+  const saveNotifyEmail = (email: string) => {
+    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return;
+    if (emailSaveTimeoutRef.current) clearTimeout(emailSaveTimeoutRef.current);
+    emailSaveTimeoutRef.current = setTimeout(async () => {
+      try {
+        const res = await fetch("/api/public/active-session/notify-email", {
+          method: "PATCH",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: email.trim() }),
+        });
+        if (res.ok) {
+          setEmailSaved(true);
+          setTimeout(() => setEmailSaved(false), 3000);
+        }
+      } catch {}
+    }, 800);
+  };
+
+  useEffect(() => {
+    return () => { if (emailSaveTimeoutRef.current) clearTimeout(emailSaveTimeoutRef.current); };
+  }, []);
 
   const progressPct = useMemo(() => {
     if (routePhaseCount <= 0) return 0;
@@ -370,6 +401,48 @@ export function AnalysisInProgressPanel({
           ))}
         </div>
       </div>
+
+      {isActiveRun && (
+        <div className="px-4 py-3" style={{ borderTop: "1px solid rgba(0,229,255,0.08)" }} data-testid="panel-safe-to-close">
+          <div className="flex items-center gap-2 mb-2">
+            <Shield className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.70)" }} />
+            <span className="text-[12px] font-mono" style={{ color: "rgba(74,222,128,0.80)" }}>
+              Running server-side — you can safely close this tab.
+            </span>
+          </div>
+          {hasValidEmail ? (
+            <div className="flex items-center gap-2 ml-5">
+              <Mail className="w-3 h-3 shrink-0" style={{ color: "rgba(0,229,255,0.55)" }} />
+              <span className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.60)" }} data-testid="text-notify-email-status">
+                We'll email {notifyEmail} when results are ready.
+              </span>
+            </div>
+          ) : onNotifyEmailChange ? (
+            <div className="ml-5 mt-1">
+              <div className="flex items-center gap-2 mb-1.5">
+                <Mail className="w-3 h-3 shrink-0" style={{ color: "rgba(0,229,255,0.45)" }} />
+                <span className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.50)" }}>
+                  Add your email to get notified when done:
+                </span>
+              </div>
+              <input
+                type="email"
+                data-testid="input-notify-email-inline"
+                placeholder="your@email.com"
+                value={notifyEmail ?? ""}
+                onChange={e => { onNotifyEmailChange(e.target.value); saveNotifyEmail(e.target.value); }}
+                className="w-full bg-transparent text-[12px] font-mono text-white/70 placeholder:text-white/25 outline-none rounded px-2 py-1.5"
+                style={{ border: "1px solid rgba(0,229,255,0.15)", background: "rgba(0,229,255,0.03)", fontSize: "16px" }}
+              />
+              {emailSaved && (
+                <span className="text-[10px] font-mono mt-1" style={{ color: "rgba(74,222,128,0.70)" }} data-testid="text-email-saved">
+                  Email saved
+                </span>
+              )}
+            </div>
+          ) : null}
+        </div>
+      )}
 
       {isAdmin && (
         <div style={{ borderTop: "1px solid rgba(0,229,255,0.08)" }}>

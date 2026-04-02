@@ -1,14 +1,9 @@
-import { useState, useEffect } from "react";
-import { Keyboard, X, Monitor, Smartphone, MousePointer, Navigation } from "lucide-react";
+import { useEffect } from "react";
+import { Keyboard, X, Monitor } from "lucide-react";
 
 interface ShortcutItem {
   keys?: string[];
   description: string;
-}
-
-interface TipItem {
-  description: string;
-  icon?: "mouse" | "navigation";
 }
 
 const KEYBOARD_SHORTCUTS: ShortcutItem[] = [
@@ -16,44 +11,6 @@ const KEYBOARD_SHORTCUTS: ShortcutItem[] = [
   { keys: ["⌘/Ctrl", "E"], description: "Toggle Express / Analyze mode" },
   { keys: ["Esc"], description: "Close overlays & dialogs" },
 ];
-
-const UI_TIPS: TipItem[] = [
-  { description: "Click the engine wheel during analysis to view the phase detail timeline", icon: "mouse" },
-  { description: "Expand 'Advanced Options' under the input to access provider and model settings", icon: "mouse" },
-  { description: "Use the sidebar to switch between Analyze, Reviews, and Benchmarks sections", icon: "navigation" },
-  { description: "Select a Focus Area before analyzing to target a specific analytical dimension", icon: "mouse" },
-  { description: "Click the gear icon in the sidebar to access Admin settings (if available)", icon: "navigation" },
-];
-
-const MOBILE_TIPS: TipItem[] = [
-  { description: "Tap the hamburger menu to open the sidebar navigation", icon: "navigation" },
-  { description: "Tap the engine wheel during analysis to see phase details", icon: "mouse" },
-  { description: "Swipe up on the results area to scroll through your analysis output", icon: "navigation" },
-  { description: "Use the sidebar to switch between Analyze, Reviews, and Benchmarks", icon: "navigation" },
-  { description: "Select a Focus Area before analyzing to narrow the analytical depth", icon: "mouse" },
-  { description: "Tap 'Advanced Options' to reveal provider and model configuration", icon: "mouse" },
-];
-
-function useIsMobile() {
-  const [isMobile, setIsMobile] = useState(false);
-  useEffect(() => {
-    const check = () => {
-      const narrowViewport = window.matchMedia("(max-width: 767px)").matches;
-      const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
-      setIsMobile(narrowViewport && coarsePointer);
-    };
-    check();
-    window.addEventListener("resize", check);
-    return () => window.removeEventListener("resize", check);
-  }, []);
-  return isMobile;
-}
-
-function TipIcon({ type }: { type?: "mouse" | "navigation" }) {
-  if (type === "mouse") return <MousePointer className="w-3 h-3 flex-shrink-0" style={{ color: "rgba(0,229,255,0.50)" }} />;
-  if (type === "navigation") return <Navigation className="w-3 h-3 flex-shrink-0" style={{ color: "rgba(0,229,255,0.50)" }} />;
-  return null;
-}
 
 export function KeyboardShortcutsHint({ onClick }: { onClick: () => void }) {
   return (
@@ -83,8 +40,6 @@ export function KeyboardShortcutsHint({ onClick }: { onClick: () => void }) {
 }
 
 export function KeyboardShortcutsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const isMobile = useIsMobile();
-
   useEffect(() => {
     if (!open) return;
     const handleEsc = (e: KeyboardEvent) => {
@@ -121,7 +76,7 @@ export function KeyboardShortcutsSheet({ open, onClose }: { open: boolean; onClo
               className="text-[11px] sm:text-[12px] font-mono uppercase tracking-[0.18em] font-bold"
               style={{ color: "rgba(0,229,255,0.80)" }}
             >
-              {isMobile ? "Tips & Navigation" : "Shortcuts & Tips"}
+              Keyboard Shortcuts
             </span>
           </div>
           <button
@@ -134,86 +89,49 @@ export function KeyboardShortcutsSheet({ open, onClose }: { open: boolean; onClo
           </button>
         </div>
 
-        <div className="overflow-y-auto flex-1 px-4 sm:px-5 py-3 sm:py-4 space-y-4">
-          {!isMobile && (
-            <div data-testid="section-keyboard-shortcuts">
-              <div className="flex items-center gap-2 mb-2.5">
-                <Monitor className="w-3 h-3" style={{ color: "rgba(0,229,255,0.60)" }} />
-                <span
-                  className="text-[10px] sm:text-[11px] font-mono uppercase tracking-[0.15em] font-semibold"
-                  style={{ color: "rgba(0,229,255,0.65)" }}
-                >
-                  Keyboard Shortcuts
-                </span>
-              </div>
-              <div className="space-y-1">
-                {KEYBOARD_SHORTCUTS.map((shortcut, i) => (
-                  <div
-                    key={i}
-                    className="flex items-center justify-between py-1.5 sm:py-2"
-                    data-testid={`shortcut-row-${i}`}
-                  >
-                    <span
-                      className="text-[12px] sm:text-[13px] font-mono"
-                      style={{ color: "rgba(229,233,240,0.70)" }}
-                    >
-                      {shortcut.description}
-                    </span>
-                    <div className="flex items-center gap-1 flex-shrink-0 ml-2">
-                      {shortcut.keys?.map((key, j) => (
-                        <span key={j}>
-                          <kbd
-                            className="text-[10px] sm:text-[11px] font-mono px-1.5 sm:px-2 py-0.5 sm:py-1 rounded"
-                            style={{
-                              background: "rgba(0,229,255,0.08)",
-                              border: "1px solid rgba(0,229,255,0.20)",
-                              color: "rgba(0,229,255,0.80)",
-                            }}
-                          >
-                            {key}
-                          </kbd>
-                          {j < (shortcut.keys?.length ?? 0) - 1 && (
-                            <span className="mx-0.5 text-white/25 text-xs">+</span>
-                          )}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div data-testid={isMobile ? "section-mobile-tips" : "section-ui-tips"}>
+        <div className="overflow-y-auto flex-1 px-4 sm:px-5 py-3 sm:py-4">
+          <div data-testid="section-keyboard-shortcuts">
             <div className="flex items-center gap-2 mb-2.5">
-              {isMobile ? (
-                <Smartphone className="w-3 h-3" style={{ color: "rgba(0,229,255,0.60)" }} />
-              ) : (
-                <MousePointer className="w-3 h-3" style={{ color: "rgba(0,229,255,0.60)" }} />
-              )}
+              <Monitor className="w-3 h-3" style={{ color: "rgba(0,229,255,0.60)" }} />
               <span
                 className="text-[10px] sm:text-[11px] font-mono uppercase tracking-[0.15em] font-semibold"
                 style={{ color: "rgba(0,229,255,0.65)" }}
               >
-                {isMobile ? "Touch & Navigation Tips" : "Quick Actions"}
+                Keyboard Shortcuts
               </span>
             </div>
             <div className="space-y-1">
-              {(isMobile ? MOBILE_TIPS : UI_TIPS).map((tip, i) => (
+              {KEYBOARD_SHORTCUTS.map((shortcut, i) => (
                 <div
                   key={i}
-                  className="flex items-start gap-2 py-1.5 sm:py-2"
-                  data-testid={`tip-row-${i}`}
+                  className="flex items-center justify-between py-1.5 sm:py-2"
+                  data-testid={`shortcut-row-${i}`}
                 >
-                  <div className="mt-0.5">
-                    <TipIcon type={tip.icon} />
-                  </div>
                   <span
-                    className="text-[12px] sm:text-[13px] font-mono leading-relaxed"
+                    className="text-[12px] sm:text-[13px] font-mono"
                     style={{ color: "rgba(229,233,240,0.70)" }}
                   >
-                    {tip.description}
+                    {shortcut.description}
                   </span>
+                  <div className="flex items-center gap-1 flex-shrink-0 ml-2">
+                    {shortcut.keys?.map((key, j) => (
+                      <span key={j}>
+                        <kbd
+                          className="text-[10px] sm:text-[11px] font-mono px-1.5 sm:px-2 py-0.5 sm:py-1 rounded"
+                          style={{
+                            background: "rgba(0,229,255,0.08)",
+                            border: "1px solid rgba(0,229,255,0.20)",
+                            color: "rgba(0,229,255,0.80)",
+                          }}
+                        >
+                          {key}
+                        </kbd>
+                        {j < (shortcut.keys?.length ?? 0) - 1 && (
+                          <span className="mx-0.5 text-white/25 text-xs">+</span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               ))}
             </div>
