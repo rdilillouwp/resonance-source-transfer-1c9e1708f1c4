@@ -46,17 +46,18 @@ export function validateSpineIntegrity(
   let entityOverlapRatio = 0;
   if (inputEntities.size > 0 && spineEntities.size > 0) {
     let matched = 0;
-    for (const entity of spineEntities) {
-      if (inputEntities.has(entity)) matched++;
+    for (const entity of inputEntities) {
+      if (spineEntities.has(entity)) matched++;
     }
-    entityOverlapRatio = matched / spineEntities.size;
+    entityOverlapRatio = inputEntities.size > 0 ? matched / inputEntities.size : 0;
   } else if (spineEntities.size === 0) {
     entityOverlapRatio = 0;
   } else {
     entityOverlapRatio = 1;
   }
   
-  const entityGroundingPassed = entityOverlapRatio >= SPINE_GROUNDING_ENFORCEMENT_THRESHOLD;
+  const shortInputBypass = inputEntities.size <= 4;
+  const entityGroundingPassed = shortInputBypass || entityOverlapRatio >= SPINE_GROUNDING_ENFORCEMENT_THRESHOLD;
   if (!entityGroundingPassed) {
     trust_impact.push(`spine_entity_grounding_failed: overlap=${(entityOverlapRatio * 100).toFixed(1)}%`);
   }

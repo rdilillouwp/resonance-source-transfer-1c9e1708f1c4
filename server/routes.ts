@@ -11111,7 +11111,15 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             }
 
             executionPipelinePhaseStarted = true;
-            const advResult = await advanceSession(session.id, protocolDef, enrichedInput, provider, resolvedUserApiKey, inputContentType, imageData, effectiveAnalysisType);
+            console.log(`[IIFE-TRACE] Session ${session.id}: Starting advanceSession for phase index ${i} (${liveRoute[i]})`);
+            let advResult: Awaited<ReturnType<typeof advanceSession>>;
+            try {
+              advResult = await advanceSession(session.id, protocolDef, enrichedInput, provider, resolvedUserApiKey, inputContentType, imageData, effectiveAnalysisType);
+              console.log(`[IIFE-TRACE] Session ${session.id}: advanceSession returned for phase ${liveRoute[i]} — success=${advResult.success}`);
+            } catch (advErr: any) {
+              console.error(`[IIFE-TRACE] Session ${session.id}: advanceSession THREW for phase ${liveRoute[i]}:`, advErr?.message || advErr);
+              throw advErr;
+            }
             const currentPhaseId = liveRoute[i];
             if (advResult.success && currentPhaseId) {
               completedIds.add(currentPhaseId);
@@ -11161,6 +11169,24 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             }
           }
           await tryRefundStandardRun().catch(err => console.error(`[SPINE] tryRefundStandardRun failed for session ${session.id}:`, err));
+
+          try {
+            const postLoopCheck = await storage.getSession(session.id);
+            if (postLoopCheck && postLoopCheck.status === "in_progress") {
+              console.log(`[IIFE-FINALIZE] Session ${session.id}: Loop completed but session still in_progress — triggering finalization`);
+              try {
+                const { finalizeSession } = await import("./lib/runtime/phase-controller");
+                await finalizeSession(session.id, enrichedInput);
+                const { applyFinalizationGate } = await import("./lib/runtime/finalization-gate");
+                const gateResult = await applyFinalizationGate(session.id);
+                console.log(`[IIFE-FINALIZE] Session ${session.id}: Post-loop finalization complete — finalStatus=${gateResult.finalStatus}`);
+              } catch (finErr: any) {
+                console.error(`[IIFE-FINALIZE] Session ${session.id}: Post-loop finalization error:`, finErr?.message || finErr);
+              }
+            }
+          } catch (postLoopCheckErr: any) {
+            console.error(`[IIFE-FINALIZE] Session ${session.id}: Post-loop check error:`, postLoopCheckErr?.message);
+          }
 
           try {
             const postLoopSession = await storage.getSession(session.id);

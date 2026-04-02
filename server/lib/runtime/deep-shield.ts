@@ -395,6 +395,131 @@ Write one powerful paragraph capturing who this person is through everything the
 };
 
 
+const GENERIC_PROMPTS: Record<string, string> = {
+  phase_1: `The user has provided content for analysis. Examine it carefully and describe what is present in full detail.
+
+Cover: the subject matter, key claims or questions, the structure and organization, notable terminology or phrasing, and any implicit assumptions or context.
+
+Address every distinct element in the input. Do not group unrelated elements together.
+
+Do not interpret meaning, assign emotion, or speculate about intent. Describe what is observably there.`,
+
+  phase_2: `You've been given a detailed description of content. Now look across all elements.
+
+What patterns emerge? What shows up in multiple places or in different forms? For each element, what is its functional role — not what it literally says, but what purpose it serves?
+
+Present this as a structured breakdown: Element, what you observed, what function it serves.
+
+Then identify patterns that cut across multiple elements. Name each pattern and say which elements feed into it.
+
+Note anywhere the same element works in contradictory ways.
+
+Do not assign emotional labels. Stay structural.`,
+
+  phase_3: `Based on everything observed so far, now assign a characterization to each major element. Use precise, compound descriptors — not single words. Something like "confident-but-hedged" or "systematic-with-gaps" or "authority-seeking."
+
+Explain in one line why each characterization fits.
+
+Then step back and look at all characterizations together. What is the overall shape? What pattern or axis runs through all of them? Name it and explain how it works.`,
+
+  phase_4: `Using everything observed and mapped so far:
+
+Where do patterns converge? For each convergence, what underlying factor or cause would produce this specific combination? What consequences or implications follow?
+
+Lay this out as a structured table or detailed list.
+
+Then identify the single most important tension or contradiction in the content. State it clearly.
+
+Is this a complex topic, a simple one, or one with hidden depth? Ground your assessment in the evidence.`,
+
+  phase_5: `Based on all prior observations:
+
+How many distinct perspectives, angles, or dimensions are present in this content? For each one, name it and point to exactly which elements demonstrate it.
+
+Write a synthesis of how these perspectives interact — do they reinforce each other, compete, or operate independently?
+
+Which perspective is dominant? Which is understated? Which is implied but never stated directly?`,
+
+  phase_6: `Based on everything analyzed:
+
+What is the primary framework or model that best explains this content? Describe it fully: what it looks like, how it functions, what evidence supports it.
+
+What is the secondary framework? Same structure.
+
+Is there a third interpretation at the edges? If so, identify it with evidence.
+
+Build a table of at least 4 key patterns: the pattern, the evidence, how it manifests.
+
+What is the core question or problem? State it directly.
+What is the main approach to addressing it? Same format.`,
+
+  phase_7: `Based on the full analysis:
+
+What are the practical implications? For each, name it, cite the evidence, and explain what it means.
+
+What are the limitations or blind spots? For each, name it, identify its source, and describe its impact.
+
+Map the logical flow as a numbered sequence. Where are the strongest links? Where are the weakest?
+
+List specific issues or risks that could arise, with explanations grounded in the analysis.`,
+
+  phase_8: `Based on all analysis:
+
+Reconstruct the most likely causal chain that led to this content or situation. For each stage: what happened, what evidence supports it, what response or adaptation followed.
+
+What maintains the current state? What systems or factors keep things as they are? What would change the situation?
+
+What remains unresolved? Which questions are still open? What does the content point toward but never address?
+
+Map this as an interconnected system, not a single linear sequence.`,
+
+  phase_9: `Based on the full analysis:
+
+What does this content actually need vs. what does it appear to seek? Where do those conflict?
+
+Map the underlying dynamics from the evidence: what drives them, how they manifest, what would shift them.
+
+Express the central tension as a single thesis statement.
+
+Map the layers: what is immediately apparent, what becomes clear on closer examination, what requires deep analysis to uncover.`,
+
+  phase_10: `Based on everything:
+
+Write a comprehensive analysis of the core truth this content reveals. Multi-paragraph, thorough.
+
+Write about the surface-level presentation. Describe the gap between appearance and substance. Multi-paragraph.
+
+Write about what is implied but never stated directly. Multi-paragraph.
+
+Identify specific actionable insights: what should be addressed, what would improve the situation, what constraints must be acknowledged.
+
+Write one powerful paragraph capturing the essential truth of this content.`,
+
+  phase_24: `Assemble the final delivery.
+
+Compile all analysis from all steps into a structured package. Organize by category. Verify completeness. Note total scope of analysis.
+
+Document the analytical journey: what was analyzed, what was concluded. Record any unresolved items.
+
+Confirm all steps have been executed or explicitly skipped. Verify no threads remain open. Confirm the session can be closed cleanly.`,
+};
+
+const MUSIC_INPUT_SIGNALS: RegExp[] = [
+  /\b(song|songs|lyrics?|album|albums?|artist|artists?|track|tracks?|playlist|playlists?|band|bands?|singer|singers?|music\s*video|discography)\b/i,
+  /\b(rap|hip[\s-]?hop|rock|jazz|r&b|pop|country|metal|punk|folk|indie|electronic|techno|edm|classical|soul|funk|reggae|blues)\s+(song|track|album|artist|music)/i,
+];
+
+function inputHasMusicSignals(input: string): boolean {
+  return MUSIC_INPUT_SIGNALS.some(rx => rx.test(input));
+}
+
+function getPromptForPhase(phaseId: string, userInput: string): string | undefined {
+  if (inputHasMusicSignals(userInput)) {
+    return DEEP_PROMPTS[phaseId];
+  }
+  return GENERIC_PROMPTS[phaseId] ?? DEEP_PROMPTS[phaseId];
+}
+
 const DEEP_BANNED_TERMS = [
   "urban wolf", "resonance protocol", "resonance runtime", "enforcement engine",
   "section 0", "hardlock", "ECPE", "ECRE", "cold load",
@@ -442,7 +567,7 @@ export function buildDeepShieldPrompt(
   routeProfile?: string,
 ): ModelMessage[] {
   const isDecisionOverride = routeProfile === "decision_override";
-  const prompt = DEEP_PROMPTS[phase.id];
+  const prompt = getPromptForPhase(phase.id, userInput);
 
   const userLines: string[] = [];
 

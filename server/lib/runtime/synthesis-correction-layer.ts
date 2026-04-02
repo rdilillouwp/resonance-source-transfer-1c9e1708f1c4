@@ -3123,7 +3123,8 @@ function attemptWhyRecovery(state: DecisionState): string {
 
 const MAX_SHARPENING_ATTEMPTS = 3;
 
-export function applySynthesisCorrectionLayer(state: DecisionState, options?: { decisionInevitable?: boolean } | import("./inevitable-decision-mode").InevitableDecisionModeState): CorrectionResult {
+export function applySynthesisCorrectionLayer(inputState: DecisionState, options?: { decisionInevitable?: boolean } | import("./inevitable-decision-mode").InevitableDecisionModeState): CorrectionResult {
+  const state = { ...inputState };
   const vFlags = validateInputState(state);
   const allCorrections: string[] = [];
   const isInevitable = options && 'active' in options ? options.active : (options as { decisionInevitable?: boolean } | undefined)?.decisionInevitable === true;

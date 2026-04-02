@@ -75,7 +75,7 @@ function setCachedPhaseResult(hash: string, output: string): void {
   phaseResultCache.set(hash, { output, timestamp: Date.now() });
 }
 
-async function finalizeSession(sessionId: number, userInput: string): Promise<{ ecpeSummary: Record<string, unknown> | null; integrityBreached?: boolean }> {
+export async function finalizeSession(sessionId: number, userInput: string): Promise<{ ecpeSummary: Record<string, unknown> | null; integrityBreached?: boolean }> {
   let ecpeSummary: Record<string, unknown> | null = null;
 
   const preFinalizeSession = await storage.getSession(sessionId);
@@ -548,6 +548,12 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
     const synthInevitableMode = createActiveModeFromAI(synthCurrentAI);
     let synthProgressiveState = synthCurrentAI.decisionState as DecisionState | undefined;
     let leanSynthesisUsed = false;
+    const synthIsDecisionSession = synthCurrentAI.isDecisionSession === true;
+
+    if (!synthIsDecisionSession && synthProgressiveState) {
+      console.log(`[FINALIZE] Session ${sessionId}: Non-decision session — clearing spurious progressive DecisionState, skipping decision pipeline`);
+      synthProgressiveState = undefined;
+    }
 
     if (synthProgressiveState && synthProgressiveState.sessionId) {
       try {
@@ -726,7 +732,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
       }
     }
 
-    if (!synthProgressiveState || !synthProgressiveState.sessionId) {
+    if (synthIsDecisionSession && (!synthProgressiveState || !synthProgressiveState.sessionId)) {
       console.warn(`[CONSTRAINT-SELECTION] Session ${sessionId}: Progressive state missing/corrupt — creating initial state for synthesis`);
       const { createInitialDecisionState } = await import("./decision-state");
       synthProgressiveState = createInitialDecisionState(sessionId, synthOriginalInput, synthRouteProfile);
@@ -912,9 +918,10 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
       const synthHeartbeatInterval = setInterval(() => {
         storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[SYNTH-HEARTBEAT] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
       }, 90_000);
+      const SYNTHESIS_TIMEOUT_MS = 120_000;
       let synthResult;
       try {
-        synthResult = await synthesizeFinalAnswer({
+        const synthPromise = synthesizeFinalAnswer({
           originalUserInput: synthOriginalInput,
           phaseOutputs: synthPhaseOutputsWithDiscard,
           standardOutput: synthStandard,
@@ -926,6 +933,10 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           interactionSignal,
           governorTier: synthGovernorTier,
         });
+        const synthTimeoutPromise = new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error(`Synthesis timed out after ${SYNTHESIS_TIMEOUT_MS / 1000}s`)), SYNTHESIS_TIMEOUT_MS)
+        );
+        synthResult = await Promise.race([synthPromise, synthTimeoutPromise]);
       } finally {
         clearInterval(synthHeartbeatInterval);
       }
@@ -997,6 +1008,10 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         console.warn(`[SYNTHESIS-CLAIMS] Session ${sessionId}: Claim classification failed:`, synthClaimErr instanceof Error ? synthClaimErr.message : String(synthClaimErr));
       }
 
+      if (!synthIsDecisionSession) {
+        console.log(`[DECISION-PIPELINE] Session ${sessionId}: Non-decision session — skipping decision state extraction, validators, and constraint recomputation`);
+        clearSessionTransitionLogs(sessionId);
+      } else {
       try {
         const { extractDecisionStateFromSynthesis, finalizeDecisionState, reconcileWithProgressiveState } = await import("./decision-state");
         const { serializePublicDecisionOutput, buildValidatorFailsafeOutput, LOCKED_FAILURE_RESPONSE } = await import("./decision-serializers");
@@ -1128,6 +1143,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted (decision=${!!postValidationState.finalDecision}, risk=${!!postValidationState.primaryRisk}, validation=${validationResults.allPassed ? "PASS" : "FAIL"}, publicOutput=${postPublicOutput.length} chars, reconciliation=${reconciliationMode})`);
       } catch (dsErr: any) {
         console.error(`[DECISION-STATE] Session ${sessionId}: DecisionState extraction failed:`, dsErr?.message || dsErr);
+      }
       }
     } else if (leanSynthesisUsed) {
       console.log(`[SYNTHESIS] Session ${sessionId}: Lean synthesis completed — full synthesis skipped`);
@@ -1608,6 +1624,27 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
     return { converged: false, reason: integrity.terminalFailureReason || "Unrecoverable corruption", missingFields: [], terminalState: DecisionTerminalState.CORRUPTED_EXECUTION };
   }
 
+  const tcIsDecisionSession = ai.isDecisionSession === true;
+  if (!tcIsDecisionSession && !integrity.unrecoverableCorruption) {
+    const synth = session.synthesizedOutput || session.standardOutput;
+    if (synth && typeof synth === "string" && synth.trim().length > 20) {
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        terminalState: DecisionTerminalState.VALID_DECISION,
+        terminalConvergence: {
+          converged: true,
+          reason: "Non-decision session with valid output — decision-state pipeline bypassed",
+        },
+      });
+      console.log(`[TERMINAL-CONVERGENCE] Session ${sessionId}: CONVERGED (non-decision bypass — output present, len=${synth.trim().length})`);
+      return {
+        converged: true,
+        reason: "Non-decision session converged with valid output",
+        missingFields: [],
+        terminalState: DecisionTerminalState.VALID_DECISION,
+      };
+    }
+  }
+
   const inevitableMode = createActiveModeFromAI(ai);
 
   const { serializePublicDecisionOutputStrict } = await import("./decision-serializers");
@@ -1824,6 +1861,7 @@ export async function advanceSession(
 ): Promise<PhaseControllerResult> {
   const lockAcquired = await storage.tryAcquireSessionLock(sessionId);
   if (!lockAcquired) {
+    console.warn(`[LOCK-CONTENTION] Session ${sessionId}: advanceSession failed to acquire lock — another process holds it`);
     return {
       success: false,
       hardlocked: false,
@@ -3495,10 +3533,14 @@ async function advanceSessionInner(
         ],
       }).catch(() => {});
     } else {
-      try {
-        await progressiveDecisionStateMerge(sessionId, currentPhase.id, result.output, userInput, session);
-      } catch (pdErr: any) {
-        console.error(`[PROGRESSIVE-DS] Session ${sessionId} phase ${currentPhase.id}: merge failed:`, pdErr?.message || pdErr);
+      const pdAI = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const pdIsDecision = pdAI.isDecisionSession === true;
+      if (pdIsDecision) {
+        try {
+          await progressiveDecisionStateMerge(sessionId, currentPhase.id, result.output, userInput, session);
+        } catch (pdErr: any) {
+          console.error(`[PROGRESSIVE-DS] Session ${sessionId} phase ${currentPhase.id}: merge failed:`, pdErr?.message || pdErr);
+        }
       }
     }
   }

@@ -148,6 +148,22 @@ const TASK_TYPE_MAPPINGS: TaskTypeMapping[] = [
   },
 ];
 
+const SIMPLE_FACTUAL_PATTERNS: RegExp[] = [
+  /^(what|who|where|when|why|how)\s+(is|are|was|were|does|do|did|causes?|makes?|created?)\b/i,
+  /^(what|who|where|when|why|how)\s+\w+\s+(is|are|was|were|does|do|did|cause|make|create|work|happen)\b/i,
+  /^(explain|define|describe)\s+/i,
+  /^(tell\s+me\s+(about|what))\s+/i,
+  /^(what'?s|who'?s|where'?s|when'?s|why'?s|how'?s)\s+/i,
+  /^(can\s+you\s+(explain|tell|describe|help))\s+/i,
+];
+
+function isSimpleFactualQuestion(input: string): boolean {
+  const trimmed = input.trim();
+  if (trimmed.length > 200) return false;
+  if (trimmed.split(/\s+/).length > 30) return false;
+  return SIMPLE_FACTUAL_PATTERNS.some(p => p.test(trimmed));
+}
+
 const STRUCTURAL_ELEMENTS = [
   { key: "explicit_task", label: "Explicit task directive", pattern: /\b(analyz|evaluat|assess|review|examin|compare|classify|identif|detect|explain|describe)\b/i },
   { key: "content_body", label: "Substantive content body (>20 chars)", check: (input: string) => input.trim().length > 20 },
@@ -276,6 +292,20 @@ export function runSelfCorrection(
       scaffoldGenerated: null,
       missingElements: [],
       blockReason: "Input contains potentially unsafe or adversarial content.",
+    };
+  }
+
+  if (isSimpleFactualQuestion(trimmed)) {
+    return {
+      executionPath: "DIRECT_EXECUTION",
+      correctedInput: input,
+      originalInput: input,
+      recoverabilityScore: 85,
+      recoveryReason: null,
+      inferredTaskType: existingAnalysisType || { categoryId: "logic", typeId: "factual-query" },
+      scaffoldGenerated: null,
+      missingElements: [],
+      blockReason: null,
     };
   }
 

@@ -535,14 +535,18 @@ export interface IStorage {
 export type TransactionDB = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export class DatabaseStorage implements IStorage {
+  private sessionLocks = new Set<number>();
+
   async tryAcquireSessionLock(sessionId: number): Promise<boolean> {
-    const result = await db.execute(sql`SELECT pg_try_advisory_lock(${sessionId}) AS acquired`);
-    const rows = result.rows as Array<{ acquired: boolean }>;
-    return rows[0]?.acquired === true;
+    if (this.sessionLocks.has(sessionId)) {
+      return false;
+    }
+    this.sessionLocks.add(sessionId);
+    return true;
   }
 
   async releaseSessionLock(sessionId: number): Promise<void> {
-    await db.execute(sql`SELECT pg_advisory_unlock(${sessionId})`);
+    this.sessionLocks.delete(sessionId);
   }
 
   async runPhase9BTransaction(
