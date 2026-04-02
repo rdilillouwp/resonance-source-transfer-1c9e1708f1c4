@@ -68,6 +68,12 @@ export default function PublicHome() {
         });
         window.history.replaceState({}, "", window.location.pathname);
       }
+      const rerunInput = params.get("rerunInput");
+      if (rerunInput) {
+        setInput(decodeURIComponent(rerunInput));
+        setActiveSection("execution");
+        window.history.replaceState({}, "", window.location.pathname);
+      }
     } catch {}
   }, [homeToast]);
 
@@ -126,6 +132,10 @@ export default function PublicHome() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [completedWithWarning, setCompletedWithWarning] = useState(false);
   const pollingStartTimeRef = useRef<number | null>(null);
+  const [preScanQuestions, setPreScanQuestions] = useState<Array<{ id: string; question: string; category: string }>>([]);
+  const [preScanAnswers, setPreScanAnswers] = useState<Record<string, string>>({});
+  const [preScanLoading, setPreScanLoading] = useState(false);
+  const [showPreScan, setShowPreScan] = useState(false);
 
   useEffect(() => {
     const slug = sessionStorage.getItem("referralSlug");
@@ -675,11 +685,8 @@ export default function PublicHome() {
 
   const runSubmitGuardRef = useRef(false);
 
-  const handleRun = async () => {
-    if (!input.trim() && !imageData) return;
-    if (runState === "running") return;
-    if (runSubmitGuardRef.current) return;
-    runSubmitGuardRef.current = true;
+  const executeRun = async (enrichedInput?: string) => {
+    const finalInput = enrichedInput || input.trim();
     const pInfo = PROVIDER_LIST.find(p => p.id === provider);
     const isProviderIntegrated = pInfo?.integrated || adminIntegratedProviders.includes(provider);
     const userApiKey = !isProviderIntegrated
@@ -694,14 +701,14 @@ export default function PublicHome() {
     setCompletedWithWarning(false);
     pollingStartTimeRef.current = null;
     const effectiveContentType = contentType === "auto" ? undefined : contentType;
-    setLastRunContext({ input: input.trim(), provider, userApiKey, inputContentType: effectiveContentType });
+    setLastRunContext({ input: finalInput, provider, userApiKey, inputContentType: effectiveContentType });
     try {
       const res = await fetch("/api/public/run", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          input: input.trim(),
+          input: finalInput,
           provider,
           ...(userApiKey ? { userApiKey } : {}),
           ...(effectiveContentType ? { inputContentType: effectiveContentType } : {}),
@@ -742,7 +749,7 @@ export default function PublicHome() {
             credentials: "include",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              input: input.trim(),
+              input: finalInput,
               provider,
               ...(userApiKey ? { userApiKey } : {}),
               ...(effectiveContentType ? { inputContentType: effectiveContentType } : {}),
@@ -794,6 +801,65 @@ export default function PublicHome() {
     } finally {
       runSubmitGuardRef.current = false;
     }
+  };
+
+  const handleRun = async () => {
+    if (!input.trim() && !imageData) return;
+    if (runState === "running") return;
+    if (runSubmitGuardRef.current) return;
+    runSubmitGuardRef.current = true;
+
+    if (executionMode === "analyze" && input.trim().split(/\s+/).length > 5) {
+      setPreScanLoading(true);
+      setPreScanQuestions([]);
+      setPreScanAnswers({});
+      try {
+        const res = await fetch("/api/public/pre-scan", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ input: input.trim() }),
+        });
+        if (res.ok) {
+          const result = await res.json();
+          if (result.questions && result.questions.length > 0) {
+            setPreScanQuestions(result.questions);
+            setPreScanLoading(false);
+            setShowPreScan(true);
+            runSubmitGuardRef.current = false;
+            return;
+          }
+        }
+      } catch {
+      } finally {
+        setPreScanLoading(false);
+      }
+    }
+
+    executeRun();
+  };
+
+  const handlePreScanSubmit = () => {
+    if (runState === "running" || runSubmitGuardRef.current) return;
+    runSubmitGuardRef.current = true;
+    setShowPreScan(false);
+    const answers = Object.entries(preScanAnswers)
+      .filter(([, v]) => v.trim())
+      .map(([k, v]) => `[Clarification - ${k}]: ${v}`)
+      .join("\n");
+    const enriched = answers ? `${input.trim()}\n\n---\nUser Clarifications:\n${answers}` : undefined;
+    setPreScanQuestions([]);
+    setPreScanAnswers({});
+    executeRun(enriched);
+  };
+
+  const handlePreScanSkip = () => {
+    if (runState === "running" || runSubmitGuardRef.current) return;
+    runSubmitGuardRef.current = true;
+    setShowPreScan(false);
+    setPreScanQuestions([]);
+    setPreScanAnswers({});
+    executeRun();
   };
 
   const handleInteractionSignal = async (signal: StructureInteractionSignal) => {
@@ -1286,7 +1352,67 @@ export default function PublicHome() {
                           </div>}
                         </div>
                       )}
-                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail} disableMemory={disableMemory} setDisableMemory={setDisableMemory} executionMode={executionMode} setExecutionMode={setExecutionMode} complexityWarning={complexityWarning} onDismissWarning={() => setComplexityWarning(null)} />
+                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState === "idle" && preScanLoading ? "running" : runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail} disableMemory={disableMemory} setDisableMemory={setDisableMemory} executionMode={executionMode} setExecutionMode={setExecutionMode} complexityWarning={complexityWarning} onDismissWarning={() => setComplexityWarning(null)} />
+                      {showPreScan && preScanQuestions.length > 0 && (
+                        <div
+                          data-testid="panel-pre-scan"
+                          className="rounded-xl overflow-hidden animate-fade-up"
+                          style={{ border: "1px solid rgba(255,193,7,0.18)", background: "rgba(255,193,7,0.03)" }}
+                        >
+                          <div className="px-4 py-3 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(255,193,7,0.10)", background: "rgba(255,193,7,0.04)" }}>
+                            <AlertCircle className="w-3.5 h-3.5" style={{ color: "rgba(255,193,7,0.6)" }} />
+                            <span className="text-[11px] font-mono uppercase tracking-wider" style={{ color: "rgba(255,193,7,0.6)" }}>
+                              Pre-Scan: Clarification Needed
+                            </span>
+                          </div>
+                          <div className="px-4 py-3 space-y-3">
+                            <p className="text-xs" style={{ color: "rgba(255,255,255,0.5)" }}>
+                              We detected potential ambiguity in your input. Answering these optional questions will improve analysis accuracy.
+                            </p>
+                            {preScanQuestions.map((q) => (
+                              <div key={q.id} className="space-y-1.5" data-testid={`pre-scan-question-${q.id}`}>
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded" style={{
+                                    background: q.category === "contradiction" ? "rgba(239,68,68,0.1)" : q.category === "missing_context" ? "rgba(59,130,246,0.1)" : "rgba(255,193,7,0.1)",
+                                    color: q.category === "contradiction" ? "rgba(239,68,68,0.6)" : q.category === "missing_context" ? "rgba(59,130,246,0.6)" : "rgba(255,193,7,0.6)",
+                                    border: `1px solid ${q.category === "contradiction" ? "rgba(239,68,68,0.15)" : q.category === "missing_context" ? "rgba(59,130,246,0.15)" : "rgba(255,193,7,0.15)"}`,
+                                  }}>
+                                    {q.category.replace("_", " ")}
+                                  </span>
+                                </div>
+                                <p className="text-xs font-medium" style={{ color: "rgba(255,255,255,0.7)" }}>{q.question}</p>
+                                <input
+                                  data-testid={`input-pre-scan-answer-${q.id}`}
+                                  type="text"
+                                  placeholder="Optional answer..."
+                                  value={preScanAnswers[q.id] || ""}
+                                  onChange={(e) => setPreScanAnswers(prev => ({ ...prev, [q.id]: e.target.value }))}
+                                  className="w-full px-3 py-2 rounded-lg text-xs font-mono"
+                                  style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)", color: "rgba(255,255,255,0.8)", outline: "none" }}
+                                />
+                              </div>
+                            ))}
+                            <div className="flex items-center gap-2 pt-1">
+                              <button
+                                data-testid="button-pre-scan-submit"
+                                onClick={handlePreScanSubmit}
+                                className="px-4 py-2 rounded-lg text-xs font-mono font-medium transition-colors"
+                                style={{ background: "rgba(74,222,128,0.9)", color: "#0b0f14" }}
+                              >
+                                Continue with Answers
+                              </button>
+                              <button
+                                data-testid="button-pre-scan-skip"
+                                onClick={handlePreScanSkip}
+                                className="px-4 py-2 rounded-lg text-xs font-mono transition-colors"
+                                style={{ background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.5)", border: "1px solid rgba(255,255,255,0.08)" }}
+                              >
+                                Skip
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
                       {bypassResult && (
                         <div data-testid="panel-bypass-result" className="glass-panel rounded-xl p-5 space-y-3 animate-fade-up" style={{ border: "1px solid rgba(0,229,255,0.18)", background: "rgba(0,229,255,0.03)" }}>
                           <div className="flex items-center gap-2 mb-1">

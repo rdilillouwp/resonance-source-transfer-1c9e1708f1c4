@@ -24,6 +24,14 @@ export interface BreachTrace {
   finalState: "recovered" | "degraded" | "failed";
 }
 
+export interface ContradictionFlag {
+  id: string;
+  tension: string;
+  assumptionMade: string;
+  alternativeInterpretation: string;
+  sourcePhases: string[];
+}
+
 export interface SynthesisResult {
   synthesizedOutput: string;
   tokenUsage: { prompt: number; completion: number };
@@ -50,6 +58,7 @@ export interface SynthesisResult {
   missingIntentsAfterRepair?: string[];
   finalIntentCoveragePass?: boolean;
   crossDomainContaminationFailed?: boolean;
+  contradictionFlags?: ContradictionFlag[];
 }
 
 interface QualityCheckResult {
@@ -6130,4 +6139,21 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
   console.log = origLog;
   console.error(`[SYNTHESIS] TOTAL FAILURE — All 5 steps failed. Breach trace: firstCorrupted=${firstCorruptedLayer}, cascadeSteps=${breachCascade.length}, totalTokens={prompt=${totalPrompt}, completion=${totalCompletion}}, inputLen=${input.originalUserInput.length}, phaseCount=${input.phaseOutputs.length}, standardOutputLen=${input.standardOutput.length}`);
   throw new Error(`All 5 synthesis steps failed: ${errors.join("; ")}`);
+}
+
+export async function synthesizeWithContradictionDetection(input: SynthesisInput): Promise<SynthesisResult> {
+  const result = await synthesizeFinalAnswer(input);
+
+  try {
+    const { detectContradictions } = await import("./pre-scan-service");
+    const flags = await detectContradictions(input.phaseOutputs, input.originalUserInput);
+    if (flags.length > 0) {
+      result.contradictionFlags = flags;
+      console.log(`[SYNTHESIS-CONTRADICTION] Detected ${flags.length} contradiction flags during synthesis`);
+    }
+  } catch (err: unknown) {
+    console.error(`[SYNTHESIS-CONTRADICTION] Detection failed:`, err instanceof Error ? err.message : String(err));
+  }
+
+  return result;
 }

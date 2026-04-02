@@ -1,4 +1,4 @@
-import { Shield, Lock, CheckCircle2, AlertTriangle, Info, AlertCircle } from "lucide-react";
+import { Shield, Lock, CheckCircle2, AlertTriangle, Info, AlertCircle, ArrowLeftRight, RotateCcw } from "lucide-react";
 
 interface PhaseTimelineEntry {
   phaseNumber: number | string;
@@ -610,6 +610,102 @@ export function ScopeConstraintsBanner({
           • {c}
         </p>
       ))}
+    </div>
+  );
+}
+
+interface ContradictionFlagData {
+  id: string;
+  tension: string;
+  assumptionMade: string;
+  alternativeInterpretation: string;
+  sourcePhases: string[];
+}
+
+export function ContradictionFlagsPanel({
+  flags,
+  testId = "contradiction-flags",
+  onRerunWithAlternative,
+}: {
+  flags: ContradictionFlagData[];
+  testId?: string;
+  onRerunWithAlternative?: (flag: ContradictionFlagData) => void;
+}) {
+  if (!flags || flags.length === 0) return null;
+
+  return (
+    <div
+      className="rounded-lg overflow-hidden"
+      style={{
+        background: "rgba(255,255,255,0.02)",
+        border: "1px solid rgba(255,193,7,0.15)",
+      }}
+      data-testid={testId}
+    >
+      <div
+        className="px-4 py-2.5 flex items-center gap-2"
+        style={{ borderBottom: "1px solid rgba(255,193,7,0.10)", background: "rgba(255,193,7,0.03)" }}
+      >
+        <ArrowLeftRight className="w-3.5 h-3.5" style={{ color: "rgba(255,193,7,0.6)" }} />
+        <span
+          className="text-[10px] font-bold uppercase tracking-[0.15em] font-mono"
+          style={{ color: "rgba(255,193,7,0.5)" }}
+        >
+          Contradiction Flags
+        </span>
+        <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.3)" }}>
+          ({flags.length})
+        </span>
+      </div>
+      <div className="divide-y" style={{ borderColor: "rgba(255,255,255,0.04)" }}>
+        {flags.map((flag, idx) => (
+          <div key={flag.id || idx} className="px-4 py-3 space-y-1.5" data-testid={`contradiction-flag-${flag.id || idx}`}>
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" style={{ color: "rgba(255,193,7,0.5)" }} />
+              <p className="text-xs font-medium" style={{ color: "rgba(255,255,255,0.7)" }}>
+                {flag.tension}
+              </p>
+            </div>
+            <div className="ml-5 space-y-1">
+              <p className="text-[11px]" style={{ color: "rgba(255,255,255,0.45)" }}>
+                <span className="font-mono text-[10px] uppercase tracking-wider" style={{ color: "rgba(255,255,255,0.3)" }}>Assumption: </span>
+                {flag.assumptionMade}
+              </p>
+              {flag.alternativeInterpretation && (
+                <p className="text-[11px]" style={{ color: "rgba(255,255,255,0.40)" }}>
+                  <span className="font-mono text-[10px] uppercase tracking-wider" style={{ color: "rgba(255,255,255,0.3)" }}>Alternative: </span>
+                  {flag.alternativeInterpretation}
+                </p>
+              )}
+              {flag.sourcePhases && flag.sourcePhases.length > 0 && (
+                <div className="flex items-center gap-1 mt-1">
+                  <span className="text-[9px] font-mono uppercase tracking-wider" style={{ color: "rgba(255,255,255,0.2)" }}>Sources:</span>
+                  {flag.sourcePhases.map((phase, pi) => (
+                    <span key={pi} className="text-[9px] font-mono px-1.5 py-0.5 rounded" style={{ background: "rgba(255,255,255,0.04)", color: "rgba(255,255,255,0.3)" }}>
+                      {phase}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {flag.alternativeInterpretation && onRerunWithAlternative && (
+                <button
+                  data-testid={`button-rerun-alternative-${flag.id || idx}`}
+                  onClick={() => onRerunWithAlternative(flag)}
+                  className="flex items-center gap-1.5 mt-1.5 px-2.5 py-1.5 rounded text-[10px] font-mono uppercase tracking-wider transition-colors"
+                  style={{
+                    background: "rgba(255,193,7,0.06)",
+                    border: "1px solid rgba(255,193,7,0.15)",
+                    color: "rgba(255,193,7,0.6)",
+                  }}
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  Re-run with alternative interpretation
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

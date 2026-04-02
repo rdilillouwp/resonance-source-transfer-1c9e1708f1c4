@@ -13,7 +13,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { PhaseTimelineStrip, CertificationSeal, AtAGlanceBar, ConfidenceSeal, UncertaintySection, ScopeConstraintsBanner } from "@/components/shared/session-result-components";
+import { PhaseTimelineStrip, CertificationSeal, AtAGlanceBar, ConfidenceSeal, UncertaintySection, ScopeConstraintsBanner, ContradictionFlagsPanel } from "@/components/shared/session-result-components";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { PATENT_NOTICE_FULL } from "@shared/constants";
 import { DiffPanel } from "@/components/diff-panel";
@@ -52,6 +52,14 @@ interface SelfCorrectionReport {
   executionPath?: string | null;
 }
 
+interface ContradictionFlag {
+  id: string;
+  tension: string;
+  assumptionMade: string;
+  alternativeInterpretation: string;
+  sourcePhases: string[];
+}
+
 interface TrustSignals {
   confidenceLevel?: string;
   confidenceJustification?: string | null;
@@ -63,6 +71,7 @@ interface TrustSignals {
   qualityGatePassed?: boolean;
   simulatedMemoryNote?: string | null;
   valuePerRunScore?: number;
+  contradictionFlags?: ContradictionFlag[];
 }
 
 interface PublicSessionViewData {
@@ -270,6 +279,7 @@ function CompactHeader({ data }: { data: PublicSessionViewData }) {
       confidenceLevel: data.trustSignals.confidenceLevel,
       qualityGatePassed: data.trustSignals.qualityGatePassed,
       valuePerRunScore: data.trustSignals.valuePerRunScore,
+      contradictionFlags: data.trustSignals.contradictionFlags,
     } : undefined,
     outputStatus: data.outputStatus,
     failureReason: data.failureReason,
@@ -938,6 +948,18 @@ export default function SessionView() {
             confidenceLevel={data.trustSignals?.confidenceLevel}
           />
         </div>
+
+        {data.trustSignals?.contradictionFlags && data.trustSignals.contradictionFlags.length > 0 && (
+          <div className="mb-4">
+            <ContradictionFlagsPanel
+              flags={data.trustSignals.contradictionFlags}
+              onRerunWithAlternative={(flag) => {
+                const enriched = `${data.userInput || ""}\n\n---\nAlternative Interpretation Requested:\nInstead of assuming: ${flag.assumptionMade}\nPlease analyze using this alternative: ${flag.alternativeInterpretation}`;
+                window.location.href = `/?rerunInput=${encodeURIComponent(enriched)}`;
+              }}
+            />
+          </div>
+        )}
 
         {data.selfCorrectionReport && (
           <SelfCorrectionReportPanel report={data.selfCorrectionReport} />

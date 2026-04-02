@@ -1403,7 +1403,7 @@ async function runSequentialLoop(
     if (preSynthSession && (preSynthSession.status === "completed" || preSynthSession.status === "completed_with_errors" || preSynthSession.status === "finalizing") && !preSynthSession.synthesizedOutput) {
       console.log(`[SYNTHESIS] Session ${sessionId}: triggered from runSequentialLoop completion (fallback — synthesizedOutput was null)`);
       try {
-        const { synthesizeFinalAnswer } = await import("./lib/runtime/final-answer-synthesizer");
+        const { synthesizeWithContradictionDetection } = await import("./lib/runtime/final-answer-synthesizer");
         const synthLogs = await storage.getAuditLogs(sessionId);
         const synthInputLog = synthLogs.find(l => l.action === "session_input");
         const synthOriginalInput = synthInputLog?.prompt || input;
@@ -1443,7 +1443,7 @@ async function runSequentialLoop(
             throw preSynthErr;
           }
 
-          const synthResult = await synthesizeFinalAnswer({
+          const synthResult = await synthesizeWithContradictionDetection({
             originalUserInput: synthOriginalInput,
             phaseOutputs: synthPhaseOutputsForSynth,
             standardOutput: synthStandard,
@@ -1457,6 +1457,9 @@ async function runSequentialLoop(
             preSynthesisDecisionType: preSynthDecisionType,
           });
           await storage.updateSessionSynthesizedOutput(sessionId, synthResult.synthesizedOutput);
+          if (synthResult.contradictionFlags && synthResult.contradictionFlags.length > 0) {
+            await storage.updateSessionAdaptiveIntelligence(sessionId, { contradictionFlags: synthResult.contradictionFlags });
+          }
           const governorDecisionType = classifyDecisionType(synthResult.synthesizedOutput);
           governorFinalDecisionType = governorDecisionType;
 
@@ -1659,7 +1662,7 @@ async function runSequentialLoop(
     if (freshSession && !freshSession.synthesizedOutput && (freshSession.status === "completed" || freshSession.status === "completed_with_errors" || freshSession.status === "finalizing")) {
       console.log(`[SEQ-SYNTHESIS-SAFETY] Session ${sessionId}: No synthesized output detected after loop. Triggering synthesis safety net...`);
       try {
-        const { synthesizeFinalAnswer } = await import("./lib/runtime/final-answer-synthesizer");
+        const { synthesizeWithContradictionDetection: synthesizeSafety } = await import("./lib/runtime/final-answer-synthesizer");
         const { getInteractionSignal } = await import("./lib/runtime/structure-stream");
         const safetyLogs = await storage.getAuditLogs(sessionId);
         const safetyInputLog = safetyLogs.find(l => l.action === "session_input");
@@ -1699,7 +1702,7 @@ async function runSequentialLoop(
             throw preSynthErr;
           }
 
-          const synthResult = await synthesizeFinalAnswer({
+          const synthResult = await synthesizeSafety({
             originalUserInput: safetyInput,
             phaseOutputs: safetyPhaseOutputsForSynth,
             standardOutput: safetyStandard,
@@ -1714,6 +1717,9 @@ async function runSequentialLoop(
           });
 
           await storage.updateSessionSynthesizedOutput(sessionId, synthResult.synthesizedOutput);
+          if (synthResult.contradictionFlags && synthResult.contradictionFlags.length > 0) {
+            await storage.updateSessionAdaptiveIntelligence(sessionId, { contradictionFlags: synthResult.contradictionFlags });
+          }
           const safetyDecisionType = classifyDecisionType(synthResult.synthesizedOutput);
           governorFinalDecisionType = safetyDecisionType;
 
@@ -6586,7 +6592,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
           const testSession = await storage.getSession(session.id);
           if (testSession && !testSession.synthesizedOutput) {
             console.log(`[SYNTHESIS] Session ${session.id}: triggered from test_run_fallback (synthesizedOutput was null)`);
-            const { synthesizeFinalAnswer } = await import("./lib/runtime/final-answer-synthesizer");
+            const { synthesizeWithContradictionDetection: synthesizeTest } = await import("./lib/runtime/final-answer-synthesizer");
             const { getInteractionSignal } = await import("./lib/runtime/structure-stream");
             const synthLogs = await storage.getAuditLogs(session.id);
             const synthInputLog = synthLogs.find(l => l.action === "session_input");
@@ -6625,7 +6631,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                 throw preSynthErr;
               }
 
-              const synthResult = await synthesizeFinalAnswer({
+              const synthResult = await synthesizeTest({
                 originalUserInput: synthOriginalInput,
                 phaseOutputs: testPhaseOutputsForSynth,
                 standardOutput: synthStandard,
@@ -6637,6 +6643,9 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                 interactionSignal,
               });
               await storage.updateSessionSynthesizedOutput(session.id, synthResult.synthesizedOutput);
+              if (synthResult.contradictionFlags && synthResult.contradictionFlags.length > 0) {
+                await storage.updateSessionAdaptiveIntelligence(session.id, { contradictionFlags: synthResult.contradictionFlags });
+              }
               const testDecisionType = classifyDecisionType(synthResult.synthesizedOutput);
               await storage.createAuditLog({
                 sessionId: session.id,
@@ -10130,6 +10139,24 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
     }
   });
 
+  // --- PRE-SCAN (detect contradictions/ambiguity before execution) ---
+  app.post("/api/public/pre-scan", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const { input } = req.body;
+      if (typeof input !== "string" || !input.trim()) {
+        return res.status(400).json({ error: "Input is required" });
+      }
+      const trimmed = input.trim().slice(0, 10000);
+      const { runPreScan } = await import("./lib/runtime/pre-scan-service");
+      const result = await runPreScan(trimmed);
+      return res.json({ questions: result.questions, skipped: result.skipped });
+    } catch (err: any) {
+      logApiError(req, err, "pre-scan");
+      return res.status(500).json({ error: "Pre-scan failed" });
+    }
+  });
+
   // --- PUBLIC RUN (no internals exposed) ---
   app.post("/api/public/run", async (req, res) => {
     let _sessionRef: Session | null = null;
@@ -12340,6 +12367,9 @@ Be specific about content differences, not process details. Do not mention inter
       }
       if (aiData.valuePerRunScore !== undefined) {
         trustSignals.valuePerRunScore = aiData.valuePerRunScore;
+      }
+      if (aiData.contradictionFlags && Array.isArray(aiData.contradictionFlags) && aiData.contradictionFlags.length > 0) {
+        trustSignals.contradictionFlags = aiData.contradictionFlags;
       }
 
       const decisionStateAudit = isAdminViewer ? (() => {
