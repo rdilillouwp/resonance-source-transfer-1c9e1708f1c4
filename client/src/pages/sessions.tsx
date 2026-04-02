@@ -371,6 +371,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
             </div>
           ) : (
             <>
+            <div className="overflow-x-auto">
             <Table>
               <TableHeader className="bg-black/40">
                 <TableRow className="border-border/50 hover:bg-transparent">
@@ -420,8 +421,8 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                         </div>
                       </TableCell>
                       <TableCell>
-                        <div>
-                          <span className="font-medium text-sm">{protocol?.name || (session.routeProfile ? session.routeProfile.charAt(0).toUpperCase() + session.routeProfile.slice(1) : "Unknown")}</span>
+                        <div className="min-w-0 max-w-[200px]">
+                          <span className="font-medium text-sm truncate block">{protocol?.name || (session.routeProfile ? session.routeProfile.charAt(0).toUpperCase() + session.routeProfile.slice(1) : "Unknown")}</span>
                           {currentPhaseName && (
                             <div className="text-xs text-muted-foreground truncate max-w-[160px]">
                               Phase {session.currentPhaseIndex + 1}: {currentPhaseName}
@@ -620,6 +621,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                 })}
               </TableBody>
             </Table>
+            </div>
             {hasMoreRows && !showAllRows && (
               <div className="flex justify-center py-3 border-t border-border/30">
                 <Button variant="ghost" size="sm" className="text-xs font-mono text-muted-foreground hover:text-foreground" onClick={() => setShowAllRows(true)} data-testid="button-show-all-sessions">

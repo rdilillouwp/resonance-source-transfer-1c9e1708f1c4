@@ -1556,11 +1556,11 @@ export default function AdminInvites() {
                         {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
                       </button>
                       <div className="flex-1 min-w-0 grid grid-cols-4 gap-3 items-center">
-                        <div className="flex items-center gap-1">
-                          <span className="text-sm font-mono font-bold tracking-[0.15em] text-white/75" data-testid={`text-code-${code.id}`}>
+                        <div className="flex items-center gap-1 min-w-0">
+                          <span className="text-sm font-mono font-bold tracking-[0.15em] text-white/75 truncate" data-testid={`text-code-${code.id}`}>
                             {code.code}
                           </span>
-                          <span onClick={(e) => e.stopPropagation()}>
+                          <span className="shrink-0" onClick={(e) => e.stopPropagation()}>
                             <CopyButton text={code.code} />
                           </span>
                         </div>
@@ -1720,10 +1720,10 @@ export default function AdminInvites() {
                         >
                           {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
                         </button>
-                        <span className="text-sm font-mono font-bold tracking-[0.15em] text-white/75" data-testid={`text-code-${code.id}-mobile`}>
+                        <span className="text-sm font-mono font-bold tracking-[0.15em] text-white/75 truncate min-w-0" data-testid={`text-code-${code.id}-mobile`}>
                           {code.code}
                         </span>
-                        <span onClick={(e) => e.stopPropagation()}>
+                        <span className="shrink-0" onClick={(e) => e.stopPropagation()}>
                           <CopyButton text={code.code} />
                         </span>
                         <span className="text-xs font-mono text-white/50 truncate min-w-0 ml-1">

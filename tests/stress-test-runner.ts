@@ -1,6 +1,10 @@
 const BASE_URL = "http://localhost:5000";
-const ADMIN_EMAIL = "rdilillo@me.com";
-const ADMIN_PASS = "Russ311DiL!110";
+const ADMIN_EMAIL = process.env.AUDIT_ADMIN_EMAIL;
+const ADMIN_PASS = process.env.AUDIT_ADMIN_PASSWORD;
+if (!ADMIN_EMAIL || !ADMIN_PASS) {
+  console.error("AUDIT_ADMIN_EMAIL and AUDIT_ADMIN_PASSWORD environment variables are required");
+  process.exit(1);
+}
 const INVITE_CODE = "STRESS_T4_B";
 const MAX_POLL_WAIT_MS = 10 * 60 * 1000;
 const POLL_INTERVAL_MS = 5000;

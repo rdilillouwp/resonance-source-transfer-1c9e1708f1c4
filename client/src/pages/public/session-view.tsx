@@ -854,10 +854,10 @@ export default function SessionView() {
                     key={mode}
                     onClick={() => {
                       setSelectedDisplayMode(mode);
-                      const token = localStorage.getItem("session_token") || sessionStorage.getItem("session_token");
                       fetch("/api/public/display-mode-preference", {
                         method: "PATCH",
-                        headers: { "Content-Type": "application/json", ...(token ? { "x-session-token": token } : {}) },
+                        headers: { "Content-Type": "application/json" },
+                        credentials: "include",
                         body: JSON.stringify({ displayMode: mode }),
                       }).catch(() => {});
                     }}

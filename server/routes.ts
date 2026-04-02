@@ -392,6 +392,12 @@ async function runSequentialLoop(
 
   const session = await storage.getSession(sessionId);
   let routePhases = session?.phaseRoute ?? ALL_PHASE_IDS.slice();
+  const sessionCreatedAt = session?.createdAt ? new Date(session.createdAt).getTime() : Date.now();
+  const routeProfile = (session?.routeProfile as string) || "standard";
+  const EXTENDED_ROUTE_PROFILES = new Set(["test_mode", "test_mode_full", "sequential_test"]);
+  const SESSION_MAX_RUNTIME_MS = EXTENDED_ROUTE_PROFILES.has(routeProfile)
+    ? 60 * 60 * 1000
+    : 30 * 60 * 1000;
 
   const corePhaseIds = new Set(["phase_1","phase_2","phase_3","phase_4","phase_5","phase_6","phase_7","phase_8","phase_9","phase_9b","phase_10","phase_11","phase_12","phase_13","phase_14","phase_15","phase_15b","phase_16"]);
   const packagingPhaseIds = new Set(["phase_17","phase_18","phase_19","phase_20","phase_21","phase_22","phase_23","phase_24"]);
@@ -419,6 +425,27 @@ async function runSequentialLoop(
       const current = await storage.getSession(sessionId);
       if (!current || current.status === "hardlocked" || current.status === "hardlocked_reviewable" || current.status === "completed" || current.status === "failed" || current.status === "knowledge_gap") {
         console.log(`[SEQ] Session ${sessionId} stopping at phase ${i} — status: ${current?.status}`);
+        break;
+      }
+
+      const sessionElapsedMs = Date.now() - sessionCreatedAt;
+      if (sessionElapsedMs >= SESSION_MAX_RUNTIME_MS) {
+        const maxMinutes = Math.round(SESSION_MAX_RUNTIME_MS / 60000);
+        console.error(`[SEQ] Session ${sessionId} exceeded maximum runtime of ${maxMinutes} minutes (elapsed: ${Math.round(sessionElapsedMs / 1000)}s) — terminating`);
+        await storage.createAuditLog({
+          sessionId,
+          action: "session_runtime_timeout",
+          details: {
+            elapsedMs: sessionElapsedMs,
+            maxRuntimeMs: SESSION_MAX_RUNTIME_MS,
+            maxMinutes,
+            routeProfile,
+            phaseIndex: i,
+            completedPhases: [...completedPhaseIds],
+          },
+        });
+        await storage.markSessionFailedWithRetry(sessionId, i, `Session exceeded maximum runtime of ${maxMinutes} minutes`);
+        await storage.restoreSessionCredits(sessionId);
         break;
       }
 
@@ -13097,7 +13124,7 @@ Rules:
 
   app.patch("/api/public/display-mode-preference", async (req, res) => {
     try {
-      const token = req.headers["x-session-token"] as string;
+      const token = getSessionToken(req);
       if (!token) return res.status(401).json({ message: "Session token required" });
 
       const userSession = await storage.getUserSessionByToken(token);

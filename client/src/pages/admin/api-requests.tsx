@@ -161,10 +161,10 @@ export default function ApiRequests() {
                       <span className="font-medium" data-testid={`text-name-${req.id}`}>{req.fullName}</span>
                       {statusBadge(req.status)}
                     </div>
-                    <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                      <span className="flex items-center gap-1"><Mail className="w-3 h-3" />{req.email}</span>
-                      {req.company && <span className="flex items-center gap-1"><Building2 className="w-3 h-3" />{req.company}</span>}
-                      <span className="flex items-center gap-1"><Globe className="w-3 h-3" />{req.usageType}</span>
+                    <div className="flex items-center gap-4 text-sm text-muted-foreground min-w-0 flex-wrap">
+                      <span className="flex items-center gap-1 min-w-0"><Mail className="w-3 h-3 shrink-0" /><span className="truncate max-w-[200px]">{req.email}</span></span>
+                      {req.company && <span className="flex items-center gap-1 min-w-0"><Building2 className="w-3 h-3 shrink-0" /><span className="truncate max-w-[150px]">{req.company}</span></span>}
+                      <span className="flex items-center gap-1"><Globe className="w-3 h-3 shrink-0" />{req.usageType}</span>
                     </div>
                     <p className="text-sm text-muted-foreground line-clamp-2">{req.useCase}</p>
                   </div>

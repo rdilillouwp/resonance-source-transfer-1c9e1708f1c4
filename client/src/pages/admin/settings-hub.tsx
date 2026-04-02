@@ -28,7 +28,7 @@ function SchemaHealthPanel() {
     setRefreshing(true);
     try {
       const res = await fetch("/api/admin/schema-health?refresh=true", {
-        headers: { Authorization: `Bearer ${localStorage.getItem("adminToken") || ""}` },
+        credentials: "include",
       });
       if (res.ok) {
         queryClient.invalidateQueries({ queryKey: ["/api/admin/schema-health"] });

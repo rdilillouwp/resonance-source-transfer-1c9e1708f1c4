@@ -3,8 +3,12 @@ import * as https from "https";
 import * as fs from "fs";
 
 const BASE_URL = process.env.REPL_SLUG ? `https://${process.env.REPLIT_DOMAINS?.split(",")[0]}` : "http://localhost:5000";
-const ADMIN_EMAIL = "rdilillo@me.com";
-const ADMIN_PASSWORD = "Russ311DiL!110";
+const ADMIN_EMAIL = process.env.AUDIT_ADMIN_EMAIL;
+const ADMIN_PASSWORD = process.env.AUDIT_ADMIN_PASSWORD;
+if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
+  console.error("AUDIT_ADMIN_EMAIL and AUDIT_ADMIN_PASSWORD environment variables are required");
+  process.exit(1);
+}
 
 interface LiveTestResult {
   promptId: number;

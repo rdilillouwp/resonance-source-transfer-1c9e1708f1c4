@@ -441,10 +441,10 @@ export default function SessionRunner() {
 
   const displayModeMutation = useMutation({
     mutationFn: async (mode: string) => {
-      const token = localStorage.getItem("session_token") || sessionStorage.getItem("session_token");
       const res = await fetch("/api/public/display-mode-preference", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json", ...(token ? { "x-session-token": token } : {}) },
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({ displayMode: mode }),
       });
       if (!res.ok) {
