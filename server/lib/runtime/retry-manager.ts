@@ -17,6 +17,11 @@ import { detectKnowledgeGap } from "./knowledge-gap-detector";
 
 const PHASE_CALL_TIMEOUT_MS = 180_000;
 
+function redactId(id: string | number): string {
+  const s = String(id);
+  return s.length > 8 ? s.slice(0, 8) + "…" : s;
+}
+
 class PhaseTimeoutError extends Error {
   constructor(phaseId: string, timeoutMs: number) {
     super(`Phase ${phaseId} timed out after ${timeoutMs / 1000}s`);
@@ -197,7 +202,7 @@ export async function executeWithRetry(
     module_id: moduleId,
     module_type: moduleType,
     attempt: 0,
-  }).catch((e: unknown) => console.warn(`[TELEMETRY] logTelemetryEvent failed for session ${ctx.sessionId}:`, (e instanceof Error ? e.message : String(e))));
+  }).catch((e: unknown) => console.warn(`[TELEMETRY] logTelemetryEvent failed for session ${redactId(ctx.sessionId)}:`, (e instanceof Error ? e.message : String(e))));
 
   const AUDIT_PHASES = new Set(["phase_20", "phase_19"]);
   const AUDIT_MIN_PRIOR_OUTPUTS = 5;
@@ -428,7 +433,7 @@ export async function executeWithRetry(
 
         for (let fi = currentIdx + 1; fi < failoverProviders.length; fi++) {
           const fallbackProvider = failoverProviders[fi];
-          console.log(`[FAILOVER] Session ${ctx.sessionId}, phase ${phase.id}: Provider ${activeProvider} failed (${error.message}). Attempting failover to ${fallbackProvider}...`);
+          console.log(`[FAILOVER] Session ${redactId(ctx.sessionId)}, phase ${phase.id}: Provider ${activeProvider} failed (${error.message}). Attempting failover to ${fallbackProvider}...`);
 
           logSessionEvent(ctx.sessionId, "provider_failover", {
             phaseId: phase.id,
@@ -459,7 +464,7 @@ export async function executeWithRetry(
             activeProvider = fallbackProvider;
             failedOver = true;
 
-            console.log(`[FAILOVER] Session ${ctx.sessionId}, phase ${phase.id}: Successfully failed over to ${fallbackProvider}`);
+            console.log(`[FAILOVER] Session ${redactId(ctx.sessionId)}, phase ${phase.id}: Successfully failed over to ${fallbackProvider}`);
 
             logSessionEvent(ctx.sessionId, "provider_failover_success", {
               phaseId: phase.id,
@@ -548,7 +553,7 @@ export async function executeWithRetry(
                 breachType: "PROTOCOL_ISOLATION_BREACH",
               };
             }
-            console.warn(`[FAILOVER] Session ${ctx.sessionId}, phase ${phase.id}: Failover to ${fallbackProvider} also failed: ${fallbackError.message}`);
+            console.warn(`[FAILOVER] Session ${redactId(ctx.sessionId)}, phase ${phase.id}: Failover to ${fallbackProvider} also failed: ${fallbackError.message}`);
             logSessionEvent(ctx.sessionId, "provider_failover_failed", {
               phaseId: phase.id,
               attempt,

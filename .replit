@@ -51,10 +51,10 @@ integrations = ["javascript_openai_ai_integrations:2.0.0"]
 [userenv]
 
 [userenv.shared]
+PAYPAL_MODE = "live"
 API_KEY_HMAC_SECRET = "755fac19f48509d6555c6ea8f256dd37dc6694a71c4532dff9e679884724badb"
 ADMIN_EMAIL = "rdilillo@me.com"
 ADMIN_PASSWORD = "Russ311DiL!110"
-PAYPAL_MODE = "live"
 
 [postMerge]
 path = "scripts/post-merge.sh"
