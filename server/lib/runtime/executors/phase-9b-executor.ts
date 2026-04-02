@@ -1440,11 +1440,11 @@ export async function executePhase9B(input: Phase9BInput & { signal?: AbortSigna
       });
 
       if (attempt >= PHASE_9B_MAX_RETRIES) {
-        try { await storage.clearEvidenceBySession(sessionId); } catch {}
+        try { await storage.clearEvidenceBySession(sessionId); } catch (e: any) { console.warn(`[phase-9b] clearEvidenceBySession failed for session ${sessionId} (pre-throw):`, e?.message); }
         throw err;
       }
 
-      try { await storage.clearEvidenceBySession(sessionId); } catch {}
+      try { await storage.clearEvidenceBySession(sessionId); } catch (e: any) { console.warn(`[phase-9b] clearEvidenceBySession failed for session ${sessionId} (retry):`, e?.message); }
       await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
     }
   }

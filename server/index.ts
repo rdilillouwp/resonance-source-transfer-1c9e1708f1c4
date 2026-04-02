@@ -211,9 +211,25 @@ app.use((req, res, next) => {
   // It is the only port that is not firewalled.
   const port = parseInt(process.env.PORT || "5000", 10);
 
-  httpServer.listen({ port, host: "0.0.0.0", reusePort: true }, () => {
-    log(`serving on port ${port}`);
-  });
+  const startServer = (retriesLeft: number) => {
+    const onError = (err: NodeJS.ErrnoException) => {
+      if (err.code === "EADDRINUSE" && retriesLeft > 0) {
+        console.warn(`[STARTUP] Port ${port} in use — retrying in 2s (${retriesLeft} retries left)`);
+        httpServer.close(() => {
+          setTimeout(() => startServer(retriesLeft - 1), 2000);
+        });
+      } else {
+        console.error(`[STARTUP] Failed to bind port ${port}:`, err.message);
+        process.exit(1);
+      }
+    };
+    httpServer.once("error", onError);
+    httpServer.listen({ port, host: "0.0.0.0", reusePort: true }, () => {
+      httpServer.removeListener("error", onError);
+      log(`serving on port ${port}`);
+    });
+  };
+  startServer(5);
 
   const { storage } = await import("./storage");
 

@@ -560,7 +560,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
 
       let synthPhaseOutputsWithDiscard = synthPhaseOutputs;
       if (synthProgressiveState?.constraintSelection) {
-        await storage.touchLastPhaseCompleted(sessionId).catch(() => {});
+        await storage.touchLastPhaseCompleted(sessionId).catch((e: any) => console.warn(`[SYNTH] touchLastPhaseCompleted failed for session ${sessionId}:`, e?.message));
         try {
           const { runPreSynthesisEnforcementSequence } = await import("./constraint-selection-engine");
           const preSynthMode = createActiveModeFromAI(synthAIForTier);
@@ -656,9 +656,9 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
       }
 
       console.log(`[SYNTHESIS] Session ${sessionId}: Starting synthesis recovery ladder from ${synthPhaseOutputs.length} phase outputs...${interactionSignal ? ` (interaction: ${interactionSignal})` : ""}${synthGovernorTier ? ` (governorTier: ${synthGovernorTier})` : ""}`);
-      await storage.touchLastPhaseCompleted(sessionId).catch(() => {});
+      await storage.touchLastPhaseCompleted(sessionId).catch((e: any) => console.warn(`[SYNTH] touchLastPhaseCompleted failed for session ${sessionId}:`, e?.message));
       const synthHeartbeatInterval = setInterval(() => {
-        storage.touchLastPhaseCompleted(sessionId).catch(() => {});
+        storage.touchLastPhaseCompleted(sessionId).catch((e: any) => console.warn(`[SYNTH-HEARTBEAT] touchLastPhaseCompleted failed for session ${sessionId}:`, e?.message));
       }, 90_000);
       let synthResult;
       try {
@@ -704,7 +704,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
       });
       console.log(`[SYNTHESIS] Session ${sessionId}: triggered from finalizeSession`);
       console.log(`[SYNTHESIS] Session ${sessionId}: Synthesis complete via ${synthResult.synthesisModeUsed} (${synthResult.synthesizedOutput.length} chars, attempts=${synthResult.synthesisAttemptCount}, quality=${synthResult.qualityPass})`);
-      await storage.touchLastPhaseCompleted(sessionId).catch(() => {});
+      await storage.touchLastPhaseCompleted(sessionId).catch((e: any) => console.warn(`[SYNTH] touchLastPhaseCompleted failed for session ${sessionId}:`, e?.message));
 
       try {
         const { extractDecisionStateFromSynthesis, finalizeDecisionState, reconcileWithProgressiveState } = await import("./decision-state");
@@ -854,7 +854,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         severity: "critical",
       },
     });
-    await storage.updateSessionStandardError(sessionId, `SYNTHESIS_FAILURE: All recovery steps failed — ${(synthErr?.message || "Unknown").slice(0, 500)}`).catch(() => {});
+    await storage.updateSessionStandardError(sessionId, `SYNTHESIS_FAILURE: All recovery steps failed — ${(synthErr?.message || "Unknown").slice(0, 500)}`).catch((e: any) => console.warn(`[SYNTH] updateSessionStandardError failed for session ${sessionId}:`, e?.message));
   }
 
   const postSynthSession = await storage.getSession(sessionId);

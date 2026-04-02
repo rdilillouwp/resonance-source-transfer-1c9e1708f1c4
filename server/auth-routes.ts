@@ -245,7 +245,7 @@ export async function ensureAccountTables(): Promise<void> {
 
   await db.execute(sql`
     CREATE INDEX IF NOT EXISTS idx_sessions_account_id ON sessions(account_id) WHERE account_id IS NOT NULL
-  `).catch(() => {});
+  `).catch((e: any) => console.warn("[auth] idx_sessions_account_id creation skipped:", e?.message));
 
   await db.execute(sql`
     ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS account_id INTEGER REFERENCES accounts(id)
@@ -263,11 +263,11 @@ export async function ensureAccountTables(): Promise<void> {
 
   await db.execute(sql`
     ALTER TABLE invite_codes ADD COLUMN IF NOT EXISTS referral_slug TEXT UNIQUE
-  `).catch(() => {});
+  `).catch((e: any) => console.warn("[auth] invite_codes.referral_slug migration skipped:", e?.message));
 
   await db.execute(sql`
     ALTER TABLE access_requests ADD COLUMN IF NOT EXISTS referred_by TEXT
-  `).catch(() => {});
+  `).catch((e: any) => console.warn("[auth] access_requests.referred_by migration skipped:", e?.message));
 
   await db.execute(sql`
     CREATE TABLE IF NOT EXISTS rewards_claimed (

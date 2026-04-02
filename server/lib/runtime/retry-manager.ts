@@ -197,7 +197,7 @@ export async function executeWithRetry(
     module_id: moduleId,
     module_type: moduleType,
     attempt: 0,
-  }).catch(() => {});
+  }).catch((e: any) => console.warn(`[TELEMETRY] logTelemetryEvent failed for session ${ctx.sessionId}:`, e?.message));
 
   const AUDIT_PHASES = new Set(["phase_20", "phase_19"]);
   const AUDIT_MIN_PRIOR_OUTPUTS = 5;
@@ -221,7 +221,7 @@ export async function executeWithRetry(
         retries: 0,
         prompt_tokens: 0,
         completion_tokens: 0,
-      }).catch(() => {});
+      }).catch((e: any) => console.warn(`[TELEMETRY] Event log failed:`, e?.message));
 
       return {
         result: {
@@ -305,7 +305,7 @@ export async function executeWithRetry(
           module_type: moduleType,
           attempt,
           validation_errors: lastValidation!.corrections,
-        }).catch(() => {});
+        }).catch((e: any) => console.warn(`[TELEMETRY] Event log failed:`, e?.message));
       }
 
       retries = attempt;
@@ -437,7 +437,7 @@ export async function executeWithRetry(
             toProvider: fallbackProvider,
             errorMessage: error.message,
             timestamp: Date.now(),
-          }).catch(() => {});
+          }).catch((e: any) => console.warn(`[TELEMETRY] Event log failed:`, e?.message));
 
           try {
             const fallbackResult = await withCallTimeout(
@@ -467,7 +467,7 @@ export async function executeWithRetry(
               provider: fallbackProvider,
               originalProvider: ctx.provider,
               timestamp: Date.now(),
-            }).catch(() => {});
+            }).catch((e: any) => console.warn(`[TELEMETRY] Event log failed:`, e?.message));
 
             const MAX_CONTINUATIONS = 3;
             const CONTINUATION_TOKENS = 16000;
@@ -555,7 +555,7 @@ export async function executeWithRetry(
               provider: fallbackProvider,
               errorMessage: fallbackError.message,
               timestamp: Date.now(),
-            }).catch(() => {});
+            }).catch((e: any) => console.warn(`[TELEMETRY] Event log failed:`, e?.message));
           }
         }
 
@@ -570,7 +570,7 @@ export async function executeWithRetry(
               module_type: moduleType,
               attempt,
               timeout_ms: PHASE_CALL_TIMEOUT_MS,
-            }).catch(() => {});
+            }).catch((e: any) => console.warn(`[TELEMETRY] Event log failed:`, e?.message));
           }
           callError = error.message;
           output = `[MODEL ERROR]: ${error.message}`;
@@ -588,7 +588,7 @@ export async function executeWithRetry(
             module_type: moduleType,
             attempt,
             timeout_ms: PHASE_CALL_TIMEOUT_MS,
-          }).catch(() => {});
+          }).catch((e: any) => console.warn(`[TELEMETRY] Event log failed:`, e?.message));
         }
         callError = error.message;
         output = `[MODEL ERROR]: ${error.message}`;
@@ -622,7 +622,7 @@ export async function executeWithRetry(
           retries: 0,
           prompt_tokens: promptTokens,
           completion_tokens: completionTokens,
-        }).catch(() => {});
+        }).catch((e: any) => console.warn(`[TELEMETRY] Event log failed:`, e?.message));
 
         return {
           result: {
@@ -672,7 +672,7 @@ export async function executeWithRetry(
         missingSections: frdrRule.evidence || null,
         declaredFrame,
         presentSections: FRDR_REQUIRED_HEADINGS.filter(h => outputUpper.includes(h.toUpperCase())),
-      }).catch(() => {});
+      }).catch((e: any) => console.warn(`[TELEMETRY] Event log failed:`, e?.message));
     }
 
     // Check hardlock conditions
@@ -694,7 +694,7 @@ export async function executeWithRetry(
         attempt,
         outcome: exhaustedOutcome,
         validation_errors: validation.corrections,
-      }).catch(() => {});
+      }).catch((e: any) => console.warn(`[TELEMETRY] Event log failed:`, e?.message));
     }
 
     if (hardlockCheck.shouldHardlock) {
@@ -735,7 +735,7 @@ export async function executeWithRetry(
         retries,
         prompt_tokens: promptTokens,
         completion_tokens: completionTokens,
-      }).catch(() => {});
+      }).catch((e: any) => console.warn(`[TELEMETRY] Event log failed:`, e?.message));
       return {
         result: {
           phaseId: phase.id,
@@ -772,7 +772,7 @@ export async function executeWithRetry(
         validation_errors: validation.corrections,
         prompt_tokens: promptTokens,
         completion_tokens: completionTokens,
-      }).catch(() => {});
+      }).catch((e: any) => console.warn(`[TELEMETRY] Event log failed:`, e?.message));
       const ecFinal = classifyCorrectionsAsExternalConstraint(validation.corrections);
       if (ecFinal.isExternalConstraint) {
         externalConstraintRetries++;

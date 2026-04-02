@@ -161,7 +161,7 @@ export async function executePhase15B(input: Phase15BInput): Promise<Phase15BRes
     archetypes[0] || null,
     behavioralProfile,
     citations
-  ).catch(() => {});
+  ).catch((e: any) => console.warn(`[PHASE-15B] correlateSymbolsWithBehavior failed for session ${sessionId}:`, e?.message));
 
   await logSessionEvent(sessionId, "phase_15b_completed", {
     symbolicStrength,
