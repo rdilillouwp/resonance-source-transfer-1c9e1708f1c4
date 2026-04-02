@@ -20,9 +20,7 @@ import { createOrder, captureOrder, isPaypalConfigured } from "./lib/paypal-serv
 const API_KEY_SECRET = (() => {
   const secret = process.env.API_KEY_HMAC_SECRET;
   if (!secret) {
-    const fallback = require("crypto").randomBytes(32).toString("hex");
-    console.warn("[SECURITY] API_KEY_HMAC_SECRET not set — generated ephemeral key. Existing API keys will not validate until the secret is restored.");
-    return fallback;
+    throw new Error("[FATAL] API_KEY_HMAC_SECRET environment variable is required but not set. Set this secret before starting the server.");
   }
   return secret;
 })();
