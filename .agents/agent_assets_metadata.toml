@@ -684,3 +684,9 @@ id = "NqxqSTSsCidYOUTbJfLFU"
 uri = "file://RESONANCE_LIVE_VALIDATION_REPORT.md"
 type = "text"
 title = "RESONANCE Live System Validation Report — 18 Prompt Test"
+
+[[outputs]]
+id = "fK6ubuMh1Z6acIVV2Q-Ez"
+uri = "file://RESONANCE_Product_Evaluation.md"
+type = "text"
+title = "RESONANCE Product Evaluation Report"
