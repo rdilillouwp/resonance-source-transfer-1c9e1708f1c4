@@ -17,6 +17,7 @@ import { runGoalValidation } from "./goal-validation-engine";
 import { getMemoryContext } from "../memory-gate";
 import { createHash } from "crypto";
 import { createInitialDecisionState, mergeStateDelta, extractStateDeltaFromPhaseOutput, DecisionTerminalState, type DecisionState, type StateTransitionRecord } from "./decision-state";
+import { runDeterministicCognitionPipeline, validateCognitionStateIntegrity } from "./deterministic-cognition";
 import { detectPhaseCorruption, buildCorruptionRetryContext, createRunIntegrity, validateTerminalTruth, MAX_CORRUPTION_RECOVERY_ATTEMPTS, type RunIntegrity } from "./corruption-detector";
 import { isEnhancingPhase } from "./sufficiency-gate";
 import { evaluateTerminalExitDecision } from "./execution-governor";
@@ -2104,6 +2105,49 @@ async function advanceSessionInner(
         action: "cognitive_modeling_failed",
         details: { error: cogErrMsg.slice(0, 500), tier: cognitiveRouting.cognitiveTier },
       });
+    }
+  }
+
+  if (currentPhaseIndex === 0 && !sessionAI.deterministicCognition) {
+    try {
+      const cognitionResult = await runDeterministicCognitionPipeline(sessionId, userInput, governorTier);
+      if (!cognitionResult.bypassed) {
+        const integrityCheck = validateCognitionStateIntegrity(cognitionResult.state);
+        if (!integrityCheck.valid) {
+          console.warn(`[DETERMINISTIC-COGNITION] Session ${sessionId}: State integrity issues: ${integrityCheck.errors.join("; ")}`);
+          await logSessionEvent(sessionId, "deterministic_cognition_integrity_warning", { errors: integrityCheck.errors });
+        }
+        if (!cognitionResult.state.session_valid) {
+          const failReason = cognitionResult.state.failure_reason || "Deterministic cognition pipeline validation failed";
+          console.error(`[DETERMINISTIC-COGNITION] Session ${sessionId}: Session marked INVALID — ${failReason}`);
+          await logSessionEvent(sessionId, "deterministic_cognition_session_invalid", { failure_reason: failReason });
+          await storage.updateSessionStatus(sessionId, "hardlocked", currentPhaseIndex);
+          await storage.createAuditLog({
+            sessionId,
+            action: "deterministic_cognition_hardlock",
+            details: {
+              failure_reason: failReason,
+              output_status: cognitionResult.state.output_status,
+              trust_level: cognitionResult.state.trust_state?.trust_level ?? "unknown",
+              step_log: cognitionResult.state.execution_step_log,
+            },
+          });
+          return {
+            success: false,
+            hardlocked: true,
+            hardlockReason: `Deterministic cognition enforcement: ${failReason}`,
+            sessionComplete: false,
+            nextPhaseIndex: currentPhaseIndex,
+            message: `Session hardlocked by deterministic cognition enforcement: ${failReason}`,
+          };
+        }
+        console.log(`[DETERMINISTIC-COGNITION] Session ${sessionId}: Pipeline complete — status=${cognitionResult.state.output_status}, valid=${cognitionResult.state.session_valid}, trust=${cognitionResult.state.trust_state.trust_level}, selected=${cognitionResult.state.selection_state.selected_hypothesis_id}, multi=${cognitionResult.state.selection_state.forced_multi_outcome}`);
+      } else {
+        console.log(`[DETERMINISTIC-COGNITION] Session ${sessionId}: Bypassed (LOW complexity tier)`);
+      }
+    } catch (cognitionErr: any) {
+      console.error(`[DETERMINISTIC-COGNITION] Session ${sessionId}: Pipeline failed:`, cognitionErr?.message || String(cognitionErr));
+      await logSessionEvent(sessionId, "deterministic_cognition_pipeline_error", { error: (cognitionErr?.message || String(cognitionErr)).slice(0, 500) }).catch(() => {});
     }
   }
 
