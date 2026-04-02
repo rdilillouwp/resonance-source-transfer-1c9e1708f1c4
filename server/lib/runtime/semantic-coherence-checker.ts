@@ -2,6 +2,8 @@ export interface CoherenceResult {
   score: number;
   passed: boolean;
   issues: string[];
+  enforcement_verdict: "pass" | "degraded" | "fail";
+  trust_impact: string[];
 }
 
 const COHERENCE_TIMEOUT_MS = 15000;
@@ -13,43 +15,59 @@ export function checkInterPhaseCoherence(
   totalPhases: number
 ): CoherenceResult {
   if (totalPhases <= 3) {
-    return { score: 1.0, passed: true, issues: [] };
+    return { score: 1.0, passed: true, issues: [], enforcement_verdict: "pass", trust_impact: [] };
   }
 
   if (priorOutputs.length === 0) {
-    return { score: 1.0, passed: true, issues: [] };
+    return { score: 1.0, passed: true, issues: [], enforcement_verdict: "pass", trust_impact: [] };
   }
 
   const issues: string[] = [];
+  const trust_impact: string[] = [];
   let score = 1.0;
 
   const entityScore = checkEntityContinuity(currentOutput, priorOutputs, userInput);
   if (entityScore < 0.3) {
     issues.push(`Entity continuity low: ${(entityScore * 100).toFixed(0)}% of prior entities carried forward`);
+    trust_impact.push("entity_continuity_critical_failure");
     score -= 0.3;
   } else if (entityScore < 0.5) {
     issues.push(`Entity continuity moderate: ${(entityScore * 100).toFixed(0)}% of prior entities carried forward`);
+    trust_impact.push("entity_continuity_degraded");
     score -= 0.15;
   }
 
   const contradictionCheck = detectContradictions(currentOutput, priorOutputs);
   if (contradictionCheck.found) {
     issues.push(`Potential contradictions detected: ${contradictionCheck.details}`);
+    trust_impact.push("cross_phase_contradiction_detected");
     score -= 0.25;
   }
 
   const toneShift = detectToneShift(currentOutput, priorOutputs);
   if (toneShift > 0.6) {
     issues.push(`Significant tone shift detected (${(toneShift * 100).toFixed(0)}% divergence)`);
+    trust_impact.push("tone_shift_significant");
     score -= 0.15;
   }
 
   score = Math.max(0, Math.min(1, score));
 
+  let enforcement_verdict: "pass" | "degraded" | "fail";
+  if (score >= 0.7) {
+    enforcement_verdict = "pass";
+  } else if (score >= 0.4) {
+    enforcement_verdict = "degraded";
+  } else {
+    enforcement_verdict = "fail";
+  }
+
   return {
     score,
     passed: score >= 0.4,
     issues,
+    enforcement_verdict,
+    trust_impact,
   };
 }
 

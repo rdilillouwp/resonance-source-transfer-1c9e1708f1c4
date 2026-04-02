@@ -937,6 +937,15 @@ async function runSequentialLoop(
       if (phaseResult.success && phaseResult.result?.output && currentPhaseId) {
         const loopAIAdapt = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
         const govAdapt = governorAdaptRoute(governorTier, currentPhaseId, phaseResult.result.output, routePhases, completedPhaseIds, undefined, { originalInput: input, isDecisionSession: !!loopAIAdapt.isDecisionSession });
+        if (govAdapt.preSkipRecords && govAdapt.preSkipRecords.length > 0) {
+          try {
+            const skipAI = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
+            const existingSkips = (skipAI.skipRecords as Array<Record<string, unknown>>) || [];
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              skipRecords: [...existingSkips, ...govAdapt.preSkipRecords],
+            });
+          } catch (_) {}
+        }
         if (govAdapt.adaptation.added.length > 0 || govAdapt.adaptation.removed.length > 0) {
           if (govAdapt.approved && govAdapt.newRoute) {
             routePhases = govAdapt.newRoute;
@@ -10220,6 +10229,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       const lowDepthCandidate = isLowDepthCandidate(input.trim());
 
+      let initialPreSkipRecords: Array<{ phaseId: string; classification: string; reason: string; trustImpact: string }> = [];
       let detected: {
         profile: "full" | "creative" | "analysis" | "psych" | "express";
         phaseIds: string[];
@@ -10255,6 +10265,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           routeDepthLabel: getPublicRouteLabel("low-depth"),
         };
         detected.rationale.push("User selected EXPRESS mode — forced express pipeline via Governor");
+        if (govResult.preSkipRecords) initialPreSkipRecords = govResult.preSkipRecords;
         if (govResult.detectionResult.phaseIds.length > 6) {
           complexityWarning = "This input has significant depth. EXPRESS mode may miss important nuances. Consider ANALYZE for thorough results.";
         }
@@ -10262,6 +10273,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         const govResult = governorDetectRoute(input, inputContentType, analysisType, null, "HIGH");
         detected = govResult.detectionResult;
         detected.rationale.push("User selected ANALYZE mode — enforced full analysis pipeline via Governor");
+        if (govResult.preSkipRecords) initialPreSkipRecords = govResult.preSkipRecords;
         if (govResult.adjustments.length > 0) {
           for (const adj of govResult.adjustments) {
             detected.rationale.push(`[GOVERNOR] ${adj}`);
@@ -10270,6 +10282,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       } else {
         const govResult = governorDetectRoute(input, inputContentType, analysisType);
         detected = govResult.detectionResult;
+        if (govResult.preSkipRecords) initialPreSkipRecords = govResult.preSkipRecords;
         if (govResult.adjustments.length > 0) {
           for (const adj of govResult.adjustments) {
             detected.rationale.push(`[GOVERNOR] ${adj}`);
@@ -10429,6 +10442,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         return res.status(500).json({ message: "Failed to initialize session." });
       }
       const session = _sessionRef;
+
+      if (initialPreSkipRecords.length > 0) {
+        storage.updateSessionAdaptiveIntelligence(session.id, {
+          skipRecords: initialPreSkipRecords,
+        }).catch(err => console.error(`[SKIP-RECORDS] Failed to persist initial pre-skip records for session ${session.id}:`, err));
+      }
 
       const userDisplayPreference = runUserSession?.displayModePreference ?? null;
       const sessionDisplayMode = detectDisplayMode(
@@ -10944,6 +10963,16 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               }
               if (!shouldSkipRouteAdaptation(sessionInevitableMode)) {
                 const govAdapt = governorAdaptRoute(governorSessionTier, currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: (detected.routeMutationLog as RouteMutationLog | null)?.lowDepthEntry === true, originalInput: input });
+                if (govAdapt.preSkipRecords && govAdapt.preSkipRecords.length > 0) {
+                  try {
+                    const pskSess = await storage.getSession(session.id);
+                    const pskAI = (pskSess?.adaptiveIntelligence as Record<string, unknown>) || {};
+                    const pskExisting = (pskAI.skipRecords as Array<Record<string, unknown>>) || [];
+                    await storage.updateSessionAdaptiveIntelligence(session.id, {
+                      skipRecords: [...pskExisting, ...govAdapt.preSkipRecords],
+                    });
+                  } catch (_) {}
+                }
                 if (govAdapt.adaptation.added.length > 0 || govAdapt.adaptation.removed.length > 0) {
                   if (govAdapt.approved && govAdapt.newRoute) {
                     liveRoute = govAdapt.newRoute;
@@ -11468,6 +11497,16 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                     console.error(`[structure-stream] Extraction failed for comp session ${currentSid}:`, structErr);
                   }
                   const govAdapt = governorAdaptRoute(governorSessionTier, currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: (detected.routeMutationLog as RouteMutationLog | null)?.lowDepthEntry === true, originalInput: compEnrichedInput });
+                  if (govAdapt.preSkipRecords && govAdapt.preSkipRecords.length > 0) {
+                    try {
+                      const pskCS = await storage.getSession(currentSid);
+                      const pskCSAI = (pskCS?.adaptiveIntelligence as Record<string, unknown>) || {};
+                      const pskCSExisting = (pskCSAI.skipRecords as Array<Record<string, unknown>>) || [];
+                      await storage.updateSessionAdaptiveIntelligence(currentSid, {
+                        skipRecords: [...pskCSExisting, ...govAdapt.preSkipRecords],
+                      });
+                    } catch (_) {}
+                  }
                   if (govAdapt.adaptation.added.length > 0 || govAdapt.adaptation.removed.length > 0) {
                     if (govAdapt.approved && govAdapt.newRoute) {
                       liveRoute = govAdapt.newRoute;

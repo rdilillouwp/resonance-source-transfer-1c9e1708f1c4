@@ -22,6 +22,89 @@ export interface SpineGroundingResult {
   matchedEntities: number;
 }
 
+export interface SpineIntegrityResult {
+  passed: boolean;
+  entityGroundingPassed: boolean;
+  entityOverlapRatio: number;
+  contradictionDetected: boolean;
+  enforcement_verdict: "pass" | "degraded" | "fail";
+  trust_impact: string[];
+}
+
+const SPINE_GROUNDING_ENFORCEMENT_THRESHOLD = 0.10;
+
+export function validateSpineIntegrity(
+  spineText: string,
+  userInput: string,
+  priorPhaseConclusions: string[],
+): SpineIntegrityResult {
+  const trust_impact: string[] = [];
+  
+  const spineEntities = extractEntities(spineText);
+  const inputEntities = extractEntities(userInput);
+  
+  let entityOverlapRatio = 0;
+  if (inputEntities.size > 0 && spineEntities.size > 0) {
+    let matched = 0;
+    for (const entity of spineEntities) {
+      if (inputEntities.has(entity)) matched++;
+    }
+    entityOverlapRatio = matched / spineEntities.size;
+  } else if (spineEntities.size === 0) {
+    entityOverlapRatio = 0;
+  } else {
+    entityOverlapRatio = 1;
+  }
+  
+  const entityGroundingPassed = entityOverlapRatio >= SPINE_GROUNDING_ENFORCEMENT_THRESHOLD;
+  if (!entityGroundingPassed) {
+    trust_impact.push(`spine_entity_grounding_failed: overlap=${(entityOverlapRatio * 100).toFixed(1)}%`);
+  }
+  
+  let contradictionDetected = false;
+  if (priorPhaseConclusions.length > 0) {
+    for (const conclusion of priorPhaseConclusions) {
+      const contradictionPatterns = [
+        { affirm: /\b(strongly recommend|clearly the best|should definitely)\b/i, negate: /\b(not recommended|should avoid|inadvisable)\b/i },
+        { affirm: /\b(high risk|risky|dangerous)\b/i, negate: /\b(low risk|minimal risk|safe)\b/i },
+      ];
+      for (const pattern of contradictionPatterns) {
+        if (pattern.affirm.test(conclusion) && pattern.negate.test(spineText)) {
+          contradictionDetected = true;
+          trust_impact.push("spine_contradicts_prior_conclusion");
+          break;
+        }
+        if (pattern.negate.test(conclusion) && pattern.affirm.test(spineText)) {
+          contradictionDetected = true;
+          trust_impact.push("spine_contradicts_prior_conclusion");
+          break;
+        }
+      }
+      if (contradictionDetected) break;
+    }
+  }
+  
+  const passed = entityGroundingPassed && !contradictionDetected;
+  
+  let enforcement_verdict: "pass" | "degraded" | "fail";
+  if (passed) {
+    enforcement_verdict = "pass";
+  } else if (entityGroundingPassed && contradictionDetected) {
+    enforcement_verdict = "degraded";
+  } else {
+    enforcement_verdict = "fail";
+  }
+  
+  return {
+    passed,
+    entityGroundingPassed,
+    entityOverlapRatio,
+    contradictionDetected,
+    enforcement_verdict,
+    trust_impact,
+  };
+}
+
 function extractEntities(text: string): Set<string> {
   const entities = new Set<string>();
   const words = text.toLowerCase().replace(/[^a-z0-9\s'-]/g, " ").split(/\s+/).filter(w => w.length > 3);
@@ -198,8 +281,8 @@ export function formatSpineForContext(spine: RuntimeSpine, index: number): strin
     lines.push(`SIGNALS: ${spine.reloadTriggers.join(", ")}`);
   }
 
-  if (spine.entityOverlapScore < 1.0) {
-    lines.push(`ENTITY_OVERLAP: ${(spine.entityOverlapScore * 100).toFixed(0)}%`);
+  if (spine.groundingScore !== undefined && spine.groundingScore < 1.0) {
+    lines.push(`ENTITY_OVERLAP: ${(spine.groundingScore * 100).toFixed(0)}%`);
   }
 
   lines.push("KEY FINDINGS:");

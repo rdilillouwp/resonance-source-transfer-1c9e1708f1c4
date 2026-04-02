@@ -1,5 +1,5 @@
 import type { DecisionState } from "./decision-state";
-import { evaluateSufficiency, evaluateTerminalExit, isPsychEligibleInput, isEnhancingPhase, getLastCoreCriticalPhaseIndex, runSufficiencyGate } from "./sufficiency-gate";
+import { evaluateSufficiency, evaluateTerminalExit, isPsychEligibleInput, isEnhancingPhase } from "./sufficiency-gate";
 import { logTelemetryEvent, logSessionEvent } from "./audit-logger";
 import { classifyDecisionInput, enforceDecisionRoute, applyDecisionRouteAuthority, validateDecisionRouteAuthority, type DecisionClassification, type RouteAuthoritySource, DECISION_CORE_PHASES } from "./decision-route-authority";
 
@@ -87,7 +87,7 @@ export interface ExecutionBudget {
 export const TIER_BUDGETS: Record<GovernorTier, ExecutionBudget> = {
   LOW: { maxCalls: 8, maxTimeMs: 120_000 },
   MEDIUM: { maxCalls: 18, maxTimeMs: 300_000 },
-  HIGH: { maxCalls: 30, maxTimeMs: 600_000 },
+  HIGH: { maxCalls: 36, maxTimeMs: 600_000 },
 };
 
 export type SynthesisPolicy = "single_shot" | "bounded_retry" | "full_ladder";
@@ -133,6 +133,7 @@ export interface PhaseSkipDecision {
   skip: boolean;
   reason: string;
   authority: "governor";
+  skipReason?: "content_type_mismatch" | "psych_not_eligible" | "redundant_for_prompt_class" | "low_cognitive_load_route";
 }
 
 export interface PreflightResult {
@@ -461,40 +462,34 @@ export function shouldSkipPhase(
   phaseIndex: number,
   phaseRoute: string[],
 ): PhaseSkipDecision {
+  const { isRequiredPhase } = require("./phase-classification");
+  const phaseIsRequired: boolean = isRequiredPhase(phaseId);
+
   const skipRule = CONTENT_TYPE_SKIP_MAP[phaseId];
   if (skipRule && !skipRule.requiresAny.some(rx => rx.test(userInput))) {
-    return {
-      phaseId,
-      skip: true,
-      reason: "Content type mismatch — no relevant signals in input",
-      authority: "governor",
-    };
-  }
-
-  if (phaseIndex > 0 && phaseId.startsWith("psych_") && !isPsychEligibleInput(userInput)) {
-    const psychSuffCheck = evaluateSufficiency(decisionState);
-    const decisionUnstable = !psychSuffCheck.sufficient || psychSuffCheck.score < 6;
-
-    if (!decisionUnstable) {
+    if (phaseIsRequired) {
+      console.log(`[GOVERNOR] Phase ${phaseId} is REQUIRED — content-type skip BLOCKED`);
+    } else {
       return {
         phaseId,
         skip: true,
-        reason: `Psych phase gated — input not psych-eligible and decision stable (score=${psychSuffCheck.score}/9)`,
+        reason: "Content type mismatch — no relevant signals in input",
         authority: "governor",
+        skipReason: "content_type_mismatch",
       };
     }
   }
 
-  const lastCoreCriticalIdx = getLastCoreCriticalPhaseIndex(phaseRoute);
-  if (phaseIndex > 0 && phaseIndex > lastCoreCriticalIdx && isEnhancingPhase(phaseId) && !phaseId.startsWith("psych_")) {
-    const gateResult = runSufficiencyGate(decisionState, phaseRoute, phaseIndex, userInput);
-
-    if (gateResult.gateTriggered && gateResult.skippablePhaseIds.includes(phaseId)) {
+  if (phaseIndex > 0 && phaseId.startsWith("psych_") && !isPsychEligibleInput(userInput)) {
+    if (phaseIsRequired) {
+      console.log(`[GOVERNOR] Phase ${phaseId} is REQUIRED — psych skip BLOCKED`);
+    } else {
       return {
         phaseId,
         skip: true,
-        reason: `Sufficiency gate passed — enhancing phase skippable (score=${gateResult.sufficiency.score}/9)`,
+        reason: "Psych phase gated — input not psych-eligible",
         authority: "governor",
+        skipReason: "psych_not_eligible",
       };
     }
   }
@@ -572,6 +567,7 @@ export interface GovernorRouteSelection {
   decisionClassification: DecisionClassification;
   isDecisionSession: boolean;
   routeProfile: string | null;
+  preSkipRecords: Array<{ phaseId: string; classification: string; reason: string; trustImpact: string }>;
 }
 
 export function governorDetectRoute(
@@ -625,20 +621,17 @@ export function governorDetectRoute(
     }
   }
 
-  if (finalPhaseIds.length > budget.maxCalls && !isDecisionSession) {
-    const excess = finalPhaseIds.length - budget.maxCalls;
-    adjustments.push(`Route trimmed: ${excess} trailing phases removed to fit ${tier} tier budget of ${budget.maxCalls}`);
-    finalPhaseIds = finalPhaseIds.slice(0, budget.maxCalls);
-  } else if (finalPhaseIds.length > budget.maxCalls && isDecisionSession) {
-    adjustments.push(`Decision session exempt from budget trimming: ${finalPhaseIds.length} phases retained (budget=${budget.maxCalls})`);
+  if (finalPhaseIds.length > budget.maxCalls) {
+    adjustments.push(`Phase count ${finalPhaseIds.length} exceeds budget ${budget.maxCalls} — all phases retained (no budget trimming)`);
   }
 
+  const preSkipRecords: Array<{ phaseId: string; classification: string; reason: string; trustImpact: string }> = [];
   if (!isDecisionSession) {
-    const skipDecisions: Array<{ idx: number; phaseId: string; reason: string }> = [];
+    const skipDecisions: Array<{ idx: number; phaseId: string; reason: string; skipReason?: string }> = [];
     for (let i = 0; i < finalPhaseIds.length; i++) {
       const skip = shouldSkipPhase(tier, finalPhaseIds[i], input, null, i, finalPhaseIds);
       if (skip.skip) {
-        skipDecisions.push({ idx: i, phaseId: finalPhaseIds[i], reason: skip.reason });
+        skipDecisions.push({ idx: i, phaseId: finalPhaseIds[i], reason: skip.reason, skipReason: skip.skipReason });
       }
     }
 
@@ -646,6 +639,15 @@ export function governorDetectRoute(
       const skipIds = new Set(skipDecisions.map(s => s.phaseId));
       finalPhaseIds = finalPhaseIds.filter(id => !skipIds.has(id));
       adjustments.push(`${skipDecisions.length} phases pre-skipped by governor: ${skipDecisions.map(s => s.phaseId).join(", ")}`);
+      for (const sd of skipDecisions) {
+        const { getPhaseClassification } = require("./phase-classification");
+        preSkipRecords.push({
+          phaseId: sd.phaseId,
+          classification: getPhaseClassification(sd.phaseId),
+          reason: sd.skipReason || "content_type_mismatch",
+          trustImpact: "none — pre-route skip on non-required phase",
+        });
+      }
     }
   }
 
@@ -658,6 +660,7 @@ export function governorDetectRoute(
     decisionClassification,
     isDecisionSession,
     routeProfile: isDecisionSession ? "decision" : null,
+    preSkipRecords,
   };
 }
 
@@ -669,7 +672,7 @@ export function governorAdaptRoute(
   completedPhaseIds: Set<string>,
   initialTier?: ComplexityTier,
   options?: { lowDepthEntry?: boolean; originalInput?: string; isDecisionSession?: boolean },
-): { adaptation: RouteAdaptation; approved: boolean; newRoute: string[] | null; reason: string; authority: "governor" } {
+): { adaptation: RouteAdaptation; approved: boolean; newRoute: string[] | null; reason: string; authority: "governor"; preSkipRecords: Array<{ phaseId: string; classification: string; reason: string; trustImpact: string }> } {
   if (!_legacyAdapt || !_legacyApply) {
     throw new Error("[GOVERNOR] Legacy route delegates not registered — call registerLegacyRouteDelegates first");
   }
@@ -688,23 +691,17 @@ export function governorAdaptRoute(
   }
 
   if (adaptation.added.length === 0 && adaptation.removed.length === 0) {
-    return { adaptation, approved: true, newRoute: null, reason: "No route changes proposed", authority: "governor" };
+    return { adaptation, approved: true, newRoute: null, reason: "No route changes proposed", authority: "governor", preSkipRecords: [] };
   }
 
   const budget = TIER_BUDGETS[tier];
   const projectedPhaseCount = currentRoute.length + adaptation.added.length - adaptation.removed.length;
 
-  if (projectedPhaseCount > budget.maxCalls) {
-    return {
-      adaptation,
-      approved: false,
-      newRoute: null,
-      reason: `Route adaptation rejected: projected ${projectedPhaseCount} phases exceeds ${tier} tier budget of ${budget.maxCalls} calls`,
-      authority: "governor",
-    };
-  }
-
   const newRoute = _legacyApply(currentRoute, adaptation, completedPhaseIds);
+
+  if (projectedPhaseCount > budget.maxCalls) {
+    console.warn(`[GOVERNOR] Route adaptation: projected ${projectedPhaseCount} phases exceeds ${tier} tier budget of ${budget.maxCalls} — approved without trimming`);
+  }
 
   return {
     adaptation,
@@ -712,6 +709,7 @@ export function governorAdaptRoute(
     newRoute,
     reason: `Route adaptation approved by governor (tier=${tier}, projected=${projectedPhaseCount}/${budget.maxCalls})`,
     authority: "governor",
+    preSkipRecords: [],
   };
 }
 
@@ -736,20 +734,16 @@ export function governorValidateRoute(
   const adjustments: string[] = [];
   let finalPhaseIds = [...proposedPhaseIds];
 
-  const isDecisionValidation = decisionState?.inputType === "decision";
-  if (finalPhaseIds.length > budget.maxCalls && !isDecisionValidation) {
-    const excess = finalPhaseIds.length - budget.maxCalls;
-    adjustments.push(`Route trimmed: ${excess} trailing phases removed to fit ${tier} tier budget of ${budget.maxCalls}`);
-    finalPhaseIds = finalPhaseIds.slice(0, budget.maxCalls);
-  } else if (finalPhaseIds.length > budget.maxCalls && isDecisionValidation) {
-    adjustments.push(`Decision session exempt from budget trimming: ${finalPhaseIds.length} phases retained`);
+  if (finalPhaseIds.length > budget.maxCalls) {
+    adjustments.push(`Phase count ${finalPhaseIds.length} exceeds budget ${budget.maxCalls} — all phases retained (no budget trimming)`);
   }
 
-  const skipDecisions: Array<{ idx: number; phaseId: string; reason: string }> = [];
+  const adaptPreSkipRecords: Array<{ phaseId: string; classification: string; reason: string; trustImpact: string }> = [];
+  const skipDecisions: Array<{ idx: number; phaseId: string; reason: string; skipReason?: string }> = [];
   for (let i = 0; i < finalPhaseIds.length; i++) {
     const skip = shouldSkipPhase(tier, finalPhaseIds[i], input, decisionState, i, finalPhaseIds);
     if (skip.skip) {
-      skipDecisions.push({ idx: i, phaseId: finalPhaseIds[i], reason: skip.reason });
+      skipDecisions.push({ idx: i, phaseId: finalPhaseIds[i], reason: skip.reason, skipReason: skip.skipReason });
     }
   }
 
@@ -757,6 +751,15 @@ export function governorValidateRoute(
     const skipIds = new Set(skipDecisions.map(s => s.phaseId));
     finalPhaseIds = finalPhaseIds.filter(id => !skipIds.has(id));
     adjustments.push(`${skipDecisions.length} phases pre-skipped by governor: ${skipDecisions.map(s => s.phaseId).join(", ")}`);
+    for (const sd of skipDecisions) {
+      const { getPhaseClassification } = require("./phase-classification");
+      adaptPreSkipRecords.push({
+        phaseId: sd.phaseId,
+        classification: getPhaseClassification(sd.phaseId),
+        reason: sd.skipReason || "content_type_mismatch",
+        trustImpact: "none — pre-route skip on non-required phase",
+      });
+    }
   }
 
   const decisionClass = classifyDecisionInput(input);
@@ -768,6 +771,7 @@ export function governorValidateRoute(
     decisionClassification: decisionClass,
     isDecisionSession: decisionClass.isDecision,
     routeProfile: decisionClass.isDecision ? "decision" : null,
+    preSkipRecords: adaptPreSkipRecords,
   };
 }
 

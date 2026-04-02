@@ -1,6 +1,7 @@
 import { callModel } from "./providers";
 import { logSessionEvent } from "./audit-logger";
 import { getMinimumCandidateCount, createInactiveMode } from "./inevitable-decision-mode";
+import { parseAtomicConstraints, type AtomicConstraint } from "./phase-classification";
 import {
   type ConstraintCategory,
   type ConstraintSelectionCandidate,
@@ -920,6 +921,18 @@ export async function extractConstraintsFromPhaseOutputs(
     const category = classifyConstraintLocally(entry.text);
     return buildCandidate(entry.text, category, userInput, entry.fromPhase, entry.isPsych, entry.source);
   });
+
+  const mergedTexts = candidates.map(c => c.constraint);
+  const atomicConstraints = parseAtomicConstraints(mergedTexts);
+  if (atomicConstraints.length > candidates.length) {
+    for (const ac of atomicConstraints) {
+      const alreadyExists = candidates.some(c => c.constraint.toLowerCase().includes(ac.text.toLowerCase()));
+      if (!alreadyExists && ac.text.length > 15) {
+        const category = classifyConstraintLocally(ac.text);
+        candidates.push(buildCandidate(ac.text, category, userInput, false, false, "phase_output"));
+      }
+    }
+  }
 
   return candidates;
 }

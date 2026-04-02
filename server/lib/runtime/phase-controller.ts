@@ -5,8 +5,9 @@ import { computeCanonicalStepHash, hashText, CURRENT_PROOF_VERSION } from "./pro
 import type { ProtocolDefinition, PhaseExecutionContext, PhaseExecutionResult, PhaseCompletionSignal, PhaseCompletionStatus, AnalysisTypeSelection } from "./types";
 import { PACKAGING_PHASE_IDS } from "./types";
 import { logSessionEvent, logRuntimeSpine } from "./audit-logger";
-import { extractSpineFromOutput, formatSpineForContext, type RuntimeSpine } from "./spine-generator";
+import { extractSpineFromOutput, formatSpineForContext, validateSpineIntegrity, type RuntimeSpine } from "./spine-generator";
 import { checkInterPhaseCoherence } from "./semantic-coherence-checker";
+import { getPhaseClassification, isRequiredPhase, type PhaseSkipRecord, type PhaseSkipReason } from "./phase-classification";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
 import { runObservationAdapter } from "./observation-schema-adapter";
 import type { ProviderName } from "./providers";
@@ -2171,6 +2172,30 @@ async function advanceSessionInner(
       : isPsychSkip ? "phase_skipped_psych_irrelevant"
       : "phase_skipped_sufficiency";
 
+    const classification = getPhaseClassification(currentPhase.id);
+    const skipReason: PhaseSkipReason = governorSkipDecision.skipReason || "content_type_mismatch";
+    const trustImpact = classification === "REQUIRED_ENFORCEMENT_PHASE"
+      ? "required_phase_skipped_trust_degraded"
+      : "optional_phase_skipped_no_impact";
+
+    const skipRecord: PhaseSkipRecord = {
+      phaseId: currentPhase.id,
+      classification,
+      reason: skipReason,
+      trustImpact,
+    };
+
+    try {
+      const skipSession = await storage.getSession(sessionId);
+      const skipAI = (skipSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const existingSkipRecords = (skipAI.skipRecords as PhaseSkipRecord[]) || [];
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        skipRecords: [...existingSkipRecords, skipRecord],
+      });
+    } catch (skipRecErr: any) {
+      console.warn(`[GOVERNOR] Session ${sessionId}: Failed to persist skip record:`, skipRecErr?.message);
+    }
+
     await storage.createAuditLog({
       sessionId,
       action: auditAction,
@@ -2179,9 +2204,12 @@ async function advanceSessionInner(
         phaseName: currentPhase.name,
         reason: governorSkipDecision.reason,
         authority: governorSkipDecision.authority,
+        classification,
+        skipReason,
+        trustImpact,
       },
     });
-    console.log(`[GOVERNOR] Session ${sessionId}: Skipping ${currentPhase.id} (${currentPhase.name}) — ${governorSkipDecision.reason}`);
+    console.log(`[GOVERNOR] Session ${sessionId}: Skipping ${currentPhase.id} (${currentPhase.name}) [${classification}] — ${governorSkipDecision.reason}`);
     return {
       success: true,
       hardlocked: false,
@@ -2444,6 +2472,8 @@ async function advanceSessionInner(
       providerUsed: null,
       executionUnitId: null,
       executionMode: null,
+      coherenceScore: null,
+      semanticVerdict: null,
     });
     const { executePhase9B } = await import("./executors/phase-9b-executor");
     try {
@@ -2593,6 +2623,8 @@ async function advanceSessionInner(
       providerUsed: null,
       executionUnitId: null,
       executionMode: null,
+      coherenceScore: null,
+      semanticVerdict: null,
     });
     const { executePhase15B } = await import("./executors/phase-15b-executor");
     const symbolExtractions = await storage.getSymbolExtractionsBySession(sessionId);
@@ -2819,6 +2851,18 @@ async function advanceSessionInner(
     }
   }
 
+  let phaseEnforcementFailed = false;
+
+  if (result.status === "passed" && isRequiredPhase(currentPhase.id) && (!result.output || (typeof result.output === "string" && result.output.trim().length < 20))) {
+    phaseEnforcementFailed = true;
+    console.error(`[ENFORCEMENT-GATE] Session ${sessionId} phase ${currentPhase.id}: Required phase produced empty/insufficient output (${typeof result.output === "string" ? result.output.trim().length : 0} chars) — treating as enforcement skip`);
+    await logSessionEvent(sessionId, "required_phase_empty_output", {
+      phaseId: currentPhase.id,
+      outputLength: typeof result.output === "string" ? result.output.trim().length : 0,
+      classification: "REQUIRED_ENFORCEMENT_PHASE",
+    });
+  }
+
   if (result.status === "passed" && result.output) {
     if (!shouldSkipSpineExtraction(inevitableMode)) {
       const priorPhaseIds = phases.slice(0, currentPhaseIndex).map((p: any) => p.id);
@@ -2832,6 +2876,69 @@ async function advanceSessionInner(
         userInput
       );
       logRuntimeSpine(sessionId, currentPhase.id, spine as unknown as Record<string, unknown>).catch(err => console.error(`[runtime-spine] Failed to log runtime spine for session ${sessionId}:`, err));
+
+      try {
+        const priorConclusions = Object.values(priorOutputs).filter(v => typeof v === "string").slice(-3) as string[];
+        const spineText = [spine.keyFindings, ...(spine.reloadTriggers || [])].filter(Boolean).join(" ");
+        const spineIntegrity = validateSpineIntegrity(spineText, userInput, priorConclusions);
+        if (!spineIntegrity.passed) {
+          const phaseRequired = isRequiredPhase(currentPhase.id);
+          if (phaseRequired) {
+            phaseEnforcementFailed = true;
+            console.error(`[SPINE-INTEGRITY-GATE] Session ${sessionId} phase ${currentPhase.id}: ENFORCEMENT GATE BLOCKED — integrity=${spineIntegrity.enforcement_verdict}, grounding=${spineIntegrity.entityGroundingPassed}, contradiction=${spineIntegrity.contradictionDetected}`);
+            await logSessionEvent(sessionId, "spine_enforcement_gate_triggered", {
+              phaseId: currentPhase.id,
+              enforcement_verdict: spineIntegrity.enforcement_verdict,
+              entityGroundingPassed: spineIntegrity.entityGroundingPassed,
+              contradictionDetected: spineIntegrity.contradictionDetected,
+              entityOverlapRatio: spineIntegrity.entityOverlapRatio,
+              classification: "REQUIRED_ENFORCEMENT_PHASE",
+              executionBlocked: true,
+            });
+          } else {
+            console.warn(`[SPINE-INTEGRITY] Session ${sessionId} phase ${currentPhase.id}: integrity=${spineIntegrity.enforcement_verdict} (optional phase — advisory only)`);
+          }
+        }
+        const spineRecord = {
+          passed: spineIntegrity.passed,
+          enforcement_verdict: spineIntegrity.enforcement_verdict,
+          entityOverlapRatio: spineIntegrity.entityOverlapRatio,
+          contradictionDetected: spineIntegrity.contradictionDetected,
+          phaseId: currentPhase.id,
+          timestamp: Date.now(),
+        };
+        const spineSession = await storage.getSession(sessionId);
+        const spineAI = (spineSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+        const spineHistory = (spineAI.spineIntegrityHistory as Array<Record<string, unknown>>) || [];
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          spineIntegrityResult: spineRecord,
+          spineIntegrityHistory: [...spineHistory, spineRecord],
+        });
+      } catch (spineErr: any) {
+        const phaseRequired = isRequiredPhase(currentPhase.id);
+        if (phaseRequired) {
+          phaseEnforcementFailed = true;
+          console.error(`[SPINE-INTEGRITY-GATE] Session ${sessionId} phase ${currentPhase.id}: Enforcement gate error on REQUIRED phase — BLOCKING — ${spineErr?.message?.slice(0, 200)}`);
+          const failRecord = {
+            passed: false,
+            enforcement_verdict: "fail",
+            error: spineErr?.message?.slice(0, 200),
+            phaseId: currentPhase.id,
+            timestamp: Date.now(),
+          };
+          try {
+            const errSpineSession = await storage.getSession(sessionId);
+            const errSpineAI = (errSpineSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+            const errSpineHistory = (errSpineAI.spineIntegrityHistory as Array<Record<string, unknown>>) || [];
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              spineIntegrityResult: failRecord,
+              spineIntegrityHistory: [...errSpineHistory, failRecord],
+            });
+          } catch (_) {}
+        } else {
+          console.warn(`[SPINE-INTEGRITY] Session ${sessionId} phase ${currentPhase.id}: Integrity check error on optional phase (fail-open) — ${spineErr?.message?.slice(0, 200)}`);
+        }
+      }
     }
 
     if (currentPhaseIndex > 0) {
@@ -2945,14 +3052,79 @@ async function advanceSessionInner(
           contradictionDetected: semanticResult.contradictionDetected,
           unsupportedInference: semanticResult.unsupportedInference,
         });
+
+        const phaseRequiredForSemantic = isRequiredPhase(currentPhase.id);
+        const semanticPassed = semanticResult.verdict === "pass" || (semanticResult.verdict === "repairable" && !phaseRequiredForSemantic);
+        const enforcementVerdict = semanticResult.verdict === "pass" ? "pass"
+          : semanticResult.verdict === "major_failure" ? "fail"
+          : (semanticResult.verdict === "repairable" && phaseRequiredForSemantic) ? "degraded"
+          : "degraded";
+        const semRecord = {
+          passed: semanticPassed,
+          enforcement_verdict: enforcementVerdict,
+          coherenceScore: semanticResult.coherenceScore,
+          verdict: semanticResult.verdict,
+          phaseId: currentPhase.id,
+          timestamp: Date.now(),
+        };
+        const semSession = await storage.getSession(sessionId);
+        const semAI = (semSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+        const semHistory = (semAI.semanticValidationHistory as Array<Record<string, unknown>>) || [];
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          semanticValidationResult: semRecord,
+          semanticValidationHistory: [...semHistory, semRecord],
+        });
+
+        if (enforcementVerdict === "fail" && isRequiredPhase(currentPhase.id)) {
+          phaseEnforcementFailed = true;
+          console.error(`[SEMANTIC-VERIFY-GATE] Session ${sessionId} phase ${currentPhase.id}: ENFORCEMENT GATE BLOCKED — verdict=${semanticResult.verdict}, coherence=${semanticResult.coherenceScore}/10. Required phase semantic validation did not pass.`);
+          await logSessionEvent(sessionId, "semantic_enforcement_gate_failed", {
+            phaseId: currentPhase.id,
+            verdict: semanticResult.verdict,
+            coherenceScore: semanticResult.coherenceScore,
+            classification: "REQUIRED_ENFORCEMENT_PHASE",
+            executionBlocked: true,
+          });
+        }
       } catch (semErr: any) {
-        console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhase.id}: Verification error (fail-open) — ${semErr?.message?.slice(0, 200)}`)
+        const phaseRequired = isRequiredPhase(currentPhase.id);
+        if (phaseRequired) {
+          phaseEnforcementFailed = true;
+          console.error(`[SEMANTIC-VERIFY-GATE] Session ${sessionId} phase ${currentPhase.id}: Enforcement gate error on REQUIRED phase — BLOCKING — ${semErr?.message?.slice(0, 200)}`);
+          const semFailRecord = {
+            passed: false,
+            enforcement_verdict: "fail",
+            error: semErr?.message?.slice(0, 200),
+            phaseId: currentPhase.id,
+            timestamp: Date.now(),
+          };
+          try {
+            const errSemSession = await storage.getSession(sessionId);
+            const errSemAI = (errSemSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+            const errSemHistory = (errSemAI.semanticValidationHistory as Array<Record<string, unknown>>) || [];
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              semanticValidationResult: semFailRecord,
+              semanticValidationHistory: [...errSemHistory, semFailRecord],
+            });
+          } catch (_) {}
+        } else {
+          console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhase.id}: Verification error on optional phase (fail-open) — ${semErr?.message?.slice(0, 200)}`);
+        }
       }
     }
 
     if (phaseIsCorrupted) {
       console.warn(`[MERGE-PROTECTION] Session ${sessionId} phase ${currentPhase.id}: Corrupted phase — state merge BLOCKED`);
       await logSessionEvent(sessionId, "corrupted_merge_blocked", { phaseId: currentPhase.id });
+    } else if (phaseEnforcementFailed) {
+      console.warn(`[ENFORCEMENT-GATE] Session ${sessionId} phase ${currentPhase.id}: Enforcement gate failed on REQUIRED phase — state merge BLOCKED, output degraded`);
+      await logSessionEvent(sessionId, "enforcement_gate_merge_blocked", { phaseId: currentPhase.id });
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        enforcementGateFailures: [
+          ...((((await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown>)?.enforcementGateFailures as string[]) || []),
+          currentPhase.id,
+        ],
+      }).catch(() => {});
     } else {
       try {
         await progressiveDecisionStateMerge(sessionId, currentPhase.id, result.output, userInput, session);
@@ -2963,7 +3135,7 @@ async function advanceSessionInner(
   }
 
   let terminalExitTriggered = false;
-  if (result.status === "passed" && !phaseIsCorrupted) {
+  if (result.status === "passed" && !phaseIsCorrupted && !phaseEnforcementFailed) {
     try {
       const postMergeSession = await storage.getSession(sessionId);
       const postMergeAI = (postMergeSession?.adaptiveIntelligence as Record<string, unknown>) || {};
@@ -2981,7 +3153,22 @@ async function advanceSessionInner(
 
         if (allRemainingEnhancing) {
           terminalExitTriggered = true;
-          console.log(`[GOVERNOR/TERMINAL-EXIT] Session ${sessionId}: Terminal exit triggered after ${currentPhase.id} — ${terminalCheck.reason} (authority: ${terminalCheck.authority}, ${remainingPhases.length} enhancing phases skipped)`);
+          const skippedByTerminal = remainingPhases.map((p: any) => p.id);
+          console.log(`[GOVERNOR/TERMINAL-EXIT] Session ${sessionId}: Terminal exit triggered after ${currentPhase.id} — ${terminalCheck.reason} (authority: ${terminalCheck.authority}, ${skippedByTerminal.length} enhancing phases skipped)`);
+          const terminalSkipRecords = skippedByTerminal.map((pid: string) => ({
+            phaseId: pid,
+            classification: getPhaseClassification(pid),
+            reason: "low_cognitive_load_route" as const,
+            trustImpact: "none — terminal exit on optional enhancing phase",
+          }));
+          try {
+            const termSession = await storage.getSession(sessionId);
+            const termAI = (termSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+            const existingSkips = (termAI.skipRecords as Array<Record<string, unknown>>) || [];
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              skipRecords: [...existingSkips, ...terminalSkipRecords],
+            });
+          } catch (_) {}
           await storage.createAuditLog({
             sessionId,
             action: "terminal_exit_triggered",
@@ -2989,8 +3176,9 @@ async function advanceSessionInner(
               afterPhaseId: currentPhase.id,
               reason: terminalCheck.reason,
               authority: terminalCheck.authority,
-              remainingPhasesSkipped: remainingPhases.map((p: any) => p.id),
+              remainingPhasesSkipped: skippedByTerminal,
               allRemainingWereEnhancing: true,
+              skipRecordsCreated: terminalSkipRecords.length,
             },
           });
         } else {

@@ -378,6 +378,8 @@ export async function executePhase(
     providerUsed: null,
     executionUnitId: null,
     executionMode: null,
+    coherenceScore: null,
+    semanticVerdict: null,
   });
 
   const retryResult = await executeWithRetry(ctx, phaseExec.id);

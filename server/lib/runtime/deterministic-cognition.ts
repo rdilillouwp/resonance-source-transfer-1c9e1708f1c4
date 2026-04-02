@@ -50,11 +50,21 @@ export interface UncertaintyMap {
   confidence_level: "high" | "medium" | "low";
 }
 
+export type SelectionMode =
+  | "single_hypothesis_selected"
+  | "meta_conclusion_selected"
+  | "multi_outcome_unresolved"
+  | "selection_failed";
+
 export interface SelectionState {
   selected_hypothesis_id: string | null;
   competing_hypothesis_ids: string[];
   selection_reason: string;
   forced_multi_outcome: boolean;
+  selection_mode: SelectionMode;
+  selected_object_type: "hypothesis" | "meta_conclusion" | "none";
+  selection_blockers: string[];
+  meta_conclusion?: string;
 }
 
 export type CognitionOutputStatus = "certified" | "degraded";
@@ -126,11 +136,15 @@ export function runDeterministicSelection(hypotheses: Hypothesis[]): SelectionSt
   const nonFailed = sorted.filter(h => h.adversarial_result.verdict !== "fail");
 
   if (nonFailed.length === 0) {
+    const allFailed = sorted.every(h => h.adversarial_result.verdict === "fail");
     return {
       selected_hypothesis_id: null,
       competing_hypothesis_ids: sorted.map(h => h.id),
       selection_reason: "All hypotheses failed adversarial evaluation — forced multi-outcome",
       forced_multi_outcome: true,
+      selection_mode: allFailed ? "selection_failed" : "multi_outcome_unresolved",
+      selected_object_type: "none",
+      selection_blockers: ["all_hypotheses_failed_adversarial"],
     };
   }
 
@@ -140,11 +154,16 @@ export function runDeterministicSelection(hypotheses: Hypothesis[]): SelectionSt
     const second = nonFailed[1];
     const gap = top.composite_score - second.composite_score;
     if (gap < 1.0) {
+      const metaConclusion = `Evidence is insufficient to select a single hypothesis. ${nonFailed.length} hypotheses remain viable with score gap ${gap.toFixed(2)}. Remaining: ${nonFailed.map(h => `${h.id} (${h.composite_score.toFixed(2)})`).join(", ")}`;
       return {
         selected_hypothesis_id: null,
         competing_hypothesis_ids: nonFailed.map(h => h.id),
-        selection_reason: `Score gap ${gap.toFixed(2)} < 1.0 between top hypotheses — forced multi-outcome`,
+        selection_reason: `Score gap ${gap.toFixed(2)} < 1.0 between top hypotheses — meta-conclusion selected`,
         forced_multi_outcome: true,
+        selection_mode: "meta_conclusion_selected",
+        selected_object_type: "meta_conclusion",
+        selection_blockers: [`score_gap_insufficient: ${gap.toFixed(2)}`],
+        meta_conclusion: metaConclusion,
       };
     }
   }
@@ -154,6 +173,9 @@ export function runDeterministicSelection(hypotheses: Hypothesis[]): SelectionSt
     competing_hypothesis_ids: nonFailed.filter(h => h.id !== top.id).map(h => h.id),
     selection_reason: `Hypothesis ${top.id} selected with composite score ${top.composite_score.toFixed(2)}`,
     forced_multi_outcome: false,
+    selection_mode: "single_hypothesis_selected",
+    selected_object_type: "hypothesis",
+    selection_blockers: [],
   };
 }
 
@@ -567,7 +589,27 @@ function step9ConstructFinalOutput(
 ): string {
   const lines: string[] = [];
 
-  if (selectionState.forced_multi_outcome) {
+  lines.push(`[SELECTION_MODE: ${selectionState.selection_mode}]`);
+
+  if (selectionState.selection_mode === "meta_conclusion_selected") {
+    lines.push(`[META-CONCLUSION — ${outputStatus.toUpperCase()}]`);
+    lines.push("");
+    lines.push("SYSTEM IS SELECTING A META-CONCLUSION: Evidence is insufficient for singular hypothesis selection.");
+    lines.push("");
+    if (selectionState.meta_conclusion) {
+      lines.push(selectionState.meta_conclusion);
+      lines.push("");
+    }
+    lines.push("Remaining viable hypotheses:");
+    for (const hId of selectionState.competing_hypothesis_ids) {
+      const h = hypotheses.find(x => x.id === hId);
+      if (h) {
+        lines.push(`- ${h.id} (score: ${h.composite_score.toFixed(2)}, verdict: ${h.adversarial_result.verdict}): ${h.summary}`);
+      }
+    }
+    lines.push("");
+    lines.push(`Reason: ${selectionState.selection_reason}`);
+  } else if (selectionState.forced_multi_outcome) {
     lines.push(`[MULTI-OUTCOME — ${outputStatus.toUpperCase()}]`);
     lines.push("");
     lines.push("Multiple hypotheses remain viable. No single hypothesis can be selected with confidence.");
@@ -816,6 +858,8 @@ function createEmptyState(): DeterministicCognitionState {
     selection_state: {
       selected_hypothesis_id: null, competing_hypothesis_ids: [],
       selection_reason: "", forced_multi_outcome: false,
+      selection_mode: "selection_failed", selected_object_type: "none",
+      selection_blockers: ["uninitialized"],
     },
     trust_state: {
       trust_level: "untrusted", fragility_score: 10, degradation_reasons: ["uninitialized"],
@@ -844,6 +888,17 @@ async function persistCognitionState(sessionId: number, state: DeterministicCogn
         failure_reason: state.failure_reason,
         revision_used: state.revision_used,
         anti_rationalization_locked: state.anti_rationalization_locked,
+        selection_mode: state.selection_state.selection_mode,
+        selected_object_type: state.selection_state.selected_object_type,
+        meta_conclusion: state.selection_state.meta_conclusion || null,
+      },
+      selectionRecord: {
+        selection_mode: state.selection_state.selection_mode,
+        selected_object_id: state.selection_state.selected_hypothesis_id,
+        selected_object_type: state.selection_state.selected_object_type,
+        selection_reason: state.selection_state.selection_reason,
+        selection_competitors: state.selection_state.competing_hypothesis_ids,
+        selection_blockers: state.selection_state.selection_blockers,
       },
     });
   } catch (err) {

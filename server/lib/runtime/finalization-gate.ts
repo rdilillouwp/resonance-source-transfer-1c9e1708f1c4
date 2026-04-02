@@ -1,4 +1,15 @@
 import { storage } from "../../storage";
+import {
+  type TrustInputs,
+  type ExecutionCoverage,
+  type SelectionMode,
+  type PhaseSkipRecord,
+  computeExecutionCoverage,
+  buildTrustInputs,
+  isCertificationForbidden,
+  shouldForceDegraded,
+  isRequiredPhase,
+} from "./phase-classification";
 
 export type OutputStatus = "certified" | "degraded" | "failed" | "hardlocked";
 export type FinalStatus =
@@ -22,28 +33,136 @@ export interface FinalizationResult {
     stuckRunningPhases: string[];
     degradedSubsystems: string[];
     evidenceAlignmentPassed: boolean | null;
+    trustInputs: TrustInputs | null;
+    executionCoverage: ExecutionCoverage | null;
+    certificationForbiddenReasons: string[];
+    forcedDegradedReasons: string[];
   };
+}
+
+function isCognitionGradeRun(ai: Record<string, unknown>): boolean {
+  return !!(ai.deterministicCognition || ai.selectionRecord || ai.cognitiveTrustAssessment);
+}
+
+function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInputs | null {
+  if (!isCognitionGradeRun(ai)) {
+    return null;
+  }
+
+  const selectionRecord = ai.selectionRecord as {
+    selection_mode?: SelectionMode;
+    selection_competitors?: string[];
+    selection_blockers?: string[];
+  } | undefined;
+
+  const deterministicCognition = ai.deterministicCognition as {
+    selection_state?: {
+      selection_mode?: SelectionMode;
+      competing_hypothesis_ids?: string[];
+      forced_multi_outcome?: boolean;
+    };
+    trust_state?: {
+      trust_level?: string;
+      degradation_reasons?: string[];
+    };
+    hypotheses?: Array<{
+      adversarial_result?: { verdict?: string };
+      scores?: { assumption_fragility?: number };
+    }>;
+    uncertainty_map?: { confidence_level?: string };
+  } | undefined;
+
+  const cognitiveTrustAssessment = ai.cognitiveTrustAssessment as {
+    certificationBlocked?: boolean;
+    adversarialSurvived?: boolean;
+  } | undefined;
+
+  const qualityGate = ai.qualityGate as { passed?: boolean } | undefined;
+
+  const semanticValidationHistory = (ai.semanticValidationHistory as Array<{ passed: boolean }>) || [];
+  const semanticValidation = ai.semanticValidationResult as {
+    enforcement_verdict?: string;
+    passed?: boolean;
+  } | undefined;
+
+  const spineIntegrityHistory = (ai.spineIntegrityHistory as Array<{ passed: boolean }>) || [];
+  const spineIntegrity = ai.spineIntegrityResult as {
+    passed?: boolean;
+    enforcement_verdict?: string;
+  } | undefined;
+
+  const hasExplicitSelection = !!(selectionRecord?.selection_mode || deterministicCognition?.selection_state?.selection_mode);
+  const selectionMode: SelectionMode = selectionRecord?.selection_mode
+    || deterministicCognition?.selection_state?.selection_mode
+    || "selection_failed";
+
+  const competitors = selectionRecord?.selection_competitors
+    || deterministicCognition?.selection_state?.competing_hypothesis_ids
+    || [];
+
+  const hypotheses = deterministicCognition?.hypotheses || [];
+  const hasAdversarialFailure = hypotheses.some(h =>
+    h.adversarial_result?.verdict === "fail"
+  ) && (cognitiveTrustAssessment?.adversarialSurvived !== true);
+
+  const hasFragileAssumption = hypotheses.some(h =>
+    (h.scores?.assumption_fragility ?? 0) >= 7
+  );
+
+  const uncertaintyLevel: "high" | "medium" | "low" =
+    (deterministicCognition?.uncertainty_map?.confidence_level as "high" | "medium" | "low") || "medium";
+
+  const anySemanticFailed = semanticValidationHistory.some(h => h.passed === false);
+  const semanticValidationPassed = anySemanticFailed
+    ? false
+    : (semanticValidation ? semanticValidation.passed === true : true);
+
+  const anySpineFailed = spineIntegrityHistory.some(h => h.passed === false);
+  const spineIntegrityPassed = anySpineFailed
+    ? false
+    : (spineIntegrity ? spineIntegrity.passed === true : true);
+
+  return buildTrustInputs({
+    selectionMode,
+    competingHypothesisCount: competitors.length,
+    unresolvedConflict: selectionMode === "multi_outcome_unresolved" || selectionMode === "meta_conclusion_selected",
+    adversarialFailure: hasAdversarialFailure,
+    fragileAssumption: hasFragileAssumption,
+    enforcementSkipped: false,
+    insufficientEvidence: selectionMode === "selection_failed",
+    uncertaintyLevel,
+    qualityGateDegraded: qualityGate?.passed === false,
+    semanticValidationPassed,
+    spineIntegrityPassed,
+    epistemicGroundingPassed: true,
+  });
 }
 
 export async function computeFinalizationGate(sessionId: number): Promise<FinalizationResult> {
   const session = await storage.getSession(sessionId);
+  const emptyDetails = {
+    completedPhases: 0,
+    requiredPhases: 0,
+    hasPublicDecisionOutput: false,
+    hasSynthesizedOutput: false,
+    hasStandardOutput: false,
+    validationPassed: null as boolean | null,
+    timedOutPhases: [] as string[],
+    stuckRunningPhases: [] as string[],
+    degradedSubsystems: [] as string[],
+    evidenceAlignmentPassed: null as boolean | null,
+    trustInputs: null as TrustInputs | null,
+    executionCoverage: null as ExecutionCoverage | null,
+    certificationForbiddenReasons: [] as string[],
+    forcedDegradedReasons: [] as string[],
+  };
+
   if (!session) {
     return {
       finalStatus: "failed",
       outputStatus: "failed",
       failureReason: "Session not found",
-      details: {
-        completedPhases: 0,
-        requiredPhases: 0,
-        hasPublicDecisionOutput: false,
-        hasSynthesizedOutput: false,
-        hasStandardOutput: false,
-        validationPassed: null,
-        timedOutPhases: [],
-        stuckRunningPhases: [],
-        degradedSubsystems: [],
-        evidenceAlignmentPassed: null,
-      },
+      details: emptyDetails,
     };
   }
 
@@ -52,27 +171,17 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
       finalStatus: "hardlocked",
       outputStatus: "hardlocked",
       failureReason: `Session hardlocked: ${session.standardError || "integrity violation"}`,
-      details: {
-        completedPhases: 0,
-        requiredPhases: 0,
-        hasPublicDecisionOutput: false,
-        hasSynthesizedOutput: false,
-        hasStandardOutput: false,
-        validationPassed: null,
-        timedOutPhases: [],
-        stuckRunningPhases: [],
-        degradedSubsystems: [],
-        evidenceAlignmentPassed: null,
-      },
+      details: emptyDetails,
     };
   }
 
   const phaseExecs = await storage.getPhaseExecutions(sessionId);
-  const phaseRoute = session.phaseRoute || [];
+  const phaseRoute: string[] = (session.phaseRoute as string[]) || [];
   const requiredPhases = phaseRoute.length;
 
   const passedPhases = phaseExecs.filter(pe => pe.status === "passed");
   const completedPhases = passedPhases.length;
+  const executedPhaseIds = passedPhases.map(pe => pe.phaseId);
   const timedOutPhases = phaseExecs.filter(pe => pe.status === "timed_out").map(pe => pe.phaseId);
   const stuckRunningPhases = phaseExecs.filter(pe => pe.status === "executing" || pe.status === "retrying" || pe.status === "running").map(pe => pe.phaseId);
 
@@ -99,6 +208,33 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     ? (evidenceAlignment.verdict === "pass" || evidenceAlignment.passed === true)
     : null;
 
+  const skipRecords: PhaseSkipRecord[] = (ai.skipRecords as PhaseSkipRecord[]) || [];
+  const enforcementGateFailures: string[] = (ai.enforcementGateFailures as string[]) || [];
+
+  const allSkippedIds = phaseRoute.filter(pid => !executedPhaseIds.includes(pid));
+  const recordedSkipIds = new Set(skipRecords.map(r => r.phaseId));
+  const missingSkipRecordIds = allSkippedIds.filter(pid => !recordedSkipIds.has(pid));
+  const missingRequiredSkipRecords = missingSkipRecordIds.filter(pid => isRequiredPhase(pid));
+  const hasUnrecordedSkips = missingSkipRecordIds.length > 0;
+
+  const preRouteSkipIds = skipRecords
+    .filter(r => r.trustImpact?.includes("pre-route"))
+    .map(r => r.phaseId)
+    .filter(pid => !phaseRoute.includes(pid));
+  const executionCoverage = computeExecutionCoverage(phaseRoute, executedPhaseIds, skipRecords, enforcementGateFailures, preRouteSkipIds);
+  const trustInputs = extractTrustInputsFromAI(ai);
+
+  if (executionCoverage.route_required_enforcement_skipped && trustInputs) {
+    trustInputs.route_required_enforcement_skipped = true;
+  }
+
+  if (trustInputs && (missingRequiredSkipRecords.length > 0 || enforcementGateFailures.length > 0)) {
+    trustInputs.route_required_enforcement_skipped = true;
+  }
+
+  const certForbidden = trustInputs ? isCertificationForbidden(trustInputs, executionCoverage) : { forbidden: false, reasons: [] };
+  const forceDegraded = trustInputs ? shouldForceDegraded(trustInputs) : { force: false, reasons: [] };
+
   const isDecisionSession = ai.isDecisionSession === true;
   const hasFullDeliverableOutput = isDecisionSession ? hasPublicDecisionOutput : (hasSynthesizedOutput || hasStandardOutput);
   const hasFallbackOutput = hasSynthesizedOutput || hasStandardOutput;
@@ -119,16 +255,29 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     outputStatus = "failed";
     finalStatus = "failed";
     failureReason = `${stuckRunningPhases.length} phase(s) still stuck in running state: ${stuckRunningPhases.join(", ")}`;
+  } else if (missingSkipRecordIds.length > 0) {
+    outputStatus = "failed";
+    finalStatus = "failed";
+    failureReason = `Silent skip integrity violation: ${missingSkipRecordIds.length} phase(s) skipped without skip record (${missingRequiredSkipRecords.length} required, ${missingSkipRecordIds.length - missingRequiredSkipRecords.length} optional): ${missingSkipRecordIds.join(", ")}`;
   } else if (hasFullDeliverableOutput && validationPassed === false) {
     outputStatus = "degraded";
     finalStatus = "degraded";
     failureReason = "Output was generated but failed validation checks";
   } else if (hasFullDeliverableOutput) {
-    const isDegraded = degradedSubsystems.length > 0 ||
+    const structuralDegraded = degradedSubsystems.length > 0 ||
       evidenceAlignmentPassed === false ||
-      (completedPhases < requiredPhases && requiredPhases > 0);
+      (completedPhases < requiredPhases && requiredPhases > 0) ||
+      enforcementGateFailures.length > 0;
 
-    if (isDegraded) {
+    if (certForbidden.forbidden) {
+      outputStatus = "degraded";
+      finalStatus = "degraded";
+      failureReason = `Certification forbidden: ${certForbidden.reasons.join("; ")}`;
+    } else if (forceDegraded.force) {
+      outputStatus = "degraded";
+      finalStatus = "degraded";
+      failureReason = `Trust-state forced degraded: ${forceDegraded.reasons.join("; ")}`;
+    } else if (structuralDegraded) {
       outputStatus = "degraded";
       finalStatus = "degraded";
       const reasons: string[] = [];
@@ -140,6 +289,12 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
       }
       if (evidenceAlignmentPassed === false) {
         reasons.push("Evidence alignment check failed");
+      }
+      if (missingSkipRecordIds.length > 0) {
+        reasons.push(`Phases skipped without skip record (${missingSkipRecordIds.length} total, ${missingRequiredSkipRecords.length} required): ${missingSkipRecordIds.join(", ")}`);
+      }
+      if (enforcementGateFailures.length > 0) {
+        reasons.push(`Enforcement gate failures: ${enforcementGateFailures.join(", ")}`);
       }
       failureReason = reasons.join("; ");
     } else {
@@ -171,6 +326,10 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     stuckRunningPhases,
     degradedSubsystems,
     evidenceAlignmentPassed,
+    trustInputs,
+    executionCoverage,
+    certificationForbiddenReasons: certForbidden.reasons,
+    forcedDegradedReasons: forceDegraded.reasons,
   };
 
   console.log(`[FINALIZATION-GATE] Session ${sessionId}: finalStatus=${finalStatus}, outputStatus=${outputStatus}, ` +
@@ -178,7 +337,10 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     `hasSynthesized=${hasSynthesizedOutput}, hasStandard=${hasStandardOutput}, ` +
     `validation=${validationPassed}, timedOut=[${timedOutPhases.join(",")}], ` +
     `stuck=[${stuckRunningPhases.join(",")}], degraded=[${degradedSubsystems.join(",")}], ` +
-    `evidenceAlignment=${evidenceAlignmentPassed}, reason=${failureReason || "none"}`);
+    `evidenceAlignment=${evidenceAlignmentPassed}, ` +
+    `enforcementCoverage=${executionCoverage.enforcement_coverage_ratio.toFixed(2)}, ` +
+    `certForbidden=${certForbidden.forbidden}, forceDegraded=${forceDegraded.force}, ` +
+    `reason=${failureReason || "none"}`);
 
   return { finalStatus, outputStatus, failureReason, details };
 }
@@ -215,6 +377,15 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
 
   await storage.updateSessionFinalizationStatus(sessionId, result.finalStatus, result.outputStatus, result.failureReason);
 
+  if (result.details.executionCoverage) {
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      executionCoverage: result.details.executionCoverage,
+      trustInputs: result.details.trustInputs,
+      certificationForbiddenReasons: result.details.certificationForbiddenReasons,
+      forcedDegradedReasons: result.details.forcedDegradedReasons,
+    });
+  }
+
   if (shouldAllowUpgrade && result.outputStatus === "certified" && session?.status === "completed_with_errors") {
     await storage.updateSessionStatus(sessionId, "completed", session.currentPhaseIndex ?? 0);
     console.log(`[FINALIZATION-GATE] Session ${sessionId}: Session status upgraded from completed_with_errors to completed (output is ${result.outputStatus})`);
@@ -227,7 +398,21 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
       finalStatus: result.finalStatus,
       outputStatus: result.outputStatus,
       failureReason: result.failureReason,
-      ...result.details,
+      completedPhases: result.details.completedPhases,
+      requiredPhases: result.details.requiredPhases,
+      hasPublicDecisionOutput: result.details.hasPublicDecisionOutput,
+      hasSynthesizedOutput: result.details.hasSynthesizedOutput,
+      hasStandardOutput: result.details.hasStandardOutput,
+      validationPassed: result.details.validationPassed,
+      timedOutPhases: result.details.timedOutPhases,
+      stuckRunningPhases: result.details.stuckRunningPhases,
+      degradedSubsystems: result.details.degradedSubsystems,
+      evidenceAlignmentPassed: result.details.evidenceAlignmentPassed,
+      enforcementCoverageRatio: result.details.executionCoverage?.enforcement_coverage_ratio ?? null,
+      certificationForbidden: result.details.certificationForbiddenReasons.length > 0,
+      certificationForbiddenReasons: result.details.certificationForbiddenReasons,
+      forcedDegraded: result.details.forcedDegradedReasons.length > 0,
+      forcedDegradedReasons: result.details.forcedDegradedReasons,
     },
   });
 

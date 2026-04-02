@@ -1,0 +1,324 @@
+export type PhaseClassification = "REQUIRED_ENFORCEMENT_PHASE" | "OPTIONAL_ENHANCEMENT_PHASE";
+
+export type SelectionMode =
+  | "single_hypothesis_selected"
+  | "meta_conclusion_selected"
+  | "multi_outcome_unresolved"
+  | "selection_failed";
+
+export type PhaseSkipReason =
+  | "content_type_mismatch"
+  | "redundant_for_prompt_class"
+  | "already_satisfied_by_prior_phase"
+  | "low_cognitive_load_route"
+  | "psych_not_eligible"
+  | "enforcement_gate_failed";
+
+export interface PhaseSkipRecord {
+  phaseId: string;
+  classification: PhaseClassification;
+  reason: PhaseSkipReason;
+  trustImpact: string;
+}
+
+export interface ExecutionCoverage {
+  total_expected_phases: number;
+  executed_phase_ids: string[];
+  skipped_phase_ids: string[];
+  skipped_required_phase_ids: string[];
+  skipped_optional_phase_ids: string[];
+  pre_route_skipped_phase_ids: string[];
+  coverage_ratio: number;
+  enforcement_coverage_ratio: number;
+  skip_records: PhaseSkipRecord[];
+  route_required_enforcement_skipped: boolean;
+}
+
+export interface SelectionRecord {
+  selection_mode: SelectionMode;
+  selected_object_id: string | null;
+  selected_object_type: "hypothesis" | "meta_conclusion" | "none";
+  selection_reason: string;
+  selection_competitors: string[];
+  selection_blockers: string[];
+}
+
+export interface TrustInputs {
+  selection_mode: SelectionMode;
+  competing_hypothesis_count: number;
+  unresolved_major_hypothesis_conflict: boolean;
+  adversarial_failure_unrepaired: boolean;
+  critical_fragile_assumption_present: boolean;
+  route_required_enforcement_skipped: boolean;
+  final_conclusion_is_insufficient_evidence: boolean;
+  uncertainty_level: "high" | "medium" | "low";
+  quality_gate_degraded: boolean;
+  semantic_validation_passed: boolean;
+  spine_integrity_passed: boolean;
+  epistemic_grounding_passed: boolean;
+}
+
+export interface AtomicConstraint {
+  id: string;
+  text: string;
+  type: "hard" | "soft";
+  source: "user_input" | "inferred" | "phase_output";
+  decision_relevance: "critical" | "significant" | "minor";
+  hard_or_soft: "hard" | "soft";
+}
+
+const PHASE_CLASSIFICATION_REGISTRY: Record<string, PhaseClassification> = {
+  "phase_1": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_2": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_3": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_4": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_5": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_6": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_7": "OPTIONAL_ENHANCEMENT_PHASE",
+  "phase_8": "OPTIONAL_ENHANCEMENT_PHASE",
+  "phase_9": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_10": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_11": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_12": "OPTIONAL_ENHANCEMENT_PHASE",
+  "phase_13": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_14": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_15": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_16": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_17": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_18": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_19": "OPTIONAL_ENHANCEMENT_PHASE",
+  "phase_20": "OPTIONAL_ENHANCEMENT_PHASE",
+  "phase_21": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_22": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_23": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_24": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_25": "OPTIONAL_ENHANCEMENT_PHASE",
+  "phase_26": "OPTIONAL_ENHANCEMENT_PHASE",
+  "phase_27": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_28": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_29": "OPTIONAL_ENHANCEMENT_PHASE",
+  "phase_30": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_31": "OPTIONAL_ENHANCEMENT_PHASE",
+  "phase_32": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_33": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_34": "OPTIONAL_ENHANCEMENT_PHASE",
+  "phase_35": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_36": "REQUIRED_ENFORCEMENT_PHASE",
+
+  "phase_9b": "REQUIRED_ENFORCEMENT_PHASE",
+  "phase_15b": "REQUIRED_ENFORCEMENT_PHASE",
+
+  "psych_1": "OPTIONAL_ENHANCEMENT_PHASE",
+  "psych_2": "OPTIONAL_ENHANCEMENT_PHASE",
+  "psych_3": "OPTIONAL_ENHANCEMENT_PHASE",
+  "psych_4": "OPTIONAL_ENHANCEMENT_PHASE",
+  "psych_5": "OPTIONAL_ENHANCEMENT_PHASE",
+  "psych_6": "OPTIONAL_ENHANCEMENT_PHASE",
+  "psych_7": "OPTIONAL_ENHANCEMENT_PHASE",
+  "psych_8": "OPTIONAL_ENHANCEMENT_PHASE",
+  "psych_9": "OPTIONAL_ENHANCEMENT_PHASE",
+  "psych_10": "OPTIONAL_ENHANCEMENT_PHASE",
+
+  "synthesis": "REQUIRED_ENFORCEMENT_PHASE",
+  "final_synthesis": "REQUIRED_ENFORCEMENT_PHASE",
+  "packaging": "REQUIRED_ENFORCEMENT_PHASE",
+};
+
+export function getPhaseClassification(phaseId: string): PhaseClassification {
+  const classification = PHASE_CLASSIFICATION_REGISTRY[phaseId];
+  if (!classification) {
+    console.error(`[PHASE-CLASSIFICATION] Unknown phase "${phaseId}" — not in registry. Treating as REQUIRED for safety.`);
+    return "REQUIRED_ENFORCEMENT_PHASE";
+  }
+  return classification;
+}
+
+export function isRequiredPhase(phaseId: string): boolean {
+  return getPhaseClassification(phaseId) === "REQUIRED_ENFORCEMENT_PHASE";
+}
+
+export function computeExecutionCoverage(
+  expectedPhaseIds: string[],
+  executedPhaseIds: string[],
+  skipRecords: PhaseSkipRecord[],
+  enforcementFailedPhaseIds: string[] = [],
+  preRouteSkippedPhaseIds: string[] = [],
+): ExecutionCoverage {
+  const executedSet = new Set(executedPhaseIds);
+  const enforcementFailedSet = new Set(enforcementFailedPhaseIds);
+  const effectivelyExecutedSet = new Set(
+    executedPhaseIds.filter(id => !enforcementFailedSet.has(id))
+  );
+
+  const skippedPhaseIds = expectedPhaseIds.filter(id => !effectivelyExecutedSet.has(id));
+
+  const skippedRequired = skippedPhaseIds.filter(id => isRequiredPhase(id));
+  const skippedOptional = skippedPhaseIds.filter(id => !isRequiredPhase(id));
+
+  const allExpectedIncludingPreRoute = expectedPhaseIds.length + preRouteSkippedPhaseIds.length;
+  const totalEffective = effectivelyExecutedSet.size;
+  const allRequiredIncludingPreRoute = [
+    ...expectedPhaseIds.filter(id => isRequiredPhase(id)),
+    ...preRouteSkippedPhaseIds.filter(id => isRequiredPhase(id)),
+  ];
+  const totalRequired = allRequiredIncludingPreRoute.length;
+  const requiredEffective = expectedPhaseIds.filter(id => isRequiredPhase(id) && effectivelyExecutedSet.has(id)).length;
+
+  return {
+    total_expected_phases: allExpectedIncludingPreRoute,
+    executed_phase_ids: [...effectivelyExecutedSet],
+    skipped_phase_ids: skippedPhaseIds,
+    skipped_required_phase_ids: skippedRequired,
+    skipped_optional_phase_ids: skippedOptional,
+    pre_route_skipped_phase_ids: preRouteSkippedPhaseIds,
+    coverage_ratio: allExpectedIncludingPreRoute > 0 ? totalEffective / allExpectedIncludingPreRoute : 0,
+    enforcement_coverage_ratio: totalRequired > 0 ? requiredEffective / totalRequired : 1,
+    skip_records: skipRecords,
+    route_required_enforcement_skipped: skippedRequired.length > 0 || preRouteSkippedPhaseIds.some(id => isRequiredPhase(id)),
+  };
+}
+
+export function buildTrustInputs(params: {
+  selectionMode: SelectionMode;
+  competingHypothesisCount: number;
+  unresolvedConflict: boolean;
+  adversarialFailure: boolean;
+  fragileAssumption: boolean;
+  enforcementSkipped: boolean;
+  insufficientEvidence: boolean;
+  uncertaintyLevel: "high" | "medium" | "low";
+  qualityGateDegraded: boolean;
+  semanticValidationPassed: boolean;
+  spineIntegrityPassed: boolean;
+  epistemicGroundingPassed?: boolean;
+}): TrustInputs {
+  return {
+    selection_mode: params.selectionMode,
+    competing_hypothesis_count: params.competingHypothesisCount,
+    unresolved_major_hypothesis_conflict: params.unresolvedConflict,
+    adversarial_failure_unrepaired: params.adversarialFailure,
+    critical_fragile_assumption_present: params.fragileAssumption,
+    route_required_enforcement_skipped: params.enforcementSkipped,
+    final_conclusion_is_insufficient_evidence: params.insufficientEvidence,
+    uncertainty_level: params.uncertaintyLevel,
+    quality_gate_degraded: params.qualityGateDegraded,
+    semantic_validation_passed: params.semanticValidationPassed,
+    spine_integrity_passed: params.spineIntegrityPassed,
+    epistemic_grounding_passed: params.epistemicGroundingPassed ?? true,
+  };
+}
+
+export function isCertificationForbidden(trustInputs: TrustInputs, executionCoverage: ExecutionCoverage): { forbidden: boolean; reasons: string[] } {
+  const reasons: string[] = [];
+
+  if (executionCoverage.enforcement_coverage_ratio < 1.0) {
+    reasons.push(`enforcement_coverage_ratio=${executionCoverage.enforcement_coverage_ratio.toFixed(2)} < 1.0 — required phases skipped: ${executionCoverage.skipped_required_phase_ids.join(", ")}`);
+  }
+
+  if (trustInputs.unresolved_major_hypothesis_conflict) {
+    reasons.push("unresolved_major_hypothesis_conflict");
+  }
+
+  if (trustInputs.adversarial_failure_unrepaired) {
+    reasons.push("adversarial_failure_unrepaired");
+  }
+
+  if (trustInputs.route_required_enforcement_skipped) {
+    reasons.push("route_required_enforcement_skipped");
+  }
+
+  if (!trustInputs.semantic_validation_passed) {
+    reasons.push("semantic_validation_failed");
+  }
+
+  if (!trustInputs.spine_integrity_passed) {
+    reasons.push("spine_integrity_failed");
+  }
+
+  if (!trustInputs.epistemic_grounding_passed) {
+    reasons.push("epistemic_grounding_failed");
+  }
+
+  if (trustInputs.selection_mode === "multi_outcome_unresolved") {
+    reasons.push("selection_mode=multi_outcome_unresolved");
+  }
+
+  if (trustInputs.selection_mode === "selection_failed") {
+    reasons.push("selection_mode=selection_failed");
+  }
+
+  if (trustInputs.quality_gate_degraded) {
+    reasons.push("quality_gate_degraded");
+  }
+
+  if (trustInputs.critical_fragile_assumption_present) {
+    reasons.push("critical_fragile_assumption_present");
+  }
+
+  return { forbidden: reasons.length > 0, reasons };
+}
+
+export function shouldForceDegraded(trustInputs: TrustInputs): { force: boolean; reasons: string[] } {
+  const reasons: string[] = [];
+
+  if (trustInputs.unresolved_major_hypothesis_conflict) {
+    reasons.push("unresolved_major_hypothesis_conflict");
+  }
+  if (trustInputs.adversarial_failure_unrepaired) {
+    reasons.push("adversarial_failure_unrepaired");
+  }
+  if (trustInputs.critical_fragile_assumption_present) {
+    reasons.push("critical_fragile_assumption_present");
+  }
+  if (trustInputs.route_required_enforcement_skipped) {
+    reasons.push("route_required_enforcement_skipped");
+  }
+  if (!trustInputs.semantic_validation_passed) {
+    reasons.push("semantic_validation_failed");
+  }
+  if (!trustInputs.spine_integrity_passed) {
+    reasons.push("spine_integrity_failed");
+  }
+  if (trustInputs.selection_mode === "multi_outcome_unresolved") {
+    reasons.push("multi_outcome_unresolved");
+  }
+  if (trustInputs.uncertainty_level === "high" && trustInputs.selection_mode !== "single_hypothesis_selected") {
+    reasons.push("high_uncertainty_without_clear_selection");
+  }
+
+  return { force: reasons.length > 0, reasons };
+}
+
+export function parseAtomicConstraints(rawConstraints: string[]): AtomicConstraint[] {
+  const atomicConstraints: AtomicConstraint[] = [];
+  let idCounter = 1;
+
+  for (const raw of rawConstraints) {
+    const parts = raw.split(/[;,]/).map(p => p.trim()).filter(p => p.length > 5);
+
+    if (parts.length > 1) {
+      for (const part of parts) {
+        atomicConstraints.push(buildAtomicConstraint(part, idCounter++, "inferred"));
+      }
+    } else {
+      atomicConstraints.push(buildAtomicConstraint(raw, idCounter++, "user_input"));
+    }
+  }
+
+  return atomicConstraints;
+}
+
+function buildAtomicConstraint(text: string, id: number, source: AtomicConstraint["source"]): AtomicConstraint {
+  const isHard = /\b(must|cannot|require|mandatory|essential|critical|non-negotiable)\b/i.test(text);
+  const isCritical = /\b(survival|bankruptcy|collapse|irreversible|permanent|life-threatening|dependent)\b/i.test(text);
+  const isSignificant = /\b(risk|constraint|limit|obligation|deadline|restriction)\b/i.test(text);
+
+  return {
+    id: `constraint_${id}`,
+    text: text.trim(),
+    type: isHard ? "hard" : "soft",
+    source,
+    decision_relevance: isCritical ? "critical" : (isSignificant ? "significant" : "minor"),
+    hard_or_soft: isHard ? "hard" : "soft",
+  };
+}
