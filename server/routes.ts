@@ -347,6 +347,27 @@ interface PhaseTimeoutResult {
   timedOut: true;
 }
 
+async function gatedAtomicFinalize(sessionId: number, routeLength: number): Promise<{ success: boolean; reason?: string }> {
+  try {
+    const { computeFinalizationGate } = await import("./lib/runtime/finalization-gate");
+    const gateResult = await computeFinalizationGate(sessionId);
+    console.log(`[FINALIZATION-GATE] Session ${sessionId}: Pre-finalize gate computed — finalStatus=${gateResult.finalStatus}, outputStatus=${gateResult.outputStatus}`);
+
+    const result = await storage.atomicFinalizeSession(sessionId, routeLength);
+    if (result.success) {
+      const { applyFinalizationGate } = await import("./lib/runtime/finalization-gate");
+      await applyFinalizationGate(sessionId);
+      console.log(`[FINALIZATION-GATE] Session ${sessionId}: Gate applied post-transition — finalStatus=${gateResult.finalStatus}, outputStatus=${gateResult.outputStatus}`);
+    }
+    return result;
+  } catch (fgErr: unknown) {
+    const fgMsg = fgErr instanceof Error ? fgErr.message : String(fgErr);
+    console.error(`[FINALIZATION-GATE] Session ${sessionId}: Failed during gated finalization:`, fgMsg);
+    const result = await storage.atomicFinalizeSession(sessionId, routeLength);
+    return result;
+  }
+}
+
 async function runSequentialLoop(
   sessionId: number,
   input: string,
@@ -650,8 +671,9 @@ async function runSequentialLoop(
 
         const executions = await storage.getPhaseExecutions(sessionId);
         for (const exec of executions) {
-          if (exec.status === "executing" || exec.status === "retrying") {
-            await storage.updatePhaseExecution(exec.id, "failed", exec.retries ?? 0);
+          if (exec.status === "executing" || exec.status === "retrying" || exec.status === "running") {
+            await storage.updatePhaseExecution(exec.id, "timed_out", exec.retries ?? 0);
+            console.log(`[SEQ] Session ${sessionId}: Marked phase ${exec.phaseId} as timed_out (was ${exec.status})`);
           }
         }
 
@@ -945,6 +967,14 @@ async function runSequentialLoop(
       });
     }
 
+    const finalExecs = await storage.getPhaseExecutions(sessionId);
+    for (const exec of finalExecs) {
+      if (exec.status === "executing" || exec.status === "retrying" || exec.status === "running") {
+        await storage.updatePhaseExecution(exec.id, "timed_out", exec.retries ?? 0);
+        console.log(`[SEQ] Session ${sessionId}: Marked stuck phase ${exec.phaseId} as timed_out (was ${exec.status})`);
+      }
+    }
+
     const finalSession = await storage.getSession(sessionId);
     if (finalSession && finalSession.status === "in_progress") {
       if (coreFailed) {
@@ -1167,7 +1197,7 @@ async function runSequentialLoop(
         if (terminalStatuses.includes(finalStatus)) {
           if (finalStatus === "finalizing") {
             try {
-              const finalizeResult = await storage.atomicFinalizeSession(sessionId, routePhases.length);
+              const finalizeResult = await gatedAtomicFinalize(sessionId, routePhases.length);
               if (!finalizeResult.success) {
                 console.error(`[SYNTH-GUARD] Session ${sessionId}: Atomic finalization failed — ${finalizeResult.reason}. Marking failed.`);
                 await storage.updateSessionStatus(sessionId, "failed", routePhases.length);
@@ -1184,6 +1214,18 @@ async function runSequentialLoop(
           }
         }
       }
+    }
+
+    try {
+      const gateCheckSession = await storage.getSession(sessionId);
+      if (gateCheckSession && (gateCheckSession.status === "completed" || gateCheckSession.status === "completed_with_errors")) {
+        const { applyFinalizationGate } = await import("./lib/runtime/finalization-gate");
+        const gateResult = await applyFinalizationGate(sessionId);
+        console.log(`[FINALIZATION-GATE] Session ${sessionId}: Gate applied in sequential loop — finalStatus=${gateResult.finalStatus}, outputStatus=${gateResult.outputStatus}`);
+      }
+    } catch (fgErr: unknown) {
+      const fgMsg = fgErr instanceof Error ? fgErr.message : String(fgErr);
+      console.error(`[FINALIZATION-GATE] Session ${sessionId}: Failed in sequential loop:`, fgMsg);
     }
 
     try {
@@ -1796,7 +1838,7 @@ async function runSequentialLoop(
           } else {
             console.log(`[COMPLETION-TRUTH] Session ${sessionId}: Decision completion truth PASSED`);
             if (postSynthFresh.status === "finalizing") {
-              const truthFinalizeResult = await storage.atomicFinalizeSession(sessionId, routePhases.length);
+              const truthFinalizeResult = await gatedAtomicFinalize(sessionId, routePhases.length);
               if (!truthFinalizeResult.success) {
                 console.error(`[SYNTH-GUARD] Session ${sessionId}: Atomic finalization failed after completion truth — ${truthFinalizeResult.reason}. Marking failed.`);
                 await storage.updateSessionStatus(sessionId, "failed", routePhases.length);
@@ -1807,7 +1849,7 @@ async function runSequentialLoop(
           }
         } else {
           if (postSynthFresh.status === "finalizing") {
-            const nonDecisionFinalizeResult = await storage.atomicFinalizeSession(sessionId, routePhases.length);
+            const nonDecisionFinalizeResult = await gatedAtomicFinalize(sessionId, routePhases.length);
             if (!nonDecisionFinalizeResult.success) {
               console.error(`[SYNTH-GUARD] Session ${sessionId}: Atomic finalization failed (non-decision) — ${nonDecisionFinalizeResult.reason}. Marking failed.`);
               await storage.updateSessionStatus(sessionId, "failed", routePhases.length);
@@ -1837,7 +1879,7 @@ async function runSequentialLoop(
           }).catch((e: unknown) => console.warn(`[COMPLETION-TRUTH] updateSessionAdaptiveIntelligence failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
         } else {
           console.error(`[COMPLETION-TRUTH] Session ${sessionId}: Error during check — attempting atomic finalization for non-decision session:`, ctErr);
-          const errorFinalizeResult = await storage.atomicFinalizeSession(sessionId, routePhases.length).catch((e: unknown) => { console.warn(`[SYNTH-GUARD] atomicFinalizeSession failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))); return null; });
+          const errorFinalizeResult = await gatedAtomicFinalize(sessionId, routePhases.length).catch((e: unknown) => { console.warn(`[SYNTH-GUARD] gatedAtomicFinalize failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))); return null; });
           if (!errorFinalizeResult?.success) {
             const reason = errorFinalizeResult?.reason || "atomic finalization failed during error recovery";
             console.error(`[SYNTH-GUARD] Session ${sessionId}: Atomic finalization failed in error fallback — ${reason}. Marking failed.`);
@@ -1909,6 +1951,7 @@ async function runSequentialLoop(
 
     try {
       await storage.markSessionFailedWithRetry(sessionId, errPhaseIndex, `Execution error: ${errMsg}`);
+      await storage.updateSessionFinalizationStatus(sessionId, "failed", "missing", `Execution error: ${errMsg}`);
     } catch (statusErr) {
       console.error(`[SEQ] Failed to update session ${sessionId} status to failed:`, statusErr);
     }
@@ -11509,6 +11552,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           ? protocolCompressionResult.renderedCompressionLevel
           : session.renderedCompressionLevel || "NONE";
 
+        const compHasActualOutput = !!compHasPublicDecision;
         return {
           sessionId: session.id,
           provider: session.provider,
@@ -11519,10 +11563,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           standardLoading,
           standardError,
           protocolOutput: compressedProtocolOutput,
-          protocolComplete: status === "completed",
+          protocolComplete: session.finalStatus
+            ? session.finalStatus === "completed_successfully"
+            : (status === "completed" && compHasActualOutput && (session.outputStatus || "delivered") === "delivered"),
           hardlockReason,
           displayMode: compGroupEffectiveMode,
           renderedCompressionLevel: compGroupCompressionLevel,
+          outputStatus: session.outputStatus || (status === "completed" && compHasActualOutput ? "delivered" : status === "completed" ? "missing" : null),
+          failureReason: session.failureReason || null,
         };
       }));
 
@@ -11727,6 +11775,7 @@ Be specific about content differences, not process details. Do not mention inter
           : exec.status === "passed" ? "complete" as const
           : exec.status === "hardlocked" ? "hardlock" as const
           : exec.status === "knowledge_gap" ? "complete" as const
+          : exec.status === "timed_out" ? "timed_out" as const
           : exec.retries > 0 ? "retry" as const
           : "processing" as const;
 
@@ -11763,7 +11812,9 @@ Be specific about content differences, not process details. Do not mention inter
         },
         {
           name: "Output Approval",
-          state: status === "completed" ? "complete"
+          state: (status === "completed" && derivedOutputStatus === "delivered") ? "complete"
+            : (status === "completed" && (derivedOutputStatus === "withheld" || derivedOutputStatus === "missing" || derivedOutputStatus === "partial")) ? "hardlock"
+            : status === "completed" ? "complete"
             : status === "hardlocked" ? "hardlock"
             : completedCount >= Math.ceil(totalPhases * 0.85) ? "processing"
             : "pending",
@@ -11813,7 +11864,14 @@ Be specific about content differences, not process details. Do not mention inter
           }
         }
       }
-      const protocolComplete = status === "completed";
+      const aiDataForCompletion = (session.adaptiveIntelligence as Record<string, any>) || {};
+      const hasPublicDecisionOutput = !!(aiDataForCompletion.publicDecisionOutput && typeof aiDataForCompletion.publicDecisionOutput === "string" && (aiDataForCompletion.publicDecisionOutput as string).length > 30);
+      const hasActualOutput = hasPublicDecisionOutput;
+      const derivedOutputStatus = session.outputStatus || (status === "completed" && hasActualOutput ? "delivered" : status === "completed" ? "missing" : null);
+      const derivedFinalStatus = session.finalStatus || null;
+      const protocolComplete = derivedFinalStatus
+        ? derivedFinalStatus === "completed_successfully"
+        : (status === "completed" && hasActualOutput && derivedOutputStatus === "delivered");
       const synthesisInProgress = status === "finalizing";
 
       const tokenSummary = logs.reduce((acc, log) => {
@@ -11933,6 +11991,9 @@ Be specific about content differences, not process details. Do not mention inter
         synthesisInProgress,
         hardlockReason,
         knowledgeGapDetected,
+        outputStatus: derivedOutputStatus,
+        finalStatus: derivedFinalStatus || (protocolComplete ? "completed_successfully" : null),
+        failureReason: session.failureReason || null,
         phaseTimeline: (isAdmin || status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? phaseTimeline : null,
         timeline: isAdmin ? timeline : userTimeline,
         integrityScore,
@@ -12086,6 +12147,7 @@ Be specific about content differences, not process details. Do not mention inter
         const phaseState = exec.status === "passed" && exec.retries > 0 ? "retry" as const
           : exec.status === "passed" ? "complete" as const
           : exec.status === "hardlocked" ? "hardlock" as const
+          : exec.status === "timed_out" ? "timed_out" as const
           : exec.retries > 0 ? "retry" as const : "pending" as const;
         return { phaseNumber, phaseId, label, state: phaseState, retries: exec.retries, externalConstraintRetries: exec.externalConstraintRetries ?? 0 };
       });
@@ -12194,6 +12256,8 @@ Be specific about content differences, not process details. Do not mention inter
         ...(session.priorSessionId ? { priorSessionId: session.priorSessionId } : {}),
         autoCorrected: publicWasAutoCorrected,
         autoCorrectionNote: publicWasAutoCorrected ? "Input interpreted and structured automatically" : null,
+        outputStatus: session.outputStatus || (normalizedStatus === "completed" && (protocolOutput || compressedStandardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null),
+        failureReason: session.failureReason || null,
         trustSignals,
         ...(decisionStateAudit ? { decisionStateAudit } : {}),
         selfCorrectionReport: publicWasAutoCorrected && isAdminViewer ? (() => {

@@ -688,9 +688,9 @@ export default function SessionRunner() {
   const progressPct = isComplete ? 100 : totalPhases > 0 ? Math.round((effectiveCompletedCount / totalPhases) * 100) : 0;
 
   const phaseTimeline = useMemo(() => {
-    const baseTimeline: { phaseNumber: number; phaseId?: string; label?: string; state: "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped"; retries: number }[] = displayPhaseIds.map((phaseId, idx) => {
+    const baseTimeline: { phaseNumber: number; phaseId?: string; label?: string; state: "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped" | "timed_out"; retries: number }[] = displayPhaseIds.map((phaseId, idx) => {
       const pe = phaseExecutions?.find(p => p.phaseId === phaseId);
-      let state: "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped" = "pending";
+      let state: "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped" | "timed_out" = "pending";
       if (pe) {
         switch (pe.status) {
           case "passed": state = "complete"; break;
@@ -698,6 +698,7 @@ export default function SessionRunner() {
           case "retrying": state = "retry"; break;
           case "hardlocked": state = "hardlock"; break;
           case "failed": state = "hardlock"; break;
+          case "timed_out": state = "timed_out"; break;
           case "knowledge_gap": state = "skipped"; break;
           default: state = "pending";
         }
@@ -1064,6 +1065,8 @@ export default function SessionRunner() {
                   integrityScore: execSummary?.riskLevel === "LOW" ? 95 : execSummary?.riskLevel === "MEDIUM" ? 75 : execSummary?.riskLevel === "HIGH" ? 50 : 90,
                   createdAt: typeof session.createdAt === "string" ? session.createdAt : new Date(session.createdAt).toISOString(),
                   sessionId: session.id,
+                  outputStatus: session.outputStatus || undefined,
+                  failureReason: session.failureReason || undefined,
                 }}
                 testId="admin-certification-seal"
               />

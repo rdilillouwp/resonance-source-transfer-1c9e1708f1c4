@@ -2,21 +2,38 @@ import { Square } from "lucide-react";
 import type { RunState } from "./types";
 import type { EtaResult } from "./shared-ui";
 
-export function TelemetryConsole({ runState, completedCount, totalPhases, elapsedSeconds, provider }: {
+export function TelemetryConsole({ runState, completedCount, totalPhases, elapsedSeconds, provider, outputStatus, finalStatus }: {
   runState: RunState;
   completedCount: number;
   totalPhases: number;
   elapsedSeconds?: number;
   provider?: string;
+  outputStatus?: "delivered" | "withheld" | "missing" | "partial" | null;
+  finalStatus?: string | null;
 }) {
   const isRunning = runState === "running";
   const isComplete = runState === "completed";
   const isLocked = runState === "hardlocked";
   const isIdle = runState === "idle" || runState === "error";
 
-  const stateLabel = isRunning ? "ANALYZING" : isComplete ? "COMPLETE" : isLocked ? "BLOCKED" : "READY";
-  const stateColor = isRunning ? "rgba(102,240,255,0.85)" : isComplete ? "rgba(0,229,255,0.95)" : isLocked ? "rgba(255,92,92,0.80)" : "rgba(0,229,255,0.88)";
-  const protoState = isRunning ? "PROCESSING" : isComplete ? "COMPLETE" : isLocked ? "ERROR" : "STANDBY";
+  const isFullyDelivered = outputStatus === "delivered";
+  const isHonestComplete = isComplete && isFullyDelivered;
+
+  const stateLabel = isRunning ? "ANALYZING"
+    : isHonestComplete ? "COMPLETE"
+    : isComplete && outputStatus === "withheld" ? "WITHHELD"
+    : isComplete && outputStatus === "partial" ? "PARTIAL"
+    : isComplete && outputStatus === "missing" ? "INCOMPLETE"
+    : isLocked ? "BLOCKED" : "READY";
+  const stateColor = isRunning ? "rgba(102,240,255,0.85)"
+    : isHonestComplete ? "rgba(0,229,255,0.95)"
+    : isComplete && !isFullyDelivered ? "rgba(251,191,36,0.85)"
+    : isLocked ? "rgba(255,92,92,0.80)" : "rgba(0,229,255,0.88)";
+  const protoState = isRunning ? "PROCESSING"
+    : isHonestComplete ? "COMPLETE"
+    : isComplete && outputStatus === "partial" ? "PARTIAL"
+    : isComplete && !isFullyDelivered ? "INCOMPLETE"
+    : isLocked ? "ERROR" : "STANDBY";
 
   const sealFilled = isIdle || totalPhases <= 0 ? 0 : Math.round(8 * Math.min(1, (isRunning ? (completedCount + 0.5) : completedCount) / totalPhases));
 
@@ -75,7 +92,7 @@ export function TelemetryConsole({ runState, completedCount, totalPhases, elapse
   );
 }
 
-export function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSeconds, provider, executionHash, hasRetried, stopping, onStop, sessionId, etaSecs, synthesizing }: {
+export function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSeconds, provider, executionHash, hasRetried, stopping, onStop, sessionId, etaSecs, synthesizing, outputStatus, finalStatus }: {
   runState: RunState;
   completedCount: number;
   totalPhases: number;
@@ -88,13 +105,26 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
   sessionId?: number | null;
   etaSecs?: EtaResult;
   synthesizing?: boolean;
+  outputStatus?: "delivered" | "withheld" | "missing" | "partial" | null;
+  finalStatus?: string | null;
 }) {
   const isRunning = runState === "running";
   const isComplete = runState === "completed";
   const isLocked = runState === "hardlocked";
 
-  const stateLabel = isRunning ? (synthesizing ? "SYNTHESIZING" : "ANALYZING") : isComplete ? "COMPLETE" : isLocked ? "BLOCKED" : "READY";
-  const stateColor = isRunning ? "rgba(102,240,255,0.85)" : isComplete ? "rgba(0,229,255,0.92)" : isLocked ? "rgba(255,92,92,0.80)" : "rgba(0,229,255,0.95)";
+  const isFullyDelivered = outputStatus === "delivered";
+  const isHonestComplete = isComplete && isFullyDelivered;
+
+  const stateLabel = isRunning ? (synthesizing ? "SYNTHESIZING" : "ANALYZING")
+    : isHonestComplete ? "COMPLETE"
+    : isComplete && outputStatus === "withheld" ? "WITHHELD"
+    : isComplete && outputStatus === "partial" ? "PARTIAL"
+    : isComplete && outputStatus === "missing" ? "INCOMPLETE"
+    : isLocked ? "BLOCKED" : "READY";
+  const stateColor = isRunning ? "rgba(102,240,255,0.85)"
+    : isHonestComplete ? "rgba(0,229,255,0.92)"
+    : isComplete && !isFullyDelivered ? "rgba(251,191,36,0.85)"
+    : isLocked ? "rgba(255,92,92,0.80)" : "rgba(0,229,255,0.95)";
 
   const sealFilled = totalPhases <= 0 ? 0 : Math.round(8 * Math.min(1, (isRunning ? (completedCount + 0.5) : completedCount) / totalPhases));
 

@@ -139,7 +139,7 @@ export default function DownloadsHub() {
     select: (data: any) => {
       const list = Array.isArray(data) ? data : data?.sessions ?? [];
       return list
-        .filter((s: any) => s.status === "completed")
+        .filter((s: any) => s.status === "completed" && s.outputStatus === "delivered")
         .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     },
   });

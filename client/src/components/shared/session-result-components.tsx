@@ -2,7 +2,7 @@ import { Shield, Lock, CheckCircle2, AlertTriangle, Info, AlertCircle } from "lu
 
 interface PhaseTimelineEntry {
   phaseNumber: number | string;
-  state: "complete" | "retry" | "hardlock" | "skipped" | "pending" | "processing";
+  state: "complete" | "retry" | "hardlock" | "skipped" | "pending" | "processing" | "timed_out";
   retries: number;
   externalConstraintRetries?: number;
 }
@@ -11,6 +11,7 @@ const PHASE_STATE_COLORS: Record<string, string> = {
   complete: "rgba(0,229,255,0.6)",
   retry: "rgba(255,193,7,0.6)",
   hardlock: "rgba(239,68,68,0.6)",
+  timed_out: "rgba(255,140,0,0.6)",
   skipped: "rgba(255,255,255,0.2)",
   pending: "rgba(255,255,255,0.15)",
   processing: "rgba(0,229,255,0.4)",
@@ -56,16 +57,65 @@ export function CertificationBadge({
   status,
   integrityScore,
   qualityGatePassed,
+  outputStatus,
   testId = "badge-session-status",
 }: {
   status: string;
   integrityScore?: number;
   qualityGatePassed?: boolean;
+  outputStatus?: "delivered" | "withheld" | "missing" | "partial" | null;
   testId?: string;
 }) {
   const score = integrityScore ?? 0;
   const qualityPassed = qualityGatePassed ?? (score >= 70);
-  if (status === "completed" && qualityPassed) {
+  const hasOutput = outputStatus === "delivered";
+
+  if (status === "completed" && outputStatus === "withheld") {
+    return (
+      <span
+        className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
+        style={{
+          background: "rgba(255,191,0,0.12)",
+          border: "1px solid rgba(255,191,0,0.3)",
+          color: "rgba(255,191,0,0.9)",
+        }}
+        data-testid={testId}
+      >
+        <AlertTriangle className="w-3.5 h-3.5" /> Output Withheld
+      </span>
+    );
+  }
+  if (status === "completed" && outputStatus === "missing") {
+    return (
+      <span
+        className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
+        style={{
+          background: "rgba(255,191,0,0.12)",
+          border: "1px solid rgba(255,191,0,0.3)",
+          color: "rgba(255,191,0,0.9)",
+        }}
+        data-testid={testId}
+      >
+        <AlertTriangle className="w-3.5 h-3.5" /> Incomplete — No Output
+      </span>
+    );
+  }
+  if (status === "completed" && outputStatus === "partial") {
+    return (
+      <span
+        className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
+        style={{
+          background: "rgba(255,191,0,0.12)",
+          border: "1px solid rgba(255,191,0,0.3)",
+          color: "rgba(255,191,0,0.9)",
+        }}
+        data-testid={testId}
+      >
+        <AlertTriangle className="w-3.5 h-3.5" /> Partial
+      </span>
+    );
+  }
+  if (status === "completed" && qualityPassed && hasOutput) {
     return (
       <span
         className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
@@ -133,6 +183,8 @@ interface CertificationSealData {
     qualityGatePassed?: boolean;
     valuePerRunScore?: number;
   };
+  outputStatus?: "delivered" | "withheld" | "missing" | "partial" | null;
+  failureReason?: string | null;
 }
 
 export function CertificationSeal({
@@ -144,10 +196,14 @@ export function CertificationSeal({
 }) {
   const isCompleted = data.status === "completed";
   const isKnowledgeGap = data.status === "knowledge_gap";
+  const hasOutput = data.outputStatus === "delivered" || !data.outputStatus;
   const score = data.integrityScore ?? 0;
   const qualityGatePassed = data.trustSignals?.qualityGatePassed ?? (score >= 70);
-  const isCertified = isCompleted && qualityGatePassed;
-  const isCompletedNeedsReview = isCompleted && !isCertified;
+  const isCertified = isCompleted && qualityGatePassed && hasOutput;
+  const isOutputWithheld = isCompleted && data.outputStatus === "withheld";
+  const isOutputPartial = isCompleted && data.outputStatus === "partial";
+  const isOutputMissing = isCompleted && data.outputStatus === "missing";
+  const isCompletedNeedsReview = isCompleted && !isCertified && !isOutputWithheld && !isOutputMissing && !isOutputPartial;
   const confidenceLevel = data.trustSignals?.confidenceLevel;
 
   const bgColor = isCertified
@@ -184,6 +240,12 @@ export function CertificationSeal({
     ? data.autoCorrected
       ? "Validated (AUTO-RECOVERY)"
       : "Validated Analysis"
+    : isOutputWithheld
+    ? "OUTPUT WITHHELD"
+    : isOutputMissing
+    ? `INCOMPLETE — ${data.failureReason || "No output delivered"}`
+    : isOutputPartial
+    ? `PARTIAL — ${data.failureReason || "Partial output only"}`
     : isCompletedNeedsReview
     ? "COMPLETED — NEEDS REVIEW"
     : isKnowledgeGap
@@ -266,7 +328,7 @@ export function CertificationSeal({
           {data.proof?.runId || `Session #${data.sessionId}`}
         </div>
       </div>
-      <CertificationBadge status={data.status} integrityScore={data.integrityScore} qualityGatePassed={data.trustSignals?.qualityGatePassed} />
+      <CertificationBadge status={data.status} integrityScore={data.integrityScore} qualityGatePassed={data.trustSignals?.qualityGatePassed} outputStatus={data.outputStatus} />
     </div>
   );
 }

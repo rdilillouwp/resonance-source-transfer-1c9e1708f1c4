@@ -512,7 +512,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                           </div>
                           <div className="h-1 bg-black/40 rounded-full overflow-hidden">
                             <div
-                              className={`h-full rounded-full ${session.status === "hardlocked" ? "bg-destructive" : session.status === "completed" ? "bg-green-500" : "bg-primary"}`}
+                              className={`h-full rounded-full ${session.status === "hardlocked" ? "bg-destructive" : session.status === "completed" && (session.outputStatus === "withheld" || session.outputStatus === "missing" || session.outputStatus === "partial") ? "bg-yellow-500" : session.status === "completed" ? "bg-green-500" : "bg-primary"}`}
                               style={{ width: `${phasePct}%` }}
                             />
                           </div>

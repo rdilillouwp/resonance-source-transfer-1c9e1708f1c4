@@ -31,8 +31,12 @@ function deriveStatusBadge(
   routePhaseCount: number,
   totalRetries: number,
   synthesisInProgress: boolean,
+  outputStatus?: "delivered" | "withheld" | "missing" | "partial" | null,
 ): StatusBadge {
-  if (runState === "completed") return "Complete";
+  if (runState === "completed") {
+    if (outputStatus === "withheld" || outputStatus === "missing" || outputStatus === "partial") return "Interrupted";
+    return "Complete";
+  }
   if (runState === "hardlocked" || runState === "hardlocked_reviewable") return "Interrupted";
   if (runState === "error" || runState === "knowledge_gap") return "Error";
   if (synthesisInProgress) return "Finalizing";
@@ -162,7 +166,7 @@ function SubheaderMessage({
     (completedCount === 0 && elapsedSeconds > initialEstimate);
 
   if (badge === "Complete") return <span>All checks passed — results ready</span>;
-  if (badge === "Interrupted") return <span>Analysis interrupted — output held for review</span>;
+  if (badge === "Interrupted") return <span>Analysis ended — output not available</span>;
   if (badge === "Error") return <span>Unable to complete analysis</span>;
   if (badge === "Finalizing") return <span>Assembling final results</span>;
   if (badge === "Validating") return <span>Running final validation checks</span>;
@@ -204,9 +208,10 @@ export function AnalysisInProgressPanel({
   const phaseTimeline = status?.phaseTimeline ?? [];
   const executionTrace = status?.executionTrace ?? null;
 
+  const outputStatus = status?.outputStatus;
   const badge = useMemo(
-    () => deriveStatusBadge(runState, completedCount, routePhaseCount, totalRetries, synthesisInProgress),
-    [runState, completedCount, routePhaseCount, totalRetries, synthesisInProgress],
+    () => deriveStatusBadge(runState, completedCount, routePhaseCount, totalRetries, synthesisInProgress, outputStatus),
+    [runState, completedCount, routePhaseCount, totalRetries, synthesisInProgress, outputStatus],
   );
 
   const isTerminalFailure = runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "error" || runState === "knowledge_gap";

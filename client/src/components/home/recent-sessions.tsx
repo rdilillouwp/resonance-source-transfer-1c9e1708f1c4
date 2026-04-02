@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Clock, ChevronDown, CheckCircle2, Lock, Loader2, ExternalLink } from "lucide-react";
+import { Clock, ChevronDown, CheckCircle2, Lock, Loader2, ExternalLink, AlertTriangle } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useLocation } from "wouter";
 
@@ -10,9 +10,13 @@ interface RecentSession {
   prompt: string;
   date: string;
   status?: string;
+  outputStatus?: string | null;
 }
 
-function SessionStatusIcon({ status }: { status?: string }) {
+function SessionStatusIcon({ status, outputStatus }: { status?: string; outputStatus?: string | null }) {
+  if (status === "completed" && (outputStatus === "withheld" || outputStatus === "missing" || outputStatus === "partial")) {
+    return <AlertTriangle className="w-3 h-3" style={{ color: "rgba(251,191,36,0.7)" }} />;
+  }
   if (status === "completed") return <CheckCircle2 className="w-3 h-3" style={{ color: "rgba(0,229,255,0.7)" }} />;
   if (status === "hardlocked") return <Lock className="w-3 h-3" style={{ color: "rgba(239,68,68,0.7)" }} />;
   if (status === "in_progress") return <Loader2 className="w-3 h-3 animate-spin" style={{ color: "rgba(251,191,36,0.7)" }} />;
@@ -121,7 +125,7 @@ export function RecentSessionsPopover({ accessToken, maxUses }: RecentSessionsPo
                   data-testid={`recent-session-${session.id}`}
                 >
                   <div className="mt-1 shrink-0">
-                    <SessionStatusIcon status={session.status} />
+                    <SessionStatusIcon status={session.status} outputStatus={session.outputStatus} />
                   </div>
                   <div className="flex-1 min-w-0">
                     <div

@@ -400,7 +400,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 color: mobileTab === "protocol" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.55)",
               }}
             >
-              {synthesizing ? "SYNTHESIZING..." : status?.protocolComplete ? "COMPLETE" : "DEEP ANALYSIS"}
+              {synthesizing ? "SYNTHESIZING..." : (status?.outputStatus === "withheld" || status?.outputStatus === "missing" || status?.outputStatus === "partial") ? (status?.outputStatus === "withheld" ? "WITHHELD" : status?.outputStatus === "partial" ? "PARTIAL" : "INCOMPLETE") : status?.protocolComplete ? "COMPLETE" : "DEEP ANALYSIS"}
             </button>
           </div>
 
@@ -419,8 +419,19 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
         const s = status?.integrityScore ?? 0;
         const qualityPassed = status?.qualityGatePassed ?? (s >= 70);
         const isCompleted = runState === "completed";
-        const sealConfig = isCompleted && qualityPassed
+        const outputDelivered = status?.outputStatus === "delivered";
+        const isOutputWithheld = status?.outputStatus === "withheld";
+        const isOutputPartial = status?.outputStatus === "partial";
+        const isOutputMissing = status?.outputStatus === "missing";
+        const isHonestComplete = isCompleted && outputDelivered && qualityPassed;
+        const sealConfig = isHonestComplete
           ? { border: "rgba(0,229,255,0.92)", bg: "rgba(0,229,255,0.05)", shadow: "0 0 30px rgba(0,229,255,0.10)", icon: <Shield className="w-6 h-6" style={{ color: "rgba(0,229,255,0.92)" }} />, label: "Validated", labelColor: "rgba(0,229,255,0.95)" }
+          : isOutputWithheld
+          ? { border: "rgba(255,191,0,0.40)", bg: "rgba(255,191,0,0.05)", shadow: "0 0 30px rgba(255,191,0,0.08)", icon: <AlertTriangle className="w-6 h-6" style={{ color: "rgba(255,191,0,0.60)" }} />, label: "OUTPUT WITHHELD", labelColor: "rgba(255,191,0,0.80)" }
+          : isOutputMissing
+          ? { border: "rgba(255,191,0,0.40)", bg: "rgba(255,191,0,0.05)", shadow: "0 0 30px rgba(255,191,0,0.08)", icon: <AlertTriangle className="w-6 h-6" style={{ color: "rgba(255,191,0,0.60)" }} />, label: "INCOMPLETE — NO OUTPUT", labelColor: "rgba(255,191,0,0.80)" }
+          : isOutputPartial
+          ? { border: "rgba(255,191,0,0.40)", bg: "rgba(255,191,0,0.05)", shadow: "0 0 30px rgba(255,191,0,0.08)", icon: <AlertTriangle className="w-6 h-6" style={{ color: "rgba(255,191,0,0.60)" }} />, label: "PARTIAL", labelColor: "rgba(255,191,0,0.80)" }
           : isCompleted
           ? { border: "rgba(255,191,0,0.40)", bg: "rgba(255,191,0,0.05)", shadow: "0 0 30px rgba(255,191,0,0.08)", icon: <AlertTriangle className="w-6 h-6" style={{ color: "rgba(255,191,0,0.60)" }} />, label: "COMPLETED — NEEDS REVIEW", labelColor: "rgba(255,191,0,0.80)" }
           : { border: "rgba(239,68,68,0.30)", bg: "rgba(239,68,68,0.05)", shadow: "0 0 30px rgba(239,68,68,0.08)", icon: <Lock className="w-6 h-6" style={{ color: "rgba(239,68,68,0.60)" }} />, label: "REVIEW REQUIRED", labelColor: "rgba(239,68,68,0.70)" };
@@ -495,7 +506,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 `Version:           ${proof?.protocolVersion || "1.1"}`,
                 `Provider/Model:    ${status?.provider || "openai"} / gpt-5.1`,
                 `Report Generated:  ${timestamp}`,
-                `Execution:         ${runState === "completed" ? "COMPLETE" : "INCOMPLETE"}`,
+                `Execution:         ${runState === "completed" && (status?.outputStatus === "delivered" || !status?.outputStatus) ? "COMPLETE" : runState === "completed" && status?.outputStatus === "withheld" ? "WITHHELD" : runState === "completed" && status?.outputStatus === "partial" ? "PARTIAL" : runState === "completed" ? "INCOMPLETE" : "INCOMPLETE"}`,
                 "",
                 "─── EXECUTION METRICS ────────────────────────────────────────",
                 "",

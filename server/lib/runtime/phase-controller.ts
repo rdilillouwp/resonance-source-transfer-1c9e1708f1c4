@@ -1557,6 +1557,14 @@ async function advanceSessionInner(
         message: "Session failed post-execution integrity verification.",
       };
     }
+    try {
+      const { applyFinalizationGate } = await import("./finalization-gate");
+      const gateResult = await applyFinalizationGate(sessionId);
+      console.log(`[FINALIZATION-GATE] Session ${sessionId}: Gate applied (early complete path) — finalStatus=${gateResult.finalStatus}, outputStatus=${gateResult.outputStatus}`);
+    } catch (fgErr: unknown) {
+      const fgMsg = fgErr instanceof Error ? fgErr.message : String(fgErr);
+      console.error(`[FINALIZATION-GATE] Session ${sessionId}: Failed (early complete path):`, fgMsg);
+    }
     return {
       success: true,
       hardlocked: false,
@@ -2458,6 +2466,15 @@ async function advanceSessionInner(
         ecpeSummary: null,
         modelCallsConsumed: 1,
       };
+    }
+
+    try {
+      const { applyFinalizationGate } = await import("./finalization-gate");
+      const gateResult = await applyFinalizationGate(sessionId);
+      console.log(`[FINALIZATION-GATE] Session ${sessionId}: Gate applied before completion visible — finalStatus=${gateResult.finalStatus}, outputStatus=${gateResult.outputStatus}`);
+    } catch (fgErr: unknown) {
+      const fgMsg = fgErr instanceof Error ? fgErr.message : String(fgErr);
+      console.error(`[FINALIZATION-GATE] Session ${sessionId}: Failed to apply finalization gate:`, fgMsg);
     }
   }
 

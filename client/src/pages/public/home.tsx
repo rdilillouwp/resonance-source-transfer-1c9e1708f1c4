@@ -1405,6 +1405,8 @@ export default function PublicHome() {
                             sessionId={sessionId}
                             etaSecs={etaSecs}
                             synthesizing={synthesizing}
+                            outputStatus={status?.outputStatus}
+                            finalStatus={status?.finalStatus}
                           />
                           {runState === "running" && (
                             <div className="h-0.5 overflow-hidden" style={{ background: "rgba(0,229,255,0.06)" }}>

@@ -125,15 +125,16 @@ function ProtocolPulse({ activeSessions, totalSessions }: { activeSessions: numb
   );
 }
 
-function RuntimeTicker({ sessions }: { sessions: { id: number; status: string; createdAt: string | Date; currentPhaseIndex?: number }[] }) {
+function RuntimeTicker({ sessions }: { sessions: { id: number; status: string; createdAt: string | Date; currentPhaseIndex?: number; outputStatus?: string | null }[] }) {
   const recentEvents = useMemo(() => {
     if (!sessions?.length) return [];
     const sorted = [...sessions]
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
       .slice(0, 6);
     return sorted.map(s => {
-      const label = s.status === "in_progress" ? "RUNNING" : s.status === "completed" ? "DONE" : s.status === "hardlocked" ? "BLOCKED" : s.status.toUpperCase();
-      const color = s.status === "in_progress" ? "rgba(59,130,246,0.70)" : s.status === "completed" ? "rgba(34,197,94,0.60)" : s.status === "hardlocked" ? "rgba(239,68,68,0.60)" : "rgba(255,255,255,0.30)";
+      const outputSt = s.outputStatus;
+      const label = s.status === "in_progress" ? "RUNNING" : s.status === "completed" && outputSt === "withheld" ? "WITHHELD" : s.status === "completed" && outputSt === "missing" ? "INCOMPLETE" : s.status === "completed" && outputSt === "partial" ? "PARTIAL" : s.status === "completed" ? "DONE" : s.status === "hardlocked" ? "BLOCKED" : s.status.toUpperCase();
+      const color = s.status === "in_progress" ? "rgba(59,130,246,0.70)" : s.status === "completed" && (outputSt === "withheld" || outputSt === "missing" || outputSt === "partial") ? "rgba(251,191,36,0.70)" : s.status === "completed" ? "rgba(34,197,94,0.60)" : s.status === "hardlocked" ? "rgba(239,68,68,0.60)" : "rgba(255,255,255,0.30)";
       return { id: s.id, label, color, time: formatDistanceToNow(new Date(s.createdAt), { addSuffix: true }), phase: s.currentPhaseIndex ?? 0 };
     });
   }, [sessions]);

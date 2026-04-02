@@ -162,6 +162,7 @@ export interface IStorage {
   updateSessionExecutionPath(sessionId: number, executionPath: string): Promise<void>;
   updateSessionRuntimeLayers(sessionId: number, layers: any): Promise<void>;
   updateSessionObjectiveScores(sessionId: number, scores: any): Promise<void>;
+  updateSessionFinalizationStatus(sessionId: number, finalStatus: string, outputStatus: string, failureReason: string | null): Promise<void>;
   updateSessionDisplayMode(sessionId: number, displayMode: string): Promise<void>;
   updateSessionCompressionMetadata(sessionId: number, metadata: {
     displayMode: string;
@@ -1611,6 +1612,12 @@ export class DatabaseStorage implements IStorage {
   async updateSessionObjectiveScores(sessionId: number, scores: any): Promise<void> {
     await db.update(sessions)
       .set({ objectiveScores: scores })
+      .where(eq(sessions.id, sessionId));
+  }
+
+  async updateSessionFinalizationStatus(sessionId: number, finalStatus: string, outputStatus: string, failureReason: string | null): Promise<void> {
+    await db.update(sessions)
+      .set({ finalStatus, outputStatus, failureReason: failureReason ?? null, updatedAt: new Date() })
       .where(eq(sessions.id, sessionId));
   }
 

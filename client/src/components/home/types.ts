@@ -2,7 +2,7 @@ export const TOTAL_PHASES = 36;
 export const DEFAULT_SECS_PER_PHASE = 15;
 
 export type RunState = "idle" | "running" | "completed" | "completed_with_errors" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" | "error" | "failed";
-export type StageState = "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped";
+export type StageState = "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped" | "timed_out";
 export type Section = "runtime" | "execution";
 export type ResultTab = "results" | "analysis" | "certification" | "actions";
 export type ProviderName = "openai" | "anthropic" | "gemini";
@@ -175,6 +175,9 @@ export interface PublicStatus {
   serverCompletedAt?: number | null;
   structureBlocks?: StructureBlock[];
   complexityWarning?: string | null;
+  outputStatus?: "delivered" | "withheld" | "missing" | "partial" | null;
+  finalStatus?: "completed_successfully" | "completed_partial" | "completed_withheld" | "partial_failure" | "timed_out" | "failed" | null;
+  failureReason?: string | null;
 }
 
 export interface ComparisonSessionResult {
@@ -190,6 +193,8 @@ export interface ComparisonSessionResult {
   protocolComplete: boolean;
   hardlockReason: string | null;
   knowledgeGapDetected?: boolean;
+  outputStatus?: "delivered" | "withheld" | "missing" | "partial" | null;
+  failureReason?: string | null;
 }
 
 export interface ComparisonGroupStatus {

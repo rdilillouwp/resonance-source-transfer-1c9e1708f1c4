@@ -89,6 +89,8 @@ interface PublicSessionViewData {
   displayMode?: string;
   renderedCompressionLevel?: string;
   trustSignals?: TrustSignals;
+  outputStatus?: "delivered" | "withheld" | "missing" | "partial" | null;
+  failureReason?: string | null;
 }
 
 interface ParsedBlock {
@@ -269,6 +271,8 @@ function CompactHeader({ data }: { data: PublicSessionViewData }) {
       qualityGatePassed: data.trustSignals.qualityGatePassed,
       valuePerRunScore: data.trustSignals.valuePerRunScore,
     } : undefined,
+    outputStatus: data.outputStatus,
+    failureReason: data.failureReason,
   };
   return (
     <div className="mb-6">
@@ -425,7 +429,7 @@ function generateRunReportDoc(data: PublicSessionViewData): string {
     `Timestamp:         ${timestamp}`,
     ...(data.provider ? [`Model Provider:    ${data.provider}`] : []),
     `Route Profile:     ${data.routeProfile}`,
-    `Execution:         ${data.status === "completed" ? "COMPLETE" : "BLOCKED"}`,
+    `Execution:         ${data.status === "completed" && data.outputStatus === "delivered" ? "COMPLETE" : data.status === "completed" && data.outputStatus === "withheld" ? "WITHHELD" : data.status === "completed" && data.outputStatus === "partial" ? "PARTIAL" : data.status === "completed" ? "INCOMPLETE" : "BLOCKED"}`,
     "",
     "─── ANALYSIS METRICS ─────────────────────────────────────────",
     "",
@@ -1137,7 +1141,7 @@ export default function SessionView() {
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {[
                 { label: "RUN ID", value: data.proof?.runId },
-                { label: "EXECUTION", value: data.status === "completed" ? "COMPLETE" : "BLOCKED" },
+                { label: "EXECUTION", value: data.status === "completed" && data.outputStatus === "delivered" ? "COMPLETE" : data.status === "completed" && data.outputStatus === "withheld" ? "WITHHELD" : data.status === "completed" && data.outputStatus === "partial" ? "PARTIAL" : data.status === "completed" ? "INCOMPLETE" : "BLOCKED" },
                 { label: "TIMESTAMP", value: new Date(data.createdAt).toLocaleDateString() },
                 ...(data.proof?.inputHash ? [{ label: "INPUT HASH", value: data.proof.inputHash.slice(0, 16) + "..." }] : []),
                 ...(data.proof?.executionHash ? [{ label: "VERIFICATION ID", value: data.proof.executionHash.slice(0, 16) + "..." }] : []),
