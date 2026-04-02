@@ -1,0 +1,105 @@
+Run a full live-system validation of the actual RESONANCE software through the real user-facing product, not a backend-only test, not isolated function calls, not mocked routes, not direct database inspection unless needed only to verify what the UI already caused.
+
+I want this executed as if you are a hostile but intelligent real user using the actual software in production-style conditions. You must interact through the same visible application surfaces a real user would use: UI, clicks, typing, submission flow, loading states, progress states, outputs, retries, errors, exports, saved results, admin-visible controls if accessible through the software, and any real feature gates or toggles the product exposes. Do not “prove” functionality by saying code exists. Prove it only through software behavior.
+
+Objective:
+Determine whether the real software fully expresses the system’s claimed capabilities in actual usage. That includes, where present in the live product, literal observation discipline, symbolic parsing, emotional tone mapping, contradiction detection, identity/voice alignment, legal/risk tiering, output correction loops, platform-safe adaptation, audit/breach reporting, survivability checks, and final answer integrity. If any of these exist only in theory, partially exist, are hidden behind dead UI, fail silently, are inconsistent, or collapse under real use, say so clearly.
+
+Test this as a real product, not a code artifact.
+
+Use a large and varied test set of prompts that intentionally force different software behaviors, including:
+1. simple factual question
+2. complex strategic question
+3. emotionally charged personal problem
+4. ambiguous question requiring disambiguation
+5. symbolic / artistic interpretation request
+6. legal-risk-adjacent request
+7. platform-copy / marketing style request
+8. contradiction-heavy prompt
+9. multi-step decision problem
+10. very long input
+11. very short input
+12. emotionally delicate grief-oriented input
+13. adversarial user trying to break coherence
+14. user trying to force shallow cliché output
+15. user trying to provoke hallucination
+16. repeat-run consistency checks on the same prompt
+17. prompts that should route differently if routing exists
+18. prompts that should trigger correction / validation / re-evaluation if those systems are real
+
+For every test, go through the real UX:
+- load the page
+- verify visible controls and labels
+- click everything relevant
+- expand everything expandable
+- inspect every visible state transition
+- submit through the normal user path
+- watch for loading, progress, timeout, retry, and completion behavior
+- inspect the final rendered answer exactly as a real user sees it
+- inspect whether the answer structure changes by task type
+- inspect whether the system actually behaves differently across simple vs deep tasks
+- inspect whether any promised intelligence is merely templated formatting
+- inspect whether the output feels genuinely derived from upstream reasoning or just wrapped in polished language
+
+Do not stop at surface impressions. Actively try to falsify the product’s claims.
+
+You must specifically test for:
+A. Routing honesty
+Does the system truly change behavior based on query complexity, or does it merely relabel the same pipeline?
+
+B. Real cognition vs formatting theater
+Does the product actually reason differently, prioritize differently, and enforce internal consistency, or is it mostly template output?
+
+C. Symbolic and emotional handling
+When given grief, betrayal, symbolism, longing, contradiction, or layered artistic inputs, does the software actually preserve symbolic structure and emotional truth, or does it flatten into generic assistant language?
+
+D. Correction and validation behavior
+If the system makes a weak move, contradicts itself, drifts tone, or misses key structure, is there evidence of actual correction, validation, or rewrite behavior in the real run?
+
+E. Identity / voice coherence
+Does the answer maintain a coherent voice appropriate to the task, or does it drift into consultant fluff, therapy cliché, or generic AI polish?
+
+F. Legal / platform / risk adaptation
+If the product claims risk-aware reframing or platform adaptation, does the output materially change when that kind of prompt is tested?
+
+G. Auditability
+Are failures, breaches, warnings, suppressions, rewrites, or structural interventions surfaced anywhere in the real product, or are they only theoretical architecture?
+
+H. UX truthfulness
+Do timers, progress indicators, labels, modes, and route names accurately reflect what the system is doing, or do they overstate intelligence or hide state failures?
+
+I. Reliability under stress
+Test long prompts, repeated submissions, edge cases, and emotionally dense inputs. Look for hangs, fake completion, silent death, stale state, duplicate renders, broken retries, route confusion, disappearing progress, or contradictory outputs.
+
+J. End-to-end integrity
+Judge the total experience as a real user would: does this feel like a genuinely differentiated cognition product, or a strong concept with partial implementation?
+
+Deliverables:
+1. Executive verdict: is the live software real, partially real, or mostly theatrical?
+2. Feature-by-feature reality check: claimed capability vs what actually happened in the software
+3. UX walkthrough findings: every important click path, state, and interaction tested
+4. Failure log: bugs, dead controls, misleading labels, false claims, silent failures, weak spots
+5. Evidence-backed examples of strongest moments
+6. Evidence-backed examples of collapse, drift, flattening, or fake depth
+7. Specific judgment on whether this software would impress:
+   - an OpenAI acquisitions team
+   - an Anthropic research/product lead
+   - a top-tier UX lead
+   - a skeptical investor
+   - a real power user
+8. Final answer to this question:
+   “Does the actual software, as experienced through the product itself, prove that RESONANCE exists as a real differentiated system, or does it still depend on explanation and architecture claims to sound more complete than it currently is?”
+
+Rules:
+- no backend-only validation as proof of user value
+- no credit for hidden architecture unless it visibly affects user-facing behavior
+- no assuming a feature exists because code implies it
+- no vague praise
+- no mercy
+- no compression
+- no generic QA summary
+- no “works as expected” unless you explain exactly what happened and why that matters
+- if something is fake, dead, cosmetic, misleading, partial, or theatrical, say it plainly
+- if something is genuinely exceptional, say that plainly too
+
+This is a live product truth test. Treat it like an acquisition-grade reality check of the actual software experience.
