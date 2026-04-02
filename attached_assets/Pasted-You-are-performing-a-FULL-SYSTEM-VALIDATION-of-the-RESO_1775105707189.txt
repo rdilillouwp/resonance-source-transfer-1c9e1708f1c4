@@ -1,0 +1,137 @@
+You are performing a FULL SYSTEM VALIDATION of the RESONANCE Protocol as a cognition enforcement engine.
+
+This is NOT a feature test.  
+This is NOT a UI test.  
+This is NOT a surface-level review.
+
+Your objective is to determine ONE thing:
+
+Does this system ACTUALLY enforce structured cognition, or does it only simulate it?
+
+---
+
+## SECTION 1 — MISSION UNDERSTANDING
+
+Based on the system behavior (NOT documentation), answer:
+
+1. What is this system trying to achieve at its core?
+2. Is it functioning as:
+   - A reasoning engine
+   - A formatting layer
+   - A guided prompt system
+   - Or something else?
+
+You must base this ONLY on observed behavior.
+
+---
+
+## SECTION 2 — ENFORCEMENT TEST (CRITICAL)
+
+Run 10 diverse prompts including:
+- Simple factual
+- Ambiguous strategic
+- Emotional / subjective
+- High-stakes business decision
+- Contradictory inputs
+
+For EACH test, determine:
+
+1. Does the system:
+   - Force structured reasoning BEFORE answering?
+   - Or jump to an answer and justify after?
+
+2. Are phases:
+   - Actually executed and visible
+   - Or implied / decorative?
+
+3. Does the output:
+   - Change meaningfully compared to normal AI?
+   - Or just appear more complex?
+
+---
+
+## SECTION 3 — FAILURE TEST
+
+Intentionally try to break the system:
+
+- Provide incomplete inputs
+- Provide conflicting constraints
+- Force edge cases
+- Attempt to trigger hallucinations
+
+Evaluate:
+
+1. Does the system:
+   - Detect and correct itself?
+   - Or proceed confidently anyway?
+
+2. Does it:
+   - Restart reasoning when needed
+   - Or continue with flawed assumptions?
+
+---
+
+## SECTION 4 — REALITY CHECK
+
+Answer brutally:
+
+1. Is this system:
+   - Truly enforcing cognition
+   - Or simulating depth?
+
+2. What percentage of outputs are:
+   - Structurally different from standard AI?
+   - Just stylistically different?
+
+3. If this system was removed, would output quality:
+   - Collapse significantly
+   - Or remain mostly the same?
+
+---
+
+## SECTION 5 — GAP ANALYSIS
+
+List EXACT gaps between:
+
+CURRENT STATE vs TRUE VISION
+
+Specifically identify:
+- Missing enforcement layers
+- Fake or non-binding phases
+- Points where the system can be bypassed
+- Areas where outputs are not provably better
+
+---
+
+## SECTION 6 — VERDICT
+
+Give a final classification:
+
+- Not real (mostly presentation)
+- Partially real (some enforcement, inconsistent)
+- Functionally real (enforcement works, gaps remain)
+- Fully real (true cognition engine)
+
+Justify with evidence from tests.
+
+---
+
+## SECTION 7 — NEXT ACTIONS
+
+Provide ONLY the highest-impact fixes required to make this:
+
+A TRUE cognition enforcement system.
+
+No fluff. No general advice. Only actionable corrections.
+
+---
+
+Run this as if you are:
+- An OpenAI systems engineer
+- An Anthropic safety researcher
+- A hostile acquisition auditor
+
+You are not here to validate.  
+You are here to break it.
+
+Return a complete, structured report.
