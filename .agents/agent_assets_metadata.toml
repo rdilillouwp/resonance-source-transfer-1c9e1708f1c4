@@ -672,3 +672,9 @@ id = "M4NQxP9biuCvnNMnljjS1"
 uri = "file://execution-review.md"
 type = "text"
 title = "Session 919 — RESONANCE Engine End-to-End Execution Review"
+
+[[outputs]]
+id = "CMrng3CzGuWRxTLxa194G"
+uri = "file://RESONANCE_EXPANSION_SCAN.md"
+type = "text"
+title = "RESONANCE Full Structural Expansion Scan Report"
