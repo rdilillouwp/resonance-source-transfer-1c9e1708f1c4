@@ -1,0 +1,440 @@
+# RESONANCE RUNTIME INTEGRITY MASTER FIX
+## One-prompt production repair for false completion, withheld output, stuck phases, and dishonest terminal states
+## This is a real runtime fix. Do not analyze only. Implement it.
+
+You are repairing a production integrity failure in the RESONANCE Protocol runtime.
+
+The current behavior is unacceptable:
+- reports can show Execution: COMPLETE
+- while only 2/6 steps finished
+- completion is 33%
+- output is [OUTPUT WITHHELD]
+- verification is pending
+- validation is pending or incomplete
+
+That means the runtime is falsely representing unfinished or blocked runs as completed. This is not a UI wording problem. This is a state-model, orchestration, timeout, and finalization-truth problem.
+
+Your job is to fully fix it in production-path code with no mocks, no fake pass conditions, no cosmetic patching, and no “best effort” shortcuts.
+
+==================================================
+PRIMARY GOAL
+==================================================
+
+Make it impossible for the system to ever report a run as successfully complete unless all required execution, output, validation, and verification conditions were actually satisfied.
+
+Also make it impossible for stuck phases, abandoned promises, withheld outputs, pending verification, or swallowed downstream failures to be mislabeled as success.
+
+==================================================
+PROBLEMS THAT MUST BE FIXED
+==================================================
+
+The runtime currently appears to suffer from one or more of the following:
+
+1. Later phases can hang, silently die, or timeout without being truly cancelled
+2. Promise.race or similar timeout logic abandons waiting but does not terminate underlying work
+3. Final status is being set from optimistic orchestration flow instead of durable terminal facts
+4. Output withholding by validation is being treated like a successful completion instead of a blocked terminal state
+5. Verification and validation are not part of the true completion contract
+6. Contradictory reporting is possible:
+   - COMPLETE
+   - but 33% done
+   - output withheld
+   - verification pending
+7. Some downstream exceptions are likely swallowed, normalized badly, or never surfaced to final status computation
+8. Phase execution rows may remain stuck in running after orchestrator timeout or abandonment
+9. The report generator is reflecting broken state truth instead of enforcing consistency
+10. Section 0 / strict-mode behavior blocks degraded output correctly, but the system lies about the outcome incorrectly
+
+==================================================
+IMPLEMENT ALL OF THE FOLLOWING
+==================================================
+
+--------------------------------------------------
+A. REBUILD THE RUNTIME STATUS MODEL
+--------------------------------------------------
+
+Create or refactor the status model so there are distinct truths, not one overloaded “complete” label.
+
+The run must track at minimum:
+
+- execution_status
+  - queued
+  - running
+  - partial
+  - complete
+  - failed
+  - timed_out
+  - cancelled
+
+- output_status
+  - not_started
+  - generating
+  - ready
+  - withheld
+  - failed
+
+- validation_status
+  - pending
+  - running
+  - passed
+  - failed
+
+- verification_status
+  - pending
+  - running
+  - complete
+  - failed
+
+- final_status
+  - running
+  - completed_successfully
+  - completed_withheld
+  - partial_failure
+  - failed
+  - timed_out
+  - cancelled
+
+- failure_reason_code
+- human_readable_reason
+- triggering_phase
+- retryable
+- last_successful_phase
+- last_successful_artifact_ref if available
+
+Do not keep any codepath where a single generic COMPLETE string can mask these distinctions.
+
+--------------------------------------------------
+B. DEFINE A STRICT COMPLETION CONTRACT
+--------------------------------------------------
+
+A run may be marked completed_successfully only if ALL of the following are true:
+
+- every required protocol step completed successfully
+- every required phase execution reached a true terminal state
+- no required phase remains running
+- no phase timed out
+- no phase was cancelled unexpectedly
+- output was actually generated and persisted
+- output is not withheld
+- validation reached its required terminal success state
+- verification reached its required terminal success state
+- no fatal downstream exception was swallowed
+- no finalization integrity check failed
+
+If even one of those is false, the run must not be labeled completed_successfully.
+
+--------------------------------------------------
+C. OUTPUT WITHHELD MUST BECOME AN HONEST TERMINAL STATE
+--------------------------------------------------
+
+If validation, enforcement, gating, or strict protocol logic intentionally blocks release of the answer, then:
+
+- output_status must be withheld
+- final_status must be completed_withheld or failed
+- the run must explicitly record why
+- the triggering phase/module must be recorded
+- the report/UI must say the answer was blocked or withheld
+- this must never be presented as successful completion
+
+If strict-mode philosophy forbids degraded output, that is fine. But the system must say:
+- blocked by strict validation
+not:
+- complete
+
+--------------------------------------------------
+D. HARD-CANCEL STUCK PHASES FOR REAL
+--------------------------------------------------
+
+Audit all timeout handling in orchestration, including Promise.race or equivalent wrappers.
+
+Replace “abandon wait but leave work running” behavior with actual cancellation behavior wherever technically possible:
+- AbortController
+- cancellation tokens
+- worker termination
+- process kill
+- provider request abort
+- database phase row cleanup
+- guaranteed terminal writeback after timeout
+
+Every timed-out phase must end in a true terminal state:
+- timed_out
+- cancelled
+- failed
+
+No phase execution may remain indefinitely in running after the orchestrator gives up.
+
+--------------------------------------------------
+E. PHASE TERMINATION GUARANTEE
+--------------------------------------------------
+
+For every phase execution record, enforce one-and-only-one terminal outcome:
+- succeeded
+- failed
+- timed_out
+- cancelled
+
+Never allow:
+- running forever
+- orphaned in progress
+- unknown without escalation
+- complete in parent run while child phase still running
+
+Add safeguards so terminal state writes are idempotent and race-safe.
+
+--------------------------------------------------
+F. BUILD A SINGLE FINALIZATION GATE
+--------------------------------------------------
+
+Create one finalization function/state machine that determines final_status only from durable facts, never from optimistic control flow.
+
+This function must verify:
+- required step count truth
+- phase execution truth
+- output artifact existence
+- validation truth
+- verification truth
+- withheld flags
+- timeout flags
+- fatal errors
+- swallowed exception detection if possible
+- unresolved running rows
+
+Only then may it assign completed_successfully.
+
+If contradictory evidence exists, it must resolve to a non-success terminal state.
+
+--------------------------------------------------
+G. MAKE CONTRADICTORY REPORTING IMPOSSIBLE
+--------------------------------------------------
+
+Fix the report generator and any API serializers so this state combination becomes impossible:
+
+- Execution: COMPLETE
+- Steps Completed: 2/6
+- Completion: 33%
+- Output: WITHHELD
+- Verification: Pending
+
+After the fix, reports must always reflect the finalization gate truth.
+
+Examples:
+- If output withheld: clearly marked withheld
+- If only 2/6 steps finished: partial_failure or timed_out
+- If verification pending at termination: not successful completion
+- If timeout occurred: timed_out, not complete
+
+Add consistency assertions in report generation so contradictory state renders fail loudly in logs and tests.
+
+--------------------------------------------------
+H. SURFACE PARTIAL FAILURE TRUTHFULLY
+--------------------------------------------------
+
+If the protocol got partway through but did not produce a deliverable answer, expose that honestly.
+
+Allowed truthful terminal states:
+- partial_failure
+- timed_out
+- completed_withheld
+- failed
+- cancelled
+
+Do not collapse all of these into “complete.”
+
+--------------------------------------------------
+I. ADD FAILURE TAXONOMY
+--------------------------------------------------
+
+Normalize non-success outcomes with machine-usable reason codes such as:
+- phase_timeout
+- unresolved_background_execution
+- validation_withheld_output
+- verification_incomplete
+- output_generation_failed
+- finalization_contract_failed
+- swallowed_exception
+- orchestration_desync
+- database_state_desync
+- strict_mode_block
+
+Every non-success terminal run must store:
+- failure_reason_code
+- human_readable_reason
+- triggering_phase
+- retryable true/false
+
+--------------------------------------------------
+J. PRESERVE LAST-KNOWN-VALID ARTIFACTS
+--------------------------------------------------
+
+Where philosophically and architecturally safe, store last successful phase artifacts so debugging and recovery are possible.
+
+If user-facing degraded output is forbidden under strict protocol mode, that is acceptable.
+But still preserve the last good internal artifact for:
+- debugging
+- audits
+- replay
+- recovery analysis
+
+If product policy allows partial delivery in non-strict mode, support:
+- last_known_valid_output
+clearly labeled as partial or unverified.
+
+--------------------------------------------------
+K. SECTION 0 / STRICT MODE MUST BE HONEST, NOT SILENT
+--------------------------------------------------
+
+Your protocol document makes clear that fallback, placeholdering, skipped logic, and compression are breach events under Section 0. Preserve that philosophy.
+
+But when Section 0 blocks release:
+- mark it as blocked
+- mark output withheld
+- record the breach reason
+- do not label the run successful
+
+Strictness is allowed.
+Dishonest success labeling is not.
+
+--------------------------------------------------
+L. IMPROVE OBSERVABILITY
+--------------------------------------------------
+
+Add structured logs for:
+- run queued
+- run started
+- phase start
+- phase success
+- phase failure
+- phase timeout
+- phase cancellation
+- output generation start/end
+- validation start/end
+- verification start/end
+- finalization gate inputs
+- finalization gate decision
+- report rendering consistency checks
+
+Every log should include where applicable:
+- run_id
+- session_id
+- phase_id
+- provider/model
+- timestamp
+- duration_ms
+- terminal_state
+- reason_code
+
+--------------------------------------------------
+M. MIGRATIONS / DATA REPAIR
+--------------------------------------------------
+
+If schema changes are required, add the migration.
+
+Also write a repair/backfill script for existing bad historical records where feasible:
+- detect impossible combinations
+- reclassify false COMPLETE runs
+- mark them partial_failure / completed_withheld / timed_out as appropriate
+- do not invent success where output never existed
+
+--------------------------------------------------
+N. FRONTEND / API CONTRACT ALIGNMENT
+--------------------------------------------------
+
+Update any frontend/API contracts so the UI can clearly distinguish:
+- successful answer delivered
+- answer withheld by validation
+- run partially completed then failed
+- run timed out
+- run cancelled
+- verification incomplete
+- validation failed
+
+The UI/reporting language must match backend truth.
+
+==================================================
+DONE LOOKS LIKE
+==================================================
+
+The fix is done only when all of the following are true:
+
+- a run cannot be labeled successful unless output was actually delivered
+- output withheld is a clearly labeled terminal state
+- timed-out phases are truly cancelled or terminalized
+- no phase execution rows remain stuck in running after timeout/failure/cancel
+- final status is decided by a strict durable-facts finalization gate
+- verification pending can no longer coexist with success labeling
+- 2/6 steps completed can no longer coexist with successful completion
+- report generator cannot emit contradictory combinations
+- strict mode blocking is surfaced honestly
+- logs clearly show which phase failed and why
+- historical false-success cases can be identified and repaired or at least flagged
+
+==================================================
+REQUIRED TESTS
+==================================================
+
+Add and pass tests for at minimum:
+
+1. Happy path
+- all required phases succeed
+- output generated
+- validation passed
+- verification complete
+- final_status = completed_successfully
+
+2. Late phase timeout
+- downstream phase hangs
+- timeout fires
+- underlying work is truly cancelled/terminalized
+- final_status = timed_out or partial_failure
+- never completed_successfully
+
+3. Output withheld by validation
+- validation blocks output
+- output_status = withheld
+- final_status = completed_withheld or failed
+- never completed_successfully
+
+4. Verification incomplete
+- verification never reaches terminal success
+- success finalization blocked
+- final_status is non-success
+
+5. Swallowed exception
+- downstream exception occurs
+- it is surfaced into terminal truth
+- run cannot falsely complete
+
+6. Contradictory report prevention
+- impossible to render COMPLETE with 33% steps and withheld output
+
+7. Database cleanup
+- no orphan phase rows remain running after timeout/cancel
+
+8. Strict mode block
+- Section 0 enforcement blocks degraded delivery
+- output withheld is surfaced honestly
+- run not marked successful
+
+==================================================
+DELIVERABLES
+==================================================
+
+Return all of the following after implementation:
+
+1. Root cause analysis
+2. Exact files changed
+3. Exact code changes
+4. Any migration added
+5. Final status/state model
+6. Finalization gate logic
+7. Timeout/cancellation design
+8. Reporting logic changes
+9. Frontend/API contract changes
+10. Test coverage added
+11. Historical data repair approach
+12. Remaining risks, if any
+
+Do not give a vague plan.
+Do not stop at diagnosis.
+Do not leave this as recommendations.
+Implement the production fix completely.
