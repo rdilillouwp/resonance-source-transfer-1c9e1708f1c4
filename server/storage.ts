@@ -75,6 +75,7 @@ export interface IStorage {
   updateProtocol(id: number, protocol: InsertProtocol): Promise<Protocol>;
 
   getSessions(): Promise<Session[]>;
+  getActiveInProgressSessions(): Promise<Session[]>;
   getSession(id: number): Promise<Session | undefined>;
   createSession(session: InsertSession & { executionMode?: string; displayMode?: string }): Promise<Session>;
   updateSessionStatus(id: number, status: string, phaseIndex: number, adminOverride?: boolean, expectedStatus?: string): Promise<Session>;
@@ -92,6 +93,7 @@ export interface IStorage {
   getPhaseExecutions(sessionId: number): Promise<PhaseExecution[]>;
 
   getAuditLogs(sessionId?: number, limit?: number): Promise<AuditLog[]>;
+  getAuditLogsBatch(sessionIds: number[], sinceMinutes?: number): Promise<Map<number, AuditLog[]>>;
   createAuditLog(log: Pick<AuditLog, "sessionId" | "action"> & Partial<Omit<AuditLog, "id" | "createdAt">>): Promise<AuditLog>;
   getSessionFailureReasons(sessionIds: number[]): Promise<Record<number, string>>;
 
@@ -571,6 +573,11 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(sessions).orderBy(desc(sessions.createdAt));
   }
 
+  async getActiveInProgressSessions(): Promise<Session[]> {
+    return await db.select().from(sessions)
+      .where(sql`${sessions.status} IN ('in_progress', 'running')`);
+  }
+
   async getSession(id: number): Promise<Session | undefined> {
     return retryQuery(async () => {
       const [session] = await db.select().from(sessions).where(eq(sessions.id, id));
@@ -855,6 +862,30 @@ export class DatabaseStorage implements IStorage {
       }
       return await query as AuditLog[];
     }, 3, `getAuditLogs(${sessionId ?? "all"})`);
+  }
+
+  async getAuditLogsBatch(sessionIds: number[], sinceMinutes: number = 60): Promise<Map<number, AuditLog[]>> {
+    const result = new Map<number, AuditLog[]>();
+    if (sessionIds.length === 0) return result;
+    const cutoff = new Date(Date.now() - sinceMinutes * 60 * 1000);
+    return retryQuery(async () => {
+      const rows = await db.select().from(auditLogs)
+        .where(and(
+          sql`${auditLogs.sessionId} IN (${sql.join(sessionIds.map(id => sql`${id}`), sql`, `)})`,
+          gte(auditLogs.createdAt, cutoff),
+        ))
+        .orderBy(desc(auditLogs.createdAt)) as AuditLog[];
+      for (const row of rows) {
+        if (row.sessionId == null) continue;
+        const arr = result.get(row.sessionId);
+        if (arr) {
+          arr.push(row);
+        } else {
+          result.set(row.sessionId, [row]);
+        }
+      }
+      return result;
+    }, 3, `getAuditLogsBatch(${sessionIds.length} sessions)`);
   }
 
   async createAuditLog(log: Pick<AuditLog, "sessionId" | "action"> & Partial<Omit<AuditLog, "id" | "createdAt">>): Promise<AuditLog> {
@@ -1152,36 +1183,27 @@ export class DatabaseStorage implements IStorage {
   async detectStuckSessions(inactivityMinutes: number = 15): Promise<Session[]> {
     return retryQuery(async () => {
       const cutoff = new Date(Date.now() - inactivityMinutes * 60 * 1000);
-      const inProgressSessions = await db.select().from(sessions)
-        .where(sql`status IN ('in_progress', 'running', 'finalizing')`);
 
-      const watchdogActions = new Set([
+      const watchdogActionsList = [
         "stuck_session_detected",
         "stuck_session_auto_failed",
         "stuck_session_escalated_fail",
         "phase_timeout",
         "session_aborted",
         "session_failed_timeout",
-      ]);
+      ];
 
-      const stuck: Session[] = [];
-      for (const s of inProgressSessions) {
-        if (s.createdAt && new Date(s.createdAt) > cutoff) {
-          continue;
-        }
-
-        const recentLogs = await db.select({ id: auditLogs.id, action: auditLogs.action }).from(auditLogs)
-          .where(and(
-            eq(auditLogs.sessionId, s.id),
-            gte(auditLogs.createdAt, cutoff),
-          ));
-
-        const hasRealActivity = recentLogs.some(l => !watchdogActions.has(l.action));
-        if (!hasRealActivity) {
-          stuck.push(s);
-        }
-      }
-      return stuck;
+      return db.select().from(sessions)
+        .where(and(
+          sql`${sessions.status} IN ('in_progress', 'running', 'finalizing')`,
+          sql`(${sessions.createdAt} IS NULL OR ${sessions.createdAt} <= ${cutoff})`,
+          sql`NOT EXISTS (
+            SELECT 1 FROM audit_logs al
+            WHERE al.session_id = ${sessions.id}
+              AND al.created_at >= ${cutoff}
+              AND al.action NOT IN (${sql.join(watchdogActionsList.map(a => sql`${a}`), sql`, `)})
+          )`
+        ));
     }, 3, `detectStuckSessions(${inactivityMinutes})`);
   }
 

@@ -12,11 +12,12 @@ if (!process.env.DATABASE_URL) {
 
 export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  max: 20,
+  max: 30,
   idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 10000,
+  connectionTimeoutMillis: 5000,
   keepAlive: true,
   keepAliveInitialDelayMillis: 10000,
+  statement_timeout: 30000,
 });
 
 pool.on("error", (err) => {
@@ -101,5 +102,17 @@ export function startPoolHealthCheck(intervalMs: number = 60000): void {
   }, intervalMs);
   if (healthCheckInterval.unref) {
     healthCheckInterval.unref();
+  }
+}
+
+let metricsInterval: ReturnType<typeof setInterval> | null = null;
+
+export function startPoolMetricsLogging(intervalMs: number = 5 * 60 * 1000): void {
+  if (metricsInterval) return;
+  metricsInterval = setInterval(() => {
+    console.log(`[DB-POOL-METRICS] total=${pool.totalCount} idle=${pool.idleCount} waiting=${pool.waitingCount}`);
+  }, intervalMs);
+  if (metricsInterval.unref) {
+    metricsInterval.unref();
   }
 }

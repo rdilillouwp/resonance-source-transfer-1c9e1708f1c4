@@ -90,11 +90,12 @@ The application has distinct Public User Interface and Admin Control Panel layer
 - **Reward System**: Grants bonus uses on invite codes for qualifying actions (email verification, feedback, referral).
 
 ## Database Resilience
-- **Pool Configuration** (`server/db.ts`): Production-grade settings with keepalive, connection/idle timeouts, max pool size of 20, and a `pool.on('error')` handler that logs without crashing.
+- **Pool Configuration** (`server/db.ts`): Production-grade settings with keepalive, connection/idle timeouts, max pool size of 30 (was 20), connectionTimeoutMillis of 5000 (was 10000), statement_timeout of 30s, and a `pool.on('error')` handler that logs without crashing.
 - **`retryQuery` Wrapper** (`server/db.ts`): Exported helper that retries transient DB errors (ECONNRESET, connection terminated, auth timeout, etc.) with exponential backoff up to 3 attempts.
 - **Pool Health Check** (`server/db.ts`): `startPoolHealthCheck()` runs a `SELECT 1` every 60s, logging `[DB-HEALTH]` warnings on failure as an early breadcrumb before session crashes.
+- **Pool Metrics Logging** (`server/db.ts`): `startPoolMetricsLogging()` logs total/idle/waiting connection counts every 5 minutes under `[DB-POOL-METRICS]`.
 - **Loop Crash Hardening** (`server/routes.ts`): The `runSequentialLoop` catch block always logs the original error to stdout first, then wraps every DB call in individual try/catch so one failure doesn't prevent the next.
-- **Watchdog** (`server/routes.ts`): Runs every 60s (was 5min), detects stuck sessions after 2min inactivity (was 8min). Attempts to restart dead loops from current phase before marking failed.
+- **Watchdog** (`server/routes.ts`): Single consolidated loop runs every 90s (was two separate loops at 60s and 180s), detects stuck sessions after 2min inactivity, includes stall detection. Uses guard flag to prevent overlapping runs. `detectStuckSessions` uses a single SQL query with NOT EXISTS instead of N+1 pattern.
 
 ## External Dependencies
 - **Database**: PostgreSQL

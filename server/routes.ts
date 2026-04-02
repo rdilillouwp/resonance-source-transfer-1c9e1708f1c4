@@ -5,7 +5,7 @@ import { storage } from "./storage";
 import type { CrossRunPattern, PhaseExecution, AuditLog, Session, InsertBenchmarkCase, BenchmarkCaseCategory, BenchmarkCaseVerdict, BenchmarkCaseConfidence, BenchmarkCaseProtocolStatus, BenchmarkCaseSourceType } from "@shared/schema";
 import type { OutputBundle } from "@shared/canonical-types";
 import { sessions, auditLogs, crossRunPatterns, resonancePatterns, organizations, inviteCodes, userSessions, evidenceClaims, billingOrganizations, creditsLedger, phaseExecutions } from "@shared/schema";
-import { db, startPoolHealthCheck } from "./db";
+import { db, startPoolHealthCheck, startPoolMetricsLogging } from "./db";
 import { sql, eq, and, or, desc, ilike } from "drizzle-orm";
 import { api } from "@shared/routes";
 import { z } from "zod";
@@ -2976,6 +2976,7 @@ export async function registerRoutes(
   })().catch(err => console.error("[SEQ] Unhandled error in startup recovery IIFE:", err));
 
   startPoolHealthCheck(60000);
+  startPoolMetricsLogging(5 * 60 * 1000);
 
   // --- PERIODIC: re-run cleanup every 5 minutes for sessions orphaned after startup ---
   setInterval(() => {
@@ -2983,16 +2984,35 @@ export async function registerRoutes(
     storage.cleanupStaleInviteCodes().catch(err => console.error("[STARTUP] Stale invite code cleanup error:", err));
   }, 5 * 60 * 1000);
 
-  // --- PERIODIC: stuck session watchdog (every 60 seconds) ---
+  // --- PERIODIC: consolidated stuck session watchdog + stall detector (every 90 seconds) ---
+  let watchdogInFlight = false;
   setInterval(async () => {
+    if (watchdogInFlight) return;
+    watchdogInFlight = true;
     try {
       const stuckSessions = await storage.detectStuckSessions(2);
+      const stuckSessionIds = new Set(stuckSessions.map(s => s.id));
+
+      const allInProgress = await storage.getActiveInProgressSessions();
+      const allSessionIds = new Set<number>();
+      for (const s of stuckSessions) allSessionIds.add(s.id);
+      for (const s of allInProgress) {
+        if (!stuckSessionIds.has(s.id)) {
+          const sessionAge = Date.now() - new Date(s.createdAt).getTime();
+          if (sessionAge >= 5 * 60 * 1000) allSessionIds.add(s.id);
+        }
+      }
+
+      const auditLogsBatch = allSessionIds.size > 0
+        ? await storage.getAuditLogsBatch([...allSessionIds], 24 * 60)
+        : new Map<number, AuditLog[]>();
+
       if (stuckSessions.length > 0) {
         console.warn(`[WATCHDOG] Detected ${stuckSessions.length} stuck session(s): ${stuckSessions.map(s => s.id).join(", ")}`);
         for (const s of stuckSessions) {
           const isLoopActive = activeSequentialLoops.has(s.id);
 
-          const recentLogs = await storage.getAuditLogs(s.id);
+          const recentLogs = auditLogsBatch.get(s.id) || [];
           const heartbeats = recentLogs.filter(l => l.action === "heartbeat" || l.action === "phase_heartbeat");
           const lastHeartbeat = heartbeats.length > 0 ? heartbeats[heartbeats.length - 1] : null;
           const lastHeartbeatAge = lastHeartbeat ? Date.now() - new Date(lastHeartbeat.createdAt).getTime() : null;
@@ -3116,57 +3136,56 @@ export async function registerRoutes(
           }
         }
       }
-    } catch (err) {
-      console.error("[WATCHDOG] Stuck session detection error:", err);
-    }
-  }, 60 * 1000);
 
-  setInterval(async () => {
-    try {
-      const allSessions = await storage.getSessions();
-      const inProgressSessions = allSessions.filter(s => s.status === "in_progress" || s.status === "running");
-      for (const s of inProgressSessions) {
-        const sessionAge = Date.now() - new Date(s.createdAt).getTime();
-        if (sessionAge < 5 * 60 * 1000) continue;
+      try {
+        for (const s of allInProgress) {
+          if (stuckSessionIds.has(s.id)) continue;
+          const sessionAge = Date.now() - new Date(s.createdAt).getTime();
+          if (sessionAge < 5 * 60 * 1000) continue;
 
-        const logs = await storage.getAuditLogs(s.id);
-        const heartbeats = logs.filter(l => l.action === "phase_heartbeat");
-        if (heartbeats.length < 2) continue;
+          const logs = auditLogsBatch.get(s.id) || [];
+          const heartbeats = logs.filter(l => l.action === "phase_heartbeat");
+          if (heartbeats.length < 2) continue;
 
-        const withIdx = heartbeats.map(h => ({
-          phaseIndex: h.details?.phaseIndex ?? h.details?.phase_index ?? -1,
-          ts: new Date(h.createdAt).getTime(),
-        }));
-        const latest = withIdx[withIdx.length - 1];
-        const samePhase = withIdx.filter(h => h.phaseIndex === latest.phaseIndex);
-        if (samePhase.length < 2) continue;
+          const withIdx = heartbeats.map(h => ({
+            phaseIndex: h.details?.phaseIndex ?? h.details?.phase_index ?? -1,
+            ts: new Date(h.createdAt).getTime(),
+          }));
+          const latest = withIdx[withIdx.length - 1];
+          const samePhase = withIdx.filter(h => h.phaseIndex === latest.phaseIndex);
+          if (samePhase.length < 2) continue;
 
-        const stallDuration = latest.ts - samePhase[0].ts;
-        if (stallDuration >= 5 * 60 * 1000) {
-          const existingStallLog = logs.find(l =>
-            l.action === "progress_stall_detected" &&
-            l.details?.phaseIndex === latest.phaseIndex
-          );
-          if (!existingStallLog) {
-            await storage.createAuditLog({
-              sessionId: s.id,
-              action: "progress_stall_detected",
-              details: {
-                phaseIndex: latest.phaseIndex,
-                stallDurationMs: stallDuration,
-                stallMinutes: Math.round(stallDuration / 60000),
-                heartbeatCount: samePhase.length,
-                detectedAt: Date.now(),
-              },
-            });
-            console.warn(`[STALL-DETECTOR] Session ${s.id}: Phase index ${latest.phaseIndex} has not advanced for ${Math.round(stallDuration / 60000)}min despite ${samePhase.length} heartbeats`);
+          const stallDuration = latest.ts - samePhase[0].ts;
+          if (stallDuration >= 5 * 60 * 1000) {
+            const existingStallLog = logs.find(l =>
+              l.action === "progress_stall_detected" &&
+              l.details?.phaseIndex === latest.phaseIndex
+            );
+            if (!existingStallLog) {
+              await storage.createAuditLog({
+                sessionId: s.id,
+                action: "progress_stall_detected",
+                details: {
+                  phaseIndex: latest.phaseIndex,
+                  stallDurationMs: stallDuration,
+                  stallMinutes: Math.round(stallDuration / 60000),
+                  heartbeatCount: samePhase.length,
+                  detectedAt: Date.now(),
+                },
+              });
+              console.warn(`[STALL-DETECTOR] Session ${s.id}: Phase index ${latest.phaseIndex} has not advanced for ${Math.round(stallDuration / 60000)}min despite ${samePhase.length} heartbeats`);
+            }
           }
         }
+      } catch (stallErr) {
+        console.error("[STALL-DETECTOR] Progress stall detection error:", stallErr);
       }
     } catch (err) {
-      console.error("[STALL-DETECTOR] Progress stall detection error:", err);
+      console.error("[WATCHDOG] Stuck session detection error:", err);
+    } finally {
+      watchdogInFlight = false;
     }
-  }, 3 * 60 * 1000);
+  }, 90 * 1000);
 
   // --- PROTOCOLS ---
   app.get(api.protocols.list.path, async (req, res) => {
