@@ -15,8 +15,8 @@ function getBaseUrl(): string {
 }
 
 async function getAccessToken(): Promise<string | null> {
-  const clientId = process.env.PAYPAL_CLIENT_ID;
-  const clientSecret = process.env.PAYPAL_CLIENT_SECRET;
+  const clientId = process.env.PAYPAL_CLIENT_ID?.trim();
+  const clientSecret = process.env.PAYPAL_CLIENT_SECRET?.trim();
   if (!clientId || !clientSecret) return null;
 
   const auth = Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
