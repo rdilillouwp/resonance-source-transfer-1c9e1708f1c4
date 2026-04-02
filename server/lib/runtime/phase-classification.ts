@@ -56,6 +56,7 @@ export interface TrustInputs {
   semantic_validation_passed: boolean;
   spine_integrity_passed: boolean;
   epistemic_grounding_passed: boolean;
+  four_layer_enforcement_failed: boolean;
 }
 
 export interface AtomicConstraint {
@@ -191,6 +192,7 @@ export function buildTrustInputs(params: {
   semanticValidationPassed: boolean;
   spineIntegrityPassed: boolean;
   epistemicGroundingPassed?: boolean;
+  fourLayerEnforcementFailed?: boolean;
 }): TrustInputs {
   return {
     selection_mode: params.selectionMode,
@@ -205,6 +207,7 @@ export function buildTrustInputs(params: {
     semantic_validation_passed: params.semanticValidationPassed,
     spine_integrity_passed: params.spineIntegrityPassed,
     epistemic_grounding_passed: params.epistemicGroundingPassed ?? true,
+    four_layer_enforcement_failed: params.fourLayerEnforcementFailed ?? false,
   };
 }
 
@@ -237,6 +240,10 @@ export function isCertificationForbidden(trustInputs: TrustInputs, executionCove
 
   if (!trustInputs.epistemic_grounding_passed) {
     reasons.push("epistemic_grounding_failed");
+  }
+
+  if (trustInputs.four_layer_enforcement_failed) {
+    reasons.push("four_layer_cognition_enforcement_failed");
   }
 
   if (trustInputs.selection_mode === "multi_outcome_unresolved") {

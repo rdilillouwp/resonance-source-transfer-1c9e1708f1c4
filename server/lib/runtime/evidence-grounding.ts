@@ -5,6 +5,8 @@ import type { UncertaintyMap } from "./uncertainty-map";
 
 export type GroundingClass = "verified" | "user_stated" | "inferred" | "assumed" | "unknown";
 
+export type FourLayerGroundingType = "VERIFIED_FACT" | "INFERRED" | "ASSUMPTION" | "SPECULATIVE";
+
 export type ClaimType = "factual" | "causal" | "evaluative" | "predictive" | "prescriptive";
 
 export interface ClaimRegistryEntry {
@@ -12,6 +14,9 @@ export interface ClaimRegistryEntry {
   claim_text: string;
   claim_type: ClaimType;
   grounding_class: GroundingClass;
+  grounding_type: FourLayerGroundingType;
+  grounding_source: string;
+  dependency_chain: string[];
   source_refs: string[];
   depends_on_claim_ids: string[];
   decision_relevance: "critical" | "important" | "supporting" | "contextual";
@@ -90,6 +95,16 @@ const INTERNAL_HYPOTHETICAL_PATTERNS: RegExp[] = [
   /\b(my\s+(values|priorities|goals|feelings|beliefs))\b/i,
 ];
 
+export function mapGroundingClassToType(gc: GroundingClass): FourLayerGroundingType {
+  switch (gc) {
+    case "verified": return "VERIFIED_FACT";
+    case "user_stated": return "VERIFIED_FACT";
+    case "inferred": return "INFERRED";
+    case "assumed": return "ASSUMPTION";
+    case "unknown": return "SPECULATIVE";
+  }
+}
+
 export function buildClaimRegistry(
   userInput: string,
   problemModel: ProblemModel | null,
@@ -105,9 +120,23 @@ export function buildClaimRegistry(
     return `claim_${claimCounter}`;
   }
 
+  function makeClaim(
+    gc: GroundingClass,
+    source: string,
+    depChain: string[],
+    rest: Omit<ClaimRegistryEntry, "grounding_type" | "grounding_source" | "dependency_chain">,
+  ): ClaimRegistryEntry {
+    return {
+      ...rest,
+      grounding_type: mapGroundingClassToType(gc),
+      grounding_source: source,
+      dependency_chain: depChain,
+    };
+  }
+
   if (problemModel) {
     for (const fact of problemModel.knownFacts) {
-      claims.push({
+      claims.push(makeClaim("user_stated", "user_input", [], {
         claim_id: nextId(),
         claim_text: fact,
         claim_type: "factual",
@@ -117,14 +146,15 @@ export function buildClaimRegistry(
         decision_relevance: "supporting",
         verification_status: "not_applicable",
         if_wrong_impact: "moderate",
-      });
+      }));
     }
 
     for (const assumption of problemModel.assumptions) {
       const groundingClass = classifyAssumption(assumption);
       const relevance = assumption.fragility === "fragile" ? "critical" as const : "important" as const;
+      const source = assumption.supportedBy ? `problem_model.assumptions:${assumption.supportedBy}` : "problem_model.assumptions";
 
-      claims.push({
+      claims.push(makeClaim(groundingClass, source, assumption.supportedBy ? [assumption.supportedBy] : [], {
         claim_id: nextId(),
         claim_text: assumption.text,
         claim_type: "evaluative",
@@ -136,13 +166,13 @@ export function buildClaimRegistry(
         decision_relevance: relevance,
         verification_status: groundingClass === "verified" ? "verified" : "unverified",
         if_wrong_impact: assumption.fragility === "fragile" ? "high" : "moderate",
-      });
+      }));
     }
 
     for (const link of problemModel.causalLinks) {
       const causalClaimId = nextId();
       const groundingClass: GroundingClass = link.strength === "strong" ? "inferred" : "assumed";
-      claims.push({
+      claims.push(makeClaim(groundingClass, "problem_model.causalLinks", [link.from, link.to], {
         claim_id: causalClaimId,
         claim_text: `${link.from} causes/leads to ${link.to}`,
         claim_type: "causal",
@@ -152,11 +182,11 @@ export function buildClaimRegistry(
         decision_relevance: link.strength === "weak" ? "critical" : "important",
         verification_status: "unverified",
         if_wrong_impact: link.strength === "weak" ? "high" : "moderate",
-      });
+      }));
     }
 
     for (const unknown of problemModel.unknowns) {
-      claims.push({
+      claims.push(makeClaim("unknown", "problem_model.unknowns", [], {
         claim_id: nextId(),
         claim_text: unknown,
         claim_type: "factual",
@@ -166,54 +196,54 @@ export function buildClaimRegistry(
         decision_relevance: "important",
         verification_status: "unverified",
         if_wrong_impact: "moderate",
-      });
+      }));
     }
   }
 
   if (hypothesisResult && hypothesisResult.hypotheses.length > 0) {
-    const leadingHyp = hypothesisResult.hypotheses.find(h => h.id === hypothesisResult.selectedLeading)
-      || hypothesisResult.hypotheses[0];
+    for (const hyp of hypothesisResult.hypotheses) {
+      const isLeading = hyp.id === hypothesisResult.selectedLeading || (hypothesisResult.hypotheses.indexOf(hyp) === 0 && !hypothesisResult.selectedLeading);
+      const relevance = isLeading ? "critical" as const : "important" as const;
 
-    if (leadingHyp) {
       const hypClaimId = nextId();
-      claims.push({
+      claims.push(makeClaim("inferred", `hypothesis:${hyp.id}`, hyp.keyAssumptions.slice(0, 3), {
         claim_id: hypClaimId,
-        claim_text: leadingHyp.summary,
+        claim_text: hyp.summary,
         claim_type: "prescriptive",
         grounding_class: "inferred",
-        source_refs: [`hypothesis:${leadingHyp.id}`, "hypothesis_selection"],
+        source_refs: [`hypothesis:${hyp.id}`, isLeading ? "hypothesis_selection" : "competing_hypothesis"],
         depends_on_claim_ids: [],
-        decision_relevance: "critical",
+        decision_relevance: relevance,
         verification_status: "unverified",
-        if_wrong_impact: "high",
-      });
+        if_wrong_impact: isLeading ? "high" : "moderate",
+      }));
 
-      for (const evidence of leadingHyp.supportingEvidence) {
-        claims.push({
+      for (const evidence of hyp.supportingEvidence) {
+        claims.push(makeClaim("inferred", `hypothesis:${hyp.id}:evidence`, [hypClaimId], {
           claim_id: nextId(),
           claim_text: evidence,
           claim_type: "factual",
           grounding_class: "inferred",
-          source_refs: [`hypothesis:${leadingHyp.id}`, "supporting_evidence"],
+          source_refs: [`hypothesis:${hyp.id}`, "supporting_evidence"],
           depends_on_claim_ids: [hypClaimId],
           decision_relevance: "supporting",
           verification_status: "unverified",
           if_wrong_impact: "moderate",
-        });
+        }));
       }
 
-      for (const assumption of leadingHyp.keyAssumptions) {
-        claims.push({
+      for (const assumption of hyp.keyAssumptions) {
+        claims.push(makeClaim("assumed", `hypothesis:${hyp.id}:assumptions`, [hypClaimId], {
           claim_id: nextId(),
           claim_text: assumption,
           claim_type: "evaluative",
           grounding_class: "assumed",
-          source_refs: [`hypothesis:${leadingHyp.id}`, "key_assumptions"],
+          source_refs: [`hypothesis:${hyp.id}`, "key_assumptions"],
           depends_on_claim_ids: [hypClaimId],
-          decision_relevance: "critical",
+          decision_relevance: isLeading ? "critical" : "important",
           verification_status: "unverified",
-          if_wrong_impact: "high",
-        });
+          if_wrong_impact: isLeading ? "high" : "moderate",
+        }));
       }
     }
   }
@@ -221,7 +251,7 @@ export function buildClaimRegistry(
   if (adversarialResult) {
     for (const finding of adversarialResult.challengeFindings) {
       if (finding.severity === "critical") {
-        claims.push({
+        claims.push(makeClaim("inferred", `adversarial_challenge:${finding.category}`, [], {
           claim_id: nextId(),
           claim_text: finding.finding,
           claim_type: "evaluative",
@@ -231,7 +261,7 @@ export function buildClaimRegistry(
           decision_relevance: "critical",
           verification_status: finding.severity === "critical" ? "failed" : "unverified",
           if_wrong_impact: "high",
-        });
+        }));
       }
     }
 
@@ -243,6 +273,7 @@ export function buildClaimRegistry(
         if (existingClaim) {
           existingClaim.verification_status = "failed";
           existingClaim.grounding_class = "assumed";
+          existingClaim.grounding_type = "ASSUMPTION";
           existingClaim.if_wrong_impact = "high";
         }
       }
@@ -454,6 +485,20 @@ export function evaluateEvidenceGroundingGate(
     );
   }
 
+  const criticalSpeculative = criticalClaims.filter(c => c.grounding_type === "SPECULATIVE");
+  if (criticalSpeculative.length > 0) {
+    blockers.push(
+      `${criticalSpeculative.length} critical claim(s) are SPECULATIVE — certification forbidden: ${criticalSpeculative.map(c => c.claim_id).join(", ")}`
+    );
+  }
+
+  const criticalAssumptions = criticalClaims.filter(c => c.grounding_type === "ASSUMPTION" && c.verification_status !== "verified");
+  if (criticalAssumptions.length >= 1) {
+    blockers.push(
+      `${criticalAssumptions.length} critical claim(s) depend on unverified ASSUMPTIONS — no critical assumptions allowed for certification`
+    );
+  }
+
   if (coverage.assumed_claims > coverage.total_decision_relevant_claims * 0.5 && coverage.total_decision_relevant_claims > 2) {
     warnings.push(
       `Over half of decision-relevant claims (${coverage.assumed_claims}/${coverage.total_decision_relevant_claims}) are assumed`
@@ -621,4 +666,153 @@ export function runFullEvidenceGrounding(
     outputFramingGuidance,
     epistemicGroundingPassed,
   };
+}
+
+export function formatGroundingSummaryForOutput(
+  claimRegistry: ClaimRegistry,
+  groundingGateResult: EvidenceGroundingGateResult,
+): string {
+  const typeCounts: Record<FourLayerGroundingType, number> = { VERIFIED_FACT: 0, INFERRED: 0, ASSUMPTION: 0, SPECULATIVE: 0 };
+  for (const claim of claimRegistry.claims) {
+    typeCounts[claim.grounding_type]++;
+  }
+
+  const criticalClaims = claimRegistry.claims.filter(c => c.decision_relevance === "critical");
+  const criticalByType: Record<FourLayerGroundingType, number> = { VERIFIED_FACT: 0, INFERRED: 0, ASSUMPTION: 0, SPECULATIVE: 0 };
+  for (const c of criticalClaims) {
+    criticalByType[c.grounding_type]++;
+  }
+
+  const lines: string[] = [
+    "GROUNDING & REALITY ALIGNMENT (LAYER 1):",
+    "",
+    "Claim Classification:",
+    `  VERIFIED_FACT: ${typeCounts.VERIFIED_FACT}`,
+    `  INFERRED: ${typeCounts.INFERRED}`,
+    `  ASSUMPTION: ${typeCounts.ASSUMPTION}`,
+    `  SPECULATIVE: ${typeCounts.SPECULATIVE}`,
+    "",
+    `Critical Claims: ${criticalClaims.length} total`,
+    `  Critical VERIFIED_FACT: ${criticalByType.VERIFIED_FACT}`,
+    `  Critical ASSUMPTION: ${criticalByType.ASSUMPTION}`,
+    `  Critical SPECULATIVE: ${criticalByType.SPECULATIVE}`,
+    "",
+    `Grounding Integrity: ${groundingGateResult.verdict.toUpperCase()}`,
+    `Gate Passed: ${groundingGateResult.passed ? "YES" : "NO"}`,
+    `Certification Eligible: ${groundingGateResult.certification_eligible ? "YES" : "NO"}`,
+  ];
+
+  const criticalWithDeps = criticalClaims.filter(c => c.dependency_chain.length > 0);
+  if (criticalWithDeps.length > 0) {
+    lines.push("", "CRITICAL CLAIM DEPENDENCY CHAINS:");
+    for (const c of criticalWithDeps.slice(0, 8)) {
+      lines.push(`  [${c.grounding_type}] ${c.claim_text.slice(0, 120)}`);
+      lines.push(`    Dependencies: ${c.dependency_chain.join(" → ")}`);
+      if (c.depends_on_claim_ids.length > 0) {
+        lines.push(`    Depends on: ${c.depends_on_claim_ids.join(", ")}`);
+      }
+    }
+  }
+
+  if (groundingGateResult.blockers.length > 0) {
+    lines.push("", "GROUNDING BLOCKERS:");
+    for (const b of groundingGateResult.blockers) {
+      lines.push(`  ✗ ${b}`);
+    }
+  }
+
+  if (groundingGateResult.warnings.length > 0) {
+    lines.push("", "GROUNDING WARNINGS:");
+    for (const w of groundingGateResult.warnings) {
+      lines.push(`  ⚠ ${w}`);
+    }
+  }
+
+  lines.push("");
+  return lines.join("\n");
+}
+
+export interface SynthesisClaimClassification {
+  claim_text: string;
+  grounding_type: FourLayerGroundingType;
+  dependency_chain: string[];
+  source_phase: string;
+}
+
+export function classifySynthesisClaims(
+  synthesisOutput: string,
+  existingClaims: ClaimRegistryEntry[],
+  knownFacts: string[],
+): SynthesisClaimClassification[] {
+  const sentences = synthesisOutput
+    .split(/[.!?]\s+/)
+    .map(s => s.trim())
+    .filter(s => s.length > 20 && s.length < 500);
+
+  const knownFactLower = knownFacts.map(f => f.toLowerCase());
+
+  const classifications: SynthesisClaimClassification[] = [];
+
+  for (const sentence of sentences.slice(0, 30)) {
+    const sentLower = sentence.toLowerCase();
+
+    const matchedExisting = existingClaims.find(ec =>
+      sentLower.includes(ec.claim_text.toLowerCase().slice(0, 40)) ||
+      ec.claim_text.toLowerCase().includes(sentLower.slice(0, 40))
+    );
+
+    if (matchedExisting) {
+      classifications.push({
+        claim_text: sentence,
+        grounding_type: matchedExisting.grounding_type,
+        dependency_chain: [...matchedExisting.dependency_chain, "synthesis_propagated"],
+        source_phase: "synthesis",
+      });
+      continue;
+    }
+
+    const isFactBacked = knownFactLower.some(f =>
+      sentLower.includes(f.slice(0, 30)) || f.includes(sentLower.slice(0, 30))
+    );
+
+    if (isFactBacked) {
+      classifications.push({
+        claim_text: sentence,
+        grounding_type: "VERIFIED_FACT",
+        dependency_chain: ["known_fact_match", "synthesis_derived"],
+        source_phase: "synthesis",
+      });
+      continue;
+    }
+
+    const hasInferenceMarkers = /\b(therefore|thus|consequently|indicates|suggests|implies|based\s+on|given\s+that|it\s+follows)\b/i.test(sentence);
+    const hasSpeculativeMarkers = /\b(might|could|possibly|potentially|speculate|uncertain|unclear|may\s+be)\b/i.test(sentence);
+    const hasAssumptionMarkers = /\b(assum|presuppos|taken\s+for\s+granted|if\s+we\s+accept|given\s+the\s+premise)\b/i.test(sentence);
+
+    let groundingType: FourLayerGroundingType;
+    const deps: string[] = ["synthesis_generated"];
+
+    if (hasSpeculativeMarkers) {
+      groundingType = "SPECULATIVE";
+      deps.push("speculative_language_detected");
+    } else if (hasAssumptionMarkers) {
+      groundingType = "ASSUMPTION";
+      deps.push("assumption_language_detected");
+    } else if (hasInferenceMarkers) {
+      groundingType = "INFERRED";
+      deps.push("inference_language_detected");
+    } else {
+      groundingType = "ASSUMPTION";
+      deps.push("no_grounding_evidence_in_synthesis");
+    }
+
+    classifications.push({
+      claim_text: sentence,
+      grounding_type: groundingType,
+      dependency_chain: deps,
+      source_phase: "synthesis",
+    });
+  }
+
+  return classifications;
 }

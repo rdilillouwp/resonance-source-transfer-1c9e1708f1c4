@@ -45,6 +45,46 @@ function isCognitionGradeRun(ai: Record<string, unknown>): boolean {
   return !!(ai.deterministicCognition || ai.selectionRecord || ai.cognitiveTrustAssessment);
 }
 
+const REQUIRED_OUTPUT_SECTION_MARKERS = [
+  {
+    section: "Grounding Summary",
+    patterns: [/GROUNDING\s*(SUMMARY|RESULT|ANALYSIS)/i, /REALITY\s*ALIGNMENT/i, /CLAIM\s*CLASSIFICATION\s*(SUMMARY|RESULT)/i],
+    contentValidators: [/VERIFIED_FACT|INFERRED|ASSUMPTION|SPECULATIVE/],
+  },
+  {
+    section: "Reality Confidence",
+    patterns: [/REALITY\s*CONFIDENCE/i, /KNOWLEDGE\s*CONFIDENCE/i, /CONFIDENCE\s*(MODEL|ASSESSMENT|RESULT)/i],
+    contentValidators: [/factual.?certainty|inference.?stability|evidence.?completeness|contradiction.?pressure/i],
+  },
+  {
+    section: "Consequence Simulation",
+    patterns: [/CONSEQUENCE\s*SIMULATION/i, /FORWARD\s*SIMULATION/i, /CONSEQUENCE\s*(RESULT|ANALYSIS)/i],
+    contentValidators: [/worst.?case|failure.?simulation|reversibility|primary.?outcome/i],
+  },
+  {
+    section: "Adversarial Findings",
+    patterns: [/ADVERSARIAL\s*(CHALLENGE|FINDINGS|HARD\s*MODE|ATTACKS|RESULT)/i, /MULTI.?ANGLE\s*ADVERSARIAL/i],
+    contentValidators: [/contradiction.?injection|hidden.?variable|incentive.?misalignment|data.?integrity|UNRESOLVED|RESOLVED|NON.?CREDIBLE|MISSING|DEGRADED/i],
+  },
+];
+
+export function validateFourLayerOutputSections(output: string): { passed: boolean; missingSections: string[] } {
+  if (!output || output.length < 50) {
+    return { passed: false, missingSections: REQUIRED_OUTPUT_SECTION_MARKERS.map(m => m.section) };
+  }
+
+  const missingSections: string[] = [];
+  for (const marker of REQUIRED_OUTPUT_SECTION_MARKERS) {
+    const hasSectionHeader = marker.patterns.some(p => p.test(output));
+    const hasStructuredContent = marker.contentValidators.some(p => p.test(output));
+    if (!hasSectionHeader || !hasStructuredContent) {
+      missingSections.push(marker.section);
+    }
+  }
+
+  return { passed: missingSections.length === 0, missingSections };
+}
+
 function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInputs | null {
   if (!isCognitionGradeRun(ai)) {
     return null;
@@ -76,6 +116,13 @@ function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInputs | nu
   const cognitiveTrustAssessment = ai.cognitiveTrustAssessment as {
     certificationBlocked?: boolean;
     adversarialSurvived?: boolean;
+    fourLayerEnforcement?: {
+      groundingPassed?: boolean;
+      knowledgeConfidencePassed?: boolean;
+      consequenceSimComplete?: boolean;
+      adversarialHardModePassed?: boolean;
+      allLayersPassed?: boolean;
+    };
   } | undefined;
 
   const qualityGate = ai.qualityGate as { passed?: boolean } | undefined;
@@ -123,6 +170,10 @@ function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInputs | nu
     ? false
     : (spineIntegrity ? spineIntegrity.passed === true : true);
 
+  const fourLayerEnforcement = cognitiveTrustAssessment?.fourLayerEnforcement;
+  const fourLayerAllPassed = fourLayerEnforcement?.allLayersPassed ?? true;
+  const fourLayerRunFailed = (ai.fourLayerRunFailed as boolean | undefined) === true;
+
   const { passed: epistemicGroundingPassed } = extractEpistemicGroundingFromAI(ai);
 
   return buildTrustInputs({
@@ -133,11 +184,12 @@ function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInputs | nu
     fragileAssumption: hasFragileAssumption,
     enforcementSkipped: false,
     insufficientEvidence: selectionMode === "selection_failed",
+    fourLayerEnforcementFailed: !fourLayerAllPassed || fourLayerRunFailed,
     uncertaintyLevel,
     qualityGateDegraded: qualityGate?.passed === false,
     semanticValidationPassed,
     spineIntegrityPassed,
-    epistemicGroundingPassed,
+    epistemicGroundingPassed: epistemicGroundingPassed ?? undefined,
   });
 }
 
@@ -253,6 +305,26 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
 
   const certForbidden = trustInputs ? isCertificationForbidden(trustInputs, executionCoverage) : { forbidden: false, reasons: [] };
   const forceDegraded = trustInputs ? shouldForceDegraded(trustInputs) : { force: false, reasons: [] };
+
+  const fourLayerRunFailed = (ai.fourLayerRunFailed as boolean | undefined) === true;
+  if (fourLayerRunFailed && trustInputs) {
+    const failReason = (ai.fourLayerFailReason as string | undefined) || "Four-layer enforcement hard fail";
+    certForbidden.forbidden = true;
+    certForbidden.reasons.push(failReason);
+    forceDegraded.force = true;
+    forceDegraded.reasons.push(failReason);
+  }
+
+  const finalOutputText = (ai.publicDecisionOutput as string) || session.synthesizedOutput || session.standardOutput || "";
+  if (isCognitionGradeRun(ai) && finalOutputText.length > 50) {
+    const sectionValidation = validateFourLayerOutputSections(finalOutputText);
+    if (!sectionValidation.passed) {
+      certForbidden.forbidden = true;
+      certForbidden.reasons.push(`Missing required output sections: ${sectionValidation.missingSections.join(", ")}`);
+      forceDegraded.force = true;
+      forceDegraded.reasons.push(`Four-layer output section validation failed: missing ${sectionValidation.missingSections.join(", ")}`);
+    }
+  }
 
   const isDecisionSession = ai.isDecisionSession === true;
   const hasFullDeliverableOutput = isDecisionSession ? hasPublicDecisionOutput : (hasSynthesizedOutput || hasStandardOutput);

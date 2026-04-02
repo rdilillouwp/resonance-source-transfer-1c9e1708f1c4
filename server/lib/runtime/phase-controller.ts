@@ -31,7 +31,9 @@ import { buildProblemModel, formatProblemModelForContext, type ProblemModel } fr
 import { generateHypotheses, formatHypothesesForContext, type HypothesisGenerationResult } from "./hypothesis-generator";
 import { runAdversarialChallenge, formatAdversarialResultForContext, type AdversarialChallengeResult } from "./adversarial-challenge";
 import { buildUncertaintyMap, formatUncertaintyMapForContext, type UncertaintyMap } from "./uncertainty-map";
-import { runFullEvidenceGrounding } from "./evidence-grounding";
+import { runFullEvidenceGrounding, formatGroundingSummaryForOutput, type ClaimRegistry, type EvidenceGroundingGateResult } from "./evidence-grounding";
+import { computeKnowledgeConfidence, formatKnowledgeConfidenceForOutput, type KnowledgeConfidence } from "./knowledge-confidence";
+import { generateConsequenceSimulation, formatConsequenceSimulationForOutput, type ConsequenceSimulationResult } from "./consequence-simulation";
 
 const sessionTransitionLogs = new Map<number, StateTransitionRecord[]>();
 const sessionRunIntegrity = new Map<number, RunIntegrity>();
@@ -325,6 +327,53 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           cogTrustDegradations.push(`${criticalFindings.length} critical adversarial finding(s)`);
           cogTrustPenalty += criticalFindings.length * 5;
         }
+        if (finalAdversarial.multiAngleResult) {
+          if (finalAdversarial.multiAngleResult.unresolved_credible_count > 0) {
+            cogTrustDegradations.push(`${finalAdversarial.multiAngleResult.unresolved_credible_count} unresolved credible multi-angle attack(s)`);
+            cogTrustPenalty += finalAdversarial.multiAngleResult.unresolved_credible_count * 4;
+          }
+          if (finalAdversarial.multiAngleResult.forbids_single_selection) {
+            cogTrustDegradations.push("Multi-angle adversarial forbids single hypothesis selection — unresolved credible attacks remain");
+            cogCertificationBlocked = true;
+            cogTrustPenalty += 10;
+          }
+          if (!finalAdversarial.multiAngleResult.all_attack_types_present) {
+            cogTrustDegradations.push(`Missing adversarial attack types: ${finalAdversarial.multiAngleResult.missing_attack_types.join(", ")}`);
+            cogTrustPenalty += 5;
+          }
+        }
+      }
+
+      const finalKnowledgeConfidence = cogFinalResult.knowledgeConfidence as KnowledgeConfidence | null;
+      if (finalKnowledgeConfidence) {
+        if (!finalKnowledgeConfidence.certification_eligible) {
+          cogTrustDegradations.push("Knowledge confidence model blocks certification");
+          cogCertificationBlocked = true;
+          cogTrustPenalty += 10;
+        }
+        if (finalKnowledgeConfidence.trust_influence.should_degrade) {
+          for (const reason of finalKnowledgeConfidence.trust_influence.degradation_reasons) {
+            cogTrustDegradations.push(`Knowledge confidence: ${reason}`);
+          }
+          cogTrustPenalty += finalKnowledgeConfidence.trust_influence.degradation_reasons.length * 3;
+        }
+        for (const blocker of finalKnowledgeConfidence.trust_influence.certification_blockers) {
+          cogTrustDegradations.push(blocker);
+        }
+      }
+
+      const finalConsequenceSim = cogFinalResult.consequenceSimulation as ConsequenceSimulationResult | null;
+      if (finalConsequenceSim) {
+        for (const sim of finalConsequenceSim.simulations) {
+          if (sim.trust_warning?.should_degrade) {
+            cogTrustDegradations.push(`Consequence simulation warning for ${sim.target_id}: ${sim.trust_warning.reasons.join("; ")}`);
+            cogTrustPenalty += 5;
+          }
+          if (sim.failure_simulation.failure_severity === "catastrophic" && sim.reversibility === "irreversible") {
+            cogTrustDegradations.push(`Catastrophic irreversible failure path identified for ${sim.target_id}`);
+            cogTrustPenalty += 8;
+          }
+        }
       }
 
       const finalHypotheses = cogFinalResult.hypotheses as HypothesisGenerationResult | null;
@@ -359,6 +408,28 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           certificationBlocked: cogCertificationBlocked,
           overallCertainty: finalUncertaintyMap?.overallCertaintyScore ?? null,
           adversarialSurvived: finalAdversarial?.survivesChallenge ?? null,
+          adversarialMultiAngleUnresolved: finalAdversarial?.multiAngleResult?.unresolved_credible_count ?? null,
+          knowledgeConfidenceScore: finalKnowledgeConfidence?.composite_confidence_score ?? null,
+          knowledgeConfidenceCertEligible: finalKnowledgeConfidence?.certification_eligible ?? null,
+          consequenceSimulationStatus: finalConsequenceSim?.status ?? null,
+          fourLayerEnforcement: {
+            groundingPassed: !!(cogFinalAI.epistemicGrounding as Record<string, unknown> | undefined)?.epistemicGroundingPassed,
+            knowledgeConfidencePassed: finalKnowledgeConfidence?.certification_eligible ?? false,
+            consequenceSimComplete: finalConsequenceSim?.status === "complete",
+            adversarialHardModePassed: (finalAdversarial?.survivesChallenge ?? false) && !(finalAdversarial?.multiAngleResult?.forbids_single_selection ?? false) && (finalAdversarial?.multiAngleResult?.all_attack_types_present ?? false) && ((): boolean => {
+              if (!finalAdversarial?.multiAngleResult?.attacks) return false;
+              const credibleTypes = new Set(finalAdversarial.multiAngleResult.attacks.filter(a => a.credible || a.resolved).map(a => a.attack_type));
+              return credibleTypes.size >= 4;
+            })(),
+            allLayersPassed: (
+              !!((cogFinalAI.epistemicGrounding as Record<string, unknown> | undefined)?.epistemicGroundingPassed) &&
+              (finalKnowledgeConfidence?.certification_eligible ?? false) &&
+              (finalConsequenceSim?.status === "complete") &&
+              (finalAdversarial?.survivesChallenge ?? false) &&
+              !(finalAdversarial?.multiAngleResult?.forbids_single_selection ?? false) &&
+              (finalAdversarial?.multiAngleResult?.all_attack_types_present ?? false)
+            ),
+          },
           cognitiveStatus: cognitiveStatus || "complete",
           assessedAt: Date.now(),
         },
@@ -886,6 +957,45 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
       console.log(`[SYNTHESIS] Session ${sessionId}: triggered from finalizeSession`);
       console.log(`[SYNTHESIS] Session ${sessionId}: Synthesis complete via ${synthResult.synthesisModeUsed} (${synthResult.synthesizedOutput.length} chars, attempts=${synthResult.synthesisAttemptCount}, quality=${synthResult.qualityPass})`);
       await storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[SYNTH] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+
+      try {
+        const { classifySynthesisClaims } = await import("./evidence-grounding");
+        const synthClaimSession = await storage.getSession(sessionId);
+        const synthClaimAI = (synthClaimSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+        const cogResult = synthClaimAI.cognitiveModelingResult as Record<string, unknown> | undefined;
+        const existingGrounding = synthClaimAI.epistemicGrounding as { claimRegistry?: { claims?: Array<Record<string, unknown>> } } | undefined;
+        const problemModelForClaims = cogResult?.problemModel as { knownFacts?: string[] } | undefined;
+        const rawClaims = existingGrounding?.claimRegistry?.claims || [];
+        const existingClaims: import("./evidence-grounding").ClaimRegistryEntry[] = rawClaims.map(c => ({
+          claim_id: typeof c.claim_id === "string" ? c.claim_id : "",
+          claim_text: typeof c.claim_text === "string" ? c.claim_text : "",
+          claim_type: (typeof c.claim_type === "string" ? c.claim_type : "factual") as import("./evidence-grounding").ClaimRegistryEntry["claim_type"],
+          grounding_class: (typeof c.grounding_class === "string" ? c.grounding_class : "verified") as import("./evidence-grounding").ClaimRegistryEntry["grounding_class"],
+          grounding_type: (typeof c.grounding_type === "string" ? c.grounding_type : "ASSUMPTION") as import("./evidence-grounding").ClaimRegistryEntry["grounding_type"],
+          grounding_source: typeof c.grounding_source === "string" ? c.grounding_source : "",
+          dependency_chain: Array.isArray(c.dependency_chain) ? c.dependency_chain as string[] : [],
+          source_refs: Array.isArray(c.source_refs) ? c.source_refs as string[] : [],
+          depends_on_claim_ids: Array.isArray(c.depends_on_claim_ids) ? c.depends_on_claim_ids as string[] : [],
+          decision_relevance: (typeof c.decision_relevance === "string" ? c.decision_relevance : "supporting") as import("./evidence-grounding").ClaimRegistryEntry["decision_relevance"],
+          verification_status: (typeof c.verification_status === "string" ? c.verification_status : "unverified") as import("./evidence-grounding").ClaimRegistryEntry["verification_status"],
+          if_wrong_impact: (typeof c.if_wrong_impact === "string" ? c.if_wrong_impact : "low") as import("./evidence-grounding").ClaimRegistryEntry["if_wrong_impact"],
+        }));
+        const synthesisClaims = classifySynthesisClaims(
+          synthResult.synthesizedOutput,
+          existingClaims,
+          problemModelForClaims?.knownFacts || [],
+        );
+        if (synthesisClaims.length > 0) {
+          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            synthesisClaimClassifications: synthesisClaims,
+          });
+          const specCount = synthesisClaims.filter(c => c.grounding_type === "SPECULATIVE").length;
+          const assumCount = synthesisClaims.filter(c => c.grounding_type === "ASSUMPTION").length;
+          console.log(`[SYNTHESIS-CLAIMS] Session ${sessionId}: Classified ${synthesisClaims.length} synthesis claims — VERIFIED_FACT=${synthesisClaims.filter(c => c.grounding_type === "VERIFIED_FACT").length}, INFERRED=${synthesisClaims.filter(c => c.grounding_type === "INFERRED").length}, ASSUMPTION=${assumCount}, SPECULATIVE=${specCount}`);
+        }
+      } catch (synthClaimErr: unknown) {
+        console.warn(`[SYNTHESIS-CLAIMS] Session ${sessionId}: Claim classification failed:`, synthClaimErr instanceof Error ? synthClaimErr.message : String(synthClaimErr));
+      }
 
       try {
         const { extractDecisionStateFromSynthesis, finalizeDecisionState, reconcileWithProgressiveState } = await import("./decision-state");
@@ -1995,11 +2105,18 @@ async function advanceSessionInner(
           cognitiveBlockers.push("Hypothesis generation skipped: no problem model available");
         }
 
-        if (cognitiveRouting.requiresAdversarialChallenge && problemModel && hypothesisResult && hypothesisResult.hypotheses.length >= 2) {
+        if (cognitiveRouting.requiresAdversarialChallenge && problemModel && hypothesisResult && hypothesisResult.hypotheses.length >= 1) {
           try {
             adversarialResult = await runAdversarialChallenge(userInput, problemModel, hypothesisResult);
 
-            if (adversarialResult.requiresReselection && adversarialResult.reselectedHypothesisId) {
+            if (adversarialResult.multiAngleResult?.forbids_single_selection) {
+              hypothesisResult = {
+                ...hypothesisResult,
+                selectedLeading: "",
+                selectionLogic: "Single hypothesis selection FORBIDDEN — unresolved credible adversarial attacks remain. Competing hypotheses must be presented.",
+              };
+              cognitiveBlockers.push("Adversarial hard mode forbids single hypothesis selection — unresolved credible attacks");
+            } else if (adversarialResult.requiresReselection && adversarialResult.reselectedHypothesisId) {
               hypothesisResult = {
                 ...hypothesisResult,
                 selectedLeading: adversarialResult.reselectedHypothesisId,
@@ -2012,9 +2129,9 @@ async function advanceSessionInner(
             cognitiveBlockers.push(`Adversarial challenge failed: ${aErrMsg.slice(0, 200)}`);
             console.error(`[COGNITIVE] Session ${sessionId}: Adversarial challenge failed:`, aErrMsg);
           }
-        } else if (cognitiveRouting.requiresAdversarialChallenge && (!hypothesisResult || hypothesisResult.hypotheses.length < 2)) {
+        } else if (cognitiveRouting.requiresAdversarialChallenge && (!hypothesisResult || hypothesisResult.hypotheses.length < 1)) {
           cognitiveStatus = "degraded";
-          cognitiveBlockers.push("Adversarial challenge skipped: insufficient hypotheses for meaningful challenge");
+          cognitiveBlockers.push("Adversarial challenge skipped: no hypotheses available");
         }
 
         if (cognitiveRouting.requiresUncertaintyMap) {
@@ -2024,6 +2141,60 @@ async function advanceSessionInner(
         if (cognitiveStatus === "degraded" && cognitiveRouting.requiresUncertaintyMap && uncertaintyMap) {
           uncertaintyMap.certificationBlockers.push(...cognitiveBlockers);
           uncertaintyMap.certificationEligible = false;
+        }
+
+        let knowledgeConfidence: KnowledgeConfidence | null = null;
+        try {
+          knowledgeConfidence = computeKnowledgeConfidence(problemModel, hypothesisResult, adversarialResult, uncertaintyMap);
+          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            knowledgeConfidence,
+          });
+          console.log(`[KNOWLEDGE-CONFIDENCE] Session ${sessionId}: certainty=${knowledgeConfidence.factual_certainty_level}, stability=${knowledgeConfidence.inference_stability}, completeness=${knowledgeConfidence.evidence_completeness}, pressure=${knowledgeConfidence.contradiction_pressure}, score=${knowledgeConfidence.composite_confidence_score}, certEligible=${knowledgeConfidence.certification_eligible}`);
+        } catch (kcErr: unknown) {
+          const kcErrMsg = kcErr instanceof Error ? kcErr.message : String(kcErr);
+          console.error(`[KNOWLEDGE-CONFIDENCE] Session ${sessionId}: Failed — forcing degraded:`, kcErrMsg);
+          cognitiveStatus = "degraded";
+          cognitiveBlockers.push(`Knowledge confidence computation failed: ${kcErrMsg.slice(0, 200)}`);
+        }
+
+        let consequenceSimulation: ConsequenceSimulationResult | null = null;
+        let metaConclusionText: string | null = null;
+        if (hypothesisResult && hypothesisResult.hypotheses.length > 1) {
+          const strongHyps = hypothesisResult.hypotheses.filter(h => h.relativeStrengthInitial === "strong");
+          if (strongHyps.length > 1 && !hypothesisResult.selectedLeading) {
+            metaConclusionText = `Multiple strong hypotheses remain unresolved (${strongHyps.map(h => h.id).join(", ")}). No single hypothesis could be selected.`;
+          }
+        }
+        if (hypothesisResult && hypothesisResult.hypotheses.length > 0) {
+          try {
+            consequenceSimulation = await generateConsequenceSimulation(userInput, problemModel, hypothesisResult, metaConclusionText);
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              consequenceSimulation,
+            });
+            console.log(`[CONSEQUENCE-SIM] Session ${sessionId}: status=${consequenceSimulation.status}, simulations=${consequenceSimulation.simulations.length}, blockers=${consequenceSimulation.blockers.length}${metaConclusionText ? ", meta-conclusion simulated" : ""}`);
+            if (consequenceSimulation.status === "failed") {
+              cognitiveStatus = "degraded";
+              cognitiveBlockers.push("Consequence simulation produced no simulations — layer failed");
+            }
+          } catch (csErr: unknown) {
+            const csErrMsg = csErr instanceof Error ? csErr.message : String(csErr);
+            console.error(`[CONSEQUENCE-SIM] Session ${sessionId}: Failed — forcing degraded:`, csErrMsg);
+            cognitiveStatus = "degraded";
+            cognitiveBlockers.push(`Consequence simulation failed: ${csErrMsg.slice(0, 200)}`);
+          }
+        } else if (metaConclusionText) {
+          try {
+            consequenceSimulation = await generateConsequenceSimulation(userInput, problemModel, null, metaConclusionText);
+            await storage.updateSessionAdaptiveIntelligence(sessionId, { consequenceSimulation });
+            console.log(`[CONSEQUENCE-SIM] Session ${sessionId}: meta-conclusion only — status=${consequenceSimulation.status}`);
+          } catch (csErr: unknown) {
+            const csErrMsg = csErr instanceof Error ? csErr.message : String(csErr);
+            console.error(`[CONSEQUENCE-SIM] Session ${sessionId}: Meta-conclusion sim failed:`, csErrMsg);
+            cognitiveStatus = "degraded";
+            cognitiveBlockers.push(`Consequence simulation (meta-conclusion) failed: ${csErrMsg.slice(0, 200)}`);
+          }
+        } else {
+          cognitiveBlockers.push("Consequence simulation skipped: no hypotheses or meta-conclusion available");
         }
 
         let evidenceGroundingResult: ReturnType<typeof runFullEvidenceGrounding> | null = null;
@@ -2098,7 +2269,46 @@ async function advanceSessionInner(
 
         const cognitiveElapsedMs = Date.now() - cognitiveStartTs;
 
+        const missingLayers: string[] = [];
+        if (!evidenceGroundingResult) {
+          missingLayers.push("Layer 1 (Grounding & Reality Alignment)");
+        } else if (!evidenceGroundingResult.epistemicGroundingPassed) {
+          cognitiveBlockers.push("Layer 1 grounding gate did not pass — certification blocked but layer executed");
+        }
+        if (!knowledgeConfidence) {
+          missingLayers.push("Layer 2 (Knowledge Confidence Model)");
+        }
+        if (!consequenceSimulation) {
+          missingLayers.push("Layer 3 (Consequence & Forward Simulation)");
+        } else if (consequenceSimulation.status === "failed") {
+          cognitiveBlockers.push("Layer 3 consequence simulation failed — certification blocked but layer executed");
+        }
+        if (!adversarialResult || !adversarialResult.multiAngleResult) {
+          missingLayers.push("Layer 4 (Adversarial Hard Mode)");
+        } else if (!adversarialResult.multiAngleResult.all_attack_types_present) {
+          cognitiveBlockers.push(`Layer 4 adversarial incomplete — missing attack types: ${adversarialResult.multiAngleResult.missing_attack_types.join(", ")}. All four attack angles required.`);
+        }
+
+        if (missingLayers.length > 0) {
+          cognitiveStatus = "failed";
+          const failMsg = `Four-layer enforcement HARD FAIL: missing/failed layers: ${missingLayers.join(", ")}`;
+          cognitiveBlockers.push(failMsg);
+          console.error(`[FOUR-LAYER-ENFORCEMENT] Session ${sessionId}: ${failMsg}`);
+          await storage.createAuditLog({
+            sessionId,
+            action: "four_layer_enforcement_hard_fail",
+            details: { missingLayers, blockerCount: cognitiveBlockers.length, runFailed: true },
+          });
+        }
+
+        const fourLayerHardFailed = missingLayers.length > 0;
+
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          ...(fourLayerHardFailed ? {
+            fourLayerRunFailed: true,
+            fourLayerFailedLayers: missingLayers,
+            fourLayerFailReason: cognitiveBlockers[cognitiveBlockers.length - 1],
+          } : {}),
           cognitiveModelingResult: {
             cognitiveTier: cognitiveRouting.cognitiveTier,
             routingReason: cognitiveRouting.reason,
@@ -2108,6 +2318,8 @@ async function advanceSessionInner(
             hypotheses: hypothesisResult || null,
             adversarialChallenge: adversarialResult || null,
             uncertaintyMap: uncertaintyMap || null,
+            knowledgeConfidence: knowledgeConfidence || null,
+            consequenceSimulation: consequenceSimulation || null,
             elapsedMs: cognitiveElapsedMs,
             executedAt: Date.now(),
           },
@@ -2115,7 +2327,7 @@ async function advanceSessionInner(
 
         await storage.createAuditLog({
           sessionId,
-          action: cognitiveStatus === "degraded" ? "cognitive_modeling_degraded" : "cognitive_modeling_completed",
+          action: cognitiveStatus === "failed" ? "cognitive_modeling_failed" : cognitiveStatus === "degraded" ? "cognitive_modeling_degraded" : "cognitive_modeling_completed",
           details: {
             cognitiveTier: cognitiveRouting.cognitiveTier,
             routingReason: cognitiveRouting.reason,
@@ -2127,16 +2339,24 @@ async function advanceSessionInner(
             leadingHypothesis: hypothesisResult?.selectedLeading ?? null,
             adversarialSurvived: adversarialResult?.survivesChallenge ?? null,
             adversarialReselected: adversarialResult?.requiresReselection ?? false,
+            adversarialMultiAngleAttacks: adversarialResult?.multiAngleResult?.attacks.length ?? 0,
+            adversarialUnresolvedCredible: adversarialResult?.multiAngleResult?.unresolved_credible_count ?? 0,
             uncertaintyCertaintyScore: uncertaintyMap?.overallCertaintyScore ?? null,
             certificationEligible: uncertaintyMap?.certificationEligible ?? null,
             certificationBlockers: uncertaintyMap?.certificationBlockers ?? [],
+            knowledgeConfidenceScore: knowledgeConfidence?.composite_confidence_score ?? null,
+            knowledgeConfidenceCertEligible: knowledgeConfidence?.certification_eligible ?? null,
+            consequenceSimulationStatus: consequenceSimulation?.status ?? null,
+            consequenceSimulationCount: consequenceSimulation?.simulations.length ?? 0,
             elapsedMs: cognitiveElapsedMs,
             epistemicGroundingPassed: evidenceGroundingResult?.epistemicGroundingPassed ?? null,
             epistemicGroundingVerdict: evidenceGroundingResult?.groundingGateResult.verdict ?? null,
+            fourLayerHardFailed,
           },
         });
 
-        console.log(`[COGNITIVE] Session ${sessionId}: ${cognitiveRouting.cognitiveTier} tier ${cognitiveStatus} in ${cognitiveElapsedMs}ms — hypotheses=${hypothesisResult?.hypotheses.length ?? 0}, cardinality=${hypothesisResult?.cardinalityMet ?? "n/a"}, adversarial=${adversarialResult?.survivesChallenge ?? "n/a"}, certainty=${uncertaintyMap?.overallCertaintyScore ?? "n/a"}%${cognitiveBlockers.length > 0 ? `, blockers=${cognitiveBlockers.length}` : ""}${evidenceGroundingResult ? `, grounding=${evidenceGroundingResult.groundingGateResult.verdict}` : ""}`);
+        console.log(`[COGNITIVE] Session ${sessionId}: ${cognitiveRouting.cognitiveTier} tier ${cognitiveStatus} in ${cognitiveElapsedMs}ms — hypotheses=${hypothesisResult?.hypotheses.length ?? 0}, cardinality=${hypothesisResult?.cardinalityMet ?? "n/a"}, adversarial=${adversarialResult?.survivesChallenge ?? "n/a"}, certainty=${uncertaintyMap?.overallCertaintyScore ?? "n/a"}%${cognitiveBlockers.length > 0 ? `, blockers=${cognitiveBlockers.length}` : ""}${evidenceGroundingResult ? `, grounding=${evidenceGroundingResult.groundingGateResult.verdict}` : ""}${fourLayerHardFailed ? ", FOUR-LAYER-HARD-FAIL" : ""}`);
+
       } else {
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           cognitiveModelingResult: {
@@ -2179,6 +2399,27 @@ async function advanceSessionInner(
         action: "cognitive_modeling_failed",
         details: { error: cogErrMsg.slice(0, 500), tier: cognitiveRouting.cognitiveTier },
       });
+    }
+
+    const latestAIAfterCog = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> | undefined;
+    if (latestAIAfterCog?.fourLayerRunFailed === true) {
+      const failedLayers = (latestAIAfterCog.fourLayerFailedLayers as string[]) || [];
+      const failReason = `Four-layer cognition HARD FAIL — required layers missing/failed: ${failedLayers.join(", ")}. Run cannot proceed to synthesis.`;
+      console.error(`[FOUR-LAYER-HARD-FAIL] Session ${sessionId}: Halting execution — ${failReason}`);
+      await storage.updateSessionStatus(sessionId, "hardlocked", currentPhaseIndex);
+      await storage.createAuditLog({
+        sessionId,
+        action: "four_layer_hard_fail_halt",
+        details: { failedLayers, reason: failReason },
+      });
+      return {
+        success: false,
+        hardlocked: true,
+        hardlockReason: failReason,
+        sessionComplete: false,
+        nextPhaseIndex: currentPhaseIndex,
+        message: failReason,
+      };
     }
   }
 
@@ -2475,6 +2716,31 @@ async function advanceSessionInner(
       if (cogResult.uncertaintyMap) {
         cogContextParts.push(formatUncertaintyMapForContext(cogResult.uncertaintyMap as UncertaintyMap));
       }
+      if (cogResult.knowledgeConfidence) {
+        cogContextParts.push(formatKnowledgeConfidenceForOutput(cogResult.knowledgeConfidence as KnowledgeConfidence));
+      } else {
+        cogContextParts.push("KNOWLEDGE CONFIDENCE:\n[MISSING — Layer 2 (Knowledge Confidence Model) did not execute. Certification blocked. You MUST include this notice in your output.]\n");
+      }
+      if (cogResult.consequenceSimulation) {
+        cogContextParts.push(formatConsequenceSimulationForOutput(cogResult.consequenceSimulation as ConsequenceSimulationResult));
+      } else {
+        cogContextParts.push("CONSEQUENCE & FORWARD SIMULATION:\n[MISSING — Layer 3 (Consequence Simulation) did not execute. Forward analysis unavailable. You MUST include this notice in your output.]\n");
+      }
+      if (!cogResult.adversarialChallenge) {
+        cogContextParts.push("ADVERSARIAL HARD MODE:\n[MISSING — Layer 4 (Adversarial Challenge) did not execute. Hypothesis validation incomplete. You MUST include this notice in your output.]\n");
+      }
+
+      cogContextParts.push(
+        "",
+        "MANDATORY OUTPUT SECTIONS — You MUST include ALL of the following sections in your final answer, regardless of output format:",
+        "1. GROUNDING SUMMARY — Claim classification (VERIFIED_FACT, INFERRED, ASSUMPTION, SPECULATIVE) and grounding integrity status.",
+        "2. REALITY CONFIDENCE — Factual certainty level, inference stability, evidence completeness, contradiction pressure.",
+        "3. CONSEQUENCE SIMULATION — Primary outcomes, secondary effects, worst case, reversibility, time horizon, and failure simulation.",
+        "4. ADVERSARIAL FINDINGS — Multi-angle attack results: contradiction injection, hidden variable attack, incentive misalignment, data integrity attack.",
+        "If any layer did not execute, include an explicit [MISSING] notice for that section.",
+        "",
+      );
+
       if (cogContextParts.length > 0) {
         augmentedPriorOutputs["__cognitive_modeling"] = cogContextParts.join("\n");
       }
@@ -2483,18 +2749,31 @@ async function advanceSessionInner(
     const epistemicGroundingData = cogAI.epistemicGrounding as Record<string, unknown> | undefined;
     if (epistemicGroundingData) {
       const framingGuidance = epistemicGroundingData.outputFramingGuidance as string[] | undefined;
-      const gateResult = epistemicGroundingData.groundingGateResult as { verdict?: string; blockers?: string[]; warnings?: string[] } | undefined;
+      const gateResult = epistemicGroundingData.groundingGateResult as EvidenceGroundingGateResult | undefined;
+      const claimReg = epistemicGroundingData.claimRegistry as ClaimRegistry | undefined;
+
+      const groundingContextParts: string[] = [];
+
+      if (claimReg && gateResult) {
+        groundingContextParts.push(formatGroundingSummaryForOutput(claimReg, gateResult));
+      }
+
       if (framingGuidance && framingGuidance.length > 0) {
-        const groundingContext = [
+        groundingContextParts.push(
           "EPISTEMIC GROUNDING STATUS:",
           `Verdict: ${gateResult?.verdict || "unknown"}`,
           "",
           "OUTPUT FRAMING REQUIREMENTS:",
           ...framingGuidance.map(g => `- ${g}`),
           "",
-        ].join("\n");
-        augmentedPriorOutputs["__epistemic_grounding"] = groundingContext;
+        );
       }
+
+      if (groundingContextParts.length > 0) {
+        augmentedPriorOutputs["__epistemic_grounding"] = groundingContextParts.join("\n");
+      }
+    } else {
+      augmentedPriorOutputs["__epistemic_grounding"] = "GROUNDING & REALITY ALIGNMENT (LAYER 1):\n[MISSING — Layer 1 did not execute. Claim classification unavailable. You MUST include this notice in your output.]\n";
     }
   } catch (cogCtxErr) {
     console.error(`[COGNITIVE] Session ${sessionId}: Failed to inject cognitive context (non-blocking):`, cogCtxErr);
