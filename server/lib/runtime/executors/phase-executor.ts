@@ -8,6 +8,7 @@ import { getSpecializedSystemPrompt, getDomainContext, getDomainHeadings } from 
 import { detectAmbiguity, type AmbiguityDetectionResult } from "../ambiguity-detector";
 import { buildFrdrSystemConstraint, buildFrdrUserConstraint } from "../frdr-prompt-injector";
 import { createHash } from "crypto";
+import { NON_DISCLOSURE_LAYER } from "../non-disclosure-layer";
 
 const EXPLICIT_MUSIC_SIGNALS: RegExp[] = [
   /\b(song|songs|lyrics?|album|albums?|artist|artists?|track|tracks?|verse|verses?|chorus|choruses?|beat|beats?|melody|melodies|instrumentation|singer|singers?|band|bands?|playlist|playlists?|music\s*video|discography)\b/i,
@@ -113,7 +114,7 @@ function buildSystemPrompt(
   routeProfile?: string,
 ): string {
   if (routeProfile === "decision_override") {
-    return buildDecisionOverrideSystemPrompt(phase);
+    return buildDecisionOverrideSystemPrompt(phase) + "\n" + NON_DISCLOSURE_LAYER;
   }
 
   const specializedPrompt = getSpecializedSystemPrompt(analysisType, phase.id);
@@ -122,14 +123,14 @@ function buildSystemPrompt(
       console.log(`[DOMAIN-GUARD] Phase ${phase.id}: Music vocabulary detected in prompt for non-music input — stripping`);
       const cleaned = stripMusicVocabularyFromPrompt(specializedPrompt);
       if (ambiguityResult?.detected) {
-        return cleaned + buildFrdrSystemConstraint(ambiguityResult);
+        return cleaned + buildFrdrSystemConstraint(ambiguityResult) + "\n" + NON_DISCLOSURE_LAYER;
       }
-      return cleaned;
+      return cleaned + "\n" + NON_DISCLOSURE_LAYER;
     }
     if (ambiguityResult?.detected) {
-      return specializedPrompt + buildFrdrSystemConstraint(ambiguityResult);
+      return specializedPrompt + buildFrdrSystemConstraint(ambiguityResult) + "\n" + NON_DISCLOSURE_LAYER;
     }
-    return specializedPrompt;
+    return specializedPrompt + "\n" + NON_DISCLOSURE_LAYER;
   }
 
   const domainContext = getDomainContext(analysisType);
@@ -159,6 +160,8 @@ function buildSystemPrompt(
   if (ambiguityResult?.detected) {
     lines.push(buildFrdrSystemConstraint(ambiguityResult));
   }
+
+  lines.push("\n" + NON_DISCLOSURE_LAYER);
 
   return lines.join("\n");
 }

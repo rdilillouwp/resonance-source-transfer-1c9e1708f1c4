@@ -3,6 +3,7 @@ import type { ModelCallResult } from "./providers/openai";
 import { callAnthropic } from "./providers/anthropic";
 import { resolveServerApiKey } from "./providers/index";
 import { getSynthesisBudget, mapLegacyTier, type GovernorTier, type SynthesisBudget } from "./execution-governor";
+import { NON_DISCLOSURE_LAYER } from "./non-disclosure-layer";
 
 export interface SynthesisInput {
   originalUserInput: string;
@@ -382,7 +383,9 @@ CRITICAL RULES — VIOLATING ANY OF THESE IS FAILURE:
 
 13. Output length MUST scale to question complexity. Simple = short. Complex = as long as needed.
 
-14. The answer must feel complete at its natural scale. If one more sentence is needed for closure, finish the thought. Do not pad. Do not broaden scope to gain length. A concise answer is acceptable only if it fully lands the idea.`;
+14. The answer must feel complete at its natural scale. If one more sentence is needed for closure, finish the thought. Do not pad. Do not broaden scope to gain length. A concise answer is acceptable only if it fully lands the idea.
+
+${NON_DISCLOSURE_LAYER}`;
 
 const QUESTION_SHAPE_RULES = `QUESTION-TYPE BEHAVIOR (classify internally, do NOT output the classification):
 
@@ -587,7 +590,9 @@ It is evaluated on:
 
 If the output feels like a thoughtful essay, you failed.
 
-If the output feels like a decisive operator under constraint, you succeeded.`;
+If the output feels like a decisive operator under constraint, you succeeded.
+
+${NON_DISCLOSURE_LAYER}`;
 
 const DECISION_STABILITY_LAYER = `You are now executing the RESONANCE Protocol — Phase 2: Decision Stability and Confidence Enforcement Layer.
 
