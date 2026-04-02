@@ -97,6 +97,16 @@ import { verifyWebhookSignature, isPaypalConfigured, verifyPaypalConfiguration, 
 import { registerAuthRoutes, getAuthenticatedAccount, requireAdminAccount, checkIsAdmin, deleteAuthSession } from "./auth-routes";
 import { serializeBundleForPublic, serializeSessionViewForPublic, serializeSessionStatusForPublic, serializeObjectiveScoresForPublic, serializeReportForPublic, serializeProofPayloadForPublic, serializeComparativeAnalysisForPublic, serializeAiSummaryForPublic } from "./lib/admin-access-control/public-serializers";
 
+import type { Request, Response } from "express";
+
+function logApiError(req: Request, err: unknown, label?: string): void {
+  const tag = label ? `[API:${label}]` : "[API]";
+  const method = req.method;
+  const path = req.path;
+  const msg = err instanceof Error ? err.message : String(err);
+  console.error(`${tag} ${method} ${path} — ${msg}`);
+}
+
 interface SelfCorrectionAuditDetails {
   auto_corrected?: boolean;
   execution_path?: string;
@@ -4689,7 +4699,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       type PhaseDefinition = import("./lib/runtime/types").PhaseDefinition;
 
       const protocolData = await storage.getProtocol(1);
-      if (!protocolData) return res.status(500).json({ message: "No protocol loaded" });
+      if (!protocolData) { logApiError(req, "No protocol loaded", "comparison"); return res.status(500).json({ message: "No protocol loaded" }); }
       const phases: PhaseDefinition[] = (protocolData.definition as { phases: any[] }).phases;
       const targetPhase = phaseId ? phases.find((p) => p.id === phaseId) : phases[0];
       if (!targetPhase) return res.status(400).json({ message: `Phase ${phaseId || "phase_1"} not found` });
@@ -4763,6 +4773,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       }
 
       if (!finalStandardResult || !finalShieldedResult || !finalDeepResult || !finalMapped || !finalDeepAssembled) {
+        logApiError(req, "Comparison execution failed — missing final results", "comparison");
         return res.status(500).json({ message: "Comparison execution failed" });
       }
 
@@ -4869,7 +4880,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       type PhaseDefinition = import("./lib/runtime/types").PhaseDefinition;
 
       const protocolData = await storage.getProtocol(1);
-      if (!protocolData) return res.status(500).json({ message: "No protocol loaded" });
+      if (!protocolData) { logApiError(req, "No protocol loaded", "comparison"); return res.status(500).json({ message: "No protocol loaded" }); }
       const phases: PhaseDefinition[] = (protocolData.definition as { phases: any[] }).phases;
       const phase = phaseId ? phases.find((p) => p.id === phaseId) : phases[0];
       if (!phase) return res.status(400).json({ message: `Phase ${phaseId} not found` });
@@ -7491,7 +7502,7 @@ Rules:
         const { assembleOutputBundle } = await import("./lib/runtime/output-bundle-assembler");
         await assembleOutputBundle(sessionId);
         bundle = await storage.getOutputBundleBySession(sessionId);
-        if (!bundle) return res.status(500).json({ message: "An internal error occurred." });
+        if (!bundle) { logApiError(req, `Bundle assembly returned null for session ${sessionId}`, "output-bundle"); return res.status(500).json({ message: "An internal error occurred." }); }
       }
       if (isAdmin) {
         res.json(bundle.bundle);
@@ -7516,7 +7527,7 @@ Rules:
       const { assembleOutputBundle } = await import("./lib/runtime/output-bundle-assembler");
       await assembleOutputBundle(sessionId);
       const bundle = await storage.getOutputBundleBySession(sessionId);
-      if (!bundle) return res.status(500).json({ message: "Bundle assembly failed" });
+      if (!bundle) { logApiError(req, `Bundle reassembly returned null for session ${sessionId}`, "output-bundle"); return res.status(500).json({ message: "Bundle assembly failed" }); }
       res.json({ success: true, bundle: bundle.bundle });
     } catch (err: any) {
       console.error(`[API] Error in route handler:`, err?.message || err);
@@ -7708,7 +7719,7 @@ Rules:
         const { assembleOutputBundle } = await import("./lib/runtime/output-bundle-assembler");
         await assembleOutputBundle(sessionId);
         bundleRecord = await storage.getOutputBundleBySession(sessionId);
-        if (!bundleRecord) return res.status(500).json({ message: "Bundle assembly failed" });
+        if (!bundleRecord) { logApiError(req, `Bundle assembly returned null for session ${sessionId}`, "output-bundle"); return res.status(500).json({ message: "Bundle assembly failed" }); }
       }
       const b = bundleRecord.bundle as Record<string, unknown>;
       const sec = (k: string) => b[k] as Record<string, unknown> | undefined;
@@ -8639,6 +8650,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           action: "payment_order_creation_failed",
           details: { tier: parsed.data.tier, inviteCodeId: userSession.inviteCodeId, context: "purchase-credits: PayPal order creation returned null", timestamp: new Date().toISOString() },
         });
+        logApiError(req, "PayPal order creation returned null", "paypal");
         return res.status(500).json({ error: "Failed to create PayPal order." });
       }
 
@@ -11909,6 +11921,7 @@ Be specific about content differences, not process details. Do not mention inter
       if (msg.includes("only available for completed")) {
         return res.status(403).json({ message: "Certificate is only available for completed sessions" });
       }
+      logApiError(req, err, "proof-certificate");
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -12976,6 +12989,7 @@ Rules:
       if (err.message?.includes("unique") || err.message?.includes("duplicate")) {
         return res.status(409).json({ message: "An organization with this slug already exists" });
       }
+      logApiError(req, err, "billing-orgs");
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -13386,6 +13400,7 @@ Rules:
             action: "payment_order_creation_failed",
             details: { orgId: org.id, planSlug, planName: plan.name, context: "subscribe: PayPal order creation returned null", timestamp: new Date().toISOString() },
           });
+          logApiError(req, "PayPal order creation returned null", "paypal");
           return res.status(500).json({ message: "Failed to create PayPal order." });
         }
         pendingOrders.set(order.id, {
@@ -13530,6 +13545,7 @@ Rules:
             action: "payment_order_creation_failed",
             details: { orgId, planSlug, planName: plan.name, context: "admin-subscribe: PayPal order creation returned null", timestamp: new Date().toISOString() },
           });
+          logApiError(req, "PayPal order creation returned null", "paypal");
           return res.status(500).json({ message: "Failed to create PayPal order." });
         }
         if (!order.approvalUrl) {
@@ -13538,6 +13554,7 @@ Rules:
             action: "payment_order_creation_failed",
             details: { orgId, planSlug, planName: plan.name, orderId: order.id, context: "admin-subscribe: PayPal order created but no approval URL returned", timestamp: new Date().toISOString() },
           });
+          logApiError(req, `PayPal order ${order.id} created but approval URL missing`, "paypal");
           return res.status(500).json({ message: "PayPal order created but approval URL missing. Please try again." });
         }
         pendingOrders.set(order.id, {
