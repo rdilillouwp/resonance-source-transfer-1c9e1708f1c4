@@ -448,7 +448,7 @@ export function validateDecisionOutputPresence(
 export interface CompletionTruthResult {
   valid: boolean;
   reason: string;
-  failureCode: "DECISION_OUTPUT_MISSING" | null;
+  failureCode: "DECISION_OUTPUT_MISSING" | "SERIALIZER_PROVENANCE_MISSING" | null;
 }
 
 export function validateCompletionTruth(
@@ -470,11 +470,14 @@ export function validateCompletionTruth(
     };
   }
 
-  if (!provenance?.lockedBuilderUsed || !provenance?.serializerPassed) {
+  if (!provenance?.serializerPassed) {
+    const hasProvenance = provenance && typeof provenance.serializerPassed === "boolean";
     return {
       valid: false,
-      reason: `Output provenance verification failed (lockedBuilderUsed=${!!provenance?.lockedBuilderUsed}, serializerPassed=${!!provenance?.serializerPassed})`,
-      failureCode: "DECISION_OUTPUT_MISSING",
+      reason: hasProvenance
+        ? `Strict serializer failed (lockedBuilderUsed=${!!provenance.lockedBuilderUsed}, serializerPassed=false)`
+        : `Output provenance verification failed — no provenance metadata found`,
+      failureCode: hasProvenance ? "SERIALIZER_PROVENANCE_MISSING" : "DECISION_OUTPUT_MISSING",
     };
   }
 
