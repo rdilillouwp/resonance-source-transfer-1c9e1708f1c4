@@ -549,6 +549,10 @@ export class DatabaseStorage implements IStorage {
     this.sessionLocks.delete(sessionId);
   }
 
+  async forceReleaseAllSessionLocks(): Promise<void> {
+    this.sessionLocks.clear();
+  }
+
   async runPhase9BTransaction(
     sessionId: number,
     writeFn: (tx: TransactionDB) => Promise<void>
