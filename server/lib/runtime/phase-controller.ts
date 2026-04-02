@@ -31,6 +31,7 @@ import { buildProblemModel, formatProblemModelForContext, type ProblemModel } fr
 import { generateHypotheses, formatHypothesesForContext, type HypothesisGenerationResult } from "./hypothesis-generator";
 import { runAdversarialChallenge, formatAdversarialResultForContext, type AdversarialChallengeResult } from "./adversarial-challenge";
 import { buildUncertaintyMap, formatUncertaintyMapForContext, type UncertaintyMap } from "./uncertainty-map";
+import { runFullEvidenceGrounding } from "./evidence-grounding";
 
 const sessionTransitionLogs = new Map<number, StateTransitionRecord[]>();
 const sessionRunIntegrity = new Map<number, RunIntegrity>();
@@ -2025,6 +2026,76 @@ async function advanceSessionInner(
           uncertaintyMap.certificationEligible = false;
         }
 
+        let evidenceGroundingResult: ReturnType<typeof runFullEvidenceGrounding> | null = null;
+        try {
+          evidenceGroundingResult = runFullEvidenceGrounding(
+            userInput,
+            problemModel,
+            hypothesisResult,
+            adversarialResult,
+            uncertaintyMap,
+          );
+
+          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            epistemicGrounding: {
+              claimRegistry: evidenceGroundingResult.claimRegistry,
+              groundingCoverage: evidenceGroundingResult.groundingCoverage,
+              externalEvidenceRequirement: evidenceGroundingResult.externalEvidenceRequirement,
+              groundingGateResult: evidenceGroundingResult.groundingGateResult,
+              outputFramingGuidance: evidenceGroundingResult.outputFramingGuidance,
+              epistemicGroundingPassed: evidenceGroundingResult.epistemicGroundingPassed,
+            },
+          });
+
+          await storage.createAuditLog({
+            sessionId,
+            action: evidenceGroundingResult.epistemicGroundingPassed ? "epistemic_grounding_passed" : "epistemic_grounding_failed",
+            details: {
+              verdict: evidenceGroundingResult.groundingGateResult.verdict,
+              passed: evidenceGroundingResult.epistemicGroundingPassed,
+              totalClaims: evidenceGroundingResult.groundingCoverage.total_decision_relevant_claims,
+              verifiedClaims: evidenceGroundingResult.groundingCoverage.verified_claims,
+              assumedClaims: evidenceGroundingResult.groundingCoverage.assumed_claims,
+              unknownClaims: evidenceGroundingResult.groundingCoverage.unknown_claims,
+              criticalVerified: evidenceGroundingResult.groundingCoverage.critical_verified_claims,
+              criticalUnverified: evidenceGroundingResult.groundingCoverage.critical_unverified_claims,
+              verificationFailures: evidenceGroundingResult.groundingCoverage.verification_failures,
+              coverageRatio: evidenceGroundingResult.groundingCoverage.grounding_coverage_ratio,
+              externalEvidenceRequired: evidenceGroundingResult.externalEvidenceRequirement.required,
+              promptClass: evidenceGroundingResult.externalEvidenceRequirement.prompt_class,
+              blockers: evidenceGroundingResult.groundingGateResult.blockers,
+              warnings: evidenceGroundingResult.groundingGateResult.warnings,
+              framingAdjustments: evidenceGroundingResult.groundingGateResult.framing_adjustments.length,
+            },
+          });
+
+          console.log(`[EPISTEMIC-GROUNDING] Session ${sessionId}: verdict=${evidenceGroundingResult.groundingGateResult.verdict}, passed=${evidenceGroundingResult.epistemicGroundingPassed}, claims=${evidenceGroundingResult.groundingCoverage.total_decision_relevant_claims}, coverage=${evidenceGroundingResult.groundingCoverage.grounding_coverage_ratio}, blockers=${evidenceGroundingResult.groundingGateResult.blockers.length}, externalRequired=${evidenceGroundingResult.externalEvidenceRequirement.required}`);
+        } catch (egErr: unknown) {
+          const egErrMsg = egErr instanceof Error ? egErr.message : String(egErr);
+          console.error(`[EPISTEMIC-GROUNDING] Session ${sessionId}: Evidence grounding failed — setting conservative state:`, egErrMsg);
+          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            epistemicGrounding: {
+              epistemicGroundingPassed: false,
+              groundingGateResult: {
+                verdict: "ungrounded",
+                passed: false,
+                certification_eligible: false,
+                degraded_required: true,
+                blockers: [`Evidence grounding computation failed: ${egErrMsg.slice(0, 200)}`],
+                warnings: [],
+                framing_adjustments: [],
+                evaluatedAt: Date.now(),
+              },
+              error: egErrMsg.slice(0, 500),
+            },
+          });
+          await storage.createAuditLog({
+            sessionId,
+            action: "epistemic_grounding_error",
+            details: { error: egErrMsg.slice(0, 500), conservativeState: true },
+          });
+        }
+
         const cognitiveElapsedMs = Date.now() - cognitiveStartTs;
 
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
@@ -2060,10 +2131,12 @@ async function advanceSessionInner(
             certificationEligible: uncertaintyMap?.certificationEligible ?? null,
             certificationBlockers: uncertaintyMap?.certificationBlockers ?? [],
             elapsedMs: cognitiveElapsedMs,
+            epistemicGroundingPassed: evidenceGroundingResult?.epistemicGroundingPassed ?? null,
+            epistemicGroundingVerdict: evidenceGroundingResult?.groundingGateResult.verdict ?? null,
           },
         });
 
-        console.log(`[COGNITIVE] Session ${sessionId}: ${cognitiveRouting.cognitiveTier} tier ${cognitiveStatus} in ${cognitiveElapsedMs}ms — hypotheses=${hypothesisResult?.hypotheses.length ?? 0}, cardinality=${hypothesisResult?.cardinalityMet ?? "n/a"}, adversarial=${adversarialResult?.survivesChallenge ?? "n/a"}, certainty=${uncertaintyMap?.overallCertaintyScore ?? "n/a"}%${cognitiveBlockers.length > 0 ? `, blockers=${cognitiveBlockers.length}` : ""}`);
+        console.log(`[COGNITIVE] Session ${sessionId}: ${cognitiveRouting.cognitiveTier} tier ${cognitiveStatus} in ${cognitiveElapsedMs}ms — hypotheses=${hypothesisResult?.hypotheses.length ?? 0}, cardinality=${hypothesisResult?.cardinalityMet ?? "n/a"}, adversarial=${adversarialResult?.survivesChallenge ?? "n/a"}, certainty=${uncertaintyMap?.overallCertaintyScore ?? "n/a"}%${cognitiveBlockers.length > 0 ? `, blockers=${cognitiveBlockers.length}` : ""}${evidenceGroundingResult ? `, grounding=${evidenceGroundingResult.groundingGateResult.verdict}` : ""}`);
       } else {
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           cognitiveModelingResult: {
@@ -2404,6 +2477,23 @@ async function advanceSessionInner(
       }
       if (cogContextParts.length > 0) {
         augmentedPriorOutputs["__cognitive_modeling"] = cogContextParts.join("\n");
+      }
+    }
+
+    const epistemicGroundingData = cogAI.epistemicGrounding as Record<string, unknown> | undefined;
+    if (epistemicGroundingData) {
+      const framingGuidance = epistemicGroundingData.outputFramingGuidance as string[] | undefined;
+      const gateResult = epistemicGroundingData.groundingGateResult as { verdict?: string; blockers?: string[]; warnings?: string[] } | undefined;
+      if (framingGuidance && framingGuidance.length > 0) {
+        const groundingContext = [
+          "EPISTEMIC GROUNDING STATUS:",
+          `Verdict: ${gateResult?.verdict || "unknown"}`,
+          "",
+          "OUTPUT FRAMING REQUIREMENTS:",
+          ...framingGuidance.map(g => `- ${g}`),
+          "",
+        ].join("\n");
+        augmentedPriorOutputs["__epistemic_grounding"] = groundingContext;
       }
     }
   } catch (cogCtxErr) {

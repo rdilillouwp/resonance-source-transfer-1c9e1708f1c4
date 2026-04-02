@@ -33,6 +33,7 @@ export interface FinalizationResult {
     stuckRunningPhases: string[];
     degradedSubsystems: string[];
     evidenceAlignmentPassed: boolean | null;
+    epistemicGroundingPassed: boolean | null;
     trustInputs: TrustInputs | null;
     executionCoverage: ExecutionCoverage | null;
     certificationForbiddenReasons: string[];
@@ -122,6 +123,8 @@ function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInputs | nu
     ? false
     : (spineIntegrity ? spineIntegrity.passed === true : true);
 
+  const { passed: epistemicGroundingPassed } = extractEpistemicGroundingFromAI(ai);
+
   return buildTrustInputs({
     selectionMode,
     competingHypothesisCount: competitors.length,
@@ -134,8 +137,17 @@ function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInputs | nu
     qualityGateDegraded: qualityGate?.passed === false,
     semanticValidationPassed,
     spineIntegrityPassed,
-    epistemicGroundingPassed: true,
+    epistemicGroundingPassed,
   });
+}
+
+function extractEpistemicGroundingFromAI(ai: Record<string, unknown>): { passed: boolean | null; grounding: Record<string, unknown> | undefined } {
+  const epistemicGrounding = ai.epistemicGrounding as {
+    epistemicGroundingPassed?: boolean;
+    groundingGateResult?: { verdict?: string; degraded_required?: boolean; blockers?: string[] };
+  } | undefined;
+  const passed = epistemicGrounding?.epistemicGroundingPassed ?? null;
+  return { passed, grounding: epistemicGrounding as Record<string, unknown> | undefined };
 }
 
 export async function computeFinalizationGate(sessionId: number): Promise<FinalizationResult> {
@@ -151,6 +163,7 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     stuckRunningPhases: [] as string[],
     degradedSubsystems: [] as string[],
     evidenceAlignmentPassed: null as boolean | null,
+    epistemicGroundingPassed: null as boolean | null,
     trustInputs: null as TrustInputs | null,
     executionCoverage: null as ExecutionCoverage | null,
     certificationForbiddenReasons: [] as string[],
@@ -208,6 +221,8 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     ? (evidenceAlignment.verdict === "pass" || evidenceAlignment.passed === true)
     : null;
 
+  const { passed: epistemicGroundingPassed, grounding: epistemicGrounding } = extractEpistemicGroundingFromAI(ai);
+
   const skipRecords: PhaseSkipRecord[] = (ai.skipRecords as PhaseSkipRecord[]) || [];
   const enforcementGateFailures: string[] = (ai.enforcementGateFailures as string[]) || [];
 
@@ -230,6 +245,10 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
 
   if (trustInputs && (missingRequiredSkipRecords.length > 0 || enforcementGateFailures.length > 0)) {
     trustInputs.route_required_enforcement_skipped = true;
+  }
+
+  if (trustInputs && epistemicGroundingPassed !== null) {
+    trustInputs.epistemic_grounding_passed = epistemicGroundingPassed;
   }
 
   const certForbidden = trustInputs ? isCertificationForbidden(trustInputs, executionCoverage) : { forbidden: false, reasons: [] };
@@ -266,6 +285,7 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
   } else if (hasFullDeliverableOutput) {
     const structuralDegraded = degradedSubsystems.length > 0 ||
       evidenceAlignmentPassed === false ||
+      epistemicGroundingPassed === false ||
       (completedPhases < requiredPhases && requiredPhases > 0) ||
       enforcementGateFailures.length > 0;
 
@@ -289,6 +309,13 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
       }
       if (evidenceAlignmentPassed === false) {
         reasons.push("Evidence alignment check failed");
+      }
+      if (epistemicGroundingPassed === false) {
+        const groundingResult = (epistemicGrounding as Record<string, unknown> | undefined);
+        const groundingGateResult = groundingResult?.groundingGateResult as { verdict?: string; blockers?: string[] } | undefined;
+        const groundingVerdict = groundingGateResult?.verdict || "unknown";
+        const groundingBlockers = groundingGateResult?.blockers || [];
+        reasons.push(`Epistemic grounding gate failed (verdict: ${groundingVerdict}${groundingBlockers.length > 0 ? `, blockers: ${groundingBlockers.slice(0, 2).join("; ").slice(0, 150)}` : ""})`);
       }
       if (missingSkipRecordIds.length > 0) {
         reasons.push(`Phases skipped without skip record (${missingSkipRecordIds.length} total, ${missingRequiredSkipRecords.length} required): ${missingSkipRecordIds.join(", ")}`);
@@ -326,6 +353,7 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     stuckRunningPhases,
     degradedSubsystems,
     evidenceAlignmentPassed,
+    epistemicGroundingPassed,
     trustInputs,
     executionCoverage,
     certificationForbiddenReasons: certForbidden.reasons,
@@ -337,7 +365,7 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     `hasSynthesized=${hasSynthesizedOutput}, hasStandard=${hasStandardOutput}, ` +
     `validation=${validationPassed}, timedOut=[${timedOutPhases.join(",")}], ` +
     `stuck=[${stuckRunningPhases.join(",")}], degraded=[${degradedSubsystems.join(",")}], ` +
-    `evidenceAlignment=${evidenceAlignmentPassed}, ` +
+    `evidenceAlignment=${evidenceAlignmentPassed}, epistemicGrounding=${epistemicGroundingPassed}, ` +
     `enforcementCoverage=${executionCoverage.enforcement_coverage_ratio.toFixed(2)}, ` +
     `certForbidden=${certForbidden.forbidden}, forceDegraded=${forceDegraded.force}, ` +
     `reason=${failureReason || "none"}`);
