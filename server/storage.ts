@@ -1,4 +1,4 @@
-import { db } from "./db";
+import { db, retryQuery } from "./db";
 import { 
   protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, adminAuthAttempts, emergentFunctions, emergentStressRuns, 
   organizations, apiKeys, apiProtocolTiers, entitlements, apiCreditsLedger, parseRuns, parsePhaseEvents, apiBillingEvents, apiAccessRequests, paypalCustomers, paypalWebhookEvents,
@@ -570,8 +570,10 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getSession(id: number): Promise<Session | undefined> {
-    const [session] = await db.select().from(sessions).where(eq(sessions.id, id));
-    return session;
+    return retryQuery(async () => {
+      const [session] = await db.select().from(sessions).where(eq(sessions.id, id));
+      return session;
+    }, 3, `getSession(${id})`);
   }
 
   async createSession(session: InsertSession & { executionMode?: string; displayMode?: string }): Promise<Session> {
@@ -592,54 +594,55 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateSessionStatus(id: number, status: string, phaseIndex: number, adminOverride: boolean = false, expectedStatus?: string): Promise<Session> {
-    if (expectedStatus) {
+    return retryQuery(async () => {
+      if (expectedStatus) {
+        const [updated] = await db.update(sessions)
+          .set({ status, currentPhaseIndex: phaseIndex, updatedAt: new Date() })
+          .where(and(
+            eq(sessions.id, id),
+            eq(sessions.status, expectedStatus)
+          ))
+          .returning();
+
+        if (!updated) {
+          const [current] = await db.select().from(sessions).where(eq(sessions.id, id));
+          if (current) {
+            console.warn(`[STORAGE] CAS conflict: expected '${expectedStatus}' but found '${current.status}' for session ${id} (target: '${status}')`);
+            return current;
+          }
+          throw new Error(`Session ${id} not found during CAS status update`);
+        }
+        return updated;
+      }
+
+      const nonTerminalTargets = new Set(["in_progress", "running", "finalizing", "completed_with_errors"]);
+
+      if (!adminOverride && nonTerminalTargets.has(status)) {
+        const [updated] = await db.update(sessions)
+          .set({ status, currentPhaseIndex: phaseIndex, updatedAt: new Date() })
+          .where(and(
+            eq(sessions.id, id),
+            sql`${sessions.status} NOT IN ('failed', 'completed', 'hardlocked', 'hardlocked_reviewable', 'knowledge_gap')`
+          ))
+          .returning();
+
+        if (!updated) {
+          const [current] = await db.select().from(sessions).where(eq(sessions.id, id));
+          if (current) {
+            console.warn(`[STORAGE] Blocked status transition ${current.status} → ${status} for session ${id} (atomic guard — terminal state is immutable)`);
+            return current;
+          }
+          throw new Error(`Session ${id} not found during atomic status update`);
+        }
+        return updated;
+      }
+
       const [updated] = await db.update(sessions)
         .set({ status, currentPhaseIndex: phaseIndex, updatedAt: new Date() })
-        .where(and(
-          eq(sessions.id, id),
-          eq(sessions.status, expectedStatus)
-        ))
+        .where(eq(sessions.id, id))
         .returning();
-
-      if (!updated) {
-        const [current] = await db.select().from(sessions).where(eq(sessions.id, id));
-        if (current) {
-          console.warn(`[STORAGE] CAS conflict: expected '${expectedStatus}' but found '${current.status}' for session ${id} (target: '${status}')`);
-          return current;
-        }
-        throw new Error(`Session ${id} not found during CAS status update`);
-      }
       return updated;
-    }
-
-    const terminalStatuses = new Set(["failed", "completed", "hardlocked", "hardlocked_reviewable", "knowledge_gap"]);
-    const nonTerminalTargets = new Set(["in_progress", "running", "finalizing", "completed_with_errors"]);
-
-    if (!adminOverride && nonTerminalTargets.has(status)) {
-      const [updated] = await db.update(sessions)
-        .set({ status, currentPhaseIndex: phaseIndex, updatedAt: new Date() })
-        .where(and(
-          eq(sessions.id, id),
-          sql`${sessions.status} NOT IN ('failed', 'completed', 'hardlocked', 'hardlocked_reviewable', 'knowledge_gap')`
-        ))
-        .returning();
-
-      if (!updated) {
-        const [current] = await db.select().from(sessions).where(eq(sessions.id, id));
-        if (current) {
-          console.warn(`[STORAGE] Blocked status transition ${current.status} → ${status} for session ${id} (atomic guard — terminal state is immutable)`);
-          return current;
-        }
-        throw new Error(`Session ${id} not found during atomic status update`);
-      }
-      return updated;
-    }
-
-    const [updated] = await db.update(sessions)
-      .set({ status, currentPhaseIndex: phaseIndex, updatedAt: new Date() })
-      .where(eq(sessions.id, id))
-      .returning();
-    return updated;
+    }, 3, `updateSessionStatus(${id}, ${status})`);
   }
 
   async atomicFinalizeSession(id: number, phaseIndex: number): Promise<{ success: boolean; session: Session; reason?: string }> {
@@ -705,40 +708,42 @@ export class DatabaseStorage implements IStorage {
   }
 
   async restoreSessionCredits(sessionId: number): Promise<boolean> {
-    const [session] = await db.select().from(sessions).where(eq(sessions.id, sessionId));
-    if (!session) return false;
+    return retryQuery(async () => {
+      const [session] = await db.select().from(sessions).where(eq(sessions.id, sessionId));
+      if (!session) return false;
 
-    let restored = false;
-    if (session.userSessionId) {
-      const [tokenRow] = await db.select().from(userSessions).where(
-        sql`id = ${session.userSessionId} AND has_run = true AND is_admin = false`
-      );
-      if (tokenRow) {
-        const wasMarked = await this.tryUnmarkSessionTokenUsed(tokenRow.sessionToken);
-        if (wasMarked && tokenRow.inviteCodeId) {
-          await this.decrementInviteCodeUseCount(tokenRow.inviteCodeId);
+      let restored = false;
+      if (session.userSessionId) {
+        const [tokenRow] = await db.select().from(userSessions).where(
+          sql`id = ${session.userSessionId} AND has_run = true AND is_admin = false`
+        );
+        if (tokenRow) {
+          const wasMarked = await this.tryUnmarkSessionTokenUsed(tokenRow.sessionToken);
+          if (wasMarked && tokenRow.inviteCodeId) {
+            await this.decrementInviteCodeUseCount(tokenRow.inviteCodeId);
+          }
+          console.log(`[credit-restore] Restored token ${tokenRow.id} for session ${sessionId} (by userSessionId)`);
+          restored = true;
         }
-        console.log(`[credit-restore] Restored token ${tokenRow.id} for session ${sessionId} (by userSessionId)`);
-        restored = true;
       }
-    }
-    if (!restored && session.inviteCodeId) {
-      const fallbackRows = await db.select().from(userSessions).where(
-        sql`invite_code_id = ${session.inviteCodeId} AND has_run = true AND is_admin = false`
-      );
-      const mostRecent = fallbackRows
-        .sort((a, b) => ((b.createdAt?.getTime?.() ?? 0) - (a.createdAt?.getTime?.() ?? 0)))
-        [0];
-      if (mostRecent) {
-        const wasMarked = await this.tryUnmarkSessionTokenUsed(mostRecent.sessionToken);
-        if (wasMarked && mostRecent.inviteCodeId) {
-          await this.decrementInviteCodeUseCount(mostRecent.inviteCodeId);
+      if (!restored && session.inviteCodeId) {
+        const fallbackRows = await db.select().from(userSessions).where(
+          sql`invite_code_id = ${session.inviteCodeId} AND has_run = true AND is_admin = false`
+        );
+        const mostRecent = fallbackRows
+          .sort((a, b) => ((b.createdAt?.getTime?.() ?? 0) - (a.createdAt?.getTime?.() ?? 0)))
+          [0];
+        if (mostRecent) {
+          const wasMarked = await this.tryUnmarkSessionTokenUsed(mostRecent.sessionToken);
+          if (wasMarked && mostRecent.inviteCodeId) {
+            await this.decrementInviteCodeUseCount(mostRecent.inviteCodeId);
+          }
+          console.log(`[credit-restore] Restored token ${mostRecent.id} for session ${sessionId} (by inviteCodeId fallback)`);
+          restored = true;
         }
-        console.log(`[credit-restore] Restored token ${mostRecent.id} for session ${sessionId} (by inviteCodeId fallback)`);
-        restored = true;
       }
-    }
-    return restored;
+      return restored;
+    }, 3, `restoreSessionCredits(${sessionId})`);
   }
 
   async markSessionFailedWithRetry(sessionId: number, phaseIndex: number, errorMessage?: string, maxRetries: number = 3): Promise<boolean> {
@@ -841,16 +846,20 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getAuditLogs(sessionId?: number, limit?: number): Promise<AuditLog[]> {
-    let query = db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).$dynamic();
-    if (sessionId) {
-      query = query.where(eq(auditLogs.sessionId, sessionId));
-    }
-    return await query as AuditLog[];
+    return retryQuery(async () => {
+      let query = db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).$dynamic();
+      if (sessionId) {
+        query = query.where(eq(auditLogs.sessionId, sessionId));
+      }
+      return await query as AuditLog[];
+    }, 3, `getAuditLogs(${sessionId ?? "all"})`);
   }
 
   async createAuditLog(log: Pick<AuditLog, "sessionId" | "action"> & Partial<Omit<AuditLog, "id" | "createdAt">>): Promise<AuditLog> {
-    const [created] = await db.insert(auditLogs).values(log as typeof auditLogs.$inferInsert).returning();
-    return created as AuditLog;
+    return retryQuery(async () => {
+      const [created] = await db.insert(auditLogs).values(log as typeof auditLogs.$inferInsert).returning();
+      return created as AuditLog;
+    }, 3, `createAuditLog(${log.sessionId}, ${log.action})`);
   }
 
   async getSessionFailureReasons(sessionIds: number[]): Promise<Record<number, string>> {
@@ -1139,37 +1148,39 @@ export class DatabaseStorage implements IStorage {
   }
 
   async detectStuckSessions(inactivityMinutes: number = 15): Promise<Session[]> {
-    const cutoff = new Date(Date.now() - inactivityMinutes * 60 * 1000);
-    const inProgressSessions = await db.select().from(sessions)
-      .where(sql`status IN ('in_progress', 'running', 'finalizing')`);
+    return retryQuery(async () => {
+      const cutoff = new Date(Date.now() - inactivityMinutes * 60 * 1000);
+      const inProgressSessions = await db.select().from(sessions)
+        .where(sql`status IN ('in_progress', 'running', 'finalizing')`);
 
-    const watchdogActions = new Set([
-      "stuck_session_detected",
-      "stuck_session_auto_failed",
-      "stuck_session_escalated_fail",
-      "phase_timeout",
-      "session_aborted",
-      "session_failed_timeout",
-    ]);
+      const watchdogActions = new Set([
+        "stuck_session_detected",
+        "stuck_session_auto_failed",
+        "stuck_session_escalated_fail",
+        "phase_timeout",
+        "session_aborted",
+        "session_failed_timeout",
+      ]);
 
-    const stuck: Session[] = [];
-    for (const s of inProgressSessions) {
-      if (s.createdAt && new Date(s.createdAt) > cutoff) {
-        continue;
+      const stuck: Session[] = [];
+      for (const s of inProgressSessions) {
+        if (s.createdAt && new Date(s.createdAt) > cutoff) {
+          continue;
+        }
+
+        const recentLogs = await db.select({ id: auditLogs.id, action: auditLogs.action }).from(auditLogs)
+          .where(and(
+            eq(auditLogs.sessionId, s.id),
+            gte(auditLogs.createdAt, cutoff),
+          ));
+
+        const hasRealActivity = recentLogs.some(l => !watchdogActions.has(l.action));
+        if (!hasRealActivity) {
+          stuck.push(s);
+        }
       }
-
-      const recentLogs = await db.select({ id: auditLogs.id, action: auditLogs.action }).from(auditLogs)
-        .where(and(
-          eq(auditLogs.sessionId, s.id),
-          gte(auditLogs.createdAt, cutoff),
-        ));
-
-      const hasRealActivity = recentLogs.some(l => !watchdogActions.has(l.action));
-      if (!hasRealActivity) {
-        stuck.push(s);
-      }
-    }
-    return stuck;
+      return stuck;
+    }, 3, `detectStuckSessions(${inactivityMinutes})`);
   }
 
   async findRecentInterruptedSession(userSessionId: number): Promise<Session | undefined> {
@@ -1482,9 +1493,11 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateSessionSynthesizedOutput(sessionId: number, output: string): Promise<void> {
-    await db.update(sessions)
-      .set({ synthesizedOutput: output })
-      .where(eq(sessions.id, sessionId));
+    await retryQuery(async () => {
+      await db.update(sessions)
+        .set({ synthesizedOutput: output })
+        .where(eq(sessions.id, sessionId));
+    }, 3, `updateSessionSynthesizedOutput(${sessionId})`);
   }
 
   async updateSessionStandardError(sessionId: number, error: string): Promise<void> {

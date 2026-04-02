@@ -89,6 +89,13 @@ The application has distinct Public User Interface and Admin Control Panel layer
 - **Integration SDKs**: Node.js and Python SDKs available, wrapping all REST API endpoints.
 - **Reward System**: Grants bonus uses on invite codes for qualifying actions (email verification, feedback, referral).
 
+## Database Resilience
+- **Pool Configuration** (`server/db.ts`): Production-grade settings with keepalive, connection/idle timeouts, max pool size of 20, and a `pool.on('error')` handler that logs without crashing.
+- **`retryQuery` Wrapper** (`server/db.ts`): Exported helper that retries transient DB errors (ECONNRESET, connection terminated, auth timeout, etc.) with exponential backoff up to 3 attempts.
+- **Pool Health Check** (`server/db.ts`): `startPoolHealthCheck()` runs a `SELECT 1` every 60s, logging `[DB-HEALTH]` warnings on failure as an early breadcrumb before session crashes.
+- **Loop Crash Hardening** (`server/routes.ts`): The `runSequentialLoop` catch block always logs the original error to stdout first, then wraps every DB call in individual try/catch so one failure doesn't prevent the next.
+- **Watchdog** (`server/routes.ts`): Runs every 60s (was 5min), detects stuck sessions after 2min inactivity (was 8min). Attempts to restart dead loops from current phase before marking failed.
+
 ## External Dependencies
 - **Database**: PostgreSQL
 - **AI Providers**: OpenAI GPT, Anthropic Claude, Google Gemini

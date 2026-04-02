@@ -10,5 +10,96 @@ if (!process.env.DATABASE_URL) {
   );
 }
 
-export const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+export const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  max: 20,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 10000,
+  keepAlive: true,
+  keepAliveInitialDelayMillis: 10000,
+});
+
+pool.on("error", (err) => {
+  console.error("[DB-POOL] Unexpected pool error (connection will be removed):", err.message);
+});
+
 export const db = drizzle(pool, { schema });
+
+const TRANSIENT_ERROR_PATTERNS = [
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "ETIMEDOUT",
+  "Connection terminated unexpectedly",
+  "Connection terminated",
+  "connection lost",
+  "Authentication timed out",
+  "connect ENOENT",
+  "57P01",
+  "57P03",
+  "08006",
+  "08001",
+  "08003",
+];
+
+function isTransientError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  const code = typeof err === "object" && err !== null && "code" in err
+    ? String((err as Record<string, unknown>).code)
+    : undefined;
+  return TRANSIENT_ERROR_PATTERNS.some(
+    (pattern) => message.includes(pattern) || code === pattern
+  );
+}
+
+export async function retryQuery<T>(
+  fn: () => Promise<T>,
+  maxRetries: number = 3,
+  label: string = "query"
+): Promise<T> {
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      if (isTransientError(err) && attempt < maxRetries - 1) {
+        const delay = Math.min(500 * Math.pow(2, attempt), 4000);
+        console.warn(
+          `[DB-RETRY] ${label} attempt ${attempt + 1}/${maxRetries} failed with transient error, retrying in ${delay}ms:`,
+          err instanceof Error ? err.message : String(err)
+        );
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      } else {
+        throw err;
+      }
+    }
+  }
+  throw new Error(`[DB-RETRY] ${label} exhausted all ${maxRetries} retries`);
+}
+
+let healthCheckInterval: ReturnType<typeof setInterval> | null = null;
+let healthCheckInFlight = false;
+
+export function startPoolHealthCheck(intervalMs: number = 60000): void {
+  if (healthCheckInterval) return;
+  healthCheckInterval = setInterval(async () => {
+    if (healthCheckInFlight) return;
+    healthCheckInFlight = true;
+    try {
+      const client = await pool.connect();
+      try {
+        await client.query("SELECT 1");
+      } finally {
+        client.release();
+      }
+    } catch (err) {
+      console.error(
+        "[DB-HEALTH] Connection check failed:",
+        err instanceof Error ? err.message : String(err)
+      );
+    } finally {
+      healthCheckInFlight = false;
+    }
+  }, intervalMs);
+  if (healthCheckInterval.unref) {
+    healthCheckInterval.unref();
+  }
+}

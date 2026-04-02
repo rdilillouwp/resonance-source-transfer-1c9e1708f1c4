@@ -5,7 +5,7 @@ import { storage } from "./storage";
 import type { CrossRunPattern, PhaseExecution, AuditLog, Session, InsertBenchmarkCase, BenchmarkCaseCategory, BenchmarkCaseVerdict, BenchmarkCaseConfidence, BenchmarkCaseProtocolStatus, BenchmarkCaseSourceType } from "@shared/schema";
 import type { OutputBundle } from "@shared/canonical-types";
 import { sessions, auditLogs, crossRunPatterns, resonancePatterns, organizations, inviteCodes, userSessions, evidenceClaims, billingOrganizations, creditsLedger, phaseExecutions } from "@shared/schema";
-import { db } from "./db";
+import { db, startPoolHealthCheck } from "./db";
 import { sql, eq, and, or, desc, ilike } from "drizzle-orm";
 import { api } from "@shared/routes";
 import { z } from "zod";
@@ -1766,13 +1766,28 @@ async function runSequentialLoop(
       console.error(`[REWARDS] Failed to check referral rewards for session ${sessionId}:`, rewardErr);
     }
   } catch (err) {
-    console.error(`[SEQ] Session ${sessionId} execution error:`, err);
-    const errSession = await storage.getSession(sessionId).catch(getErr => { console.error(`[SEQ] Failed to get session ${sessionId} during error handling:`, getErr); return null; });
+    const errMsg = err instanceof Error ? err.message : String(err);
+    console.error(`[SEQ] Session ${sessionId} loop CRASHED — original error: ${errMsg}`, err);
+
+    let errSession: Awaited<ReturnType<typeof storage.getSession>> | null = null;
+    try {
+      errSession = await storage.getSession(sessionId);
+    } catch (getErr) {
+      console.error(`[SEQ] Failed to get session ${sessionId} during error handling:`, getErr);
+    }
     const errPhaseIndex = errSession?.currentPhaseIndex ?? 0;
 
-    await storage.markSessionFailedWithRetry(sessionId, errPhaseIndex, `Execution error: ${err instanceof Error ? err.message : String(err)}`).catch(statusErr => console.error(`[SEQ] Failed to update session ${sessionId} status to failed:`, statusErr));
+    try {
+      await storage.markSessionFailedWithRetry(sessionId, errPhaseIndex, `Execution error: ${errMsg}`);
+    } catch (statusErr) {
+      console.error(`[SEQ] Failed to update session ${sessionId} status to failed:`, statusErr);
+    }
 
-    await storage.restoreSessionCredits(sessionId).catch(creditErr => console.error(`[SEQ] Failed to restore credits for session ${sessionId}:`, creditErr));
+    try {
+      await storage.restoreSessionCredits(sessionId);
+    } catch (creditErr) {
+      console.error(`[SEQ] Failed to restore credits for session ${sessionId}:`, creditErr);
+    }
 
     if (completedPhaseIds.size >= 3) {
       try {
@@ -1800,8 +1815,16 @@ async function runSequentialLoop(
           });
           if (partialResult?.synthesizedOutput) {
             const partialWarning = `\n\n---\n⚠️ Note: This analysis was generated from partial results (${completedPhaseIds.size} of ${routePhases.length} phases completed). Some sections may be incomplete.`;
-            await storage.updateSessionSynthesizedOutput(sessionId, partialResult.synthesizedOutput + partialWarning);
-            await storage.updateSessionStatus(sessionId, "completed_with_errors", errPhaseIndex);
+            try {
+              await storage.updateSessionSynthesizedOutput(sessionId, partialResult.synthesizedOutput + partialWarning);
+            } catch (synthWriteErr) {
+              console.error(`[SEQ] Session ${sessionId}: Failed to write partial synthesis output:`, synthWriteErr);
+            }
+            try {
+              await storage.updateSessionStatus(sessionId, "completed_with_errors", errPhaseIndex);
+            } catch (statusWriteErr) {
+              console.error(`[SEQ] Session ${sessionId}: Failed to update status to completed_with_errors:`, statusWriteErr);
+            }
             console.log(`[SEQ] Session ${sessionId}: Partial synthesis generated from ${completedPhaseIds.size} completed phases`);
           }
         }
@@ -1810,10 +1833,16 @@ async function runSequentialLoop(
       }
     }
 
-    const resolvedErrEmail = errSession?.notifyEmail || notifyEmail || undefined;
-    sendCompletionNotification(sessionId, "failed", resolvedErrEmail).catch(e => {
-      console.error(`[SEQ] Email notification error for session ${sessionId}:`, e);
-    });
+    try {
+      const resolvedErrEmail = errSession?.notifyEmail || notifyEmail || undefined;
+      sendCompletionNotification(sessionId, "failed", resolvedErrEmail).catch(e => {
+        console.error(`[SEQ] Email notification error for session ${sessionId}:`, e);
+      });
+    } catch (notifErr) {
+      console.error(`[SEQ] Session ${sessionId}: Failed to send failure notification:`, notifErr);
+    }
+
+    console.error(`[SEQ] Session ${sessionId} loop terminated — original error: ${errMsg}`);
   } finally {
     activeSequentialLoops.delete(sessionId);
     sessionAbortControllers.delete(sessionId);
@@ -2916,16 +2945,18 @@ export async function registerRoutes(
     }
   })().catch(err => console.error("[SEQ] Unhandled error in startup recovery IIFE:", err));
 
+  startPoolHealthCheck(60000);
+
   // --- PERIODIC: re-run cleanup every 5 minutes for sessions orphaned after startup ---
   setInterval(() => {
     storage.cleanupStaleSessions().catch(err => console.error("[STARTUP] Stale session cleanup error:", err));
     storage.cleanupStaleInviteCodes().catch(err => console.error("[STARTUP] Stale invite code cleanup error:", err));
   }, 5 * 60 * 1000);
 
-  // --- PERIODIC: stuck session watchdog (every 5 minutes) ---
+  // --- PERIODIC: stuck session watchdog (every 60 seconds) ---
   setInterval(async () => {
     try {
-      const stuckSessions = await storage.detectStuckSessions(8);
+      const stuckSessions = await storage.detectStuckSessions(2);
       if (stuckSessions.length > 0) {
         console.warn(`[WATCHDOG] Detected ${stuckSessions.length} stuck session(s): ${stuckSessions.map(s => s.id).join(", ")}`);
         for (const s of stuckSessions) {
@@ -2963,21 +2994,73 @@ export async function registerRoutes(
             },
           });
           if (!isLoopActive) {
-            console.warn(`[WATCHDOG] Session ${s.id} is stuck with no active loop — marking as failed`);
-            await storage.updateSessionStatus(s.id, "failed", s.currentPhaseIndex ?? 0);
-            await storage.createAuditLog({
-              sessionId: s.id,
-              action: "stuck_session_auto_failed",
-              details: {
-                reason: "No active sequential loop and no audit log activity for 8+ minutes",
-                previousStatus: s.status,
-                timestamp: Date.now(),
-                phaseStalled,
-              },
-            });
-            sendStuckSessionNotification(s.id, "marked_failed").catch(e => {
-              console.error(`[WATCHDOG] Failed to send stuck notification for session ${s.id}:`, e);
-            });
+            const phaseIndex = s.currentPhaseIndex ?? 0;
+            console.warn(`[WATCHDOG] Session ${s.id} loop died — restarting from phase ${phaseIndex}`);
+
+            let restartSucceeded = false;
+            try {
+              const inputLog = recentLogs.find(l => l.action === "session_input");
+              if (!inputLog?.prompt) {
+                console.warn(`[WATCHDOG] Session ${s.id} has no input log — cannot restart, marking failed`);
+              } else {
+                const protocols = await storage.getProtocols();
+                const protocol = protocols.find(p => p.id === s.protocolId) || protocols[0];
+                if (!protocol) {
+                  console.warn(`[WATCHDOG] Session ${s.id} has no protocol — cannot restart, marking failed`);
+                } else {
+                  const protocolJson = loadProtocolDefinition();
+                  const protocolDef = {
+                    id: protocol.id,
+                    name: protocol.name,
+                    version: protocol.version,
+                    definition: { phases: protocolJson.phases },
+                  };
+                  const provider = (s.provider as string) || "openai";
+
+                  await storage.createAuditLog({
+                    sessionId: s.id,
+                    action: "watchdog_loop_restart",
+                    details: {
+                      phaseIndex,
+                      provider,
+                      previousStatus: s.status,
+                      timestamp: Date.now(),
+                    },
+                  });
+
+                  const restartContentType = detectInputContentType(inputLog.prompt);
+                  runSequentialLoop(s.id, inputLog.prompt, provider, undefined, protocolDef, restartContentType).catch(err => {
+                    console.error(`[WATCHDOG] Restart failed for session ${s.id}:`, err);
+                  });
+                  await new Promise(resolve => setTimeout(resolve, 2000));
+                  if (activeSequentialLoops.has(s.id)) {
+                    restartSucceeded = true;
+                    console.log(`[WATCHDOG] Session ${s.id} loop restarted from phase ${phaseIndex}`);
+                  } else {
+                    console.warn(`[WATCHDOG] Session ${s.id} loop restart launched but not registered after 2s — treating as failed`);
+                  }
+                }
+              }
+            } catch (restartErr) {
+              console.error(`[WATCHDOG] Failed to restart loop for session ${s.id}:`, restartErr);
+            }
+
+            if (!restartSucceeded) {
+              await storage.updateSessionStatus(s.id, "failed", s.currentPhaseIndex ?? 0);
+              await storage.createAuditLog({
+                sessionId: s.id,
+                action: "stuck_session_auto_failed",
+                details: {
+                  reason: "No active sequential loop, restart failed, no audit log activity for 2+ minutes",
+                  previousStatus: s.status,
+                  timestamp: Date.now(),
+                  phaseStalled,
+                },
+              });
+              sendStuckSessionNotification(s.id, "marked_failed").catch(e => {
+                console.error(`[WATCHDOG] Failed to send stuck notification for session ${s.id}:`, e);
+              });
+            }
           } else {
             const stuckDuration = Date.now() - new Date(s.updatedAt).getTime();
             const escalationThreshold = 30 * 60 * 1000;
@@ -3006,7 +3089,7 @@ export async function registerRoutes(
     } catch (err) {
       console.error("[WATCHDOG] Stuck session detection error:", err);
     }
-  }, 5 * 60 * 1000);
+  }, 60 * 1000);
 
   setInterval(async () => {
     try {
