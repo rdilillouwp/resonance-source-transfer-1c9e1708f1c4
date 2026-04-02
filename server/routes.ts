@@ -2,7 +2,7 @@ import type { Express } from "express";
 import type { Server } from "http";
 import cookieParser from "cookie-parser";
 import { storage } from "./storage";
-import type { CrossRunPattern, PhaseExecution, AuditLog, InsertBenchmarkCase, BenchmarkCaseCategory, BenchmarkCaseVerdict, BenchmarkCaseConfidence, BenchmarkCaseProtocolStatus, BenchmarkCaseSourceType } from "@shared/schema";
+import type { CrossRunPattern, PhaseExecution, AuditLog, Session, InsertBenchmarkCase, BenchmarkCaseCategory, BenchmarkCaseVerdict, BenchmarkCaseConfidence, BenchmarkCaseProtocolStatus, BenchmarkCaseSourceType } from "@shared/schema";
 import type { OutputBundle } from "@shared/canonical-types";
 import { sessions, auditLogs, crossRunPatterns, resonancePatterns, organizations, inviteCodes, userSessions, evidenceClaims, billingOrganizations, creditsLedger, phaseExecutions } from "@shared/schema";
 import { db } from "./db";
@@ -2681,13 +2681,33 @@ export async function registerRoutes(
     CREATE UNIQUE INDEX IF NOT EXISTS credibility_scores_claim_id_unique ON credibility_scores (claim_id)
   `).catch(err => console.error("[STARTUP] Failed to ensure credibility_scores unique index:", err));
 
-  // --- STARTUP: detect restart-interrupted sessions & restore tokens ---
+  // --- STARTUP: detect restart-interrupted sessions & auto-resume or restore tokens ---
   (async () => {
+    const sessionsToAutoResume: { session: Session; input: string; provider: string }[] = [];
+
     try {
       const interrupted = await storage.detectAndMarkInterruptedSessions();
       if (interrupted.length > 0) {
         console.log(`[startup] Detected ${interrupted.length} restart-interrupted session(s).`);
         for (const s of interrupted) {
+          let hasProgress = s.currentPhaseIndex > 0;
+          if (!hasProgress) {
+            const execs = await db.select().from(phaseExecutions)
+              .where(and(eq(phaseExecutions.sessionId, s.id), eq(phaseExecutions.status, "passed")));
+            hasProgress = execs.length > 0;
+          }
+          if (hasProgress) {
+            const logs = await storage.getAuditLogs(s.id, 200);
+            const inputLog = logs.find(l => l.action === "session_input");
+            if (inputLog?.prompt) {
+              const provider = (s.provider as string) || "openai";
+              sessionsToAutoResume.push({ session: s, input: inputLog.prompt, provider });
+              console.log(`[startup] Session ${s.id}: Collected for auto-resume from phase ${s.currentPhaseIndex}`);
+              continue;
+            } else {
+              console.warn(`[startup] Session ${s.id}: Has progress but no recoverable input — falling back to interrupted + refund`);
+            }
+          }
           await storage.restoreSessionCredits(s.id);
           await storage.createAuditLog({
             sessionId: s.id,
@@ -2705,10 +2725,22 @@ export async function registerRoutes(
         const hasProgress = orphan.currentPhaseIndex > 0 || execs.length > 0;
 
         if (hasProgress) {
-          await db.update(sessions)
-            .set({ status: "interrupted", updatedAt: new Date() })
-            .where(eq(sessions.id, orphan.id));
-          console.log(`[startup] Session ${orphan.id}: Had progress (phase ${orphan.currentPhaseIndex}, ${execs.length} passed) — marked interrupted`);
+          const logs = await storage.getAuditLogs(orphan.id, 200);
+          const inputLog = logs.find(l => l.action === "session_input");
+          if (inputLog?.prompt) {
+            const provider = (orphan.provider as string) || "openai";
+            await db.update(sessions)
+              .set({ status: "interrupted", updatedAt: new Date() })
+              .where(eq(sessions.id, orphan.id));
+            sessionsToAutoResume.push({ session: { ...orphan, status: "interrupted" }, input: inputLog.prompt, provider });
+            console.log(`[startup] Session ${orphan.id}: Collected for auto-resume from phase ${orphan.currentPhaseIndex} (${execs.length} passed)`);
+            continue;
+          } else {
+            console.warn(`[startup] Session ${orphan.id}: Has progress but no recoverable input — falling back to interrupted + refund`);
+            await db.update(sessions)
+              .set({ status: "interrupted", updatedAt: new Date() })
+              .where(eq(sessions.id, orphan.id));
+          }
         } else {
           await storage.markSessionFailedWithRetry(orphan.id, orphan.currentPhaseIndex, "Orphaned session from restart (no progress)");
           console.log(`[startup] Session ${orphan.id}: No progress — marked failed`);
@@ -2729,6 +2761,94 @@ export async function registerRoutes(
         WHERE status IN ('executing', 'retrying', 'running')
       `);
       console.log(`[startup] Marked orphaned phase executions (executing/retrying/running) as failed.`);
+
+      if (sessionsToAutoResume.length > 0) {
+        console.log(`[startup] Auto-resuming ${sessionsToAutoResume.length} session(s) with progress...`);
+        const protocols = await storage.getProtocols();
+        if (!protocols.length) {
+          console.error(`[startup] No protocols found — cannot auto-resume. Falling back to interrupted + refund for all ${sessionsToAutoResume.length} session(s).`);
+          for (const { session: s } of sessionsToAutoResume) {
+            await storage.restoreSessionCredits(s.id);
+            await storage.createAuditLog({
+              sessionId: s.id,
+              action: "session_interrupted_by_restart",
+              details: { sessionId: s.id, lastPhaseIndex: s.currentPhaseIndex, autoResumeFailed: true, error: "No protocol available" },
+            });
+          }
+          sessionsToAutoResume.length = 0;
+        }
+        const protocol = protocols[0];
+        const protocolJson = loadProtocolDefinition();
+        const protocolDef = protocols.length ? {
+          id: protocol.id,
+          name: protocol.name,
+          version: protocol.version,
+          definition: { phases: protocolJson.phases },
+        } : null;
+
+        for (const { session: s, input, provider } of sessionsToAutoResume) {
+          try {
+            await db.update(sessions)
+              .set({ status: "in_progress", updatedAt: new Date() })
+              .where(eq(sessions.id, s.id));
+
+            await db.execute(sql`
+              UPDATE phase_executions SET status = 'pending', updated_at = CURRENT_TIMESTAMP
+              WHERE session_id = ${s.id} AND status = 'failed'
+                AND phase_id IN (
+                  SELECT phase_id FROM phase_executions
+                  WHERE session_id = ${s.id}
+                  AND status = 'failed'
+                  AND phase_id NOT IN (
+                    SELECT phase_id FROM phase_executions
+                    WHERE session_id = ${s.id} AND status = 'passed'
+                  )
+                )
+            `);
+
+            await storage.createAuditLog({
+              sessionId: s.id,
+              action: "session_auto_resumed",
+              details: {
+                sessionId: s.id,
+                resumeFromPhaseIndex: s.currentPhaseIndex,
+                provider,
+                trigger: "server_restart",
+              },
+            });
+
+            console.log(`[startup] Session ${s.id}: Auto-resuming from phase ${s.currentPhaseIndex} (provider: ${provider})`);
+
+            runSequentialLoop(s.id, input, provider, undefined, protocolDef!, "interpretive").catch(async (err) => {
+              console.error(`[startup] Auto-resume failed for session ${s.id}:`, err);
+              try {
+                await db.update(sessions)
+                  .set({ status: "interrupted", updatedAt: new Date() })
+                  .where(eq(sessions.id, s.id));
+                await storage.restoreSessionCredits(s.id);
+                await storage.createAuditLog({
+                  sessionId: s.id,
+                  action: "session_interrupted_by_restart",
+                  details: { sessionId: s.id, lastPhaseIndex: s.currentPhaseIndex, autoResumeFailed: true, error: String(err) },
+                });
+              } catch (fallbackErr) {
+                console.error(`[startup] Fallback handling failed for session ${s.id}:`, fallbackErr);
+              }
+            });
+          } catch (resumeErr) {
+            console.error(`[startup] Failed to set up auto-resume for session ${s.id}:`, resumeErr);
+            await db.update(sessions)
+              .set({ status: "interrupted", updatedAt: new Date() })
+              .where(eq(sessions.id, s.id));
+            await storage.restoreSessionCredits(s.id);
+            await storage.createAuditLog({
+              sessionId: s.id,
+              action: "session_interrupted_by_restart",
+              details: { sessionId: s.id, lastPhaseIndex: s.currentPhaseIndex, autoResumeFailed: true, error: String(resumeErr) },
+            });
+          }
+        }
+      }
     } catch (err) {
       console.error("[startup] Interrupted session detection error:", err);
     }
