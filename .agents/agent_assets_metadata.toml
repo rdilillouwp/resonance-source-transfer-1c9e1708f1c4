@@ -678,3 +678,9 @@ id = "CMrng3CzGuWRxTLxa194G"
 uri = "file://RESONANCE_EXPANSION_SCAN.md"
 type = "text"
 title = "RESONANCE Full Structural Expansion Scan Report"
+
+[[outputs]]
+id = "NqxqSTSsCidYOUTbJfLFU"
+uri = "file://RESONANCE_LIVE_VALIDATION_REPORT.md"
+type = "text"
+title = "RESONANCE Live System Validation Report — 18 Prompt Test"
