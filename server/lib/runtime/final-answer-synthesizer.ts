@@ -1343,6 +1343,49 @@ function buildInteractionWeighting(signal: string | null | undefined): string {
   return `\nUSER FOCUS SIGNAL (advisory — do not override quality standards):\n${instruction}\n`;
 }
 
+function buildFormatDirective(shape: QuestionShape): string {
+  switch (shape) {
+    case "factual":
+      return `OUTPUT FORMAT DIRECTIVE — FACTUAL:
+Answer directly. No section headers. No forced structure. No decision framework. No adversarial self-attack. No baseline comparison.
+If the answer is one sentence, output one sentence. Add at most one sentence of essential context if it materially improves understanding.
+Do NOT expand into analysis, advice, or structured sections. The user asked a factual question — give a factual answer.`;
+
+    case "decisional":
+      return `OUTPUT FORMAT DIRECTIVE — DECISIONAL:
+This is a decision question. Structure the output around the decision:
+- Lead with a clear, unambiguous recommendation or decision
+- Include the key risk or failure condition
+- Include counterarguments or adversarial reasoning where relevant
+- Include actionable next steps
+Section headers are appropriate here. Use them to organize the decision, risks, and actions.
+Do NOT hedge the conclusion if reasoning supports a direction.`;
+
+    case "creative":
+      return `OUTPUT FORMAT DIRECTIVE — CREATIVE/INTERPRETIVE:
+This is a creative or interpretive input. Use flowing prose — no rigid section headers, no decision framework, no adversarial self-attack sections, no baseline comparison.
+Let the response breathe. Engage the ideas with genuine thought and voice.
+Do NOT force the output into a decision template. Do NOT add "DECISION:", "PRIMARY RISK:", or "NEXT 3 ACTIONS:" sections.
+Match the register and form to what the question calls for.`;
+
+    case "strategic":
+      return `OUTPUT FORMAT DIRECTIVE — STRATEGIC:
+This is a strategic question. Use sections only where they add clarity — do not force a fixed template.
+Include only the sections that the analysis actually produced meaningful content for.
+Lead with the primary leverage point or strategic insight. Deprioritize secondary factors.
+Do NOT include empty or filler sections. Do NOT force adversarial self-attack or baseline comparison sections unless they emerged naturally from the analysis.`;
+
+    case "psychological":
+      return `OUTPUT FORMAT DIRECTIVE — PSYCHOLOGICAL:
+This is a psychological question. Name the underlying dynamic directly. Avoid generic self-help advice and cliché patterns.
+Use prose, not rigid sections. Do NOT force a decision framework, adversarial self-attack, or baseline comparison.
+The output should feel like insight, not a consultant's deliverable.`;
+
+    default:
+      return "";
+  }
+}
+
 function buildSynthesisPrompt(input: SynthesisInput): string {
   const phaseContent = input.phaseOutputs
     .map(p => p.output)
@@ -1355,9 +1398,14 @@ function buildSynthesisPrompt(input: SynthesisInput): string {
     ? `\nDOMAIN BOUNDARY: This prompt belongs to the "${synthDomain}" domain. Your output must use ONLY terminology, risks, and scenarios relevant to "${synthDomain}". Do NOT introduce concepts from unrelated domains (e.g., startup terminology in a compliance context, or regulatory language in a career context). Cross-domain contamination is a synthesis failure.\n`
     : "";
 
+  const questionShape = classifyQuestionShape(input.originalUserInput);
+  const formatDirective = buildFormatDirective(questionShape);
+
   return `${FIDELITY_CORE}
 
 ${QUESTION_SHAPE_RULES}
+
+${formatDirective}
 
 ${PRIORITY_ENFORCEMENT}
 
@@ -1468,10 +1516,14 @@ function buildReducedSynthesisPrompt(input: SynthesisInput): string {
     .join("\n\n---\n\n");
 
   const interactionBlock = buildInteractionWeighting(input.interactionSignal);
+  const questionShape = classifyQuestionShape(input.originalUserInput);
+  const formatDirective = buildFormatDirective(questionShape);
 
   return `${FIDELITY_CORE}
 
 ${QUESTION_SHAPE_RULES}
+
+${formatDirective}
 
 ${PRIORITY_ENFORCEMENT}
 
@@ -1513,12 +1565,16 @@ function buildFallbackPrompt(input: SynthesisInput): string {
     .join("\n\n");
 
   const interactionBlock = buildInteractionWeighting(input.interactionSignal);
+  const questionShape = classifyQuestionShape(input.originalUserInput);
+  const formatDirective = buildFormatDirective(questionShape);
 
   return `You are synthesizing a final answer under constrained conditions. Prior synthesis attempts failed quality checks, so you are working from partial analysis. Despite limited context, your output must still meet the same standards: decisive, specific, and free of filler.
 
 ${FIDELITY_CORE}
 
 ${QUESTION_SHAPE_RULES}
+
+${formatDirective}
 
 ${PRIORITY_ENFORCEMENT}
 
@@ -1551,6 +1607,9 @@ No internal labels. No process references.`;
 }
 
 function buildFailsafePrompt(originalUserInput: string, standardOutput: string): string {
+  const questionShape = classifyQuestionShape(originalUserInput);
+  const formatDirective = buildFormatDirective(questionShape);
+
   return `You are the last line of defense in a synthesis pipeline. All prior attempts to synthesize a final answer have failed quality checks. You must produce a coherent, substantive answer working with minimal context.
 
 This is NOT permission to produce a weaker answer. The user will see your output as the final response. It must be indistinguishable in voice and quality from a primary synthesis.
@@ -1558,6 +1617,8 @@ This is NOT permission to produce a weaker answer. The user will see your output
 ${FIDELITY_CORE}
 
 ${QUESTION_SHAPE_RULES}
+
+${formatDirective}
 
 ${PRIORITY_ENFORCEMENT}
 
@@ -1629,6 +1690,74 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
       throw anthropicErr;
     }
   }
+}
+
+export type QuestionShape = "factual" | "decisional" | "creative" | "strategic" | "psychological";
+
+function classifyQuestionShape(userInput: string): QuestionShape {
+  if (isFactualLookup(userInput)) return "factual";
+
+  const lower = userInput.trim().toLowerCase();
+
+  const decisionalPatterns = [
+    /\b(should i|do i|clear decision|be decisive|i want a clear decision|don't give me a generic answer)\b/i,
+    /\b(should|would|could) (i|we|you) (quit|stay|leave|keep|go|start|stop|buy|sell|invest|accept|decline|choose|pick|take)\b/i,
+    /\b(quit|stay|leave|resign|accept|decline) (my|the|this|a)\b/i,
+    /\b(make a (decision|call|choice)|what (should|would) (i|we) do)\b/i,
+    /\b(better to|worth it to|wise to|smart to|good idea to|bad idea to)\b/i,
+    /\b(go all in|take the leap|take the risk|play it safe)\b/i,
+    /\b(disclose|escalate|report|whistleblow|confront)\b/i,
+    /\b(help me decide|decide between|which (option|one|path|route|choice))\b/i,
+    /\b(what('s| is) the (right|best|correct) (call|decision|move|choice|path))\b/i,
+    /\b(yes or no|do it or not|worth (it|the risk))\b/i,
+  ];
+  if (decisionalPatterns.some(p => p.test(lower))) return "decisional";
+
+  if (detectAdversarialContent(userInput)) return "decisional";
+
+  const detectedIntents = extractRequiredIntentChecks(userInput);
+  const hasDecisionIntent = detectedIntents.some(i => i.id === "decision" || i.id === "direct_decision_risk");
+  if (hasDecisionIntent) return "decisional";
+
+  const psychologicalPatterns = [
+    /\b(why (do|does|am|is) (i|he|she|they|we|people)\s+(feel|think|act|behave|react|avoid|procrastinate|self[- ]sabotage|struggle))\b/i,
+    /\b(emotional(ly)?|anxiety|depression|trauma|attachment|narcissis|toxic|codependen|self[- ]?worth|self[- ]?esteem|insecure|jealous|resentment|grief|burnout|imposter)\b/i,
+    /\b(coping|defense mechanism|unconscious|subconscious|projection|displacement|denial|repression|rationali[zs]ation)\b/i,
+    /\b(pattern|dynamic|cycle) (of|in|between) .{0,30}(relationship|behavior|emotion|feeling|thought)\b/i,
+    /\b(why (can'?t|don'?t|won'?t) (i|they|we|people))\b/i,
+  ];
+  if (psychologicalPatterns.some(p => p.test(lower))) return "psychological";
+
+  const creativePatterns = [
+    /\b(write|compose|create|craft|draft|generate|imagine|envision) (a|an|the|me|my)?\s*(poem|story|essay|song|lyric|letter|speech|script|dialogue|narrative|scene|chapter|monologue|haiku|sonnet|limerick|joke|riddle)\b/i,
+    /\b(creative writing|fiction|poetry|prose|narrative|storytelling)\b/i,
+    /\b(what if|imagine|in a world where|suppose|picture this)\b/i,
+    /\b(interpret|interpretation|symbolism|metaphor|allegory|imagery|theme|motif)\b.*\b(of|in|behind|within)\b/i,
+    /\b(meaning|significance|symbolism) (of|in|behind)\b.*\b(poem|story|novel|film|movie|painting|art|work|piece|book|play|song)\b/i,
+  ];
+  if (creativePatterns.some(p => p.test(lower))) return "creative";
+
+  const strategicPatterns = [
+    /\b(strategy|strategic|roadmap|framework|architecture|system design|business model|go.to.market|competitive advantage|market position|growth plan|scaling|exit strategy)\b/i,
+    /\b(how (do|can|should) (i|we|the company|the team|the org) (build|scale|grow|launch|position|compete|restructure|optimize|transform))\b/i,
+    /\b(tradeoff|trade.off|prioriti[zs]|allocat|resource|constraint|bottleneck|leverage point|key driver)\b/i,
+    /\b(long.term|short.term|phased approach|sequencing|dependency|critical path)\b/i,
+  ];
+  if (strategicPatterns.some(p => p.test(lower))) return "strategic";
+
+  const philosophicalPatterns = [
+    /\b(consciousness|reality|love|trust|leadership|power|authority|identity|freedom|justice|beauty|morality|existence|truth|meaning|purpose|ethics|virtue|wisdom|knowledge|faith|hope|suffering|happiness|evil|good|soul|spirit|mind|self|god|death|life|infinity|desire|emotion|reason|belief|perception|free will|determinism)\b/i,
+    /\b(what (is|are) (the )?(nature|essence|meaning|purpose|point) of)\b/i,
+    /\b(why (does|do|is) .{0,20} (exist|matter|important|meaningful|real))\b/i,
+    /\b(philosophy|philosophical|existential|ontolog|epistemolog|metaphysic|phenomenolog)\b/i,
+  ];
+  if (philosophicalPatterns.some(p => p.test(lower))) return "creative";
+
+  return "strategic";
+}
+
+function isDecisionalShape(shape: QuestionShape): boolean {
+  return shape === "decisional";
 }
 
 function isFactualLookup(userInput: string): boolean {
@@ -2011,12 +2140,18 @@ function runQualityCheck(output: string, standardOutput: string, userInput: stri
   }
 
   if (!factual && requiredIntents.length > 0) {
-    const intentResult = evaluateIntentCoverage(trimmed, requiredIntents);
-    if (!intentResult.pass) {
-      result.intentCoveragePass = false;
-      result.missingIntentChecks = intentResult.missing;
-      result.pass = false;
-      result.failureReasons.push("missing_required_intents");
+    const questionShape = classifyQuestionShape(userInput);
+    const formatAwareIntents = isDecisionalShape(questionShape)
+      ? requiredIntents
+      : requiredIntents.filter(i => i.id !== "decision" && i.id !== "baseline_critique" && i.id !== "self_critique" && i.id !== "final_judgment" && i.id !== "direct_decision_risk");
+    if (formatAwareIntents.length > 0) {
+      const intentResult = evaluateIntentCoverage(trimmed, formatAwareIntents);
+      if (!intentResult.pass) {
+        result.intentCoveragePass = false;
+        result.missingIntentChecks = intentResult.missing;
+        result.pass = false;
+        result.failureReasons.push("missing_required_intents");
+      }
     }
   }
 
@@ -2339,6 +2474,12 @@ async function generateScanLayer(
 ): Promise<string> {
   const factual = isFactualLookup(userInput);
   if (factual) return "";
+
+  const questionShape = classifyQuestionShape(userInput);
+  if (!isDecisionalShape(questionShape)) {
+    console.log(`[SCAN-LAYER] Skipping scan layer — question shape is "${questionShape}" (not decisional)`);
+    return "";
+  }
 
   const hasAdversarial = detectAdversarialContent(userInput);
   const adversarialQuote = extractAdversarialTarget(userInput);
@@ -5041,7 +5182,11 @@ async function applyFinalIntentGuard(
   let currentResult = { ...result };
 
   if (!factual) {
-    const requiredIntents = extractRequiredIntentChecks(userInput);
+    const rawIntents = extractRequiredIntentChecks(userInput);
+    const guardShape = classifyQuestionShape(userInput);
+    const requiredIntents = isDecisionalShape(guardShape)
+      ? rawIntents
+      : rawIntents.filter(i => i.id !== "decision" && i.id !== "baseline_critique" && i.id !== "self_critique" && i.id !== "final_judgment" && i.id !== "direct_decision_risk");
     if (requiredIntents.length > 0) {
       const guard = await repairMissingIntentPostSynthesis(currentResult.synthesizedOutput, userInput, requiredIntents, systemPrompt);
       if (!guard.repaired) {
@@ -5140,14 +5285,25 @@ async function applyFinalIntentGuard(
     }
   }
 
+  const questionShape = classifyQuestionShape(userInput);
   if (currentResult.synthesizedOutput && currentResult.synthesizedOutput.trim().length > 0 && routeProfile !== "express") {
-    currentResult = await applyHardOverrideLayer(currentResult, userInput, result.synthesisModeUsed);
+    if (isDecisionalShape(questionShape)) {
+      const primaryQualityFailed = result.synthesisModeUsed !== "primary" || result.resynthesized || !result.qualityPass;
+      if (primaryQualityFailed) {
+        console.log(`[HARD-OVERRIDE] Recovery path activated — primary quality degraded (mode=${result.synthesisModeUsed}, resynthesized=${result.resynthesized}, qualityPass=${result.qualityPass})`);
+        currentResult = await applyHardOverrideLayer(currentResult, userInput, result.synthesisModeUsed);
+      } else {
+        console.log(`[HARD-OVERRIDE] Skipping — primary synthesis passed quality checks, no recovery needed`);
+      }
 
-    const scanLockedCtx = scanValidated?.lockedCtx;
-    if (scanLockedCtx) {
-      currentResult = await applyIntegratedDecisionStack(currentResult, userInput, scanLockedCtx);
+      const scanLockedCtx = scanValidated?.lockedCtx;
+      if (scanLockedCtx) {
+        currentResult = await applyIntegratedDecisionStack(currentResult, userInput, scanLockedCtx);
+      } else {
+        console.log(`[DECISION-STACK] No locked constraint context — skipping integrated decision stack`);
+      }
     } else {
-      console.log(`[DECISION-STACK] No locked constraint context — skipping integrated decision stack`);
+      console.log(`[SYNTHESIS] Skipping hard override and decision stack — question shape is "${questionShape}" (not decisional)`);
     }
   }
 
@@ -5680,7 +5836,8 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     ?? mapLegacyTier((input.routeProfile?.toLowerCase() as "express" | "standard" | "deep") || "standard");
   const synthBudget: SynthesisBudget = getSynthesisBudget(governorTier);
   const governorMaxAttempts = synthBudget.maxAttempts;
-  console.log(`[SYNTHESIS] Governor synthesis budget: tier=${governorTier}, policy=${synthBudget.policy}, maxAttempts=${governorMaxAttempts}, uncertaintyFallback=${synthBudget.uncertaintyFallback}`);
+  const questionShape = classifyQuestionShape(input.originalUserInput);
+  console.log(`[SYNTHESIS] Governor synthesis budget: tier=${governorTier}, policy=${synthBudget.policy}, maxAttempts=${governorMaxAttempts}, uncertaintyFallback=${synthBudget.uncertaintyFallback}, questionShape=${questionShape}`);
 
   let totalPrompt = 0;
   let totalCompletion = 0;
