@@ -273,8 +273,12 @@ app.use((req, res, next) => {
                 details: { previousStatus: "finalizing", recoveredAt: new Date().toISOString() },
               });
             } else {
-              console.log(`[RECOVERY] Session ${s.id}: Was finalizing but atomic finalization failed (${finalizeResult.reason}) — marking failed`);
-              await storage.updateSessionStatus(s.id, "failed", s.currentPhaseIndex);
+              const recoveryIsSynthMissing = finalizeResult.reason?.includes("synthesizedOutput") || finalizeResult.reason?.includes("NULL or empty");
+              if (recoveryIsSynthMissing) {
+                console.log(`[RECOVERY] Session ${s.id}: Was finalizing but synthesized output missing (${finalizeResult.reason}) — already marked failed by guard`);
+              } else {
+                console.log(`[RECOVERY] Session ${s.id}: Was finalizing but atomic finalization returned !success (${finalizeResult.reason}) — benign, session likely already transitioned`);
+              }
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "session_recovery_failed",

@@ -33,12 +33,42 @@ export function createRunIntegrity(): RunIntegrity {
   };
 }
 
-const WRONG_DOMAIN_SIGNALS = [
+interface DomainSignal {
+  pattern: RegExp;
+  domain: string;
+}
+
+const DOMAIN_SIGNALS: DomainSignal[] = [
   { pattern: /\b(song|songs|lyric|lyrics|album|albums|track|tracks|cover art|music video|vocal delivery|instrumentation|tempo|BPM|melody|chord progression|chord chart)\b/gi, domain: "music" },
-  { pattern: /\b(recipe|ingredient|tablespoon|teaspoon|preheat|oven|bake|simmer|sauté|garnish|serving size)\b/gi, domain: "cooking" },
-  { pattern: /\b(patient|diagnosis|symptom|prescription|dosage|mg\/day|blood pressure|heart rate|CT scan|MRI)\b/gi, domain: "medical" },
-  { pattern: /\b(defendant|plaintiff|statute|jurisdiction|habeas corpus|tort|deposition|subpoena)\b/gi, domain: "legal_proceedings" },
+  { pattern: /\b(recipe|ingredient|tablespoon|teaspoon|preheat|oven|bake|simmer|sauté|garnish|serving size|cup of|grams of)\b/gi, domain: "cooking" },
+  { pattern: /\b(patient|diagnosis|symptom|prescription|dosage|mg\/day|blood pressure|heart rate|CT scan|MRI|prognosis|clinical trial)\b/gi, domain: "medical" },
+  { pattern: /\b(defendant|plaintiff|statute|jurisdiction|habeas corpus|tort|deposition|subpoena|indictment|arraignment)\b/gi, domain: "legal_proceedings" },
+  { pattern: /\b(photosynthesis|mitosis|meiosis|ribosome|enzyme|catalyst|oxidation|reduction|electron|neutron|proton|isotope)\b/gi, domain: "science" },
+  { pattern: /\b(carburetor|transmission|horsepower|torque|cylinder|crankshaft|camshaft|exhaust|turbo|supercharger)\b/gi, domain: "automotive" },
+  { pattern: /\b(tackle|touchdown|goal|penalty kick|free throw|batting average|home run|quarterback|midfielder|goalkeeper)\b/gi, domain: "sports" },
+  { pattern: /\b(stitch|crochet|knitting|bobbin|seam|hemline|embroidery|quilting|selvage|warp and weft)\b/gi, domain: "textiles" },
 ];
+
+function inferInputDomains(userInput: string): Set<string> {
+  const inputDomains = new Set<string>();
+  for (const signal of DOMAIN_SIGNALS) {
+    signal.pattern.lastIndex = 0;
+    const matches = userInput.match(signal.pattern);
+    if (matches && matches.length >= 2) {
+      inputDomains.add(signal.domain);
+    }
+  }
+
+  const words = userInput.toLowerCase().split(/\s+/).filter(w => w.length > 3);
+  if (words.length > 0) {
+    const wordSet = new Set(words);
+    if (wordSet.size > 5) {
+      inputDomains.add("_user_context");
+    }
+  }
+
+  return inputDomains;
+}
 
 const DECISION_CORE_ENTITIES = [
   /\b(job|employment|salary|income|earning|paycheck)\b/i,
@@ -56,6 +86,10 @@ const NON_DECISION_TASK_PATTERNS = [
   /\b(provide the actual list of titles|provide.*(?:songs|artists|albums).*you want covered)\b/i,
 ];
 
+const NEGATION_CONTEXT_PATTERNS = [
+  /\b(no|not|don't|doesn't|aren't|isn't|cannot|there are no|I don't see any|no.*listed|no.*provided|none|nothing|absent)\b/i,
+];
+
 export function detectPhaseCorruption(
   phaseId: string,
   phaseOutput: string,
@@ -63,14 +97,15 @@ export function detectPhaseCorruption(
   routeType: string
 ): CorruptionCheckResult {
   const reasons: CorruptionReason[] = [];
-  const outputLower = phaseOutput.toLowerCase();
   const outputLen = phaseOutput.length;
 
   if (outputLen < 30) {
     return { corrupted: false, reasons: [] };
   }
 
-  const domainResult = checkDomainMatch(phaseId, phaseOutput, userInput);
+  const inputDomains = inferInputDomains(userInput);
+
+  const domainResult = checkDomainMatch(phaseId, phaseOutput, userInput, inputDomains);
   if (domainResult) reasons.push(domainResult);
 
   const taskResult = checkTaskMatch(phaseId, phaseOutput, userInput, routeType);
@@ -90,15 +125,15 @@ export function detectPhaseCorruption(
   };
 }
 
-const NEGATION_CONTEXT_PATTERNS = [
-  /\b(no|not|don't|doesn't|aren't|isn't|cannot|there are no|I don't see any|no.*listed|no.*provided|none|nothing|absent)\b/i,
-];
-
-function checkDomainMatch(phaseId: string, output: string, userInput: string): CorruptionReason | null {
-  for (const signal of WRONG_DOMAIN_SIGNALS) {
+function checkDomainMatch(phaseId: string, output: string, userInput: string, inputDomains: Set<string>): CorruptionReason | null {
+  for (const signal of DOMAIN_SIGNALS) {
+    signal.pattern.lastIndex = 0;
     const matches = output.match(signal.pattern);
     if (!matches) continue;
 
+    if (inputDomains.has(signal.domain)) continue;
+
+    signal.pattern.lastIndex = 0;
     const inputMatches = userInput.match(signal.pattern);
     if (inputMatches && inputMatches.length > 0) continue;
 
@@ -112,6 +147,7 @@ function checkDomainMatch(phaseId: string, output: string, userInput: string): C
     let affirmativeSignalLines = 0;
     let negationSignalLines = 0;
     for (const line of lines) {
+      signal.pattern.lastIndex = 0;
       const hasSignal = signal.pattern.test(line);
       signal.pattern.lastIndex = 0;
       if (!hasSignal) continue;

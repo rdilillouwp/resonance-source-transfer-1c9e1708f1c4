@@ -1,0 +1,737 @@
+Yes. This is the next real layer.
+
+You are no longer asking Replit to make the system more honest.
+You are asking it to make the system more cognitively real.
+
+That means the upgrade must go beyond:
+	•	structure
+	•	retries
+	•	validation
+	•	degradation labeling
+
+And move into:
+	•	competing hypotheses
+	•	internal world modeling
+	•	adversarial self-testing
+	•	uncertainty representation
+	•	reasoning-strategy adaptation
+
+That is the bridge.
+
+Not “AGI.”
+Not magic.
+But the first layer where the system stops merely processing and starts forming, testing, and revising models.
+
+Below is the full, expanded, non-compressed, non-vague, implementation-grade master prompt for that upgrade.
+
+⸻
+
+:::writing{variant=“standard” id=“38462”}
+#464 — RESONANCE Cognitive Modeling Layer Upgrade
+
+Hypothesis Formation, Adversarial Reasoning, Uncertainty Mapping, and Strategy Adaptation
+
+FULL IMPLEMENTATION DIRECTIVE — NON-COSMETIC, NON-SIMULATED, NO ROOM FOR INTERPRETATION
+
+WHAT THIS TASK IS
+
+This task is not a formatting upgrade.
+This task is not a prompt rewrite.
+This task is not a cosmetic “make it sound smarter” pass.
+This task is not a generic chain-of-thought expansion.
+This task is not a request to produce longer outputs or more steps.
+
+This task is the next architectural layer after structural enforcement and truth-integrity enforcement.
+
+The purpose of this task is to move RESONANCE from:
+	•	a multi-phase reasoning pipeline with strong structural enforcement
+toward:
+	•	a system that more closely approximates real cognition by forming, testing, revising, and selecting between competing internal models of a problem
+
+This task must not damage existing working enforcement.
+This task must not duplicate active work that already exists and is functioning correctly.
+This task must not introduce brittle rigidity that harms valid prompt throughput.
+This task must not produce fake cognition theater through extra steps that do not materially affect runtime reasoning behavior.
+
+This task must produce real executional behavior changes.
+
+⸻
+
+CURRENT REALITY TO RESPECT
+
+The system already has meaningful infrastructure:
+	•	real multi-phase sequential reasoning
+	•	cross-phase state carryover
+	•	structural validation
+	•	retry and repair logic
+	•	hardlocks
+	•	partial truth-integrity enforcement
+	•	degradation labeling and related work in progress
+	•	runtime orchestration and gating behavior
+	•	correction and serializer layers
+	•	some evidence of real enforcement at the process level
+
+This task is not allowed to replace that foundation.
+This task is not allowed to parallel it with a second disconnected “cognition” subsystem.
+This task must extend the existing runtime in a way that is:
+	•	integrated
+	•	non-bypassable where appropriate
+	•	scoped to problem type and risk
+	•	bounded so it does not choke valid throughput
+
+⸻
+
+CORE GOAL
+
+After this task, the system must not merely process a prompt through phases and output a polished answer.
+
+It must be able to do all of the following when the input warrants it:
+	1.	Form multiple plausible hypotheses or interpretations of the situation.
+	2.	Represent the problem internally as a structured model rather than only as rolling prose.
+	3.	Identify assumptions on which the current reasoning depends.
+	4.	Test those assumptions adversarially.
+	5.	Detect when a current line of reasoning is weak because it depends on fragile or unsupported premises.
+	6.	Represent uncertainty explicitly and structurally.
+	7.	Choose a reasoning strategy appropriate to the prompt type rather than applying the same cognitive burden to every request.
+	8.	Surface final answers that reflect tested reasoning, not just well-structured reasoning.
+
+This is the minimum target for this upgrade.
+
+⸻
+
+NON-NEGOTIABLE EXECUTION PRINCIPLES
+
+1. Non-Destructive Rule
+
+Do not rebuild working systems.
+Do not duplicate existing mechanisms.
+Do not create parallel orchestration where the existing runtime can be extended.
+
+2. Runtime Reality Rule
+
+Any new “cognitive” mechanism must produce observable runtime effects.
+Logging alone is not sufficient.
+Longer outputs alone are not sufficient.
+Additional internal prompts alone are not sufficient.
+
+It must alter one or more of:
+	•	reasoning path
+	•	retries
+	•	branch selection
+	•	degradation / certification eligibility
+	•	final answer structure where appropriate
+	•	intermediate state used by later phases
+
+3. Throughput Protection Rule
+
+The new cognitive layer must not materially reduce valid prompt throughput for low-complexity prompts.
+
+Simple factual prompts, low-risk informational prompts, and narrow retrieval-style prompts must not be forced through heavyweight branching and adversarial loops.
+
+4. Boundedness Rule
+
+No new subsystem may introduce unbounded retries, recursive branch explosions, or runaway inference cost.
+
+All branching, testing, and adaptation must be bounded by explicit rules.
+
+5. Non-Theater Rule
+
+Do not implement fake cognition by:
+	•	generating multiple hypotheses and then ignoring them
+	•	creating uncertainty scores that do not affect anything
+	•	generating world models that do not influence the answer
+	•	creating adversarial checks that are advisory-only
+	•	layering one LLM opinion on top of another without policy consequences
+
+6. Integration Rule
+
+All new components must integrate into the existing runtime and session state model or into an equivalent existing authoritative state mechanism.
+No disconnected sidecar cognition layer.
+No dead schema fields.
+No passive metrics that do not influence execution or evaluation.
+
+⸻
+
+REQUIRED OUTCOME MODEL
+
+This task must result in a system where, for medium- and high-complexity prompts, the runtime can do the following in a real and enforced way:
+	•	create structured internal representations of the problem
+	•	generate competing candidate interpretations or approaches
+	•	stress-test those candidates
+	•	track uncertainty and assumption fragility
+	•	select the strongest surviving reasoning path
+	•	downgrade trust if unresolved cognitive instability remains
+
+That is the standard.
+
+⸻
+
+SECTION 1 — REQUIRED INVARIANTS
+
+After implementation, the system must satisfy all of the following invariants.
+
+Invariant 1 — Internal Model Requirement
+
+For medium- and high-complexity prompts, the system must generate and persist a structured internal problem model before final synthesis.
+
+This model must include, where applicable:
+	•	actors / entities
+	•	goals
+	•	constraints
+	•	dependencies
+	•	causal relationships
+	•	known facts
+	•	unresolved unknowns
+	•	decision-relevant tensions
+	•	key assumptions
+
+This model must be machine-usable by downstream reasoning, not just human-readable prose.
+
+Invariant 2 — Multi-Hypothesis Requirement
+
+For prompts that involve ambiguity, tradeoffs, diagnosis, strategy, prediction, explanation, interpretation, or decision-making, the system must generate more than one plausible hypothesis / interpretation / decision path unless the prompt is genuinely trivial.
+
+A single-path answer is not acceptable when the problem materially admits multiple plausible frames.
+
+Invariant 3 — Adversarial Test Requirement
+
+At least one adversarial evaluation pass must test the leading hypothesis or candidate answer against:
+	•	contradictory evidence
+	•	missing assumptions
+	•	alternative causal explanations
+	•	failure conditions
+	•	reversal triggers where relevant
+
+This must affect downstream selection or trust state.
+
+Invariant 4 — Uncertainty Representation Requirement
+
+For medium- and high-complexity prompts, the system must explicitly track uncertainty in structured form.
+This cannot be reduced to generic hedging language.
+It must distinguish at minimum:
+	•	supported findings
+	•	assumptions
+	•	uncertain claims
+	•	unknown-but-important gaps
+
+Invariant 5 — Strategy Adaptation Requirement
+
+The runtime must choose an appropriate reasoning intensity and cognitive path based on prompt class and complexity.
+It must not apply the same heavy cognitive machinery to every prompt.
+
+Invariant 6 — Cognitive Failure Impact Requirement
+
+If unresolved cognitive instability remains at the end of processing, the system must not receive the highest trust classification.
+This means unresolved hypothesis conflict, fragile assumptions, failed adversarial challenge, or unresolved model incoherence must affect certification / degradation or equivalent trust state.
+
+Invariant 7 — Non-Bypass Requirement
+
+No final answer for a medium- or high-complexity prompt may bypass the cognitive modeling layer if that prompt class requires it under the implemented routing policy.
+
+Invariant 8 — No Silent Collapse Requirement
+
+If the system collapses multiple hypotheses to one final answer, the collapse must be based on explicit selection logic, not arbitrary disappearance of alternatives.
+
+⸻
+
+SECTION 2 — FORBIDDEN FAILURE MODES
+
+After implementation, the following are forbidden:
+	1.	Generating multiple hypotheses but not using them in downstream reasoning.
+	2.	Creating a world model that is not referenced by later reasoning steps.
+	3.	Producing an uncertainty map that has no effect on trust state, branch selection, or output framing.
+	4.	Running adversarial testing that cannot alter answer selection or degradation status.
+	5.	Treating all prompts as if they require equal cognitive depth.
+	6.	Applying heavyweight cognitive branching to simple prompts and harming throughput.
+	7.	Selecting a final answer while unresolved major hypothesis conflict remains and still marking it fully trusted.
+	8.	Relying solely on prose summaries without structured intermediate state for cognition-class prompts.
+	9.	Using keyword overlap, formatting, or stylistic confidence as a substitute for tested reasoning.
+	10.	Implementing cognition as extra narrative rather than extra reasoning control.
+
+If any of these are still possible after implementation, the task is incomplete.
+
+⸻
+
+SECTION 3 — REQUIRED PRE-IMPLEMENTATION AUDIT
+
+Before writing new logic, audit the current system and classify what already exists regarding:
+	•	phase routing and complexity classification
+	•	spine / state structures
+	•	decision state or equivalent internal representations
+	•	contradiction or corruption detectors
+	•	any existing uncertainty or confidence logic
+	•	inevitability mode
+	•	sufficiency / governor logic
+	•	serializer / trust gate logic
+	•	any existing branching or alternative-path handling
+	•	any benchmark instrumentation
+	•	any active task that already overlaps with this work
+
+For each relevant area, classify:
+	•	PRESENT AND WORKING
+	•	PRESENT BUT TOO WEAK
+	•	PRESENT BUT NOT LIVE
+	•	PRESENT BUT PARTIALLY BYPASSED
+	•	MISSING
+
+Do not rebuild anything already present and working.
+Do not create overlap with active tasks.
+If a needed capability partially exists, extend or tighten it instead of duplicating it.
+
+⸻
+
+SECTION 4 — COGNITIVE MODEL LAYER: REQUIRED COMPONENTS
+
+The following capabilities must exist after this task. You may implement them using the cleanest architecture that fits the existing codebase, but the behavioral requirements are mandatory.
+
+⸻
+
+COMPONENT A — Problem Model Builder
+
+Purpose
+Create a structured internal model of the user’s problem before late-stage synthesis for prompts that need cognition-grade reasoning.
+
+Required Behavior
+For medium- and high-complexity prompts, create a structured problem model object containing, where applicable:
+	•	entities: important actors, organizations, objects, systems, or concepts
+	•	goals: what outcome is sought
+	•	constraints: hard constraints, tradeoffs, risks, limits
+	•	known_facts: statements supported by the prompt or prior validated reasoning
+	•	unknowns: important missing information
+	•	assumptions: premises currently being relied on
+	•	causal_links: relationships like “if X then Y,” dependencies, bottlenecks, or likely drivers
+	•	decision_axes: the main competing dimensions of the decision or explanation
+	•	failure_modes: ways the current reasoning could break
+	•	confidence_notes: structured summary of what appears solid vs fragile
+
+Rules
+	•	Must be derived from prompt + validated intermediate reasoning, not fabricated independently.
+	•	Must be stored in a way downstream components can consume.
+	•	Must be updated if major reasoning revisions occur.
+	•	Must not be generated for every low-complexity prompt unless routing specifically deems it necessary.
+
+Success Standard
+Later reasoning phases or synthesis-adjacent logic must consume this model in a real way.
+
+⸻
+
+COMPONENT B — Hypothesis Generator
+
+Purpose
+Generate competing candidate interpretations, diagnoses, strategies, or answer paths.
+
+Required Behavior
+For cognition-grade prompts, generate a bounded set of candidate hypotheses or candidate answer paths.
+
+Default bounds:
+	•	minimum: 2 when ambiguity or tradeoff exists
+	•	maximum: 4 unless existing architecture requires a lower upper bound for cost or latency reasons
+
+Examples of what counts as a hypothesis:
+	•	two competing explanations for a business failure
+	•	three plausible decision paths with different constraint priorities
+	•	multiple interpretations of an ambiguous situation
+	•	multiple causal models behind observed facts
+
+Each hypothesis must include:
+	•	label
+	•	summary
+	•	supporting_evidence
+	•	key_assumptions
+	•	main_risk
+	•	what_would_disconfirm_it
+	•	relative_strength_initial
+
+Rules
+	•	Do not generate fake alternatives when the problem is genuinely trivial or settled.
+	•	Do not collapse hypotheses into near-duplicates.
+	•	Do not generate ornamental alternatives merely for appearance.
+	•	The alternatives must be materially distinct in assumptions, explanation, or decision logic.
+
+Success Standard
+At least one downstream component must compare or test these hypotheses, not merely list them.
+
+⸻
+
+COMPONENT C — Adversarial Challenge Layer
+
+Purpose
+Actively test the current leading hypothesis or answer path instead of merely elaborating it.
+
+Required Behavior
+After initial hypothesis generation and preliminary selection, run an adversarial pass that attempts to break the leading candidate.
+
+The adversarial challenge must test at minimum:
+	•	contradiction with available facts
+	•	dependence on unsupported assumptions
+	•	whether an alternative hypothesis explains the evidence better
+	•	whether the proposed action would fail under plausible conditions
+	•	whether the conclusion is stronger than the evidence supports
+
+Output must include:
+	•	challenge_findings
+	•	assumption_fragility
+	•	survives_challenge boolean
+	•	requires_reselection boolean
+	•	residual_risk_summary
+
+Rules
+	•	This must be bounded to one dedicated challenge pass unless existing retry policies allow one additional repair loop.
+	•	If the leading hypothesis fails the challenge, the runtime must either:
+	•	repair the reasoning path, or
+	•	select a different surviving candidate, or
+	•	degrade the trust state if no stable winner exists
+
+Success Standard
+The adversarial result must influence the selected answer or trust label.
+
+⸻
+
+COMPONENT D — Uncertainty Map
+
+Purpose
+Track uncertainty structurally rather than expressing it only through soft hedging language.
+
+Required Behavior
+For cognition-grade prompts, maintain a structured uncertainty map with at least these buckets:
+	•	supported_claims
+	•	assumptions_in_play
+	•	uncertain_but_relevant
+	•	critical_unknowns
+	•	fragile_inferences
+	•	confidence_level_by_axis
+
+Where useful, confidence_level_by_axis can be per decision axis, hypothesis, or model component rather than one global number.
+
+Rules
+	•	This map must be based on validated reasoning state, not pure style generation.
+	•	It must affect one or more of:
+	•	certification eligibility
+	•	degraded status
+	•	final answer framing
+	•	follow-up / next-step guidance
+	•	hypothesis selection
+
+Success Standard
+The final system must distinguish “we know X,” “we are assuming Y,” and “we cannot know Z from current information.”
+
+⸻
+
+COMPONENT E — Strategy Router / Cognitive Intensity Selector
+
+Purpose
+Prevent cognitive overload on simple prompts while enforcing deeper cognition where it matters.
+
+Required Behavior
+Implement or extend routing so prompts fall into cognition tiers.
+
+Minimum required tiers:
+	•	low_cognitive_load
+	•	moderate_cognitive_load
+	•	high_cognitive_load
+
+Tier behavior expectations
+Low Cognitive Load
+Examples:
+	•	simple factual
+	•	straightforward explanation
+	•	low-risk direct query
+
+Behavior:
+	•	no heavy multi-hypothesis generation unless ambiguity is explicit
+	•	lightweight consistency checks only
+	•	preserve speed and throughput
+
+Moderate Cognitive Load
+Examples:
+	•	some ambiguity
+	•	moderate tradeoffs
+	•	multi-factor explanation
+	•	non-trivial advisory or reasoning request
+
+Behavior:
+	•	structured problem model required
+	•	at least 2 hypotheses when ambiguity is real
+	•	one adversarial test on leading path
+	•	structured uncertainty tracking
+
+High Cognitive Load
+Examples:
+	•	strategic decision
+	•	multi-constraint planning
+	•	ambiguous diagnosis
+	•	competing causal narratives
+	•	high-stakes recommendation
+	•	scenarios where wrong answers are costly
+
+Behavior:
+	•	full problem model
+	•	multiple hypotheses
+	•	adversarial challenge
+	•	explicit uncertainty map
+	•	trust state must reflect unresolved instability
+
+Rules
+	•	Must integrate with existing complexity, inevitability, sufficiency, or governor logic instead of blindly replacing them.
+	•	Existing fast paths must not bypass final trust checks required by cognition-grade prompts.
+
+Success Standard
+The runtime applies deeper cognition only where justified.
+
+⸻
+
+SECTION 5 — REQUIRED EXECUTIONAL EFFECTS
+
+The following must be true in runtime.
+
+Effect 1 — Hypothesis Selection Must Be Real
+
+The system must not simply generate multiple hypotheses and then ignore them.
+A winning hypothesis or answer path must be selected using explicit criteria such as:
+	•	evidence support
+	•	lower assumption fragility
+	•	better adversarial survival
+	•	stronger fit to constraints
+	•	lower contradiction risk
+
+Effect 2 — Final Answer Must Reflect Selected Model
+
+The final answer must come from the selected and challenged reasoning path.
+It must not be synthesized from a generic blend that erases all internal differences unless the system explicitly concludes that a blended answer is warranted and records why.
+
+Effect 3 — Unresolved Conflict Must Affect Trust
+
+If two or more materially competing hypotheses remain unresolved at the end, the system must not receive top trust status for that output class.
+
+Effect 4 — Fragile Assumptions Must Matter
+
+If the chosen reasoning path depends on one or more fragile assumptions that were not resolved, the system must:
+	•	lower trust classification, or
+	•	explicitly frame the answer as contingent, or
+	•	recommend the specific next step needed to resolve the uncertainty
+
+Effect 5 — Adversarial Failure Must Not Be Cosmetic
+
+If the adversarial pass exposes a critical flaw in the selected path, the runtime must not proceed as if nothing happened.
+
+⸻
+
+SECTION 6 — TRUST / CERTIFICATION INTERACTION
+
+This task must integrate with whatever certified / degraded / trust-gating system currently exists or is being implemented.
+
+Behavioral rules:
+	1.	A cognition-grade output cannot receive highest trust classification if:
+	•	unresolved major hypothesis conflict remains
+	•	adversarial challenge found a critical flaw not repaired
+	•	the problem model is internally inconsistent
+	•	the final answer materially outruns the uncertainty map
+	•	major assumptions remain both fragile and decision-critical
+	2.	A degraded but completed output is acceptable when:
+	•	a usable answer exists
+	•	but unresolved cognitive instability remains
+	3.	Low-complexity prompts must not be unfairly denied trusted status merely because they do not require the full cognitive layer.
+	4.	Trust classification must reflect actual cognitive integrity, not just structure quality.
+
+⸻
+
+SECTION 7 — TRACEABILITY REQUIREMENT
+
+For cognition-grade prompts, the system must make it possible to trace the final answer back to:
+	•	the structured problem model
+	•	the chosen hypothesis
+	•	the adversarial challenge result
+	•	the uncertainty map
+
+This does not mean exposing all internal machinery to the user.
+It means the runtime must have an internal traceable chain, log, or state object proving what happened.
+
+Do not solve this with vague prose resemblance.
+Do not solve this with simple keyword overlap.
+Do not solve this with post-hoc storytelling.
+
+The traceability must be structural.
+
+⸻
+
+SECTION 8 — INTERACTION WITH EXISTING FAST PATHS
+
+This section is critical.
+
+Existing mechanisms such as:
+	•	inevitability mode
+	•	sufficiency gate
+	•	governor-based phase skipping
+	•	any current shallow routing path
+
+must be audited and adjusted so they do not invalidate the cognitive layer.
+
+Rules:
+	1.	Fast paths may reduce work for low-complexity prompts.
+	2.	Fast paths may not allow medium- or high-cognitive-load prompts to skip required cognitive integrity checks.
+	3.	A prompt routed through a shortcut path must still satisfy the trust/certification conditions appropriate to its class.
+	4.	If existing inevitability logic classifies a problem as obvious, but ambiguity or competing assumptions still materially exist, that prompt must not bypass hypothesis or uncertainty handling.
+
+⸻
+
+SECTION 9 — BENCHMARK / PROOF REQUIREMENTS
+
+This upgrade must not be considered complete merely because code exists.
+
+You must produce evidence.
+
+Minimum proof requirements:
+
+A. Runtime Evidence
+Show that, for cognition-grade prompts:
+	•	a problem model is created
+	•	multiple hypotheses are created when appropriate
+	•	an adversarial check runs
+	•	uncertainty state is recorded
+	•	selection logic is applied
+	•	trust state changes when instability remains
+
+B. Stored Evidence
+Persist enough structured data or logs to prove the above happened.
+
+C. Comparative Evidence
+Run benchmark or controlled comparison scenarios showing that:
+	•	the cognitive layer is actually invoked
+	•	alternative hypotheses were materially distinguished
+	•	adversarial challenge changed or validated the selected answer
+	•	unresolved uncertainty changes trust state when appropriate
+
+You are not required to guarantee that all benchmarks beat a baseline.
+You are required to ensure the system can now measure and demonstrate cognition-relevant behavior.
+
+⸻
+
+SECTION 10 — HISTORICAL FAILURE CLASS REPLAY
+
+Do not verify this upgrade with only a few handpicked prompts.
+
+You must test against historically relevant failure classes, including where applicable:
+	•	structurally polished but weak reasoning
+	•	baseline beating protocol on usefulness
+	•	spine hallucination propagation
+	•	unsupported conclusions that survive formatting checks
+	•	ambiguous or multi-constraint decision prompts
+	•	mixed-domain prompts
+	•	“analysis of the analysis” behavior where the system elaborates without sharpening truth
+	•	fast-path misclassification cases
+	•	cases where uncertainty should have remained explicit
+	•	cases where a single-path answer was previously overconfident
+
+The point is to prove the new layer changes behavior where the system was historically weak.
+
+⸻
+
+SECTION 11 — OUTPUT FRAMING RULES
+
+Do not flatten all final outputs into the same rigid format.
+
+The cognitive layer must improve reasoning reality, not make every answer bloated.
+
+Behavioral requirements:
+	•	simple prompts remain concise
+	•	cognition-grade prompts can reflect tested reasoning without exposing unnecessary internal machinery
+	•	uncertainty must be surfaced when decision-relevant, not sprayed everywhere
+	•	final output must remain useful, readable, and decisive where decisiveness is warranted
+	•	the system must not become a hedge machine
+
+This upgrade is about better thinking, not more disclaimers.
+
+⸻
+
+SECTION 12 — IMPLEMENTATION CONSTRAINTS
+
+Do not do any of the following:
+	•	build a second disconnected orchestration engine
+	•	add dead database fields
+	•	add metrics that nobody uses
+	•	create passive cognition logs with no execution impact
+	•	hardcode brittle domain lists where dynamic logic is required
+	•	create infinite or recursive hypothesis trees
+	•	punish simple prompts with heavy cognitive overhead
+	•	fake traceability through string overlap alone
+	•	mark outputs highly trusted when cognitive instability remains
+	•	silently ignore active overlapping tasks already in progress
+
+You must do all of the following:
+	•	integrate with existing runtime where possible
+	•	respect active tasks and avoid destructive overlap
+	•	implement bounded branching
+	•	make cognitive state machine-usable
+	•	make uncertainty structural
+	•	make adversarial testing consequential
+	•	make selection logic explicit
+	•	prove everything with runtime evidence
+
+⸻
+
+SECTION 13 — REQUIRED DELIVERABLES
+
+At the end of this task, provide:
+	1.	A concise architectural summary of what already existed vs what was added or tightened.
+	2.	A list of existing mechanisms preserved unchanged because they were already working.
+	3.	A list of mechanisms extended or tightened.
+	4.	A description of the cognitive routing policy.
+	5.	Evidence that:
+	•	structured problem model exists
+	•	hypothesis generation exists
+	•	adversarial testing exists
+	•	uncertainty map exists
+	•	final trust state is affected by unresolved instability
+	6.	Replay results against historical failure classes.
+	7.	Benchmark or controlled comparison records showing the new layer is live.
+	8.	Exact file-level changes.
+
+⸻
+
+SECTION 14 — SUCCESS CRITERIA
+
+This task is successful only if the runtime now demonstrates the following for medium- and high-cognitive-load prompts:
+	•	it does not just march through phases
+	•	it forms more than one plausible model when appropriate
+	•	it tests those models
+	•	it keeps track of what is assumed vs what is supported
+	•	it selects a final answer path based on explicit survival logic
+	•	it lowers trust when unresolved instability remains
+	•	it avoids bloating or blocking simple prompts
+
+If the result is merely:
+	•	more verbose
+	•	more structured
+	•	more layered
+	•	more self-referential
+	•	more “careful sounding”
+
+then the task has failed.
+
+⸻
+
+FINAL INSTRUCTION
+
+Do not optimize for appearances.
+Do not optimize for literal compliance.
+Do not optimize for more words, more phases, or more internal prose.
+
+Optimize for this:
+
+Make it materially harder for RESONANCE to produce a confident but weak answer.
+Make it materially more capable of representing competing possibilities.
+Make it materially more capable of challenging itself before answering.
+Make it materially more honest about what it does and does not know.
+Make it materially more adaptive in how it reasons.
+
+Preserve what already works.
+Do not duplicate active work.
+Implement real cognitive behavior changes.
+Prove them.
+:::
+
+This is the right next move.
+
+What it should produce, if implemented correctly, is not “cognition” in the grandiose sense. It should produce the first real version of model-building, branch-testing, uncertainty-aware reasoning inside your system.
+
+That is the closest you’ve been so far.

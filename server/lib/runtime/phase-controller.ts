@@ -6,6 +6,7 @@ import type { ProtocolDefinition, PhaseExecutionContext, PhaseExecutionResult, P
 import { PACKAGING_PHASE_IDS } from "./types";
 import { logSessionEvent, logRuntimeSpine } from "./audit-logger";
 import { extractSpineFromOutput, formatSpineForContext, type RuntimeSpine } from "./spine-generator";
+import { checkInterPhaseCoherence } from "./semantic-coherence-checker";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
 import { runObservationAdapter } from "./observation-schema-adapter";
 import type { ProviderName } from "./providers";
@@ -2320,9 +2321,35 @@ async function advanceSessionInner(
         currentPhase.name,
         result.output,
         validatorFailures,
-        priorPhaseIds
+        priorPhaseIds,
+        userInput
       );
       logRuntimeSpine(sessionId, currentPhase.id, spine as unknown as Record<string, unknown>).catch(err => console.error(`[runtime-spine] Failed to log runtime spine for session ${sessionId}:`, err));
+    }
+
+    if (phases.length > 3 && currentPhaseIndex > 0) {
+      try {
+        const priorPhaseOutputList: string[] = [];
+        const cohLogs = await storage.getAuditLogs(sessionId, 100);
+        for (const log of cohLogs) {
+          if (log.action === "phase_passed" && log.output && typeof log.output === "string") {
+            priorPhaseOutputList.push(log.output);
+          }
+        }
+        if (priorPhaseOutputList.length > 0) {
+          const coherenceResult = checkInterPhaseCoherence(result.output, priorPhaseOutputList, userInput, phases.length);
+          if (!coherenceResult.passed) {
+            console.warn(`[COHERENCE] Session ${sessionId} phase ${currentPhase.id}: coherence score=${coherenceResult.score.toFixed(2)}, issues: ${coherenceResult.issues.join("; ")}`);
+            await logSessionEvent(sessionId, "coherence_check_failed", {
+              phaseId: currentPhase.id,
+              score: coherenceResult.score,
+              issues: coherenceResult.issues,
+            });
+          }
+        }
+      } catch (cohErr) {
+        console.error(`[COHERENCE] Session ${sessionId} phase ${currentPhase.id}: check failed:`, cohErr);
+      }
     }
 
     if (phaseIsCorrupted) {

@@ -1226,14 +1226,17 @@ async function runSequentialLoop(
             try {
               const finalizeResult = await gatedAtomicFinalize(sessionId, routePhases.length);
               if (!finalizeResult.success) {
-                console.error(`[SYNTH-GUARD] Session ${sessionId}: Atomic finalization failed — ${finalizeResult.reason}. Marking failed.`);
-                await storage.updateSessionStatus(sessionId, "failed", routePhases.length);
-                await storage.updateSessionStandardError(sessionId, `SYNTHESIS_OUTPUT_MISSING: ${finalizeResult.reason}`).catch((e: unknown) => console.warn(`[SYNTH-GUARD] updateSessionStandardError failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
-                await storage.createAuditLog({
-                  sessionId,
-                  action: "synthesis_output_guard_failed",
-                  details: { trigger: "finalizing_to_completed", reason: finalizeResult.reason },
-                }).catch((e: unknown) => console.warn(`[SYNTH-GUARD] Audit log write failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+                const isSynthesisMissing = finalizeResult.reason?.includes("synthesizedOutput") || finalizeResult.reason?.includes("NULL or empty");
+                if (isSynthesisMissing) {
+                  console.error(`[SYNTH-GUARD] Session ${sessionId}: Atomic finalization failed — ${finalizeResult.reason}. Session transitioned to failed by guard.`);
+                  await storage.createAuditLog({
+                    sessionId,
+                    action: "synthesis_output_guard_failed",
+                    details: { trigger: "finalizing_to_completed", reason: finalizeResult.reason },
+                  }).catch((e: unknown) => console.warn(`[SYNTH-GUARD] Audit log write failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+                } else {
+                  console.log(`[SYNTH-GUARD] Session ${sessionId}: Atomic finalization returned !success (benign): ${finalizeResult.reason}`);
+                }
               }
             } catch (err) {
               console.error(`[SEQ] Failed atomic finalization for session ${sessionId}:`, err);
@@ -1246,6 +1249,44 @@ async function runSequentialLoop(
     try {
       const gateCheckSession = await storage.getSession(sessionId);
       if (gateCheckSession && (gateCheckSession.status === "completed" || gateCheckSession.status === "completed_with_errors")) {
+        if (gateCheckSession.synthesizedOutput && gateCheckSession.routeProfile === "decision") {
+          try {
+            const { evaluateDecisionAlignment } = await import("./lib/runtime/decision-alignment-gate");
+            const alignLogs = await storage.getAuditLogs(sessionId, 200);
+            const phaseOutputsForAlignment = alignLogs
+              .filter(l => l.action === "phase_passed" && l.output)
+              .map(l => l.output as string);
+            const alignResult = evaluateDecisionAlignment(
+              gateCheckSession.synthesizedOutput,
+              phaseOutputsForAlignment,
+              gateCheckSession.userInput || "",
+              "decision"
+            );
+            if (!alignResult.aligned) {
+              console.warn(`[ALIGNMENT-GATE] Session ${sessionId}: ${alignResult.unsupportedClaims.length} unsupported claims, score=${alignResult.alignmentScore.toFixed(2)}, status=${alignResult.outputStatus}`);
+              await storage.createAuditLog({
+                sessionId,
+                action: "decision_alignment_check",
+                details: {
+                  aligned: alignResult.aligned,
+                  score: alignResult.alignmentScore,
+                  unsupportedClaims: alignResult.unsupportedClaims,
+                  outputStatus: alignResult.outputStatus,
+                },
+              });
+              if (alignResult.outputStatus === "degraded" || alignResult.outputStatus === "failed") {
+                await storage.updateSessionFinalizationStatus(
+                  sessionId,
+                  alignResult.outputStatus === "failed" ? "alignment_failure" : "completed_degraded",
+                  alignResult.outputStatus,
+                  `Decision alignment score: ${alignResult.alignmentScore.toFixed(2)}. ${alignResult.unsupportedClaims.length} unsupported claims.`
+                );
+              }
+            }
+          } catch (alignErr) {
+            console.error(`[ALIGNMENT-GATE] Session ${sessionId}: check failed:`, alignErr);
+          }
+        }
         const { applyFinalizationGate } = await import("./lib/runtime/finalization-gate");
         const gateResult = await applyFinalizationGate(sessionId);
         console.log(`[FINALIZATION-GATE] Session ${sessionId}: Gate applied in sequential loop — finalStatus=${gateResult.finalStatus}, outputStatus=${gateResult.outputStatus}`);
@@ -1867,10 +1908,13 @@ async function runSequentialLoop(
             if (postSynthFresh.status === "finalizing") {
               const truthFinalizeResult = await gatedAtomicFinalize(sessionId, routePhases.length);
               if (!truthFinalizeResult.success) {
-                console.error(`[SYNTH-GUARD] Session ${sessionId}: Atomic finalization failed after completion truth — ${truthFinalizeResult.reason}. Marking failed.`);
-                await storage.updateSessionStatus(sessionId, "failed", routePhases.length);
-                await storage.updateSessionStandardError(sessionId, `SYNTHESIS_OUTPUT_MISSING: ${truthFinalizeResult.reason}`).catch((e: unknown) => console.warn(`[SYNTH-GUARD] updateSessionStandardError failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
-                await storage.createAuditLog({ sessionId, action: "synthesis_output_guard_failed", details: { trigger: "completion_truth_passed", reason: truthFinalizeResult.reason } }).catch((e: unknown) => console.warn(`[SYNTH-GUARD] Audit log write failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+                const truthIsSynthMissing = truthFinalizeResult.reason?.includes("synthesizedOutput") || truthFinalizeResult.reason?.includes("NULL or empty");
+                if (truthIsSynthMissing) {
+                  console.error(`[SYNTH-GUARD] Session ${sessionId}: Atomic finalization failed after completion truth — ${truthFinalizeResult.reason}. Session transitioned to failed by guard.`);
+                  await storage.createAuditLog({ sessionId, action: "synthesis_output_guard_failed", details: { trigger: "completion_truth_passed", reason: truthFinalizeResult.reason } }).catch((e: unknown) => console.warn(`[SYNTH-GUARD] Audit log write failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+                } else {
+                  console.log(`[SYNTH-GUARD] Session ${sessionId}: Atomic finalization returned !success after truth (benign): ${truthFinalizeResult.reason}`);
+                }
               }
             }
           }
@@ -1878,10 +1922,13 @@ async function runSequentialLoop(
           if (postSynthFresh.status === "finalizing") {
             const nonDecisionFinalizeResult = await gatedAtomicFinalize(sessionId, routePhases.length);
             if (!nonDecisionFinalizeResult.success) {
-              console.error(`[SYNTH-GUARD] Session ${sessionId}: Atomic finalization failed (non-decision) — ${nonDecisionFinalizeResult.reason}. Marking failed.`);
-              await storage.updateSessionStatus(sessionId, "failed", routePhases.length);
-              await storage.updateSessionStandardError(sessionId, `SYNTHESIS_OUTPUT_MISSING: ${nonDecisionFinalizeResult.reason}`).catch((e: unknown) => console.warn(`[SYNTH-GUARD] updateSessionStandardError failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
-              await storage.createAuditLog({ sessionId, action: "synthesis_output_guard_failed", details: { trigger: "non_decision_completion", reason: nonDecisionFinalizeResult.reason } }).catch((e: unknown) => console.warn(`[SYNTH-GUARD] Audit log write failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+              const ndIsSynthMissing = nonDecisionFinalizeResult.reason?.includes("synthesizedOutput") || nonDecisionFinalizeResult.reason?.includes("NULL or empty");
+              if (ndIsSynthMissing) {
+                console.error(`[SYNTH-GUARD] Session ${sessionId}: Atomic finalization failed (non-decision) — ${nonDecisionFinalizeResult.reason}. Session transitioned to failed by guard.`);
+                await storage.createAuditLog({ sessionId, action: "synthesis_output_guard_failed", details: { trigger: "non_decision_completion", reason: nonDecisionFinalizeResult.reason } }).catch((e: unknown) => console.warn(`[SYNTH-GUARD] Audit log write failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+              } else {
+                console.log(`[SYNTH-GUARD] Session ${sessionId}: Atomic finalization returned !success (non-decision, benign): ${nonDecisionFinalizeResult.reason}`);
+              }
             }
           }
         }
@@ -1908,13 +1955,18 @@ async function runSequentialLoop(
           console.error(`[COMPLETION-TRUTH] Session ${sessionId}: Error during check — attempting atomic finalization for non-decision session:`, ctErr);
           const errorFinalizeResult = await gatedAtomicFinalize(sessionId, routePhases.length).catch((e: unknown) => { console.warn(`[SYNTH-GUARD] gatedAtomicFinalize failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))); return null; });
           if (!errorFinalizeResult?.success) {
-            const reason = errorFinalizeResult?.reason || "atomic finalization failed during error recovery";
-            console.error(`[SYNTH-GUARD] Session ${sessionId}: Atomic finalization failed in error fallback — ${reason}. Marking failed.`);
+            const errReason = errorFinalizeResult?.reason || "atomic finalization failed during error recovery";
+            const errIsSynthMissing = errReason.includes("synthesizedOutput") || errReason.includes("NULL or empty");
+            if (errIsSynthMissing) {
+              console.error(`[SYNTH-GUARD] Session ${sessionId}: Atomic finalization failed in error fallback — ${errReason}. Session transitioned to failed by guard.`);
+            } else {
+              console.log(`[SYNTH-GUARD] Session ${sessionId}: Atomic finalization returned !success in error fallback (benign): ${errReason}`);
+            }
             await storage.updateSessionStatus(sessionId, "failed", routePhases.length).catch(err =>
               console.error(`[SEQ] Failed to mark session ${sessionId} as failed:`, err)
             );
-            await storage.updateSessionStandardError(sessionId, `SYNTHESIS_OUTPUT_MISSING: ${reason}`).catch((e: unknown) => console.warn(`[SYNTH-GUARD] updateSessionStandardError failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
-            await storage.createAuditLog({ sessionId, action: "synthesis_output_guard_failed", details: { trigger: "completion_truth_error_fallback", reason, error: String(ctErr) } }).catch((e: unknown) => console.warn(`[SYNTH-GUARD] Audit log write failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+            await storage.updateSessionStandardError(sessionId, `SYNTHESIS_OUTPUT_MISSING: ${errReason}`).catch((e: unknown) => console.warn(`[SYNTH-GUARD] updateSessionStandardError failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+            await storage.createAuditLog({ sessionId, action: "synthesis_output_guard_failed", details: { trigger: "completion_truth_error_fallback", reason: errReason, error: String(ctErr) } }).catch((e: unknown) => console.warn(`[SYNTH-GUARD] Audit log write failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
           }
         }
       }
@@ -1978,7 +2030,7 @@ async function runSequentialLoop(
 
     try {
       await storage.markSessionFailedWithRetry(sessionId, errPhaseIndex, `Execution error: ${errMsg}`);
-      await storage.updateSessionFinalizationStatus(sessionId, "failed", "missing", `Execution error: ${errMsg}`);
+      await storage.updateSessionFinalizationStatus(sessionId, "execution_failure", "failed", `Execution error: ${errMsg}`);
     } catch (statusErr) {
       console.error(`[SEQ] Failed to update session ${sessionId} status to failed:`, statusErr);
     }

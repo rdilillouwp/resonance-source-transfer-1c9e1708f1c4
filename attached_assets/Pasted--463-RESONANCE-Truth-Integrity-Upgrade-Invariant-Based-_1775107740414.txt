@@ -1,0 +1,301 @@
+#463 — RESONANCE Truth Integrity Upgrade (Invariant-Based, Non-Destructive Execution)
+
+## PURPOSE
+
+A full-system audit has already been completed.
+
+Multiple fixes are already:
+- implemented
+- partially implemented
+- actively in progress
+
+This task MUST:
+- preserve all working systems
+- avoid re-implementing active or completed work
+- tighten only what remains weak, bypassable, or unproven
+- verify that all existing upgrades are actually active, binding, and effective in runtime
+
+This is NOT a rebuild task.
+This is a truth-enforcement consolidation and validation task.
+
+---
+
+## CORE EXECUTION RULE
+
+You MUST NOT:
+- re-implement any mechanism that already exists and is functioning correctly
+- duplicate logic already present in the codebase
+- override working systems with new parallel systems
+- introduce conflicting enforcement paths
+
+You MUST:
+- detect what already exists
+- verify whether it is live and effective
+- tighten only where gaps remain
+- remove or correct only what is proven weak, bypassed, or non-binding
+
+---
+
+## SECTION 1 — REQUIRED SYSTEM INVARIANTS (MANDATORY)
+
+The system MUST satisfy ALL of the following after this task:
+
+1. No session may be represented as successfully completed if no valid synthesized output exists.
+2. Successfully completed sessions MUST be distinguishable as:
+   - certified
+   - degraded
+3. Certified status MUST be impossible if ANY of the following exist:
+   - unresolved major semantic failures
+   - failed decision-to-evidence alignment
+   - known degradation events during execution
+4. Degraded outputs MUST be explicitly recorded in backend state and MUST NOT be silently treated as certified.
+5. Failed and hardlocked sessions MUST remain distinct and correctly classified.
+6. All terminal session outcomes MUST pass through a single authoritative terminalization mechanism OR an equivalent non-bypass enforcement contract.
+7. No code path may bypass:
+   - output validation
+   - terminal state assignment
+   - degradation tracking
+8. Semantic verification MUST affect runtime behavior:
+   - retry logic
+   - degradation state
+   - certification eligibility
+   Logging alone is NOT sufficient.
+9. The system MUST NOT materially reduce throughput for valid prompts.
+10. Benchmark data MUST exist to compare protocol output vs baseline.
+
+If ANY invariant is not satisfied → implementation is incomplete.
+
+---
+
+## SECTION 2 — FORBIDDEN FAILURE MODES
+
+After implementation, the following MUST NOT occur:
+
+- Completed sessions with null or empty output
+- Certified outputs with unresolved semantic failures
+- Certified outputs with failed decision alignment
+- Silent degradation (output modified without being marked degraded)
+- Semantic validation existing only as logs with no execution impact
+- Spine-derived context that is not grounded in actual phase output
+- Benchmark system existing in code but not producing stored results
+- Status fields existing in schema but remaining unpopulated
+- Alternate code paths bypassing enforcement logic
+
+If ANY of these occur → implementation is invalid.
+
+---
+
+## SECTION 3 — EXISTING SYSTEM VALIDATION (DO NOT SKIP)
+
+Before implementing ANY changes:
+
+You MUST audit the current system and classify each mechanism as:
+
+- PRESENT AND WORKING
+- PRESENT BUT NON-BINDING
+- PRESENT BUT WEAK / VAGUE
+- PRESENT BUT PARTIALLY BYPASSED
+- PRESENT IN CODE BUT NOT LIVE
+- MISSING
+
+This MUST be done for:
+
+- terminalization logic
+- output_status / final_status / failure_reason
+- semantic validation (if any exists)
+- spine generation
+- decision alignment logic
+- quality gate behavior
+- corruption detection
+- prompt inspection
+- retry system
+- inevitability mode and sufficiency gating
+- benchmark infrastructure
+
+You MUST NOT re-implement anything already:
+- PRESENT AND WORKING
+- binding and verified by logs
+
+---
+
+## SECTION 4 — REQUIRED UPGRADES (ONLY WHERE NEEDED)
+
+Implement ONLY where gaps are confirmed.
+
+---
+
+### A. Completion Integrity
+
+IF any code path allows:
+- completion without output
+
+THEN:
+- enforce blocking at terminalization layer OR equivalent non-bypass contract
+
+---
+
+### B. Status Field Activation
+
+IF output_status, final_status, failure_reason are not consistently populated:
+
+THEN:
+- wire into ALL terminal outcomes
+
+---
+
+### C. Semantic Enforcement (Binding Requirement)
+
+IF semantic validation exists but is:
+- advisory
+- logging-only
+- not affecting execution
+
+THEN:
+- upgrade so it affects:
+  - retry
+  - degradation
+  - certification
+
+IF semantic validation does NOT exist:
+- implement lightweight per-phase validation
+
+REQUIREMENTS:
+- bounded retries only
+- unresolved major failures MUST affect certification
+- must NOT block prompt intake
+
+---
+
+### D. Session-Level Truth Enforcement
+
+IF system evaluates phases independently but NOT at session level:
+
+THEN:
+- introduce session-level aggregation:
+
+Track:
+- total semantic failures
+- unresolved failures
+- grounding failures
+
+RULE:
+- unresolved major failure → cannot certify
+
+---
+
+### E. Spine Grounding
+
+IF spine extraction:
+- does not verify grounding
+- uses fallback that can misrepresent context
+
+THEN:
+- add grounding validation
+- replace weak fallback with structured extraction
+
+---
+
+### F. Decision-to-Evidence Alignment
+
+IF final output can be:
+- structurally correct but unsupported
+
+THEN:
+- add alignment validation
+
+RULE:
+- unsupported conclusions → cannot be certified
+- repair allowed once
+- unresolved → degraded
+
+---
+
+### G. Silent Degradation Removal
+
+IF any system:
+- modifies output without marking degraded
+
+THEN:
+- enforce explicit degraded state
+
+---
+
+### H. Corruption Detection
+
+IF domain detection is:
+- static
+- hardcoded
+- narrow
+
+THEN:
+- make dynamic
+
+MUST:
+- allow multi-domain prompts
+- only flag dominant mismatch
+
+---
+
+### I. Benchmark Activation
+
+IF benchmark system:
+- exists but not producing data
+
+THEN:
+- activate
+
+REQUIRE:
+- stored baseline output
+- stored protocol output
+- stored comparison
+
+DO NOT assume improvement.
+
+---
+
+## SECTION 5 — THROUGHPUT PROTECTION
+
+All enforcement MUST:
+
+- NOT block valid prompts at intake
+- NOT introduce unbounded retries
+- NOT degrade simple factual queries unnecessarily
+- apply stronger enforcement only to high-risk prompts
+
+Semantic enforcement must:
+- degrade or adjust outcomes
+- NOT choke the system
+
+---
+
+## SECTION 6 — PROOF OF IMPLEMENTATION (MANDATORY)
+
+After implementation, you MUST provide evidence:
+
+1. Database evidence:
+   - no completed sessions without output
+   - status fields populated
+2. Runtime logs:
+   - semantic validation affecting execution
+   - degradation events recorded
+3. Benchmark records:
+   - baseline vs protocol stored
+4. Replay tests:
+   - previously known failure cases now resolved
+
+If proof is missing → implementation is incomplete.
+
+---
+
+## FINAL RULE
+
+Do not optimize for passing this task.
+
+Optimize for making it impossible for the system to:
+- appear correct while being wrong
+- hide degradation
+- certify unverified reasoning
+
+Preserve what works.
+Fix what is weak.
+Prove everything.

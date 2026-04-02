@@ -700,11 +700,18 @@ export class DatabaseStorage implements IStorage {
 
   async atomicFinalizeSession(id: number, phaseIndex: number): Promise<{ success: boolean; session: Session; reason?: string }> {
     const [updated] = await db.update(sessions)
-      .set({ status: "completed", currentPhaseIndex: phaseIndex, updatedAt: new Date() })
+      .set({
+        status: "completed",
+        currentPhaseIndex: phaseIndex,
+        updatedAt: new Date(),
+        outputStatus: "certified",
+        finalStatus: "completed_successfully",
+      })
       .where(and(
         eq(sessions.id, id),
         eq(sessions.status, "finalizing"),
         isNotNull(sessions.synthesizedOutput),
+        sql`LENGTH(TRIM(COALESCE(${sessions.synthesizedOutput}, ''))) > 0`,
       ))
       .returning();
 
@@ -721,7 +728,18 @@ export class DatabaseStorage implements IStorage {
       return { success: false, session: current, reason: `Session status is '${current.status}', not 'finalizing'` };
     }
 
-    return { success: false, session: current, reason: "synthesizedOutput is NULL" };
+    console.error(`[FINALIZE-GUARD] Session ${id} blocked from completing: synthesizedOutput is NULL or empty`);
+    await db.update(sessions)
+      .set({
+        status: "failed",
+        outputStatus: "failed",
+        finalStatus: "synthesis_missing",
+        failureReason: "Session reached finalization but synthesized output is null or empty",
+        updatedAt: new Date(),
+      })
+      .where(eq(sessions.id, id));
+    const [failed] = await db.select().from(sessions).where(eq(sessions.id, id));
+    return { success: false, session: failed || current, reason: "synthesizedOutput is NULL or empty — session marked failed" };
   }
 
   async updateSessionPhaseRoute(id: number, phaseRoute: string[]): Promise<Session> {
@@ -805,23 +823,20 @@ export class DatabaseStorage implements IStorage {
         await db.update(phaseExecutions)
           .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP` })
           .where(and(eq(phaseExecutions.sessionId, sessionId), sql`status IN ('executing','retrying','running')`));
-        if (phaseIndex >= 0 && errorMessage) {
-          await db.update(sessions)
-            .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP`, currentPhaseIndex: phaseIndex, standardError: errorMessage })
-            .where(eq(sessions.id, sessionId));
-        } else if (phaseIndex >= 0) {
-          await db.update(sessions)
-            .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP`, currentPhaseIndex: phaseIndex })
-            .where(eq(sessions.id, sessionId));
-        } else if (errorMessage) {
-          await db.update(sessions)
-            .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP`, standardError: errorMessage })
-            .where(eq(sessions.id, sessionId));
-        } else {
-          await db.update(sessions)
-            .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP` })
-            .where(eq(sessions.id, sessionId));
-        }
+
+        const failureFields: Record<string, unknown> = {
+          status: "failed",
+          updatedAt: sql`CURRENT_TIMESTAMP`,
+          outputStatus: "failed",
+          finalStatus: "execution_failure",
+          failureReason: errorMessage || "Session execution failed",
+        };
+        if (phaseIndex >= 0) failureFields.currentPhaseIndex = phaseIndex;
+        if (errorMessage) failureFields.standardError = errorMessage;
+
+        await db.update(sessions)
+          .set(failureFields)
+          .where(eq(sessions.id, sessionId));
         return true;
       } catch (err) {
         console.error(`[markSessionFailedWithRetry] Session ${sessionId} attempt ${attempt + 1}/${maxRetries} failed:`, err);

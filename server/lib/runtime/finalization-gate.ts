@@ -1,12 +1,15 @@
 import { storage } from "../../storage";
 
-export type OutputStatus = "delivered" | "withheld" | "missing" | "partial";
+export type OutputStatus = "certified" | "degraded" | "failed" | "hardlocked" | "delivered" | "withheld" | "missing" | "partial";
 export type FinalStatus =
   | "completed_successfully"
   | "completed_partial"
   | "completed_withheld"
+  | "completed_degraded"
   | "partial_failure"
   | "timed_out"
+  | "synthesis_missing"
+  | "execution_failure"
   | "failed";
 
 export interface FinalizationResult {
@@ -74,36 +77,36 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
   let failureReason: string | null = null;
 
   if (timedOutPhases.length > 0 && !hasFullDeliverableOutput && !hasFallbackOutput) {
-    outputStatus = "missing";
+    outputStatus = "failed";
     finalStatus = "timed_out";
     failureReason = `${timedOutPhases.length} phase(s) timed out: ${timedOutPhases.join(", ")}. No output was produced.`;
   } else if (stuckRunningPhases.length > 0) {
-    outputStatus = "missing";
+    outputStatus = "failed";
     finalStatus = "partial_failure";
     failureReason = `${stuckRunningPhases.length} phase(s) still stuck in running state: ${stuckRunningPhases.join(", ")}`;
   } else if (hasFullDeliverableOutput && validationPassed === false) {
-    outputStatus = "withheld";
+    outputStatus = "hardlocked";
     finalStatus = "completed_withheld";
-    failureReason = "Output was generated but failed validation checks";
+    failureReason = "Output was generated but failed validation checks — hardlocked";
   } else if (hasFullDeliverableOutput) {
     if (completedPhases < requiredPhases && requiredPhases > 0) {
-      outputStatus = "partial";
-      finalStatus = "completed_partial";
-      failureReason = `Only ${completedPhases}/${requiredPhases} phases completed`;
+      outputStatus = "degraded";
+      finalStatus = "completed_degraded";
+      failureReason = `Only ${completedPhases}/${requiredPhases} phases completed — output degraded`;
     } else {
-      outputStatus = "delivered";
+      outputStatus = "certified";
       finalStatus = "completed_successfully";
     }
   } else if (hasSynthesizedOutput && completedPhases > 0) {
-    outputStatus = "partial";
-    finalStatus = "completed_partial";
+    outputStatus = "degraded";
+    finalStatus = "completed_degraded";
     failureReason = `Synthesized output available but public decision output missing. ${completedPhases}/${requiredPhases} phases completed.`;
   } else if (hasStandardOutput && completedPhases > 0) {
-    outputStatus = "partial";
-    finalStatus = "completed_partial";
+    outputStatus = "degraded";
+    finalStatus = "completed_degraded";
     failureReason = `Standard output available but protocol output missing. ${completedPhases}/${requiredPhases} phases completed.`;
   } else {
-    outputStatus = "missing";
+    outputStatus = "failed";
     finalStatus = "partial_failure";
     failureReason = `No deliverable output produced. ${completedPhases}/${requiredPhases} phases completed.`;
   }
@@ -129,7 +132,31 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
 }
 
 export async function applyFinalizationGate(sessionId: number): Promise<FinalizationResult> {
+  const session = await storage.getSession(sessionId);
+  const existingOutputStatus = session?.outputStatus;
+  const existingFinalStatus = session?.finalStatus;
+
   const result = await computeFinalizationGate(sessionId);
+
+  const SEVERITY_ORDER: Record<string, number> = {
+    "certified": 0,
+    "delivered": 0,
+    "degraded": 1,
+    "partial": 1,
+    "hardlocked": 2,
+    "withheld": 2,
+    "failed": 3,
+    "missing": 3,
+  };
+
+  const existingSeverity = SEVERITY_ORDER[existingOutputStatus || ""] ?? -1;
+  const newSeverity = SEVERITY_ORDER[result.outputStatus] ?? -1;
+
+  if (existingSeverity > newSeverity && existingOutputStatus) {
+    console.log(`[FINALIZATION-GATE] Session ${sessionId}: Preserving stricter prior status ${existingOutputStatus}/${existingFinalStatus} (severity ${existingSeverity}) over computed ${result.outputStatus}/${result.finalStatus} (severity ${newSeverity})`);
+    result.outputStatus = existingOutputStatus as OutputStatus;
+    result.finalStatus = (existingFinalStatus || result.finalStatus) as FinalStatus;
+  }
 
   await storage.updateSessionFinalizationStatus(sessionId, result.finalStatus, result.outputStatus, result.failureReason);
 

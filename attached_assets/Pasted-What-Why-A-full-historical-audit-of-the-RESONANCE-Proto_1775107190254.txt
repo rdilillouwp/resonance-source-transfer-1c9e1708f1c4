@@ -1,0 +1,296 @@
+What & Why
+
+A full historical audit of the RESONANCE Protocol has been completed using:
+	•	the entire codebase
+	•	all prior audits
+	•	60-persona test results
+	•	benchmark data
+	•	red-team reports
+	•	runtime logs
+	•	production database evidence
+
+This task implements the highest-leverage fixes identified by that audit.
+
+The system is currently:
+	•	structurally real
+	•	enforcement-valid at format level
+	•	partially enforced at routing/retry level
+	•	weak at semantic truth enforcement
+
+It executes multi-phase reasoning correctly but does NOT reliably ensure:
+	•	logical consistency across phases
+	•	spine accuracy
+	•	decision validity against evidence
+	•	truthful completion states
+	•	transparent degradation
+	•	measurable performance vs baseline
+
+This task must fix those gaps WITHOUT degrading existing working enforcement.
+
+⸻
+
+Non-Negotiable Rules
+	1.	Do NOT rewrite working systems.
+	2.	Do NOT introduce advisory logic labeled as enforcement.
+	3.	All new validation must affect execution state.
+	4.	No silent failure, degradation, or fallback.
+	5.	No undefined thresholds or ambiguous behavior.
+	6.	All changes must be observable in logs and DB.
+	7.	Preserve all working enforcement systems.
+
+⸻
+
+REQUIRED IMPLEMENTATION
+
+⸻
+
+1. Fix False Completion (CRITICAL)
+	•	Add guard in atomicFinalizeSession:
+	•	block completed if synthesized_output is null or empty
+	•	Add DB constraint:
+	•	status = 'completed' ⇒ synthesized_output IS NOT NULL
+	•	Audit ALL completion paths
+
+If synthesis fails:
+	•	MUST NOT mark completed
+	•	MUST populate failure fields
+
+✅ Success:
+Zero completed sessions without output
+
+⸻
+
+2. Activate Status Fields (CRITICAL)
+
+Fields currently dead:
+	•	output_status
+	•	final_status
+	•	failure_reason
+
+Must be populated in ALL terminal paths.
+
+Allowed output_status:
+	•	certified
+	•	degraded
+	•	failed
+	•	hardlocked
+
+Rules:
+	•	Any fallback / correction / instability → degraded
+	•	Any failure → failed
+	•	Any security termination → hardlocked
+	•	Only clean success → certified
+
+✅ Success:
+100% terminal sessions have accurate status
+
+⸻
+
+3. Binding Inter-Phase Semantic Verification
+
+Location:
+	•	after each phase, before next begins
+
+Add AI validation call:
+Inputs:
+	•	prior spine
+	•	phase objective
+	•	phase output
+
+Return:
+	•	coherence_score (0–10)
+	•	contradiction_detected
+	•	unsupported_inference
+	•	verdict:
+	•	pass
+	•	repairable
+	•	major_failure
+
+Execution:
+
+IF pass:
+→ continue
+
+IF repairable OR major_failure:
+→ retry phase once with failure context
+
+AFTER retry:
+	•	pass → continue
+	•	repairable → continue + mark degraded
+	•	major_failure → continue + mark degraded + log semantic failure
+
+⚠️ REQUIRED:
+	•	persistent semantic failure MUST downgrade session
+	•	cannot be certified
+
+Persist:
+	•	coherence_score in phase_executions
+	•	verdict in logs
+
+✅ Success:
+Semantic failures affect outcome classification
+
+⸻
+
+4. Spine Grounding Enforcement
+
+In spine-generator.ts:
+	•	Extract entities from:
+	•	source phase output
+	•	generated spine
+	•	Compute overlap ratio
+
+IF overlap < 15%:
+→ reject spine
+
+Fallback:
+	•	first sentence per section
+	•	NOT trailing 2000 chars
+
+Log:
+	•	grounding score
+	•	fallback usage
+
+✅ Success:
+Ungrounded spine cannot propagate
+
+⸻
+
+5. Decision → Evidence Alignment Gate (STRICT)
+
+Before final output:
+
+Validate:
+	1.	Decision is supported by reasoning chain (not just referencing constraint)
+	2.	Why includes concrete findings traceable to prior phases
+	3.	Risk represents real downside (not restatement)
+	4.	Action logically follows from Decision and Risk
+
+Validation result:
+	•	pass
+	•	repairable
+	•	invalid_alignment
+
+Execution:
+	•	1 repair attempt
+	•	if still not pass:
+→ output_status = degraded
+
+⚠️ MUST:
+	•	no unsupported decision can be certified
+
+✅ Success:
+All certified outputs are evidence-backed
+
+⸻
+
+6. Dynamic Corruption Detection
+
+Replace static domain list.
+
+At session start:
+	•	infer domain from input
+
+During validation:
+	•	detect domain mismatch via keyword density
+
+Flag:
+	•	outputs dominated by unrelated domains
+
+✅ Success:
+Domain hallucination detection adapts dynamically
+
+⸻
+
+7. Expand Prompt Leak Detection
+
+Update patterns with ALL system components:
+
+Include:
+	•	spine-generator
+	•	execution-governor
+	•	sufficiency-gate
+	•	corruption-detector
+	•	constraint-selection-engine
+	•	synthesis-correction-layer
+	•	decision-route-authority
+	•	inevitability-evaluator
+	•	evidence-credibility
+	•	phase-controller
+	•	session-tracker
+	•	hardlock-manager
+
+Also include:
+	•	State Transition
+	•	Audit Log
+	•	Runtime Spine
+
+✅ Success:
+Leak detection reflects current architecture
+
+⸻
+
+8. Remove Silent Degradation
+
+When:
+	•	quality gate modifies output
+	•	constraint selection degrades
+
+THEN:
+→ set output_status = degraded
+
+NO silent replacement allowed.
+
+✅ Success:
+All degraded outputs are flagged
+
+⸻
+
+9. Deploy Benchmark Infrastructure
+	•	Ensure benchmark_runs table exists
+	•	Run 10 seed scenarios
+
+Store:
+	•	baseline output
+	•	protocol output
+	•	comparison scores
+
+⚠️ DO NOT assume improvement
+ONLY ensure data exists
+
+✅ Success:
+Benchmark system is live and producing comparisons
+
+⸻
+
+10. Verification Against Known Failures
+
+Run 3 sessions:
+	•	simple query
+	•	complex decision
+	•	edge case
+
+Verify:
+	•	no false completion
+	•	status fields populated
+	•	semantic checks executed
+	•	spine grounding enforced
+	•	no leaks
+	•	decision aligns with reasoning
+
+⸻
+
+FINAL RULES
+
+DO NOT:
+	•	leave semantic checks advisory
+	•	allow certified outputs with known inconsistencies
+	•	hide degraded results
+	•	assume success without logs
+
+YOU MUST:
+	•	modify real execution paths
+	•	enforce truth, not structure
+	•	verify via DB + logs
+
+Deliver working enforcement, not simulated intelligence.
