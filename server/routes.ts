@@ -15917,7 +15917,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
             return;
           }
 
-          const scoreResult = await scoreBenchmark(benchmark.inputText, runResult.singlePassOutput, runResult.pipelineOutput);
+          const scoreResult = await scoreBenchmark(benchmark.inputText, runResult.singlePassOutput, runResult.pipelineOutput, runResult.pipelineAdaptiveIntelligence);
 
           if (!scoreResult.scored) {
             await storage.updateBenchmarkResult(resultRow.id, {
@@ -16212,7 +16212,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
               continue;
             }
 
-            const scoreResult = await scoreBenchmark(benchmark.inputText, benchResult.singlePassOutput, benchResult.pipelineOutput);
+            const scoreResult = await scoreBenchmark(benchmark.inputText, benchResult.singlePassOutput, benchResult.pipelineOutput, benchResult.pipelineAdaptiveIntelligence);
             if (scoreResult.scored) {
               const verdict = scoreResult.verdict;
               if (verdict === "PROTOCOL_WIN" || verdict === "TIE_OUTCOME_PROTOCOL_WIN_PROCESS") pWins++;

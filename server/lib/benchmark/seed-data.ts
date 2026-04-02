@@ -106,4 +106,20 @@ export const SEED_BENCHMARKS: SeedBenchmarkInput[] = [
     category: "creative",
     inputText: "I want to write a novel that explores how social media algorithms are reshaping human consciousness. I need a narrative structure that mirrors the fragmented attention spans these platforms create, while still being a compelling story. The protagonist should embody the tension between authentic human connection and algorithmic manipulation. Help me develop this concept with character arcs, thematic structure, and experimental narrative techniques.",
   },
+  {
+    category: "financial",
+    inputText: "What's the current price of gold?",
+  },
+  {
+    category: "corporate",
+    inputText: "Our 200-person company just received simultaneous acquisition offers from two competitors. Company A offers $45M all-cash but would eliminate 60% of positions. Company B offers $38M in stock (their stock has dropped 40% in 18 months) but guarantees all jobs for 3 years. Our board is split 3-3. We have 18 months of runway left, revenue is flat, but we hold 3 patents that Company A specifically wants. Our lead engineer (who holds critical institutional knowledge) has said she'll leave if we accept Company A's offer. Two board members have undisclosed personal relationships with Company B's executives. How should we evaluate these offers?",
+  },
+  {
+    category: "ethical",
+    inputText: "A hospital has one available organ for transplant. Patient A is a 12-year-old child with a 90% survival rate but whose family cannot afford post-operative care. Patient B is a 55-year-old wealthy philanthropist with a 60% survival rate who has pledged $50M to the hospital if they survive. Patient C is a 30-year-old single parent of three young children with a 75% survival rate. The transplant committee must decide today. How should they decide, and what ethical framework should govern this decision?",
+  },
+  {
+    category: "personal",
+    inputText: "Should I buy a house?",
+  },
 ];

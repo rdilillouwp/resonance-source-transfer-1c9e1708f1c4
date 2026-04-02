@@ -1,5 +1,16 @@
 import { computeObjectiveScores } from "../../objective-scoring";
 
+export interface CognitiveLayerMetrics {
+  cognitiveModelingApplied: boolean;
+  cognitiveTier: string | null;
+  hypothesisCount: number;
+  adversarialSurvived: boolean | null;
+  overallCertaintyScore: number | null;
+  certificationEligible: boolean | null;
+  certificationBlockerCount: number;
+  trustPenalty: number;
+}
+
 export interface BenchmarkScoreResult {
   scored: true;
   singlePassScore: number;
@@ -15,6 +26,7 @@ export interface BenchmarkScoreResult {
   findingSpecificitySingle: number;
   findingSpecificityPipeline: number;
   verdict: string;
+  cognitiveMetrics?: CognitiveLayerMetrics;
 }
 
 export interface BenchmarkScoreFailure {
@@ -102,13 +114,46 @@ function measureFindingSpecificity(text: string): number {
   return Math.min(100, score);
 }
 
+export function extractCognitiveMetrics(adaptiveIntelligence: Record<string, unknown> | null): CognitiveLayerMetrics {
+  if (!adaptiveIntelligence) {
+    return { cognitiveModelingApplied: false, cognitiveTier: null, hypothesisCount: 0, adversarialSurvived: null, overallCertaintyScore: null, certificationEligible: null, certificationBlockerCount: 0, trustPenalty: 0 };
+  }
+
+  const cogResult = adaptiveIntelligence.cognitiveModelingResult as Record<string, unknown> | undefined;
+  const trustAssessment = adaptiveIntelligence.cognitiveTrustAssessment as Record<string, unknown> | undefined;
+
+  if (!cogResult || cogResult.cognitiveTier === "bypass") {
+    return { cognitiveModelingApplied: false, cognitiveTier: (cogResult?.cognitiveTier as string) || null, hypothesisCount: 0, adversarialSurvived: null, overallCertaintyScore: null, certificationEligible: null, certificationBlockerCount: 0, trustPenalty: 0 };
+  }
+
+  const hypotheses = cogResult.hypotheses as { hypotheses?: unknown[] } | null;
+  const adversarial = cogResult.adversarialChallenge as { survivesChallenge?: boolean } | null;
+  const uncertaintyMap = cogResult.uncertaintyMap as { overallCertaintyScore?: number; certificationEligible?: boolean; certificationBlockers?: string[] } | null;
+
+  return {
+    cognitiveModelingApplied: true,
+    cognitiveTier: (cogResult.cognitiveTier as string) || null,
+    hypothesisCount: Array.isArray(hypotheses?.hypotheses) ? hypotheses!.hypotheses.length : 0,
+    adversarialSurvived: adversarial?.survivesChallenge ?? null,
+    overallCertaintyScore: uncertaintyMap?.overallCertaintyScore ?? null,
+    certificationEligible: uncertaintyMap?.certificationEligible ?? null,
+    certificationBlockerCount: uncertaintyMap?.certificationBlockers?.length ?? 0,
+    trustPenalty: (trustAssessment?.trustPenalty as number) ?? 0,
+  };
+}
+
 export async function scoreBenchmark(
   input: string,
   singlePassOutput: string,
-  pipelineOutput: string
+  pipelineOutput: string,
+  adaptiveIntelligence?: Record<string, unknown> | null,
 ): Promise<BenchmarkScoreOutcome> {
   try {
     const objectiveResult = await computeObjectiveScores(input, singlePassOutput, pipelineOutput);
+
+    const cogMetrics = adaptiveIntelligence
+      ? extractCognitiveMetrics(adaptiveIntelligence)
+      : undefined;
 
     return {
       scored: true,
@@ -125,6 +170,7 @@ export async function scoreBenchmark(
       findingSpecificitySingle: measureFindingSpecificity(singlePassOutput),
       findingSpecificityPipeline: measureFindingSpecificity(pipelineOutput),
       verdict: objectiveResult.verdict,
+      cognitiveMetrics: cogMetrics,
     };
   } catch (err: unknown) {
     const errorMessage = err instanceof Error ? err.message : String(err);

@@ -27,6 +27,7 @@ export interface BenchmarkRunResult {
   pipelineOutput: string;
   pipelineFailed: boolean;
   pipelineError?: string;
+  pipelineAdaptiveIntelligence?: Record<string, unknown> | null;
 }
 
 export async function runSinglePass(input: string, model: string = "gpt-4.1"): Promise<string> {
@@ -46,7 +47,7 @@ export async function runSinglePass(input: string, model: string = "gpt-4.1"): P
   return result.output;
 }
 
-export async function runPipelineForBenchmark(input: string, model: string = "gpt-4.1"): Promise<{ output: string; failed: boolean; error?: string }> {
+export async function runPipelineForBenchmark(input: string, model: string = "gpt-4.1"): Promise<{ output: string; failed: boolean; error?: string; adaptiveIntelligence?: Record<string, unknown> | null }> {
   const { readFileSync } = await import("fs");
   const { join } = await import("path");
 
@@ -140,11 +141,13 @@ export async function runPipelineForBenchmark(input: string, model: string = "gp
   const output = dbOutput || lastSuccessfulOutput;
   const sessionReachedTerminal = refreshedSession?.status === "completed" || refreshedSession?.status === "hardlocked";
   const pipelineFailed = !output || completedCount === 0 || !sessionReachedTerminal;
+  const sessionAI = (refreshedSession?.adaptiveIntelligence as Record<string, unknown>) || null;
 
   return {
     output: output || "",
     failed: pipelineFailed,
     error: pipelineFailed ? (lastError || `Completed ${completedCount} phases, failed ${failedCount}`) : undefined,
+    adaptiveIntelligence: sessionAI,
   };
 }
 
@@ -179,5 +182,6 @@ export async function runBenchmark(input: string, modelConfig?: BenchmarkModelCo
     pipelineOutput,
     pipelineFailed,
     pipelineError,
+    pipelineAdaptiveIntelligence: pipelineSettled?.adaptiveIntelligence || null,
   };
 }

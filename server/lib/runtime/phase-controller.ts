@@ -24,6 +24,11 @@ import { shouldSkipPhase as governorShouldSkipPhase, classifyInput as governorCl
 import { createActiveModeFromAI, shouldSkipGoalValidation, shouldSkipEcpe, shouldSkipEcpeIntake, shouldSkipSpineExtraction, buildAuditEntry, type InevitableDecisionModeState } from "./inevitable-decision-mode";
 import { DECISION_OVERRIDE_ALLOWED_FAMILIES, DECISION_OVERRIDE_ROUTE_PROFILE } from "./inevitability-evaluator";
 import { PHASE_FAMILY_REGISTRY, type PhaseFamily } from "./decision-route-authority";
+import { routeCognitiveIntensity, shouldBypassCognitiveLayer, type CognitiveRouterResult } from "./cognitive-router";
+import { buildProblemModel, formatProblemModelForContext, type ProblemModel } from "./cognitive-model-builder";
+import { generateHypotheses, formatHypothesesForContext, type HypothesisGenerationResult } from "./hypothesis-generator";
+import { runAdversarialChallenge, formatAdversarialResultForContext, type AdversarialChallengeResult } from "./adversarial-challenge";
+import { buildUncertaintyMap, formatUncertaintyMapForContext, type UncertaintyMap } from "./uncertainty-map";
 
 const sessionTransitionLogs = new Map<number, StateTransitionRecord[]>();
 const sessionRunIntegrity = new Map<number, RunIntegrity>();
@@ -265,6 +270,150 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
     });
   } catch (gateErr) {
     console.error(`[PRE-COMPLETION] Quality gate / confidence failed for session ${sessionId}:`, gateErr);
+  }
+
+  try {
+    const cogFinalSession = await storage.getSession(sessionId);
+    const cogFinalAI = (cogFinalSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+    const cogFinalResult = cogFinalAI.cognitiveModelingResult as Record<string, unknown> | undefined;
+
+    if (cogFinalResult && cogFinalResult.cognitiveTier !== "bypass") {
+      const cogTrustDegradations: string[] = [];
+      let cogTrustPenalty = 0;
+      let cogCertificationBlocked = false;
+
+      const cognitiveStatus = cogFinalResult.status as string | undefined;
+      const cognitiveBlockers = cogFinalResult.blockers as string[] | undefined;
+
+      if (cognitiveStatus === "failed") {
+        cogTrustDegradations.push("Cognitive layer infrastructure failure — certification blocked");
+        cogTrustPenalty += 25;
+        cogCertificationBlocked = true;
+      } else if (cognitiveStatus === "degraded") {
+        if (Array.isArray(cognitiveBlockers) && cognitiveBlockers.length > 0) {
+          cogTrustDegradations.push(...cognitiveBlockers);
+          cogTrustPenalty += cognitiveBlockers.length * 5;
+        }
+        cogTrustDegradations.push("Cognitive layer degraded — full certification not available");
+        cogCertificationBlocked = true;
+      }
+
+      const finalUncertaintyMap = cogFinalResult.uncertaintyMap as UncertaintyMap | null;
+      if (finalUncertaintyMap) {
+        if (!finalUncertaintyMap.certificationEligible) {
+          cogTrustDegradations.push(...finalUncertaintyMap.certificationBlockers);
+          cogTrustPenalty += finalUncertaintyMap.certificationBlockers.length * 5;
+          cogCertificationBlocked = true;
+        }
+        if (finalUncertaintyMap.overallCertaintyScore < 30) {
+          cogTrustDegradations.push(`Very low certainty score: ${finalUncertaintyMap.overallCertaintyScore}%`);
+          cogTrustPenalty += 15;
+        }
+      }
+
+      const finalAdversarial = cogFinalResult.adversarialChallenge as AdversarialChallengeResult | null;
+      if (finalAdversarial) {
+        if (!finalAdversarial.survivesChallenge) {
+          cogTrustDegradations.push("Leading hypothesis did not survive adversarial challenge");
+          cogTrustPenalty += 10;
+        }
+        const criticalFindings = finalAdversarial.challengeFindings.filter(f => f.severity === "critical");
+        if (criticalFindings.length > 0) {
+          cogTrustDegradations.push(`${criticalFindings.length} critical adversarial finding(s)`);
+          cogTrustPenalty += criticalFindings.length * 5;
+        }
+      }
+
+      const finalHypotheses = cogFinalResult.hypotheses as HypothesisGenerationResult | null;
+      if (finalHypotheses) {
+        if (!finalHypotheses.cardinalityMet) {
+          cogTrustDegradations.push(`Hypothesis cardinality not met: ${finalHypotheses.hypotheses.length}/${finalHypotheses.requiredMinimum} — certification blocked`);
+          cogTrustPenalty += 10;
+          cogCertificationBlocked = true;
+        }
+        if (finalHypotheses.hypotheses.length > 1) {
+          const strongCount = finalHypotheses.hypotheses.filter(h => h.relativeStrengthInitial === "strong").length;
+          if (strongCount > 1) {
+            cogTrustDegradations.push(`${strongCount} competing strong hypotheses remain unresolved`);
+            cogTrustPenalty += 8;
+          }
+        }
+      }
+
+      const finalConfidenceLevel = cogFinalAI.confidenceLevel as string | undefined;
+      if (finalConfidenceLevel === "High" && cogTrustPenalty > 15) {
+        cogTrustDegradations.push("High confidence claimed but cognitive layer found significant issues — confidence may be overstated");
+        cogTrustPenalty += 5;
+      }
+
+      const cappedPenalty = Math.min(cogTrustPenalty, 50);
+
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        cognitiveTrustAssessment: {
+          degradations: cogTrustDegradations,
+          trustPenalty: cappedPenalty,
+          certificationEligible: !cogCertificationBlocked && (finalUncertaintyMap?.certificationEligible ?? true),
+          certificationBlocked: cogCertificationBlocked,
+          overallCertainty: finalUncertaintyMap?.overallCertaintyScore ?? null,
+          adversarialSurvived: finalAdversarial?.survivesChallenge ?? null,
+          cognitiveStatus: cognitiveStatus || "complete",
+          assessedAt: Date.now(),
+        },
+      });
+
+      if (cogTrustDegradations.length > 0) {
+        await storage.createAuditLog({
+          sessionId,
+          action: "cognitive_trust_degradation",
+          details: {
+            degradations: cogTrustDegradations,
+            trustPenalty: cappedPenalty,
+            certificationBlocked: cogCertificationBlocked,
+            certificationEligible: !cogCertificationBlocked && (finalUncertaintyMap?.certificationEligible ?? true),
+            cognitiveStatus: cognitiveStatus || "complete",
+          },
+        });
+        console.log(`[COGNITIVE-TRUST] Session ${sessionId}: Trust degraded by ${cappedPenalty} — ${cogTrustDegradations.length} issue(s): ${cogTrustDegradations[0]}`);
+
+        if (cappedPenalty >= 15 || cogCertificationBlocked) {
+          const currentConfLevel = cogFinalAI.confidenceLevel as string | undefined;
+          let downgradedLevel = currentConfLevel;
+          if (cogCertificationBlocked && currentConfLevel === "High") {
+            downgradedLevel = "Medium";
+          }
+          if (currentConfLevel === "High" && cappedPenalty >= 30) {
+            downgradedLevel = "Low";
+          } else if (currentConfLevel === "High" && cappedPenalty >= 15) {
+            downgradedLevel = "Medium";
+          } else if (currentConfLevel === "Medium" && cappedPenalty >= 30) {
+            downgradedLevel = "Low";
+          }
+
+          if (downgradedLevel !== currentConfLevel) {
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              confidenceLevel: downgradedLevel,
+              confidenceDegradedByCognitive: true,
+              originalConfidenceLevel: currentConfLevel,
+            });
+
+            const currentOutput = (await storage.getSession(sessionId))?.standardOutput;
+            if (currentOutput && currentConfLevel) {
+              const updatedOutput = currentOutput.replace(
+                `CONFIDENCE LEVEL: ${currentConfLevel.toUpperCase()}`,
+                `CONFIDENCE LEVEL: ${(downgradedLevel || "").toUpperCase()}\n[Adjusted from ${currentConfLevel.toUpperCase()} — cognitive modeling identified ${cogTrustDegradations.length} trust issue(s)]`
+              );
+              if (updatedOutput !== currentOutput) {
+                await storage.updateSessionStandardOutput(sessionId, updatedOutput);
+              }
+            }
+
+            console.log(`[COGNITIVE-TRUST] Session ${sessionId}: Confidence downgraded ${currentConfLevel} → ${downgradedLevel} (penalty=${cappedPenalty})`);
+          }
+        }
+      }
+    }
+  } catch (cogTrustErr) {
+    console.error(`[COGNITIVE-TRUST] Session ${sessionId}: Trust assessment failed (non-blocking):`, cogTrustErr);
   }
 
   runPostSessionIntelligencePipelines(sessionId).catch((err: any) => {
@@ -1794,6 +1943,170 @@ async function advanceSessionInner(
   const persistedTier = sessionAI.governorTier as GovernorTier | undefined;
   const governorTier: GovernorTier = persistedTier ?? governorClassifyInput(userInput).tier;
 
+  const cognitiveResultMissing = !sessionAI.cognitiveModelingResult;
+  const cognitiveRequired = governorTier === "MEDIUM" || governorTier === "HIGH";
+  if (cognitiveResultMissing && (currentPhaseIndex === 0 || cognitiveRequired)) {
+    const cognitiveRouting = routeCognitiveIntensity(governorTier, userInput);
+    try {
+      const bypassCheck = shouldBypassCognitiveLayer(governorTier, decisionInevitableActive, userInput);
+
+      if (!bypassCheck.bypass) {
+        const cognitiveStartTs = Date.now();
+        let problemModel: ProblemModel | null = null;
+        let hypothesisResult: HypothesisGenerationResult | null = null;
+        let adversarialResult: AdversarialChallengeResult | null = null;
+        let uncertaintyMap: UncertaintyMap | null = null;
+        let cognitiveStatus: "complete" | "degraded" | "failed" = "complete";
+        const cognitiveBlockers: string[] = [];
+
+        if (cognitiveRouting.requiresProblemModel) {
+          try {
+            problemModel = await buildProblemModel(userInput);
+          } catch (pmErr: unknown) {
+            const pmErrMsg = pmErr instanceof Error ? pmErr.message : String(pmErr);
+            cognitiveStatus = "degraded";
+            cognitiveBlockers.push(`Problem model generation failed: ${pmErrMsg.slice(0, 200)}`);
+            console.error(`[COGNITIVE] Session ${sessionId}: Problem model failed:`, pmErrMsg);
+          }
+        }
+
+        if (cognitiveRouting.requiresHypotheses && problemModel) {
+          try {
+            hypothesisResult = await generateHypotheses(userInput, problemModel, cognitiveRouting.maxHypotheses);
+            if (!hypothesisResult.cardinalityMet) {
+              cognitiveStatus = "degraded";
+              cognitiveBlockers.push(`Hypothesis cardinality not met: ${hypothesisResult.hypotheses.length}/${hypothesisResult.requiredMinimum} produced`);
+            }
+            if (hypothesisResult.hypotheses.length === 0) {
+              cognitiveStatus = "degraded";
+              cognitiveBlockers.push("Zero valid hypotheses produced — hypothesis generation fully degraded");
+            }
+          } catch (hErr: unknown) {
+            const hErrMsg = hErr instanceof Error ? hErr.message : String(hErr);
+            cognitiveStatus = "degraded";
+            cognitiveBlockers.push(`Hypothesis generation failed: ${hErrMsg.slice(0, 200)}`);
+            console.error(`[COGNITIVE] Session ${sessionId}: Hypothesis generation failed:`, hErrMsg);
+          }
+        } else if (cognitiveRouting.requiresHypotheses && !problemModel) {
+          cognitiveStatus = "degraded";
+          cognitiveBlockers.push("Hypothesis generation skipped: no problem model available");
+        }
+
+        if (cognitiveRouting.requiresAdversarialChallenge && problemModel && hypothesisResult && hypothesisResult.hypotheses.length >= 2) {
+          try {
+            adversarialResult = await runAdversarialChallenge(userInput, problemModel, hypothesisResult);
+
+            if (adversarialResult.requiresReselection && adversarialResult.reselectedHypothesisId) {
+              hypothesisResult = {
+                ...hypothesisResult,
+                selectedLeading: adversarialResult.reselectedHypothesisId,
+                selectionLogic: adversarialResult.reselectionReason || "Reselected after adversarial challenge",
+              };
+            }
+          } catch (aErr: unknown) {
+            const aErrMsg = aErr instanceof Error ? aErr.message : String(aErr);
+            cognitiveStatus = "degraded";
+            cognitiveBlockers.push(`Adversarial challenge failed: ${aErrMsg.slice(0, 200)}`);
+            console.error(`[COGNITIVE] Session ${sessionId}: Adversarial challenge failed:`, aErrMsg);
+          }
+        } else if (cognitiveRouting.requiresAdversarialChallenge && (!hypothesisResult || hypothesisResult.hypotheses.length < 2)) {
+          cognitiveStatus = "degraded";
+          cognitiveBlockers.push("Adversarial challenge skipped: insufficient hypotheses for meaningful challenge");
+        }
+
+        if (cognitiveRouting.requiresUncertaintyMap) {
+          uncertaintyMap = buildUncertaintyMap(problemModel, hypothesisResult, adversarialResult);
+        }
+
+        if (cognitiveStatus === "degraded" && cognitiveRouting.requiresUncertaintyMap && uncertaintyMap) {
+          uncertaintyMap.certificationBlockers.push(...cognitiveBlockers);
+          uncertaintyMap.certificationEligible = false;
+        }
+
+        const cognitiveElapsedMs = Date.now() - cognitiveStartTs;
+
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          cognitiveModelingResult: {
+            cognitiveTier: cognitiveRouting.cognitiveTier,
+            routingReason: cognitiveRouting.reason,
+            status: cognitiveStatus,
+            blockers: cognitiveBlockers,
+            problemModel: problemModel || null,
+            hypotheses: hypothesisResult || null,
+            adversarialChallenge: adversarialResult || null,
+            uncertaintyMap: uncertaintyMap || null,
+            elapsedMs: cognitiveElapsedMs,
+            executedAt: Date.now(),
+          },
+        });
+
+        await storage.createAuditLog({
+          sessionId,
+          action: cognitiveStatus === "degraded" ? "cognitive_modeling_degraded" : "cognitive_modeling_completed",
+          details: {
+            cognitiveTier: cognitiveRouting.cognitiveTier,
+            routingReason: cognitiveRouting.reason,
+            status: cognitiveStatus,
+            blockers: cognitiveBlockers,
+            hasProblemModel: !!problemModel,
+            hypothesisCount: hypothesisResult?.hypotheses.length ?? 0,
+            hypothesisCardinalityMet: hypothesisResult?.cardinalityMet ?? null,
+            leadingHypothesis: hypothesisResult?.selectedLeading ?? null,
+            adversarialSurvived: adversarialResult?.survivesChallenge ?? null,
+            adversarialReselected: adversarialResult?.requiresReselection ?? false,
+            uncertaintyCertaintyScore: uncertaintyMap?.overallCertaintyScore ?? null,
+            certificationEligible: uncertaintyMap?.certificationEligible ?? null,
+            certificationBlockers: uncertaintyMap?.certificationBlockers ?? [],
+            elapsedMs: cognitiveElapsedMs,
+          },
+        });
+
+        console.log(`[COGNITIVE] Session ${sessionId}: ${cognitiveRouting.cognitiveTier} tier ${cognitiveStatus} in ${cognitiveElapsedMs}ms — hypotheses=${hypothesisResult?.hypotheses.length ?? 0}, cardinality=${hypothesisResult?.cardinalityMet ?? "n/a"}, adversarial=${adversarialResult?.survivesChallenge ?? "n/a"}, certainty=${uncertaintyMap?.overallCertaintyScore ?? "n/a"}%${cognitiveBlockers.length > 0 ? `, blockers=${cognitiveBlockers.length}` : ""}`);
+      } else {
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          cognitiveModelingResult: {
+            cognitiveTier: "bypass",
+            status: "complete",
+            blockers: [],
+            routingReason: bypassCheck.reason,
+            problemModel: null,
+            hypotheses: null,
+            adversarialChallenge: null,
+            uncertaintyMap: null,
+            elapsedMs: 0,
+            executedAt: Date.now(),
+          },
+        });
+
+        console.log(`[COGNITIVE] Session ${sessionId}: Bypassed — ${bypassCheck.reason}`);
+      }
+    } catch (cogErr: unknown) {
+      const cogErrMsg = cogErr instanceof Error ? cogErr.message : String(cogErr);
+      console.error(`[COGNITIVE] Session ${sessionId}: Cognitive modeling failed:`, cogErrMsg);
+
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        cognitiveModelingResult: {
+          cognitiveTier: cognitiveRouting.cognitiveTier,
+          status: "failed",
+          blockers: [`Cognitive layer infrastructure failure: ${cogErrMsg.slice(0, 300)}`],
+          routingReason: cognitiveRouting.reason,
+          problemModel: null,
+          hypotheses: null,
+          adversarialChallenge: null,
+          uncertaintyMap: null,
+          elapsedMs: 0,
+          executedAt: Date.now(),
+        },
+      });
+
+      await storage.createAuditLog({
+        sessionId,
+        action: "cognitive_modeling_failed",
+        details: { error: cogErrMsg.slice(0, 500), tier: cognitiveRouting.cognitiveTier },
+      });
+    }
+  }
+
   const governorSkipDecision: PhaseSkipDecision = governorShouldSkipPhase(
     governorTier,
     currentPhase.id,
@@ -1997,6 +2310,32 @@ async function advanceSessionInner(
   const augmentedPriorOutputs = { ...priorOutputs };
   if (evidenceCredibilityContext) {
     augmentedPriorOutputs["__evidence_credibility_gate"] = evidenceCredibilityContext;
+  }
+
+  try {
+    const cogSession = await storage.getSession(sessionId);
+    const cogAI = (cogSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+    const cogResult = cogAI.cognitiveModelingResult as Record<string, unknown> | undefined;
+    if (cogResult && cogResult.cognitiveTier !== "bypass") {
+      const cogContextParts: string[] = [];
+      if (cogResult.problemModel) {
+        cogContextParts.push(formatProblemModelForContext(cogResult.problemModel as ProblemModel));
+      }
+      if (cogResult.hypotheses) {
+        cogContextParts.push(formatHypothesesForContext(cogResult.hypotheses as HypothesisGenerationResult));
+      }
+      if (cogResult.adversarialChallenge) {
+        cogContextParts.push(formatAdversarialResultForContext(cogResult.adversarialChallenge as AdversarialChallengeResult));
+      }
+      if (cogResult.uncertaintyMap) {
+        cogContextParts.push(formatUncertaintyMapForContext(cogResult.uncertaintyMap as UncertaintyMap));
+      }
+      if (cogContextParts.length > 0) {
+        augmentedPriorOutputs["__cognitive_modeling"] = cogContextParts.join("\n");
+      }
+    }
+  } catch (cogCtxErr) {
+    console.error(`[COGNITIVE] Session ${sessionId}: Failed to inject cognitive context (non-blocking):`, cogCtxErr);
   }
 
   try {

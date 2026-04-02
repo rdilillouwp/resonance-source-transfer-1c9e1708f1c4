@@ -80,6 +80,7 @@ The application features distinct Public User Interface and Admin Control Panel 
 - **Session Finalization Pipeline**: A consolidated function for comprehensive session completion.
 - **Decision-Route Authority**: Hard gate classifying decision-type inputs and enforcing decision-only routing.
 - **Pre-Decision Inevitability Gate**: Evaluates if a decision is structurally determined, skipping analytical phases for inevitable cases.
+- **Cognitive Modeling Layer**: Adaptive-intensity cognitive processing for MEDIUM/HIGH complexity prompts. Builds structured problem models (entities, goals, constraints, causal links), generates 2-4 materially distinct hypotheses, tests the leading hypothesis adversarially, and produces structured uncertainty maps. Results feed into phase context and trust/certification. Bypassed for LOW tier and inevitable decisions with low ambiguity. Trust penalties degrade confidence when cognitive issues are detected. Modules: cognitive-router, cognitive-model-builder, hypothesis-generator, adversarial-challenge, uncertainty-map.
 - **Execution Governor**: Sole authority for routing decisions, complexity classification, tier assignment, execution budgets, and phase skips.
 - **Cost & Speed Dashboard**: Admin page showing per-session cost breakdown and aggregate stats.
 - **Content-Aware Phase Skipping**: Dynamically skips irrelevant phases to optimize execution.
