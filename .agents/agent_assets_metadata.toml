@@ -690,3 +690,9 @@ id = "fK6ubuMh1Z6acIVV2Q-Ez"
 uri = "file://RESONANCE_Product_Evaluation.md"
 type = "text"
 title = "RESONANCE Product Evaluation Report"
+
+[[outputs]]
+id = "DhKTUziHUuMk6ut-8Y2p_"
+uri = "file://RESONANCE_SESSION_938_RESULTS.md"
+type = "text"
+title = "Session 938 Live Run Results — Parent Career Decision (User Mode)"
