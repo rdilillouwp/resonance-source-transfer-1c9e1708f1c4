@@ -1085,7 +1085,7 @@ async function runSequentialLoop(
       }
     } catch (csErr: any) {
       console.error(`[SEQ-CONSTRAINT] Session ${sessionId}: Constraint selection engine error:`, csErr?.message ?? String(csErr));
-      await storage.createAuditLog({ sessionId, action: "seq_constraint_selection_failed", details: { error: (csErr?.message ?? String(csErr)).slice(0, 500) } }).catch((e: any) => console.warn(`[SEQ] Audit log write failed for session ${sessionId}:`, e?.message));
+      await storage.createAuditLog({ sessionId, action: "seq_constraint_selection_failed", details: { error: (csErr?.message ?? String(csErr)).slice(0, 500) } }).catch((e: unknown) => console.warn(`[SEQ] Audit log write failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
     }
 
     const finalSess = await storage.getSession(sessionId);
@@ -1142,12 +1142,12 @@ async function runSequentialLoop(
               if (!finalizeResult.success) {
                 console.error(`[SYNTH-GUARD] Session ${sessionId}: Atomic finalization failed — ${finalizeResult.reason}. Marking failed.`);
                 await storage.updateSessionStatus(sessionId, "failed", routePhases.length);
-                await storage.updateSessionStandardError(sessionId, `SYNTHESIS_OUTPUT_MISSING: ${finalizeResult.reason}`).catch((e: any) => console.warn(`[SYNTH-GUARD] updateSessionStandardError failed for session ${sessionId}:`, e?.message));
+                await storage.updateSessionStandardError(sessionId, `SYNTHESIS_OUTPUT_MISSING: ${finalizeResult.reason}`).catch((e: unknown) => console.warn(`[SYNTH-GUARD] updateSessionStandardError failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
                 await storage.createAuditLog({
                   sessionId,
                   action: "synthesis_output_guard_failed",
                   details: { trigger: "finalizing_to_completed", reason: finalizeResult.reason },
-                }).catch((e: any) => console.warn(`[SYNTH-GUARD] Audit log write failed for session ${sessionId}:`, e?.message));
+                }).catch((e: unknown) => console.warn(`[SYNTH-GUARD] Audit log write failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
               }
             } catch (err) {
               console.error(`[SEQ] Failed atomic finalization for session ${sessionId}:`, err);
@@ -1634,7 +1634,7 @@ async function runSequentialLoop(
           sessionId,
           action: "synthesis_safety_net_failed",
           details: { error: synthErr?.message || "Unknown", trigger: "sequential_loop_safety_net" },
-        }).catch((e: any) => console.warn(`[SYNTH] Audit log write failed for session ${sessionId}:`, e?.message));
+        }).catch((e: unknown) => console.warn(`[SYNTH] Audit log write failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
       }
     }
 
@@ -1683,8 +1683,8 @@ async function runSequentialLoop(
               if (!truthFinalizeResult.success) {
                 console.error(`[SYNTH-GUARD] Session ${sessionId}: Atomic finalization failed after completion truth — ${truthFinalizeResult.reason}. Marking failed.`);
                 await storage.updateSessionStatus(sessionId, "failed", routePhases.length);
-                await storage.updateSessionStandardError(sessionId, `SYNTHESIS_OUTPUT_MISSING: ${truthFinalizeResult.reason}`).catch((e: any) => console.warn(`[SYNTH-GUARD] updateSessionStandardError failed for session ${sessionId}:`, e?.message));
-                await storage.createAuditLog({ sessionId, action: "synthesis_output_guard_failed", details: { trigger: "completion_truth_passed", reason: truthFinalizeResult.reason } }).catch((e: any) => console.warn(`[SYNTH-GUARD] Audit log write failed for session ${sessionId}:`, e?.message));
+                await storage.updateSessionStandardError(sessionId, `SYNTHESIS_OUTPUT_MISSING: ${truthFinalizeResult.reason}`).catch((e: unknown) => console.warn(`[SYNTH-GUARD] updateSessionStandardError failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+                await storage.createAuditLog({ sessionId, action: "synthesis_output_guard_failed", details: { trigger: "completion_truth_passed", reason: truthFinalizeResult.reason } }).catch((e: unknown) => console.warn(`[SYNTH-GUARD] Audit log write failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
               }
             }
           }
@@ -1694,8 +1694,8 @@ async function runSequentialLoop(
             if (!nonDecisionFinalizeResult.success) {
               console.error(`[SYNTH-GUARD] Session ${sessionId}: Atomic finalization failed (non-decision) — ${nonDecisionFinalizeResult.reason}. Marking failed.`);
               await storage.updateSessionStatus(sessionId, "failed", routePhases.length);
-              await storage.updateSessionStandardError(sessionId, `SYNTHESIS_OUTPUT_MISSING: ${nonDecisionFinalizeResult.reason}`).catch((e: any) => console.warn(`[SYNTH-GUARD] updateSessionStandardError failed for session ${sessionId}:`, e?.message));
-              await storage.createAuditLog({ sessionId, action: "synthesis_output_guard_failed", details: { trigger: "non_decision_completion", reason: nonDecisionFinalizeResult.reason } }).catch((e: any) => console.warn(`[SYNTH-GUARD] Audit log write failed for session ${sessionId}:`, e?.message));
+              await storage.updateSessionStandardError(sessionId, `SYNTHESIS_OUTPUT_MISSING: ${nonDecisionFinalizeResult.reason}`).catch((e: unknown) => console.warn(`[SYNTH-GUARD] updateSessionStandardError failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+              await storage.createAuditLog({ sessionId, action: "synthesis_output_guard_failed", details: { trigger: "non_decision_completion", reason: nonDecisionFinalizeResult.reason } }).catch((e: unknown) => console.warn(`[SYNTH-GUARD] Audit log write failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
             }
           }
         }
@@ -1707,25 +1707,25 @@ async function runSequentialLoop(
             sessionId,
             action: "completion_truth_error",
             details: { error: String(ctErr), failureCode: "DECISION_OUTPUT_MISSING" },
-          }).catch((e: any) => console.warn(`[COMPLETION-TRUTH] Audit log write failed for session ${sessionId}:`, e?.message));
+          }).catch((e: unknown) => console.warn(`[COMPLETION-TRUTH] Audit log write failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
           await storage.updateSessionStatus(sessionId, "failed", routePhases.length).catch(err =>
             console.error(`[SEQ] Failed to mark decision session ${sessionId} as failed:`, err)
           );
-          await storage.updateSessionStandardError(sessionId, `DECISION_OUTPUT_MISSING: Completion truth check error — ${String(ctErr)}`).catch((e: any) => console.warn(`[COMPLETION-TRUTH] updateSessionStandardError failed for session ${sessionId}:`, e?.message));
+          await storage.updateSessionStandardError(sessionId, `DECISION_OUTPUT_MISSING: Completion truth check error — ${String(ctErr)}`).catch((e: unknown) => console.warn(`[COMPLETION-TRUTH] updateSessionStandardError failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
           await storage.updateSessionAdaptiveIntelligence(sessionId, {
             completionTruthFailure: { failureCode: "DECISION_OUTPUT_MISSING", reason: String(ctErr), timestamp: Date.now() },
-          }).catch((e: any) => console.warn(`[COMPLETION-TRUTH] updateSessionAdaptiveIntelligence failed for session ${sessionId}:`, e?.message));
+          }).catch((e: unknown) => console.warn(`[COMPLETION-TRUTH] updateSessionAdaptiveIntelligence failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
         } else {
           console.error(`[COMPLETION-TRUTH] Session ${sessionId}: Error during check — attempting atomic finalization for non-decision session:`, ctErr);
-          const errorFinalizeResult = await storage.atomicFinalizeSession(sessionId, routePhases.length).catch((e: any) => { console.warn(`[SYNTH-GUARD] atomicFinalizeSession failed for session ${sessionId}:`, e?.message); return null; });
+          const errorFinalizeResult = await storage.atomicFinalizeSession(sessionId, routePhases.length).catch((e: unknown) => { console.warn(`[SYNTH-GUARD] atomicFinalizeSession failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))); return null; });
           if (!errorFinalizeResult?.success) {
             const reason = errorFinalizeResult?.reason || "atomic finalization failed during error recovery";
             console.error(`[SYNTH-GUARD] Session ${sessionId}: Atomic finalization failed in error fallback — ${reason}. Marking failed.`);
             await storage.updateSessionStatus(sessionId, "failed", routePhases.length).catch(err =>
               console.error(`[SEQ] Failed to mark session ${sessionId} as failed:`, err)
             );
-            await storage.updateSessionStandardError(sessionId, `SYNTHESIS_OUTPUT_MISSING: ${reason}`).catch((e: any) => console.warn(`[SYNTH-GUARD] updateSessionStandardError failed for session ${sessionId}:`, e?.message));
-            await storage.createAuditLog({ sessionId, action: "synthesis_output_guard_failed", details: { trigger: "completion_truth_error_fallback", reason, error: String(ctErr) } }).catch((e: any) => console.warn(`[SYNTH-GUARD] Audit log write failed for session ${sessionId}:`, e?.message));
+            await storage.updateSessionStandardError(sessionId, `SYNTHESIS_OUTPUT_MISSING: ${reason}`).catch((e: unknown) => console.warn(`[SYNTH-GUARD] updateSessionStandardError failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+            await storage.createAuditLog({ sessionId, action: "synthesis_output_guard_failed", details: { trigger: "completion_truth_error_fallback", reason, error: String(ctErr) } }).catch((e: unknown) => console.warn(`[SYNTH-GUARD] Audit log write failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
           }
         }
       }
@@ -3175,7 +3175,7 @@ export async function registerRoutes(
       const protocols = await storage.getProtocols();
       res.json(protocols);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -3189,7 +3189,7 @@ export async function registerRoutes(
       }
       res.json(protocol);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -3218,7 +3218,7 @@ export async function registerRoutes(
       const sessions = await storage.getSessions();
       res.json(sessions);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -3233,7 +3233,7 @@ export async function registerRoutes(
       const reasons = await storage.getSessionFailureReasons(failedSessionIds);
       res.json(reasons);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -3274,7 +3274,7 @@ export async function registerRoutes(
       }
       res.json(session);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -3518,7 +3518,7 @@ export async function registerRoutes(
 
       res.json(result);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -3713,7 +3713,7 @@ export async function registerRoutes(
       const logs = await storage.getAuditLogs(sessionId);
       res.json(logs);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -3726,7 +3726,7 @@ export async function registerRoutes(
       const phases = await storage.getPhaseExecutions(sessionId);
       res.json(phases);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -3988,7 +3988,7 @@ export async function registerRoutes(
       const bans = await storage.listIpBans();
       res.json(bans);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -4001,7 +4001,7 @@ export async function registerRoutes(
       await storage.createAuditLog({ sessionId: null, action: "admin_ip_unbanned", details: { ip, timestamp: new Date().toISOString() } });
       res.json({ success: true });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -4019,7 +4019,7 @@ export async function registerRoutes(
       });
       res.json(enriched);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -4072,7 +4072,7 @@ export async function registerRoutes(
       await storage.createAuditLog({ sessionId: null, action: "admin_invite_updated", details: { inviteId: id, maxUses, timestamp: new Date().toISOString() } });
       res.json(updated);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -4107,7 +4107,7 @@ export async function registerRoutes(
       }));
       res.json(result);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -4120,7 +4120,7 @@ export async function registerRoutes(
       await storage.createAuditLog({ sessionId: null, action: "admin_invite_deleted", details: { inviteId: id, timestamp: new Date().toISOString() } });
       res.json({ success: true });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -4246,7 +4246,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       }
       res.json(personalization);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -4259,7 +4259,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       const requests = await storage.getAccessRequests(status || undefined);
       res.json(requests);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -4271,7 +4271,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       if (!request) return res.status(404).json({ message: "Request not found" });
       res.json(request);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -4344,7 +4344,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       res.json({ request: updated });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -4420,7 +4420,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         res.send(txt);
       }
     } catch (err: unknown) {
-      console.error(`[API] Error in route handler:`, err instanceof Error ? err.message : String(err));
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -4544,7 +4544,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       res.json({ userInput, finalOutput, sanitizedOutput, standardOutput, outputBundle, symbolExtractions, perspectiveAnalysis, compressionAudit, constraintSelection });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -4576,7 +4576,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       res.json({ constraintSelection, auditEvents: selectionLogs });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -4588,7 +4588,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       const sessions = await storage.getLogSessions();
       res.json(sessions);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -4602,7 +4602,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       const session = await storage.createLogSession({ title: title.trim(), startDate: new Date(startDate) });
       res.json(session);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -4613,7 +4613,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       await storage.deleteLogSession(Number(req.params.id));
       res.status(204).send();
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -4627,7 +4627,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       const waterLitersPer1m = parseFloat(await storage.getSetting("water_liters_per_1m_tokens") || "0.5");
       res.json({ inputPer1m, outputPer1m, waterLitersPer1m });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -4654,7 +4654,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       await storage.createAuditLog({ sessionId: null, action: "admin_pricing_updated", details: { inputPer1m, outputPer1m, waterLitersPer1m, timestamp: new Date().toISOString() } });
       res.json({ ok: true });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -4665,7 +4665,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       if (!(await requireAdminToken(req, res))) return;
       res.json({ enabled: true, mode: "deep-shield", locked: true });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -4675,7 +4675,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       if (!(await requireAdminToken(req, res))) return;
       res.json({ ok: true, enabled: true, mode: "deep-shield", locked: true, message: "Shield is always active (deep-shield). This setting cannot be changed." });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -4865,7 +4865,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         diffMetrics,
       });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -4956,7 +4956,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         },
       });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -4973,7 +4973,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       });
       res.json(functions);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -4985,7 +4985,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       if (!ef) return res.status(404).json({ message: "Emergent function not found" });
       res.json(ef);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -5012,7 +5012,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       res.json(updated);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -5062,7 +5062,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       res.json(updated);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -5073,7 +5073,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       const stats = await storage.getEmergentFunctionStats();
       res.json(stats);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -5179,7 +5179,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         pipelineHealthChecks
       });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -5214,7 +5214,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       res.json({ runId, status: "running" });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -5225,7 +5225,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       const latest = await storage.getLatestStressRun();
       res.json(latest || { runId: null });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -5237,7 +5237,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       if (!run) return res.status(404).json({ message: "Stress run not found" });
       res.json(run);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -5252,7 +5252,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       active.aborted = true;
       res.json({ message: "stop signal sent" });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -5289,7 +5289,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         });
       })().catch(err => console.error("[backfill] Unhandled error in backfill IIFE:", err));
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -5306,7 +5306,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       const result = await runBackfillForSession(sessionId);
       res.json({ sessionId, ...result });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -5363,7 +5363,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       res.json({ message: "Perspective analysis started", sessionId });
     } catch (err: unknown) {
-      console.error(`[API] Error in route handler:`, err instanceof Error ? err.message : String(err));
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -5400,7 +5400,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       return res.json({ status: "completed", result: runState.result });
     } catch (err: unknown) {
-      console.error(`[API] Error in route handler:`, err instanceof Error ? err.message : String(err));
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -5429,7 +5429,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         totalAnalyses: allLogs.rows.length,
       });
     } catch (err: unknown) {
-      console.error(`[API] Error in route handler:`, err instanceof Error ? err.message : String(err));
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -5536,7 +5536,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       res.json({ sessions, byIp, summary, waterRateLitersPer1m: waterRate });
     } catch (err: unknown) {
-      console.error(`[API] Error in route handler:`, err instanceof Error ? err.message : String(err));
+      logApiError(req, err);
       // err.message intentionally not leaked
       res.status(500).json({ message: "Internal server error." });
     }
@@ -5582,7 +5582,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       res.json(usage);
     } catch (err: unknown) {
-      console.error(`[API] Error in route handler:`, err instanceof Error ? err.message : String(err));
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -5783,7 +5783,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         topUsers,
       });
     } catch (err: unknown) {
-      console.error(`[API] Error in route handler:`, err instanceof Error ? err.message : String(err));
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -5913,7 +5913,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         })),
       });
     } catch (err: unknown) {
-      console.error(`[API] Error in route handler:`, err instanceof Error ? err.message : String(err));
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -6149,7 +6149,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
             decisionInevitable: false,
             inevitabilityReason: `Gate failed: ${(inevErr?.message || String(inevErr)).slice(0, 200)}`,
             ambiguityReason: "Inevitability gate failed — defaulting to full analysis",
-          }).catch((e: any) => console.warn(`[INEVITABILITY-GATE] updateSessionAdaptiveIntelligence failed for session ${session.id}:`, e?.message));
+          }).catch((e: unknown) => console.warn(`[INEVITABILITY-GATE] updateSessionAdaptiveIntelligence failed for session ${session.id}:`, (e instanceof Error ? e.message : String(e))));
         }
       }
 
@@ -6377,7 +6377,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       res.json({ runId: session.id, totalModules: phaseRoute.length, status: "running", routeProfile, routeComplexityTier, fullProtocolOverride: useFullProtocol });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err, "admin-test-run");
       if (adminKey) activeAdminTestRuns.delete(adminKey);
       res.status(500).json({ message: "Internal server error." });
     }
@@ -6539,7 +6539,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         },
       });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -6764,7 +6764,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       });
       res.json({ ok: true });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -6849,7 +6849,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       res.json({ sessionId: session.id, totalPhases: ALL_PHASE_IDS.length, status: "running" });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -6931,7 +6931,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         loopActive: activeSequentialLoops.has(sessionId),
       });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -6951,7 +6951,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       res.json({ sessionId, events });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -7182,7 +7182,7 @@ Respond with valid JSON only. Be concise and specific.`,
 
       res.json({ ok: true, sessionId, message: "Sequential loop resumed" });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -7211,7 +7211,7 @@ Respond with valid JSON only. Be concise and specific.`,
         totalSessions,
       });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -7223,7 +7223,7 @@ Respond with valid JSON only. Be concise and specific.`,
       const insights = await storage.getAllCreatorInsights();
       res.json(insights);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -7282,7 +7282,7 @@ Respond with valid JSON only. Be concise and specific.`,
 
       res.json({ imageBase64, prompt, cached: false });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -7301,7 +7301,7 @@ Respond with valid JSON only. Be concise and specific.`,
       const cert = await generateCertificate(sessionId);
       res.json(cert);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -7530,7 +7530,7 @@ Rules:
       if (!bundle) { logApiError(req, `Bundle reassembly returned null for session ${sessionId}`, "output-bundle"); return res.status(500).json({ message: "Bundle assembly failed" }); }
       res.json({ success: true, bundle: bundle.bundle });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -7785,7 +7785,7 @@ Rules:
       res.setHeader("Content-Type", "text/plain");
       res.send(lines);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -9508,7 +9508,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const layerSummary = await classifySessionLayers(sessionId, visibilityFilter);
       res.json(layerSummary);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -9576,7 +9576,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         routeMutationLog: mutLog,
       });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -9601,7 +9601,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         signals,
       });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -10115,7 +10115,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             ambiguityReason: "Inevitability gate failed — defaulting to full analysis",
             executionOverrideApplied: false,
             originalRouteDiscarded: false,
-          }).catch((e: any) => console.warn(`[INEVITABILITY-GATE] updateSessionAdaptiveIntelligence failed for session ${session.id}:`, e?.message));
+          }).catch((e: unknown) => console.warn(`[INEVITABILITY-GATE] updateSessionAdaptiveIntelligence failed for session ${session.id}:`, (e instanceof Error ? e.message : String(e))));
         }
       }
 
@@ -12695,7 +12695,7 @@ Rules:
         },
       });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -12872,7 +12872,7 @@ Rules:
       const customers = await storage.listPaypalCustomers();
       res.json(customers);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -12884,7 +12884,7 @@ Rules:
       const orgs = await storage.listBillingOrgs();
       res.json(orgs);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -12916,7 +12916,7 @@ Rules:
 
       res.json(customer);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -12939,7 +12939,7 @@ Rules:
 
       res.json({ success: true });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -12957,7 +12957,7 @@ Rules:
       const ledger = await storage.listCreditsLedger(org.id, 50);
       res.json({ org, keys, events, ledger });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -13014,7 +13014,7 @@ Rules:
       const org = await storage.updateBillingOrg(id, updates);
       res.json(org);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -13036,7 +13036,7 @@ Rules:
       const keys = await storage.listBillingApiKeys(orgId);
       res.json(keys.map(stripKeyHash));
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -13053,7 +13053,7 @@ Rules:
       const result = await storage.createBillingApiKey(orgId, label, scopes);
       res.json({ key: stripKeyHash(result.key), plaintext: result.plaintext });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -13069,7 +13069,7 @@ Rules:
       if (!key) return res.status(404).json({ message: "Key not found" });
       res.json(stripKeyHash(key));
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -13095,7 +13095,7 @@ Rules:
       const entry = await storage.addCredits(orgId, parsedAmount.toFixed(4), reason.trim());
       res.json(entry);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -13109,7 +13109,7 @@ Rules:
       const events = await storage.listBillingEvents(orgId, 200);
       res.json(events);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -13121,7 +13121,7 @@ Rules:
       const tiers = await storage.listProtocolTiers();
       res.json(tiers);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -13143,7 +13143,7 @@ Rules:
       });
       res.json(tier);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -13200,7 +13200,7 @@ Rules:
 
       res.json({ tierCosts, inputRate, outputRate });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -13639,7 +13639,7 @@ Rules:
       });
       res.json({ success: true, org: updated });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -13653,7 +13653,7 @@ Rules:
       if (!status) return res.status(404).json({ message: "Organization not found." });
       res.json(status);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -13684,7 +13684,7 @@ Rules:
       );
       res.json(withPlans);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -13695,7 +13695,7 @@ Rules:
       const plans = await storage.listSubscriptionPlans();
       res.json(plans);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -13727,7 +13727,7 @@ Rules:
       const plan = await storage.createSubscriptionPlan(parsed.data);
       res.status(201).json(plan);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err, "billing-plans");
       if (err.code === "23505") return res.status(409).json({ message: "A plan with that slug already exists." });
       res.status(500).json({ message: "Internal server error." });
     }
@@ -13747,7 +13747,7 @@ Rules:
       const updated = await storage.updateSubscriptionPlan(id, parsed.data);
       res.json(updated);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -13763,7 +13763,7 @@ Rules:
       const patterns = await storage.getCrossRunPatterns(filters);
       res.json(patterns);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -13774,7 +13774,7 @@ Rules:
       const summary = await storage.getCrossRunPatternSummary();
       res.json(summary);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -13786,7 +13786,7 @@ Rules:
       if (!pattern) return res.status(404).json({ message: "Pattern not found" });
       res.json(pattern);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -13825,7 +13825,7 @@ Rules:
       const updated = await storage.updateCrossRunPattern(id, updates);
       res.json(updated);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -13854,7 +13854,7 @@ Rules:
         driftWarnings: driftPatterns,
       });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -13872,7 +13872,7 @@ Rules:
       const patterns = await storage.getCrossRunPatternsBySession(sessionId);
       res.json({ message: "Pattern scan complete", patternsFound: patterns.length });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -13994,7 +13994,7 @@ Rules:
         results,
       });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14018,7 +14018,7 @@ Rules:
       const created = await storage.createBehavioralEvents(insertData);
       res.json({ count: created.length });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14029,7 +14029,7 @@ Rules:
       const events = await storage.getBehavioralEventsBySession(sessionId);
       res.json(events);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14042,7 +14042,7 @@ Rules:
       const events = await storage.getBehavioralEventsBySession(sessionId);
       res.json({ score: score || null, citations, eventCount: events.length });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14073,7 +14073,7 @@ Rules:
       const result = await executePhase15B({ sessionId, symbolStack: symbols, toneCodes, archetypes });
       res.json(result);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14205,7 +14205,7 @@ Rules:
         conflicts: transformedConflicts,
       });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14217,7 +14217,7 @@ Rules:
       const result = await executePhase9B({ sessionId });
       res.json(result);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14227,7 +14227,7 @@ Rules:
       const summary = await storage.getBehavioralResonanceSummary();
       res.json(summary);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14237,7 +14237,7 @@ Rules:
       const scores = await storage.getAllBehavioralResonanceScores();
       res.json(scores);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14248,7 +14248,7 @@ Rules:
       const patterns = await storage.getBehavioralPatterns({ emergentOnly });
       res.json(patterns);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14259,7 +14259,7 @@ Rules:
       const citations = await storage.getRecentResearchCitations(limit);
       res.json(citations);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14270,7 +14270,7 @@ Rules:
       const correlations = await getSymbolBehaviorCorrelations();
       res.json(correlations);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14322,7 +14322,7 @@ Rules:
       const relevantStatuses = statuses.filter(s => s.phase15Completed || s.behavioralEventCount > 0);
       res.json(relevantStatuses);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14338,7 +14338,7 @@ Rules:
       const patterns = await storage.getResonancePatterns(filters);
       res.json(patterns);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14350,7 +14350,7 @@ Rules:
       const summary = await getResonancePatternSummary();
       res.json(summary);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14361,7 +14361,7 @@ Rules:
       const emergent = await storage.getEmergentResonanceStructures();
       res.json(emergent);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14373,7 +14373,7 @@ Rules:
       if (!pattern) return res.status(404).json({ message: "Pattern not found" });
       res.json(pattern);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14384,7 +14384,7 @@ Rules:
       const logs = await storage.getPatternEvolutionLogs(Number(req.params.id));
       res.json(logs);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14396,7 +14396,7 @@ Rules:
       const logs = await storage.getAllPatternEvolutionLogs(limit);
       res.json(logs);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14422,7 +14422,7 @@ Rules:
       });
       res.status(201).json(evidence);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14441,7 +14441,7 @@ Rules:
       }
       res.json(report);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14457,7 +14457,7 @@ Rules:
       const result = await evaluateEvidence(Number(evidenceId));
       res.json(result);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14476,7 +14476,7 @@ Rules:
       }
       res.status(201).json(result);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14488,7 +14488,7 @@ Rules:
       const evidence = await storage.listEvidenceObjects(limit);
       res.json(evidence);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14506,7 +14506,7 @@ Rules:
       }));
       res.json({ evidence, claims: claimsWithScores });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14519,7 +14519,7 @@ Rules:
       const evidence = await storage.quarantineEvidence(Number(req.params.id), reason);
       res.json(evidence);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14530,7 +14530,7 @@ Rules:
       const evidence = await storage.flagAdversarialEvidence(Number(req.params.id));
       res.json(evidence);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14548,7 +14548,7 @@ Rules:
       );
       res.json(result);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14561,7 +14561,7 @@ Rules:
       await storage.removeCorruptedPattern(Number(req.params.id), reason);
       res.json({ success: true });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14573,7 +14573,7 @@ Rules:
       const memory = await storage.listEcpePatternMemory(limit);
       res.json(memory);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14617,7 +14617,7 @@ Rules:
 
       res.json({ nodes, edges });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14637,7 +14637,7 @@ Rules:
       const result = await detectConflictPair(sessionId, claimIdA, claimIdB);
       res.json(result);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14655,7 +14655,7 @@ Rules:
       const result = await resolveConflictPair(sessionId, claimIdA, claimIdB);
       res.json(result);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14672,7 +14672,7 @@ Rules:
       const report = await runConflictDetection(sessionId);
       res.json(report);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -14692,7 +14692,7 @@ Rules:
       ]);
       res.json({ conflicts, weightAdjustments: weightAdj, quarantined, patternSafety });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -15242,7 +15242,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       const result = await storage.getGoalValidationResult(sessionId);
       res.json(result || null);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -15260,7 +15260,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
         goalValidation: goalValidation || null,
       });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -15429,7 +15429,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
           await storage.updateBenchmarkResult(resultRow.id, {
             status: "failed",
             errorMessage,
-          }).catch((e: any) => console.warn(`[BENCHMARK] updateBenchmarkResult failed:`, e?.message));
+          }).catch((e: unknown) => console.warn(`[BENCHMARK] updateBenchmarkResult failed:`, (e instanceof Error ? e.message : String(e))));
         }
       })();
     } catch (err: any) {
@@ -15756,7 +15756,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
         console.log(`[BENCHMARK-BATCH] Run ${runRow.id} complete: ${completedCount} succeeded, ${failedCount} failed, ${pWins} protocol wins`);
       })().catch(err => {
         console.error(`[BENCHMARK-BATCH] Run ${runRow.id} crashed:`, err);
-        storage.updateBenchmarkRun(runRow.id, { status: "failed", completedAt: new Date() }).catch((e: any) => console.warn(`[BENCHMARK-BATCH] updateBenchmarkRun failed for run ${runRow.id}:`, e?.message));
+        storage.updateBenchmarkRun(runRow.id, { status: "failed", completedAt: new Date() }).catch((e: unknown) => console.warn(`[BENCHMARK-BATCH] updateBenchmarkRun failed for run ${runRow.id}:`, (e instanceof Error ? e.message : String(e))));
       });
     } catch (err: any) {
       console.error("[BENCHMARK-BATCH] Batch run error:", err);
@@ -15837,7 +15837,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       const updated = await storage.updateBenchmarkCase(id, { approved: true });
       res.json(updated);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -15850,7 +15850,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       const updated = await storage.updateBenchmarkCase(id, { approved: false });
       res.json(updated);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -15863,7 +15863,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       const updated = await storage.updateBenchmarkCase(id, { featured: true });
       res.json(updated);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -15876,7 +15876,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       const updated = await storage.updateBenchmarkCase(id, { featured: false });
       res.json(updated);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -15889,7 +15889,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       const updated = await storage.updateBenchmarkCase(id, { archived: true });
       res.json(updated);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -15902,7 +15902,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       const updated = await storage.updateBenchmarkCase(id, { archived: false });
       res.json(updated);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -15939,7 +15939,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       const duplicate = await storage.createBenchmarkCase(duplicateData);
       res.json(duplicate);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -15952,7 +15952,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       await storage.deleteBenchmarkCase(id);
       res.json({ success: true });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -15965,7 +15965,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       const updated = await storage.updateBenchmarkCase(id, { approved: false, featured: false });
       res.json(updated);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -15978,7 +15978,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       const updated = await storage.updateBenchmarkCase(id, { approved: true });
       res.json(updated);
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -16012,7 +16012,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       };
       res.json({ preview, isPublished: existing.approved && !existing.archived });
     } catch (err: any) {
-      console.error(`[API] Error in route handler:`, err?.message || err);
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
