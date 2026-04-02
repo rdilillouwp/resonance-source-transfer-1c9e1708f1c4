@@ -78,6 +78,11 @@ export interface IStorage {
   getActiveInProgressSessions(): Promise<Session[]>;
   getSession(id: number): Promise<Session | undefined>;
   createSession(session: InsertSession & { executionMode?: string; displayMode?: string }): Promise<Session>;
+  createSessionWithAuditLogs(
+    session: InsertSession & { executionMode?: string; displayMode?: string },
+    inputAudit: { prompt: string; details: Record<string, unknown> },
+    routeAudit: { details: Record<string, unknown> },
+  ): Promise<Session>;
   updateSessionStatus(id: number, status: string, phaseIndex: number, adminOverride?: boolean, expectedStatus?: string): Promise<Session>;
   atomicFinalizeSession(id: number, phaseIndex: number): Promise<{ success: boolean; session: Session; reason?: string }>;
   updateSessionPhaseRoute(id: number, phaseRoute: string[]): Promise<Session>;
@@ -600,6 +605,44 @@ export class DatabaseStorage implements IStorage {
       details: { shielded: true, mode: "deep-shield", timestamp: new Date().toISOString() },
     }).catch(err => console.error(`[audit] Failed to write session_shielded_mode for session ${created.id}:`, err));
     return created;
+  }
+
+  async createSessionWithAuditLogs(
+    session: InsertSession & { executionMode?: string; displayMode?: string },
+    inputAudit: { prompt: string; details: Record<string, unknown> },
+    routeAudit: { details: Record<string, unknown> },
+  ): Promise<Session> {
+    return await db.transaction(async (tx) => {
+      const [created] = await tx.insert(sessions).values({
+        ...session,
+        status: "in_progress",
+        currentPhaseIndex: 0,
+        executionMode: session.executionMode || "user",
+        executionVersion: session.executionVersion || "governor-v1",
+        protocolVersion: session.protocolVersion || "1.1",
+      }).returning();
+
+      await tx.insert(auditLogs).values({
+        sessionId: created.id,
+        action: "session_shielded_mode",
+        details: { shielded: true, mode: "deep-shield", timestamp: new Date().toISOString() },
+      });
+
+      await tx.insert(auditLogs).values({
+        sessionId: created.id,
+        action: "session_input",
+        prompt: inputAudit.prompt,
+        details: inputAudit.details,
+      });
+
+      await tx.insert(auditLogs).values({
+        sessionId: created.id,
+        action: "route_selection",
+        details: routeAudit.details,
+      });
+
+      return created;
+    });
   }
 
   async updateSessionStatus(id: number, status: string, phaseIndex: number, adminOverride: boolean = false, expectedStatus?: string): Promise<Session> {

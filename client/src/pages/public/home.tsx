@@ -673,8 +673,13 @@ export default function PublicHome() {
     pollRef.current = setInterval(poll, POLLING_INTERVAL_ACTIVE_MS);
   };
 
+  const runSubmitGuardRef = useRef(false);
+
   const handleRun = async () => {
     if (!input.trim() && !imageData) return;
+    if (runState === "running") return;
+    if (runSubmitGuardRef.current) return;
+    runSubmitGuardRef.current = true;
     const pInfo = PROVIDER_LIST.find(p => p.id === provider);
     const isProviderIntegrated = pInfo?.integrated || adminIntegratedProviders.includes(provider);
     const userApiKey = !isProviderIntegrated
@@ -714,6 +719,15 @@ export default function PublicHome() {
         setIsAdmin(false);
         setAdminIntegratedProviders([]);
         throw new Error("Access token invalid. Please re-enter your invite code.");
+      }
+      if (res.status === 409) {
+        const body = await res.json().catch(() => ({}));
+        if (body.activeSessionId) {
+          setSessionId(body.activeSessionId);
+          startPolling(body.activeSessionId, accessToken ?? undefined);
+          return;
+        }
+        throw new Error(body.message || "A run is already in progress.");
       }
       if (res.status === 403) {
         const body = await res.json();
@@ -777,6 +791,8 @@ export default function PublicHome() {
       refreshTokenInfo();
     } catch (err: any) {
       setRunState("error"); setError(err.message);
+    } finally {
+      runSubmitGuardRef.current = false;
     }
   };
 

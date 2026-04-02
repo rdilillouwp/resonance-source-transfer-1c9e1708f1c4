@@ -6,7 +6,7 @@ import type { CrossRunPattern, PhaseExecution, AuditLog, Session, InsertBenchmar
 import type { OutputBundle } from "@shared/canonical-types";
 import { sessions, auditLogs, crossRunPatterns, resonancePatterns, organizations, inviteCodes, userSessions, evidenceClaims, billingOrganizations, creditsLedger, phaseExecutions } from "@shared/schema";
 import { db, startPoolHealthCheck, startPoolMetricsLogging } from "./db";
-import { sql, eq, and, or, desc, ilike } from "drizzle-orm";
+import { sql, eq, and, or, desc, ilike, gte, lte } from "drizzle-orm";
 import { api } from "@shared/routes";
 import { z } from "zod";
 import { readFileSync } from "fs";
@@ -3306,6 +3306,112 @@ export async function registerRoutes(
       watchdogInFlight = false;
     }
   }, 90 * 1000);
+
+  setInterval(async () => {
+    try {
+      const now = Date.now();
+      const ghostCutoff = 30 * 1000;
+      const maxAge = 10 * 60 * 1000;
+      const minCreatedAt = new Date(now - maxAge);
+      const maxCreatedAt = new Date(now - ghostCutoff);
+
+      const candidateSessions = await db.select().from(sessions)
+        .where(and(
+          sql`status IN ('in_progress', 'completed')`,
+          gte(sessions.createdAt, minCreatedAt),
+          lte(sessions.createdAt, maxCreatedAt),
+        ));
+
+      for (const s of candidateSessions) {
+        const sessionAge = now - new Date(s.createdAt).getTime();
+
+        if (s.status === "in_progress") {
+          const logs = await storage.getAuditLogs(s.id, 50);
+          const hasSessionInput = logs.some(l => l.action === "session_input");
+          if (!hasSessionInput) {
+            console.warn(`[GHOST-WATCHDOG] Session ${s.id}: No session_input audit log after ${Math.round(sessionAge / 1000)}s — marking failed (no_input_recorded)`);
+            await storage.updateSessionStatus(s.id, "failed", 0);
+            await storage.createAuditLog({
+              sessionId: s.id,
+              action: "ghost_session_detected",
+              details: {
+                reason: "no_input_recorded",
+                sessionAgeMs: sessionAge,
+                status: s.status,
+                phaseRoute: s.phaseRoute,
+                detectedAt: now,
+              },
+            });
+            if (s.userSessionId) {
+              const userSess = await storage.getUserSessionById(s.userSessionId).catch(() => null);
+              if (userSess?.sessionToken) {
+                await storage.tryUnmarkSessionTokenUsed(userSess.sessionToken).catch(() => {});
+              }
+              if (userSess?.inviteCodeId) {
+                await storage.decrementInviteCodeUseCount(userSess.inviteCodeId).catch(() => {});
+              }
+            }
+          }
+        }
+
+        if (s.status === "in_progress" && sessionAge > 60 * 1000) {
+          const logs = await storage.getAuditLogs(s.id, 50);
+          const hasSessionInput = logs.some(l => l.action === "session_input");
+          if (hasSessionInput) {
+            const phaseExecs = await storage.getPhaseExecutions(s.id).catch(() => []);
+            const hasHeartbeat = logs.some(l => l.action === "phase_heartbeat" || l.action === "heartbeat");
+            if (phaseExecs.length === 0 && !hasHeartbeat) {
+              console.warn(`[GHOST-WATCHDOG] Session ${s.id}: Has session_input but no phase executions and no heartbeat after ${Math.round(sessionAge / 1000)}s — marking failed (execution_pipeline_stalled)`);
+              await storage.updateSessionStatus(s.id, "failed", 0);
+              await storage.createAuditLog({
+                sessionId: s.id,
+                action: "ghost_session_detected",
+                details: {
+                  reason: "execution_pipeline_stalled",
+                  sessionAgeMs: sessionAge,
+                  hasSessionInput: true,
+                  phaseExecutionCount: 0,
+                  detectedAt: now,
+                },
+              });
+              if (s.userSessionId) {
+                const userSess = await storage.getUserSessionById(s.userSessionId).catch(() => null);
+                if (userSess?.sessionToken) {
+                  await storage.tryUnmarkSessionTokenUsed(userSess.sessionToken).catch(() => {});
+                }
+                if (userSess?.inviteCodeId) {
+                  await storage.decrementInviteCodeUseCount(userSess.inviteCodeId).catch(() => {});
+                }
+              }
+            }
+          }
+        }
+
+        if (s.status === "completed") {
+          const logs = await storage.getAuditLogs(s.id, 50);
+          const hasSessionInput = logs.some(l => l.action === "session_input");
+          const phaseExecs = await storage.getPhaseExecutions(s.id).catch(() => []);
+          if (!hasSessionInput && phaseExecs.length === 0) {
+            console.warn(`[GHOST-WATCHDOG] Session ${s.id}: Completed with no session_input and no phase executions — reclassifying as failed`);
+            await storage.updateSessionStatus(s.id, "failed", s.currentPhaseIndex ?? 0);
+            await storage.createAuditLog({
+              sessionId: s.id,
+              action: "ghost_session_reclassified",
+              details: {
+                reason: "completed_without_execution",
+                previousStatus: "completed",
+                phaseExecutionCount: 0,
+                hasSessionInput: false,
+                detectedAt: now,
+              },
+            });
+          }
+        }
+      }
+    } catch (err) {
+      console.error("[GHOST-WATCHDOG] Ghost session detection error:", err);
+    }
+  }, 60 * 1000);
 
   // --- PROTOCOLS ---
   app.get(api.protocols.list.path, async (req, res) => {
@@ -9886,6 +9992,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
   // --- PUBLIC RUN (no internals exposed) ---
   app.post("/api/public/run", async (req, res) => {
+    let _sessionRef: Session | null = null;
     try {
       if (isDrainingMode()) {
         return res.status(503).json({ message: "Server is restarting. Please try again in a moment." });
@@ -10065,6 +10172,16 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }
       }
 
+      if (runUserSession && !isAdminSession) {
+        const existingActive = await storage.findActiveSessionByUserSession(runUserSession.id);
+        if (existingActive) {
+          return res.status(409).json({
+            message: "A run is already in progress. Please wait for it to complete.",
+            activeSessionId: existingActive.id,
+          });
+        }
+      }
+
       if (runToken && !isAdminSession) {
         const claimed = await storage.tryMarkSessionTokenUsed(runToken);
         if (!claimed) {
@@ -10113,19 +10230,74 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       const authAccount = await getAuthenticatedAccount(req);
 
-      const session = await storage.createSession({
-        protocolId: protocol.id,
-        provider,
-        phaseRoute,
-        routeProfile,
-        clientIp,
-        inviteCodeId: runUserSession?.inviteCodeId ?? null,
-        userSessionId: runUserSession?.id ?? null,
-        analysisType: analysisType ?? null,
-        deviceInfo,
-        executionMode: isAdminSession ? "admin" : "user",
-        accountId: authAccount?.id ?? null,
-      });
+      if (!Array.isArray(phaseRoute) || phaseRoute.length === 0) {
+        console.error(`[PUBLIC RUN] Invalid phase route — cannot create session. phaseRoute=${JSON.stringify(phaseRoute)}`);
+        if (runToken && !isAdminSession) {
+          await storage.tryUnmarkSessionTokenUsed(runToken).catch(() => {});
+          if (runUserSession?.inviteCodeId) {
+            await storage.decrementInviteCodeUseCount(runUserSession.inviteCodeId).catch(() => {});
+          }
+        }
+        return res.status(500).json({ message: "Routing failed. Please try again." });
+      }
+
+      try {
+        _sessionRef = await storage.createSessionWithAuditLogs(
+          {
+            protocolId: protocol.id,
+            provider,
+            phaseRoute,
+            routeProfile,
+            clientIp,
+            inviteCodeId: runUserSession?.inviteCodeId ?? null,
+            userSessionId: runUserSession?.id ?? null,
+            analysisType: analysisType ?? null,
+            deviceInfo,
+            executionMode: isAdminSession ? "admin" : "user",
+            accountId: authAccount?.id ?? null,
+          },
+          {
+            prompt: input,
+            details: { inputLength: input.length, contentType: inputContentType, routeProfile, provider },
+          },
+          {
+            details: {
+              profile: routeProfile,
+              phaseCount: phaseRoute.length,
+              phases: phaseRoute,
+              rationale: routeRationale,
+              analysisType: analysisType ?? null,
+              complexityTier: detected.complexityTier,
+              routeDepthLabel: detected.routeDepthLabel,
+              routeMutationLog: detected.routeMutationLog,
+              routeTrace: {
+                routeCandidate: detected.complexityTier,
+                routeFinal: routeProfile,
+                bypassEligible: lowDepthCandidate,
+                bypassReason: lowDepthCandidate ? "low-depth classifier matched" : "low-depth classifier rejected",
+                depthCalibrationFired: (detected.routeMutationLog as RouteMutationLog | null)?.depthCalibration?.overrideToFullProtocol ?? false,
+                depthCalibrationReasons: (detected.routeMutationLog as RouteMutationLog | null)?.depthCalibration?.firedReasons ?? [],
+                wordCount: input.trim().split(/\s+/).filter(Boolean).length,
+                routeDecisionPath: routeRationale.join(" → "),
+              },
+            },
+          },
+        );
+      } catch (sessionSetupErr: any) {
+        console.error(`[PUBLIC RUN] Transactional session creation failed:`, sessionSetupErr?.message || sessionSetupErr);
+        if (runToken && !isAdminSession) {
+          await storage.tryUnmarkSessionTokenUsed(runToken).catch(() => {});
+          if (runUserSession?.inviteCodeId) {
+            await storage.decrementInviteCodeUseCount(runUserSession.inviteCodeId).catch(() => {});
+          }
+        }
+        return res.status(500).json({ message: "Failed to initialize session. Please try again." });
+      }
+
+      if (!_sessionRef) {
+        return res.status(500).json({ message: "Failed to initialize session." });
+      }
+      const session = _sessionRef;
 
       const userDisplayPreference = runUserSession?.displayModePreference ?? null;
       const sessionDisplayMode = detectDisplayMode(
@@ -10144,38 +10316,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         version: protocol.version,
         definition: protocol.definition as { phases: any[] },
       };
-
-      await storage.createAuditLog({
-        sessionId: session.id,
-        action: "session_input",
-        prompt: input,
-        details: { inputLength: input.length, contentType: inputContentType, routeProfile, provider },
-      });
-
-      await storage.createAuditLog({
-        sessionId: session.id,
-        action: "route_selection",
-        details: {
-          profile: routeProfile,
-          phaseCount: phaseRoute.length,
-          phases: phaseRoute,
-          rationale: routeRationale,
-          analysisType: analysisType ?? null,
-          complexityTier: detected.complexityTier,
-          routeDepthLabel: detected.routeDepthLabel,
-          routeMutationLog: detected.routeMutationLog,
-          routeTrace: {
-            routeCandidate: detected.complexityTier,
-            routeFinal: routeProfile,
-            bypassEligible: lowDepthCandidate,
-            bypassReason: lowDepthCandidate ? "low-depth classifier matched" : "low-depth classifier rejected",
-            depthCalibrationFired: (detected.routeMutationLog as RouteMutationLog | null)?.depthCalibration?.overrideToFullProtocol ?? false,
-            depthCalibrationReasons: (detected.routeMutationLog as RouteMutationLog | null)?.depthCalibration?.firedReasons ?? [],
-            wordCount: input.trim().split(/\s+/).filter(Boolean).length,
-            routeDecisionPath: routeRationale.join(" → "),
-          },
-        },
-      });
 
       const governorClassification = governorClassifyInput(input);
       const governorPreflight = governorPreflightSufficiency(input);
@@ -10598,6 +10738,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         );
       }
 
+      let executionPipelinePhaseStarted = false;
+
       (async () => {
         const tryRefundStandardRun = async () => {
           if (isAdminSession) return;
@@ -10655,6 +10797,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               }
             }
 
+            executionPipelinePhaseStarted = true;
             const advResult = await advanceSession(session.id, protocolDef, enrichedInput, provider, resolvedUserApiKey, inputContentType, imageData, effectiveAnalysisType);
             const currentPhaseId = liveRoute[i];
             if (advResult.success && currentPhaseId) {
@@ -10771,6 +10914,31 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }
       })().catch(err => console.error(`[PUBLIC RUN] Unhandled error in background IIFE for session ${session.id}:`, err));
 
+      setTimeout(async () => {
+        if (!executionPipelinePhaseStarted) {
+          console.error(`[FAST-FAIL] Session ${session.id}: Execution pipeline phase not started within 10 seconds — marking failed`);
+          try {
+            const currentSess = await storage.getSession(session.id);
+            if (currentSess && currentSess.status === "in_progress") {
+              await storage.updateSessionStatus(session.id, "failed", 0);
+              await storage.createAuditLog({
+                sessionId: session.id,
+                action: "execution_pipeline_not_started",
+                details: { reason: "execution_pipeline_not_started", timeoutMs: 10000, timestamp: Date.now() },
+              });
+              if (runToken && !isAdminSession) {
+                await storage.tryUnmarkSessionTokenUsed(runToken).catch(() => {});
+                if (runUserSession?.inviteCodeId) {
+                  await storage.decrementInviteCodeUseCount(runUserSession.inviteCodeId).catch(() => {});
+                }
+              }
+            }
+          } catch (ffErr) {
+            console.error(`[FAST-FAIL] Error handling fast-fail for session ${session.id}:`, ffErr);
+          }
+        }
+      }, 10000);
+
       console.log(`[ROUTE-DEBUG] Session ${session.id}: activePhaseRoute.length=${activePhaseRoute.length}, phaseRoute.length=${phaseRoute.length}, tier=${detected.complexityTier}, scPath=${sessionInevitableMode.active ? "DECISION_OVERRIDE_BYPASS" : "standard"}, userMode=${executionModeUser || "none"}`);
 
       if (sessionInevitableMode.active) {
@@ -10788,6 +10956,16 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       });
     } catch (err: any) {
       console.error("[PUBLIC] Error starting run:", err);
+      if (_sessionRef) {
+        storage.updateSessionStatus(_sessionRef.id, "failed", 0).catch(e =>
+          console.error(`[PUBLIC RUN] Failed to mark session ${_sessionRef!.id} as failed after outer error:`, e)
+        );
+        storage.createAuditLog({
+          sessionId: _sessionRef.id,
+          action: "session_setup_failed",
+          details: { error: String(err?.message || err).slice(0, 500), stage: "post_creation_setup" },
+        }).catch(() => {});
+      }
       res.status(500).json({ message: "Internal server error." });
     }
   });
