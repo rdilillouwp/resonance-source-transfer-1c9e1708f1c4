@@ -372,6 +372,15 @@ function deriveTensionConstraint(decision: string, context: string): { shortForm
   const overrideLabel   = isStaying ? best.stayOverride   : best.forwardOverride;
   const fullPhrase      = `${constraintLabel} creates a ${best.horizon} constraint that outweighs ${overrideLabel}`;
   console.log(`[TENSION-RESOLVER] derived constraint from ${best.name} axis (${best.score} signals): "${fullPhrase}"`);
+
+  // Validate: shortForm must be ≤ 15 words per spec.
+  const shortFormWords = constraintLabel.split(/\s+/).filter(Boolean).length;
+  if (shortFormWords > 15) {
+    const trimmed = constraintLabel.split(/\s+/).slice(0, 15).join(" ");
+    console.error(`[TENSION-RESOLVER] shortForm exceeded 15 words (${shortFormWords}) — trimmed to: "${trimmed}"`);
+    return { shortForm: trimmed };
+  }
+
   return { shortForm: constraintLabel };
 }
 
@@ -601,8 +610,10 @@ function augmentReversalBullets(
     /improv|resolv|better|recover|stabiliz|progres|no longer|lift|remov/i.test(b)
   );
   if (!hasConstraintWeakening && constraintClean.length > 10) {
+    // Use the concrete constraint label directly — avoid generic placeholder prefixes.
+    const cap = constraintClean[0].toUpperCase() + constraintClean.slice(1);
     augmented.push(
-      `The core constraint eases — ${constraintClean} becomes less urgent or resolves entirely`
+      `${cap} eases — it becomes less urgent or resolves entirely`
     );
   }
 
@@ -611,8 +622,10 @@ function augmentReversalBullets(
     /new role|alternative|offer|option|opportunity|flexibility|remote|adjust/i.test(b)
   );
   if (!hasAlternativeImprovement && augmented.length < 4) {
+    // Reference the concrete constraint rather than "core tension" or "core constraint"
+    const condRef = constraintClean.length > 10 ? constraintClean : "the conditions that make this choice necessary";
     augmented.push(
-      `A better alternative emerges — one that resolves the core tension and makes the current choice no longer necessary`
+      `A materially better alternative emerges — one that eliminates ${condRef} and makes the current choice unnecessary`
     );
   }
 
