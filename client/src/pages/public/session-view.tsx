@@ -316,7 +316,8 @@ function mapSectionTitle(raw: string): string {
 }
 
 // Maps known public heading text → ParsedBriefData fields
-const PUBLIC_HEADING_MAP: Record<string, "decision" | "reason" | "risk" | "reversal" | "action" | "trust" | "signal"> = {
+const PUBLIC_HEADING_MAP: Record<string, "decision" | "reason" | "risk" | "reversal" | "action" | "trust" | "signal" | "strip"> = {
+  "status strip": "strip",
   "decision": "decision",
   "why this is the right call": "reason",
   "main risk": "risk",
@@ -364,7 +365,7 @@ function parsePublicFormatBrief(text: string): ParsedBriefData {
     else if (role === "reversal") sections.push({ rawTitle: heading, userTitle: "What Would Change This", content });
     else if (role === "action") sections.push({ rawTitle: heading, userTitle: "What To Do Next", content });
     else if (role === "trust") trustLine = content;
-    // skip "signal" — it's internal scoring
+    // skip "signal" and "strip" — signal is internal scoring; strip is rendered by StatusRibbon
   }
 
   return { decision, primaryRisk, mainParagraph, trustLine, sections, cleanText: text };
@@ -420,8 +421,8 @@ function parseProtocolBrief(rawText: string | null): ParsedBriefData {
   const isLockedFormat = /^DECISION:\s+\S/m.test(rawText);
   if (isLockedFormat) return parseLockedFormatBrief(rawText);
 
-  // Detect public format: starts with "Decision" heading (title-case, no colon)
-  const isPublicFormat = /^Decision\s*\n/m.test(rawText);
+  // Detect public format: starts with "Status strip" (new) or "Decision" heading (title-case, no colon)
+  const isPublicFormat = /^Status strip\s*\n/m.test(rawText) || /^Decision\s*\n/m.test(rawText);
   if (isPublicFormat) return parsePublicFormatBrief(rawText);
 
   // Fallback: treat the whole text as main paragraph

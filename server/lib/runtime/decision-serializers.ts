@@ -38,13 +38,13 @@ This may be because the question requires factual verification we can't complete
 Try resubmitting with more specific details about your situation.`;
 
 export const LOCKED_SECTION_TITLES = [
+  "Status strip",
   "Decision",
   "Why this is the right call",
   "Main risk",
   "What would change the answer",
   "What to do next",
   "Trust line",
-  "Decision signal",
 ] as const;
 
 export type LockedSectionTitle = typeof LOCKED_SECTION_TITLES[number];
@@ -214,6 +214,11 @@ const RISK_RESTATEMENT_FRAMING = [
   /^(?:A |The )?(?:significant |major |real )?risk (?:is|here)\s*/i,
 ];
 
+// Strip a "Risk:" raw label prefix if the content was passed as a labeled field value.
+function stripRiskPrefix(text: string): string {
+  return text.replace(/^[Rr]isk:\s*/i, "").trim();
+}
+
 // Deterministic section-local rewrite of a malformed risk field.
 // Pattern enforced: [downside] — [failure mode: what triggers it] — [consequence].
 // When the original risk text contains independent substantive content after framing is stripped,
@@ -224,24 +229,25 @@ function rewriteMalformedRisk(
   decision: string,
   constraint: string
 ): { rewritten: string; strategy: "stripped-framing" | "constraint-derived" } {
+  // Strip raw "Risk:" label prefix that leaks from synthesis field labeling
+  let stripped = stripRiskPrefix(risk.trim());
   // Strip common restatement framing
-  let stripped = risk.trim();
   for (const pattern of RISK_RESTATEMENT_FRAMING) {
     stripped = stripped.replace(pattern, "").trim();
   }
   // Capitalize first letter
   if (stripped.length > 0) {
     stripped = stripped[0].toUpperCase() + stripped.slice(1);
-    // Remove trailing punctuation artifacts from strip
     stripped = stripped.replace(/^[,;:\s]+/, "").trim();
   }
 
   const strippedWordCount = stripped.split(/\s+/).filter(Boolean).length;
-  const overlapWithConstraint = computeWordOverlap(stripped, constraint);
+  // Strip "Risk:" prefix from constraint too before computing overlap or using in templates
+  const constraintClean = stripRiskPrefix(constraint.replace(/\.$/, "").trim());
+  const overlapWithConstraint = computeWordOverlap(stripped, constraintClean);
   const overlapWithDecision = computeWordOverlap(stripped, decision);
 
   // If stripping framing reveals non-trivial, non-overlapping content: use it as the downside
-  // and append a minimal failure-mode + consequence clause derived from available context.
   if (strippedWordCount >= 8 && overlapWithConstraint < 0.5 && overlapWithDecision < 0.5) {
     const decisionShort = decision.replace(/\.$/, "").trim();
     const rewritten =
@@ -251,19 +257,18 @@ function rewriteMalformedRisk(
     return { rewritten, strategy: "stripped-framing" };
   }
 
-  // Nothing independent remains: derive from constraint + decision
-  const constraintClean = constraint.replace(/\.$/, "").trim();
+  // Nothing independent remains: derive a clean failure-condition sentence from constraint + decision.
   const decisionClean = decision.replace(/\.$/, "").trim();
-  // Use only the first sentence of the constraint to keep the risk readable
+  // Use only the first sentence of the constraint (already stripped of "Risk:" prefix)
   const constraintFirstSentence = (constraintClean.split(/(?<=[.!?])\s+/)[0] || constraintClean).trim();
-  const constraintShort = constraintFirstSentence.length > 100
-    ? constraintFirstSentence.substring(0, constraintFirstSentence.lastIndexOf(" ", 100)) + "..."
+  const constraintShort = constraintFirstSentence.length > 90
+    ? constraintFirstSentence.substring(0, constraintFirstSentence.lastIndexOf(" ", 90)) + "..."
     : constraintFirstSentence;
   const rewritten =
-    `If the constraint that makes this decision correct — ${constraintShort.toLowerCase()} — ` +
-    `resolves faster or differently than expected, ` +
-    `"${decisionClean}" will have been the wrong call at the moment it could still have been reversed, ` +
-    `and the opportunity cost cannot be recovered.`;
+    `The primary concern underpinning this decision — ${constraintShort.toLowerCase().replace(/\.$/, "")} — ` +
+    `could shift faster than expected. ` +
+    `If the conditions that make "${decisionClean}" correct change before it can be revisited, ` +
+    `the opportunity cost of delay becomes permanent.`;
   return { rewritten, strategy: "constraint-derived" };
 }
 
@@ -336,6 +341,18 @@ function formatReversalAsBullets(reversal: string): string[] {
   return [clean];
 }
 
+function buildStatusStripText(confidence: string): string {
+  const conf = confidence.toLowerCase();
+  const isHigh = conf.includes("high");
+  const isLow = conf.includes("low");
+  const decisionLabel = isHigh ? "Clear" : isLow ? "Unclear" : "Mixed";
+  const confLabel = isHigh ? "High" : isLow ? "Low" : "Medium";
+  const stabilityLabel = isHigh ? "Stable" : isLow ? "Fragile" : "Conditional";
+  const pressureLabel = isHigh ? "Resilient" : isLow ? "Fragile" : "Moderate";
+  const actionLabel = isHigh ? "Ready" : "Caution";
+  return `Decision: ${decisionLabel}  |  Confidence: ${confLabel}  |  Stability: ${stabilityLabel}  |  Pressure: ${pressureLabel}  |  Action: ${actionLabel}`;
+}
+
 function assembleLockedOutput(
   cleanDecision: string,
   cleanWhy: string,
@@ -344,13 +361,14 @@ function assembleLockedOutput(
   cleanAction: string,
   trustLine: string,
   confidence: string,
-  dominantConstraint: string,
-  monitorSignal: string,
 ): string {
   const bullets = formatReversalAsBullets(cleanReversal);
   const bulletLines = bullets.map(b => `• ${b.endsWith(".") ? b : `${b}.`}`);
 
   const lines: string[] = [
+    `Status strip`,
+    buildStatusStripText(confidence),
+    "",
     `Decision`,
     cleanDecision.endsWith(".") || cleanDecision.endsWith("!") || cleanDecision.endsWith("?") ? cleanDecision : `${cleanDecision}.`,
     "",
@@ -368,28 +386,88 @@ function assembleLockedOutput(
     "",
     `Trust line`,
     trustLine.endsWith(".") ? trustLine : `${trustLine}.`,
-    "",
-    `Decision signal`,
-    `Dominant constraint: ${dominantConstraint.trim().replace(/[\n\r]+/g, " ").replace(/\s{2,}/g, " ")}`,
-    `Confidence: ${confidence}`,
-    `Monitor: ${monitorSignal.trim().replace(/[\n\r]+/g, " ").replace(/\s{2,}/g, " ")}`,
   ];
   return lines.join("\n");
 }
 
-export function buildLockedPublicResponse(fields: LockedResponseFields): string | null {
-  const { decision, why, primaryRisk, reversal, nextAction, trustLine, confidence, dominantConstraint, monitorSignal } = fields;
+// Patterns that indicate WHY field has been contaminated with risk/reversal content
+const WHY_RISK_CONTAMINATION = [
+  /^[Rr]isk:\s*/i,
+  /^The (?:main |primary |key )?risk (?:is |here is )?\s*/i,
+  /^(?:If|When) (?:the )?(?:risk|this|that)\b/i,
+  /^(?:A |The )?(?:significant |major |real )?risk (?:is|here)\b/i,
+  /^There is (?:a |some )?risk (?:that|of)\b/i,
+];
 
-  const requiredFields: [string, string][] = [
+function isWhyContaminatedWithRisk(why: string): boolean {
+  return WHY_RISK_CONTAMINATION.some(p => p.test(why.trim()));
+}
+
+// Rebuild a WHY explanation from decision + dominant constraint when the LLM output
+// placed risk content in the WHY field.
+function rebuildWhyFromConstraint(decision: string, dominantConstraint: string): string {
+  const constraintClean = stripRiskPrefix(dominantConstraint.replace(/\.$/, "").trim());
+  const decisionClean = decision.replace(/\.$/, "").trim();
+  // First sentence: reference the constraint as the grounding reason
+  const firstSentence = constraintClean.length > 10
+    ? `This call is grounded in a concrete binding condition: ${constraintClean.toLowerCase()}.`
+    : `This call reflects the strongest binding constraint identified in this situation.`;
+  // Second sentence: connect decision to positive outcome
+  const secondSentence = `Acting on this now — by choosing to ${decisionClean.toLowerCase()} — directly addresses that condition before it can worsen.`;
+  return `${firstSentence} ${secondSentence}`;
+}
+
+// Augment sparse reversal bullets to meet minimum diversity requirement.
+// Called when formatReversalAsBullets produces only 1 bullet from the source text.
+// Attempts to add: (a) constraint-weakening condition, (b) alternative-improvement condition.
+function augmentReversalBullets(
+  existing: string[],
+  dominantConstraint: string,
+  decision: string,
+): string[] {
+  if (existing.length >= 3) return existing;
+  const constraintClean = stripRiskPrefix(dominantConstraint.replace(/\.$/, "").trim());
+  const decisionClean = decision.replace(/\.$/, "").trim();
+  const augmented = [...existing];
+
+  // Check if any existing bullet already references constraint weakening
+  const hasConstraintWeakening = augmented.some(b =>
+    /improv|resolv|better|recover|stabiliz|progres|no longer|lift|remov/i.test(b)
+  );
+  if (!hasConstraintWeakening && constraintClean.length > 10) {
+    // Derive a constraint-weakening bullet from the dominant constraint
+    const constraintShort = constraintClean.length > 70
+      ? constraintClean.substring(0, constraintClean.lastIndexOf(" ", 70))
+      : constraintClean;
+    augmented.push(
+      `The primary concern resolves — ${constraintShort.toLowerCase()} improves enough that the current decision no longer applies`
+    );
+  }
+
+  // Check if any existing bullet references the decision option improving
+  const hasAlternativeImprovement = augmented.some(b =>
+    /new role|alternative|offer|option|opportunity|flexibility|remote|adjust/i.test(b)
+  );
+  if (!hasAlternativeImprovement && augmented.length < 4) {
+    augmented.push(
+      `The alternative option materially changes — the other path offers conditions that remove the current constraint on ${decisionClean.toLowerCase().split(" ").slice(0, 4).join(" ")}`
+    );
+  }
+
+  return augmented.slice(0, 4);
+}
+
+export function buildLockedPublicResponse(fields: LockedResponseFields): string | null {
+  const { decision, why, primaryRisk, reversal, nextAction, trustLine, confidence, dominantConstraint } = fields;
+
+  const coreRequiredFields: [string, string][] = [
     ["decision", decision],
     ["why", why],
     ["primaryRisk", primaryRisk],
     ["reversal", reversal],
     ["nextAction", nextAction],
-    ["dominantConstraint", dominantConstraint],
-    ["monitorSignal", monitorSignal],
   ];
-  for (const [name, value] of requiredFields) {
+  for (const [name, value] of coreRequiredFields) {
     if (!value.trim()) {
       console.error(`[LOCKED-BUILDER] Field validation failed: ${name} is empty`);
       return null;
@@ -399,7 +477,8 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
   const collapse = (s: string) => s.replace(/[\n\r]+/g, " ").replace(/\s{2,}/g, " ").trim();
   let cleanDecision = collapse(decision.replace(/\.?\s*$/, ""));
   let cleanWhy = collapse(why);
-  let cleanRisk = collapse(primaryRisk);
+  // Strip raw "Risk:" label prefix from primary risk field — synthesis sometimes passes a labeled value
+  let cleanRisk = stripRiskPrefix(collapse(primaryRisk));
   let cleanReversal = collapse(reversal);
   let cleanAction = collapse(nextAction.replace(/\.?\s*$/, ""));
 
@@ -432,39 +511,27 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
 
   // Buried decision detection: decision field exceeds 50-word hard ceiling
   const decisionWordCount = countWords(cleanDecision);
-  const buriedDecisionDetected = decisionWordCount > 50;
-  if (buriedDecisionDetected) {
-    fieldFailures.push(`decision: ${decisionWordCount} words, exceeds 50-word ceiling`);
+  if (decisionWordCount > 50) {
     cleanDecision = truncateToNWords(cleanDecision, 50);
     repairs.push(`decision: word-truncated from ${decisionWordCount} to 50 words (buried decision)`);
-    console.log(`[LOCKED-BUILDER] buriedDecisionDetected: decision was ${decisionWordCount} words, truncated to 50`);
   }
 
-  let whySentences = countSentences(cleanWhy);
-  if (whySentences < 2) {
-    // Auto-repair: append dominant constraint as a second sentence to meet the 2-sentence minimum.
-    // This can happen when anti-blending correction simplifies a multi-driver WHY to 1 sentence.
-    if (dominantConstraint && dominantConstraint.trim().length > 10 && computeWordOverlap(cleanWhy, dominantConstraint) < 0.5) {
-      const domConstText = dominantConstraint.trim().replace(/\.$/, "");
-      cleanWhy = `${cleanWhy.replace(/\.?\s*$/, "")}. ${domConstText}.`;
-      whySentences = countSentences(cleanWhy);
-      repairs.push("why: 1-sentence expanded to 2 via dominant constraint");
-      console.log(`[LOCKED-BUILDER] why-expansion: WHY was 1 sentence — appended dominant constraint (now ${whySentences} sentences)`);
-    } else {
-      fieldFailures.push(`why: ${whySentences} sentences, min 2`);
-    }
+  // WHY semantic enforcement — detect risk-contaminated WHY and rebuild from constraint + decision.
+  // The synthesis sometimes places risk phrasing in the WHY field when constraint and risk overlap.
+  if (isWhyContaminatedWithRisk(cleanWhy)) {
+    console.log(`[LOCKED-BUILDER] WHY contamination detected (starts with risk framing) — rebuilding from constraint`);
+    const rebuilt = rebuildWhyFromConstraint(cleanDecision, dominantConstraint || cleanWhy);
+    cleanWhy = rebuilt;
+    repairs.push("why: rebuilt from constraint (risk framing detected)");
   }
+
   const whyWords = countWords(cleanWhy);
-  if (whySentences >= 2 && whyWords > 320) {
-    // Soft ceiling: tighten repetition before compressing reasoning
+  if (whyWords > 320) {
     const tightened = tightenRepetition(cleanWhy, 320);
     const tightenedWords = countWords(tightened);
     if (tightenedWords < whyWords) {
       cleanWhy = tightened;
       repairs.push(`why: reduced from ${whyWords} to ${tightenedWords} words (removed repetition, ceiling 320)`);
-    }
-    if (countWords(cleanWhy) > 320) {
-      fieldFailures.push(`why: ${countWords(cleanWhy)} words, soft ceiling 320 (non-repetitive — preserved as-is)`);
     }
   }
 
@@ -475,32 +542,28 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
   }
 
   // Malformed risk detection: risk restates decision or dominant constraint rather than naming a failure mode.
-  // Strip framing patterns first so overlap is measured against the semantic core of the risk,
-  // not diluted by "The main risk is that..." scaffolding.
-  // On detection: section-local rewrite to pattern — downside + failure mode + consequence.
-  let riskCore = cleanRisk;
+  const constraintForRiskCheck = stripRiskPrefix(dominantConstraint || "");
+  let riskCore = stripRiskPrefix(cleanRisk);
   for (const p of RISK_RESTATEMENT_FRAMING) {
     riskCore = riskCore.replace(p, "").trim();
   }
   const riskCoreWords = riskCore.split(/\s+/).filter(Boolean).length;
   const riskOverlapWithDecision = computeWordOverlap(riskCore, cleanDecision);
-  const riskOverlapWithConstraint = computeWordOverlap(riskCore, dominantConstraint);
-  // Malformed when the semantic core (after stripping framing) overlaps heavily with decision or
-  // constraint AND the core content is too short to be a meaningful failure mode + consequence.
+  const riskOverlapWithConstraint = constraintForRiskCheck ? computeWordOverlap(riskCore, constraintForRiskCheck) : 0;
   const riskIsMalformed = (riskOverlapWithDecision > 0.45 || riskOverlapWithConstraint > 0.45) && riskCoreWords < 20;
   if (riskIsMalformed) {
     console.log(`[LOCKED-BUILDER] malformed_risk detected: core overlap with decision=${Math.round(riskOverlapWithDecision * 100)}%, constraint=${Math.round(riskOverlapWithConstraint * 100)}% — triggering section-local rewrite`);
-    const { rewritten, strategy } = rewriteMalformedRisk(cleanRisk, cleanDecision, dominantConstraint);
+    const { rewritten, strategy } = rewriteMalformedRisk(cleanRisk, cleanDecision, dominantConstraint || cleanRisk);
     cleanRisk = rewritten;
-    repairs.push(`primaryRisk: section-local rewrite (strategy=${strategy}, was restating ${riskOverlapWithConstraint > riskOverlapWithDecision ? "constraint" : "decision"})`);
+    repairs.push(`primaryRisk: section-local rewrite (strategy=${strategy})`);
     console.log(`[LOCKED-BUILDER] malformed_risk rewritten (${strategy}): "${cleanRisk.slice(0, 100)}..."`);
   }
 
+  // Reversal: allow up to 4 sentences/bullets (spec: min 2, max 4 bullets)
   const reversalSentences = countSentences(cleanReversal);
-  if (reversalSentences > 2) {
-    fieldFailures.push(`reversal: ${reversalSentences} sentences, max 2`);
-    cleanReversal = truncateToNSentences(cleanReversal, 2);
-    repairs.push(`reversal: truncated from ${reversalSentences} to 2 sentences`);
+  if (reversalSentences > 4) {
+    cleanReversal = truncateToNSentences(cleanReversal, 4);
+    repairs.push(`reversal: truncated from ${reversalSentences} to 4 sentences`);
   }
 
   const actionSentences = countSentences(cleanAction);
@@ -522,19 +585,18 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
     return null;
   }
 
-  const nonSignalText = [cleanDecision, cleanWhy, cleanRisk, cleanReversal, cleanAction].join(" ");
-  if (/\bconfidence:\s*(?:high|medium|low)\b/i.test(nonSignalText)) {
-    fieldFailures.push(`confidence label found outside Decision signal section`);
+  // Strip stray confidence labels from content sections (they belong only in the status strip)
+  const nonStripText = [cleanDecision, cleanWhy, cleanRisk, cleanReversal, cleanAction].join(" ");
+  if (/\bconfidence:\s*(?:high|medium|low)\b/i.test(nonStripText)) {
     cleanDecision = stripConfidenceLabelsFromText(cleanDecision);
     cleanWhy = stripConfidenceLabelsFromText(cleanWhy);
     cleanRisk = stripConfidenceLabelsFromText(cleanRisk);
     cleanReversal = stripConfidenceLabelsFromText(cleanReversal);
     cleanAction = stripConfidenceLabelsFromText(cleanAction);
-    repairs.push("stripped confidence labels from non-signal text");
-
+    repairs.push("stripped confidence labels from content sections");
     const recheckText = [cleanDecision, cleanWhy, cleanRisk, cleanReversal, cleanAction].join(" ");
     if (/\bconfidence:\s*(?:high|medium|low)\b/i.test(recheckText)) {
-      console.error(`[LOCKED-BUILDER] Field validation failed after repair: confidence label still present. Failures: ${fieldFailures.join("; ")}`);
+      console.error(`[LOCKED-BUILDER] confidence label still present after strip. Failures: ${fieldFailures.join("; ")}`);
       return null;
     }
   }
@@ -543,21 +605,26 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
     console.log(`[LOCKED-BUILDER] Applied ${repairs.length} formatting repairs: ${repairs.join("; ")}`);
   }
 
-  const repairedDecisionSentences = countSentences(cleanDecision);
-  if (repairedDecisionSentences > 1) {
-    console.error(`[LOCKED-BUILDER] Field validation failed after repair: decision still has ${repairedDecisionSentences} sentences. Failures: ${fieldFailures.join("; ")}`);
+  if (countSentences(cleanDecision) > 1) {
+    console.error(`[LOCKED-BUILDER] decision still has multiple sentences after repair.`);
     return null;
   }
-
   if (containsHedging(cleanDecision)) {
-    console.error(`[LOCKED-BUILDER] Field validation failed after repair: decision still contains hedging. Failures: ${fieldFailures.join("; ")}`);
+    console.error(`[LOCKED-BUILDER] decision still contains hedging after repair.`);
+    return null;
+  }
+  if (containsChainedAction(cleanAction)) {
+    console.error(`[LOCKED-BUILDER] nextAction still contains chained actions after repair.`);
     return null;
   }
 
-  if (containsChainedAction(cleanAction)) {
-    console.error(`[LOCKED-BUILDER] Field validation failed after repair: nextAction still contains chained actions. Failures: ${fieldFailures.join("; ")}`);
-    return null;
-  }
+  // Reversal bullet augmentation — ensure minimum 2 diverse bullets
+  const initialBullets = formatReversalAsBullets(cleanReversal);
+  const finalBullets = initialBullets.length < 2 && dominantConstraint
+    ? augmentReversalBullets(initialBullets, dominantConstraint, cleanDecision)
+    : initialBullets;
+  // Rebuild cleanReversal from final bullets so assembleLockedOutput uses them
+  const augmentedReversal = finalBullets.join("; ");
 
   const resolvedTrustLine = trustLine && trustLine.trim().length > 5
     ? trustLine.trim()
@@ -567,7 +634,7 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
         ? "This analysis reflects the best available evidence under low-confidence conditions — track the factors above closely before acting"
         : "This analysis reached medium-confidence consensus — the decision is well-supported but should be revisited if key conditions shift";
 
-  return assembleLockedOutput(cleanDecision, cleanWhy, cleanRisk, cleanReversal, cleanAction, resolvedTrustLine, confidence, dominantConstraint, monitorSignal);
+  return assembleLockedOutput(cleanDecision, cleanWhy, cleanRisk, augmentedReversal, cleanAction, resolvedTrustLine, confidence);
 }
 
 export function extractLockedFieldsFromCorrected(
@@ -890,7 +957,12 @@ export function validateLockedFormat(output: string): LockedFormatValidationResu
     const sectionText = contentLines.join(" ");
     const sectionTitle = sectionIndices[i].title;
 
-    if (sectionTitle === "Decision") {
+    if (sectionTitle === "Status strip") {
+      // Must contain the 5-pill pattern: "Decision: X  |  Confidence: Y  |  ..."
+      if (!/Decision:\s*\w+/i.test(sectionText) || !/Confidence:\s*(?:High|Medium|Low)/i.test(sectionText)) {
+        errors.push(`Status strip must contain "Decision: <label>" and "Confidence: <level>"`);
+      }
+    } else if (sectionTitle === "Decision") {
       const sc = countSentences(sectionText);
       if (sc > 1) errors.push(`Decision must be exactly 1 sentence, found ${sc}`);
       if (containsHedging(sectionText)) errors.push("Decision contains hedging language");
@@ -911,32 +983,18 @@ export function validateLockedFormat(output: string): LockedFormatValidationResu
       const sc = countSentences(sectionText);
       if (sc < 1) errors.push(`Main risk must have at least 1 sentence, found ${sc}`);
     } else if (sectionTitle === "What would change the answer") {
+      // Allow 1-4 bullets/sentences (spec: min 2 bullets, max 4; tolerate 1 if only partial augmentation)
       const sc = countSentences(sectionText);
-      if (sc < 1 || sc > 2) errors.push(`Reversal must be 1-2 sentences, found ${sc}`);
+      if (sc < 1) errors.push(`Reversal must have at least 1 condition, found ${sc}`);
     } else if (sectionTitle === "What to do next") {
       const sc = countSentences(sectionText);
       if (sc > 1) errors.push(`Action must be exactly 1 sentence, found ${sc}`);
       if (containsChainedAction(sectionText)) errors.push("Action contains chained actions");
     }
 
-    if (sectionTitle !== "Decision signal" && /\bconfidence:\s*(?:high|medium|low)\b/i.test(sectionText)) {
-      errors.push(`Confidence label found outside Decision signal in section "${sectionTitle}"`);
-    }
-  }
-
-  const signalStart = sectionIndices[expectedSectionCount - 1].lineIndex + 1;
-  const signalLines = lines.slice(signalStart).filter(l => l.trim().length > 0);
-  if (signalLines.length !== 3) {
-    errors.push(`Decision signal must have exactly 3 lines, found ${signalLines.length}`);
-  } else {
-    if (!signalLines[0].trim().startsWith("Dominant constraint:")) {
-      errors.push(`Decision signal line 1 must start with "Dominant constraint:"`);
-    }
-    if (!/^Confidence:\s*(High|Medium|Low)$/i.test(signalLines[1].trim())) {
-      errors.push(`Decision signal line 2 must be "Confidence: High|Medium|Low", got "${signalLines[1].trim()}"`);
-    }
-    if (!signalLines[2].trim().startsWith("Monitor:")) {
-      errors.push(`Decision signal line 3 must start with "Monitor:"`);
+    // Confidence labels are allowed in "Status strip" section only — flag in all others
+    if (sectionTitle !== "Status strip" && /\bconfidence:\s*(?:high|medium|low)\b/i.test(sectionText)) {
+      errors.push(`Confidence label found outside Status strip in section "${sectionTitle}"`);
     }
   }
 

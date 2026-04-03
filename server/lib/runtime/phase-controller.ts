@@ -1570,6 +1570,12 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
         const dvcParsed = parsePublicDecisionOutput(dvcPublicOutput);
         const dvcUserInput = (dvcAI.userInput as string) || "";
         const dvcInput = buildCertificationInput(dvcParsed, dvcUserInput);
+        // Dominant constraint no longer appears in user-facing output (internal only).
+        // Supplement from stored adaptiveIntelligence so the certifier gates still evaluate correctly.
+        if (!dvcInput.dominantConstraint) {
+          const storedConstraint = (dvcAI.dominantConstraint as string) || (dvcAI.lockedFields as Record<string, string> | null)?.dominantConstraint || "";
+          if (storedConstraint) dvcInput.dominantConstraint = storedConstraint;
+        }
         const dvcResult = certifyDecisionOutput(dvcInput);
 
         const dvcHardFail = dvcResult.diagnostics.logicalContradiction

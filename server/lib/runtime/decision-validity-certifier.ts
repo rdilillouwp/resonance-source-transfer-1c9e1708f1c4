@@ -588,12 +588,13 @@ export function parsePublicDecisionOutput(output: string): ParsedDecisionOutput 
   let currentSection = "";
 
   const SECTION_HEADERS: Record<string, string> = {
+    "Status strip": "statusStrip",
     "Decision": "decision",
     "Why this is the right call": "why",
     "Main risk": "mainRisk",
     "What would change the answer": "reversalCondition",
     "What to do next": "nextAction",
-    "Decision signal": "decisionSignal",
+    "Trust line": "trustLine",
   };
 
   for (const line of lines) {
@@ -610,18 +611,12 @@ export function parsePublicDecisionOutput(output: string): ParsedDecisionOutput 
 
   const get = (key: string) => (sections[key] || []).join(" ").trim();
 
-  // Extract dominant constraint from Decision signal section
-  const signalLines = sections["decisionSignal"] || [];
+  // Extract confidence from Status strip (format: "Decision: X  |  Confidence: Y  |  ...")
+  const statusStripText = get("statusStrip");
   let dominantConstraint = "";
   let confidence = "";
-  for (const sl of signalLines) {
-    if (sl.startsWith("Dominant constraint:")) {
-      dominantConstraint = sl.replace("Dominant constraint:", "").trim();
-    }
-    if (sl.startsWith("Confidence:")) {
-      confidence = sl.replace("Confidence:", "").trim();
-    }
-  }
+  const confMatch = statusStripText.match(/Confidence:\s*(High|Medium|Low)/i);
+  if (confMatch) confidence = confMatch[1];
 
   return {
     finalAnswer: get("decision"),
