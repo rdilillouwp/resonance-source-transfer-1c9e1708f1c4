@@ -272,10 +272,16 @@ function sanitizeConstraintForTemplate(constraint: string): string {
     if (words.length > 6) s = words.slice(0, 6).join(" ");
   }
 
-  // Step 5 — Validate: result must start with article, gerund (-ing), adjective, or noun.
-  // A bare conjugated verb (e.g. "need", "remain", "keep") signals normalisation failed.
+  // Step 5 — Validate: result must start with an article, gerund (-ing word), or recognisable
+  // noun-phrase opener. Bare conjugated verbs ("need", "remain", etc.) signal normalisation failed.
+  //
+  // Two-part check:
+  //   (a) Positive guard — phrase must open with article, gerund, or common noun-starter.
+  //   (b) Negative guard — phrase must NOT open with a bare present-tense verb.
+  const ARTICLE_GERUND_NOUN_START =
+    /^(?:the\s|a\s|an\s|[\w]+ing\s|[\w]+ness\b|[\w]+tion\b|[\w]+ity\b|[\w]+ment\b|[A-Z]{2,}|financial|parental|professional|personal|physical|emotional|legal|medical|structural|time|lack|absence|risk|pressure|trade|cost|debt|cash|income|career|family|health|market|resource|schedule|contract|current|prior|ongoing|available)/;
   const startsWithBareVerb = /^(?:need|want|have|keep|stay|leave|take|start|stop|remain|continue|accept|decline|commit|pursue|reject|hold|choose|decide|go|do|make|get|give|put|set|run|let|come|see|try|use|find|know|think|feel|become|show|hear|help|talk|work|move|pay|meet|include|believe|allow|lead|understand|watch|follow|develop|create|provide|consider|appear|suggest|require|build|bring|establish|offer|expect|serve|turn|grow|add|change|reduce|increase|support|apply|enable)\b/i;
-  if (!s || s.length < 4 || startsWithBareVerb.test(s)) {
+  if (!s || s.length < 4 || !ARTICLE_GERUND_NOUN_START.test(s) || startsWithBareVerb.test(s)) {
     return "the binding constraint";
   }
 
@@ -576,7 +582,7 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
   const whyIsFirstPersonEcho = isWhyFirstPersonEcho(cleanWhy);
   if (whyHasRiskFraming || whyEchoesConstraint || whyIsFirstPersonEcho) {
     const reason = whyHasRiskFraming ? "risk framing"
-      : whyEchoesConstraint ? "constraint echo (overlap >40%)"
+      : whyEchoesConstraint ? "constraint echo (overlap >55%)"
       : "first-person user-input echo";
     console.log(`[LOCKED-BUILDER] WHY raw field contamination diagnostic (${reason}) — reconstruction is always-on anyway`);
   }
