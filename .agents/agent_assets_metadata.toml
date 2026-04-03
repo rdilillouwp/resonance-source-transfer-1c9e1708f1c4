@@ -732,3 +732,9 @@ id = "UGQ6HYeS5_T_WnwG9ioIj"
 uri = "file://resonance-report-949.txt"
 type = "text"
 title = "resonance-report-949.txt"
+
+[[outputs]]
+id = "AlD0EtQf_I5QTheRjeEFD"
+uri = "file://resonance-locked-format-output.txt"
+type = "text"
+title = "RESONANCE Locked 7-Section Format — Full Reference"
