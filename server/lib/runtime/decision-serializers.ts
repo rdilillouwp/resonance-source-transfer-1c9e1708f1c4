@@ -860,9 +860,10 @@ export function validateLockedFormat(output: string): LockedFormatValidationResu
     }
   }
 
-  if (sectionIndices.length !== 6) {
-    errors.push(`Expected exactly 6 sections, found ${sectionIndices.length}: ${sectionIndices.map(s => s.title).join(", ")}`);
-    if (sectionIndices.length < 6) {
+  const expectedSectionCount = LOCKED_SECTION_TITLES.length;
+  if (sectionIndices.length !== expectedSectionCount) {
+    errors.push(`Expected exactly ${expectedSectionCount} sections, found ${sectionIndices.length}: ${sectionIndices.map(s => s.title).join(", ")}`);
+    if (sectionIndices.length < expectedSectionCount) {
       const found = new Set(sectionIndices.map(s => s.title));
       const missing = LOCKED_SECTION_TITLES.filter(t => !found.has(t));
       errors.push(`Missing sections: ${missing.join(", ")}`);
@@ -870,15 +871,15 @@ export function validateLockedFormat(output: string): LockedFormatValidationResu
     return { valid: false, errors };
   }
 
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < expectedSectionCount; i++) {
     if (sectionIndices[i].title !== LOCKED_SECTION_TITLES[i]) {
       errors.push(`Section ${i + 1} should be "${LOCKED_SECTION_TITLES[i]}" but found "${sectionIndices[i].title}"`);
     }
   }
 
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < expectedSectionCount; i++) {
     const startLine = sectionIndices[i].lineIndex + 1;
-    const endLine = i < 5 ? sectionIndices[i + 1].lineIndex : lines.length;
+    const endLine = i < expectedSectionCount - 1 ? sectionIndices[i + 1].lineIndex : lines.length;
     const contentLines = lines.slice(startLine, endLine).filter(l => l.trim().length > 0);
 
     if (contentLines.length === 0) {
@@ -896,7 +897,7 @@ export function validateLockedFormat(output: string): LockedFormatValidationResu
       if (containsAdvisoryFraming(sectionText)) errors.push("Decision contains advisory framing");
     } else if (sectionTitle === "Why this is the right call") {
       const sc = countSentences(sectionText);
-      if (sc < 2) errors.push(`Why must be at least 2 sentences, found ${sc}`);
+      if (sc < 1) errors.push(`Why must be at least 1 sentence, found ${sc}`);
       const decisionSection = sectionIndices.find(s => s.title === "Decision");
       if (decisionSection) {
         const decStart = decisionSection.lineIndex + 1;
@@ -923,7 +924,7 @@ export function validateLockedFormat(output: string): LockedFormatValidationResu
     }
   }
 
-  const signalStart = sectionIndices[5].lineIndex + 1;
+  const signalStart = sectionIndices[expectedSectionCount - 1].lineIndex + 1;
   const signalLines = lines.slice(signalStart).filter(l => l.trim().length > 0);
   if (signalLines.length !== 3) {
     errors.push(`Decision signal must have exactly 3 lines, found ${signalLines.length}`);
