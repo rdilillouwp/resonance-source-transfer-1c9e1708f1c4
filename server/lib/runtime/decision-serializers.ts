@@ -202,6 +202,64 @@ function computeWordOverlap(a: string, b: string): number {
   return intersection / Math.min(wordsA.size, wordsB.size);
 }
 
+// Rewrite framing patterns that indicate a risk field is restating the constraint or decision
+// rather than naming an independent downside + failure mode + consequence.
+const RISK_RESTATEMENT_FRAMING = [
+  /^The (?:main |primary |biggest |key )?risk (?:is |here is )?that\s*/i,
+  /^The (?:primary |main )?concern (?:is|here is)\s*/i,
+  /^(?:One |A )?(?:key |main |primary )?risk (?:to consider |worth noting )?is\s*/i,
+  /^There is (?:a |some )?risk (?:that|of)\s*/i,
+  /^(?:A |The )?(?:significant |major |real )?risk (?:is|here)\s*/i,
+];
+
+// Deterministic section-local rewrite of a malformed risk field.
+// Pattern enforced: [downside] — [failure mode: what triggers it] — [consequence].
+// When the original risk text contains independent substantive content after framing is stripped,
+// that content is used as the downside base.
+// When nothing substantive remains, a template is derived from dominantConstraint and decision.
+function rewriteMalformedRisk(
+  risk: string,
+  decision: string,
+  constraint: string
+): { rewritten: string; strategy: "stripped-framing" | "constraint-derived" } {
+  // Strip common restatement framing
+  let stripped = risk.trim();
+  for (const pattern of RISK_RESTATEMENT_FRAMING) {
+    stripped = stripped.replace(pattern, "").trim();
+  }
+  // Capitalize first letter
+  if (stripped.length > 0) {
+    stripped = stripped[0].toUpperCase() + stripped.slice(1);
+    // Remove trailing punctuation artifacts from strip
+    stripped = stripped.replace(/^[,;:\s]+/, "").trim();
+  }
+
+  const strippedWordCount = stripped.split(/\s+/).filter(Boolean).length;
+  const overlapWithConstraint = computeWordOverlap(stripped, constraint);
+  const overlapWithDecision = computeWordOverlap(stripped, decision);
+
+  // If stripping framing reveals non-trivial, non-overlapping content: use it as the downside
+  // and append a minimal failure-mode + consequence clause derived from available context.
+  if (strippedWordCount >= 8 && overlapWithConstraint < 0.5 && overlapWithDecision < 0.5) {
+    const decisionShort = decision.replace(/\.$/, "").trim();
+    const rewritten =
+      `${stripped.replace(/\.$/, "")} — ` +
+      `meaning if the assumptions underlying "${decisionShort}" prove wrong, ` +
+      `this downside materialises without a recovery path.`;
+    return { rewritten, strategy: "stripped-framing" };
+  }
+
+  // Nothing independent remains: derive from constraint + decision
+  const constraintClean = constraint.replace(/\.$/, "").trim();
+  const decisionClean = decision.replace(/\.$/, "").trim();
+  const rewritten =
+    `If the constraint that makes this decision correct — ${constraintClean.toLowerCase()} — ` +
+    `resolves faster or differently than expected, ` +
+    `"${decisionClean}" will have been the wrong call at the moment it could still have been reversed, ` +
+    `and the opportunity cost cannot be recovered.`;
+  return { rewritten, strategy: "constraint-derived" };
+}
+
 function stripHedgingFromText(text: string): string {
   let result = text;
   for (const pattern of HEDGING_WORDS) {
@@ -369,16 +427,26 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
     repairs.push(`primaryRisk: reduced from ${riskWords} to 160 words (soft ceiling)`);
   }
 
-  // Malformed risk detection: risk restates decision or dominant constraint rather than naming a failure mode
-  const riskOverlapWithDecision = computeWordOverlap(cleanRisk, cleanDecision);
-  const riskOverlapWithConstraint = computeWordOverlap(cleanRisk, dominantConstraint);
-  const riskIsMalformed = (riskOverlapWithDecision > 0.5 || riskOverlapWithConstraint > 0.6) && riskWords < 30;
+  // Malformed risk detection: risk restates decision or dominant constraint rather than naming a failure mode.
+  // Strip framing patterns first so overlap is measured against the semantic core of the risk,
+  // not diluted by "The main risk is that..." scaffolding.
+  // On detection: section-local rewrite to pattern — downside + failure mode + consequence.
+  let riskCore = cleanRisk;
+  for (const p of RISK_RESTATEMENT_FRAMING) {
+    riskCore = riskCore.replace(p, "").trim();
+  }
+  const riskCoreWords = riskCore.split(/\s+/).filter(Boolean).length;
+  const riskOverlapWithDecision = computeWordOverlap(riskCore, cleanDecision);
+  const riskOverlapWithConstraint = computeWordOverlap(riskCore, dominantConstraint);
+  // Malformed when the semantic core (after stripping framing) overlaps heavily with decision or
+  // constraint AND the core content is too short to be a meaningful failure mode + consequence.
+  const riskIsMalformed = (riskOverlapWithDecision > 0.45 || riskOverlapWithConstraint > 0.45) && riskCoreWords < 20;
   if (riskIsMalformed) {
-    fieldFailures.push(
-      `primaryRisk: appears to restate decision (overlap ${Math.round(riskOverlapWithDecision * 100)}%) ` +
-      `or constraint (overlap ${Math.round(riskOverlapWithConstraint * 100)}%) — expected downside + failure mode + consequence`
-    );
-    console.log(`[LOCKED-BUILDER] malformed_risk detected: overlap with decision=${Math.round(riskOverlapWithDecision * 100)}%, constraint=${Math.round(riskOverlapWithConstraint * 100)}%`);
+    console.log(`[LOCKED-BUILDER] malformed_risk detected: core overlap with decision=${Math.round(riskOverlapWithDecision * 100)}%, constraint=${Math.round(riskOverlapWithConstraint * 100)}% — triggering section-local rewrite`);
+    const { rewritten, strategy } = rewriteMalformedRisk(cleanRisk, cleanDecision, dominantConstraint);
+    cleanRisk = rewritten;
+    repairs.push(`primaryRisk: section-local rewrite (strategy=${strategy}, was restating ${riskOverlapWithConstraint > riskOverlapWithDecision ? "constraint" : "decision"})`);
+    console.log(`[LOCKED-BUILDER] malformed_risk rewritten (${strategy}): "${cleanRisk.slice(0, 100)}..."`);
   }
 
   const reversalSentences = countSentences(cleanReversal);
