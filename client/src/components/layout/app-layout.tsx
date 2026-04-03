@@ -1,7 +1,7 @@
 import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { Link, useLocation } from "wouter";
 import { useState, useEffect, useRef } from "react";
-import { Activity, Terminal, LogOut, Settings, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, CreditCard, Inbox, Info, Brain, Download, Trophy, Gauge } from "lucide-react";
+import { Activity, Terminal, LogOut, Settings, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, CreditCard, Inbox, Info, Brain, Download, Trophy, Gauge, FlaskConical } from "lucide-react";
 import { AdminSearch } from "@/components/admin-search";
 import {
   Sidebar,
@@ -57,6 +57,7 @@ const navGroups: NavGroup[] = [
       { title: "Intelligence", subtitle: "Patterns, symbols, and evidence", url: "/intelligence", icon: Brain },
       { title: "Downloads", subtitle: "Reports and exports", url: "/downloads", icon: Download },
       { title: "Benchmarks", subtitle: "Curated comparison scoring", url: "/benchmarks", icon: Trophy },
+      { title: "Live Evaluation", subtitle: "17-persona system evaluation runner", url: "/evaluation", icon: FlaskConical },
     ],
   },
   {

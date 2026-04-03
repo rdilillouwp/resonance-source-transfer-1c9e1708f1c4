@@ -17741,6 +17741,62 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
     }
   });
 
+  // --- MULTI-PERSONA LIVE EVALUATION RUNNER ---
+  app.post("/api/admin/evaluation/run", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+
+      const { inviteCode } = req.body;
+      if (!inviteCode || typeof inviteCode !== "string" || !inviteCode.trim()) {
+        return res.status(400).json({ message: "inviteCode is required" });
+      }
+
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Connection", "keep-alive");
+      res.setHeader("X-Accel-Buffering", "no");
+      res.flushHeaders();
+
+      const baseUrl = `http://127.0.0.1:${process.env.PORT || 5000}`;
+
+      const { runEvaluation } = await import("./lib/evaluation/runner");
+
+      const sendEvent = (data: unknown) => {
+        try {
+          res.write(`data: ${JSON.stringify(data)}\n\n`);
+          if ((res as any).flush) (res as any).flush();
+        } catch (e) {
+          console.error("[EVAL] Failed to write SSE event:", e);
+        }
+      };
+
+      sendEvent({ type: "started", totalPersonas: 17 });
+
+      let finalProgress: any = null;
+      await runEvaluation(inviteCode.trim(), baseUrl, (progress) => {
+        finalProgress = progress;
+        sendEvent({ type: "progress", progress });
+      });
+
+      if (finalProgress) {
+        const { generateReport } = await import("./lib/evaluation/report-generator");
+        const report = generateReport(finalProgress);
+        const terminalType = finalProgress.status === "complete" ? "complete" : "error";
+        sendEvent({ type: terminalType, progress: finalProgress, report: { json: report.json, markdown: report.markdown } });
+      }
+
+      res.end();
+    } catch (err: any) {
+      console.error("[EVAL] Error in evaluation run:", err);
+      try {
+        res.write(`data: ${JSON.stringify({ type: "error", message: err?.message || "Internal server error" })}\n\n`);
+        res.end();
+      } catch (writeErr) {
+        console.error("[EVAL] Failed to write error event:", writeErr);
+      }
+    }
+  });
+
   registerV1Routes(app, requireAdminToken);
 
   app.use((err: Error, req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) => {

@@ -17,3 +17,4 @@ export { default as DownloadsHub } from "./downloads-hub";
 export { default as MemoryDashboard } from "./memory-dashboard";
 export { default as AdminBenchmarks } from "./benchmarks";
 export { default as OperationsDashboard } from "./operations-dashboard";
+export { default as LiveEvaluation } from "./evaluation";
