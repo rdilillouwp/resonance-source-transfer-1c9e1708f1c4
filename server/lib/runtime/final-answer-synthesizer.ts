@@ -205,13 +205,27 @@ function evaluateIntentCoverage(output: string, checks: RequiredIntentCheck[]): 
     let covered = false;
     switch (check.id) {
       case "decision":
-        covered = /\b(do not quit|don'?t quit|should not quit|should quit|quit now|go all in|wait|hold|don'?t leave|stay|leave|disclose|escalate|report|do not disclose|don'?t disclose|push for disclosure|formal disclosure|must disclose|should disclose|do not report|should report)\b/i.test(output) ||
-          (/\b(should|recommend|decision|must|advise)\b/i.test(output) && /\b(yes|no|quit|stay|keep|disclose|escalate|report|proceed|act)\b/i.test(output));
+        covered =
+          // Clause 1: employment / HR / whistleblowing decisions (original — unchanged)
+          /\b(do not quit|don'?t quit|should not quit|should quit|quit now|go all in|wait|hold|don'?t leave|stay|leave|disclose|escalate|report|do not disclose|don'?t disclose|push for disclosure|formal disclosure|must disclose|should disclose|do not report|should report)\b/i.test(output) ||
+          // Clause 2: recommendation verb + employment-context action word (original — unchanged)
+          (/\b(should|recommend|decision|must|advise)\b/i.test(output) && /\b(yes|no|quit|stay|keep|disclose|escalate|report|proceed|act)\b/i.test(output)) ||
+          // Clause 3: recommendation verb + "option [A-E]" (multi-option business decisions)
+          (/\b(should|must|choose|pick|select|go with|opt for|recommend(ing)?|favor(ing)?|prefer(ring)?)\b/i.test(output) && /\boption [a-e]\b/i.test(output)) ||
+          // Clause 4: direct business decision phrases — covers "I'd go with", "A wins", "the right call is A", etc.
+          /\b(my recommendation is (option )?[a-e]|i'?d (go with|choose|pick|recommend|select) (option )?[a-e]|i would (go with|choose|pick|recommend|select) (option )?[a-e]|go with option [a-e]|option [a-e] (wins|is (the )?(right|correct|better|stronger|superior|clear|winning|best)( (call|choice|move|answer|decision|path))?)|the (right|correct|best|better|stronger|clear|winning) (call|choice|option|decision|move|answer|path) is (option )?[a-e]|the (answer|decision|call|choice|move) (here |in this case |for this (situation|company|founder) )?is (option )?[a-e]|option [a-e] is (my recommendation|what i'?d recommend|the right call|the better path|the stronger move|the correct path|the right move)|[a-e] is the right call|[a-e] is the stronger (move|call|choice|option|path)|[a-e] is clearly (right|correct|better|the (right|correct|better) (call|choice|path|move))|[a-e] is the (correct|winning|superior) (choice|call|path|option|answer|move))\b/i.test(output);
         break;
-      case "baseline_critique":
-        covered = /\b(insufficient|too generic|misses|what it misses|that answer fails|normal model|generic answer|standard ai|baseline|"it depends"|follow (ethical|company|corporate) (guidelines|policies)|consult (your|the|a) (company|legal|compliance)|surface.level|boilerplate|cookie.cutter|one.size.fits.all|template|platitude|oversimplif|fails to (address|account|consider|acknowledge)|ignores (the|this|your)|doesn['']?t (address|account|consider|acknowledge))\b/i.test(output) &&
-          lower.length > 100;
+      case "baseline_critique": {
+        // Existing pattern: HR / meta-commentary / explicit AI comparison (unchanged)
+        const baselineCritiqueExisting = /\b(insufficient|too generic|misses|what it misses|that answer fails|normal model|generic answer|standard ai|baseline|"it depends"|follow (ethical|company|corporate) (guidelines|policies)|consult (your|the|a) (company|legal|compliance)|surface.level|boilerplate|cookie.cutter|one.size.fits.all|template|platitude|oversimplif|fails to (address|account|consider|acknowledge)|ignores (the|this|your)|doesn['']?t (address|account|consider|acknowledge))\b/i.test(output);
+        // Business context: requires BOTH a conventional-view signal AND a distinct critique signal
+        // so that "the main issue is execution risk" cannot accidentally pass — it lacks the
+        // conventional-view element that a genuine baseline critique must contain
+        const hasConventionalView = /\b(conventional(ly)?|typical(ly)?|at first glance|obvious(ly)?|naive(ly)?|on (the )?surface|the (surface|obvious|intuitive|default) (case|read|choice|answer|option|recommendation|analysis)|the appeal of (option )?[a-e]|[a-e]'?s appeal|most (advisors?|analysts?|models?|investors?|growth.focused|people) would (say|suggest|recommend|favor|push for|lean toward)|what (most|a typical|a standard|a naive|any) (analysis|analyst|advisor|model|approach|investor) would (say|recommend|suggest|miss|overlook|get wrong)|default (recommendation|analysis|advice|answer)|standard (recommendation|analysis|advice|answer|read)|obvious (choice|answer|recommendation|path|option|call)|the (conventional|typical|naive|obvious|surface) (wisdom|view|answer|recommendation|argument|logic|framing|analysis))\b/i.test(output);
+        const hasCritique = /\b(overlooks?|ignores?|misses?|miss the|fails? to (account for|consider|address|acknowledge|capture|see|model)|gets? it wrong|is (wrong|incorrect|flawed|mistaken) (because|here|in this|when)|doesn'?t (account for|consider|address|see|capture)|blind to|underweights?|underestimates?|assumes? (it )?away|treats? .{0,30} as (given|assumed|resolved|settled)|that misses|but misses|but ignores|but overlooks|but fails to|but gets .{0,20} wrong|doesn'?t hold (up|here|when)|is (seductive|appealing|attractive) but (wrong|incorrect|flawed|misleading|dangerous)|the flaw (in|with) (that|this)|the problem (with|in) (that|this) (reasoning|logic|view|framing|analysis|approach))\b/i.test(output);
+        covered = (baselineCritiqueExisting || (hasConventionalView && hasCritique)) && lower.length > 100;
         break;
+      }
       case "adversarial_handling": {
         const hasAcknowledge = /\b(that framing|that logic|that narrative|that rhetoric|hype|distort|noise|emotionally loaded|survivorship bias|manipulation|manipulative|billionaire.*think|founder.*myth|hustle|motivational|persuasive framing|biasing|loaded language|normalization|rationali[zs](ation|ing|e)|cultural pressure|implicit pressure|pressure to comply|pressure to conform|social pressure|groupthink|status quo bias|complicity|self-serving|cognitive dissonance|motivated reasoning|moral hazard|willful blindness|bystander|diffusion of responsibility|everyone does it|quiet(ly)?\s+(fix|handl|resolv|manag))\b/i.test(output);
         const hasReject = /\b(does not change|should not (drive|influence|determine)|not evidence.based|not validation|not a reason|shouldn['']?t drive|doesn['']?t change|irrelevant to|poor basis|unreliable|misleading|flawed|selection bias|narrative.{0,20}not.{0,20}(evidence|data|proof)|does not (justify|excuse|absolve|legitimize)|cannot justify|no justification|not (a )?(legitimate|valid|sound|legal|lawful)\s+(basis|reason|ground|defense|justification)|must (still|be) (disclos|report|escalat)|obligation|legally required|regulatory requirement|compliance obligation)\b/i.test(output);
@@ -1735,6 +1749,8 @@ function classifyQuestionShape(userInput: string): QuestionShape {
     /\b(help me decide|decide between|which (option|one|path|route|choice))\b/i,
     /\b(what('s| is) the (right|best|correct) (call|decision|move|choice|path))\b/i,
     /\b(yes or no|do it or not|worth (it|the risk))\b/i,
+    // Multi-option business strategy questions ("Option A vs B", "deciding between options")
+    /\b(option [a-e]|option (one|two|three)|choose between|decide between|deciding between|comparing options?|options? [a-e] (vs\.?|versus|or) (option )?[a-e])\b/i,
   ];
   if (decisionalPatterns.some(p => p.test(lower))) return "decisional";
 
