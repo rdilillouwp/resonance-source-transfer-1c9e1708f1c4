@@ -516,8 +516,12 @@ function assembleLockedOutput(
   cleanAction: string,
   trustLine: string,
   confidence: string,
+  preProcessedBullets?: string[],
 ): string {
-  const bullets = formatReversalAsBullets(cleanReversal);
+  // Use pre-processed bullets when available (avoids re-splitting on " or " in template phrases).
+  const bullets = preProcessedBullets && preProcessedBullets.length >= 2
+    ? preProcessedBullets
+    : formatReversalAsBullets(cleanReversal);
   const bulletLines = bullets.map(b => `• ${b.endsWith(".") ? b : `${b}.`}`);
 
   const lines: string[] = [
@@ -870,7 +874,7 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
     return null;
   }
 
-  return assembleLockedOutput(cleanDecision, cleanWhy, cleanRisk, augmentedReversal, cleanAction, resolvedTrustLine, confidence);
+  return assembleLockedOutput(cleanDecision, cleanWhy, cleanRisk, augmentedReversal, cleanAction, resolvedTrustLine, confidence, finalBullets);
 }
 
 export function extractLockedFieldsFromCorrected(
