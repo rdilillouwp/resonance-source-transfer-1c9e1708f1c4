@@ -744,3 +744,9 @@ id = "zCaY2-GzUSc7EU8e6cpef"
 uri = "file://session_952_output.txt"
 type = "text"
 title = "Session 952 — RESONANCE Protocol Output"
+
+[[outputs]]
+id = "zkqsKtryWdtx0Njm0-Umx"
+uri = "file://session_955_results.txt"
+type = "text"
+title = "Session 955 — Protocol Output + Validation Report"
