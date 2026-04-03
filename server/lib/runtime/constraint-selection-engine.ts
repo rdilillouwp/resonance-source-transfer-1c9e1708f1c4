@@ -59,10 +59,12 @@ const NON_CONSTRAINT_KEYWORDS: RegExp[] = [
   /\b(better\s+version|self[- ]actuali[zs]|personal\s+brand|thought\s+leader|networking\s+opportunit)\b/i,
   /^-?\s*the\s+(adverb|phrase|wording|word|sentence|clause|language|term|use\s+of|usage\s+of)\b/i,
   /^-?\s*this\s+(suggests?|indicates?|describes?|refers?\s+to|implies?|notes?|analyzes?|denotes?|signals?)\b/i,
-  /^-?\s*describes?\s+.+?\s+as\s+(being|a|an|the)\b/i,
-  /^-?\s*specifies?\s+the\s+\w+(\s+\w+)?\s+in\s+terms\s+of\b/i,
+  /^-?\s*describes?\b/i,
+  /^-?\s*analyzes?\b/i,
+  /^-?\s*refers?\s+to\b/i,
+  /^-?\s*specifies?\s+.+?\s+in\s+terms\s+of\b/i,
+  /^-?\s*(indicates?\s+that|notes?\s+that)\b/i,
   /^-?\s*(below|above)\s+is\s+(a|an)\b/i,
-  /^-?\s*(indicates?\s+that|notes?\s+that|refers?\s+to\s+the|analyzes?\s+the)\b/i,
 ];
 
 const PROXY_EXPANSION_MAP: Array<{ pattern: RegExp; expansion: string }> = [
