@@ -781,6 +781,138 @@ function RewardsSection() {
   );
 }
 
+interface CalibrationProfileResponse {
+  enabled: boolean;
+  profile: {
+    identityTier?: string;
+    decisionStyle?: string;
+    tonePrimary?: string;
+    contextPrimary?: string;
+  } | null;
+}
+
+function CalibrationAssessmentSection() {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const [showIntake, setShowIntake] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const calibrationQuery = useQuery<CalibrationProfileResponse>({
+    queryKey: ["/api/public/calibration-profile"],
+    retry: false,
+    enabled: !!user,
+  });
+
+  const handleComplete = async (result: CalibrationResult) => {
+    setSaving(true);
+    try {
+      const res = await fetch("/api/public/calibration-profile", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(result),
+      });
+      if (res.ok || res.status === 409) {
+        queryClient.invalidateQueries({ queryKey: ["/api/public/calibration-profile"] });
+        toast({ title: "Calibration Saved", description: "Your preferences have been updated." });
+      } else {
+        toast({ title: "Error", description: "Could not save calibration. Please try again.", variant: "destructive" });
+      }
+    } catch {
+      toast({ title: "Error", description: "Connection error. Please try again.", variant: "destructive" });
+    } finally {
+      setSaving(false);
+      setShowIntake(false);
+    }
+  };
+
+  if (!user) return null;
+
+  if (calibrationQuery.isLoading) {
+    return (
+      <SectionPanel title="Calibration" icon={Brain}>
+        <div className="flex items-center gap-2 text-xs font-mono" style={{ color: "rgba(255,255,255,0.4)" }}>
+          <Loader2 className="w-3 h-3 animate-spin" /> Loading calibration data...
+        </div>
+      </SectionPanel>
+    );
+  }
+
+  if (calibrationQuery.isError || !calibrationQuery.data?.enabled) return null;
+
+  const profile = calibrationQuery.data?.profile;
+  const completed = !!profile;
+
+  return (
+    <SectionPanel title="Calibration" icon={Brain}>
+      {saving ? (
+        <div className="flex items-center gap-2 text-xs font-mono" style={{ color: "rgba(255,255,255,0.4)" }}>
+          <Loader2 className="w-3 h-3 animate-spin" /> Saving your calibration...
+        </div>
+      ) : showIntake ? (
+        <div data-testid="section-profile-intake">
+          <CalibrationIntake onComplete={handleComplete} onSkip={() => setShowIntake(false)} inline />
+        </div>
+      ) : completed && profile ? (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {profile.identityTier && (
+              <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(0,229,255,0.05)", border: "1px solid rgba(0,229,255,0.15)" }}>
+                <div className="text-[10px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(0,229,255,0.7)" }}>Identity Tier</div>
+                <div className="text-sm font-mono font-bold" style={{ color: "#00e5ff" }} data-testid="text-calibration-tier">{profile.identityTier}</div>
+              </div>
+            )}
+            {profile.decisionStyle && (
+              <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(0,229,255,0.05)", border: "1px solid rgba(0,229,255,0.15)" }}>
+                <div className="text-[10px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(0,229,255,0.7)" }}>Decision Style</div>
+                <div className="text-sm font-mono font-bold" style={{ color: "rgba(229,233,240,0.85)" }} data-testid="text-calibration-style">{profile.decisionStyle}</div>
+              </div>
+            )}
+            {profile.tonePrimary && (
+              <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(0,229,255,0.05)", border: "1px solid rgba(0,229,255,0.15)" }}>
+                <div className="text-[10px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(0,229,255,0.7)" }}>Tone Style</div>
+                <div className="text-sm font-mono font-bold" style={{ color: "rgba(229,233,240,0.85)" }} data-testid="text-calibration-tone">Style {profile.tonePrimary}</div>
+              </div>
+            )}
+            {profile.contextPrimary && (
+              <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(0,229,255,0.05)", border: "1px solid rgba(0,229,255,0.15)" }}>
+                <div className="text-[10px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(0,229,255,0.7)" }}>Primary Context</div>
+                <div className="text-sm font-mono font-bold" style={{ color: "rgba(229,233,240,0.85)" }} data-testid="text-calibration-context">{profile.contextPrimary}</div>
+              </div>
+            )}
+          </div>
+          <Button
+            onClick={() => setShowIntake(true)}
+            size="sm"
+            className="font-mono text-xs"
+            style={{ background: "rgba(0,229,255,0.10)", border: "1px solid rgba(0,229,255,0.25)", color: "#00e5ff" }}
+            data-testid="button-retake-calibration"
+          >
+            <Brain className="w-3 h-3 mr-1.5" />
+            Retake Assessment
+          </Button>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <p className="text-xs font-mono" style={{ color: "rgba(255,255,255,0.5)" }}>
+            Personalize how responses are tailored to you by completing the calibration assessment.
+          </p>
+          <Button
+            onClick={() => setShowIntake(true)}
+            size="sm"
+            className="font-mono text-xs"
+            style={{ background: "rgba(0,229,255,0.15)", border: "1px solid rgba(0,229,255,0.3)", color: "#00e5ff" }}
+            data-testid="button-take-calibration"
+          >
+            <Brain className="w-3 h-3 mr-1.5" />
+            Take Assessment
+          </Button>
+        </div>
+      )}
+    </SectionPanel>
+  );
+}
+
 export default function ProfilePage() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
@@ -904,6 +1036,8 @@ export default function ProfilePage() {
 
         <div className="grid gap-6">
           {hasAccount && <AccountSection />}
+
+          {hasAccount && <CalibrationAssessmentSection />}
 
           {profile && <RewardsSection />}
 

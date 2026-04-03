@@ -567,21 +567,8 @@ export function CalibrationIntake({ onComplete, onSkip, inline }: CalibrationInt
   const needsWorkType = selectedContexts.includes("Work / professional");
   const showPrimarySelect = selectedContexts.length >= 2;
 
-  return (
-    <div
-      className={inline ? "" : "fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4"}
-      style={inline ? {} : { background: "rgba(4,8,14,0.97)" }}
-      data-testid="modal-calibration-intake"
-    >
-      <div
-        className={inline ? "w-full" : "relative w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl animate-fade-up"}
-        style={inline ? {} : {
-          background: "linear-gradient(160deg, #141b24 0%, #0e1520 60%, #0a1018 100%)",
-          border: "1px solid rgba(0,229,255,0.26)",
-          boxShadow: "0 0 60px rgba(0,229,255,0.10), 0 0 0 1px rgba(0,229,255,0.06), inset 0 1px 0 rgba(0,229,255,0.08), inset 0 -1px 0 rgba(0,0,0,0.40)",
-        }}
-      >
-        <div className="px-5 py-6 sm:px-8 sm:py-8">
+  const innerContent = (
+    <div className={inline ? "px-5 py-5" : "px-5 py-6 sm:px-8 sm:py-8"}>
           <div className="text-center mb-6">
             <div className="font-orbitron text-[11px] tracking-[0.25em] uppercase leading-none mb-1.5" style={{ color: "rgba(0,229,255,0.85)" }}>
               urbanwolfprotocol.com
@@ -658,10 +645,10 @@ export function CalibrationIntake({ onComplete, onSkip, inline }: CalibrationInt
                 <Button
                   onClick={onSkip}
                   className="w-full font-orbitron text-[12px] tracking-widest mt-2"
-                  style={{ background: "transparent", border: "1px solid rgba(0,229,255,0.30)", color: "rgba(229,233,240,0.70)" }}
+                  style={{ background: "transparent", border: "1px solid rgba(229,233,240,0.25)", color: "rgba(229,233,240,0.70)" }}
                   data-testid="button-skip-intake"
                 >
-                  Skip for now
+                  Skip for Now
                 </Button>
               )}
             </div>
@@ -787,10 +774,10 @@ export function CalibrationIntake({ onComplete, onSkip, inline }: CalibrationInt
                 <Button
                   onClick={onSkip}
                   className="w-full font-orbitron text-[12px] tracking-widest mt-2"
-                  style={{ background: "transparent", border: "1px solid rgba(0,229,255,0.30)", color: "rgba(229,233,240,0.70)" }}
+                  style={{ background: "transparent", border: "1px solid rgba(229,233,240,0.25)", color: "rgba(229,233,240,0.70)" }}
                   data-testid="button-skip-intake"
                 >
-                  Skip for now
+                  Skip for Now
                 </Button>
               )}
             </div>
@@ -874,10 +861,17 @@ export function CalibrationIntake({ onComplete, onSkip, inline }: CalibrationInt
                       <Button
                         onClick={onSkip}
                         className="w-full font-orbitron text-[12px] tracking-widest mt-2"
+<<<<<<< HEAD
                         style={{ background: "transparent", border: "1px solid rgba(0,229,255,0.30)", color: "rgba(229,233,240,0.70)" }}
                         data-testid="button-skip-intake"
                       >
                         Skip for now
+=======
+                        style={{ background: "transparent", border: "1px solid rgba(229,233,240,0.25)", color: "rgba(229,233,240,0.70)" }}
+                        data-testid="button-skip-intake"
+                      >
+                        Skip for Now
+>>>>>>> 3243d592 (Task #487: Optional onboarding questionnaire — collapsible, balanced choices, profile access)
                       </Button>
                     )}
                   </div>
@@ -885,7 +879,32 @@ export function CalibrationIntake({ onComplete, onSkip, inline }: CalibrationInt
               })()}
             </div>
           )}
-        </div>
+    </div>
+  );
+
+  if (inline) {
+    return (
+      <div data-testid="modal-calibration-intake">
+        {innerContent}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4"
+      style={{ background: "rgba(4,8,14,0.97)" }}
+      data-testid="modal-calibration-intake"
+    >
+      <div
+        className="relative w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl animate-fade-up"
+        style={{
+          background: "linear-gradient(160deg, #141b24 0%, #0e1520 60%, #0a1018 100%)",
+          border: "1px solid rgba(0,229,255,0.26)",
+          boxShadow: "0 0 60px rgba(0,229,255,0.10), 0 0 0 1px rgba(0,229,255,0.06), inset 0 1px 0 rgba(0,229,255,0.08), inset 0 -1px 0 rgba(0,0,0,0.40)",
+        }}
+      >
+        {innerContent}
       </div>
     </div>
   );

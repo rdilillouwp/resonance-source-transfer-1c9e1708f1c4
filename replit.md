@@ -68,7 +68,7 @@ The application is structured with distinct Public User Interface and Admin Cont
 - **Proof Certificate Export**: Downloadable self-contained HTML proof certificates.
 - **User Intelligence & Risk Profiling**: Incorporates IP geolocation, behavioral aggregation, and AI risk scoring.
 - **Multi-Perspective Analysis Engine**: Normalizes requests and dynamically selects analysis perspectives.
-- **Adaptive Calibration Intake System**: Multi-step onboarding questionnaire for new users.
+- **Adaptive Calibration Intake System**: Multi-step onboarding questionnaire for new users. After invite redemption, shown as two equally-styled "Calibrate Now" / "Skip for Now" options with inline accordion expansion (not full-screen takeover). Skip buttons on each step are styled as outlined buttons matching the Continue button weight. Accessible from the profile page for authenticated users (take or retake assessment, view tier/style results).
 - **Benchmark System**: Curated datasets and an evidence-based proving ground for automated comparison scoring and regression testing.
 - **Human Evaluation Tool**: Interface for blind A/B comparison of AI outputs.
 - **Hidden Cognition / Public Decision Layer**: Splits internal reasoning from a clean V2 public decision output.
