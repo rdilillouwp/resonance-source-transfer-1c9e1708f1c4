@@ -215,7 +215,15 @@ function stripRiskPrefix(text: string): string {
 // Session 955 failure: bare-verb stripping produced "remain in your current" — a broken fragment.
 // This version normalises bare verbs to gerunds and validates the result is a noun phrase.
 function sanitizeConstraintForTemplate(constraint: string): string {
-  let s = stripRiskPrefix(constraint.replace(/\.$/, "").trim());
+  // Step 0 — Strip bullet markers and synthesis-layer label prefixes before any further processing.
+  // The synthesis layer often wraps the constraint in a bullet list item with a descriptive label
+  // (e.g. "- Negative or limiting aspect: 'I'm not really growing.'") which fails the positive guard.
+  let raw = constraint.replace(/\.$/, "").trim();
+  raw = raw.replace(/^[-•*·]\s+/, "");
+  raw = raw.replace(/^(?:Negative or limiting aspect|Positive aspect|Dominant constraint|Key factor|Constraint|Primary constraint|Critical factor|Binding constraint|Core constraint|Main constraint|Central constraint|Limiting factor):\s*/i, "");
+  raw = raw.replace(/^(['"])(.+)\1$/, "$2").trim();
+
+  let s = stripRiskPrefix(raw);
 
   // Step 1 — Trim at first comma/semicolon when text opens with first-person ("I've ..., but ...")
   if (/^I(?:'ve|'m|'ll|'d|\s+have|\s+am|\s+was|\s+need|\s+want|\s+can|\s+could|\s+will)\b/i.test(s)) {
@@ -288,6 +296,86 @@ function sanitizeConstraintForTemplate(constraint: string): string {
   return s;
 }
 
+// Derive a real constraint from the decision tension when the sanitizer returns a placeholder.
+// Identifies the highest-signal tension axis (growth, pressure, financial, flexibility, commitment)
+// and constructs "[ConstraintLabel] creates a [near-term/long-term] constraint that outweighs [OverrideLabel]".
+// Returns { shortForm } — used in WHY/Risk/bullet templates.
+// Never returns "the binding constraint" or "the immediate constraint".
+function deriveTensionConstraint(decision: string, context: string): { shortForm: string } {
+  const text = (decision + " " + context).toLowerCase();
+  const isStaying = /\b(?:stay|remain|keep|decline|hold|avoid|pass on|pass up)\b/i.test(decision);
+
+  const axes = [
+    {
+      name: "growth",
+      score: (text.match(/\b(?:stable|stability|manageable|current role|stagnant|stagnation|plateau|comfort zone|not growing|limited growth)\b/g) || []).length
+           + (text.match(/\b(?:grow|growing|growth|advance|advancement|career|forward|progress|trajectory|potential|opportunity)\b/g) || []).length,
+      forwardConstraint: "Limited growth in the current role",
+      stayConstraint:    "Career risk in the alternative path",
+      forwardOverride:   "short-term stability",
+      stayOverride:      "potential career advancement",
+      horizon:           "long-term",
+    },
+    {
+      name: "pressure",
+      score: (text.match(/\b(?:pressure|demanding|demands|stress|burnout|intense|overload|workload|exhaustion|overwhelm)\b/g) || []).length
+           + (text.match(/\b(?:balance|flexibility|manageable|recovery|sustainable|lighter)\b/g) || []).length,
+      forwardConstraint: "Increased pressure in the new role",
+      stayConstraint:    "Sustained pressure in the current role",
+      forwardOverride:   "career acceleration",
+      stayOverride:      "near-term stability",
+      horizon:           "near-term",
+    },
+    {
+      name: "financial",
+      score: (text.match(/\b(?:lower pay|underpaid|pay gap|compensation gap|salary cut|pay cut|current income)\b/g) || []).length
+           + (text.match(/\b(?:higher pay|higher-paying|salary|compensation|income|earnings|bonus|raise|financial)\b/g) || []).length,
+      forwardConstraint: "Lower compensation in the current role",
+      stayConstraint:    "Financial risk of the new role",
+      forwardOverride:   "near-term security",
+      stayOverride:      "higher earnings potential",
+      horizon:           "long-term",
+    },
+    {
+      name: "flexibility",
+      score: (text.match(/\b(?:inflexible|rigid|demanding schedule|long hours|time demands|commute|travel requirement)\b/g) || []).length
+           + (text.match(/\b(?:freedom|flexibility|flexible|autonomy|work-life|remote|hybrid|schedule)\b/g) || []).length,
+      forwardConstraint: "Reduced flexibility in the new role",
+      stayConstraint:    "Lack of flexibility in the current role",
+      forwardOverride:   "career momentum",
+      stayOverride:      "schedule freedom",
+      horizon:           "near-term",
+    },
+    {
+      name: "commitment",
+      score: (text.match(/\b(?:irreversible|permanent|locked in|exit|lose|losing|burned bridges|no going back)\b/g) || []).length
+           + (text.match(/\b(?:opportunity|chance|momentum|advantage|leverage|unique|rare|limited time)\b/g) || []).length,
+      forwardConstraint: "Irreversible commitment in this path",
+      stayConstraint:    "Risk of missing a time-limited opportunity",
+      forwardOverride:   "remaining in a known situation",
+      stayOverride:      "current certainty",
+      horizon:           "near-term",
+    },
+  ];
+
+  const best = axes.reduce((top, ax) => ax.score > top.score ? ax : top, axes[0]);
+  const constraintLabel = isStaying ? best.stayConstraint : best.forwardConstraint;
+  const overrideLabel   = isStaying ? best.stayOverride   : best.forwardOverride;
+  const fullPhrase      = `${constraintLabel} creates a ${best.horizon} constraint that outweighs ${overrideLabel}`;
+  console.log(`[TENSION-RESOLVER] derived constraint from ${best.name} axis (${best.score} signals): "${fullPhrase}"`);
+  return { shortForm: constraintLabel };
+}
+
+// Build WHY from a pre-resolved effective constraint — bypasses the sanitizer.
+// Used when effectiveConstraint is already clean (either sanitized upstream or derived by deriveTensionConstraint).
+function buildWhyFromEffective(effectiveConstraint: string): string {
+  if (!effectiveConstraint || effectiveConstraint.length < 5) {
+    return "The core tension in this decision cannot wait. This call resolves it directly.";
+  }
+  const cap = effectiveConstraint[0].toUpperCase() + effectiveConstraint.slice(1);
+  return `${cap} is pressing and time-sensitive. This call resolves it directly.`;
+}
+
 // Canonical risk formatter — always called, never conditional.
 // Produces a single "If [condition], this decision can reverse." sentence ≤ 20 words.
 // The raw LLM risk string is used only to attempt extraction of an independent condition;
@@ -295,18 +383,22 @@ function sanitizeConstraintForTemplate(constraint: string): string {
 function rewriteMalformedRisk(
   risk: string,
   decision: string,
-  constraint: string
+  constraint: string,
+  effectiveConstraintOverride?: string,
 ): { rewritten: string; strategy: "condition-extracted" | "constraint-derived" } {
-  // Extract the normalised condition label from the dominant constraint.
-  // sanitizeConstraintForTemplate produces a ≤7-word gerund/noun phrase validated as coherent.
-  const conditionLabel = sanitizeConstraintForTemplate(constraint);
+  // Use the pre-resolved effective constraint if provided — bypasses the internal sanitizer call.
+  // Otherwise fall back to sanitizing the raw constraint string.
+  const conditionLabel = (effectiveConstraintOverride && effectiveConstraintOverride.length > 5)
+    ? effectiveConstraintOverride
+    : sanitizeConstraintForTemplate(constraint);
 
-  // Prefer the constraint-derived label over anything from the raw risk string —
-  // the raw risk has already proven unreliable in production.
-  const label = conditionLabel.length > 5 ? conditionLabel.toLowerCase() : "the primary condition";
+  const isPlaceholder = conditionLabel === "the binding constraint" || conditionLabel === "the immediate constraint";
+  const label = (conditionLabel.length > 5 && !isPlaceholder)
+    ? conditionLabel.toLowerCase()
+    : "the primary condition";
 
   const rewritten = `If ${label} shifts, this decision can reverse.`;
-  return { rewritten, strategy: conditionLabel.length > 5 ? "condition-extracted" : "constraint-derived" };
+  return { rewritten, strategy: (conditionLabel.length > 5 && !isPlaceholder) ? "condition-extracted" : "constraint-derived" };
 }
 
 function stripHedgingFromText(text: string): string {
@@ -480,14 +572,18 @@ function rebuildWhyFromConstraint(decision: string, dominantConstraint: string):
 // Augment sparse reversal bullets to meet minimum diversity requirement.
 // Called when formatReversalAsBullets produces only 1 bullet from the source text.
 // Attempts to add: (a) constraint-weakening condition, (b) alternative-improvement condition.
+// effectiveConstraintOverride: pre-resolved effective constraint — bypasses internal sanitizer call.
 function augmentReversalBullets(
   existing: string[],
   dominantConstraint: string,
   decision: string,
+  effectiveConstraintOverride?: string,
 ): string[] {
   if (existing.length >= 3) return existing;
-  // Use sanitized constraint — strips first-person, caps at 60 chars
-  const constraintClean = sanitizeConstraintForTemplate(dominantConstraint);
+  // Use the pre-resolved effective constraint if provided, else sanitize the raw constraint.
+  const constraintClean = (effectiveConstraintOverride && effectiveConstraintOverride.length > 5)
+    ? effectiveConstraintOverride.toLowerCase().split(/\s+/).slice(0, 8).join(" ")
+    : sanitizeConstraintForTemplate(dominantConstraint);
   const decisionClean = decision.replace(/\.$/, "").trim();
   const augmented = [...existing];
 
@@ -496,9 +592,8 @@ function augmentReversalBullets(
     /improv|resolv|better|recover|stabiliz|progres|no longer|lift|remov/i.test(b)
   );
   if (!hasConstraintWeakening && constraintClean.length > 10) {
-    // Gerund/noun phrase from sanitizer — use "eases" rather than "improves" to avoid awkward subject
     augmented.push(
-      `The immediate constraint eases — ${constraintClean.toLowerCase()} becomes less urgent or resolves entirely`
+      `The core constraint eases — ${constraintClean} becomes less urgent or resolves entirely`
     );
   }
 
@@ -507,9 +602,8 @@ function augmentReversalBullets(
     /new role|alternative|offer|option|opportunity|flexibility|remote|adjust/i.test(b)
   );
   if (!hasAlternativeImprovement && augmented.length < 4) {
-    // Fixed template — does not slice from decision text (which caused truncated non-sentences)
     augmented.push(
-      `The alternative option materially changes — it offers conditions that eliminate the binding constraint and make the current choice no longer necessary`
+      `A better alternative emerges — one that resolves the core tension and makes the current choice no longer necessary`
     );
   }
 
@@ -575,6 +669,21 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
     repairs.push(`decision: word-truncated from ${decisionWordCount} to 50 words (buried decision)`);
   }
 
+  // ── Effective constraint resolution ────────────────────────────────────────────────────────────
+  // Never output "the binding constraint" or "the immediate constraint".
+  // If the sanitizer returns a placeholder, derive a real constraint from the decision tension.
+  const sanitizedConstraint = sanitizeConstraintForTemplate(dominantConstraint || "");
+  const isConstraintPlaceholder = !sanitizedConstraint || sanitizedConstraint === "the binding constraint";
+  let effectiveConstraint: string;
+  if (isConstraintPlaceholder) {
+    const derived = deriveTensionConstraint(cleanDecision, [cleanWhy, cleanRisk, cleanReversal].join(" "));
+    effectiveConstraint = derived.shortForm;
+    console.log(`[LOCKED-BUILDER] effective constraint: placeholder → tension-derived: "${effectiveConstraint}"`);
+  } else {
+    effectiveConstraint = sanitizedConstraint;
+    console.log(`[LOCKED-BUILDER] effective constraint: sanitized → "${effectiveConstraint}"`);
+  }
+
   // ── WHY: always-on reconstruction ──────────────────────────────────────────────────────────────
   // Diagnostic logging of any contamination found in the raw LLM WHY field.
   const whyHasRiskFraming = isWhyContaminatedWithRisk(cleanWhy);
@@ -587,14 +696,15 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
     console.log(`[LOCKED-BUILDER] WHY raw field contamination diagnostic (${reason}) — reconstruction is always-on anyway`);
   }
   // WHY is always reconstructed — raw LLM output is never the final copy.
-  cleanWhy = rebuildWhyFromConstraint(cleanDecision, dominantConstraint || "");
-  repairs.push("why: always-on reconstruction from dominant constraint");
+  // Uses the pre-resolved effectiveConstraint (never a placeholder).
+  cleanWhy = buildWhyFromEffective(effectiveConstraint);
+  repairs.push("why: always-on reconstruction from effective constraint");
 
   // ── RISK: always-on canonical reconstruction ────────────────────────────────────────────────
   // Log the raw risk for diagnostics, then always reformat to "If [condition], this decision can reverse."
   console.log(`[LOCKED-BUILDER] risk raw (diagnostic): "${cleanRisk.slice(0, 80)}"`);
   const { rewritten: riskRewritten, strategy: riskStrategy } = rewriteMalformedRisk(
-    cleanRisk, cleanDecision, dominantConstraint || cleanRisk
+    cleanRisk, cleanDecision, dominantConstraint || cleanRisk, effectiveConstraint
   );
   cleanRisk = riskRewritten;
   repairs.push(`primaryRisk: always-on canonical rewrite (strategy=${riskStrategy})`);
@@ -612,8 +722,8 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
     repairs.push(`reversal: truncated from ${reversalSentences} to 4 sentences`);
   }
   const initialBullets = formatReversalAsBullets(cleanReversal);
-  let workingBullets = initialBullets.length < 2 && dominantConstraint
-    ? augmentReversalBullets(initialBullets, dominantConstraint, cleanDecision)
+  let workingBullets = initialBullets.length < 2
+    ? augmentReversalBullets(initialBullets, dominantConstraint, cleanDecision, effectiveConstraint)
     : initialBullets;
   // Completeness validation — filter out bullets that are < 5 words or end with incomplete markers.
   const INCOMPLETE_ENDINGS = /[,\-—]\s*$|\b(?:and|or|but)\s*$/i;
@@ -623,21 +733,24 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
     if (!complete) console.log(`[LOCKED-BUILDER] bullet filtered (wc=${wc}, incomplete=${INCOMPLETE_ENDINGS.test(b.trim())}): "${b.slice(0, 60)}"`);
     return complete;
   });
-  // If all bullets were filtered, regenerate from dominant constraint
-  if (workingBullets.length === 0 && dominantConstraint) {
-    workingBullets = augmentReversalBullets([], dominantConstraint, cleanDecision);
-    repairs.push("reversal: all bullets filtered — regenerated from dominant constraint");
+  // If all bullets were filtered, regenerate using effective constraint
+  if (workingBullets.length === 0) {
+    workingBullets = augmentReversalBullets([], dominantConstraint, cleanDecision, effectiveConstraint);
+    repairs.push("reversal: all bullets filtered — regenerated from effective constraint");
   }
   // Enforce minimum 2 bullets: try to augment, then hard-block if still under threshold
-  if (workingBullets.length < 2 && dominantConstraint) {
-    workingBullets = augmentReversalBullets(workingBullets, dominantConstraint, cleanDecision);
-    repairs.push(`reversal: augmented from ${workingBullets.length < 2 ? 0 : workingBullets.length - 1} to meet 2-bullet minimum`);
+  if (workingBullets.length < 2) {
+    workingBullets = augmentReversalBullets(workingBullets, dominantConstraint, cleanDecision, effectiveConstraint);
+    repairs.push(`reversal: augmented to meet 2-bullet minimum`);
   }
   if (workingBullets.length < 2) {
     console.error(`[LOCKED-BUILDER] SEMANTIC VALIDATION FAILED — REJECTING OUTPUT: reversal has ${workingBullets.length} bullet(s), minimum is 2`);
     return null;
   }
-  const finalBullets = workingBullets.slice(0, 4);
+  // Sentence-capitalize every bullet — ensure "if..." becomes "If..."
+  const finalBullets = workingBullets.slice(0, 4).map(b =>
+    b.trim().length > 0 ? b[0].toUpperCase() + b.slice(1) : b
+  );
   const augmentedReversal = finalBullets.join("; ");
 
   // ── nextAction ───────────────────────────────────────────────────────────────────────────────

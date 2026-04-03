@@ -12205,7 +12205,7 @@ Be specific about content differences, not process details. Do not mention inter
 
       let protocolOutput: string | null = null;
       const logs = await storage.getAuditLogs(sessionId);
-      const isTerminal = status === "completed" || status === "finalizing" || status === "hardlocked" || status === "knowledge_gap";
+      const isTerminal = status === "completed" || status === "finalizing" || status === "hardlocked" || status === "knowledge_gap" || status === "completed_with_errors";
       if (isAdmin || isTerminal) {
         const aiData = (session.adaptiveIntelligence as Record<string, any>) || {};
         const hasPublicDecisionOutput = !!(aiData.publicDecisionOutput && typeof aiData.publicDecisionOutput === "string" && aiData.publicDecisionOutput.length > 30);
@@ -12432,7 +12432,7 @@ Be specific about content differences, not process details. Do not mention inter
         return res.status(404).json({ message: "Session not found" });
       }
 
-      if (session.status !== "completed" && session.status !== "hardlocked" && session.status !== "hardlocked_reviewable" && session.status !== "knowledge_gap") {
+      if (session.status !== "completed" && session.status !== "hardlocked" && session.status !== "hardlocked_reviewable" && session.status !== "knowledge_gap" && session.status !== "completed_with_errors") {
         return res.status(403).json({ message: "Session is still in progress" });
       }
 
