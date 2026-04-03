@@ -849,10 +849,52 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
               } else {
                 const newGlobalCount = preSynthGlobalCount + 1;
                 console.warn(`[PRE-SYNTHESIS] Session ${sessionId}: Triggering constraint recomputation after pre-synthesis failure (global attempt ${newGlobalCount}/2)`);
+
+                const normalizeConstraintKey = (s: string | null | undefined): string =>
+                  (s ?? "").trim().toLowerCase().replace(/\s+/g, " ").replace(/[-\u2014]+\s*$|[.,;:!?]+$/g, "").trim();
+
+                const prevDominant = synthProgressiveState.dominantConstraint;
+                const prevCandidateCount = synthProgressiveState.constraintSelection?.candidates?.length ?? 0;
+                const prevNormalizedKey = normalizeConstraintKey(prevDominant);
+
                 const recomputeResult = await rerunCSE(sessionId, synthProgressiveState, synthPhaseOutputs, synthOriginalInput);
                 if (recomputeResult.constraintSelection.selectionTrace) {
                   recomputeResult.constraintSelection.selectionTrace.globalRecomputeCount = newGlobalCount;
                 }
+
+                const newDominant = recomputeResult.constraintSelection.dominant;
+                const newCandidateCount = recomputeResult.constraintSelection.candidates?.length ?? 0;
+                const newNormalizedKey = normalizeConstraintKey(newDominant);
+
+                const isSoleCandidateLoop =
+                  prevCandidateCount <= 1 &&
+                  newCandidateCount <= 1 &&
+                  prevNormalizedKey.length > 0 &&
+                  prevNormalizedKey === newNormalizedKey;
+
+                if (isSoleCandidateLoop) {
+                  console.warn(`[PRE-SYNTHESIS] Session ${sessionId}: Sole-candidate grounding retry loop detected — normalized key unchanged ("${newNormalizedKey.slice(0, 60)}") — exiting early, proceeding degraded`);
+                  await logSessionEvent(sessionId, "pre_synthesis_sole_candidate_early_exit", {
+                    normalizedKey: newNormalizedKey.slice(0, 100),
+                    action: "proceeding_degraded",
+                  });
+                  await logSessionEvent(sessionId, "pre_synthesis_enforcement_degraded", {
+                    errors: preSynthResult.errors,
+                    action: "proceeding_degraded",
+                  });
+                  const currentAIForEarlyExit = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
+                  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                    degradedSubsystems: {
+                      ...(currentAIForEarlyExit.degradedSubsystems as Record<string, unknown> || {}),
+                      preSynthesisEnforcement: {
+                        degraded: true,
+                        severity: "functional",
+                        reason: `Sole-candidate grounding failure — same constraint on retry, early exit: ${preSynthResult.errors.join("; ")}`,
+                        timestamp: Date.now(),
+                      },
+                    },
+                  });
+                } else {
                 synthProgressiveState = {
                   ...synthProgressiveState,
                   constraintSelection: recomputeResult.constraintSelection,
@@ -880,6 +922,7 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
                     { phaseId: "constraint_discard_enforcement", output: recheck.discardContext },
                     ...synthPhaseOutputs,
                   ];
+                }
                 }
               }
             } catch (recompErr: any) {

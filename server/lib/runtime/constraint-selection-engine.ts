@@ -57,6 +57,12 @@ const NON_CONSTRAINT_KEYWORDS: RegExp[] = [
   /\b(i\s+want|i\s+wish|i\s+hope|i\s+prefer|i\s+desire|i\s+dream|would\s+be\s+nice|would\s+love)\b/i,
   /\b(excited\s+about|looking\s+forward|enthusiasm|passion\s+for|love\s+the\s+idea)\b/i,
   /\b(better\s+version|self[- ]actuali[zs]|personal\s+brand|thought\s+leader|networking\s+opportunit)\b/i,
+  /^-?\s*the\s+(adverb|phrase|wording|word|sentence|clause|language|term|use\s+of|usage\s+of)\b/i,
+  /^-?\s*this\s+(suggests?|indicates?|describes?|refers?\s+to|implies?|notes?|analyzes?|denotes?|signals?)\b/i,
+  /^-?\s*describes?\s+.+?\s+as\s+(being|a|an|the)\b/i,
+  /^-?\s*specifies?\s+the\s+\w+(\s+\w+)?\s+in\s+terms\s+of\b/i,
+  /^-?\s*(below|above)\s+is\s+(a|an)\b/i,
+  /^-?\s*(indicates?\s+that|notes?\s+that|refers?\s+to\s+the|analyzes?\s+the)\b/i,
 ];
 
 const PROXY_EXPANSION_MAP: Array<{ pattern: RegExp; expansion: string }> = [
