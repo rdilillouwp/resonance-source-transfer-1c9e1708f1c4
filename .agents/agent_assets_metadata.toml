@@ -738,3 +738,9 @@ id = "AlD0EtQf_I5QTheRjeEFD"
 uri = "file://resonance-locked-format-output.txt"
 type = "text"
 title = "RESONANCE Locked 7-Section Format — Full Reference"
+
+[[outputs]]
+id = "zCaY2-GzUSc7EU8e6cpef"
+uri = "file://session_952_output.txt"
+type = "text"
+title = "Session 952 — RESONANCE Protocol Output"
