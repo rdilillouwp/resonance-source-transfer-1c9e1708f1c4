@@ -509,4 +509,134 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
       </div>
     );
   }
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4"
+      style={{ background: "rgba(4,8,14,0.94)" }}
+      data-testid="modal-invite-gate"
+      onClick={(e) => e.target === e.currentTarget && onClose?.()}
+    >
+      <div
+        className="relative w-full max-w-md max-h-[calc(100dvh-2rem)] flex flex-col rounded-xl animate-fade-up"
+        style={{
+          background: "linear-gradient(160deg, #141b24 0%, #0e1520 60%, #0a1018 100%)",
+          border: "1px solid rgba(0,229,255,0.22)",
+          boxShadow: "0 0 80px rgba(0,229,255,0.10), inset 0 1px 0 rgba(0,229,255,0.08)",
+        }}
+      >
+        <div className="px-5 py-4 sm:px-6 sm:py-5 shrink-0 flex items-center justify-between" style={{ borderBottom: "1px solid rgba(0,229,255,0.10)" }}>
+          <div className="flex items-center gap-3">
+            <div
+              className="w-10 h-10 rounded-full overflow-hidden shrink-0"
+              style={{ border: "1.5px solid rgba(0,229,255,0.35)", boxShadow: "0 0 20px rgba(0,229,255,0.15)" }}
+            >
+              <img
+                src={wolfMaskPath}
+                alt="Urban Wolf Protocol"
+                style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "center 25%", filter: "brightness(0.75) saturate(0.85)" }}
+              />
+            </div>
+            <div>
+              <div className="font-orbitron text-sm tracking-wider" style={{ color: "rgba(229,233,240,0.90)" }}>
+                Invite Only Access
+              </div>
+              <div className="text-xs font-mono" style={{ color: "rgba(229,233,240,0.55)" }}>
+                Enter your code to start analyzing
+              </div>
+            </div>
+          </div>
+          {onClose && (
+            <button
+              onClick={onClose}
+              className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-white/5 transition-colors"
+              data-testid="button-close-invite-gate"
+              aria-label="Close"
+            >
+              <span className="text-lg" style={{ color: "rgba(229,233,240,0.50)" }}>×</span>
+            </button>
+          )}
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6 sm:py-6 space-y-4">
+          <div className="space-y-4">
+            <input
+              data-testid="input-invite-code"
+              type="text"
+              value={code}
+              onChange={e => setCode(e.target.value)}
+              onKeyDown={e => e.key === "Enter" && termsChecked && handleRedeem()}
+              placeholder="Enter invite code"
+              maxLength={64}
+              className="w-full rounded-lg px-5 py-3.5 text-center font-mono tracking-wider focus:outline-none transition-colors text-base"
+              style={{ background: "rgba(11,15,20,0.8)", border: "1px solid rgba(0,229,255,0.18)", color: "rgba(229,233,240,0.92)", fontSize: "16px" }}
+              onFocus={e => e.currentTarget.style.borderColor = "rgba(0,229,255,0.88)"}
+              onBlur={e => e.currentTarget.style.borderColor = "rgba(0,229,255,0.18)"}
+              autoComplete="off"
+              spellCheck={false}
+            />
+            {error && (
+              <div className="flex items-center gap-2.5 text-sm font-mono bg-red-950/20 border border-destructive/20 rounded-lg px-4 py-3 text-destructive/80" data-testid="text-invite-error">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                {error}
+              </div>
+            )}
+            {showTermsConsent && (
+              <label className="flex items-start gap-3 cursor-pointer select-none rounded-lg px-3 py-2.5" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.10)" }}>
+                <input
+                  type="checkbox"
+                  checked={termsChecked}
+                  onChange={e => setTermsChecked(e.target.checked)}
+                  className="mt-0.5 accent-cyan-400 w-4 h-4 shrink-0"
+                  data-testid="checkbox-terms-consent"
+                />
+                <span className="text-[11px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>
+                  I agree to the <a href="/terms" className="underline" style={{ color: "rgba(0,229,255,0.65)" }} target="_blank">Terms of Use</a>, <a href="/privacy" className="underline" style={{ color: "rgba(0,229,255,0.65)" }} target="_blank">Privacy Policy</a>, and <a href="/ai-disclosure" className="underline" style={{ color: "rgba(0,229,255,0.65)" }} target="_blank">AI & Data Disclosure</a>. All outputs are AI-generated and may be inaccurate.
+                </span>
+              </label>
+            )}
+            <Button
+              data-testid="button-unlock-access"
+              onClick={handleRedeem}
+              disabled={loading || code.trim().length < 4 || !termsChecked}
+              className="w-full font-orbitron text-sm tracking-widest py-3 h-auto"
+              style={{ background: termsChecked ? "#00e5ff" : "rgba(0,229,255,0.3)", color: "#0b0f14" }}
+            >
+              {loading ? <><Loader2 className="w-4 h-4 mr-2.5 animate-spin" />Verifying...</> : "UNLOCK ACCESS"}
+            </Button>
+          </div>
+
+          <div className="space-y-2.5">
+            <Button
+              data-testid="button-request-access-gate"
+              onClick={() => setRequestAccessOpen(true)}
+              aria-label="Request an invite code"
+              variant="outline"
+              className="w-full font-mono text-sm tracking-wider py-3 h-auto"
+              style={{ borderColor: "rgba(0,229,255,0.25)", color: "#00e5ff", background: "rgba(0,229,255,0.04)" }}
+            >
+              Don't have a code? Request Access
+            </Button>
+            <div className="flex items-center justify-center gap-3">
+              <Link href="/login" data-testid="link-login-header">
+                <span className="font-mono text-[11px] tracking-wider cursor-pointer hover:underline" style={{ color: "rgba(0,229,255,0.55)" }}>
+                  Sign In
+                </span>
+              </Link>
+              <span style={{ color: "rgba(229,233,240,0.25)" }}>·</span>
+              <Link href="/forgot-password" data-testid="link-forgot-password">
+                <span className="font-mono text-[11px] tracking-wider cursor-pointer hover:underline" style={{ color: "rgba(229,233,240,0.45)" }}>
+                  Forgot password?
+                </span>
+              </Link>
+            </div>
+            <div className="text-[10px] font-mono text-center" style={{ color: "rgba(229,233,240,0.40)" }} data-testid="text-invite-expiry-note">
+              Invite codes are valid for 5 days. Single-use codes are removed 24h after use.
+            </div>
+          </div>
+        </div>
+      </div>
+      <RequestAccessDialog open={requestAccessOpen} onOpenChange={setRequestAccessOpen} />
+    </div>
+  );
 }
