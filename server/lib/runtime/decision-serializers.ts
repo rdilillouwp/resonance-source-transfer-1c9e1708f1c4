@@ -43,6 +43,7 @@ export const LOCKED_SECTION_TITLES = [
   "Main risk",
   "What would change the answer",
   "What to do next",
+  "Trust line",
   "Decision signal",
 ] as const;
 
@@ -64,6 +65,7 @@ export interface LockedResponseFields {
   primaryRisk: string;
   reversal: string;
   nextAction: string;
+  trustLine: string;
   confidence: "High" | "Medium" | "Low";
   dominantConstraint: string;
   monitorSignal: string;
@@ -312,16 +314,42 @@ function stripConfidenceLabelsFromText(text: string): string {
   return text.replace(/\bconfidence:\s*(?:high|medium|low)\b/gi, "").replace(/\s{2,}/g, " ").trim();
 }
 
+// Words that indicate a false "or" split (comparative/continuation, not clause boundary)
+const REVERSAL_SPLIT_DENY_STARTS = /^(greater|less|more|fewer|better|worse|higher|lower|smaller|larger|equal|additional|alternative|reduced|increased|similar|comparable|equivalent|fewer|and\s)/i;
+
+function formatReversalAsBullets(reversal: string): string[] {
+  const clean = reversal.trim().replace(/\.$/, "");
+  // Split on " or " only at major clause boundaries — require each part to have 6+ words
+  // and reject parts that start with comparative/continuation words
+  const isValidClause = (s: string) =>
+    s.trim().split(/\s+/).length >= 6 && !REVERSAL_SPLIT_DENY_STARTS.test(s.trim());
+  const allOrParts = clean.split(/\s+or\s+/i).map(s => s.trim().replace(/^[-•·]\s*/, ""));
+  const orParts = allOrParts.filter(isValidClause);
+  if (orParts.length >= 2 && orParts.length <= 4) return orParts;
+  // Try splitting on "; "
+  const semiParts = clean.split(/;\s+/).map(s => s.trim()).filter(s => s.length > 10);
+  if (semiParts.length >= 2 && semiParts.length <= 4) return semiParts;
+  // Try splitting on ", AND " / ", and "
+  const andParts = clean.split(/,\s+and\s+/i).map(s => s.trim()).filter(s => s.length > 10);
+  if (andParts.length >= 2 && andParts.length <= 4) return andParts;
+  // Single bullet fallback
+  return [clean];
+}
+
 function assembleLockedOutput(
   cleanDecision: string,
   cleanWhy: string,
   cleanRisk: string,
   cleanReversal: string,
   cleanAction: string,
+  trustLine: string,
   confidence: string,
   dominantConstraint: string,
   monitorSignal: string,
 ): string {
+  const bullets = formatReversalAsBullets(cleanReversal);
+  const bulletLines = bullets.map(b => `• ${b.endsWith(".") ? b : `${b}.`}`);
+
   const lines: string[] = [
     `Decision`,
     cleanDecision.endsWith(".") || cleanDecision.endsWith("!") || cleanDecision.endsWith("?") ? cleanDecision : `${cleanDecision}.`,
@@ -333,10 +361,13 @@ function assembleLockedOutput(
     cleanRisk.endsWith(".") ? cleanRisk : `${cleanRisk}.`,
     "",
     `What would change the answer`,
-    cleanReversal.endsWith(".") ? cleanReversal : `${cleanReversal}.`,
+    ...bulletLines,
     "",
     `What to do next`,
     cleanAction.endsWith(".") || cleanAction.endsWith("!") ? cleanAction : `${cleanAction}.`,
+    "",
+    `Trust line`,
+    trustLine.endsWith(".") ? trustLine : `${trustLine}.`,
     "",
     `Decision signal`,
     `Dominant constraint: ${dominantConstraint.trim().replace(/[\n\r]+/g, " ").replace(/\s{2,}/g, " ")}`,
@@ -347,7 +378,7 @@ function assembleLockedOutput(
 }
 
 export function buildLockedPublicResponse(fields: LockedResponseFields): string | null {
-  const { decision, why, primaryRisk, reversal, nextAction, confidence, dominantConstraint, monitorSignal } = fields;
+  const { decision, why, primaryRisk, reversal, nextAction, trustLine, confidence, dominantConstraint, monitorSignal } = fields;
 
   const requiredFields: [string, string][] = [
     ["decision", decision],
@@ -528,7 +559,15 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
     return null;
   }
 
-  return assembleLockedOutput(cleanDecision, cleanWhy, cleanRisk, cleanReversal, cleanAction, confidence, dominantConstraint, monitorSignal);
+  const resolvedTrustLine = trustLine && trustLine.trim().length > 5
+    ? trustLine.trim()
+    : confidence === "High"
+      ? "This analysis reached high-confidence consensus across all validation layers — the decision is stable under pressure"
+      : confidence === "Low"
+        ? "This analysis reflects the best available evidence under low-confidence conditions — track the factors above closely before acting"
+        : "This analysis reached medium-confidence consensus — the decision is well-supported but should be revisited if key conditions shift";
+
+  return assembleLockedOutput(cleanDecision, cleanWhy, cleanRisk, cleanReversal, cleanAction, resolvedTrustLine, confidence, dominantConstraint, monitorSignal);
 }
 
 export function extractLockedFieldsFromCorrected(
@@ -580,12 +619,19 @@ export function extractLockedFieldsFromCorrected(
 
   monitorSignal = enforceSingleMonitorSignal(monitorSignal);
 
+  const trustLine = confidence === "High"
+    ? "This analysis reached high-confidence consensus across all validation layers — the decision is stable under pressure"
+    : confidence === "Low"
+      ? "This analysis reflects the best available evidence under low-confidence conditions — track the factors above closely before acting"
+      : "This analysis reached medium-confidence consensus — the decision is well-supported but should be revisited if key conditions shift";
+
   return {
     decision: corrected.decision,
     why: corrected.why,
     primaryRisk: corrected.primaryRisk,
     reversal: corrected.whatWouldMakeThisWrong,
     nextAction: corrected.doThisNext,
+    trustLine,
     confidence,
     dominantConstraint,
     monitorSignal,
@@ -1197,6 +1243,7 @@ function buildMinimalOutputFromDecisionState(decisionState: DecisionState): stri
     primaryRisk,
     reversal: fallbackReversal,
     nextAction: fallbackAction,
+    trustLine: "",
     confidence,
     dominantConstraint: fallbackConstraint,
     monitorSignal,

@@ -290,6 +290,7 @@ interface ParsedBriefData {
   decision: string | null;
   primaryRisk: string | null;
   mainParagraph: string | null;
+  trustLine: string | null;
   sections: Array<{ rawTitle: string; userTitle: string; content: string }>;
   cleanText: string;
 }
@@ -315,26 +316,41 @@ function mapSectionTitle(raw: string): string {
 }
 
 // Maps known public heading text → ParsedBriefData fields
-const PUBLIC_HEADING_MAP: Record<string, "decision" | "reason" | "risk" | "reversal" | "action" | "signal"> = {
+const PUBLIC_HEADING_MAP: Record<string, "decision" | "reason" | "risk" | "reversal" | "action" | "trust" | "signal"> = {
   "decision": "decision",
   "why this is the right call": "reason",
   "main risk": "risk",
   "what would change the answer": "reversal",
   "what to do next": "action",
+  "trust line": "trust",
   "decision signal": "signal",
 };
 
 function parsePublicFormatBrief(text: string): ParsedBriefData {
-  // Split into blocks by double-newline
-  const blocks = text.split(/\n{2,}/);
+  // Split on blank lines; but keep contiguous bullet lines together
+  const rawBlocks = text.split(/\n{2,}/);
   let decision: string | null = null;
   let primaryRisk: string | null = null;
   let mainParagraph: string | null = null;
+  let trustLine: string | null = null;
   const sections: ParsedBriefData["sections"] = [];
 
-  for (const block of blocks) {
+  // Merge bullet continuation — if a block has no heading but previous block was "reversal", append
+  const mergedBlocks: string[] = [];
+  for (const block of rawBlocks) {
     const trimmed = block.trim();
-    const lines = trimmed.split("\n");
+    if (!trimmed) continue;
+    const firstLine = trimmed.split("\n")[0].trim();
+    const isBulletOnly = /^•/.test(firstLine);
+    if (isBulletOnly && mergedBlocks.length > 0) {
+      mergedBlocks[mergedBlocks.length - 1] += "\n" + trimmed;
+    } else {
+      mergedBlocks.push(trimmed);
+    }
+  }
+
+  for (const block of mergedBlocks) {
+    const lines = block.split("\n");
     const heading = lines[0]?.trim() ?? "";
     const content = lines.slice(1).join("\n").trim();
     if (!content) continue;
@@ -342,19 +358,20 @@ function parsePublicFormatBrief(text: string): ParsedBriefData {
     if (role === "decision") decision = content;
     else if (role === "reason") mainParagraph = content;
     else if (role === "risk") {
-      // strip garbled canonical sentence; use up to 2 sentences
       primaryRisk = content.split(/\. /).slice(0, 1).join(". ").trim();
       if (primaryRisk && !primaryRisk.endsWith(".")) primaryRisk += ".";
     }
     else if (role === "reversal") sections.push({ rawTitle: heading, userTitle: "What Would Change This", content });
     else if (role === "action") sections.push({ rawTitle: heading, userTitle: "What To Do Next", content });
+    else if (role === "trust") trustLine = content;
     // skip "signal" — it's internal scoring
   }
 
-  return { decision, primaryRisk, mainParagraph, sections, cleanText: text };
+  return { decision, primaryRisk, mainParagraph, trustLine, sections, cleanText: text };
 }
 
 function parseLockedFormatBrief(rawText: string): ParsedBriefData {
+  // This parser handles old-format locked briefs (DECISION: ...) — trustLine not available
   let decision: string | null = null;
   const decisionMatch = rawText.match(/^DECISION:\s*(.+)/m);
   if (decisionMatch) decision = decisionMatch[1].trim();
@@ -392,11 +409,11 @@ function parseLockedFormatBrief(rawText: string): ParsedBriefData {
     }
   }
 
-  return { decision, primaryRisk, mainParagraph, sections, cleanText: cleanBody };
+  return { decision, primaryRisk, mainParagraph, trustLine: null, sections, cleanText: cleanBody };
 }
 
 function parseProtocolBrief(rawText: string | null): ParsedBriefData {
-  const empty: ParsedBriefData = { decision: null, primaryRisk: null, mainParagraph: null, sections: [], cleanText: "" };
+  const empty: ParsedBriefData = { decision: null, primaryRisk: null, mainParagraph: null, trustLine: null, sections: [], cleanText: "" };
   if (!rawText) return empty;
 
   // Detect format: locked format starts with "DECISION:" label
@@ -408,7 +425,7 @@ function parseProtocolBrief(rawText: string | null): ParsedBriefData {
   if (isPublicFormat) return parsePublicFormatBrief(rawText);
 
   // Fallback: treat the whole text as main paragraph
-  return { decision: null, primaryRisk: null, mainParagraph: rawText.slice(0, 400).trim(), sections: [], cleanText: rawText };
+  return { decision: null, primaryRisk: null, mainParagraph: rawText.slice(0, 400).trim(), trustLine: null, sections: [], cleanText: rawText };
 }
 
 function extractBriefSentences(text: string | null, max = 2): string | null {
@@ -422,24 +439,37 @@ function extractBriefSentences(text: string | null, max = 2): string | null {
 
 function StatusRibbon({ status, confidence }: { status: "completed" | "hardlocked"; confidence?: string }) {
   const confRaw = (confidence || "").toLowerCase();
-  const decisionLabel = status === "completed" ? "Clear" : "Provisional";
-  const confLabel = confRaw.includes("high") ? "High" : confRaw.includes("moderate") || confRaw.includes("medium") ? "Moderate" : confRaw.includes("low") ? "Low" : confidence || "—";
-  const stabilityLabel = confRaw.includes("high") ? "Stable" : confRaw.includes("low") ? "Fragile" : "Conditional";
-  const actionLabel = status === "completed" ? "Ready" : "Review Required";
+  const isHigh = confRaw.includes("high");
+  const isLow = confRaw.includes("low");
+
+  // Decision: Clear (completed+High) | Mixed (completed+Medium) | Unclear (completed+Low) | Provisional (hardlocked)
+  const decisionLabel = status === "hardlocked" ? "Provisional" : isHigh ? "Clear" : isLow ? "Unclear" : "Mixed";
+  // Confidence: High | Medium | Low
+  const confLabel = isHigh ? "High" : isLow ? "Low" : "Medium";
+  // Stability: Stable | Conditional | Fragile
+  const stabilityLabel = isHigh ? "Stable" : isLow ? "Fragile" : "Conditional";
+  // Pressure: Resilient | Moderate | Fragile
+  const pressureLabel = isHigh ? "Resilient" : isLow ? "Fragile" : "Moderate";
+  // Action: Ready | Caution | Delay
+  const actionLabel = status === "hardlocked" ? "Delay" : isHigh ? "Ready" : "Caution";
 
   const cyan = { bg: "rgba(0,229,255,0.08)", text: "#00e5ff", border: "rgba(0,229,255,0.22)" };
   const green = { bg: "rgba(34,197,94,0.08)", text: "rgba(34,197,94,0.9)", border: "rgba(34,197,94,0.22)" };
   const amber = { bg: "rgba(255,191,0,0.08)", text: "rgba(255,191,0,0.85)", border: "rgba(255,191,0,0.22)" };
   const red = { bg: "rgba(239,68,68,0.08)", text: "rgba(239,68,68,0.8)", border: "rgba(239,68,68,0.22)" };
 
-  const confColor = confRaw.includes("high") ? green : confRaw.includes("low") ? red : cyan;
-  const stabColor = confRaw.includes("high") ? green : confRaw.includes("low") ? red : amber;
+  const decisionColor = status === "hardlocked" ? amber : isHigh ? cyan : isLow ? red : cyan;
+  const confColor = isHigh ? green : isLow ? red : amber;
+  const stabColor = isHigh ? green : isLow ? red : amber;
+  const pressureColor = isHigh ? green : isLow ? red : amber;
+  const actionColor = status === "hardlocked" ? red : isHigh ? green : amber;
 
   const pills = [
-    { label: "Decision", value: decisionLabel, color: status === "completed" ? cyan : amber },
+    { label: "Decision", value: decisionLabel, color: decisionColor },
     { label: "Confidence", value: confLabel, color: confColor },
     { label: "Stability", value: stabilityLabel, color: stabColor },
-    { label: "Action", value: actionLabel, color: status === "completed" ? green : amber },
+    { label: "Pressure", value: pressureLabel, color: pressureColor },
+    { label: "Action", value: actionLabel, color: actionColor },
   ];
 
   return (
@@ -461,19 +491,33 @@ function StatusRibbon({ status, confidence }: { status: "completed" | "hardlocke
 
 // ─── DECISION BRIEF ───────────────────────────────────────────────────────────
 
+function parseBulletContent(content: string): string[] | null {
+  const lines = content.split("\n").map(l => l.trim()).filter(Boolean);
+  const bulletLines = lines.filter(l => /^•/.test(l));
+  if (bulletLines.length >= 2) {
+    return bulletLines.map(l => l.replace(/^•\s*/, "").trim());
+  }
+  return null;
+}
+
 function DecisionBrief({ brief, confidence }: { brief: ParsedBriefData; confidence?: string }) {
   if (!brief.decision && !brief.mainParagraph) return null;
 
   const reversalSection = brief.sections.find((s) => /reversal|would change/i.test(s.rawTitle));
   const commitmentSection = brief.sections.find((s) => /commitment|do next|to do/i.test(s.rawTitle));
 
-  const fields: Array<{ label: string; value: string | null; testId: string }> = [
+  const reversalContent = reversalSection?.content ?? null;
+  const reversalBullets = reversalContent ? parseBulletContent(reversalContent) : null;
+  const reversalText = reversalBullets ? null : extractBriefSentences(reversalContent, 2);
+
+  const fields: Array<{ label: string; value: string | null; bullets?: string[] | null; testId: string }> = [
     { label: "Decision", value: brief.decision, testId: "brief-decision" },
     { label: "Confidence", value: confidence || null, testId: "brief-confidence" },
     { label: "Main reason", value: extractBriefSentences(brief.mainParagraph, 2), testId: "brief-reason" },
     { label: "Main risk", value: brief.primaryRisk, testId: "brief-risk" },
-    { label: "What would change the answer", value: extractBriefSentences(reversalSection?.content ?? null, 2), testId: "brief-reversal" },
-    { label: "What to do next", value: extractBriefSentences(commitmentSection?.content ?? null, 2), testId: "brief-next" },
+    { label: "What would change the answer", value: reversalText, bullets: reversalBullets, testId: "brief-reversal" },
+    { label: "What to do next", value: extractBriefSentences(commitmentSection?.content ?? null, 1), testId: "brief-next" },
+    { label: "Trust line", value: brief.trustLine, testId: "brief-trust" },
   ];
 
   return (
@@ -496,8 +540,11 @@ function DecisionBrief({ brief, confidence }: { brief: ParsedBriefData; confiden
         </span>
       </div>
       <div className="divide-y" style={{ borderColor: "rgba(0,229,255,0.07)" }}>
-        {fields.map(({ label, value, testId }) =>
-          value ? (
+        {fields.map(({ label, value, bullets, testId }) => {
+          const hasBullets = bullets && bullets.length > 0;
+          const hasValue = value && value.trim().length > 0;
+          if (!hasBullets && !hasValue) return null;
+          return (
             <div key={label} className="px-5 py-3.5 flex flex-col sm:flex-row sm:gap-6" data-testid={testId}>
               <div
                 className="text-[10px] uppercase tracking-widest mb-1 sm:mb-0 sm:w-44 shrink-0 pt-0.5 font-medium"
@@ -506,11 +553,22 @@ function DecisionBrief({ brief, confidence }: { brief: ParsedBriefData; confiden
                 {label}
               </div>
               <div className="text-sm leading-relaxed" style={{ color: "rgba(255,255,255,0.88)" }}>
-                {value}
+                {hasBullets ? (
+                  <ul className="space-y-1.5">
+                    {bullets!.map((b, i) => (
+                      <li key={i} className="flex gap-2">
+                        <span className="shrink-0 mt-1.5 w-1.5 h-1.5 rounded-full" style={{ background: "rgba(0,229,255,0.5)" }} />
+                        <span>{b}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <span>{value}</span>
+                )}
               </div>
             </div>
-          ) : null
-        )}
+          );
+        })}
       </div>
     </div>
   );
