@@ -84,10 +84,14 @@ const DECISION_EXPLICIT_PATTERNS: RegExp[] = [
   /\b(what\s+would\s+you\s+(do|recommend|advise|suggest))\b/i,
   /\b(help\s+me\s+(decide|choose|figure\s+out))\b/i,
   /\b(weighing|torn\s+between|deciding\s+between|can'?t\s+decide)\b/i,
-  /\b(make\s+a\s+decision|make\s+this\s+call|make\s+the\s+call)\b/i,
+  /\b(make\s+a\s+(\w+\s+)?decision|make\s+this\s+call|make\s+the\s+call)\b/i,
   /\b(what'?s\s+the\s+(right|best|smart)\s+(move|call|decision|choice))\b/i,
   /\b(dilemma|crossroads|fork\s+in\s+the\s+road)\b/i,
   /\b(risk\s+it|worth\s+the\s+risk|too\s+risky)\b/i,
+  /\b(i\s+need\s+a\s+(clear\s+|definitive\s+|concrete\s+|direct\s+)?decision)\b/i,
+  /\b(give\s+me\s+a\s+(clear\s+|definitive\s+|concrete\s+|direct\s+)?decision)\b/i,
+  /\b(tell\s+me\s+what\s+to\s+do|what\s+do\s+i\s+do(\s+here)?)\b/i,
+  /\b(i\s+want\s+a\s+(clear\s+|direct\s+|definitive\s+)?answer)\b/i,
 ];
 
 const TRADEOFF_PATTERNS: RegExp[] = [

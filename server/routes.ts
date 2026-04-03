@@ -7129,6 +7129,18 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         : null;
       const serverCompletedAt = isTerminal ? (lastExec ? new Date(lastExec.updatedAt).getTime() : serverStartedAt) : null;
 
+      const isCompleted = ["completed", "hardlocked", "hardlocked_reviewable", "knowledge_gap"].includes(session.status);
+      const sessionAI = (session.adaptiveIntelligence ?? {}) as Record<string, unknown>;
+      const certData = isCompleted && sessionAI.decisionValidityCertification
+        ? (sessionAI.decisionValidityCertification as {
+            status: string;
+            publicMessage: string;
+            publicStatusLabel: string;
+            warningCodes: string[] | null;
+            diagnostics: Record<string, unknown>;
+          })
+        : null;
+
       res.json({
         sessionId,
         loopActive: activeSequentialLoops.has(sessionId),
@@ -7139,6 +7151,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         executingCount,
         serverStartedAt,
         serverCompletedAt,
+        ...(certData ? { decisionValidityCertification: certData } : {}),
       });
     } catch (err: any) {
       console.error("[PUBLIC] Error fetching auto-run status:", err);
