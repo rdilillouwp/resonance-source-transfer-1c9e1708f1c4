@@ -219,6 +219,36 @@ function stripRiskPrefix(text: string): string {
   return text.replace(/^[Rr]isk:\s*/i, "").trim();
 }
 
+// Sanitize a constraint string for use in output templates.
+// Long constraints that originate from verbatim user input are collapsed to a compact label
+// (≤ 60 chars). First-person openings ("I've been offered X") are converted to third-person.
+function sanitizeConstraintForTemplate(constraint: string): string {
+  let s = stripRiskPrefix(constraint.replace(/\.$/, "").trim());
+  // Trim at first comma when the text opens with first-person ("I've ..., but ...")
+  if (/^I(?:'ve|'m|'ll|'d|\s+have|\s+am|\s+was|\s+need|\s+want|\s+can|\s+could|\s+will)\b/i.test(s)) {
+    const commaIdx = s.indexOf(",");
+    if (commaIdx > 10) s = s.substring(0, commaIdx).trim();
+    // Strip leading pronoun forms to produce a nominal phrase
+    s = s
+      .replace(/^I(?:'ve been|'m being| have been| am being)\s+offered\s+/i, "the offer of ")
+      .replace(/^I(?:'ve| have| had)\s+(been\s+)?/i, "")
+      .replace(/^I(?:'m| am| was| will be)\s+/i, "")
+      .replace(/^I\s+/i, "")
+      .trim();
+  }
+  // Hard cap at 60 chars, trimmed at a word boundary
+  if (s.length > 60) {
+    const words = s.split(/\s+/);
+    let result = "";
+    for (const w of words) {
+      if ((result + " " + w).trim().length > 60) break;
+      result = (result + " " + w).trim();
+    }
+    s = result || s.slice(0, 60).trim();
+  }
+  return s;
+}
+
 // Deterministic section-local rewrite of a malformed risk field.
 // Pattern enforced: [downside] — [failure mode: what triggers it] — [consequence].
 // When the original risk text contains independent substantive content after framing is stripped,
@@ -242,8 +272,8 @@ function rewriteMalformedRisk(
   }
 
   const strippedWordCount = stripped.split(/\s+/).filter(Boolean).length;
-  // Strip "Risk:" prefix from constraint too before computing overlap or using in templates
-  const constraintClean = stripRiskPrefix(constraint.replace(/\.$/, "").trim());
+  // Sanitize constraint for template use — strips first-person, caps at 60 chars
+  const constraintClean = sanitizeConstraintForTemplate(constraint);
   const overlapWithConstraint = computeWordOverlap(stripped, constraintClean);
   const overlapWithDecision = computeWordOverlap(stripped, decision);
 
@@ -258,14 +288,11 @@ function rewriteMalformedRisk(
   }
 
   // Nothing independent remains: derive a clean failure-condition sentence from constraint + decision.
+  // constraintClean is already sanitized (≤ 60 chars, no first-person opening)
   const decisionClean = decision.replace(/\.$/, "").trim();
-  // Use only the first sentence of the constraint (already stripped of "Risk:" prefix)
-  const constraintFirstSentence = (constraintClean.split(/(?<=[.!?])\s+/)[0] || constraintClean).trim();
-  const constraintShort = constraintFirstSentence.length > 90
-    ? constraintFirstSentence.substring(0, constraintFirstSentence.lastIndexOf(" ", 90)) + "..."
-    : constraintFirstSentence;
+  const constraintLabel = constraintClean.toLowerCase().replace(/\.$/, "") || "the binding condition";
   const rewritten =
-    `The primary concern underpinning this decision — ${constraintShort.toLowerCase().replace(/\.$/, "")} — ` +
+    `The primary concern underpinning this decision — ${constraintLabel} — ` +
     `could shift faster than expected. ` +
     `If the conditions that make "${decisionClean}" correct change before it can be revisited, ` +
     `the opportunity cost of delay becomes permanent.`;
@@ -403,12 +430,27 @@ function isWhyContaminatedWithRisk(why: string): boolean {
   return WHY_RISK_CONTAMINATION.some(p => p.test(why.trim()));
 }
 
+// Detect WHY field that echoes the dominant constraint verbatim (word overlap > 55%).
+// This happens when the synthesis fallback places the constraint text into the WHY field.
+function isWhyEchoingConstraint(why: string, dominantConstraint: string): boolean {
+  if (!dominantConstraint || dominantConstraint.length < 10) return false;
+  return computeWordOverlap(why, dominantConstraint) > 0.55;
+}
+
+// Detect WHY field that starts with first-person phrasing — a sign the synthesis echoed
+// back the user's own input sentence ("I've been offered...", "I have...", etc.).
+function isWhyFirstPersonEcho(why: string): boolean {
+  return /^I(?:'ve|'m|'ll|'d|\s+have|\s+am|\s+was|\s+need|\s+want)\b/i.test(why.trim());
+}
+
 // Rebuild a WHY explanation from decision + dominant constraint when the LLM output
-// placed risk content in the WHY field.
+// placed risk/echo content in the WHY field.
 function rebuildWhyFromConstraint(decision: string, dominantConstraint: string): string {
-  const constraintClean = stripRiskPrefix(dominantConstraint.replace(/\.$/, "").trim());
+  // Use sanitized form — strips first-person, caps at 60 chars — so the template sentence
+  // doesn't echo back the user's own words.
+  const constraintClean = sanitizeConstraintForTemplate(dominantConstraint);
   const decisionClean = decision.replace(/\.$/, "").trim();
-  // First sentence: reference the constraint as the grounding reason
+  // First sentence: name the binding condition in third-person terms
   const firstSentence = constraintClean.length > 10
     ? `This call is grounded in a concrete binding condition: ${constraintClean.toLowerCase()}.`
     : `This call reflects the strongest binding constraint identified in this situation.`;
@@ -426,7 +468,8 @@ function augmentReversalBullets(
   decision: string,
 ): string[] {
   if (existing.length >= 3) return existing;
-  const constraintClean = stripRiskPrefix(dominantConstraint.replace(/\.$/, "").trim());
+  // Use sanitized constraint — strips first-person, caps at 60 chars
+  const constraintClean = sanitizeConstraintForTemplate(dominantConstraint);
   const decisionClean = decision.replace(/\.$/, "").trim();
   const augmented = [...existing];
 
@@ -435,22 +478,20 @@ function augmentReversalBullets(
     /improv|resolv|better|recover|stabiliz|progres|no longer|lift|remov/i.test(b)
   );
   if (!hasConstraintWeakening && constraintClean.length > 10) {
-    // Derive a constraint-weakening bullet from the dominant constraint
-    const constraintShort = constraintClean.length > 70
-      ? constraintClean.substring(0, constraintClean.lastIndexOf(" ", 70))
-      : constraintClean;
+    // Derive a constraint-weakening bullet; constraintClean is already ≤ 60 chars
     augmented.push(
-      `The primary concern resolves — ${constraintShort.toLowerCase()} improves enough that the current decision no longer applies`
+      `The primary concern resolves — ${constraintClean.toLowerCase()} improves enough that the current decision no longer applies`
     );
   }
 
-  // Check if any existing bullet references the decision option improving
+  // Check if any existing bullet references the alternative option improving
   const hasAlternativeImprovement = augmented.some(b =>
     /new role|alternative|offer|option|opportunity|flexibility|remote|adjust/i.test(b)
   );
   if (!hasAlternativeImprovement && augmented.length < 4) {
+    // Fixed template — does not slice from decision text (which caused truncated non-sentences)
     augmented.push(
-      `The alternative option materially changes — the other path offers conditions that remove the current constraint on ${decisionClean.toLowerCase().split(" ").slice(0, 4).join(" ")}`
+      `The alternative option materially changes — it offers conditions that eliminate the binding constraint and make the current choice no longer necessary`
     );
   }
 
@@ -516,13 +557,19 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
     repairs.push(`decision: word-truncated from ${decisionWordCount} to 50 words (buried decision)`);
   }
 
-  // WHY semantic enforcement — detect risk-contaminated WHY and rebuild from constraint + decision.
-  // The synthesis sometimes places risk phrasing in the WHY field when constraint and risk overlap.
-  if (isWhyContaminatedWithRisk(cleanWhy)) {
-    console.log(`[LOCKED-BUILDER] WHY contamination detected (starts with risk framing) — rebuilding from constraint`);
+  // WHY semantic enforcement — detect contaminated WHY and rebuild from constraint + decision.
+  // Catches three failure modes: risk framing, constraint echo (overlap > 55%), first-person echo.
+  const whyHasRiskFraming = isWhyContaminatedWithRisk(cleanWhy);
+  const whyEchoesConstraint = isWhyEchoingConstraint(cleanWhy, dominantConstraint);
+  const whyIsFirstPersonEcho = isWhyFirstPersonEcho(cleanWhy);
+  if (whyHasRiskFraming || whyEchoesConstraint || whyIsFirstPersonEcho) {
+    const reason = whyHasRiskFraming ? "risk framing"
+      : whyEchoesConstraint ? "constraint echo (overlap >55%)"
+      : "first-person user-input echo";
+    console.log(`[LOCKED-BUILDER] WHY contamination detected (${reason}) — rebuilding from constraint`);
     const rebuilt = rebuildWhyFromConstraint(cleanDecision, dominantConstraint || cleanWhy);
     cleanWhy = rebuilt;
-    repairs.push("why: rebuilt from constraint (risk framing detected)");
+    repairs.push(`why: rebuilt from constraint (${reason})`);
   }
 
   const whyWords = countWords(cleanWhy);
