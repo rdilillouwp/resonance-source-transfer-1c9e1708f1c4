@@ -96,6 +96,7 @@ import type { ProviderName } from "./lib/runtime/providers";
 import { verifyWebhookSignature, isPaypalConfigured, verifyPaypalConfiguration, createOrder, captureOrder, checkPaypalHealth, validateCapturedAmount } from "./lib/paypal-service";
 import { registerAuthRoutes, getAuthenticatedAccount, requireAdminAccount, checkIsAdmin, deleteAuthSession } from "./auth-routes";
 import { serializeBundleForPublic, serializeSessionViewForPublic, serializeSessionStatusForPublic, serializeObjectiveScoresForPublic, serializeReportForPublic, serializeProofPayloadForPublic, serializeComparativeAnalysisForPublic, serializeAiSummaryForPublic } from "./lib/admin-access-control/public-serializers";
+import { detectMultipleQuestions, MULTI_QUESTION_REJECTION_MESSAGE } from "./lib/system-boundary";
 
 import type { Request, Response } from "express";
 
@@ -10402,6 +10403,15 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         return res.status(400).json({ message: "Input too long. Maximum 10,000 characters." });
       }
 
+      let multiQuestionWarning: string | null = null;
+      const multiQuestionCheck = detectMultipleQuestions(input);
+      if (multiQuestionCheck.isMultiQuestion) {
+        if (!isAdminSession) {
+          return res.status(400).json({ message: MULTI_QUESTION_REJECTION_MESSAGE });
+        }
+        multiQuestionWarning = "Note: Your input contains multiple questions. Each use is designed for one question or decision — credits will be consumed per submission.";
+      }
+
       if (isAtomicBypassCandidate(input.trim())) {
         const evalResult = safeEvalArithmetic(input.trim());
         if (evalResult.success) {
@@ -11343,6 +11353,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         inputContentType,
         routePhaseCount: activePhaseRoute.length,
         ...(complexityWarning ? { complexityWarning } : {}),
+        ...(multiQuestionWarning ? { multiQuestionWarning } : {}),
       });
     } catch (err: any) {
       console.error("[PUBLIC] Error starting run:", err);

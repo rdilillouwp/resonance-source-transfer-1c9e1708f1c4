@@ -1,3 +1,42 @@
+export interface MultiQuestionDetectionResult {
+  isMultiQuestion: boolean;
+  reason: string;
+}
+
+export function detectMultipleQuestions(input: string): MultiQuestionDetectionResult {
+  const text = input.trim();
+
+  const numberedQuestionList = /^\s*(?:\d+[\.\):]|\[?\d+\]?)\s+.{5,}\?\s*(?:\n|\r\n?)\s*(?:\d+[\.\):]|\[?\d+\]?)\s+.{5,}\?/m;
+  if (numberedQuestionList.test(text)) {
+    return { isMultiQuestion: true, reason: "numbered list of questions detected" };
+  }
+
+  const bulletQuestionList = /^[ \t]*[-*•]\s+.{5,}\?[ \t]*(?:\n|\r\n?)[ \t]*[-*•]\s+.{5,}\?/m;
+  if (bulletQuestionList.test(text)) {
+    return { isMultiQuestion: true, reason: "bulleted list of questions detected" };
+  }
+
+  const introNumberedQuestions = /(?:answer\s+(?:these|the\s+following)|(?:these|the\s+following)\s+questions?|questions?\s+below|multiple\s+questions?)[^.!?]{0,80}(?:\n|\r\n?)[ \t]*(?:\d+[\.\):]|\[?\d+\]?|\-|\*)\s+/i;
+  if (introNumberedQuestions.test(text)) {
+    return { isMultiQuestion: true, reason: "explicit multi-question framing detected" };
+  }
+
+  const questionMarkLines = text.split(/\n|\r\n?/).filter(line => line.trim().endsWith("?") && line.trim().length > 5);
+  if (questionMarkLines.length >= 2) {
+    return { isMultiQuestion: true, reason: "multiple distinct question lines detected" };
+  }
+
+  const andAlsoConnectors = /\?\s*(?:and\s+also|additionally|furthermore|also,?\s+(?:what|how|when|why|where|who|which|can|could|would|should|is|are|do|does|did))\b/i;
+  if (andAlsoConnectors.test(text)) {
+    return { isMultiQuestion: true, reason: "multiple questions connected with additive conjunctions detected" };
+  }
+
+  return { isMultiQuestion: false, reason: "" };
+}
+
+export const MULTI_QUESTION_REJECTION_MESSAGE =
+  "This system is designed to analyze one question or decision at a time. Please focus your input on a single topic and resubmit.";
+
 export const SYSTEM_POSITIONING = {
   name: "Resonance Protocol",
   role: "post-model-decision-enforcement-layer",
@@ -58,6 +97,11 @@ export function enforceSystemBoundary(input: string, hasExplicitModelOutput: boo
 
   if (!input || input.trim().length === 0) {
     violations.push("BOUNDARY_VIOLATION: Input is required for the enforcement pipeline.");
+  } else {
+    const multiCheck = detectMultipleQuestions(input);
+    if (multiCheck.isMultiQuestion) {
+      violations.push(`BOUNDARY_VIOLATION: ${MULTI_QUESTION_REJECTION_MESSAGE}`);
+    }
   }
 
   enforcedConstraints.push("pipeline-integrity-verified");

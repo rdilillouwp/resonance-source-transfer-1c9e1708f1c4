@@ -73,7 +73,7 @@ async function chargeOverageViaPaypal(orgId: number, orgName: string, chargeAmou
 }
 
 import { isAtomicBypassCandidate, safeEvalArithmetic } from "./lib/arithmetic-bypass";
-import { SYSTEM_POSITIONING, getSystemManifest, enforceSystemBoundary } from "./lib/system-boundary";
+import { SYSTEM_POSITIONING, getSystemManifest, enforceSystemBoundary, MULTI_QUESTION_REJECTION_MESSAGE } from "./lib/system-boundary";
 import { DOMAIN, validateDomainConstraints, getDomainManifest, getDefaultConstraints, type EnforcementPolicy } from "./lib/domain-wedge";
 
 const SERVER_START_TIME = Date.now();
@@ -229,6 +229,10 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
 
       const boundaryCheck = enforceSystemBoundary(input.trim(), hasExplicitModelOutput);
       if (!boundaryCheck.valid) {
+        const isMultiQuestionViolation = boundaryCheck.violations.some(v => v.includes(MULTI_QUESTION_REJECTION_MESSAGE));
+        if (isMultiQuestionViolation) {
+          return res.status(400).json({ error: MULTI_QUESTION_REJECTION_MESSAGE });
+        }
         return res.status(400).json({
           error: "System boundary violation.",
           violations: boundaryCheck.violations,
