@@ -1405,14 +1405,11 @@ export class DatabaseStorage implements IStorage {
       const invite = lockedRows[0];
       if (!invite) return null;
 
-      if (invite.useCount >= invite.maxUses) {
-        return { token: "", remainingUses: 0, fullyUsed: true };
-      }
-
       if (invite.expiresAt && new Date(invite.expiresAt).getTime() < Date.now()) {
         return { token: "", remainingUses: 0, expired: true };
       }
 
+      // Return existing un-run session so re-redeeming the same code yields the same token
       const [existingUnused] = await tx.select().from(userSessions)
         .where(and(eq(userSessions.inviteCodeId, invite.id), eq(userSessions.hasRun, false), eq(userSessions.isAdmin, false)));
 
@@ -1420,19 +1417,22 @@ export class DatabaseStorage implements IStorage {
         return { token: existingUnused.sessionToken, remainingUses: invite.maxUses - invite.useCount };
       }
 
+      // Count pending (hasRun=false) sessions already issued for this code.
+      // useCount tracks runs that have been started (incremented only at run start, not here).
+      // A slot is available when started-runs + pending-sessions < maxUses.
+      const [pendingRow] = await tx.select({ cnt: sql<number>`count(*)::int` })
+        .from(userSessions)
+        .where(and(eq(userSessions.inviteCodeId, invite.id), eq(userSessions.hasRun, false), eq(userSessions.isAdmin, false)));
+      const pendingCount = pendingRow?.cnt ?? 0;
+
+      if (invite.useCount + pendingCount >= invite.maxUses) {
+        return { token: "", remainingUses: 0, fullyUsed: true };
+      }
+
       const token = randomUUID();
       await tx.insert(userSessions).values({ inviteCodeId: invite.id, sessionToken: token, termsAcceptedAt: new Date() });
 
-      const [incrementResult] = await tx.update(inviteCodes)
-        .set({ useCount: sql`${inviteCodes.useCount} + 1` })
-        .where(and(eq(inviteCodes.id, invite.id), lt(inviteCodes.useCount, inviteCodes.maxUses)))
-        .returning({ id: inviteCodes.id, useCount: inviteCodes.useCount, maxUses: inviteCodes.maxUses });
-
-      if (!incrementResult) {
-        throw new Error(`Invite code ${invite.id} over-redeemed — concurrent race detected`);
-      }
-
-      return { token, remainingUses: incrementResult.maxUses - incrementResult.useCount };
+      return { token, remainingUses: invite.maxUses - invite.useCount - pendingCount - 1 };
     });
   }
 
