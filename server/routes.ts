@@ -8078,9 +8078,23 @@ Rules:
         }
       }
 
-      if (session.objectiveScores) {
+      // Scoring source discipline:
+      // "product" mode (default for both admin and non-admin): uses publicDecisionOutput — measures
+      //   what the user actually receives. This is the canonical benchmark source.
+      // "internal" mode (admin-only, ?internal=true): uses raw first phase_passed audit log output —
+      //   measures internal generation quality, not user-visible output. Results are labeled separately
+      //   and not cached alongside product scores to prevent domain contamination.
+      const internalMode = isAdmin && req.query.internal === "true";
+
+      const scoringAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
+      const scoringHasPublicDecision = !!(scoringAiData.publicDecisionOutput && typeof scoringAiData.publicDecisionOutput === "string" && scoringAiData.publicDecisionOutput.length > 30);
+
+      // Cache: only reuse for the product-mode path. Internal-mode always recomputes (no cache
+      // pollution across score domains).
+      if (!internalMode && session.objectiveScores) {
         const cached = session.objectiveScores;
-        if (cached.verdict && cached.baseline?.outcome && cached.protocol?.outcome && cached.decisiveFactors) {
+        // Only serve cache if it was computed in product mode (same source domain).
+        if (cached.verdict && cached.baseline?.outcome && cached.protocol?.outcome && cached.decisiveFactors && cached.scoringSource !== "internal") {
           return res.json(isAdmin ? cached : serializeObjectiveScoresForPublic(cached));
         }
       }
@@ -8088,17 +8102,26 @@ Rules:
       const logs = await storage.getAuditLogs(sessionId);
       const inputLog = logs.find(l => l.action === "session_input");
       const input = inputLog?.prompt || "";
-      const scoringAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
-      const scoringHasPublicDecision = !!(scoringAiData.publicDecisionOutput && typeof scoringAiData.publicDecisionOutput === "string" && scoringAiData.publicDecisionOutput.length > 30);
+
       let protocolOutput: string;
-      if (!isAdmin && scoringHasPublicDecision) {
-        protocolOutput = scoringAiData.publicDecisionOutput;
-      } else if (!isAdmin) {
-        protocolOutput = "";
-      } else {
+      let scoringSourceLabel: "product" | "internal";
+
+      if (internalMode) {
+        // Admin internal benchmark: score raw phase-log output, not user-visible output.
         const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
         protocolOutput = passedLogs[0]?.output || "";
+        scoringSourceLabel = "internal";
+      } else if (scoringHasPublicDecision) {
+        // Product-truth benchmark: both admin and non-admin measure the same canonical string.
+        protocolOutput = scoringAiData.publicDecisionOutput;
+        scoringSourceLabel = "product";
+      } else {
+        // No publicDecisionOutput (non-decision session): fall back to first phase-passed log for both.
+        const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+        protocolOutput = passedLogs[0]?.output || "";
+        scoringSourceLabel = "product";
       }
+
       const standardOutput = session.standardOutput || sessionStore.get(sessionId)?.output || "";
 
       if (!protocolOutput || !standardOutput) {
@@ -8106,12 +8129,17 @@ Rules:
       }
 
       const scores = await computeObjectiveScores(input, standardOutput, protocolOutput);
-      await storage.updateSessionObjectiveScores(sessionId, scores);
-      if (isAdmin) {
-        res.json(scores);
-      } else {
-        res.json(serializeObjectiveScoresForPublic(scores));
+      // Tag scores with their domain so cache reads can detect domain mismatches.
+      const taggedScores = { ...scores, scoringSource: scoringSourceLabel };
+
+      // Only persist product-mode scores. Internal scores are ephemeral to prevent contaminating
+      // the cached product benchmark.
+      if (!internalMode) {
+        await storage.updateSessionObjectiveScores(sessionId, taggedScores);
       }
+
+      const responseScores = isAdmin ? taggedScores : serializeObjectiveScoresForPublic(taggedScores);
+      res.json(responseScores);
     } catch (err: any) {
       console.error("[PUBLIC] Error computing objective scores:", err);
       res.status(500).json({ message: "Internal server error." });
@@ -13099,9 +13127,12 @@ Be specific about content differences, not process details. Do not mention inter
         return res.status(400).json({ message: "Session must be completed for scoring" });
       }
 
+      // Canonical scoring source: publicDecisionOutput for both admin and non-admin on this endpoint.
+      // Admin raw-phase-log scoring is available only via the ?internal=true flag on
+      // /api/sessions/:id/objective-scores. This endpoint always measures user-visible output.
       if (session.objectiveScores) {
         const cached = session.objectiveScores;
-        if (cached.verdict && cached.baseline?.outcome && cached.protocol?.outcome && cached.decisiveFactors) {
+        if (cached.verdict && cached.baseline?.outcome && cached.protocol?.outcome && cached.decisiveFactors && cached.scoringSource !== "internal") {
           return res.json(isAdmin ? cached : serializeObjectiveScoresForPublic(cached));
         }
       }
@@ -13112,11 +13143,11 @@ Be specific about content differences, not process details. Do not mention inter
       const pubScoringAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
       const pubScoringHasPublicDecision = !!(pubScoringAiData.publicDecisionOutput && typeof pubScoringAiData.publicDecisionOutput === "string" && pubScoringAiData.publicDecisionOutput.length > 30);
       let protocolOutput: string;
-      if (!isAdmin && pubScoringHasPublicDecision) {
+      if (pubScoringHasPublicDecision) {
+        // Both admin and non-admin use the same canonical product-truth source.
         protocolOutput = pubScoringAiData.publicDecisionOutput;
-      } else if (!isAdmin) {
-        protocolOutput = "";
       } else {
+        // Non-decision session: first phase_passed log output for both.
         const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
         protocolOutput = passedLogs[0]?.output || "";
       }
@@ -13127,12 +13158,9 @@ Be specific about content differences, not process details. Do not mention inter
       }
 
       const scores = await computeObjectiveScores(input, standardOutput, protocolOutput);
-      await storage.updateSessionObjectiveScores(sessionId, scores);
-      if (isAdmin) {
-        res.json(scores);
-      } else {
-        res.json(serializeObjectiveScoresForPublic(scores));
-      }
+      const taggedPubScores = { ...scores, scoringSource: "product" as const };
+      await storage.updateSessionObjectiveScores(sessionId, taggedPubScores);
+      res.json(isAdmin ? taggedPubScores : serializeObjectiveScoresForPublic(taggedPubScores));
     } catch (err: any) {
       console.error("[PUBLIC] Error computing public objective scores:", err);
       res.status(500).json({ message: "Internal server error." });

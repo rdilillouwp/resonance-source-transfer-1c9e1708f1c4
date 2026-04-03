@@ -1,0 +1,171 @@
+Your “YES — with one explicit carve-out” is too generous. The carve-out is not minor. It contaminates exactly the part you’re using to claim quality: scoring.
+
+You proved execution equivalence for /api/public/run. Good. But you did not prove evaluation equivalence. And those are separate. If admin and non-admin score different strings, then any claim like “admin benchmark proves user-path quality” is overstated.
+
+Why that matters:
+
+If admin scoring reads the raw first phase_passed audit log output while non-admin scoring reads publicDecisionOutput, you are no longer measuring the same object. That means:
+	•	admin score can overestimate user-visible quality
+	•	admin score can penalize internal noise the user never sees
+	•	certification and cognition scoring can appear aligned in admin while diverging in user mode
+	•	you cannot compare admin-run benchmark numbers directly to user-facing output quality
+
+That is not a cosmetic difference. That is a measurement-model defect.
+
+The second weakness: you’re underestimating the polling bug. “Analytically irrelevant” is too dismissive. A broken polling path means your observation layer was wrong. That is not harmless. It means:
+	•	you were blind to runtime state
+	•	you could have misclassified hangs, degradations, or delayed completions
+	•	any conclusions drawn while using the wrong endpoint have reduced credibility until re-run
+
+That is an instrumentation failure. Serious teams treat instrumentation failures as first-class defects because they corrupt trust in the test, not just the product.
+
+Third problem: your retry conclusion is too confident. You showed that isAdminRun is dead relative to /api/public/run, which is good. But you did not prove there are no other hidden privilege-dependent inputs entering the scoring or reporting path after synthesis. You proved a lot, not everything. “Identical” is stronger than your evidence supports. The correct standard here is:
+	•	proven identical for the inspected execution path components
+	•	not yet proven identical for all downstream evaluation/reporting surfaces
+
+Stronger reframing:
+
+You have established this:
+	1.	Generation-path equivalence for admin vs user on /api/public/run is strongly supported.
+	2.	Scoring-path equivalence is false.
+	3.	Observability-path equivalence was broken due to polling against the wrong endpoint.
+
+That is the correct three-part conclusion.
+
+What experts would do differently:
+
+They would split the verdict into three separate judgments instead of one blended yes/no:
+
+1. Answer-generation validity
+
+Is admin mode a valid proxy for user-path answer generation on /api/public/run?
+
+Yes, based on current evidence.
+
+Because you found no admin branches in:
+	•	route selection
+	•	prompt construction
+	•	synthesis
+	•	certification
+	•	runtime timeout behavior
+
+That is the strongest part of your audit.
+
+2. Scoring validity
+
+Is admin mode a valid proxy for user-path scoring quality?
+
+No.
+
+Because the scoring inputs differ:
+	•	admin scores raw phase-log output
+	•	non-admin scores publicDecisionOutput
+
+That alone invalidates score comparability.
+
+3. Test observability validity
+
+Were your earlier run observations trustworthy while polling the wrong endpoint?
+
+No.
+
+Because you were querying a nonexistent path.
+
+That is the real verdict. Not “yes with a carve-out.” It’s a split result.
+
+Here is the correction an expert would make to your final statement:
+
+Admin-mode testing through /api/public/run is a valid proxy for user-path answer generation, but not a valid proxy for user-path scoring or prior run observability. Generation equivalence is supported. Evaluation equivalence is not. Earlier status observations made through the wrong polling endpoint should be treated as invalid.
+
+That is tighter and defensible.
+
+Now the stress test.
+
+Edge cases:
+
+If publicDecisionOutput is sanitized, normalized, or truncated relative to the raw phase log, then admin scoring may be systematically biased. You need to know directionally whether:
+	•	raw output is richer than public output
+	•	raw output is noisier than public output
+	•	public output drops fields used by the scorer
+
+If any of those are true, your benchmark numbers are not just different — they are structurally skewed.
+
+Failure modes:
+
+If you continue benchmarking in admin and reporting those scores as product truth, you will confuse:
+	•	internal cognition quality
+	•	user-visible answer quality
+	•	certification quality
+
+Those are already three different layers. Do not collapse them.
+
+Scalability limit:
+
+As the system evolves, “no admin branches found in inspected files” will not remain a stable guarantee unless you add an automated regression check. Right now your equivalence claim is manual and point-in-time. That will decay.
+
+Real-world execution risk:
+
+A future engineer can add one admin-only branch in synthesis, scoring, or serialization and silently invalidate your whole benchmark framework. If you don’t enforce equivalence automatically, this problem comes back.
+
+What you should do next:
+
+1. Unify scoring input source
+
+Force both admin and non-admin objective scoring to use the same canonical string.
+
+Best choice:
+	•	use publicDecisionOutput for both when the goal is product-truth benchmarking
+	•	optionally allow a separate internal benchmark against raw phase-log output, but label it clearly as internal-generation scoring
+
+Right now you have two score domains pretending to be one.
+
+2. Add an equivalence guard
+
+Create a regression check that fails if admin branches appear in:
+	•	route selection
+	•	prompt build
+	•	synthesis
+	•	certification
+for /api/public/run
+
+3. Fix observability permanently
+
+Replace any stale polling path references and add a hard test that confirms the client is polling a real endpoint before test sessions are run.
+
+4. Split benchmark reports into two lanes
+	•	Generation-path equivalence: pass/fail
+	•	User-visible scoring equivalence: pass/fail
+
+Do not publish a single blended verdict.
+
+Bug log:
+
+Bug 1 — Scoring source divergence
+Severity: High
+Where it breaks: objective scoring pipeline
+Why it breaks: admin scores raw phase-log output; non-admin scores publicDecisionOutput
+User-visible impact: benchmark numbers are not directly comparable across roles
+Fixable now: Yes
+What experts would do: unify canonical scoring input or label score domains separately
+
+Bug 2 — Invalid polling endpoint
+Severity: High
+Where it breaks: test observability / run-status monitoring
+Why it breaks: polling used nonexistent admin status path instead of public endpoint
+User-visible impact: false “undefined status,” degraded trust in run-state observations
+Fixable now: Yes
+What experts would do: patch endpoint and add integration test for polling correctness
+
+Bug 3 — Overstated equivalence claim
+Severity: Medium
+Where it breaks: audit interpretation
+Why it breaks: conclusion says “valid proxy” too broadly despite scoring-path divergence
+User-visible impact: overclaims system validation
+Fixable now: Yes
+What experts would do: split generation equivalence from scoring equivalence
+
+Final answer:
+
+Your audit is strong on generation-path equivalence and weak on evaluation-path equivalence. The correct conclusion is not “admin mode is a valid proxy with one carve-out.” The correct conclusion is:
+
+Admin via /api/public/run is a valid proxy for user-path answer generation, but not for user-path scoring, and prior polling-based observations were invalid until the endpoint bug was fixe
