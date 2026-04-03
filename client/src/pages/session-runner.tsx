@@ -16,7 +16,6 @@ import { Loader2, Terminal, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw,
 import { Skeleton } from "@/components/ui/skeleton";
 import { DiffPanel } from "@/components/diff-panel";
 import CircularProtocolEngine from "@/components/CircularProtocolEngine";
-import InsightFeed from "@/components/InsightFeed";
 import { UserIntelligencePanel } from "@/components/user-intelligence-panel";
 import { EvidenceCredibilityPanel } from "@/components/evidence-credibility-panel";
 import { CrossRunPatternNotes } from "@/components/cross-run-pattern-notes";
@@ -1389,15 +1388,6 @@ export default function SessionRunner() {
               completedCount={engineCompletedCount}
               size={cogSize}
             />
-            {engineRunState === "running" && (
-              <InsightFeed
-                phaseTimeline={phaseTimeline}
-                completedCount={engineCompletedCount}
-                runState="running"
-                totalPhases={totalPhases}
-                totalRetries={phaseTimeline.reduce((sum, p) => sum + (p.retries ?? 0), 0)}
-              />
-            )}
           </div>
           <div className="w-full space-y-3">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

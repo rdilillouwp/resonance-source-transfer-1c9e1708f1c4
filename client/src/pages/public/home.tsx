@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef, useMemo, useCallback, type CSSProperties } from "react";
 import { useToast } from "@/hooks/use-toast";
 import CircularProtocolEngine from "@/components/CircularProtocolEngine";
-import InsightFeed from "@/components/InsightFeed";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import {
@@ -1503,17 +1502,6 @@ export default function PublicHome() {
                             onCenterClick={() => setPhaseDetailOpen(true)}
                             synthesizing={synthesizing}
                           />
-                          {runState === "running" && (
-                            <InsightFeed
-                              phaseTimeline={status?.phaseTimeline ?? enginePhaseTimeline}
-                              completedCount={completedCount}
-                              runState={runState}
-                              totalPhases={status?.routePhaseCount ?? TOTAL_PHASES}
-                              executionTrace={status?.executionTrace}
-                              integrityScore={status?.integrityScore}
-                              totalRetries={status?.totalRetries}
-                            />
-                          )}
                         </div>
                       )}
 
