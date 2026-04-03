@@ -1,0 +1,177 @@
+Plan #483 — Add a Trust Translation Layer Without Weakening the Protocol
+
+What & Why  
+The engine is now functioning end-to-end, but the default user-facing output is still too raw, technical, and internally exposed. The problem is no longer reasoning quality. The problem is product legibility.
+
+The system must preserve its full protocol behavior, decisiveness, pressure testing, monitoring logic, and structural depth while presenting a clearer first-view surface for normal users.
+
+This is not a simplification of the engine. It is a translation layer between the engine and the user.
+
+Core principle  
+Keep the full protocol output intact internally and available in expanded sections, but introduce a concise user-facing “decision brief” at the top of every completed run.
+
+Goals
+- Preserve the system’s seriousness, authority, and uniqueness
+- Make outputs immediately understandable to a normal user
+- Increase trust without exposing protected internals
+- Reduce overwhelm without dumbing down the decision quality
+- Maintain the brand vision: high-stakes, structured, non-generic, decisive
+
+Required changes
+
+1. Add a top-level Decision Brief component
+For every completed user-facing run, render a compact summary block above all long-form protocol output.
+
+This block must contain exactly these fields:
+- Decision
+- Confidence
+- Main reason
+- Main risk
+- What would change the answer
+- What to do next
+
+Rules:
+- Each field should be plain-language, user-readable, and concise
+- Do not expose internal architecture terms, phase names, or scoring mechanics
+- Do not use generic filler language
+- Do not weaken decisiveness
+
+Example structure:
+
+Decision  
+Remain in your current role for now.
+
+Confidence  
+Moderate.
+
+Main reason  
+Your child’s current need for consistent support matters more right now than the upside of a less flexible role.
+
+Main risk  
+If your finances tighten or your child’s need for support falls quickly, this decision can flip.
+
+What would change the answer  
+Confirmed flexibility in the new role, reduced dependency at home, or sustained financial strain.
+
+What to do next  
+Keep the current job, monitor the situation weekly, and revisit in 60–90 days or sooner if one of those conditions changes.
+
+2. Move heavy protocol sections into expandable panels
+The following long-form sections should remain available, but must appear below the Decision Brief in collapsible/expandable sections:
+- Full analysis
+- Stability report
+- Pressure test
+- Commitment plan
+- Monitoring dashboard
+
+Requirements:
+- Default state should emphasize the Decision Brief first
+- Advanced users can still expand everything
+- No loss of content fidelity in expanded mode
+
+3. Add a non-leaky trust line under the Decision Brief
+Add one short sentence under the brief that communicates why the answer is stronger than generic AI without exposing protected logic.
+
+Approved style:
+- “This answer was pressure-tested against failure conditions and reversal signals.”
+- “This recommendation was checked for stability, downside risk, and change conditions.”
+- “This result was tested beyond a one-pass response.”
+
+Do not mention:
+- phases
+- internal module names
+- hidden architecture
+- prompt stack
+- chain-of-thought
+- scoring internals
+
+4. Add a user-facing status ribbon
+At the top of the result, render a compact status strip with:
+- Decision clarity
+- Confidence
+- Stability
+- Actionability
+
+Example:
+- Decision: Clear
+- Confidence: Moderate
+- Stability: Conditional
+- Action: Ready now
+
+Rules:
+- Translate internal labels into user language
+- Do not surface raw internal enforcement/debug labels in default view
+- Preserve strong tone, no cutesy UI language
+
+5. Hide raw internal debug/failure language from default user mode
+The following types of strings must not appear in the default user-facing surface unless the user is in admin/debug/audit mode:
+- GPT FAILURE
+- serializer gate
+- fallback serializer
+- enforcement coverage
+- fabricated statistic blocked
+- locked builder
+- phase skipped
+- correction layer
+- canonicalization failed
+
+Requirements:
+- These may still exist in logs/admin/audit views
+- The user-facing surface should show only meaningful trust-relevant messages
+- If a run truly fails, explain it in user terms, not internal runtime language
+
+6. Add a “Why this answer could change” micro-section
+This must appear in the Decision Brief or immediately below it.
+It should summarize the top reversal conditions in plain language.
+
+Purpose:
+- preserve the protocol’s core strength
+- make the answer feel honest and dynamic
+- avoid false certainty
+
+7. Preserve vision and tone
+The translation layer must feel:
+- authoritative
+- sharp
+- calm
+- serious
+- non-generic
+
+It must not feel:
+- corporate
+- watered down
+- motivational
+- therapist-like
+- fluffy
+- over-friendly
+
+8. Do not alter core engine behavior
+Out of scope:
+- changing routing
+- changing synthesis logic
+- changing certification logic
+- changing decision stability logic
+- changing pressure simulation logic
+- removing full protocol output
+- exposing protected internal architecture
+
+This task is presentation + product surface only.
+
+Validation requirements
+A successful implementation must show:
+- the same deep output still exists below the fold
+- a compact Decision Brief appears first
+- the result is understandable in under 10 seconds
+- the surface explains why the answer is trustworthy without exposing internals
+- the tone still feels like RESONANCE, not generic AI chat
+
+Build
+- Run npm run build
+- Verify no regressions in result rendering
+- Verify admin/debug views still show full internal diagnostics where appropriate
+
+Done looks like
+- normal users see a clean, strong, legible top-level answer
+- advanced users can still inspect the full protocol output
+- product trust improves without sacrificing the vision
+- no protected system internals are leaked in the default surface
