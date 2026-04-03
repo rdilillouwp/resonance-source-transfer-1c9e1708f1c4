@@ -1,4 +1,6 @@
 const INTERNAL_SECTION_PATTERNS = [
+  /^[-\s]*GPT FAILURE\b/i,
+  /^[-\s]*WHAT NORMAL AI WOULD DO\b/i,
   /^[-\s]*SUPPRESSION RISK SCORE\b/i,
   /^[-\s]*SUPPRESSION OVERRIDES\b/i,
   /^[-\s]*PLATFORM RISK MAP\b/i,
@@ -225,4 +227,20 @@ export function sanitizeProtocolOutput(raw: string | null): string | null {
   let cleaned = stripInternalSections(combined);
   cleaned = cleaned.replace(/\n{3,}/g, "\n\n");
   return cleaned && cleaned.length >= 20 ? cleaned : null;
+}
+
+/**
+ * Strips all internal critique blocks (GPT FAILURE, WHAT NORMAL AI WOULD DO, and
+ * any other internal evaluation headers) from synthesized output before DB write.
+ *
+ * Returns the cleaned string. If cleaning produces < 100 characters, returns null
+ * so the caller can skip the write and retain the previous output.
+ */
+export function stripInternalCritique(output: string): string | null {
+  if (!output || !output.trim()) return null;
+
+  const cleaned = stripInternalSections(output).replace(/\n{3,}/g, "\n\n").trim();
+
+  if (cleaned.length < 100) return null;
+  return cleaned;
 }

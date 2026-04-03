@@ -1,4 +1,5 @@
 import { db, retryQuery } from "./db";
+import { stripInternalCritique } from "./lib/output-sanitizer";
 import { 
   protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, adminAuthAttempts, emergentFunctions, emergentStressRuns, 
   organizations, apiKeys, apiProtocolTiers, entitlements, apiCreditsLedger, parseRuns, parsePhaseEvents, apiBillingEvents, apiAccessRequests, paypalCustomers, paypalWebhookEvents,
@@ -1668,10 +1669,11 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateSessionSynthesizedOutput(sessionId: number, output: string): Promise<void> {
-    const clean = output
-      .replace(/GPT FAILURE:[^\n]*/gi, "")
-      .replace(/\n{3,}/g, "\n\n")
-      .trim();
+    const clean = stripInternalCritique(output);
+    if (clean === null) {
+      // Stripped output is < 100 chars — skip write to preserve existing DB content
+      return;
+    }
     await retryQuery(async () => {
       await db.update(sessions)
         .set({ synthesizedOutput: clean })
