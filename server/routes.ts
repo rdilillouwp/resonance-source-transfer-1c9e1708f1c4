@@ -2973,6 +2973,18 @@ export async function registerRoutes(
       if (interrupted.length > 0) {
         console.log(`[startup] Detected ${interrupted.length} restart-interrupted session(s).`);
         for (const s of interrupted) {
+          if (s.synthesizedOutput) {
+            await db.update(sessions)
+              .set({ status: "completed_with_errors", updatedAt: new Date() })
+              .where(eq(sessions.id, s.id));
+            console.log(`[startup] Session ${s.id}: Interrupted session has synthesis output — rescued as completed_with_errors`);
+            await storage.createAuditLog({
+              sessionId: s.id,
+              action: "session_rescued_after_restart",
+              details: { sessionId: s.id, reason: "synthesized_output present on interrupted session; marked completed_with_errors" },
+            });
+            continue;
+          }
           let hasProgress = s.currentPhaseIndex > 0;
           if (!hasProgress) {
             const execs = await db.select().from(phaseExecutions)
@@ -3010,6 +3022,21 @@ export async function registerRoutes(
         if (alreadyProcessedIds.has(orphan.id)) {
           continue;
         }
+
+        // Synthesis rescue: session crashed during finalization but output already written
+        if (orphan.synthesizedOutput) {
+          await db.update(sessions)
+            .set({ status: "completed_with_errors", updatedAt: new Date() })
+            .where(eq(sessions.id, orphan.id));
+          console.log(`[startup] Session ${orphan.id}: Synthesis already complete — rescued as completed_with_errors`);
+          await storage.createAuditLog({
+            sessionId: orphan.id,
+            action: "session_rescued_after_restart",
+            details: { sessionId: orphan.id, reason: "synthesized_output present; marked completed_with_errors" },
+          });
+          continue;
+        }
+
         const execs = await db.select().from(phaseExecutions)
           .where(and(eq(phaseExecutions.sessionId, orphan.id), eq(phaseExecutions.status, "passed")));
         const hasProgress = orphan.currentPhaseIndex > 0 || execs.length > 0;
@@ -12391,7 +12418,8 @@ Be specific about content differences, not process details. Do not mention inter
 
       const token = getSessionToken(req);
       const isAdmin = await checkAdminToken(req);
-      if (!token && !isAdmin) {
+      const authAccount = (!isAdmin) ? await getAuthenticatedAccount(req) : null;
+      if (!token && !isAdmin && !authAccount) {
         return res.status(404).json({ message: "Session not found" });
       }
 
@@ -12402,13 +12430,16 @@ Be specific about content differences, not process details. Do not mention inter
       }
 
       const userSession = token ? await storage.getUserSessionByToken(token) : null;
-      const ownsSession = !!(session.userSessionId && userSession?.id === session.userSessionId);
+      const ownsViaInvite = !!(session.userSessionId && userSession?.id === session.userSessionId);
+      const ownsViaAccount = !!(authAccount && session.accountId && session.accountId === authAccount.id);
+      const ownsSession = ownsViaInvite || ownsViaAccount;
 
       if (!isAdmin && !ownsSession) {
         return res.status(404).json({ message: "Session not found" });
       }
 
-      if (session.status !== "completed" && session.status !== "hardlocked" && session.status !== "hardlocked_reviewable" && session.status !== "knowledge_gap" && session.status !== "completed_with_errors") {
+      const viewableStatuses = ["completed", "hardlocked", "hardlocked_reviewable", "knowledge_gap", "completed_with_errors"];
+      if (!viewableStatuses.includes(session.status as string)) {
         return res.status(403).json({ message: "Session is still in progress" });
       }
 
@@ -12452,7 +12483,7 @@ Be specific about content differences, not process details. Do not mention inter
       if (userInput) {
         userInput = sanitizeProtocolOutput(userInput);
       }
-      const normalizedStatus = (session.status === "hardlocked_reviewable" ? "hardlocked" : session.status) as "completed" | "hardlocked";
+      const normalizedStatus = (session.status === "hardlocked_reviewable" ? "hardlocked" : session.status) as "completed" | "hardlocked" | "completed_with_errors";
       const executedViewPhaseCount = passedPhases.length;
       const hasExplicitRoute2 = !!session.phaseRoute;
       const derivedRoute2 = hasExplicitRoute2
