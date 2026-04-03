@@ -750,3 +750,9 @@ id = "zkqsKtryWdtx0Njm0-Umx"
 uri = "file://session_955_results.txt"
 type = "text"
 title = "Session 955 — Protocol Output + Validation Report"
+
+[[outputs]]
+id = "adzFeALnC2UuXWx-q2jVE"
+uri = "file://session957_result.txt"
+type = "text"
+title = "Session 957 — RESONANCE Output + Serializer Trace"
