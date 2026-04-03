@@ -260,6 +260,307 @@ function parseDepthPreview(text: string | null): { cleanOutput: string; depthBul
   return { cleanOutput, depthBullets: bullets };
 }
 
+// ─── BRIEF PARSING UTILITIES ─────────────────────────────────────────────────
+
+const USER_DISPLAY_STRIP_BLOCKS = [/^GPT FAILURE[:\s]/i, /^WHAT NORMAL AI WOULD DO/i];
+const USER_DISPLAY_INLINE_STRIP = [
+  /\bfallback triggered\b/i,
+  /\bserializer\b/i,
+  /\benforcement coverage\b/i,
+  /\bphase skipped\b/i,
+  /\bcanonicalization\b/i,
+];
+
+function stripInternalLabels(text: string): string {
+  const lines = text.split("\n");
+  const out: string[] = [];
+  let inSkipBlock = false;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (USER_DISPLAY_STRIP_BLOCKS.some((p) => p.test(trimmed))) { inSkipBlock = true; continue; }
+    if (inSkipBlock && /^-{3,}\s*$/.test(trimmed)) { inSkipBlock = false; continue; }
+    if (inSkipBlock) continue;
+    if (USER_DISPLAY_INLINE_STRIP.some((p) => p.test(trimmed))) continue;
+    out.push(line);
+  }
+  return out.join("\n").trim();
+}
+
+interface ParsedBriefData {
+  decision: string | null;
+  primaryRisk: string | null;
+  mainParagraph: string | null;
+  sections: Array<{ rawTitle: string; userTitle: string; content: string }>;
+  cleanText: string;
+}
+
+const SECTION_TITLE_MAP: Array<[RegExp, string]> = [
+  [/REVERSAL\s*CONDITION/i, "What Would Change This"],
+  [/COMMITMENT\s*PLAN/i, "What To Do Next"],
+  [/MONITORING\s*DASHBOARD/i, "How To Track Progress"],
+  [/DECISION\s*STABILITY\s*REPORT/i, "Full Analysis"],
+  [/DECISION\s*SNAPSHOT/i, "Decision Snapshot"],
+  [/ASSUMPTION\s*MAPPING/i, "Assumption Analysis"],
+  [/DEPENDENCY\s*CHAIN/i, "Decision Logic"],
+  [/PRESSURE\s*TEST/i, "Pressure Test"],
+];
+
+function mapSectionTitle(raw: string): string {
+  for (const [pattern, mapped] of SECTION_TITLE_MAP) {
+    if (pattern.test(raw)) return mapped;
+  }
+  const secMatch = raw.match(/^SECTION\s+\d+[\s—\-]+(.+)/i);
+  if (secMatch) return secMatch[1].trim();
+  return raw;
+}
+
+// Maps known public heading text → ParsedBriefData fields
+const PUBLIC_HEADING_MAP: Record<string, "decision" | "reason" | "risk" | "reversal" | "action" | "signal"> = {
+  "decision": "decision",
+  "why this is the right call": "reason",
+  "main risk": "risk",
+  "what would change the answer": "reversal",
+  "what to do next": "action",
+  "decision signal": "signal",
+};
+
+function parsePublicFormatBrief(text: string): ParsedBriefData {
+  // Split into blocks by double-newline
+  const blocks = text.split(/\n{2,}/);
+  let decision: string | null = null;
+  let primaryRisk: string | null = null;
+  let mainParagraph: string | null = null;
+  const sections: ParsedBriefData["sections"] = [];
+
+  for (const block of blocks) {
+    const trimmed = block.trim();
+    const lines = trimmed.split("\n");
+    const heading = lines[0]?.trim() ?? "";
+    const content = lines.slice(1).join("\n").trim();
+    if (!content) continue;
+    const role = PUBLIC_HEADING_MAP[heading.toLowerCase()];
+    if (role === "decision") decision = content;
+    else if (role === "reason") mainParagraph = content;
+    else if (role === "risk") {
+      // strip garbled canonical sentence; use up to 2 sentences
+      primaryRisk = content.split(/\. /).slice(0, 1).join(". ").trim();
+      if (primaryRisk && !primaryRisk.endsWith(".")) primaryRisk += ".";
+    }
+    else if (role === "reversal") sections.push({ rawTitle: heading, userTitle: "What Would Change This", content });
+    else if (role === "action") sections.push({ rawTitle: heading, userTitle: "What To Do Next", content });
+    // skip "signal" — it's internal scoring
+  }
+
+  return { decision, primaryRisk, mainParagraph, sections, cleanText: text };
+}
+
+function parseLockedFormatBrief(rawText: string): ParsedBriefData {
+  let decision: string | null = null;
+  const decisionMatch = rawText.match(/^DECISION:\s*(.+)/m);
+  if (decisionMatch) decision = decisionMatch[1].trim();
+
+  let primaryRisk: string | null = null;
+  const riskMatch = rawText.match(/^PRIMARY RISK:\s*(.+)/m);
+  if (riskMatch) {
+    let risk = riskMatch[1].trim();
+    const dashIdx = risk.indexOf(" — ");
+    if (dashIdx > 0) risk = risk.slice(0, dashIdx).trim();
+    primaryRisk = risk;
+  }
+
+  let body = rawText;
+  const headerEndIdx = rawText.indexOf("\n---");
+  if (headerEndIdx >= 0) body = rawText.slice(headerEndIdx + 4).trim();
+
+  const cleanBody = stripInternalLabels(body);
+
+  const sectionDivider = /^═{4,}\s*$/m;
+  const parts = cleanBody.split(sectionDivider);
+  const mainParagraph = parts[0]?.trim() || null;
+
+  const sections: ParsedBriefData["sections"] = [];
+  for (let i = 1; i < parts.length; i++) {
+    const part = parts[i]?.trim();
+    if (!part) continue;
+    const lines = part.split("\n");
+    const titleIdx = lines.findIndex((l) => l.trim());
+    if (titleIdx < 0) continue;
+    const titleLine = lines[titleIdx].trim();
+    const content = lines.slice(titleIdx + 1).join("\n").trim();
+    if (titleLine && content) {
+      sections.push({ rawTitle: titleLine, userTitle: mapSectionTitle(titleLine), content });
+    }
+  }
+
+  return { decision, primaryRisk, mainParagraph, sections, cleanText: cleanBody };
+}
+
+function parseProtocolBrief(rawText: string | null): ParsedBriefData {
+  const empty: ParsedBriefData = { decision: null, primaryRisk: null, mainParagraph: null, sections: [], cleanText: "" };
+  if (!rawText) return empty;
+
+  // Detect format: locked format starts with "DECISION:" label
+  const isLockedFormat = /^DECISION:\s+\S/m.test(rawText);
+  if (isLockedFormat) return parseLockedFormatBrief(rawText);
+
+  // Detect public format: starts with "Decision" heading (title-case, no colon)
+  const isPublicFormat = /^Decision\s*\n/m.test(rawText);
+  if (isPublicFormat) return parsePublicFormatBrief(rawText);
+
+  // Fallback: treat the whole text as main paragraph
+  return { decision: null, primaryRisk: null, mainParagraph: rawText.slice(0, 400).trim(), sections: [], cleanText: rawText };
+}
+
+function extractBriefSentences(text: string | null, max = 2): string | null {
+  if (!text) return null;
+  const sentences = text.match(/[^.!?]+[.!?]+/g);
+  if (!sentences || sentences.length === 0) return text.slice(0, 240).trim();
+  return sentences.slice(0, max).join(" ").trim();
+}
+
+// ─── STATUS RIBBON ────────────────────────────────────────────────────────────
+
+function StatusRibbon({ status, confidence }: { status: "completed" | "hardlocked"; confidence?: string }) {
+  const confRaw = (confidence || "").toLowerCase();
+  const decisionLabel = status === "completed" ? "Clear" : "Provisional";
+  const confLabel = confRaw.includes("high") ? "High" : confRaw.includes("moderate") || confRaw.includes("medium") ? "Moderate" : confRaw.includes("low") ? "Low" : confidence || "—";
+  const stabilityLabel = confRaw.includes("high") ? "Stable" : confRaw.includes("low") ? "Fragile" : "Conditional";
+  const actionLabel = status === "completed" ? "Ready" : "Review Required";
+
+  const cyan = { bg: "rgba(0,229,255,0.08)", text: "#00e5ff", border: "rgba(0,229,255,0.22)" };
+  const green = { bg: "rgba(34,197,94,0.08)", text: "rgba(34,197,94,0.9)", border: "rgba(34,197,94,0.22)" };
+  const amber = { bg: "rgba(255,191,0,0.08)", text: "rgba(255,191,0,0.85)", border: "rgba(255,191,0,0.22)" };
+  const red = { bg: "rgba(239,68,68,0.08)", text: "rgba(239,68,68,0.8)", border: "rgba(239,68,68,0.22)" };
+
+  const confColor = confRaw.includes("high") ? green : confRaw.includes("low") ? red : cyan;
+  const stabColor = confRaw.includes("high") ? green : confRaw.includes("low") ? red : amber;
+
+  const pills = [
+    { label: "Decision", value: decisionLabel, color: status === "completed" ? cyan : amber },
+    { label: "Confidence", value: confLabel, color: confColor },
+    { label: "Stability", value: stabilityLabel, color: stabColor },
+    { label: "Action", value: actionLabel, color: status === "completed" ? green : amber },
+  ];
+
+  return (
+    <div className="flex flex-wrap gap-2 mb-5" data-testid="status-ribbon">
+      {pills.map(({ label, value, color }) => (
+        <div
+          key={label}
+          className="flex items-center gap-2 px-3 py-1.5 rounded-full"
+          style={{ background: color.bg, border: `1px solid ${color.border}` }}
+          data-testid={`ribbon-${label.toLowerCase()}`}
+        >
+          <span className="text-[10px] uppercase tracking-widest font-medium" style={{ color: "rgba(255,255,255,0.35)" }}>{label}</span>
+          <span className="text-xs font-bold" style={{ color: color.text }}>{value}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ─── DECISION BRIEF ───────────────────────────────────────────────────────────
+
+function DecisionBrief({ brief, confidence }: { brief: ParsedBriefData; confidence?: string }) {
+  if (!brief.decision && !brief.mainParagraph) return null;
+
+  const reversalSection = brief.sections.find((s) => /reversal|would change/i.test(s.rawTitle));
+  const commitmentSection = brief.sections.find((s) => /commitment|do next|to do/i.test(s.rawTitle));
+
+  const fields: Array<{ label: string; value: string | null; testId: string }> = [
+    { label: "Decision", value: brief.decision, testId: "brief-decision" },
+    { label: "Confidence", value: confidence || null, testId: "brief-confidence" },
+    { label: "Main reason", value: extractBriefSentences(brief.mainParagraph, 2), testId: "brief-reason" },
+    { label: "Main risk", value: brief.primaryRisk, testId: "brief-risk" },
+    { label: "What would change the answer", value: extractBriefSentences(reversalSection?.content ?? null, 2), testId: "brief-reversal" },
+    { label: "What to do next", value: extractBriefSentences(commitmentSection?.content ?? null, 2), testId: "brief-next" },
+  ];
+
+  return (
+    <div
+      className="rounded-xl overflow-hidden mb-6"
+      style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.22)" }}
+      data-testid="section-decision-brief"
+    >
+      <div
+        className="px-5 py-3 flex items-center gap-2"
+        style={{ borderBottom: "1px solid rgba(0,229,255,0.12)", background: "rgba(0,229,255,0.05)" }}
+      >
+        <CheckCircle2 className="w-4 h-4" style={{ color: "#00e5ff" }} />
+        <span className="font-orbitron text-sm tracking-[0.15em] font-bold" style={{ color: "rgba(0,229,255,0.95)" }}>Decision Brief</span>
+        <span
+          className="ml-auto text-[10px] px-2 py-0.5 rounded-full uppercase tracking-widest"
+          style={{ background: "rgba(0,229,255,0.08)", color: "rgba(0,229,255,0.5)", border: "1px solid rgba(0,229,255,0.12)" }}
+        >
+          Summary
+        </span>
+      </div>
+      <div className="divide-y" style={{ borderColor: "rgba(0,229,255,0.07)" }}>
+        {fields.map(({ label, value, testId }) =>
+          value ? (
+            <div key={label} className="px-5 py-3.5 flex flex-col sm:flex-row sm:gap-6" data-testid={testId}>
+              <div
+                className="text-[10px] uppercase tracking-widest mb-1 sm:mb-0 sm:w-44 shrink-0 pt-0.5 font-medium"
+                style={{ color: "rgba(0,229,255,0.45)" }}
+              >
+                {label}
+              </div>
+              <div className="text-sm leading-relaxed" style={{ color: "rgba(255,255,255,0.88)" }}>
+                {value}
+              </div>
+            </div>
+          ) : null
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── COLLAPSIBLE SECTION ──────────────────────────────────────────────────────
+
+function CollapsibleSection({
+  title,
+  icon,
+  children,
+  defaultOpen = false,
+  testId,
+}: {
+  title: string;
+  icon?: React.ReactNode;
+  children: React.ReactNode;
+  defaultOpen?: boolean;
+  testId?: string;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div
+      className="rounded-xl overflow-hidden mb-4"
+      style={{ background: "rgba(26,18,0,0.15)", border: "1px solid rgba(0,229,255,0.1)" }}
+      data-testid={testId}
+    >
+      <button
+        onClick={() => setOpen(!open)}
+        className="w-full flex items-center gap-2.5 px-4 py-3 text-left hover:opacity-80 transition-opacity"
+        data-testid={testId ? `button-toggle-${testId}` : undefined}
+        aria-expanded={open}
+      >
+        {icon && <span className="shrink-0 flex items-center">{icon}</span>}
+        <span className="font-orbitron text-xs tracking-[0.15em] font-medium flex-1 uppercase" style={{ color: "rgba(0,229,255,0.7)" }}>
+          {title}
+        </span>
+        {open
+          ? <ChevronDown className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(0,229,255,0.4)" }} />
+          : <ChevronRight className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(0,229,255,0.4)" }} />}
+      </button>
+      {open && (
+        <div className="px-5 pb-5 pt-1 border-t" style={{ borderColor: "rgba(0,229,255,0.08)" }}>
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function DepthPreviewPanel({ bullets, userInput, sessionId }: { bullets: string[]; userInput: string | null; sessionId: number }) {
   const [submitting, setSubmitting] = useState(false);
   const { toast } = useToast();
@@ -1007,6 +1308,8 @@ export default function SessionView() {
     enabled: !isNaN(sessionId) && !!data,
   });
 
+  const briefData = useMemo(() => parseProtocolBrief(data?.protocolOutput ?? null), [data?.protocolOutput]);
+
   const [verifyState, setVerifyState] = useState<"idle" | "loading" | "valid" | "invalid">("idle");
   const [downloadingCert, setDownloadingCert] = useState(false);
   const [verifyDetails, setVerifyDetails] = useState<string | null>(null);
@@ -1205,6 +1508,8 @@ export default function SessionView() {
         <CompactHeader data={data} />
         <AtAGlanceSummary data={data} />
 
+        <StatusRibbon status={data.status} confidence={data.trustSignals?.confidenceLevel} />
+
         {data.trustSignals?.confidenceLevel && (
           <div className="mb-4">
             <ConfidenceSeal
@@ -1251,6 +1556,10 @@ export default function SessionView() {
           <SelfCorrectionReportPanel report={data.selfCorrectionReport} />
         )}
 
+        {data.status === "completed" && data.protocolOutput && (
+          <DecisionBrief brief={briefData} confidence={data.trustSignals?.confidenceLevel} />
+        )}
+
         {data.userInput && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.2)", border: "1px solid rgba(255,255,255,0.10)" }}>
             <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}>
@@ -1263,16 +1572,34 @@ export default function SessionView() {
           </div>
         )}
 
+        {data.protocolOutput && briefData.mainParagraph && (
+          <CollapsibleSection
+            title="Full Analysis"
+            icon={<Brain className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.7)" }} />}
+            testId="section-full-analysis"
+          >
+            <FormattedOutput text={briefData.mainParagraph} testId="text-full-analysis" />
+          </CollapsibleSection>
+        )}
+
+        {briefData.sections.map((section, idx) => (
+          <CollapsibleSection
+            key={idx}
+            title={section.userTitle}
+            icon={<FileCheck className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.7)" }} />}
+            testId={`section-protocol-${idx}`}
+          >
+            <FormattedOutput text={section.content} testId={`text-protocol-section-${idx}`} />
+          </CollapsibleSection>
+        ))}
+
         {synthesisData && synthesisData.sections.length > 0 && (
-          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.2)", border: "1px solid rgba(0,229,255,0.18)" }} data-testid="section-synthesized-report">
-            <div className="px-4 py-3 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.12)", background: "rgba(0,229,255,0.04)" }}>
-              <FileCheck className="w-4 h-4" style={{ color: "#00e5ff" }} />
-              <span className="font-orbitron text-sm tracking-[0.15em]" style={{ color: "rgba(0,229,255,0.9)" }}>Synthesized Final Analysis</span>
-              <span className="text-[11px] ml-auto px-2 py-0.5 rounded-full" style={{ background: "rgba(0,229,255,0.08)", color: "rgba(0,229,255,0.5)", border: "1px solid rgba(0,229,255,0.12)" }}>
-                Compiled from {synthesisData.metadata?.phaseCount || "multi"}-phase execution
-              </span>
-            </div>
-            <div className="p-5 space-y-5">
+          <CollapsibleSection
+            title="Supporting Findings"
+            icon={<Microscope className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.7)" }} />}
+            testId="section-synthesized-report"
+          >
+            <div className="space-y-5 pt-1">
               {synthesisData.sections.map((section, idx) => (
                 <div key={idx} data-testid={`synthesis-section-${idx}`}>
                   <h3 className="font-orbitron text-xs tracking-[0.2em] font-bold uppercase mb-2.5" style={{ color: "rgba(0,229,255,0.7)" }}>{section.title}</h3>
@@ -1282,7 +1609,7 @@ export default function SessionView() {
                 </div>
               ))}
             </div>
-          </div>
+          </CollapsibleSection>
         )}
 
         {data.routeProfile && (
@@ -1315,48 +1642,25 @@ export default function SessionView() {
         )}
 
         {data.protocolOutput && data.standardOutput && (
-          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.15)", border: "1px solid rgba(0,229,255,0.12)" }} data-testid="section-comparison">
-            <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.08)", background: "rgba(0,229,255,0.03)" }}>
-              <ArrowLeftRight className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.6)" }} />
-              <span className="font-orbitron text-xs tracking-[0.15em]" style={{ color: "rgba(0,229,255,0.7)" }}>Comparative Analysis & Scoring</span>
-            </div>
-            <div className="p-4">
-              <DiffPanel
-                baseline={data.standardOutput}
-                protocol={parseDepthPreview(data.protocolOutput).cleanOutput}
-                sessionId={data.sessionId}
-                isPublic={true}
-              />
-            </div>
-          </div>
+          <CollapsibleSection
+            title="Comparative Analysis"
+            icon={<ArrowLeftRight className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.7)" }} />}
+            testId="section-comparison"
+          >
+            <DiffPanel
+              baseline={data.standardOutput}
+              protocol={parseDepthPreview(data.protocolOutput).cleanOutput}
+              sessionId={data.sessionId}
+              isPublic={true}
+            />
+          </CollapsibleSection>
         )}
 
         {data.protocolOutput && (() => {
-          const { cleanOutput, depthBullets } = parseDepthPreview(data.protocolOutput);
-          return (
-            <>
-              <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.15)", border: "1px solid rgba(0,229,255,0.18)" }}>
-                <div className="px-4 py-3 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.12)", background: "rgba(0,229,255,0.03)" }}>
-                  <Shield className="w-4 h-4" style={{ color: "rgba(0,229,255,0.8)" }} />
-                  <span className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.8)" }}>Protocol Complete</span>
-                  <span className="text-[11px] font-mono px-1.5 py-0.5 rounded" style={{ color: "rgba(0,229,255,0.55)", border: "1px solid rgba(0,229,255,0.15)" }}>Synthesized</span>
-                </div>
-                <div className="p-4">
-                  <FormattedOutput text={cleanOutput} testId="text-protocol-output" textColor="text-white/75" />
-                </div>
-                {data.standardOutput && (
-                  <div className="px-4 pb-3">
-                    <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.25)" }}>
-                      A standard AI response to the same prompt is shown below for comparison.
-                    </span>
-                  </div>
-                )}
-              </div>
-              {depthBullets.length > 0 && (
-                <DepthPreviewPanel bullets={depthBullets} userInput={data.userInput} sessionId={data.sessionId} />
-              )}
-            </>
-          );
+          const { depthBullets } = parseDepthPreview(data.protocolOutput);
+          return depthBullets.length > 0 ? (
+            <DepthPreviewPanel bullets={depthBullets} userInput={data.userInput} sessionId={data.sessionId} />
+          ) : null;
         })()}
 
         {data.standardOutput && !(data.status === "hardlocked" && !data.protocolOutput) && (
