@@ -702,3 +702,9 @@ id = "KJJEt5xx5F4WRiwd1wtsl"
 uri = "file://session_940_results.txt"
 type = "text"
 title = "Session 940 — Decision Results & Certification Report"
+
+[[outputs]]
+id = "YAlF-EE74AchVjOGYteep"
+uri = "file://attached_assets/session_942_user_mode_result.txt"
+type = "text"
+title = "Session 942 — User Mode Stress Test Results"
