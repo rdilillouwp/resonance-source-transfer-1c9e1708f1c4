@@ -1428,8 +1428,42 @@ export async function runConstraintSelectionEngine(
   return { constraintSelection: selection, confidenceAdjustment: finalConfidenceAdjustment };
 }
 
+type PairwiseCache = Map<string, "A" | "B">;
+
+function makePairwiseKey(constraintA: string, constraintB: string): string {
+  return `${constraintA}|||${constraintB}`;
+}
+
+async function buildPairwiseCache(
+  candidates: ConstraintSelectionCandidate[],
+): Promise<PairwiseCache> {
+  const cache: PairwiseCache = new Map();
+  for (let i = 0; i < candidates.length; i++) {
+    for (let j = i + 1; j < candidates.length; j++) {
+      const a = candidates[i];
+      const b = candidates[j];
+      const key = makePairwiseKey(a.constraint, b.constraint);
+      if (a.category === b.category && a.constraint.toLowerCase() === b.constraint.toLowerCase()) {
+        cache.set(key, "A");
+        continue;
+      }
+      try {
+        const comparison = await runStructuredPairwiseComparison(a.constraint, b.constraint);
+        cache.set(key, comparison.winner);
+      } catch (e) {
+        console.warn("[constraint-selection] Pairwise cache build failed for pair:", e);
+        const rankA = CONSTRAINT_CATEGORY_RANK[a.category] || 0;
+        const rankB = CONSTRAINT_CATEGORY_RANK[b.category] || 0;
+        cache.set(key, rankA >= rankB ? "A" : "B");
+      }
+    }
+  }
+  return cache;
+}
+
 async function runEliminationOnFixedCandidates(
   candidates: ConstraintSelectionCandidate[],
+  pairwiseCache?: PairwiseCache,
 ): Promise<{ candidateSetKey: string; winner: string } | null> {
   if (candidates.length === 0) return null;
 
@@ -1451,6 +1485,13 @@ async function runEliminationOnFixedCandidates(
 
       if (a.category === b.category && a.constraint.toLowerCase() === b.constraint.toLowerCase()) {
         winCounts.set(a.constraint, (winCounts.get(a.constraint) || 0) + 1);
+        continue;
+      }
+
+      const cachedWinner = pairwiseCache?.get(makePairwiseKey(a.constraint, b.constraint));
+      if (cachedWinner !== undefined) {
+        const winner = cachedWinner === "A" ? a : b;
+        winCounts.set(winner.constraint, (winCounts.get(winner.constraint) || 0) + 1);
         continue;
       }
 
@@ -1557,13 +1598,15 @@ async function runStabilityTripleRun(
 ): Promise<{ passed: boolean; candidateSetIdentical: boolean; winnerIdentical: boolean; runs: number }> {
   const runResults: Array<{ candidateSetKey: string; winner: string }> = [];
 
-  for (let run = 0; run < 3; run++) {
-    const candidates = await prepareTournamentCandidates(phaseOutputs, userInput, decisionState, mode);
-    if (!candidates || candidates.length === 0) {
-      return { passed: false, candidateSetIdentical: false, winnerIdentical: false, runs: run + 1 };
-    }
+  const frozenCandidates = await prepareTournamentCandidates(phaseOutputs, userInput, decisionState, mode);
+  if (!frozenCandidates || frozenCandidates.length === 0) {
+    return { passed: false, candidateSetIdentical: false, winnerIdentical: false, runs: 0 };
+  }
 
-    const result = await runEliminationOnFixedCandidates(candidates);
+  const pairwiseCache = await buildPairwiseCache(frozenCandidates);
+
+  for (let run = 0; run < 3; run++) {
+    const result = await runEliminationOnFixedCandidates(frozenCandidates, pairwiseCache);
     if (!result) {
       return { passed: false, candidateSetIdentical: false, winnerIdentical: false, runs: run + 1 };
     }

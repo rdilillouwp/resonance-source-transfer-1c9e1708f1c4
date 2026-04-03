@@ -206,8 +206,8 @@ function evaluateIntentCoverage(output: string, checks: RequiredIntentCheck[]): 
     switch (check.id) {
       case "decision":
         covered =
-          // Clause 1: employment / HR / whistleblowing decisions (original — unchanged)
-          /\b(do not quit|don'?t quit|should not quit|should quit|quit now|go all in|wait|hold|don'?t leave|stay|leave|disclose|escalate|report|do not disclose|don'?t disclose|push for disclosure|formal disclosure|must disclose|should disclose|do not report|should report)\b/i.test(output) ||
+          // Clause 1: employment / HR / whistleblowing / life-decision phrasing
+          /\b(do not quit|don'?t quit|should not quit|should quit|quit now|go all in|wait|hold|don'?t leave|stay|leave|disclose|escalate|report|do not disclose|don'?t disclose|push for disclosure|formal disclosure|must disclose|should disclose|do not report|should report|remain in|maintain your|do not accept|decline the offer|hold onto your current|keep your current|prioritize your child|recommend remaining in|recommend keeping your current|recommend maintaining your current)\b/i.test(output) ||
           // Clause 2: recommendation verb + employment-context action word (original — unchanged)
           (/\b(should|recommend|decision|must|advise)\b/i.test(output) && /\b(yes|no|quit|stay|keep|disclose|escalate|report|proceed|act)\b/i.test(output)) ||
           // Clause 3: recommendation verb + "option [A-E]" (multi-option business decisions)
@@ -5117,10 +5117,21 @@ function extractPhase2State(rawOutput: string): Phase2State {
     if (m[1] && !m[1].startsWith("[")) assumptions.push(m[1].trim());
   }
 
-  const volMatch = rawOutput.match(/VOLATILITY LEVEL:\s*\n?-?\s*(LOW|MEDIUM|HIGH)/mi);
-  const confMatch = rawOutput.match(/CONFIDENCE SCORE:\s*(\d+)/mi);
+  // VOLATILITY LEVEL: tolerate any formatting between label and value (same line first, next line fallback)
+  const volMatch = rawOutput.match(/VOLATILITY LEVEL:[^\n]*(LOW|MEDIUM|HIGH)/mi) ||
+                   rawOutput.match(/VOLATILITY LEVEL:[^\n]*\n\s*[-*]?\s*\*{0,2}(LOW|MEDIUM|HIGH)/mi);
+  // CONFIDENCE SCORE: the value is always a 1-3 digit number; tolerate any non-digit prefix on same line
+  const confMatch = rawOutput.match(/CONFIDENCE SCORE:[^\d\n]*(\d{1,3})/mi) ||
+                    rawOutput.match(/CONFIDENCE SCORE:[^\n]*\n\s*[-*]?\s*\*{0,2}(\d{1,3})/mi);
   const revMatch = rawOutput.match(/DECISION REVERSAL CONDITION:\s*\n([\s\S]*?)(?=\n\n|If no measurable|SECTION)/mi);
-  const verdictMatch = rawOutput.match(/STABILITY VERDICT:\s*\n?-?\s*(STABLE|CONDITIONAL|UNSTABLE)/mi);
+  // STABILITY VERDICT: tolerate any formatting between label and value (same line first, next line fallback)
+  const verdictMatch = rawOutput.match(/STABILITY VERDICT:[^\n]*(STABLE|CONDITIONAL|UNSTABLE)/mi) ||
+                       rawOutput.match(/STABILITY VERDICT:[^\n]*\n\s*[-*]?\s*\*{0,2}(STABLE|CONDITIONAL|UNSTABLE)/mi);
+  // Diagnostic: log parse results to help track any remaining format variations
+  if (!confMatch || !verdictMatch) {
+    const sample = rawOutput.slice(rawOutput.indexOf("CONFIDENCE SCORE"), rawOutput.indexOf("CONFIDENCE SCORE") + 120);
+    console.log(`[PHASE2-PARSE-DIAG] conf=${confMatch ? confMatch[1] : "MISS"}, verdict=${verdictMatch ? verdictMatch[1] : "MISS"}, sample="${sample.slice(0, 120).replace(/\n/g, "\\n")}"`);
+  }
   const contradictionMatches = rawOutput.match(/CONTRADICTIONS:\s*\n([\s\S]*?)(?=\n\n[A-Z]|RULE:|$)/mi);
   let contradictionCount = 0;
   if (contradictionMatches) {

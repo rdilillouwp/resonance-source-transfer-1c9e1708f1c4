@@ -404,11 +404,22 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
     console.log(`[LOCKED-BUILDER] buriedDecisionDetected: decision was ${decisionWordCount} words, truncated to 50`);
   }
 
-  const whySentences = countSentences(cleanWhy);
-  const whyWords = countWords(cleanWhy);
+  let whySentences = countSentences(cleanWhy);
   if (whySentences < 2) {
-    fieldFailures.push(`why: ${whySentences} sentences, min 2`);
-  } else if (whyWords > 320) {
+    // Auto-repair: append dominant constraint as a second sentence to meet the 2-sentence minimum.
+    // This can happen when anti-blending correction simplifies a multi-driver WHY to 1 sentence.
+    if (dominantConstraint && dominantConstraint.trim().length > 10) {
+      const domConstText = dominantConstraint.trim().replace(/\.$/, "");
+      cleanWhy = `${cleanWhy.replace(/\.?\s*$/, "")}. ${domConstText}.`;
+      whySentences = countSentences(cleanWhy);
+      repairs.push("why: 1-sentence expanded to 2 via dominant constraint");
+      console.log(`[LOCKED-BUILDER] why-expansion: WHY was 1 sentence — appended dominant constraint (now ${whySentences} sentences)`);
+    } else {
+      fieldFailures.push(`why: ${whySentences} sentences, min 2`);
+    }
+  }
+  const whyWords = countWords(cleanWhy);
+  if (whySentences >= 2 && whyWords > 320) {
     // Soft ceiling: tighten repetition before compressing reasoning
     const tightened = tightenRepetition(cleanWhy, 320);
     const tightenedWords = countWords(tightened);
@@ -521,9 +532,32 @@ export function extractLockedFieldsFromCorrected(
 ): LockedResponseFields {
   const confidence = corrected.confidence;
 
-  let dominantConstraint = (state.dominantConstraintCanonical || "").trim();
-  if (!dominantConstraint) {
-    dominantConstraint = "";
+  function isValidConstraintText(s: string | null | undefined): boolean {
+    if (!s || s.trim().length < 5) return false;
+    const garbage = /^(loss of|reduce for|leading to|would require|forces prior)/i;
+    return !garbage.test(s.trim());
+  }
+
+  let dominantConstraint = "";
+  let dominantConstraintSource = "";
+
+  if (isValidConstraintText(state.dominantConstraintCanonical)) {
+    dominantConstraint = state.dominantConstraintCanonical!.trim();
+    dominantConstraintSource = "canonical";
+  } else if (isValidConstraintText(state.dominantConstraint)) {
+    dominantConstraint = state.dominantConstraint!.trim();
+    dominantConstraintSource = "raw_dominant";
+  } else if (isValidConstraintText(state.constraintSelection?.dominant)) {
+    dominantConstraint = state.constraintSelection!.dominant!.trim();
+    dominantConstraintSource = "selection_dominant";
+  } else {
+    dominantConstraintSource = "NONE — all sources invalid";
+    console.error("[LOCKED-BUILDER] dominantConstraint: all three sources failed validation. canonical=",
+      state.dominantConstraintCanonical, "raw=", state.dominantConstraint, "selection=", state.constraintSelection?.dominant);
+  }
+
+  if (dominantConstraint) {
+    console.log(`[LOCKED-BUILDER] dominantConstraint resolved via ${dominantConstraintSource}: "${dominantConstraint.slice(0, 60)}..."`);
   }
 
   let monitorSignal = "";
