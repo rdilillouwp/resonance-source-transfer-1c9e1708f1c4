@@ -622,6 +622,15 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
     workingBullets = augmentReversalBullets([], dominantConstraint, cleanDecision);
     repairs.push("reversal: all bullets filtered — regenerated from dominant constraint");
   }
+  // Enforce minimum 2 bullets: try to augment, then hard-block if still under threshold
+  if (workingBullets.length < 2 && dominantConstraint) {
+    workingBullets = augmentReversalBullets(workingBullets, dominantConstraint, cleanDecision);
+    repairs.push(`reversal: augmented from ${workingBullets.length < 2 ? 0 : workingBullets.length - 1} to meet 2-bullet minimum`);
+  }
+  if (workingBullets.length < 2) {
+    console.error(`[LOCKED-BUILDER] SEMANTIC VALIDATION FAILED — REJECTING OUTPUT: reversal has ${workingBullets.length} bullet(s), minimum is 2`);
+    return null;
+  }
   const finalBullets = workingBullets.slice(0, 4);
   const augmentedReversal = finalBullets.join("; ");
 
@@ -684,11 +693,13 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
   const finalWhyFirstPerson = isWhyFirstPersonEcho(cleanWhy);
   const finalRiskWords = countWords(cleanRisk);
   const finalBulletsTooShort = finalBullets.some(b => b.trim().split(/\s+/).filter(Boolean).length < 5);
-  if (finalWhyFirstPerson || finalRiskWords > 20 || finalBulletsTooShort) {
+  const finalBulletCountInvalid = finalBullets.length < 2 || finalBullets.length > 4;
+  if (finalWhyFirstPerson || finalRiskWords > 20 || finalBulletsTooShort || finalBulletCountInvalid) {
     const reasons: string[] = [];
     if (finalWhyFirstPerson) reasons.push("WHY opens with first-person");
     if (finalRiskWords > 20) reasons.push(`risk is ${finalRiskWords} words (max 20)`);
     if (finalBulletsTooShort) reasons.push("a bullet is < 5 words");
+    if (finalBulletCountInvalid) reasons.push(`bullet count is ${finalBullets.length} (must be 2–4)`);
     console.error(`[LOCKED-BUILDER] SEMANTIC VALIDATION FAILED — REJECTING OUTPUT: ${reasons.join("; ")}`);
     return null;
   }
