@@ -359,6 +359,15 @@ function deriveTensionConstraint(decision: string, context: string): { shortForm
   ];
 
   const best = axes.reduce((top, ax) => ax.score > top.score ? ax : top, axes[0]);
+
+  // Zero-signal guard: if no axis has any signal, return the specified final fallback.
+  // This must never appear when tension is detectable — only when all axis scores are 0.
+  if (best.score === 0) {
+    const zeroFallback = "The decision tradeoff creates a real constraint that must be resolved";
+    console.log(`[TENSION-RESOLVER] zero-signal: no tension axis detected — using final fallback: "${zeroFallback}"`);
+    return { shortForm: zeroFallback };
+  }
+
   const constraintLabel = isStaying ? best.stayConstraint : best.forwardConstraint;
   const overrideLabel   = isStaying ? best.stayOverride   : best.forwardOverride;
   const fullPhrase      = `${constraintLabel} creates a ${best.horizon} constraint that outweighs ${overrideLabel}`;
@@ -672,8 +681,16 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
   // ── Effective constraint resolution ────────────────────────────────────────────────────────────
   // Never output "the binding constraint" or "the immediate constraint".
   // If the sanitizer returns a placeholder, derive a real constraint from the decision tension.
+  // Known banned placeholder strings — any constraint that matches is treated as no-constraint.
+  const BANNED_CONSTRAINT_PHRASES = new Set([
+    "the binding constraint",
+    "the immediate constraint",
+    "the primary condition",
+    "the core constraint",
+    "the governing constraint",
+  ]);
   const sanitizedConstraint = sanitizeConstraintForTemplate(dominantConstraint || "");
-  const isConstraintPlaceholder = !sanitizedConstraint || sanitizedConstraint === "the binding constraint";
+  const isConstraintPlaceholder = !sanitizedConstraint || BANNED_CONSTRAINT_PHRASES.has(sanitizedConstraint);
   let effectiveConstraint: string;
   if (isConstraintPlaceholder) {
     const derived = deriveTensionConstraint(cleanDecision, [cleanWhy, cleanRisk, cleanReversal].join(" "));
@@ -713,6 +730,23 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
   if (riskWordsFinal > 20) {
     cleanRisk = truncateToNWords(cleanRisk, 20);
     repairs.push(`primaryRisk: hard-capped at 20 words (was ${riskWordsFinal})`);
+  }
+
+  // ── Final banned-phrase guard ─────────────────────────────────────────────────────────────────
+  // Last-resort check: ensure no banned placeholder appears verbatim in WHY or Risk output.
+  // Should never fire if effectiveConstraint pipeline is correct — acts as a safety net.
+  const BANNED_PHRASE_PATTERN = /the binding constraint|the immediate constraint/i;
+  if (BANNED_PHRASE_PATTERN.test(cleanWhy)) {
+    const derived = deriveTensionConstraint(cleanDecision, [cleanRisk, cleanReversal].join(" "));
+    cleanWhy = buildWhyFromEffective(derived.shortForm);
+    repairs.push("why: banned-phrase guard fired — re-derived from tension");
+    console.error(`[LOCKED-BUILDER] BANNED-PHRASE GUARD: WHY contained placeholder — re-derived. effectiveConstraint was: "${effectiveConstraint}"`);
+  }
+  if (BANNED_PHRASE_PATTERN.test(cleanRisk)) {
+    const derived = deriveTensionConstraint(cleanDecision, [cleanWhy, cleanReversal].join(" "));
+    cleanRisk = `If ${derived.shortForm.toLowerCase()} shifts, this decision can reverse.`;
+    repairs.push("risk: banned-phrase guard fired — re-derived from tension");
+    console.error(`[LOCKED-BUILDER] BANNED-PHRASE GUARD: RISK contained placeholder — re-derived. effectiveConstraint was: "${effectiveConstraint}"`);
   }
 
   // ── Reversal: truncation + bullet augmentation + completeness validation ────────────────────
