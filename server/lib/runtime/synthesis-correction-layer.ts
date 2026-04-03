@@ -1285,40 +1285,45 @@ function canonicalizeDominantConstraint(state: DecisionState): { canonical: stri
   const dominantText = state.constraintSelection?.dominant || state.dominantConstraint || "";
   if (!dominantText.trim()) return { canonical: null, method: "failed" };
 
+  // Priority 1: Use the raw dominant text directly when it is a coherent phrase.
+  // The dominant text is the model's actual extracted constraint — it is always more
+  // semantically accurate than a template built from keyword-level structured fields
+  // (affectedSystem/failureMode/consequencePath), which break down on short values.
+  const isBlendedTradeoff = /\bif\s+I\s+(leave|stay|go|take|accept|reject)\b/i.test(dominantText)
+    && /\bbut\b/i.test(dominantText);
+
+  if (!isBlendedTradeoff && dominantText.trim().length >= 15) {
+    const capitalized = dominantText.trim().charAt(0).toUpperCase() + dominantText.trim().slice(1);
+    return { canonical: capitalized, method: "deterministic" };
+  }
+
+  // Priority 2: Structured construction from candidate fields — only when dominant
+  // text is too short or is a blended tradeoff, AND the failureMode is a multi-word
+  // phrase (single-word failureMode values like "reduce" produce broken fragments).
   const dominantCandidate = candidates.find(c => c.constraint === dominantText)
     || candidates.find(c => dominantText.includes(c.constraint) || c.constraint.includes(dominantText));
 
   if (dominantCandidate && dominantCandidate.affectedSystem && dominantCandidate.failureMode) {
-    const parts: string[] = [];
     const system = dominantCandidate.affectedSystem.trim();
     const failure = dominantCandidate.failureMode.trim();
     const consequence = dominantCandidate.consequencePath?.trim();
 
-    const normalizedFailure = failure.startsWith("loss of") || failure.startsWith("lack of")
-      || failure.startsWith("reduction") || failure.startsWith("deterioration")
-      ? failure
-      : `loss of ${failure}`;
+    // Guard: failureMode must be a meaningful phrase, not a bare keyword
+    if (failure.split(/\s+/).length >= 2) {
+      const normalizedFailure = failure.startsWith("loss of") || failure.startsWith("lack of")
+        || failure.startsWith("reduction") || failure.startsWith("deterioration")
+        ? failure
+        : `loss of ${failure}`;
 
-    if (consequence) {
-      parts.push(`${normalizedFailure} for ${system} leading to ${consequence}`);
-    } else {
-      parts.push(`${normalizedFailure} for ${system}`);
-    }
+      const canonical = consequence
+        ? `${normalizedFailure} for ${system} leading to ${consequence}`
+        : `${normalizedFailure} for ${system}`;
 
-    const canonical = parts.join(" ").replace(/\s{2,}/g, " ").trim();
-    if (canonical.length >= 15) {
-      const capitalized = canonical.charAt(0).toUpperCase() + canonical.slice(1);
-      return { canonical: capitalized, method: "deterministic" };
-    }
-  }
-
-  const isBlendedTradeoff = /\bif\s+I\s+(leave|stay|go|take|accept|reject)\b/i.test(dominantText)
-    && /\bbut\b/i.test(dominantText);
-
-  if (!isBlendedTradeoff && dominantText.length >= 15) {
-    const hasFailureLanguage = /\b(loss|risk|inability|failure|deterioration|instability|reduction|compromise|absence)\b/i.test(dominantText);
-    if (hasFailureLanguage) {
-      return { canonical: dominantText.trim(), method: "deterministic" };
+      const cleaned = canonical.replace(/\s{2,}/g, " ").trim();
+      if (cleaned.length >= 15) {
+        const capitalized = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+        return { canonical: capitalized, method: "raw_fallback" };
+      }
     }
   }
 

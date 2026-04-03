@@ -906,6 +906,25 @@ function scanOutputForLeaks(output: string): string {
   return output;
 }
 
+// Strips unqualified percentage statistics from serialized output before gate checks.
+// The synthesis model occasionally fabricates statistics (e.g. "80% of career-changers")
+// that are not grounded in the user's input. This function removes such claims at the
+// serialized-output level so they never reach the FACTUAL gate.
+function stripFabricatedStatistics(output: string, userInput?: string): string {
+  if (!output) return output;
+  const normalizedInput = (userInput || "").toLowerCase();
+
+  // Matches percentage claims: optional qualifier + number + % + claim type
+  const PCT_PATTERN = /(?:(?:approximately|about|roughly|nearly|around|over|more\s+than|less\s+than|up\s+to)\s+)?(\d+(?:\.\d+)?%)\s+(?:of|chance|probability|rate|return|growth|decline|increase|decrease)\b/gi;
+
+  return output.replace(PCT_PATTERN, (match) => {
+    // Keep if the exact match appears verbatim in the user's input (user-grounded)
+    if (normalizedInput.includes(match.toLowerCase().trim())) return match;
+    // Strip — replace the fabricated claim with empty string; surrounding text remains
+    return "";
+  }).replace(/[ \t]{2,}/g, " ");
+}
+
 export function runLockedOutputGates(output: string, userInput?: string): { passed: boolean; errors: string[] } {
   const allErrors: string[] = [];
 
@@ -949,9 +968,10 @@ export function serializePublicDecisionOutput(
 
   if (correctionResult.success && correctionResult.correctedFields) {
     const lockedFields = extractLockedFieldsFromCorrected(correctionResult.correctedFields, decisionState);
-    const lockedOutput = buildLockedPublicResponse(lockedFields);
+    const rawLockedOutput = buildLockedPublicResponse(lockedFields);
 
-    if (lockedOutput) {
+    if (rawLockedOutput) {
+      const lockedOutput = stripFabricatedStatistics(rawLockedOutput, options?.userInput);
       const gateResult = runLockedOutputGates(lockedOutput, options?.userInput);
       if (gateResult.passed) {
         console.log(`[PUBLIC-SERIALIZER] Locked builder produced valid output (${correctionResult.corrections.length} corrections)`);
@@ -969,8 +989,9 @@ export function serializePublicDecisionOutput(
     console.error("[PUBLIC-SERIALIZER] Correction layer returned no corrected fields");
   }
 
-  const fallbackOutput = buildMinimalOutputFromDecisionState(decisionState);
-  if (fallbackOutput) {
+  const rawFallbackOutput = buildMinimalOutputFromDecisionState(decisionState);
+  if (rawFallbackOutput) {
+    const fallbackOutput = stripFabricatedStatistics(rawFallbackOutput, options?.userInput);
     const fallbackGateResult = runLockedOutputGates(fallbackOutput, options?.userInput);
     if (fallbackGateResult.passed) {
       console.log("[PUBLIC-SERIALIZER] Fallback: built valid output from raw decision state fields");
@@ -1026,9 +1047,10 @@ export function serializePublicDecisionOutputStrict(
 
   if (correctionResult.success && correctionResult.correctedFields) {
     const lockedFields = extractLockedFieldsFromCorrected(correctionResult.correctedFields, decisionState);
-    const lockedOutput = buildLockedPublicResponse(lockedFields);
+    const rawLockedOutput = buildLockedPublicResponse(lockedFields);
 
-    if (lockedOutput) {
+    if (rawLockedOutput) {
+      const lockedOutput = stripFabricatedStatistics(rawLockedOutput, options?.userInput);
       const gateResult = runLockedOutputGates(lockedOutput, options?.userInput);
       if (gateResult.passed) {
         console.log(`[STRICT-SERIALIZER] Locked builder produced valid output (${correctionResult.corrections.length} corrections)`);
@@ -1059,8 +1081,9 @@ export function serializePublicDecisionOutputStrict(
     }
 
     console.error("[STRICT-SERIALIZER] Locked builder returned null after repair attempt — trying fallback from raw state");
-    const fallbackOutput = buildMinimalOutputFromDecisionState(decisionState);
-    if (fallbackOutput) {
+    const rawFallbackOutput = buildMinimalOutputFromDecisionState(decisionState);
+    if (rawFallbackOutput) {
+      const fallbackOutput = stripFabricatedStatistics(rawFallbackOutput, options?.userInput);
       const fallbackGateResult = runLockedOutputGates(fallbackOutput, options?.userInput);
       if (fallbackGateResult.passed) {
         console.log("[STRICT-SERIALIZER] Fallback: built valid output from raw decision state fields");
