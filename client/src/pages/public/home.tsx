@@ -130,7 +130,13 @@ export default function PublicHome() {
   const [phaseDetailOpen, setPhaseDetailOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [completedWithWarning, setCompletedWithWarning] = useState(false);
-  const [thumbPos, setThumbPos] = useState<{ x: number; y: number } | null>(null);
+  const [thumbPos, setThumbPos] = useState<{ x: number; y: number } | null>(() => {
+    try {
+      const saved = sessionStorage.getItem("resonance_thumb_pos");
+      if (saved) return JSON.parse(saved);
+    } catch { /* ignore */ }
+    return null;
+  });
   const [thumbDragging, setThumbDragging] = useState(false);
   const thumbDragStart = useRef<{ px: number; py: number; ox: number; oy: number } | null>(null);
   const pollingStartTimeRef = useRef<number | null>(null);
@@ -1908,7 +1914,11 @@ export default function PublicHome() {
                 (Math.abs(e.clientX - thumbDragStart.current.px) > 4 || Math.abs(e.clientY - thumbDragStart.current.py) > 4);
               thumbDragStart.current = null;
               setThumbDragging(false);
-              if (!wasDrag) setPhaseDetailOpen(true);
+              if (!wasDrag) {
+                setPhaseDetailOpen(true);
+              } else {
+                try { sessionStorage.setItem("resonance_thumb_pos", JSON.stringify(pos)); } catch { /* ignore */ }
+              }
             }}
             onPointerCancel={() => { thumbDragStart.current = null; setThumbDragging(false); }}
             aria-label="Open engine phase details"
