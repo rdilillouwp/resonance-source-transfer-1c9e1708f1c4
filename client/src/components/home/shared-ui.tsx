@@ -100,9 +100,14 @@ export function useEta(
         synthStartRef.current = elapsedSeconds;
       }
       const synthElapsed = elapsedSeconds - synthStartRef.current;
-      const synthEstimate = 45;
-      const remaining = Math.max(0, synthEstimate - synthElapsed);
-      if (remaining <= 0) return "imminent";
+      const synthEstimate = 210;
+      let remaining = synthEstimate - synthElapsed;
+      if (remaining <= 0) {
+        const overage = synthElapsed - synthEstimate;
+        const nextWindow = synthEstimate + Math.ceil((overage + 1) / 60) * 60;
+        remaining = nextWindow - synthElapsed;
+      }
+      if (remaining <= 12) return "imminent";
       return remaining;
     }
 
