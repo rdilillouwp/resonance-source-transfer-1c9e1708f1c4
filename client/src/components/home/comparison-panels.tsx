@@ -193,7 +193,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
   const standardLoading = status?.standardLoading;
   const revealedStandardOutput = status?.standardOutput ?? null;
 
-  const isTerminal = runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap";
+  const isTerminal = runState === "completed" || runState === "completed_with_errors" || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap" || runState === "failed" || runState === "error";
   const showSection = (tab: ResultTab) => !activeTab || activeTab === tab;
 
   const baselinePanel = (
