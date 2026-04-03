@@ -252,8 +252,13 @@ function rewriteMalformedRisk(
   // Nothing independent remains: derive from constraint + decision
   const constraintClean = constraint.replace(/\.$/, "").trim();
   const decisionClean = decision.replace(/\.$/, "").trim();
+  // Use only the first sentence of the constraint to keep the risk readable
+  const constraintFirstSentence = (constraintClean.split(/(?<=[.!?])\s+/)[0] || constraintClean).trim();
+  const constraintShort = constraintFirstSentence.length > 100
+    ? constraintFirstSentence.substring(0, constraintFirstSentence.lastIndexOf(" ", 100)) + "..."
+    : constraintFirstSentence;
   const rewritten =
-    `If the constraint that makes this decision correct — ${constraintClean.toLowerCase()} — ` +
+    `If the constraint that makes this decision correct — ${constraintShort.toLowerCase()} — ` +
     `resolves faster or differently than expected, ` +
     `"${decisionClean}" will have been the wrong call at the moment it could still have been reversed, ` +
     `and the opportunity cost cannot be recovered.`;
@@ -408,7 +413,7 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
   if (whySentences < 2) {
     // Auto-repair: append dominant constraint as a second sentence to meet the 2-sentence minimum.
     // This can happen when anti-blending correction simplifies a multi-driver WHY to 1 sentence.
-    if (dominantConstraint && dominantConstraint.trim().length > 10) {
+    if (dominantConstraint && dominantConstraint.trim().length > 10 && computeWordOverlap(cleanWhy, dominantConstraint) < 0.5) {
       const domConstText = dominantConstraint.trim().replace(/\.$/, "");
       cleanWhy = `${cleanWhy.replace(/\.?\s*$/, "")}. ${domConstText}.`;
       whySentences = countSentences(cleanWhy);
@@ -623,10 +628,10 @@ function enforceSingleMonitorSignal(signal: string): string {
 
 function buildFallbackMonitorSignal(state: DecisionState): string {
   if (state.stability.reversalThreshold) {
-    if (state.stability.reversalThreshold.trim().length >= 5) return `Watch for changes in: ${state.stability.reversalThreshold.trim().substring(0, 80)}`;
+    if (state.stability.reversalThreshold.trim().length >= 5) return `Watch for changes in: ${state.stability.reversalThreshold.trim()}`;
   }
   if (state.dominantConstraint) {
-    return `Review status of: ${state.dominantConstraint.substring(0, 80)}`;
+    return `Review status of: ${state.dominantConstraint}`;
   }
   return "Review decision conditions periodically";
 }

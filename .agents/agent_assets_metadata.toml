@@ -726,3 +726,9 @@ id = "BnihzJQdQgUctkw-VO5iQ"
 uri = "file://session-949-results.txt"
 type = "text"
 title = "Session 949 — Results (Post-Fix Retest)"
+
+[[outputs]]
+id = "UGQ6HYeS5_T_WnwG9ioIj"
+uri = "file://resonance-report-949.txt"
+type = "text"
+title = "resonance-report-949.txt"
