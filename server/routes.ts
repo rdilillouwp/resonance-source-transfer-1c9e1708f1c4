@@ -8,6 +8,7 @@ import { sessions, auditLogs, crossRunPatterns, resonancePatterns, organizations
 import { db, startPoolHealthCheck, startPoolMetricsLogging } from "./db";
 import { sql, eq, and, or, desc, ilike, gte, lte } from "drizzle-orm";
 import { api } from "@shared/routes";
+import { ALL_PHASE_IDS, PHASE_NAME_MAP } from "@shared/constants";
 import { z } from "zod";
 import { readFileSync } from "fs";
 import { join } from "path";
@@ -298,14 +299,6 @@ function detectInputContentType(input: string): "interpretive" | "factual" {
   return "factual";
 }
 
-const ALL_PHASE_IDS = [
-  "phase_1","phase_2","phase_3","phase_4","phase_5","phase_6","phase_7",
-  "phase_8","phase_9","phase_9b","phase_10","phase_11","phase_12","phase_13","phase_14",
-  "phase_15","phase_15b","phase_16","phase_17","phase_18","phase_19","phase_20","phase_21","phase_22","phase_23","phase_24",
-  "psych_1","psych_2","psych_3","psych_4","psych_5",
-  "psych_6","psych_7","psych_8","psych_9","psych_10",
-];
-
 const MINIMAL_FALLBACK_PHASE_IDS = ["phase_1", "phase_2", "phase_3", "phase_4", "phase_5", "phase_6"];
 
 const PHASE_DISPLAY_NUMBERS: Record<string, string> = {};
@@ -318,23 +311,6 @@ ALL_PHASE_IDS.forEach((id) => {
     PHASE_DISPLAY_NUMBERS[id] = suffix;
   }
 });
-
-const PHASE_NAME_MAP: Record<string, string> = {
-  phase_1: "Raw Input Cataloguing", phase_2: "Signal Decomposition", phase_3: "Sentiment Vector Mapping",
-  phase_4: "Compliance Risk Tiering", phase_5: "Recursive Validation Layer", phase_6: "Priority Hierarchy Construction",
-  phase_7: "Output Construction", phase_8: "Platform Risk Mitigation", phase_9: "Tag Reporting",
-  phase_9b: "Evidence Credibility", phase_10: "Affiliate Prompts", phase_11: "Bundle Construction",
-  phase_12: "Marketing Voice", phase_13: "Placeholder Handling", phase_14: "SEO Construction",
-  phase_15: "Suppression Risk", phase_15b: "Behavioral Signal Synthesis", phase_16: "Use-Case Variants",
-  phase_17: "Constraint Boundary Protection", phase_18: "Cross-Platform Mapping", phase_19: "Integrity Pre-Compilation",
-  phase_20: "Final Integrity Audit", phase_21: "Decision Binding", phase_22: "Reasoning Boundary Localization",
-  phase_23: "Persistent Signal Extraction", phase_24: "Final Output Delivery",
-  psych_1: "Deep: Raw Input Cataloguing", psych_2: "Deep: Signal Decomposition",
-  psych_3: "Deep: Sentiment Vector Mapping", psych_4: "Deep: Causal Chain Reconstruction",
-  psych_5: "Deep: Priority Hierarchy Construction", psych_6: "Deep: Pattern Alignment Mapping",
-  psych_7: "Deep: Actionability Assessment", psych_8: "Deep: Causal Sequence Analysis",
-  psych_9: "Deep: Compatibility Mapping", psych_10: "Deep: Integration & Synthesis",
-};
 
 const activeSequentialLoops = new Set<number>();
 const sessionAbortControllers = new Map<number, AbortController>();
