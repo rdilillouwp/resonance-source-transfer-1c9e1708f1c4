@@ -708,3 +708,9 @@ id = "YAlF-EE74AchVjOGYteep"
 uri = "file://attached_assets/session_942_user_mode_result.txt"
 type = "text"
 title = "Session 942 — User Mode Stress Test Results"
+
+[[outputs]]
+id = "ugMnFFaLC0z3zInqXFrLa"
+uri = "file://attached_assets/session_944_user_mode_result.txt"
+type = "text"
+title = "Session 944 — Life/Work Decision — Full Result"
