@@ -1,0 +1,195 @@
+#488 — SEMANTIC RECONSTRUCTION LAYER (FINAL IMPLEMENTATION)
+
+This is a deterministic serializer fix. No LLM calls. No scope creep.
+
+Session 955 proves format is correct but content mapping is broken:
+- WHY echoes user input
+- MAIN RISK is malformed and too long
+- reversal bullets can be truncated/incomplete
+- status strip contradicts a clear decision
+
+All fixes must be implemented ONLY in:
+server/lib/runtime/decision-serializers.ts
+
+Build is required before restart:
+npm run build && restart_workflow
+
+--------------------------------------------------
+REQUIRED CHANGES (NO DEVIATION)
+--------------------------------------------------
+
+1) WHY ECHO DETECTION — LOWER THRESHOLD
+
+File: decision-serializers.ts (isWhyEchoingConstraint)
+
+- Change overlap threshold from 0.55 → 0.40
+- If overlap > 0.40 → force rewrite (do NOT pass through)
+- Preserve existing first-person detection (isWhyFirstPersonEcho)
+
+WHY REWRITE RULE:
+- 1–2 sentences max
+- Must explain WHY the decision is correct
+- Must NOT reuse user input phrasing
+- Must NOT include risk language
+
+VALIDATION:
+- If WHY shares >40% token overlap with input → REGENERATE
+- If WHY starts with "I", "I've", "I am" → REGENERATE
+
+--------------------------------------------------
+
+2) MAIN RISK — HARD RECONSTRUCTION (≤20 WORDS)
+
+File: rewriteMalformedRisk
+
+REPLACE BOTH EXISTING STRATEGIES with:
+
+FORMAT:
+"If [compact condition], this decision can reverse."
+
+RULES:
+- Max 20 words (HARD CAP)
+- Single sentence only
+- No commas chaining clauses
+- No reuse of full constraint sentence
+- Extract ONLY the core condition (5–6 words max)
+
+EXAMPLES (acceptable):
+- "If your financial stability weakens, this decision can reverse."
+- "If your child becomes more independent, this decision can reverse."
+
+INVALID:
+- Any sentence >20 words
+- Any "If [long paragraph] is violated"
+- Any multi-clause structure
+
+--------------------------------------------------
+
+3) ENFORCE 20-WORD HARD CAP IN FINAL OUTPUT
+
+File: buildLockedPublicResponse
+
+- Replace any existing soft cap (e.g. 160 words) with:
+  cleanRisk MUST be ≤20 words
+
+- Remove condition:
+  riskCoreWords < 20
+
+- NEW RULE:
+  If risk length >20 OR overlaps heavily with constraint → FORCE rewriteMalformedRisk
+
+--------------------------------------------------
+
+4) REVERSAL BULLET VALIDATION
+
+File: augmentReversalBullets (post-processing)
+
+After bullet generation:
+
+FILTER OUT any bullet that:
+- has <5 words
+- ends with:
+  ",", "-", "—", "and", "or", "but"
+- is clearly truncated
+
+IF all bullets are removed:
+→ regenerate using dominant constraint
+
+FINAL RULE:
+- 2–4 bullets only
+- each bullet must be a complete phrase
+
+--------------------------------------------------
+
+5) STATUS STRIP — FORCE DECISION = CLEAR
+
+File: buildStatusStripText
+
+Add decision parameter:
+buildStatusStripText(cleanDecision, ...)
+
+RULE:
+If cleanDecision contains ANY of:
+- stay
+- remain
+- keep
+- leave
+- choose
+- decline
+- accept
+- commit
+- pursue
+- take
+- start
+- stop
+- continue
+- reject
+- hold
+
+→ decisionLabel = "Clear"
+
+This OVERRIDES confidence-based logic
+
+--------------------------------------------------
+
+6) FINAL PRE-RENDER VALIDATION GATE (MANDATORY)
+
+File: buildLockedPublicResponse (before assembleLockedOutput)
+
+ASSERT ALL:
+
+A) WHY
+- NOT first-person
+- NOT overlapping input >40%
+
+B) MAIN RISK
+- ≤20 words
+- valid format sentence
+
+C) REVERSAL BULLETS
+- each ≥5 words
+- no incomplete endings
+
+IF ANY FAIL:
+- log: "SEMANTIC VALIDATION FAILED — REJECTING OUTPUT"
+- return null
+
+DO NOT render broken content
+
+--------------------------------------------------
+
+7) REMOVE RAW TEXT FALLBACK BEHAVIOR
+
+If serializer fallback currently:
+- pulls user input
+- or copies constraint strings
+
+REMOVE IT
+
+Fallback must:
+→ trigger reconstruction, NOT reuse
+
+--------------------------------------------------
+
+SUCCESS CRITERIA (MANDATORY)
+
+Re-run session 955 prompt.
+
+Output MUST:
+- WHY is original, not input echo
+- MAIN RISK is ≤20 words, clean sentence
+- bullets complete and readable
+- status strip shows Decision: Clear
+- no malformed or duplicated text
+- if any rule fails → NO OUTPUT (null return)
+
+--------------------------------------------------
+
+NON-NEGOTIABLE
+
+If output reads like:
+- copied input
+- broken template
+- truncated phrase
+
+→ THIS TASK IS NOT COMPLETE
