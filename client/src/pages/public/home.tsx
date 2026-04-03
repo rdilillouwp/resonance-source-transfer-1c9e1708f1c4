@@ -1934,14 +1934,19 @@ export default function PublicHome() {
             }}
             onPointerUp={(e) => {
               e.currentTarget.releasePointerCapture(e.pointerId);
-              const wasDrag = thumbDragStart.current &&
-                (Math.abs(e.clientX - thumbDragStart.current.px) > 4 || Math.abs(e.clientY - thumbDragStart.current.py) > 4);
+              const dragStart = thumbDragStart.current;
+              const wasDrag = dragStart &&
+                (Math.abs(e.clientX - dragStart.px) > 4 || Math.abs(e.clientY - dragStart.py) > 4);
               thumbDragStart.current = null;
               setThumbDragging(false);
               if (!wasDrag) {
                 setPhaseDetailOpen(true);
-              } else {
-                try { sessionStorage.setItem("resonance_thumb_pos", JSON.stringify(pos)); } catch { /* ignore */ }
+              } else if (dragStart) {
+                const dx = e.clientX - dragStart.px;
+                const dy = e.clientY - dragStart.py;
+                const finalX = Math.max(4, Math.min(window.innerWidth - cogSz - 4, dragStart.ox + dx));
+                const finalY = Math.max(4, Math.min(window.innerHeight - cogSz - 4, dragStart.oy + dy));
+                try { sessionStorage.setItem("resonance_thumb_pos", JSON.stringify({ x: finalX, y: finalY })); } catch { /* ignore */ }
               }
             }}
             onPointerCancel={() => { thumbDragStart.current = null; setThumbDragging(false); }}
