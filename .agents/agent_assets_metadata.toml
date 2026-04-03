@@ -696,3 +696,9 @@ id = "DhKTUziHUuMk6ut-8Y2p_"
 uri = "file://RESONANCE_SESSION_938_RESULTS.md"
 type = "text"
 title = "Session 938 Live Run Results — Parent Career Decision (User Mode)"
+
+[[outputs]]
+id = "KJJEt5xx5F4WRiwd1wtsl"
+uri = "file://session_940_results.txt"
+type = "text"
+title = "Session 940 — Decision Results & Certification Report"
