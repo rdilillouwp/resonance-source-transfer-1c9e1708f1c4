@@ -714,3 +714,9 @@ id = "ugMnFFaLC0z3zInqXFrLa"
 uri = "file://attached_assets/session_944_user_mode_result.txt"
 type = "text"
 title = "Session 944 — Life/Work Decision — Full Result"
+
+[[outputs]]
+id = "Dhzb3WhWnfJta9j7ORuBI"
+uri = "file://session-948-results.txt"
+type = "text"
+title = "Session 948 — Full Results (Parent/Child/Job Prompt)"
