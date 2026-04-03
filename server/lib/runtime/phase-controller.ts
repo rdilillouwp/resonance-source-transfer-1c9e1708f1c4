@@ -1546,6 +1546,77 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
     clearRunIntegrity(sessionId);
   }
 
+  // ── DECISION VALIDITY CERTIFICATION ─────────────────────────────────────
+  // Runs after all existing terminal convergence logic.
+  // Evaluates the actual decision output on 4 material-usefulness gates.
+  // Overrides failed status to completed when output passes certification.
+  // Never downgrades a completed session.
+  try {
+    const dvcSession = await storage.getSession(sessionId);
+    const dvcAI = (dvcSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+    const dvcIsDecision = dvcAI.isDecisionSession === true;
+
+    if (dvcIsDecision && dvcSession) {
+      const dvcPublicOutput = (dvcAI.publicDecisionOutput as string) || dvcSession.synthesizedOutput || "";
+
+      if (dvcPublicOutput.trim().length > 0) {
+        const {
+          parsePublicDecisionOutput,
+          buildCertificationInput,
+          certifyDecisionOutput,
+          getPublicStatusLabel,
+        } = await import("./decision-validity-certifier");
+
+        const dvcParsed = parsePublicDecisionOutput(dvcPublicOutput);
+        const dvcUserInput = (dvcAI.userInput as string) || "";
+        const dvcInput = buildCertificationInput(dvcParsed, dvcUserInput);
+        const dvcResult = certifyDecisionOutput(dvcInput);
+
+        const dvcHardFail = dvcResult.diagnostics.logicalContradiction
+          || dvcResult.diagnostics.factualConflict
+          || dvcResult.diagnostics.incoherentOutput;
+
+        console.log(
+          `[VALIDITY-CERT] Session ${sessionId}: status=${dvcResult.status} ` +
+          `gates=${dvcResult.diagnostics.passedGateCount}/4 ` +
+          `[clarity=${dvcResult.diagnostics.decisionClarity} ` +
+          `constraint=${dvcResult.diagnostics.dominantConstraintValidity} ` +
+          `reversal=${dvcResult.diagnostics.reversalConditionExists} ` +
+          `action=${dvcResult.diagnostics.actionability}] ` +
+          `hardFail=${dvcHardFail}`
+        );
+
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          decisionValidityCertification: {
+            status: dvcResult.status,
+            publicMessage: dvcResult.publicMessage,
+            publicStatusLabel: getPublicStatusLabel(dvcResult.status),
+            warningCodes: dvcResult.warningCodes ?? null,
+            diagnostics: dvcResult.diagnostics,
+            evaluatedAt: Date.now(),
+          },
+        });
+
+        // Override session to completed if certifier passes and session is currently failed
+        if (
+          (dvcResult.status === "certified" || dvcResult.status === "certified_with_warning") &&
+          dvcSession.status === "failed"
+        ) {
+          const dvcOutputStatus = dvcResult.status === "certified" ? "certified" : "certified_with_warning";
+          await storage.updateSessionStatus(sessionId, "completed", -1);
+          await storage.updateSessionFinalizationStatus(sessionId, dvcOutputStatus, dvcOutputStatus, null);
+          console.log(
+            `[VALIDITY-CERT] Session ${sessionId}: ` +
+            `failed → completed (validity=${dvcResult.status} ` +
+            `warnings=${(dvcResult.warningCodes || []).join(",")})`
+          );
+        }
+      }
+    }
+  } catch (dvcErr: any) {
+    console.error(`[VALIDITY-CERT] Session ${sessionId}: Certifier error (non-fatal):`, dvcErr?.message);
+  }
+
   return { ecpeSummary };
 }
 
