@@ -451,6 +451,30 @@ const FINAL_CHECK = `FINAL SELF-CHECK (MANDATORY — rewrite if any fail):
 - Has the reasoning NOT been flattened into equal-weight coverage?
 - Does the output reflect what was actually concluded, not what a "safe answer" looks like?`;
 
+const SYNTHESIS_QUALITY_ENFORCEMENT = `SYNTHESIS QUALITY ENFORCEMENT (NON-NEGOTIABLE — output is invalid without these):
+
+RULE A — WHY / FULL ANALYSIS MINIMUM CONTENT:
+The section that explains WHY this is the right call must contain substantive reasoning — minimum 4 sentences of real analysis. It cannot be satisfied by:
+- A single restatement of the dominant constraint ("X is the issue, therefore act")
+- Generic delay-cost boilerplate with no specific reasoning
+- A summary that could apply to any similar question
+Each sentence must add a distinct analytical claim: (1) what the deciding variable is and why, (2) why the current path resolves it better than the alternative NOW, (3) the asymmetric consequence of the wrong choice, (4) the specific condition that would reverse the answer.
+If you cannot produce 4 substantive sentences grounded in the user's actual situation, you are failing the WHY section.
+
+RULE B — ACTION DECISION-ALIGNMENT:
+When the user's question is a binary decision ("should I do X?", "should I take this role?", "stay or leave?"):
+- The WHAT TO DO NEXT action MUST help the user DECIDE — it cannot assume the decision is made and provide management instructions
+- INVALID actions for a decision question: "Define work-hour boundaries", "Establish a performance framework", "Monitor key metrics", "Set up processes" — these assume the user has already decided YES
+- VALID actions for a decision question: test the constraint, validate the condition that determines the decision, compare the specific alternatives on the deciding variable
+- If your proposed action contains a management verb (Define/Establish/Monitor/Track/Build/Implement) and does not serve the decision itself → REWRITE IT
+
+RULE C — CONCEPT GROUNDING (ZERO TOLERANCE):
+Every named concept, framework, methodology, or domain-specific term in your output must be directly traceable to language the user has already used in their input.
+- Do NOT introduce terminology the user has not mentioned
+- Do NOT apply domain frameworks (e.g., "reuse resistance", "loss aversion framework") unless the user named them
+- If you find yourself naming a concept, ask: "Did the user use this word or phrase?" If no → replace with plain description using the user's words
+- Invented or assumed terminology in the output is grounds for immediate rejection`;
+
 const HARD_OVERRIDE_SYNTHESIS_LAYER = `You are operating inside the RESONANCE Protocol runtime environment. This is NOT a general-purpose response. This is a controlled execution of a structured cognition and decision system.
 
 This prompt is a HARD OVERRIDE layer designed to correct known system failures:
@@ -1441,6 +1465,8 @@ ${formatDirective}
 ${PRIORITY_ENFORCEMENT}
 
 ${ANTI_GENERIC_FILTER}
+
+${SYNTHESIS_QUALITY_ENFORCEMENT}
 ${domainBoundary}
 ORIGINAL USER QUESTION:
 ${input.originalUserInput}
@@ -1571,6 +1597,8 @@ ${PRIORITY_ENFORCEMENT}
 
 ${ANTI_GENERIC_FILTER}
 
+${SYNTHESIS_QUALITY_ENFORCEMENT}
+
 ORIGINAL USER QUESTION:
 ${input.originalUserInput}
 
@@ -1622,6 +1650,8 @@ ${PRIORITY_ENFORCEMENT}
 
 ${ANTI_GENERIC_FILTER}
 
+${SYNTHESIS_QUALITY_ENFORCEMENT}
+
 QUESTION: ${input.originalUserInput}
 
 ANALYSIS FINDINGS (selected for highest analytical signal):
@@ -1665,6 +1695,8 @@ ${formatDirective}
 ${PRIORITY_ENFORCEMENT}
 
 ${ANTI_GENERIC_FILTER}
+
+${SYNTHESIS_QUALITY_ENFORCEMENT}
 
 QUESTION: ${originalUserInput}
 

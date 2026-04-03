@@ -397,11 +397,12 @@ function buildSemanticWhy(
   reversalHint: string,
 ): string {
   // ── Try to pass through LLM WHY if it has substantive content ───────────────────────────────
+  // Minimum bar: 4 sentences AND 300 characters — anything below is treated as thin content.
   const contaminated = isWhyContaminatedWithRisk(llmWhy) || isWhyFirstPersonEcho(llmWhy);
   const echoesConstraint = isWhyEchoingConstraint(llmWhy, effectiveConstraint);
   const sentences = countSentences(llmWhy);
 
-  if (!contaminated && !echoesConstraint && sentences >= 3 && llmWhy.length > 120) {
+  if (!contaminated && !echoesConstraint && sentences >= 4 && llmWhy.length > 300) {
     console.log(`[LOCKED-BUILDER] WHY: LLM output passes quality check (${sentences} sentences, ${llmWhy.length} chars) — using LLM copy`);
     return llmWhy;
   }
@@ -410,12 +411,16 @@ function buildSemanticWhy(
     ? "contaminated (risk framing or first-person)"
     : echoesConstraint
     ? "echoes constraint verbatim"
-    : `thin LLM output (${sentences} sentence(s), ${llmWhy.length} chars)`;
+    : `thin LLM output (${sentences} sentence(s), ${llmWhy.length} chars — min 4 sentences / 300 chars)`;
   console.log(`[LOCKED-BUILDER] WHY: LLM output rejected (${reason}) — building semantic template`);
 
-  // ── Template path: 3 semantic elements ──────────────────────────────────────────────────────
+  // ── Template path: 4 semantic elements (minimum-content guarantee) ──────────────────────────
+  // Element 1: the core tradeoff (deciding variable)
+  // Element 2: why the chosen path wins NOW (timing and cost of delay)
+  // Element 3: asymmetric consequence of the wrong choice
+  // Element 4: what overturns the answer (reversal condition)
   if (!effectiveConstraint || effectiveConstraint.length < 5) {
-    return "The core tension in this decision cannot wait. Delay compresses every available option and raises the cost of acting later. That changes if a materially better path becomes available.";
+    return "The core tension in this decision cannot wait. Delay compresses every available option and raises the cost of acting later. The asymmetry is important: the cost of acting wrong is recoverable; the cost of acting too late often is not. That changes if a materially better path becomes available or the underlying pressure resolves independently.";
   }
 
   const cap = effectiveConstraint[0].toUpperCase() + effectiveConstraint.slice(1);
@@ -426,7 +431,10 @@ function buildSemanticWhy(
   // Element 2: Why this path wins NOW — timing and cost of delay
   const nowSentence = `Delay at this inflection point compounds the cost of every available option — the current path resolves the pressure before conditions narrow further and alternatives become more expensive.`;
 
-  // Element 3: What would overturn the answer — extracted from reversal hint if available
+  // Element 3: Asymmetric consequence — why the downside of the wrong path outweighs the cost of acting
+  const asymmetrySentence = `The asymmetry here matters: the cost of acting on the current path and being wrong is recoverable; the cost of inaction while ${cap.toLowerCase()} stays unresolved compounds in ways that are not.`;
+
+  // Element 4: What would overturn the answer — extracted from reversal hint if available
   let reversalSentence: string;
   if (reversalHint && reversalHint.trim().length > 10) {
     const firstSegment = reversalHint.split(/[.;]|\bor\b|\band\b/i)[0]
@@ -443,7 +451,7 @@ function buildSemanticWhy(
     reversalSentence = `That changes if the constraint weakens or a materially better option becomes available.`;
   }
 
-  return `${tradeoffSentence} ${nowSentence} ${reversalSentence}`;
+  return `${tradeoffSentence} ${nowSentence} ${asymmetrySentence} ${reversalSentence}`;
 }
 
 // Legacy alias — kept for the banned-phrase guard call site (line 798).
@@ -848,12 +856,20 @@ export function buildLockedPublicResponse(fields: LockedResponseFields, userInpu
   // ── WHY: semantic content enforcement ──────────────────────────────────────────────────────────
   // Save the raw LLM WHY before any rebuild — buildSemanticWhy will use it if substantive.
   const llmWhy = cleanWhy;
-  // Build (or pass through) WHY with 3-element semantic requirement:
-  // (1) the core tradeoff, (2) why the chosen path wins now, (3) what overturns the answer.
-  // LLM WHY is used directly when ≥ 3 sentences, not contaminated, not echoing the constraint.
-  // cleanReversal provides the reversal-condition hint for element (3) of the template path.
+  // Build (or pass through) WHY with 4-element semantic requirement:
+  // (1) the core tradeoff, (2) why the chosen path wins now, (3) asymmetric consequence,
+  // (4) what overturns the answer.
+  // LLM WHY is used directly when ≥ 4 sentences + 300 chars, not contaminated, not echoing constraint.
+  // cleanReversal provides the reversal-condition hint for element (4) of the template path.
   cleanWhy = buildSemanticWhy(llmWhy, effectiveConstraint, cleanReversal);
-  repairs.push("why: semantic content enforcement (LLM pass-through or 3-element template)");
+  // Post-synthesis WHY minimum: if still under 300 chars, force the 4-element template regardless.
+  if (cleanWhy.length < 300) {
+    console.log(`[LOCKED-BUILDER] WHY: post-synthesis check failed (${cleanWhy.length} chars < 300) — forcing 4-element template`);
+    cleanWhy = buildSemanticWhy("", effectiveConstraint, cleanReversal);
+    repairs.push("why: post-synthesis minimum enforced — forced 4-element template (< 300 chars)");
+  } else {
+    repairs.push("why: semantic content enforcement (LLM pass-through or 4-element template)");
+  }
 
   // ── RISK: always-on canonical reconstruction ────────────────────────────────────────────────
   // Log the raw risk for diagnostics, then always reformat to "If [condition], this decision can reverse."
