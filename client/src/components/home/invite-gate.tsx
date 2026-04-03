@@ -235,9 +235,7 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
           };
           setWelcomeData(welcomePayload);
 
-          if (welcomePayload.adaptiveCalibrationEnabled && !welcomePayload.calibrationProfile?.completed) {
-            setShowIntake(true);
-          } else if (welcomePayload.adaptiveCalibrationEnabled && welcomePayload.calibrationProfile?.completed) {
+          if (welcomePayload.adaptiveCalibrationEnabled && welcomePayload.calibrationProfile?.completed) {
             if (welcomePayload.calibrationProfile?.personalizedLanding) {
               setLandingData(welcomePayload.calibrationProfile.personalizedLanding);
             } else {
@@ -320,10 +318,6 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
     onUnlocked(welcomeData.token, welcomeData.code, welcomeData.isAdmin, welcomeData.remainingUses);
   };
 
-  if (showIntake && welcomeData) {
-    return <CalibrationIntake onComplete={handleIntakeComplete} onSkip={handleIntakeSkip} />;
-  }
-
   if (landingData && welcomeData) {
     return (
       <PersonalizedLanding
@@ -335,6 +329,8 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
   }
 
   if (welcomeData) {
+    const needsCalibration = welcomeData.adaptiveCalibrationEnabled && !welcomeData.calibrationProfile?.completed;
+
     return (
       <div
         className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4"
@@ -342,104 +338,139 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
         data-testid="modal-invite-welcome"
       >
         <div
-          className={`relative w-full ${welcomeData.personalization ? "max-w-[min(28rem,calc(100vw-1.5rem))]" : "max-w-[min(22rem,calc(100vw-1.5rem))]"} max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-xl animate-fade-up`}
+          className={`relative w-full ${showIntake ? "max-w-[min(32rem,calc(100vw-1.5rem))]" : welcomeData.personalization ? "max-w-[min(28rem,calc(100vw-1.5rem))]" : "max-w-[min(22rem,calc(100vw-1.5rem))]"} max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-xl animate-fade-up`}
           style={{
             background: "linear-gradient(160deg, #141b24 0%, #0e1520 60%, #0a1018 100%)",
             border: "1px solid rgba(0,229,255,0.26)",
             boxShadow: "0 0 60px rgba(0,229,255,0.10), 0 0 0 1px rgba(0,229,255,0.06), inset 0 1px 0 rgba(0,229,255,0.08), inset 0 -1px 0 rgba(0,0,0,0.40)"
           }}
         >
-          <div className="px-4 py-5 sm:px-6 sm:py-7 text-center space-y-4 sm:space-y-5">
-            <div className="flex justify-center">
-              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center"
-                style={{ border: "2px solid rgba(34,197,94,0.45)", boxShadow: "0 0 24px rgba(34,197,94,0.20), inset 0 0 12px rgba(34,197,94,0.06)", background: "rgba(34,197,94,0.06)" }}>
-                <CheckCircle2 className="w-7 h-7 sm:w-8 sm:h-8" style={{ color: "rgba(34,197,94,0.80)" }} />
-              </div>
-            </div>
-            <div>
-              <div className="font-orbitron text-[12px] tracking-[0.25em] uppercase leading-none mb-1.5" style={{ color: "rgba(0,229,255,0.95)" }}>urbanwolfprotocol.com</div>
-              <div className="font-orbitron text-base sm:text-lg tracking-[0.12em] leading-tight mb-1" style={{ color: "rgba(229,233,240,0.90)" }}>ACCESS GRANTED</div>
-              <div className="text-[12px] font-mono mt-2" style={{ color: "rgba(229,233,240,0.68)" }} data-testid="text-welcome-greeting">
-                {welcomeData.personalization
-                  ? `${welcomeData.personalization.recipientName}, here's how this can transform your work...`
-                  : "Welcome to the RESONANCE Engine."
-                }
-              </div>
-            </div>
-            <div className="rounded-lg px-3.5 py-2.5"
-              style={{ background: "rgba(0,229,255,0.05)", border: "1px solid rgba(0,229,255,0.15)" }}>
-              <div className="text-[9px] font-mono uppercase tracking-[0.18em] mb-1" style={{ color: "rgba(0,229,255,0.92)" }}>Code Status</div>
-              <div className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.92)" }} data-testid="text-welcome-remaining">
-                {welcomeData.remainingUses > 0
-                  ? <>{welcomeData.remainingUses} use{welcomeData.remainingUses !== 1 ? "s" : ""} remaining on your code</>
-                  : welcomeData.remainingUses === 0
-                    ? <>This was the last use of your code</>
-                    : <>Code redeemed successfully</>
-                }
-              </div>
-              <div className="text-[11px] font-mono mt-1.5" style={{ color: "rgba(229,233,240,0.50)" }} data-testid="text-welcome-expires">
-                {welcomeData.expiresAt ? (
-                  <>Valid until {new Date(welcomeData.expiresAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}</>
-                ) : (
-                  <>No expiration</>
-                )}
-              </div>
-            </div>
-            {welcomeData.personalization && (
-              <div className="rounded-lg px-3.5 py-3"
-                style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.12)" }}>
-                <div className="text-[9px] font-mono uppercase tracking-[0.18em] mb-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>Your Personalized Brief</div>
-                <div className="text-[12px] font-mono leading-relaxed whitespace-pre-line" style={{ color: "rgba(229,233,240,0.78)" }} data-testid="text-welcome-pitch">
-                  {welcomeData.personalization.generatedPitch}
+          {showIntake ? (
+            <CalibrationIntake
+              inline
+              onComplete={handleIntakeComplete}
+              onSkip={handleIntakeSkip}
+            />
+          ) : (
+            <div className="px-4 py-5 sm:px-6 sm:py-7 text-center space-y-4 sm:space-y-5">
+              <div className="flex justify-center">
+                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center"
+                  style={{ border: "2px solid rgba(34,197,94,0.45)", boxShadow: "0 0 24px rgba(34,197,94,0.20), inset 0 0 12px rgba(34,197,94,0.06)", background: "rgba(34,197,94,0.06)" }}>
+                  <CheckCircle2 className="w-7 h-7 sm:w-8 sm:h-8" style={{ color: "rgba(34,197,94,0.80)" }} />
                 </div>
               </div>
-            )}
-            {!welcomeData.personalization && welcomeData.suggestion && (
-              <div className="rounded-lg px-3.5 py-3"
-                style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.12)" }}>
-                <div className="text-[9px] font-mono uppercase tracking-[0.18em] mb-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>Try This</div>
-                <div className="text-[13px] font-mono leading-relaxed italic" style={{ color: "rgba(0,229,255,0.70)" }} data-testid="text-welcome-suggestion">
-                  "{welcomeData.suggestion.main}"
-                </div>
-                <div className="text-[10px] font-mono mt-1.5" style={{ color: "rgba(229,233,240,0.72)" }}>
-                  {welcomeData.suggestion.category}
+              <div>
+                <div className="font-orbitron text-[12px] tracking-[0.25em] uppercase leading-none mb-1.5" style={{ color: "rgba(0,229,255,0.95)" }}>urbanwolfprotocol.com</div>
+                <div className="font-orbitron text-base sm:text-lg tracking-[0.12em] leading-tight mb-1" style={{ color: "rgba(229,233,240,0.90)" }}>ACCESS GRANTED</div>
+                <div className="text-[12px] font-mono mt-2" style={{ color: "rgba(229,233,240,0.68)" }} data-testid="text-welcome-greeting">
+                  {welcomeData.personalization
+                    ? `${welcomeData.personalization.recipientName}, here's how this can transform your work...`
+                    : "Welcome to the RESONANCE Engine."
+                  }
                 </div>
               </div>
-            )}
-            <Button
-              data-testid="button-welcome-begin"
-              onClick={() => {
-                onUnlocked(welcomeData.token, welcomeData.code, welcomeData.isAdmin, welcomeData.remainingUses);
-              }}
-              className="w-full font-orbitron text-[12px] tracking-widest"
-              style={{ background: "#00e5ff", color: "#0b0f14" }}
-            >
-              BEGIN
-            </Button>
+              <div className="rounded-lg px-3.5 py-2.5"
+                style={{ background: "rgba(0,229,255,0.05)", border: "1px solid rgba(0,229,255,0.15)" }}>
+                <div className="text-[9px] font-mono uppercase tracking-[0.18em] mb-1" style={{ color: "rgba(0,229,255,0.92)" }}>Code Status</div>
+                <div className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.92)" }} data-testid="text-welcome-remaining">
+                  {welcomeData.remainingUses > 0
+                    ? <>{welcomeData.remainingUses} use{welcomeData.remainingUses !== 1 ? "s" : ""} remaining on your code</>
+                    : welcomeData.remainingUses === 0
+                      ? <>This was the last use of your code</>
+                      : <>Code redeemed successfully</>
+                  }
+                </div>
+                <div className="text-[11px] font-mono mt-1.5" style={{ color: "rgba(229,233,240,0.50)" }} data-testid="text-welcome-expires">
+                  {welcomeData.expiresAt ? (
+                    <>Valid until {new Date(welcomeData.expiresAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}</>
+                  ) : (
+                    <>No expiration</>
+                  )}
+                </div>
+              </div>
+              {welcomeData.personalization && (
+                <div className="rounded-lg px-3.5 py-3"
+                  style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.12)" }}>
+                  <div className="text-[9px] font-mono uppercase tracking-[0.18em] mb-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>Your Personalized Brief</div>
+                  <div className="text-[12px] font-mono leading-relaxed whitespace-pre-line" style={{ color: "rgba(229,233,240,0.78)" }} data-testid="text-welcome-pitch">
+                    {welcomeData.personalization.generatedPitch}
+                  </div>
+                </div>
+              )}
+              {!welcomeData.personalization && welcomeData.suggestion && (
+                <div className="rounded-lg px-3.5 py-3"
+                  style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.12)" }}>
+                  <div className="text-[9px] font-mono uppercase tracking-[0.18em] mb-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>Try This</div>
+                  <div className="text-[13px] font-mono leading-relaxed italic" style={{ color: "rgba(0,229,255,0.70)" }} data-testid="text-welcome-suggestion">
+                    "{welcomeData.suggestion.main}"
+                  </div>
+                  <div className="text-[10px] font-mono mt-1.5" style={{ color: "rgba(229,233,240,0.72)" }}>
+                    {welcomeData.suggestion.category}
+                  </div>
+                </div>
+              )}
 
-            <div
-              className="rounded-lg px-3.5 py-2.5 flex items-center gap-2.5"
-              style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.12)" }}
-              data-testid="banner-create-profile-cta"
-            >
-              <UserPlus className="w-4 h-4 shrink-0" style={{ color: "rgba(0,229,255,0.7)" }} />
-              <div className="flex-1">
-                <div className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.7)" }}>
-                  Save your results and track sessions
+              {needsCalibration ? (
+                <div className="space-y-2">
+                  <div className="text-[11px] font-mono mb-3" style={{ color: "rgba(229,233,240,0.55)" }}>
+                    Personalize your experience in 60 seconds — or start right away.
+                  </div>
+                  <Button
+                    data-testid="button-calibrate-now"
+                    onClick={() => setShowIntake(true)}
+                    className="w-full font-orbitron text-[12px] tracking-widest"
+                    style={{ background: "#00e5ff", color: "#0b0f14" }}
+                  >
+                    CALIBRATE NOW
+                  </Button>
+                  <Button
+                    data-testid="button-welcome-begin"
+                    onClick={() => onUnlocked(welcomeData.token, welcomeData.code, welcomeData.isAdmin, welcomeData.remainingUses)}
+                    className="w-full font-orbitron text-[12px] tracking-widest"
+                    style={{ background: "transparent", border: "1px solid rgba(0,229,255,0.35)", color: "rgba(229,233,240,0.80)" }}
+                  >
+                    BEGIN WITHOUT CALIBRATION
+                  </Button>
                 </div>
+              ) : (
+                <Button
+                  data-testid="button-welcome-begin"
+                  onClick={() => {
+                    onUnlocked(welcomeData.token, welcomeData.code, welcomeData.isAdmin, welcomeData.remainingUses);
+                  }}
+                  className="w-full font-orbitron text-[12px] tracking-widest"
+                  style={{ background: "#00e5ff", color: "#0b0f14" }}
+                >
+                  BEGIN
+                </Button>
+              )}
+
+              <div
+                className="rounded-lg px-3.5 py-2.5 flex items-center gap-2.5"
+                style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.12)" }}
+                data-testid="banner-create-profile-cta"
+              >
+                <UserPlus className="w-4 h-4 shrink-0" style={{ color: "rgba(0,229,255,0.7)" }} />
+                <div className="flex-1">
+                  <div className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.7)" }}>
+                    Save your results and track sessions
+                  </div>
+                </div>
+                <Link href="/register">
+                  <span className="text-[10px] font-mono font-bold tracking-wider whitespace-nowrap cursor-pointer" style={{ color: "#00e5ff" }} data-testid="link-create-profile">
+                    CREATE PROFILE →
+                  </span>
+                </Link>
               </div>
-              <Link href="/register">
-                <span className="text-[10px] font-mono font-bold tracking-wider whitespace-nowrap cursor-pointer" style={{ color: "#00e5ff" }} data-testid="link-create-profile">
-                  CREATE PROFILE →
-                </span>
-              </Link>
             </div>
-          </div>
-          <div className="px-4 pb-3 sm:px-6 sm:pb-4 text-center">
-            <div className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.62)" }}>
-              Urban Wolf Protocol: Resonance v1.1
+          )}
+          {!showIntake && (
+            <div className="px-4 pb-3 sm:px-6 sm:pb-4 text-center">
+              <div className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.62)" }}>
+                Urban Wolf Protocol: Resonance v1.1
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
     );

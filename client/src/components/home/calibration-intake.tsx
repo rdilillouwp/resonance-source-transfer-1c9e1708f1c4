@@ -420,9 +420,10 @@ export interface CalibrationResult {
 interface CalibrationIntakeProps {
   onComplete: (result: CalibrationResult) => void;
   onSkip?: () => void;
+  inline?: boolean;
 }
 
-export function CalibrationIntake({ onComplete, onSkip }: CalibrationIntakeProps) {
+export function CalibrationIntake({ onComplete, onSkip, inline }: CalibrationIntakeProps) {
   const [step, setStep] = useState(1);
   const [selectedTone, setSelectedTone] = useState<string | null>(null);
   const [selectedContexts, setSelectedContexts] = useState<string[]>([]);
@@ -568,13 +569,13 @@ export function CalibrationIntake({ onComplete, onSkip }: CalibrationIntakeProps
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4"
-      style={{ background: "rgba(4,8,14,0.97)" }}
+      className={inline ? "" : "fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4"}
+      style={inline ? {} : { background: "rgba(4,8,14,0.97)" }}
       data-testid="modal-calibration-intake"
     >
       <div
-        className="relative w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl animate-fade-up"
-        style={{
+        className={inline ? "w-full" : "relative w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl animate-fade-up"}
+        style={inline ? {} : {
           background: "linear-gradient(160deg, #141b24 0%, #0e1520 60%, #0a1018 100%)",
           border: "1px solid rgba(0,229,255,0.26)",
           boxShadow: "0 0 60px rgba(0,229,255,0.10), 0 0 0 1px rgba(0,229,255,0.06), inset 0 1px 0 rgba(0,229,255,0.08), inset 0 -1px 0 rgba(0,0,0,0.40)",
@@ -654,14 +655,14 @@ export function CalibrationIntake({ onComplete, onSkip }: CalibrationIntakeProps
                 Continue <ArrowRight className="w-4 h-4 ml-2" />
               </Button>
               {onSkip && (
-                <button
+                <Button
                   onClick={onSkip}
-                  className="w-full text-center mt-3 font-mono text-[11px] transition-colors hover:underline"
-                  style={{ color: "rgba(229,233,240,0.40)" }}
+                  className="w-full font-orbitron text-[12px] tracking-widest mt-2"
+                  style={{ background: "transparent", border: "1px solid rgba(0,229,255,0.30)", color: "rgba(229,233,240,0.70)" }}
                   data-testid="button-skip-intake"
                 >
-                  Skip for now — responses will use default settings
-                </button>
+                  Skip for now
+                </Button>
               )}
             </div>
           )}
@@ -783,14 +784,14 @@ export function CalibrationIntake({ onComplete, onSkip }: CalibrationIntakeProps
                 Continue <ArrowRight className="w-4 h-4 ml-2" />
               </Button>
               {onSkip && (
-                <button
+                <Button
                   onClick={onSkip}
-                  className="w-full text-center mt-3 font-mono text-[11px] transition-colors hover:underline"
-                  style={{ color: "rgba(229,233,240,0.40)" }}
+                  className="w-full font-orbitron text-[12px] tracking-widest mt-2"
+                  style={{ background: "transparent", border: "1px solid rgba(0,229,255,0.30)", color: "rgba(229,233,240,0.70)" }}
                   data-testid="button-skip-intake"
                 >
-                  Skip for now — responses will use default settings
-                </button>
+                  Skip for now
+                </Button>
               )}
             </div>
           )}
@@ -870,14 +871,14 @@ export function CalibrationIntake({ onComplete, onSkip }: CalibrationIntakeProps
                       </Button>
                     )}
                     {onSkip && (
-                      <button
+                      <Button
                         onClick={onSkip}
-                        className="w-full text-center mt-3 font-mono text-[11px] transition-colors hover:underline"
-                        style={{ color: "rgba(229,233,240,0.40)" }}
+                        className="w-full font-orbitron text-[12px] tracking-widest mt-2"
+                        style={{ background: "transparent", border: "1px solid rgba(0,229,255,0.30)", color: "rgba(229,233,240,0.70)" }}
                         data-testid="button-skip-intake"
                       >
-                        Skip for now — responses will use default settings
-                      </button>
+                        Skip for now
+                      </Button>
                     )}
                   </div>
                 );

@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { LegalFooterLinks } from "@/components/legal-footer";
+import { CalibrationIntake, type CalibrationResult } from "@/components/home/calibration-intake";
 
 interface ProfileSession {
   id: number;
@@ -515,6 +516,126 @@ function OutcomeAccuracySection() {
   );
 }
 
+function CalibrationSection() {
+  const [showIntake, setShowIntake] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const { toast } = useToast();
+
+  const calibrationQuery = useQuery<{
+    enabled: boolean;
+    profile: { identityTier: string; decisionStyle: string; tonePrimary: string; contextPrimary: string } | null;
+    completedSessionCount: number;
+  }>({
+    queryKey: ["/api/public/calibration-profile"],
+    retry: false,
+  });
+
+  const data = calibrationQuery.data;
+  if (calibrationQuery.isLoading) return null;
+  if (!data || !data.enabled) return null;
+
+  const profile = data.profile;
+  const completed = !!profile;
+
+  const TIER_LABELS: Record<string, string> = {
+    T7: "Execution-Driven", "T7/T3": "Systems & Execution", T2: "Human-Centered", T3: "Abstract & Pattern", T5: "High Intensity",
+  };
+  const TONE_LABELS: Record<string, string> = {
+    A: "Clean / Direct", B: "Logical / Structured", C: "Reflective / Personal", D: "Pattern / Insight", E: "Raw / Unfiltered",
+  };
+
+  const handleComplete = async (result: CalibrationResult) => {
+    setSaving(true);
+    try {
+      await fetch("/api/public/calibration-profile", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(result),
+      });
+      toast({ title: "Calibration Saved", description: "Your profile has been personalized." });
+      queryClient.invalidateQueries({ queryKey: ["/api/public/calibration-profile"] });
+    } catch {
+      toast({ title: "Error", description: "Could not save calibration. Please try again.", variant: "destructive" });
+    } finally {
+      setSaving(false);
+      setShowIntake(false);
+    }
+  };
+
+  return (
+    <>
+      {showIntake && (
+        <CalibrationIntake
+          onComplete={handleComplete}
+          onSkip={() => setShowIntake(false)}
+        />
+      )}
+      <SectionPanel title="Calibration Profile" icon={Brain}>
+        {saving ? (
+          <div className="flex items-center gap-2 text-xs font-mono" style={{ color: "rgba(255,255,255,0.4)" }}>
+            <Loader2 className="w-3 h-3 animate-spin" /> Saving your calibration...
+          </div>
+        ) : completed && profile ? (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {profile.identityTier && (
+                <div>
+                  <div className="text-[11px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Identity Tier</div>
+                  <div className="text-sm font-mono font-bold" style={{ color: "#00e5ff" }} data-testid="text-calibration-tier">{profile.identityTier}</div>
+                  <div className="text-[10px] font-mono mt-0.5" style={{ color: "rgba(255,255,255,0.35)" }}>{TIER_LABELS[profile.identityTier] || ""}</div>
+                </div>
+              )}
+              {profile.decisionStyle && (
+                <div>
+                  <div className="text-[11px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Decision Style</div>
+                  <div className="text-sm font-mono font-bold" style={{ color: "rgba(229,233,240,0.85)" }} data-testid="text-calibration-style">{profile.decisionStyle}</div>
+                </div>
+              )}
+              {profile.tonePrimary && (
+                <div>
+                  <div className="text-[11px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Response Tone</div>
+                  <div className="text-sm font-mono" style={{ color: "rgba(229,233,240,0.75)" }} data-testid="text-calibration-tone">{TONE_LABELS[profile.tonePrimary] || profile.tonePrimary}</div>
+                </div>
+              )}
+              {profile.contextPrimary && (
+                <div>
+                  <div className="text-[11px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Primary Context</div>
+                  <div className="text-sm font-mono" style={{ color: "rgba(229,233,240,0.75)" }} data-testid="text-calibration-context">{profile.contextPrimary}</div>
+                </div>
+              )}
+            </div>
+            <Button
+              size="sm"
+              onClick={() => setShowIntake(true)}
+              className="font-mono text-xs"
+              style={{ background: "rgba(0,229,255,0.10)", border: "1px solid rgba(0,229,255,0.25)", color: "#00e5ff" }}
+              data-testid="button-retake-calibration"
+            >
+              <Brain className="w-3 h-3 mr-1" /> Retake Assessment
+            </Button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-xs font-mono" style={{ color: "rgba(255,255,255,0.5)" }}>
+              Take the 60-second calibration to personalize how the engine responds to you.
+            </p>
+            <Button
+              size="sm"
+              onClick={() => setShowIntake(true)}
+              className="font-mono text-xs"
+              style={{ background: "#00e5ff", color: "#0b0f14" }}
+              data-testid="button-take-calibration"
+            >
+              <Brain className="w-3 h-3 mr-1" /> Take Assessment
+            </Button>
+          </div>
+        )}
+      </SectionPanel>
+    </>
+  );
+}
+
 function RewardsSection() {
   const { toast } = useToast();
   const rewardsQuery = useQuery<RewardsData>({
@@ -787,6 +908,8 @@ export default function ProfilePage() {
           {profile && <RewardsSection />}
 
           {profile && <OutcomeAccuracySection />}
+
+          <CalibrationSection />
 
           {profile && (
             <>
