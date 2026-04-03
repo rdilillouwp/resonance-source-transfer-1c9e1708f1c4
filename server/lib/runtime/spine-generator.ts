@@ -37,6 +37,7 @@ export function validateSpineIntegrity(
   spineText: string,
   userInput: string,
   priorPhaseConclusions: string[],
+  enforceEntityGrounding: boolean = false,
 ): SpineIntegrityResult {
   const trust_impact: string[] = [];
   
@@ -62,7 +63,9 @@ export function validateSpineIntegrity(
   // phase clearly produced real content — the vocabulary mismatch is expected, not a quality failure.
   // Threshold is 5 (not higher) because Phase 1/Phase 3 first-sentence fallback spines
   // produce only ~5-7 entities for standard analysis outputs.
-  const spineIsSubstantive = spineEntities.size >= 5;
+  // This bypass is DISABLED for evidence/factual phases (enforceEntityGrounding=true) because
+  // those phases must reference user-domain entities and zero overlap is a genuine failure.
+  const spineIsSubstantive = !enforceEntityGrounding && spineEntities.size >= 5;
   const entityGroundingPassed = shortInputBypass || spineIsSubstantive || entityOverlapRatio >= SPINE_GROUNDING_ENFORCEMENT_THRESHOLD;
   if (!entityGroundingPassed) {
     trust_impact.push(`spine_entity_grounding_failed: overlap=${(entityOverlapRatio * 100).toFixed(1)}%`);

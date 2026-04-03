@@ -3358,7 +3358,11 @@ async function advanceSessionInner(
       try {
         const priorConclusions = Object.values(priorOutputs).filter(v => typeof v === "string").slice(-3) as string[];
         const spineText = [spine.keyFindings, ...(spine.reloadTriggers || [])].filter(Boolean).join(" ");
-        const spineIntegrity = validateSpineIntegrity(spineText, userInput, priorConclusions);
+        // Evidence/credibility phases (phase_9x, phase_10, phase_15x, phase_16, phase_17) must strictly
+        // enforce entity overlap because their spine should directly reference user-domain facts.
+        // Reasoning/analysis phases (phase_1, phase_3, phase_6, etc.) use different vocabulary by design.
+        const enforceEntityGrounding = /^phase_(9|10|15|16|17)b?$/.test(currentPhase.id);
+        const spineIntegrity = validateSpineIntegrity(spineText, userInput, priorConclusions, enforceEntityGrounding);
         if (!spineIntegrity.passed) {
           const phaseRequired = isRequiredPhase(currentPhase.id);
           if (phaseRequired) {
