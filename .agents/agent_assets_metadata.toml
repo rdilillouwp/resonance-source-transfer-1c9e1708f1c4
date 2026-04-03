@@ -768,3 +768,9 @@ id = "G3Y-XlgEE7OIaEIHb2Vnx"
 uri = "file://results/session_961_results.txt"
 type = "text"
 title = "Session 961 — RESONANCE Output (April 3, 2026)"
+
+[[outputs]]
+id = "S4ugckwiz2SF70kmZFK6B"
+uri = "file://results/session_962_results.txt"
+type = "text"
+title = "Session 962 — RESONANCE Output + Regression Verification"
