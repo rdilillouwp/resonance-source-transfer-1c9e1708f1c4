@@ -474,11 +474,14 @@ const REVERSAL_SPLIT_DENY_STARTS = /^(greater|less|more|fewer|better|worse|highe
 //   Pass 1 — structural: semicolons → ", ", em-dash → ", ", collapse spaces.
 //   Pass 2 — artifact cleanup: collapse duplicate commas and comma-space runs left by pass 1.
 function normalizeReversalText(text: string): string {
+  // Pass 1 — structural replacements.
+  // Semicolons → ", " (comma-space) guarantees space is present even for tight input like "a;b".
   let s = text
-    .replace(/;/g, ",")
+    .replace(/;/g, ", ")
     .replace(/\s+—\s+/g, ", ")
     .replace(/\s+/g, " ")
     .trim();
+  // Pass 2 — artifact cleanup: collapse ", ," and tighten comma spacing.
   s = s
     .replace(/,\s*,+/g, ",")
     .replace(/,\s{2,}/g, ", ")
@@ -488,11 +491,14 @@ function normalizeReversalText(text: string): string {
 
 // Strip trailing dangling conjunctions and punctuation from a bullet (repair, not discard).
 // E.g. "X occurs, Y resolves, and" → "X occurs, Y resolves"
+// Order: strip conjunction first, then re-strip any punctuation left behind by the removal.
+// A second comma/semicolon strip is necessary because ", and" → ", " (comma remains).
 function repairBulletEnding(b: string): string {
   return b
-    .replace(/[,;]\s*$/, "")
-    .replace(/\s+[—-]\s*$/, "")
-    .replace(/\b(?:and|or|but)\s*$/i, "")
+    .replace(/\b(?:and|or|but)\s*$/i, "")  // strip trailing conjunction
+    .replace(/[,;]\s*$/, "")               // strip trailing , or ; (may be exposed after above)
+    .replace(/\s+[—-]\s*$/, "")            // strip trailing em/en-dash
+    .replace(/[,;]\s*$/, "")               // second pass: handle e.g. ", —" → "," left by dash strip
     .trim();
 }
 
