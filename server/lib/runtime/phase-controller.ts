@@ -2047,6 +2047,17 @@ async function advanceSessionInner(
 
   const currentPhaseIndex = session.currentPhaseIndex;
 
+  if (currentPhaseIndex < 0) {
+    console.log(`[PHASE-CTRL] Session ${sessionId}: currentPhaseIndex=${currentPhaseIndex} — finalization already ran, skipping reactivated phase`);
+    return {
+      success: true,
+      hardlocked: false,
+      sessionComplete: true,
+      nextPhaseIndex: currentPhaseIndex,
+      message: "Session already finalized. Skipping post-finalization phase reactivation.",
+    };
+  }
+
   if (currentPhaseIndex >= phases.length) {
     const { ecpeSummary, integrityBreached } = await finalizeSession(sessionId, userInput);
     if (integrityBreached) {

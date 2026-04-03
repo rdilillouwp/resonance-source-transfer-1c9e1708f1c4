@@ -425,7 +425,7 @@ async function runSequentialLoop(
 
     for (let i = startIndex; i < routePhases.length; i++) {
       const current = await storage.getSession(sessionId);
-      if (!current || current.status === "hardlocked" || current.status === "hardlocked_reviewable" || current.status === "completed" || current.status === "failed" || current.status === "knowledge_gap") {
+      if (!current || current.status === "hardlocked" || current.status === "hardlocked_reviewable" || current.status === "completed" || current.status === "failed" || current.status === "knowledge_gap" || current.status === "finalizing" || current.status === "degraded" || current.status === "completed_with_errors") {
         console.log(`[SEQ] Session ${sessionId} stopping at phase ${i} — status: ${current?.status}`);
         break;
       }
