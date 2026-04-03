@@ -861,17 +861,10 @@ export function CalibrationIntake({ onComplete, onSkip, inline }: CalibrationInt
                       <Button
                         onClick={onSkip}
                         className="w-full font-orbitron text-[12px] tracking-widest mt-2"
-<<<<<<< HEAD
-                        style={{ background: "transparent", border: "1px solid rgba(0,229,255,0.30)", color: "rgba(229,233,240,0.70)" }}
-                        data-testid="button-skip-intake"
-                      >
-                        Skip for now
-=======
                         style={{ background: "transparent", border: "1px solid rgba(229,233,240,0.25)", color: "rgba(229,233,240,0.70)" }}
                         data-testid="button-skip-intake"
                       >
                         Skip for Now
->>>>>>> 3243d592 (Task #487: Optional onboarding questionnaire — collapsible, balanced choices, profile access)
                       </Button>
                     )}
                   </div>

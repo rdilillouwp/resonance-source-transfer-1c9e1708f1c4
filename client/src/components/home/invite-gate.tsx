@@ -348,14 +348,7 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
             boxShadow: "0 0 60px rgba(0,229,255,0.10), 0 0 0 1px rgba(0,229,255,0.06), inset 0 1px 0 rgba(0,229,255,0.08), inset 0 -1px 0 rgba(0,0,0,0.40)"
           }}
         >
-          {showIntake ? (
-            <CalibrationIntake
-              inline
-              onComplete={handleIntakeComplete}
-              onSkip={handleIntakeSkip}
-            />
-          ) : (
-            <div className="px-4 py-5 sm:px-6 sm:py-7 text-center space-y-4 sm:space-y-5">
+          <div className="px-4 py-5 sm:px-6 sm:py-7 text-center space-y-4 sm:space-y-5">
               <div className="flex justify-center">
                 <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center"
                   style={{ border: "2px solid rgba(34,197,94,0.45)", boxShadow: "0 0 24px rgba(34,197,94,0.20), inset 0 0 12px rgba(34,197,94,0.06)", background: "rgba(34,197,94,0.06)" }}>
