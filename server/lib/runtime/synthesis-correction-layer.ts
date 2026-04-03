@@ -1116,7 +1116,7 @@ function validateWhy(why: string, dominantConstraint: string | null, decision: s
   if (!why.trim()) { reasons.push("empty"); return { valid: false, reasons }; }
 
   const sentences = why.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
-  if (sentences.length > 3) reasons.push("too many sentences (max 3)");
+  // No hard sentence cap on Why — depth is controlled by word-count soft ceilings in the serializer.
 
   for (const s of sentences) {
     const check = validateSentenceCompleteness(s);
@@ -1990,27 +1990,34 @@ function countWords(text: string): number {
 }
 
 function enforceWordLimit(fields: CorrectedOutput): CorrectedOutput {
-  const totalText = `${fields.decision} ${fields.primaryRisk} ${fields.why} ${fields.whatWouldMakeThisWrong} ${fields.doThisNext} ${fields.confidence}`;
-  const total = countWords(totalText);
-  if (total <= 120) return fields;
-
   const result = { ...fields };
 
-  const fieldOrder: CorrectedTextField[] = ["primaryRisk", "why", "whatWouldMakeThisWrong", "doThisNext"];
-  for (const field of fieldOrder) {
-    const currentTotal = countWords(`${result.decision} ${result.primaryRisk} ${result.why} ${result.whatWouldMakeThisWrong} ${result.doThisNext} ${result.confidence}`);
-    if (currentTotal <= 120) break;
+  // Apply word-count soft ceilings per section. Why and primaryRisk have relaxed limits.
+  // These are soft — correctness is preserved over strict truncation.
+  const whyWords = countWords(result.why);
+  if (whyWords > 320) {
+    // Best-effort truncation: preserve sentence structure, don't cut mid-sentence
+    const whySentences = result.why.match(/[^.!?]+[.!?]+/g) || [];
+    let truncated = "";
+    for (const s of whySentences) {
+      if (countWords(truncated + " " + s) > 320) break;
+      truncated += (truncated ? " " : "") + s;
+    }
+    if (truncated.trim() && countWords(truncated) < whyWords) {
+      result.why = truncated.trim();
+    }
+  }
 
-    const val = result[field];
-    if (!val.trim()) continue;
-
-    const words = val.split(/\s+/);
-    if (words.length <= 8) continue;
-
-    const fieldLimit = field === "decision" ? 1 : 3;
-    const compressed = enforceSentenceLimit(val, fieldLimit);
-    if (compressed && countWords(compressed) < countWords(val)) {
-      result[field] = compressed;
+  const riskWords = countWords(result.primaryRisk);
+  if (riskWords > 160) {
+    const riskSentences = result.primaryRisk.match(/[^.!?]+[.!?]+/g) || [];
+    let truncated = "";
+    for (const s of riskSentences) {
+      if (countWords(truncated + " " + s) > 160) break;
+      truncated += (truncated ? " " : "") + s;
+    }
+    if (truncated.trim() && countWords(truncated) < riskWords) {
+      result.primaryRisk = truncated.trim();
     }
   }
 
@@ -2075,7 +2082,9 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState, options
   }
 
   const sentenceLimitFields: CorrectedTextField[] = ["decision", "primaryRisk", "why", "whatWouldMakeThisWrong", "doThisNext"];
-  const FIELD_SENTENCE_LIMITS: Record<string, number> = { decision: 1, primaryRisk: 3, why: 3, whatWouldMakeThisWrong: 3, doThisNext: 3 };
+  // Why and primaryRisk are no longer hard-sentence-capped — depth is controlled by word-count soft ceilings downstream.
+  // Decision must remain 1 sentence. Reversal and action remain compact.
+  const FIELD_SENTENCE_LIMITS: Record<string, number> = { decision: 1, primaryRisk: 15, why: 25, whatWouldMakeThisWrong: 3, doThisNext: 3 };
   for (const field of sentenceLimitFields) {
     if (field === "whatWouldMakeThisWrong" && options?.reversalIsDeterministic) {
       continue;
@@ -2195,11 +2204,11 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState, options
     corrections.push(`PRIMARY RISK: corrected (${riskCheck.reasons.join("; ")})`);
   }
 
-  corrected.why = enforceSentenceLimit(corrected.why, 3);
+  // No hard sentence cap applied here — depth governed by word-count soft ceilings in serializer (320-word ceiling).
   const whyCheck = validateWhy(corrected.why, state.dominantConstraint, corrected.decision, state);
   if (!whyCheck.valid) {
     const needsFullRewrite = whyCheck.reasons.some(r =>
-      r.includes("sentence fragment") || r === "empty" || r.includes("too many sentences")
+      r.includes("sentence fragment") || r === "empty"
       || r.includes("conjunction creates list") || r.includes("multiple and/or")
       || r.includes("multiple causal drivers") || r.includes("discarded constraint")
     );
@@ -2215,7 +2224,6 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState, options
         }
       }
     }
-    corrected.why = enforceSentenceLimit(corrected.why, 3);
     corrections.push(`WHY: corrected (${whyCheck.reasons.join("; ")})`);
     if (whyCheck.reasons.includes("empty")) {
       ruleViolations.push("whyInsufficient");
@@ -2442,14 +2450,9 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState, options
 
   const wordLimited = enforceWordLimit(corrected);
   if (countWords(`${wordLimited.why} ${wordLimited.primaryRisk}`) < countWords(`${corrected.why} ${corrected.primaryRisk}`)) {
-    corrections.push("Trimmed output to ≤120 words");
+    corrections.push("Trimmed output: Why ≤320 words, Risk ≤160 words (section-level soft ceilings)");
   }
   Object.assign(corrected, wordLimited);
-
-  const totalText = `${corrected.decision} ${corrected.primaryRisk} ${corrected.why} ${corrected.whatWouldMakeThisWrong} ${corrected.doThisNext} ${corrected.confidence}`;
-  if (countWords(totalText) > 120) {
-    ruleViolations.push("wordLimitExceeded");
-  }
 
   if (corrected.why.trim()) {
     const finalWhyCheck = validateWhyIsSingleDriver(corrected.why);

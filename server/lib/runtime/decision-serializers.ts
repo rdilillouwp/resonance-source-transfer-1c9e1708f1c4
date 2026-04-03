@@ -122,6 +122,10 @@ function whyRepeatsDecision(whyText: string, decisionText: string): boolean {
   return normWhy.includes(normDec) || normDec.includes(normWhy);
 }
 
+function countWords(text: string): number {
+  return text.trim().split(/\s+/).filter(w => w.length > 0).length;
+}
+
 function truncateToFirstSentence(text: string): string {
   const match = text.match(/^([^.!?]+[.!?])/);
   return match ? match[1].trim() : text;
@@ -131,6 +135,71 @@ function truncateToNSentences(text: string, maxSentences: number): string {
   const sentences = text.match(/[^.!?]+[.!?]+/g);
   if (!sentences || sentences.length <= maxSentences) return text;
   return sentences.slice(0, maxSentences).join(" ").trim();
+}
+
+function truncateToNWords(text: string, maxWords: number): string {
+  const words = text.trim().split(/\s+/);
+  if (words.length <= maxWords) return text;
+  return words.slice(0, maxWords).join(" ");
+}
+
+// Soft ceiling: remove the most repetitive sentences until under targetWords.
+// Preserves at least 2 sentences. Removes sentence only if it has >60% word overlap
+// with earlier sentences in the same section (i.e., it's a restatement).
+function tightenRepetition(text: string, targetWords: number): string {
+  if (countWords(text) <= targetWords) return text;
+
+  const sentences = text.match(/[^.!?]+[.!?]+/g);
+  if (!sentences || sentences.length <= 2) return text;
+
+  const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9\s]/g, "").replace(/\s+/g, " ").trim();
+
+  let result = [...sentences];
+  let attempts = 0;
+  const maxAttempts = result.length - 2;
+
+  while (countWords(result.join(" ")) > targetWords && attempts < maxAttempts) {
+    let mostRepetitiveIdx = -1;
+    let highestOverlap = 0;
+
+    for (let i = 1; i < result.length; i++) {
+      const current = normalize(result[i]);
+      const currentWords = new Set(current.split(/\s+/).filter(w => w.length > 3));
+      if (currentWords.size === 0) continue;
+
+      let overlapCount = 0;
+      const prior = result.slice(0, i).map(normalize).join(" ");
+      for (const w of currentWords) {
+        if (prior.includes(w)) overlapCount++;
+      }
+      const overlapRatio = overlapCount / currentWords.size;
+
+      if (overlapRatio > highestOverlap && overlapRatio >= 0.6) {
+        highestOverlap = overlapRatio;
+        mostRepetitiveIdx = i;
+      }
+    }
+
+    if (mostRepetitiveIdx === -1) break;
+    result.splice(mostRepetitiveIdx, 1);
+    attempts++;
+  }
+
+  return result.join(" ").trim();
+}
+
+// Computes word overlap ratio between two texts (ignoring short words).
+// Returns a ratio between 0 and 1 where 1 = complete overlap.
+function computeWordOverlap(a: string, b: string): number {
+  const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9\s]/g, "").replace(/\s+/g, " ").trim();
+  const wordsA = new Set(normalize(a).split(/\s+/).filter(w => w.length > 3));
+  const wordsB = new Set(normalize(b).split(/\s+/).filter(w => w.length > 3));
+  if (wordsA.size === 0) return 0;
+  let intersection = 0;
+  for (const w of wordsA) {
+    if (wordsB.has(w)) intersection++;
+  }
+  return intersection / Math.min(wordsA.size, wordsB.size);
 }
 
 function stripHedgingFromText(text: string): string {
@@ -267,20 +336,49 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
     return null;
   }
 
-  const whySentences = countSentences(cleanWhy);
-  if (whySentences > 4) {
-    fieldFailures.push(`why: ${whySentences} sentences, max 4`);
-    cleanWhy = truncateToNSentences(cleanWhy, 4);
-    repairs.push(`why: truncated from ${whySentences} to 4 sentences`);
-  } else if (whySentences < 2) {
-    fieldFailures.push(`why: ${whySentences} sentences, min 2`);
+  // Buried decision detection: decision field exceeds 50-word hard ceiling
+  const decisionWordCount = countWords(cleanDecision);
+  const buriedDecisionDetected = decisionWordCount > 50;
+  if (buriedDecisionDetected) {
+    fieldFailures.push(`decision: ${decisionWordCount} words, exceeds 50-word ceiling`);
+    cleanDecision = truncateToNWords(cleanDecision, 50);
+    repairs.push(`decision: word-truncated from ${decisionWordCount} to 50 words (buried decision)`);
+    console.log(`[LOCKED-BUILDER] buriedDecisionDetected: decision was ${decisionWordCount} words, truncated to 50`);
   }
 
-  const riskSentences = countSentences(cleanRisk);
-  if (riskSentences > 3) {
-    fieldFailures.push(`primaryRisk: ${riskSentences} sentences, max 3`);
-    cleanRisk = truncateToNSentences(cleanRisk, 3);
-    repairs.push(`primaryRisk: truncated from ${riskSentences} to 3 sentences`);
+  const whySentences = countSentences(cleanWhy);
+  const whyWords = countWords(cleanWhy);
+  if (whySentences < 2) {
+    fieldFailures.push(`why: ${whySentences} sentences, min 2`);
+  } else if (whyWords > 320) {
+    // Soft ceiling: tighten repetition before compressing reasoning
+    const tightened = tightenRepetition(cleanWhy, 320);
+    const tightenedWords = countWords(tightened);
+    if (tightenedWords < whyWords) {
+      cleanWhy = tightened;
+      repairs.push(`why: reduced from ${whyWords} to ${tightenedWords} words (removed repetition, ceiling 320)`);
+    }
+    if (countWords(cleanWhy) > 320) {
+      fieldFailures.push(`why: ${countWords(cleanWhy)} words, soft ceiling 320 (non-repetitive — preserved as-is)`);
+    }
+  }
+
+  const riskWords = countWords(cleanRisk);
+  if (riskWords > 160) {
+    cleanRisk = truncateToNWords(cleanRisk, 160);
+    repairs.push(`primaryRisk: reduced from ${riskWords} to 160 words (soft ceiling)`);
+  }
+
+  // Malformed risk detection: risk restates decision or dominant constraint rather than naming a failure mode
+  const riskOverlapWithDecision = computeWordOverlap(cleanRisk, cleanDecision);
+  const riskOverlapWithConstraint = computeWordOverlap(cleanRisk, dominantConstraint);
+  const riskIsMalformed = (riskOverlapWithDecision > 0.5 || riskOverlapWithConstraint > 0.6) && riskWords < 30;
+  if (riskIsMalformed) {
+    fieldFailures.push(
+      `primaryRisk: appears to restate decision (overlap ${Math.round(riskOverlapWithDecision * 100)}%) ` +
+      `or constraint (overlap ${Math.round(riskOverlapWithConstraint * 100)}%) — expected downside + failure mode + consequence`
+    );
+    console.log(`[LOCKED-BUILDER] malformed_risk detected: overlap with decision=${Math.round(riskOverlapWithDecision * 100)}%, constraint=${Math.round(riskOverlapWithConstraint * 100)}%`);
   }
 
   const reversalSentences = countSentences(cleanReversal);
@@ -645,7 +743,7 @@ export function validateLockedFormat(output: string): LockedFormatValidationResu
       if (containsAdvisoryFraming(sectionText)) errors.push("Decision contains advisory framing");
     } else if (sectionTitle === "Why this is the right call") {
       const sc = countSentences(sectionText);
-      if (sc < 2 || sc > 4) errors.push(`Why must be 2-4 sentences, found ${sc}`);
+      if (sc < 2) errors.push(`Why must be at least 2 sentences, found ${sc}`);
       const decisionSection = sectionIndices.find(s => s.title === "Decision");
       if (decisionSection) {
         const decStart = decisionSection.lineIndex + 1;
@@ -657,7 +755,7 @@ export function validateLockedFormat(output: string): LockedFormatValidationResu
       }
     } else if (sectionTitle === "Main risk") {
       const sc = countSentences(sectionText);
-      if (sc < 1 || sc > 3) errors.push(`Main risk must be 1-3 sentences, found ${sc}`);
+      if (sc < 1) errors.push(`Main risk must have at least 1 sentence, found ${sc}`);
     } else if (sectionTitle === "What would change the answer") {
       const sc = countSentences(sectionText);
       if (sc < 1 || sc > 2) errors.push(`Reversal must be 1-2 sentences, found ${sc}`);
