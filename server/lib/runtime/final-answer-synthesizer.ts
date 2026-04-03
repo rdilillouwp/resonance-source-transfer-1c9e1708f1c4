@@ -437,7 +437,10 @@ FAILURE MODES TO ACTIVELY REJECT:
 - CONSULTANT MODE (balanced, structured, non-committal)
 - BLOG MODE (expanded explanation with low signal)
 - PERFORMATIVE DEPTH (sounds deep but adds no real insight)
-- PADDING (extra content to appear complete)`;
+- PADDING (extra content to appear complete)
+
+VOCABULARY RESTRICTION (NON-NEGOTIABLE):
+Every concept, term, or domain-specific label you name must be directly traceable to language the user has already used. Do NOT introduce technical frameworks, jargon, or named failure modes the user has not mentioned. If you find yourself naming a concept the user did not use, replace it with a plain description of what it means, using the user's own words wherever possible. Invented terminology not present in the user's input is grounds for rejection.`;
 
 const FINAL_CHECK = `FINAL SELF-CHECK (MANDATORY — rewrite if any fail):
 - Is the strongest conclusion preserved and foregrounded?
@@ -5543,6 +5546,7 @@ CRITICAL RULES FOR THIS EXECUTION:
 - ASSUMPTION COVERAGE must include at least 1 financial/resource, 1 market/external, 1 execution/behavioral assumption.
 - CONFIDENCE PENALTIES must be explicitly shown with point values.
 - FALSE CONFIDENCE CHECK is mandatory.
+- VOCABULARY: Every concept and term you name must be traceable to the user's own input above. Do NOT introduce domain jargon, technical frameworks, or named failure modes the user has not mentioned.
 
 BEGIN.`;
 
@@ -5714,6 +5718,7 @@ CRITICAL RULES FOR THIS EXECUTION:
 - COMMITMENT THRESHOLDS must use specific numbers: hours/week, dollar amounts, runway months.
 - IRREVERSIBILITY must name the exact point of no return.
 - FAILURE ACCOUNTABILITY must assign clear ownership (user/team/market/timing).
+- VOCABULARY: Every concept and term you name must be traceable to the user's own input above. Do NOT introduce domain jargon, technical frameworks, or named failure modes the user has not mentioned.
 ${state.userInstructionFlags.noOptions ? "- Do NOT introduce hybrid paths, backup plans, or alternative approaches. The decision is made. Bind execution to THIS decision only." : ""}
 
 BEGIN.`;

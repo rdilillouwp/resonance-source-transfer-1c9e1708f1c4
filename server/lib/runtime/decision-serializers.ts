@@ -385,13 +385,71 @@ function deriveTensionConstraint(decision: string, context: string): { shortForm
 }
 
 // Build WHY from a pre-resolved effective constraint — bypasses the sanitizer.
-// Used when effectiveConstraint is already clean (either sanitized upstream or derived by deriveTensionConstraint).
-function buildWhyFromEffective(effectiveConstraint: string): string {
-  if (!effectiveConstraint || effectiveConstraint.length < 5) {
-    return "The core tension in this decision cannot wait. This call resolves it directly.";
+// Builds the WHY section with semantic substance.
+// Primary path: pass through LLM WHY if it is clean and has ≥ 3 sentences.
+// Fallback: build a 3-element template — (1) naming the core tradeoff,
+// (2) explaining why this path wins NOW, (3) the main condition that overturns it.
+// Per protocol spec, 4-sentence minimum is a backup floor; the 3 semantic elements
+// are the primary enforcement rule — a sentence count alone cannot satisfy the requirement.
+function buildSemanticWhy(
+  llmWhy: string,
+  effectiveConstraint: string,
+  reversalHint: string,
+): string {
+  // ── Try to pass through LLM WHY if it has substantive content ───────────────────────────────
+  const contaminated = isWhyContaminatedWithRisk(llmWhy) || isWhyFirstPersonEcho(llmWhy);
+  const echoesConstraint = isWhyEchoingConstraint(llmWhy, effectiveConstraint);
+  const sentences = countSentences(llmWhy);
+
+  if (!contaminated && !echoesConstraint && sentences >= 3 && llmWhy.length > 120) {
+    console.log(`[LOCKED-BUILDER] WHY: LLM output passes quality check (${sentences} sentences, ${llmWhy.length} chars) — using LLM copy`);
+    return llmWhy;
   }
+
+  const reason = contaminated
+    ? "contaminated (risk framing or first-person)"
+    : echoesConstraint
+    ? "echoes constraint verbatim"
+    : `thin LLM output (${sentences} sentence(s), ${llmWhy.length} chars)`;
+  console.log(`[LOCKED-BUILDER] WHY: LLM output rejected (${reason}) — building semantic template`);
+
+  // ── Template path: 3 semantic elements ──────────────────────────────────────────────────────
+  if (!effectiveConstraint || effectiveConstraint.length < 5) {
+    return "The core tension in this decision cannot wait. Delay compresses every available option and raises the cost of acting later. That changes if a materially better path becomes available.";
+  }
+
   const cap = effectiveConstraint[0].toUpperCase() + effectiveConstraint.slice(1);
-  return `${cap} is pressing and time-sensitive. This call resolves it directly.`;
+
+  // Element 1: Name the core tradeoff — the deciding variable
+  const tradeoffSentence = `${cap} is the deciding variable in this call.`;
+
+  // Element 2: Why this path wins NOW — timing and cost of delay
+  const nowSentence = `Delay at this inflection point compounds the cost of every available option — the current path resolves the pressure before conditions narrow further and alternatives become more expensive.`;
+
+  // Element 3: What would overturn the answer — extracted from reversal hint if available
+  let reversalSentence: string;
+  if (reversalHint && reversalHint.trim().length > 10) {
+    const firstSegment = reversalHint.split(/[.;]|\bor\b|\band\b/i)[0]
+      .trim()
+      .toLowerCase()
+      .replace(/^if\s+/i, "")
+      .replace(/[.!?]+$/, "");
+    if (firstSegment.length > 8 && firstSegment.length < 90) {
+      reversalSentence = `That changes if ${firstSegment}.`;
+    } else {
+      reversalSentence = `That changes if the pressure resolves on its own or a stronger alternative emerges.`;
+    }
+  } else {
+    reversalSentence = `That changes if the constraint weakens or a materially better option becomes available.`;
+  }
+
+  return `${tradeoffSentence} ${nowSentence} ${reversalSentence}`;
+}
+
+// Legacy alias — kept for the banned-phrase guard call site (line 798).
+// Delegates to buildSemanticWhy with empty reversal hint.
+function buildWhyFromEffective(effectiveConstraint: string): string {
+  return buildSemanticWhy("", effectiveConstraint, "");
 }
 
 // Canonical risk formatter — always called, never conditional.
@@ -676,7 +734,36 @@ function augmentReversalBullets(
   return augmented.slice(0, 4);
 }
 
-export function buildLockedPublicResponse(fields: LockedResponseFields): string | null {
+// ── Action decision-alignment helpers ────────────────────────────────────────────────────────
+// Detects binary decision questions — "should I X", "whether to X", "do I X", "choosing between".
+function isDecisionQuestion(userInput: string): boolean {
+  return /\b(should I|do I|whether to|deciding|deciding between|choice between|choosing between|take the|leave the|accept the|turn down the|stay or|go or|quit or)\b/i.test(userInput);
+}
+
+// Detects actions that address post-decision management rather than the decision itself.
+// Pattern: generic management verbs ("define", "establish", "track") that assume the decision is done.
+const POST_DECISION_MANAGEMENT_VERBS = /^(?:Define|Establish|Maintain|Monitor|Track|Set up|Create|Build|Develop|Implement|Communicate|Manage|Ensure|Review|Prepare|Schedule|Organize)\b/;
+
+function isPostDecisionManagementAction(action: string): boolean {
+  return POST_DECISION_MANAGEMENT_VERBS.test(action.trim());
+}
+
+// Reorients a post-decision management action to serve the actual decision.
+// Generates a decision-evaluation action — helps the user decide, not manage after.
+function reorientActionForDecisionQuestion(
+  decision: string,
+  effectiveConstraint: string,
+): string {
+  const constraintLower = (effectiveConstraint && effectiveConstraint.length > 5)
+    ? effectiveConstraint.toLowerCase()
+    : null;
+  if (constraintLower) {
+    return `Verify whether ${constraintLower} is resolved before committing — if it is, the current path holds; if it is not, the cost of acting now rises further.`;
+  }
+  return `Identify the single condition that, if it changed, would reverse this decision — then confirm whether that condition is stable before committing.`;
+}
+
+export function buildLockedPublicResponse(fields: LockedResponseFields, userInput?: string): string | null {
   const { decision, why, primaryRisk, reversal, nextAction, trustLine, confidence, dominantConstraint } = fields;
 
   const coreRequiredFields: [string, string][] = [
@@ -758,21 +845,15 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
     console.log(`[LOCKED-BUILDER] effective constraint: sanitized → "${effectiveConstraint}"`);
   }
 
-  // ── WHY: always-on reconstruction ──────────────────────────────────────────────────────────────
-  // Diagnostic logging of any contamination found in the raw LLM WHY field.
-  const whyHasRiskFraming = isWhyContaminatedWithRisk(cleanWhy);
-  const whyEchoesConstraint = isWhyEchoingConstraint(cleanWhy, dominantConstraint);
-  const whyIsFirstPersonEcho = isWhyFirstPersonEcho(cleanWhy);
-  if (whyHasRiskFraming || whyEchoesConstraint || whyIsFirstPersonEcho) {
-    const reason = whyHasRiskFraming ? "risk framing"
-      : whyEchoesConstraint ? "constraint echo (overlap >55%)"
-      : "first-person user-input echo";
-    console.log(`[LOCKED-BUILDER] WHY raw field contamination diagnostic (${reason}) — reconstruction is always-on anyway`);
-  }
-  // WHY is always reconstructed — raw LLM output is never the final copy.
-  // Uses the pre-resolved effectiveConstraint (never a placeholder).
-  cleanWhy = buildWhyFromEffective(effectiveConstraint);
-  repairs.push("why: always-on reconstruction from effective constraint");
+  // ── WHY: semantic content enforcement ──────────────────────────────────────────────────────────
+  // Save the raw LLM WHY before any rebuild — buildSemanticWhy will use it if substantive.
+  const llmWhy = cleanWhy;
+  // Build (or pass through) WHY with 3-element semantic requirement:
+  // (1) the core tradeoff, (2) why the chosen path wins now, (3) what overturns the answer.
+  // LLM WHY is used directly when ≥ 3 sentences, not contaminated, not echoing the constraint.
+  // cleanReversal provides the reversal-condition hint for element (3) of the template path.
+  cleanWhy = buildSemanticWhy(llmWhy, effectiveConstraint, cleanReversal);
+  repairs.push("why: semantic content enforcement (LLM pass-through or 3-element template)");
 
   // ── RISK: always-on canonical reconstruction ────────────────────────────────────────────────
   // Log the raw risk for diagnostics, then always reformat to "If [condition], this decision can reverse."
@@ -867,6 +948,16 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
     fieldFailures.push(`nextAction: contains chained action`);
     cleanAction = stripChainedActionFromText(cleanAction);
     repairs.push("nextAction: stripped chained action");
+  }
+
+  // ── Decision-alignment check for nextAction ───────────────────────────────────────────────────
+  // If the user asked a binary decision question AND the action is a post-decision management
+  // verb (assumes the decision is already made), reorient the action to serve the decision itself.
+  if (userInput && isDecisionQuestion(userInput) && isPostDecisionManagementAction(cleanAction)) {
+    const reoriented = reorientActionForDecisionQuestion(cleanDecision, effectiveConstraint);
+    console.log(`[LOCKED-BUILDER] nextAction: post-decision management detected for decision question — reorienting. Original: "${cleanAction.slice(0, 60)}"`);
+    cleanAction = reoriented;
+    repairs.push("nextAction: reoriented from post-decision management to decision-evaluation action");
   }
 
   // ── Strip stray confidence labels ────────────────────────────────────────────────────────────
@@ -1370,7 +1461,7 @@ export function serializePublicDecisionOutput(
 
   if (correctionResult.success && correctionResult.correctedFields) {
     const lockedFields = extractLockedFieldsFromCorrected(correctionResult.correctedFields, decisionState);
-    const rawLockedOutput = buildLockedPublicResponse(lockedFields);
+    const rawLockedOutput = buildLockedPublicResponse(lockedFields, options?.userInput);
 
     if (rawLockedOutput) {
       const lockedOutput = stripFabricatedStatistics(rawLockedOutput, options?.userInput);
@@ -1449,7 +1540,7 @@ export function serializePublicDecisionOutputStrict(
 
   if (correctionResult.success && correctionResult.correctedFields) {
     const lockedFields = extractLockedFieldsFromCorrected(correctionResult.correctedFields, decisionState);
-    const rawLockedOutput = buildLockedPublicResponse(lockedFields);
+    const rawLockedOutput = buildLockedPublicResponse(lockedFields, options?.userInput);
 
     if (rawLockedOutput) {
       const lockedOutput = stripFabricatedStatistics(rawLockedOutput, options?.userInput);
