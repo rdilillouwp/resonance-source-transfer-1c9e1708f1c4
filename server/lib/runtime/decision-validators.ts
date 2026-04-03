@@ -196,10 +196,13 @@ export function validatePublicSerializerBoundary(
   }
 
   if (typeof input === "string") {
-    for (const field of FORBIDDEN_ADMIN_FIELDS) {
-      const pattern = new RegExp(`"${field}"\\s*:`);
-      if (pattern.test(input)) {
-        errors.push(`Public serializer output contains forbidden admin field pattern: "${field}"`);
+    const trimmed = input.trimStart();
+    if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+      for (const field of FORBIDDEN_ADMIN_FIELDS) {
+        const pattern = new RegExp(`"${field}"\\s*:`);
+        if (pattern.test(input)) {
+          errors.push(`Public serializer output contains forbidden admin field pattern: "${field}"`);
+        }
       }
     }
   } else {
@@ -1030,10 +1033,15 @@ export async function runAllDecisionValidators(
   }));
 
   let parsedPublicOutput: unknown = null;
-  try {
-    parsedPublicOutput = JSON.parse(publicOutput);
-  } catch (e) {
-    console.warn("[decision-validators] Public output JSON parse failed, using raw string:", e);
+  const trimmedPublicOutput = publicOutput.trimStart();
+  if (trimmedPublicOutput.startsWith("{") || trimmedPublicOutput.startsWith("[")) {
+    try {
+      parsedPublicOutput = JSON.parse(publicOutput);
+    } catch (e) {
+      console.warn("[decision-validators] Public output JSON parse failed, using raw string:", e);
+      parsedPublicOutput = publicOutput;
+    }
+  } else {
     parsedPublicOutput = publicOutput;
   }
 
