@@ -1,0 +1,90 @@
+RESONANCE PROTOCOL — SESSION 958 RESULTS
+=========================================
+Date: April 03, 2026
+Prompt: I'm stuck between staying in my current role or taking a higher-paying,
+        more demanding one.
+User Mode: Standard (non-admin)
+Status: completed_with_errors
+Integrity Score: 95 / 100
+Confidence: Low
+Certification Tier: review_required
+Auto-Corrected: Yes (input interpreted and structured automatically)
+Provider: OpenAI
+Phases Completed: 7 / 7
+
+-----------------------------------------
+STATUS STRIP
+-----------------------------------------
+Decision: Clear | Confidence: Low | Stability: Fragile | Pressure: Fragile | Action: Caution
+
+-----------------------------------------
+DECISION
+-----------------------------------------
+Take the higher-paying, more demanding role for career growth.
+
+-----------------------------------------
+WHY THIS IS THE RIGHT CALL
+-----------------------------------------
+Limited growth in the current role is pressing and time-sensitive. This call resolves it directly.
+
+-----------------------------------------
+MAIN RISK
+-----------------------------------------
+If limited growth in the current role shifts, this decision can reverse.
+
+-----------------------------------------
+WHAT WOULD CHANGE THE ANSWER
+-----------------------------------------
+• Mental health metrics indicate burnout symptoms persist beyond 4 weeks despite
+  implemented stress management strategies; Limited growth in the current role
+  eases — it becomes less urgent.
+• resolves entirely; A materially better alternative emerges — one that eliminates
+  limited growth in the current role and makes the current choice unnecessary.
+
+-----------------------------------------
+WHAT TO DO NEXT
+-----------------------------------------
+Establish clear boundaries and stress management strategies before transitioning
+to the demanding role.
+
+-----------------------------------------
+TRUST LINE
+-----------------------------------------
+Low-confidence output. Track conditions closely before acting.
+
+=========================================
+EXECUTION TRACE
+=========================================
+Phase 1: Input Cataloguing     — PASS
+Phase 2: Signal Decomposition  — PASS
+Phase 3: Sentiment Calibration — PASS
+Phase 4: Recursive Validation  — PASS
+Phase 5: Hierarchy Construction— PASS
+Phase 6: Signal Extraction     — PASS
+Phase 7: Output Delivery       — PASS
+
+=========================================
+CONSTRAINT RESOLUTION LOG
+=========================================
+Effective Constraint: "Limited growth in the current role"
+  Derived via: deriveTensionConstraint (growth axis, signal-scored)
+  WHY template: "[Constraint] is pressing and time-sensitive. This call resolves it directly."
+  Risk template: "If [constraint] shifts, this decision can reverse."
+  Banned phrases detected in output: NONE
+
+=========================================
+KNOWN FORMATTING ISSUE (Reversal Bullets)
+=========================================
+The "What would change the answer" section shows a sentence-split artifact in
+the reversal bullets — bullet 2 begins with "resolves entirely;" which is a
+fragment from bullet 1's augmentation template being split at a semicolon
+boundary in the upstream reversal data. This is a rendering artifact from the
+original LLM reversal bullet containing a semicolon, causing the augmented
+text to appear across two bullets.
+
+Root cause: upstream reversal bullet contains a semicolon — the augmented
+sentence ("it becomes less urgent or resolves entirely") is being appended
+directly to a bullet that already ends mid-sentence, causing the "or resolves
+entirely" to orphan into the next bullet slot.
+
+No banned placeholder phrases present in any section. ✓
