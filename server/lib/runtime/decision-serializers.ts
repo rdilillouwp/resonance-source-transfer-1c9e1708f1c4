@@ -469,6 +469,38 @@ function stripConfidenceLabelsFromText(text: string): string {
 // Words that indicate a false "or" split (comparative/continuation, not clause boundary)
 const REVERSAL_SPLIT_DENY_STARTS = /^(greater|less|more|fewer|better|worse|higher|lower|smaller|larger|equal|additional|alternative|reduced|increased|similar|comparable|equivalent|fewer|and\s)/i;
 
+// Normalize raw reversal text before splitting into bullets.
+// Two-pass approach:
+//   Pass 1 — structural: semicolons → ", ", em-dash → ", ", collapse spaces.
+//   Pass 2 — artifact cleanup: collapse duplicate commas and comma-space runs left by pass 1.
+function normalizeReversalText(text: string): string {
+  let s = text
+    .replace(/;/g, ",")
+    .replace(/\s+—\s+/g, ", ")
+    .replace(/\s+/g, " ")
+    .trim();
+  s = s
+    .replace(/,\s*,+/g, ",")
+    .replace(/,\s{2,}/g, ", ")
+    .trim();
+  return s;
+}
+
+// Strip trailing dangling conjunctions and punctuation from a bullet (repair, not discard).
+// E.g. "X occurs, Y resolves, and" → "X occurs, Y resolves"
+function repairBulletEnding(b: string): string {
+  return b
+    .replace(/[,;]\s*$/, "")
+    .replace(/\s+[—-]\s*$/, "")
+    .replace(/\b(?:and|or|but)\s*$/i, "")
+    .trim();
+}
+
+// Orphan-fragment guard: bullets starting with a continuation word are mid-sentence fragments.
+// Covers obvious coordinators/conjunctions AND lower-value continuation starters.
+const ORPHAN_FRAGMENT_STARTS =
+  /^(?:or|and|but|which|that|resolves|entirely|it|this|those|these|becomes|remains)\b/i;
+
 function formatReversalAsBullets(reversal: string): string[] {
   const clean = reversal.trim().replace(/\.$/, "");
   // Split on " or " only at major clause boundaries — require each part to have 6+ words
@@ -607,7 +639,9 @@ function augmentReversalBullets(
     ? effectiveConstraintOverride.toLowerCase().split(/\s+/).slice(0, 8).join(" ")
     : sanitizeConstraintForTemplate(dominantConstraint);
   const decisionClean = decision.replace(/\.$/, "").trim();
-  const augmented = [...existing];
+  // Normalize each incoming bullet before augmentation — removes semicolons and em-dashes
+  // that the upstream LLM may have embedded as mid-sentence delimiters.
+  const augmented = existing.map(b => normalizeReversalText(b));
 
   // Check if any existing bullet already references constraint weakening
   const hasConstraintWeakening = augmented.some(b =>
@@ -772,17 +806,29 @@ export function buildLockedPublicResponse(fields: LockedResponseFields): string 
     cleanReversal = truncateToNSentences(cleanReversal, 4);
     repairs.push(`reversal: truncated from ${reversalSentences} to 4 sentences`);
   }
+  // Normalize before splitting: semicolons → ", ", em-dash → ", ", collapse spaces.
+  // This prevents LLM semicolons and dashes from producing fragment bullets downstream.
+  cleanReversal = normalizeReversalText(cleanReversal);
   const initialBullets = formatReversalAsBullets(cleanReversal);
   let workingBullets = initialBullets.length < 2
     ? augmentReversalBullets(initialBullets, dominantConstraint, cleanDecision, effectiveConstraint)
     : initialBullets;
-  // Completeness validation — filter out bullets that are < 5 words or end with incomplete markers.
-  const INCOMPLETE_ENDINGS = /[,\-—]\s*$|\b(?:and|or|but)\s*$/i;
-  workingBullets = workingBullets.filter(b => {
-    const wc = b.trim().split(/\s+/).filter(Boolean).length;
-    const complete = wc >= 5 && !INCOMPLETE_ENDINGS.test(b.trim());
-    if (!complete) console.log(`[LOCKED-BUILDER] bullet filtered (wc=${wc}, incomplete=${INCOMPLETE_ENDINGS.test(b.trim())}): "${b.slice(0, 60)}"`);
-    return complete;
+  // Repair-then-filter pass:
+  // 1. Attempt to repair bullets with trailing dangling punctuation/conjunctions.
+  // 2. Discard orphan fragments (bullets that start mid-sentence).
+  // 3. Discard bullets still too short after repair.
+  workingBullets = workingBullets.map(b => repairBulletEnding(b)).filter(b => {
+    const trimmed = b.trim();
+    const wc = trimmed.split(/\s+/).filter(Boolean).length;
+    if (ORPHAN_FRAGMENT_STARTS.test(trimmed)) {
+      console.log(`[LOCKED-BUILDER] bullet discarded (orphan fragment): "${trimmed.slice(0, 60)}"`);
+      return false;
+    }
+    if (wc < 5) {
+      console.log(`[LOCKED-BUILDER] bullet discarded (wc=${wc} after repair): "${trimmed.slice(0, 60)}"`);
+      return false;
+    }
+    return true;
   });
   // If all bullets were filtered, regenerate using effective constraint
   if (workingBullets.length === 0) {
