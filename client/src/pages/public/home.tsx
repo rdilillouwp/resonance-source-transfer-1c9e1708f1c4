@@ -130,6 +130,9 @@ export default function PublicHome() {
   const [phaseDetailOpen, setPhaseDetailOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [completedWithWarning, setCompletedWithWarning] = useState(false);
+  const [thumbPos, setThumbPos] = useState<{ x: number; y: number } | null>(null);
+  const [thumbDragging, setThumbDragging] = useState(false);
+  const thumbDragStart = useRef<{ px: number; py: number; ox: number; oy: number } | null>(null);
   const pollingStartTimeRef = useRef<number | null>(null);
   const [preScanQuestions, setPreScanQuestions] = useState<Array<{ id: string; question: string; category: string }>>([]);
   const [preScanAnswers, setPreScanAnswers] = useState<Record<string, string>>({});
@@ -1864,68 +1867,117 @@ export default function PublicHome() {
       />
 
 
-      {isRunActive && (
-        <button
-          onClick={() => setPhaseDetailOpen(true)}
-          data-testid="button-floating-engine-thumb"
-          className="fixed z-50 cursor-pointer group"
-          style={{
-            bottom: "clamp(80px, 12vh, 120px)",
-            right: "16px",
-            width: "fit-content",
-            transition: "opacity 0.3s ease, transform 0.3s ease",
-            animation: "thumbFadeIn 0.35s ease forwards",
-          }}
-          aria-label="Open engine phase details"
-          title="Click to view phase details"
-        >
+      {isRunActive && (() => {
+        const cogSz = execEngineSize >= 340 ? 110 : 96;
+        const defaultX = typeof window !== "undefined" ? window.innerWidth - cogSz - 24 : 260;
+        const defaultY = typeof window !== "undefined" ? window.innerHeight - cogSz - 140 : 400;
+        const pos = thumbPos ?? { x: defaultX, y: defaultY };
+        return (
           <div
-            className="rounded-2xl overflow-hidden flex flex-col items-center"
+            data-testid="button-floating-engine-thumb"
             style={{
-              background: "rgba(8,11,16,0.82)",
-              backdropFilter: "blur(16px)",
-              WebkitBackdropFilter: "blur(16px)",
-              border: "1px solid rgba(0,229,255,0.18)",
-              boxShadow: "0 4px 24px rgba(0,0,0,0.55), 0 0 12px rgba(0,229,255,0.08)",
-              padding: "8px 8px 6px",
+              position: "fixed",
+              left: pos.x,
+              top: pos.y,
+              zIndex: 50,
+              touchAction: "none",
+              userSelect: "none",
+              cursor: thumbDragging ? "grabbing" : "grab",
+              animation: thumbPos ? undefined : "thumbFadeIn 0.35s ease forwards",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
             }}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.currentTarget.setPointerCapture(e.pointerId);
+              thumbDragStart.current = { px: e.clientX, py: e.clientY, ox: pos.x, oy: pos.y };
+              setThumbDragging(true);
+            }}
+            onPointerMove={(e) => {
+              if (!thumbDragging || !thumbDragStart.current) return;
+              const dx = e.clientX - thumbDragStart.current.px;
+              const dy = e.clientY - thumbDragStart.current.py;
+              const newX = Math.max(4, Math.min(window.innerWidth - cogSz - 4, thumbDragStart.current.ox + dx));
+              const newY = Math.max(4, Math.min(window.innerHeight - cogSz - 4, thumbDragStart.current.oy + dy));
+              setThumbPos({ x: newX, y: newY });
+            }}
+            onPointerUp={(e) => {
+              e.currentTarget.releasePointerCapture(e.pointerId);
+              const wasDrag = thumbDragStart.current &&
+                (Math.abs(e.clientX - thumbDragStart.current.px) > 4 || Math.abs(e.clientY - thumbDragStart.current.py) > 4);
+              thumbDragStart.current = null;
+              setThumbDragging(false);
+              if (!wasDrag) setPhaseDetailOpen(true);
+            }}
+            onPointerCancel={() => { thumbDragStart.current = null; setThumbDragging(false); }}
+            aria-label="Open engine phase details"
+            title="Drag to reposition · Click to view phases"
+            role="button"
           >
-            <div style={{ width: execEngineSize >= 340 ? 110 : 96, height: execEngineSize >= 340 ? 110 : 96 }}>
+            <div
+              style={{
+                width: cogSz,
+                height: cogSz,
+                borderRadius: "50%",
+                background: "radial-gradient(circle at 50% 50%, rgba(0,229,255,0.05) 0%, rgba(8,11,16,0.92) 70%)",
+                backdropFilter: "blur(18px)",
+                WebkitBackdropFilter: "blur(18px)",
+                border: "1px solid rgba(0,229,255,0.22)",
+                boxShadow: "0 0 14px rgba(0,229,255,0.12), 0 4px 22px rgba(0,0,0,0.55)",
+                overflow: "hidden",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
               <CircularProtocolEngine
                 phaseTimeline={enginePhaseTimeline}
                 runState={runState}
                 completedCount={completedCount}
-                size={execEngineSize >= 340 ? 110 : 96}
+                size={cogSz}
                 synthesizing={synthesizing}
               />
             </div>
-            <div className="flex items-center gap-2 mt-1 px-1">
+            <div
+              style={{
+                marginTop: 5,
+                padding: "2px 8px",
+                borderRadius: 6,
+                background: "rgba(8,11,16,0.80)",
+                backdropFilter: "blur(10px)",
+                border: "1px solid rgba(0,229,255,0.14)",
+                display: "flex",
+                alignItems: "center",
+                gap: 5,
+              }}
+            >
               <span className="text-[10px] font-mono font-bold tracking-wider" data-testid="text-thumb-phase" style={{ color: "rgba(0,229,255,0.90)" }}>
                 {synthesizing ? "Synthesizing" : `Step ${status?.currentPhaseIndex != null ? status.currentPhaseIndex + 1 : completedCount}/${mainRoutePhaseCount}`}
               </span>
-              <span className="text-[10px] font-mono" style={{ color: "rgba(0,229,255,0.55)" }}>|</span>
-              <span className="text-[10px] font-mono tabular-nums" style={{ color: "rgba(0,229,255,0.80)" }}>
+              <span className="text-[10px] font-mono" style={{ color: "rgba(0,229,255,0.45)" }}>·</span>
+              <span className="text-[10px] font-mono tabular-nums" style={{ color: "rgba(0,229,255,0.75)" }}>
                 {elapsedSeconds > 0 ? fmtTimeThumb(elapsedSeconds) : "--:--"}
               </span>
             </div>
             {etaSecs === "calculating" && (
-              <span className="text-[9px] font-mono tabular-nums mt-0.5" data-testid="text-floating-thumb-eta" style={{ color: "rgba(0,229,255,0.60)" }}>
+              <span className="text-[9px] font-mono tabular-nums mt-0.5" data-testid="text-floating-thumb-eta" style={{ color: "rgba(0,229,255,0.55)" }}>
                 Calculating…
               </span>
             )}
             {etaSecs === "imminent" && (
-              <span className="text-[9px] font-mono tabular-nums mt-0.5" data-testid="text-floating-thumb-eta" style={{ color: "rgba(0,229,255,0.60)" }}>
+              <span className="text-[9px] font-mono tabular-nums mt-0.5" data-testid="text-floating-thumb-eta" style={{ color: "rgba(0,229,255,0.55)" }}>
                 Any moment…
               </span>
             )}
             {typeof etaSecs === "number" && etaSecs > 5 && (
-              <span className="text-[9px] font-mono tabular-nums mt-0.5" data-testid="text-floating-thumb-eta" style={{ color: "rgba(0,229,255,0.60)" }}>
+              <span className="text-[9px] font-mono tabular-nums mt-0.5" data-testid="text-floating-thumb-eta" style={{ color: "rgba(0,229,255,0.55)" }}>
                 ~{fmtTimeThumb(Math.round(etaSecs))} left
               </span>
             )}
           </div>
-        </button>
-      )}
+        );
+      })()}
     </SidebarProvider>
   );
 }

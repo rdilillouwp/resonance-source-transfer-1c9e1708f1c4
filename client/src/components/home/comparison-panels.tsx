@@ -485,7 +485,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           )}
         </div>
         <div className="px-3 pb-2.5 flex items-center gap-2">
-          {[["Validation", "Enforced"], ["Output", status?.protocolComplete ? "Verified" : "Pending"]].map(([l, v]) => (
+          {[["Validation", "Enforced"], ["Output", status?.protocolComplete ? "Verified" : isTerminal ? "Finalizing…" : "Pending"]].map(([l, v]) => (
             <div key={l} className="flex-1 py-1 rounded text-center" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.08)" }}>
               <div className="text-[12px] font-mono text-white/50 uppercase tracking-wider">{l}</div>
               <div className="text-[12px] font-mono font-semibold" style={{ color: runState === "completed" ? "rgba(0,229,255,0.88)" : runState === "hardlocked" ? "rgba(239,68,68,0.45)" : "rgba(0,229,255,0.88)" }}>{v}</div>

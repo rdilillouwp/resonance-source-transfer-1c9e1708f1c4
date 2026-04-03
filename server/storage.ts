@@ -1668,9 +1668,13 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateSessionSynthesizedOutput(sessionId: number, output: string): Promise<void> {
+    const clean = output
+      .replace(/GPT FAILURE:[^\n]*/gi, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
     await retryQuery(async () => {
       await db.update(sessions)
-        .set({ synthesizedOutput: output })
+        .set({ synthesizedOutput: clean })
         .where(eq(sessions.id, sessionId));
     }, 3, `updateSessionSynthesizedOutput(${sessionId})`);
   }
