@@ -1,3 +1,16 @@
+/**
+ * IDM SUBSYSTEM TEST — NOT A CORE PLATFORM TEST
+ *
+ * This file tests the decision-serializers module, which is part of the
+ * Irreversible Decision Mode (IDM) execution branch. IDM is a specialized
+ * internal feature path that produces a structured output format with named
+ * sections (Decision, Why this is the right call, Main risk, etc.).
+ *
+ * These tests are NOT representative of the standard protocol output contract.
+ * Standard protocol output is tested in tests/e2e/protocol.spec.ts (Tier 3C).
+ * IDM-specific E2E assertions are isolated in Tier 3D of that file.
+ */
+
 import { validatePublicOutputClean, buildLockedPublicResponse, LOCKED_FAILURE_RESPONSE } from "../lib/runtime/decision-serializers";
 import type { LockedResponseFields } from "../lib/runtime/decision-serializers";
 

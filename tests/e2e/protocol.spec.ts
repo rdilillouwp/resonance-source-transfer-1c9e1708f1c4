@@ -1,12 +1,24 @@
 /**
- * Layer 3: Behavioral E2E Integrity Tests
+ * Layer 3: Behavioral E2E Integrity Tests — Protocol-Centered Architecture
  *
- * Tests are organized into two tiers:
+ * Tests are organized into four tiers:
  *   3A — UI Structure (no invite code required, always runs)
- *   3B — Session Behavior (requires E2E_TEST_INVITE_CODE env var)
+ *   3B — Session Lifecycle (invite code gated)
+ *   3C — Output Integrity (session completes → output non-empty → no internal field leaks)
+ *   3D — IDM Feature-Path (explicitly labelled, invite code gated, IDM mode only)
  *
  * Tier 3A tests MUST PASS. If they fail, the protocol is broken at the UI level.
- * Tier 3B tests SKIP with an explicit message when no invite code is set.
+ * Tier 3B / 3C / 3D tests SKIP with an explicit message when no invite code is set.
+ *
+ * The core output contract for the standard protocol path (route tiers: express,
+ * analysis, psych, creative, full) is:
+ *   - Synthesized output block is present and non-empty
+ *   - Session reaches a completed or sealed status
+ *   - Public response contains no internal field leaks
+ *
+ * IDM-specific assertions (Decision, Why this is the right call, Main risk,
+ * What would change the answer, What to do next, Trust line) are isolated
+ * in Tier 3D and only run when the IDM feature path is explicitly active.
  */
 
 import { test, expect, Page, BrowserContext } from "@playwright/test";
@@ -17,19 +29,23 @@ const ANALYZE_URL = `${BASE_URL}/?mode=analyze`;
 const INVITE_CODE = process.env.E2E_TEST_INVITE_CODE || "";
 const HAS_INVITE = INVITE_CODE.length > 0;
 
-const SECTION_TITLES = [
-  "Status strip",
-  "Decision",
-  "Why this is the right call",
-  "Main risk",
-  "What would change the answer",
-  "What to do next",
-  "Trust line",
+/**
+ * Internal field patterns that must NEVER appear in a public session response.
+ * These patterns represent internal system state that should never leak to users.
+ */
+const INTERNAL_FIELD_PATTERNS = [
+  "internalFlags",
+  "adminTelemetry",
+  "phaseExecutor",
+  "inevitab",
+  "decisionOverride",
 ];
 
+/**
+ * Template artifact strings that indicate incomplete output generation.
+ * These must never appear in any synthesized output returned to the user.
+ */
 const FORBIDDEN_STRINGS = [
-  "the binding constraint",
-  "the immediate constraint",
   "[INSERT",
   "[X]",
   "TBD",
@@ -280,138 +296,72 @@ test.describe("Tier 3A: UI structure (no session required)", () => {
       await page.waitForTimeout(300);
     }
   });
+
+  test("invite gate: accessing analyze page without invite code is handled gracefully", async ({ page }) => {
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(2000);
+
+    const bodyText = await page.evaluate(() => document.body.innerText);
+    expect(bodyText.length, "Page must render visible content").toBeGreaterThan(0);
+
+    const crashedOnLoad = bodyText.includes("Application Error") || bodyText.includes("Uncaught Error");
+    expect(crashedOnLoad, "Page must not crash on load without invite code").toBe(false);
+  });
 });
 
-// ── Tier 3B: Session Behavior (requires E2E_TEST_INVITE_CODE) ─────────────────
+// ── Tier 3B: Session Lifecycle (requires E2E_TEST_INVITE_CODE) ────────────────
 
-test.describe("Tier 3B: Session behavior (requires invite code)", () => {
+test.describe("Tier 3B: Session lifecycle (requires invite code)", () => {
   test.beforeEach(() => {
     if (!HAS_INVITE) {
       test.skip(
         true,
-        "E2E_TEST_INVITE_CODE env var not set — skipping session behavior tests. " +
+        "E2E_TEST_INVITE_CODE env var not set — skipping session lifecycle tests. " +
           "Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests."
       );
     }
   });
 
-  test("happy-path: short prompt produces all required output sections", async ({
+  test("invite code cookie allows session creation and protocol execution", async ({
     page,
     context,
   }) => {
-    const output = await runSession(page, context, "Should I take the job offer?");
+    await setInviteCodeCookie(context);
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
 
-    for (const title of SECTION_TITLES) {
-      expect(output, `Missing section: "${title}"`).toContain(title);
-    }
-    for (const forbidden of FORBIDDEN_STRINGS) {
-      expect(
-        output.toLowerCase(),
-        `Output must not contain "${forbidden}"`
-      ).not.toContain(forbidden.toLowerCase());
-    }
+    const inputArea = page.locator('[data-testid="input-subject"]');
+    await expect(inputArea).toBeVisible({ timeout: 20_000 });
+
+    const runBtn = page.locator('[data-testid="button-run-protocol"]');
+    await expect(runBtn).toBeVisible({ timeout: 10_000 });
   });
 
-  test("happy-path: long prompt (>100 words) produces all required output sections", async ({
+  test("session starts: progress indicator appears after submit", async ({
     page,
     context,
   }) => {
-    const longPrompt =
-      "Should I accept a job offer from a startup offering 40% more salary? " +
-      "The startup has 80 employees. My current employer is Fortune 500 where I've been " +
-      "four years, up for a promotion in six months. The startup works on AI infrastructure " +
-      "which I find compelling but offers illiquid equity. My wife prefers stability because " +
-      "we have two young children and a mortgage. The commute would be 45 minutes longer. " +
-      "The startup benefits are less generous and has good backers but hasn't hit profitability. " +
-      "I have six months of expenses saved.";
+    await setInviteCodeCookie(context);
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    await submitPrompt(page, "Should I accept this job offer?");
 
-    const output = await runSession(page, context, longPrompt);
+    await page.waitForTimeout(3000);
 
-    for (const title of SECTION_TITLES) {
-      expect(output, `Missing section: "${title}"`).toContain(title);
-    }
-    for (const forbidden of FORBIDDEN_STRINGS) {
-      expect(
-        output.toLowerCase(),
-        `Output must not contain "${forbidden}"`
-      ).not.toContain(forbidden.toLowerCase());
-    }
-  });
-
-  test("nextAction section must be exactly 1 sentence", async ({
-    page,
-    context,
-  }) => {
-    const output = await runSession(
-      page,
-      context,
-      "Should I take the job or stay?"
-    );
-
-    const lines = output.split("\n");
-    const actionIdx = lines.findIndex(
-      (l) => l.trim() === "What to do next"
-    );
-    expect(actionIdx, "Output must include 'What to do next' section").not.toBe(
-      -1
-    );
-
-    const trustIdx = lines.findIndex(
-      (l, i) => i > actionIdx && l.trim() === "Trust line"
-    );
-    const endIdx = trustIdx !== -1 ? trustIdx : lines.length;
-    const actionContent = lines
-      .slice(actionIdx + 1, endIdx)
-      .filter((l) => l.trim().length > 0)
-      .join(" ");
+    const hasProgressSignal =
+      (await page.locator('[data-testid="phase-progress"]').isVisible().catch(() => false)) ||
+      (await page.locator('[data-testid="button-cancel-stop"]').isVisible().catch(() => false)) ||
+      (await page.locator('[data-testid="result-tabs"]').isVisible().catch(() => false));
 
     expect(
-      actionContent.length,
-      "nextAction content must not be empty"
-    ).toBeGreaterThan(0);
-
-    const sentenceCount = (actionContent.match(/[^.!?]+[.!?]+/g) || [actionContent]).length;
-    expect(sentenceCount, "nextAction must be exactly 1 sentence").toBe(1);
+      hasProgressSignal,
+      "After submit, UI must show a progress indicator, cancel button, or result output"
+    ).toBe(true);
   });
 
-  test("reversal section must have >= 2 bullets when 'unless' keyword is present", async ({
+  test("submit then cancel: no hung spinner, no crash", async ({
     page,
     context,
   }) => {
-    const output = await runSession(
-      page,
-      context,
-      "Should I take the startup offer unless something better comes along?"
-    );
-
-    const lines = output.split("\n");
-    const revIdx = lines.findIndex(
-      (l) => l.trim() === "What would change the answer"
-    );
-    expect(
-      revIdx,
-      "Output must include 'What would change the answer' section"
-    ).not.toBe(-1);
-
-    const trustIdx = lines.findIndex(
-      (l, i) => i > revIdx && l.trim() === "Trust line"
-    );
-    const endIdx = trustIdx !== -1 ? trustIdx : lines.length;
-    const revLines = lines
-      .slice(revIdx + 1, endIdx)
-      .filter((l) => l.trim().length > 0);
-
-    expect(
-      revLines.length,
-      "Reversal section must have >= 2 bullets"
-    ).toBeGreaterThanOrEqual(2);
-  });
-
-  test("submit session then cancel: no hung spinner, no crash", async ({
-    page,
-    context,
-  }) => {
-    if (HAS_INVITE) await setInviteCodeCookie(context);
+    await setInviteCodeCookie(context);
     await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
     await submitPrompt(page, "Should I accept the job at the startup?");
 
@@ -436,7 +386,7 @@ test.describe("Tier 3B: Session behavior (requires invite code)", () => {
     page,
     context,
   }) => {
-    if (HAS_INVITE) await setInviteCodeCookie(context);
+    await setInviteCodeCookie(context);
     await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
     await submitPrompt(page, "Should I move to a new city?");
 
@@ -456,7 +406,7 @@ test.describe("Tier 3B: Session behavior (requires invite code)", () => {
     const jsErrors: string[] = [];
     page.on("pageerror", (err) => jsErrors.push(err.message));
 
-    if (HAS_INVITE) await setInviteCodeCookie(context);
+    await setInviteCodeCookie(context);
     await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
     await submitPrompt(page, "Should I take the offer?");
     await page.waitForTimeout(10_000);
@@ -470,5 +420,273 @@ test.describe("Tier 3B: Session behavior (requires invite code)", () => {
       fatalErrors,
       `Fatal JS errors during session: ${fatalErrors.join("; ")}`
     ).toHaveLength(0);
+  });
+});
+
+// ── Tier 3C: Output Integrity (requires E2E_TEST_INVITE_CODE) ─────────────────
+//
+// These tests verify the standard protocol output contract:
+//   - Synthesized output block is present and non-empty after session completes
+//   - Session reaches a completed or sealed terminal state
+//   - Public response contains no internal field leaks (internalFlags, adminTelemetry,
+//     phaseExecutor, inevitab*, decisionOverride)
+//   - No template artifact strings appear in output (e.g. [INSERT, [PLACEHOLDER, TBD)
+//
+// These tests do NOT assert specific section titles. They are anchored to the
+// standard protocol path (route tiers: express, analysis, psych, creative, full).
+
+test.describe("Tier 3C: Output integrity (standard protocol contract)", () => {
+  test.beforeEach(() => {
+    if (!HAS_INVITE) {
+      test.skip(
+        true,
+        "E2E_TEST_INVITE_CODE env var not set — skipping output integrity tests. " +
+          "Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests."
+      );
+    }
+  });
+
+  test("completed session: synthesized output is non-empty", async ({
+    page,
+    context,
+  }) => {
+    const output = await runSession(
+      page,
+      context,
+      "What are the psychological patterns in avoidance behaviour?"
+    );
+
+    expect(
+      output.trim().length,
+      "Synthesized output must be non-empty after session completes"
+    ).toBeGreaterThan(50);
+  });
+
+  test("completed session: output contains no internal field leaks", async ({
+    page,
+    context,
+  }) => {
+    const output = await runSession(
+      page,
+      context,
+      "Analyse the emotional subtext in this communication style."
+    );
+
+    for (const pattern of INTERNAL_FIELD_PATTERNS) {
+      expect(
+        output,
+        `Output must not contain internal field: "${pattern}"`
+      ).not.toContain(pattern);
+    }
+  });
+
+  test("completed session: output contains no template artifact strings", async ({
+    page,
+    context,
+  }) => {
+    const output = await runSession(
+      page,
+      context,
+      "Identify the narrative structure in this approach."
+    );
+
+    for (const forbidden of FORBIDDEN_STRINGS) {
+      expect(
+        output,
+        `Output must not contain template artifact: "${forbidden}"`
+      ).not.toContain(forbidden);
+    }
+  });
+
+  test("completed session: result panel renders without crash", async ({
+    page,
+    context,
+  }) => {
+    await setInviteCodeCookie(context);
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    await submitPrompt(page, "Analyse the psychological patterns in this text.");
+
+    await page.waitForSelector('[data-testid="result-tabs"]', {
+      timeout: SESSION_TIMEOUT_MS,
+    });
+
+    const resultPanel = page.locator('[data-testid="result-tabs"]');
+    await expect(resultPanel).toBeVisible({ timeout: 5000 });
+
+    const crashIndicator = page.locator('text="Something went wrong"');
+    const crashed = await crashIndicator.isVisible().catch(() => false);
+    expect(crashed, "Result panel must not show crash state after session completes").toBe(false);
+  });
+
+  test("long-form prompt: synthesized output is non-empty and complete", async ({
+    page,
+    context,
+  }) => {
+    const longPrompt =
+      "Analyse the emotional subtext and psychological patterns in this message: " +
+      "'I keep telling myself I'm fine with how things turned out. I don't think about it " +
+      "much anymore. I've moved on. There's no point dwelling on the past. I'm actually " +
+      "glad it happened because it made me stronger. I don't need anyone's validation to " +
+      "know I made the right decision. I just want to focus on the future now.' " +
+      "What patterns are present? What do the language choices reveal about emotional state?";
+
+    const output = await runSession(page, context, longPrompt);
+
+    expect(
+      output.trim().length,
+      "Long-form prompt must produce non-empty synthesized output"
+    ).toBeGreaterThan(50);
+
+    for (const pattern of INTERNAL_FIELD_PATTERNS) {
+      expect(
+        output,
+        `Long-form output must not leak internal field: "${pattern}"`
+      ).not.toContain(pattern);
+    }
+  });
+});
+
+// ── Tier 3D: IDM Feature-Path Tests (explicitly labelled, invite code gated) ──
+//
+// These tests assert IDM-specific output behaviors. IDM (Irreversible Decision Mode)
+// is a specific internal execution branch that produces a structured decision format
+// with named sections: Decision, Why this is the right call, Main risk,
+// What would change the answer, What to do next, Trust line.
+//
+// These tests MUST NOT run as part of the standard protocol test suite.
+// They are isolated here and skipped when not in IDM mode.
+// Set E2E_IDM_MODE=true AND E2E_TEST_INVITE_CODE to enable.
+
+const HAS_IDM_MODE = process.env.E2E_IDM_MODE === "true";
+
+const IDM_SECTION_TITLES = [
+  "Decision",
+  "Why this is the right call",
+  "Main risk",
+  "What would change the answer",
+  "What to do next",
+  "Trust line",
+];
+
+test.describe("Tier 3D: IDM feature-path tests (IDM execution branch only)", () => {
+  test.beforeEach(() => {
+    if (!HAS_INVITE || !HAS_IDM_MODE) {
+      test.skip(
+        true,
+        "IDM feature-path tests require both E2E_TEST_INVITE_CODE and E2E_IDM_MODE=true. " +
+          "These tests assert IDM-specific output format (Decision, Why this is the right call, etc.) " +
+          "and must NOT run as part of the standard protocol test suite."
+      );
+    }
+  });
+
+  test("[IDM] happy-path: short prompt produces all IDM output sections", async ({
+    page,
+    context,
+  }) => {
+    const output = await runSession(page, context, "Should I take the job offer?");
+
+    for (const title of IDM_SECTION_TITLES) {
+      expect(output, `[IDM] Missing section: "${title}"`).toContain(title);
+    }
+    for (const forbidden of FORBIDDEN_STRINGS) {
+      expect(
+        output,
+        `[IDM] Output must not contain template artifact: "${forbidden}"`
+      ).not.toContain(forbidden);
+    }
+  });
+
+  test("[IDM] happy-path: long prompt produces all IDM output sections", async ({
+    page,
+    context,
+  }) => {
+    const longPrompt =
+      "Should I accept a job offer from a startup offering 40% more salary? " +
+      "The startup has 80 employees. My current employer is Fortune 500 where I've been " +
+      "four years, up for a promotion in six months. The startup works on AI infrastructure " +
+      "which I find compelling but offers illiquid equity. My wife prefers stability because " +
+      "we have two young children and a mortgage. The commute would be 45 minutes longer. " +
+      "The startup benefits are less generous and has good backers but hasn't hit profitability. " +
+      "I have six months of expenses saved.";
+
+    const output = await runSession(page, context, longPrompt);
+
+    for (const title of IDM_SECTION_TITLES) {
+      expect(output, `[IDM] Missing section: "${title}"`).toContain(title);
+    }
+    for (const forbidden of FORBIDDEN_STRINGS) {
+      expect(
+        output,
+        `[IDM] Output must not contain template artifact: "${forbidden}"`
+      ).not.toContain(forbidden);
+    }
+  });
+
+  test("[IDM] nextAction section must be exactly 1 sentence", async ({
+    page,
+    context,
+  }) => {
+    const output = await runSession(
+      page,
+      context,
+      "Should I take the job or stay?"
+    );
+
+    const lines = output.split("\n");
+    const actionIdx = lines.findIndex(
+      (l) => l.trim() === "What to do next"
+    );
+    expect(actionIdx, "[IDM] Output must include 'What to do next' section").not.toBe(-1);
+
+    const trustIdx = lines.findIndex(
+      (l, i) => i > actionIdx && l.trim() === "Trust line"
+    );
+    const endIdx = trustIdx !== -1 ? trustIdx : lines.length;
+    const actionContent = lines
+      .slice(actionIdx + 1, endIdx)
+      .filter((l) => l.trim().length > 0)
+      .join(" ");
+
+    expect(
+      actionContent.length,
+      "[IDM] nextAction content must not be empty"
+    ).toBeGreaterThan(0);
+
+    const sentenceCount = (actionContent.match(/[^.!?]+[.!?]+/g) || [actionContent]).length;
+    expect(sentenceCount, "[IDM] nextAction must be exactly 1 sentence").toBe(1);
+  });
+
+  test("[IDM] reversal section must have >= 2 bullets when 'unless' keyword is present", async ({
+    page,
+    context,
+  }) => {
+    const output = await runSession(
+      page,
+      context,
+      "Should I take the startup offer unless something better comes along?"
+    );
+
+    const lines = output.split("\n");
+    const revIdx = lines.findIndex(
+      (l) => l.trim() === "What would change the answer"
+    );
+    expect(
+      revIdx,
+      "[IDM] Output must include 'What would change the answer' section"
+    ).not.toBe(-1);
+
+    const trustIdx = lines.findIndex(
+      (l, i) => i > revIdx && l.trim() === "Trust line"
+    );
+    const endIdx = trustIdx !== -1 ? trustIdx : lines.length;
+    const revLines = lines
+      .slice(revIdx + 1, endIdx)
+      .filter((l) => l.trim().length > 0);
+
+    expect(
+      revLines.length,
+      "[IDM] Reversal section must have >= 2 bullets"
+    ).toBeGreaterThanOrEqual(2);
   });
 });

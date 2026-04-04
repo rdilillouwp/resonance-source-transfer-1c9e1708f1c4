@@ -1,0 +1,1536 @@
+{
+  "config": {
+    "configFile": "/home/runner/workspace/playwright.config.ts",
+    "rootDir": "/home/runner/workspace/tests/e2e",
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/home/runner/workspace/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chromium",
+        "name": "chromium",
+        "testDir": "/home/runner/workspace/tests/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 120000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "tests/e2e/results.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.59.1",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "deployment.spec.ts",
+      "file": "deployment.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "stale bundle detection",
+          "file": "deployment.spec.ts",
+          "line": 14,
+          "column": 6,
+          "specs": [
+            {
+              "title": "page title is the branded app name (not Vite default)",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 5046,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:12.193Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "f3e554c6199c48d65fc5-e128c63bd49b01d1a2a8",
+              "file": "deployment.spec.ts",
+              "line": 15,
+              "column": 3
+            },
+            {
+              "title": "Δ (delta) symbol renders as Unicode character, not hex escape or missing glyph",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 433,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:17.732Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "f3e554c6199c48d65fc5-dab6abbfef7000210894",
+              "file": "deployment.spec.ts",
+              "line": 26,
+              "column": 3
+            },
+            {
+              "title": "no JS console.error fires on initial page load",
+              "ok": false,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "failed",
+                      "duration": 3292,
+                      "error": {
+                        "message": "Error: No JS console errors should fire on initial page load. Got: Warning: Function components cannot be given refs. Attempts to access this ref will fail. Did you mean to use React.forwardRef()?%s%s \n\nCheck the render method of `Primitive.button.SlotClone`. \n    at SidebarMenuButton (http://localhost:5000/src/components/ui/sidebar.tsx:737:3)\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:444:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:1090:13\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at Popper (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:436:11)\n    at Tooltip (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:998:5)\n    at li\n    at SidebarMenuItem (http://localhost:5000/src/components/ui/sidebar.tsx:694:28)\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\n    at ul\n    at SidebarMenu (http://localhost:5000/src/components/ui/sidebar.tsx:672:24)\n    at div\n    at SidebarGroupContent (http://localhost:5000/src/components/ui/sidebar.tsx:648:3)\n    at div\n    at SidebarGroup (http://localhost:5000/src/components/ui/sidebar.tsx:561:25)\n    at div\n    at SidebarContent (http://localhost:5000/src/components/ui/sidebar.tsx:536:27)\n    at div\n    at div\n    at div\n    at Sidebar (http://localhost:5000/src/components/ui/sidebar.tsx:151:3)\n    at PublicSidebar (http://localhost:5000/src/components/home/public-sidebar.tsx:58:33)\n    at div\n    at div\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\n    at SidebarProvider (http://localhost:5000/src/components/ui/sidebar.tsx:59:3)\n    at PublicHome (http://localhost:5000/src/pages/public/home.tsx:73:32)\n    at Route (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:322:16)\n    at Switch (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:378:17)\n    at Suspense\n    at AppRouter\n    at ErrorBoundary (http://localhost:5000/src/components/error-boundary.tsx:10:5)\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\n    at AuthProvider (http://localhost:5000/src/lib/auth.tsx:22:32)\n    at QueryClientProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@tanstack_react-query.js?v=ed07e189:2747:3)\n    at App\n    at div\n    at ContentProtectionProvider (http://localhost:5000/src/components/content-protection.tsx:218:45); Warning: Function components cannot be given refs. Attempts to access this ref will fail. Did you mean to use React.forwardRef()?%s%s \n\nCheck the render method of `Primitive.button.SlotClone`. \n    at SidebarMenuButton (http://localhost:5000/src/components/ui/sidebar.tsx:737:3)\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:444:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:1090:13\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at Popper (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:436:11)\n    at Tooltip (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:998:5)\n    at li\n    at SidebarMenuItem (http://localhost:5000/src/components/ui/sidebar.tsx:694:28)\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\n    at ul\n    at SidebarMenu (http://localhost:5000/src/components/ui/sidebar.tsx:672:24)\n    at div\n    at SidebarGroupContent (http://localhost:5000/src/components/ui/sidebar.tsx:648:3)\n    at div\n    at SidebarGroup (http://localhost:5000/src/components/ui/sidebar.tsx:561:25)\n    at div\n    at SidebarContent (http://localhost:5000/src/components/ui/sidebar.tsx:536:27)\n    at div\n    at div\n    at div\n    at Sidebar (http://localhost:5000/src/components/ui/sidebar.tsx:151:3)\n    at PublicSidebar (http://localhost:5000/src/components/home/public-sidebar.tsx:58:33)\n    at div\n    at div\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\n    at SidebarProvider (http://localhost:5000/src/components/ui/sidebar.tsx:59:3)\n    at PublicHome (http://localhost:5000/src/pages/public/home.tsx:73:32)\n    at Route (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:322:16)\n    at Switch (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:378:17)\n    at Suspense\n    at AppRouter\n    at ErrorBoundary (http://localhost:5000/src/components/error-boundary.tsx:10:5)\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\n    at AuthProvider (http://localhost:5000/src/lib/auth.tsx:22:32)\n    at QueryClientProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@tanstack_react-query.js?v=ed07e189:2747:3)\n    at App\n    at div\n    at ContentProtectionProvider (http://localhost:5000/src/components/content-protection.tsx:218:45)\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoHaveLength\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected length: \u001b[32m0\u001b[39m\nReceived length: \u001b[31m2\u001b[39m\nReceived array:  \u001b[31m[\"Warning: Function components cannot be given refs. Attempts to access this ref will fail. Did you mean to use React.forwardRef()?%s%s··\u001b[39m\n\u001b[31mCheck the render method of `Primitive.button.SlotClone`.·\u001b[39m\n\u001b[31m    at SidebarMenuButton (http://localhost:5000/src/components/ui/sidebar.tsx:737:3)\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:444:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:1090:13\u001b[39m\n\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\n\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\n\u001b[31m    at Popper (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:436:11)\u001b[39m\n\u001b[31m    at Tooltip (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:998:5)\u001b[39m\n\u001b[31m    at li\u001b[39m\n\u001b[31m    at SidebarMenuItem (http://localhost:5000/src/components/ui/sidebar.tsx:694:28)\u001b[39m\n\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\n\u001b[31m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[39m\n\u001b[31m    at ul\u001b[39m\n\u001b[31m    at SidebarMenu (http://localhost:5000/src/components/ui/sidebar.tsx:672:24)\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at SidebarGroupContent (http://localhost:5000/src/components/ui/sidebar.tsx:648:3)\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at SidebarGroup (http://localhost:5000/src/components/ui/sidebar.tsx:561:25)\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at SidebarContent (http://localhost:5000/src/components/ui/sidebar.tsx:536:27)\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at Sidebar (http://localhost:5000/src/components/ui/sidebar.tsx:151:3)\u001b[39m\n\u001b[31m    at PublicSidebar (http://localhost:5000/src/components/home/public-sidebar.tsx:58:33)\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\n\u001b[31m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[39m\n\u001b[31m    at SidebarProvider (http://localhost:5000/src/components/ui/sidebar.tsx:59:3)\u001b[39m\n\u001b[31m    at PublicHome (http://localhost:5000/src/pages/public/home.tsx:73:32)\u001b[39m\n\u001b[31m    at Route (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:322:16)\u001b[39m\n\u001b[31m    at Switch (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:378:17)\u001b[39m\n\u001b[31m    at Suspense\u001b[39m\n\u001b[31m    at AppRouter\u001b[39m\n\u001b[31m    at ErrorBoundary (http://localhost:5000/src/components/error-boundary.tsx:10:5)\u001b[39m\n\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\n\u001b[31m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[39m\n\u001b[31m    at AuthProvider (http://localhost:5000/src/lib/auth.tsx:22:32)\u001b[39m\n\u001b[31m    at QueryClientProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@tanstack_react-query.js?v=ed07e189:2747:3)\u001b[39m\n\u001b[31m    at App\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at ContentProtectionProvider (http://localhost:5000/src/components/content-protection.tsx:218:45)\", \"Warning: Function components cannot be given refs. Attempts to access this ref will fail. Did you mean to use React.forwardRef()?%s%s··\u001b[39m\n\u001b[31mCheck the render method of `Primitive.button.SlotClone`.·\u001b[39m\n\u001b[31m    at SidebarMenuButton (http://localhost:5000/src/components/ui/sidebar.tsx:737:3)\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:444:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:1090:13\u001b[39m\n\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\n\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\n\u001b[31m    at Popper (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:436:11)\u001b[39m\n\u001b[31m    at Tooltip (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:998:5)\u001b[39m\n\u001b[31m    at li\u001b[39m\n\u001b[31m    at SidebarMenuItem (http://localhost:5000/src/components/ui/sidebar.tsx:694:28)\u001b[39m\n\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\n\u001b[31m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[39m\n\u001b[31m    at ul\u001b[39m\n\u001b[31m    at SidebarMenu (http://localhost:5000/src/components/ui/sidebar.tsx:672:24)\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at SidebarGroupContent (http://localhost:5000/src/components/ui/sidebar.tsx:648:3)\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at SidebarGroup (http://localhost:5000/src/components/ui/sidebar.tsx:561:25)\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at SidebarContent (http://localhost:5000/src/components/ui/sidebar.tsx:536:27)\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at Sidebar (http://localhost:5000/src/components/ui/sidebar.tsx:151:3)\u001b[39m\n\u001b[31m    at PublicSidebar (http://localhost:5000/src/components/home/public-sidebar.tsx:58:33)\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\n\u001b[31m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[39m\n\u001b[31m    at SidebarProvider (http://localhost:5000/src/components/ui/sidebar.tsx:59:3)\u001b[39m\n\u001b[31m    at PublicHome (http://localhost:5000/src/pages/public/home.tsx:73:32)\u001b[39m\n\u001b[31m    at Route (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:322:16)\u001b[39m\n\u001b[31m    at Switch (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:378:17)\u001b[39m\n\u001b[31m    at Suspense\u001b[39m\n\u001b[31m    at AppRouter\u001b[39m\n\u001b[31m    at ErrorBoundary (http://localhost:5000/src/components/error-boundary.tsx:10:5)\u001b[39m\n\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\n\u001b[31m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[39m\n\u001b[31m    at AuthProvider (http://localhost:5000/src/lib/auth.tsx:22:32)\u001b[39m\n\u001b[31m    at QueryClientProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@tanstack_react-query.js?v=ed07e189:2747:3)\u001b[39m\n\u001b[31m    at App\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at ContentProtectionProvider (http://localhost:5000/src/components/content-protection.tsx:218:45)\"]\u001b[39m",
+                        "stack": "Error: No JS console errors should fire on initial page load. Got: Warning: Function components cannot be given refs. Attempts to access this ref will fail. Did you mean to use React.forwardRef()?%s%s \n\nCheck the render method of `Primitive.button.SlotClone`. \n    at SidebarMenuButton (http://localhost:5000/src/components/ui/sidebar.tsx:737:3)\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:444:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:1090:13\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at Popper (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:436:11)\n    at Tooltip (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:998:5)\n    at li\n    at SidebarMenuItem (http://localhost:5000/src/components/ui/sidebar.tsx:694:28)\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\n    at ul\n    at SidebarMenu (http://localhost:5000/src/components/ui/sidebar.tsx:672:24)\n    at div\n    at SidebarGroupContent (http://localhost:5000/src/components/ui/sidebar.tsx:648:3)\n    at div\n    at SidebarGroup (http://localhost:5000/src/components/ui/sidebar.tsx:561:25)\n    at div\n    at SidebarContent (http://localhost:5000/src/components/ui/sidebar.tsx:536:27)\n    at div\n    at div\n    at div\n    at Sidebar (http://localhost:5000/src/components/ui/sidebar.tsx:151:3)\n    at PublicSidebar (http://localhost:5000/src/components/home/public-sidebar.tsx:58:33)\n    at div\n    at div\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\n    at SidebarProvider (http://localhost:5000/src/components/ui/sidebar.tsx:59:3)\n    at PublicHome (http://localhost:5000/src/pages/public/home.tsx:73:32)\n    at Route (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:322:16)\n    at Switch (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:378:17)\n    at Suspense\n    at AppRouter\n    at ErrorBoundary (http://localhost:5000/src/components/error-boundary.tsx:10:5)\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\n    at AuthProvider (http://localhost:5000/src/lib/auth.tsx:22:32)\n    at QueryClientProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@tanstack_react-query.js?v=ed07e189:2747:3)\n    at App\n    at div\n    at ContentProtectionProvider (http://localhost:5000/src/components/content-protection.tsx:218:45); Warning: Function components cannot be given refs. Attempts to access this ref will fail. Did you mean to use React.forwardRef()?%s%s \n\nCheck the render method of `Primitive.button.SlotClone`. \n    at SidebarMenuButton (http://localhost:5000/src/components/ui/sidebar.tsx:737:3)\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:444:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:1090:13\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at Popper (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:436:11)\n    at Tooltip (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:998:5)\n    at li\n    at SidebarMenuItem (http://localhost:5000/src/components/ui/sidebar.tsx:694:28)\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\n    at ul\n    at SidebarMenu (http://localhost:5000/src/components/ui/sidebar.tsx:672:24)\n    at div\n    at SidebarGroupContent (http://localhost:5000/src/components/ui/sidebar.tsx:648:3)\n    at div\n    at SidebarGroup (http://localhost:5000/src/components/ui/sidebar.tsx:561:25)\n    at div\n    at SidebarContent (http://localhost:5000/src/components/ui/sidebar.tsx:536:27)\n    at div\n    at div\n    at div\n    at Sidebar (http://localhost:5000/src/components/ui/sidebar.tsx:151:3)\n    at PublicSidebar (http://localhost:5000/src/components/home/public-sidebar.tsx:58:33)\n    at div\n    at div\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\n    at SidebarProvider (http://localhost:5000/src/components/ui/sidebar.tsx:59:3)\n    at PublicHome (http://localhost:5000/src/pages/public/home.tsx:73:32)\n    at Route (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:322:16)\n    at Switch (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:378:17)\n    at Suspense\n    at AppRouter\n    at ErrorBoundary (http://localhost:5000/src/components/error-boundary.tsx:10:5)\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\n    at AuthProvider (http://localhost:5000/src/lib/auth.tsx:22:32)\n    at QueryClientProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@tanstack_react-query.js?v=ed07e189:2747:3)\n    at App\n    at div\n    at ContentProtectionProvider (http://localhost:5000/src/components/content-protection.tsx:218:45)\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoHaveLength\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nExpected length: \u001b[32m0\u001b[39m\nReceived length: \u001b[31m2\u001b[39m\nReceived array:  \u001b[31m[\"Warning: Function components cannot be given refs. Attempts to access this ref will fail. Did you mean to use React.forwardRef()?%s%s··\u001b[39m\n\u001b[31mCheck the render method of `Primitive.button.SlotClone`.·\u001b[39m\n\u001b[31m    at SidebarMenuButton (http://localhost:5000/src/components/ui/sidebar.tsx:737:3)\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:444:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:1090:13\u001b[39m\n\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\n\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\n\u001b[31m    at Popper (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:436:11)\u001b[39m\n\u001b[31m    at Tooltip (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:998:5)\u001b[39m\n\u001b[31m    at li\u001b[39m\n\u001b[31m    at SidebarMenuItem (http://localhost:5000/src/components/ui/sidebar.tsx:694:28)\u001b[39m\n\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\n\u001b[31m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[39m\n\u001b[31m    at ul\u001b[39m\n\u001b[31m    at SidebarMenu (http://localhost:5000/src/components/ui/sidebar.tsx:672:24)\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at SidebarGroupContent (http://localhost:5000/src/components/ui/sidebar.tsx:648:3)\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at SidebarGroup (http://localhost:5000/src/components/ui/sidebar.tsx:561:25)\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at SidebarContent (http://localhost:5000/src/components/ui/sidebar.tsx:536:27)\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at Sidebar (http://localhost:5000/src/components/ui/sidebar.tsx:151:3)\u001b[39m\n\u001b[31m    at PublicSidebar (http://localhost:5000/src/components/home/public-sidebar.tsx:58:33)\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\n\u001b[31m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[39m\n\u001b[31m    at SidebarProvider (http://localhost:5000/src/components/ui/sidebar.tsx:59:3)\u001b[39m\n\u001b[31m    at PublicHome (http://localhost:5000/src/pages/public/home.tsx:73:32)\u001b[39m\n\u001b[31m    at Route (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:322:16)\u001b[39m\n\u001b[31m    at Switch (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:378:17)\u001b[39m\n\u001b[31m    at Suspense\u001b[39m\n\u001b[31m    at AppRouter\u001b[39m\n\u001b[31m    at ErrorBoundary (http://localhost:5000/src/components/error-boundary.tsx:10:5)\u001b[39m\n\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\n\u001b[31m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[39m\n\u001b[31m    at AuthProvider (http://localhost:5000/src/lib/auth.tsx:22:32)\u001b[39m\n\u001b[31m    at QueryClientProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@tanstack_react-query.js?v=ed07e189:2747:3)\u001b[39m\n\u001b[31m    at App\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at ContentProtectionProvider (http://localhost:5000/src/components/content-protection.tsx:218:45)\", \"Warning: Function components cannot be given refs. Attempts to access this ref will fail. Did you mean to use React.forwardRef()?%s%s··\u001b[39m\n\u001b[31mCheck the render method of `Primitive.button.SlotClone`.·\u001b[39m\n\u001b[31m    at SidebarMenuButton (http://localhost:5000/src/components/ui/sidebar.tsx:737:3)\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:444:13\u001b[39m\n\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:1090:13\u001b[39m\n\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\n\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\n\u001b[31m    at Popper (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:436:11)\u001b[39m\n\u001b[31m    at Tooltip (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:998:5)\u001b[39m\n\u001b[31m    at li\u001b[39m\n\u001b[31m    at SidebarMenuItem (http://localhost:5000/src/components/ui/sidebar.tsx:694:28)\u001b[39m\n\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\n\u001b[31m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[39m\n\u001b[31m    at ul\u001b[39m\n\u001b[31m    at SidebarMenu (http://localhost:5000/src/components/ui/sidebar.tsx:672:24)\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at SidebarGroupContent (http://localhost:5000/src/components/ui/sidebar.tsx:648:3)\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at SidebarGroup (http://localhost:5000/src/components/ui/sidebar.tsx:561:25)\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at SidebarContent (http://localhost:5000/src/components/ui/sidebar.tsx:536:27)\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at Sidebar (http://localhost:5000/src/components/ui/sidebar.tsx:151:3)\u001b[39m\n\u001b[31m    at PublicSidebar (http://localhost:5000/src/components/home/public-sidebar.tsx:58:33)\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\n\u001b[31m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[39m\n\u001b[31m    at SidebarProvider (http://localhost:5000/src/components/ui/sidebar.tsx:59:3)\u001b[39m\n\u001b[31m    at PublicHome (http://localhost:5000/src/pages/public/home.tsx:73:32)\u001b[39m\n\u001b[31m    at Route (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:322:16)\u001b[39m\n\u001b[31m    at Switch (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:378:17)\u001b[39m\n\u001b[31m    at Suspense\u001b[39m\n\u001b[31m    at AppRouter\u001b[39m\n\u001b[31m    at ErrorBoundary (http://localhost:5000/src/components/error-boundary.tsx:10:5)\u001b[39m\n\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\n\u001b[31m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[39m\n\u001b[31m    at AuthProvider (http://localhost:5000/src/lib/auth.tsx:22:32)\u001b[39m\n\u001b[31m    at QueryClientProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@tanstack_react-query.js?v=ed07e189:2747:3)\u001b[39m\n\u001b[31m    at App\u001b[39m\n\u001b[31m    at div\u001b[39m\n\u001b[31m    at ContentProtectionProvider (http://localhost:5000/src/components/content-protection.tsx:218:45)\"]\u001b[39m\n    at SidebarMenuButton (http://localhost:5000/src/components/ui/sidebar.tsx:737:3)\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:444:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:1090:13\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at Popper (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:436:11)\n    at Tooltip (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:998:5)\n    at SidebarMenuItem (http://localhost:5000/src/components/ui/sidebar.tsx:694:28)\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\n    at SidebarMenu (http://localhost:5000/src/components/ui/sidebar.tsx:672:24)\n    at SidebarGroupContent (http://localhost:5000/src/components/ui/sidebar.tsx:648:3)\n    at SidebarGroup (http://localhost:5000/src/components/ui/sidebar.tsx:561:25)\n    at SidebarContent (http://localhost:5000/src/components/ui/sidebar.tsx:536:27)\n    at Sidebar (http://localhost:5000/src/components/ui/sidebar.tsx:151:3)\n    at PublicSidebar (http://localhost:5000/src/components/home/public-sidebar.tsx:58:33)\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\n    at SidebarProvider (http://localhost:5000/src/components/ui/sidebar.tsx:59:3)\n    at PublicHome (http://localhost:5000/src/pages/public/home.tsx:73:32)\n    at Route (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:322:16)\n    at Switch (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:378:17)\n    at ErrorBoundary (http://localhost:5000/src/components/error-boundary.tsx:10:5)\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\n    at AuthProvider (http://localhost:5000/src/lib/auth.tsx:22:32)\n    at QueryClientProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@tanstack_react-query.js?v=ed07e189:2747:3)\n    at SidebarMenuButton (http://localhost:5000/src/components/ui/sidebar.tsx:737:3)\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:444:13\n    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:1090:13\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at Popper (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:436:11)\n    at Tooltip (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:998:5)\n    at SidebarMenuItem (http://localhost:5000/src/components/ui/sidebar.tsx:694:28)\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\n    at SidebarMenu (http://localhost:5000/src/components/ui/sidebar.tsx:672:24)\n    at SidebarGroupContent (http://localhost:5000/src/components/ui/sidebar.tsx:648:3)\n    at SidebarGroup (http://localhost:5000/src/components/ui/sidebar.tsx:561:25)\n    at SidebarContent (http://localhost:5000/src/components/ui/sidebar.tsx:536:27)\n    at Sidebar (http://localhost:5000/src/components/ui/sidebar.tsx:151:3)\n    at PublicSidebar (http://localhost:5000/src/components/home/public-sidebar.tsx:58:33)\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\n    at SidebarProvider (http://localhost:5000/src/components/ui/sidebar.tsx:59:3)\n    at PublicHome (http://localhost:5000/src/pages/public/home.tsx:73:32)\n    at Route (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:322:16)\n    at Switch (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:378:17)\n    at ErrorBoundary (http://localhost:5000/src/components/error-boundary.tsx:10:5)\n    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\n    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\n    at AuthProvider (http://localhost:5000/src/lib/auth.tsx:22:32)\n    at QueryClientProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@tanstack_react-query.js?v=ed07e189:2747:3)\n    at ContentProtectionProvider (http://localhost:5000/src/components/content-protection.tsx:218:45)\n    at /home/runner/workspace/tests/e2e/deployment.spec.ts:63:7",
+                        "location": {
+                          "file": "http://localhost:5000/src/components/ui/sidebar.tsx",
+                          "column": 3,
+                          "line": 737
+                        }
+                      },
+                      "errors": [
+                        {
+                          "location": {
+                            "file": "http://localhost:5000/src/components/ui/sidebar.tsx",
+                            "column": 3,
+                            "line": 737
+                          },
+                          "message": "Error: No JS console errors should fire on initial page load. Got: Warning: Function components cannot be given refs. Attempts to access this ref will fail. Did you mean to use React.forwardRef()?%s%s \n\nCheck the render method of `Primitive.button.SlotClone`. \n\u001b[2m    at SidebarMenuButton (http://localhost:5000/src/components/ui/sidebar.tsx:737:3)\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:444:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:1090:13\u001b[22m\n\u001b[2m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[22m\n\u001b[2m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[22m\n\u001b[2m    at Popper (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:436:11)\u001b[22m\n\u001b[2m    at Tooltip (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:998:5)\u001b[22m\n\u001b[2m    at li\u001b[22m\n\u001b[2m    at SidebarMenuItem (http://localhost:5000/src/components/ui/sidebar.tsx:694:28)\u001b[22m\n\u001b[2m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[22m\n\u001b[2m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[22m\n\u001b[2m    at ul\u001b[22m\n\u001b[2m    at SidebarMenu (http://localhost:5000/src/components/ui/sidebar.tsx:672:24)\u001b[22m\n\u001b[2m    at div\u001b[22m\n\u001b[2m    at SidebarGroupContent (http://localhost:5000/src/components/ui/sidebar.tsx:648:3)\u001b[22m\n\u001b[2m    at div\u001b[22m\n\u001b[2m    at SidebarGroup (http://localhost:5000/src/components/ui/sidebar.tsx:561:25)\u001b[22m\n\u001b[2m    at div\u001b[22m\n\u001b[2m    at SidebarContent (http://localhost:5000/src/components/ui/sidebar.tsx:536:27)\u001b[22m\n\u001b[2m    at div\u001b[22m\n\u001b[2m    at div\u001b[22m\n\u001b[2m    at div\u001b[22m\n\u001b[2m    at Sidebar (http://localhost:5000/src/components/ui/sidebar.tsx:151:3)\u001b[22m\n\u001b[2m    at PublicSidebar (http://localhost:5000/src/components/home/public-sidebar.tsx:58:33)\u001b[22m\n\u001b[2m    at div\u001b[22m\n\u001b[2m    at div\u001b[22m\n\u001b[2m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[22m\n\u001b[2m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[22m\n\u001b[2m    at SidebarProvider (http://localhost:5000/src/components/ui/sidebar.tsx:59:3)\u001b[22m\n\u001b[2m    at PublicHome (http://localhost:5000/src/pages/public/home.tsx:73:32)\u001b[22m\n\u001b[2m    at Route (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:322:16)\u001b[22m\n\u001b[2m    at Switch (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:378:17)\u001b[22m\n\u001b[2m    at Suspense\u001b[22m\n\u001b[2m    at AppRouter\u001b[22m\n\u001b[2m    at ErrorBoundary (http://localhost:5000/src/components/error-boundary.tsx:10:5)\u001b[22m\n\u001b[2m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[22m\n\u001b[2m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[22m\n\u001b[2m    at AuthProvider (http://localhost:5000/src/lib/auth.tsx:22:32)\u001b[22m\n\u001b[2m    at QueryClientProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@tanstack_react-query.js?v=ed07e189:2747:3)\u001b[22m\n\u001b[2m    at App\u001b[22m\n\u001b[2m    at div\u001b[22m\n\u001b[2m    at ContentProtectionProvider (http://localhost:5000/src/components/content-protection.tsx:218:45); Warning: Function components cannot be given refs. Attempts to access this ref will fail. Did you mean to use React.forwardRef()?%s%s \u001b[22m\n\n\u001b[2mCheck the render method of `Primitive.button.SlotClone`. \u001b[22m\n\u001b[2m    at SidebarMenuButton (http://localhost:5000/src/components/ui/sidebar.tsx:737:3)\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:444:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:1090:13\u001b[22m\n\u001b[2m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[22m\n\u001b[2m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[22m\n\u001b[2m    at Popper (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:436:11)\u001b[22m\n\u001b[2m    at Tooltip (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:998:5)\u001b[22m\n\u001b[2m    at li\u001b[22m\n\u001b[2m    at SidebarMenuItem (http://localhost:5000/src/components/ui/sidebar.tsx:694:28)\u001b[22m\n\u001b[2m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[22m\n\u001b[2m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[22m\n\u001b[2m    at ul\u001b[22m\n\u001b[2m    at SidebarMenu (http://localhost:5000/src/components/ui/sidebar.tsx:672:24)\u001b[22m\n\u001b[2m    at div\u001b[22m\n\u001b[2m    at SidebarGroupContent (http://localhost:5000/src/components/ui/sidebar.tsx:648:3)\u001b[22m\n\u001b[2m    at div\u001b[22m\n\u001b[2m    at SidebarGroup (http://localhost:5000/src/components/ui/sidebar.tsx:561:25)\u001b[22m\n\u001b[2m    at div\u001b[22m\n\u001b[2m    at SidebarContent (http://localhost:5000/src/components/ui/sidebar.tsx:536:27)\u001b[22m\n\u001b[2m    at div\u001b[22m\n\u001b[2m    at div\u001b[22m\n\u001b[2m    at div\u001b[22m\n\u001b[2m    at Sidebar (http://localhost:5000/src/components/ui/sidebar.tsx:151:3)\u001b[22m\n\u001b[2m    at PublicSidebar (http://localhost:5000/src/components/home/public-sidebar.tsx:58:33)\u001b[22m\n\u001b[2m    at div\u001b[22m\n\u001b[2m    at div\u001b[22m\n\u001b[2m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[22m\n\u001b[2m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[22m\n\u001b[2m    at SidebarProvider (http://localhost:5000/src/components/ui/sidebar.tsx:59:3)\u001b[22m\n\u001b[2m    at PublicHome (http://localhost:5000/src/pages/public/home.tsx:73:32)\u001b[22m\n\u001b[2m    at Route (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:322:16)\u001b[22m\n\u001b[2m    at Switch (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:378:17)\u001b[22m\n\u001b[2m    at Suspense\u001b[22m\n\u001b[2m    at AppRouter\u001b[22m\n\u001b[2m    at ErrorBoundary (http://localhost:5000/src/components/error-boundary.tsx:10:5)\u001b[22m\n\u001b[2m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[22m\n\u001b[2m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[22m\n\u001b[2m    at AuthProvider (http://localhost:5000/src/lib/auth.tsx:22:32)\u001b[22m\n\u001b[2m    at QueryClientProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@tanstack_react-query.js?v=ed07e189:2747:3)\u001b[22m\n\u001b[2m    at App\u001b[22m\n\u001b[2m    at div\u001b[22m\n\u001b[2m    at ContentProtectionProvider (http://localhost:5000/src/components/content-protection.tsx:218:45)\u001b[22m\n\n\u001b[2m\u001b[2mexpect(\u001b[2m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[2mtoHaveLength\u001b[2m(\u001b[2m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[2m\u001b[22m\n\n\u001b[2mExpected length: \u001b[32m0\u001b[39m\u001b[22m\n\u001b[2mReceived length: \u001b[31m2\u001b[39m\u001b[22m\n\u001b[2mReceived array:  \u001b[31m[\"Warning: Function components cannot be given refs. Attempts to access this ref will fail. Did you mean to use React.forwardRef()?%s%s··\u001b[39m\u001b[22m\n\u001b[2m\u001b[31mCheck the render method of `Primitive.button.SlotClone`.·\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at SidebarMenuButton (http://localhost:5000/src/components/ui/sidebar.tsx:737:3)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:444:13\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:1090:13\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at Popper (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:436:11)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at Tooltip (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:998:5)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at li\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at SidebarMenuItem (http://localhost:5000/src/components/ui/sidebar.tsx:694:28)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at ul\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at SidebarMenu (http://localhost:5000/src/components/ui/sidebar.tsx:672:24)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at div\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at SidebarGroupContent (http://localhost:5000/src/components/ui/sidebar.tsx:648:3)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at div\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at SidebarGroup (http://localhost:5000/src/components/ui/sidebar.tsx:561:25)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at div\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at SidebarContent (http://localhost:5000/src/components/ui/sidebar.tsx:536:27)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at div\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at div\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at div\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at Sidebar (http://localhost:5000/src/components/ui/sidebar.tsx:151:3)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at PublicSidebar (http://localhost:5000/src/components/home/public-sidebar.tsx:58:33)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at div\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at div\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at SidebarProvider (http://localhost:5000/src/components/ui/sidebar.tsx:59:3)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at PublicHome (http://localhost:5000/src/pages/public/home.tsx:73:32)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at Route (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:322:16)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at Switch (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:378:17)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at Suspense\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at AppRouter\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at ErrorBoundary (http://localhost:5000/src/components/error-boundary.tsx:10:5)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at AuthProvider (http://localhost:5000/src/lib/auth.tsx:22:32)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at QueryClientProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@tanstack_react-query.js?v=ed07e189:2747:3)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at App\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at div\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at ContentProtectionProvider (http://localhost:5000/src/components/content-protection.tsx:218:45)\", \"Warning: Function components cannot be given refs. Attempts to access this ref will fail. Did you mean to use React.forwardRef()?%s%s··\u001b[39m\u001b[22m\n\u001b[2m\u001b[31mCheck the render method of `Primitive.button.SlotClone`.·\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at SidebarMenuButton (http://localhost:5000/src/components/ui/sidebar.tsx:737:3)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:444:13\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:1090:13\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at Popper (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:436:11)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at Tooltip (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:998:5)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at li\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at SidebarMenuItem (http://localhost:5000/src/components/ui/sidebar.tsx:694:28)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at ul\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at SidebarMenu (http://localhost:5000/src/components/ui/sidebar.tsx:672:24)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at div\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at SidebarGroupContent (http://localhost:5000/src/components/ui/sidebar.tsx:648:3)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at div\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at SidebarGroup (http://localhost:5000/src/components/ui/sidebar.tsx:561:25)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at div\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at SidebarContent (http://localhost:5000/src/components/ui/sidebar.tsx:536:27)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at div\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at div\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at div\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at Sidebar (http://localhost:5000/src/components/ui/sidebar.tsx:151:3)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at PublicSidebar (http://localhost:5000/src/components/home/public-sidebar.tsx:58:33)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at div\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at div\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at SidebarProvider (http://localhost:5000/src/components/ui/sidebar.tsx:59:3)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at PublicHome (http://localhost:5000/src/pages/public/home.tsx:73:32)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at Route (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:322:16)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at Switch (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:378:17)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at Suspense\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at AppRouter\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at ErrorBoundary (http://localhost:5000/src/components/error-boundary.tsx:10:5)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at AuthProvider (http://localhost:5000/src/lib/auth.tsx:22:32)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at QueryClientProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@tanstack_react-query.js?v=ed07e189:2747:3)\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at App\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at div\u001b[39m\u001b[22m\n\u001b[2m\u001b[31m    at ContentProtectionProvider (http://localhost:5000/src/components/content-protection.tsx:218:45)\"]\u001b[39m\u001b[22m\n\u001b[2m    at SidebarMenuButton (http://localhost:5000/src/components/ui/sidebar.tsx:737:3)\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:444:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:1090:13\u001b[22m\n\u001b[2m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[22m\n\u001b[2m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[22m\n\u001b[2m    at Popper (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:436:11)\u001b[22m\n\u001b[2m    at Tooltip (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:998:5)\u001b[22m\n\u001b[2m    at SidebarMenuItem (http://localhost:5000/src/components/ui/sidebar.tsx:694:28)\u001b[22m\n\u001b[2m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[22m\n\u001b[2m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[22m\n\u001b[2m    at SidebarMenu (http://localhost:5000/src/components/ui/sidebar.tsx:672:24)\u001b[22m\n\u001b[2m    at SidebarGroupContent (http://localhost:5000/src/components/ui/sidebar.tsx:648:3)\u001b[22m\n\u001b[2m    at SidebarGroup (http://localhost:5000/src/components/ui/sidebar.tsx:561:25)\u001b[22m\n\u001b[2m    at SidebarContent (http://localhost:5000/src/components/ui/sidebar.tsx:536:27)\u001b[22m\n\u001b[2m    at Sidebar (http://localhost:5000/src/components/ui/sidebar.tsx:151:3)\u001b[22m\n\u001b[2m    at PublicSidebar (http://localhost:5000/src/components/home/public-sidebar.tsx:58:33)\u001b[22m\n\u001b[2m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[22m\n\u001b[2m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[22m\n\u001b[2m    at SidebarProvider (http://localhost:5000/src/components/ui/sidebar.tsx:59:3)\u001b[22m\n\u001b[2m    at PublicHome (http://localhost:5000/src/pages/public/home.tsx:73:32)\u001b[22m\n\u001b[2m    at Route (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:322:16)\u001b[22m\n\u001b[2m    at Switch (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:378:17)\u001b[22m\n\u001b[2m    at ErrorBoundary (http://localhost:5000/src/components/error-boundary.tsx:10:5)\u001b[22m\n\u001b[2m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[22m\n\u001b[2m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[22m\n\u001b[2m    at AuthProvider (http://localhost:5000/src/lib/auth.tsx:22:32)\u001b[22m\n\u001b[2m    at QueryClientProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@tanstack_react-query.js?v=ed07e189:2747:3)\u001b[22m\n\u001b[2m    at SidebarMenuButton (http://localhost:5000/src/components/ui/sidebar.tsx:737:3)\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:97:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:74:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:186:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:444:13\u001b[22m\n\u001b[2m    at http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:1090:13\u001b[22m\n\u001b[2m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[22m\n\u001b[2m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[22m\n\u001b[2m    at Popper (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:436:11)\u001b[22m\n\u001b[2m    at Tooltip (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:998:5)\u001b[22m\n\u001b[2m    at SidebarMenuItem (http://localhost:5000/src/components/ui/sidebar.tsx:694:28)\u001b[22m\n\u001b[2m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[22m\n\u001b[2m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[22m\n\u001b[2m    at SidebarMenu (http://localhost:5000/src/components/ui/sidebar.tsx:672:24)\u001b[22m\n\u001b[2m    at SidebarGroupContent (http://localhost:5000/src/components/ui/sidebar.tsx:648:3)\u001b[22m\n\u001b[2m    at SidebarGroup (http://localhost:5000/src/components/ui/sidebar.tsx:561:25)\u001b[22m\n\u001b[2m    at SidebarContent (http://localhost:5000/src/components/ui/sidebar.tsx:536:27)\u001b[22m\n\u001b[2m    at Sidebar (http://localhost:5000/src/components/ui/sidebar.tsx:151:3)\u001b[22m\n\u001b[2m    at PublicSidebar (http://localhost:5000/src/components/home/public-sidebar.tsx:58:33)\u001b[22m\n\u001b[2m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[22m\n\u001b[2m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[22m\n\u001b[2m    at SidebarProvider (http://localhost:5000/src/components/ui/sidebar.tsx:59:3)\u001b[22m\n\u001b[2m    at PublicHome (http://localhost:5000/src/pages/public/home.tsx:73:32)\u001b[22m\n\u001b[2m    at Route (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:322:16)\u001b[22m\n\u001b[2m    at Switch (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=ed07e189:378:17)\u001b[22m\n\u001b[2m    at ErrorBoundary (http://localhost:5000/src/components/error-boundary.tsx:10:5)\u001b[22m\n\u001b[2m    at Provider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-6BRII5CC.js?v=ed07e189:37:15)\u001b[22m\n\u001b[2m    at TooltipProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=ed07e189:954:5)\u001b[22m\n\u001b[2m    at AuthProvider (http://localhost:5000/src/lib/auth.tsx:22:32)\u001b[22m\n\u001b[2m    at QueryClientProvider (http://localhost:5000/@fs/home/runner/workspace/node_modules/.vite/deps/@tanstack_react-query.js?v=ed07e189:2747:3)\u001b[22m\n\u001b[2m    at ContentProtectionProvider (http://localhost:5000/src/components/content-protection.tsx:218:45)\u001b[22m\n\u001b[2m    at /home/runner/workspace/tests/e2e/deployment.spec.ts:63:7\u001b[22m"
+                        }
+                      ],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:18.179Z",
+                      "annotations": [],
+                      "attachments": [
+                        {
+                          "name": "error-context",
+                          "contentType": "text/markdown",
+                          "path": "/home/runner/workspace/test-results/deployment-stale-bundle-de-4827e--fires-on-initial-page-load-chromium/error-context.md"
+                        }
+                      ],
+                      "errorLocation": {
+                        "file": "http://localhost:5000/src/components/ui/sidebar.tsx",
+                        "column": 3,
+                        "line": 737
+                      }
+                    }
+                  ],
+                  "status": "unexpected"
+                }
+              ],
+              "id": "f3e554c6199c48d65fc5-84e91ff626be2f39acf6",
+              "file": "deployment.spec.ts",
+              "line": 40,
+              "column": 3
+            },
+            {
+              "title": "index.html references a JS bundle with content hash",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 4700,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [
+                        {
+                          "text": "[DEPLOYMENT] WARNING: served bundle has no content hash — dev build detected. Production deployments MUST use hashed bundles. Set ENFORCE_BUNDLE_INTEGRITY=true to make this a hard failure.\n"
+                        }
+                      ],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:22.075Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "f3e554c6199c48d65fc5-61e02111086d09477a40",
+              "file": "deployment.spec.ts",
+              "line": 66,
+              "column": 3
+            },
+            {
+              "title": "served bundle hash matches build output in dist/ (stale bundle detection)",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "No hashed JS bundles found in dist/ — cannot verify parity",
+                      "location": {
+                        "file": "/home/runner/workspace/tests/e2e/deployment.spec.ts",
+                        "line": 117,
+                        "column": 12
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 75,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:27.084Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "No hashed JS bundles found in dist/ — cannot verify parity",
+                          "location": {
+                            "file": "/home/runner/workspace/tests/e2e/deployment.spec.ts",
+                            "line": 117,
+                            "column": 12
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "f3e554c6199c48d65fc5-c649375f7c5027636094",
+              "file": "deployment.spec.ts",
+              "line": 100,
+              "column": 3
+            },
+            {
+              "title": "critical UI symbols render correctly on page load",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 1371,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:27.176Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "f3e554c6199c48d65fc5-056a3f6e5493eaef8b80",
+              "file": "deployment.spec.ts",
+              "line": 148,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "protocol.spec.ts",
+      "file": "protocol.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Tier 3A: UI structure (no session required)",
+          "file": "protocol.spec.ts",
+          "line": 108,
+          "column": 6,
+          "specs": [
+            {
+              "title": "page loads without JavaScript errors",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 3312,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:28.583Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "2c960ed285739561ec94-5d0d919392c040934bdb",
+              "file": "protocol.spec.ts",
+              "line": 109,
+              "column": 3
+            },
+            {
+              "title": "page title is branded (not Vite default)",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 380,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:31.908Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "2c960ed285739561ec94-85e16fb0c114fa56538b",
+              "file": "protocol.spec.ts",
+              "line": 127,
+              "column": 3
+            },
+            {
+              "title": "analyze page loads and shows input area",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 754,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:32.306Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "2c960ed285739561ec94-c673c8496093213764f7",
+              "file": "protocol.spec.ts",
+              "line": 134,
+              "column": 3
+            },
+            {
+              "title": "analyze page shows run-protocol button",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 768,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:33.072Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "2c960ed285739561ec94-dd8726b6e06286ff9397",
+              "file": "protocol.spec.ts",
+              "line": 140,
+              "column": 3
+            },
+            {
+              "title": "analyze page idle: input + run button visible, no JS error on load",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2356,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:33.849Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "2c960ed285739561ec94-5e5d01cce0cfeff0fee0",
+              "file": "protocol.spec.ts",
+              "line": 146,
+              "column": 3
+            },
+            {
+              "title": "floating mini cog does not overlap input area at 1280px width",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 1391,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:36.218Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "2c960ed285739561ec94-f70e63c87783ac655e3b",
+              "file": "protocol.spec.ts",
+              "line": 170,
+              "column": 3
+            },
+            {
+              "title": "main cog click: phase detail panel opens (skips if sigil not visible on idle)",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "Engine sigil not visible on idle page — requires active session. This test runs after a session completes in Tier 3B.",
+                      "location": {
+                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                        "line": 206,
+                        "column": 12
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 2367,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:37.620Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "Engine sigil not visible on idle page — requires active session. This test runs after a session completes in Tier 3B.",
+                          "location": {
+                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                            "line": 206,
+                            "column": 12
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "2c960ed285739561ec94-5b9da6ddddac9b678b23",
+              "file": "protocol.spec.ts",
+              "line": 199,
+              "column": 3
+            },
+            {
+              "title": "after panel close, input area is still clickable (skips if panel not accessible on idle)",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2368,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:40.000Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "2c960ed285739561ec94-f32133532d7351445e41",
+              "file": "protocol.spec.ts",
+              "line": 233,
+              "column": 3
+            },
+            {
+              "title": "Δ (delta) symbol renders as proper Unicode on page load",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2303,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:42.380Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "2c960ed285739561ec94-4f62276591c30e267cf3",
+              "file": "protocol.spec.ts",
+              "line": 277,
+              "column": 3
+            },
+            {
+              "title": "sidebar toggle button is present and clickable",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 406,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:44.697Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "2c960ed285739561ec94-2ea78800e9eb86874648",
+              "file": "protocol.spec.ts",
+              "line": 290,
+              "column": 3
+            },
+            {
+              "title": "invite gate: accessing analyze page without invite code is handled gracefully",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2310,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:45.115Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "2c960ed285739561ec94-1a905ceebbe3e9429f2f",
+              "file": "protocol.spec.ts",
+              "line": 300,
+              "column": 3
+            }
+          ]
+        },
+        {
+          "title": "Tier 3B: Session lifecycle (requires invite code)",
+          "file": "protocol.spec.ts",
+          "line": 314,
+          "column": 6,
+          "specs": [
+            {
+              "title": "invite code cookie allows session creation and protocol execution",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "E2E_TEST_INVITE_CODE env var not set — skipping session lifecycle tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                      "location": {
+                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                        "line": 317,
+                        "column": 12
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 1,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:47.435Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "E2E_TEST_INVITE_CODE env var not set — skipping session lifecycle tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                          "location": {
+                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                            "line": 317,
+                            "column": 12
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "2c960ed285739561ec94-85f46d00e3361bc4bb57",
+              "file": "protocol.spec.ts",
+              "line": 325,
+              "column": 3
+            },
+            {
+              "title": "session starts: progress indicator appears after submit",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "E2E_TEST_INVITE_CODE env var not set — skipping session lifecycle tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                      "location": {
+                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                        "line": 317,
+                        "column": 12
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 1,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:47.458Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "E2E_TEST_INVITE_CODE env var not set — skipping session lifecycle tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                          "location": {
+                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                            "line": 317,
+                            "column": 12
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "2c960ed285739561ec94-ce4de22e50a3d27b191b",
+              "file": "protocol.spec.ts",
+              "line": 339,
+              "column": 3
+            },
+            {
+              "title": "submit then cancel: no hung spinner, no crash",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "E2E_TEST_INVITE_CODE env var not set — skipping session lifecycle tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                      "location": {
+                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                        "line": 317,
+                        "column": 12
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 1,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:47.478Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "E2E_TEST_INVITE_CODE env var not set — skipping session lifecycle tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                          "location": {
+                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                            "line": 317,
+                            "column": 12
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "2c960ed285739561ec94-bf448065545c9c18eb3c",
+              "file": "protocol.spec.ts",
+              "line": 360,
+              "column": 3
+            },
+            {
+              "title": "navigate away and return: input area is still accessible",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "E2E_TEST_INVITE_CODE env var not set — skipping session lifecycle tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                      "location": {
+                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                        "line": 317,
+                        "column": 12
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 1,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:47.489Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "E2E_TEST_INVITE_CODE env var not set — skipping session lifecycle tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                          "location": {
+                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                            "line": 317,
+                            "column": 12
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "2c960ed285739561ec94-2e7f784a179d4d861ce4",
+              "file": "protocol.spec.ts",
+              "line": 385,
+              "column": 3
+            },
+            {
+              "title": "no fatal JS errors during a running session",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "E2E_TEST_INVITE_CODE env var not set — skipping session lifecycle tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                      "location": {
+                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                        "line": 317,
+                        "column": 12
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 0,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:47.499Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "E2E_TEST_INVITE_CODE env var not set — skipping session lifecycle tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                          "location": {
+                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                            "line": 317,
+                            "column": 12
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "2c960ed285739561ec94-0eb694e4b2db0ed82045",
+              "file": "protocol.spec.ts",
+              "line": 402,
+              "column": 3
+            }
+          ]
+        },
+        {
+          "title": "Tier 3C: Output integrity (standard protocol contract)",
+          "file": "protocol.spec.ts",
+          "line": 438,
+          "column": 6,
+          "specs": [
+            {
+              "title": "completed session: synthesized output is non-empty",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "E2E_TEST_INVITE_CODE env var not set — skipping output integrity tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                      "location": {
+                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                        "line": 441,
+                        "column": 12
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 1,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:47.507Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "E2E_TEST_INVITE_CODE env var not set — skipping output integrity tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                          "location": {
+                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                            "line": 441,
+                            "column": 12
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "2c960ed285739561ec94-7581feace20cbe42250d",
+              "file": "protocol.spec.ts",
+              "line": 449,
+              "column": 3
+            },
+            {
+              "title": "completed session: output contains no internal field leaks",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "E2E_TEST_INVITE_CODE env var not set — skipping output integrity tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                      "location": {
+                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                        "line": 441,
+                        "column": 12
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 1,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:47.524Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "E2E_TEST_INVITE_CODE env var not set — skipping output integrity tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                          "location": {
+                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                            "line": 441,
+                            "column": 12
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "2c960ed285739561ec94-58a0a79df3dfbee90a57",
+              "file": "protocol.spec.ts",
+              "line": 465,
+              "column": 3
+            },
+            {
+              "title": "completed session: output contains no template artifact strings",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "E2E_TEST_INVITE_CODE env var not set — skipping output integrity tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                      "location": {
+                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                        "line": 441,
+                        "column": 12
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 1,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:47.536Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "E2E_TEST_INVITE_CODE env var not set — skipping output integrity tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                          "location": {
+                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                            "line": 441,
+                            "column": 12
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "2c960ed285739561ec94-0fdb2cb772a950fd262d",
+              "file": "protocol.spec.ts",
+              "line": 483,
+              "column": 3
+            },
+            {
+              "title": "completed session: result panel renders without crash",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "E2E_TEST_INVITE_CODE env var not set — skipping output integrity tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                      "location": {
+                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                        "line": 441,
+                        "column": 12
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 1,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:47.548Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "E2E_TEST_INVITE_CODE env var not set — skipping output integrity tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                          "location": {
+                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                            "line": 441,
+                            "column": 12
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "2c960ed285739561ec94-113f95aa452a0ccef37a",
+              "file": "protocol.spec.ts",
+              "line": 501,
+              "column": 3
+            },
+            {
+              "title": "long-form prompt: synthesized output is non-empty and complete",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "E2E_TEST_INVITE_CODE env var not set — skipping output integrity tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                      "location": {
+                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                        "line": 441,
+                        "column": 12
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 1,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:47.561Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "E2E_TEST_INVITE_CODE env var not set — skipping output integrity tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                          "location": {
+                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                            "line": 441,
+                            "column": 12
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "2c960ed285739561ec94-ea12b5039cea32d15b5e",
+              "file": "protocol.spec.ts",
+              "line": 521,
+              "column": 3
+            }
+          ]
+        },
+        {
+          "title": "Tier 3D: IDM feature-path tests (IDM execution branch only)",
+          "file": "protocol.spec.ts",
+          "line": 571,
+          "column": 6,
+          "specs": [
+            {
+              "title": "[IDM] happy-path: short prompt produces all IDM output sections",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "IDM feature-path tests require both E2E_TEST_INVITE_CODE and E2E_IDM_MODE=true. These tests assert IDM-specific output format (Decision, Why this is the right call, etc.) and must NOT run as part of the standard protocol test suite.",
+                      "location": {
+                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                        "line": 574,
+                        "column": 12
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 2,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:47.573Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "IDM feature-path tests require both E2E_TEST_INVITE_CODE and E2E_IDM_MODE=true. These tests assert IDM-specific output format (Decision, Why this is the right call, etc.) and must NOT run as part of the standard protocol test suite.",
+                          "location": {
+                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                            "line": 574,
+                            "column": 12
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "2c960ed285739561ec94-2834c8773e381546483c",
+              "file": "protocol.spec.ts",
+              "line": 583,
+              "column": 3
+            },
+            {
+              "title": "[IDM] happy-path: long prompt produces all IDM output sections",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "IDM feature-path tests require both E2E_TEST_INVITE_CODE and E2E_IDM_MODE=true. These tests assert IDM-specific output format (Decision, Why this is the right call, etc.) and must NOT run as part of the standard protocol test suite.",
+                      "location": {
+                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                        "line": 574,
+                        "column": 12
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 1,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:47.585Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "IDM feature-path tests require both E2E_TEST_INVITE_CODE and E2E_IDM_MODE=true. These tests assert IDM-specific output format (Decision, Why this is the right call, etc.) and must NOT run as part of the standard protocol test suite.",
+                          "location": {
+                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                            "line": 574,
+                            "column": 12
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "2c960ed285739561ec94-c734cf4b3283a64c0ed7",
+              "file": "protocol.spec.ts",
+              "line": 600,
+              "column": 3
+            },
+            {
+              "title": "[IDM] nextAction section must be exactly 1 sentence",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "IDM feature-path tests require both E2E_TEST_INVITE_CODE and E2E_IDM_MODE=true. These tests assert IDM-specific output format (Decision, Why this is the right call, etc.) and must NOT run as part of the standard protocol test suite.",
+                      "location": {
+                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                        "line": 574,
+                        "column": 12
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 1,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:47.595Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "IDM feature-path tests require both E2E_TEST_INVITE_CODE and E2E_IDM_MODE=true. These tests assert IDM-specific output format (Decision, Why this is the right call, etc.) and must NOT run as part of the standard protocol test suite.",
+                          "location": {
+                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                            "line": 574,
+                            "column": 12
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "2c960ed285739561ec94-b1331525234ab0fbd99c",
+              "file": "protocol.spec.ts",
+              "line": 626,
+              "column": 3
+            },
+            {
+              "title": "[IDM] reversal section must have >= 2 bullets when 'unless' keyword is present",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "IDM feature-path tests require both E2E_TEST_INVITE_CODE and E2E_IDM_MODE=true. These tests assert IDM-specific output format (Decision, Why this is the right call, etc.) and must NOT run as part of the standard protocol test suite.",
+                      "location": {
+                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                        "line": 574,
+                        "column": 12
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 1,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 1,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T08:17:47.607Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "IDM feature-path tests require both E2E_TEST_INVITE_CODE and E2E_IDM_MODE=true. These tests assert IDM-specific output format (Decision, Why this is the right call, etc.) and must NOT run as part of the standard protocol test suite.",
+                          "location": {
+                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                            "line": 574,
+                            "column": 12
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "2c960ed285739561ec94-1f595881ff511949f186",
+              "file": "protocol.spec.ts",
+              "line": 660,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-04-04T08:17:11.519Z",
+    "duration": 36193.233,
+    "expected": 14,
+    "skipped": 16,
+    "unexpected": 1,
+    "flaky": 0
+  }
+}
