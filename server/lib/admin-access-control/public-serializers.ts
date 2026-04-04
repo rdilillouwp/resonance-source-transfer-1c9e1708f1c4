@@ -157,14 +157,14 @@ const COMPARATIVE_ANALYSIS_ALLOWED_KEYS = new Set([
   "bullets",
 ]);
 
-export function serializeSessionViewForPublic(payload: Record<string, unknown>): Record<string, unknown> {
+export function serializeSessionViewForPublic(payload: Record<string, unknown>, overrideIsAdmin?: boolean): Record<string, unknown> {
   const output: Record<string, unknown> = {};
   for (const key of Object.keys(payload)) {
     if (SESSION_VIEW_ALLOWED_KEYS.has(key)) {
       output[key] = payload[key];
     }
   }
-  output.isAdmin = false;
+  output.isAdmin = overrideIsAdmin === true ? true : false;
   return output;
 }
 

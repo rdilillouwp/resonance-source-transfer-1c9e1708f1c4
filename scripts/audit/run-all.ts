@@ -9,6 +9,7 @@ import { runConcurrencyTests } from "./phase-e-concurrency";
 import { runFailureTests } from "./phase-f-failure";
 import { runRestartTests } from "./phase-g-restart";
 import { runFixLoopTests } from "./phase-h-fixloop";
+import { runAdminViewAsUserTests } from "./phase-i-admin-view-as-user";
 
 interface TestResult {
   name: string;
@@ -160,6 +161,11 @@ async function main() {
     const fixResults = await runFixLoopTests(fixtures);
     allResults.push(...fixResults);
     printResults("Phase H — Final Fix Loop Regression", fixResults);
+
+    console.log("\n[Phase I] Running admin view-as-user integration tests...");
+    const adminViewResults = await runAdminViewAsUserTests(fixtures);
+    allResults.push(...adminViewResults);
+    printResults("Phase I — Admin View-As-User / forcePublic Boundary", adminViewResults);
 
   } finally {
     removeFailpointHooks();

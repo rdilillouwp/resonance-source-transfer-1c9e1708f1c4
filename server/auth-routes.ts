@@ -1049,6 +1049,38 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
     });
   });
 
+  app.post("/api/admin/report/verify-password", async (req: Request, res: Response) => {
+    try {
+      const account = await getAuthenticatedAccount(req);
+      if (!account || account.role !== "admin") {
+        return res.status(404).end();
+      }
+      const { password } = req.body;
+      if (!password || typeof password !== "string" || !password.trim()) {
+        return res.status(400).json({ message: "Password is required." });
+      }
+      const ip = req.ip || req.socket.remoteAddress || "unknown";
+      const rlKey = `admin-report-verify:${ip}:${account.id}`;
+      const rateCheck = await storage.checkAndIncrementRateLimit(rlKey, 5, 5 * 60 * 1000);
+      if (!rateCheck.allowed) {
+        return res.status(429).json({ message: "Too many attempts. Please wait before retrying." });
+      }
+      const fullAccount = await storage.getAccountById(account.id);
+      if (!fullAccount || !fullAccount.passwordHash) {
+        return res.status(400).json({ message: "Account does not have a password set." });
+      }
+      const valid = await bcrypt.compare(password, fullAccount.passwordHash);
+      if (!valid) {
+        return res.status(401).json({ message: "Incorrect password." });
+      }
+      await storage.clearRateLimit(rlKey);
+      return res.json({ verified: true });
+    } catch (err) {
+      console.error("[auth] Admin report verify-password error:", err);
+      res.status(500).json({ message: "Verification failed." });
+    }
+  });
+
   await ensureAccountTables();
   await seedAdminAccount();
 }

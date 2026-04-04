@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, type ComponentPropsWithoutRef } from "react";
+import { useState, useMemo, useEffect, type ComponentPropsWithoutRef, useRef } from "react";
 import ReactMarkdown from "react-markdown";
 import { useParams } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -8,6 +8,7 @@ import {
   Shield, CheckCircle2, Lock, Copy, Download, ChevronDown, ChevronRight,
   AlertCircle, Hash, Clock, Loader2, ExternalLink, MessageSquare, Brain,
   Zap, ArrowLeftRight, FileCheck, Award, Info, ThumbsUp, Microscope, Gauge,
+  Eye, EyeOff, ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
@@ -18,6 +19,7 @@ import { PhaseTimelineStrip, CertificationSeal, AtAGlanceBar, ConfidenceSeal, Un
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { buildProtocolOutputSections, buildExportTraceLines, triggerTextDownload, toAsciiSafe } from "@/lib/export-utils";
 import { DiffPanel } from "@/components/diff-panel";
+import { AdminReportPanel } from "@/components/admin-report-panel";
 
 interface PhaseTimelineEntry {
   phaseNumber: number | string;
@@ -75,6 +77,12 @@ interface TrustSignals {
   contradictionFlags?: ContradictionFlag[];
 }
 
+interface DecisionStateAudit {
+  authorityState?: unknown;
+  pressureState?: unknown;
+  overrideAuditTrail?: unknown[];
+}
+
 interface PublicSessionViewData {
   sessionId: number;
   status: "completed" | "hardlocked";
@@ -101,6 +109,10 @@ interface PublicSessionViewData {
   trustSignals?: TrustSignals;
   outputStatus?: "delivered" | "withheld" | "missing" | "partial" | null;
   failureReason?: string | null;
+  isAdmin?: boolean;
+  adminRawOutput?: string | null;
+  decisionStateAudit?: DecisionStateAudit | null;
+  certificationTier?: string | null;
 }
 
 interface ParsedBlock {
@@ -1476,6 +1488,138 @@ function OutcomeFeedbackPrompt({ sessionId }: { sessionId: number }) {
   );
 }
 
+function AdminPasswordGate({
+  open,
+  onOpenChange,
+  onVerified,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onVerified: () => void;
+}) {
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const handleSubmit = async () => {
+    setError(null);
+    if (!password.trim()) {
+      setError("Password is required.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await fetch("/api/admin/report/verify-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.message || "Verification failed.");
+        return;
+      }
+      if (data.verified) {
+        setPassword("");
+        setError(null);
+        onVerified();
+        onOpenChange(false);
+      } else {
+        setError("Verification failed. Please check your password.");
+      }
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") handleSubmit();
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) { setPassword(""); setError(null); } onOpenChange(o); }}>
+      <DialogContent
+        className="max-w-[min(26rem,calc(100vw-1.5rem))]"
+        style={{ background: "#070c12", border: "1px solid rgba(0,229,255,0.28)", color: "#e5e9f0" }}
+      >
+        <DialogHeader>
+          <DialogTitle
+            className="flex items-center gap-2 text-sm uppercase tracking-wider"
+            style={{ color: "#00e5ff" }}
+            data-testid="text-admin-gate-title"
+          >
+            <ShieldCheck className="w-4 h-4" />
+            Admin Report Access
+          </DialogTitle>
+          <DialogDescription className="text-sm" style={{ color: "rgba(229,233,240,0.45)" }}>
+            Re-enter your account password to unlock the full system report for this session.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3 pt-1">
+          <div>
+            <label className="text-[10px] uppercase tracking-widest block mb-1.5" style={{ color: "rgba(0,229,255,0.55)" }}>
+              Account Password
+            </label>
+            <input
+              ref={inputRef}
+              type="password"
+              value={password}
+              onChange={e => setPassword(e.target.value)}
+              onKeyDown={handleKeyDown}
+              autoFocus
+              className="w-full px-3 py-2 rounded font-mono text-sm"
+              style={{
+                background: "rgba(6,8,12,0.9)",
+                border: `1px solid ${error ? "rgba(239,68,68,0.40)" : "rgba(0,229,255,0.22)"}`,
+                color: "#e5e9f0",
+                outline: "none",
+              }}
+              data-testid="input-admin-report-password"
+              placeholder="Enter your password"
+            />
+          </div>
+          {error && (
+            <p className="text-xs font-mono" style={{ color: "rgba(239,68,68,0.80)" }} data-testid="text-admin-gate-error">
+              {error}
+            </p>
+          )}
+          <div className="flex justify-end gap-2 pt-1">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => { setPassword(""); setError(null); onOpenChange(false); }}
+              className="text-sm"
+              style={{ borderColor: "rgba(255,255,255,0.12)", color: "rgba(255,255,255,0.45)" }}
+              data-testid="button-admin-gate-cancel"
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              onClick={handleSubmit}
+              disabled={loading}
+              className="text-sm"
+              style={{
+                background: "rgba(0,229,255,0.15)",
+                border: "1px solid rgba(0,229,255,0.35)",
+                color: "#00e5ff",
+              }}
+              data-testid="button-admin-gate-submit"
+            >
+              {loading ? <Loader2 className="w-3 h-3 animate-spin mr-1.5" /> : <ShieldCheck className="w-3 h-3 mr-1.5" />}
+              Unlock Report
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function SessionView() {
   const params = useParams<{ id: string }>();
   const sessionId = Number(params.id);
@@ -1484,6 +1628,9 @@ export default function SessionView() {
   const [hardlockNoticeOpen, setHardlockNoticeOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [selectedDisplayMode, setSelectedDisplayMode] = useState<string | null>(null);
+  const [adminGateOpen, setAdminGateOpen] = useState(false);
+  const [adminReportUnlocked, setAdminReportUnlocked] = useState(false);
+  const [viewingAsUser, setViewingAsUser] = useState(false);
 
   useEffect(() => {
     if (sessionId > 0) {
@@ -1492,10 +1639,30 @@ export default function SessionView() {
     }
   }, [sessionId]);
 
+  useEffect(() => {
+    setAdminReportUnlocked(false);
+    setViewingAsUser(false);
+    setAdminGateOpen(false);
+  }, [sessionId]);
+
   const displayModeParam = selectedDisplayMode ? `?displayMode=${selectedDisplayMode}` : "";
+  const displayModeParamConnector = displayModeParam ? "&" : "?";
 
   const { data, isLoading, error } = useQuery<PublicSessionViewData>({
-    queryKey: ["/api/public/session", sessionId, "view", selectedDisplayMode],
+    queryKey: ["/api/public/session", sessionId, "view", selectedDisplayMode, "public"],
+    queryFn: async () => {
+      const res = await fetch(`/api/public/session/${sessionId}/view${displayModeParam}${displayModeParamConnector}forcePublic=true`);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ message: "Session not available" }));
+        throw new Error(err.message);
+      }
+      return res.json();
+    },
+    enabled: !isNaN(sessionId),
+  });
+
+  const { data: adminData, isLoading: adminDataLoading } = useQuery<PublicSessionViewData>({
+    queryKey: ["/api/public/session", sessionId, "view", selectedDisplayMode, "admin"],
     queryFn: async () => {
       const res = await fetch(`/api/public/session/${sessionId}/view${displayModeParam}`);
       if (!res.ok) {
@@ -1504,7 +1671,7 @@ export default function SessionView() {
       }
       return res.json();
     },
-    enabled: !isNaN(sessionId),
+    enabled: !isNaN(sessionId) && adminReportUnlocked,
   });
 
   const { data: synthesisData } = useQuery<{ sections: Array<{ title: string; content: string }>; metadata: Record<string, any> }>({
@@ -1516,8 +1683,6 @@ export default function SessionView() {
     },
     enabled: !isNaN(sessionId) && !!data,
   });
-
-  const briefData = useMemo(() => parseProtocolBrief(data?.protocolOutput ?? null), [data?.protocolOutput]);
 
   const [verifyState, setVerifyState] = useState<"idle" | "loading" | "valid" | "invalid">("idle");
   const [downloadingCert, setDownloadingCert] = useState(false);
@@ -1564,8 +1729,9 @@ export default function SessionView() {
   const handleExportReport = () => {
     if (!data) return;
     trackSaveBookmark(sessionId);
-    const doc = generateRunReportDoc(data);
-    triggerTextDownload(doc, `resonance-report-${data.proof?.runId || sessionId}.txt`);
+    const exportData = (adminReportUnlocked && adminData) ? adminData : data;
+    const doc = generateRunReportDoc(exportData);
+    triggerTextDownload(doc, `resonance-report-${exportData.proof?.runId || sessionId}.txt`);
   };
 
   const handleDownloadCertificate = async () => {
@@ -1626,10 +1792,49 @@ export default function SessionView() {
     );
   }
 
-  const hasDetails = Boolean(data.proof || (data.phaseTimeline?.length ?? 0) > 0);
+  const effectiveData = (viewingAsUser && adminReportUnlocked)
+    ? data
+    : (adminReportUnlocked && adminData)
+      ? adminData
+      : data;
+
+  const briefData = parseProtocolBrief(effectiveData?.protocolOutput ?? null);
+
+  const hasDetails = Boolean(effectiveData.proof || (effectiveData.phaseTimeline?.length ?? 0) > 0);
 
   return (
     <div className="min-h-screen" style={{ background: "#060d14" }}>
+      {data.isAdmin && viewingAsUser && adminReportUnlocked && (
+        <div
+          className="fixed bottom-0 left-0 right-0 z-50 flex items-center justify-between px-5 py-3"
+          style={{
+            background: "rgba(0,4,12,0.95)",
+            borderTop: "1px solid rgba(0,229,255,0.25)",
+            backdropFilter: "blur(8px)",
+          }}
+          data-testid="admin-viewing-as-user-banner"
+        >
+          <div className="flex items-center gap-2">
+            <Eye className="w-4 h-4 shrink-0" style={{ color: "rgba(0,229,255,0.70)" }} />
+            <span className="text-sm font-mono" style={{ color: "rgba(0,229,255,0.80)" }}>
+              Viewing as User — this is exactly what end users see
+            </span>
+          </div>
+          <button
+            onClick={() => setViewingAsUser(false)}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono transition-colors hover:opacity-80 shrink-0"
+            style={{
+              background: "rgba(0,229,255,0.10)",
+              border: "1px solid rgba(0,229,255,0.25)",
+              color: "rgba(0,229,255,0.85)",
+            }}
+            data-testid="button-back-to-admin-report"
+          >
+            <EyeOff className="w-3 h-3" />
+            Back to Admin Report
+          </button>
+        </div>
+      )}
       <div className="fixed inset-0 pointer-events-none overflow-hidden" style={{ zIndex: 0 }}>
         <div className="absolute inset-0 neural-grid" />
         <div className="absolute top-[-5%] left-[15%] w-[600px] h-[500px] ambient-glow-gold" />
@@ -1705,25 +1910,26 @@ export default function SessionView() {
           </div>
         </div>
 
-        <CompactHeader data={data} />
+        <CompactHeader data={effectiveData} />
 
         <DecisionHeadline
-          decision={briefData.decision || (data.status === "hardlocked" ? "Analysis could not be completed due to a conflict in the input." : "Analysis complete — see full results below.")}
-          status={data.status}
-          confidence={data.trustSignals?.confidenceLevel}
+          decision={briefData.decision || (effectiveData.status === "hardlocked" ? "Analysis could not be completed due to a conflict in the input." : "Analysis complete — see full results below.")}
+          status={effectiveData.status}
+          confidence={effectiveData.trustSignals?.confidenceLevel}
         />
 
-        <ActionBlock brief={briefData} status={data.status} />
+        <ActionBlock brief={briefData} status={effectiveData.status} />
 
-        {data.trustSignals?.confidenceLevel && (
+        {effectiveData.trustSignals?.confidenceLevel && (
           <div className="mb-4">
             <ConfidenceSeal
-              level={data.trustSignals.confidenceLevel}
+              level={effectiveData.trustSignals.confidenceLevel}
               justification={buildEnhancedConfidenceJustification(
-                data.trustSignals.confidenceLevel,
-                data.trustSignals.confidenceJustification ?? null,
-                data.totalRetries,
+                effectiveData.trustSignals.confidenceLevel,
+                effectiveData.trustSignals.confidenceJustification ?? null,
+                effectiveData.totalRetries,
               )}
+              qualityGatePassed={effectiveData.trustSignals.qualityGatePassed}
             />
           </div>
         )}
@@ -1739,59 +1945,59 @@ export default function SessionView() {
 
         <div className="mb-4">
           <UncertaintySection
-            assumptions={data.trustSignals?.uncertaintyAnalysis?.assumptions}
-            unknowns={data.trustSignals?.uncertaintyAnalysis?.unknowns}
-            failurePoints={data.trustSignals?.uncertaintyAnalysis?.failurePoints}
-            simulatedMemoryNote={data.trustSignals?.simulatedMemoryNote}
+            assumptions={effectiveData.trustSignals?.uncertaintyAnalysis?.assumptions}
+            unknowns={effectiveData.trustSignals?.uncertaintyAnalysis?.unknowns}
+            failurePoints={effectiveData.trustSignals?.uncertaintyAnalysis?.failurePoints}
+            simulatedMemoryNote={effectiveData.trustSignals?.simulatedMemoryNote}
           />
         </div>
 
-        <StatusRibbon status={data.status} confidence={data.trustSignals?.confidenceLevel} />
+        <StatusRibbon status={effectiveData.status} confidence={effectiveData.trustSignals?.confidenceLevel} />
 
-        <AtAGlanceSummary data={data} />
+        <AtAGlanceSummary data={effectiveData} />
 
         <div className="mb-4">
           <ScopeConstraintsBanner
-            routePhaseCount={data.routePhaseCount}
-            completedCount={data.completedCount}
-            valuePerRunScore={data.trustSignals?.valuePerRunScore}
-            confidenceLevel={data.trustSignals?.confidenceLevel}
+            routePhaseCount={effectiveData.routePhaseCount}
+            completedCount={effectiveData.completedCount}
+            valuePerRunScore={effectiveData.trustSignals?.valuePerRunScore}
+            confidenceLevel={effectiveData.trustSignals?.confidenceLevel}
           />
         </div>
 
-        {data.trustSignals?.contradictionFlags && data.trustSignals.contradictionFlags.length > 0 && (
+        {effectiveData.trustSignals?.contradictionFlags && effectiveData.trustSignals.contradictionFlags.length > 0 && (
           <div className="mb-4">
             <ContradictionFlagsPanel
-              flags={data.trustSignals.contradictionFlags}
+              flags={effectiveData.trustSignals.contradictionFlags}
               onRerunWithAlternative={(flag) => {
-                const enriched = `${data.userInput || ""}\n\n---\nAlternative Interpretation Requested:\nInstead of assuming: ${flag.assumptionMade}\nPlease analyze using this alternative: ${flag.alternativeInterpretation}`;
+                const enriched = `${effectiveData.userInput || ""}\n\n---\nAlternative Interpretation Requested:\nInstead of assuming: ${flag.assumptionMade}\nPlease analyze using this alternative: ${flag.alternativeInterpretation}`;
                 window.location.href = `/?rerunInput=${encodeURIComponent(enriched)}`;
               }}
             />
           </div>
         )}
 
-        {data.selfCorrectionReport && (
-          <SelfCorrectionReportPanel report={data.selfCorrectionReport} />
+        {effectiveData.selfCorrectionReport && (
+          <SelfCorrectionReportPanel report={effectiveData.selfCorrectionReport} />
         )}
 
-        {data.status === "completed" && data.protocolOutput && (
-          <DecisionBrief brief={briefData} confidence={data.trustSignals?.confidenceLevel} />
+        {effectiveData.status === "completed" && effectiveData.protocolOutput && (
+          <DecisionBrief brief={briefData} confidence={effectiveData.trustSignals?.confidenceLevel} />
         )}
 
-        {data.userInput && (
+        {effectiveData.userInput && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.2)", border: "1px solid rgba(255,255,255,0.10)" }}>
             <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}>
               <MessageSquare className="w-3.5 h-3.5" style={{ color: "rgba(255,255,255,0.5)" }} />
               <span className="font-orbitron text-sm tracking-wider" style={{ color: "rgba(255,255,255,0.5)" }}>Your Input</span>
             </div>
             <div className="p-4">
-              <FormattedOutput text={data.userInput} testId="text-user-input" textColor="text-white/60" />
+              <FormattedOutput text={effectiveData.userInput} testId="text-user-input" textColor="text-white/60" />
             </div>
           </div>
         )}
 
-        {data.protocolOutput && briefData.mainParagraph && (
+        {effectiveData.protocolOutput && briefData.mainParagraph && (
           <CollapsibleSection
             title="Full Analysis"
             icon={<Brain className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.7)" }} />}
@@ -1831,7 +2037,7 @@ export default function SessionView() {
           </CollapsibleSection>
         )}
 
-        {data.routeProfile && (
+        {effectiveData.routeProfile && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }} data-testid="section-execution-profile">
             <div className="px-4 py-2.5 flex items-center gap-2" style={{ background: "rgba(0,229,255,0.02)" }}>
               <Zap className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.5)" }} />
@@ -1840,49 +2046,49 @@ export default function SessionView() {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-4 py-3">
               <div className="space-y-0.5">
                 <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Route Profile</div>
-                <div className="text-sm font-bold capitalize" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="text-route-profile">{data.routeProfile}</div>
+                <div className="text-sm font-bold capitalize" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="text-route-profile">{effectiveData.routeProfile}</div>
               </div>
               <div className="space-y-0.5">
                 <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Phases Executed</div>
-                <div className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="text-phases-executed">{data.completedCount}/{data.routePhaseCount}</div>
+                <div className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="text-phases-executed">{effectiveData.completedCount}/{effectiveData.routePhaseCount}</div>
               </div>
               <div className="space-y-0.5">
                 <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Integrity Score</div>
-                <div className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="text-integrity-score">{data.integrityScore}%</div>
+                <div className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="text-integrity-score">{effectiveData.integrityScore}%</div>
               </div>
-              {data.totalRetries > 0 && (
+              {effectiveData.totalRetries > 0 && (
                 <div className="space-y-0.5">
                   <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Self-Corrections</div>
-                  <div className="text-sm font-bold" style={{ color: "rgba(255,191,0,0.7)" }} data-testid="text-retries">{data.totalRetries}</div>
+                  <div className="text-sm font-bold" style={{ color: "rgba(255,191,0,0.7)" }} data-testid="text-retries">{effectiveData.totalRetries}</div>
                 </div>
               )}
             </div>
           </div>
         )}
 
-        {data.protocolOutput && data.standardOutput && (
+        {effectiveData.protocolOutput && effectiveData.standardOutput && (
           <CollapsibleSection
             title="Comparative Analysis"
             icon={<ArrowLeftRight className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.7)" }} />}
             testId="section-comparison"
           >
             <DiffPanel
-              baseline={data.standardOutput}
-              protocol={parseDepthPreview(data.protocolOutput).cleanOutput}
-              sessionId={data.sessionId}
+              baseline={effectiveData.standardOutput}
+              protocol={parseDepthPreview(effectiveData.protocolOutput).cleanOutput}
+              sessionId={effectiveData.sessionId}
               isPublic={true}
             />
           </CollapsibleSection>
         )}
 
-        {data.protocolOutput && (() => {
-          const { depthBullets } = parseDepthPreview(data.protocolOutput);
+        {effectiveData.protocolOutput && (() => {
+          const { depthBullets } = parseDepthPreview(effectiveData.protocolOutput!);
           return depthBullets.length > 0 ? (
-            <DepthPreviewPanel bullets={depthBullets} userInput={data.userInput} sessionId={data.sessionId} />
+            <DepthPreviewPanel bullets={depthBullets} userInput={effectiveData.userInput} sessionId={effectiveData.sessionId} />
           ) : null;
         })()}
 
-        {data.standardOutput && !(data.status === "hardlocked" && !data.protocolOutput) && (
+        {effectiveData.standardOutput && !(effectiveData.status === "hardlocked" && !effectiveData.protocolOutput) && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.015)", border: "1px solid rgba(255,255,255,0.06)" }}>
             <div className="px-4 py-2.5 flex flex-col gap-0.5" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
               <div className="flex items-center gap-2">
@@ -1892,24 +2098,24 @@ export default function SessionView() {
               <span className="text-[10px] font-mono text-white/20">What a standard AI returns instantly — shown here so you can see the difference.</span>
             </div>
             <div className="p-4">
-              <PlainAIOutput text={data.standardOutput} testId="text-baseline-output" />
+              <PlainAIOutput text={effectiveData.standardOutput} testId="text-baseline-output" />
             </div>
           </div>
         )}
 
-        {data.status === "hardlocked" && !data.protocolOutput && data.standardOutput && (
+        {effectiveData.status === "hardlocked" && !effectiveData.protocolOutput && effectiveData.standardOutput && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.2)", border: "1px solid rgba(255,255,255,0.10)" }}>
             <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}>
               <span className="text-sm font-bold text-white/50">AI Response</span>
               <span className="text-sm text-white/20 border border-white/8 px-2 py-0.5 rounded">Unverified</span>
             </div>
             <div className="p-4">
-              <PlainAIOutput text={data.standardOutput} testId="text-standard-output-fallback" />
+              <PlainAIOutput text={effectiveData.standardOutput} testId="text-standard-output-fallback" />
             </div>
           </div>
         )}
 
-        {data.status === "hardlocked" && !data.protocolOutput && (
+        {effectiveData.status === "hardlocked" && !effectiveData.protocolOutput && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(239,68,68,0.03)", border: "1px solid rgba(239,68,68,0.10)" }}>
             <button
               onClick={() => setHardlockNoticeOpen(!hardlockNoticeOpen)}
@@ -1979,13 +2185,13 @@ export default function SessionView() {
             )}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {[
-                { label: "RUN ID", value: data.proof?.runId },
-                { label: "EXECUTION", value: data.status === "completed" && data.outputStatus === "delivered" ? "COMPLETE" : data.status === "completed" && data.outputStatus === "withheld" ? "WITHHELD" : data.status === "completed" && data.outputStatus === "partial" ? "PARTIAL" : data.status === "completed" ? "INCOMPLETE" : "BLOCKED" },
-                { label: "TIMESTAMP", value: new Date(data.createdAt).toLocaleDateString() },
-                ...(data.proof?.inputHash ? [{ label: "INPUT HASH", value: data.proof.inputHash.slice(0, 16) + "..." }] : []),
-                ...(data.proof?.executionHash ? [{ label: "VERIFICATION ID", value: data.proof.executionHash.slice(0, 16) + "..." }] : []),
-                { label: "PROTOCOL VER", value: data.proof?.protocolVersion || "1.1" },
-                { label: "PROOF VER", value: data.proof?.hashChain?.proofVersion ? `v${data.proof.hashChain.proofVersion}` : "v1" },
+                { label: "RUN ID", value: effectiveData.proof?.runId },
+                { label: "EXECUTION", value: effectiveData.status === "completed" && effectiveData.outputStatus === "delivered" ? "COMPLETE" : effectiveData.status === "completed" && effectiveData.outputStatus === "withheld" ? "WITHHELD" : effectiveData.status === "completed" && effectiveData.outputStatus === "partial" ? "PARTIAL" : effectiveData.status === "completed" ? "INCOMPLETE" : "BLOCKED" },
+                { label: "TIMESTAMP", value: new Date(effectiveData.createdAt).toLocaleDateString() },
+                ...(effectiveData.proof?.inputHash ? [{ label: "INPUT HASH", value: effectiveData.proof.inputHash.slice(0, 16) + "..." }] : []),
+                ...(effectiveData.proof?.executionHash ? [{ label: "VERIFICATION ID", value: effectiveData.proof.executionHash.slice(0, 16) + "..." }] : []),
+                { label: "PROTOCOL VER", value: effectiveData.proof?.protocolVersion || "1.1" },
+                { label: "PROOF VER", value: effectiveData.proof?.hashChain?.proofVersion ? `v${effectiveData.proof.hashChain.proofVersion}` : "v1" },
               ].map(({ label, value }) => (
                 <div key={label} className="space-y-0.5">
                   <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.3)" }}>{label}</div>
@@ -1998,7 +2204,7 @@ export default function SessionView() {
           </div>
         </div>
 
-        {data.phaseTimeline && data.phaseTimeline.length > 0 && (
+        {effectiveData.phaseTimeline && effectiveData.phaseTimeline.length > 0 && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }}>
             <button
               onClick={() => setDetailsOpen(!detailsOpen)}
@@ -2013,19 +2219,52 @@ export default function SessionView() {
             </button>
             {detailsOpen && (
               <div className="border-t p-4" style={{ borderColor: "rgba(0,229,255,0.06)" }}>
-                <PhaseTimelineStrip phaseTimeline={data.phaseTimeline} />
+                <PhaseTimelineStrip phaseTimeline={effectiveData.phaseTimeline} />
               </div>
             )}
           </div>
         )}
 
-        <MemoryInsightsSection sessionId={data.sessionId} />
+        <MemoryInsightsSection sessionId={effectiveData.sessionId} />
 
-        <OutcomeFeedbackPrompt sessionId={data.sessionId} />
+        <OutcomeFeedbackPrompt sessionId={effectiveData.sessionId} />
 
         <p className="text-[11px] text-center italic leading-relaxed px-4 pt-4" style={{ color: "rgba(255,255,255,0.35)" }} data-testid="text-ai-disclaimer">
           This system is engineered for structured, high-confidence analysis with built-in validation layers. As with all AI systems, rare imperfections are possible, but safeguards are in place to minimize them.
         </p>
+
+        {data.isAdmin && !viewingAsUser && (
+          <div className="mt-6 pt-6" style={{ borderTop: "1px solid rgba(0,229,255,0.10)" }}>
+            {!adminReportUnlocked ? (
+              <div className="flex justify-center" data-testid="admin-report-gate-section">
+                <button
+                  onClick={() => setAdminGateOpen(true)}
+                  className="flex items-center gap-2.5 px-5 py-3 rounded-xl font-mono text-sm font-bold transition-all hover:opacity-80"
+                  style={{
+                    background: "rgba(0,229,255,0.08)",
+                    border: "1px solid rgba(0,229,255,0.28)",
+                    color: "rgba(0,229,255,0.85)",
+                  }}
+                  data-testid="button-view-full-report"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  View Full Report
+                </button>
+              </div>
+            ) : adminDataLoading ? (
+              <div className="flex items-center justify-center py-6 gap-2" style={{ color: "rgba(0,229,255,0.5)" }}>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span className="text-xs font-mono">Loading admin report...</span>
+              </div>
+            ) : (
+              <AdminReportPanel
+                data={adminData ?? data}
+                onViewAsUser={() => setViewingAsUser(true)}
+                viewingAsUser={viewingAsUser}
+              />
+            )}
+          </div>
+        )}
 
         <div className="text-center pt-6 pb-4 space-y-3" style={{ borderTop: "1px solid rgba(0,229,255,0.06)" }}>
           <a href="/" className="inline-flex items-center gap-2 text-sm px-4 py-2 rounded-lg transition-colors"
@@ -2046,6 +2285,11 @@ export default function SessionView() {
         </div>
       </div>
       <SessionRequestAccessDialog open={requestAccessOpen} onOpenChange={setRequestAccessOpen} />
+      <AdminPasswordGate
+        open={adminGateOpen}
+        onOpenChange={setAdminGateOpen}
+        onVerified={() => setAdminReportUnlocked(true)}
+      />
       <PatentNoticeFooter />
     </div>
   );

@@ -12422,9 +12422,11 @@ Be specific about content differences, not process details. Do not mention inter
       }
 
       const token = getSessionToken(req);
-      const isAdmin = await checkAdminToken(req);
+      const isAdminRaw = await checkAdminToken(req);
+      const forcePublicView = isAdminRaw && req.query.forcePublic === "true";
+      const isAdmin = isAdminRaw && !forcePublicView;
       const authAccount = (!isAdmin) ? await getAuthenticatedAccount(req) : null;
-      if (!token && !isAdmin && !authAccount) {
+      if (!token && !isAdmin && !authAccount && !isAdminRaw) {
         return res.status(404).json({ message: "Session not found" });
       }
 
@@ -12439,7 +12441,7 @@ Be specific about content differences, not process details. Do not mention inter
       const ownsViaAccount = !!(authAccount && session.accountId && session.accountId === authAccount.id);
       const ownsSession = ownsViaInvite || ownsViaAccount;
 
-      if (!isAdmin && !ownsSession) {
+      if (!isAdmin && !isAdminRaw && !ownsSession) {
         return res.status(404).json({ message: "Session not found" });
       }
 
@@ -12613,7 +12615,7 @@ Be specific about content differences, not process details. Do not mention inter
       const responsePayload: Record<string, any> = {
         sessionId,
         status: session.status,
-        isAdmin: isAdminViewer,
+        isAdmin: isAdminRaw,
         ...(isAdminViewer ? { provider: session.provider } : {}),
         createdAt: session.createdAt,
         routeProfile: isAdminViewer ? (session.routeProfile || "full") : routeDepthLabel,
@@ -12681,7 +12683,7 @@ Be specific about content differences, not process details. Do not mention inter
         res.json(responsePayload);
       } else {
         const sanitized = sanitizeSessionForPublic(responsePayload);
-        res.json(serializeSessionViewForPublic(sanitized));
+        res.json(serializeSessionViewForPublic(sanitized, isAdminRaw));
       }
     } catch (err: any) {
       console.error("[PUBLIC] Error viewing session:", err);
