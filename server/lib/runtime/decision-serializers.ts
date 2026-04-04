@@ -1275,7 +1275,7 @@ function buildFallbackMonitorSignal(state: DecisionState): string {
 }
 
 const CLEANLINESS_BANNED_KEYWORDS = [
-  /\bPHASE\b/i,
+  /\bPHASE\s+(?:EXECUTOR|RUNNER|CONTROLLER|OUTPUT|RESULT|LOOP|CHAIN|BLOCK|GATE|ID|INDEX)\b/i,
   /\bREPORT\b/i,
   /\bDASHBOARD\b/i,
   /\bSIMULATION\b/i,

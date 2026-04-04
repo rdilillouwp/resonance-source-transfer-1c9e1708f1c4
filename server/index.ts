@@ -218,6 +218,25 @@ app.use((req, res, next) => {
   // It is the only port that is not firewalled.
   const port = parseInt(process.env.PORT || "5000", 10);
 
+  // Preflight: attempt to kill any stale process holding the port before binding.
+  // This covers the common Replit restart-without-clean-shutdown case.
+  try {
+    const { execSync } = await import("child_process");
+    const result = execSync(`fuser ${port}/tcp 2>/dev/null || true`, { encoding: "utf8" }).trim();
+    if (result) {
+      console.warn(`[STARTUP] Port ${port} held by PID(s) ${result} — sending SIGTERM to clear stale listener`);
+      try {
+        execSync(`fuser -k -TERM ${port}/tcp 2>/dev/null || true`);
+        // Give the old process a moment to release the port
+        await new Promise<void>(r => setTimeout(r, 500));
+      } catch {
+        // Non-fatal: SIGTERM may fail if process already exited; binding will proceed normally
+      }
+    }
+  } catch {
+    // fuser not available on all systems — proceed without preflight
+  }
+
   const startServer = (retriesLeft: number) => {
     const onError = (err: NodeJS.ErrnoException) => {
       if (err.code === "EADDRINUSE" && retriesLeft > 0) {
