@@ -436,6 +436,99 @@ function extractBriefSentences(text: string | null, max = 2): string | null {
   return sentences.slice(0, max).join(" ").trim();
 }
 
+// ─── DECISION HEADLINE ────────────────────────────────────────────────────────
+
+function DecisionHeadline({
+  decision,
+  status,
+  confidence,
+}: {
+  decision: string;
+  status: string;
+  confidence?: string;
+}) {
+  const confRaw = (confidence || "").toLowerCase();
+  const isHigh = confRaw.includes("high");
+  const isLow = confRaw.includes("low");
+  const borderColor = status === "hardlocked"
+    ? "rgba(255,191,0,0.25)"
+    : isHigh
+    ? "rgba(0,229,255,0.25)"
+    : isLow
+    ? "rgba(239,68,68,0.2)"
+    : "rgba(0,229,255,0.15)";
+  const accentColor = status === "hardlocked"
+    ? "rgba(255,191,0,0.8)"
+    : isHigh
+    ? "#00e5ff"
+    : isLow
+    ? "rgba(239,68,68,0.8)"
+    : "rgba(0,229,255,0.7)";
+
+  return (
+    <div
+      className="rounded-xl px-5 py-4 mb-5"
+      style={{
+        background: "rgba(0,229,255,0.03)",
+        border: `1px solid ${borderColor}`,
+      }}
+      data-testid="decision-headline"
+    >
+      <div className="text-[10px] uppercase tracking-[0.2em] font-mono mb-1.5" style={{ color: "rgba(255,255,255,0.3)" }}>
+        Decision
+      </div>
+      <p
+        className="text-base font-semibold leading-snug"
+        style={{ color: accentColor }}
+        data-testid="text-decision-headline"
+      >
+        {decision}
+      </p>
+    </div>
+  );
+}
+
+// ─── ACTION BLOCK ─────────────────────────────────────────────────────────────
+
+function ActionBlock({
+  brief,
+  status,
+}: {
+  brief: ParsedBriefData;
+  status: string;
+}) {
+  const commitmentSection = brief.sections.find((s) => /commitment|do next|to do/i.test(s.rawTitle));
+  const actionContent = extractBriefSentences(commitmentSection?.content ?? null, 1);
+
+  const fallbackByStatus = status === "hardlocked"
+    ? "Wait for analysis to complete before taking action."
+    : "Review the full analysis below before acting on this decision.";
+
+  const actionText = actionContent || fallbackByStatus;
+
+  return (
+    <div
+      className="rounded-xl px-5 py-4 mb-5"
+      style={{
+        background: "rgba(34,197,94,0.03)",
+        border: "1px solid rgba(34,197,94,0.18)",
+      }}
+      data-testid="action-block"
+    >
+      <div className="text-[10px] uppercase tracking-[0.2em] font-mono mb-1.5" style={{ color: "rgba(34,197,94,0.5)" }}>
+        Next Step
+      </div>
+      <p
+        className="text-sm font-medium leading-snug"
+        style={{ color: "rgba(255,255,255,0.82)" }}
+        data-testid="text-action-next-step"
+      >
+        {actionText}
+      </p>
+    </div>
+  );
+}
+
 // ─── STATUS RIBBON ────────────────────────────────────────────────────────────
 
 function StatusRibbon({ status, confidence }: { status: "completed" | "hardlocked"; confidence?: string }) {
@@ -443,15 +536,7 @@ function StatusRibbon({ status, confidence }: { status: "completed" | "hardlocke
   const isHigh = confRaw.includes("high");
   const isLow = confRaw.includes("low");
 
-  // Decision: Clear (completed+High) | Mixed (completed+Medium) | Unclear (completed+Low) | Provisional (hardlocked)
   const decisionLabel = status === "hardlocked" ? "Provisional" : isHigh ? "Clear" : isLow ? "Unclear" : "Mixed";
-  // Confidence: High | Medium | Low
-  const confLabel = isHigh ? "High" : isLow ? "Low" : "Medium";
-  // Stability: Stable | Conditional | Fragile
-  const stabilityLabel = isHigh ? "Stable" : isLow ? "Fragile" : "Conditional";
-  // Pressure: Resilient | Moderate | Fragile
-  const pressureLabel = isHigh ? "Resilient" : isLow ? "Fragile" : "Moderate";
-  // Action: Ready | Caution | Delay
   const actionLabel = status === "hardlocked" ? "Delay" : isHigh ? "Ready" : "Caution";
 
   const cyan = { bg: "rgba(0,229,255,0.08)", text: "#00e5ff", border: "rgba(0,229,255,0.22)" };
@@ -460,16 +545,10 @@ function StatusRibbon({ status, confidence }: { status: "completed" | "hardlocke
   const red = { bg: "rgba(239,68,68,0.08)", text: "rgba(239,68,68,0.8)", border: "rgba(239,68,68,0.22)" };
 
   const decisionColor = status === "hardlocked" ? amber : isHigh ? cyan : isLow ? red : cyan;
-  const confColor = isHigh ? green : isLow ? red : amber;
-  const stabColor = isHigh ? green : isLow ? red : amber;
-  const pressureColor = isHigh ? green : isLow ? red : amber;
   const actionColor = status === "hardlocked" ? red : isHigh ? green : amber;
 
   const pills = [
     { label: "Decision", value: decisionLabel, color: decisionColor },
-    { label: "Confidence", value: confLabel, color: confColor },
-    { label: "Stability", value: stabilityLabel, color: stabColor },
-    { label: "Pressure", value: pressureLabel, color: pressureColor },
     { label: "Action", value: actionLabel, color: actionColor },
   ];
 
@@ -486,6 +565,83 @@ function StatusRibbon({ status, confidence }: { status: "completed" | "hardlocke
           <span className="text-xs font-bold" style={{ color: color.text }}>{value}</span>
         </div>
       ))}
+    </div>
+  );
+}
+
+// ─── ENHANCED CONFIDENCE JUSTIFICATION ────────────────────────────────────────
+
+function buildEnhancedConfidenceJustification(
+  level: string,
+  baseJustification: string | null,
+  totalRetries: number,
+): string {
+  const isHigh = level === "High";
+  const isLow = level === "Low";
+
+  const certaintyDriver = isHigh
+    ? "This conclusion was consistent across scenarios."
+    : isLow
+    ? "There was meaningful conflict between options and no single answer dominated clearly."
+    : "There was some conflict between options, but one direction came out ahead.";
+
+  const uncertaintyDriver = isHigh
+    ? "The analysis converged without major contradictions."
+    : isLow
+    ? "Key assumptions carry significant weight — different inputs could shift the outcome."
+    : "Some assumptions remain sensitive to context — review before acting.";
+
+  const retryNote = totalRetries > 0
+    ? " Required deeper analysis before converging."
+    : "";
+
+  if (baseJustification && baseJustification.trim().length > 10) {
+    return `${baseJustification}${retryNote} ${certaintyDriver} ${uncertaintyDriver}`.trim();
+  }
+
+  return `${certaintyDriver}${retryNote} ${uncertaintyDriver}`.trim();
+}
+
+// ─── WHY THIS MAKES SENSE ─────────────────────────────────────────────────────
+
+function WhyThisMakesSense({
+  mainParagraph,
+  decision,
+}: {
+  mainParagraph: string | null;
+  decision: string | null;
+}) {
+  const text = mainParagraph || decision;
+  if (!text) return null;
+
+  const sentences = text
+    .split(/[.!?]+\s+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 10);
+
+  const preview = sentences.slice(0, 3).join(" ");
+  if (!preview) return null;
+
+  return (
+    <div
+      className="rounded-lg px-4 py-3"
+      style={{
+        background: "rgba(0,229,255,0.02)",
+        border: "1px solid rgba(0,229,255,0.1)",
+      }}
+      data-testid="why-this-makes-sense"
+    >
+      <div className="flex items-center gap-2 mb-2">
+        <span
+          className="text-xs font-bold uppercase tracking-[0.15em] font-mono"
+          style={{ color: "rgba(0,229,255,0.5)" }}
+        >
+          Why This Makes Sense
+        </span>
+      </div>
+      <p className="text-sm leading-relaxed" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="text-why-reasoning">
+        {preview}
+      </p>
     </div>
   );
 }
@@ -782,7 +938,6 @@ function AtAGlanceSummary({ data }: { data: PublicSessionViewData }) {
     { label: "Phases", value: `${data.completedCount}/${data.routePhaseCount}` },
     { label: "Route", value: data.routeProfile },
     ...(data.provider ? [{ label: "Provider", value: data.provider }] : []),
-    ...(data.totalRetries > 0 ? [{ label: "Retries", value: String(data.totalRetries) }] : []),
     ...(confLevel ? [{ label: "Confidence", value: confLevel, color: confColor }] : []),
     ...(data.trustSignals?.valuePerRunScore !== undefined ? [{ label: "Value", value: `${data.trustSignals.valuePerRunScore}/100` }] : []),
   ];
@@ -1551,30 +1706,49 @@ export default function SessionView() {
         </div>
 
         <CompactHeader data={data} />
-        <AtAGlanceSummary data={data} />
 
-        <StatusRibbon status={data.status} confidence={data.trustSignals?.confidenceLevel} />
+        <DecisionHeadline
+          decision={briefData.decision || (data.status === "hardlocked" ? "Analysis could not be completed due to a conflict in the input." : "Analysis complete — see full results below.")}
+          status={data.status}
+          confidence={data.trustSignals?.confidenceLevel}
+        />
+
+        <ActionBlock brief={briefData} status={data.status} />
 
         {data.trustSignals?.confidenceLevel && (
           <div className="mb-4">
             <ConfidenceSeal
               level={data.trustSignals.confidenceLevel}
-              justification={data.trustSignals.confidenceJustification}
-              qualityGatePassed={data.trustSignals.qualityGatePassed}
+              justification={buildEnhancedConfidenceJustification(
+                data.trustSignals.confidenceLevel,
+                data.trustSignals.confidenceJustification ?? null,
+                data.totalRetries,
+              )}
             />
           </div>
         )}
 
-        {data.trustSignals?.uncertaintyAnalysis && (
+        {(briefData.mainParagraph || briefData.decision) && (
           <div className="mb-4">
-            <UncertaintySection
-              assumptions={data.trustSignals.uncertaintyAnalysis.assumptions}
-              unknowns={data.trustSignals.uncertaintyAnalysis.unknowns}
-              failurePoints={data.trustSignals.uncertaintyAnalysis.failurePoints}
-              simulatedMemoryNote={data.trustSignals.simulatedMemoryNote}
+            <WhyThisMakesSense
+              mainParagraph={briefData.mainParagraph}
+              decision={briefData.decision}
             />
           </div>
         )}
+
+        <div className="mb-4">
+          <UncertaintySection
+            assumptions={data.trustSignals?.uncertaintyAnalysis?.assumptions}
+            unknowns={data.trustSignals?.uncertaintyAnalysis?.unknowns}
+            failurePoints={data.trustSignals?.uncertaintyAnalysis?.failurePoints}
+            simulatedMemoryNote={data.trustSignals?.simulatedMemoryNote}
+          />
+        </div>
+
+        <StatusRibbon status={data.status} confidence={data.trustSignals?.confidenceLevel} />
+
+        <AtAGlanceSummary data={data} />
 
         <div className="mb-4">
           <ScopeConstraintsBanner

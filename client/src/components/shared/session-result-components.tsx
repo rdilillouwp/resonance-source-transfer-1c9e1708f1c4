@@ -1,4 +1,5 @@
-import { Shield, Lock, CheckCircle2, AlertTriangle, Info, AlertCircle, ArrowLeftRight, RotateCcw } from "lucide-react";
+import { useState } from "react";
+import { Shield, Lock, CheckCircle2, AlertTriangle, Info, AlertCircle, ArrowLeftRight, RotateCcw, ChevronDown, ChevronUp } from "lucide-react";
 
 interface PhaseTimelineEntry {
   phaseNumber: number | string;
@@ -70,7 +71,7 @@ export function CertificationBadge({
   const qualityPassed = qualityGatePassed ?? (score >= 70);
   const hasOutput = outputStatus === "delivered";
 
-  if (status === "completed" && outputStatus === "withheld") {
+  if (status === "completed" && (outputStatus === "withheld" || outputStatus === "missing" || outputStatus === "partial")) {
     return (
       <span
         className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
@@ -81,37 +82,7 @@ export function CertificationBadge({
         }}
         data-testid={testId}
       >
-        <AlertTriangle className="w-3.5 h-3.5" /> Output Withheld
-      </span>
-    );
-  }
-  if (status === "completed" && outputStatus === "missing") {
-    return (
-      <span
-        className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
-        style={{
-          background: "rgba(255,191,0,0.12)",
-          border: "1px solid rgba(255,191,0,0.3)",
-          color: "rgba(255,191,0,0.9)",
-        }}
-        data-testid={testId}
-      >
-        <AlertTriangle className="w-3.5 h-3.5" /> Incomplete — No Output
-      </span>
-    );
-  }
-  if (status === "completed" && outputStatus === "partial") {
-    return (
-      <span
-        className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
-        style={{
-          background: "rgba(255,191,0,0.12)",
-          border: "1px solid rgba(255,191,0,0.3)",
-          color: "rgba(255,191,0,0.9)",
-        }}
-        data-testid={testId}
-      >
-        <AlertTriangle className="w-3.5 h-3.5" /> Partial
+        <AlertTriangle className="w-3.5 h-3.5" /> Pending Review
       </span>
     );
   }
@@ -141,7 +112,7 @@ export function CertificationBadge({
         }}
         data-testid={testId}
       >
-        <AlertCircle className="w-3.5 h-3.5" /> Completed — Needs Review
+        <AlertCircle className="w-3.5 h-3.5" /> Review Recommended
       </span>
     );
   }
@@ -156,16 +127,21 @@ export function CertificationBadge({
         }}
         data-testid={testId}
       >
-        <AlertTriangle className="w-3.5 h-3.5" /> Incomplete
+        <AlertTriangle className="w-3.5 h-3.5" /> Pending Review
       </span>
     );
   }
   return (
     <span
-      className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full bg-red-950/40 border border-destructive/30 text-destructive"
+      className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
+      style={{
+        background: "rgba(255,191,0,0.12)",
+        border: "1px solid rgba(255,191,0,0.3)",
+        color: "rgba(255,191,0,0.9)",
+      }}
       data-testid={testId}
     >
-      <Lock className="w-3.5 h-3.5" /> Needs Review
+      <AlertCircle className="w-3.5 h-3.5" /> Review Recommended
     </span>
   );
 }
@@ -237,20 +213,22 @@ export function CertificationSeal({
     ? "rgba(255,191,0,0.9)"
     : "hsl(var(--destructive))";
   const titleText = isCertified
-    ? data.autoCorrected
-      ? "Validated (AUTO-RECOVERY)"
-      : "Validated Analysis"
-    : isOutputWithheld
-    ? "OUTPUT WITHHELD"
-    : isOutputMissing
-    ? `INCOMPLETE — ${data.failureReason || "No output delivered"}`
-    : isOutputPartial
-    ? `PARTIAL — ${data.failureReason || "Partial output only"}`
+    ? "Validated Analysis"
+    : isOutputWithheld || isOutputMissing || isOutputPartial || isKnowledgeGap
+    ? "Pending Review"
     : isCompletedNeedsReview
-    ? "COMPLETED — NEEDS REVIEW"
-    : isKnowledgeGap
-    ? "INCOMPLETE"
-    : "NEEDS REVIEW";
+    ? "Review Recommended"
+    : "Review Recommended";
+
+  const subtitleText = isCertified
+    ? "Strong result — safe to act"
+    : isOutputWithheld
+    ? "Some output was withheld; review may be needed before acting"
+    : isOutputMissing || isOutputPartial || isKnowledgeGap
+    ? "Analysis is still pending completion"
+    : isCompletedNeedsReview
+    ? "Valid result, but review key assumptions before acting"
+    : "Valid result, but review key assumptions before acting";
 
   return (
     <div
@@ -275,55 +253,17 @@ export function CertificationSeal({
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
           <span
-            className="font-orbitron text-sm tracking-[0.2em] font-bold"
+            className="font-orbitron text-sm tracking-[0.15em] font-bold"
             style={{ color: titleColor }}
+            data-testid="seal-title"
           >
             {titleText}
           </span>
-          <span className="text-sm" style={{ color: "rgba(255,255,255,0.3)" }}>
-            Completion: {data.integrityScore}%
-          </span>
-          {data.autoCorrected && data.autoCorrectionNote && (
-            <span
-              className="text-xs px-2 py-0.5 rounded-full"
-              style={{
-                background: "rgba(255,191,0,0.08)",
-                color: "rgba(255,191,0,0.7)",
-                border: "1px solid rgba(255,191,0,0.15)",
-              }}
-              data-testid="auto-correction-badge"
-            >
-              {data.autoCorrectionNote}
-            </span>
-          )}
-          {confidenceLevel && (
-            <span
-              className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full uppercase tracking-wider"
-              style={{
-                background: confidenceLevel === "High" ? "rgba(34,197,94,0.1)" : confidenceLevel === "Low" ? "rgba(239,68,68,0.1)" : "rgba(250,204,21,0.1)",
-                color: confidenceLevel === "High" ? "#22c55e" : confidenceLevel === "Low" ? "#ef4444" : "#facc15",
-                border: `1px solid ${confidenceLevel === "High" ? "rgba(34,197,94,0.25)" : confidenceLevel === "Low" ? "rgba(239,68,68,0.25)" : "rgba(250,204,21,0.25)"}`,
-              }}
-              data-testid="seal-confidence-badge"
-            >
-              {confidenceLevel}
-            </span>
-          )}
-          {data.trustSignals?.qualityGatePassed !== undefined && (
-            <span
-              className="text-[10px] font-mono px-1.5 py-0.5 rounded-full"
-              style={{
-                background: data.trustSignals.qualityGatePassed ? "rgba(34,197,94,0.06)" : "rgba(239,68,68,0.06)",
-                color: data.trustSignals.qualityGatePassed ? "rgba(34,197,94,0.7)" : "rgba(239,68,68,0.7)",
-                border: `1px solid ${data.trustSignals.qualityGatePassed ? "rgba(34,197,94,0.15)" : "rgba(239,68,68,0.15)"}`,
-              }}
-              data-testid="seal-qg-badge"
-            >
-              {data.trustSignals.qualityGatePassed ? "QG ✓" : "QG ✗"}
-            </span>
-          )}
         </div>
-        <div className="text-sm mt-0.5" style={{ color: "rgba(255,255,255,0.25)" }}>
+        <div className="text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.45)" }} data-testid="seal-subtitle">
+          {subtitleText}
+        </div>
+        <div className="text-xs mt-1" style={{ color: "rgba(255,255,255,0.22)" }}>
           {new Date(data.createdAt).toLocaleDateString()} ·{" "}
           {data.proof?.runId || `Session #${data.sessionId}`}
         </div>
@@ -420,22 +360,9 @@ export function ConfidenceSeal({
           >
             {level} Confidence
           </span>
-          {qualityGatePassed !== undefined && (
-            <span
-              className="text-[10px] px-1.5 py-0.5 rounded-full font-mono"
-              style={{
-                background: qualityGatePassed ? "rgba(34,197,94,0.08)" : "rgba(239,68,68,0.08)",
-                color: qualityGatePassed ? "#22c55e" : "#ef4444",
-                border: `1px solid ${qualityGatePassed ? "rgba(34,197,94,0.2)" : "rgba(239,68,68,0.2)"}`,
-              }}
-              data-testid="quality-gate-badge"
-            >
-              {qualityGatePassed ? "QG Pass" : "QG Flagged"}
-            </span>
-          )}
         </div>
         {justification && (
-          <p className="text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.35)" }} data-testid="confidence-justification">
+          <p className="text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.45)" }} data-testid="confidence-justification">
             {justification}
           </p>
         )}
@@ -450,81 +377,123 @@ export function UncertaintySection({
   failurePoints,
   simulatedMemoryNote,
   testId = "uncertainty-section",
+  defaultExpanded,
 }: {
   assumptions?: string[];
   unknowns?: string[];
   failurePoints?: string[];
   simulatedMemoryNote?: string | null;
   testId?: string;
+  defaultExpanded?: boolean;
 }) {
+  const isDesktop = typeof window !== "undefined" && window.innerWidth >= 768;
+  const [expanded, setExpanded] = useState(defaultExpanded !== undefined ? defaultExpanded : isDesktop);
+
   const hasContent = (assumptions && assumptions.length > 0) ||
     (unknowns && unknowns.length > 0) ||
     (failurePoints && failurePoints.length > 0) ||
     simulatedMemoryNote;
 
-  if (!hasContent) return null;
+  const keyAssumption = (assumptions && assumptions.length > 0)
+    ? assumptions[0]
+    : (unknowns && unknowns.length > 0)
+    ? unknowns[0]
+    : (failurePoints && failurePoints.length > 0)
+    ? failurePoints[0]
+    : null;
+  const hasMoreDetail = (assumptions && assumptions.length > 1) ||
+    (assumptions && assumptions.length > 0 && ((unknowns && unknowns.length > 0) || (failurePoints && failurePoints.length > 0))) ||
+    (unknowns && unknowns.length > 1) ||
+    (unknowns && unknowns.length > 0 && failurePoints && failurePoints.length > 0) ||
+    (failurePoints && failurePoints.length > 1) ||
+    !!simulatedMemoryNote;
 
   return (
     <div
-      className="rounded-lg px-4 py-3 space-y-3"
+      className="rounded-lg overflow-hidden"
       style={{
         background: "rgba(250,204,21,0.03)",
         border: "1px solid rgba(250,204,21,0.1)",
       }}
       data-testid={testId}
     >
-      <div className="flex items-center gap-2">
-        <AlertTriangle className="w-3.5 h-3.5" style={{ color: "rgba(250,204,21,0.5)" }} />
-        <span
-          className="text-xs font-bold uppercase tracking-[0.15em] font-mono"
-          style={{ color: "rgba(250,204,21,0.6)" }}
-        >
-          Where This Analysis May Be Wrong
-        </span>
+      <div className="px-4 py-3">
+        <div className="flex items-center gap-2 mb-2">
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(250,204,21,0.5)" }} />
+          <span
+            className="text-xs font-bold uppercase tracking-[0.15em] font-mono"
+            style={{ color: "rgba(250,204,21,0.6)" }}
+          >
+            Limitations &amp; Assumptions
+          </span>
+        </div>
+        <p className="text-xs" style={{ color: "rgba(255,255,255,0.55)" }} data-testid="limitations-key-assumption">
+          <span style={{ color: "rgba(250,204,21,0.5)" }}>This depends on:</span>{" "}
+          {keyAssumption || "available context remaining stable"}
+        </p>
+        {hasMoreDetail && (
+          <button
+            onClick={() => setExpanded(!expanded)}
+            className="flex items-center gap-1 mt-2 text-[11px] transition-opacity hover:opacity-80"
+            style={{ color: "rgba(250,204,21,0.5)" }}
+            data-testid="button-toggle-limitations"
+          >
+            {expanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+            {expanded ? "Show less" : "Show full details"}
+          </button>
+        )}
       </div>
-      {assumptions && assumptions.length > 0 && (
-        <div data-testid="uncertainty-assumptions">
-          <span className="text-[10px] uppercase tracking-wider font-mono" style={{ color: "rgba(255,255,255,0.3)" }}>
-            Assumptions Made
-          </span>
-          <ul className="mt-1 space-y-0.5">
-            {assumptions.map((a, i) => (
-              <li key={i} className="text-xs" style={{ color: "rgba(255,255,255,0.45)" }}>• {a}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {unknowns && unknowns.length > 0 && (
-        <div data-testid="uncertainty-unknowns">
-          <span className="text-[10px] uppercase tracking-wider font-mono" style={{ color: "rgba(255,255,255,0.3)" }}>
-            Key Unknowns
-          </span>
-          <ul className="mt-1 space-y-0.5">
-            {unknowns.map((u, i) => (
-              <li key={i} className="text-xs" style={{ color: "rgba(255,255,255,0.45)" }}>• {u}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {failurePoints && failurePoints.length > 0 && (
-        <div data-testid="uncertainty-failure-points">
-          <span className="text-[10px] uppercase tracking-wider font-mono" style={{ color: "rgba(255,255,255,0.3)" }}>
-            Potential Failure Points
-          </span>
-          <ul className="mt-1 space-y-0.5">
-            {failurePoints.map((f, i) => (
-              <li key={i} className="text-xs" style={{ color: "rgba(255,255,255,0.45)" }}>• {f}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {simulatedMemoryNote && (
+      {expanded && (
         <div
-          className="text-xs px-2 py-1.5 rounded"
-          style={{ background: "rgba(239,68,68,0.06)", color: "rgba(239,68,68,0.7)", border: "1px solid rgba(239,68,68,0.12)" }}
-          data-testid="simulated-memory-note"
+          className="px-4 pb-3 space-y-3"
+          style={{ borderTop: "1px solid rgba(250,204,21,0.07)" }}
+          data-testid="limitations-detail"
         >
-          {simulatedMemoryNote}
+          {assumptions && assumptions.length > 0 && (
+            <div data-testid="uncertainty-assumptions" className="pt-3">
+              <span className="text-[10px] uppercase tracking-wider font-mono" style={{ color: "rgba(255,255,255,0.3)" }}>
+                Assumptions Made
+              </span>
+              <ul className="mt-1 space-y-0.5">
+                {assumptions.map((a, i) => (
+                  <li key={i} className="text-xs" style={{ color: "rgba(255,255,255,0.45)" }}>• {a}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {unknowns && unknowns.length > 0 && (
+            <div data-testid="uncertainty-unknowns">
+              <span className="text-[10px] uppercase tracking-wider font-mono" style={{ color: "rgba(255,255,255,0.3)" }}>
+                Key Unknowns
+              </span>
+              <ul className="mt-1 space-y-0.5">
+                {unknowns.map((u, i) => (
+                  <li key={i} className="text-xs" style={{ color: "rgba(255,255,255,0.45)" }}>• {u}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {failurePoints && failurePoints.length > 0 && (
+            <div data-testid="uncertainty-failure-points">
+              <span className="text-[10px] uppercase tracking-wider font-mono" style={{ color: "rgba(255,255,255,0.3)" }}>
+                Potential Failure Points
+              </span>
+              <ul className="mt-1 space-y-0.5">
+                {failurePoints.map((f, i) => (
+                  <li key={i} className="text-xs" style={{ color: "rgba(255,255,255,0.45)" }}>• {f}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {simulatedMemoryNote && (
+            <div
+              className="text-xs px-2 py-1.5 rounded"
+              style={{ background: "rgba(239,68,68,0.06)", color: "rgba(239,68,68,0.7)", border: "1px solid rgba(239,68,68,0.12)" }}
+              data-testid="simulated-memory-note"
+            >
+              {simulatedMemoryNote}
+            </div>
+          )}
         </div>
       )}
     </div>
