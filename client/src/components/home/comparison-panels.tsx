@@ -391,7 +391,11 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 ))}
               </div>
               <span className="text-[10px] font-mono mt-1" style={{ color: "rgba(255,255,255,0.25)" }}>
-                Usually under 1 minute. The result will appear automatically.
+                {typeof etaSecs === "number" && Number.isFinite(etaSecs) && etaSecs > 5
+                  ? `~${fmtTime(etaSecs)} remaining. The result will appear automatically.`
+                  : etaSecs === "imminent"
+                  ? "Any moment… The result will appear automatically."
+                  : "Usually under 1 minute. The result will appear automatically."}
               </span>
             </div>
           ) : status?.protocolComplete && status?.protocolOutput ? (
@@ -453,6 +457,16 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 <div className="h-full rounded-full transition-all duration-700"
                   data-testid="progress-bar"
                   style={{ width: `${smoothProgress * 100}%`, background: "rgba(0,229,255,0.90)" }} />
+              </div>
+              <div className="flex items-center justify-between gap-2 text-[11px] font-mono" style={{ color: "rgba(0,229,255,0.60)" }}>
+                <span>
+                  {elapsedSeconds > 0 && <span className="text-white/45">{fmtTime(elapsedSeconds)} elapsed</span>}
+                </span>
+                <span>
+                  {etaSecs === "calculating" && <span style={{ color: "rgba(0,229,255,0.38)" }}>Calculating…</span>}
+                  {etaSecs === "imminent" && <span style={{ color: "rgba(0,229,255,0.38)" }}>Any moment…</span>}
+                  {typeof etaSecs === "number" && etaSecs > 5 && <span style={{ color: "rgba(0,229,255,0.38)" }}>~{fmtTime(etaSecs)} left</span>}
+                </span>
               </div>
               {(status?.structureBlocks && status.structureBlocks.length > 0) ? (
                 <div className="flex-1 mt-1">
