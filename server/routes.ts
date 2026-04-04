@@ -7738,7 +7738,10 @@ Respond with valid JSON only. Be concise and specific.`,
       if (isNaN(sessionId)) return res.status(404).json({ message: "Session not found" });
 
       const session = await storage.getSession(sessionId);
-      if (!session || (!summaryIsAdmin && (!session.inviteCodeId || summaryUserSession?.inviteCodeId !== session.inviteCodeId))) {
+      const summaryOwnsSession = summaryIsAdmin
+        || (session?.inviteCodeId && summaryUserSession?.inviteCodeId === session.inviteCodeId)
+        || (session?.userSessionId && summaryUserSession?.id === session.userSessionId);
+      if (!session || !summaryOwnsSession) {
         return res.status(404).json({ message: "Session not found" });
       }
 
@@ -8077,7 +8080,9 @@ Rules:
       if (!isAdmin) {
         const token = getSessionToken(req) as string;
         const userSession = await storage.getUserSessionByToken(token);
-        if (!session.inviteCodeId || userSession?.inviteCodeId !== session.inviteCodeId) {
+        const ownsViaInvite = !!(session.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
+        const ownsViaUserSession = !!(session.userSessionId && userSession?.id === session.userSessionId);
+        if (!ownsViaInvite && !ownsViaUserSession) {
           return res.status(404).json({ message: "Session not found" });
         }
       }

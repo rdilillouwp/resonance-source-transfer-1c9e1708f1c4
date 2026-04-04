@@ -153,12 +153,13 @@ export default function PublicHome() {
   }, [accessToken]);
 
   useEffect(() => {
+    const COG_BOTTOM_SAFE = 80;
     const clampThumb = () => {
       setThumbPos(prev => {
         if (!prev) return prev;
         const cogSz = window.innerWidth >= 340 ? 110 : 96;
         const maxX = window.innerWidth - cogSz - 4;
-        const maxY = window.innerHeight - cogSz - 4;
+        const maxY = window.innerHeight - cogSz - COG_BOTTOM_SAFE;
         if (prev.x > maxX || prev.y > maxY || prev.x < 4 || prev.y < 4) {
           const clamped = { x: Math.max(4, Math.min(maxX, prev.x)), y: Math.max(4, Math.min(maxY, prev.y)) };
           try { sessionStorage.setItem("resonance_thumb_pos", JSON.stringify(clamped)); } catch { /* ignore */ }
@@ -1579,7 +1580,7 @@ export default function PublicHome() {
                         const tabs: { key: ResultTab; label: string }[] = [
                           { key: "results", label: "Results" },
                           ...(hasDiffContent ? [{ key: "analysis" as ResultTab, label: "Analysis" }] : []),
-                          ...(hasCertContent ? [{ key: "certification" as ResultTab, label: "Certification" }] : []),
+                          ...(hasCertContent && isAdmin ? [{ key: "certification" as ResultTab, label: "Certification" }] : []),
                           { key: "actions", label: "Actions" },
                         ];
 
@@ -1899,8 +1900,9 @@ export default function PublicHome() {
 
       {isRunActive && (() => {
         const cogSz = execEngineSize >= 340 ? 110 : 96;
+        const COG_BOTTOM_SAFE = 80;
         const defaultX = typeof window !== "undefined" ? window.innerWidth - cogSz - 24 : 260;
-        const defaultY = typeof window !== "undefined" ? window.innerHeight - cogSz - 140 : 400;
+        const defaultY = typeof window !== "undefined" ? window.innerHeight - cogSz - COG_BOTTOM_SAFE - 60 : 400;
         const pos = thumbPos ?? { x: defaultX, y: defaultY };
         return (
           <div
@@ -1929,7 +1931,7 @@ export default function PublicHome() {
               const dx = e.clientX - thumbDragStart.current.px;
               const dy = e.clientY - thumbDragStart.current.py;
               const newX = Math.max(4, Math.min(window.innerWidth - cogSz - 4, thumbDragStart.current.ox + dx));
-              const newY = Math.max(4, Math.min(window.innerHeight - cogSz - 4, thumbDragStart.current.oy + dy));
+              const newY = Math.max(4, Math.min(window.innerHeight - cogSz - COG_BOTTOM_SAFE, thumbDragStart.current.oy + dy));
               setThumbPos({ x: newX, y: newY });
             }}
             onPointerUp={(e) => {
@@ -1945,7 +1947,7 @@ export default function PublicHome() {
                 const dx = e.clientX - dragStart.px;
                 const dy = e.clientY - dragStart.py;
                 const finalX = Math.max(4, Math.min(window.innerWidth - cogSz - 4, dragStart.ox + dx));
-                const finalY = Math.max(4, Math.min(window.innerHeight - cogSz - 4, dragStart.oy + dy));
+                const finalY = Math.max(4, Math.min(window.innerHeight - cogSz - COG_BOTTOM_SAFE, dragStart.oy + dy));
                 try { sessionStorage.setItem("resonance_thumb_pos", JSON.stringify({ x: finalX, y: finalY })); } catch { /* ignore */ }
               }
             }}

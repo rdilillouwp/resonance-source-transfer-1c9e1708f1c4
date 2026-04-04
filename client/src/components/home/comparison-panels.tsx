@@ -5,7 +5,7 @@ import { Shield, Lock, Loader2, CheckCircle2, AlertTriangle, ImageIcon, FileText
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { DiffPanel } from "@/components/diff-panel";
-import { PHASE_INFO } from "@shared/constants";
+import { buildProtocolOutputSections, buildExportTraceLines, triggerTextDownload, toAsciiSafe } from "@/lib/export-utils";
 import { PhaseBreakdownSection } from "./phase-components";
 import { StructureStreamPanel } from "./live-structure-stream";
 import type { PublicStatus, RunState, PhaseTimelineEntry, ResultTab, StructureInteractionSignal } from "./types";
@@ -611,75 +611,66 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
             onClick={() => {
               const proof = status?.proof;
               const timestamp = new Date().toISOString();
-              const phaseLines: string[] = [];
-              if (status?.phaseTimeline && Array.isArray(status.phaseTimeline)) {
-                (status.phaseTimeline as PhaseTimelineEntry[]).forEach((p: PhaseTimelineEntry) => {
-                  const stateLabel = p.retries > 0 && p.state === "complete" ? "CHECKED→PASS" : p.state === "hardlock" ? "PAUSED" : p.state.toUpperCase();
-                  if (isAdmin) {
-                    const info = PHASE_INFO[p.phaseNumber];
-                    phaseLines.push(`  Step ${String(p.phaseNumber).padStart(2," ")}  ${(info?.name || "Unknown").padEnd(28)} ${stateLabel}${p.retries > 0 ? ` (${p.retries} checks)` : ""}`);
-                  } else {
-                    phaseLines.push(`  Step ${String(p.phaseNumber).padStart(2," ")}  ${"".padEnd(28)} ${stateLabel}${p.retries > 0 ? ` (${p.retries} checks)` : ""}`);
-                  }
-                });
-              }
-              const lines = [
-                "╔══════════════════════════════════════════════════════════════╗",
-                "║           RESONANCE - ANALYSIS REPORT                        ║",
-                "╚══════════════════════════════════════════════════════════════╝",
+              const execStatus = runState === "completed" && (status?.outputStatus === "delivered" || !status?.outputStatus) ? "COMPLETE"
+                : runState === "completed" && status?.outputStatus === "withheld" ? "WITHHELD"
+                : runState === "completed" && status?.outputStatus === "partial" ? "PARTIAL"
+                : runState === "completed" ? "COMPLETE"
+                : "BLOCKED";
+
+              const reportLines: string[] = [
+                "=================================================================",
+                "RESONANCE - ANALYSIS REPORT",
+                "=================================================================",
                 "",
-                `Run ID:            ${proof?.runId || `RUN-${String(sessionId).padStart(5,"0")}`}`,
+                "=== SESSION HEADER ===",
+                "",
                 `Session ID:        ${sessionId}`,
-                `Version:           ${proof?.protocolVersion || "1.1"}`,
-                `Provider/Model:    ${status?.provider || "openai"} / gpt-5.1`,
-                `Report Generated:  ${timestamp}`,
-                `Execution:         ${runState === "completed" && (status?.outputStatus === "delivered" || !status?.outputStatus) ? "COMPLETE" : runState === "completed" && status?.outputStatus === "withheld" ? "WITHHELD" : runState === "completed" && status?.outputStatus === "partial" ? "PARTIAL" : runState === "completed" ? "INCOMPLETE" : "INCOMPLETE"}`,
-                "",
-                "─── EXECUTION METRICS ────────────────────────────────────────",
-                "",
+                `Timestamp:         ${timestamp}`,
+                `Status:            ${execStatus}`,
+                ...(proof?.runId ? [`Run ID:            ${proof.runId}`] : []),
+                ...(proof?.protocolVersion ? [`Version:           ${proof.protocolVersion}`] : []),
+                ...(status?.provider ? [`Provider:          ${status.provider}`] : []),
                 `Completion:        ${status?.integrityScore != null ? `${status.integrityScore}%` : "Pending"}`,
-                `Steps Completed:   ${status?.completedCount ?? "?"}/${status?.routePhaseCount ?? "?"}`,
-                ...(isAdmin
-                  ? [`Quality Checks:    ${status?.totalRetries ?? 0}${(status?.externalConstraintRetries ?? 0) > 0 ? ` (${status?.externalConstraintRetries} external constraint, not penalized)` : ""}`]
-                  : [`Validation Pass:   ${runState === "completed" ? "Complete" : "Incomplete, review required"}`]),
+                `Steps:             ${status?.completedCount ?? "?"}/${status?.routePhaseCount ?? "?"}`,
+                `Quality Gate:      ${runState === "completed" ? "PASS" : "INCOMPLETE"}`,
                 "",
-                "─── STEP SUMMARY ─────────────────────────────────────────────",
-                "",
-                ...(isAdmin
-                  ? (phaseLines.length > 0 ? phaseLines : ["  [Step data unavailable]"])
-                  : [runState === "completed"
-                    ? "  Protocol execution: Complete. Verification hashes recorded."
-                    : "  Protocol execution: Incomplete. Verification hashes may be partial."]),
-                "",
-                "─── VERIFICATION ─────────────────────────────────────────────",
-                "",
-                `Input Hash:        ${proof?.inputHash || "Pending"}`,
-                `Verification ID:    ${proof?.executionHash || "Pending"}`,
-                `Validation:        ${proof?.validationResult || "Pending"}`,
-                "",
-                "─── PROTOCOL OUTPUT ───────────────────────────────────────────",
-                "",
-                parseDepthPreview(status?.protocolOutput).cleanOutput || "[OUTPUT WITHHELD]",
-                "",
-                "──────────────────────────────────────────────────────────────",
-                "Generated by RESONANCE Protocol Runtime Engine v1.1",
-                "",
-                "This system is engineered for structured, high-confidence",
-                "analysis with built-in validation layers. As with all AI",
-                "systems, rare imperfections are possible, but safeguards",
-                "are in place to minimize them.",
-                "──────────────────────────────────────────────────────────────",
               ];
-              const blob = new Blob([lines.join("\n")], { type: "text/plain" });
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement("a");
-              a.href = url;
-              a.download = `resonance-report-${proof?.runId || sessionId}.txt`;
-              a.style.display = "none";
-              document.body.appendChild(a);
-              a.click();
-              document.body.removeChild(a);
-              URL.revokeObjectURL(url);
+
+              reportLines.push("=== USER INPUT ===");
+              reportLines.push("");
+              if (userInput && userInput.trim()) {
+                reportLines.push(toAsciiSafe(userInput.trim()));
+              } else {
+                reportLines.push("[No input recorded]");
+              }
+              reportLines.push("");
+
+              reportLines.push("=== PROTOCOL OUTPUT ===");
+              reportLines.push("");
+              const cleanOut = parseDepthPreview(status?.protocolOutput).cleanOutput;
+              if (cleanOut) {
+                reportLines.push(...buildProtocolOutputSections(cleanOut));
+              } else {
+                reportLines.push("[Output not available or withheld]");
+              }
+              reportLines.push("");
+
+              reportLines.push("=== EXECUTION TRACE ===");
+              reportLines.push("");
+              reportLines.push(...buildExportTraceLines(
+                (status?.phaseTimeline as PhaseTimelineEntry[] | undefined) ?? [],
+                runState === "completed" ? "completed" : "incomplete"
+              ));
+              reportLines.push("");
+
+              reportLines.push("=================================================================");
+              reportLines.push("Generated by RESONANCE Protocol Runtime Engine");
+              reportLines.push("This system is engineered for structured, high-confidence");
+              reportLines.push("analysis with built-in validation layers.");
+              reportLines.push("=================================================================");
+
+              const doc = reportLines.join("\n");
+              triggerTextDownload(doc, `resonance-report-${proof?.runId || sessionId}.txt`);
             }}
             className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-mono transition-all duration-200 hover:opacity-80"
             style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.90)" }}

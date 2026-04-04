@@ -16,7 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { PhaseTimelineStrip, CertificationSeal, AtAGlanceBar, ConfidenceSeal, UncertaintySection, ScopeConstraintsBanner, ContradictionFlagsPanel } from "@/components/shared/session-result-components";
 import { PatentNoticeFooter } from "@/components/patent-notice";
-import { PATENT_NOTICE_FULL } from "@shared/constants";
+import { buildProtocolOutputSections, buildExportTraceLines, triggerTextDownload, toAsciiSafe } from "@/lib/export-utils";
 import { DiffPanel } from "@/components/diff-panel";
 
 interface PhaseTimelineEntry {
@@ -901,71 +901,66 @@ function SelfCorrectionReportPanel({ report }: { report: SelfCorrectionReport })
 
 function generateRunReportDoc(data: PublicSessionViewData): string {
   const timestamp = new Date(data.createdAt).toISOString();
-  const lines = [
-    "╔══════════════════════════════════════════════════════════════╗",
-    "║              RESONANCE - ANALYSIS REPORT                    ║",
-    "╚══════════════════════════════════════════════════════════════╝",
+  const execStatus = data.status === "completed" && data.outputStatus === "delivered" ? "COMPLETE"
+    : data.status === "completed" && data.outputStatus === "withheld" ? "WITHHELD"
+    : data.status === "completed" && data.outputStatus === "partial" ? "PARTIAL"
+    : data.status === "completed" ? "COMPLETE"
+    : "BLOCKED";
+
+  const lines: string[] = [
+    "=================================================================",
+    "RESONANCE - ANALYSIS REPORT",
+    "=================================================================",
     "",
-    "┌──────────────────────────────────────────────────────────────┐",
-    ...PATENT_NOTICE_FULL.match(/.{1,58}/g)!.map(l => `│ ${l.padEnd(59)}│`),
-    "└──────────────────────────────────────────────────────────────┘",
+    "=== SESSION HEADER ===",
     "",
-    `Run ID:            ${data.proof?.runId || "Pending"}`,
     `Session ID:        ${data.sessionId}`,
-    `Version:           ${data.proof?.protocolVersion || "1.1"}`,
     `Timestamp:         ${timestamp}`,
-    ...(data.provider ? [`Model Provider:    ${data.provider}`] : []),
+    `Status:            ${execStatus}`,
+    ...(data.proof?.runId ? [`Run ID:            ${data.proof.runId}`] : []),
+    ...(data.proof?.protocolVersion ? [`Version:           ${data.proof.protocolVersion}`] : []),
+    ...(data.provider ? [`Provider:          ${data.provider}`] : []),
     `Route Profile:     ${data.routeProfile}`,
-    `Execution:         ${data.status === "completed" && data.outputStatus === "delivered" ? "COMPLETE" : data.status === "completed" && data.outputStatus === "withheld" ? "WITHHELD" : data.status === "completed" && data.outputStatus === "partial" ? "PARTIAL" : data.status === "completed" ? "INCOMPLETE" : "BLOCKED"}`,
-    "",
-    "─── ANALYSIS METRICS ─────────────────────────────────────────",
-    "",
     `Completion:        ${data.integrityScore}%`,
-    `Steps Completed:   ${data.completedCount} / ${data.routePhaseCount}`,
+    `Steps:             ${data.completedCount} / ${data.routePhaseCount}`,
     `Quality Gate:      ${data.status === "completed" ? ((data.trustSignals?.qualityGatePassed ?? (data.integrityScore >= 70)) ? "PASS" : "REVIEW") : "N/A"}`,
-    `Result: ${data.proof?.validationResult || "Pending"}`,
+    ...(data.trustSignals?.confidenceLevel ? [`Confidence:        ${data.trustSignals.confidenceLevel}`] : []),
     "",
-    "─── VERIFICATION ─────────────────────────────────────────────",
-    "",
-    ...(data.proof?.inputHash ? [`Input Hash:        ${data.proof.inputHash}`] : []),
-    ...(data.proof?.executionHash ? [`Verification ID:    ${data.proof.executionHash}`] : []),
-    "",
-    "─── STEP SUMMARY ─────────────────────────────────────────────",
-    "",
-    data.status === "completed"
-      ? "  Protocol execution: Complete. Verification hashes recorded."
-      : "  Protocol execution: Incomplete. Verification hashes may be partial.",
   ];
 
-  if (data.userInput) {
-    lines.push("");
-    lines.push("─── USER INPUT ───────────────────────────────────────────────");
-    lines.push("");
-    lines.push(data.userInput);
+  lines.push("=== USER INPUT ===");
+  lines.push("");
+  if (data.userInput && data.userInput.trim()) {
+    lines.push(toAsciiSafe(data.userInput.trim()));
+  } else {
+    lines.push("[No input recorded]");
   }
-
-  lines.push("");
-  lines.push("─── PROTOCOL OUTPUT ───────────────────────────────────────────");
   lines.push("");
 
+  lines.push("=== PROTOCOL OUTPUT ===");
+  lines.push("");
   if (data.protocolOutput) {
-    lines.push(parseDepthPreview(data.protocolOutput).cleanOutput);
+    const cleanOutput = parseDepthPreview(data.protocolOutput).cleanOutput;
+    const sections = buildProtocolOutputSections(cleanOutput);
+    lines.push(...sections);
   } else if (data.hardlockReason) {
     lines.push("[OUTPUT HELD BACK - QUALITY REVIEW REQUIRED]");
     lines.push("The analysis engine could not fully verify this content.");
+  } else {
+    lines.push("[No output available]");
   }
+  lines.push("");
 
+  lines.push("=== EXECUTION TRACE ===");
   lines.push("");
-  lines.push("──────────────────────────────────────────────────────────────");
-  lines.push("This report was generated by RESONANCE AI Content Analysis");
-  lines.push(`Engine v${data.proof?.protocolVersion || "1.1"}. The verification hash above can be`);
-  lines.push("used to confirm the authenticity and quality of this output.");
+  lines.push(...buildExportTraceLines(data.phaseTimeline ?? [], data.status));
   lines.push("");
+
+  lines.push("=================================================================");
+  lines.push("Generated by RESONANCE Protocol Runtime Engine");
   lines.push("This system is engineered for structured, high-confidence");
-  lines.push("analysis with built-in validation layers. As with all AI");
-  lines.push("systems, rare imperfections are possible, but safeguards");
-  lines.push("are in place to minimize them.");
-  lines.push("──────────────────────────────────────────────────────────────");
+  lines.push("analysis with built-in validation layers.");
+  lines.push("=================================================================");
 
   return lines.join("\n");
 }
@@ -1415,16 +1410,7 @@ export default function SessionView() {
     if (!data) return;
     trackSaveBookmark(sessionId);
     const doc = generateRunReportDoc(data);
-    const blob = new Blob([doc], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `resonance-report-${data.proof?.runId || sessionId}.txt`;
-    a.style.display = "none";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    triggerTextDownload(doc, `resonance-report-${data.proof?.runId || sessionId}.txt`);
   };
 
   const handleDownloadCertificate = async () => {
