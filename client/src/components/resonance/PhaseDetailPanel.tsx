@@ -17,6 +17,7 @@ const STATE_CONFIG: Record<PhaseState | "pending", { label: string; color: strin
   retry: { label: "Retrying", color: "rgba(251,191,36,0.90)", icon: RotateCw },
   hardlock: { label: "Blocked", color: "rgba(255,92,92,0.90)", icon: AlertTriangle },
   skipped: { label: "Skipped", color: "rgba(255,255,255,0.25)", icon: SkipForward },
+  timed_out: { label: "Timed Out", color: "rgba(251,146,60,0.90)", icon: AlertTriangle },
 };
 
 function StatusIcon({ state }: { state: PhaseState }) {

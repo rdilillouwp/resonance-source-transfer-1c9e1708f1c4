@@ -1243,7 +1243,7 @@ async function runSequentialLoop(
             const alignResult = evaluateDecisionAlignment(
               gateCheckSession.synthesizedOutput,
               phaseOutputsForAlignment,
-              gateCheckSession.userInput || "",
+              (gateCheckSession as Record<string, unknown>).userInput as string || "",
               "decision"
             );
             if (!alignResult.aligned) {
@@ -12158,6 +12158,12 @@ Be specific about content differences, not process details. Do not mention inter
         return { phaseNumber, phaseId, label, state: phaseState, retries: exec.retries, externalConstraintRetries: exec.externalConstraintRetries ?? 0 };
       });
 
+      // Derive output status before timeline so it can be referenced safely
+      const aiDataForCompletion = (session.adaptiveIntelligence as Record<string, any>) || {};
+      const hasPublicDecisionOutput = !!(aiDataForCompletion.publicDecisionOutput && typeof aiDataForCompletion.publicDecisionOutput === "string" && (aiDataForCompletion.publicDecisionOutput as string).length > 30);
+      const hasActualOutput = hasPublicDecisionOutput;
+      const derivedOutputStatus = session.outputStatus || (status === "completed" && hasActualOutput ? "delivered" : status === "completed" ? "missing" : null);
+
       // Derive behavioral timeline stages (high-level view)
       type StageState = "pending" | "processing" | "complete" | "retry" | "hardlock";
       const timeline: { name: string; state: StageState }[] = [
@@ -12240,10 +12246,6 @@ Be specific about content differences, not process details. Do not mention inter
           }
         }
       }
-      const aiDataForCompletion = (session.adaptiveIntelligence as Record<string, any>) || {};
-      const hasPublicDecisionOutput = !!(aiDataForCompletion.publicDecisionOutput && typeof aiDataForCompletion.publicDecisionOutput === "string" && (aiDataForCompletion.publicDecisionOutput as string).length > 30);
-      const hasActualOutput = hasPublicDecisionOutput;
-      const derivedOutputStatus = session.outputStatus || (status === "completed" && hasActualOutput ? "delivered" : status === "completed" ? "missing" : null);
       const derivedFinalStatus = session.finalStatus || null;
       const protocolComplete = derivedFinalStatus
         ? derivedFinalStatus === "completed_successfully"
@@ -12490,7 +12492,11 @@ Be specific about content differences, not process details. Do not mention inter
       if (userInput) {
         userInput = sanitizeProtocolOutput(userInput);
       }
-      const normalizedStatus = (session.status === "hardlocked_reviewable" ? "hardlocked" : session.status) as "completed" | "hardlocked" | "completed_with_errors";
+      const normalizedStatus = (
+        session.status === "hardlocked_reviewable" ? "hardlocked" :
+        session.status === "completed_with_errors" ? "completed" :
+        session.status
+      ) as "running" | "completed" | "hardlocked";
       const executedViewPhaseCount = passedPhases.length;
       const hasExplicitRoute2 = !!session.phaseRoute;
       const derivedRoute2 = hasExplicitRoute2

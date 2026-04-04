@@ -1040,7 +1040,7 @@ export default function SessionRunner() {
                   integrityScore: execSummary?.riskLevel === "LOW" ? 95 : execSummary?.riskLevel === "MEDIUM" ? 75 : execSummary?.riskLevel === "HIGH" ? 50 : 90,
                   createdAt: typeof session.createdAt === "string" ? session.createdAt : new Date(session.createdAt).toISOString(),
                   sessionId: session.id,
-                  outputStatus: session.outputStatus || undefined,
+                  outputStatus: (session.outputStatus as "partial" | "delivered" | "missing" | "withheld" | null | undefined) || undefined,
                   failureReason: session.failureReason || undefined,
                 }}
                 testId="admin-certification-seal"

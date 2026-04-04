@@ -203,7 +203,7 @@ export interface PhaseTimelineEntry {
   phaseNumber: number | string;
   phaseId?: string;
   label?: string;
-  state: "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped";
+  state: "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped" | "timed_out";
   retries: number;
   externalConstraintRetries?: number;
 }

@@ -107,7 +107,7 @@ export async function runPreScan(userInput: string): Promise<PreScanResult> {
       };
     }
 
-    const parsed = parseJsonResponse<PreScanQuestion[]>(result.content, []);
+    const parsed = parseJsonResponse<PreScanQuestion[]>(result.output, []);
     const questions = Array.isArray(parsed)
       ? parsed.filter(q => q && typeof q.question === "string" && typeof q.category === "string").slice(0, 3)
       : [];
@@ -160,7 +160,7 @@ export async function detectContradictions(
       skipInspection: true,
     });
 
-    const parsed = parseJsonResponse<ContradictionFlag[]>(result.content, []);
+    const parsed = parseJsonResponse<ContradictionFlag[]>(result.output, []);
     if (!Array.isArray(parsed)) return [];
 
     return parsed
