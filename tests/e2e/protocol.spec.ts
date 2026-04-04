@@ -556,10 +556,11 @@ test.describe("Tier 3C: Output integrity (standard protocol contract)", () => {
     context,
   }) => {
     const longPrompt =
-      "Analyze how loss aversion affects financial decision-making. " +
-      "What behavioral patterns does it produce, how does it interact with risk tolerance, " +
-      "and what practical steps can someone take to make more rational choices when " +
-      "the fear of loss is distorting their judgment?";
+      "I've been offered a senior project lead role at a startup. The pay is 25% higher, " +
+      "it's fully remote, and the work is in a domain I'm passionate about. However, it's " +
+      "a smaller team with less job security than my current Fortune 500 employer. " +
+      "I've been at my current company for five years and am up for promotion in four months. " +
+      "My family relies on my income. Should I take the new offer?";
 
     const output = await runSession(page, context, longPrompt);
 
@@ -695,7 +696,7 @@ test.describe("Tier 3D: IDM feature-path tests (IDM execution branch only)", () 
     const output = await runSession(
       page,
       context,
-      "I have a mortgage and two young kids. My current employer is shutting down in 5 weeks. A job offer just came through at 35% higher pay. Unless I'm missing something obvious, should I take it?"
+      "Should I take the job offer? I'll say yes unless there's a strong reason not to."
     );
 
     const lines = output.split("\n");

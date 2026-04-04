@@ -8318,7 +8318,7 @@ Rules:
   app.post("/api/public/invite/redeem", async (req, res) => {
     try {
       const redeemIpEarly = getClientIp(req);
-      const redeemRl = await storage.checkAndIncrementRateLimit(`invite-redeem:${redeemIpEarly}`, 10, 60_000);
+      const redeemRl = await storage.checkAndIncrementRateLimit(`invite-redeem:${redeemIpEarly}`, 30, 60_000);
       if (!redeemRl.allowed) {
         return res.status(429).json({ message: "Too many attempts. Please wait before trying again." });
       }

@@ -6,68 +6,43 @@
 
 # Test info
 
-- Name: protocol.spec.ts >> Tier 3D: IDM feature-path tests (IDM execution branch only) >> [IDM] happy-path: short prompt produces all IDM output sections
-- Location: tests/e2e/protocol.spec.ts:614:3
+- Name: protocol.spec.ts >> Tier 3A: UI structure (no session required) >> page loads without JavaScript errors
+- Location: tests/e2e/protocol.spec.ts:147:3
 
 # Error details
 
 ```
-Error: Invite code redemption failed (429): {"message":"Too many attempts. Please wait before trying again."}
+Error: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:5000/
+Call log:
+  - navigating to "http://localhost:5000/", waiting until "domcontentloaded"
+
+```
+
+# Page snapshot
+
+```yaml
+- generic [ref=e3]:
+  - generic [ref=e6]:
+    - heading "This site can’t be reached" [level=1] [ref=e7]
+    - paragraph [ref=e8]:
+      - strong [ref=e9]: localhost
+      - text: refused to connect.
+    - generic [ref=e10]:
+      - paragraph [ref=e11]: "Try:"
+      - list [ref=e12]:
+        - listitem [ref=e13]: Checking the connection
+        - listitem [ref=e14]:
+          - link "Checking the proxy and the firewall" [ref=e15] [cursor=pointer]:
+            - /url: "#buttons"
+    - generic [ref=e16]: ERR_CONNECTION_REFUSED
+  - generic [ref=e17]:
+    - button "Reload" [ref=e19] [cursor=pointer]
+    - button "Details" [ref=e20] [cursor=pointer]
 ```
 
 # Test source
 
 ```ts
-  1   | /**
-  2   |  * Layer 3: Behavioral E2E Integrity Tests — Protocol-Centered Architecture
-  3   |  *
-  4   |  * Tests are organized into four tiers:
-  5   |  *   3A — UI Structure (no invite code required, always runs)
-  6   |  *   3B — Session Lifecycle (invite code gated)
-  7   |  *   3C — Output Integrity (session completes → output non-empty → no internal field leaks)
-  8   |  *   3D — IDM Feature-Path (explicitly labelled, invite code gated, IDM mode only)
-  9   |  *
-  10  |  * Tier 3A tests MUST PASS. If they fail, the protocol is broken at the UI level.
-  11  |  * Tier 3B / 3C / 3D tests SKIP with an explicit message when no invite code is set.
-  12  |  *
-  13  |  * The core output contract for the standard protocol path (route tiers: express,
-  14  |  * analysis, psych, creative, full) is:
-  15  |  *   - Synthesized output block is present and non-empty
-  16  |  *   - Session reaches a completed or sealed status
-  17  |  *   - Public response contains no internal field leaks
-  18  |  *
-  19  |  * IDM-specific assertions (Decision, Why this is the right call, Main risk,
-  20  |  * What would change the answer, What to do next, Trust line) are isolated
-  21  |  * in Tier 3D and only run when the IDM feature path is explicitly active.
-  22  |  */
-  23  | 
-  24  | import { test, expect, Page, BrowserContext } from "@playwright/test";
-  25  | 
-  26  | const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || "http://localhost:5000";
-  27  | const ANALYZE_URL = `${BASE_URL}/?mode=analyze`;
-  28  | 
-  29  | const INVITE_CODE = process.env.E2E_TEST_INVITE_CODE || "";
-  30  | const HAS_INVITE = INVITE_CODE.length > 0;
-  31  | 
-  32  | /**
-  33  |  * Internal field patterns that must NEVER appear in a public session response.
-  34  |  * These patterns represent internal system state that should never leak to users.
-  35  |  */
-  36  | const INTERNAL_FIELD_PATTERNS = [
-  37  |   "internalFlags",
-  38  |   "adminTelemetry",
-  39  |   "phaseExecutor",
-  40  |   "inevitab",
-  41  |   "decisionOverride",
-  42  | ];
-  43  | 
-  44  | /**
-  45  |  * Template artifact strings that indicate incomplete output generation.
-  46  |  * These must never appear in any synthesized output returned to the user.
-  47  |  */
-  48  | const FORBIDDEN_STRINGS = [
-  49  |   "[INSERT",
-  50  |   "[X]",
   51  |   "TBD",
   52  |   "[PLACEHOLDER",
   53  |   "NaN",
@@ -97,8 +72,7 @@ Error: Invite code redemption failed (429): {"message":"Too many attempts. Pleas
   77  | 
   78  |   if (!response.ok()) {
   79  |     const body = await response.json().catch(() => ({}));
-> 80  |     throw new Error(
-      |           ^ Error: Invite code redemption failed (429): {"message":"Too many attempts. Please wait before trying again."}
+  80  |     throw new Error(
   81  |       `Invite code redemption failed (${response.status()}): ${JSON.stringify(body)}`
   82  |     );
   83  |   }
@@ -169,7 +143,8 @@ Error: Invite code redemption failed (429): {"message":"Too many attempts. Pleas
   148 |     const jsErrors: string[] = [];
   149 |     page.on("pageerror", (err) => jsErrors.push(err.message));
   150 | 
-  151 |     await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+> 151 |     await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+      |                ^ Error: page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:5000/
   152 |     await page.waitForTimeout(3000);
   153 | 
   154 |     const fatalErrors = jsErrors.filter(
@@ -199,4 +174,75 @@ Error: Invite code redemption failed (429): {"message":"Too many attempts. Pleas
   178 |   test("analyze page shows run-protocol button", async ({ page }) => {
   179 |     await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
   180 |     const runBtn = page.locator('[data-testid="button-run-protocol"]');
+  181 |     await expect(runBtn).toBeVisible({ timeout: 20_000 });
+  182 |   });
+  183 | 
+  184 |   test("analyze page idle: input + run button visible, no JS error on load", async ({ page }) => {
+  185 |     const jsErrors: string[] = [];
+  186 |     page.on("pageerror", (err) => jsErrors.push(err.message));
+  187 | 
+  188 |     await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+  189 |     await page.waitForTimeout(2000);
+  190 | 
+  191 |     const inputArea = page.locator('[data-testid="input-subject"]');
+  192 |     await expect(inputArea).toBeVisible({ timeout: 15_000 });
+  193 | 
+  194 |     const runBtn = page.locator('[data-testid="button-run-protocol"]');
+  195 |     await expect(runBtn).toBeVisible({ timeout: 5_000 });
+  196 | 
+  197 |     const fatalErrors = jsErrors.filter(
+  198 |       (e) =>
+  199 |         !e.includes("ResizeObserver") &&
+  200 |         !e.includes("Non-Error promise rejection")
+  201 |     );
+  202 |     expect(
+  203 |       fatalErrors,
+  204 |       `Fatal JS errors on analyze page: ${fatalErrors.join("; ")}`
+  205 |     ).toHaveLength(0);
+  206 |   });
+  207 | 
+  208 |   test("floating mini cog does not overlap input area at 1280px width", async ({
+  209 |     page,
+  210 |   }) => {
+  211 |     await page.setViewportSize({ width: 1280, height: 800 });
+  212 |     await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+  213 |     await page.waitForTimeout(1000);
+  214 | 
+  215 |     const inputArea = page.locator('[data-testid="input-subject"]');
+  216 |     await expect(inputArea).toBeVisible({ timeout: 15_000 });
+  217 |     const inputBox = await inputArea.boundingBox();
+  218 | 
+  219 |     const floatingBtn = page.locator('[data-testid="button-floating-engine-thumb"]');
+  220 |     const floatVisible = await floatingBtn.isVisible().catch(() => false);
+  221 |     if (!floatVisible) return;
+  222 | 
+  223 |     const floatBox = await floatingBtn.boundingBox();
+  224 |     if (!inputBox || !floatBox) return;
+  225 | 
+  226 |     const overlap = !(
+  227 |       floatBox.x + floatBox.width < inputBox.x ||
+  228 |       floatBox.x > inputBox.x + inputBox.width ||
+  229 |       floatBox.y + floatBox.height < inputBox.y ||
+  230 |       floatBox.y > inputBox.y + inputBox.height
+  231 |     );
+  232 |     expect(overlap, "Floating mini cog must not overlap input area").toBe(
+  233 |       false
+  234 |     );
+  235 |   });
+  236 | 
+  237 |   test("main cog click: phase detail panel opens (skips if sigil not visible on idle)", async ({ page }) => {
+  238 |     await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+  239 |     await page.waitForTimeout(2000);
+  240 | 
+  241 |     const sigil = page.locator('[data-testid="engine-sigil"]');
+  242 |     const sigilVisible = await sigil.isVisible().catch(() => false);
+  243 |     if (!sigilVisible) {
+  244 |       test.skip(
+  245 |         true,
+  246 |         "Engine sigil not visible on idle page — requires active session. " +
+  247 |           "This test runs after a session completes in Tier 3B."
+  248 |       );
+  249 |       return;
+  250 |     }
+  251 | 
 ```
