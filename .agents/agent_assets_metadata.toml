@@ -780,3 +780,9 @@ id = "pfWoxbRsNXo3oqZxzJW8M"
 uri = "file://.local/RESONANCE_Architecture_Audit.md"
 type = "text"
 title = "RESONANCE Architecture Audit — Full Reality-Alignment Report"
+
+[[outputs]]
+id = "NS0dei_wQAeBp0o5o8vdz"
+uri = "file://.local/resonance_session_report.md"
+type = "text"
+title = "RESONANCE Protocol — Hardening Session Report"
