@@ -669,7 +669,9 @@ function safelyVaryPhrase(text: string, phrase: string, sectionName: string): st
 
 // Checks for verbatim 3+ word phrases that appear in a higher-priority section and also
 // in a lower-priority section. Applies safe pronoun substitution to the lower-priority
-// section. Priority order (highest → lowest): decision > risk > action > why > trust.
+// section. Full pairwise check by priority order (highest → lowest):
+//   decision > risk > action > why > trust
+// Every lower-priority section is checked against every higher-priority section.
 // Logs each variation applied.
 function applyMicroFlowCheck(
   decision: string,
@@ -678,48 +680,46 @@ function applyMicroFlowCheck(
   action: string,
   trust: string,
 ): { why: string; risk: string; action: string; trust: string } {
-  let outWhy = why;
   let outRisk = risk;
   let outAction = action;
+  let outWhy = why;
   let outTrust = trust;
 
-  // Build phrase sets for each section (3-word phrases)
-  const decisionPhrases = new Set(extractKeyPhrases(decision, 3));
-  const riskPhrases = new Set(extractKeyPhrases(risk, 3));
-  const actionPhrases = new Set(extractKeyPhrases(action, 3));
-
-  // action vs decision: if action repeats a phrase from decision, vary action
-  for (const phrase of actionPhrases) {
-    if (decisionPhrases.has(phrase)) {
-      outAction = safelyVaryPhrase(outAction, phrase, "Action");
-      if (outAction !== action) break;
+  // Helper: try to vary a section against a set of higher-priority phrases (3-word window)
+  function varySectionAgainst(sectionText: string, higherPhrases: Set<string>, name: string): string {
+    for (const phrase of extractKeyPhrases(sectionText, 3)) {
+      if (higherPhrases.has(phrase)) {
+        const varied = safelyVaryPhrase(sectionText, phrase, name);
+        if (varied !== sectionText) return varied;
+      }
     }
+    return sectionText;
   }
 
-  // why vs decision+risk: if why repeats a phrase from either, vary why
-  const whyPhrases = extractKeyPhrases(why, 3);
-  const higherThanWhy = new Set([...decisionPhrases, ...riskPhrases]);
-  for (const phrase of whyPhrases) {
-    if (higherThanWhy.has(phrase)) {
-      outWhy = safelyVaryPhrase(outWhy, phrase, "WHY");
-      if (outWhy !== why) break;
-    }
+  // Phrase sets (3-word) — computed from the original inputs, not mutated outputs,
+  // so that one section's variation doesn't cascade into the next check.
+  const decisionSet = new Set(extractKeyPhrases(decision, 3));
+  const riskSet = new Set(extractKeyPhrases(risk, 3));
+  const actionSet = new Set(extractKeyPhrases(action, 3));
+  const whySet = new Set(extractKeyPhrases(why, 3));
+
+  // risk vs decision
+  outRisk = varySectionAgainst(outRisk, decisionSet, "Risk");
+
+  // action vs decision, then risk
+  outAction = varySectionAgainst(outAction, decisionSet, "Action");
+  if (outAction === action) {
+    outAction = varySectionAgainst(outAction, riskSet, "Action");
   }
 
-  // trust vs all others: if trust repeats any phrase from higher sections, vary trust
-  const higherThanTrust = new Set([
-    ...decisionPhrases,
-    ...extractKeyPhrases(risk, 3),
-    ...extractKeyPhrases(action, 3),
-    ...extractKeyPhrases(why, 3),
-  ]);
-  const trustPhrases = extractKeyPhrases(trust, 3);
-  for (const phrase of trustPhrases) {
-    if (higherThanTrust.has(phrase)) {
-      outTrust = safelyVaryPhrase(outTrust, phrase, "Trust line");
-      if (outTrust !== trust) break;
-    }
-  }
+  // why vs decision, risk, then action
+  outWhy = varySectionAgainst(outWhy, decisionSet, "WHY");
+  if (outWhy === why) outWhy = varySectionAgainst(outWhy, riskSet, "WHY");
+  if (outWhy === why) outWhy = varySectionAgainst(outWhy, actionSet, "WHY");
+
+  // trust vs all
+  const allHigherThanTrust = new Set([...decisionSet, ...riskSet, ...actionSet, ...whySet]);
+  outTrust = varySectionAgainst(outTrust, allHigherThanTrust, "Trust line");
 
   return { why: outWhy, risk: outRisk, action: outAction, trust: outTrust };
 }
