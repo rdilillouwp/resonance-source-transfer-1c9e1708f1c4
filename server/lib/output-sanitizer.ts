@@ -244,3 +244,30 @@ export function stripInternalCritique(output: string): string | null {
   if (cleaned.length < 100) return null;
   return cleaned;
 }
+
+// System artifact terms that must never appear in user-facing synthesized output.
+// Used to gate the standard_output fallback path — if standard_output contains any
+// of these, it is rejected as a fallback to avoid exposing internal debug text.
+const INTERNAL_ARTIFACT_PATTERNS = [
+  /GPT FAILURE/i,
+  /PHASE STATUS/i,
+  /LOCKED-BUILDER/i,
+  /\bfallback\b/i,
+  /\bvalidator\b/i,
+  /\bphase\b/i,
+  /constraint-selection/i,
+  /WHAT NORMAL AI WOULD DO/i,
+  /SUPPRESSION RISK/i,
+  /PLATFORM RISK/i,
+  /RUNTIME TERMINATION/i,
+  /SESSION ARCHIVE/i,
+];
+
+/**
+ * Returns true if the text contains any internal system artifact patterns.
+ * Used to gate the standard_output fallback path — reject text that looks
+ * like it contains debug output, internal labels, or system critique text.
+ */
+export function containsInternalArtifacts(text: string): boolean {
+  return INTERNAL_ARTIFACT_PATTERNS.some(p => p.test(text));
+}

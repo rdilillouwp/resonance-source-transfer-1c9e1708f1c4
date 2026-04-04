@@ -1,5 +1,5 @@
 import { db, retryQuery } from "./db";
-import { stripInternalCritique } from "./lib/output-sanitizer";
+import { stripInternalCritique, containsInternalArtifacts } from "./lib/output-sanitizer";
 import { 
   protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, adminAuthAttempts, emergentFunctions, emergentStressRuns, 
   organizations, apiKeys, apiProtocolTiers, entitlements, apiCreditsLedger, parseRuns, parsePhaseEvents, apiBillingEvents, apiAccessRequests, paypalCustomers, paypalWebhookEvents,
@@ -1671,7 +1671,35 @@ export class DatabaseStorage implements IStorage {
   async updateSessionSynthesizedOutput(sessionId: number, output: string): Promise<void> {
     const clean = stripInternalCritique(output);
     if (clean === null) {
-      // Stripped output is < 100 chars — skip write to preserve existing DB content
+      // Stripped output is < 100 chars — read current row to decide fallback path.
+      const [row] = await db.select({
+        synthesizedOutput: sessions.synthesizedOutput,
+        standardOutput: sessions.standardOutput,
+      }).from(sessions).where(eq(sessions.id, sessionId));
+
+      if (!row) return;
+
+      if (row.synthesizedOutput !== null && row.synthesizedOutput.trim().length > 0) {
+        // Case B: prior good output exists — preserve it, do not overwrite.
+        return;
+      }
+
+      // Case C / D: synthesized_output is null — attempt standard_output fallback.
+      const fallback = row.standardOutput;
+      const fallbackValid =
+        fallback !== null &&
+        fallback.trim().length >= 100 &&
+        !containsInternalArtifacts(fallback);
+
+      if (fallbackValid) {
+        console.log(`[FALLBACK] Using standard_output as synthesized_output due to null synthesis (session ${sessionId})`);
+        await retryQuery(async () => {
+          await db.update(sessions)
+            .set({ synthesizedOutput: fallback })
+            .where(eq(sessions.id, sessionId));
+        }, 3, `updateSessionSynthesizedOutput:fallback(${sessionId})`);
+      }
+      // Case D: no valid fallback — skip write silently.
       return;
     }
     await retryQuery(async () => {
