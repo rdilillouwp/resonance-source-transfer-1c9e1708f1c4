@@ -1,0 +1,1079 @@
+{
+  "config": {
+    "configFile": "/home/runner/workspace/playwright.config.ts",
+    "rootDir": "/home/runner/workspace/tests/e2e",
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/home/runner/workspace/test-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chromium",
+        "name": "chromium",
+        "testDir": "/home/runner/workspace/tests/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 120000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "tests/e2e/results.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.59.1",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "deployment.spec.ts",
+      "file": "deployment.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "stale bundle detection",
+          "file": "deployment.spec.ts",
+          "line": 14,
+          "column": 6,
+          "specs": [
+            {
+              "title": "page title is the branded app name (not Vite default)",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 4991,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T07:35:27.177Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "f3e554c6199c48d65fc5-e128c63bd49b01d1a2a8",
+              "file": "deployment.spec.ts",
+              "line": 15,
+              "column": 3
+            },
+            {
+              "title": "Δ (delta) symbol renders as Unicode character, not hex escape or missing glyph",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 304,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T07:35:32.516Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "f3e554c6199c48d65fc5-dab6abbfef7000210894",
+              "file": "deployment.spec.ts",
+              "line": 26,
+              "column": 3
+            },
+            {
+              "title": "no JS console.error fires on initial page load",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 3011,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T07:35:32.839Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "f3e554c6199c48d65fc5-84e91ff626be2f39acf6",
+              "file": "deployment.spec.ts",
+              "line": 40,
+              "column": 3
+            },
+            {
+              "title": "index.html references a JS bundle with content hash",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 275,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [
+                        {
+                          "text": "[DEPLOYMENT] WARNING: served bundle has no content hash — dev build detected. Production deployments MUST use hashed bundles. Set ENFORCE_BUNDLE_INTEGRITY=true to make this a hard failure.\n"
+                        }
+                      ],
+                      "retry": 0,
+                      "startTime": "2026-04-04T07:35:35.875Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "f3e554c6199c48d65fc5-61e02111086d09477a40",
+              "file": "deployment.spec.ts",
+              "line": 66,
+              "column": 3
+            },
+            {
+              "title": "served bundle hash matches build output in dist/ (stale bundle detection)",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "No hashed JS bundles found in dist/ — cannot verify parity",
+                      "location": {
+                        "file": "/home/runner/workspace/tests/e2e/deployment.spec.ts",
+                        "line": 117,
+                        "column": 12
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 84,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T07:35:36.166Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "No hashed JS bundles found in dist/ — cannot verify parity",
+                          "location": {
+                            "file": "/home/runner/workspace/tests/e2e/deployment.spec.ts",
+                            "line": 117,
+                            "column": 12
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "f3e554c6199c48d65fc5-c649375f7c5027636094",
+              "file": "deployment.spec.ts",
+              "line": 100,
+              "column": 3
+            },
+            {
+              "title": "critical UI symbols render correctly on page load",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 1258,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T07:35:36.267Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "f3e554c6199c48d65fc5-056a3f6e5493eaef8b80",
+              "file": "deployment.spec.ts",
+              "line": 148,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "protocol.spec.ts",
+      "file": "protocol.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "Tier 3A: UI structure (no session required)",
+          "file": "protocol.spec.ts",
+          "line": 92,
+          "column": 6,
+          "specs": [
+            {
+              "title": "page loads without JavaScript errors",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 3170,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T07:35:37.563Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "2c960ed285739561ec94-5d0d919392c040934bdb",
+              "file": "protocol.spec.ts",
+              "line": 93,
+              "column": 3
+            },
+            {
+              "title": "page title is branded (not Vite default)",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 257,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T07:35:40.749Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "2c960ed285739561ec94-85e16fb0c114fa56538b",
+              "file": "protocol.spec.ts",
+              "line": 111,
+              "column": 3
+            },
+            {
+              "title": "analyze page loads and shows input area",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 427,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T07:35:41.019Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "2c960ed285739561ec94-c673c8496093213764f7",
+              "file": "protocol.spec.ts",
+              "line": 118,
+              "column": 3
+            },
+            {
+              "title": "analyze page shows run-protocol button",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 550,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T07:35:41.457Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "2c960ed285739561ec94-dd8726b6e06286ff9397",
+              "file": "protocol.spec.ts",
+              "line": 124,
+              "column": 3
+            },
+            {
+              "title": "analyze page idle: input + run button visible, no JS error on load",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2246,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T07:35:42.021Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "2c960ed285739561ec94-5e5d01cce0cfeff0fee0",
+              "file": "protocol.spec.ts",
+              "line": 130,
+              "column": 3
+            },
+            {
+              "title": "floating mini cog does not overlap input area at 1280px width",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 1244,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T07:35:44.284Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "2c960ed285739561ec94-f70e63c87783ac655e3b",
+              "file": "protocol.spec.ts",
+              "line": 154,
+              "column": 3
+            },
+            {
+              "title": "main cog click: phase detail panel opens (skips if sigil not visible on idle)",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "Engine sigil not visible on idle page — requires active session. This test runs after a session completes in Tier 3B.",
+                      "location": {
+                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                        "line": 190,
+                        "column": 12
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 2219,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T07:35:45.542Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "Engine sigil not visible on idle page — requires active session. This test runs after a session completes in Tier 3B.",
+                          "location": {
+                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                            "line": 190,
+                            "column": 12
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "2c960ed285739561ec94-5b9da6ddddac9b678b23",
+              "file": "protocol.spec.ts",
+              "line": 183,
+              "column": 3
+            },
+            {
+              "title": "after panel close, input area is still clickable (skips if panel not accessible on idle)",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2262,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T07:35:47.771Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "2c960ed285739561ec94-f32133532d7351445e41",
+              "file": "protocol.spec.ts",
+              "line": 217,
+              "column": 3
+            },
+            {
+              "title": "Δ (delta) symbol renders as proper Unicode on page load",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 2194,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T07:35:50.046Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "2c960ed285739561ec94-4f62276591c30e267cf3",
+              "file": "protocol.spec.ts",
+              "line": 261,
+              "column": 3
+            },
+            {
+              "title": "sidebar toggle button is present and clickable",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "passed",
+                      "duration": 213,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T07:35:52.252Z",
+                      "annotations": [],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "expected"
+                }
+              ],
+              "id": "2c960ed285739561ec94-2ea78800e9eb86874648",
+              "file": "protocol.spec.ts",
+              "line": 274,
+              "column": 3
+            }
+          ]
+        },
+        {
+          "title": "Tier 3B: Session behavior (requires invite code)",
+          "file": "protocol.spec.ts",
+          "line": 287,
+          "column": 6,
+          "specs": [
+            {
+              "title": "happy-path: short prompt produces all required output sections",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "E2E_TEST_INVITE_CODE env var not set — skipping session behavior tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                      "location": {
+                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                        "line": 290,
+                        "column": 12
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 1,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T07:35:52.475Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "E2E_TEST_INVITE_CODE env var not set — skipping session behavior tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                          "location": {
+                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                            "line": 290,
+                            "column": 12
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "2c960ed285739561ec94-9e3b91504fc9e31e0ab4",
+              "file": "protocol.spec.ts",
+              "line": 298,
+              "column": 3
+            },
+            {
+              "title": "happy-path: long prompt (>100 words) produces all required output sections",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "E2E_TEST_INVITE_CODE env var not set — skipping session behavior tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                      "location": {
+                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                        "line": 290,
+                        "column": 12
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 1,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T07:35:52.485Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "E2E_TEST_INVITE_CODE env var not set — skipping session behavior tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                          "location": {
+                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                            "line": 290,
+                            "column": 12
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "2c960ed285739561ec94-acbd007854cd4dcbfd4e",
+              "file": "protocol.spec.ts",
+              "line": 315,
+              "column": 3
+            },
+            {
+              "title": "nextAction section must be exactly 1 sentence",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "E2E_TEST_INVITE_CODE env var not set — skipping session behavior tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                      "location": {
+                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                        "line": 290,
+                        "column": 12
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 1,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T07:35:52.496Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "E2E_TEST_INVITE_CODE env var not set — skipping session behavior tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                          "location": {
+                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                            "line": 290,
+                            "column": 12
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "2c960ed285739561ec94-e93c032d9149455a2d7d",
+              "file": "protocol.spec.ts",
+              "line": 341,
+              "column": 3
+            },
+            {
+              "title": "reversal section must have >= 2 bullets when 'unless' keyword is present",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "E2E_TEST_INVITE_CODE env var not set — skipping session behavior tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                      "location": {
+                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                        "line": 290,
+                        "column": 12
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 1,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T07:35:52.506Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "E2E_TEST_INVITE_CODE env var not set — skipping session behavior tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                          "location": {
+                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                            "line": 290,
+                            "column": 12
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "2c960ed285739561ec94-c32870975a92d9d5ecf1",
+              "file": "protocol.spec.ts",
+              "line": 377,
+              "column": 3
+            },
+            {
+              "title": "submit session then cancel: no hung spinner, no crash",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "E2E_TEST_INVITE_CODE env var not set — skipping session behavior tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                      "location": {
+                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                        "line": 290,
+                        "column": 12
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 0,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T07:35:52.517Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "E2E_TEST_INVITE_CODE env var not set — skipping session behavior tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                          "location": {
+                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                            "line": 290,
+                            "column": 12
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "2c960ed285739561ec94-e0282edcb3fcf039898f",
+              "file": "protocol.spec.ts",
+              "line": 410,
+              "column": 3
+            },
+            {
+              "title": "navigate away and return: input area is still accessible",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "E2E_TEST_INVITE_CODE env var not set — skipping session behavior tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                      "location": {
+                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                        "line": 290,
+                        "column": 12
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 1,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T07:35:52.525Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "E2E_TEST_INVITE_CODE env var not set — skipping session behavior tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                          "location": {
+                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                            "line": 290,
+                            "column": 12
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "2c960ed285739561ec94-f9e9a469a62ef9b5efc1",
+              "file": "protocol.spec.ts",
+              "line": 435,
+              "column": 3
+            },
+            {
+              "title": "no fatal JS errors during a running session",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 120000,
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "E2E_TEST_INVITE_CODE env var not set — skipping session behavior tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                      "location": {
+                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                        "line": 290,
+                        "column": 12
+                      }
+                    }
+                  ],
+                  "expectedStatus": "skipped",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [
+                    {
+                      "workerIndex": 0,
+                      "parallelIndex": 0,
+                      "status": "skipped",
+                      "duration": 1,
+                      "errors": [],
+                      "stdout": [],
+                      "stderr": [],
+                      "retry": 0,
+                      "startTime": "2026-04-04T07:35:52.537Z",
+                      "annotations": [
+                        {
+                          "type": "skip",
+                          "description": "E2E_TEST_INVITE_CODE env var not set — skipping session behavior tests. Set E2E_TEST_INVITE_CODE=<valid_code> to enable these tests.",
+                          "location": {
+                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
+                            "line": 290,
+                            "column": 12
+                          }
+                        }
+                      ],
+                      "attachments": []
+                    }
+                  ],
+                  "status": "skipped"
+                }
+              ],
+              "id": "2c960ed285739561ec94-2d4810b181bc0e02795f",
+              "file": "protocol.spec.ts",
+              "line": 452,
+              "column": 3
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-04-04T07:35:26.572Z",
+    "duration": 26067.064000000002,
+    "expected": 14,
+    "skipped": 9,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

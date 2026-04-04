@@ -98,6 +98,50 @@ The application is structured with distinct Public User Interface and Admin Cont
 - **Live Structure Stream**: Second output channel for invariant structural insights.
 - **Reward System**: Grants bonus uses on invite codes.
 
+## Protocol Integrity Enforcement Layer (Test Gates)
+
+Four-layer testing system enforced before every deployment:
+
+### Layer 1 — Deterministic Correctness (Unit Tests)
+- **File**: `tests/serializer.test.ts`
+- **Command**: `npx vitest run tests/serializer.test.ts`
+- **Registered as**: `test:unit` validation step
+- **MUST PASS before any deployment.**
+- Covers: `countSentences`, `reorientActionForDecisionQuestion`, `formatReversalAsBullets`, `augmentReversalBullets`, `truncateToFirstSentence` (exposed via `_test` export in `decision-serializers.ts`), `runLockedOutputGates`, `validateLockedFormat`, `validatePublicOutputClean`, and `serializePublicDecisionOutputStrict` (#509 regression).
+
+### Layer 2 — Corruption Resilience (Unit Tests)
+- **File**: `tests/serializer.test.ts` (same file, `corruption resilience` and `AI output fuzzing` describes)
+- Tests: null/undefined/empty/whitespace fields, unparseable reversal, multi-sentence nextAction truncation, fuzz test (20 random DecisionState objects), malformed JSON, markdown injection, snake_case fields.
+
+### Layer 3 — Behavioral Integrity (E2E)
+- **File**: `tests/e2e/protocol.spec.ts`
+- **Command**: `npx playwright test tests/e2e/protocol.spec.ts`
+- **MUST PASS on any change to `decision-serializers.ts`, `OutputRing.tsx`, or `home.tsx`.**
+- Covers: 7 happy-path session types, adversarial/ambiguous inputs, mid-run state, UI interactions, UI obstruction checks.
+
+### Layer 4 — Deployment Integrity (E2E)
+- **File**: `tests/e2e/deployment.spec.ts`
+- **Command**: `npx playwright test tests/e2e/deployment.spec.ts`
+- Covers: stale bundle detection (hash parity between dist/ and served HTML), delta symbol rendering, no JS console errors on load, branded page title.
+
+### Internal Serializer Exports
+The `_test` named export in `server/lib/runtime/decision-serializers.ts` exposes private functions for testing only. **Do not import `_test` in application code.**
+
+### Pre-Deploy Gate Script
+`bash scripts/pre-deploy-check.sh` runs all four layers in sequence:
+1. `npx vitest run tests/serializer.test.ts` — Layers 1 & 2
+2. `npx playwright test` — Layers 3 & 4
+
+Set `E2E_TEST_INVITE_CODE=<code>` to enable Tier 3B session behavior tests.
+Set `ENFORCE_BUNDLE_INTEGRITY=true` to enforce bundle hash check in Layer 4.
+Registered as `pre-deploy-gate` validation step.
+
+### Validation Steps Registered
+- `test:unit`: `npx vitest run tests/serializer.test.ts`
+- `test:e2e`: `npx playwright test`
+- `pre-deploy-gate`: `bash scripts/pre-deploy-check.sh` (runs all layers)
+- Config: `playwright.config.ts` at project root.
+
 ## External Dependencies
 - **Database**: PostgreSQL
 - **AI Providers**: OpenAI GPT, Anthropic Claude, Google Gemini

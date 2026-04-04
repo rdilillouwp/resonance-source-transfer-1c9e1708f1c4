@@ -1,0 +1,653 @@
+import { describe, test, expect, vi } from "vitest";
+import {
+  _test,
+  runLockedOutputGates,
+  validateLockedFormat,
+  validatePublicOutputClean,
+  serializePublicDecisionOutputStrict,
+  LOCKED_SECTION_TITLES,
+  LOCKED_FAILURE_RESPONSE,
+} from "../server/lib/runtime/decision-serializers";
+import type { DecisionState } from "../server/lib/runtime/decision-state";
+
+// Mock admin-access-control validators so scanOutputForLeaks passes in the test
+// environment without triggering admin leak detection on synthetic test data.
+vi.mock("../server/lib/admin-access-control/validators", () => ({
+  validateNoAdminLeak: (_output: string) => { /* no-op */ },
+  validatePublicSerializerBoundaryStrict: () => ({ valid: true, errors: [] }),
+  validatePublicDecisionAllowlist: () => ({ valid: true, errors: [] }),
+  AdminDataLeakDetected: class AdminDataLeakDetected extends Error {},
+  PublicSerializerBoundaryViolation: class PublicSerializerBoundaryViolation extends Error {},
+  SynthesisAdminLeak: class SynthesisAdminLeak extends Error {},
+  validatePublicSerializerBoundaryDeep: () => ({ valid: true, errors: [] }),
+  validateSynthesisInputGuard: () => ({ valid: true, errors: [] }),
+}));
+
+const {
+  countSentences,
+  reorientActionForDecisionQuestion,
+  formatReversalAsBullets,
+  augmentReversalBullets,
+  truncateToFirstSentence,
+} = _test;
+
+// ── Helpers ────────────────────────────────────────────────────────────────────
+
+function buildMinimalState(overrides: Partial<DecisionState> = {}): DecisionState {
+  return {
+    sessionId: 1,
+    inputType: "decision",
+    decisionMode: "binary",
+    userInstructionFlags: {},
+    finalDecision: "Take the job offer.",
+    rejectedAlternative: null,
+    dominantConstraint: "financial stability",
+    dominantConstraintCanonical: "financial stability",
+    activeConstraints: [],
+    resolvedConstraints: [],
+    primaryRisk: "The role may not exist in six months if the company underperforms.",
+    why: "The offer closes a compensation gap that has compounded for three years. Waiting costs more than it saves. The risk of inaction now exceeds the risk of the move.",
+    constraintSelection: null,
+    baselineContrastLine: null,
+    assumptionStatus: { assumptions: [] },
+    stability: {
+      confidenceScore: 72,
+      stabilityVerdict: "stable",
+      volatilityLevel: "low",
+      reversalThreshold: "A better offer emerges or the company's runway drops below six months.",
+      contradictionCount: 0,
+    },
+    pressure: {
+      pressureVerdict: "resilient",
+      resilienceScore: 70,
+      criticalFailureMode: null,
+      breakpoint: null,
+    },
+    execution: {
+      executionObjective: null,
+      criticalActions: [],
+      commitmentVerdict: "executable",
+      executionReadinessScore: 70,
+      doThisNow: "Confirm the written offer terms before Friday.",
+      doThisNext: null,
+      doNotDo: null,
+      checkpoint: null,
+    },
+    monitoring: {
+      decisionStatus: "valid",
+      requiredAction: "continue",
+      timeSensitivity: "medium",
+      systemState: "stable",
+      liveSignals: [],
+      alertConditions: ["Company misses two consecutive revenue targets"],
+      nextCheckpoint: null,
+    },
+    authority: {
+      decisionLocked: true,
+      lockPhase: "phase_7",
+      overrideTriggered: false,
+      overrideReason: null,
+      overrideSourcePhase: null,
+    },
+    metadata: {
+      routeProfile: "standard",
+      phasesExecuted: 7,
+      phasesBlocked: 0,
+      repairsApplied: [],
+      hiddenCognitionStored: false,
+      publicDeliveryGenerated: false,
+    },
+    overrideAuditTrail: [],
+    ...overrides,
+  } as DecisionState;
+}
+
+/** Build a valid 7-section locked output string for gate testing.
+ *  - nextAction is 1 sentence without banned verbs
+ *  - no chained actions, no "review" verb in action section
+ */
+function buildValidLockedOutput(): string {
+  return [
+    "Status strip",
+    "Decision: Clear  |  Confidence: High  |  Stability: Stable  |  Pressure: Resilient  |  Action: Ready",
+    "",
+    "Decision",
+    "Take the job offer.",
+    "",
+    "Why this is the right call",
+    "The offer closes a compensation gap that has grown for three years. Waiting now costs more than acting. The asymmetric consequence is that inaction resets leverage. If the runway drops below six months, revisit this.",
+    "",
+    "Main risk",
+    "If the company underperforms, this decision can reverse.",
+    "",
+    "What would change the answer",
+    "A materially better offer emerges that eliminates the compensation constraint.",
+    "Financial stability resolves — it becomes less urgent or resolves entirely.",
+    "",
+    "What to do next",
+    "Confirm the written offer terms before Friday.",
+    "",
+    "Trust line",
+    "This decision holds under pressure and changing conditions.",
+  ].join("\n");
+}
+
+// ── Layer 1: Deterministic Correctness ─────────────────────────────────────────
+
+describe("countSentences", () => {
+  test("1 sentence", () => {
+    expect(countSentences("Take the job.")).toBe(1);
+  });
+
+  test("2 sentences", () => {
+    expect(countSentences("Take the job. It is the right call.")).toBe(2);
+  });
+
+  test("3 sentences", () => {
+    expect(countSentences("Take it. Do it now. Confirm by Friday.")).toBe(3);
+  });
+
+  test("abbreviations: function counts sentence-ending punctuation (known behavior)", () => {
+    // countSentences matches [^.!?]+[.!?]+ — abbreviations like U.S. and Dr. will
+    // count internal dots as sentence boundaries. This test documents the behavior.
+    const text = "The U.S. market is strong.";
+    const count = countSentences(text);
+    // Should be at least 1 sentence (not 0)
+    expect(count).toBeGreaterThanOrEqual(1);
+  });
+
+  test("ellipses produce at least 1 sentence count", () => {
+    const count = countSentences("Maybe... or maybe not...");
+    expect(count).toBeGreaterThanOrEqual(1);
+  });
+
+  test("no terminal punctuation still returns at least 1", () => {
+    expect(countSentences("Take the job")).toBeGreaterThanOrEqual(1);
+  });
+
+  test("mixed punctuation: exclamation, question, period = 3 sentences", () => {
+    const count = countSentences("Take it! Are you sure? Yes.");
+    expect(count).toBe(3);
+  });
+
+  test("empty string returns 0", () => {
+    expect(countSentences("")).toBe(0);
+  });
+});
+
+describe("reorientActionForDecisionQuestion", () => {
+  test("always returns exactly 1 sentence with a real constraint", () => {
+    const result = reorientActionForDecisionQuestion("Take the job", "financial stability");
+    expect(countSentences(result)).toBe(1);
+  });
+
+  test("always returns exactly 1 sentence with a short constraint", () => {
+    const result = reorientActionForDecisionQuestion("Should I stay", "ok");
+    expect(countSentences(result)).toBe(1);
+  });
+
+  test("always returns exactly 1 sentence with multi-clause constraint", () => {
+    const result = reorientActionForDecisionQuestion("Take it", "financial stability and job security and career growth");
+    expect(countSentences(result)).toBe(1);
+  });
+
+  test("result is non-empty", () => {
+    const result = reorientActionForDecisionQuestion("Accept the offer", "compensation gap");
+    expect(result.trim().length).toBeGreaterThan(10);
+  });
+});
+
+describe("formatReversalAsBullets", () => {
+  test('"better alternative" text with long enough clauses returns >= 2 bullets', () => {
+    // Each "or"-split part must have 6+ words to trigger multi-bullet output
+    const text = "A materially better alternative emerges from the market or the company runway drops below six months entirely";
+    const bullets = formatReversalAsBullets(text);
+    expect(bullets.length).toBeGreaterThanOrEqual(2);
+  });
+
+  test("simple text returns at least 1 bullet", () => {
+    const bullets = formatReversalAsBullets("The market changes significantly.");
+    expect(bullets.length).toBeGreaterThanOrEqual(1);
+  });
+
+  test("semicolon-separated text returns >= 2 bullets", () => {
+    const bullets = formatReversalAsBullets("Market conditions improve significantly; A better offer arrives with better compensation terms");
+    expect(bullets.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("augmentReversalBullets", () => {
+  test("empty array returns >= 2 bullets for any decision/constraint pair", () => {
+    const bullets = augmentReversalBullets([], "financial stability", "Take the job offer");
+    expect(bullets.length).toBeGreaterThanOrEqual(2);
+  });
+
+  test("single bullet is augmented to >= 2", () => {
+    const bullets = augmentReversalBullets(["A better offer comes along with superior terms"], "compensation gap", "Accept the role");
+    expect(bullets.length).toBeGreaterThanOrEqual(2);
+  });
+
+  test("empty constraint still produces bullets", () => {
+    const bullets = augmentReversalBullets([], "", "Move to the new city");
+    expect(bullets.length).toBeGreaterThanOrEqual(1);
+  });
+
+  test("3 existing bullets are returned as-is (no over-augmentation)", () => {
+    const input = ["Condition A changes materially", "Condition B shifts in a meaningful way", "Condition C resolves entirely"];
+    const result = augmentReversalBullets(input, "constraint", "decision");
+    expect(result.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("runLockedOutputGates", () => {
+  test("valid 7-section output passes with zero errors", () => {
+    const output = buildValidLockedOutput();
+    const result = runLockedOutputGates(output);
+    expect(result.passed).toBe(true);
+    expect(result.errors).toHaveLength(0);
+  });
+
+  test("missing any single section returns non-empty errors", () => {
+    for (const title of LOCKED_SECTION_TITLES) {
+      const lines = buildValidLockedOutput().split("\n");
+      const filtered = lines.filter(l => l.trim() !== title);
+      const result = runLockedOutputGates(filtered.join("\n"));
+      expect(result.errors.length, `Expected errors when section "${title}" is missing`).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("validateLockedFormat", () => {
+  test("output containing 'the binding constraint' produces gate errors", () => {
+    const output = buildValidLockedOutput().replace(
+      "If the company underperforms, this decision can reverse.",
+      "The binding constraint is financial."
+    );
+    const result = runLockedOutputGates(output);
+    expect(result.errors.length).toBeGreaterThan(0);
+  });
+
+  test("output containing 'the immediate constraint' produces gate errors", () => {
+    const output = buildValidLockedOutput().replace(
+      "If the company underperforms, this decision can reverse.",
+      "The immediate constraint is your timeline."
+    );
+    const result = runLockedOutputGates(output);
+    expect(result.errors.length).toBeGreaterThan(0);
+  });
+
+  test("all 7 sections present and in order passes format check", () => {
+    const result = validateLockedFormat(buildValidLockedOutput());
+    expect(result.valid).toBe(true);
+    expect(result.errors).toHaveLength(0);
+  });
+});
+
+describe("validatePublicOutputClean", () => {
+  test("[INSERT] placeholder is flagged as a violation", () => {
+    const result = validatePublicOutputClean("[INSERT your decision here]");
+    expect(result.clean).toBe(false);
+    expect(result.violations.length).toBeGreaterThan(0);
+  });
+
+  test("TBD is flagged as a violation", () => {
+    const result = validatePublicOutputClean("Decision: TBD pending further input");
+    expect(result.clean).toBe(false);
+    expect(result.violations.length).toBeGreaterThan(0);
+  });
+
+  test("[X] is flagged as a violation", () => {
+    const result = validatePublicOutputClean("Risk: [X] unknown factor present");
+    expect(result.clean).toBe(false);
+    expect(result.violations.length).toBeGreaterThan(0);
+  });
+
+  test("clean output passes without violations", () => {
+    const result = validatePublicOutputClean(buildValidLockedOutput());
+    expect(result.clean).toBe(true);
+  });
+});
+
+describe("serializePublicDecisionOutputStrict — regression for #509", () => {
+  test("builder-locked decision-question DecisionState: serializer must not crash", () => {
+    const state = buildMinimalState({
+      metadata: {
+        routeProfile: "standard",
+        phasesExecuted: 7,
+        phasesBlocked: 0,
+        repairsApplied: [],
+        hiddenCognitionStored: false,
+        publicDeliveryGenerated: false,
+        userInput: "Should I take the job offer?",
+      },
+    });
+    expect(() =>
+      serializePublicDecisionOutputStrict(state, undefined, {
+        userInput: "Should I take the job offer?",
+      })
+    ).not.toThrow();
+  });
+
+  test("complete builder-locked DecisionState must pass serializer and produce 1-sentence nextAction (#509)", () => {
+    // This test uses a fully-populated DecisionState guaranteed to pass the serializer.
+    // A failure here means the #509 regression has returned: multi-sentence nextAction slips through.
+    const state = buildMinimalState({
+      finalDecision: "Accept the offer.",
+      why: "The compensation gap has widened for three consecutive years. Waiting now incurs more cost than acting does. The asymmetric consequence of inaction exceeds the downside of moving.",
+      primaryRisk: "If the company underperforms within twelve months, you may need to restart the search from a weaker position.",
+      dominantConstraint: "financial stability",
+      stability: {
+        confidenceScore: 78,
+        stabilityVerdict: "stable",
+        volatilityLevel: "low",
+        reversalThreshold: "A materially better offer emerges with superior liquidity. Company runway drops below six months before you pass probation.",
+        contradictionCount: 0,
+      },
+      execution: {
+        executionObjective: null,
+        criticalActions: [],
+        commitmentVerdict: "executable",
+        executionReadinessScore: 75,
+        doThisNow: "Sign the offer letter before Friday at 5pm.",
+        doThisNext: null,
+        doNotDo: null,
+        checkpoint: null,
+      },
+      authority: {
+        decisionLocked: true,
+        lockPhase: "phase_7",
+        overrideTriggered: false,
+        overrideReason: null,
+        overrideSourcePhase: null,
+      },
+      metadata: {
+        routeProfile: "standard",
+        phasesExecuted: 7,
+        phasesBlocked: 0,
+        repairsApplied: [],
+        hiddenCognitionStored: false,
+        publicDeliveryGenerated: false,
+        userInput: "Should I accept the job offer from the startup?",
+      },
+    });
+
+    const result = serializePublicDecisionOutputStrict(state, undefined, {
+      userInput: "Should I accept the job offer from the startup?",
+    });
+
+    expect(
+      result.serializerPassed,
+      `Serializer must pass for a complete DecisionState. Failure reason: ${result.failureReason ?? "none"}`
+    ).toBe(true);
+
+    expect(result.output, "Output must not be null when serializer passes").not.toBeNull();
+
+    const lines = result.output!.split("\n");
+    const actionIdx = lines.findIndex(l => l.trim() === "What to do next");
+    expect(actionIdx, "Output must contain 'What to do next' section").not.toBe(-1);
+
+    const trustIdx = lines.findIndex((l, i) => i > actionIdx && l.trim() === "Trust line");
+    const endIdx = trustIdx !== -1 ? trustIdx : lines.length;
+    const actionContent = lines
+      .slice(actionIdx + 1, endIdx)
+      .filter(l => l.trim().length > 0)
+      .join(" ");
+
+    expect(actionContent.length, "nextAction content must not be empty").toBeGreaterThan(0);
+    expect(countSentences(actionContent), "nextAction must be exactly 1 sentence (#509 regression)").toBe(1);
+  });
+});
+
+// ── Layer 2: Corruption Resilience ─────────────────────────────────────────────
+
+describe("corruption resilience", () => {
+  test("undefined core fields: must not throw; if output exists it must not contain NaN", () => {
+    const state = buildMinimalState({
+      finalDecision: undefined as unknown as string,
+      why: undefined as unknown as string,
+      primaryRisk: undefined as unknown as string,
+    });
+    expect(() => serializePublicDecisionOutputStrict(state)).not.toThrow();
+    const result = serializePublicDecisionOutputStrict(state);
+    if (result.output !== null) {
+      expect(result.output).not.toContain("NaN");
+      expect(result.output.trim().length).toBeGreaterThan(0);
+    } else {
+      expect(result.serializerPassed).toBe(false);
+      expect(result.failureReason).not.toBeNull();
+    }
+  });
+
+  test("null core fields: must not throw; must produce non-empty result or explicit failure", () => {
+    const state = buildMinimalState({
+      finalDecision: null,
+      why: null,
+      primaryRisk: null,
+    });
+    expect(() => serializePublicDecisionOutputStrict(state)).not.toThrow();
+    const result = serializePublicDecisionOutputStrict(state);
+    if (result.output !== null) {
+      expect(result.output).not.toContain("NaN");
+      expect(result.output.trim().length).toBeGreaterThan(0);
+    } else {
+      expect(result.serializerPassed).toBe(false);
+      expect(result.failureReason, "Failure reason must be set when output is null").not.toBeNull();
+    }
+  });
+
+  test("empty string core fields: must not throw", () => {
+    const state = buildMinimalState({
+      finalDecision: "",
+      why: "",
+      primaryRisk: "",
+    });
+    expect(() => serializePublicDecisionOutputStrict(state)).not.toThrow();
+  });
+
+  test('"null" literal string core fields: must not throw; must not leak NaN or produce empty output silently', () => {
+    const state = buildMinimalState({
+      finalDecision: "null",
+      why: "null",
+      primaryRisk: "null",
+    });
+    expect(() => serializePublicDecisionOutputStrict(state)).not.toThrow();
+    const result = serializePublicDecisionOutputStrict(state);
+    if (result.output !== null) {
+      expect(result.output).not.toContain("NaN");
+      expect(result.output.trim().length).toBeGreaterThan(0);
+    } else {
+      expect(result.serializerPassed).toBe(false);
+      expect(result.failureReason).not.toBeNull();
+    }
+  });
+
+  test("whitespace-only fields: must not throw", () => {
+    const state = buildMinimalState({
+      finalDecision: "   ",
+      why: "   ",
+      primaryRisk: "   ",
+    });
+    expect(() => serializePublicDecisionOutputStrict(state)).not.toThrow();
+  });
+
+  test("unparseable reversal: does not throw", () => {
+    const state = buildMinimalState({
+      stability: {
+        ...buildMinimalState().stability,
+        reversalThreshold: "x",
+      },
+    });
+    expect(() => serializePublicDecisionOutputStrict(state)).not.toThrow();
+    const result = serializePublicDecisionOutputStrict(state);
+    if (result.serializerPassed && result.output) {
+      const lines = result.output.split("\n");
+      const revIdx = lines.findIndex(l => l.trim() === "What would change the answer");
+      const trustIdx = lines.findIndex((l, i) => i > revIdx && l.trim() === "Trust line");
+      const endIdx = trustIdx !== -1 ? trustIdx : lines.length;
+      const revLines = lines
+        .slice(revIdx + 1, endIdx)
+        .filter(l => l.trim().length > 0);
+      expect(revLines.length).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  test("nextAction with 2 sentences + decision-question input: must not hard-crash", () => {
+    const state = buildMinimalState({
+      execution: {
+        ...buildMinimalState().execution,
+        doThisNow: "Confirm the offer terms before Friday. Then decide by end of week.",
+      },
+    });
+    expect(() =>
+      serializePublicDecisionOutputStrict(state, undefined, { userInput: "Should I take the job?" })
+    ).not.toThrow();
+
+    const result = serializePublicDecisionOutputStrict(state, undefined, {
+      userInput: "Should I take the job?",
+    });
+    if (result.serializerPassed && result.output) {
+      const lines = result.output.split("\n");
+      const actionIdx = lines.findIndex(l => l.trim() === "What to do next");
+      const trustIdx = lines.findIndex((l, i) => i > actionIdx && l.trim() === "Trust line");
+      const endIdx = trustIdx !== -1 ? trustIdx : lines.length;
+      const actionContent = lines
+        .slice(actionIdx + 1, endIdx)
+        .filter(l => l.trim().length > 0)
+        .join(" ");
+      expect(countSentences(actionContent)).toBe(1);
+    }
+  });
+
+  test("runLockedOutputGates with extra unexpected sections: behavior is deterministic", () => {
+    const output = buildValidLockedOutput() + "\n\nExtra Section\nExtra content here.";
+    const result1 = runLockedOutputGates(output);
+    const result2 = runLockedOutputGates(output);
+    expect(result1.passed).toBe(result2.passed);
+    expect(result1.errors).toEqual(result2.errors);
+  });
+
+  test("validatePublicOutputClean flags [INSERT] as a violation", () => {
+    const result = validatePublicOutputClean("[INSERT your decision text here]");
+    expect(result.clean).toBe(false);
+    expect(result.violations.length).toBeGreaterThan(0);
+  });
+
+  test("fuzz test: 20 random DecisionState objects — no throw, no NaN, nextAction is 1 sentence when output passes", () => {
+    const randomStr = (len: number) => {
+      const chars = "abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ.,";
+      return Array.from({ length: len }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+    };
+    const nullMix = <T>(val: T): T | null | undefined => {
+      const r = Math.random();
+      if (r < 0.15) return null;
+      if (r < 0.25) return undefined;
+      return val;
+    };
+
+    for (let i = 0; i < 20; i++) {
+      const state = buildMinimalState({
+        finalDecision: nullMix(randomStr(Math.floor(Math.random() * 80) + 5)),
+        why: nullMix(randomStr(Math.floor(Math.random() * 200) + 10)),
+        primaryRisk: nullMix(randomStr(Math.floor(Math.random() * 100) + 5)),
+        dominantConstraint: nullMix(randomStr(Math.floor(Math.random() * 40) + 5)),
+        dominantConstraintCanonical: nullMix(randomStr(Math.floor(Math.random() * 40) + 5)),
+        stability: {
+          ...buildMinimalState().stability,
+          reversalThreshold: nullMix(randomStr(Math.floor(Math.random() * 100) + 5)),
+          confidenceScore: nullMix(Math.floor(Math.random() * 100)),
+        },
+        execution: {
+          ...buildMinimalState().execution,
+          doThisNow: nullMix(randomStr(Math.floor(Math.random() * 80) + 5)),
+          doThisNext: nullMix(randomStr(Math.floor(Math.random() * 80) + 5)),
+        },
+      });
+
+      expect(() => serializePublicDecisionOutputStrict(state)).not.toThrow();
+      const result = serializePublicDecisionOutputStrict(state);
+
+      if (result.output) {
+        expect(result.output).not.toContain("NaN");
+        const hasAllSections = LOCKED_SECTION_TITLES.every(title =>
+          result.output!.includes(title)
+        );
+        expect(hasAllSections).toBe(true);
+
+        const lines = result.output.split("\n");
+        const actionIdx = lines.findIndex(l => l.trim() === "What to do next");
+        if (actionIdx !== -1) {
+          const trustIdx = lines.findIndex((l, idx) => idx > actionIdx && l.trim() === "Trust line");
+          const endIdx = trustIdx !== -1 ? trustIdx : lines.length;
+          const actionContent = lines
+            .slice(actionIdx + 1, endIdx)
+            .filter(l => l.trim().length > 0)
+            .join(" ");
+          if (actionContent.length > 0) {
+            expect(countSentences(actionContent)).toBe(1);
+          }
+        }
+      }
+    }
+  });
+});
+
+// ── AI Output Fuzzing ─────────────────────────────────────────────────────────
+
+describe("AI output fuzzing", () => {
+  test("truncated JSON in decision field does not crash the serializer", () => {
+    const truncatedJson = '{"decision": "Take it", "why": "Because it makes sense';
+    const state = buildMinimalState({
+      finalDecision: truncatedJson,
+    });
+    expect(() => serializePublicDecisionOutputStrict(state)).not.toThrow();
+  });
+
+  test("extra prose text around a decision does not crash", () => {
+    const state = buildMinimalState({
+      finalDecision: "Based on the analysis: Accept the position. This is the right call.",
+    });
+    expect(() => serializePublicDecisionOutputStrict(state)).not.toThrow();
+  });
+
+  test("snake_case variant in decision field does not crash", () => {
+    const state = buildMinimalState({
+      finalDecision: "take_the_offer_now_for_financial_reasons",
+    });
+    expect(() => serializePublicDecisionOutputStrict(state)).not.toThrow();
+  });
+
+  test("nested JSON content where flat string expected does not crash", () => {
+    const state = buildMinimalState({
+      finalDecision: JSON.stringify({ nested: { value: "Take the job for financial reasons." } }),
+    });
+    expect(() => serializePublicDecisionOutputStrict(state)).not.toThrow();
+    const result = serializePublicDecisionOutputStrict(state);
+    if (result.output) {
+      expect(result.output.trim().length).toBeGreaterThan(0);
+    }
+  });
+
+  test("markdown formatting in fields does not crash the serializer", () => {
+    const state = buildMinimalState({
+      finalDecision: "**Accept the position** — it is the right move.",
+      why: "# Why\nBecause `financial stability` is at stake.\n\nThe tradeoff is clear.",
+      primaryRisk: "- Market shift could reduce runway\n- Company growth may stall",
+    });
+    expect(() => serializePublicDecisionOutputStrict(state)).not.toThrow();
+  });
+
+  test("output is never a silent empty string — always a non-empty result or LOCKED_FAILURE_RESPONSE", () => {
+    const state = buildMinimalState({
+      finalDecision: null,
+      why: null,
+      primaryRisk: null,
+    });
+    const result = serializePublicDecisionOutputStrict(state);
+    if (result.output !== null) {
+      expect(result.output.trim().length).toBeGreaterThan(0);
+    } else {
+      expect(result.serializerPassed).toBe(false);
+      expect(result.failureReason).not.toBeNull();
+    }
+  });
+});

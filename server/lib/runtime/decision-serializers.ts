@@ -5,7 +5,7 @@ import { applySynthesisCorrectionLayer, buildCorrectionLayerErrorOutput } from "
 import type { CorrectedOutput, SemanticHardeningAudit } from "./synthesis-correction-layer";
 export type { CorrectedOutput, SemanticHardeningAudit } from "./synthesis-correction-layer";
 import type { PublicDecisionDTO } from "../admin-access-control/public-dto";
-import { validatePublicSerializerBoundaryStrict, validatePublicDecisionAllowlist } from "../admin-access-control/validators";
+import { validatePublicSerializerBoundaryStrict, validatePublicDecisionAllowlist, validateNoAdminLeak, AdminDataLeakDetected } from "../admin-access-control/validators";
 
 export interface StrictSerializationResult {
   output: string | null;
@@ -1304,6 +1304,13 @@ const CLEANLINESS_BANNED_KEYWORDS = [
   /\bFINAL_OUTPUT_VALIDATION_FAILED\b/i,
   /\bDECISION_OUTPUT_MISSING\b/i,
   /\bSHARPENING_VALIDATION_EXHAUSTED\b/i,
+  // Unresolved placeholder markers — must never appear in public output
+  /\[INSERT[^\]]*\]/i,
+  /\bTBD\b/,
+  /\[X\]/,
+  /\[PLACEHOLDER[^\]]*\]/i,
+  /\[YOUR[^\]]*\]/i,
+  /\[TODO[^\]]*\]/i,
 ];
 
 const STRUCTURAL_PATTERNS = [
@@ -1523,11 +1530,15 @@ export function validateLockedFormat(output: string): LockedFormatValidationResu
     }
   }
 
+  // Global: banned placeholder constraint phrases must never appear in any section
+  if (/the binding constraint|the immediate constraint/i.test(output)) {
+    errors.push(`Output contains banned placeholder constraint phrase ("the binding constraint" or "the immediate constraint")`);
+  }
+
   return { valid: errors.length === 0, errors };
 }
 
 function scanOutputForLeaks(output: string): string {
-  const { validateNoAdminLeak, AdminDataLeakDetected } = require("../admin-access-control/validators");
   try {
     validateNoAdminLeak(output);
   } catch (e: unknown) {
@@ -1924,6 +1935,17 @@ export function serializeAdminSession(
     ...(semanticHardeningAudit ? { semanticHardeningAudit } : {}),
   };
 }
+
+// ── Test-only named exports ───────────────────────────────────────────────────
+// These functions are private by design but exposed here for deterministic unit
+// testing. They must NOT be imported by application code — only by test files.
+export const _test = {
+  countSentences,
+  reorientActionForDecisionQuestion,
+  formatReversalAsBullets,
+  augmentReversalBullets,
+  truncateToFirstSentence,
+};
 
 export function serializeAuditArtifact(
   decisionState: DecisionState,
