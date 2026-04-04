@@ -109,7 +109,7 @@ export function CenterCoreHTML({ runState, scale, sigilPulse, torquePulse, heart
       aria-label={onCenterClick ? "Open engine phase details" : "Resonance Engine core indicator"}>
       <img src={wolfSigilPath} alt="Resonance Engine Core"
         style={{
-          width: "100%", height: "100%", objectFit: "cover", objectPosition: "center 25%",
+          width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 38%",
           background: "#060a0f",
           ...sigilStyle, transition: "filter 0.3s ease",
         }} />
