@@ -642,35 +642,86 @@ function extractKeyPhrases(text: string, n: number): string[] {
   return phrases;
 }
 
-// Checks for verbatim 4-word phrases that appear in a higher-priority section and also
-// in the trust line (lowest priority). When found, replaces the repeated phrase in the
-// trust line with "it" or a short pronoun reference. Logs each variation applied.
+// Guards against substituting phrases that contain auxiliary verbs or pronouns —
+// replacing these with "it" produces ungrammatical output (e.g., "it can reverse").
+// Only pure noun phrases (no verbs or pronouns) are safe to substitute.
+function isSafeToSubstitute(phrase: string): boolean {
+  return !/\b(can|will|would|should|must|is|are|was|were|be|been|do|does|did|have|has|had|it|this|that|these|those|they|we|you|he|she|I)\b/i.test(phrase);
+}
+
+// Attempts a safe pronoun substitution of a repeated phrase inside a section text.
+// Only substitutes when: (a) phrase is NOT at the start of a sentence, and (b) the phrase
+// is a pure noun phrase (no auxiliary verbs or pronouns). Returns the varied string or
+// the original if no safe substitution point exists.
+function safelyVaryPhrase(text: string, phrase: string, sectionName: string): string {
+  if (!isSafeToSubstitute(phrase)) return text;
+  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // Match only when preceded by a non-sentence-ending char followed by whitespace
+  // (ensures we are mid-sentence, not at sentence start)
+  const rx = new RegExp(`(?<=[^.!?\\n]\\s)\\b${escaped}\\b`, "i");
+  if (rx.test(text)) {
+    const varied = text.replace(rx, "it").replace(/\s{2,}/g, " ").trim();
+    console.log(`[MICRO-FLOW] ${sectionName} varied: replaced repeated phrase "${phrase}" with "it"`);
+    return varied;
+  }
+  return text;
+}
+
+// Checks for verbatim 3+ word phrases that appear in a higher-priority section and also
+// in a lower-priority section. Applies safe pronoun substitution to the lower-priority
+// section. Priority order (highest → lowest): decision > risk > action > why > trust.
+// Logs each variation applied.
 function applyMicroFlowCheck(
   decision: string,
   why: string,
   risk: string,
   action: string,
   trust: string,
-): string {
-  const higherPriority = [decision, why, risk, action].join(" ");
-  const higherPhrases = new Set(extractKeyPhrases(higherPriority, 4));
+): { why: string; risk: string; action: string; trust: string } {
+  let outWhy = why;
+  let outRisk = risk;
+  let outAction = action;
+  let outTrust = trust;
 
-  let varied = trust;
-  const trustPhrases = extractKeyPhrases(trust, 4);
+  // Build phrase sets for each section (3-word phrases)
+  const decisionPhrases = new Set(extractKeyPhrases(decision, 3));
+  const riskPhrases = new Set(extractKeyPhrases(risk, 3));
+  const actionPhrases = new Set(extractKeyPhrases(action, 3));
 
-  for (const phrase of trustPhrases) {
-    if (higherPhrases.has(phrase)) {
-      const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const rx = new RegExp(`\\b${escaped}\\b`, "i");
-      if (rx.test(varied)) {
-        varied = varied.replace(rx, "it").replace(/\s{2,}/g, " ").trim();
-        console.log(`[MICRO-FLOW] Trust line varied: replaced repeated phrase "${phrase}" with "it"`);
-        break;
-      }
+  // action vs decision: if action repeats a phrase from decision, vary action
+  for (const phrase of actionPhrases) {
+    if (decisionPhrases.has(phrase)) {
+      outAction = safelyVaryPhrase(outAction, phrase, "Action");
+      if (outAction !== action) break;
     }
   }
 
-  return varied;
+  // why vs decision+risk: if why repeats a phrase from either, vary why
+  const whyPhrases = extractKeyPhrases(why, 3);
+  const higherThanWhy = new Set([...decisionPhrases, ...riskPhrases]);
+  for (const phrase of whyPhrases) {
+    if (higherThanWhy.has(phrase)) {
+      outWhy = safelyVaryPhrase(outWhy, phrase, "WHY");
+      if (outWhy !== why) break;
+    }
+  }
+
+  // trust vs all others: if trust repeats any phrase from higher sections, vary trust
+  const higherThanTrust = new Set([
+    ...decisionPhrases,
+    ...extractKeyPhrases(risk, 3),
+    ...extractKeyPhrases(action, 3),
+    ...extractKeyPhrases(why, 3),
+  ]);
+  const trustPhrases = extractKeyPhrases(trust, 3);
+  for (const phrase of trustPhrases) {
+    if (higherThanTrust.has(phrase)) {
+      outTrust = safelyVaryPhrase(outTrust, phrase, "Trust line");
+      if (outTrust !== trust) break;
+    }
+  }
+
+  return { why: outWhy, risk: outRisk, action: outAction, trust: outTrust };
 }
 
 function assembleLockedOutput(
@@ -689,9 +740,9 @@ function assembleLockedOutput(
     : formatReversalAsBullets(cleanReversal);
   const bulletLines = bullets.map(b => `• ${b.endsWith(".") ? b : `${b}.`}`);
 
-  // Micro-flow consistency check: vary trust line phrasing if it repeats a 4-word phrase
-  // from a higher-priority section. No meaning is added — only phrasing is varied.
-  const finalTrustLine = applyMicroFlowCheck(cleanDecision, cleanWhy, cleanRisk, cleanAction, trustLine);
+  // Micro-flow consistency check: detect 3+ word phrases repeated across sections and
+  // apply safe pronoun substitution in lower-priority sections. No meaning is added.
+  const microFlow = applyMicroFlowCheck(cleanDecision, cleanWhy, cleanRisk, cleanAction, trustLine);
 
   const lines: string[] = [
     `Status strip`,
@@ -701,19 +752,19 @@ function assembleLockedOutput(
     cleanDecision.endsWith(".") || cleanDecision.endsWith("!") || cleanDecision.endsWith("?") ? cleanDecision : `${cleanDecision}.`,
     "",
     `Why this is the right call`,
-    cleanWhy.endsWith(".") ? cleanWhy : `${cleanWhy}.`,
+    microFlow.why.endsWith(".") ? microFlow.why : `${microFlow.why}.`,
     "",
     `Main risk`,
-    cleanRisk.endsWith(".") ? cleanRisk : `${cleanRisk}.`,
+    microFlow.risk.endsWith(".") ? microFlow.risk : `${microFlow.risk}.`,
     "",
     `What would change the answer`,
     ...bulletLines,
     "",
     `What to do next`,
-    cleanAction.endsWith(".") || cleanAction.endsWith("!") ? cleanAction : `${cleanAction}.`,
+    microFlow.action.endsWith(".") || microFlow.action.endsWith("!") ? microFlow.action : `${microFlow.action}.`,
     "",
     `Trust line`,
-    finalTrustLine.endsWith(".") ? finalTrustLine : `${finalTrustLine}.`,
+    microFlow.trust.endsWith(".") ? microFlow.trust : `${microFlow.trust}.`,
   ];
   return lines.join("\n");
 }
@@ -1075,12 +1126,12 @@ export function buildLockedPublicResponse(fields: LockedResponseFields, userInpu
   }
 
   // ── Sharper trust line copy ───────────────────────────────────────────────────────────────────
-  // Declarative ≤ 15 words — not analytical report language.
+  // Declarative ≤ 15 words — no "consensus", "output", "analysis", "layers", "validation".
   const resolvedTrustLine = confidence === "High"
-    ? "High-confidence consensus. This decision is stable under pressure."
+    ? "This decision holds under pressure and changing conditions."
     : confidence === "Low"
-      ? "Low-confidence output. Track conditions closely before acting."
-      : "Medium-confidence consensus. Revisit if key conditions shift.";
+      ? "Direction is set. Confirm as conditions develop."
+      : "This decision is directionally correct — revisit if key conditions move.";
 
   // ── Final pre-render semantic validation gate ─────────────────────────────────────────────────
   // Blocking gate — broken content is never rendered. If any assertion fails, return null.
