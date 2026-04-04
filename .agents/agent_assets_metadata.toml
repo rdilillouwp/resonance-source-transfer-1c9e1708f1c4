@@ -774,3 +774,9 @@ id = "S4ugckwiz2SF70kmZFK6B"
 uri = "file://results/session_962_results.txt"
 type = "text"
 title = "Session 962 — RESONANCE Output + Regression Verification"
+
+[[outputs]]
+id = "pfWoxbRsNXo3oqZxzJW8M"
+uri = "file://.local/RESONANCE_Architecture_Audit.md"
+type = "text"
+title = "RESONANCE Architecture Audit — Full Reality-Alignment Report"
