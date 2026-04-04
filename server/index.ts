@@ -4,6 +4,7 @@ import { serveStatic } from "./static";
 import { createServer } from "http";
 import { randomBytes } from "crypto";
 import cookieParser from "cookie-parser";
+import { isEmailConfigured } from "./lib/email-service";
 
 const app = express();
 app.disable("x-powered-by");
@@ -178,6 +179,12 @@ app.use((req, res, next) => {
   } catch (err) {
     console.error("[MIGRATION] FATAL: Failed to apply phase_executions unique constraint:", err);
     process.exit(1);
+  }
+
+  if (isEmailConfigured()) {
+    console.log("[EMAIL] SMTP is configured — completion emails will be sent.");
+  } else {
+    console.warn("[EMAIL] WARNING: SMTP is NOT configured (SMTP_HOST, SMTP_USER, or SMTP_PASS missing). Completion emails will not be sent.");
   }
 
   await registerRoutes(httpServer, app);

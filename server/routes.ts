@@ -2004,9 +2004,17 @@ async function runSequentialLoop(
 
     const resolvedEmail = postTruthSession?.notifyEmail || notifyEmail || undefined;
     const emailStatus = postTruthSession?.status || "completed";
-    sendCompletionNotification(sessionId, emailStatus, resolvedEmail).catch(e => {
+    console.log(`[EMAIL] Attempting completion notification for session ${sessionId} — status=${emailStatus}, recipient=${resolvedEmail || "(none)"}, smtpConfigured=${isEmailConfigured()}`);
+    try {
+      const emailResult = await sendCompletionNotification(sessionId, emailStatus, resolvedEmail);
+      if (emailResult.sent) {
+        console.log(`[EMAIL] Completion notification sent successfully for session ${sessionId} to ${emailResult.email}`);
+      } else {
+        console.warn(`[EMAIL] Completion notification not sent for session ${sessionId}: ${emailResult.reason}`);
+      }
+    } catch (e) {
       console.error(`[SEQ] Email notification error for session ${sessionId}:`, e);
-    });
+    }
 
     try {
       const completedSession = await storage.getSession(sessionId);
@@ -4157,6 +4165,7 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Session is not currently in progress" });
       }
       const updated = await storage.updateSessionNotifyEmail(sessionId, email.trim());
+      console.log(`[NOTIFY] Email saved for session ${sessionId}: ${updated.notifyEmail}`);
       res.json({ success: true, email: updated.notifyEmail });
     } catch (err: any) {
       console.error("[NOTIFY] Error updating notify email:", err);

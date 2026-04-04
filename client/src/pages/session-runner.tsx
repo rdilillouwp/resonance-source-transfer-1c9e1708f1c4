@@ -1369,9 +1369,9 @@ export default function SessionRunner() {
                   </div>
                 )}
                 {(notifyEmailSubmitted || session?.notifyEmail) && (
-                  <div className="flex items-center gap-2 text-xs text-green-400/80" data-testid="text-notify-email-confirmed">
-                    <Check className="w-3 h-3" />
-                    <span>You'll be notified at <strong>{session?.notifyEmail || notifyEmail}</strong> when this run completes.</span>
+                  <div className="flex items-start gap-2 text-xs text-green-400/80" data-testid="text-notify-email-confirmed">
+                    <Check className="w-3 h-3 shrink-0 mt-0.5" />
+                    <span className="break-all">You'll be notified at <strong>{session?.notifyEmail || notifyEmail}</strong> when this run completes.</span>
                   </div>
                 )}
               </div>

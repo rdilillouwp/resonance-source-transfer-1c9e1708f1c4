@@ -416,9 +416,9 @@ export function AnalysisInProgressPanel({
             </span>
           </div>
           {hasValidEmail ? (
-            <div className="flex items-center gap-2 ml-5">
-              <Mail className="w-3 h-3 shrink-0" style={{ color: "rgba(0,229,255,0.55)" }} />
-              <span className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.60)" }} data-testid="text-notify-email-status">
+            <div className="flex items-start gap-2 ml-5">
+              <Mail className="w-3 h-3 shrink-0 mt-0.5" style={{ color: "rgba(0,229,255,0.55)" }} />
+              <span className="text-[11px] font-mono whitespace-normal break-all" style={{ color: "rgba(229,233,240,0.60)" }} data-testid="text-notify-email-status">
                 We'll email {notifyEmail} when results are ready.
               </span>
             </div>
