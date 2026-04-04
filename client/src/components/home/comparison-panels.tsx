@@ -412,7 +412,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                       </span>
                     </div>
                   </div>
-                  <pre className="text-[12.5px] font-mono text-white/75 whitespace-pre-wrap break-words leading-relaxed flex-1">{cleanOutput}</pre>
+                  <pre data-testid="output-text-content" className="text-[12.5px] font-mono text-white/75 whitespace-pre-wrap break-words leading-relaxed flex-1">{cleanOutput}</pre>
                   {depthBullets.length > 0 && (
                     <HomeDepthPreviewPanel bullets={depthBullets} userInput={userInput} sessionId={sessionId} />
                   )}
@@ -424,7 +424,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               const { cleanOutput } = parseDepthPreview(status.protocolOutput);
               return (
                 <>
-                  <pre className="text-[12px] font-mono text-white/70 whitespace-pre-wrap break-words leading-relaxed flex-1">{cleanOutput}</pre>
+                  <pre data-testid="output-text-content" className="text-[12px] font-mono text-white/70 whitespace-pre-wrap break-words leading-relaxed flex-1">{cleanOutput}</pre>
                   {hasProgressiveOutput && (
                     <div className="mt-2 pt-2 flex items-center justify-between gap-2 text-[12px] font-mono" style={{ borderTop: "1px solid rgba(0,229,255,0.06)", color: "rgba(0,229,255,0.88)" }}>
                       <span className="flex items-center gap-1.5">

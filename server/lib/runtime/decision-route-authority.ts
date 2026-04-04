@@ -1,6 +1,7 @@
 import { logSessionEvent } from "./audit-logger";
 import { readFileSync } from "fs";
 import { join } from "path";
+import { LOCKED_FAILURE_RESPONSE, validateLockedFormat, validatePublicOutputClean, validateFactualClaims } from "./decision-serializers";
 
 export type PhaseFamily =
   | "decision"
@@ -404,8 +405,6 @@ export function validateDecisionOutputPresence(
   }
 
   const output = publicDecisionOutput.trim();
-
-  const { LOCKED_FAILURE_RESPONSE, validateLockedFormat, validatePublicOutputClean, validateFactualClaims } = require("./decision-serializers");
 
   if (output === LOCKED_FAILURE_RESPONSE.trim()) {
     return { valid: false, error: "publicDecisionOutput is the locked failure response — no valid decision produced", missingFields: ["decision"] };

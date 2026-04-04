@@ -1,7 +1,8 @@
 import type { DecisionState } from "./decision-state";
 import { evaluateSufficiency, evaluateTerminalExit, isPsychEligibleInput, isEnhancingPhase } from "./sufficiency-gate";
 import { logTelemetryEvent, logSessionEvent } from "./audit-logger";
-import { classifyDecisionInput, enforceDecisionRoute, applyDecisionRouteAuthority, validateDecisionRouteAuthority, type DecisionClassification, type RouteAuthoritySource, DECISION_CORE_PHASES } from "./decision-route-authority";
+import { classifyDecisionInput, enforceDecisionRoute, applyDecisionRouteAuthority, validateDecisionRouteAuthority, isAllowedForDecision, type DecisionClassification, type RouteAuthoritySource, DECISION_CORE_PHASES } from "./decision-route-authority";
+import { isRequiredPhase, getPhaseClassification } from "./phase-classification";
 
 export interface RouteAdaptation {
   added: string[];
@@ -464,7 +465,6 @@ export function shouldSkipPhase(
   phaseIndex: number,
   phaseRoute: string[],
 ): PhaseSkipDecision {
-  const { isRequiredPhase } = require("./phase-classification");
   const phaseIsRequired: boolean = isRequiredPhase(phaseId);
 
   const skipRule = CONTENT_TYPE_SKIP_MAP[phaseId];
@@ -642,7 +642,6 @@ export function governorDetectRoute(
       finalPhaseIds = finalPhaseIds.filter(id => !skipIds.has(id));
       adjustments.push(`${skipDecisions.length} phases pre-skipped by governor: ${skipDecisions.map(s => s.phaseId).join(", ")}`);
       for (const sd of skipDecisions) {
-        const { getPhaseClassification } = require("./phase-classification");
         preSkipRecords.push({
           phaseId: sd.phaseId,
           classification: getPhaseClassification(sd.phaseId),
@@ -682,7 +681,6 @@ export function governorAdaptRoute(
   const adaptation = _legacyAdapt(completedPhaseId, spineOutput, currentRoute, completedPhaseIds, initialTier, options);
 
   if (options?.isDecisionSession) {
-    const { isAllowedForDecision } = require("./decision-route-authority");
     adaptation.added = adaptation.added.filter((phaseId: string) => {
       if (!isAllowedForDecision(phaseId)) {
         console.warn(`[DECISION-ROUTE-AUTHORITY] Blocking adaptation: phase ${phaseId} not allowed for decision session`);
@@ -754,7 +752,6 @@ export function governorValidateRoute(
     finalPhaseIds = finalPhaseIds.filter(id => !skipIds.has(id));
     adjustments.push(`${skipDecisions.length} phases pre-skipped by governor: ${skipDecisions.map(s => s.phaseId).join(", ")}`);
     for (const sd of skipDecisions) {
-      const { getPhaseClassification } = require("./phase-classification");
       adaptPreSkipRecords.push({
         phaseId: sd.phaseId,
         classification: getPhaseClassification(sd.phaseId),

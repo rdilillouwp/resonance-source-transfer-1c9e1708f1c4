@@ -1,6 +1,7 @@
 import type { DecisionState, UserInstructionFlags } from "./decision-state";
 import { mapConfidenceScore, confidenceLabelToScore, REQUIRED_OUTPUT_FIELDS } from "./decision-state";
 import type { StrictSerializationResult } from "./decision-serializers";
+import { validateLockedFormat, validatePublicOutputClean, validateFactualClaims, LOCKED_FAILURE_RESPONSE } from "./decision-serializers";
 import { INEVITABILITY_FORBIDDEN_FAMILIES, DECISION_OVERRIDE_MINIMAL_ROUTE, DECISION_OVERRIDE_ALLOWED_FAMILIES, DECISION_OVERRIDE_ROUTE_PROFILE, DECISION_OVERRIDE_MAX_PHASES } from "./inevitability-evaluator";
 import type { PhaseFamily } from "./decision-route-authority";
 import { PHASE_FAMILY_REGISTRY } from "./decision-route-authority";
@@ -379,8 +380,6 @@ export function validateRequiredFieldsHard(
 ): DecisionValidationResult {
   const errors: string[] = [];
   const warnings: string[] = [];
-
-  const { validateLockedFormat, LOCKED_FAILURE_RESPONSE } = require("./decision-serializers");
 
   if (publicOutput.trim() === LOCKED_FAILURE_RESPONSE.trim()) {
     errors.push("Output is the locked failure response — session did not produce a valid decision");
@@ -1362,7 +1361,6 @@ export function validateDecisionCompletionTruth(
     }
   }
 
-  const { validateLockedFormat, validatePublicOutputClean, validateFactualClaims, LOCKED_FAILURE_RESPONSE } = require("./decision-serializers");
   const outputTrimmed = publicOutput.trim();
 
   if (outputTrimmed === LOCKED_FAILURE_RESPONSE.trim()) {

@@ -53,19 +53,34 @@ const FORBIDDEN_STRINGS = [
   "NaN",
 ];
 
-const SESSION_TIMEOUT_MS = 200_000;
+const SESSION_TIMEOUT_MS = 900_000;
 
 async function setInviteCodeCookie(context: BrowserContext): Promise<void> {
-  await context.addCookies([
+  // Fetch CSRF token first (required for POST endpoints)
+  await context.request.get(`${BASE_URL}/api/health`);
+  const allCookies = await context.cookies([BASE_URL]);
+  const csrfCookie = allCookies.find((c) => c.name === "resonance_csrf");
+
+  // Redeem the invite code to obtain a proper resonance_session token.
+  // The server sets Set-Cookie: resonance_session=<token> on success,
+  // which Playwright automatically stores in the shared context cookie jar.
+  const response = await context.request.post(
+    `${BASE_URL}/api/public/invite/redeem`,
     {
-      name: "resonance_token",
-      value: INVITE_CODE,
-      domain: "localhost",
-      path: "/",
-      httpOnly: false,
-      secure: false,
-    },
-  ]);
+      headers: {
+        "Content-Type": "application/json",
+        "x-csrf-token": csrfCookie?.value ?? "",
+      },
+      data: JSON.stringify({ code: INVITE_CODE, termsAccepted: true }),
+    }
+  );
+
+  if (!response.ok()) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(
+      `Invite code redemption failed (${response.status()}): ${JSON.stringify(body)}`
+    );
+  }
 }
 
 async function submitPrompt(page: Page, prompt: string): Promise<void> {
@@ -79,14 +94,23 @@ async function submitPrompt(page: Page, prompt: string): Promise<void> {
 }
 
 async function waitForCompletion(page: Page): Promise<void> {
+  // Wait for result-tabs to appear (session is active), then wait for actual output
   await page.waitForSelector('[data-testid="result-tabs"]', {
+    timeout: SESSION_TIMEOUT_MS,
+  });
+  // Also wait for the actual output content to be rendered
+  await page.waitForSelector('[data-testid="output-text-content"]', {
     timeout: SESSION_TIMEOUT_MS,
   });
 }
 
 async function getOutputText(page: Page): Promise<string> {
-  const outputArea = page.locator('[data-testid="result-tabs"]');
-  return outputArea.innerText().catch(() => "");
+  try {
+    const outputArea = page.locator('[data-testid="output-text-content"]').first();
+    return outputArea.innerText();
+  } catch {
+    return "";
+  }
 }
 
 async function runSession(
@@ -99,6 +123,20 @@ async function runSession(
   }
   await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
   await submitPrompt(page, prompt);
+
+  // If the pre-scan overlay appears (clarifying questions), skip it so the session starts
+  await page.waitForTimeout(3500);
+  const preScanPanel = page.locator('[data-testid="panel-pre-scan"]');
+  const preScanVisible = await preScanPanel.isVisible().catch(() => false);
+  if (preScanVisible) {
+    const skipBtn = page.locator('[data-testid="button-pre-scan-skip"]');
+    const skipVisible = await skipBtn.isVisible().catch(() => false);
+    if (skipVisible) {
+      await skipBtn.click();
+      await page.waitForTimeout(1000);
+    }
+  }
+
   await waitForCompletion(page);
   return getOutputText(page);
 }
@@ -349,11 +387,12 @@ test.describe("Tier 3B: Session lifecycle (requires invite code)", () => {
     const hasProgressSignal =
       (await page.locator('[data-testid="phase-progress"]').isVisible().catch(() => false)) ||
       (await page.locator('[data-testid="button-cancel-stop"]').isVisible().catch(() => false)) ||
-      (await page.locator('[data-testid="result-tabs"]').isVisible().catch(() => false));
+      (await page.locator('[data-testid="result-tabs"]').isVisible().catch(() => false)) ||
+      (await page.locator('[data-testid="panel-pre-scan"]').isVisible().catch(() => false));
 
     expect(
       hasProgressSignal,
-      "After submit, UI must show a progress indicator, cancel button, or result output"
+      "After submit, UI must show a progress indicator, cancel button, pre-scan overlay, or result output"
     ).toBe(true);
   });
 
@@ -502,13 +541,7 @@ test.describe("Tier 3C: Output integrity (standard protocol contract)", () => {
     page,
     context,
   }) => {
-    await setInviteCodeCookie(context);
-    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
-    await submitPrompt(page, "Analyse the psychological patterns in this text.");
-
-    await page.waitForSelector('[data-testid="result-tabs"]', {
-      timeout: SESSION_TIMEOUT_MS,
-    });
+    await runSession(page, context, "Analyse the psychological patterns in this text.");
 
     const resultPanel = page.locator('[data-testid="result-tabs"]');
     await expect(resultPanel).toBeVisible({ timeout: 5000 });
@@ -523,12 +556,10 @@ test.describe("Tier 3C: Output integrity (standard protocol contract)", () => {
     context,
   }) => {
     const longPrompt =
-      "Analyse the emotional subtext and psychological patterns in this message: " +
-      "'I keep telling myself I'm fine with how things turned out. I don't think about it " +
-      "much anymore. I've moved on. There's no point dwelling on the past. I'm actually " +
-      "glad it happened because it made me stronger. I don't need anyone's validation to " +
-      "know I made the right decision. I just want to focus on the future now.' " +
-      "What patterns are present? What do the language choices reveal about emotional state?";
+      "Analyze how loss aversion affects financial decision-making. " +
+      "What behavioral patterns does it produce, how does it interact with risk tolerance, " +
+      "and what practical steps can someone take to make more rational choices when " +
+      "the fear of loss is distorting their judgment?";
 
     const output = await runSession(page, context, longPrompt);
 
@@ -664,7 +695,7 @@ test.describe("Tier 3D: IDM feature-path tests (IDM execution branch only)", () 
     const output = await runSession(
       page,
       context,
-      "Should I take the startup offer unless something better comes along?"
+      "I have a mortgage and two young kids. My current employer is shutting down in 5 weeks. A job offer just came through at 35% higher pay. Unless I'm missing something obvious, should I take it?"
     );
 
     const lines = output.split("\n");

@@ -99,6 +99,8 @@ integrations = ["javascript_openai_ai_integrations:2.0.0"]
 PAYPAL_MODE = "live"
 
 [userenv.development]
+E2E_TEST_INVITE_CODE = "E2E_TEST_RUN"
+E2E_IDM_MODE = "true"
 
 [postMerge]
 path = "scripts/post-merge.sh"

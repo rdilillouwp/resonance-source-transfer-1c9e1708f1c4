@@ -26,6 +26,8 @@ import { shouldSkipPhase as governorShouldSkipPhase, classifyInput as governorCl
 import { createActiveModeFromAI, shouldSkipGoalValidation, shouldSkipEcpe, shouldSkipEcpeIntake, shouldSkipSpineExtraction, buildAuditEntry, type InevitableDecisionModeState } from "./inevitable-decision-mode";
 import { DECISION_OVERRIDE_ALLOWED_FAMILIES, DECISION_OVERRIDE_ROUTE_PROFILE } from "./inevitability-evaluator";
 import { PHASE_FAMILY_REGISTRY, type PhaseFamily } from "./decision-route-authority";
+import { validateLockedFormat, runLockedOutputGates } from "./decision-serializers";
+import { canonicalizeDominantConstraint } from "./synthesis-correction-layer";
 import { routeCognitiveIntensity, shouldBypassCognitiveLayer, type CognitiveRouterResult } from "./cognitive-router";
 import { buildProblemModel, formatProblemModelForContext, type ProblemModel } from "./cognitive-model-builder";
 import { generateHypotheses, formatHypothesesForContext, type HypothesisGenerationResult } from "./hypothesis-generator";
@@ -141,7 +143,6 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
   const preFinalizeConvergence = preFinalizeAI.terminalConvergence as { converged?: boolean } | undefined;
   const preFinalizeCompletionTruth = preFinalizeAI.completionTruth as { verdict?: string; lockedBuilderUsed?: boolean; serializerPassed?: boolean } | undefined;
   if (preFinalizeConvergence?.converged === true && preFinalizeAI.publicDecisionOutput && typeof preFinalizeAI.publicDecisionOutput === "string" && preFinalizeAI.publicDecisionOutput.length > 50) {
-    const { validateLockedFormat, runLockedOutputGates } = require("./decision-serializers");
     const existingOutput = preFinalizeAI.publicDecisionOutput as string;
     const formatCheck = validateLockedFormat(existingOutput);
     const gateCheck = runLockedOutputGates(existingOutput, userInput);
@@ -615,14 +616,6 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
               const psychWinning = psychResult.constraintSelection.candidates.find(
                 c => c.constraint === psychResult.constraintSelection.dominant
               );
-              const { canonicalizeDominantConstraint } = require("./synthesis-correction-layer");
-              const psychCanonical = canonicalizeDominantConstraint(
-                psychResult.constraintSelection.dominant,
-                psychWinning ? { affectedSystem: psychWinning.affectedSystem, failureMode: psychWinning.failureMode, consequencePath: psychWinning.consequencePath } : null,
-              );
-              if (psychCanonical) {
-                synthProgressiveState.dominantConstraintCanonical = psychCanonical;
-              }
             }
 
             if (psychResult.confidenceAdjustment !== null) {
@@ -672,14 +665,6 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
                 const retryWinning = retryResult.constraintSelection.candidates.find(
                   c => c.constraint === retryResult.constraintSelection.dominant
                 );
-                const { canonicalizeDominantConstraint: retryCanon } = require("./synthesis-correction-layer");
-                const retryCanonical = retryCanon(
-                  retryResult.constraintSelection.dominant,
-                  retryWinning ? { affectedSystem: retryWinning.affectedSystem, failureMode: retryWinning.failureMode, consequencePath: retryWinning.consequencePath } : null,
-                );
-                if (retryCanonical) {
-                  synthProgressiveState.dominantConstraintCanonical = retryCanonical;
-                }
               }
 
               gateResult = validateConstraintSelectionGate(synthProgressiveState, synthInevitableMode);
@@ -2736,14 +2721,6 @@ async function advanceSessionInner(
           const prePsychWinning = selectionResult.constraintSelection.candidates.find(
             c => c.constraint === selectionResult.constraintSelection.dominant
           );
-          const { canonicalizeDominantConstraint: prePsychCanon } = require("./synthesis-correction-layer");
-          const prePsychCanonical = prePsychCanon(
-            selectionResult.constraintSelection.dominant,
-            prePsychWinning ? { affectedSystem: prePsychWinning.affectedSystem, failureMode: prePsychWinning.failureMode, consequencePath: prePsychWinning.consequencePath } : null,
-          );
-          if (prePsychCanonical) {
-            updatedState.dominantConstraintCanonical = prePsychCanonical;
-          }
         }
 
         if (selectionResult.confidenceAdjustment !== null) {

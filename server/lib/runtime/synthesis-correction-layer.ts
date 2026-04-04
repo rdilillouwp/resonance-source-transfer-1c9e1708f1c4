@@ -1280,7 +1280,7 @@ function extractCausalKeywords(sentence: string): Set<string> {
   return new Set(words.filter(w => w.length >= 3 && !CAUSAL_STOPWORDS.has(w)));
 }
 
-function canonicalizeDominantConstraint(state: DecisionState): { canonical: string | null; method: "deterministic" | "raw_fallback" | "failed" } {
+export function canonicalizeDominantConstraint(state: DecisionState): { canonical: string | null; method: "deterministic" | "raw_fallback" | "failed" } {
   const candidates = state.constraintSelection?.candidates || [];
   const dominantText = state.constraintSelection?.dominant || state.dominantConstraint || "";
   if (!dominantText.trim()) return { canonical: null, method: "failed" };
