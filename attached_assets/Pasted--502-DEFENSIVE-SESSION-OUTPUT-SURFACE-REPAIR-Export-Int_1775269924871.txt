@@ -1,0 +1,449 @@
+#502 - DEFENSIVE SESSION OUTPUT SURFACE REPAIR
+Export Integrity, Ownership Consistency, Mobile Safe-Zone Enforcement, and User/Admin Surface Separation
+
+This task must be implemented as a defensive product-surface correction pass, not as a narrow bug patch. Do not apply superficial fixes that only satisfy the happy path. Fix the underlying failure modes so the behavior is stable across iOS, profile-user ownership, regular-user tab visibility, and mobile viewport constraints.
+
+======================================================================
+I. CORE IMPLEMENTATION INTENT
+======================================================================
+
+This ticket exists because four deeper system failures are leaking into the user experience:
+
+1. EXPORT IS NOT TREATED AS A PRODUCT ARTIFACT
+The report export currently behaves like a raw text dump of internal state rather than a useful session artifact. It omits the user’s original input, fails to structure the final output clearly, includes hollow or placeholder content, and uses formatting that breaks on iOS. The export must become a clean, portable, human-readable session record.
+
+2. OWNERSHIP LOGIC IS FRAGMENTED
+Some routes already support dual ownership patterns, but the analysis endpoints do not. As a result, legitimate profile users are blocked from their own session analysis because the route logic assumes invite-code ownership first and fails closed. This is not just an endpoint bug. It is an ownership consistency bug.
+
+3. MOBILE SAFE-ZONES ARE NOT ENFORCED AS A LAYOUT RULE
+The draggable cog is positioned and constrained using viewport math that does not reserve bottom interaction space. This causes overlap with nav/action surfaces. The issue is not just the default starting position. The issue is that the drag system itself does not recognize reserved bottom UI space as forbidden territory.
+
+4. ADMIN-ONLY SYSTEM SURFACES ARE LEAKING INTO THE USER EXPERIENCE
+The CERTIFICATION tab exposes internal validation bureaucracy to ordinary users while hiding or degrading the ANALYSIS content they actually need. The system must strictly separate user-value surfaces from admin-validation surfaces.
+
+Do not solve these as isolated one-line patches. Solve them as defensive corrections to runtime behavior.
+
+======================================================================
+II. NON-NEGOTIABLE IMPLEMENTATION RULES
+======================================================================
+
+1. Do not redesign unrelated UI.
+2. Do not change database schema.
+3. Do not remove admin certification functionality.
+4. Do not expose internal-only synthesis or audit details to regular users.
+5. Do not create a fix that only works on desktop Chrome.
+6. Do not leave any implementation dependent on Unicode box characters, smart punctuation, or ambiguous ownership fallbacks.
+7. Do not duplicate logic across files when the behavior can be normalized safely.
+8. Prefer small, explicit, durable changes over clever abstractions.
+9. All exported user-facing text must be readable in plain-text environments with no encoding assumptions beyond UTF-8.
+10. Every change must defend against regression, not merely satisfy today’s observed examples.
+
+======================================================================
+III. EXPORT REPAIR - DEFENSIVE REQUIREMENTS
+======================================================================
+
+Affected files:
+- client/src/components/home/comparison-panels.tsx
+- client/src/pages/public/session-view.tsx
+
+The current export is broken in two ways:
+- It breaks or degrades on iOS due to formatting/encoding/download behavior
+- It provides poor user value because the content structure is weak
+
+Both export generators must be rewritten so they produce the same class of useful artifact.
+
+----------------------------------------------------------------------
+A. EXPORT CONTENT STRUCTURE
+----------------------------------------------------------------------
+
+The exported report must be a clean plain-text session artifact with this exact conceptual order:
+
+1. SESSION HEADER
+2. USER INPUT
+3. PROTOCOL OUTPUT
+4. EXECUTION TRACE
+
+The export must read like a document a user would actually keep, share, or refer back to.
+
+Required content:
+
+SESSION HEADER
+- Product/session title line
+- Session ID if available
+- Creation timestamp if available
+- Final status if available
+
+USER INPUT
+- The user’s original submitted question/input must always be included
+- Never omit this
+- Never replace with placeholder text if the real input exists in props/state already
+
+PROTOCOL OUTPUT
+The final RESONANCE output must not appear as a single unlabeled blob.
+It must be rendered section-by-section with explicit labels.
+Use the actual available final-output fields and label each clearly.
+
+At minimum, wherever present, label the visible decision/result sections explicitly, for example:
+- ANSWER
+- WHY
+- MAIN RISK
+- WHAT WOULD CHANGE THE ANSWER
+- WHAT TO DO NEXT
+- CONFIDENCE
+- ADDITIONAL OUTPUT SECTION(S) if your implementation currently uses seven sections
+
+Do not invent sections that do not exist.
+Do not collapse multiple sections into one paragraph.
+Do not dump raw serialized content.
+
+EXECUTION TRACE
+- Include each executed phase in order
+- Use the human-readable phase name, not just index/id
+- Pull phase names from existing phase metadata/constants
+- For each phase, show status in simple pass/fail style
+- If the runtime has richer status states, map them to plain user-readable output conservatively:
+  - completed -> PASS
+  - failed -> FAIL
+  - skipped -> SKIPPED
+  - timed_out -> FAIL
+  - unknown/incomplete -> INCOMPLETE
+- Do not show meaningless placeholder lines like “Protocol execution: Complete”
+- The execution trace should prove the system ran through identifiable steps
+
+----------------------------------------------------------------------
+B. REMOVE HOLLOW / MISLEADING EXPORT CONTENT
+----------------------------------------------------------------------
+
+For non-admin/user-facing exports:
+- Remove the verification hash block if its values are Pending, empty, placeholder, or otherwise non-informative
+- Do not include admin-only certification material
+- Do not include internal-only notes
+- Do not include any field that implies rigor but contains no actual value
+
+The rule is simple:
+If a section does not provide real user value, do not export it.
+
+----------------------------------------------------------------------
+C. ASCII-ONLY EXPORT FORMAT
+----------------------------------------------------------------------
+
+All exported text must be 7-bit ASCII safe in presentation characters.
+
+This means:
+- No box drawing characters
+- No em dashes
+- No en dashes
+- No smart quotes
+- No bullets that rely on Unicode rendering
+- No decorative separators using Unicode line art
+
+Use only plain ASCII separators such as:
+- ==========
+- ----------
+- [LABEL]
+- KEY: VALUE
+
+The goal is not beauty. The goal is survivability across plain-text viewers, iOS, copy/paste targets, mail clients, and weak encoding assumptions.
+
+----------------------------------------------------------------------
+D. iOS-SAFE DELIVERY MECHANISM
+----------------------------------------------------------------------
+
+The current Blob URL + anchor click approach is unreliable on iOS Safari and tends to open a viewer or share sheet.
+
+Required behavior:
+- Generate the report as plain text
+- Encode it safely
+- Use MIME type exactly: text/plain;charset=utf-8
+- Switch the delivery mechanism to a data: URI anchor flow for the .txt report
+
+Important:
+This change is not just about “forcing download.”
+It is about ensuring the user gets readable text instead of mojibake or an unusable handoff.
+
+Implementation goal:
+Tapping Export Report on iOS must produce a readable plain-text result and must not depend on Unicode rendering or Blob-viewer behavior.
+
+Do not keep the old export path around unless there is a clear, intentional compatibility reason.
+
+----------------------------------------------------------------------
+E. SINGLE SOURCE OF EXPORT CONTENT TRUTH
+----------------------------------------------------------------------
+
+Do not let comparison-panels.tsx and session-view.tsx drift into two different report formats.
+
+The defensive approach is:
+- Normalize the report content structure so both surfaces export the same class of document
+- Shared helper extraction is acceptable if small and clear
+- If not extracting a helper, the two implementations must still be kept structurally aligned
+
+The exported document should feel like one product artifact regardless of which screen generated it.
+
+======================================================================
+IV. OWNERSHIP CHECK REPAIR - DEFENSIVE REQUIREMENTS
+======================================================================
+
+Affected file:
+- server/routes.ts
+
+Affected endpoints:
+- /api/sessions/:id/ai-summary
+- /api/sessions/:id/objective-scores
+
+The current logic fails profile users because it treats lack of inviteCodeId as immediate non-ownership. That is incorrect for sessions owned by userSessionId.
+
+Required behavior:
+A session is considered owned by the current user if EITHER of the following is true:
+1. session.inviteCodeId matches the current user session invite-code ownership path
+2. session.userSessionId matches currentUserSession.id
+
+This must mirror the dual-ownership pattern already used elsewhere in the codebase.
+
+----------------------------------------------------------------------
+A. DEFENSIVE OWNERSHIP RULE
+----------------------------------------------------------------------
+
+Do not implement this as a fragile one-off conditional jammed into each route with slightly different logic.
+
+Implement or reuse a consistent ownership pattern so that:
+- invite-code sessions still work
+- profile-user sessions work
+- unrelated users still get blocked
+- null inviteCodeId does not cause legitimate ownership to fail early
+
+The bug exists because the route currently short-circuits on missing inviteCodeId.
+That short-circuit must be removed or widened so userSessionId ownership is accepted.
+
+----------------------------------------------------------------------
+B. FAILURE MODE REQUIREMENTS
+----------------------------------------------------------------------
+
+The fixed route must:
+- return data for a valid owner via invite-code path
+- return data for a valid owner via userSessionId path
+- continue returning 404 or unauthorized behavior for genuinely non-owned sessions
+- not accidentally broaden access to other users’ sessions
+
+This is an authorization correction, not an access relaxation.
+
+----------------------------------------------------------------------
+C. CODE QUALITY REQUIREMENT
+----------------------------------------------------------------------
+
+Search nearby session ownership patterns already used in routes.ts.
+Match the established dual-ownership approach rather than inventing a new authorization model.
+
+The point of this ticket is consistency.
+
+======================================================================
+V. MOBILE COG SAFE-ZONE REPAIR - DEFENSIVE REQUIREMENTS
+======================================================================
+
+Affected files:
+- client/src/pages/public/session-view.tsx
+- any related cog positioning/drag logic used in the session results surface
+
+The current draggable wolf cog overlaps bottom UI because:
+- default position is too low
+- drag clamp allows placement almost flush with the bottom edge
+- bottom UI reservation is not modeled as a constraint
+
+Required fix:
+Reserve a bottom safe-zone of at least 80px from the viewport bottom in both:
+1. the initial/default cog position
+2. the drag boundary clamp
+
+----------------------------------------------------------------------
+A. DEFAULT POSITION REQUIREMENT
+----------------------------------------------------------------------
+
+The cog must never initially render in a location that can overlap:
+- bottom navigation
+- ACTIONS tab controls
+- footer text
+- mobile browser UI-adjacent interaction areas
+
+Do not merely subtract a slightly larger constant without checking how the drag system clamps afterward.
+The default and the drag bounds must use the same safe-zone rule.
+
+----------------------------------------------------------------------
+B. DRAG CONSTRAINT REQUIREMENT
+----------------------------------------------------------------------
+
+The drag system must treat the bottom safe-zone as forbidden space.
+
+That means the maximum Y position must be clamped so the cog remains above a reserved bottom band of at least 80px.
+
+Do not use “4px from bottom” behavior.
+Do not allow the user to drag the cog into bottom action space and then call that acceptable because it was user-dragged.
+
+The constraint itself must prevent invalid placement.
+
+----------------------------------------------------------------------
+C. DEFENSIVE LAYOUT RULE
+----------------------------------------------------------------------
+
+Treat this as a safe-zone problem, not just a pixel tweak.
+
+The correct mental model is:
+draggable area = viewport - reserved UI bands
+
+At minimum:
+- reserve top/header safety as currently needed
+- reserve bottom safety of at least 80px
+- clamp within the valid rectangle
+
+Do not hardcode values in two places inconsistently.
+
+======================================================================
+VI. CERTIFICATION TAB GATING - DEFENSIVE REQUIREMENTS
+======================================================================
+
+Affected file:
+- client/src/pages/public/home.tsx
+
+The CERTIFICATION tab is useful only for admin/internal review.
+It is not meaningful to regular users and should not occupy space in the standard user result flow.
+
+Required behavior:
+- CERTIFICATION tab is visible only to admin users
+- Regular users must not see it in the tab row
+- Existing certification rendering/content may remain intact for admin access
+- No redesign of certification content is required
+
+Implementation requirement:
+Where the tab list is built, gate the certification tab with:
+hasCertContent && isAdmin
+
+Do not rely on hiding content later while leaving the tab visible.
+The tab itself must not exist for non-admin users.
+
+----------------------------------------------------------------------
+A. USER TAB ROW OUTCOME
+----------------------------------------------------------------------
+
+For non-admin users, the visible session result tabs should resolve to:
+- RESULTS
+- ANALYSIS
+- ACTIONS
+
+No CERTIFICATION tab should appear.
+
+----------------------------------------------------------------------
+B. ADMIN TAB OUTCOME
+----------------------------------------------------------------------
+
+For admins:
+- existing certification access remains
+- certification content continues to render as-is when selected
+
+This is a visibility separation fix, not a content deletion task.
+
+======================================================================
+VII. ANALYSIS TAB AVAILABILITY - EXPECTED OUTCOME
+======================================================================
+
+After the ownership fix:
+- profile users viewing their own sessions must be able to load OBJECTIVE SCORECARD
+- profile users viewing their own sessions must be able to load COMPARATIVE ANALYSIS
+- analysis should only be unavailable when the session is actually incomplete, missing data, or not owned by the current user
+
+Do not paper over endpoint failures with fake UI placeholders.
+Fix the access logic so the real data loads.
+
+======================================================================
+VIII. OUT-OF-SCOPE PROTECTIONS
+======================================================================
+
+Do not do any of the following:
+- Do not add PDF export
+- Do not add HTML export
+- Do not redesign the certification experience
+- Do not expose admin-only internal trace details in user exports
+- Do not modify session creation or DB ownership schema
+- Do not alter unrelated route authorization behavior
+- Do not “solve” iOS behavior with browser sniffing unless absolutely necessary
+- Do not weaken authorization just to make the analysis tab populate
+
+======================================================================
+IX. DONE LOOKS LIKE
+======================================================================
+
+The work is complete only when all of the following are true:
+
+1. EXPORTED TEXT IS READABLE ON IOS
+- No garbled box characters
+- No mojibake
+- Plain-text output uses ASCII-safe formatting
+- UTF-8 charset is explicit
+- Export flow no longer depends on fragile Blob viewer behavior
+
+2. EXPORT HAS REAL USER VALUE
+The exported report clearly contains:
+- session header
+- original user input
+- full labeled protocol output
+- execution trace with phase names and status
+
+3. EXPORT IS CONSISTENT ACROSS BOTH SURFACES
+- comparison panel export and session view export produce the same class of artifact
+- no hollow placeholder sections
+- no unlabeled output blob
+
+4. MOBILE COG NEVER ENTERS BOTTOM ACTION SPACE
+- default position is above reserved bottom area
+- dragging cannot move it into nav/action/footer overlap territory
+
+5. PROFILE USERS CAN SEE THEIR OWN ANALYSIS
+- objective scores load normally for owned sessions
+- ai summary/comparative analysis loads normally for owned sessions
+- no false 404 caused by null inviteCodeId when userSessionId proves ownership
+
+6. CERTIFICATION IS ADMIN-ONLY
+- non-admin users do not see the tab
+- admin users still can
+
+======================================================================
+X. VALIDATION / QA CHECKLIST
+======================================================================
+
+Before considering this done, verify these cases explicitly:
+
+EXPORT CASES
+- Export from comparison panel
+- Export from session view
+- Session with full output
+- Session with partial optional fields missing
+- iOS-safe plain text rendering assumptions
+- No Unicode formatting characters remain in exported text
+
+OWNERSHIP CASES
+- invite-code owner can access analysis endpoints
+- profile-user owner can access analysis endpoints
+- unrelated user cannot access those endpoints
+
+TAB VISIBILITY CASES
+- non-admin user with certification content available still does not see CERTIFICATION tab
+- admin user still sees CERTIFICATION tab
+
+COG LAYOUT CASES
+- initial render on mobile viewport
+- after dragging to bottom-most allowed position
+- ACTIONS tab visible
+- bottom nav visible
+- no overlap with footer/action region
+
+======================================================================
+XI. IMPLEMENTATION QUALITY BAR
+======================================================================
+
+This ticket must be solved defensively.
+
+That means:
+- no symptom-only patches
+- no duplicated inconsistent ownership checks
+- no export formatting that still depends on viewer luck
+- no bottom-overlap behavior left possible through drag
+- no admin-tab leakage into regular-user flow
+
+Make the smallest clean code changes that produce durable behavior, but do not under-solve the problem.
