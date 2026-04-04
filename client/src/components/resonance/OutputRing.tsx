@@ -60,7 +60,7 @@ export function OutputRing({
 
               let fillColor = catColor.color;
               let fillOp = 0.08;
-              if (isComplete) { fillOp = 0.55 + energyLevel * 0.2; }
+              if (isComplete) { fillOp = runState === "running" ? 0.55 + energyLevel * 0.2 : 0.38; }
               else if (isProcessing) { fillOp = 0.4 + energyLevel * 0.15; }
               else if (isRetry) { fillColor = VALIDATION_RING_COLOR.color; fillOp = 0.4; }
               else if (isError) { fillColor = "#8B0000"; fillOp = 0.45; }

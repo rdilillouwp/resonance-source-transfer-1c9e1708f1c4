@@ -1980,49 +1980,46 @@ export default function PublicHome() {
                 size={cogSz}
                 synthesizing={synthesizing}
               />
-              <div
-                style={{
-                  position: "absolute",
-                  bottom: 6,
-                  left: 0,
-                  right: 0,
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "center",
-                  gap: 1,
-                  pointerEvents: "none",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 3 }}>
-                  <span className="text-[9px] font-mono font-bold tracking-wider" data-testid="text-thumb-phase"
-                    style={{ color: "rgba(0,229,255,0.92)", textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}>
-                    {synthesizing ? "Synthesizing" : `Step ${status?.currentPhaseIndex != null ? status.currentPhaseIndex + 1 : completedCount}/${mainRoutePhaseCount}`}
-                  </span>
-                  <span className="text-[9px] font-mono" style={{ color: "rgba(0,229,255,0.40)" }}>·</span>
-                  <span className="text-[9px] font-mono tabular-nums"
-                    style={{ color: "rgba(0,229,255,0.78)", textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}>
-                    {elapsedSeconds > 0 ? fmtTimeThumb(elapsedSeconds) : "--:--"}
-                  </span>
-                </div>
-                {etaSecs === "calculating" && (
-                  <span className="text-[8px] font-mono tabular-nums" data-testid="text-floating-thumb-eta"
-                    style={{ color: "rgba(0,229,255,0.55)", textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}>
-                    Calculating…
-                  </span>
-                )}
-                {etaSecs === "imminent" && (
-                  <span className="text-[8px] font-mono tabular-nums" data-testid="text-floating-thumb-eta"
-                    style={{ color: "rgba(0,229,255,0.55)", textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}>
-                    Any moment…
-                  </span>
-                )}
-                {typeof etaSecs === "number" && etaSecs > 5 && (
-                  <span className="text-[8px] font-mono tabular-nums" data-testid="text-floating-thumb-eta"
-                    style={{ color: "rgba(0,229,255,0.55)", textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}>
-                    ~{fmtTimeThumb(Math.round(etaSecs))} left
-                  </span>
-                )}
+            </div>
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: 1,
+                pointerEvents: "none",
+                width: "100%",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 3 }}>
+                <span className="text-[9px] font-mono font-bold tracking-wider" data-testid="text-thumb-phase"
+                  style={{ color: "rgba(0,229,255,0.92)", textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}>
+                  {synthesizing ? "Synthesizing" : `Step ${status?.currentPhaseIndex != null ? status.currentPhaseIndex + 1 : completedCount}/${mainRoutePhaseCount}`}
+                </span>
+                <span className="text-[9px] font-mono" style={{ color: "rgba(0,229,255,0.40)" }}>·</span>
+                <span className="text-[9px] font-mono tabular-nums"
+                  style={{ color: "rgba(0,229,255,0.78)", textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}>
+                  {elapsedSeconds > 0 ? fmtTimeThumb(elapsedSeconds) : "--:--"}
+                </span>
               </div>
+              {etaSecs === "calculating" && (
+                <span className="text-[8px] font-mono tabular-nums" data-testid="text-floating-thumb-eta"
+                  style={{ color: "rgba(0,229,255,0.55)", textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}>
+                  Calculating…
+                </span>
+              )}
+              {etaSecs === "imminent" && (
+                <span className="text-[8px] font-mono tabular-nums" data-testid="text-floating-thumb-eta"
+                  style={{ color: "rgba(0,229,255,0.55)", textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}>
+                  Any moment…
+                </span>
+              )}
+              {typeof etaSecs === "number" && etaSecs > 5 && (
+                <span className="text-[8px] font-mono tabular-nums" data-testid="text-floating-thumb-eta"
+                  style={{ color: "rgba(0,229,255,0.55)", textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}>
+                  ~{fmtTimeThumb(Math.round(etaSecs))} left
+                </span>
+              )}
             </div>
           </div>
         );
