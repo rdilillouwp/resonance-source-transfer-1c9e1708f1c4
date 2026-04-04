@@ -3225,7 +3225,7 @@ export async function registerRoutes(
                 provider: "openai",
                 model: "gpt-5.1",
                 messages: [
-                  { role: "system", content: "You are a helpful AI assistant. Provide clear, well-structured, and concise responses. Use numbered lists or bullet points when presenting multiple items or steps. Keep your tone friendly and professional. Avoid unnecessary preamble — get straight to the answer." },
+                  { role: "system", content: "You are a helpful assistant." },
                   { role: "user", content: input },
                 ],
                 maxTokens: 4096,
@@ -6571,7 +6571,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
               provider: "openai",
               model: "gpt-5.1",
               messages: [
-                { role: "system", content: "You are a helpful AI assistant. Provide clear, well-structured, and concise responses. Use numbered lists or bullet points when presenting multiple items or steps. Keep your tone friendly and professional. Avoid unnecessary preamble — get straight to the answer." },
+                { role: "system", content: "You are a helpful assistant." },
                 { role: "user", content: input },
               ],
               maxTokens: 4096,
@@ -11072,7 +11072,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             messages: [
               {
                 role: "system",
-                content: "You are a helpful assistant. Respond naturally in plain conversational paragraphs. Do not use markdown headers, bullet points, numbered lists, or bold/italic formatting. Write your response as flowing text, the way you would speak to someone in a conversation.",
+                content: "You are a helpful assistant.",
               },
               {
                 role: "user",
@@ -11685,7 +11685,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               provider: providerName as ProviderName,
               ...(providerName === "openai" ? { model: "gpt-5.1" } : {}),
               messages: [
-                { role: "system", content: "You are a helpful AI assistant. Provide clear, well-structured, and concise responses. Use numbered lists or bullet points when presenting multiple items or steps. Keep your tone friendly and professional. Avoid unnecessary preamble — get straight to the answer." },
+                { role: "system", content: "You are a helpful assistant." },
                 { role: "user", content: userContent },
               ],
               maxTokens: 4096,
