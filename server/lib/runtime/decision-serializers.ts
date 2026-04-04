@@ -835,7 +835,7 @@ function augmentReversalBullets(
   const hasConstraintWeakening = augmented.some(b =>
     /improv|resolv|better|recover|stabiliz|progres|no longer|lift|remov/i.test(b)
   );
-  if (!hasConstraintWeakening && constraintClean.length > 10) {
+  if ((!hasConstraintWeakening || augmented.length < 2) && constraintClean.length > 10) {
     // Use the concrete constraint label directly — avoid generic placeholder prefixes.
     const cap = constraintClean[0].toUpperCase() + constraintClean.slice(1);
     augmented.push(
@@ -847,7 +847,7 @@ function augmentReversalBullets(
   const hasAlternativeImprovement = augmented.some(b =>
     /new role|alternative|offer|option|opportunity|flexibility|remote|adjust/i.test(b)
   );
-  if (!hasAlternativeImprovement && augmented.length < 4) {
+  if ((!hasAlternativeImprovement || augmented.length < 2) && augmented.length < 4) {
     // Reference the concrete constraint rather than "core tension" or "core constraint"
     const condRef = constraintClean.length > 10 ? constraintClean : "the conditions that make this choice necessary";
     augmented.push(
