@@ -1081,6 +1081,11 @@ export function buildLockedPublicResponse(fields: LockedResponseFields, userInpu
     cleanAction = stripChainedActionFromText(cleanAction);
     repairs.push("nextAction: stripped chained action");
   }
+  // Layer 2: post-strip sentence guard — stripping chained actions can leave multi-sentence fragments
+  if (countSentences(cleanAction) > 1) {
+    cleanAction = truncateToFirstSentence(cleanAction).replace(/\.?\s*$/, "");
+    repairs.push("nextAction: post-strip sentence guard fired");
+  }
 
   // ── Decision-alignment check for nextAction ───────────────────────────────────────────────────
   // If the user asked a binary decision question AND the action is a post-decision management
@@ -1090,6 +1095,11 @@ export function buildLockedPublicResponse(fields: LockedResponseFields, userInpu
     console.log(`[LOCKED-BUILDER] nextAction: post-decision management detected for decision question — reorienting. Original: "${cleanAction.slice(0, 60)}"`);
     cleanAction = reoriented;
     repairs.push("nextAction: reoriented from post-decision management to decision-evaluation action");
+  }
+  // Layer 1: post-reorientation sentence guard — reorientation can produce multi-sentence output
+  if (countSentences(cleanAction) > 1) {
+    cleanAction = truncateToFirstSentence(cleanAction).replace(/\.?\s*$/, "");
+    repairs.push("nextAction: post-reorientation sentence guard fired");
   }
 
   // ── Strip stray confidence labels ────────────────────────────────────────────────────────────
@@ -1690,6 +1700,37 @@ export function serializePublicDecisionOutputStrict(
           failureReason: null,
           lockedBuilderUsed: true,
         };
+      }
+      // Layer 3: if the ONLY gate failures are action sentence errors, attempt string-level self-repair
+      const isOnlyActionSentenceError = gateResult.errors.length > 0 &&
+        gateResult.errors.every(e => /Action must be exactly 1 sentence/.test(e));
+      if (isOnlyActionSentenceError) {
+        const outputLines = lockedOutput.split("\n");
+        const actionTitleIdx = outputLines.findIndex(l => l.trim() === "What to do next");
+        if (actionTitleIdx >= 0) {
+          const contentIdx = outputLines.findIndex((l, i) => i > actionTitleIdx && l.trim().length > 0);
+          if (contentIdx >= 0 && countSentences(outputLines[contentIdx]) > 1) {
+            const firstSent = truncateToFirstSentence(outputLines[contentIdx].trim());
+            outputLines[contentIdx] = firstSent.endsWith(".") || firstSent.endsWith("!") ? firstSent : `${firstSent}.`;
+            const repairedOutput = outputLines.join("\n");
+            const repairedGateResult = runLockedOutputGates(repairedOutput, options?.userInput);
+            if (repairedGateResult.passed) {
+              console.log("[STRICT-SERIALIZER] Self-repaired: truncated multi-sentence action to 1 sentence — gate now passes");
+              return {
+                output: scanOutputForLeaks(repairedOutput),
+                serializerPassed: true,
+                sharpeningFailed: false,
+                sharpeningFallbackUsed: false,
+                strictSerializerUsed: true,
+                correctedFields: correctionResult.correctedFields,
+                reconciledConfidenceScore: correctionResult.reconciledConfidenceScore ?? null,
+                failureReason: null,
+                lockedBuilderUsed: true,
+              };
+            }
+            console.error(`[STRICT-SERIALIZER] Self-repair attempt also failed gates: ${repairedGateResult.errors.join("; ")}`);
+          }
+        }
       }
       console.error(`[STRICT-SERIALIZER] Locked output failed gates: ${gateResult.errors.join("; ")}`);
       return {
