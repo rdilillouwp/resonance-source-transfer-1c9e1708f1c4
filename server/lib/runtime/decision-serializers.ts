@@ -1711,7 +1711,7 @@ export function serializePublicDecisionOutputStrict(
           const contentIdx = outputLines.findIndex((l, i) => i > actionTitleIdx && l.trim().length > 0);
           if (contentIdx >= 0 && countSentences(outputLines[contentIdx]) > 1) {
             const firstSent = truncateToFirstSentence(outputLines[contentIdx].trim());
-            outputLines[contentIdx] = firstSent.endsWith(".") || firstSent.endsWith("!") ? firstSent : `${firstSent}.`;
+            outputLines[contentIdx] = firstSent.endsWith(".") || firstSent.endsWith("!") || firstSent.endsWith("?") ? firstSent : `${firstSent}.`;
             const repairedOutput = outputLines.join("\n");
             const repairedGateResult = runLockedOutputGates(repairedOutput, options?.userInput);
             if (repairedGateResult.passed) {
