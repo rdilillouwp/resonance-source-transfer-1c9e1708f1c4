@@ -57,6 +57,9 @@ const HEDGING_WORDS = [
   /\blean\s+toward\b/i,
   /\bbetter\s+option\b/i,
   /\bsafer\s+move\b/i,
+  /\bfor\s+now\b/i,
+  /\blikely\b/i,
+  /\bgenerally\b/i,
 ];
 
 export interface LockedResponseFields {
@@ -420,7 +423,7 @@ function buildSemanticWhy(
   // Element 3: asymmetric consequence of the wrong choice
   // Element 4: what overturns the answer (reversal condition)
   if (!effectiveConstraint || effectiveConstraint.length < 5) {
-    return "The core tension in this decision cannot wait. Delay compresses every available option and raises the cost of acting later. The asymmetry is important: the cost of acting wrong is recoverable; the cost of acting too late often is not. That changes if a materially better path becomes available or the underlying pressure resolves independently.";
+    return "This decision has a timing dimension that matters. Delay compresses the available options and raises the cost of every move made afterward. Acting wrong is recoverable; acting too late often is not — and that asymmetry drives this call. That changes if a materially better path emerges or the underlying pressure resolves on its own.";
   }
 
   const cap = effectiveConstraint[0].toUpperCase() + effectiveConstraint.slice(1);
@@ -428,11 +431,11 @@ function buildSemanticWhy(
   // Element 1: Name the core tradeoff — the deciding variable
   const tradeoffSentence = `${cap} is the deciding variable in this call.`;
 
-  // Element 2: Why this path wins NOW — timing and cost of delay
-  const nowSentence = `Delay at this inflection point compounds the cost of every available option — the current path resolves the pressure before conditions narrow further and alternatives become more expensive.`;
+  // Element 2: Why this path wins NOW — timing and cost of delay (decisive, no passive constructions)
+  const nowSentence = `Delay here is costly — the current path cuts through the pressure before options narrow and recovery becomes harder.`;
 
-  // Element 3: Asymmetric consequence — why the downside of the wrong path outweighs the cost of acting
-  const asymmetrySentence = `The asymmetry here matters: the cost of acting on the current path and being wrong is recoverable; the cost of inaction while ${cap.toLowerCase()} stays unresolved compounds in ways that are not.`;
+  // Element 3: Asymmetric consequence — decisive framing, no passive opener
+  const asymmetrySentence = `Acting wrong is recoverable; letting ${cap.toLowerCase()} stay unresolved compounds into something that is not.`;
 
   // Element 4: What would overturn the answer — extracted from reversal hint if available
   let reversalSentence: string;
@@ -448,7 +451,7 @@ function buildSemanticWhy(
       reversalSentence = `That changes if the pressure resolves on its own or a stronger alternative emerges.`;
     }
   } else {
-    reversalSentence = `That changes if the constraint weakens or a materially better option becomes available.`;
+    reversalSentence = `That changes if the pressure resolves or a materially better path opens up.`;
   }
 
   return `${tradeoffSentence} ${nowSentence} ${asymmetrySentence} ${reversalSentence}`;
@@ -458,6 +461,22 @@ function buildSemanticWhy(
 // Delegates to buildSemanticWhy with empty reversal hint.
 function buildWhyFromEffective(effectiveConstraint: string): string {
   return buildSemanticWhy("", effectiveConstraint, "");
+}
+
+// Selects a tangible, semantically appropriate verb for the risk reversal sentence
+// based on keywords in the constraint label. Makes the risk feel specific, not generic.
+function selectRiskVerb(label: string): string {
+  const l = label.toLowerCase();
+  if (/\b(cash|cost|debt|budget|income|salary|revenue|margin|profit|fund|loan|expense|financial|money|capital)\b/.test(l)) {
+    return "resolves";
+  }
+  if (/\b(growth|opportunity|demand|market|expansion|performance|career|role|promotion|improve)\b/.test(l)) {
+    return "improves";
+  }
+  if (/\b(risk|threat|fail|loss|crisis|pressure|unstable|volatile|danger|exposure)\b/.test(l)) {
+    return "materializes";
+  }
+  return "changes";
 }
 
 // Canonical risk formatter — always called, never conditional.
@@ -481,7 +500,8 @@ function rewriteMalformedRisk(
     ? conditionLabel.toLowerCase()
     : "the primary condition";
 
-  const rewritten = `If ${label} shifts, this decision can reverse.`;
+  const verb = selectRiskVerb(label);
+  const rewritten = `If ${label} ${verb}, this decision can reverse.`;
   return { rewritten, strategy: (conditionLabel.length > 5 && !isPlaceholder) ? "condition-extracted" : "constraint-derived" };
 }
 
@@ -612,6 +632,47 @@ function buildStatusStripText(confidence: string, decision: string = ""): string
   return `Decision: ${decisionLabel}  |  Confidence: ${confLabel}  |  Stability: ${stabilityLabel}  |  Pressure: ${pressureLabel}  |  Action: ${actionLabel}`;
 }
 
+// Extracts all n-word phrases from a text for cross-section repetition detection.
+function extractKeyPhrases(text: string, n: number): string[] {
+  const words = text.toLowerCase().replace(/[^\w\s]/g, " ").split(/\s+/).filter(Boolean);
+  const phrases: string[] = [];
+  for (let i = 0; i <= words.length - n; i++) {
+    phrases.push(words.slice(i, i + n).join(" "));
+  }
+  return phrases;
+}
+
+// Checks for verbatim 4-word phrases that appear in a higher-priority section and also
+// in the trust line (lowest priority). When found, replaces the repeated phrase in the
+// trust line with "it" or a short pronoun reference. Logs each variation applied.
+function applyMicroFlowCheck(
+  decision: string,
+  why: string,
+  risk: string,
+  action: string,
+  trust: string,
+): string {
+  const higherPriority = [decision, why, risk, action].join(" ");
+  const higherPhrases = new Set(extractKeyPhrases(higherPriority, 4));
+
+  let varied = trust;
+  const trustPhrases = extractKeyPhrases(trust, 4);
+
+  for (const phrase of trustPhrases) {
+    if (higherPhrases.has(phrase)) {
+      const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const rx = new RegExp(`\\b${escaped}\\b`, "i");
+      if (rx.test(varied)) {
+        varied = varied.replace(rx, "it").replace(/\s{2,}/g, " ").trim();
+        console.log(`[MICRO-FLOW] Trust line varied: replaced repeated phrase "${phrase}" with "it"`);
+        break;
+      }
+    }
+  }
+
+  return varied;
+}
+
 function assembleLockedOutput(
   cleanDecision: string,
   cleanWhy: string,
@@ -627,6 +688,10 @@ function assembleLockedOutput(
     ? preProcessedBullets
     : formatReversalAsBullets(cleanReversal);
   const bulletLines = bullets.map(b => `• ${b.endsWith(".") ? b : `${b}.`}`);
+
+  // Micro-flow consistency check: vary trust line phrasing if it repeats a 4-word phrase
+  // from a higher-priority section. No meaning is added — only phrasing is varied.
+  const finalTrustLine = applyMicroFlowCheck(cleanDecision, cleanWhy, cleanRisk, cleanAction, trustLine);
 
   const lines: string[] = [
     `Status strip`,
@@ -648,7 +713,7 @@ function assembleLockedOutput(
     cleanAction.endsWith(".") || cleanAction.endsWith("!") ? cleanAction : `${cleanAction}.`,
     "",
     `Trust line`,
-    trustLine.endsWith(".") ? trustLine : `${trustLine}.`,
+    finalTrustLine.endsWith(".") ? finalTrustLine : `${finalTrustLine}.`,
   ];
   return lines.join("\n");
 }
@@ -1086,10 +1151,10 @@ export function extractLockedFieldsFromCorrected(
   monitorSignal = enforceSingleMonitorSignal(monitorSignal);
 
   const trustLine = confidence === "High"
-    ? "High-confidence consensus. This decision is stable under pressure."
+    ? "This decision holds under pressure and changing conditions."
     : confidence === "Low"
-      ? "Low-confidence output. Track conditions closely before acting."
-      : "Medium-confidence consensus. Revisit if key conditions shift.";
+      ? "Direction is set. Confirm as conditions develop."
+      : "This decision is directionally correct — revisit if key conditions move.";
 
   return {
     decision: corrected.decision,
