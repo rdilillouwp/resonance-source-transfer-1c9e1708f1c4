@@ -3,6 +3,13 @@ import App from "./App";
 import { ContentProtectionProvider } from "./components/content-protection";
 import "./index.css";
 
+const BUILD_FINGERPRINT = typeof __BUILD_FINGERPRINT__ !== "undefined" ? __BUILD_FINGERPRINT__ : "unknown";
+console.info(`[UWP] Build fingerprint: ${BUILD_FINGERPRINT}`);
+const metaFingerprint = document.createElement("meta");
+metaFingerprint.name = "build-fingerprint";
+metaFingerprint.content = BUILD_FINGERPRINT;
+document.head.appendChild(metaFingerprint);
+
 const originalFetch = window.fetch;
 window.fetch = function patchedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const method = (init?.method || "GET").toUpperCase();

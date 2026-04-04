@@ -2,8 +2,21 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
 import runtimeErrorOverlay from "@replit/vite-plugin-runtime-error-modal";
+import { execSync } from "child_process";
+
+const getBuildFingerprint = () => {
+  try {
+    const hash = execSync("git rev-parse --short HEAD", { encoding: "utf8" }).trim();
+    return `${hash}-${Date.now()}`;
+  } catch {
+    return `build-${Date.now()}`;
+  }
+};
 
 export default defineConfig({
+  define: {
+    __BUILD_FINGERPRINT__: JSON.stringify(getBuildFingerprint()),
+  },
   plugins: [
     react(),
     runtimeErrorOverlay(),

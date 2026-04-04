@@ -1658,6 +1658,7 @@ export default function PublicHome() {
                                     borderRight: idx < tabs.length - 1 ? "1px solid rgba(255,255,255,0.06)" : "none",
                                     boxShadow: isActiveTab ? colors.glow : "none",
                                     transition: "background 0.4s ease, color 0.4s ease, border-color 0.4s ease, box-shadow 0.4s ease",
+                                    touchAction: "manipulation",
                                   }}
                                 >
                                   {tabDone && <span style={{ marginRight: 6, fontSize: 12, opacity: isActiveTab ? 1 : 0.6 }}>✓</span>}

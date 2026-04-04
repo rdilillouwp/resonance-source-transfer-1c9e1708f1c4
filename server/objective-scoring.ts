@@ -26,13 +26,14 @@ export interface ProcessScore {
 }
 
 export interface ObjectiveScoreResult {
-  baseline: { outcome: OutcomeScore; process: ProcessScore; composite: number };
-  protocol: { outcome: OutcomeScore; process: ProcessScore; composite: number };
+  baseline: { outcome: OutcomeScore; process: ProcessScore; composite: number | null };
+  protocol: { outcome: OutcomeScore; process: ProcessScore; composite: number | null };
   verdict: VerdictClass;
-  outcomeMargin: number;
-  processMargin: number;
-  compositeMargin: number;
+  outcomeMargin: number | null;
+  processMargin: number | null;
+  compositeMargin: number | null;
   decisiveFactors: string[];
+  hasInvalidMetrics?: boolean;
 }
 
 const OUTCOME_WEIGHT = 0.4;
@@ -195,6 +196,13 @@ function clamp(v: any): number {
   return Math.max(0, Math.min(100, Math.round(n)));
 }
 
+function sanitizeNumeric(v: any): number | null {
+  if (v === null || v === undefined) return null;
+  const n = typeof v === "number" ? v : Number(v);
+  if (!Number.isFinite(n)) return null;
+  return Math.round(n);
+}
+
 function computeProcessComposite(metrics: ProcessMetricScore[], side: "baseline" | "protocol"): number {
   if (metrics.length === 0) return 50;
   const sum = metrics.reduce((acc, m) => acc + (side === "baseline" ? m.baselineScore : m.protocolScore), 0);
@@ -281,8 +289,11 @@ export async function computeObjectiveScores(input: string, baselineOutput: stri
   const baselineProcessComposite = computeProcessComposite(processMetrics, "baseline");
   const protocolProcessComposite = computeProcessComposite(processMetrics, "protocol");
 
-  const baselineComposite = Math.round(baselineOutcome.composite * OUTCOME_WEIGHT + baselineProcessComposite * PROCESS_WEIGHT);
-  const protocolComposite = Math.round(protocolOutcome.composite * OUTCOME_WEIGHT + protocolProcessComposite * PROCESS_WEIGHT);
+  const baselineCompositeRaw = baselineOutcome.composite * OUTCOME_WEIGHT + baselineProcessComposite * PROCESS_WEIGHT;
+  const protocolCompositeRaw = protocolOutcome.composite * OUTCOME_WEIGHT + protocolProcessComposite * PROCESS_WEIGHT;
+
+  const baselineComposite = sanitizeNumeric(baselineCompositeRaw);
+  const protocolComposite = sanitizeNumeric(protocolCompositeRaw);
 
   const verdict = parseQualityLow
     ? "INCONCLUSIVE" as VerdictClass
@@ -293,6 +304,18 @@ export async function computeObjectiveScores(input: string, baselineOutput: stri
         protocolProcessComposite,
         processMetrics
       );
+
+  const outcomeMarginRaw = protocolOutcome.composite - baselineOutcome.composite;
+  const processMarginRaw = protocolProcessComposite - baselineProcessComposite;
+  const compositeMarginRaw = protocolComposite !== null && baselineComposite !== null
+    ? protocolComposite - baselineComposite
+    : null;
+
+  const hasInvalidMetrics = parseQualityLow
+    || baselineComposite === null
+    || protocolComposite === null
+    || !Number.isFinite(outcomeMarginRaw)
+    || !Number.isFinite(processMarginRaw);
 
   return {
     baseline: {
@@ -306,9 +329,10 @@ export async function computeObjectiveScores(input: string, baselineOutput: stri
       composite: protocolComposite,
     },
     verdict,
-    outcomeMargin: protocolOutcome.composite - baselineOutcome.composite,
-    processMargin: protocolProcessComposite - baselineProcessComposite,
-    compositeMargin: protocolComposite - baselineComposite,
+    outcomeMargin: sanitizeNumeric(outcomeMarginRaw),
+    processMargin: sanitizeNumeric(processMarginRaw),
+    compositeMargin: sanitizeNumeric(compositeMarginRaw),
     decisiveFactors,
+    hasInvalidMetrics,
   };
 }

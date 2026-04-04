@@ -28,13 +28,14 @@ interface ProcessScore {
 }
 
 interface ObjectiveScoreResult {
-  baseline: { outcome: OutcomeScore; process: ProcessScore; composite: number };
-  protocol: { outcome: OutcomeScore; process: ProcessScore; composite: number };
+  baseline: { outcome: OutcomeScore; process: ProcessScore; composite: number | null };
+  protocol: { outcome: OutcomeScore; process: ProcessScore; composite: number | null };
   verdict: VerdictClass;
-  outcomeMargin: number;
-  processMargin: number;
-  compositeMargin: number;
+  outcomeMargin: number | null;
+  processMargin: number | null;
+  compositeMargin: number | null;
   decisiveFactors: string[];
+  hasInvalidMetrics?: boolean;
 }
 
 const VERDICT_CONFIG: Record<VerdictClass, { label: string; color: string; icon: "trophy" | "minus" | "zap" | "alert"; summary: string }> = {
@@ -189,8 +190,12 @@ function ScoringExplainer() {
 }
 
 function VerdictSummary({ scores, vc }: { scores: ObjectiveScoreResult; vc: { summary: string; color: string } }) {
-  const margin = scores.compositeMargin;
-  const absMargin = Math.abs(margin);
+  const compositeMargin = scores.compositeMargin;
+  const outcomeMargin = scores.outcomeMargin;
+  const processMargin = scores.processMargin;
+  const marginsValid = compositeMargin !== null && outcomeMargin !== null && processMargin !== null;
+
+  const absMargin = marginsValid ? Math.abs(compositeMargin!) : 0;
 
   let strength = "marginally";
   if (absMargin >= 20) strength = "significantly";
@@ -198,11 +203,13 @@ function VerdictSummary({ scores, vc }: { scores: ObjectiveScoreResult; vc: { su
   else if (absMargin >= 5) strength = "moderately";
 
   const protocolWon = scores.verdict === "PROTOCOL_WIN" || scores.verdict === "TIE_OUTCOME_PROTOCOL_WIN_PROCESS";
-  const outcomeClose = Math.abs(scores.outcomeMargin) <= 5;
-  const processGap = scores.processMargin;
+  const outcomeClose = marginsValid ? Math.abs(outcomeMargin!) <= 5 : true;
+  const processGap = processMargin;
 
   let detail = "";
-  if (protocolWon && outcomeClose && processGap > 10) {
+  if (!marginsValid) {
+    detail = "Comparison available — exact margin unavailable for this run.";
+  } else if (protocolWon && outcomeClose && processGap !== null && processGap > 10) {
     detail = `Both approaches reached similar conclusions, but the protocol's reasoning process was ${strength} stronger (+${processGap} process margin).`;
   } else if (protocolWon) {
     detail = `The protocol outperformed standard AI by ${absMargin} points overall, driven by ${strength} stronger analytical rigor.`;
@@ -312,21 +319,21 @@ export function ObjectiveScorecard({ sessionId, isPublic }: { sessionId: number 
 
         <div className="grid grid-cols-3 gap-2 mt-3 text-center">
           <div>
-            <span className="text-[10px] font-mono uppercase text-white/35" title="Difference in conclusion quality between Protocol and Standard AI">Outcome \u0394</span>
-            <div className="text-xs font-mono font-bold" style={{ color: scores.outcomeMargin > 0 ? "rgba(0,229,255,0.8)" : scores.outcomeMargin < 0 ? "rgba(239,68,68,0.8)" : "rgba(255,255,255,0.4)" }}>
-              {scores.outcomeMargin > 0 ? "+" : ""}{scores.outcomeMargin}
+            <span className="text-[10px] font-mono uppercase text-white/35" title="Difference in conclusion quality between Protocol and Standard AI">Outcome Δ</span>
+            <div className="text-xs font-mono font-bold" style={{ color: scores.outcomeMargin === null ? "rgba(255,255,255,0.3)" : scores.outcomeMargin > 0 ? "rgba(0,229,255,0.8)" : scores.outcomeMargin < 0 ? "rgba(239,68,68,0.8)" : "rgba(255,255,255,0.4)" }}>
+              {scores.outcomeMargin === null ? "—" : `${scores.outcomeMargin > 0 ? "+" : ""}${scores.outcomeMargin}`}
             </div>
           </div>
           <div>
-            <span className="text-[10px] font-mono uppercase text-white/35" title="Difference in reasoning rigor between Protocol and Standard AI">Process \u0394</span>
-            <div className="text-xs font-mono font-bold" style={{ color: scores.processMargin > 0 ? "rgba(0,229,255,0.8)" : scores.processMargin < 0 ? "rgba(239,68,68,0.8)" : "rgba(255,255,255,0.4)" }}>
-              {scores.processMargin > 0 ? "+" : ""}{scores.processMargin}
+            <span className="text-[10px] font-mono uppercase text-white/35" title="Difference in reasoning rigor between Protocol and Standard AI">Process Δ</span>
+            <div className="text-xs font-mono font-bold" style={{ color: scores.processMargin === null ? "rgba(255,255,255,0.3)" : scores.processMargin > 0 ? "rgba(0,229,255,0.8)" : scores.processMargin < 0 ? "rgba(239,68,68,0.8)" : "rgba(255,255,255,0.4)" }}>
+              {scores.processMargin === null ? "—" : `${scores.processMargin > 0 ? "+" : ""}${scores.processMargin}`}
             </div>
           </div>
           <div>
-            <span className="text-[10px] font-mono uppercase text-white/35" title="Weighted overall difference (40% outcome + 60% process)">Overall \u0394</span>
-            <div className="text-xs font-mono font-bold" style={{ color: scores.compositeMargin > 0 ? "rgba(0,229,255,0.8)" : scores.compositeMargin < 0 ? "rgba(239,68,68,0.8)" : "rgba(255,255,255,0.4)" }}>
-              {scores.compositeMargin > 0 ? "+" : ""}{scores.compositeMargin}
+            <span className="text-[10px] font-mono uppercase text-white/35" title="Weighted overall difference (40% outcome + 60% process)">Overall Δ</span>
+            <div className="text-xs font-mono font-bold" style={{ color: scores.compositeMargin === null ? "rgba(255,255,255,0.3)" : scores.compositeMargin > 0 ? "rgba(0,229,255,0.8)" : scores.compositeMargin < 0 ? "rgba(239,68,68,0.8)" : "rgba(255,255,255,0.4)" }}>
+              {scores.compositeMargin === null ? "—" : `${scores.compositeMargin > 0 ? "+" : ""}${scores.compositeMargin}`}
             </div>
           </div>
         </div>

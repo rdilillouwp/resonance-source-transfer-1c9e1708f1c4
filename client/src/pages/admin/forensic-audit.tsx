@@ -141,7 +141,7 @@ function ObjectiveScoresCard({ sessionIdA, sessionIdB }: { sessionIdA: number; s
             {scoresA ? (
               <div className="space-y-2">
                 <ComparisonVerdictBadge verdict={scoresA.verdict} />
-                {scoresA.outcomeMargin != null && (
+                {scoresA.outcomeMargin != null && scoresA.processMargin != null && scoresA.compositeMargin != null && (
                   <div className="grid grid-cols-3 gap-2 text-xs font-mono mt-2">
                     <Stat label="Outcome Δ" value={`${scoresA.outcomeMargin > 0 ? "+" : ""}${scoresA.outcomeMargin}`} />
                     <Stat label="Process Δ" value={`${scoresA.processMargin > 0 ? "+" : ""}${scoresA.processMargin}`} />
@@ -166,7 +166,7 @@ function ObjectiveScoresCard({ sessionIdA, sessionIdB }: { sessionIdA: number; s
             {scoresB ? (
               <div className="space-y-2">
                 <ComparisonVerdictBadge verdict={scoresB.verdict} />
-                {scoresB.outcomeMargin != null && (
+                {scoresB.outcomeMargin != null && scoresB.processMargin != null && scoresB.compositeMargin != null && (
                   <div className="grid grid-cols-3 gap-2 text-xs font-mono mt-2">
                     <Stat label="Outcome Δ" value={`${scoresB.outcomeMargin > 0 ? "+" : ""}${scoresB.outcomeMargin}`} />
                     <Stat label="Process Δ" value={`${scoresB.processMargin > 0 ? "+" : ""}${scoresB.processMargin}`} />

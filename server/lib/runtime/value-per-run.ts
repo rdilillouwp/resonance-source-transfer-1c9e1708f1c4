@@ -72,7 +72,7 @@ export async function computeValuePerRun(sessionId: number): Promise<ValuePerRun
   let protocolDelta = 50;
   if (session.objectiveScores) {
     const scores = session.objectiveScores;
-    if (scores.compositeMargin !== undefined) {
+    if (scores.compositeMargin !== undefined && scores.compositeMargin !== null) {
       protocolDelta = Math.min(100, Math.max(0, 50 + scores.compositeMargin));
     }
   }

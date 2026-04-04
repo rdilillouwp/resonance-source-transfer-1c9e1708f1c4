@@ -12,11 +12,14 @@ export interface BehavioralSignalsData {
 }
 
 export interface ObjectiveScoresData {
-  compositeMargin?: number;
+  compositeMargin?: number | null;
+  outcomeMargin?: number | null;
+  processMargin?: number | null;
   verdict?: string;
-  baseline?: { outcome?: string; [key: string]: unknown };
-  protocol?: { outcome?: string; [key: string]: unknown };
+  baseline?: { outcome?: unknown; process?: unknown; composite?: number | null; [key: string]: unknown };
+  protocol?: { outcome?: unknown; process?: unknown; composite?: number | null; [key: string]: unknown };
   decisiveFactors?: unknown[];
+  hasInvalidMetrics?: boolean;
   [key: string]: unknown;
 }
 

@@ -525,6 +525,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 background: mobileTab === "baseline" ? "rgba(0,229,255,0.10)" : "rgba(255,255,255,0.02)",
                 color: mobileTab === "baseline" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.55)",
                 borderRight: "1px solid rgba(255,255,255,0.08)",
+                touchAction: "manipulation",
               }}
             >
               FIRST-PASS
@@ -539,6 +540,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               style={{
                 background: mobileTab === "protocol" ? "rgba(0,229,255,0.10)" : "rgba(255,255,255,0.02)",
                 color: mobileTab === "protocol" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.55)",
+                touchAction: "manipulation",
               }}
             >
               {synthesizing ? "SYNTHESIZING..." : (status?.outputStatus === "withheld" || status?.outputStatus === "missing" || status?.outputStatus === "partial") ? (status?.outputStatus === "withheld" ? "WITHHELD" : status?.outputStatus === "partial" ? "PARTIAL" : "INCOMPLETE") : status?.protocolComplete ? "COMPLETE" : "DEEP ANALYSIS"}
