@@ -118,18 +118,16 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
 
         {!isThumbnail && <AtmosphereLayer runState={runState} outerMostR={outerMostR} />}
 
-        {!isThumbnail && (
-          <OutputRing
-            categories={PHASE_CATEGORIES}
-            categoryRingLayout={categoryRingLayout}
-            categoryCompletion={categoryCompletion}
-            cogRotation={cogRotation}
-            runState={runState}
-            getState={getState}
-            phaseLabels={PHASE_LABELS}
-            energyLevel={energyLevel}
-          />
-        )}
+        <OutputRing
+          categories={PHASE_CATEGORIES}
+          categoryRingLayout={categoryRingLayout}
+          categoryCompletion={categoryCompletion}
+          cogRotation={cogRotation}
+          runState={runState}
+          getState={getState}
+          phaseLabels={PHASE_LABELS}
+          energyLevel={energyLevel}
+        />
 
         <AuthorityRing
           runState={runState}
@@ -147,45 +145,41 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
           dataFlowParticles={dataFlowParticles}
         />
 
-        {!isThumbnail && (
-          <TickRing
-            runState={runState}
-            activePhaseNum={activePhaseNum}
-            activeRadialTicks={activeRadialTicksState}
-            midAngle={midAngle}
-            outerMostR={outerMostR}
-          />
-        )}
+        <TickRing
+          runState={runState}
+          activePhaseNum={activePhaseNum}
+          activeRadialTicks={activeRadialTicksState}
+          midAngle={midAngle}
+          outerMostR={outerMostR}
+        />
 
         {!isThumbnail && <OuterSmokeEffect runState={runState} outerMostR={outerMostR} />}
 
-        {!isThumbnail && <ProtocolRingBorders />}
+        <ProtocolRingBorders />
 
-        {!isThumbnail && (
-          <g ref={wheelGroup1Ref} style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${wheelRotationDeg}deg)`, willChange: "transform" }}>
-            <PhaseTickMarks />
-            <ProtocolRingSegments
-              runState={runState}
-              total={TOTAL}
-              activePhaseNums={activePhaseNums}
-              getState={getState}
-              ignitingIdx={ignitingIdx}
-              handoffBurstIdx={handoffBurstIdx}
-              wheelRotation={wheelRotation}
-              hardlockSeize={hardlockSeize}
-              energyLevel={energyLevel}
-            />
-            <ActiveRadialTicks
-              activePhaseNum={activePhaseNum}
-              activeRadialTicks={activeRadialTicksState}
-              midAngle={midAngle}
-            />
-          </g>
-        )}
+        <g ref={wheelGroup1Ref} style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${wheelRotationDeg}deg)`, willChange: "transform" }}>
+          <PhaseTickMarks />
+          <ProtocolRingSegments
+            runState={runState}
+            total={TOTAL}
+            activePhaseNums={activePhaseNums}
+            getState={getState}
+            ignitingIdx={ignitingIdx}
+            handoffBurstIdx={handoffBurstIdx}
+            wheelRotation={wheelRotation}
+            hardlockSeize={hardlockSeize}
+            energyLevel={energyLevel}
+          />
+          <ActiveRadialTicks
+            activePhaseNum={activePhaseNum}
+            activeRadialTicks={activeRadialTicksState}
+            midAngle={midAngle}
+          />
+        </g>
 
-        {!isThumbnail && <ProgressArc completedCount={completedCount} total={TOTAL} runState={runState} />}
+        <ProgressArc completedCount={completedCount} total={TOTAL} runState={runState} />
 
-        {!isThumbnail && <FixedArrowIndicator runState={runState} />}
+        <FixedArrowIndicator runState={runState} />
 
         <CenterCoreSVG runState={runState} heartbeat={heartbeat} />
 
@@ -193,17 +187,15 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
 
         <EnergyRing runState={runState} pulseI={pulseI} torquePulse={torquePulse} />
 
-        {!isThumbnail && (
-          <g ref={wheelGroup2Ref} style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${wheelRotationDeg}deg)`, willChange: "transform" }}>
-            <ProtocolRingOverlay
-              activePhaseNum={activePhaseNum}
-              midAngle={midAngle}
-              phaseTimeline={phaseTimeline}
-              phaseToIdx={phaseToIdx}
-              activePhaseNums={activePhaseNums}
-            />
-          </g>
-        )}
+        <g ref={wheelGroup2Ref} style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${wheelRotationDeg}deg)`, willChange: "transform" }}>
+          <ProtocolRingOverlay
+            activePhaseNum={activePhaseNum}
+            midAngle={midAngle}
+            phaseTimeline={phaseTimeline}
+            phaseToIdx={phaseToIdx}
+            activePhaseNums={activePhaseNums}
+          />
+        </g>
 
         <CountRing
           runState={runState}
