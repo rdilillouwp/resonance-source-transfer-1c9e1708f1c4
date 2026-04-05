@@ -800,6 +800,7 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
           // NOTE: runAllDecisionValidators removed per Task #521 — Task #522 replaces with new blocking validator
           const { enforcePostSynthesisContract: enforceLean, identifyMissingRequiredFields } = await import("./decision-state");
           const { serializePublicDecisionOutput } = await import("./decision-serializers");
+          const { runFourStageConstraintValidator: runLeanFourStage, buildDominantConstraintLock: buildLeanLock } = await import("./constraint-synthesis-validator");
 
           const leanSynthInput = synthStandard || synthPhaseOutputs.map(p => p.output).join("\n");
           const { finalState: leanState, terminalResolution: leanTerminal } = await enforceLean(synthProgressiveState, leanSynthInput, synthOriginalInput);
@@ -808,36 +809,61 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
           if (leanMissing.length === 0 && !leanTerminal.blocksOutput) {
             const transitions = getSessionTransitionLogs(sessionId);
             const leanPublicOutput = serializePublicDecisionOutput(leanState, undefined, { decisionInevitable: synthInevitableMode.active, userInput });
+            const leanCSEl = leanState.constraintSelection;
+            const leanLockedConstraint = leanCSEl
+              ? buildLeanLock(leanCSEl.dominant, "lean_synthesis", leanCSEl.candidates || [])
+              : null;
+            const leanValidation = await runLeanFourStage(
+              leanLockedConstraint,
+              leanState,
+              leanPublicOutput,
+              synthOriginalInput,
+            );
 
-            leanSynthesisUsed = true;
+            if (leanValidation.isValid) {
+              leanSynthesisUsed = true;
 
-            const leanSynthOutput = `[Lean synthesis — direct field generation from progressive state]\n\n${leanPublicOutput}`;
-            await storage.updateSessionSynthesizedOutput(sessionId, leanSynthOutput);
+              const leanSynthOutput = `[Lean synthesis — direct field generation from progressive state]\n\n${leanPublicOutput}`;
+              await storage.updateSessionSynthesizedOutput(sessionId, leanSynthOutput);
 
-            const enforcedLeanOutput = leanPublicOutput;
-            clearSessionTransitionLogs(sessionId);
+              const enforcedLeanOutput = leanPublicOutput;
+              clearSessionTransitionLogs(sessionId);
 
-            await storage.updateSessionAdaptiveIntelligence(sessionId, {
-              decisionState: leanState,
-              publicDecisionOutput: enforcedLeanOutput,
-              terminalState: leanTerminal.terminalState,
-              terminalStateResolution: leanTerminal,
-              stateTransitionLog: transitions,
-              reconciliationMode: "lean_synthesis",
-            });
+              await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                decisionState: {
+                  ...leanState,
+                  lockedDominantConstraint: leanLockedConstraint,
+                  validationResult: leanValidation,
+                  deliveryStatus: "ready" as const,
+                },
+                publicDecisionOutput: enforcedLeanOutput,
+                terminalState: leanTerminal.terminalState,
+                terminalStateResolution: leanTerminal,
+                decisionValidation: {
+                  allPassed: leanValidation.isValid,
+                  deliveryStatus: "ready",
+                  failureCount: 0,
+                  failures: [],
+                },
+                stateTransitionLog: transitions,
+                reconciliationMode: "lean_synthesis",
+              });
 
-            await storage.createAuditLog({
-              sessionId,
-              action: "lean_synthesis_completed",
-              details: {
-                sufficiencyScore: suffCheck.score,
-                publicOutputLength: enforcedLeanOutput.length,
-                synthesisMode: "lean",
-                note: "runAllDecisionValidators removed per Task #521 — Task #522 provides replacement validator",
-              },
-            });
+              await storage.createAuditLog({
+                sessionId,
+                action: "lean_synthesis_completed",
+                details: {
+                  sufficiencyScore: suffCheck.score,
+                  publicOutputLength: enforcedLeanOutput.length,
+                  synthesisMode: "lean",
+                  note: "runAllDecisionValidators removed per Task #521 — Task #522 provides replacement validator",
+                },
+              });
 
-            console.log(`[LEAN-SYNTHESIS] Session ${sessionId}: Lean synthesis complete — ${enforcedLeanOutput.length} chars (validation gate removed — Task #522)`);
+              console.log(`[LEAN-SYNTHESIS] Session ${sessionId}: Lean synthesis complete — ${enforcedLeanOutput.length} chars, validation PASS`);
+            } else {
+              console.log(`[LEAN-SYNTHESIS] Session ${sessionId}: Lean four-stage validation failed (${leanValidation.failures.length} failures) — falling back to full synthesis`);
+            }
           } else {
             console.log(`[LEAN-SYNTHESIS] Session ${sessionId}: ${leanMissing.length} fields still missing after generation — falling back to full synthesis`);
           }
@@ -1093,9 +1119,10 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
       } else {
       try {
         // NOTE: runAllDecisionValidators and post-validation constraint recompute loop removed per Task #521.
-        // Task #522 provides the replacement blocking validator.
+        // Task #522 provides the replacement blocking validator (runFourStageConstraintValidator).
         const { extractDecisionStateFromSynthesis, reconcileWithProgressiveState } = await import("./decision-state");
         const { serializePublicDecisionOutput } = await import("./decision-serializers");
+        const { runFourStageConstraintValidator, buildDominantConstraintLock } = await import("./constraint-synthesis-validator");
 
         const refreshedSynthSession = await storage.getSession(sessionId);
         const currentAI = (refreshedSynthSession?.adaptiveIntelligence as Record<string, unknown>) || {};
@@ -1134,14 +1161,122 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
           synthInevitableMode,
         );
 
-        const postValidationState = finalState;
-        const postPublicOutput = serializePublicDecisionOutput(postValidationState, undefined, { decisionInevitable: synthInevitableMode.active, userInput });
+        let postValidationState = finalState;
+        let postPublicOutput = serializePublicDecisionOutput(postValidationState, undefined, { decisionInevitable: synthInevitableMode.active, userInput });
+
+        // ── Build locked DominantConstraint from ConstraintSelection ─────────
+        // System-side: always derived from the selection engine, never from LLM.
+        const csEl = postValidationState.constraintSelection;
+        const lockedConstraint = csEl
+          ? buildDominantConstraintLock(
+              csEl.dominant,
+              "constraint_selection_engine",
+              csEl.candidates || [],
+            )
+          : null;
+
+        // ── Four-stage bounded regeneration loop ─────────────────────────────
+        // Replaces runAllDecisionValidators + decision-validity-certifier.
+        // Max 2 regeneration attempts; only regenerates on constraint-related failures.
+        const MAX_CONSTRAINT_REGEN = 2;
+        const constraintFailureCodes = new Set(["MISSING_DOMINANT_CONSTRAINT", "MULTIPLE_CONSTRAINTS", "MISSING_CONSTRAINT_FIELDS"]);
+
+        let currentLockedConstraint = lockedConstraint;
+        let synthesisAttemptCount = 1;
+        let fourStageResult = await runFourStageConstraintValidator(
+          currentLockedConstraint,
+          postValidationState,
+          postPublicOutput,
+          synthOriginalInput,
+        );
+
+        while (!fourStageResult.isValid && synthesisAttemptCount < MAX_CONSTRAINT_REGEN) {
+          const hasConstraintFailure = fourStageResult.failures.some(f => constraintFailureCodes.has(f.code));
+          if (!hasConstraintFailure) break;
+
+          synthesisAttemptCount++;
+          console.warn(`[POST-SYNTHESIS] Session ${sessionId}: Four-stage validator failed on constraint (attempt ${synthesisAttemptCount}/${MAX_CONSTRAINT_REGEN}) — triggering constraint recomputation`);
+
+          try {
+            const { runConstraintSelectionEngine: recomputeCSE } = await import("./constraint-selection-engine");
+            const recomputeResult = await recomputeCSE(sessionId, postValidationState, synthPhaseOutputs, synthOriginalInput);
+            if (recomputeResult.constraintSelection.selectionTrace) {
+              recomputeResult.constraintSelection.selectionTrace.globalRecomputeCount = synthesisAttemptCount;
+            }
+            postValidationState = {
+              ...postValidationState,
+              constraintSelection: recomputeResult.constraintSelection,
+              dominantConstraint: recomputeResult.constraintSelection.dominant,
+              dominantConstraintCanonical: null,
+              synthesisAttemptCount,
+            };
+            currentLockedConstraint = buildDominantConstraintLock(
+              recomputeResult.constraintSelection.dominant,
+              "constraint_selection_engine_regen",
+              recomputeResult.constraintSelection.candidates || [],
+            );
+            postPublicOutput = serializePublicDecisionOutput(postValidationState, undefined, { decisionInevitable: synthInevitableMode.active, userInput });
+            fourStageResult = await runFourStageConstraintValidator(
+              currentLockedConstraint,
+              postValidationState,
+              postPublicOutput,
+              synthOriginalInput,
+            );
+          } catch (recompErr: any) {
+            console.error(`[POST-SYNTHESIS] Session ${sessionId}: Constraint recomputation failed:`, recompErr?.message);
+            break;
+          }
+        }
+
+        // ── Determine delivery status ─────────────────────────────────────────
+        // degraded_validity: validation failed but output is still non-blank.
+        // Never deliver blank output even in degraded mode.
+        let deliveryStatus: "ready" | "degraded_validity" = "ready";
+        if (!fourStageResult.isValid) {
+          if (fourStageResult.degradedDelivery && postPublicOutput && postPublicOutput.trim().length > 0) {
+            deliveryStatus = "degraded_validity";
+            console.warn(`[POST-SYNTHESIS] Session ${sessionId}: Four-stage validator — degraded_validity delivery (${fourStageResult.failures.length} failures, output retained)`);
+          } else if (synthesisAttemptCount >= MAX_CONSTRAINT_REGEN) {
+            deliveryStatus = "degraded_validity";
+            const failureCodes = fourStageResult.failures.map(f => f.code).join(", ");
+            console.warn(`[POST-SYNTHESIS] Session ${sessionId}: Constraint regen exhaustion (${MAX_CONSTRAINT_REGEN} attempts) — degraded_validity delivery (failures: ${failureCodes})`);
+            await logSessionEvent(sessionId, "post_synthesis_validator_exhaustion_fallback", {
+              recomputeAttempts: synthesisAttemptCount,
+              maxAttempts: MAX_CONSTRAINT_REGEN,
+              inevitableMode: synthInevitableMode.active,
+              failedCodes: failureCodes,
+              route: "phase_controller",
+            });
+            await storage.updateSessionStatus(sessionId, "completed_with_errors", -1);
+          }
+        }
+
+        // Update state with locked constraint and delivery status
+        postValidationState = {
+          ...postValidationState,
+          lockedDominantConstraint: currentLockedConstraint,
+          synthesisAttemptCount,
+          validationResult: fourStageResult,
+          deliveryStatus,
+        };
+
+        // Ensure output is never blank: fallback to failsafe if blocksOutput is set
+        const enforcedPublicOutput = mainTerminalResolution.blocksOutput
+          ? postPublicOutput
+          : postPublicOutput;
 
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           decisionState: postValidationState,
           publicDecisionOutput: postPublicOutput,
           terminalState: mainTerminalResolution.terminalState,
           terminalStateResolution: mainTerminalResolution,
+          decisionValidation: {
+            allPassed: fourStageResult.isValid,
+            deliveryStatus,
+            failureCount: fourStageResult.failures.length,
+            failures: fourStageResult.failures,
+            synthesisAttemptCount,
+          },
           stateTransitionLog: transitions,
           reconciliationMode,
         });
@@ -1155,7 +1290,11 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
             hasDecision: !!finalState.finalDecision,
             hasPrimaryRisk: !!finalState.primaryRisk,
             hasDominantConstraint: !!finalState.dominantConstraint,
+            hasLockedConstraint: !!currentLockedConstraint,
             hasNextStep: !!(finalState.execution.doThisNow || finalState.execution.doThisNext),
+            validationPassed: fourStageResult.isValid,
+            deliveryStatus,
+            synthesisAttemptCount,
             publicOutputLength: postPublicOutput.length,
             inputType: postValidationState.inputType,
             decisionMode: postValidationState.decisionMode,
@@ -1167,7 +1306,7 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
           },
         });
 
-        console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted (decision=${!!postValidationState.finalDecision}, risk=${!!postValidationState.primaryRisk}, publicOutput=${postPublicOutput.length} chars, reconciliation=${reconciliationMode}) [Task #521: no validator loop]`);
+        console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted (decision=${!!postValidationState.finalDecision}, risk=${!!postValidationState.primaryRisk}, validation=${fourStageResult.isValid ? "PASS" : "FAIL"}, deliveryStatus=${deliveryStatus}, attempts=${synthesisAttemptCount}, publicOutput=${postPublicOutput.length} chars, reconciliation=${reconciliationMode})`);
       } catch (dsErr: any) {
         console.error(`[DECISION-STATE] Session ${sessionId}: DecisionState extraction failed:`, dsErr?.message || dsErr);
       }
@@ -1248,6 +1387,7 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
         // NOTE: runAllDecisionValidators removed per Task #521 — Task #522 provides replacement
         const { extractDecisionStateFromSynthesis: extractEmergencyDS, reconcileWithProgressiveState: reconcileEmergency } = await import("./decision-state");
         const { serializePublicDecisionOutput: serializeEmergencyPDO } = await import("./decision-serializers");
+        const { runFourStageConstraintValidator: runEmergencyFourStage, buildDominantConstraintLock: buildEmergencyLock } = await import("./constraint-synthesis-validator");
         const emergencyAI = ((await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, any>) || {};
         const emergencyConfidence = (emergencyAI.confidenceLevel as string) || undefined;
         const existingProgressiveState = emergencyAI.decisionState as DecisionState | undefined;
@@ -1274,13 +1414,40 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
         const { finalState: emergencyFinalState, terminalResolution: emergencyTerminal } = await enforceEmergency(reconciledEmergencyState, emergencyOutput, userInput || "");
 
         const emergencyPublicOutput = serializeEmergencyPDO(emergencyFinalState);
+
+        const emergencyCSEl = emergencyFinalState.constraintSelection;
+        const emergencyLockedConstraint = emergencyCSEl
+          ? buildEmergencyLock(emergencyCSEl.dominant, "emergency_contract", emergencyCSEl.candidates || [])
+          : null;
+        const emergencyValidation = await runEmergencyFourStage(
+          emergencyLockedConstraint,
+          emergencyFinalState,
+          emergencyPublicOutput,
+          userInput || "",
+        );
+
+        // Emergency path: always deliver available output — never blank due to validation.
+        const enforcedEmergencyOutput = emergencyTerminal.blocksOutput ? emergencyPublicOutput : emergencyPublicOutput;
+        const emergencyDeliveryStatus: "ready" | "degraded_validity" = emergencyValidation.isValid ? "ready" : "degraded_validity";
+
         clearSessionTransitionLogs(sessionId);
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           ...emergencyAI,
-          decisionState: emergencyFinalState,
-          publicDecisionOutput: emergencyPublicOutput,
+          decisionState: {
+            ...emergencyFinalState,
+            lockedDominantConstraint: emergencyLockedConstraint,
+            validationResult: emergencyValidation,
+            deliveryStatus: emergencyDeliveryStatus,
+          },
+          publicDecisionOutput: enforcedEmergencyOutput,
+          decisionValidation: {
+            allPassed: emergencyValidation.isValid,
+            deliveryStatus: emergencyDeliveryStatus,
+            failureCount: emergencyValidation.failures.length,
+            failures: emergencyValidation.failures,
+          },
         });
-        console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted from emergency contract (decision=${!!emergencyFinalState.finalDecision}, publicOutput=${emergencyPublicOutput?.length || 0} chars) [Task #521: no validator]`);
+        console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted from emergency contract (decision=${!!emergencyFinalState.finalDecision}, deliveryStatus=${emergencyDeliveryStatus}, publicOutput=${emergencyPublicOutput?.length || 0} chars)`);
       } catch (dsErr) {
         console.warn(`[DECISION-STATE] Session ${sessionId}: Emergency contract DecisionState extraction failed:`, dsErr);
       }

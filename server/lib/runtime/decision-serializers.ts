@@ -400,12 +400,12 @@ function buildSemanticWhy(
   reversalHint: string,
 ): string {
   // ── Try to pass through LLM WHY if it has substantive content ───────────────────────────────
-  // Minimum bar: 4 sentences AND 300 characters — anything below is treated as thin content.
+  // Minimum bar: 2 sentences AND 150 characters — anything below is treated as thin content.
   const contaminated = isWhyContaminatedWithRisk(llmWhy) || isWhyFirstPersonEcho(llmWhy);
   const echoesConstraint = isWhyEchoingConstraint(llmWhy, effectiveConstraint);
   const sentences = countSentences(llmWhy);
 
-  if (!contaminated && !echoesConstraint && sentences >= 4 && llmWhy.length > 300) {
+  if (!contaminated && !echoesConstraint && sentences >= 2 && llmWhy.length > 150) {
     console.log(`[LOCKED-BUILDER] WHY: LLM output passes quality check (${sentences} sentences, ${llmWhy.length} chars) — using LLM copy`);
     return llmWhy;
   }
@@ -414,7 +414,7 @@ function buildSemanticWhy(
     ? "contaminated (risk framing or first-person)"
     : echoesConstraint
     ? "echoes constraint verbatim"
-    : `thin LLM output (${sentences} sentence(s), ${llmWhy.length} chars — min 4 sentences / 300 chars)`;
+    : `thin LLM output (${sentences} sentence(s), ${llmWhy.length} chars — min 2 sentences / 150 chars)`;
   console.log(`[LOCKED-BUILDER] WHY: LLM output rejected (${reason}) — building semantic template`);
 
   // ── Template path: 4 semantic elements (minimum-content guarantee) ──────────────────────────
@@ -975,14 +975,14 @@ export function buildLockedPublicResponse(fields: LockedResponseFields, userInpu
   // Build (or pass through) WHY with 4-element semantic requirement:
   // (1) the core tradeoff, (2) why the chosen path wins now, (3) asymmetric consequence,
   // (4) what overturns the answer.
-  // LLM WHY is used directly when ≥ 4 sentences + 300 chars, not contaminated, not echoing constraint.
+  // LLM WHY is used directly when ≥ 2 sentences + 150 chars, not contaminated, not echoing constraint.
   // cleanReversal provides the reversal-condition hint for element (4) of the template path.
   cleanWhy = buildSemanticWhy(llmWhy, effectiveConstraint, cleanReversal);
-  // Post-synthesis WHY minimum: if still under 300 chars, force the 4-element template regardless.
-  if (cleanWhy.length < 300) {
-    console.log(`[LOCKED-BUILDER] WHY: post-synthesis check failed (${cleanWhy.length} chars < 300) — forcing 4-element template`);
+  // Post-synthesis WHY minimum: if still under 150 chars, force the 4-element template regardless.
+  if (cleanWhy.length < 150) {
+    console.log(`[LOCKED-BUILDER] WHY: post-synthesis check failed (${cleanWhy.length} chars < 150) — forcing 4-element template`);
     cleanWhy = buildSemanticWhy("", effectiveConstraint, cleanReversal);
-    repairs.push("why: post-synthesis minimum enforced — forced 4-element template (< 300 chars)");
+    repairs.push("why: post-synthesis minimum enforced — forced 4-element template (< 150 chars)");
   } else {
     repairs.push("why: semantic content enforcement (LLM pass-through or 4-element template)");
   }

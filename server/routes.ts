@@ -1464,12 +1464,11 @@ async function runSequentialLoop(
 
           try {
             const { extractDecisionStateFromSynthesis, enforcePostSynthesisContract } = await import("./lib/runtime/decision-state");
-            const { serializePublicDecisionOutputStrict, buildValidatorFailsafeOutput, LOCKED_FAILURE_RESPONSE } = await import("./lib/runtime/decision-serializers");
-            const { runAllDecisionValidators, buildInevitabilityContextFromAI } = await import("./lib/runtime/decision-validators");
+            const { serializePublicDecisionOutputStrict, LOCKED_FAILURE_RESPONSE } = await import("./lib/runtime/decision-serializers");
+            const { runFourStageConstraintValidator: runRouteFourStage, buildDominantConstraintLock: buildRouteLock } = await import("./lib/runtime/constraint-synthesis-validator");
 
             const currentAI = (preSynthSession.adaptiveIntelligence as Record<string, any>) || {};
             const confidenceLevel = (currentAI.confidenceLevel as string) || undefined;
-            const routeInevCtx = buildInevitabilityContextFromAI(currentAI, synthPhaseOutputs.map(p => p.phaseId), currentAI.isDecisionSession === true);
 
             const decisionState = extractDecisionStateFromSynthesis(
               synthResult.synthesizedOutput,
@@ -1493,13 +1492,15 @@ async function runSequentialLoop(
             let routeStrictResult = serializePublicDecisionOutputStrict(routePostState, undefined, { decisionInevitable: routeInevMode.active });
             let routePublicOutput = routeStrictResult.output || LOCKED_FAILURE_RESPONSE;
 
-            const privateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
-            let validationResults = await runAllDecisionValidators(routePublicOutput, routePostState, privateArtifacts, [], synthOriginalInput, routeInevCtx);
+            const constraintFailureCodes = new Set(["MISSING_DOMINANT_CONSTRAINT", "MULTIPLE_CONSTRAINTS", "MISSING_CONSTRAINT_FIELDS"]);
+            let routeLockedConstraint = routePostState.constraintSelection
+              ? buildRouteLock(routePostState.constraintSelection.dominant, "route_sequential", routePostState.constraintSelection.candidates || [])
+              : null;
+            let routeFourStageResult = await runRouteFourStage(routeLockedConstraint, routePostState, routePublicOutput, synthOriginalInput);
 
             const MAX_GLOBAL_RECOMPUTES = 2;
-            const existingGlobalRecomputes = routePostState.constraintSelection?.selectionTrace?.globalRecomputeCount || 0;
-            let routeRecomputeCount = existingGlobalRecomputes;
-            while (!validationResults.allPassed && validationResults.results._blockingValidatorHardFail && routeRecomputeCount < MAX_GLOBAL_RECOMPUTES) {
+            let routeRecomputeCount = 0;
+            while (!routeFourStageResult.isValid && routeFourStageResult.failures.some(f => constraintFailureCodes.has(f.code)) && routeRecomputeCount < MAX_GLOBAL_RECOMPUTES) {
               routeRecomputeCount++;
               try {
                 const { runConstraintSelectionEngine: recomputeCSE } = await import("./lib/runtime/constraint-selection-engine");
@@ -1508,39 +1509,38 @@ async function runSequentialLoop(
                   recomputeResult.constraintSelection.selectionTrace.globalRecomputeCount = routeRecomputeCount;
                 }
                 routePostState = { ...routePostState, constraintSelection: recomputeResult.constraintSelection, dominantConstraint: recomputeResult.constraintSelection.dominant };
+                routeLockedConstraint = buildRouteLock(recomputeResult.constraintSelection.dominant, "route_sequential_regen", recomputeResult.constraintSelection.candidates || []);
                 routeStrictResult = serializePublicDecisionOutputStrict(routePostState, undefined, { decisionInevitable: routeInevMode.active });
                 routePublicOutput = routeStrictResult.output || LOCKED_FAILURE_RESPONSE;
-                validationResults = await runAllDecisionValidators(routePublicOutput, routePostState, privateArtifacts, [], synthOriginalInput, routeInevCtx);
+                routeFourStageResult = await runRouteFourStage(routeLockedConstraint, routePostState, routePublicOutput, synthOriginalInput);
               } catch (e) { console.warn("[routes] Retry loop interrupted:", e); break; }
             }
 
+            const routeDeliveryStatus: "ready" | "degraded_validity" = routeFourStageResult.isValid ? "ready" : "degraded_validity";
             let validatorExhaustionTriggered = false;
-            if (!validationResults.allPassed && validationResults.results._blockingValidatorHardFail && routeRecomputeCount >= MAX_GLOBAL_RECOMPUTES) {
-              console.warn(`[ROUTES] Session ${sessionId}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES} global attempts) — graceful fallback to best available output`);
+            if (!routeFourStageResult.isValid && routeRecomputeCount >= MAX_GLOBAL_RECOMPUTES) {
+              console.warn(`[ROUTES] Session ${sessionId}: Four-stage validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES} attempts) — degraded_validity delivery`);
               validatorExhaustionTriggered = true;
-              const failedValidatorNames = Object.entries(validationResults.results).filter(([, v]) => !v.valid).map(([k]) => k);
               await logSessionEvent(sessionId, "post_synthesis_validator_exhaustion_fallback", {
                 recomputeAttempts: routeRecomputeCount,
                 maxAttempts: MAX_GLOBAL_RECOMPUTES,
-                failedValidators: failedValidatorNames,
+                failedCodes: routeFourStageResult.failures.map(f => f.code),
                 route: "main_sequential",
               });
             }
 
-            const enforcedPublicOutput = terminalResolution.blocksOutput
-              ? routePublicOutput
-              : (validationResults.allPassed ? routePublicOutput : buildValidatorFailsafeOutput(routePostState, validationResults));
+            const enforcedPublicOutput = terminalResolution.blocksOutput ? routePublicOutput : routePublicOutput;
 
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
-              decisionState: routePostState,
+              decisionState: { ...routePostState, lockedDominantConstraint: routeLockedConstraint, validationResult: routeFourStageResult, deliveryStatus: routeDeliveryStatus },
               publicDecisionOutput: enforcedPublicOutput,
               terminalState: terminalResolution.terminalState,
               terminalStateResolution: terminalResolution,
               decisionValidation: {
-                allPassed: validationResults.allPassed,
-                results: Object.fromEntries(
-                  Object.entries(validationResults.results).map(([k, v]) => [k, { valid: v.valid, errorCount: v.errors.length, warningCount: v.warnings.length }])
-                ),
+                allPassed: routeFourStageResult.isValid,
+                deliveryStatus: routeDeliveryStatus,
+                failureCount: routeFourStageResult.failures.length,
+                failures: routeFourStageResult.failures,
               },
               completionTruth: {
                 verdict: routeStrictResult.serializerPassed ? "PASSED" : "FAILED",
@@ -1554,14 +1554,14 @@ async function runSequentialLoop(
               serializerPassed: routeStrictResult.serializerPassed,
             });
 
-            console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted (decision=${!!routePostState.finalDecision}, risk=${!!routePostState.primaryRisk}, terminal=${terminalResolution.terminalState}, validation=${validationResults.allPassed ? "PASS" : "FAIL"}, publicOutput=${routePublicOutput.length} chars, serializerPassed=${routeStrictResult.serializerPassed})`);
+            console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted (decision=${!!routePostState.finalDecision}, risk=${!!routePostState.primaryRisk}, terminal=${terminalResolution.terminalState}, deliveryStatus=${routeDeliveryStatus}, publicOutput=${routePublicOutput.length} chars, serializerPassed=${routeStrictResult.serializerPassed})`);
 
             if (validatorExhaustionTriggered) {
               try {
                 await storage.updateSessionStatus(sessionId, "completed_with_errors", -1);
                 await storage.updateSessionAdaptiveIntelligence(sessionId, {
                   failureReasonCode: "validation_exhaustion",
-                  failureReasonHuman: `Blocking validator recompute exhaustion after ${routeRecomputeCount} attempts — best available output used`,
+                  failureReasonHuman: `Four-stage validator recompute exhaustion after ${routeRecomputeCount} attempts — degraded_validity delivery`,
                   triggeringPhase: "post_synthesis_validation",
                 });
                 const { generateDecisionCertificate } = await import("./lib/runtime/decision-certificate-generator");
@@ -1574,7 +1574,7 @@ async function runSequentialLoop(
               } catch (certErr: any) {
                 console.error(`[CERTIFICATE] Session ${sessionId}: Certificate generation failed:`, certErr?.message || certErr);
               }
-            } else if (validationResults.allPassed && terminalResolution.terminalState === "VALID_DECISION") {
+            } else if (routeFourStageResult.isValid && terminalResolution.terminalState === "VALID_DECISION") {
               try {
                 await storage.updateSessionStatus(sessionId, "completed", -1);
                 const { generateDecisionCertificate } = await import("./lib/runtime/decision-certificate-generator");
@@ -1722,13 +1722,12 @@ async function runSequentialLoop(
 
           try {
             const { extractDecisionStateFromSynthesis, enforcePostSynthesisContract: enforceSafety } = await import("./lib/runtime/decision-state");
-            const { serializePublicDecisionOutputStrict, buildValidatorFailsafeOutput, LOCKED_FAILURE_RESPONSE: LOCKED_FAIL_SAFETY } = await import("./lib/runtime/decision-serializers");
-            const { runAllDecisionValidators, buildInevitabilityContextFromAI: buildSafetyInevCtx } = await import("./lib/runtime/decision-validators");
+            const { serializePublicDecisionOutputStrict, LOCKED_FAILURE_RESPONSE: LOCKED_FAIL_SAFETY } = await import("./lib/runtime/decision-serializers");
+            const { runFourStageConstraintValidator: runSafetyFourStage, buildDominantConstraintLock: buildSafetyLock } = await import("./lib/runtime/constraint-synthesis-validator");
 
             const currentAI = (freshSession.adaptiveIntelligence as Record<string, any>) || {};
             const safetyPostMode = createActiveModeFromAI(currentAI);
             const confidenceLevel = (currentAI.confidenceLevel as string) || undefined;
-            const safetyInevCtx = buildSafetyInevCtx(currentAI, safetyPhaseOutputs.map(p => p.phaseId), currentAI.isDecisionSession === true);
 
             const decisionState = extractDecisionStateFromSynthesis(
               synthResult.synthesizedOutput,
@@ -1745,13 +1744,15 @@ async function runSequentialLoop(
             let safetyStrictResult = serializePublicDecisionOutputStrict(safetyPostState, undefined, { decisionInevitable: safetyPostMode.active });
             let safetyPublicOutput = safetyStrictResult.output || LOCKED_FAIL_SAFETY;
 
-            const privateArtifacts = safetyPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
-            let validationResults = await runAllDecisionValidators(safetyPublicOutput, safetyPostState, privateArtifacts, [], safetyInput, safetyInevCtx);
+            const safetyConstraintFailureCodes = new Set(["MISSING_DOMINANT_CONSTRAINT", "MULTIPLE_CONSTRAINTS", "MISSING_CONSTRAINT_FIELDS"]);
+            let safetyLockedConstraint = safetyPostState.constraintSelection
+              ? buildSafetyLock(safetyPostState.constraintSelection.dominant, "safety_net", safetyPostState.constraintSelection.candidates || [])
+              : null;
+            let safetyFourStageResult = await runSafetyFourStage(safetyLockedConstraint, safetyPostState, safetyPublicOutput, safetyInput);
 
             const MAX_GLOBAL_RECOMPUTES_SAFETY = 2;
-            const existingGlobalRecomputesSafety = safetyPostState.constraintSelection?.selectionTrace?.globalRecomputeCount || 0;
-            let safetyRecomputeCount = existingGlobalRecomputesSafety;
-            while (!validationResults.allPassed && validationResults.results._blockingValidatorHardFail && safetyRecomputeCount < MAX_GLOBAL_RECOMPUTES_SAFETY) {
+            let safetyRecomputeCount = 0;
+            while (!safetyFourStageResult.isValid && safetyFourStageResult.failures.some(f => safetyConstraintFailureCodes.has(f.code)) && safetyRecomputeCount < MAX_GLOBAL_RECOMPUTES_SAFETY) {
               safetyRecomputeCount++;
               try {
                 const { runConstraintSelectionEngine: recomputeCSE } = await import("./lib/runtime/constraint-selection-engine");
@@ -1760,43 +1761,42 @@ async function runSequentialLoop(
                   recomputeResult.constraintSelection.selectionTrace.globalRecomputeCount = safetyRecomputeCount;
                 }
                 safetyPostState = { ...safetyPostState, constraintSelection: recomputeResult.constraintSelection, dominantConstraint: recomputeResult.constraintSelection.dominant };
+                safetyLockedConstraint = buildSafetyLock(recomputeResult.constraintSelection.dominant, "safety_net_regen", recomputeResult.constraintSelection.candidates || []);
                 safetyStrictResult = serializePublicDecisionOutputStrict(safetyPostState, undefined, { decisionInevitable: safetyPostMode.active });
                 safetyPublicOutput = safetyStrictResult.output || LOCKED_FAIL_SAFETY;
-                validationResults = await runAllDecisionValidators(safetyPublicOutput, safetyPostState, privateArtifacts, [], safetyInput, safetyInevCtx);
+                safetyFourStageResult = await runSafetyFourStage(safetyLockedConstraint, safetyPostState, safetyPublicOutput, safetyInput);
               } catch (e) { console.warn("[routes] Retry loop interrupted:", e); break; }
             }
 
-            if (!validationResults.allPassed && validationResults.results._blockingValidatorHardFail && safetyRecomputeCount >= MAX_GLOBAL_RECOMPUTES_SAFETY) {
-              console.warn(`[ROUTES-SAFETY] Session ${sessionId}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES_SAFETY} global attempts) — graceful fallback to best available output`);
-              const failedValidatorNames = Object.entries(validationResults.results).filter(([, v]) => !v.valid).map(([k]) => k);
+            const safetyDeliveryStatus: "ready" | "degraded_validity" = safetyFourStageResult.isValid ? "ready" : "degraded_validity";
+            if (!safetyFourStageResult.isValid && safetyRecomputeCount >= MAX_GLOBAL_RECOMPUTES_SAFETY) {
+              console.warn(`[ROUTES-SAFETY] Session ${sessionId}: Four-stage validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES_SAFETY} attempts) — degraded_validity delivery`);
               await logSessionEvent(sessionId, "post_synthesis_validator_exhaustion_fallback", {
                 recomputeAttempts: safetyRecomputeCount,
                 maxAttempts: MAX_GLOBAL_RECOMPUTES_SAFETY,
-                failedValidators: failedValidatorNames,
+                failedCodes: safetyFourStageResult.failures.map(f => f.code),
                 route: "safety_net",
               });
               await storage.updateSessionStatus(sessionId, "completed_with_errors", -1);
               await storage.updateSessionAdaptiveIntelligence(sessionId, {
                 failureReasonCode: "validation_exhaustion",
-                failureReasonHuman: `Safety net blocking validator recompute exhaustion after ${safetyRecomputeCount} attempts`,
+                failureReasonHuman: `Safety net four-stage validator recompute exhaustion after ${safetyRecomputeCount} attempts`,
                 triggeringPhase: "safety_net_validation",
               });
             }
 
-            const enforcedPublicOutput = terminalResolution.blocksOutput
-              ? safetyPublicOutput
-              : (validationResults.allPassed ? safetyPublicOutput : buildValidatorFailsafeOutput(safetyPostState, validationResults));
+            const enforcedPublicOutput = terminalResolution.blocksOutput ? safetyPublicOutput : safetyPublicOutput;
 
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
-              decisionState: safetyPostState,
+              decisionState: { ...safetyPostState, lockedDominantConstraint: safetyLockedConstraint, validationResult: safetyFourStageResult, deliveryStatus: safetyDeliveryStatus },
               publicDecisionOutput: enforcedPublicOutput,
               terminalState: terminalResolution.terminalState,
               terminalStateResolution: terminalResolution,
               decisionValidation: {
-                allPassed: validationResults.allPassed,
-                results: Object.fromEntries(
-                  Object.entries(validationResults.results).map(([k, v]) => [k, { valid: v.valid, errorCount: v.errors.length, warningCount: v.warnings.length }])
-                ),
+                allPassed: safetyFourStageResult.isValid,
+                deliveryStatus: safetyDeliveryStatus,
+                failureCount: safetyFourStageResult.failures.length,
+                failures: safetyFourStageResult.failures,
               },
               completionTruth: {
                 verdict: safetyStrictResult.serializerPassed ? "PASSED" : "FAILED",
@@ -1810,7 +1810,7 @@ async function runSequentialLoop(
               serializerPassed: safetyStrictResult.serializerPassed,
             });
 
-            console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted via safety net (decision=${!!safetyPostState.finalDecision}, risk=${!!safetyPostState.primaryRisk}, terminal=${terminalResolution.terminalState}, validation=${validationResults.allPassed ? "PASS" : "FAIL"}, publicOutput=${safetyPublicOutput.length} chars, serializerPassed=${safetyStrictResult.serializerPassed})`);
+            console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted via safety net (decision=${!!safetyPostState.finalDecision}, risk=${!!safetyPostState.primaryRisk}, terminal=${terminalResolution.terminalState}, deliveryStatus=${safetyDeliveryStatus}, publicOutput=${safetyPublicOutput.length} chars, serializerPassed=${safetyStrictResult.serializerPassed})`);
           } catch (dsErr: any) {
             console.error(`[DECISION-STATE] Session ${sessionId}: DecisionState extraction failed in safety net:`, dsErr?.message || dsErr);
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
@@ -6676,13 +6676,12 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
               try {
                 const { extractDecisionStateFromSynthesis, enforcePostSynthesisContract: enforceTest } = await import("./lib/runtime/decision-state");
-                const { serializePublicDecisionOutputStrict, buildValidatorFailsafeOutput, LOCKED_FAILURE_RESPONSE: LOCKED_FAIL_TEST } = await import("./lib/runtime/decision-serializers");
-                const { runAllDecisionValidators, buildInevitabilityContextFromAI: buildTestInevCtx } = await import("./lib/runtime/decision-validators");
+                const { serializePublicDecisionOutputStrict, LOCKED_FAILURE_RESPONSE: LOCKED_FAIL_TEST } = await import("./lib/runtime/decision-serializers");
+                const { runFourStageConstraintValidator: runTestFourStage, buildDominantConstraintLock: buildTestLock } = await import("./lib/runtime/constraint-synthesis-validator");
 
                 const currentAI = (testSession.adaptiveIntelligence as Record<string, any>) || {};
                 const testPostMode = createActiveModeFromAI(currentAI);
                 const confidenceLevel = (currentAI.confidenceLevel as string) || undefined;
-                const testInevCtx = buildTestInevCtx(currentAI, synthPhaseOutputs.map(p => p.phaseId), currentAI.isDecisionSession === true);
 
                 const decisionState = extractDecisionStateFromSynthesis(
                   synthResult.synthesizedOutput,
@@ -6699,13 +6698,15 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                 let testStrictResult = serializePublicDecisionOutputStrict(testPostState, undefined, { decisionInevitable: testPostMode.active });
                 let testPublicOutput = testStrictResult.output || LOCKED_FAIL_TEST;
 
-                const privateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
-                let validationResults = await runAllDecisionValidators(testPublicOutput, testPostState, privateArtifacts, [], synthOriginalInput, testInevCtx);
+                const testConstraintFailureCodes = new Set(["MISSING_DOMINANT_CONSTRAINT", "MULTIPLE_CONSTRAINTS", "MISSING_CONSTRAINT_FIELDS"]);
+                let testLockedConstraint = testPostState.constraintSelection
+                  ? buildTestLock(testPostState.constraintSelection.dominant, "test_mode", testPostState.constraintSelection.candidates || [])
+                  : null;
+                let testFourStageResult = await runTestFourStage(testLockedConstraint, testPostState, testPublicOutput, synthOriginalInput);
 
                 const MAX_GLOBAL_RECOMPUTES_TEST = 2;
-                const existingGlobalRecomputesTest = testPostState.constraintSelection?.selectionTrace?.globalRecomputeCount || 0;
-                let testRecomputeCount = existingGlobalRecomputesTest;
-                while (!validationResults.allPassed && validationResults.results._blockingValidatorHardFail && testRecomputeCount < MAX_GLOBAL_RECOMPUTES_TEST) {
+                let testRecomputeCount = 0;
+                while (!testFourStageResult.isValid && testFourStageResult.failures.some(f => testConstraintFailureCodes.has(f.code)) && testRecomputeCount < MAX_GLOBAL_RECOMPUTES_TEST) {
                   testRecomputeCount++;
                   try {
                     const { runConstraintSelectionEngine: recomputeCSE } = await import("./lib/runtime/constraint-selection-engine");
@@ -6714,51 +6715,49 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                       recomputeResult.constraintSelection.selectionTrace.globalRecomputeCount = testRecomputeCount;
                     }
                     testPostState = { ...testPostState, constraintSelection: recomputeResult.constraintSelection, dominantConstraint: recomputeResult.constraintSelection.dominant };
+                    testLockedConstraint = buildTestLock(recomputeResult.constraintSelection.dominant, "test_mode_regen", recomputeResult.constraintSelection.candidates || []);
                     testStrictResult = serializePublicDecisionOutputStrict(testPostState, undefined, { decisionInevitable: testPostMode.active });
                     testPublicOutput = testStrictResult.output || LOCKED_FAIL_TEST;
-                    validationResults = await runAllDecisionValidators(testPublicOutput, testPostState, privateArtifacts, [], synthOriginalInput, testInevCtx);
+                    testFourStageResult = await runTestFourStage(testLockedConstraint, testPostState, testPublicOutput, synthOriginalInput);
                   } catch (e) { console.warn("[routes] Retry loop interrupted:", e); break; }
                 }
 
-                if (!validationResults.allPassed && validationResults.results._blockingValidatorHardFail && testRecomputeCount >= MAX_GLOBAL_RECOMPUTES_TEST) {
-                  console.warn(`[ROUTES-TEST] Session ${session.id}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES_TEST} global attempts) — graceful fallback to best available output`);
-                  const exhaustionOutput = buildValidatorFailsafeOutput(testPostState, validationResults);
-                  const failedValidatorNames = Object.entries(validationResults.results).filter(([, v]) => !v.valid).map(([k]) => k);
+                const testDeliveryStatus: "ready" | "degraded_validity" = testFourStageResult.isValid ? "ready" : "degraded_validity";
+                if (!testFourStageResult.isValid && testRecomputeCount >= MAX_GLOBAL_RECOMPUTES_TEST) {
+                  console.warn(`[ROUTES-TEST] Session ${session.id}: Four-stage validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES_TEST} attempts) — degraded_validity delivery`);
                   await logSessionEvent(session.id, "post_synthesis_validator_exhaustion_fallback", {
                     recomputeAttempts: testRecomputeCount,
                     maxAttempts: MAX_GLOBAL_RECOMPUTES_TEST,
-                    failedValidators: failedValidatorNames,
+                    failedCodes: testFourStageResult.failures.map(f => f.code),
                     route: "test_mode",
                   });
                   await storage.updateSessionAdaptiveIntelligence(session.id, {
-                    decisionState: testPostState,
-                    publicDecisionOutput: exhaustionOutput,
+                    decisionState: { ...testPostState, lockedDominantConstraint: testLockedConstraint, validationResult: testFourStageResult, deliveryStatus: testDeliveryStatus },
+                    publicDecisionOutput: testPublicOutput,
                     terminalState: terminalResolution.terminalState,
                     terminalStateResolution: terminalResolution,
                     decisionValidation: {
-                      allPassed: validationResults.allPassed,
-                      results: Object.fromEntries(
-                        Object.entries(validationResults.results).map(([k, v]) => [k, { valid: v.valid, errorCount: v.errors.length, warningCount: v.warnings.length }])
-                      ),
+                      allPassed: testFourStageResult.isValid,
+                      deliveryStatus: testDeliveryStatus,
+                      failureCount: testFourStageResult.failures.length,
+                      failures: testFourStageResult.failures,
                     },
                   });
                   await storage.updateSessionStatus(session.id, "completed_with_errors", -1);
                 }
 
-                const enforcedPublicOutput = terminalResolution.blocksOutput
-                  ? testPublicOutput
-                  : (validationResults.allPassed ? testPublicOutput : buildValidatorFailsafeOutput(testPostState, validationResults));
+                const enforcedPublicOutput = terminalResolution.blocksOutput ? testPublicOutput : testPublicOutput;
 
                 await storage.updateSessionAdaptiveIntelligence(session.id, {
-                  decisionState: testPostState,
+                  decisionState: { ...testPostState, lockedDominantConstraint: testLockedConstraint, validationResult: testFourStageResult, deliveryStatus: testDeliveryStatus },
                   publicDecisionOutput: enforcedPublicOutput,
                   terminalState: terminalResolution.terminalState,
                   terminalStateResolution: terminalResolution,
                   decisionValidation: {
-                    allPassed: validationResults.allPassed,
-                    results: Object.fromEntries(
-                      Object.entries(validationResults.results).map(([k, v]) => [k, { valid: v.valid, errorCount: v.errors.length, warningCount: v.warnings.length }])
-                    ),
+                    allPassed: testFourStageResult.isValid,
+                    deliveryStatus: testDeliveryStatus,
+                    failureCount: testFourStageResult.failures.length,
+                    failures: testFourStageResult.failures,
                   },
                   completionTruth: {
                     verdict: testStrictResult.serializerPassed ? "PASSED" : "FAILED",
@@ -6772,7 +6771,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                   serializerPassed: testStrictResult.serializerPassed,
                 });
 
-                console.log(`[DECISION-STATE] Session ${session.id}: DecisionState extracted (decision=${!!testPostState.finalDecision}, risk=${!!testPostState.primaryRisk}, terminal=${terminalResolution.terminalState}, validation=${validationResults.allPassed ? "PASS" : "FAIL"}, publicOutput=${testPublicOutput.length} chars, serializerPassed=${testStrictResult.serializerPassed})`);
+                console.log(`[DECISION-STATE] Session ${session.id}: DecisionState extracted (decision=${!!testPostState.finalDecision}, risk=${!!testPostState.primaryRisk}, terminal=${terminalResolution.terminalState}, deliveryStatus=${testDeliveryStatus}, publicOutput=${testPublicOutput.length} chars, serializerPassed=${testStrictResult.serializerPassed})`);
               } catch (dsErr: any) {
                 console.error(`[DECISION-STATE] Session ${session.id}: DecisionState extraction failed:`, dsErr?.message || dsErr);
               }

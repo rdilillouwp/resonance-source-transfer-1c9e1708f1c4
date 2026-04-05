@@ -262,6 +262,43 @@ export interface Assumption {
   critical: boolean;
 }
 
+export type ConstraintReversibility = "reversible" | "hard" | "irreversible";
+export type ConstraintTimeSensitivity = "low" | "medium" | "high" | "critical";
+export type ConstraintDependencyLevel = "none" | "self" | "dependent";
+
+export interface DominantConstraintLock {
+  id: string;
+  name: string;
+  source: string;
+  failureConsequence: string;
+  reversibility: ConstraintReversibility;
+  timeSensitivity: ConstraintTimeSensitivity;
+  dependencyLevel: ConstraintDependencyLevel;
+  whyItDominates: string;
+}
+
+export type ValidationFailureCode =
+  | "MISSING_DOMINANT_CONSTRAINT"
+  | "MULTIPLE_CONSTRAINTS"
+  | "MISSING_CONSTRAINT_FIELDS"
+  | "ANSWER_CONSTRAINT_MISMATCH"
+  | "WHY_UNGROUNDED"
+  | "WHY_GENERIC"
+  | "REVERSAL_CONSTRAINT_MISMATCH"
+  | "ACTION_NOT_DECISIONAL"
+  | "CROSS_FIELD_INCONSISTENCY";
+
+export interface ValidationFailure {
+  code: ValidationFailureCode;
+  message: string;
+}
+
+export interface ConstraintValidationResult {
+  isValid: boolean;
+  failures: ValidationFailure[];
+  degradedDelivery: boolean;
+}
+
 export interface DecisionState {
   sessionId: number;
   inputType: "decision" | "factual" | "symbolic" | "psych" | "mixed";
@@ -272,6 +309,10 @@ export interface DecisionState {
   rejectedAlternative: string | null;
   dominantConstraint: string | null;
   dominantConstraintCanonical: string | null;
+  lockedDominantConstraint?: DominantConstraintLock | null;
+  synthesisAttemptCount?: number;
+  validationResult?: ConstraintValidationResult | null;
+  deliveryStatus?: "ready" | "degraded_validity";
   activeConstraints: string[];
   resolvedConstraints: string[];
   primaryRisk: string | null;
