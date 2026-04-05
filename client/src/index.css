@@ -971,8 +971,7 @@ select:focus-visible {
   animation: cone-synth-convergence 0.95s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
-/* Complete-settle: one-shot dims a completed ring (not currently applied
-   via className — handled by animationPlayState: paused on rotation group) */
+/* Complete-settle: one-shot dims a completed ring                         */
 @keyframes cone-ring-complete-settle {
   0%   { opacity: 1;    }
   20%  { opacity: 0.72; }
@@ -980,5 +979,36 @@ select:focus-visible {
 }
 .cone-ring-complete {
   animation: cone-ring-complete-settle 0.6s cubic-bezier(0.2, 1.0, 0.3, 1.0) forwards;
+}
+
+/* Completion burst flare — primary shockwave ring (spec § 4)
+   Expands scale + fades opacity over 460ms (burst → lock-in).             */
+@keyframes cone-completion-flash-kf {
+  0%   { transform: scale(1.00); stroke-opacity: 0.90; }
+  28%  { transform: scale(1.05); stroke-opacity: 0.72; }
+  70%  { transform: scale(1.10); stroke-opacity: 0.28; }
+  100% { transform: scale(1.16); stroke-opacity: 0;    }
+}
+.cone-completion-flash {
+  animation: cone-completion-flash-kf 0.46s cubic-bezier(0.2, 1.0, 0.3, 1.0) forwards;
+}
+
+/* Secondary micro-shockwave — slightly delayed + wider spread              */
+@keyframes cone-completion-flash-outer-kf {
+  0%   { transform: scale(1.00); stroke-opacity: 0.55; }
+  40%  { transform: scale(1.08); stroke-opacity: 0.30; }
+  100% { transform: scale(1.18); stroke-opacity: 0;    }
+}
+.cone-completion-flash-outer {
+  animation: cone-completion-flash-outer-kf 0.55s 0.06s cubic-bezier(0.2, 1.0, 0.3, 1.0) forwards;
+}
+
+/* Apex lock pulse — the convergence anchor glow at wolf center            */
+@keyframes cone-apex-pulse-kf {
+  0%, 100% { fill-opacity: 0.36; }
+  50%      { fill-opacity: 0.58; }
+}
+.cone-apex-pulse {
+  animation: cone-apex-pulse-kf 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 

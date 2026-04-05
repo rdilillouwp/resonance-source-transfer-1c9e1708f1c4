@@ -1,0 +1,55 @@
+Yes — and you should make it explicitly protected, not just implied.
+
+Right now your spec mentions the wolf, but not strongly enough. A builder could still minimize it, misplace it, or make it feel secondary.
+
+Add this block:
+
+Wolf sigil / core preservation (non-negotiable)
+- The existing wolf sigil and center core image must remain part of the visualization
+- The wolf is not removed, replaced, abstracted away, or visually subordinated
+- It remains the symbolic heart / anchor of the system
+- It is positioned at the bottom apex of the cone, where all processing tiers visually converge
+- The cone must feel built around and terminating into the wolf core
+- The wolf should read as the final anchor point, engine heart, or terminal lock of the machine
+- Existing CenterCoreHTML behavior remains unchanged
+- Existing onCenterClick behavior remains unchanged
+- The wolf image asset itself is not redesigned in this task
+- The cone enhances the wolf’s importance; it does not compete with or obscure it
+- Ring geometry, glow, and motion must be composed so the wolf remains visually legible and central to the identity of the component
+- In thumbnail mode, the wolf must still remain visible and recognizable at the apex/core
+
+And tighten these existing lines:
+
+Instead of:
+
+The main visualization renders a perspective cone ... narrowing to an apex at the bottom where the wolf sigil sits
+
+Use:
+
+The main visualization renders a perspective cone ... narrowing to a bottom apex that terminates in the existing wolf sigil, which remains the visual and symbolic core of the entire component
+
+Instead of:
+
+Keep CenterCoreHTML (wolf sigil) positioned at the apex
+
+Use:
+
+Keep CenterCoreHTML exactly integrated as the apex core anchor. The cone must visually converge into the wolf rather than merely placing the wolf underneath it.
+
+That distinction matters:
+	•	“wolf sits there” = optional decoration
+	•	“cone converges into wolf core” = integral system identity
+
+Best final wording to paste into your spec:
+
+Wolf sigil / center core requirements
+- Preserve the existing wolf sigil and CenterCoreHTML unchanged
+- The wolf remains the symbolic and visual core of the visualization
+- The entire cone must visually converge into the wolf at the bottom apex
+- The wolf is the terminal anchor point of the machine, not a separate ornament beneath it
+- No ring, glow, flare, or motion effect may obscure the wolf or reduce its legibility
+- The wolf must remain clearly visible in both full-size and thumbnail modes
+- Existing onCenterClick behavior and all current core interactions remain unchanged
+- This task enhances the system around the wolf; it does not replace the wolf as the centerpiece
+
+That’s the language that protects it.
