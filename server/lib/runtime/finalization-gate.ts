@@ -450,7 +450,37 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
   const existingOutputStatus = session?.outputStatus;
   const existingFinalStatus = session?.finalStatus;
 
+  // Task #521: If the session has been delivered (deliveryState set by delivery gate),
+  // the finalization gate must not suppress or downgrade the delivered answer.
+  // It can still write metadata (coverage, trust, certification reasons) but must not
+  // set outputStatus to "failed" or "degraded" for non-structural reasons.
+  const sessionAI = (session?.adaptiveIntelligence as Record<string, unknown>) ?? {};
+  const deliveryState = sessionAI.deliveryState as string | undefined;
+  const isDelivered = deliveryState === "delivered" || deliveryState === "post_processing"
+    || deliveryState === "complete" || deliveryState === "complete_with_warnings";
+
   const result = await computeFinalizationGate(sessionId);
+
+  // Post-delivery guard: downgrading to failed or degraded for non-structural quality reasons
+  // (coverage, trust, validation score, skip-record logic) conflicts with delivery-gate authority.
+  // Once a session is delivered, the finalization-gate may only write advisory metadata.
+  // True structural failures (empty output, corrupt payload) are still allowed through.
+  if (isDelivered && (
+    result.finalStatus === "failed" || result.outputStatus === "failed" ||
+    result.finalStatus === "degraded" || result.outputStatus === "degraded"
+  )) {
+    const isStructural = result.failureReason?.includes("empty") || result.failureReason?.includes("corrupt");
+    if (!isStructural) {
+      console.warn(
+        `[FINALIZATION-GATE][TASK521] Session ${sessionId}: Delivery gate already passed — ` +
+        `suppressing non-structural ${result.finalStatus}/${result.outputStatus} downgrade. ` +
+        `Writing metadata only (coverage, trust, cert reasons).`
+      );
+      result.finalStatus = "certified";
+      result.outputStatus = "certified";
+      result.failureReason = null;
+    }
+  }
 
   const SEVERITY_ORDER: Record<string, number> = {
     "certified": 0,

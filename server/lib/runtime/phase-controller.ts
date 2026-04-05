@@ -21,6 +21,7 @@ import { createInitialDecisionState, mergeStateDelta, extractStateDeltaFromPhase
 import { runDeterministicCognitionPipeline, validateCognitionStateIntegrity } from "./deterministic-cognition";
 import { detectPhaseCorruption, buildCorruptionRetryContext, createRunIntegrity, validateTerminalTruth, MAX_CORRUPTION_RECOVERY_ATTEMPTS, type RunIntegrity } from "./corruption-detector";
 import { isEnhancingPhase } from "./sufficiency-gate";
+import type { DeliveryState } from "./delivery-gate";
 import { evaluateTerminalExitDecision } from "./execution-governor";
 import { shouldSkipPhase as governorShouldSkipPhase, classifyInput as governorClassifyInput, mapLegacyTier, type PhaseSkipDecision, type GovernorTier } from "./execution-governor";
 import { createActiveModeFromAI, shouldSkipGoalValidation, shouldSkipEcpe, shouldSkipEcpeIntake, shouldSkipSpineExtraction, buildAuditEntry, type InevitableDecisionModeState } from "./inevitable-decision-mode";
@@ -77,8 +78,41 @@ function setCachedPhaseResult(hash: string, output: string): void {
   phaseResultCache.set(hash, { output, timestamp: Date.now() });
 }
 
+// Task #521: Per-session idempotency lock for the post-delivery background IIFE.
+// Prevents duplicate background job execution if finalizeSession is invoked more than
+// once for the same session (e.g., race between routes / post-loop recovery path).
+const _postDeliveryIifeStarted = new Set<number>();
+
 export async function finalizeSession(sessionId: number, userInput: string): Promise<{ ecpeSummary: Record<string, unknown> | null; integrityBreached?: boolean }> {
+  // ── TASK #521: DECOUPLED DELIVERY ARCHITECTURE ────────────────────────────
+  // DELIVERY-CRITICAL (blocking):
+  //   1. Synthesis pipeline
+  //   2. Emergency contract enforcement
+  //   3. Decision state extraction + serialization (no runAllDecisionValidators — removed per Task #521)
+  //   4. Delivery gate (empty/corrupt/missing-field checks ONLY)
+  //
+  // POST-DELIVERY (fire-and-forget, non-blocking):
+  //   - ECPE summary, quality gate, confidence evaluator
+  //   - Cognitive trust assessment
+  //   - Objective scoring, VPR (pre and post synthesis)
+  //   - Synthesis claim classification
+  //   - Post-synthesis VPR recomputation
+  //   - Evidence alignment repair
+  //   - runTerminalConvergence
+  //   - generateDecisionCertificate
+  //   - validateDecisionCompletionTruth
+  //   - Secondary reporting / route trace
+  //
+  // REMOVED ENTIRELY (not backgrounded, not delivery-gated):
+  //   - runAllDecisionValidators → Task #522 replaces with new blocking validator
+  //   - certifyDecisionOutput (decision-validity-certifier) → Task #522 replaces
+  // ──────────────────────────────────────────────────────────────────────────
+
   let ecpeSummary: Record<string, unknown> | null = null;
+
+  // Task #521: Emit "processing" state at finalization entry point (first authoritative
+  // delivery lifecycle state — marks that synthesis is about to begin).
+  await storage.updateSessionAdaptiveIntelligence(sessionId, { deliveryState: "processing" as DeliveryState });
 
   const preFinalizeSession = await storage.getSession(sessionId);
   const preFinalizeAI = (preFinalizeSession?.adaptiveIntelligence as Record<string, unknown>) || {};
@@ -165,367 +199,379 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
     );
   }
 
-  if (!shouldSkipEcpe(finalizeMode)) {
-    try {
-      const { generateCredibilityReportForSession } = await import("./ecpe/credibility-engine");
-      const ecpeReports = await generateCredibilityReportForSession(sessionId);
-      if (ecpeReports.length > 0) {
-        ecpeSummary = buildEcpeSummary(ecpeReports);
-        await logSessionEvent(sessionId, "ecpe_session_summary", ecpeSummary);
-        await logRuntimeSpine(sessionId, "ecpe_final_report", ecpeSummary);
-      }
-    } catch (err) {
-      console.error("[ECPE] Session summary generation error:", err);
-    }
-  }
+  // ── TASK #521: PRE-SYNTHESIS ANALYTICS → FIRE-AND-FORGET ─────────────────
+  // These steps (ECPE, quality gate, confidence, cognitive trust, intelligence
+  // pipelines, objective scoring, VPR) do NOT block synthesis or delivery.
+  // They run asynchronously and may complete before or after delivery.
+  // Evidence alignment repair MUST NOT mutate publicDecisionOutput after
+  // delivery is frozen — the background task checks deliveryState before writing.
+  // ──────────────────────────────────────────────────────────────────────────
 
-  try {
-    const preFinalLogs = await storage.getAuditLogs(sessionId);
-    const preInputLog = preFinalLogs.find(l => l.action === "session_input");
-    const preUserInput = preInputLog?.prompt || userInput;
-
-    const currentSession = await storage.getSession(sessionId);
-    const finalOutput = currentSession?.standardOutput || "";
-
-    const { runQualityGate } = await import("./quality-gate");
-    const preGateResult = await runQualityGate(finalOutput, preUserInput);
-    await storage.createAuditLog({
-      sessionId,
-      action: "quality_gate_result",
-      details: { passed: preGateResult.passed, issues: preGateResult.issues, checksRun: preGateResult.checksRun, refined: !!preGateResult.refinedOutput, outputModified: preGateResult.outputModified },
-    });
-    if (!preGateResult.passed && preGateResult.refinedOutput) {
-      await storage.updateSessionStandardOutput(sessionId, preGateResult.refinedOutput);
-      console.log(`[QUALITY_GATE] Session ${sessionId}: Pre-completion quality gate failed, refinement applied`);
-
-      const qgAI = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
-        qualityGate: { passed: false, issues: preGateResult.issues, outputModified: true },
-        degradedSubsystems: {
-          ...(qgAI.degradedSubsystems as Record<string, unknown> || {}),
-          qualityGate: {
-            degraded: true,
-            severity: "functional",
-            reason: `Quality gate failed and output was modified: ${preGateResult.issues.join("; ").slice(0, 300)}`,
-            timestamp: Date.now(),
-          },
-        },
-      });
-    } else if (!preGateResult.passed) {
-      const qgAI2 = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
-        qualityGate: { passed: false, issues: preGateResult.issues, outputModified: false },
-        degradedSubsystems: {
-          ...(qgAI2.degradedSubsystems as Record<string, unknown> || {}),
-          qualityGate: {
-            degraded: true,
-            severity: "functional",
-            reason: `Quality gate failed: ${preGateResult.issues.join("; ").slice(0, 300)}`,
-            timestamp: Date.now(),
-          },
-        },
-      });
-    }
-
-    const { evaluateConfidence, buildConfidenceHeader } = await import("./confidence-evaluator");
-    const outputForConfidence = (await storage.getSession(sessionId))?.standardOutput || finalOutput;
-    const preConfidence = await evaluateConfidence(outputForConfidence, preUserInput);
-    const preCurrentOutput = (await storage.getSession(sessionId))?.standardOutput;
-    if (preCurrentOutput) {
-      const preConfHeader = buildConfidenceHeader(preConfidence);
-      await storage.updateSessionStandardOutput(sessionId, preConfHeader + preCurrentOutput);
-    }
-
-    const preSimMemLog = preFinalLogs.find(l => l.action === "simulated_memory_detected");
-    const preSimMemNote = preSimMemLog ? preSimMemLog.details?.outputNote : null;
-
-    if (preSimMemNote) {
-      const simMemOutput = (await storage.getSession(sessionId))?.standardOutput;
-      if (simMemOutput) {
-        await storage.updateSessionStandardOutput(sessionId, simMemOutput + "\n\n---\n\n" + preSimMemNote);
-      }
-    }
-
-    await storage.updateSessionAdaptiveIntelligence(sessionId, {
-      confidenceLevel: preConfidence.level,
-      confidenceJustification: preConfidence.justification,
-      uncertaintyAnalysis: {
-        assumptions: preConfidence.assumptions,
-        unknowns: preConfidence.unknowns,
-        failurePoints: preConfidence.failurePoints,
-      },
-      qualityGate: {
-        passed: preGateResult.passed,
-        issues: preGateResult.issues,
-      },
-      ...(preSimMemNote ? { simulatedMemoryNote: preSimMemNote } : {}),
-    });
-
-    await storage.createAuditLog({
-      sessionId,
-      action: "confidence_evaluation",
-      details: {
-        level: preConfidence.level,
-        justification: preConfidence.justification,
-        assumptions: preConfidence.assumptions,
-        unknowns: preConfidence.unknowns,
-        failurePoints: preConfidence.failurePoints,
-      },
-    });
-  } catch (gateErr) {
-    console.error(`[PRE-COMPLETION] Quality gate / confidence failed for session ${sessionId}:`, gateErr);
-  }
-
-  try {
-    const cogFinalSession = await storage.getSession(sessionId);
-    const cogFinalAI = (cogFinalSession?.adaptiveIntelligence as Record<string, unknown>) || {};
-    const cogFinalResult = cogFinalAI.cognitiveModelingResult as Record<string, unknown> | undefined;
-
-    if (cogFinalResult && cogFinalResult.cognitiveTier !== "bypass") {
-      const cogTrustDegradations: string[] = [];
-      let cogTrustPenalty = 0;
-      let cogCertificationBlocked = false;
-
-      const cognitiveStatus = cogFinalResult.status as string | undefined;
-      const cognitiveBlockers = cogFinalResult.blockers as string[] | undefined;
-
-      if (cognitiveStatus === "failed") {
-        cogTrustDegradations.push("Cognitive layer infrastructure failure — certification blocked");
-        cogTrustPenalty += 25;
-        cogCertificationBlocked = true;
-      } else if (cognitiveStatus === "degraded") {
-        if (Array.isArray(cognitiveBlockers) && cognitiveBlockers.length > 0) {
-          cogTrustDegradations.push(...cognitiveBlockers);
-          cogTrustPenalty += cognitiveBlockers.length * 5;
+  const _preSynthesisAnalyticsPromise = (async () => {
+    if (!shouldSkipEcpe(finalizeMode)) {
+      try {
+        const { generateCredibilityReportForSession } = await import("./ecpe/credibility-engine");
+        const ecpeReports = await generateCredibilityReportForSession(sessionId);
+        if (ecpeReports.length > 0) {
+          ecpeSummary = buildEcpeSummary(ecpeReports);
+          await logSessionEvent(sessionId, "ecpe_session_summary", ecpeSummary);
+          await logRuntimeSpine(sessionId, "ecpe_final_report", ecpeSummary);
         }
-        cogTrustDegradations.push("Cognitive layer degraded — full certification not available");
-        cogCertificationBlocked = true;
+      } catch (err) {
+        console.error("[ECPE] Session summary generation error:", err);
+      }
+    }
+
+    try {
+      const preFinalLogs = await storage.getAuditLogs(sessionId);
+      const preInputLog = preFinalLogs.find(l => l.action === "session_input");
+      const preUserInput = preInputLog?.prompt || userInput;
+
+      const currentSession = await storage.getSession(sessionId);
+      const finalOutput = currentSession?.standardOutput || "";
+
+      const { runQualityGate } = await import("./quality-gate");
+      const preGateResult = await runQualityGate(finalOutput, preUserInput);
+      await storage.createAuditLog({
+        sessionId,
+        action: "quality_gate_result",
+        details: { passed: preGateResult.passed, issues: preGateResult.issues, checksRun: preGateResult.checksRun, refined: !!preGateResult.refinedOutput, outputModified: preGateResult.outputModified },
+      });
+      if (!preGateResult.passed && preGateResult.refinedOutput) {
+        await storage.updateSessionStandardOutput(sessionId, preGateResult.refinedOutput);
+        console.log(`[QUALITY_GATE] Session ${sessionId}: Pre-completion quality gate failed, refinement applied`);
+
+        const qgAI = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          qualityGate: { passed: false, issues: preGateResult.issues, outputModified: true },
+          degradedSubsystems: {
+            ...(qgAI.degradedSubsystems as Record<string, unknown> || {}),
+            qualityGate: {
+              degraded: true,
+              severity: "functional",
+              reason: `Quality gate failed and output was modified: ${preGateResult.issues.join("; ").slice(0, 300)}`,
+              timestamp: Date.now(),
+            },
+          },
+        });
+      } else if (!preGateResult.passed) {
+        const qgAI2 = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          qualityGate: { passed: false, issues: preGateResult.issues, outputModified: false },
+          degradedSubsystems: {
+            ...(qgAI2.degradedSubsystems as Record<string, unknown> || {}),
+            qualityGate: {
+              degraded: true,
+              severity: "functional",
+              reason: `Quality gate failed: ${preGateResult.issues.join("; ").slice(0, 300)}`,
+              timestamp: Date.now(),
+            },
+          },
+        });
       }
 
-      const finalUncertaintyMap = cogFinalResult.uncertaintyMap as UncertaintyMap | null;
-      if (finalUncertaintyMap) {
-        if (!finalUncertaintyMap.certificationEligible) {
-          cogTrustDegradations.push(...finalUncertaintyMap.certificationBlockers);
-          cogTrustPenalty += finalUncertaintyMap.certificationBlockers.length * 5;
+      const { evaluateConfidence, buildConfidenceHeader } = await import("./confidence-evaluator");
+      const outputForConfidence = (await storage.getSession(sessionId))?.standardOutput || finalOutput;
+      const preConfidence = await evaluateConfidence(outputForConfidence, preUserInput);
+      const preCurrentOutput = (await storage.getSession(sessionId))?.standardOutput;
+      if (preCurrentOutput) {
+        const preConfHeader = buildConfidenceHeader(preConfidence);
+        await storage.updateSessionStandardOutput(sessionId, preConfHeader + preCurrentOutput);
+      }
+
+      const preSimMemLog = preFinalLogs.find(l => l.action === "simulated_memory_detected");
+      const preSimMemNote = preSimMemLog ? preSimMemLog.details?.outputNote : null;
+
+      if (preSimMemNote) {
+        const simMemOutput = (await storage.getSession(sessionId))?.standardOutput;
+        if (simMemOutput) {
+          await storage.updateSessionStandardOutput(sessionId, simMemOutput + "\n\n---\n\n" + preSimMemNote);
+        }
+      }
+
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        confidenceLevel: preConfidence.level,
+        confidenceJustification: preConfidence.justification,
+        uncertaintyAnalysis: {
+          assumptions: preConfidence.assumptions,
+          unknowns: preConfidence.unknowns,
+          failurePoints: preConfidence.failurePoints,
+        },
+        qualityGate: {
+          passed: preGateResult.passed,
+          issues: preGateResult.issues,
+        },
+        ...(preSimMemNote ? { simulatedMemoryNote: preSimMemNote } : {}),
+      });
+
+      await storage.createAuditLog({
+        sessionId,
+        action: "confidence_evaluation",
+        details: {
+          level: preConfidence.level,
+          justification: preConfidence.justification,
+          assumptions: preConfidence.assumptions,
+          unknowns: preConfidence.unknowns,
+          failurePoints: preConfidence.failurePoints,
+        },
+      });
+    } catch (gateErr) {
+      console.error(`[PRE-COMPLETION] Quality gate / confidence failed for session ${sessionId}:`, gateErr);
+    }
+
+    try {
+      const cogFinalSession = await storage.getSession(sessionId);
+      const cogFinalAI = (cogFinalSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const cogFinalResult = cogFinalAI.cognitiveModelingResult as Record<string, unknown> | undefined;
+
+      if (cogFinalResult && cogFinalResult.cognitiveTier !== "bypass") {
+        const cogTrustDegradations: string[] = [];
+        let cogTrustPenalty = 0;
+        let cogCertificationBlocked = false;
+
+        const cognitiveStatus = cogFinalResult.status as string | undefined;
+        const cognitiveBlockers = cogFinalResult.blockers as string[] | undefined;
+
+        if (cognitiveStatus === "failed") {
+          cogTrustDegradations.push("Cognitive layer infrastructure failure — certification blocked");
+          cogTrustPenalty += 25;
+          cogCertificationBlocked = true;
+        } else if (cognitiveStatus === "degraded") {
+          if (Array.isArray(cognitiveBlockers) && cognitiveBlockers.length > 0) {
+            cogTrustDegradations.push(...cognitiveBlockers);
+            cogTrustPenalty += cognitiveBlockers.length * 5;
+          }
+          cogTrustDegradations.push("Cognitive layer degraded — full certification not available");
           cogCertificationBlocked = true;
         }
-        if (finalUncertaintyMap.overallCertaintyScore < 30) {
-          cogTrustDegradations.push(`Very low certainty score: ${finalUncertaintyMap.overallCertaintyScore}%`);
-          cogTrustPenalty += 15;
-        }
-      }
 
-      const finalAdversarial = cogFinalResult.adversarialChallenge as AdversarialChallengeResult | null;
-      if (finalAdversarial) {
-        if (!finalAdversarial.survivesChallenge) {
-          cogTrustDegradations.push("Leading hypothesis did not survive adversarial challenge");
-          cogTrustPenalty += 10;
-        }
-        const criticalFindings = finalAdversarial.challengeFindings.filter(f => f.severity === "critical");
-        if (criticalFindings.length > 0) {
-          cogTrustDegradations.push(`${criticalFindings.length} critical adversarial finding(s)`);
-          cogTrustPenalty += criticalFindings.length * 5;
-        }
-        if (finalAdversarial.multiAngleResult) {
-          if (finalAdversarial.multiAngleResult.unresolved_credible_count > 0) {
-            cogTrustDegradations.push(`${finalAdversarial.multiAngleResult.unresolved_credible_count} unresolved credible multi-angle attack(s)`);
-            cogTrustPenalty += finalAdversarial.multiAngleResult.unresolved_credible_count * 4;
+        const finalUncertaintyMap = cogFinalResult.uncertaintyMap as UncertaintyMap | null;
+        if (finalUncertaintyMap) {
+          if (!finalUncertaintyMap.certificationEligible) {
+            cogTrustDegradations.push(...finalUncertaintyMap.certificationBlockers);
+            cogTrustPenalty += finalUncertaintyMap.certificationBlockers.length * 5;
+            cogCertificationBlocked = true;
           }
-          if (finalAdversarial.multiAngleResult.forbids_single_selection) {
-            cogTrustDegradations.push("Multi-angle adversarial forbids single hypothesis selection — unresolved credible attacks remain");
+          if (finalUncertaintyMap.overallCertaintyScore < 30) {
+            cogTrustDegradations.push(`Very low certainty score: ${finalUncertaintyMap.overallCertaintyScore}%`);
+            cogTrustPenalty += 15;
+          }
+        }
+
+        const finalAdversarial = cogFinalResult.adversarialChallenge as AdversarialChallengeResult | null;
+        if (finalAdversarial) {
+          if (!finalAdversarial.survivesChallenge) {
+            cogTrustDegradations.push("Leading hypothesis did not survive adversarial challenge");
+            cogTrustPenalty += 10;
+          }
+          const criticalFindings = finalAdversarial.challengeFindings.filter(f => f.severity === "critical");
+          if (criticalFindings.length > 0) {
+            cogTrustDegradations.push(`${criticalFindings.length} critical adversarial finding(s)`);
+            cogTrustPenalty += criticalFindings.length * 5;
+          }
+          if (finalAdversarial.multiAngleResult) {
+            if (finalAdversarial.multiAngleResult.unresolved_credible_count > 0) {
+              cogTrustDegradations.push(`${finalAdversarial.multiAngleResult.unresolved_credible_count} unresolved credible multi-angle attack(s)`);
+              cogTrustPenalty += finalAdversarial.multiAngleResult.unresolved_credible_count * 4;
+            }
+            if (finalAdversarial.multiAngleResult.forbids_single_selection) {
+              cogTrustDegradations.push("Multi-angle adversarial forbids single hypothesis selection — unresolved credible attacks remain");
+              cogCertificationBlocked = true;
+              cogTrustPenalty += 10;
+            }
+            if (!finalAdversarial.multiAngleResult.all_attack_types_present) {
+              cogTrustDegradations.push(`Missing adversarial attack types: ${finalAdversarial.multiAngleResult.missing_attack_types.join(", ")}`);
+              cogTrustPenalty += 5;
+            }
+          }
+        }
+
+        const finalKnowledgeConfidence = cogFinalResult.knowledgeConfidence as KnowledgeConfidence | null;
+        if (finalKnowledgeConfidence) {
+          if (!finalKnowledgeConfidence.certification_eligible) {
+            cogTrustDegradations.push("Knowledge confidence model blocks certification");
             cogCertificationBlocked = true;
             cogTrustPenalty += 10;
           }
-          if (!finalAdversarial.multiAngleResult.all_attack_types_present) {
-            cogTrustDegradations.push(`Missing adversarial attack types: ${finalAdversarial.multiAngleResult.missing_attack_types.join(", ")}`);
-            cogTrustPenalty += 5;
+          if (finalKnowledgeConfidence.trust_influence.should_degrade) {
+            for (const reason of finalKnowledgeConfidence.trust_influence.degradation_reasons) {
+              cogTrustDegradations.push(`Knowledge confidence: ${reason}`);
+            }
+            cogTrustPenalty += finalKnowledgeConfidence.trust_influence.degradation_reasons.length * 3;
+          }
+          for (const blocker of finalKnowledgeConfidence.trust_influence.certification_blockers) {
+            cogTrustDegradations.push(blocker);
           }
         }
-      }
 
-      const finalKnowledgeConfidence = cogFinalResult.knowledgeConfidence as KnowledgeConfidence | null;
-      if (finalKnowledgeConfidence) {
-        if (!finalKnowledgeConfidence.certification_eligible) {
-          cogTrustDegradations.push("Knowledge confidence model blocks certification");
-          cogCertificationBlocked = true;
-          cogTrustPenalty += 10;
-        }
-        if (finalKnowledgeConfidence.trust_influence.should_degrade) {
-          for (const reason of finalKnowledgeConfidence.trust_influence.degradation_reasons) {
-            cogTrustDegradations.push(`Knowledge confidence: ${reason}`);
-          }
-          cogTrustPenalty += finalKnowledgeConfidence.trust_influence.degradation_reasons.length * 3;
-        }
-        for (const blocker of finalKnowledgeConfidence.trust_influence.certification_blockers) {
-          cogTrustDegradations.push(blocker);
-        }
-      }
-
-      const finalConsequenceSim = cogFinalResult.consequenceSimulation as ConsequenceSimulationResult | null;
-      if (finalConsequenceSim) {
-        for (const sim of finalConsequenceSim.simulations) {
-          if (sim.trust_warning?.should_degrade) {
-            cogTrustDegradations.push(`Consequence simulation warning for ${sim.target_id}: ${sim.trust_warning.reasons.join("; ")}`);
-            cogTrustPenalty += 5;
-          }
-          if (sim.failure_simulation.failure_severity === "catastrophic" && sim.reversibility === "irreversible") {
-            cogTrustDegradations.push(`Catastrophic irreversible failure path identified for ${sim.target_id}`);
-            cogTrustPenalty += 8;
+        const finalConsequenceSim = cogFinalResult.consequenceSimulation as ConsequenceSimulationResult | null;
+        if (finalConsequenceSim) {
+          for (const sim of finalConsequenceSim.simulations) {
+            if (sim.trust_warning?.should_degrade) {
+              cogTrustDegradations.push(`Consequence simulation warning for ${sim.target_id}: ${sim.trust_warning.reasons.join("; ")}`);
+              cogTrustPenalty += 5;
+            }
+            if (sim.failure_simulation.failure_severity === "catastrophic" && sim.reversibility === "irreversible") {
+              cogTrustDegradations.push(`Catastrophic irreversible failure path identified for ${sim.target_id}`);
+              cogTrustPenalty += 8;
+            }
           }
         }
-      }
 
-      const finalHypotheses = cogFinalResult.hypotheses as HypothesisGenerationResult | null;
-      if (finalHypotheses) {
-        if (!finalHypotheses.cardinalityMet) {
-          cogTrustDegradations.push(`Hypothesis cardinality not met: ${finalHypotheses.hypotheses.length}/${finalHypotheses.requiredMinimum} — certification blocked`);
-          cogTrustPenalty += 10;
-          cogCertificationBlocked = true;
-        }
-        if (finalHypotheses.hypotheses.length > 1) {
-          const strongCount = finalHypotheses.hypotheses.filter(h => h.relativeStrengthInitial === "strong").length;
-          if (strongCount > 1) {
-            cogTrustDegradations.push(`${strongCount} competing strong hypotheses remain unresolved`);
-            cogTrustPenalty += 8;
+        const finalHypotheses = cogFinalResult.hypotheses as HypothesisGenerationResult | null;
+        if (finalHypotheses) {
+          if (!finalHypotheses.cardinalityMet) {
+            cogTrustDegradations.push(`Hypothesis cardinality not met: ${finalHypotheses.hypotheses.length}/${finalHypotheses.requiredMinimum} — certification blocked`);
+            cogTrustPenalty += 10;
+            cogCertificationBlocked = true;
+          }
+          if (finalHypotheses.hypotheses.length > 1) {
+            const strongCount = finalHypotheses.hypotheses.filter(h => h.relativeStrengthInitial === "strong").length;
+            if (strongCount > 1) {
+              cogTrustDegradations.push(`${strongCount} competing strong hypotheses remain unresolved`);
+              cogTrustPenalty += 8;
+            }
           }
         }
-      }
 
-      const finalConfidenceLevel = cogFinalAI.confidenceLevel as string | undefined;
-      if (finalConfidenceLevel === "High" && cogTrustPenalty > 15) {
-        cogTrustDegradations.push("High confidence claimed but cognitive layer found significant issues — confidence may be overstated");
-        cogTrustPenalty += 5;
-      }
+        const finalConfidenceLevel = cogFinalAI.confidenceLevel as string | undefined;
+        if (finalConfidenceLevel === "High" && cogTrustPenalty > 15) {
+          cogTrustDegradations.push("High confidence claimed but cognitive layer found significant issues — confidence may be overstated");
+          cogTrustPenalty += 5;
+        }
 
-      const cappedPenalty = Math.min(cogTrustPenalty, 50);
+        const cappedPenalty = Math.min(cogTrustPenalty, 50);
 
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
-        cognitiveTrustAssessment: {
-          degradations: cogTrustDegradations,
-          trustPenalty: cappedPenalty,
-          certificationEligible: !cogCertificationBlocked && (finalUncertaintyMap?.certificationEligible ?? true),
-          certificationBlocked: cogCertificationBlocked,
-          overallCertainty: finalUncertaintyMap?.overallCertaintyScore ?? null,
-          adversarialSurvived: finalAdversarial?.survivesChallenge ?? null,
-          adversarialMultiAngleUnresolved: finalAdversarial?.multiAngleResult?.unresolved_credible_count ?? null,
-          knowledgeConfidenceScore: finalKnowledgeConfidence?.composite_confidence_score ?? null,
-          knowledgeConfidenceCertEligible: finalKnowledgeConfidence?.certification_eligible ?? null,
-          consequenceSimulationStatus: finalConsequenceSim?.status ?? null,
-          fourLayerEnforcement: {
-            groundingPassed: !!(cogFinalAI.epistemicGrounding as Record<string, unknown> | undefined)?.epistemicGroundingPassed,
-            knowledgeConfidencePassed: finalKnowledgeConfidence?.certification_eligible ?? false,
-            consequenceSimComplete: finalConsequenceSim?.status === "complete",
-            adversarialHardModePassed: (finalAdversarial?.survivesChallenge ?? false) && !(finalAdversarial?.multiAngleResult?.forbids_single_selection ?? false) && (finalAdversarial?.multiAngleResult?.all_attack_types_present ?? false) && ((): boolean => {
-              if (!finalAdversarial?.multiAngleResult?.attacks) return false;
-              const credibleTypes = new Set(finalAdversarial.multiAngleResult.attacks.filter(a => a.credible || a.resolved).map(a => a.attack_type));
-              return credibleTypes.size >= 4;
-            })(),
-            allLayersPassed: (
-              !!((cogFinalAI.epistemicGrounding as Record<string, unknown> | undefined)?.epistemicGroundingPassed) &&
-              (finalKnowledgeConfidence?.certification_eligible ?? false) &&
-              (finalConsequenceSim?.status === "complete") &&
-              (finalAdversarial?.survivesChallenge ?? false) &&
-              !(finalAdversarial?.multiAngleResult?.forbids_single_selection ?? false) &&
-              (finalAdversarial?.multiAngleResult?.all_attack_types_present ?? false)
-            ),
-          },
-          cognitiveStatus: cognitiveStatus || "complete",
-          assessedAt: Date.now(),
-        },
-      });
-
-      if (cogTrustDegradations.length > 0) {
-        await storage.createAuditLog({
-          sessionId,
-          action: "cognitive_trust_degradation",
-          details: {
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          cognitiveTrustAssessment: {
             degradations: cogTrustDegradations,
             trustPenalty: cappedPenalty,
-            certificationBlocked: cogCertificationBlocked,
             certificationEligible: !cogCertificationBlocked && (finalUncertaintyMap?.certificationEligible ?? true),
+            certificationBlocked: cogCertificationBlocked,
+            overallCertainty: finalUncertaintyMap?.overallCertaintyScore ?? null,
+            adversarialSurvived: finalAdversarial?.survivesChallenge ?? null,
+            adversarialMultiAngleUnresolved: finalAdversarial?.multiAngleResult?.unresolved_credible_count ?? null,
+            knowledgeConfidenceScore: finalKnowledgeConfidence?.composite_confidence_score ?? null,
+            knowledgeConfidenceCertEligible: finalKnowledgeConfidence?.certification_eligible ?? null,
+            consequenceSimulationStatus: finalConsequenceSim?.status ?? null,
+            fourLayerEnforcement: {
+              groundingPassed: !!(cogFinalAI.epistemicGrounding as Record<string, unknown> | undefined)?.epistemicGroundingPassed,
+              knowledgeConfidencePassed: finalKnowledgeConfidence?.certification_eligible ?? false,
+              consequenceSimComplete: finalConsequenceSim?.status === "complete",
+              adversarialHardModePassed: (finalAdversarial?.survivesChallenge ?? false) && !(finalAdversarial?.multiAngleResult?.forbids_single_selection ?? false) && (finalAdversarial?.multiAngleResult?.all_attack_types_present ?? false) && ((): boolean => {
+                if (!finalAdversarial?.multiAngleResult?.attacks) return false;
+                const credibleTypes = new Set(finalAdversarial.multiAngleResult.attacks.filter(a => a.credible || a.resolved).map(a => a.attack_type));
+                return credibleTypes.size >= 4;
+              })(),
+              allLayersPassed: (
+                !!((cogFinalAI.epistemicGrounding as Record<string, unknown> | undefined)?.epistemicGroundingPassed) &&
+                (finalKnowledgeConfidence?.certification_eligible ?? false) &&
+                (finalConsequenceSim?.status === "complete") &&
+                (finalAdversarial?.survivesChallenge ?? false) &&
+                !(finalAdversarial?.multiAngleResult?.forbids_single_selection ?? false) &&
+                (finalAdversarial?.multiAngleResult?.all_attack_types_present ?? false)
+              ),
+            },
             cognitiveStatus: cognitiveStatus || "complete",
+            assessedAt: Date.now(),
           },
         });
-        console.log(`[COGNITIVE-TRUST] Session ${sessionId}: Trust degraded by ${cappedPenalty} — ${cogTrustDegradations.length} issue(s): ${cogTrustDegradations[0]}`);
 
-        if (cappedPenalty >= 15 || cogCertificationBlocked) {
-          const currentConfLevel = cogFinalAI.confidenceLevel as string | undefined;
-          let downgradedLevel = currentConfLevel;
-          if (cogCertificationBlocked && currentConfLevel === "High") {
-            downgradedLevel = "Medium";
-          }
-          if (currentConfLevel === "High" && cappedPenalty >= 30) {
-            downgradedLevel = "Low";
-          } else if (currentConfLevel === "High" && cappedPenalty >= 15) {
-            downgradedLevel = "Medium";
-          } else if (currentConfLevel === "Medium" && cappedPenalty >= 30) {
-            downgradedLevel = "Low";
-          }
+        if (cogTrustDegradations.length > 0) {
+          await storage.createAuditLog({
+            sessionId,
+            action: "cognitive_trust_degradation",
+            details: {
+              degradations: cogTrustDegradations,
+              trustPenalty: cappedPenalty,
+              certificationBlocked: cogCertificationBlocked,
+              certificationEligible: !cogCertificationBlocked && (finalUncertaintyMap?.certificationEligible ?? true),
+              cognitiveStatus: cognitiveStatus || "complete",
+            },
+          });
+          console.log(`[COGNITIVE-TRUST] Session ${sessionId}: Trust degraded by ${cappedPenalty} — ${cogTrustDegradations.length} issue(s): ${cogTrustDegradations[0]}`);
 
-          if (downgradedLevel !== currentConfLevel) {
-            await storage.updateSessionAdaptiveIntelligence(sessionId, {
-              confidenceLevel: downgradedLevel,
-              confidenceDegradedByCognitive: true,
-              originalConfidenceLevel: currentConfLevel,
-            });
-
-            const currentOutput = (await storage.getSession(sessionId))?.standardOutput;
-            if (currentOutput && currentConfLevel) {
-              const updatedOutput = currentOutput.replace(
-                `CONFIDENCE LEVEL: ${currentConfLevel.toUpperCase()}`,
-                `CONFIDENCE LEVEL: ${(downgradedLevel || "").toUpperCase()}\n[Adjusted from ${currentConfLevel.toUpperCase()} — cognitive modeling identified ${cogTrustDegradations.length} trust issue(s)]`
-              );
-              if (updatedOutput !== currentOutput) {
-                await storage.updateSessionStandardOutput(sessionId, updatedOutput);
-              }
+          if (cappedPenalty >= 15 || cogCertificationBlocked) {
+            const currentConfLevel = cogFinalAI.confidenceLevel as string | undefined;
+            let downgradedLevel = currentConfLevel;
+            if (cogCertificationBlocked && currentConfLevel === "High") {
+              downgradedLevel = "Medium";
+            }
+            if (currentConfLevel === "High" && cappedPenalty >= 30) {
+              downgradedLevel = "Low";
+            } else if (currentConfLevel === "High" && cappedPenalty >= 15) {
+              downgradedLevel = "Medium";
+            } else if (currentConfLevel === "Medium" && cappedPenalty >= 30) {
+              downgradedLevel = "Low";
             }
 
-            console.log(`[COGNITIVE-TRUST] Session ${sessionId}: Confidence downgraded ${currentConfLevel} → ${downgradedLevel} (penalty=${cappedPenalty})`);
+            if (downgradedLevel !== currentConfLevel) {
+              await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                confidenceLevel: downgradedLevel,
+                confidenceDegradedByCognitive: true,
+                originalConfidenceLevel: currentConfLevel,
+              });
+
+              const currentOutput = (await storage.getSession(sessionId))?.standardOutput;
+              if (currentOutput && currentConfLevel) {
+                const updatedOutput = currentOutput.replace(
+                  `CONFIDENCE LEVEL: ${currentConfLevel.toUpperCase()}`,
+                  `CONFIDENCE LEVEL: ${(downgradedLevel || "").toUpperCase()}\n[Adjusted from ${currentConfLevel.toUpperCase()} — cognitive modeling identified ${cogTrustDegradations.length} trust issue(s)]`
+                );
+                if (updatedOutput !== currentOutput) {
+                  await storage.updateSessionStandardOutput(sessionId, updatedOutput);
+                }
+              }
+
+              console.log(`[COGNITIVE-TRUST] Session ${sessionId}: Confidence downgraded ${currentConfLevel} → ${downgradedLevel} (penalty=${cappedPenalty})`);
+            }
           }
         }
       }
+    } catch (cogTrustErr) {
+      console.error(`[COGNITIVE-TRUST] Session ${sessionId}: Trust assessment failed (non-blocking):`, cogTrustErr);
     }
-  } catch (cogTrustErr) {
-    console.error(`[COGNITIVE-TRUST] Session ${sessionId}: Trust assessment failed (non-blocking):`, cogTrustErr);
-  }
 
-  runPostSessionIntelligencePipelines(sessionId).catch((err: any) => {
-    console.error(`[intelligence-pipeline] Post-session pipelines failed for session ${sessionId}:`, err?.message || String(err));
+    runPostSessionIntelligencePipelines(sessionId).catch((err: any) => {
+      console.error(`[intelligence-pipeline] Post-session pipelines failed for session ${sessionId}:`, err?.message || String(err));
+    });
+
+    try {
+      const { computeObjectiveScores } = await import("../../objective-scoring");
+      const completedSession = await storage.getSession(sessionId);
+      const completionLogs = await storage.getAuditLogs(sessionId);
+      const inputLog = completionLogs.find(l => l.action === "session_input");
+      const scoringInput = inputLog?.prompt || userInput;
+      const passedLogs = completionLogs.filter(l => l.action === "phase_passed" && l.output);
+      const scoringProtocolOutput = passedLogs[0]?.output || "";
+      const scoringStandardOutput = completedSession?.standardOutput || "";
+      if (scoringInput && scoringProtocolOutput && scoringStandardOutput) {
+        const scores = await computeObjectiveScores(scoringInput, scoringStandardOutput, scoringProtocolOutput);
+        await storage.updateSessionObjectiveScores(sessionId, scores);
+      }
+    } catch (err) {
+      console.error("[objective-scoring] Failed to compute scores on completion:", err);
+    }
+
+    try {
+      const { computeValuePerRun } = await import("./value-per-run");
+      const valueScore = await computeValuePerRun(sessionId);
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        valuePerRunScore: valueScore.score,
+        valuePerRunBreakdown: valueScore.breakdown,
+      });
+      await storage.createAuditLog({
+        sessionId,
+        action: "value_per_run_computed",
+        details: { score: valueScore.score, breakdown: valueScore.breakdown },
+      });
+      console.log(`[VALUE] Session ${sessionId}: value_per_run_score=${valueScore.score}`);
+    } catch (err) {
+      console.error(`[VALUE] Failed to compute value-per-run for session ${sessionId}:`, err);
+    }
+  })().catch((bgErr: unknown) => {
+    console.error(`[TASK521] Session ${sessionId}: Pre-synthesis analytics background task failed:`, bgErr instanceof Error ? bgErr.message : String(bgErr));
   });
-
-  try {
-    const { computeObjectiveScores } = await import("../../objective-scoring");
-    const completedSession = await storage.getSession(sessionId);
-    const completionLogs = await storage.getAuditLogs(sessionId);
-    const inputLog = completionLogs.find(l => l.action === "session_input");
-    const scoringInput = inputLog?.prompt || userInput;
-    const passedLogs = completionLogs.filter(l => l.action === "phase_passed" && l.output);
-    const scoringProtocolOutput = passedLogs[0]?.output || "";
-    const scoringStandardOutput = completedSession?.standardOutput || "";
-    if (scoringInput && scoringProtocolOutput && scoringStandardOutput) {
-      const scores = await computeObjectiveScores(scoringInput, scoringStandardOutput, scoringProtocolOutput);
-      await storage.updateSessionObjectiveScores(sessionId, scores);
-    }
-  } catch (err) {
-    console.error("[objective-scoring] Failed to compute scores on completion:", err);
-  }
-
-  try {
-    const { computeValuePerRun } = await import("./value-per-run");
-    const valueScore = await computeValuePerRun(sessionId);
-    await storage.updateSessionAdaptiveIntelligence(sessionId, {
-      valuePerRunScore: valueScore.score,
-      valuePerRunBreakdown: valueScore.breakdown,
-    });
-    await storage.createAuditLog({
-      sessionId,
-      action: "value_per_run_computed",
-      details: { score: valueScore.score, breakdown: valueScore.breakdown },
-    });
-    console.log(`[VALUE] Session ${sessionId}: value_per_run_score=${valueScore.score}`);
-  } catch (err) {
-    console.error(`[VALUE] Failed to compute value-per-run for session ${sessionId}:`, err);
-  }
 
   let _synthPhaseExecId: number | null = null;
   try {
@@ -542,6 +588,10 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
   } catch (synthExecCreateErr: unknown) {
     console.warn(`[SYNTHESIS] Session ${sessionId}: Failed to create _synthesis phase exec:`, synthExecCreateErr instanceof Error ? synthExecCreateErr.message : String(synthExecCreateErr));
   }
+
+  // Task #521: Emit "synthesizing" state immediately before synthesis begins.
+  // This is the second authoritative delivery lifecycle state.
+  await storage.updateSessionAdaptiveIntelligence(sessionId, { deliveryState: "synthesizing" as DeliveryState });
 
   try {
     const { synthesizeFinalAnswer } = await import("./final-answer-synthesizer");
@@ -747,9 +797,9 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
         console.log(`[LEAN-SYNTHESIS] Session ${sessionId}: Sufficiency gate passed (score=${suffCheck.score}/9) — attempting lean synthesis from progressive state`);
 
         try {
+          // NOTE: runAllDecisionValidators removed per Task #521 — Task #522 replaces with new blocking validator
           const { enforcePostSynthesisContract: enforceLean, identifyMissingRequiredFields } = await import("./decision-state");
-          const { serializePublicDecisionOutput, buildValidatorFailsafeOutput } = await import("./decision-serializers");
-          const { runAllDecisionValidators, buildInevitabilityContextFromAI } = await import("./decision-validators");
+          const { serializePublicDecisionOutput } = await import("./decision-serializers");
 
           const leanSynthInput = synthStandard || synthPhaseOutputs.map(p => p.output).join("\n");
           const { finalState: leanState, terminalResolution: leanTerminal } = await enforceLean(synthProgressiveState, leanSynthInput, synthOriginalInput);
@@ -758,49 +808,36 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
           if (leanMissing.length === 0 && !leanTerminal.blocksOutput) {
             const transitions = getSessionTransitionLogs(sessionId);
             const leanPublicOutput = serializePublicDecisionOutput(leanState, undefined, { decisionInevitable: synthInevitableMode.active, userInput });
-            const leanPrivateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
-            const leanInevCtx = buildInevitabilityContextFromAI(synthCurrentAI, synthPhaseOutputs.map(p => p.phaseId), synthCurrentAI.isDecisionSession === true);
-            const leanValidation = await runAllDecisionValidators(leanPublicOutput, leanState, leanPrivateArtifacts, transitions, synthOriginalInput, leanInevCtx);
 
-            if (leanValidation.allPassed) {
-              leanSynthesisUsed = true;
+            leanSynthesisUsed = true;
 
-              const leanSynthOutput = `[Lean synthesis — direct field generation from progressive state]\n\n${leanPublicOutput}`;
-              await storage.updateSessionSynthesizedOutput(sessionId, leanSynthOutput);
+            const leanSynthOutput = `[Lean synthesis — direct field generation from progressive state]\n\n${leanPublicOutput}`;
+            await storage.updateSessionSynthesizedOutput(sessionId, leanSynthOutput);
 
-              const enforcedLeanOutput = leanPublicOutput;
-              clearSessionTransitionLogs(sessionId);
+            const enforcedLeanOutput = leanPublicOutput;
+            clearSessionTransitionLogs(sessionId);
 
-              await storage.updateSessionAdaptiveIntelligence(sessionId, {
-                decisionState: leanState,
-                publicDecisionOutput: enforcedLeanOutput,
-                terminalState: leanTerminal.terminalState,
-                terminalStateResolution: leanTerminal,
-                decisionValidation: {
-                  allPassed: leanValidation.allPassed,
-                  results: Object.fromEntries(
-                    Object.entries(leanValidation.results).map(([k, v]) => [k, { valid: v.valid, errorCount: v.errors.length, warningCount: v.warnings.length }])
-                  ),
-                },
-                stateTransitionLog: transitions,
-                reconciliationMode: "lean_synthesis",
-              });
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              decisionState: leanState,
+              publicDecisionOutput: enforcedLeanOutput,
+              terminalState: leanTerminal.terminalState,
+              terminalStateResolution: leanTerminal,
+              stateTransitionLog: transitions,
+              reconciliationMode: "lean_synthesis",
+            });
 
-              await storage.createAuditLog({
-                sessionId,
-                action: "lean_synthesis_completed",
-                details: {
-                  sufficiencyScore: suffCheck.score,
-                  publicOutputLength: enforcedLeanOutput.length,
-                  validationPassed: true,
-                  synthesisMode: "lean",
-                },
-              });
+            await storage.createAuditLog({
+              sessionId,
+              action: "lean_synthesis_completed",
+              details: {
+                sufficiencyScore: suffCheck.score,
+                publicOutputLength: enforcedLeanOutput.length,
+                synthesisMode: "lean",
+                note: "runAllDecisionValidators removed per Task #521 — Task #522 provides replacement validator",
+              },
+            });
 
-              console.log(`[LEAN-SYNTHESIS] Session ${sessionId}: Lean synthesis complete — ${enforcedLeanOutput.length} chars, validation PASS`);
-            } else {
-              console.log(`[LEAN-SYNTHESIS] Session ${sessionId}: Lean validation failed — falling back to full synthesis`);
-            }
+            console.log(`[LEAN-SYNTHESIS] Session ${sessionId}: Lean synthesis complete — ${enforcedLeanOutput.length} chars (validation gate removed — Task #522)`);
           } else {
             console.log(`[LEAN-SYNTHESIS] Session ${sessionId}: ${leanMissing.length} fields still missing after generation — falling back to full synthesis`);
           }
@@ -1055,10 +1092,10 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
         clearSessionTransitionLogs(sessionId);
       } else {
       try {
-        const { extractDecisionStateFromSynthesis, finalizeDecisionState, reconcileWithProgressiveState } = await import("./decision-state");
-        const { serializePublicDecisionOutput, buildValidatorFailsafeOutput, LOCKED_FAILURE_RESPONSE } = await import("./decision-serializers");
-        const { runAllDecisionValidators, buildInevitabilityContextFromAI: buildInevCtxMain } = await import("./decision-validators");
-        const mainInevCtx = buildInevCtxMain(synthCurrentAI, synthPhaseOutputs.map(p => p.phaseId), synthCurrentAI.isDecisionSession === true);
+        // NOTE: runAllDecisionValidators and post-validation constraint recompute loop removed per Task #521.
+        // Task #522 provides the replacement blocking validator.
+        const { extractDecisionStateFromSynthesis, reconcileWithProgressiveState } = await import("./decision-state");
+        const { serializePublicDecisionOutput } = await import("./decision-serializers");
 
         const refreshedSynthSession = await storage.getSession(sessionId);
         const currentAI = (refreshedSynthSession?.adaptiveIntelligence as Record<string, unknown>) || {};
@@ -1097,66 +1134,14 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
           synthInevitableMode,
         );
 
-        let postValidationState = finalState;
-        let postPublicOutput = serializePublicDecisionOutput(postValidationState, undefined, { decisionInevitable: synthInevitableMode.active, userInput });
-
-        const privateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
-        let validationResults = await runAllDecisionValidators(postPublicOutput, postValidationState, privateArtifacts, transitions, synthOriginalInput, mainInevCtx);
-
-        const MAX_GLOBAL_RECOMPUTES = 2;
-        const existingGlobalRecomputes = postValidationState.constraintSelection?.selectionTrace?.globalRecomputeCount || 0;
-        let postSynthRecomputeCount = existingGlobalRecomputes;
-        while (!validationResults.allPassed && validationResults.results._blockingValidatorHardFail && postSynthRecomputeCount < MAX_GLOBAL_RECOMPUTES) {
-          postSynthRecomputeCount++;
-          console.warn(`[POST-SYNTHESIS] Session ${sessionId}: Blocking validator failed — triggering constraint recomputation (global attempt ${postSynthRecomputeCount}/${MAX_GLOBAL_RECOMPUTES})`);
-          try {
-            const { runConstraintSelectionEngine: recomputeCSE } = await import("./constraint-selection-engine");
-            const recomputeResult = await recomputeCSE(sessionId, postValidationState, synthPhaseOutputs, synthOriginalInput);
-            if (recomputeResult.constraintSelection.selectionTrace) {
-              recomputeResult.constraintSelection.selectionTrace.globalRecomputeCount = postSynthRecomputeCount;
-            }
-            postValidationState = {
-              ...postValidationState,
-              constraintSelection: recomputeResult.constraintSelection,
-              dominantConstraint: recomputeResult.constraintSelection.dominant,
-              dominantConstraintCanonical: null,
-            };
-            postPublicOutput = serializePublicDecisionOutput(postValidationState, undefined, { decisionInevitable: synthInevitableMode.active, userInput });
-            validationResults = await runAllDecisionValidators(postPublicOutput, postValidationState, privateArtifacts, transitions, synthOriginalInput, mainInevCtx);
-          } catch (recompErr: any) {
-            console.error(`[POST-SYNTHESIS] Session ${sessionId}: Post-validation recomputation failed:`, recompErr?.message);
-            break;
-          }
-        }
-
-        if (!validationResults.allPassed && validationResults.results._blockingValidatorHardFail && postSynthRecomputeCount >= MAX_GLOBAL_RECOMPUTES) {
-          console.warn(`[POST-SYNTHESIS] Session ${sessionId}: Blocking validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES} global attempts) — graceful fallback to best available output (inevitable=${synthInevitableMode.active})`);
-          const failedValidatorNames = Object.entries(validationResults.results).filter(([, v]) => !v.valid).map(([k]) => k);
-          await logSessionEvent(sessionId, "post_synthesis_validator_exhaustion_fallback", {
-            recomputeAttempts: postSynthRecomputeCount,
-            maxAttempts: MAX_GLOBAL_RECOMPUTES,
-            inevitableMode: synthInevitableMode.active,
-            failedValidators: failedValidatorNames,
-            route: "phase_controller",
-          });
-          await storage.updateSessionStatus(sessionId, "completed_with_errors", -1);
-        }
-
-        const enforcedPublicOutput = mainTerminalResolution.blocksOutput
-          ? postPublicOutput
-          : (validationResults.allPassed ? postPublicOutput : buildValidatorFailsafeOutput(postValidationState, validationResults, { decisionInevitable: synthInevitableMode.active }));
+        const postValidationState = finalState;
+        const postPublicOutput = serializePublicDecisionOutput(postValidationState, undefined, { decisionInevitable: synthInevitableMode.active, userInput });
 
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           decisionState: postValidationState,
-          publicDecisionOutput: enforcedPublicOutput,
+          publicDecisionOutput: postPublicOutput,
           terminalState: mainTerminalResolution.terminalState,
           terminalStateResolution: mainTerminalResolution,
-          decisionValidation: {
-            allPassed: validationResults.allPassed,
-            results: Object.fromEntries(
-              Object.entries(validationResults.results).map(([k, v]) => [k, { valid: v.valid, errorCount: v.errors.length, warningCount: v.warnings.length }])
-            ),
-          },
           stateTransitionLog: transitions,
           reconciliationMode,
         });
@@ -1171,7 +1156,6 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
             hasPrimaryRisk: !!finalState.primaryRisk,
             hasDominantConstraint: !!finalState.dominantConstraint,
             hasNextStep: !!(finalState.execution.doThisNow || finalState.execution.doThisNext),
-            validationPassed: validationResults.allPassed,
             publicOutputLength: postPublicOutput.length,
             inputType: postValidationState.inputType,
             decisionMode: postValidationState.decisionMode,
@@ -1179,10 +1163,11 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
             reconciliationMode,
             transitionCount: transitions.length,
             rejectedTransitions: transitions.filter(t => t.rejected).length,
+            note: "runAllDecisionValidators removed per Task #521 — Task #522 provides replacement",
           },
         });
 
-        console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted (decision=${!!postValidationState.finalDecision}, risk=${!!postValidationState.primaryRisk}, validation=${validationResults.allPassed ? "PASS" : "FAIL"}, publicOutput=${postPublicOutput.length} chars, reconciliation=${reconciliationMode})`);
+        console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted (decision=${!!postValidationState.finalDecision}, risk=${!!postValidationState.primaryRisk}, publicOutput=${postPublicOutput.length} chars, reconciliation=${reconciliationMode}) [Task #521: no validator loop]`);
       } catch (dsErr: any) {
         console.error(`[DECISION-STATE] Session ${sessionId}: DecisionState extraction failed:`, dsErr?.message || dsErr);
       }
@@ -1260,9 +1245,9 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
       await storage.updateSessionSynthesizedOutput(sessionId, emergencyOutput);
 
       try {
-        const { extractDecisionStateFromSynthesis: extractEmergencyDS, finalizeDecisionState: finalizeEmergencyDS, reconcileWithProgressiveState: reconcileEmergency } = await import("./decision-state");
-        const { serializePublicDecisionOutput: serializeEmergencyPDO, buildValidatorFailsafeOutput: buildEmergencyFailsafe } = await import("./decision-serializers");
-        const { runAllDecisionValidators: runEmergencyValidators, buildInevitabilityContextFromAI: buildEmergencyInevCtx } = await import("./decision-validators");
+        // NOTE: runAllDecisionValidators removed per Task #521 — Task #522 provides replacement
+        const { extractDecisionStateFromSynthesis: extractEmergencyDS, reconcileWithProgressiveState: reconcileEmergency } = await import("./decision-state");
+        const { serializePublicDecisionOutput: serializeEmergencyPDO } = await import("./decision-serializers");
         const emergencyAI = ((await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, any>) || {};
         const emergencyConfidence = (emergencyAI.confidenceLevel as string) || undefined;
         const existingProgressiveState = emergencyAI.decisionState as DecisionState | undefined;
@@ -1289,19 +1274,13 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
         const { finalState: emergencyFinalState, terminalResolution: emergencyTerminal } = await enforceEmergency(reconciledEmergencyState, emergencyOutput, userInput || "");
 
         const emergencyPublicOutput = serializeEmergencyPDO(emergencyFinalState);
-        const emergencyInevCtx = buildEmergencyInevCtx(emergencyAI, [], emergencyAI.isDecisionSession === true);
-        const emergencyValidation = await runEmergencyValidators(emergencyPublicOutput, emergencyFinalState, [], emergencyTransitions, userInput || "", emergencyInevCtx);
-        const enforcedEmergencyOutput = emergencyTerminal.blocksOutput
-          ? emergencyPublicOutput
-          : (emergencyValidation.allPassed ? emergencyPublicOutput : buildEmergencyFailsafe(emergencyFinalState, emergencyValidation, { decisionInevitable: emergencyAI.isDecisionSession === true }));
         clearSessionTransitionLogs(sessionId);
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           ...emergencyAI,
           decisionState: emergencyFinalState,
-          publicDecisionOutput: enforcedEmergencyOutput,
-          decisionValidation: emergencyValidation,
+          publicDecisionOutput: emergencyPublicOutput,
         });
-        console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted from emergency contract (decision=${!!emergencyFinalState.finalDecision}, publicOutput=${emergencyPublicOutput?.length || 0} chars)`);
+        console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted from emergency contract (decision=${!!emergencyFinalState.finalDecision}, publicOutput=${emergencyPublicOutput?.length || 0} chars) [Task #521: no validator]`);
       } catch (dsErr) {
         console.warn(`[DECISION-STATE] Session ${sessionId}: Emergency contract DecisionState extraction failed:`, dsErr);
       }
@@ -1320,358 +1299,371 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
     }
   }
 
-  try {
-    const timingSession = await storage.getSession(sessionId);
-    const timingLogs = await storage.getAuditLogs(sessionId);
-    const sessionCreatedMs = timingSession?.createdAt ? new Date(timingSession.createdAt).getTime() : 0;
-    const firstPhaseLog = timingLogs.find(l => l.action === "phase_started");
-    const lastPhaseLog = [...timingLogs].reverse().find(l => l.action === "phase_passed");
-    const synthLog = timingLogs.find(l => l.action === "final_synthesis_completed");
-    const routeDecisionTimeMs = firstPhaseLog ? new Date(firstPhaseLog.createdAt).getTime() - sessionCreatedMs : 0;
-    const lastPhaseMs = lastPhaseLog ? new Date(lastPhaseLog.createdAt).getTime() - sessionCreatedMs : 0;
-    const synthMs = synthLog ? new Date(synthLog.createdAt).getTime() - (lastPhaseLog ? new Date(lastPhaseLog.createdAt).getTime() : sessionCreatedMs) : 0;
-    const totalTimeMs = synthLog ? new Date(synthLog.createdAt).getTime() - sessionCreatedMs : lastPhaseMs;
+  // ── TASK #521: DELIVERY GATE ──────────────────────────────────────────────
+  // Run delivery gate immediately after synthesis + emergency contract.
+  // Only structural failures (empty output, corrupt/missing fields) block delivery.
+  // All soft failures, scores, quality assessments → complete_with_warnings.
+  //
+  // REMOVED: certifyDecisionOutput (decision-validity-certifier) → Task #522 replaces
+  // REMOVED: runAllDecisionValidators → Task #522 replaces
+  // ──────────────────────────────────────────────────────────────────────────
 
-    await storage.createAuditLog({
-      sessionId,
-      action: "route_trace_summary",
-      details: {
-        routeDecisionTimeMs,
-        phaseExecutionTimeMs: lastPhaseMs - routeDecisionTimeMs,
-        synthesisTimeMs: synthMs,
-        totalTimeMs,
-        routeProfile: timingSession?.routeProfile || "unknown",
-        phaseCount: timingSession?.phaseRoute?.length ?? 0,
-      },
-    });
-  } catch (timingErr) {
-    console.error(`[ROUTE-TRACE] Failed to log timing for session ${sessionId}:`, timingErr);
-  }
+  const { runDeliveryGate } = await import("./delivery-gate");
 
-  try {
-    const { computeValuePerRun } = await import("./value-per-run");
-    const postSynthVPR = await computeValuePerRun(sessionId);
+  const deliverySession = await storage.getSession(sessionId);
+  const deliveryAI = (deliverySession?.adaptiveIntelligence as Record<string, unknown>) || {};
+  const deliveryIsDecision = deliveryAI.isDecisionSession === true;
+  const deliveryIsHardlocked = deliverySession?.status === "hardlocked" || deliverySession?.status === "hardlocked_reviewable";
+
+  // Mark validating_for_delivery before running the gate
+  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+    deliveryState: "validating_for_delivery" as DeliveryState,
+    deliveryGateCheckedAt: Date.now(),
+  });
+
+  const deliveryGateResult = runDeliveryGate({
+    isHardlocked: deliveryIsHardlocked,
+    synthesizedOutput: deliverySession?.synthesizedOutput || null,
+    publicDecisionOutput: (deliveryAI.publicDecisionOutput as string) || null,
+    isDecisionSession: deliveryIsDecision,
+    sessionFailed: deliverySession?.status === "failed",
+  });
+
+  if (!deliveryGateResult.passed) {
+    // Structural failure — cannot deliver
+    console.error(`[TASK521-DELIVERY] Session ${sessionId}: DELIVERY GATE FAILED — ${deliveryGateResult.structuralFailureReason}`);
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
-      valuePerRunScore: postSynthVPR.score,
-      valuePerRunBreakdown: postSynthVPR.breakdown,
+      deliveryState: "failed_structural",
+      deliveryGateFailureReason: deliveryGateResult.structuralFailureReason,
+      deliveryGateCheckedAt: Date.now(),
     });
-    console.log(`[VALUE] Session ${sessionId}: Post-synthesis value_per_run_score=${postSynthVPR.score} (outputDepth=${postSynthVPR.breakdown.outputDepth})`);
-  } catch (vprErr) {
-    console.error(`[VALUE] Session ${sessionId}: Post-synthesis VPR recomputation failed:`, vprErr);
+    await storage.updateSessionStatus(sessionId, "failed", -1);
+    await logSessionEvent(sessionId, "delivery_gate_failed_structural", {
+      reason: deliveryGateResult.structuralFailureReason,
+      warnings: deliveryGateResult.warnings,
+    });
+    clearRunIntegrity(sessionId);
+    return { ecpeSummary: null };
   }
 
-  try {
-    const evidenceGateSession = await storage.getSession(sessionId);
-    const evidenceGateAI = (evidenceGateSession?.adaptiveIntelligence as Record<string, unknown>) || {};
-    const isDecisionSessionForEvidence = evidenceGateAI.isDecisionSession === true;
+  // Gate passed — freeze delivered payload and record delivery immediately.
+  // deliveredPayloadSnapshot is the canonical immutable delivered answer.
+  // No post-delivery path may overwrite publicDecisionOutput or synthesizedOutput
+  // after this point — all writes must target metadata fields only.
+  const deliveredAt = Date.now();
+  const deliveredPayloadSnapshot = {
+    synthesizedOutput: deliverySession?.synthesizedOutput || "",
+    publicDecisionOutput: (deliveryAI.publicDecisionOutput as string) || null,
+    isDecisionSession: deliveryIsDecision,
+    frozenAt: deliveredAt,
+  };
 
-    if (isDecisionSessionForEvidence && evidenceGateAI.publicDecisionOutput) {
+  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+    deliveryState: "delivered",
+    deliveredAt,
+    deliveredPayloadSnapshot,
+    deliveryGateWarnings: deliveryGateResult.warnings.length > 0 ? deliveryGateResult.warnings : undefined,
+    deliveryGateCheckedAt: deliveredAt,
+  });
+  await storage.updateSessionStatus(sessionId, "completed", -1);
+
+  console.log(`[TASK521-DELIVERY] Session ${sessionId}: DELIVERED — payload frozen at ${deliveredAt}. Post-processing begins async.`);
+  await logSessionEvent(sessionId, "delivery_gate_passed", {
+    deliveredAt,
+    isDecisionSession: deliveryIsDecision,
+    warnings: deliveryGateResult.warnings,
+    synthesizedOutputLength: deliveredPayloadSnapshot.synthesizedOutput.length,
+    publicDecisionOutputLength: deliveredPayloadSnapshot.publicDecisionOutput?.length || 0,
+  });
+
+  // ── TASK #521: POST-DELIVERY BACKGROUND PROCESSING ────────────────────────
+  // All remaining work runs fire-and-forget after delivery is confirmed.
+  // These jobs MUST NOT erase or replace the frozen delivered payload.
+  // Evidence alignment repair MUST NOT mutate publicDecisionOutput post-delivery.
+  // validateDecisionCompletionTruth — advisory only, cannot suppress delivered answer.
+  //
+  // certifyDecisionOutput (decision-validity-certifier) → REMOVED, Task #522 replaces
+  // ──────────────────────────────────────────────────────────────────────────
+  //
+  // IDEMPOTENCY: _postDeliveryIifeStarted guards against duplicate execution if
+  // finalizeSession is invoked more than once for the same session.
+  if (_postDeliveryIifeStarted.has(sessionId)) {
+    console.warn(`[TASK521-DELIVERY] Session ${sessionId}: Post-delivery background IIFE already started — skipping duplicate invocation.`);
+    return { ecpeSummary };
+  }
+  _postDeliveryIifeStarted.add(sessionId);
+
+  (async () => {
+    try {
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        deliveryState: "post_processing",
+      });
+
+      // Route trace summary
       try {
-        const { runEvidenceAlignmentGate } = await import("./evidence-alignment-gate");
-        const evidencePhaseOutputs = (await storage.getAuditLogs(sessionId))
-          .filter(l => l.action === "phase_passed" && l.output)
-          .map(l => l.output || "")
-          .join("\n---\n");
-        const evidenceResult = await runEvidenceAlignmentGate(
-          sessionId,
-          evidenceGateAI.publicDecisionOutput as string,
-          evidencePhaseOutputs,
-          userInput,
-        );
-
-        if (evidenceResult.repairSucceeded && Object.keys(evidenceResult.repairedFields).length > 0) {
-          let currentPublicOutput = evidenceGateAI.publicDecisionOutput as string;
-          for (const [field, repairedText] of Object.entries(evidenceResult.repairedFields)) {
-            const fieldPatterns: Record<string, RegExp> = {
-              "DECISION": /(?:##?\s*Decision[:\s]*\n)([\s\S]*?)(?=\n##?\s|$)/i,
-              "WHY": /(?:##?\s*Why[:\s]*\n)([\s\S]*?)(?=\n##?\s|$)/i,
-              "RISK": /(?:##?\s*Risk[s]?[:\s]*\n)([\s\S]*?)(?=\n##?\s|$)/i,
-              "ACTION": /(?:##?\s*Action[s]?[:\s]*\n)([\s\S]*?)(?=\n##?\s|$)/i,
-            };
-            const pattern = fieldPatterns[field.toUpperCase()];
-            if (pattern && pattern.test(currentPublicOutput)) {
-              currentPublicOutput = currentPublicOutput.replace(pattern, (match, _group) => {
-                const header = match.split("\n")[0];
-                return `${header}\n${repairedText}`;
-              });
-            }
-          }
-          await storage.updateSessionAdaptiveIntelligence(sessionId, {
-            publicDecisionOutput: currentPublicOutput,
-            evidenceRepairApplied: true,
-            evidenceRepairedFields: Object.keys(evidenceResult.repairedFields),
-          });
-          console.log(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: Repaired fields applied to publicDecisionOutput: ${Object.keys(evidenceResult.repairedFields).join(", ")}`);
-        }
+        const timingSession = await storage.getSession(sessionId);
+        const timingLogs = await storage.getAuditLogs(sessionId);
+        const sessionCreatedMs = timingSession?.createdAt ? new Date(timingSession.createdAt).getTime() : 0;
+        const firstPhaseLog = timingLogs.find(l => l.action === "phase_started");
+        const lastPhaseLog = [...timingLogs].reverse().find(l => l.action === "phase_passed");
+        const synthLog = timingLogs.find(l => l.action === "final_synthesis_completed");
+        const routeDecisionTimeMs = firstPhaseLog ? new Date(firstPhaseLog.createdAt).getTime() - sessionCreatedMs : 0;
+        const lastPhaseMs = lastPhaseLog ? new Date(lastPhaseLog.createdAt).getTime() - sessionCreatedMs : 0;
+        const synthMs = synthLog ? new Date(synthLog.createdAt).getTime() - (lastPhaseLog ? new Date(lastPhaseLog.createdAt).getTime() : sessionCreatedMs) : 0;
+        const totalTimeMs = synthLog ? new Date(synthLog.createdAt).getTime() - sessionCreatedMs : lastPhaseMs;
 
         await storage.createAuditLog({
           sessionId,
-          action: "evidence_alignment_gate",
+          action: "route_trace_summary",
           details: {
-            verdict: evidenceResult.verdict,
-            missingEvidence: evidenceResult.missingEvidence,
-            weakFields: evidenceResult.weakFields,
-            repairAttempted: evidenceResult.repairAttempted,
-            repairSucceeded: evidenceResult.repairSucceeded,
-            repairedFieldNames: Object.keys(evidenceResult.repairedFields),
-            reason: evidenceResult.reason,
+            routeDecisionTimeMs,
+            phaseExecutionTimeMs: lastPhaseMs - routeDecisionTimeMs,
+            synthesisTimeMs: synthMs,
+            totalTimeMs,
+            deliveredAt,
+            routeProfile: timingSession?.routeProfile || "unknown",
+            phaseCount: timingSession?.phaseRoute?.length ?? 0,
           },
         });
-
-        if (evidenceResult.verdict !== "pass") {
-          await storage.updateSessionFinalizationStatus(sessionId, "degraded", "degraded", `Evidence alignment ${evidenceResult.verdict}: ${evidenceResult.missingEvidence.join(", ")}`);
-        }
-
-        console.log(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: verdict=${evidenceResult.verdict} (missing=[${evidenceResult.missingEvidence.join(",")}], repair=${evidenceResult.repairAttempted ? (evidenceResult.repairSucceeded ? "success" : "failed") : "not_needed"})`);
-      } catch (eaErr: any) {
-        console.warn(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: Gate error (fail-safe to degraded for decision sessions) — ${eaErr?.message?.slice(0, 200)}`);
-        await storage.updateSessionFinalizationStatus(sessionId, "degraded", "degraded", `Evidence alignment gate error: ${eaErr?.message?.slice(0, 100) || "unknown"}`);
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
-          evidenceAlignmentResult: {
-            verdict: "repairable",
-            missingEvidence: [],
-            weakFields: [],
-            repairAttempted: false,
-            repairSucceeded: false,
-            reason: `Gate error (fail-safe to degraded): ${eaErr?.message?.slice(0, 100)}`,
-          },
-        });
+      } catch (timingErr) {
+        console.error(`[ROUTE-TRACE] Failed to log timing for session ${sessionId}:`, timingErr);
       }
-    }
-  } catch (evidenceGateErr: any) {
-    console.error(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: Evidence gate outer error:`, evidenceGateErr);
-  }
 
-  try {
-    const terminalResult = await runTerminalConvergence(sessionId);
-
-    if (terminalResult.converged) {
-      const convergedSession = await storage.getSession(sessionId);
-      const convergedAI = (convergedSession?.adaptiveIntelligence as Record<string, unknown>) || {};
-      const isDecisionSession = convergedAI.isDecisionSession === true;
-      const certificateRequired = isDecisionSession && terminalResult.terminalState === DecisionTerminalState.VALID_DECISION;
-
-      let certificateGenerated = false;
-      let certificateSkipReason: string | null = null;
-      let certificateSkipCategory: string | null = null;
-      let certificateSkipCode: string | null = null;
-
+      // Post-synthesis VPR recomputation
       try {
-        const { generateDecisionCertificate } = await import("./decision-certificate-generator");
-        const certResult = await generateDecisionCertificate(sessionId);
-        if (certResult.certificate) {
-          certificateGenerated = true;
-          console.log(`[FINALIZE] Session ${sessionId}: Decision certificate generated (hash=${certResult.certificate.certificateHash.slice(0, 16)}...)`);
-        } else {
-          certificateSkipReason = certResult.skipReason || "Certificate generator returned null";
-          certificateSkipCategory = certResult.skipCategory;
-          certificateSkipCode = certResult.skipCode;
-          console.warn(`[FINALIZE] Session ${sessionId}: Certificate generation skipped (category=${certificateSkipCategory}, code=${certificateSkipCode}): ${certificateSkipReason}`);
-        }
-      } catch (certErr: any) {
-        certificateSkipReason = certErr?.message || "Certificate generation threw an error";
-        certificateSkipCategory = "structural";
-        certificateSkipCode = "GENERATION_EXCEPTION";
-        console.error(`[FINALIZE] Session ${sessionId}: Certificate generation failed:`, certErr?.message);
-      }
-
-      const certOutcome = {
-        required: certificateRequired,
-        generated: certificateGenerated,
-        skipReason: certificateSkipReason,
-        skipCategory: certificateSkipCategory,
-        skipCode: certificateSkipCode,
-      };
-
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
-        certificateGenerated,
-        certificateSkipReason,
-        certificateSkipCategory,
-        certificateSkipCode,
-        certificateRequired,
-      });
-
-      if (certificateRequired) {
-        const { validateDecisionCompletionTruth } = await import("./decision-validators");
-        if (!terminalResult.strictSerializationResult) {
-          await storage.updateSessionAdaptiveIntelligence(sessionId, {
-            terminalState: DecisionTerminalState.DECISION_OUTPUT_INVALID,
-            decisionCompletionTruthPassed: false,
-            completionTruthFailureReason: "Strict serialization metadata missing from terminal convergence — fail closed",
-          });
-          await storage.updateSessionStatus(sessionId, "failed", -1);
-          console.error(`[FINALIZE] Session ${sessionId}: Strict serialization metadata missing — fail closed`);
-          await logSessionEvent(sessionId, "terminal_convergence_failed", {
-            reason: "Strict serialization metadata missing from convergence result",
-            certificateOutcome: certOutcome,
-          });
-          return { ecpeSummary: null };
-        }
-        const actualStrict = terminalResult.strictSerializationResult;
-        const actualDecisionState = terminalResult.decisionState || null;
-        const actualOutput = terminalResult.outputForTruth || "";
-
-        const convergedSessionForDegraded = await storage.getSession(sessionId);
-        const convergedAIForDegraded = (convergedSessionForDegraded?.adaptiveIntelligence as Record<string, unknown>) || {};
-        const degradedSubsystems = (convergedAIForDegraded.degradedSubsystems as Record<string, unknown>) || null;
-
-        const certTruth = validateDecisionCompletionTruth(
-          actualStrict,
-          actualOutput,
-          actualDecisionState,
-          certOutcome,
-          userInput,
-          degradedSubsystems,
-        );
-
-        if (!certTruth.passed) {
-          await storage.updateSessionAdaptiveIntelligence(sessionId, {
-            terminalState: DecisionTerminalState.DECISION_OUTPUT_INVALID,
-            decisionCompletionTruthPassed: false,
-            completionTruth: {
-              verdict: "FAILED",
-              lockedBuilderUsed: actualStrict.lockedBuilderUsed === true,
-              serializerPassed: actualStrict.serializerPassed === true,
-              failures: certTruth.failures,
-              fieldPresence: certTruth.audit.fieldPresence,
-            },
-            completionTruthFailureReason: certTruth.failures.join("; "),
-            completionTruthAdvisoryFailures: certTruth.advisoryFailures,
-            completionTruthAudit: certTruth.audit,
-            terminalConvergence: {
-              converged: false,
-              reason: `Certificate truth gate failed: ${certTruth.failures.join("; ")}`,
-              certificateOutcome: certOutcome,
-            },
-          });
-          await storage.updateSessionStatus(sessionId, "failed", -1);
-          console.error(`[FINALIZE] Session ${sessionId}: Certificate truth gate FAILED — structural: ${certTruth.failures.join("; ")}${certTruth.advisoryFailures.length > 0 ? ` | advisory: ${certTruth.advisoryFailures.join("; ")}` : ""}`);
-          await logSessionEvent(sessionId, "terminal_convergence_failed", {
-            reason: certTruth.failures.join("; "),
-            advisoryFailures: certTruth.advisoryFailures,
-            certificateOutcome: certOutcome,
-          });
-        } else {
-          if (certTruth.advisoryFailures.length > 0) {
-            await storage.updateSessionAdaptiveIntelligence(sessionId, {
-              completionTruthAdvisoryFailures: certTruth.advisoryFailures,
-              completionTruthAudit: certTruth.audit,
-            });
-            console.log(`[FINALIZE] Session ${sessionId}: Certificate truth gate PASSED with advisory warnings — ${certTruth.advisoryFailures.join("; ")}`);
-          } else {
-            console.log(`[FINALIZE] Session ${sessionId}: Certificate truth gate PASSED — session completed`);
-          }
-          const certFinalStatus = convergedSessionForDegraded?.status === "completed_with_errors" ? "completed_with_errors" : "completed";
-          await storage.updateSessionStatus(sessionId, certFinalStatus, -1);
-          if (certFinalStatus === "completed") {
-            const certFinSession = await storage.getSession(sessionId);
-            if (!certFinSession?.synthesizedOutput || certFinSession.synthesizedOutput.trim().length === 0) {
-              await storage.updateSessionFinalizationStatus(sessionId, "failed", "failed", "synthesizedOutput is empty at terminal completion");
-              await storage.updateSessionStatus(sessionId, "failed", -1);
-              console.error(`[FINALIZE] Session ${sessionId}: Blocked empty-output completion — forced to failed`);
-            }
-          }
-        }
-      } else {
-        const noReqCertSession = await storage.getSession(sessionId);
-        if (noReqCertSession?.synthesizedOutput && noReqCertSession.synthesizedOutput.trim().length > 0) {
-          const noReqCertFinalStatus = noReqCertSession?.status === "completed_with_errors" ? "completed_with_errors" : "completed";
-          await storage.updateSessionStatus(sessionId, noReqCertFinalStatus, -1);
-          console.log(`[FINALIZE] Session ${sessionId}: Terminal convergence PASSED — session ${noReqCertFinalStatus} (certificate not required)`);
-        } else {
-          await storage.updateSessionFinalizationStatus(sessionId, "failed", "failed", "synthesizedOutput is empty at terminal completion (no-cert path)");
-          await storage.updateSessionStatus(sessionId, "failed", -1);
-          console.error(`[FINALIZE] Session ${sessionId}: Blocked empty-output completion (no-cert path) — forced to failed`);
-        }
-      }
-    } else {
-      await storage.updateSessionStatus(sessionId, "failed", -1);
-      console.error(`[FINALIZE] Session ${sessionId}: Terminal convergence FAILED — session marked failed. Reason: ${terminalResult.reason}`);
-      await logSessionEvent(sessionId, "terminal_convergence_failed", {
-        reason: terminalResult.reason,
-        missingFields: terminalResult.missingFields,
-      });
-    }
-  } finally {
-    clearRunIntegrity(sessionId);
-  }
-
-  // ── DECISION VALIDITY CERTIFICATION ─────────────────────────────────────
-  // Runs after all existing terminal convergence logic.
-  // Evaluates the actual decision output on 4 material-usefulness gates.
-  // Overrides failed status to completed when output passes certification.
-  // Never downgrades a completed session.
-  try {
-    const dvcSession = await storage.getSession(sessionId);
-    const dvcAI = (dvcSession?.adaptiveIntelligence as Record<string, unknown>) || {};
-    const dvcIsDecision = dvcAI.isDecisionSession === true;
-
-    if (dvcIsDecision && dvcSession) {
-      const dvcPublicOutput = (dvcAI.publicDecisionOutput as string) || dvcSession.synthesizedOutput || "";
-
-      if (dvcPublicOutput.trim().length > 0) {
-        const {
-          parsePublicDecisionOutput,
-          buildCertificationInput,
-          certifyDecisionOutput,
-          getPublicStatusLabel,
-        } = await import("./decision-validity-certifier");
-
-        const dvcParsed = parsePublicDecisionOutput(dvcPublicOutput);
-        const dvcUserInput = (dvcAI.userInput as string) || "";
-        const dvcInput = buildCertificationInput(dvcParsed, dvcUserInput);
-        // Dominant constraint no longer appears in user-facing output (internal only).
-        // Supplement from stored adaptiveIntelligence so the certifier gates still evaluate correctly.
-        if (!dvcInput.dominantConstraint) {
-          const storedConstraint = (dvcAI.dominantConstraint as string) || (dvcAI.lockedFields as Record<string, string> | null)?.dominantConstraint || "";
-          if (storedConstraint) dvcInput.dominantConstraint = storedConstraint;
-        }
-        const dvcResult = certifyDecisionOutput(dvcInput);
-
-        const dvcHardFail = dvcResult.diagnostics.logicalContradiction
-          || dvcResult.diagnostics.factualConflict
-          || dvcResult.diagnostics.incoherentOutput;
-
-        console.log(
-          `[VALIDITY-CERT] Session ${sessionId}: status=${dvcResult.status} ` +
-          `gates=${dvcResult.diagnostics.passedGateCount}/4 ` +
-          `[clarity=${dvcResult.diagnostics.decisionClarity} ` +
-          `constraint=${dvcResult.diagnostics.dominantConstraintValidity} ` +
-          `reversal=${dvcResult.diagnostics.reversalConditionExists} ` +
-          `action=${dvcResult.diagnostics.actionability}] ` +
-          `hardFail=${dvcHardFail}`
-        );
-
+        const { computeValuePerRun } = await import("./value-per-run");
+        const postSynthVPR = await computeValuePerRun(sessionId);
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
-          decisionValidityCertification: {
-            status: dvcResult.status,
-            publicMessage: dvcResult.publicMessage,
-            publicStatusLabel: getPublicStatusLabel(dvcResult.status),
-            warningCodes: dvcResult.warningCodes ?? null,
-            diagnostics: dvcResult.diagnostics,
-            evaluatedAt: Date.now(),
-          },
+          valuePerRunScore: postSynthVPR.score,
+          valuePerRunBreakdown: postSynthVPR.breakdown,
         });
-
-        // Override session to completed if certifier passes and session is currently failed
-        if (
-          (dvcResult.status === "certified" || dvcResult.status === "certified_with_warning") &&
-          dvcSession.status === "failed"
-        ) {
-          const dvcOutputStatus = dvcResult.status === "certified" ? "certified" : "certified_with_warning";
-          await storage.updateSessionStatus(sessionId, "completed", -1);
-          await storage.updateSessionFinalizationStatus(sessionId, dvcOutputStatus, dvcOutputStatus, null);
-          console.log(
-            `[VALIDITY-CERT] Session ${sessionId}: ` +
-            `failed → completed (validity=${dvcResult.status} ` +
-            `warnings=${(dvcResult.warningCodes || []).join(",")})`
-          );
-        }
+        console.log(`[VALUE] Session ${sessionId}: Post-synthesis value_per_run_score=${postSynthVPR.score} (outputDepth=${postSynthVPR.breakdown.outputDepth})`);
+      } catch (vprErr) {
+        console.error(`[VALUE] Session ${sessionId}: Post-synthesis VPR recomputation failed:`, vprErr);
       }
+
+      // Evidence alignment repair
+      // IMPORTANT: MUST NOT mutate publicDecisionOutput after delivery is frozen.
+      // Only writes to evidenceAlignmentResult metadata; does NOT patch publicDecisionOutput.
+      try {
+        const evidenceGateSession = await storage.getSession(sessionId);
+        const evidenceGateAI = (evidenceGateSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+        const isDecisionSessionForEvidence = evidenceGateAI.isDecisionSession === true;
+
+        if (isDecisionSessionForEvidence && evidenceGateAI.publicDecisionOutput) {
+          try {
+            const { runEvidenceAlignmentGate } = await import("./evidence-alignment-gate");
+            const evidencePhaseOutputs = (await storage.getAuditLogs(sessionId))
+              .filter(l => l.action === "phase_passed" && l.output)
+              .map(l => l.output || "")
+              .join("\n---\n");
+            const evidenceResult = await runEvidenceAlignmentGate(
+              sessionId,
+              evidenceGateAI.publicDecisionOutput as string,
+              evidencePhaseOutputs,
+              userInput,
+            );
+
+            // NOTE: Per Task #521, evidence repair MUST NOT mutate publicDecisionOutput post-delivery.
+            // Repair data is logged for diagnostics only.
+            await storage.createAuditLog({
+              sessionId,
+              action: "evidence_alignment_gate",
+              details: {
+                verdict: evidenceResult.verdict,
+                missingEvidence: evidenceResult.missingEvidence,
+                weakFields: evidenceResult.weakFields,
+                repairAttempted: evidenceResult.repairAttempted,
+                repairSucceeded: evidenceResult.repairSucceeded,
+                repairedFieldNames: Object.keys(evidenceResult.repairedFields),
+                reason: evidenceResult.reason,
+                note: "Post-delivery: repair applied to metadata only, publicDecisionOutput frozen",
+              },
+            });
+
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              evidenceAlignmentResult: {
+                verdict: evidenceResult.verdict,
+                missingEvidence: evidenceResult.missingEvidence,
+                weakFields: evidenceResult.weakFields,
+                repairAttempted: evidenceResult.repairAttempted,
+                repairSucceeded: evidenceResult.repairSucceeded,
+                repairedFields: Object.keys(evidenceResult.repairedFields),
+              },
+            });
+
+            if (evidenceResult.verdict !== "pass") {
+              console.warn(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: verdict=${evidenceResult.verdict} (post-delivery, metadata only — no output mutation)`);
+            } else {
+              console.log(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: verdict=pass (post-delivery metadata logged)`);
+            }
+          } catch (eaErr: any) {
+            console.warn(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: Gate error (post-delivery, non-fatal) — ${eaErr?.message?.slice(0, 200)}`);
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              evidenceAlignmentResult: {
+                verdict: "repairable",
+                missingEvidence: [],
+                weakFields: [],
+                repairAttempted: false,
+                repairSucceeded: false,
+                reason: `Gate error (post-delivery): ${eaErr?.message?.slice(0, 100)}`,
+              },
+            });
+          }
+        }
+      } catch (evidenceGateErr: any) {
+        console.error(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: Evidence gate outer error (post-delivery):`, evidenceGateErr);
+      }
+
+      // Terminal convergence (advisory post-delivery — cannot block or suppress delivered output)
+      try {
+        const terminalResult = await runTerminalConvergence(sessionId, { postDelivery: true });
+
+        if (terminalResult.converged) {
+          const convergedSession = await storage.getSession(sessionId);
+          const convergedAI = (convergedSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+          const isDecisionSession = convergedAI.isDecisionSession === true;
+          const certificateRequired = isDecisionSession && terminalResult.terminalState === DecisionTerminalState.VALID_DECISION;
+
+          let certificateGenerated = false;
+          let certificateSkipReason: string | null = null;
+          let certificateSkipCategory: string | null = null;
+          let certificateSkipCode: string | null = null;
+
+          try {
+            const { generateDecisionCertificate } = await import("./decision-certificate-generator");
+            const certResult = await generateDecisionCertificate(sessionId);
+            if (certResult.certificate) {
+              certificateGenerated = true;
+              console.log(`[FINALIZE] Session ${sessionId}: Decision certificate generated (hash=${certResult.certificate.certificateHash.slice(0, 16)}...)`);
+            } else {
+              certificateSkipReason = certResult.skipReason || "Certificate generator returned null";
+              certificateSkipCategory = certResult.skipCategory;
+              certificateSkipCode = certResult.skipCode;
+              console.warn(`[FINALIZE] Session ${sessionId}: Certificate generation skipped (category=${certificateSkipCategory}, code=${certificateSkipCode}): ${certificateSkipReason}`);
+            }
+          } catch (certErr: any) {
+            certificateSkipReason = certErr?.message || "Certificate generation threw an error";
+            certificateSkipCategory = "structural";
+            certificateSkipCode = "GENERATION_EXCEPTION";
+            console.error(`[FINALIZE] Session ${sessionId}: Certificate generation failed:`, certErr?.message);
+          }
+
+          const certOutcome = {
+            required: certificateRequired,
+            generated: certificateGenerated,
+            skipReason: certificateSkipReason,
+            skipCategory: certificateSkipCategory,
+            skipCode: certificateSkipCode,
+          };
+
+          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            certificateGenerated,
+            certificateSkipReason,
+            certificateSkipCategory,
+            certificateSkipCode,
+            certificateRequired,
+          });
+
+          // validateDecisionCompletionTruth — advisory only post-delivery, cannot suppress answer
+          if (certificateRequired && terminalResult.strictSerializationResult) {
+            const { validateDecisionCompletionTruth } = await import("./decision-validators");
+            const actualStrict = terminalResult.strictSerializationResult;
+            const actualDecisionState = terminalResult.decisionState || null;
+            const actualOutput = terminalResult.outputForTruth || "";
+
+            const convergedSessionForDegraded = await storage.getSession(sessionId);
+            const convergedAIForDegraded = (convergedSessionForDegraded?.adaptiveIntelligence as Record<string, unknown>) || {};
+            const degradedSubsystems = (convergedAIForDegraded.degradedSubsystems as Record<string, unknown>) || null;
+
+            const certTruth = validateDecisionCompletionTruth(
+              actualStrict,
+              actualOutput,
+              actualDecisionState,
+              certOutcome,
+              userInput,
+              degradedSubsystems,
+            );
+
+            if (!certTruth.passed) {
+              // Advisory failure — delivered output is NOT erased or suppressed
+              await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                decisionCompletionTruthPassed: false,
+                completionTruth: {
+                  verdict: "ADVISORY_FAILED",
+                  lockedBuilderUsed: actualStrict.lockedBuilderUsed === true,
+                  serializerPassed: actualStrict.serializerPassed === true,
+                  failures: certTruth.failures,
+                  fieldPresence: certTruth.audit.fieldPresence,
+                },
+                completionTruthFailureReason: certTruth.failures.join("; "),
+                completionTruthAdvisoryFailures: certTruth.advisoryFailures,
+                completionTruthAudit: certTruth.audit,
+              });
+              // Upgrade deliveryState to complete_with_warnings but do NOT fail the session
+              await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                deliveryState: "complete_with_warnings",
+                postDeliveryWarnings: certTruth.failures,
+              });
+              console.warn(`[TASK521-DELIVERY] Session ${sessionId}: completionTruth advisory failures (post-delivery, non-suppressing): ${certTruth.failures.join("; ")}`);
+            } else {
+              if (certTruth.advisoryFailures.length > 0) {
+                await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                  completionTruthAdvisoryFailures: certTruth.advisoryFailures,
+                  completionTruthAudit: certTruth.audit,
+                });
+              }
+              console.log(`[FINALIZE] Session ${sessionId}: Certificate truth gate PASSED (post-delivery advisory)`);
+            }
+          } else if (certificateRequired && !terminalResult.strictSerializationResult) {
+            // Advisory only — cannot suppress delivered output per Task #521
+            console.warn(`[TASK521-DELIVERY] Session ${sessionId}: Strict serialization metadata missing (post-delivery advisory — delivered output preserved)`);
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              deliveryState: "complete_with_warnings",
+              postDeliveryWarnings: ["Strict serialization metadata missing — advisory only (Task #521)"],
+            });
+          }
+
+          console.log(`[FINALIZE] Session ${sessionId}: Terminal convergence PASSED (post-delivery)`);
+        } else {
+          // Non-convergence after delivery — advisory warning, NOT a session failure
+          console.warn(`[TASK521-DELIVERY] Session ${sessionId}: Terminal convergence non-converged post-delivery (advisory): ${terminalResult.reason}`);
+          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            deliveryState: "complete_with_warnings",
+            postDeliveryWarnings: [`Terminal convergence non-converged post-delivery: ${terminalResult.reason}`],
+          });
+          await logSessionEvent(sessionId, "terminal_convergence_post_delivery_warning", {
+            reason: terminalResult.reason,
+            missingFields: terminalResult.missingFields,
+            note: "Post-delivery advisory — delivered output preserved",
+          });
+        }
+      } finally {
+        clearRunIntegrity(sessionId);
+      }
+
+      // ── TASK #521: certifyDecisionOutput (decision-validity-certifier) REMOVED ──
+      // Task #522 provides the replacement blocking validator.
+      // The old DVC certifier is not backgrounded — it is completely removed.
+      // ──────────────────────────────────────────────────────────────────────────
+
+      // Mark post-processing complete
+      const finalPostSession = await storage.getSession(sessionId);
+      const finalPostAI = (finalPostSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const currentDeliveryState = finalPostAI.deliveryState as DeliveryState | undefined;
+      if (currentDeliveryState === "post_processing" || currentDeliveryState === "delivered") {
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          deliveryState: "complete",
+          postProcessingCompletedAt: Date.now(),
+        });
+        console.log(`[TASK521-DELIVERY] Session ${sessionId}: Post-processing complete.`);
+      }
+    } catch (bgErr: unknown) {
+      console.error(`[TASK521-DELIVERY] Session ${sessionId}: Post-delivery background processing error:`, bgErr instanceof Error ? bgErr.message : String(bgErr));
     }
-  } catch (dvcErr: any) {
-    console.error(`[VALIDITY-CERT] Session ${sessionId}: Certifier error (non-fatal):`, dvcErr?.message);
-  }
+  })().catch((bgFatalErr: unknown) => {
+    console.error(`[TASK521-DELIVERY] Session ${sessionId}: Background IIFE fatal error:`, bgFatalErr instanceof Error ? bgFatalErr.message : String(bgFatalErr));
+  });
 
   return { ecpeSummary };
 }
@@ -1686,14 +1678,25 @@ interface TerminalConvergenceResult {
   outputForTruth?: string;
 }
 
-async function runTerminalConvergence(sessionId: number): Promise<TerminalConvergenceResult> {
+async function runTerminalConvergence(
+  sessionId: number,
+  opts: { postDelivery?: boolean } = {}
+): Promise<TerminalConvergenceResult> {
   const session = await storage.getSession(sessionId);
   if (!session) {
     return { converged: false, reason: "Session not found", missingFields: [] };
   }
 
   const ai = (session.adaptiveIntelligence as Record<string, unknown>) || {};
-  const publicOutput = (ai.publicDecisionOutput as string) || "";
+
+  // Post-delivery guard: read publicDecisionOutput from the frozen snapshot, not current AI.
+  // If postDelivery is set, we MUST NOT overwrite publicDecisionOutput.
+  const deliveredSnap = opts.postDelivery
+    ? (ai.deliveredPayloadSnapshot as { publicDecisionOutput: string | null } | undefined)
+    : null;
+  const publicOutput = deliveredSnap
+    ? (deliveredSnap.publicDecisionOutput || "")
+    : ((ai.publicDecisionOutput as string) || "");
   const integrity = sessionRunIntegrity.get(sessionId) || createRunIntegrity();
   const decisionState = ai.decisionState as DecisionState | undefined;
   const convergenceUserInput = (ai.userInput as string) || "";
@@ -1715,39 +1718,53 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
     console.log(`[TERMINAL-STATE] Session ${sessionId}: Resolved to ${resolution.terminalState} — ${resolution.reason}`);
 
     if (resolution.blocksOutput) {
-      const { serializePublicDecisionOutput } = await import("./decision-serializers");
-
-      const enforcedOutput = serializePublicDecisionOutput(decisionState, {
-        unrecoverableCorruption: integrity.unrecoverableCorruption,
-        corruptionDetected: integrity.corruptionDetected,
-        recoverySucceeded: integrity.recoverySucceeded,
-      }, { decisionInevitable: createActiveModeFromAI(ai).active, userInput: convergenceUserInput });
-
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
-        publicDecisionOutput: enforcedOutput,
-        terminalConvergence: {
-          converged: false,
-          reason: resolution.reason,
-          terminalState: resolution.terminalState,
-          runIntegrity: integrity.corruptionDetected ? integrity : undefined,
-        },
-      });
-
+      if (!opts.postDelivery) {
+        const { serializePublicDecisionOutput } = await import("./decision-serializers");
+        const enforcedOutput = serializePublicDecisionOutput(decisionState, {
+          unrecoverableCorruption: integrity.unrecoverableCorruption,
+          corruptionDetected: integrity.corruptionDetected,
+          recoverySucceeded: integrity.recoverySucceeded,
+        }, { decisionInevitable: createActiveModeFromAI(ai).active, userInput: convergenceUserInput });
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          publicDecisionOutput: enforcedOutput,
+          terminalConvergence: {
+            converged: false,
+            reason: resolution.reason,
+            terminalState: resolution.terminalState,
+            runIntegrity: integrity.corruptionDetected ? integrity : undefined,
+          },
+        });
+      } else {
+        // Post-delivery: write to metadata only — delivered payload is frozen
+        console.warn(`[TERMINAL-CONVERGENCE][POST-DELIVERY] Session ${sessionId}: Terminal state ${resolution.terminalState} blocks convergence (advisory — delivered payload preserved)`);
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          postDeliveryTerminalConvergenceBlocked: true,
+          postDeliveryTerminalConvergenceReason: resolution.reason,
+        });
+      }
       console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Terminal state ${resolution.terminalState} blocks convergence — ${resolution.reason}`);
       return { converged: false, reason: resolution.reason, missingFields: [], terminalState: resolution.terminalState };
     }
   } else if (integrity.unrecoverableCorruption) {
-    const { LOCKED_FAILURE_RESPONSE } = await import("./decision-serializers");
-    await storage.updateSessionAdaptiveIntelligence(sessionId, {
-      publicDecisionOutput: LOCKED_FAILURE_RESPONSE,
-      terminalState: DecisionTerminalState.CORRUPTED_EXECUTION,
-      terminalConvergence: {
-        converged: false,
-        reason: integrity.terminalFailureReason,
-        runIntegrity: integrity,
-      },
-    });
-
+    if (!opts.postDelivery) {
+      const { LOCKED_FAILURE_RESPONSE } = await import("./decision-serializers");
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        publicDecisionOutput: LOCKED_FAILURE_RESPONSE,
+        terminalState: DecisionTerminalState.CORRUPTED_EXECUTION,
+        terminalConvergence: {
+          converged: false,
+          reason: integrity.terminalFailureReason,
+          runIntegrity: integrity,
+        },
+      });
+    } else {
+      // Post-delivery: advisory only
+      console.warn(`[TERMINAL-CONVERGENCE][POST-DELIVERY] Session ${sessionId}: Unrecoverable corruption (advisory — delivered payload preserved)`);
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        postDeliveryCorruptionDetected: true,
+        postDeliveryCorruptionReason: integrity.terminalFailureReason,
+      });
+    }
     return { converged: false, reason: integrity.terminalFailureReason || "Unrecoverable corruption", missingFields: [], terminalState: DecisionTerminalState.CORRUPTED_EXECUTION };
   }
 
@@ -1785,10 +1802,12 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
       recoverySucceeded: integrity.recoverySucceeded,
     }, { decisionInevitable: inevitableMode.active, userInput: convergenceUserInput });
 
-    if (strictResult.output) {
+    if (strictResult.output && !opts.postDelivery) {
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
         publicDecisionOutput: strictResult.output,
       });
+    } else if (strictResult.output && opts.postDelivery) {
+      console.log(`[TERMINAL-CONVERGENCE][POST-DELIVERY] Session ${sessionId}: Strict serializer output suppressed — delivered payload is frozen`);
     }
 
     if (strictResult.reconciledConfidenceScore !== null && decisionState) {
@@ -1808,23 +1827,36 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
   const outputForTruth = strictResult?.output || publicOutput;
 
   if (!outputForTruth || outputForTruth.trim().length === 0) {
-    console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: No public output exists (strict serializer also failed) — persisting LOCKED_FAILURE_RESPONSE`);
-    const { LOCKED_FAILURE_RESPONSE } = await import("./decision-serializers");
-    await storage.updateSessionAdaptiveIntelligence(sessionId, {
-      publicDecisionOutput: LOCKED_FAILURE_RESPONSE,
-    });
+    if (!opts.postDelivery) {
+      console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: No public output exists (strict serializer also failed) — persisting LOCKED_FAILURE_RESPONSE`);
+      const { LOCKED_FAILURE_RESPONSE } = await import("./decision-serializers");
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        publicDecisionOutput: LOCKED_FAILURE_RESPONSE,
+      });
+    } else {
+      console.warn(`[TERMINAL-CONVERGENCE][POST-DELIVERY] Session ${sessionId}: No public output (advisory — delivered payload is frozen)`);
+    }
     return { converged: false, reason: "No public decision output produced", missingFields: ["publicDecisionOutput"], terminalState: DecisionTerminalState.INCOMPLETE_STATE };
   }
   if (!strictResult || !strictResult.strictSerializerUsed) {
-    console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Strict serializer was not used — persisting LOCKED_FAILURE_RESPONSE`);
-    const { LOCKED_FAILURE_RESPONSE } = await import("./decision-serializers");
-    await storage.updateSessionAdaptiveIntelligence(sessionId, {
-      publicDecisionOutput: LOCKED_FAILURE_RESPONSE,
-      decisionCompletionTruthPassed: false,
-      strictSerializerUsed: false,
-      serializerPassed: false,
-      completionTruthFailureReason: "Strict serializer not available (no decisionState)",
-    });
+    if (!opts.postDelivery) {
+      console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Strict serializer was not used — persisting LOCKED_FAILURE_RESPONSE`);
+      const { LOCKED_FAILURE_RESPONSE } = await import("./decision-serializers");
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        publicDecisionOutput: LOCKED_FAILURE_RESPONSE,
+        decisionCompletionTruthPassed: false,
+        strictSerializerUsed: false,
+        serializerPassed: false,
+        completionTruthFailureReason: "Strict serializer not available (no decisionState)",
+      });
+    } else {
+      console.warn(`[TERMINAL-CONVERGENCE][POST-DELIVERY] Session ${sessionId}: Strict serializer not used (advisory — delivered payload is frozen)`);
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        decisionCompletionTruthPassed: false,
+        strictSerializerUsed: false,
+        completionTruthFailureReason: "Strict serializer not available (post-delivery advisory)",
+      });
+    }
     return {
       converged: false,
       reason: "Strict serializer not available — decisionState missing",
@@ -1834,17 +1866,27 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
   }
 
   if (!strictResult.serializerPassed) {
-    console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Strict serializer FAILED — ${strictResult.failureReason} — persisting LOCKED_FAILURE_RESPONSE`);
-    const { LOCKED_FAILURE_RESPONSE } = await import("./decision-serializers");
-    await storage.updateSessionAdaptiveIntelligence(sessionId, {
-      publicDecisionOutput: LOCKED_FAILURE_RESPONSE,
-      decisionCompletionTruthPassed: false,
-      strictSerializerUsed: true,
-      serializerPassed: false,
-      sharpeningFailed: strictResult.sharpeningFailed,
-      sharpeningFallbackUsed: strictResult.sharpeningFallbackUsed,
-      completionTruthFailureReason: strictResult.failureReason,
-    });
+    if (!opts.postDelivery) {
+      console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Strict serializer FAILED — ${strictResult.failureReason} — persisting LOCKED_FAILURE_RESPONSE`);
+      const { LOCKED_FAILURE_RESPONSE } = await import("./decision-serializers");
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        publicDecisionOutput: LOCKED_FAILURE_RESPONSE,
+        decisionCompletionTruthPassed: false,
+        strictSerializerUsed: true,
+        serializerPassed: false,
+        sharpeningFailed: strictResult.sharpeningFailed,
+        sharpeningFallbackUsed: strictResult.sharpeningFallbackUsed,
+        completionTruthFailureReason: strictResult.failureReason,
+      });
+    } else {
+      console.warn(`[TERMINAL-CONVERGENCE][POST-DELIVERY] Session ${sessionId}: Strict serializer FAILED (advisory — delivered payload is frozen)`);
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        decisionCompletionTruthPassed: false,
+        strictSerializerUsed: true,
+        serializerPassed: false,
+        completionTruthFailureReason: `post-delivery advisory: ${strictResult.failureReason}`,
+      });
+    }
     return {
       converged: false,
       reason: `Strict serializer failed: ${strictResult.failureReason}`,

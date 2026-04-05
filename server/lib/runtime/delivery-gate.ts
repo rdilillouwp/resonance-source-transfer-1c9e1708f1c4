@@ -1,0 +1,178 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// DELIVERY GATE — Task #521 Post-Synthesis Step Classification Table
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// This file is the canonical authority on which post-synthesis steps block
+// delivery and which run asynchronously in the background.
+//
+// ┌─────────────────────────────────────────┬──────────────┬─────────────────┐
+// │ Post-Synthesis Step                     │ Disposition  │ Notes           │
+// ├─────────────────────────────────────────┼──────────────┼─────────────────┤
+// │ runDeliveryGate (this file)             │ BLOCKING     │ Structural only │
+// │ Hardlock check                          │ BLOCKING     │ Session aborted │
+// │ Empty/whitespace/null output check      │ BLOCKING     │ No content      │
+// │ Missing decision fields check           │ BLOCKING     │ Decision only   │
+// │ Null publicDecisionOutput on decision   │ BLOCKING     │ No bypass       │
+// ├─────────────────────────────────────────┼──────────────┼─────────────────┤
+// │ Route trace / timing summary            │ ASYNC        │ Advisory        │
+// │ VPR (pre- and post-synthesis)           │ ASYNC        │ Advisory        │
+// │ Evidence alignment repair               │ ASYNC        │ Metadata only,  │
+// │                                         │              │ no output write │
+// │ runTerminalConvergence { postDelivery } │ ASYNC        │ Mutations off   │
+// │ generateDecisionCertificate             │ ASYNC        │ Advisory        │
+// │ validateDecisionCompletionTruth         │ ASYNC        │ Advisory only   │
+// │ Quality gate / confidence evaluator     │ ASYNC        │ Advisory        │
+// │ Cognitive trust assessment              │ ASYNC        │ Advisory        │
+// │ Objective scoring                       │ ASYNC        │ Advisory        │
+// │ ECPE credibility report                 │ ASYNC        │ Advisory        │
+// │ applyFinalizationGate (post-delivery)   │ ASYNC        │ Metadata only,  │
+// │                                         │              │ cannot degrade  │
+// ├─────────────────────────────────────────┼──────────────┼─────────────────┤
+// │ runAllDecisionValidators                │ REMOVED      │ Task #522 repl. │
+// │ certifyDecisionOutput (DVC)             │ REMOVED      │ Task #522 repl. │
+// └─────────────────────────────────────────┴──────────────┴─────────────────┘
+//
+// DeliveryState lifecycle (authoritative sequence):
+//   processing → synthesizing → validating_for_delivery →
+//   delivered → post_processing →
+//   complete | complete_with_warnings | failed_structural
+//
+// "processing" emitted: at entry to finalizeSession (before any synthesis work)
+// "synthesizing" emitted: immediately before synthesizeFinalAnswer() is called
+// "validating_for_delivery" emitted: before runDeliveryGate() is invoked
+// "delivered" emitted: at gate passage — deliveredPayloadSnapshot frozen atomically
+// "post_processing" emitted: at start of fire-and-forget background IIFE
+// "complete" emitted: on successful background completion
+// "complete_with_warnings" emitted: on advisory failures in background
+// "failed_structural" emitted: on gate failure — delivery blocked
+// ═══════════════════════════════════════════════════════════════════════════
+
+export type DeliveryState =
+  | "processing"
+  | "synthesizing"
+  | "validating_for_delivery"
+  | "delivered"
+  | "post_processing"
+  | "complete"
+  | "complete_with_warnings"
+  | "failed_structural";
+
+export interface DeliveryGateResult {
+  passed: boolean;
+  deliveryState: DeliveryState;
+  structuralFailureReason: string | null;
+  warnings: string[];
+}
+
+export interface DeliveryPayload {
+  synthesizedOutput: string;
+  publicDecisionOutput: string | null;
+  isDecisionSession: boolean;
+  deliveredAt: number;
+  deliveryState: DeliveryState;
+  warnings: string[];
+}
+
+// Required public-facing fields that must be present in a decision session output.
+// Only the section header presence is checked — not semantic content.
+const REQUIRED_DECISION_FIELD_PATTERNS: Array<{ field: string; patterns: RegExp[] }> = [
+  {
+    field: "decision",
+    patterns: [/##\s*Decision/i, /\*\*Decision\*\*/i, /^Decision:/im],
+  },
+  {
+    field: "why",
+    patterns: [/##\s*Why/i, /\*\*Why\*\*/i, /^Why:/im],
+  },
+  {
+    field: "primaryRisk",
+    patterns: [/##\s*Risk/i, /\*\*Risk\*\*/i, /^Risk:/im, /^Primary Risk:/im],
+  },
+  {
+    field: "nextAction",
+    patterns: [/##\s*Next\s*(Step|Action)/i, /\*\*Next\s*(Step|Action)\*\*/i, /^Next\s*(Step|Action):/im, /^Action:/im],
+  },
+];
+
+function hasRequiredDecisionFields(publicOutput: string): { passed: boolean; missingFields: string[] } {
+  const missingFields: string[] = [];
+  for (const { field, patterns } of REQUIRED_DECISION_FIELD_PATTERNS) {
+    const present = patterns.some(p => p.test(publicOutput));
+    if (!present) {
+      missingFields.push(field);
+    }
+  }
+  return { passed: missingFields.length === 0, missingFields };
+}
+
+// True structural corruption signals only — not semantic quality checks.
+// These indicate the serializer produced a raw error token, not a real answer.
+const STRUCTURAL_CORRUPTION_SIGNALS: RegExp[] = [
+  /^undefined$/im,
+  /^null$/im,
+  /^\[object Object\]$/im,
+];
+
+function isStructurallyCorrupt(output: string): boolean {
+  const trimmed = output.trim();
+  if (!trimmed) return true;
+  return STRUCTURAL_CORRUPTION_SIGNALS.some(p => p.test(trimmed));
+}
+
+export function runDeliveryGate(params: {
+  isHardlocked: boolean;
+  synthesizedOutput: string | null;
+  publicDecisionOutput: string | null;
+  isDecisionSession: boolean;
+  sessionFailed: boolean;
+}): DeliveryGateResult {
+  const warnings: string[] = [];
+
+  if (params.isHardlocked) {
+    return {
+      passed: false,
+      deliveryState: "failed_structural",
+      structuralFailureReason: "Session is hardlocked — delivery blocked",
+      warnings,
+    };
+  }
+
+  if (params.isDecisionSession) {
+    // Decision sessions MUST have a structured publicDecisionOutput.
+    // Falling back to synthesizedOutput is not acceptable — it bypasses field checks.
+    if (!params.publicDecisionOutput || isStructurallyCorrupt(params.publicDecisionOutput)) {
+      return {
+        passed: false,
+        deliveryState: "failed_structural",
+        structuralFailureReason: "Decision session has no structured publicDecisionOutput — delivery blocked",
+        warnings,
+      };
+    }
+    const fieldCheck = hasRequiredDecisionFields(params.publicDecisionOutput);
+    if (!fieldCheck.passed) {
+      return {
+        passed: false,
+        deliveryState: "failed_structural",
+        structuralFailureReason: `Decision output missing required fields: ${fieldCheck.missingFields.join(", ")}`,
+        warnings,
+      };
+    }
+  } else {
+    const primaryOutput = params.synthesizedOutput || "";
+    if (isStructurallyCorrupt(primaryOutput)) {
+      return {
+        passed: false,
+        deliveryState: "failed_structural",
+        structuralFailureReason: "No deliverable output produced — synthesized output is empty or structurally corrupt",
+        warnings,
+      };
+    }
+  }
+
+  return {
+    passed: true,
+    deliveryState: "delivered",
+    structuralFailureReason: null,
+    warnings,
+  };
+}

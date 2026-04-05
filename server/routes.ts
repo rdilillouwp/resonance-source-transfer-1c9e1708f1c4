@@ -7154,6 +7154,13 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
           })
         : null;
 
+      // Task #521: deliveryState exposed to allow frontend to stop timer at "delivered"
+      // rather than waiting for post-processing to reach "complete".
+      const deliveryState = (sessionAI.deliveryState as string) || null;
+      const deliveredAt = (sessionAI.deliveredAt as number) || null;
+      const isDelivered = deliveryState === "delivered" || deliveryState === "post_processing"
+        || deliveryState === "complete" || deliveryState === "complete_with_warnings";
+
       res.json({
         sessionId,
         loopActive: activeSequentialLoops.has(sessionId),
@@ -7164,6 +7171,9 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         executingCount,
         serverStartedAt,
         serverCompletedAt,
+        deliveryState,
+        deliveredAt,
+        isDelivered,
         ...(certData ? { decisionValidityCertification: certData } : {}),
       });
     } catch (err: any) {

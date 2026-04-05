@@ -648,10 +648,16 @@ export default function PublicHome() {
           prevCompletedRef.current = newCount;
         }
 
+        // Task #521: isDelivered is true as soon as the delivery gate passes,
+        // before post-processing completes. Timer stops at delivery, not at post-processing end.
+        const isDelivered = data.isDelivered === true;
         const isTerminal = data.status === "completed" || data.status === "completed_with_errors" || data.status === "hardlocked" || data.status === "hardlocked_reviewable" || data.status === "knowledge_gap" || data.status === "cancelled" || data.status === "failed";
-        if (isTerminal) {
+        if (isDelivered || isTerminal) {
           if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
-          if (data.serverStartedAt && data.serverCompletedAt) {
+          if (data.serverStartedAt && data.deliveredAt) {
+            // Prefer deliveredAt (when output was frozen) over serverCompletedAt (post-processing end)
+            setElapsedSeconds(Math.floor((data.deliveredAt - data.serverStartedAt) / 1000));
+          } else if (data.serverStartedAt && data.serverCompletedAt) {
             setElapsedSeconds(Math.floor((data.serverCompletedAt - data.serverStartedAt) / 1000));
           }
           pollingStartTimeRef.current = null;
