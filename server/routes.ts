@@ -12264,7 +12264,8 @@ Be specific about content differences, not process details. Do not mention inter
       const protocolComplete = derivedFinalStatus
         ? derivedFinalStatus === "completed_successfully"
         : (status === "completed" && hasActualOutput && derivedOutputStatus === "delivered");
-      const synthesisInProgress = synthPhaseExec?.status === "executing" || status === "finalizing";
+      const synthesisInProgress = synthPhaseExec?.status === "executing";
+      const synthesisPassed = synthPhaseExec?.status === "passed";
 
       const tokenSummary = logs.reduce((acc, log) => {
         const d = log.details;
@@ -12381,6 +12382,7 @@ Be specific about content differences, not process details. Do not mention inter
         protocolOutput,
         protocolComplete,
         synthesisInProgress,
+        synthesisPassed,
         hardlockReason,
         knowledgeGapDetected,
         outputStatus: derivedOutputStatus,

@@ -1692,6 +1692,7 @@ export default function PublicHome() {
                                 isAdmin={isAdmin}
                                 sessionId={sessionId}
                                 synthesizing={synthesizing}
+                                synthesisPassed={status?.synthesisPassed}
                                 notifyEmail={notifyEmail}
                                 onNotifyEmailChange={setNotifyEmail}
                               />

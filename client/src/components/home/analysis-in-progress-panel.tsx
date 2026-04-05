@@ -51,6 +51,7 @@ function deriveActivityFeed(
   routePhaseCount: number,
   totalRetries: number,
   synthesisInProgress: boolean,
+  synthesisPassed: boolean,
   runState: RunState,
   phaseTimeline: PhaseTimelineEntry[],
 ): ActivityEntry[] {
@@ -89,7 +90,13 @@ function deriveActivityFeed(
     }
   }
 
-  if (synthesisInProgress) {
+  if (synthesisPassed) {
+    entries.push({
+      id: ++idCounter,
+      label: "Synthesizing output",
+      state: "completed",
+    });
+  } else if (synthesisInProgress) {
     entries.push({
       id: ++idCounter,
       label: "Synthesizing output",
@@ -183,6 +190,7 @@ export function AnalysisInProgressPanel({
   isAdmin,
   sessionId,
   synthesizing,
+  synthesisPassed,
   notifyEmail,
   onNotifyEmailChange,
 }: {
@@ -193,6 +201,7 @@ export function AnalysisInProgressPanel({
   isAdmin: boolean;
   sessionId?: number | null;
   synthesizing?: boolean;
+  synthesisPassed?: boolean;
   notifyEmail?: string;
   onNotifyEmailChange?: (email: string) => void;
 }) {
@@ -205,6 +214,7 @@ export function AnalysisInProgressPanel({
   const routePhaseCount = status?.routePhaseCount ?? 1;
   const totalRetries = status?.totalRetries ?? 0;
   const synthesisInProgress = synthesizing ?? !!status?.synthesisInProgress;
+  const synthesisDone = synthesisPassed ?? !!status?.synthesisPassed;
   const phaseTimeline = status?.phaseTimeline ?? [];
   const executionTrace = status?.executionTrace ?? null;
 
@@ -249,8 +259,8 @@ export function AnalysisInProgressPanel({
   }, [completedCount, routePhaseCount, runState]);
 
   const activityFeed = useMemo(
-    () => deriveActivityFeed(completedCount, routePhaseCount, totalRetries, synthesisInProgress, runState, phaseTimeline),
-    [completedCount, routePhaseCount, totalRetries, synthesisInProgress, runState, phaseTimeline],
+    () => deriveActivityFeed(completedCount, routePhaseCount, totalRetries, synthesisInProgress, synthesisDone, runState, phaseTimeline),
+    [completedCount, routePhaseCount, totalRetries, synthesisInProgress, synthesisDone, runState, phaseTimeline],
   );
 
   useEffect(() => {

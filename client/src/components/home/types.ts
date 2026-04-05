@@ -265,6 +265,7 @@ export interface PublicStatus {
   standardOutput: string | null; standardLoading: boolean; standardError: string | null;
   protocolOutput: string | null; protocolComplete: boolean;
   synthesisInProgress?: boolean;
+  synthesisPassed?: boolean;
   hardlockReason: string | null;
   knowledgeGapDetected?: boolean;
   phaseTimeline?: PhaseTimelineEntry[];
