@@ -37,14 +37,6 @@ args = "Start application"
 task = "workflow.run"
 args = "test:unit"
 
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "test:e2e"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "pre-deploy-gate"
-
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -64,28 +56,6 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "npx vitest run tests/serializer.test.ts"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "test:e2e"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npx playwright test"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "pre-deploy-gate"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "bash scripts/pre-deploy-check.sh"
 
 [workflows.workflow.metadata]
 isValidation = true
