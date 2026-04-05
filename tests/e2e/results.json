@@ -87,12 +87,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 5327,
+                      "duration": 5149,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:32:36.849Z",
+                      "startTime": "2026-04-05T02:17:23.174Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -121,12 +121,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 478,
+                      "duration": 419,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:32:42.498Z",
+                      "startTime": "2026-04-05T02:17:28.653Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -155,12 +155,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 3464,
+                      "duration": 3252,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:32:42.996Z",
+                      "startTime": "2026-04-05T02:17:29.089Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -189,7 +189,7 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 511,
+                      "duration": 393,
                       "errors": [],
                       "stdout": [],
                       "stderr": [
@@ -198,7 +198,7 @@
                         }
                       ],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:32:46.477Z",
+                      "startTime": "2026-04-05T02:17:32.354Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -237,12 +237,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "skipped",
-                      "duration": 81,
+                      "duration": 66,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:32:47.005Z",
+                      "startTime": "2026-04-05T02:17:32.764Z",
                       "annotations": [
                         {
                           "type": "skip",
@@ -281,12 +281,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1446,
+                      "duration": 1363,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:32:47.098Z",
+                      "startTime": "2026-04-05T02:17:32.842Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -332,12 +332,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 3372,
+                      "duration": 3321,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:32:48.591Z",
+                      "startTime": "2026-04-05T02:17:34.239Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -366,12 +366,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 482,
+                      "duration": 370,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:32:51.982Z",
+                      "startTime": "2026-04-05T02:17:37.577Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -400,12 +400,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 852,
+                      "duration": 741,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:32:52.474Z",
+                      "startTime": "2026-04-05T02:17:37.963Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -434,12 +434,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 854,
+                      "duration": 740,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:32:53.339Z",
+                      "startTime": "2026-04-05T02:17:38.718Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -468,12 +468,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 2441,
+                      "duration": 2340,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:32:54.206Z",
+                      "startTime": "2026-04-05T02:17:39.473Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -502,12 +502,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1420,
+                      "duration": 1363,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:32:56.660Z",
+                      "startTime": "2026-04-05T02:17:41.827Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -546,12 +546,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "skipped",
-                      "duration": 2443,
+                      "duration": 2321,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:32:58.096Z",
+                      "startTime": "2026-04-05T02:17:43.202Z",
                       "annotations": [
                         {
                           "type": "skip",
@@ -590,12 +590,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 2617,
+                      "duration": 2373,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:33:00.556Z",
+                      "startTime": "2026-04-05T02:17:45.536Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -624,12 +624,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 2408,
+                      "duration": 2316,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:33:03.207Z",
+                      "startTime": "2026-04-05T02:17:47.919Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -658,12 +658,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 434,
+                      "duration": 377,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:33:05.628Z",
+                      "startTime": "2026-04-05T02:17:50.250Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -692,12 +692,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 2343,
+                      "duration": 2301,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:33:06.077Z",
+                      "startTime": "2026-04-05T02:17:50.638Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -734,12 +734,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 1267,
+                      "duration": 1128,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:33:08.435Z",
+                      "startTime": "2026-04-05T02:17:52.949Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -768,12 +768,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 4127,
+                      "duration": 4066,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:33:09.716Z",
+                      "startTime": "2026-04-05T02:17:54.092Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -802,12 +802,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 4444,
+                      "duration": 3917,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:33:13.861Z",
+                      "startTime": "2026-04-05T02:17:58.169Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -836,12 +836,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 6623,
+                      "duration": 6028,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:33:18.332Z",
+                      "startTime": "2026-04-05T02:18:02.097Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -870,12 +870,12 @@
                       "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 11643,
+                      "duration": 11379,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:33:24.969Z",
+                      "startTime": "2026-04-05T02:18:08.136Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -898,7 +898,7 @@
           "specs": [
             {
               "title": "completed session: synthesized output is non-empty",
-              "ok": false,
+              "ok": true,
               "tags": [],
               "tests": [
                 {
@@ -911,48 +911,18 @@
                     {
                       "workerIndex": 0,
                       "parallelIndex": 0,
-                      "status": "failed",
-                      "duration": 476,
-                      "error": {
-                        "message": "Error: Invite code redemption failed (429): {\"message\":\"Too many attempts. Please wait before trying again.\"}",
-                        "stack": "Error: Invite code redemption failed (429): {\"message\":\"Too many attempts. Please wait before trying again.\"}\n    at setInviteCodeCookie (/home/runner/workspace/tests/e2e/protocol.spec.ts:80:11)\n    at runSession (/home/runner/workspace/tests/e2e/protocol.spec.ts:122:5)\n    at /home/runner/workspace/tests/e2e/protocol.spec.ts:492:20",
-                        "location": {
-                          "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
-                          "column": 11,
-                          "line": 80
-                        },
-                        "snippet": "\u001b[0m \u001b[90m 78 |\u001b[39m   \u001b[36mif\u001b[39m (\u001b[33m!\u001b[39mresponse\u001b[33m.\u001b[39mok()) {\n \u001b[90m 79 |\u001b[39m     \u001b[36mconst\u001b[39m body \u001b[33m=\u001b[39m \u001b[36mawait\u001b[39m response\u001b[33m.\u001b[39mjson()\u001b[33m.\u001b[39m\u001b[36mcatch\u001b[39m(() \u001b[33m=>\u001b[39m ({}))\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 80 |\u001b[39m     \u001b[36mthrow\u001b[39m \u001b[36mnew\u001b[39m \u001b[33mError\u001b[39m(\n \u001b[90m    |\u001b[39m           \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 81 |\u001b[39m       \u001b[32m`Invite code redemption failed (${response.status()}): ${JSON.stringify(body)}`\u001b[39m\n \u001b[90m 82 |\u001b[39m     )\u001b[33m;\u001b[39m\n \u001b[90m 83 |\u001b[39m   }\u001b[0m"
-                      },
-                      "errors": [
-                        {
-                          "location": {
-                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
-                            "column": 11,
-                            "line": 80
-                          },
-                          "message": "Error: Invite code redemption failed (429): {\"message\":\"Too many attempts. Please wait before trying again.\"}\n\n\u001b[0m \u001b[90m 78 |\u001b[39m   \u001b[36mif\u001b[39m (\u001b[33m!\u001b[39mresponse\u001b[33m.\u001b[39mok()) {\n \u001b[90m 79 |\u001b[39m     \u001b[36mconst\u001b[39m body \u001b[33m=\u001b[39m \u001b[36mawait\u001b[39m response\u001b[33m.\u001b[39mjson()\u001b[33m.\u001b[39m\u001b[36mcatch\u001b[39m(() \u001b[33m=>\u001b[39m ({}))\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 80 |\u001b[39m     \u001b[36mthrow\u001b[39m \u001b[36mnew\u001b[39m \u001b[33mError\u001b[39m(\n \u001b[90m    |\u001b[39m           \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 81 |\u001b[39m       \u001b[32m`Invite code redemption failed (${response.status()}): ${JSON.stringify(body)}`\u001b[39m\n \u001b[90m 82 |\u001b[39m     )\u001b[33m;\u001b[39m\n \u001b[90m 83 |\u001b[39m   }\u001b[0m\n\u001b[2m    at setInviteCodeCookie (/home/runner/workspace/tests/e2e/protocol.spec.ts:80:11)\u001b[22m\n\u001b[2m    at runSession (/home/runner/workspace/tests/e2e/protocol.spec.ts:122:5)\u001b[22m\n\u001b[2m    at /home/runner/workspace/tests/e2e/protocol.spec.ts:492:20\u001b[22m"
-                        }
-                      ],
+                      "status": "passed",
+                      "duration": 147358,
+                      "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:33:36.625Z",
+                      "startTime": "2026-04-05T02:18:19.534Z",
                       "annotations": [],
-                      "attachments": [
-                        {
-                          "name": "error-context",
-                          "contentType": "text/markdown",
-                          "path": "/home/runner/workspace/test-results/protocol-Tier-3C-Output-in-73bda-hesized-output-is-non-empty-chromium/error-context.md"
-                        }
-                      ],
-                      "errorLocation": {
-                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
-                        "column": 11,
-                        "line": 80
-                      }
+                      "attachments": []
                     }
                   ],
-                  "status": "unexpected"
+                  "status": "expected"
                 }
               ],
               "id": "2c960ed285739561ec94-7581feace20cbe42250d",
@@ -962,7 +932,7 @@
             },
             {
               "title": "completed session: output contains no internal field leaks",
-              "ok": false,
+              "ok": true,
               "tags": [],
               "tests": [
                 {
@@ -973,50 +943,20 @@
                   "projectName": "chromium",
                   "results": [
                     {
-                      "workerIndex": 1,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
-                      "status": "failed",
-                      "duration": 4805,
-                      "error": {
-                        "message": "Error: Invite code redemption failed (429): {\"message\":\"Too many attempts. Please wait before trying again.\"}",
-                        "stack": "Error: Invite code redemption failed (429): {\"message\":\"Too many attempts. Please wait before trying again.\"}\n    at setInviteCodeCookie (/home/runner/workspace/tests/e2e/protocol.spec.ts:80:11)\n    at runSession (/home/runner/workspace/tests/e2e/protocol.spec.ts:122:5)\n    at /home/runner/workspace/tests/e2e/protocol.spec.ts:508:20",
-                        "location": {
-                          "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
-                          "column": 11,
-                          "line": 80
-                        },
-                        "snippet": "\u001b[0m \u001b[90m 78 |\u001b[39m   \u001b[36mif\u001b[39m (\u001b[33m!\u001b[39mresponse\u001b[33m.\u001b[39mok()) {\n \u001b[90m 79 |\u001b[39m     \u001b[36mconst\u001b[39m body \u001b[33m=\u001b[39m \u001b[36mawait\u001b[39m response\u001b[33m.\u001b[39mjson()\u001b[33m.\u001b[39m\u001b[36mcatch\u001b[39m(() \u001b[33m=>\u001b[39m ({}))\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 80 |\u001b[39m     \u001b[36mthrow\u001b[39m \u001b[36mnew\u001b[39m \u001b[33mError\u001b[39m(\n \u001b[90m    |\u001b[39m           \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 81 |\u001b[39m       \u001b[32m`Invite code redemption failed (${response.status()}): ${JSON.stringify(body)}`\u001b[39m\n \u001b[90m 82 |\u001b[39m     )\u001b[33m;\u001b[39m\n \u001b[90m 83 |\u001b[39m   }\u001b[0m"
-                      },
-                      "errors": [
-                        {
-                          "location": {
-                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
-                            "column": 11,
-                            "line": 80
-                          },
-                          "message": "Error: Invite code redemption failed (429): {\"message\":\"Too many attempts. Please wait before trying again.\"}\n\n\u001b[0m \u001b[90m 78 |\u001b[39m   \u001b[36mif\u001b[39m (\u001b[33m!\u001b[39mresponse\u001b[33m.\u001b[39mok()) {\n \u001b[90m 79 |\u001b[39m     \u001b[36mconst\u001b[39m body \u001b[33m=\u001b[39m \u001b[36mawait\u001b[39m response\u001b[33m.\u001b[39mjson()\u001b[33m.\u001b[39m\u001b[36mcatch\u001b[39m(() \u001b[33m=>\u001b[39m ({}))\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 80 |\u001b[39m     \u001b[36mthrow\u001b[39m \u001b[36mnew\u001b[39m \u001b[33mError\u001b[39m(\n \u001b[90m    |\u001b[39m           \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 81 |\u001b[39m       \u001b[32m`Invite code redemption failed (${response.status()}): ${JSON.stringify(body)}`\u001b[39m\n \u001b[90m 82 |\u001b[39m     )\u001b[33m;\u001b[39m\n \u001b[90m 83 |\u001b[39m   }\u001b[0m\n\u001b[2m    at setInviteCodeCookie (/home/runner/workspace/tests/e2e/protocol.spec.ts:80:11)\u001b[22m\n\u001b[2m    at runSession (/home/runner/workspace/tests/e2e/protocol.spec.ts:122:5)\u001b[22m\n\u001b[2m    at /home/runner/workspace/tests/e2e/protocol.spec.ts:508:20\u001b[22m"
-                        }
-                      ],
+                      "status": "passed",
+                      "duration": 153026,
+                      "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:33:37.819Z",
+                      "startTime": "2026-04-05T02:20:46.910Z",
                       "annotations": [],
-                      "attachments": [
-                        {
-                          "name": "error-context",
-                          "contentType": "text/markdown",
-                          "path": "/home/runner/workspace/test-results/protocol-Tier-3C-Output-in-91b68-ins-no-internal-field-leaks-chromium/error-context.md"
-                        }
-                      ],
-                      "errorLocation": {
-                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
-                        "column": 11,
-                        "line": 80
-                      }
+                      "attachments": []
                     }
                   ],
-                  "status": "unexpected"
+                  "status": "expected"
                 }
               ],
               "id": "2c960ed285739561ec94-58a0a79df3dfbee90a57",
@@ -1026,7 +966,7 @@
             },
             {
               "title": "completed session: output contains no template artifact strings",
-              "ok": false,
+              "ok": true,
               "tags": [],
               "tests": [
                 {
@@ -1037,50 +977,20 @@
                   "projectName": "chromium",
                   "results": [
                     {
-                      "workerIndex": 2,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
-                      "status": "failed",
-                      "duration": 4727,
-                      "error": {
-                        "message": "Error: Invite code redemption failed (429): {\"message\":\"Too many attempts. Please wait before trying again.\"}",
-                        "stack": "Error: Invite code redemption failed (429): {\"message\":\"Too many attempts. Please wait before trying again.\"}\n    at setInviteCodeCookie (/home/runner/workspace/tests/e2e/protocol.spec.ts:80:11)\n    at runSession (/home/runner/workspace/tests/e2e/protocol.spec.ts:122:5)\n    at /home/runner/workspace/tests/e2e/protocol.spec.ts:526:20",
-                        "location": {
-                          "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
-                          "column": 11,
-                          "line": 80
-                        },
-                        "snippet": "\u001b[0m \u001b[90m 78 |\u001b[39m   \u001b[36mif\u001b[39m (\u001b[33m!\u001b[39mresponse\u001b[33m.\u001b[39mok()) {\n \u001b[90m 79 |\u001b[39m     \u001b[36mconst\u001b[39m body \u001b[33m=\u001b[39m \u001b[36mawait\u001b[39m response\u001b[33m.\u001b[39mjson()\u001b[33m.\u001b[39m\u001b[36mcatch\u001b[39m(() \u001b[33m=>\u001b[39m ({}))\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 80 |\u001b[39m     \u001b[36mthrow\u001b[39m \u001b[36mnew\u001b[39m \u001b[33mError\u001b[39m(\n \u001b[90m    |\u001b[39m           \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 81 |\u001b[39m       \u001b[32m`Invite code redemption failed (${response.status()}): ${JSON.stringify(body)}`\u001b[39m\n \u001b[90m 82 |\u001b[39m     )\u001b[33m;\u001b[39m\n \u001b[90m 83 |\u001b[39m   }\u001b[0m"
-                      },
-                      "errors": [
-                        {
-                          "location": {
-                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
-                            "column": 11,
-                            "line": 80
-                          },
-                          "message": "Error: Invite code redemption failed (429): {\"message\":\"Too many attempts. Please wait before trying again.\"}\n\n\u001b[0m \u001b[90m 78 |\u001b[39m   \u001b[36mif\u001b[39m (\u001b[33m!\u001b[39mresponse\u001b[33m.\u001b[39mok()) {\n \u001b[90m 79 |\u001b[39m     \u001b[36mconst\u001b[39m body \u001b[33m=\u001b[39m \u001b[36mawait\u001b[39m response\u001b[33m.\u001b[39mjson()\u001b[33m.\u001b[39m\u001b[36mcatch\u001b[39m(() \u001b[33m=>\u001b[39m ({}))\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 80 |\u001b[39m     \u001b[36mthrow\u001b[39m \u001b[36mnew\u001b[39m \u001b[33mError\u001b[39m(\n \u001b[90m    |\u001b[39m           \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 81 |\u001b[39m       \u001b[32m`Invite code redemption failed (${response.status()}): ${JSON.stringify(body)}`\u001b[39m\n \u001b[90m 82 |\u001b[39m     )\u001b[33m;\u001b[39m\n \u001b[90m 83 |\u001b[39m   }\u001b[0m\n\u001b[2m    at setInviteCodeCookie (/home/runner/workspace/tests/e2e/protocol.spec.ts:80:11)\u001b[22m\n\u001b[2m    at runSession (/home/runner/workspace/tests/e2e/protocol.spec.ts:122:5)\u001b[22m\n\u001b[2m    at /home/runner/workspace/tests/e2e/protocol.spec.ts:526:20\u001b[22m"
-                        }
-                      ],
+                      "status": "passed",
+                      "duration": 146968,
+                      "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:33:43.724Z",
+                      "startTime": "2026-04-05T02:23:19.947Z",
                       "annotations": [],
-                      "attachments": [
-                        {
-                          "name": "error-context",
-                          "contentType": "text/markdown",
-                          "path": "/home/runner/workspace/test-results/protocol-Tier-3C-Output-in-b343f-o-template-artifact-strings-chromium/error-context.md"
-                        }
-                      ],
-                      "errorLocation": {
-                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
-                        "column": 11,
-                        "line": 80
-                      }
+                      "attachments": []
                     }
                   ],
-                  "status": "unexpected"
+                  "status": "expected"
                 }
               ],
               "id": "2c960ed285739561ec94-0fdb2cb772a950fd262d",
@@ -1090,7 +1000,7 @@
             },
             {
               "title": "completed session: result panel renders without crash",
-              "ok": false,
+              "ok": true,
               "tags": [],
               "tests": [
                 {
@@ -1101,50 +1011,20 @@
                   "projectName": "chromium",
                   "results": [
                     {
-                      "workerIndex": 3,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
-                      "status": "failed",
-                      "duration": 5648,
-                      "error": {
-                        "message": "Error: Invite code redemption failed (429): {\"message\":\"Too many attempts. Please wait before trying again.\"}",
-                        "stack": "Error: Invite code redemption failed (429): {\"message\":\"Too many attempts. Please wait before trying again.\"}\n    at setInviteCodeCookie (/home/runner/workspace/tests/e2e/protocol.spec.ts:80:11)\n    at runSession (/home/runner/workspace/tests/e2e/protocol.spec.ts:122:5)\n    at /home/runner/workspace/tests/e2e/protocol.spec.ts:544:5",
-                        "location": {
-                          "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
-                          "column": 11,
-                          "line": 80
-                        },
-                        "snippet": "\u001b[0m \u001b[90m 78 |\u001b[39m   \u001b[36mif\u001b[39m (\u001b[33m!\u001b[39mresponse\u001b[33m.\u001b[39mok()) {\n \u001b[90m 79 |\u001b[39m     \u001b[36mconst\u001b[39m body \u001b[33m=\u001b[39m \u001b[36mawait\u001b[39m response\u001b[33m.\u001b[39mjson()\u001b[33m.\u001b[39m\u001b[36mcatch\u001b[39m(() \u001b[33m=>\u001b[39m ({}))\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 80 |\u001b[39m     \u001b[36mthrow\u001b[39m \u001b[36mnew\u001b[39m \u001b[33mError\u001b[39m(\n \u001b[90m    |\u001b[39m           \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 81 |\u001b[39m       \u001b[32m`Invite code redemption failed (${response.status()}): ${JSON.stringify(body)}`\u001b[39m\n \u001b[90m 82 |\u001b[39m     )\u001b[33m;\u001b[39m\n \u001b[90m 83 |\u001b[39m   }\u001b[0m"
-                      },
-                      "errors": [
-                        {
-                          "location": {
-                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
-                            "column": 11,
-                            "line": 80
-                          },
-                          "message": "Error: Invite code redemption failed (429): {\"message\":\"Too many attempts. Please wait before trying again.\"}\n\n\u001b[0m \u001b[90m 78 |\u001b[39m   \u001b[36mif\u001b[39m (\u001b[33m!\u001b[39mresponse\u001b[33m.\u001b[39mok()) {\n \u001b[90m 79 |\u001b[39m     \u001b[36mconst\u001b[39m body \u001b[33m=\u001b[39m \u001b[36mawait\u001b[39m response\u001b[33m.\u001b[39mjson()\u001b[33m.\u001b[39m\u001b[36mcatch\u001b[39m(() \u001b[33m=>\u001b[39m ({}))\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 80 |\u001b[39m     \u001b[36mthrow\u001b[39m \u001b[36mnew\u001b[39m \u001b[33mError\u001b[39m(\n \u001b[90m    |\u001b[39m           \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 81 |\u001b[39m       \u001b[32m`Invite code redemption failed (${response.status()}): ${JSON.stringify(body)}`\u001b[39m\n \u001b[90m 82 |\u001b[39m     )\u001b[33m;\u001b[39m\n \u001b[90m 83 |\u001b[39m   }\u001b[0m\n\u001b[2m    at setInviteCodeCookie (/home/runner/workspace/tests/e2e/protocol.spec.ts:80:11)\u001b[22m\n\u001b[2m    at runSession (/home/runner/workspace/tests/e2e/protocol.spec.ts:122:5)\u001b[22m\n\u001b[2m    at /home/runner/workspace/tests/e2e/protocol.spec.ts:544:5\u001b[22m"
-                        }
-                      ],
+                      "status": "passed",
+                      "duration": 318597,
+                      "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:33:49.454Z",
+                      "startTime": "2026-04-05T02:25:46.928Z",
                       "annotations": [],
-                      "attachments": [
-                        {
-                          "name": "error-context",
-                          "contentType": "text/markdown",
-                          "path": "/home/runner/workspace/test-results/protocol-Tier-3C-Output-in-6e0c9-panel-renders-without-crash-chromium/error-context.md"
-                        }
-                      ],
-                      "errorLocation": {
-                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
-                        "column": 11,
-                        "line": 80
-                      }
+                      "attachments": []
                     }
                   ],
-                  "status": "unexpected"
+                  "status": "expected"
                 }
               ],
               "id": "2c960ed285739561ec94-113f95aa452a0ccef37a",
@@ -1154,7 +1034,7 @@
             },
             {
               "title": "long-form prompt: synthesized output is non-empty and complete",
-              "ok": false,
+              "ok": true,
               "tags": [],
               "tests": [
                 {
@@ -1165,50 +1045,20 @@
                   "projectName": "chromium",
                   "results": [
                     {
-                      "workerIndex": 4,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
-                      "status": "failed",
-                      "duration": 5064,
-                      "error": {
-                        "message": "Error: Invite code redemption failed (429): {\"message\":\"Too many attempts. Please wait before trying again.\"}",
-                        "stack": "Error: Invite code redemption failed (429): {\"message\":\"Too many attempts. Please wait before trying again.\"}\n    at setInviteCodeCookie (/home/runner/workspace/tests/e2e/protocol.spec.ts:80:11)\n    at runSession (/home/runner/workspace/tests/e2e/protocol.spec.ts:122:5)\n    at /home/runner/workspace/tests/e2e/protocol.spec.ts:564:20",
-                        "location": {
-                          "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
-                          "column": 11,
-                          "line": 80
-                        },
-                        "snippet": "\u001b[0m \u001b[90m 78 |\u001b[39m   \u001b[36mif\u001b[39m (\u001b[33m!\u001b[39mresponse\u001b[33m.\u001b[39mok()) {\n \u001b[90m 79 |\u001b[39m     \u001b[36mconst\u001b[39m body \u001b[33m=\u001b[39m \u001b[36mawait\u001b[39m response\u001b[33m.\u001b[39mjson()\u001b[33m.\u001b[39m\u001b[36mcatch\u001b[39m(() \u001b[33m=>\u001b[39m ({}))\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 80 |\u001b[39m     \u001b[36mthrow\u001b[39m \u001b[36mnew\u001b[39m \u001b[33mError\u001b[39m(\n \u001b[90m    |\u001b[39m           \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 81 |\u001b[39m       \u001b[32m`Invite code redemption failed (${response.status()}): ${JSON.stringify(body)}`\u001b[39m\n \u001b[90m 82 |\u001b[39m     )\u001b[33m;\u001b[39m\n \u001b[90m 83 |\u001b[39m   }\u001b[0m"
-                      },
-                      "errors": [
-                        {
-                          "location": {
-                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
-                            "column": 11,
-                            "line": 80
-                          },
-                          "message": "Error: Invite code redemption failed (429): {\"message\":\"Too many attempts. Please wait before trying again.\"}\n\n\u001b[0m \u001b[90m 78 |\u001b[39m   \u001b[36mif\u001b[39m (\u001b[33m!\u001b[39mresponse\u001b[33m.\u001b[39mok()) {\n \u001b[90m 79 |\u001b[39m     \u001b[36mconst\u001b[39m body \u001b[33m=\u001b[39m \u001b[36mawait\u001b[39m response\u001b[33m.\u001b[39mjson()\u001b[33m.\u001b[39m\u001b[36mcatch\u001b[39m(() \u001b[33m=>\u001b[39m ({}))\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 80 |\u001b[39m     \u001b[36mthrow\u001b[39m \u001b[36mnew\u001b[39m \u001b[33mError\u001b[39m(\n \u001b[90m    |\u001b[39m           \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 81 |\u001b[39m       \u001b[32m`Invite code redemption failed (${response.status()}): ${JSON.stringify(body)}`\u001b[39m\n \u001b[90m 82 |\u001b[39m     )\u001b[33m;\u001b[39m\n \u001b[90m 83 |\u001b[39m   }\u001b[0m\n\u001b[2m    at setInviteCodeCookie (/home/runner/workspace/tests/e2e/protocol.spec.ts:80:11)\u001b[22m\n\u001b[2m    at runSession (/home/runner/workspace/tests/e2e/protocol.spec.ts:122:5)\u001b[22m\n\u001b[2m    at /home/runner/workspace/tests/e2e/protocol.spec.ts:564:20\u001b[22m"
-                        }
-                      ],
+                      "status": "passed",
+                      "duration": 229920,
+                      "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:33:56.225Z",
+                      "startTime": "2026-04-05T02:31:05.542Z",
                       "annotations": [],
-                      "attachments": [
-                        {
-                          "name": "error-context",
-                          "contentType": "text/markdown",
-                          "path": "/home/runner/workspace/test-results/protocol-Tier-3C-Output-in-f3a6e-t-is-non-empty-and-complete-chromium/error-context.md"
-                        }
-                      ],
-                      "errorLocation": {
-                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
-                        "column": 11,
-                        "line": 80
-                      }
+                      "attachments": []
                     }
                   ],
-                  "status": "unexpected"
+                  "status": "expected"
                 }
               ],
               "id": "2c960ed285739561ec94-ea12b5039cea32d15b5e",
@@ -1221,12 +1071,12 @@
         {
           "title": "Tier 3D: IDM feature-path tests (IDM execution branch only)",
           "file": "protocol.spec.ts",
-          "line": 602,
+          "line": 603,
           "column": 6,
           "specs": [
             {
               "title": "[IDM] happy-path: short prompt produces all IDM output sections",
-              "ok": false,
+              "ok": true,
               "tags": [],
               "tests": [
                 {
@@ -1237,55 +1087,25 @@
                   "projectName": "chromium",
                   "results": [
                     {
-                      "workerIndex": 5,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
-                      "status": "failed",
-                      "duration": 4881,
-                      "error": {
-                        "message": "Error: Invite code redemption failed (429): {\"message\":\"Too many attempts. Please wait before trying again.\"}",
-                        "stack": "Error: Invite code redemption failed (429): {\"message\":\"Too many attempts. Please wait before trying again.\"}\n    at setInviteCodeCookie (/home/runner/workspace/tests/e2e/protocol.spec.ts:80:11)\n    at runSession (/home/runner/workspace/tests/e2e/protocol.spec.ts:122:5)\n    at /home/runner/workspace/tests/e2e/protocol.spec.ts:618:20",
-                        "location": {
-                          "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
-                          "column": 11,
-                          "line": 80
-                        },
-                        "snippet": "\u001b[0m \u001b[90m 78 |\u001b[39m   \u001b[36mif\u001b[39m (\u001b[33m!\u001b[39mresponse\u001b[33m.\u001b[39mok()) {\n \u001b[90m 79 |\u001b[39m     \u001b[36mconst\u001b[39m body \u001b[33m=\u001b[39m \u001b[36mawait\u001b[39m response\u001b[33m.\u001b[39mjson()\u001b[33m.\u001b[39m\u001b[36mcatch\u001b[39m(() \u001b[33m=>\u001b[39m ({}))\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 80 |\u001b[39m     \u001b[36mthrow\u001b[39m \u001b[36mnew\u001b[39m \u001b[33mError\u001b[39m(\n \u001b[90m    |\u001b[39m           \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 81 |\u001b[39m       \u001b[32m`Invite code redemption failed (${response.status()}): ${JSON.stringify(body)}`\u001b[39m\n \u001b[90m 82 |\u001b[39m     )\u001b[33m;\u001b[39m\n \u001b[90m 83 |\u001b[39m   }\u001b[0m"
-                      },
-                      "errors": [
-                        {
-                          "location": {
-                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
-                            "column": 11,
-                            "line": 80
-                          },
-                          "message": "Error: Invite code redemption failed (429): {\"message\":\"Too many attempts. Please wait before trying again.\"}\n\n\u001b[0m \u001b[90m 78 |\u001b[39m   \u001b[36mif\u001b[39m (\u001b[33m!\u001b[39mresponse\u001b[33m.\u001b[39mok()) {\n \u001b[90m 79 |\u001b[39m     \u001b[36mconst\u001b[39m body \u001b[33m=\u001b[39m \u001b[36mawait\u001b[39m response\u001b[33m.\u001b[39mjson()\u001b[33m.\u001b[39m\u001b[36mcatch\u001b[39m(() \u001b[33m=>\u001b[39m ({}))\u001b[33m;\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 80 |\u001b[39m     \u001b[36mthrow\u001b[39m \u001b[36mnew\u001b[39m \u001b[33mError\u001b[39m(\n \u001b[90m    |\u001b[39m           \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 81 |\u001b[39m       \u001b[32m`Invite code redemption failed (${response.status()}): ${JSON.stringify(body)}`\u001b[39m\n \u001b[90m 82 |\u001b[39m     )\u001b[33m;\u001b[39m\n \u001b[90m 83 |\u001b[39m   }\u001b[0m\n\u001b[2m    at setInviteCodeCookie (/home/runner/workspace/tests/e2e/protocol.spec.ts:80:11)\u001b[22m\n\u001b[2m    at runSession (/home/runner/workspace/tests/e2e/protocol.spec.ts:122:5)\u001b[22m\n\u001b[2m    at /home/runner/workspace/tests/e2e/protocol.spec.ts:618:20\u001b[22m"
-                        }
-                      ],
+                      "status": "passed",
+                      "duration": 213128,
+                      "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:34:02.321Z",
+                      "startTime": "2026-04-05T02:34:55.476Z",
                       "annotations": [],
-                      "attachments": [
-                        {
-                          "name": "error-context",
-                          "contentType": "text/markdown",
-                          "path": "/home/runner/workspace/test-results/protocol-Tier-3D-IDM-featu-d5b90-ces-all-IDM-output-sections-chromium/error-context.md"
-                        }
-                      ],
-                      "errorLocation": {
-                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
-                        "column": 11,
-                        "line": 80
-                      }
+                      "attachments": []
                     }
                   ],
-                  "status": "unexpected"
+                  "status": "expected"
                 }
               ],
               "id": "2c960ed285739561ec94-2834c8773e381546483c",
               "file": "protocol.spec.ts",
-              "line": 614,
+              "line": 615,
               "column": 3
             },
             {
@@ -1301,15 +1121,15 @@
                   "projectName": "chromium",
                   "results": [
                     {
-                      "workerIndex": 6,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 331818,
+                      "duration": 222838,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:34:08.228Z",
+                      "startTime": "2026-04-05T02:38:28.615Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1319,7 +1139,7 @@
               ],
               "id": "2c960ed285739561ec94-c734cf4b3283a64c0ed7",
               "file": "protocol.spec.ts",
-              "line": 631,
+              "line": 632,
               "column": 3
             },
             {
@@ -1335,15 +1155,15 @@
                   "projectName": "chromium",
                   "results": [
                     {
-                      "workerIndex": 6,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
                       "status": "passed",
-                      "duration": 189758,
+                      "duration": 165024,
                       "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:39:40.403Z",
+                      "startTime": "2026-04-05T02:42:11.464Z",
                       "annotations": [],
                       "attachments": []
                     }
@@ -1353,12 +1173,12 @@
               ],
               "id": "2c960ed285739561ec94-b1331525234ab0fbd99c",
               "file": "protocol.spec.ts",
-              "line": 657,
+              "line": 658,
               "column": 3
             },
             {
               "title": "[IDM] reversal section must have >= 2 bullets when 'unless' keyword is present",
-              "ok": false,
+              "ok": true,
               "tags": [],
               "tests": [
                 {
@@ -1369,55 +1189,25 @@
                   "projectName": "chromium",
                   "results": [
                     {
-                      "workerIndex": 6,
+                      "workerIndex": 0,
                       "parallelIndex": 0,
-                      "status": "failed",
-                      "duration": 905183,
-                      "error": {
-                        "message": "TimeoutError: page.waitForSelector: Timeout 900000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('[data-testid=\"output-text-content\"]') to be visible\u001b[22m\n",
-                        "stack": "TimeoutError: page.waitForSelector: Timeout 900000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('[data-testid=\"output-text-content\"]') to be visible\u001b[22m\n\n    at waitForCompletion (/home/runner/workspace/tests/e2e/protocol.spec.ts:102:14)\n    at runSession (/home/runner/workspace/tests/e2e/protocol.spec.ts:140:3)\n    at /home/runner/workspace/tests/e2e/protocol.spec.ts:695:20",
-                        "location": {
-                          "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
-                          "column": 14,
-                          "line": 102
-                        },
-                        "snippet": "\u001b[0m \u001b[90m 100 |\u001b[39m   })\u001b[33m;\u001b[39m\n \u001b[90m 101 |\u001b[39m   \u001b[90m// Also wait for the actual output content to be rendered\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 102 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'[data-testid=\"output-text-content\"]'\u001b[39m\u001b[33m,\u001b[39m {\n \u001b[90m     |\u001b[39m              \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 103 |\u001b[39m     timeout\u001b[33m:\u001b[39m \u001b[33mSESSION_TIMEOUT_MS\u001b[39m\u001b[33m,\u001b[39m\n \u001b[90m 104 |\u001b[39m   })\u001b[33m;\u001b[39m\n \u001b[90m 105 |\u001b[39m }\u001b[0m"
-                      },
-                      "errors": [
-                        {
-                          "location": {
-                            "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
-                            "column": 14,
-                            "line": 102
-                          },
-                          "message": "TimeoutError: page.waitForSelector: Timeout 900000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('[data-testid=\"output-text-content\"]') to be visible\u001b[22m\n\n\n\u001b[0m \u001b[90m 100 |\u001b[39m   })\u001b[33m;\u001b[39m\n \u001b[90m 101 |\u001b[39m   \u001b[90m// Also wait for the actual output content to be rendered\u001b[39m\n\u001b[31m\u001b[1m>\u001b[22m\u001b[39m\u001b[90m 102 |\u001b[39m   \u001b[36mawait\u001b[39m page\u001b[33m.\u001b[39mwaitForSelector(\u001b[32m'[data-testid=\"output-text-content\"]'\u001b[39m\u001b[33m,\u001b[39m {\n \u001b[90m     |\u001b[39m              \u001b[31m\u001b[1m^\u001b[22m\u001b[39m\n \u001b[90m 103 |\u001b[39m     timeout\u001b[33m:\u001b[39m \u001b[33mSESSION_TIMEOUT_MS\u001b[39m\u001b[33m,\u001b[39m\n \u001b[90m 104 |\u001b[39m   })\u001b[33m;\u001b[39m\n \u001b[90m 105 |\u001b[39m }\u001b[0m\n\u001b[2m    at waitForCompletion (/home/runner/workspace/tests/e2e/protocol.spec.ts:102:14)\u001b[22m\n\u001b[2m    at runSession (/home/runner/workspace/tests/e2e/protocol.spec.ts:140:3)\u001b[22m\n\u001b[2m    at /home/runner/workspace/tests/e2e/protocol.spec.ts:695:20\u001b[22m"
-                        }
-                      ],
+                      "status": "passed",
+                      "duration": 141907,
+                      "errors": [],
                       "stdout": [],
                       "stderr": [],
                       "retry": 0,
-                      "startTime": "2026-04-04T22:42:50.179Z",
+                      "startTime": "2026-04-05T02:44:56.498Z",
                       "annotations": [],
-                      "attachments": [
-                        {
-                          "name": "error-context",
-                          "contentType": "text/markdown",
-                          "path": "/home/runner/workspace/test-results/protocol-Tier-3D-IDM-featu-44555-n-unless-keyword-is-present-chromium/error-context.md"
-                        }
-                      ],
-                      "errorLocation": {
-                        "file": "/home/runner/workspace/tests/e2e/protocol.spec.ts",
-                        "column": 14,
-                        "line": 102
-                      }
+                      "attachments": []
                     }
                   ],
-                  "status": "unexpected"
+                  "status": "expected"
                 }
               ],
               "id": "2c960ed285739561ec94-1f595881ff511949f186",
               "file": "protocol.spec.ts",
-              "line": 691,
+              "line": 692,
               "column": 3
             }
           ]
@@ -1427,11 +1217,11 @@
   ],
   "errors": [],
   "stats": {
-    "startTime": "2026-04-04T22:32:36.251Z",
-    "duration": 1519207.563,
-    "expected": 22,
+    "startTime": "2026-04-05T02:17:22.612Z",
+    "duration": 1795889.557,
+    "expected": 29,
     "skipped": 2,
-    "unexpected": 7,
+    "unexpected": 0,
     "flaky": 0
   }
 }
