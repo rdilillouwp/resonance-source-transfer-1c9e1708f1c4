@@ -115,11 +115,18 @@ export function useEta(
     const remaining = routePhaseCount - completedCount;
     if (remaining <= 0) return null;
 
-    if (completedCount <= 0 || elapsedSeconds <= 0) {
+    const MIN_SECS_PER_PHASE = 30;
+
+    if (elapsedSeconds <= 0) {
       return "calculating";
     }
 
-    const MIN_SECS_PER_PHASE = 30;
+    if (completedCount <= 0) {
+      if (routePhaseCount <= 0 || elapsedSeconds < 8) return "calculating";
+      const estimatedSecsPerPhase = Math.max(elapsedSeconds, MIN_SECS_PER_PHASE);
+      const rawEta = Math.round(estimatedSecsPerPhase * routePhaseCount);
+      return rawEta > 12 ? rawEta : "imminent";
+    }
     const traceVelocity = executionTrace ? computeTraceVelocity(executionTrace) : null;
     const baseEstimate = traceVelocity !== null ? traceVelocity : elapsedSeconds / completedCount;
     const avgSecsPerPhase = Math.max(baseEstimate, MIN_SECS_PER_PHASE);
