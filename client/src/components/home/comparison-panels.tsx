@@ -620,7 +620,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
       )}
 
 
-      {showSection("actions") && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && sessionId && (
+      {showSection("actions") && isTerminal && sessionId && (
         <div className="flex gap-2" data-testid="results-actions">
           <button
             data-testid="button-export-report"
