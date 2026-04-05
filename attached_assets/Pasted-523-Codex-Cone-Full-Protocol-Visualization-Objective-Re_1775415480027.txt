@@ -1,0 +1,154 @@
+523 - Codex Cone — Full Protocol Visualization
+
+Objective
+Replace the flat circular ResonanceWheel visualization with a side-view conical execution engine: a single mechanical cone made of stacked elliptical processing rings in perspective, inspired by Da Vinci codex sketches and precision machine drawings. This is not a fantasy tower, not an exploded diagram, and not a top-down wheel. It must read immediately as one integrated conical machine viewed from the side.
+
+Core visual intent
+The visualization should feel like:
+- a conical mechanical cognition engine
+- stacked tiered rings narrowing toward an apex
+- a Renaissance technical sketch fused with a living execution/status display
+- elegant, intelligent, precise, and slightly mythic
+- visually powerful without exposing internal IP
+
+It must not feel like:
+- a floating exploded tower
+- unrelated stacked disks
+- a sci-fi drill
+- a decorative steampunk illustration
+- a top-down circle converted into fake perspective
+
+Geometry requirements
+- Build a true side-elevation cone from stacked elliptical tiers
+- The cone is widest at the top and progressively narrows toward the bottom apex
+- Each ring is an ellipse in perspective, with visible front curvature and compressed vertical depth
+- Rings must feel structurally nested into one conical body, not floating independently
+- Ring count adapts dynamically by route depth:
+  - minimal routes: 4–6 rings
+  - medium routes: 6–8 rings
+  - deep/full routes: up to 10 rings
+- The cone silhouette must visibly change per session route
+- The wolf sigil remains at the bottom apex/core anchor, not replaced
+
+Visual detailing
+Each full-size ring should include:
+- outer mechanical perimeter
+- subtle SVG gear teeth around the ellipse edge
+- fine radial tick marks on the ring face
+- an activity/progress sweep arc on the visible front of the ellipse
+- internal depth shading so the ring reads as a machined tier, not a flat line
+
+Rendering style
+- Da Vinci codex / engineering notebook feel
+- parchment-toned or blueprint-draft visual language is acceptable
+- layered precision linework
+- subtle mechanical engraving feel
+- modern neon execution accents only on active/progress states
+- overall tone: ancient machine drawing brought to life
+
+Animation behavior
+- Adjacent rings counter-rotate slowly
+- Active ring rotates faster and receives a controlled glow
+- Completed rings dim and visually lock in place
+- Pending rings remain faint hairlines or low-energy outlines
+- Retry state causes a visible stutter/jitter in the active ring
+- Hardlock freezes the ring and turns it danger-red
+- During synthesis, all rings pulse together in synchronized unison
+- Completion of a ring triggers a brief flare/burst event
+
+Progress language
+The progress arc on each ring should feel similar to Apple activity rings:
+- clean sweep
+- obvious completion ratio
+- wraps along the ellipse face
+- elegant, readable, not chunky
+- should look native to the ring, not overlaid as an afterthought
+
+Abstraction / IP protection
+Do not expose:
+- phase IDs
+- family names
+- proprietary internal labels
+- route internals
+- hidden architecture names
+
+Allowed tooltip language:
+- “Processing Layer 1 of 6”
+- “Processing Layer 4 of 10”
+- similarly abstract public-safe tier naming only
+
+Functional requirements
+- Keep all existing props and behavior unchanged:
+  - onCenterClick
+  - runState
+  - phaseTimeline
+  - completedCount
+  - synthesizing
+- No API changes
+- No backend changes
+- No status endpoint schema changes
+- Existing accessibility behavior must remain intact
+- Existing keyboard navigation, ARIA, and screen reader support must remain intact
+- Existing click behavior still opens the unchanged PhaseDetailPanel
+
+Thumbnail mode
+For size <= 110px:
+- render the same cone geometry in simplified form
+- no gear teeth
+- no radial tick marks
+- no dense texture
+- keep glowing elliptical tiers and progress sweeps only
+- must remain clearly recognizable as the same cone engine
+
+Implementation tasks
+
+1. Build CodexCone.tsx
+Create a new SVG component that renders the conical machine as stacked perspective ellipses.
+Geometry must come from a coneConfig mapping tier index -> rx, ry, yOffset, ringHeight.
+The cone must read as one continuous structure, not independent layers.
+
+2. Build coneConfig.ts
+Define up to 10 public-safe tiers.
+Each tier should include:
+- color from existing CATEGORY_RING_COLORS palette
+- public-safe label
+- mapped source family/category grouping
+The mapping function must derive only the active tiers from phaseTimeline.
+Psych phases should be split into two distinct tiers.
+Constraint authority and synthesis should occupy the final tiers.
+
+3. Animation integration
+Wire existing animation values from useAnimationState into the cone:
+- cogRotation
+- categoryCompletion
+- torquePulse
+- sigilPulse
+- heartbeat
+- retryStutter
+- hardlockSeize
+- transitionBurst
+Use alternating CW/CCW movement per adjacent ring.
+Active ring gets stronger glow and speed.
+Synthesis pulses every ring together.
+
+4. Replace ResonanceWheel body
+Swap the existing flat wheel SVG stack in ResonanceWheel.tsx for CodexCone.
+Keep CenterCoreHTML positioned at the lower apex/core.
+Do not break existing focus behavior, tooltips, ARIA, click handling, or layout contracts.
+
+5. Filters, defs, and CSS
+Add cone-specific SVG defs and CSS:
+- neon glow filters keyed by ring color
+- subtle parchment/crosshatch or engineering texture for ring faces
+- rotation animation support
+- synthesis pulse
+- retry jitter
+- hardlock freeze state
+
+Critical interpretation guardrails
+The implementation must preserve this exact design intent:
+- one conical execution engine
+- side view, not top-down
+- stacked ellipses, not circular flat rings
+- mechanically integrated, not exploded
+- codex sketch +

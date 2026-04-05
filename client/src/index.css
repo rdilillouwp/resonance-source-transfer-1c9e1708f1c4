@@ -919,3 +919,33 @@ select:focus-visible {
   }
 }
 
+/* ── Codex Cone — Processing Engine Animations ─────────────── */
+
+@keyframes cone-active-pulse {
+  0%   { stroke-opacity: 0;    }
+  15%  { stroke-opacity: 0.52; }
+  60%  { stroke-opacity: 0.18; }
+  100% { stroke-opacity: 0;    }
+}
+.cone-active-pulse {
+  animation: cone-active-pulse 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes cone-synth-convergence {
+  0%, 100% { filter: brightness(1.00) saturate(1.0); }
+  40%      { filter: brightness(1.18) saturate(1.25); }
+  70%      { filter: brightness(1.10) saturate(1.15); }
+}
+.cone-synthesizing {
+  animation: cone-synth-convergence 0.88s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes cone-ring-complete-settle {
+  0%   { opacity: 1; }
+  20%  { opacity: 0.7; }
+  100% { opacity: 0.55; }
+}
+.cone-ring-complete {
+  animation: cone-ring-complete-settle 0.6s cubic-bezier(0.2, 1.0, 0.3, 1.0) forwards;
+}
+
