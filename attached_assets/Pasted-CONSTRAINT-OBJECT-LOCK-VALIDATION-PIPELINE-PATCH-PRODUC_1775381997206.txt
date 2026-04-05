@@ -1,0 +1,147 @@
+CONSTRAINT OBJECT LOCK + VALIDATION PIPELINE PATCH (PRODUCTION FIX)
+
+-----------------------------------
+SECTION 1 — SINGLE SOURCE OF TRUTH
+-----------------------------------
+
+You MUST NOT create a new parallel decision object.
+
+Instead:
+
+Extend existing DecisionState:
+
+DecisionState {
+  dominantConstraint: {
+    id: string,
+    name: string,
+    source: string,
+    failureConsequence: string,
+    reversibility: "reversible" | "hard" | "irreversible",
+    timeSensitivity: "low" | "medium" | "high" | "critical",
+    dependencyLevel: "none" | "self" | "dependent"
+  }
+}
+
+This object is created ONCE and becomes immutable.
+
+All downstream logic MUST reference this object.
+
+-----------------------------------
+SECTION 2 — SYNTHESIS REQUIREMENT
+-----------------------------------
+
+During synthesis:
+
+- The system MUST reference dominantConstraint.id internally
+- The WHY, RISK, REVERSAL, ACTION must all derive from this object
+- The system may rephrase language, but MUST NOT change the underlying constraint
+
+-----------------------------------
+SECTION 3 — VALIDATION (RULE-BASED FIRST)
+-----------------------------------
+
+Validation must run in this order:
+
+STEP 1 — STRUCTURAL CHECK (NO LLM)
+- dominantConstraint exists
+- exactly one constraint
+- all required fields present
+
+STEP 2 — FIELD LINK CHECK (NO LLM)
+- reversal condition references same constraint ID
+- action logically operates on decision tied to constraint
+- answer direction matches constraint logic
+
+STEP 3 — GROUNDING CHECK (LIGHT LLM)
+- WHY references facts from input
+- reasoning is not generic
+
+IMPORTANT:
+Validator MUST NOT rely on phrase similarity.
+
+-----------------------------------
+SECTION 4 — REGENERATION CONTROL
+-----------------------------------
+
+maxAttempts = 2
+
+Flow:
+1. Run synthesis
+2. Run validator
+
+If VALID → deliver  
+If INVALID:
+    attemptCount++
+
+    IF attemptCount < 2:
+        regenerate using same dominantConstraint
+    ELSE:
+        deliver WITH warning flag:
+
+        {
+          status: "degraded_validity",
+          message: "Output passed structural checks but failed full validation. Review recommended."
+        }
+
+NO infinite loops allowed.
+
+-----------------------------------
+SECTION 5 — DELIVERY PIPELINE
+-----------------------------------
+
+Correct order:
+
+1. Synthesis
+2. Validator (BLOCKING)
+3. If pass → deliver
+4. If fail → regenerate (max 2)
+5. If still fail → deliver flagged
+
+Validator is INSIDE delivery gate.
+
+NOT optional.
+NOT background.
+
+-----------------------------------
+SECTION 6 — LANGUAGE RULE FIX
+-----------------------------------
+
+REMOVE:
+- banned phrase system
+
+REPLACE WITH:
+
+"If abstract phrases are used, they must be immediately grounded in a user-specific fact."
+
+Example:
+INVALID:
+"this path reduces pressure"
+
+VALID:
+"this path reduces pressure because it preserves your availability at home during your child’s current academic struggle"
+
+-----------------------------------
+SECTION 7 — WHY LENGTH FIX
+-----------------------------------
+
+WHY must be:
+- minimum: 2 sentences
+- maximum: 4 sentences
+
+Update any existing enforcement that requires 4 minimum.
+
+-----------------------------------
+SECTION 8 — FAILURE PREVENTION
+-----------------------------------
+
+This system must NEVER:
+
+- create multiple dominant constraints
+- compare constraints using natural language similarity
+- allow synthesis to override locked constraint object
+- run unlimited regeneration loops
+- validate using purely semantic judgment
+
+-----------------------------------
+END PATCH
+-----------------------------------

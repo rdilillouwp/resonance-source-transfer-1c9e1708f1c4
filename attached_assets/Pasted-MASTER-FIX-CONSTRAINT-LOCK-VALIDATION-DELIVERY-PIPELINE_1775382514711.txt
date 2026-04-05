@@ -1,0 +1,315 @@
+MASTER FIX — CONSTRAINT LOCK + VALIDATION + DELIVERY PIPELINE (FINAL / NON-NEGOTIABLE)
+
+This patch corrects:
+- infinite regeneration loops
+- constraint drift
+- dual state bugs
+- validator inconsistency
+- ID instability
+- task ordering conflicts (#521 vs #522)
+- semantic validation fragility
+- synthesis/validation misalignment
+
+This is a FULL REPLACEMENT of the current synthesis + validation + delivery path where conflicts exist.
+
+-----------------------------------
+SECTION 0 — CORE PRINCIPLE
+-----------------------------------
+
+The system must be:
+
+- Deterministic at the constraint level
+- Bounded in execution (no infinite loops)
+- Single source of truth (no parallel decision objects)
+- Validator-gated before delivery
+- Recoverable (graceful degradation if validation fails)
+
+Perfect semantic validation is NOT required.
+Bounded correctness is required.
+
+-----------------------------------
+SECTION 1 — SINGLE SOURCE OF TRUTH
+-----------------------------------
+
+You MUST use existing DecisionState.
+
+DO NOT create any new parallel decision frame.
+
+Add:
+
+DecisionState {
+  dominantConstraint: DominantConstraint
+  synthesisAttemptCount: number
+  validationResult: ValidationResult
+  deliveryStatus: "ready" | "degraded_validity"
+}
+
+DominantConstraint {
+  id: string
+  name: string
+  source: string
+  failureConsequence: string
+  reversibility: "reversible" | "hard" | "irreversible"
+  timeSensitivity: "low" | "medium" | "high" | "critical"
+  dependencyLevel: "none" | "self" | "dependent"
+}
+
+This object is LOCKED per attempt.
+
+-----------------------------------
+SECTION 2 — DOMINANT CONSTRAINT LOCK
+-----------------------------------
+
+The system must:
+
+1. Extract candidates (existing pipeline)
+2. Rank using strict order:
+   - irreversibility
+   - time sensitivity
+   - dependency
+   - stability
+   - financial upside last
+3. Select EXACTLY ONE constraint
+4. Store in DecisionState.dominantConstraint
+
+No ties allowed.
+
+This becomes the governing variable for ALL output.
+
+-----------------------------------
+SECTION 3 — SYNTHESIS CONTRACT
+-----------------------------------
+
+Synthesis MUST:
+
+- consume dominantConstraint as input
+- generate all fields from it
+- NEVER introduce a new governing variable
+
+Output fields:
+
+answer  
+why  
+mainRisk  
+reversalCondition  
+nextAction  
+confidence  
+
+-----------------------------------
+SECTION 4 — ID INJECTION (CRITICAL)
+-----------------------------------
+
+DO NOT allow the LLM to emit constraint IDs.
+
+SYSTEM injects IDs AFTER synthesis.
+
+Implementation:
+
+function attachConstraintId(output, dominantConstraint) {
+  return {
+    answer: { text: output.answer, dominantConstraintId: dominantConstraint.id },
+    why: { text: output.why, dominantConstraintId: dominantConstraint.id },
+    mainRisk: { text: output.mainRisk, dominantConstraintId: dominantConstraint.id },
+    reversalCondition: { text: output.reversalCondition, dominantConstraintId: dominantConstraint.id },
+    nextAction: { text: output.nextAction, dominantConstraintId: dominantConstraint.id },
+    confidence: { text: output.confidence, dominantConstraintId: dominantConstraint.id }
+  }
+}
+
+This guarantees structural consistency.
+
+-----------------------------------
+SECTION 5 — VALIDATOR (REPLACEMENT)
+-----------------------------------
+
+This validator REPLACES:
+- runAllDecisionValidators
+- decision-validity-certifier
+
+DO NOT run them alongside.
+
+-----------------------------------
+
+VALIDATION STAGES:
+
+STAGE 1 — STRUCTURE (NO LLM)
+- dominantConstraint exists
+- exactly one constraint
+- all output fields present
+
+STAGE 2 — ID CONSISTENCY (NO LLM)
+- every field.dominantConstraintId === dominantConstraint.id
+
+STAGE 3 — SEMANTIC CHECK (LLM — LIMITED)
+- WHY grounded in user facts
+- WHY not generic
+- mainRisk describes downside of chosen path
+- nextAction actually executes the decision
+
+NO noun-phrase comparison allowed.
+
+-----------------------------------
+SECTION 6 — REGENERATION CONTROL
+-----------------------------------
+
+MAX ATTEMPTS = 2
+
+Flow:
+
+Attempt 1:
+- synthesize
+- validate
+
+If VALID → deliver
+
+If INVALID:
+- increment attemptCount
+
+Attempt 2:
+- regenerate
+- MUST include validation failures in prompt
+
+If VALID → deliver
+
+If INVALID:
+→ STOP LOOP
+
+DELIVER WITH:
+
+deliveryStatus = "degraded_validity"
+
+NO infinite loops allowed.
+
+-----------------------------------
+SECTION 7 — REGENERATION PROMPT FIX
+-----------------------------------
+
+On attempt 2, include:
+
+"Previous attempt failed for the following reasons:
+- [failure 1]
+- [failure 2]
+
+You MUST correct these issues while preserving the same dominant constraint."
+
+This is REQUIRED.
+
+-----------------------------------
+SECTION 8 — CLEAR FUNCTION (CRITICAL)
+-----------------------------------
+
+function clearOnlySynthesizedSurfaceFields(state) {
+  delete state.answer
+  delete state.why
+  delete state.mainRisk
+  delete state.reversalCondition
+  delete state.nextAction
+  delete state.confidence
+}
+
+MUST NOT DELETE:
+- dominantConstraint
+- constraint candidates
+- user input
+- attempt count
+
+Violation of this breaks constraint lock.
+
+-----------------------------------
+SECTION 9 — DELIVERY PIPELINE (RESOLVES #521 / #522)
+-----------------------------------
+
+Correct order:
+
+1. constraint lock
+2. synthesis
+3. validator (BLOCKING)
+4. regeneration (max 2)
+5. delivery
+
+Validator is INSIDE delivery gate.
+
+NOT background.
+
+-----------------------------------
+SECTION 10 — TASK DEPENDENCY
+-----------------------------------
+
+Task #521 MUST COMPLETE BEFORE #522
+
+They cannot run in parallel.
+
+Reason:
+- both modify phase-controller, finalization, serializers
+- parallel = merge conflicts + logic corruption
+
+-----------------------------------
+SECTION 11 — PHRASE POLICY FIX
+-----------------------------------
+
+REMOVE banned phrase system.
+
+REPLACE WITH:
+
+"If abstract language is used, it must be grounded in a user-specific fact."
+
+No auto-fail on wording alone.
+
+-----------------------------------
+SECTION 12 — WHY LENGTH FIX
+-----------------------------------
+
+WHY must be:
+- minimum 2 sentences
+- maximum 4 sentences
+
+Remove any 4-sentence minimum enforcement.
+
+-----------------------------------
+SECTION 13 — VALIDATOR REALITY (IMPORTANT)
+-----------------------------------
+
+The validator is NOT perfect.
+
+It is allowed to:
+- occasionally pass weak output
+- occasionally fail borderline output
+
+This is acceptable because:
+- regeneration is capped
+- degraded delivery exists
+
+System goal = bounded correctness, not perfection.
+
+-----------------------------------
+SECTION 14 — UI DELIVERY RULE
+-----------------------------------
+
+If deliveryStatus = "degraded_validity":
+
+- DO NOT show "Output Unavailable"
+- render output normally
+- attach warning if supported
+
+"Output Unavailable" is ONLY for:
+- crash
+- missing payload
+- serialization failure
+
+-----------------------------------
+SECTION 15 — FINAL GUARANTEES
+-----------------------------------
+
+After this patch:
+
+- No infinite loops
+- No constraint drift
+- No dual state bugs
+- No validator conflicts
+- Deterministic constraint tracking
+- Bounded latency
+- Stable delivery behavior
+
+-----------------------------------
+END MASTER FIX
+-----------------------------------

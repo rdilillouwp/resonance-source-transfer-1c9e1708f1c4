@@ -1,0 +1,200 @@
+Yes. The fix is not “rebuild the engine.”
+The fix is to force the engine to anchor every final answer to one explicit dominant constraint before it is allowed to synthesize.
+
+Your bad output proves the current stack can reach the right conclusion while still explaining it through the wrong variable. In Session 60, the answer stayed with the child-support path, but the WHY anchored on “career risk in the alternative path” instead of the child’s time-sensitive need for consistent support. That mismatch is the bug.  ￼
+
+Your own architecture already claims hierarchy construction, recursive validation, and constraint review are core parts of the protocol, so the missing piece is not capability. It is enforcement at the final synthesis boundary.  ￼
+
+The actual fix
+
+You need to add a Dominant Constraint Lock between deep analysis and final answer synthesis.
+
+The rule:
+
+Before the final answer is written, the system must identify the single variable whose failure would cause the greatest irreversible harm within the shortest real-world time window.
+That variable becomes the dominant constraint.
+Every output field must stay causally tied to it.
+If the WHY, RISK, reversal condition, or action step centers a different variable, the output fails and is regenerated.
+
+That is the fix.
+
+What to change in practice
+
+1. Add a required intermediate object before synthesis
+
+Do not let the model go straight from analysis into prose.
+Make it produce a structured decision frame like this first:
+
+{
+  "decision_question": "...",
+  "options": [
+    {"id": "A", "summary": "..."},
+    {"id": "B", "summary": "..."}
+  ],
+  "candidate_constraints": [
+    {
+      "name": "...",
+      "why_it_matters": "...",
+      "reversibility": "reversible | hard_to_reverse | irreversible",
+      "time_sensitivity": "low | medium | high | critical",
+      "harm_if_wrong": "low | medium | high | severe"
+    }
+  ],
+  "dominant_constraint": {
+    "name": "...",
+    "why_it_dominates": "...",
+    "what_real_world_fact_it_comes_from": "..."
+  },
+  "decision_direction": "...",
+  "reversal_condition": "...",
+  "next_action": "..."
+}
+
+The important part is that the model must explicitly name:
+	•	the constraint
+	•	why it dominates
+	•	the exact user fact it came from
+
+In the job example, the object should have said something like:
+	•	dominant constraint: child’s need for consistent parental support during a critical period
+	•	why it dominates: the harm from losing that support now is time-sensitive and not fully recoverable later
+	•	source fact: user said child is struggling in school and needs consistent support at home
+
+If it instead outputs “career risk in the alternative path,” that intermediate object fails immediately.
+
+2. Change the selection rule for the dominant constraint
+
+Right now your engine is overvaluing abstract future upside/risk language.
+You need a stricter ranking rule.
+
+Use this order:
+	1.	Irreversible or weakly reversible harm
+	2.	Time-sensitive harm
+	3.	Human dependency / duty of care
+	4.	Stability required to protect a vulnerable person
+	5.	Only after that: money, career upside, prestige, optional growth
+
+This would have fixed Session 60 instantly.
+
+3. Force the WHY section to answer one question only
+
+The WHY field should answer:
+
+Why does the dominant constraint override the most attractive benefit of the alternative?
+
+That’s it.
+
+For the broken example, the correct WHY would have been:
+
+Your child’s current need for consistent support is the controlling variable because this is a time-sensitive developmental problem, not a convenience issue. More money and long-term growth matter, but they do not outweigh the risk of pulling away stability during a period that may not be recoverable later.
+
+That is grounded.
+That is causal.
+That is what the system should have written.
+
+4. Ban generic substitution language in the final synthesis
+
+Block phrases like:
+	•	“X is the deciding variable”
+	•	“delay is costly”
+	•	“options narrow”
+	•	“recovery becomes harder”
+	•	“if X improves, this decision can reverse”
+
+Those phrases are not illegal everywhere, but they should trigger a correction pass unless they are immediately tied to a specific user fact.
+
+Bad:
+
+Career risk in the alternative path is the deciding variable.
+
+Good:
+
+The deciding constraint is your child’s need for reliable support at home during a period where reduced availability could worsen a problem already active now.
+
+5. Add a contradiction check across fields
+
+Before finalizing, run this validator:
+	•	Does the answer choose based on the same constraint named in WHY?
+	•	Does MAIN RISK describe the downside of following the chosen path?
+	•	Does WHAT WOULD CHANGE THE ANSWER describe a real-world change in the dominant constraint?
+	•	Does WHAT TO DO NEXT help execute the decision itself, not manage life after the other option?
+
+Your current output failed at least three of those:
+	•	WHY centered the wrong variable
+	•	MAIN RISK was abstract and detached
+	•	WHAT TO DO NEXT was partly phrased like schedule management instead of decision execution  ￼
+
+The minimum patch prompt
+
+If you want one patch prompt to hand to Replit or drop into the synthesis layer, use this:
+
+DOMINANT CONSTRAINT LOCK
+
+Before generating any final decision output, identify the single dominant constraint using this rule:
+
+The dominant constraint is the variable whose failure would create the greatest real-world harm, with the lowest reversibility, in the shortest relevant time window, based directly on the user’s stated facts.
+
+Requirements:
+1. Extract 3–7 candidate constraints from the user input.
+2. Rank them by:
+   - irreversibility of harm
+   - time sensitivity
+   - duty of care / dependency
+   - stability required
+   - only then financial or growth upside
+3. Select exactly one dominant constraint.
+4. Quote or restate the exact user fact that justifies that constraint.
+5. The final ANSWER, WHY, MAIN RISK, WHAT WOULD CHANGE THE ANSWER, and WHAT TO DO NEXT must all remain causally anchored to that same dominant constraint.
+6. If any output field centers a different variable, invalidate the output and regenerate.
+7. Do not use abstract filler reasoning. Every causal claim must be tied to a concrete user fact.
+8. The WHY section must explain why the dominant constraint overrides the strongest benefit of the rejected option.
+9. WHAT WOULD CHANGE THE ANSWER must name one observable real-world condition that materially changes the dominant constraint.
+10. WHAT TO DO NEXT must be a direct next step for the chosen decision, not a generic life-management suggestion.
+
+Hard failure conditions:
+- dominant constraint is abstracted away from user facts
+- reasoning centers a different variable than the answer
+- generic language substitutes for causal explanation
+- reversal condition is vague or not observable
+
+The deeper truth
+
+You got stuck in a loop before because you were probably trying to “improve output quality” at the surface level.
+
+That will keep failing.
+
+This is not a wording problem first.
+It is a selection-and-lock problem.
+
+The engine needs to do this sequence:
+	1.	extract constraints
+	2.	rank constraints
+	3.	lock one constraint
+	4.	force all visible output to stay attached to it
+	5.	reject any drift
+
+Until that exists, you will keep getting:
+	•	correct answer / wrong why
+	•	decent structure / fake reasoning
+	•	high-confidence tone / weak trust
+
+If you only implement one thing
+
+Implement this validator:
+
+The noun phrase used to describe the dominant constraint in WHY must match the real-world condition that would reverse the answer.
+
+In Session 60, that alone would have exposed the bug:
+	•	WHY said: career risk
+	•	reversal condition said: child’s academic/emotional needs resolving
+	•	mismatch = fail
+
+That is the cleanest kill switch.
+
+Final answer
+
+The fix is:
+
+Install a Dominant Constraint Lock with cross-field causal validation, and make synthesis fail whenever the explanation drifts from the actual governing constraint.
+
+That is the patch.
