@@ -19,7 +19,7 @@ export default function ResonanceWheel({
   } = useWheelState(phaseTimeline, runState, completedCount);
 
   const {
-    cogRotation, torquePulse, retryStutter, sigilPulse, heartbeat,
+    torquePulse, retryStutter, sigilPulse, heartbeat,
   } = useAnimationState(phaseTimeline, runState, completedCount, TOTAL, midAngle, phaseToIdx);
 
   const statusLabel = runState === "idle" || runState === "error" ? "READY"
@@ -109,7 +109,6 @@ export default function ResonanceWheel({
         <CodexCone
           tiers={tiers}
           runState={runState}
-          cogRotation={cogRotation}
           heartbeat={heartbeat}
           retryStutter={retryStutter}
           synthesizing={synthesizing}

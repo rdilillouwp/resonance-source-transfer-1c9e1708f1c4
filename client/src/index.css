@@ -921,6 +921,31 @@ select:focus-visible {
 
 /* ── Codex Cone — Processing Engine Animations ─────────────── */
 
+/* Ring rotation — base CSS animations (6-12s per spec § 3)
+   Duration is overridden per-ring via inline animationDuration.
+   play-state is set to "paused" for complete/hardlock rings.      */
+@keyframes cone-ring-cw {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+@keyframes cone-ring-ccw {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(-360deg); }
+}
+.cone-ring-cw  { animation: cone-ring-cw  linear infinite; }
+.cone-ring-ccw { animation: cone-ring-ccw linear infinite; }
+
+/* Active ring breathing pulse (spec § 4: scale 1.0 → 1.015 → 1.0, 2.4s)
+   Applied on the breathing wrapper group around the rotation group.       */
+@keyframes cone-ring-breathe {
+  0%, 100% { transform: scale(1.000); }
+  50%      { transform: scale(1.015); }
+}
+.cone-ring-breathe {
+  animation: cone-ring-breathe 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Outer pulse ring on active tier (stroke-opacity expand)                */
 @keyframes cone-active-pulse {
   0%   { stroke-opacity: 0;    }
   15%  { stroke-opacity: 0.52; }
@@ -931,19 +956,27 @@ select:focus-visible {
   animation: cone-active-pulse 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
+/* Synthesis convergence — 3-phase sequence (spec § 5)
+   Phase 1 (0-30%):   convergence — brightness ramps up across all rings
+   Phase 2 (30-65%):  synchronization — peak brightness + saturation pulse
+   Phase 3 (65-100%): release — gradual settle                             */
 @keyframes cone-synth-convergence {
-  0%, 100% { filter: brightness(1.00) saturate(1.0); }
-  40%      { filter: brightness(1.18) saturate(1.25); }
-  70%      { filter: brightness(1.10) saturate(1.15); }
+  0%   { filter: brightness(1.00) saturate(1.00); }
+  30%  { filter: brightness(1.14) saturate(1.18); }
+  55%  { filter: brightness(1.22) saturate(1.30); }
+  70%  { filter: brightness(1.16) saturate(1.22); }
+  100% { filter: brightness(1.06) saturate(1.08); }
 }
 .cone-synthesizing {
-  animation: cone-synth-convergence 0.88s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: cone-synth-convergence 0.95s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
+/* Complete-settle: one-shot dims a completed ring (not currently applied
+   via className — handled by animationPlayState: paused on rotation group) */
 @keyframes cone-ring-complete-settle {
-  0%   { opacity: 1; }
-  20%  { opacity: 0.7; }
-  100% { opacity: 0.55; }
+  0%   { opacity: 1;    }
+  20%  { opacity: 0.72; }
+  100% { opacity: 0.52; }
 }
 .cone-ring-complete {
   animation: cone-ring-complete-settle 0.6s cubic-bezier(0.2, 1.0, 0.3, 1.0) forwards;
