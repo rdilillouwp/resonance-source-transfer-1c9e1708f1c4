@@ -12085,11 +12085,13 @@ Be specific about content differences, not process details. Do not mention inter
       }
 
       const phaseExecutions = await storage.getPhaseExecutions(sessionId);
-      const passedPhases = phaseExecutions.filter(pe => pe.status === "passed");
-      const retriedPhases = phaseExecutions.filter(pe => pe.retries > 0);
-      const totalRetries = phaseExecutions.reduce((sum, pe) => sum + pe.retries, 0);
-      const totalExternalConstraintRetries = phaseExecutions.reduce((sum, pe) => sum + (pe.externalConstraintRetries ?? 0), 0);
-      const totalInfrastructureRetries = phaseExecutions.reduce((sum, pe) => sum + (pe.infrastructureRetries ?? 0), 0);
+      const synthPhaseExec = phaseExecutions.find(pe => pe.phaseId === "_synthesis");
+      const regularPhaseExecutions = phaseExecutions.filter(pe => pe.phaseId !== "_synthesis");
+      const passedPhases = regularPhaseExecutions.filter(pe => pe.status === "passed");
+      const retriedPhases = regularPhaseExecutions.filter(pe => pe.retries > 0);
+      const totalRetries = regularPhaseExecutions.reduce((sum, pe) => sum + pe.retries, 0);
+      const totalExternalConstraintRetries = regularPhaseExecutions.reduce((sum, pe) => sum + (pe.externalConstraintRetries ?? 0), 0);
+      const totalInfrastructureRetries = regularPhaseExecutions.reduce((sum, pe) => sum + (pe.infrastructureRetries ?? 0), 0);
 
       const completedPhases = passedPhases
         .map(pe => {
@@ -12104,8 +12106,8 @@ Be specific about content differences, not process details. Do not mention inter
       const hasExplicitRoute = !!session.phaseRoute;
       const sessionPhaseRoute = hasExplicitRoute
         ? session.phaseRoute!
-        : (phaseExecutions.length > 0
-          ? ALL_PHASE_IDS.filter(id => phaseExecutions.some(pe => pe.phaseId === id))
+        : (regularPhaseExecutions.length > 0
+          ? ALL_PHASE_IDS.filter(id => regularPhaseExecutions.some(pe => pe.phaseId === id))
           : MINIMAL_FALLBACK_PHASE_IDS);
       const sessionRouteProfile = session.routeProfile || (hasExplicitRoute ? "full" : "derived");
       const executedPhaseCount = passedPhases.length;
@@ -12113,6 +12115,9 @@ Be specific about content differences, not process details. Do not mention inter
         ? executedPhaseCount
         : sessionPhaseRoute.length;
       const completedCount = Math.min(completedPhases.length, totalPhases);
+
+      const effectiveTotalPhases = synthPhaseExec ? totalPhases + 1 : totalPhases;
+      const effectiveCompletedCount = synthPhaseExec?.status === "passed" ? completedCount + 1 : completedCount;
 
       let status: "running" | "completed" | "completed_with_errors" | "finalizing" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" | "cancelled" | "failed" = "running";
       if (session.status === "completed") status = "completed";
@@ -12259,7 +12264,7 @@ Be specific about content differences, not process details. Do not mention inter
       const protocolComplete = derivedFinalStatus
         ? derivedFinalStatus === "completed_successfully"
         : (status === "completed" && hasActualOutput && derivedOutputStatus === "delivered");
-      const synthesisInProgress = status === "finalizing";
+      const synthesisInProgress = synthPhaseExec?.status === "executing" || status === "finalizing";
 
       const tokenSummary = logs.reduce((acc, log) => {
         const d = log.details;
@@ -12308,7 +12313,7 @@ Be specific about content differences, not process details. Do not mention inter
       const routeSelectionTier = (routeSelectionLog?.details as Record<string, unknown> | null)?.complexityTier as ComplexityTier | undefined;
       const sessionTier: ComplexityTier = routeSelectionTier || inferTierFromPhaseCount(sessionPhaseRoute.length);
       const integrityScore = computeIntegrityScore(proofStatus, totalRetries, completedCount, totalPhases, totalExternalConstraintRetries, sessionTier, totalInfrastructureRetries);
-      const proof = buildProof(sessionId, session.provider, proofStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, totalPhases, wasAutoCorrected, sessionTier, phaseExecutions);
+      const proof = buildProof(sessionId, session.provider, proofStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, totalPhases, wasAutoCorrected, sessionTier, regularPhaseExecutions);
 
       // Build sanitized hardlock reason if hardlocked
       let hardlockReason: string | null = null;
@@ -12364,9 +12369,9 @@ Be specific about content differences, not process details. Do not mention inter
       const statusPayload: Record<string, any> = {
         status,
         provider: session.provider,
-        completedCount,
+        completedCount: effectiveCompletedCount,
         currentPhaseIndex: currentPhase,
-        routePhaseCount: totalPhases,
+        routePhaseCount: effectiveTotalPhases,
         totalRetries,
         externalConstraintRetries: totalExternalConstraintRetries,
         contentRetries: Math.max(0, totalRetries - totalExternalConstraintRetries),

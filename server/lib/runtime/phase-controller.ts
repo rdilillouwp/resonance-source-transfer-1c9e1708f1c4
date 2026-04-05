@@ -154,8 +154,6 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
     console.warn(`[FINALIZE] Session ${sessionId}: Converged but existing output fails locked checks (format=${formatCheck.valid}, gates=${gateCheck.passed}, provenance=${hasProvenance}) — re-finalizing`);
   }
 
-  await storage.updateSessionStatus(sessionId, "finalizing", -1);
-
   const finalizeSession_ = await storage.getSession(sessionId);
   const finalizeAI = (finalizeSession_?.adaptiveIntelligence as Record<string, unknown>) || {};
   const finalizeMode = createActiveModeFromAI(finalizeAI);
@@ -527,6 +525,22 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
     console.log(`[VALUE] Session ${sessionId}: value_per_run_score=${valueScore.score}`);
   } catch (err) {
     console.error(`[VALUE] Failed to compute value-per-run for session ${sessionId}:`, err);
+  }
+
+  let _synthPhaseExecId: number | null = null;
+  try {
+    const _synthExec = await storage.createPhaseExecution({
+      sessionId,
+      phaseId: "_synthesis",
+      status: "executing",
+      retries: 0,
+      externalConstraintRetries: 0,
+      infrastructureRetries: 0,
+    });
+    _synthPhaseExecId = _synthExec.id;
+    console.log(`[SYNTHESIS] Session ${sessionId}: Created _synthesis phase execution (id=${_synthPhaseExecId})`);
+  } catch (synthExecCreateErr: unknown) {
+    console.warn(`[SYNTHESIS] Session ${sessionId}: Failed to create _synthesis phase exec:`, synthExecCreateErr instanceof Error ? synthExecCreateErr.message : String(synthExecCreateErr));
   }
 
   try {
@@ -1191,6 +1205,14 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
     });
     await storage.updateSessionStandardError(sessionId, `SYNTHESIS_FAILURE: All recovery steps failed — ${(synthErr?.message || "Unknown").slice(0, 500)}`).catch((e: unknown) => console.warn(`[SYNTH] updateSessionStandardError failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
   }
+
+  if (_synthPhaseExecId !== null) {
+    await storage.updatePhaseExecution(_synthPhaseExecId, "passed", 0).catch((e: unknown) =>
+      console.warn(`[SYNTHESIS] Session ${sessionId}: Failed to mark _synthesis exec as passed:`, e instanceof Error ? e.message : String(e))
+    );
+    console.log(`[SYNTHESIS] Session ${sessionId}: Marked _synthesis phase execution as passed`);
+  }
+  await storage.updateSessionStatus(sessionId, "finalizing", -1);
 
   const postSynthSession = await storage.getSession(sessionId);
   if (!postSynthSession?.synthesizedOutput) {

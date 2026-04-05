@@ -92,7 +92,7 @@ function deriveActivityFeed(
   if (synthesisInProgress) {
     entries.push({
       id: ++idCounter,
-      label: "Finalizing and preparing output",
+      label: "Synthesizing output",
       state: "active",
     });
   }
