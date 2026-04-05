@@ -696,7 +696,11 @@ test.describe("Tier 3D: IDM feature-path tests (IDM execution branch only)", () 
     const output = await runSession(
       page,
       context,
-      "Should I take the job offer? I'll say yes unless there's a strong reason not to."
+      "I'm planning to accept the startup job offer paying 35% more than my current role. " +
+        "I'll take it unless the equity situation is a dealbreaker — they're offering 0.4% vested " +
+        "over 4 years. I've been at my current Fortune 500 company for 3 years with no promotion " +
+        "lined up. The startup is 60 people, Series B, profitable for 18 months. My family depends " +
+        "on my income but we have a 6-month emergency fund. Should I accept?"
     );
 
     const lines = output.split("\n");
