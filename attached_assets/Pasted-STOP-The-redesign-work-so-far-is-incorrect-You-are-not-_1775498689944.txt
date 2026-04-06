@@ -1,0 +1,252 @@
+STOP.
+
+The redesign work so far is incorrect.
+
+You are not to continue iterating on the current UI.
+You are not to keep “improving” the existing screens.
+You are not to treat this as a polish pass.
+You are not to preserve the current visual structure.
+
+You must do a parallel rebuild of the entire interface system, then swap it in.
+
+This is a full product-wide redesign based on the selected canonical reference image that has already been chosen.
+That reference is not inspiration.
+It is not a moodboard.
+It is not a loose direction.
+It is the exact target.
+
+The problem so far is that you have been doing partial edits:
+- reusing existing layout skeletons
+- reusing generic cards and nav
+- reusing generic mobile SaaS composition
+- inserting a stylized cone into the old app
+- keeping flat HUD rings and weak decorative geometry
+
+That is failure.
+
+The correct goal is:
+Preserve all functionality and capabilities, but rebuild the entire presentation layer so the whole product looks like it was designed from the same world as the selected reference.
+
+Non-negotiable instruction:
+Do not continue editing the current UI.
+Build a new UI system in parallel in new files.
+Do not use the current interface as the visual base.
+
+Preserve:
+- all functionality
+- all flows
+- all capabilities
+- auth
+- invite code access
+- onboarding
+- overview
+- analyze
+- results
+- reviews
+- analytics
+- session history
+- detail views
+- loading states
+- error states
+- existing logic and data behavior
+
+Do not preserve by default:
+- current page composition
+- current card styling
+- current nav styling
+- current layout hierarchy
+- current component shapes
+- current visual patterns
+- current interaction styling
+
+Preserve capability.
+Rebuild presentation.
+
+Create a completely new visual system with new components and new layout structure.
+
+The entire application must be rebuilt into the selected canonical design language:
+- dark cinematic background
+- gold / brass mechanical framing
+- restrained spectral energy accents
+- codex / blueprint / Da Vinci undertones
+- mechanical depth
+- precision linework
+- premium cinematic hierarchy
+- wolf-centered identity
+- engineered intelligence
+- mythic but controlled visual tone
+
+This is not generic neon sci-fi.
+This is not a flat HUD.
+This is not a normal SaaS dashboard.
+This is not a loader dropped into an old app.
+
+The cone / gyroscopic machine is only the centerpiece.
+The entire product must be redesigned to belong to the same world as that centerpiece.
+
+That means every screen must feel authored by the same system:
+- auth and invite screens must feel like access terminals
+- onboarding must feel like entering the system
+- dashboard must feel like command/control
+- analyze must feel like feeding a machine
+- results must feel like structured system output
+- analytics must feel like codex intelligence reporting
+- session history must feel like archived executions
+- empty/loading/error states must still feel like part of the same world
+
+New implementation approach:
+
+Step 1:
+Do not code immediately.
+
+First audit the current product and list every existing screen / route / major flow.
+
+For each one, document:
+- its functional purpose
+- whether it stays as its own screen, gets merged, gets split, or gets relocated
+- how its functionality will be preserved
+- how its layout will be rebuilt in the new design language
+
+Step 2:
+Define a new component system in separate files.
+Use new components. Do not keep reusing the current generic ones.
+
+Create a new design system with components such as:
+- CodexAppShell
+- CodexLayout
+- CodexNav
+- CodexPanel
+- CodexButton
+- CodexInput
+- CodexCard
+- CodexStatusModule
+- CodexMetricModule
+- CodexEngine
+- CodexTierRail
+- CodexStatePanel
+- CodexTerminalForm
+
+These names are examples. The point is that you must build a new system, not mutate the old one.
+
+Step 3:
+Build the new centerpiece correctly.
+
+The central engine must be:
+- a mechanical conical gyroscope hybrid
+- stacked elliptical rings in perspective
+- wide at top, narrowing toward the wolf core at the bottom
+- mechanically thick, not flat
+- visibly layered and machined
+- with integrated progress arcs
+- with gear-like edge detailing
+- with clear state behavior
+
+If it looks like flat glowing rings, it is wrong.
+
+The wolf must remain:
+- central
+- visually important
+- the convergence core
+- the place the whole machine resolves into
+
+Do not minimize the wolf.
+Do not treat it as an ornament.
+Do not obscure it.
+
+Step 4:
+Apply the new system to every major screen, not just the centerpiece.
+
+Critical instruction:
+A beautiful cone inside an old generic app is not acceptable.
+The redesign is only successful if the entire product visually belongs to the same canonical system.
+
+Step 5:
+Only after the new system exists in parallel and is coherent, switch the application root to the new shell.
+
+Do not gradually mutate the old app into the new one.
+Build new.
+Then replace.
+
+Visual rules:
+
+Cards:
+No generic flat cards.
+Use framed modules with depth, subtle metallic structure, controlled glow, and intentional spacing.
+
+Buttons:
+No default buttons.
+Use system controls that feel like illuminated machine inputs.
+
+Inputs:
+No generic text fields.
+Invite code and auth inputs must feel like terminal access controls.
+
+Navigation:
+No generic app nav.
+All navigation must feel like part of the same codex system.
+Structured, precise, intentional.
+
+Typography:
+Use the selected reference language:
+- refined display headings
+- precision labels
+- engineered spacing
+- premium hierarchy
+Do not drift into generic app typography.
+
+Lighting:
+Controlled, directional, premium.
+No cheap bloom.
+No washed-out neon fog.
+
+Motion:
+Deliberate, mechanical, consequential.
+Not floaty.
+Not decorative.
+Not screensaver behavior.
+
+State clarity:
+The system must visibly communicate:
+- active
+- completed
+- pending
+- retry
+- hardlock
+- synthesis
+
+The user should feel that something real is happening, not fake waiting.
+
+Important structural rule:
+You are allowed and expected to reorganize page structure, navigation, grouping, and screen placement if it improves coherence.
+You are not required to keep things in their current location.
+But you must preserve capability and clearly track where each capability moved.
+
+So:
+Preserve functionality.
+Do not preserve weak structure.
+
+Before implementation, output this in order:
+
+1. Full audit of current screens/routes/flows
+2. Proposed new information architecture
+3. New component system plan
+4. Screen-by-screen redesign mapping
+5. Only then begin implementation
+
+Do not skip this planning step.
+
+Failure conditions:
+If the result still looks like the old app with upgrades, you failed.
+If the result still looks like generic SaaS UI plus a cool graphic, you failed.
+If the engine still looks like flat HUD rings, you failed.
+If only the cone is redesigned and the rest of the app is generic, you failed.
+
+Success condition:
+The entire product feels like a completely different, premium, authored system built from the exact same canonical design world as the selected reference.
+
+Final instruction:
+Start over mentally from a blank slate.
+Do not reference the current UI visually.
+Use the selected reference as the source of truth.
+Build a new UI system in parallel.
+Then replace the old one.
