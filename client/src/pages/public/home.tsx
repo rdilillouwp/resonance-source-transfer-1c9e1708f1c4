@@ -22,6 +22,7 @@ import { AnimatedBackground } from "@/components/home/shared-ui";
 import { useEta } from "@/components/home/shared-ui";
 import { AnalysisInProgressPanel } from "@/components/home/analysis-in-progress-panel";
 import { HardlockPanel } from "@/components/home/hardlock-panel";
+import { ProtocolManifest } from "@/components/home/protocol-manifest";
 import { MultiModelComparisonView } from "@/components/home/multi-model-comparison";
 import { ComparisonPanels } from "@/components/home/comparison-panels";
 import { PhaseExecutionTimeline, ExecutionProofPanel, ExecutionTracePanel } from "@/components/home/execution-panels";
@@ -1624,49 +1625,16 @@ export default function PublicHome() {
                             )}
                           </div>
 
-                          {/* PROCESSING TIERS — right panel, md+ only */}
-                          {engineTiers.length > 0 && (
-                            <div className="hidden md:flex flex-col gap-1 shrink-0 pt-6" style={{ width: 176 }}>
-                              <div className="flex items-center gap-2 mb-2">
-                                <div className="flex-1 h-px" style={{ background: "rgba(207,164,92,0.15)" }} />
-                                <span className="font-mono text-[9px] uppercase tracking-[0.22em] whitespace-nowrap" style={{ color: "rgba(207,164,92,0.50)" }}>
-                                  Processing Tiers
-                                </span>
-                                <div className="flex-1 h-px" style={{ background: "rgba(207,164,92,0.15)" }} />
-                              </div>
-                              {engineTiers.map((tier, i) => {
-                                const isActive   = tier.state === "active";
-                                const isComplete = tier.state === "complete";
-                                const isHardlock = tier.state === "hardlock";
-                                const isRetry    = tier.state === "retry";
-                                const icon = isComplete ? "✓" : isHardlock ? "✕" : isRetry ? "⟳" : isActive ? "●" : "○";
-                                const statusColor = isHardlock ? "#dc2626" : isRetry ? "#f59e0b" : isComplete ? tier.color : isActive ? tier.color : "rgba(255,255,255,0.20)";
-                                const pct = Math.round(tier.progress * 100);
-                                return (
-                                  <div
-                                    key={i}
-                                    data-testid={`tier-row-${i}`}
-                                    className="flex items-center gap-2 px-2 py-1.5 rounded-sm transition-colors duration-150"
-                                    style={{
-                                      background: isActive ? "rgba(0,0,0,0.35)" : "transparent",
-                                      border: `1px solid ${isActive ? `${tier.color}22` : "transparent"}`,
-                                    }}
-                                  >
-                                    <span className="font-mono text-[9px] shrink-0 w-4 text-right" style={{ color: "rgba(255,255,255,0.22)" }}>
-                                      {i + 1}
-                                    </span>
-                                    <span className="text-[11px] shrink-0" style={{ color: statusColor }}>{icon}</span>
-                                    <span className="font-mono text-[10px] flex-1 truncate" style={{ color: isActive ? tier.color : isComplete ? "rgba(255,255,255,0.65)" : "rgba(255,255,255,0.30)" }}>
-                                      {tier.label}
-                                    </span>
-                                    {pct > 0 && (
-                                      <span className="font-mono text-[9px] shrink-0" style={{ color: isComplete ? tier.color : "rgba(255,255,255,0.28)" }}>
-                                        {pct}%
-                                      </span>
-                                    )}
-                                  </div>
-                                );
-                              })}
+                          {/* PROTOCOL EXECUTION MANIFEST — right panel, md+ only (replaces Processing Tiers tier-level view) */}
+                          {enginePhaseTimeline.length > 0 && (
+                            <div className="hidden md:block shrink-0 pt-2" style={{ width: 220 }}>
+                              <ProtocolManifest
+                                phaseTimeline={enginePhaseTimeline}
+                                runState={runState}
+                                synthesizing={synthesizing}
+                                elapsedSeconds={elapsedSeconds}
+                                compact={true}
+                              />
                             </div>
                           )}
                         </div>
@@ -1683,8 +1651,25 @@ export default function PublicHome() {
                         />
                       )}
 
+                      {/* Mobile manifest — shown below cone on small screens (md panel hidden) */}
+                      {enginePhaseTimeline.length > 0 && (
+                        <div className="md:hidden mt-2">
+                          <ProtocolManifest
+                            phaseTimeline={enginePhaseTimeline}
+                            runState={runState}
+                            synthesizing={synthesizing}
+                            elapsedSeconds={elapsedSeconds}
+                            compact={true}
+                          />
+                        </div>
+                      )}
+
                       {runState === "hardlocked" && (
-                        <HardlockPanel hardlockReason={status?.hardlockReason ?? null} isAdmin={isAdmin} />
+                        <HardlockPanel
+                          hardlockReason={status?.hardlockReason ?? null}
+                          isAdmin={isAdmin}
+                          phaseNumber={enginePhaseTimeline.find(p => p.state === "hardlock")?.phaseNumber as number | undefined}
+                        />
                       )}
 
                       {/* ── Result Tabs — visible when run is active or finished ── */}

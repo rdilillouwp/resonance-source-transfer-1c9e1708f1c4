@@ -1,29 +1,11 @@
 import { useState, useMemo, useEffect, useRef } from "react";
-import { CheckCircle2, ArrowRight, Circle, ChevronDown, ChevronUp, Clock, Shield, Mail } from "lucide-react";
+import { Clock, Shield, Mail, ChevronDown, ChevronUp } from "lucide-react";
 import type { RunState, PublicStatus, ExecutionTraceSignal, PhaseTimelineEntry } from "./types";
 import { DEFAULT_SECS_PER_PHASE } from "./types";
 import type { EtaResult } from "./shared-ui";
+import { ProtocolManifest } from "./protocol-manifest";
 
 type StatusBadge = "Running" | "Validating" | "Adjusting" | "Finalizing" | "Complete" | "Interrupted" | "Error";
-
-interface ActivityEntry {
-  id: number;
-  label: string;
-  state: "completed" | "active" | "pending";
-}
-
-const SAFE_STEPS = [
-  "Understanding input",
-  "Evaluating context",
-  "Building initial response",
-  "Checking structural integrity",
-  "Verifying content accuracy",
-  "Refining output quality",
-  "Cross-referencing patterns",
-  "Validating consistency",
-  "Applying final adjustments",
-  "Preparing results",
-];
 
 function deriveStatusBadge(
   runState: RunState,
@@ -46,100 +28,27 @@ function deriveStatusBadge(
   return "Running";
 }
 
-function deriveActivityFeed(
-  completedCount: number,
-  routePhaseCount: number,
-  totalRetries: number,
-  synthesisInProgress: boolean,
-  synthesisPassed: boolean,
-  runState: RunState,
-  phaseTimeline: PhaseTimelineEntry[],
-): ActivityEntry[] {
-  const totalSteps = Math.max(Math.min(routePhaseCount, SAFE_STEPS.length), 1);
-  const stepsPerSafe = Math.max(routePhaseCount / totalSteps, 1);
-
-  const hasActiveRetry = phaseTimeline.some(p => p.state === "retry" || (p.state === "processing" && p.retries > 0));
-  const hasHardlock = phaseTimeline.some(p => p.state === "hardlock");
-  const processingPhase = phaseTimeline.find(p => p.state === "processing");
-
-  const entries: ActivityEntry[] = [];
-  let idCounter = 0;
-
-  for (let i = 0; i < totalSteps; i++) {
-    const thresholdComplete = Math.floor((i + 1) * stepsPerSafe);
-    const thresholdActive = Math.floor(i * stepsPerSafe);
-    let state: "completed" | "active" | "pending" = "pending";
-
-    if (completedCount >= thresholdComplete) {
-      state = "completed";
-    } else if (completedCount >= thresholdActive || (processingPhase && completedCount >= thresholdActive)) {
-      state = "active";
-    }
-
-    entries.push({ id: ++idCounter, label: SAFE_STEPS[i], state });
-  }
-
-  if ((hasActiveRetry || totalRetries > 0) && runState === "running") {
-    const adjustIdx = entries.findIndex(e => e.state === "active");
-    if (adjustIdx >= 0) {
-      entries.splice(adjustIdx + 1, 0, {
-        id: ++idCounter,
-        label: "Adjusting response for consistency",
-        state: "active",
-      });
-    }
-  }
-
-  if (synthesisPassed) {
-    entries.push({
-      id: ++idCounter,
-      label: "Synthesizing output",
-      state: "completed",
-    });
-  } else if (synthesisInProgress) {
-    entries.push({
-      id: ++idCounter,
-      label: "Synthesizing output",
-      state: "active",
-    });
-  }
-
-  if (hasHardlock && runState !== "completed") {
-    entries.push({
-      id: ++idCounter,
-      label: "Analysis interrupted — retrying",
-      state: "active",
-    });
-  }
-
-  if (runState === "completed") {
-    entries.push({ id: ++idCounter, label: "Analysis complete", state: "completed" });
-  }
-
-  return entries;
-}
-
 function badgeColor(badge: StatusBadge): string {
   switch (badge) {
-    case "Running": return "rgba(0,229,255,0.90)";
+    case "Running":    return "rgba(0,229,255,0.90)";
     case "Validating": return "rgba(102,240,255,0.90)";
-    case "Adjusting": return "rgba(251,191,36,0.90)";
+    case "Adjusting":  return "rgba(251,191,36,0.90)";
     case "Finalizing": return "rgba(0,229,255,0.95)";
-    case "Complete": return "rgba(74,222,128,0.95)";
-    case "Interrupted": return "rgba(255,92,92,0.90)";
-    case "Error": return "rgba(255,92,92,0.90)";
+    case "Complete":   return "rgba(74,222,128,0.95)";
+    case "Interrupted":return "rgba(255,92,92,0.90)";
+    case "Error":      return "rgba(255,92,92,0.90)";
   }
 }
 
 function badgeBg(badge: StatusBadge): string {
   switch (badge) {
-    case "Running": return "rgba(0,229,255,0.08)";
+    case "Running":    return "rgba(0,229,255,0.08)";
     case "Validating": return "rgba(102,240,255,0.08)";
-    case "Adjusting": return "rgba(251,191,36,0.08)";
+    case "Adjusting":  return "rgba(251,191,36,0.08)";
     case "Finalizing": return "rgba(0,229,255,0.10)";
-    case "Complete": return "rgba(74,222,128,0.10)";
-    case "Interrupted": return "rgba(255,92,92,0.10)";
-    case "Error": return "rgba(255,92,92,0.10)";
+    case "Complete":   return "rgba(74,222,128,0.10)";
+    case "Interrupted":return "rgba(255,92,92,0.10)";
+    case "Error":      return "rgba(255,92,92,0.10)";
   }
 }
 
@@ -179,7 +88,7 @@ function SubheaderMessage({
   if (badge === "Validating") return <span>Running final validation checks</span>;
   if (badge === "Adjusting") return <span>Rechecking output accuracy</span>;
   if (isSlow) return <span>Running additional verification passes</span>;
-  return <span>Step {Math.min(completedCount + 1, routePhaseCount)} of {routePhaseCount} — analyzing</span>;
+  return <span>Phase {Math.min(completedCount + 1, routePhaseCount)} of {routePhaseCount} — analyzing</span>;
 }
 
 export function AnalysisInProgressPanel({
@@ -207,16 +116,15 @@ export function AnalysisInProgressPanel({
 }) {
   const [adminExpanded, setAdminExpanded] = useState(false);
   const [emailSaved, setEmailSaved] = useState(false);
-  const feedRef = useRef<HTMLDivElement>(null);
   const emailSaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const completedCount = status?.completedCount ?? 0;
-  const routePhaseCount = status?.routePhaseCount ?? 1;
-  const totalRetries = status?.totalRetries ?? 0;
+  const completedCount      = status?.completedCount ?? 0;
+  const routePhaseCount     = status?.routePhaseCount ?? 1;
+  const totalRetries        = status?.totalRetries ?? 0;
   const synthesisInProgress = synthesizing ?? !!status?.synthesisInProgress;
-  const synthesisDone = synthesisPassed ?? !!status?.synthesisPassed;
-  const phaseTimeline = status?.phaseTimeline ?? [];
-  const executionTrace = status?.executionTrace ?? null;
+  const synthesisDone       = synthesisPassed ?? !!status?.synthesisPassed;
+  const phaseTimeline: PhaseTimelineEntry[] = status?.phaseTimeline ?? [];
+  const executionTrace      = status?.executionTrace ?? null;
 
   const outputStatus = status?.outputStatus;
   const badge = useMemo(
@@ -225,8 +133,8 @@ export function AnalysisInProgressPanel({
   );
 
   const isTerminalFailure = runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "error" || runState === "knowledge_gap";
-  const isActiveRun = runState === "running";
-  const hasValidEmail = !!(notifyEmail && notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()));
+  const isActiveRun       = runState === "running";
+  const hasValidEmail     = !!(notifyEmail && notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()));
 
   const saveNotifyEmail = (email: string) => {
     if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return;
@@ -258,20 +166,6 @@ export function AnalysisInProgressPanel({
     return Math.min(completedCount / Math.max(routePhaseCount, 1), 1);
   }, [completedCount, routePhaseCount, runState]);
 
-  const activityFeed = useMemo(
-    () => deriveActivityFeed(completedCount, routePhaseCount, totalRetries, synthesisInProgress, synthesisDone, runState, phaseTimeline),
-    [completedCount, routePhaseCount, totalRetries, synthesisInProgress, synthesisDone, runState, phaseTimeline],
-  );
-
-  useEffect(() => {
-    if (feedRef.current) {
-      const activeEl = feedRef.current.querySelector('[data-active="true"]');
-      if (activeEl) {
-        activeEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      }
-    }
-  }, [activityFeed]);
-
   const validationLoops = useMemo(() => {
     if (!phaseTimeline) return 0;
     return phaseTimeline.filter(p => p.retries > 0).length;
@@ -286,12 +180,16 @@ export function AnalysisInProgressPanel({
     }));
   }, [executionTrace]);
 
+  // Show manifest when we have real phase data OR when it's a completed/terminal run
+  const showManifest = phaseTimeline.length > 0;
+
   return (
     <div
       className="rounded-xl overflow-hidden"
       style={{ background: "#080b10", border: "1px solid rgba(0,229,255,0.12)" }}
       data-testid="panel-analysis-in-progress"
     >
+      {/* ── Header ── */}
       <div
         className="px-4 py-3 flex items-center justify-between flex-wrap gap-2"
         style={{ borderBottom: "1px solid rgba(0,229,255,0.08)", background: "#0b0f14" }}
@@ -332,12 +230,14 @@ export function AnalysisInProgressPanel({
         </div>
       </div>
 
+      {/* ── Subheader ── */}
       <div className="px-4 py-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.06)" }}>
         <div className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.60)" }} data-testid="text-subheader">
           <SubheaderMessage badge={badge} elapsedSeconds={elapsedSeconds} etaSecs={etaSecs} completedCount={completedCount} routePhaseCount={routePhaseCount} />
         </div>
       </div>
 
+      {/* ── Progress bar ── */}
       <div className="px-4 py-2.5" style={{ borderBottom: "1px solid rgba(0,229,255,0.06)" }}>
         <div className="flex items-center justify-between mb-1.5">
           <span className="text-[11px] font-mono uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.70)" }}>
@@ -379,44 +279,20 @@ export function AnalysisInProgressPanel({
         </div>
       </div>
 
-      <div className="px-4 py-2.5">
-        <div className="text-[11px] font-mono uppercase tracking-wider mb-2" style={{ color: "rgba(0,229,255,0.60)" }}>
-          Activity
+      {/* ── Protocol Execution Manifest ── */}
+      {showManifest && (
+        <div className="px-4 py-3" style={{ borderBottom: "1px solid rgba(0,229,255,0.06)" }}>
+          <ProtocolManifest
+            phaseTimeline={phaseTimeline}
+            runState={runState}
+            synthesizing={synthesisInProgress || synthesisDone}
+            elapsedSeconds={elapsedSeconds}
+            compact={true}
+          />
         </div>
-        <div ref={feedRef} className="space-y-1 max-h-[180px] overflow-y-auto" style={{ scrollbarWidth: "none" }}>
-          {activityFeed.map((entry) => (
-            <div
-              key={entry.id}
-              className="flex items-center gap-2 py-0.5"
-              data-active={entry.state === "active" ? "true" : undefined}
-              data-testid={`activity-${entry.state}-${entry.id}`}
-            >
-              {entry.state === "completed" && (
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.85)" }} />
-              )}
-              {entry.state === "active" && (
-                <ArrowRight className="w-3.5 h-3.5 shrink-0 animate-pulse" style={{ color: "rgba(0,229,255,0.90)" }} />
-              )}
-              {entry.state === "pending" && (
-                <Circle className="w-3 h-3 shrink-0" style={{ color: "rgba(255,255,255,0.18)" }} />
-              )}
-              <span
-                className="text-[12px] font-mono"
-                style={{
-                  color: entry.state === "completed"
-                    ? "rgba(229,233,240,0.70)"
-                    : entry.state === "active"
-                      ? "rgba(0,229,255,0.90)"
-                      : "rgba(255,255,255,0.30)",
-                }}
-              >
-                {entry.label}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
+      )}
 
+      {/* ── Notify / safe-to-close ── */}
       {isActiveRun && (
         <div className="px-4 py-3" style={{ borderTop: "1px solid rgba(0,229,255,0.08)" }} data-testid="panel-safe-to-close">
           <div className="flex items-center gap-2 mb-2">
@@ -459,6 +335,7 @@ export function AnalysisInProgressPanel({
         </div>
       )}
 
+      {/* ── Admin Trace ── */}
       {isAdmin && (
         <div style={{ borderTop: "1px solid rgba(0,229,255,0.08)" }}>
           <button
