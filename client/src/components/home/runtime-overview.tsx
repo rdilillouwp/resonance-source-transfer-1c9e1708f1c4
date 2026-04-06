@@ -9,7 +9,7 @@ import { ExamplePreviewButton } from "./example-preview";
 
 const IDLE_PHASE_TIMELINE = Array.from({ length: 36 }, (_, i) => ({
   phaseNumber: i + 1,
-  state: "complete" as const,
+  state: (i < 9 ? "complete" : i === 9 ? "processing" : "pending") as "complete" | "processing" | "pending",
   retries: 0,
 }));
 
@@ -100,7 +100,7 @@ export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: (
             <div className="flex justify-end w-full px-2 mb-1">
               <WheelLegend />
             </div>
-            <CircularProtocolEngine phaseTimeline={IDLE_PHASE_TIMELINE} runState="completed" completedCount={36} size={idleEngineSize} />
+            <CircularProtocolEngine phaseTimeline={IDLE_PHASE_TIMELINE} runState="running" completedCount={9} size={idleEngineSize} />
           </div>
 
           {/* ── What is RESONANCE ── */}
