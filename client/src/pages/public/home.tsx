@@ -1609,7 +1609,7 @@ export default function PublicHome() {
 
                       {/* ── Result Tabs — visible when run is active or finished ── */}
                       {isRunActive && (() => {
-                        const hasDiffContent = runState === "completed" && !!status?.standardOutput && !!status?.protocolOutput;
+                        const hasDiffContent = isFinished && !!status?.standardOutput && !!status?.protocolOutput;
                         const hasCertContent = isFinished;
                         const tabs: { key: ResultTab; label: string }[] = [
                           { key: "results", label: "Results" },

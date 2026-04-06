@@ -165,7 +165,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
   const completedCount = status?.completedCount ?? 0;
   const routePhaseCount = status?.routePhaseCount ?? TOTAL_PHASES;
   const synthesizing = synthesizingProp ?? !!status?.synthesisInProgress;
-  const hasProgressiveOutput = !!status?.protocolOutput && !status?.protocolComplete && !synthesizing && runState !== "hardlocked";
+  const hasProgressiveOutput = runState === "running" && !!status?.protocolOutput && !status?.protocolComplete && !synthesizing;
 
   const stageLabel = useMemo(() => {
     if (synthesizing) return "Synthesizing final answer";
@@ -396,6 +396,23 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                   : etaSecs === "imminent"
                   ? "Any moment… The result will appear automatically."
                   : "Usually under 1 minute. The result will appear automatically."}
+              </span>
+            </div>
+          ) : isTerminal && !status?.protocolOutput ? (
+            <div className="flex flex-col items-center justify-center flex-1 gap-3 text-center px-4" data-testid="preparing-output-state">
+              <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.18)" }}>
+                {status?.protocolComplete
+                  ? <CheckCircle2 className="w-5 h-5" style={{ color: "rgba(0,229,255,0.85)" }} />
+                  : <Loader2 className="w-5 h-5 animate-spin" style={{ color: "rgba(0,229,255,0.85)" }} />
+                }
+              </div>
+              <span className="text-[13px] font-semibold tracking-wide" style={{ color: "rgba(0,229,255,0.88)" }}>
+                {status?.protocolComplete ? "Output not available" : "Preparing output…"}
+              </span>
+              <span className="text-[11px] font-mono max-w-[300px] leading-relaxed" style={{ color: "rgba(255,255,255,0.40)" }}>
+                {status?.protocolComplete
+                  ? "The protocol completed but no output was stored for this session."
+                  : "Analysis complete. The final result will appear momentarily."}
               </span>
             </div>
           ) : status?.protocolComplete && status?.protocolOutput ? (
