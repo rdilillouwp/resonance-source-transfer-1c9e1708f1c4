@@ -1109,14 +1109,14 @@ select:focus-visible {
 .cgc-ring-paused { animation-play-state: paused !important; }
 
 /* Active ring: energy arc pulse (applied to active arc segments) */
-@keyframes cgc-pulse-active-kf {
+@keyframes cgc-pulse-active {
   0%, 100% { stroke-opacity: 0.95; }
   50%      { stroke-opacity: 0.45; }
 }
-.cgc-pulse-active { animation: cgc-pulse-active-kf 1.6s ease-in-out infinite; }
+.cgc-pulse-active { animation: cgc-pulse-active 1.6s ease-in-out infinite; }
 
-/* Retry stutter jitter (applied to inner <g> of retry/hardlock rings) */
-@keyframes cgc-jitter-kf {
+/* Retry stutter jitter — retry rings only; hardlock is frozen not jittered */
+@keyframes cgc-jitter {
   0%, 100% { transform: rotate(0deg);    }
   25%      { transform: rotate(1.8deg);  }
   75%      { transform: rotate(-1.8deg); }
@@ -1124,40 +1124,40 @@ select:focus-visible {
 .cgc-jitter {
   transform-box: fill-box;
   transform-origin: center;
-  animation: cgc-jitter-kf 0.35s ease-in-out infinite;
+  animation: cgc-jitter 0.35s ease-in-out infinite;
 }
 
 /* Synthesis: all rings sync brightness/saturation pulse */
-@keyframes cgc-synthesis-pulse-kf {
+@keyframes cgc-synthesis-pulse {
   0%, 100% { filter: brightness(1.00) saturate(1.0); }
   30%      { filter: brightness(1.28) saturate(1.5); }
   60%      { filter: brightness(1.50) saturate(1.9); }
   80%      { filter: brightness(1.18) saturate(1.3); }
 }
-.cgc-synthesis-pulse { animation: cgc-synthesis-pulse-kf 0.90s ease-in-out infinite; }
+.cgc-synthesis-pulse { animation: cgc-synthesis-pulse 0.90s ease-in-out infinite; }
 
 /* Lock flash: one-shot burst-then-dim on completion seam ring */
-@keyframes cgc-lock-flash-kf {
+@keyframes cgc-lock-flash {
   0%   { stroke-opacity: 0.90; }
   18%  { stroke-opacity: 0.75; }
   55%  { stroke-opacity: 0.55; }
   100% { stroke-opacity: 0.40; }
 }
-.cgc-lock-flash { animation: cgc-lock-flash-kf 0.55s cubic-bezier(0.2, 1.0, 0.3, 1.0) forwards; }
+.cgc-lock-flash { animation: cgc-lock-flash 0.55s cubic-bezier(0.2, 1.0, 0.3, 1.0) forwards; }
 
 /* Synthesis bloom — purple radial pulse on the ambient ellipse */
-@keyframes cgc-synth-bloom-kf {
+@keyframes cgc-synth-bloom {
   0%, 100% { fill-opacity: 0.05; transform: scale(1.00); }
   50%      { fill-opacity: 0.22; transform: scale(1.04); }
 }
 .cgc-synth-bloom {
   transform-box: fill-box;
   transform-origin: center;
-  animation: cgc-synth-bloom-kf 1.1s ease-in-out infinite;
+  animation: cgc-synth-bloom 1.1s ease-in-out infinite;
 }
 
 /* Lightning discharge — strobe opacity for synthesis bolt lines */
-@keyframes cgc-lightning-kf {
+@keyframes cgc-lightning {
   0%   { stroke-opacity: 0;    }
   12%  { stroke-opacity: 0.55; }
   25%  { stroke-opacity: 0.10; }
@@ -1168,5 +1168,5 @@ select:focus-visible {
   100% { stroke-opacity: 0;    }
 }
 .cgc-lightning {
-  animation: cgc-lightning-kf 1.4s ease-in-out infinite;
+  animation: cgc-lightning 1.4s ease-in-out infinite;
 }

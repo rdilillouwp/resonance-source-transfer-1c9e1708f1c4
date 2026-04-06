@@ -114,11 +114,14 @@ function RotationArrows({
 }
 
 // ── State helpers ────────────────────────────────────────────────────────
+// Synthesis overrides ALL arc colors to purple — no red/orange leaks through.
 function segmentColor(
   phaseState: PhaseState,
   isPhaseActive: boolean,
   ringColor: string,
+  synthesizing: boolean,
 ): { color: string; opacity: number } {
+  if (synthesizing) return { color: SYNTH_COLOR, opacity: 0.88 };
   if (phaseState === "hardlock") return { color: HARDLOCK_COLOR, opacity: 0.90 };
   if (phaseState === "retry")    return { color: RETRY_COLOR, opacity: 0.85 };
   if (isPhaseActive || phaseState === "processing") return { color: ringColor, opacity: 0.95 };
@@ -318,9 +321,10 @@ export function CodexGyroCone({
           const isRingPending  = rs.state === "pending";
           const isHardlockRing = rs.state === "hardlock";
           const isRetryRing    = rs.state === "retry";
-          const isWobble       = isRetryRing || isHardlockRing;
+          // Hardlock: frozen (no jitter). Retry only: stutter jitter.
+          const isJitter       = isRetryRing && !isHardlockRing;
 
-          // Ring stroke colour — pending uses dim gold, not tier color
+          // Ring stroke colour — pending uses dim gold; synthesis overrides all to purple
           const c = synthesizing    ? SYNTH_COLOR
             : isHardlockRing        ? HARDLOCK_COLOR
             : isRetryRing           ? RETRY_COLOR
@@ -338,17 +342,23 @@ export function CodexGyroCone({
             : isRingPending  ? 0.08   // ghost ring (pending = very faint)
             : 0.28;
 
+          // Idle pending rings spin slowly (90s per revolution) to look like "machine at rest"
+          // Active: normal speed; synthesis: fast (0.55x); hardlock: paused; slowing: slower
           const slowing   = isActive && rs.progress > 0.75;
           const baseDur   = ring.speed;
-          const dur       = synthesizing ? baseDur * 0.55 : slowing ? baseDur * 1.8 : baseDur;
+          const idleDur   = baseDur * 4.0; // very slow for pending/idle rings
+          const dur       = synthesizing   ? baseDur * 0.55
+            : isRingPending               ? idleDur
+            : slowing                     ? baseDur * 1.8
+            : baseDur;
 
-          // CGC-specific class names (not the legacy cone-ring-* ones)
+          // CGC-specific class names
           const rotClass  = ring.cw ? "cgc-ring-cw" : "cgc-ring-ccw";
-          // Pending rings in a non-running, non-complete state spin very slowly (not paused)
+          // Hardlock: fully paused. Completed rings also pause when not running.
           const pauseClass = !synthesizing && isHardlockRing ? "cgc-ring-paused"
             : !synthesizing && isRingComplete && !isRunning && !isComplete ? "cgc-ring-paused"
             : "";
-          const jitterClass  = isWobble ? "cgc-jitter" : "";
+          const jitterClass  = isJitter ? "cgc-jitter" : "";
           const synthClass   = synthesizing ? "cgc-synthesis-pulse" : "";
           const stateClass   = `cgc-ring--${rs.state}`;
           const origin       = `${CX}px ${cy}px`;
@@ -416,8 +426,7 @@ export function CodexGyroCone({
                     const a2 = (si + 1) * segSpan - 90 - segGap / 2;
                     const phaseState    = getState(phase.phaseNumber);
                     const isPhaseActive = phase.phaseNumber === activePhaseNum;
-                    const arcColor      = synthesizing ? SYNTH_COLOR : ring.color;
-                    const { color: sc, opacity: so } = segmentColor(phaseState, isPhaseActive, arcColor);
+                    const { color: sc, opacity: so } = segmentColor(phaseState, isPhaseActive, ring.color, synthesizing);
                     const useGlow = isPhaseActive || phaseState === "processing" || synthesizing;
                     return (
                       <path key={phase.phaseNumber}
