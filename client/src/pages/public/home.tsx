@@ -2021,71 +2021,76 @@ export default function PublicHome() {
             title="Drag to reposition · Click to view phases"
             role="button"
           >
-            <div
-              style={{
-                width: cogSz,
-                height: cogSz,
-                borderRadius: "50%",
-                background: "radial-gradient(circle at 50% 50%, rgba(0,229,255,0.05) 0%, rgba(8,11,16,0.92) 70%)",
-                backdropFilter: "blur(18px)",
-                WebkitBackdropFilter: "blur(18px)",
-                border: "1px solid rgba(0,229,255,0.18)",
-                boxShadow: "0 0 12px rgba(0,229,255,0.12), 0 4px 20px rgba(0,0,0,0.55)",
-                overflow: "hidden",
-                position: "relative",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <CircularProtocolEngine
-                phaseTimeline={enginePhaseTimeline}
-                runState={runState}
-                completedCount={completedCount}
-                size={cogSz}
-                synthesizing={synthesizing}
-              />
-            </div>
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                gap: 1,
-                pointerEvents: "none",
-                width: "100%",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: 3 }}>
-                <span className="text-[9px] font-mono font-bold tracking-wider" data-testid="text-thumb-phase"
-                  style={{ color: "rgba(0,229,255,0.92)", textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}>
-                  {synthesizing ? "Synthesizing" : `Step ${status?.currentPhaseIndex != null ? status.currentPhaseIndex + 1 : completedCount}/${mainRoutePhaseCount}`}
-                </span>
-                <span className="text-[9px] font-mono" style={{ color: "rgba(0,229,255,0.40)" }}>·</span>
-                <span className="text-[9px] font-mono tabular-nums"
-                  style={{ color: "rgba(0,229,255,0.78)", textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}>
-                  {elapsedSeconds > 0 ? fmtTimeThumb(elapsedSeconds) : "--:--"}
-                </span>
-              </div>
-              {etaSecs === "calculating" && (
-                <span className="text-[8px] font-mono tabular-nums" data-testid="text-floating-thumb-eta"
-                  style={{ color: "rgba(0,229,255,0.55)", textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}>
-                  Calculating…
-                </span>
-              )}
-              {etaSecs === "imminent" && (
-                <span className="text-[8px] font-mono tabular-nums" data-testid="text-floating-thumb-eta"
-                  style={{ color: "rgba(0,229,255,0.55)", textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}>
-                  Any moment…
-                </span>
-              )}
-              {typeof etaSecs === "number" && etaSecs > 5 && (
-                <span className="text-[8px] font-mono tabular-nums" data-testid="text-floating-thumb-eta"
-                  style={{ color: "rgba(0,229,255,0.55)", textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}>
-                  ~{fmtTimeThumb(Math.round(etaSecs))} left
-                </span>
-              )}
-            </div>
+            {(() => {
+              const arcR = cogSz / 2 - 8;
+              const circ = 2 * Math.PI * arcR;
+              const prog = mainRoutePhaseCount > 0 ? Math.min(completedCount / mainRoutePhaseCount, 1) : 0;
+              const dashOffset = circ * (1 - prog);
+              const cx = cogSz / 2;
+              const isComplete = runState === "completed" || runState === "completed_with_errors";
+              const arcColor = isComplete ? "rgba(0,229,255,0.55)" : "rgba(0,229,255,0.92)";
+              const elapsedLabel = elapsedSeconds > 0 ? fmtTimeThumb(elapsedSeconds) : "--:--";
+              const etaLabel = synthesizing ? "Synthesizing"
+                : isComplete ? "Done"
+                : etaSecs === "calculating" ? "Calculating…"
+                : etaSecs === "imminent" ? "Any moment…"
+                : typeof etaSecs === "number" && etaSecs > 5 ? `~${fmtTimeThumb(Math.round(etaSecs))} left`
+                : null;
+              return (
+                <svg
+                  width={cogSz}
+                  height={cogSz}
+                  style={{
+                    borderRadius: "50%",
+                    background: "radial-gradient(circle at 50% 50%, rgba(0,229,255,0.06) 0%, rgba(8,11,16,0.93) 70%)",
+                    backdropFilter: "blur(18px)",
+                    WebkitBackdropFilter: "blur(18px)",
+                    border: "1px solid rgba(0,229,255,0.18)",
+                    boxShadow: "0 0 12px rgba(0,229,255,0.12), 0 4px 20px rgba(0,0,0,0.55)",
+                    display: "block",
+                    flexShrink: 0,
+                  }}
+                  data-testid="svg-thumb-progress"
+                >
+                  <circle cx={cx} cy={cx} r={arcR} fill="none" stroke="rgba(0,229,255,0.10)" strokeWidth={3.5} />
+                  <circle
+                    cx={cx} cy={cx} r={arcR}
+                    fill="none"
+                    stroke={arcColor}
+                    strokeWidth={3.5}
+                    strokeLinecap="round"
+                    strokeDasharray={`${circ} ${circ}`}
+                    strokeDashoffset={dashOffset}
+                    transform={`rotate(-90 ${cx} ${cx})`}
+                    style={{ transition: "stroke-dashoffset 0.9s ease", filter: "drop-shadow(0 0 4px rgba(0,229,255,0.55))" }}
+                  />
+                  <text
+                    x={cx} y={etaLabel ? cx - 2 : cx + 5}
+                    textAnchor="middle"
+                    fontFamily="'Courier New', monospace"
+                    fontSize={cogSz >= 110 ? 14 : 12}
+                    fontWeight="bold"
+                    fill="rgba(0,229,255,0.95)"
+                    style={{ textShadow: "0 0 8px rgba(0,229,255,0.7)" }}
+                    data-testid="text-thumb-elapsed"
+                  >
+                    {elapsedLabel}
+                  </text>
+                  {etaLabel && (
+                    <text
+                      x={cx} y={cx + 13}
+                      textAnchor="middle"
+                      fontFamily="'Courier New', monospace"
+                      fontSize={cogSz >= 110 ? 8 : 7}
+                      fill="rgba(0,229,255,0.55)"
+                      data-testid="text-floating-thumb-eta"
+                    >
+                      {etaLabel}
+                    </text>
+                  )}
+                </svg>
+              );
+            })()}
           </div>
         );
       })()}
