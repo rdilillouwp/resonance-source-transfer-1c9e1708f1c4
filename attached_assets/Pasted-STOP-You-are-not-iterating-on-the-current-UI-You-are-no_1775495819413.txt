@@ -1,0 +1,157 @@
+STOP.
+
+You are not iterating on the current UI.
+You are not improving it.
+You are not refining it.
+
+You are replacing it.
+
+The current UI is incorrect and must not be used as a base.
+
+-------------------------------------
+CRITICAL INSTRUCTION
+-------------------------------------
+
+Ignore the current implementation visually.
+
+Do NOT:
+- tweak existing components
+- reuse existing layout structure
+- preserve current visual patterns
+- keep current cards, buttons, or styling
+
+You must rebuild the interface from scratch using the selected reference as the ONLY source of truth.
+
+-------------------------------------
+WHAT YOU ARE BUILDING
+-------------------------------------
+
+You are recreating a system that matches:
+
+- a mechanical codex-style interface
+- a conical gyroscopic execution engine
+- gold/brass structured UI
+- cinematic but controlled lighting
+- engineered depth, not flat UI
+
+-------------------------------------
+WHAT IS CURRENTLY WRONG
+-------------------------------------
+
+The current UI:
+- uses flat glowing rings → WRONG
+- uses generic cards → WRONG
+- uses neon sci-fi styling → WRONG
+- lacks mechanical structure → WRONG
+- lacks depth and hierarchy → WRONG
+
+Do NOT fix these.
+Delete and rebuild them conceptually.
+
+-------------------------------------
+REBUILD RULE
+-------------------------------------
+
+Before writing code:
+
+1. Define NEW layout structure
+2. Define NEW component system
+3. Define NEW visual primitives
+
+Only then implement.
+
+-------------------------------------
+NEW COMPONENT SYSTEM (MANDATORY)
+-------------------------------------
+
+You must replace generic UI components with these:
+
+- CodexPanel (framed, metallic, engraved)
+- CodexButton (illuminated control element)
+- CodexInput (terminal-style input)
+- CodexNav (structured system navigation)
+- CodexEngine (cone/gyro system)
+- CodexStateCard (system status module)
+
+Do NOT use generic div/card/button styling.
+
+-------------------------------------
+ENGINE REQUIREMENT
+-------------------------------------
+
+The central visualization must be:
+
+- conical stacked elliptical rings
+- mechanical, thick, layered
+- gear-edged
+- converging into the wolf
+
+If it looks like glowing circles, it is wrong.
+
+-------------------------------------
+FULL PRODUCT REDESIGN
+-------------------------------------
+
+Apply this system to:
+
+- auth screens
+- invite code screens
+- onboarding
+- dashboard
+- analysis screen
+- results screen
+- analytics
+- error states
+- loading states
+
+Everything must match the same design language.
+
+-------------------------------------
+EXECUTION PROCESS
+-------------------------------------
+
+Step 1:
+List ALL existing screens
+
+Step 2:
+For EACH screen:
+- describe new layout
+- describe how it fits the codex system
+- describe component changes
+
+Step 3:
+Only after that → implement
+
+-------------------------------------
+FAIL CONDITION
+-------------------------------------
+
+If any part of the UI still looks like:
+- a normal SaaS dashboard
+- a neon sci-fi interface
+- flat glowing rings
+
+Then the redesign has FAILED.
+
+-------------------------------------
+SUCCESS CONDITION
+-------------------------------------
+
+The product should feel like:
+
+A unified mechanical intelligence system
+where every screen belongs to the same world as the cone engine.
+
+Not:
+a normal app with a cool graphic.
+
+-------------------------------------
+
+Do not respond with code yet.
+
+First respond with:
+- full redesign plan
+- screen-by-screen breakdown
+- component system definition
+
+Then proceed.

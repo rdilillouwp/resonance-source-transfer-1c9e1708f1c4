@@ -375,23 +375,41 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
             <Table>
               <TableHeader className="bg-black/40">
                 <TableRow className="border-border/50 hover:bg-transparent">
-                  <TableHead className={`w-[100px] ${sortHeaderClass}`} onClick={() => toggleSort("id")} data-testid="sort-session-id">
-                    Session{sortIndicator("id", sortConfig)}
+                  <TableHead className={`w-[130px] ${sortHeaderClass}`} onClick={() => toggleSort("id")} data-testid="sort-session-id">
+                    <span className="text-[10px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.55)" }}>
+                      Session ID{sortIndicator("id", sortConfig)}
+                    </span>
                   </TableHead>
-                  <TableHead>Run Rule</TableHead>
+                  <TableHead>
+                    <span className="text-[10px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.45)" }}>Run Rule</span>
+                  </TableHead>
                   <TableHead className={sortHeaderClass} onClick={() => toggleSort("status")} data-testid="sort-session-status">
-                    Status{sortIndicator("status", sortConfig)}
+                    <span className="text-[10px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.45)" }}>
+                      Status{sortIndicator("status", sortConfig)}
+                    </span>
                   </TableHead>
-                  <TableHead className="hidden md:table-cell">Reason</TableHead>
-                  <TableHead className="hidden lg:table-cell">Origin</TableHead>
-                  <TableHead className="hidden md:table-cell">Progress</TableHead>
+                  <TableHead className="hidden md:table-cell">
+                    <span className="text-[10px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.45)" }}>Reason</span>
+                  </TableHead>
+                  <TableHead className="hidden lg:table-cell">
+                    <span className="text-[10px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.45)" }}>Origin</span>
+                  </TableHead>
+                  <TableHead className="hidden md:table-cell">
+                    <span className="text-[10px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.45)" }}>Convergence</span>
+                  </TableHead>
                   <TableHead className={`hidden md:table-cell ${sortHeaderClass}`} onClick={() => toggleSort("provider")} data-testid="sort-session-provider">
-                    Provider{sortIndicator("provider", sortConfig)}
+                    <span className="text-[10px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.45)" }}>
+                      Provider{sortIndicator("provider", sortConfig)}
+                    </span>
                   </TableHead>
                   <TableHead className={`hidden md:table-cell ${sortHeaderClass}`} onClick={() => toggleSort("createdAt")} data-testid="sort-session-createdAt">
-                    Timing{sortIndicator("createdAt", sortConfig)}
+                    <span className="text-[10px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.45)" }}>
+                      Timing{sortIndicator("createdAt", sortConfig)}
+                    </span>
                   </TableHead>
-                  <TableHead className="text-right">Action</TableHead>
+                  <TableHead className="text-right">
+                    <span className="text-[10px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.45)" }}>Action</span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -410,14 +428,34 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                   return (
                     <TableRow key={session.id} className="border-border/50 hover:bg-black/40 transition-colors cursor-pointer" data-testid={`row-session-${session.id}`} onClick={() => setSelectedRow(session)}>
                       <TableCell className="font-mono text-sm">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-muted-foreground">Run #</span>
-                          <span>{session.id}</span>
-                          {session.priorSessionId && (
-                            <span className="text-xs px-1 py-0 rounded border border-amber-500/30 text-amber-400/70 bg-amber-950/20" data-testid={`prior-badge-${session.id}`}>
-                              F/U #{session.priorSessionId}
+                        <div className="flex items-center gap-2">
+                          <div className="relative shrink-0">
+                            <svg width="22" height="22" viewBox="0 0 22 22">
+                              <circle cx="11" cy="11" r="9" fill="none" stroke="rgba(207,164,92,0.10)" strokeWidth="2.5" />
+                              <circle cx="11" cy="11" r="9" fill="none"
+                                stroke={session.status === "hardlocked" ? "rgba(239,68,68,0.65)" : session.status === "completed" ? "rgba(34,197,94,0.55)" : session.status === "in_progress" ? "rgba(207,164,92,0.65)" : "rgba(207,164,92,0.20)"}
+                                strokeWidth="2.5"
+                                strokeDasharray={`${2 * Math.PI * 9 * phasePct / 100} ${2 * Math.PI * 9 * (1 - phasePct / 100)}`}
+                                strokeLinecap="round"
+                                transform="rotate(-90 11 11)"
+                                className="transition-all duration-700"
+                              />
+                              <text x="11" y="14.5" textAnchor="middle" fontSize="6" fontFamily="monospace"
+                                fill={session.status === "hardlocked" ? "rgba(239,68,68,0.80)" : session.status === "completed" ? "rgba(34,197,94,0.75)" : "rgba(207,164,92,0.75)"}>
+                                {phasePct}
+                              </text>
+                            </svg>
+                          </div>
+                          <div className="flex flex-col gap-0.5">
+                            <span className="text-[11px] font-mono tracking-wider" style={{ color: "rgba(207,164,92,0.75)" }} data-testid={`text-session-hex-${session.id}`}>
+                              0x{session.id.toString(16).toUpperCase().padStart(4, "0")}
                             </span>
-                          )}
+                            {session.priorSessionId && (
+                              <span className="text-[9px] px-1 py-0 rounded border border-amber-500/30 text-amber-400/70 bg-amber-950/20 leading-tight w-fit" data-testid={`prior-badge-${session.id}`}>
+                                F/U #{session.priorSessionId}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </TableCell>
                       <TableCell>
@@ -506,15 +544,26 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                         )}
                       </TableCell>
                       <TableCell className="hidden md:table-cell">
-                        <div className="space-y-1 w-32">
-                          <div className="flex justify-between text-xs font-mono text-muted-foreground">
-                            <span>{session.currentPhaseIndex}/{totalPhases}</span>
-                            <span>{phasePct}%</span>
+                        <div className="space-y-1 w-28" data-testid={`cell-convergence-${session.id}`}>
+                          <div className="flex justify-between text-[10px] font-mono">
+                            <span style={{ color: "rgba(229,233,240,0.40)" }}>{session.currentPhaseIndex}/{totalPhases}</span>
+                            <span className="font-bold" style={{
+                              color: session.status === "hardlocked" ? "rgba(239,68,68,0.75)" : session.status === "completed" ? "rgba(34,197,94,0.75)" : "rgba(207,164,92,0.75)"
+                            }}>{phasePct}%</span>
                           </div>
-                          <div className="h-1 bg-black/40 rounded-full overflow-hidden">
+                          <div className="h-1.5 rounded-sm overflow-hidden" style={{ background: "rgba(207,164,92,0.08)" }}>
                             <div
-                              className={`h-full rounded-full ${session.status === "hardlocked" ? "bg-destructive" : session.status === "completed" && (session.outputStatus === "withheld" || session.outputStatus === "missing" || session.outputStatus === "partial") ? "bg-yellow-500" : session.status === "completed" ? "bg-green-500" : "bg-primary"}`}
-                              style={{ width: `${phasePct}%` }}
+                              className="h-full rounded-sm transition-all duration-500"
+                              style={{
+                                width: `${phasePct}%`,
+                                background: session.status === "hardlocked"
+                                  ? "rgba(239,68,68,0.55)"
+                                  : session.status === "completed" && (session.outputStatus === "withheld" || session.outputStatus === "missing" || session.outputStatus === "partial")
+                                  ? "rgba(234,179,8,0.60)"
+                                  : session.status === "completed"
+                                  ? "rgba(34,197,94,0.55)"
+                                  : "rgba(207,164,92,0.55)",
+                              }}
                             />
                           </div>
                         </div>

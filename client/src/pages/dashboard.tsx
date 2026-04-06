@@ -289,9 +289,36 @@ export default function Dashboard() {
     : `${issueCount} issue${issueCount !== 1 ? "s" : ""}, action needed`;
   const statusColor = systemStatus === "green" ? "#22c55e" : systemStatus === "yellow" ? "#eab308" : "#ef4444";
 
+  const avgProcessTimeMins = useMemo(() => {
+    if (!sessions?.length) return null;
+    const completed = sessions.filter(s => s.status === "completed" && s.updatedAt && s.createdAt);
+    if (!completed.length) return null;
+    const totalMs = completed.reduce((sum, s) => {
+      return sum + (new Date(s.updatedAt || s.createdAt).getTime() - new Date(s.createdAt).getTime());
+    }, 0);
+    return Math.round((totalMs / completed.length) / 60000 * 10) / 10;
+  }, [sessions]);
+
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <WolfPageHeader title="Dashboard" subtitle="See what's happening at a glance" icon={Activity} />
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="font-orbitron text-lg tracking-[0.18em] uppercase" style={{ color: "rgba(207,164,92,0.92)" }}>
+            DASHBOARD
+          </h1>
+          <p className="text-xs font-mono mt-0.5 tracking-widest" style={{ color: "rgba(229,233,240,0.35)" }}>
+            EXECUTION OVERVIEW · REAL-TIME STATUS
+          </p>
+        </div>
+        <div className="flex items-center gap-1" style={{ background: "rgba(207,164,92,0.05)", border: "1px solid rgba(207,164,92,0.12)", borderRadius: "4px", padding: "2px" }}>
+          {(["Live", "Last 7 Days", "All Time"] as const).map((label) => (
+            <span key={label} className="px-3 py-1 text-[10px] font-mono tracking-widest uppercase cursor-pointer transition-all"
+              style={{ color: "rgba(207,164,92,0.50)", borderRadius: "2px" }}>
+              {label}
+            </span>
+          ))}
+        </div>
+      </div>
 
       <div className="rounded-xl overflow-hidden" data-testid="panel-command-center"
         style={{
@@ -466,58 +493,66 @@ export default function Dashboard() {
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4" data-testid="grid-stat-cards">
-        <Link href="/settings#rules">
-          <div className="glass-panel rounded-xl p-4 cursor-pointer hover:border-primary/40 transition-all group"
-            data-testid="card-stat-protocols"
-            style={{ background: "linear-gradient(135deg, rgba(207,164,92,0.04) 0%, rgba(6,10,15,0.6) 100%)", borderLeft: "3px solid rgba(207,164,92,0.40)" }}>
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-mono tracking-wider uppercase" style={{ color: "rgba(207,164,92,0.50)" }}>Run Rules</span>
-              <List className="w-4 h-4" style={{ color: "rgba(207,164,92,0.45)" }} />
-            </div>
-            <div className="text-2xl font-bold font-orbitron" style={{ color: "rgba(207,164,92,0.90)" }}>{protocols?.length || 0}</div>
-            <div className="text-xs font-mono mt-1" style={{ color: "rgba(255,255,255,0.35)" }}>Run configurations</div>
-          </div>
-        </Link>
-
         <Link href="/sessions">
-          <div className="glass-panel rounded-xl p-4 cursor-pointer hover:border-blue-500/30 transition-all group"
-            data-testid="card-stat-active"
-            style={{ background: "linear-gradient(135deg, rgba(59,130,246,0.04) 0%, rgba(6,10,15,0.6) 100%)", borderLeft: "3px solid rgba(59,130,246,0.40)" }}>
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-mono tracking-wider uppercase" style={{ color: "rgba(59,130,246,0.55)" }}>Running Now</span>
-              <Activity className="w-4 h-4" style={{ color: "rgba(59,130,246,0.50)" }} />
+          <div className="rounded-sm p-4 cursor-pointer transition-all group"
+            data-testid="card-stat-sessions"
+            style={{ background: "linear-gradient(135deg, rgba(207,164,92,0.06) 0%, rgba(6,10,15,0.80) 100%)", border: "1px solid rgba(207,164,92,0.18)", borderLeft: "3px solid rgba(207,164,92,0.50)" }}>
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[10px] font-mono tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.55)" }}>Sessions</span>
+              <Activity className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.40)" }} />
             </div>
-            <div className="flex items-center gap-3">
-              <div className="text-2xl font-bold font-orbitron" style={{ color: "rgba(59,130,246,0.90)" }}>{activeSessions.length}</div>
-              <MiniSparkline values={sessionSparkline} color="rgba(59,130,246,0.6)" />
+            <div className="font-orbitron text-2xl font-bold" style={{ color: "rgba(207,164,92,0.92)" }}>{totalSessions.toLocaleString()}</div>
+            <div className="text-[10px] font-mono mt-1.5" style={{ color: "rgba(229,233,240,0.35)" }}>
+              {activeSessions.length > 0 ? `${activeSessions.length} running now` : "Total protocol runs"}
             </div>
-            <div className="text-xs font-mono mt-1" style={{ color: "rgba(255,255,255,0.35)" }}>Active sessions</div>
-          </div>
-        </Link>
-
-        <Link href={lastBlocked ? `/sessions/${lastBlocked.id}` : "/sessions#activity"}>
-          <div className="glass-panel rounded-xl p-4 cursor-pointer hover:border-red-500/30 transition-all group"
-            data-testid="card-stat-hardlocked"
-            style={{ background: "linear-gradient(135deg, rgba(239,68,68,0.04) 0%, rgba(6,10,15,0.6) 100%)", borderLeft: "3px solid rgba(239,68,68,0.35)" }}>
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-mono tracking-wider uppercase" style={{ color: "rgba(239,68,68,0.55)" }}>Blocked</span>
-              <ShieldAlert className="w-4 h-4" style={{ color: "rgba(239,68,68,0.50)" }} />
-            </div>
-            <div className="text-2xl font-bold font-orbitron" style={{ color: "rgba(239,68,68,0.85)" }}>{blockedSessions.length}</div>
-            <div className="text-xs font-mono mt-1" style={{ color: "rgba(255,255,255,0.35)" }}>Runs that couldn't finish</div>
           </div>
         </Link>
 
         <Link href="/sessions#activity">
-          <div className="glass-panel rounded-xl p-4 cursor-pointer hover:border-green-500/30 transition-all group"
-            data-testid="card-stat-completed"
-            style={{ background: "linear-gradient(135deg, rgba(34,197,94,0.04) 0%, rgba(6,10,15,0.6) 100%)", borderLeft: "3px solid rgba(34,197,94,0.35)" }}>
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-mono tracking-wider uppercase" style={{ color: "rgba(34,197,94,0.55)" }}>Completed</span>
-              <CheckCircle2 className="w-4 h-4" style={{ color: "rgba(34,197,94,0.50)" }} />
+          <div className="rounded-sm p-4 cursor-pointer transition-all group"
+            data-testid="card-stat-completion-rate"
+            style={{ background: "linear-gradient(135deg, rgba(34,197,94,0.05) 0%, rgba(6,10,15,0.80) 100%)", border: "1px solid rgba(34,197,94,0.15)", borderLeft: "3px solid rgba(34,197,94,0.40)" }}>
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[10px] font-mono tracking-widest uppercase" style={{ color: "rgba(34,197,94,0.55)" }}>Completion Rate</span>
+              <CheckCircle2 className="w-3.5 h-3.5" style={{ color: "rgba(34,197,94,0.45)" }} />
             </div>
-            <div className="text-2xl font-bold font-orbitron" style={{ color: "rgba(34,197,94,0.85)" }}>{completedSessions.length}</div>
-            <div className="text-xs font-mono mt-1" style={{ color: "rgba(255,255,255,0.35)" }}>{completionRate}% completion rate</div>
+            <div className="font-orbitron text-2xl font-bold" style={{ color: "rgba(34,197,94,0.88)" }}>{completionRate}%</div>
+            <div className="text-[10px] font-mono mt-1.5" style={{ color: "rgba(229,233,240,0.35)" }}>
+              {completedSessions.length} of {totalSessions} sessions complete
+            </div>
+          </div>
+        </Link>
+
+        <div className="rounded-sm p-4"
+          data-testid="card-stat-avg-process-time"
+          style={{ background: "linear-gradient(135deg, rgba(59,130,246,0.05) 0%, rgba(6,10,15,0.80) 100%)", border: "1px solid rgba(59,130,246,0.14)", borderLeft: "3px solid rgba(59,130,246,0.38)" }}>
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[10px] font-mono tracking-widest uppercase" style={{ color: "rgba(59,130,246,0.55)" }}>Avg. Process Time</span>
+            <Clock className="w-3.5 h-3.5" style={{ color: "rgba(59,130,246,0.40)" }} />
+          </div>
+          <div className="font-orbitron text-2xl font-bold" style={{ color: "rgba(59,130,246,0.88)" }}>
+            {avgProcessTimeMins !== null ? `${avgProcessTimeMins}m` : "—"}
+          </div>
+          <div className="text-[10px] font-mono mt-1.5" style={{ color: "rgba(229,233,240,0.35)" }}>
+            Per completed session
+          </div>
+        </div>
+
+        <Link href="/insights">
+          <div className="rounded-sm p-4 cursor-pointer transition-all group"
+            data-testid="card-stat-insights-generated"
+            style={{ background: "linear-gradient(135deg, rgba(139,92,246,0.05) 0%, rgba(6,10,15,0.80) 100%)", border: "1px solid rgba(139,92,246,0.14)", borderLeft: "3px solid rgba(139,92,246,0.38)" }}>
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[10px] font-mono tracking-widest uppercase" style={{ color: "rgba(139,92,246,0.55)" }}>Insights Generated</span>
+              <BarChart3 className="w-3.5 h-3.5" style={{ color: "rgba(139,92,246,0.40)" }} />
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="font-orbitron text-2xl font-bold" style={{ color: "rgba(139,92,246,0.88)" }}>{completedSessions.length}</div>
+              <MiniSparkline values={sessionSparkline} color="rgba(139,92,246,0.6)" />
+            </div>
+            <div className="text-[10px] font-mono mt-1.5" style={{ color: "rgba(229,233,240,0.35)" }}>
+              {patternSummary?.canonGrade ?? 0} verified patterns
+            </div>
           </div>
         </Link>
       </div>

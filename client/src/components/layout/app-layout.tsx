@@ -200,11 +200,11 @@ export function AppSidebar() {
           <div className="flex flex-col items-center min-w-0">
             <span className="font-orbitron text-xs font-bold tracking-[0.16em] leading-tight"
               style={{ color: "rgba(207,164,92,0.96)", textShadow: "0 0 14px rgba(207,164,92,0.28)" }}>
-              URBAN WOLF
+              CODEX
             </span>
             <span className="font-mono text-[10px] tracking-[0.22em] uppercase leading-tight mt-0.5"
               style={{ color: "rgba(207,164,92,0.42)" }}>
-              PROTOCOL · RESONANCE
+              DECISION ENGINE
             </span>
           </div>
         </div>
