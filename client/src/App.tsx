@@ -53,20 +53,21 @@ const LiveEvaluation = lazy(() => adminChunk().then(m => ({ default: m.LiveEvalu
 
 function PageLoadingFallback() {
   return (
-    <div className="space-y-6 p-6 animate-pulse" data-testid="page-loading-fallback">
+    <div className="space-y-5 p-6" data-testid="page-loading-fallback">
       <div className="flex items-center gap-3">
-        <Skeleton className="h-10 w-10 rounded-lg" />
+        <Skeleton className="h-9 w-9 rounded-sm" style={{ border: "1px solid rgba(207,164,92,0.08)" }} />
         <div className="space-y-2">
-          <Skeleton className="h-5 w-48" />
-          <Skeleton className="h-3 w-64" />
+          <Skeleton className="h-4 w-44 rounded-sm" />
+          <Skeleton className="h-2.5 w-60 rounded-sm" />
         </div>
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Skeleton className="h-24 rounded-xl" />
-        <Skeleton className="h-24 rounded-xl" />
-        <Skeleton className="h-24 rounded-xl" />
+      <div className="h-px" style={{ background: "rgba(207,164,92,0.07)" }} />
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <Skeleton className="h-20 rounded-sm" style={{ border: "1px solid rgba(207,164,92,0.06)" }} />
+        <Skeleton className="h-20 rounded-sm" style={{ border: "1px solid rgba(207,164,92,0.06)" }} />
+        <Skeleton className="h-20 rounded-sm" style={{ border: "1px solid rgba(207,164,92,0.06)" }} />
       </div>
-      <Skeleton className="h-64 rounded-xl" />
+      <Skeleton className="h-56 rounded-sm" style={{ border: "1px solid rgba(207,164,92,0.06)" }} />
     </div>
   );
 }

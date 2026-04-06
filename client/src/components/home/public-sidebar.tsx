@@ -54,7 +54,7 @@ export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccess
           style={{ padding: "14px 14px 12px" }}
           data-testid="button-cog-home"
           title="Return to home"
-          aria-label="Return to Resonance home"
+          aria-label="Return to Codex home"
         >
           <div className="flex items-center gap-3 w-full">
             <div className="shrink-0 w-8 h-8 rounded-sm flex items-center justify-center"
@@ -80,10 +80,10 @@ export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccess
             </div>
             <div className="flex flex-col min-w-0">
               <span data-testid="text-sidebar-branding" className="font-orbitron text-[13px] font-bold tracking-[0.16em] uppercase leading-tight" style={{ color: "rgba(207,164,92,0.92)", textShadow: "0 0 16px rgba(207,164,92,0.18)" }}>
-                RESONANCE
+                CODEX
               </span>
               <span className="text-[9px] font-mono tracking-[0.18em] uppercase mt-0.5" style={{ color: "rgba(207,164,92,0.38)" }}>
-                Decision Engine
+                DECISION ENGINE
               </span>
             </div>
           </div>
