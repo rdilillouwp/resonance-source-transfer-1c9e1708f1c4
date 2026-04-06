@@ -222,12 +222,12 @@ function ConeRing({
 
   // ── CSS Rotation ──────────────────────────────────────────────
   // Pending and complete rings are paused (fully stopped).
-  // Hardlock: fast red seizure (3s). Active: 14s/8s synth. Retry: 20s.
+  // Hardlock: fast red seizure (3s). Active: 9s normal / 4.5s synth. Retry: 20s.
   const rotClass = i % 2 === 0 ? "cone-ring-cw" : "cone-ring-ccw";
   const paused   = isPending || isComplete;
   let rotDur = 14;
   if (!paused) {
-    if (isActive)      rotDur = synthesizing ? 8 : 14;
+    if (isActive)      rotDur = synthesizing ? 4.5 : 9;
     else if (isRetry)  rotDur = 20;
     else if (isHardlock) rotDur = 3; // fast seizure rotation for hardlock
   }
