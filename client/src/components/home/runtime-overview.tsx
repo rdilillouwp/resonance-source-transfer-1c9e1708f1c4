@@ -4,7 +4,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { Terminal, Zap, Search, BarChart3, GitCompareArrows, Sparkles, Brain, ShieldCheck } from "lucide-react";
 import { useMemo } from "react";
 import { ExamplePreviewButton } from "./example-preview";
-import { GyroscopeViz } from "@/components/resonance/GyroscopeViz";
+import { CodexGyroCone } from "@/components/resonance/CodexGyroCone";
 
 export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => void }) {
   const { tierTimes } = useRuntimeStats();
@@ -88,9 +88,9 @@ export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: (
             </div>
           </div>
 
-          {/* ── Gyroscope Accent ── */}
+          {/* ── Cone Accent — idle state (no phaseTimeline = 5 dim pending rings) ── */}
           <div className="flex flex-col items-center">
-            <GyroscopeViz size={idleEngineSize} />
+            <CodexGyroCone size={idleEngineSize} />
           </div>
 
           {/* ── What is RESONANCE ── */}

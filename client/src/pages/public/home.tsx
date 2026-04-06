@@ -38,7 +38,7 @@ import { PatentNoticeFooter } from "@/components/patent-notice";
 import { AttestationSummary } from "@/components/shared/attestation-summary";
 import { LegalFooterLinks } from "@/components/legal-footer";
 import { PhaseDetailPanel } from "@/components/resonance/PhaseDetailPanel";
-import { ConeEngine } from "@/components/resonance/ConeEngine";
+import { CodexGyroCone } from "@/components/resonance/CodexGyroCone";
 import type { ConeTier } from "@/components/resonance/coneConfig";
 import { useAuth } from "@/lib/auth";
 import { PublicMobileBottomNav } from "@/components/home/public-mobile-nav";
@@ -1593,7 +1593,7 @@ export default function PublicHome() {
                           {/* Cone engine — center */}
                           <div className="flex flex-col items-center flex-1"
                             style={{ background: "radial-gradient(ellipse at 50% 55%, rgba(0,229,255,0.04) 0%, transparent 65%)" }}>
-                            <ConeEngine
+                            <CodexGyroCone
                               phaseTimeline={enginePhaseTimeline}
                               runState={runState}
                               completedCount={completedCount}
