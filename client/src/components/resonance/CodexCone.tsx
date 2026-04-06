@@ -306,23 +306,23 @@ function ConeRing({
                 <ellipse cx={CONE_CX} cy={cy} rx={rx} ry={ry}
                   fill="none" stroke={c}
                   strokeWidth={strokeW * 0.42}
-                  strokeOpacity={isComplete ? 0.08 : 0.12}
+                  strokeOpacity={isComplete ? 0.14 : 0.12}
                   clipPath={`url(#coneB${i})`}
                 />
 
                 {/* Ring body — primary mass */}
                 <ellipse cx={CONE_CX} cy={cy} rx={rx} ry={ry}
-                  fill={isComplete ? `${c}1a` : `${c}2e`}
+                  fill={isComplete ? `${c}33` : `${c}2e`}
                   stroke={c}
                   strokeWidth={isActive ? strokeW * 1.25 : strokeW}
-                  strokeOpacity={isActive ? 1.0 : isComplete ? 0.52 : isHardlock ? 0.90 : 0.72}
+                  strokeOpacity={isActive ? 1.0 : isComplete ? 0.72 : isHardlock ? 0.90 : 0.72}
                 />
 
                 {/* Front arc highlight */}
                 <ellipse cx={CONE_CX} cy={cy} rx={rx} ry={ry}
                   fill="none" stroke={c}
                   strokeWidth={strokeW * 0.30}
-                  strokeOpacity={isComplete ? 0.18 : 0.42}
+                  strokeOpacity={isComplete ? 0.32 : 0.42}
                   clipPath={`url(#coneF${i})`}
                 />
 
@@ -373,13 +373,13 @@ function ConeRing({
       {isComplete && (
         <ellipse cx={CONE_CX} cy={cy} rx={rx * 1.01} ry={ry * 1.01}
           fill="none" stroke={c}
-          strokeWidth={0.8}
-          strokeOpacity={0.35}
+          strokeWidth={1.5}
+          strokeOpacity={0.55}
         />
       )}
 
-      {/* Static progress arc — never rotates, reads top → CW */}
-      {!isPending && progress > 0 && (
+      {/* Static progress arc — never rotates, reads top → CW; hidden on complete rings */}
+      {!isPending && progress > 0 && !isComplete && (
         <ellipse
           cx={CONE_CX} cy={cy} rx={rx} ry={ry}
           fill="none" stroke={c}
@@ -449,22 +449,6 @@ function ConeRing({
         </>
       )}
 
-      {/* Ring face label — category name on front face, never rotates */}
-      {!isThumbnail && (
-        <text
-          x={CONE_CX} y={cy + 2}
-          textAnchor="middle"
-          fontFamily="'Orbitron', monospace"
-          fontSize={7}
-          letterSpacing={1.5}
-          fill="white"
-          fillOpacity={isPending ? 0.10 : isActive ? 0.75 : 0.40}
-          clipPath={`url(#coneF${i})`}
-          style={{ pointerEvents: "none" }}
-        >
-          {(tier.categoryName ?? "").slice(0, 9).toUpperCase()}
-        </text>
-      )}
 
     </g>
   );
