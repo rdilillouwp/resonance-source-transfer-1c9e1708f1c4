@@ -42,7 +42,7 @@ export function AttestationSummary({
 
   const tierColor = certificationTier === "gold" ? "rgba(255,191,0,0.8)"
     : certificationTier === "silver" ? "rgba(192,192,192,0.8)"
-    : certificationTier === "certified" ? "rgba(0,229,255,0.8)"
+    : certificationTier === "certified" ? "rgba(207,164,92,0.8)"
     : "rgba(255,255,255,0.4)";
 
   const tierLabel = certificationTier === "gold" ? "Gold"
@@ -51,45 +51,45 @@ export function AttestationSummary({
     : certificationTier || "Pending";
 
   return (
-    <div className="rounded-xl overflow-hidden" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.10)" }} data-testid="attestation-summary">
-      <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.06)", background: "rgba(0,229,255,0.02)" }}>
-        <Fingerprint className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.6)" }} />
-        <span className="font-orbitron text-xs tracking-[0.15em]" style={{ color: "rgba(0,229,255,0.7)" }}>Attestation Summary</span>
+    <div className="rounded-xl overflow-hidden" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(207,164,92,0.10)" }} data-testid="attestation-summary">
+      <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(207,164,92,0.06)", background: "rgba(207,164,92,0.02)" }}>
+        <Fingerprint className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.6)" }} />
+        <span className="font-orbitron text-xs tracking-[0.15em]" style={{ color: "rgba(207,164,92,0.7)" }}>Attestation Summary</span>
       </div>
       <div className="p-4 space-y-3">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {runId && (
             <div className="space-y-0.5">
-              <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Run ID</div>
-              <div className="text-xs font-mono font-bold truncate" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="text-attestation-run-id">{runId}</div>
+              <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(207,164,92,0.35)" }}>Run ID</div>
+              <div className="text-xs font-mono font-bold truncate" style={{ color: "rgba(207,164,92,0.65)" }} data-testid="text-attestation-run-id">{runId}</div>
             </div>
           )}
           <div className="space-y-0.5">
-            <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Mode</div>
-            <div className="text-xs font-mono font-bold" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="text-attestation-mode">{mode || "Standard"}</div>
+            <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(207,164,92,0.35)" }}>Mode</div>
+            <div className="text-xs font-mono font-bold" style={{ color: "rgba(207,164,92,0.65)" }} data-testid="text-attestation-mode">{mode || "Standard"}</div>
           </div>
           <div className="space-y-0.5">
-            <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Protocol</div>
-            <div className="text-xs font-mono font-bold" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="text-attestation-protocol">v{protocolVersion || "1.1"}</div>
+            <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(207,164,92,0.35)" }}>Protocol</div>
+            <div className="text-xs font-mono font-bold" style={{ color: "rgba(207,164,92,0.65)" }} data-testid="text-attestation-protocol">v{protocolVersion || "1.1"}</div>
           </div>
           <div className="space-y-0.5">
-            <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Tier</div>
+            <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(207,164,92,0.35)" }}>Tier</div>
             <div className="text-xs font-mono font-bold" style={{ color: tierColor }} data-testid="text-attestation-tier">{tierLabel}</div>
           </div>
           <div className="space-y-0.5">
-            <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Depth</div>
-            <div className="text-xs font-mono font-bold" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="text-attestation-depth">{completedCount ?? 0}/{routePhaseCount ?? 0} steps</div>
+            <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(207,164,92,0.35)" }}>Depth</div>
+            <div className="text-xs font-mono font-bold" style={{ color: "rgba(207,164,92,0.65)" }} data-testid="text-attestation-depth">{completedCount ?? 0}/{routePhaseCount ?? 0} steps</div>
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-2" data-testid="attestation-checks">
           {checks.map(c => (
-            <div key={c.label} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg" style={{ background: c.passed ? "rgba(0,229,255,0.04)" : "rgba(255,255,255,0.02)", border: `1px solid ${c.passed ? "rgba(0,229,255,0.10)" : "rgba(255,255,255,0.06)"}` }}>
+            <div key={c.label} className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg" style={{ background: c.passed ? "rgba(207,164,92,0.04)" : "rgba(255,255,255,0.02)", border: `1px solid ${c.passed ? "rgba(207,164,92,0.10)" : "rgba(255,255,255,0.06)"}` }}>
               {c.passed
-                ? <CheckCircle className="w-3 h-3 shrink-0" style={{ color: "rgba(0,229,255,0.7)" }} />
+                ? <CheckCircle className="w-3 h-3 shrink-0" style={{ color: "rgba(207,164,92,0.7)" }} />
                 : <AlertTriangle className="w-3 h-3 shrink-0" style={{ color: "rgba(255,191,0,0.6)" }} />}
               <div className="min-w-0">
-                <div className="text-[11px] font-mono font-semibold truncate" style={{ color: c.passed ? "rgba(0,229,255,0.7)" : "rgba(255,255,255,0.5)" }}>{c.label}</div>
+                <div className="text-[11px] font-mono font-semibold truncate" style={{ color: c.passed ? "rgba(207,164,92,0.7)" : "rgba(255,255,255,0.5)" }}>{c.label}</div>
                 <div className="text-[10px] font-mono truncate" style={{ color: "rgba(255,255,255,0.35)" }}>{c.desc}</div>
               </div>
             </div>

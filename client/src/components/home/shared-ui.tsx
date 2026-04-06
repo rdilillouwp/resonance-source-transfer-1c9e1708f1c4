@@ -10,7 +10,7 @@ export function HelpIcon({ text, side = "bottom", testId }: { text: string; side
         <button
           type="button"
           data-testid={testId ?? "button-help"}
-          className="shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-full border border-white/10 hover:border-white/25 active:border-cyan-500/40 transition-colors cursor-help touch-target-inline"
+          className="shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-full border border-white/10 hover:border-white/25 active:border-[rgba(207,164,92,0.25)] transition-colors cursor-help touch-target-inline"
           aria-label="Show help information"
         >
           <HelpCircle className="w-3.5 h-3.5 text-white/55 hover:text-white/75 transition-colors" />
@@ -19,7 +19,7 @@ export function HelpIcon({ text, side = "bottom", testId }: { text: string; side
       <PopoverContent
         side={side}
         align="center"
-        className="text-sm leading-relaxed max-w-[240px] px-3 py-2 border-cyan-500/20 bg-[#0b1018] text-cyan-200/70 z-50"
+        className="text-sm leading-relaxed max-w-[240px] px-3 py-2 border-[rgba(207,164,92,0.25)] bg-[#0b1018] text-cyan-200/70 z-50"
       >
         {text}
       </PopoverContent>

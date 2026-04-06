@@ -1,10 +1,10 @@
 import { useState, useEffect } from "react";
-import { Shield, Lock, Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Shield, Loader2 } from "lucide-react";
 import { refreshAdminStatus } from "@/lib/admin-status";
 import { useAuth } from "@/lib/auth";
+
+const GOLD = "rgba(207,164,92,";
+const PANEL_BG = "linear-gradient(160deg,#0c1018 0%,#080c12 60%,#040609 100%)";
 
 async function checkAdminCookie(): Promise<boolean> {
   return refreshAdminStatus();
@@ -27,7 +27,6 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
         setAuthenticated(true);
         return;
       }
-
       const isAuth = await checkAdminCookie();
       setAuthenticated(isAuth);
     }
@@ -70,88 +69,167 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
 
   if (authenticated === null || authLoading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      <div className="min-h-screen flex items-center justify-center" style={{ background: "#040609" }}>
+        <Loader2 className="w-8 h-8 animate-spin" style={{ color: `${GOLD}0.75)` }} />
       </div>
     );
   }
 
   if (!authenticated) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="w-full max-w-sm space-y-6 animate-in fade-in duration-300">
+      <div className="min-h-screen flex items-center justify-center px-4" style={{ background: "#040609" }}>
+        <div
+          className="w-full max-w-sm space-y-6 animate-in fade-in duration-300 rounded-lg p-8"
+          style={{
+            background: PANEL_BG,
+            border: `1px solid ${GOLD}0.22)`,
+            boxShadow: `0 0 40px rgba(0,0,0,0.80), 0 0 20px ${GOLD}0.06)`,
+          }}
+        >
           <div className="text-center space-y-3">
-            <div className="w-12 h-12 rounded-xl bg-primary/20 border border-primary/40 flex items-center justify-center mx-auto shadow-[0_0_20px_rgba(59,130,246,0.2)]">
-              <Lock className="w-6 h-6 text-primary" />
+            <div
+              className="w-12 h-12 rounded-lg flex items-center justify-center mx-auto"
+              style={{
+                background: `${GOLD}0.10)`,
+                border: `1px solid ${GOLD}0.30)`,
+                boxShadow: `0 0 20px ${GOLD}0.12)`,
+              }}
+            >
+              <Shield className="w-6 h-6" style={{ color: `${GOLD}0.85)` }} />
             </div>
             <div>
-              <h1 className="text-xl font-bold tracking-tight">Admin Access Required</h1>
-              <p className="text-sm text-muted-foreground mt-1 font-mono">RESONANCE Control Panel</p>
+              <h1
+                className="font-orbitron text-sm tracking-[0.20em] uppercase"
+                style={{ color: `${GOLD}0.90)` }}
+              >
+                Operator Access
+              </h1>
+              <p className="text-xs font-mono mt-1 tracking-[0.14em]" style={{ color: `${GOLD}0.45)` }}>
+                RESONANCE CONTROL PANEL
+              </p>
             </div>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4 bg-black/40 border border-border/50 rounded-xl p-6">
-            <div className="space-y-2">
-              <Label className="text-xs font-mono uppercase text-muted-foreground">Email</Label>
-              <Input
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-mono uppercase tracking-widest block" style={{ color: `${GOLD}0.55)` }}>
+                Email
+              </label>
+              <input
                 data-testid="input-admin-email"
                 type="email"
-                placeholder="admin@example.com"
+                placeholder="operator@example.com"
                 value={email}
                 onChange={e => setEmail(e.target.value)}
-                className={`bg-black/50 font-mono ${error ? "border-destructive focus-visible:ring-destructive" : ""}`}
                 autoFocus
+                className="w-full px-3 py-2.5 rounded-sm text-sm font-mono outline-none transition-all"
+                style={{
+                  background: "rgba(4,6,9,0.70)",
+                  border: `1px solid ${error ? "rgba(239,68,68,0.50)" : `${GOLD}0.22)`}`,
+                  color: `${GOLD}0.85)`,
+                  caretColor: `${GOLD}0.85)`,
+                }}
+                onFocus={e => {
+                  e.currentTarget.style.borderColor = `${GOLD}0.45)`;
+                  e.currentTarget.style.boxShadow = `0 0 8px ${GOLD}0.08)`;
+                }}
+                onBlur={e => {
+                  e.currentTarget.style.borderColor = error ? "rgba(239,68,68,0.50)" : `${GOLD}0.22)`;
+                  e.currentTarget.style.boxShadow = "none";
+                }}
               />
             </div>
-            <div className="space-y-2">
-              <Label className="text-xs font-mono uppercase text-muted-foreground">Password</Label>
-              <Input
+
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-mono uppercase tracking-widest block" style={{ color: `${GOLD}0.55)` }}>
+                Password
+              </label>
+              <input
                 data-testid="input-admin-password"
                 type="password"
-                placeholder="Your password"
+                placeholder="••••••••"
                 value={password}
                 onChange={e => setPassword(e.target.value)}
-                className={`bg-black/50 font-mono ${error && !needs2FA ? "border-destructive focus-visible:ring-destructive" : ""}`}
                 disabled={needs2FA}
+                className="w-full px-3 py-2.5 rounded-sm text-sm font-mono outline-none transition-all disabled:opacity-50"
+                style={{
+                  background: "rgba(4,6,9,0.70)",
+                  border: `1px solid ${error && !needs2FA ? "rgba(239,68,68,0.50)" : `${GOLD}0.22)`}`,
+                  color: `${GOLD}0.85)`,
+                  caretColor: `${GOLD}0.85)`,
+                }}
+                onFocus={e => {
+                  e.currentTarget.style.borderColor = `${GOLD}0.45)`;
+                  e.currentTarget.style.boxShadow = `0 0 8px ${GOLD}0.08)`;
+                }}
+                onBlur={e => {
+                  e.currentTarget.style.borderColor = (error && !needs2FA) ? "rgba(239,68,68,0.50)" : `${GOLD}0.22)`;
+                  e.currentTarget.style.boxShadow = "none";
+                }}
               />
             </div>
+
             {needs2FA && (
-              <div className="space-y-2">
-                <Label className="text-xs font-mono uppercase text-muted-foreground">2FA Code</Label>
-                <Input
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-mono uppercase tracking-widest block" style={{ color: `${GOLD}0.55)` }}>
+                  2FA Code
+                </label>
+                <input
                   data-testid="input-admin-totp"
                   type="text"
-                  placeholder="Enter 6-digit code"
+                  placeholder="6-digit code"
                   value={totpCode}
                   onChange={e => setTotpCode(e.target.value)}
-                  className={`bg-black/50 font-mono ${error ? "border-destructive focus-visible:ring-destructive" : ""}`}
                   autoFocus
                   maxLength={8}
+                  className="w-full px-3 py-2.5 rounded-sm text-sm font-mono outline-none transition-all"
+                  style={{
+                    background: "rgba(4,6,9,0.70)",
+                    border: `1px solid ${error ? "rgba(239,68,68,0.50)" : `${GOLD}0.22)`}`,
+                    color: `${GOLD}0.85)`,
+                    caretColor: `${GOLD}0.85)`,
+                  }}
+                  onFocus={e => {
+                    e.currentTarget.style.borderColor = `${GOLD}0.45)`;
+                    e.currentTarget.style.boxShadow = `0 0 8px ${GOLD}0.08)`;
+                  }}
+                  onBlur={e => {
+                    e.currentTarget.style.borderColor = error ? "rgba(239,68,68,0.50)" : `${GOLD}0.22)`;
+                    e.currentTarget.style.boxShadow = "none";
+                  }}
                 />
               </div>
             )}
+
             {error && (
-              <p className="text-xs text-destructive font-mono" data-testid="text-auth-error">
+              <p className="text-xs font-mono" style={{ color: "rgba(239,68,68,0.85)" }} data-testid="text-auth-error">
                 {errorMessage || "Invalid credentials. Access denied."}
               </p>
             )}
 
-            <Button
+            <button
               data-testid="button-admin-login"
               type="submit"
               disabled={isVerifying || !email || !password}
-              className="w-full hover-elevate shadow-lg shadow-primary/20"
+              className="w-full py-2.5 rounded-sm font-orbitron text-[11px] tracking-[0.18em] uppercase transition-all disabled:opacity-50 mt-2"
+              style={{
+                background: `linear-gradient(135deg, ${GOLD}0.22) 0%, ${GOLD}0.14) 100%)`,
+                border: `1px solid ${GOLD}0.45)`,
+                color: `${GOLD}0.92)`,
+                boxShadow: `0 0 16px ${GOLD}0.10)`,
+              }}
             >
               {isVerifying ? (
-                <><Loader2 className="w-4 h-4 animate-spin mr-2" />Verifying...</>
-              ) : (
-                <><Shield className="w-4 h-4 mr-2" />Access Control Panel</>
-              )}
-            </Button>
+                <span className="flex items-center justify-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Verifying...
+                </span>
+              ) : needs2FA ? "VERIFY CODE" : "ACCESS CONTROL PANEL"}
+            </button>
           </form>
 
-          <p className="text-center text-xs font-mono text-muted-foreground/40">
-            OPERATOR INTERFACE - AUTHORIZED PERSONNEL ONLY
+          <p className="text-center text-[10px] font-mono tracking-[0.16em]" style={{ color: `${GOLD}0.22)` }}>
+            OPERATOR INTERFACE · AUTHORIZED PERSONNEL ONLY
           </p>
         </div>
       </div>

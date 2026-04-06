@@ -13,7 +13,7 @@ interface PhaseDetailPanelProps {
 
 const STATE_CONFIG: Record<PhaseState | "pending", { label: string; color: string; icon: typeof CheckCircle2 }> = {
   complete: { label: "Complete", color: "rgba(74,222,128,0.90)", icon: CheckCircle2 },
-  processing: { label: "Processing", color: "rgba(0,229,255,0.95)", icon: Loader2 },
+  processing: { label: "Processing", color: "rgba(207,164,92,0.95)", icon: Loader2 },
   pending: { label: "Pending", color: "rgba(255,255,255,0.30)", icon: Circle },
   retry: { label: "Retrying", color: "rgba(251,191,36,0.90)", icon: RotateCw },
   hardlock: { label: "Blocked", color: "rgba(255,92,92,0.90)", icon: AlertTriangle },
@@ -129,19 +129,19 @@ export function PhaseDetailPanel({ open, onClose, phaseTimeline, runState }: Pha
           className="relative w-full sm:max-w-lg max-h-[85vh] sm:max-h-[80vh] flex flex-col rounded-t-2xl sm:rounded-2xl overflow-hidden animate-in slide-in-from-bottom duration-300"
           style={{
             background: "rgba(8,11,16,0.97)",
-            border: "1px solid rgba(0,229,255,0.15)",
-            boxShadow: "0 -8px 40px rgba(0,0,0,0.6), 0 0 20px rgba(0,229,255,0.06)",
+            border: "1px solid rgba(207,164,92,0.15)",
+            boxShadow: "0 -8px 40px rgba(0,0,0,0.6), 0 0 20px rgba(207,164,92,0.06)",
           }}
           data-testid="phase-detail-panel"
         >
           <div
             className="flex items-center justify-between px-4 py-3 shrink-0"
-            style={{ borderBottom: "1px solid rgba(0,229,255,0.10)", background: "rgba(0,229,255,0.03)" }}
+            style={{ borderBottom: "1px solid rgba(207,164,92,0.10)", background: "rgba(207,164,92,0.03)" }}
           >
             <div className="flex items-center gap-3">
               <span
                 className="font-orbitron text-[13px] uppercase tracking-[0.18em] font-semibold"
-                style={{ color: "rgba(0,229,255,0.95)" }}
+                style={{ color: "rgba(207,164,92,0.95)" }}
                 data-testid="text-phase-panel-title"
               >
                 Engine Phases
@@ -149,9 +149,9 @@ export function PhaseDetailPanel({ open, onClose, phaseTimeline, runState }: Pha
               <span
                 className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
                 style={{
-                  color: runState === "completed" ? "rgba(74,222,128,0.95)" : "rgba(0,229,255,0.85)",
-                  background: runState === "completed" ? "rgba(74,222,128,0.08)" : "rgba(0,229,255,0.06)",
-                  border: `1px solid ${runState === "completed" ? "rgba(74,222,128,0.20)" : "rgba(0,229,255,0.15)"}`,
+                  color: runState === "completed" ? "rgba(74,222,128,0.95)" : "rgba(207,164,92,0.85)",
+                  background: runState === "completed" ? "rgba(74,222,128,0.08)" : "rgba(207,164,92,0.06)",
+                  border: `1px solid ${runState === "completed" ? "rgba(74,222,128,0.20)" : "rgba(207,164,92,0.15)"}`,
                 }}
                 data-testid="badge-panel-status"
               >
@@ -169,7 +169,7 @@ export function PhaseDetailPanel({ open, onClose, phaseTimeline, runState }: Pha
             </button>
           </div>
 
-          <div className="overflow-y-auto flex-1 px-4 py-3 space-y-4" style={{ scrollbarWidth: "thin", scrollbarColor: "rgba(0,229,255,0.15) transparent" }}>
+          <div className="overflow-y-auto flex-1 px-4 py-3 space-y-4" style={{ scrollbarWidth: "thin", scrollbarColor: "rgba(207,164,92,0.15) transparent" }}>
             {grouped.map(({ name, phases, catIdx, doneCount }, groupIdx) => {
               const catColor = getCategoryColor(catIdx);
               return (
@@ -220,8 +220,8 @@ export function PhaseDetailPanel({ open, onClose, phaseTimeline, runState }: Pha
                           key={num}
                           className="flex items-start gap-2.5 py-1.5 px-2.5 rounded-lg transition-colors"
                           style={{
-                            background: state === "processing" ? "rgba(0,229,255,0.04)" : state === "retry" ? "rgba(251,191,36,0.04)" : "transparent",
-                            border: state === "processing" ? "1px solid rgba(0,229,255,0.10)" : "1px solid transparent",
+                            background: state === "processing" ? "rgba(207,164,92,0.04)" : state === "retry" ? "rgba(251,191,36,0.04)" : "transparent",
+                            border: state === "processing" ? "1px solid rgba(207,164,92,0.10)" : "1px solid transparent",
                           }}
                           data-testid={`phase-item-${num}`}
                         >
@@ -232,7 +232,7 @@ export function PhaseDetailPanel({ open, onClose, phaseTimeline, runState }: Pha
                             <div className="flex items-center gap-2">
                               <span
                                 className="text-[11px] font-mono font-bold tracking-wider"
-                                style={{ color: state === "complete" ? "rgba(229,233,240,0.80)" : state === "processing" ? "rgba(0,229,255,0.95)" : "rgba(229,233,240,0.50)" }}
+                                style={{ color: state === "complete" ? "rgba(229,233,240,0.80)" : state === "processing" ? "rgba(207,164,92,0.95)" : "rgba(229,233,240,0.50)" }}
                               >
                                 {num}. {label}
                               </span>

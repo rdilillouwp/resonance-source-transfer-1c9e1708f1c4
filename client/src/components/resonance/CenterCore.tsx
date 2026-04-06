@@ -25,7 +25,7 @@ export function CenterCore({ runState, scale, sigilPulse, torquePulse, heartbeat
     : { filter: "brightness(0.60) saturate(0.75)" };
 
   const sigilGlow = runState === "running"
-    ? `0 0 ${32 + eyePulseIntensity * 8 + (sigilPulse ? 12 : 0)}px rgba(0,229,255,${0.30 + eyePulseIntensity * 0.08 + (sigilPulse ? 0.15 : 0)}), 0 0 ${16 + eyePulseIntensity * 4}px rgba(0,229,255,${0.18 + eyePulseIntensity * 0.05}), inset 0 0 20px rgba(0,0,0,0.5)`
+    ? `0 0 ${32 + eyePulseIntensity * 8 + (sigilPulse ? 12 : 0)}px rgba(207,164,92,${0.30 + eyePulseIntensity * 0.08 + (sigilPulse ? 0.15 : 0)}), 0 0 ${16 + eyePulseIntensity * 4}px rgba(207,164,92,${0.18 + eyePulseIntensity * 0.05}), inset 0 0 20px rgba(0,0,0,0.5)`
     : runState === "completed"
     ? `0 0 ${20 + eyePulseIntensity * 4}px rgba(0,184,212,${0.30 + eyePulseIntensity * 0.05}), inset 0 0 16px rgba(0,0,0,0.5)`
     : runState === "hardlocked"
@@ -33,7 +33,7 @@ export function CenterCore({ runState, scale, sigilPulse, torquePulse, heartbeat
     : `0 0 ${10 + eyePulseIntensity * 3}px rgba(0,100,120,${0.05 + eyePulseIntensity * 0.02}), inset 0 0 24px rgba(0,0,0,0.75)`;
 
   const sigilBorder = runState === "running"
-    ? `1.5px solid rgba(0,229,255,${0.55 + eyePulseIntensity * 0.1})`
+    ? `1.5px solid rgba(207,164,92,${0.55 + eyePulseIntensity * 0.1})`
     : runState === "completed"
     ? "1.5px solid rgba(0,184,212,0.45)"
     : runState === "hardlocked"
@@ -116,7 +116,7 @@ export function CenterCoreHTML({ runState, scale, sigilPulse, torquePulse, heart
       <div style={{
         position: "absolute", inset: 0, borderRadius: "50%",
         background: runState === "running"
-          ? `radial-gradient(circle at 50% 50%, rgba(0,229,255,${sigilPulse ? 0.08 : 0.04}) 0%, transparent 45%, rgba(6,10,15,0.45) 100%)`
+          ? `radial-gradient(circle at 50% 50%, rgba(207,164,92,${sigilPulse ? 0.08 : 0.04}) 0%, transparent 45%, rgba(6,10,15,0.45) 100%)`
           : "radial-gradient(circle at 50% 50%, transparent 38%, rgba(6,10,15,0.65) 100%)",
         pointerEvents: "none",
       }} />

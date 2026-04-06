@@ -482,18 +482,18 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin, isPublic }: 
       {!isAdmin && (
         <div className="px-4 py-4 border-b border-white/5">
           {aiSummaryMutation.isPending ? (
-            <div className="flex items-center gap-2 text-xs font-mono" style={{ color: "rgba(0,229,255,0.50)" }}>
+            <div className="flex items-center gap-2 text-xs font-mono" style={{ color: "rgba(207,164,92,0.50)" }}>
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
               Generating analysis summary…
             </div>
           ) : aiSummaryStructured ? (
             <div className="space-y-2">
-              <div className="text-xs font-mono uppercase tracking-[0.2em]" style={{ color: "rgba(0,229,255,0.4)" }}>Analysis Summary</div>
+              <div className="text-xs font-mono uppercase tracking-[0.2em]" style={{ color: "rgba(207,164,92,0.4)" }}>Analysis Summary</div>
               <StructuredAnalysisView analysis={aiSummaryStructured} compact />
             </div>
           ) : aiSummary ? (
             <div className="space-y-2">
-              <div className="text-xs font-mono uppercase tracking-[0.2em]" style={{ color: "rgba(0,229,255,0.4)" }}>Analysis Summary</div>
+              <div className="text-xs font-mono uppercase tracking-[0.2em]" style={{ color: "rgba(207,164,92,0.4)" }}>Analysis Summary</div>
               <div className="text-[12px] font-mono text-white/70 leading-relaxed whitespace-pre-wrap">{aiSummary}</div>
             </div>
           ) : aiSummaryMutation.isError ? (
@@ -507,7 +507,7 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin, isPublic }: 
           <div className="space-y-1.5">
             {bullets.map((bullet, i) => (
               <div key={i} className="flex items-start gap-2">
-                <span className="mt-1 w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "rgba(0,229,255,0.55)" }} />
+                <span className="mt-1 w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "rgba(207,164,92,0.55)" }} />
                 <span className="text-xs font-mono text-white/65 leading-relaxed">{bullet}</span>
               </div>
             ))}

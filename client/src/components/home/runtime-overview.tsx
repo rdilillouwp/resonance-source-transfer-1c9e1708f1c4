@@ -23,10 +23,10 @@ export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: (
 
           {/* ── Value Proposition Hero (above the fold) ── */}
           <div className="text-center space-y-4 sm:space-y-5" data-testid="section-hero-value-prop">
-            <div className="text-xs sm:text-sm tracking-[0.3em] uppercase font-orbitron" style={{ color: "rgba(0,229,255,0.75)" }} data-testid="text-urban-wolf-protocol">
+            <div className="text-xs sm:text-sm tracking-[0.3em] uppercase font-orbitron" style={{ color: "rgba(207,164,92,0.75)" }} data-testid="text-urban-wolf-protocol">
               URBAN WOLF PROTOCOL
             </div>
-            <h1 className="font-orbitron text-[24px] sm:text-[32px] lg:text-[38px] tracking-[0.10em] leading-tight" style={{ color: "rgba(229,233,240,0.97)", textShadow: "0 0 30px rgba(0,229,255,0.15)" }}>
+            <h1 className="font-orbitron text-[24px] sm:text-[32px] lg:text-[38px] tracking-[0.10em] leading-tight" style={{ color: "rgba(229,233,240,0.97)", textShadow: "0 0 30px rgba(207,164,92,0.15)" }}>
               RESONANCE
             </h1>
             <p className="text-base sm:text-lg font-mono leading-relaxed max-w-xl mx-auto" style={{ color: "rgba(229,233,240,0.90)" }} data-testid="text-hero-headline">
@@ -43,7 +43,7 @@ export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: (
                 style={{
                   background: "linear-gradient(135deg, #00e5ff 0%, #e5c070 50%, #00e5ff 100%)",
                   color: "#0b0f14",
-                  boxShadow: "0 0 28px rgba(0,229,255,0.88), 0 0 56px rgba(0,229,255,0.12), inset 0 1px 0 rgba(255,255,255,0.20)",
+                  boxShadow: "0 0 28px rgba(207,164,92,0.88), 0 0 56px rgba(207,164,92,0.12), inset 0 1px 0 rgba(255,255,255,0.20)",
                   border: "1px solid rgba(102,240,255,0.50)",
                 }}>
                 <Zap className="w-4 h-4 mr-2" />START ANALYZING
@@ -63,25 +63,25 @@ export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: (
               <div key={i} className="absolute w-2 h-2 rounded-full flex items-center justify-center"
                 style={{
                   ...pos,
-                  background: "radial-gradient(circle at 32% 32%, rgba(0,229,255,0.92), rgba(0,229,255,0.88))",
-                  border: "1px solid rgba(0,229,255,0.92)",
-                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.10), inset 0 -1px 0 rgba(0,0,0,0.50), 0 0 6px rgba(0,229,255,0.92), 0 1px 4px rgba(0,0,0,0.60)"
+                  background: "radial-gradient(circle at 32% 32%, rgba(207,164,92,0.92), rgba(207,164,92,0.88))",
+                  border: "1px solid rgba(207,164,92,0.92)",
+                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.10), inset 0 -1px 0 rgba(0,0,0,0.50), 0 0 6px rgba(207,164,92,0.92), 0 1px 4px rgba(0,0,0,0.60)"
                 }}>
-                <div className="w-0.5 h-0.5 rounded-full" style={{ background: "rgba(0,229,255,0.70)" }} />
+                <div className="w-0.5 h-0.5 rounded-full" style={{ background: "rgba(207,164,92,0.70)" }} />
               </div>
             ))}
             <div className="text-center px-2 sm:px-4 leading-snug flex flex-col sm:flex-row sm:flex-wrap justify-center items-center gap-y-0.5">
               <span className="inline-flex items-center whitespace-nowrap">
-                <span className="text-[7px] leading-none mr-1.5 align-middle" style={{ color: "rgba(0,229,255,0.60)" }}>◆</span>
+                <span className="text-[7px] leading-none mr-1.5 align-middle" style={{ color: "rgba(207,164,92,0.60)" }}>◆</span>
                 <span className="text-[11px] tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.55)" }}>
                   Recursive Emotional Symbolism
                 </span>
               </span>
-              <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] align-middle" style={{ color: "rgba(0,229,255,0.60)" }}>◆</span>
+              <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] align-middle" style={{ color: "rgba(207,164,92,0.60)" }}>◆</span>
               <span className="whitespace-nowrap text-[11px] tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.55)" }}>
                 Output Navigation Architecture
               </span>
-              <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] align-middle" style={{ color: "rgba(0,229,255,0.60)" }}>◆</span>
+              <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] align-middle" style={{ color: "rgba(207,164,92,0.60)" }}>◆</span>
               <span className="whitespace-nowrap text-[11px] tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.55)" }}>
                 Neural Cognition Expression
               </span>
@@ -95,7 +95,7 @@ export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: (
 
           {/* ── What is RESONANCE ── */}
           <div className="space-y-3 text-center" data-testid="section-what-is-resonance">
-            <h2 className="font-orbitron text-[12px] tracking-[0.18em] uppercase" style={{ color: "rgba(0,229,255,0.90)" }}>What is RESONANCE</h2>
+            <h2 className="font-orbitron text-[12px] tracking-[0.18em] uppercase" style={{ color: "rgba(207,164,92,0.90)" }}>What is RESONANCE</h2>
             <p className="text-sm sm:text-base font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.80)" }}>
               RESONANCE delivers insights that surface-level AI consistently misses: hidden patterns, verified findings, and depth you can trust.
               Where standard tools stop at the obvious, RESONANCE keeps going until the full picture emerges.
@@ -106,28 +106,28 @@ export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: (
           </div>
 
           {/* ── How It Works ── */}
-          <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.10)" }} data-testid="section-how-it-works">
-            <div className="px-4 py-2.5 border-b flex items-center gap-2" style={{ borderColor: "rgba(0,229,255,0.08)", background: "rgba(0,229,255,0.03)" }}>
-              <Terminal className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.90)" }} />
-              <span className="font-orbitron text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(0,229,255,0.92)" }}>How It Works</span>
+          <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(207,164,92,0.10)" }} data-testid="section-how-it-works">
+            <div className="px-4 py-2.5 border-b flex items-center gap-2" style={{ borderColor: "rgba(207,164,92,0.08)", background: "rgba(207,164,92,0.03)" }}>
+              <Terminal className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.90)" }} />
+              <span className="font-orbitron text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(207,164,92,0.92)" }}>How It Works</span>
             </div>
             <div className="px-4 py-3 space-y-2.5">
               <div className="space-y-1.5">
                 <div className="flex items-start gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
+                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(207,164,92,0.92)" }} />
                   <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Paste any text, upload a document, or describe something personal</span>
                 </div>
                 <div className="flex items-start gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
-                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Choose a <span style={{ color: "rgba(0,229,255,0.92)" }}>Focus Area</span> for targeted depth, or leave it on Auto</span>
+                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(207,164,92,0.92)" }} />
+                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Choose a <span style={{ color: "rgba(207,164,92,0.92)" }}>Focus Area</span> for targeted depth, or leave it on Auto</span>
                 </div>
                 <div className="flex items-start gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
-                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Select a <span style={{ color: "rgba(0,229,255,0.92)" }}>Content Type</span> so the engine knows what it's reading</span>
+                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(207,164,92,0.92)" }} />
+                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Select a <span style={{ color: "rgba(207,164,92,0.92)" }}>Content Type</span> so the engine knows what it's reading</span>
                 </div>
                 <div className="flex items-start gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
-                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Hit <span style={{ color: "rgba(0,229,255,0.92)" }}>Analyze</span> and results arrive in <span style={{ color: "rgba(0,229,255,0.92)" }}>{tierTimes.express.min}–{tierTimes.full.max} minutes</span> depending on depth</span>
+                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(207,164,92,0.92)" }} />
+                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Hit <span style={{ color: "rgba(207,164,92,0.92)" }}>Analyze</span> and results arrive in <span style={{ color: "rgba(207,164,92,0.92)" }}>{tierTimes.express.min}–{tierTimes.full.max} minutes</span> depending on depth</span>
                 </div>
               </div>
             </div>
@@ -142,7 +142,7 @@ export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: (
               style={{
                 background: "linear-gradient(135deg, #00e5ff 0%, #e5c070 50%, #00e5ff 100%)",
                 color: "#0b0f14",
-                boxShadow: "0 0 28px rgba(0,229,255,0.88), 0 0 56px rgba(0,229,255,0.12), inset 0 1px 0 rgba(255,255,255,0.20)",
+                boxShadow: "0 0 28px rgba(207,164,92,0.88), 0 0 56px rgba(207,164,92,0.12), inset 0 1px 0 rgba(255,255,255,0.20)",
                 border: "1px solid rgba(102,240,255,0.50)",
               }}>
               <Zap className="w-4 h-4 mr-2" />START ANALYZING
@@ -231,18 +231,18 @@ export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: (
           {/* ── Analysis Modes ── */}
           <TooltipProvider>
             <div className="rounded flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 px-3 sm:px-4 py-1.5 sm:py-2" data-testid="analysis-categories-overview"
-              style={{ border: "1px solid rgba(0,229,255,0.10)", background: "rgba(0,229,255,0.03)" }}>
+              style={{ border: "1px solid rgba(207,164,92,0.10)", background: "rgba(207,164,92,0.03)" }}>
               <span className="font-mono text-[12px] tracking-[0.18em] uppercase shrink-0 hidden sm:inline"
-                style={{ color: "rgba(0,229,255,0.92)" }}>MODES</span>
+                style={{ color: "rgba(207,164,92,0.92)" }}>MODES</span>
               {[
                 { label: "Psychology", depth: "Focused", time: `${tierTimes.psych.min}–${tierTimes.psych.max}m`, color: "rgba(74,222,128,0.7)", tip: "Core interpretation, emotional depth, and personal insight" },
                 { label: "Creative", depth: "Expanded", time: `${tierTimes.creative.min}–${tierTimes.creative.max}m`, color: "rgba(251,191,36,0.8)", tip: "Creative analysis with voice, identity, and artistic depth" },
-                { label: "Full", depth: "Comprehensive", time: `${tierTimes.full.min}–${tierTimes.full.max}m`, color: "rgba(0,229,255,0.9)", tip: "Maximum depth: the most comprehensive analysis available" },
+                { label: "Full", depth: "Comprehensive", time: `${tierTimes.full.min}–${tierTimes.full.max}m`, color: "rgba(207,164,92,0.9)", tip: "Maximum depth: the most comprehensive analysis available" },
               ].map((tier, i) => (
                 <Tooltip key={tier.label}>
                   <TooltipTrigger asChild>
                     <span className="inline-flex items-center gap-1.5 cursor-default font-mono text-[12px]">
-                      {i > 0 && <span className="text-[12px] mr-0.5 hidden sm:inline" style={{ color: "rgba(0,229,255,0.38)" }}>●</span>}
+                      {i > 0 && <span className="text-[12px] mr-0.5 hidden sm:inline" style={{ color: "rgba(207,164,92,0.38)" }}>●</span>}
                       <span className="text-white/65">{tier.label}</span>
                       <span className="font-bold text-[12px]" style={{ color: tier.color }}>{tier.time}</span>
                     </span>

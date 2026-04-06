@@ -77,13 +77,13 @@ type AuditResult = {
 type VerdictClass = "PROTOCOL_WIN" | "BASELINE_WIN" | "TIE_OUTCOME_PROTOCOL_WIN_PROCESS" | "TRUE_TIE" | "INCONCLUSIVE";
 
 const VERDICT_DISPLAY: Record<string, { label: string; color: string; bg: string; border: string }> = {
-  PROTOCOL_WIN: { label: "Protocol produced better results", color: "text-cyan-400", bg: "bg-cyan-500/10", border: "border-cyan-500/30" },
+  PROTOCOL_WIN: { label: "Protocol produced better results", color: "text-[rgba(207,164,92,0.85)]", bg: "bg-[rgba(207,164,92,0.08)]", border: "border-[rgba(207,164,92,0.25)]" },
   BASELINE_WIN: { label: "Standard approach won", color: "text-red-400", bg: "bg-red-500/10", border: "border-red-500/30" },
   TIE_OUTCOME_PROTOCOL_WIN_PROCESS: { label: "Same result, but protocol process was better", color: "text-violet-400", bg: "bg-violet-500/10", border: "border-violet-500/30" },
   TRUE_TIE: { label: "Both approaches equal", color: "text-zinc-400", bg: "bg-zinc-500/10", border: "border-zinc-500/30" },
   INCONCLUSIVE: { label: "Not enough data to decide", color: "text-amber-400", bg: "bg-amber-500/10", border: "border-amber-500/30" },
   baseline: { label: "Standard approach won", color: "text-red-400", bg: "bg-red-500/10", border: "border-red-500/30" },
-  protocol: { label: "Protocol produced better results", color: "text-cyan-400", bg: "bg-cyan-500/10", border: "border-cyan-500/30" },
+  protocol: { label: "Protocol produced better results", color: "text-[rgba(207,164,92,0.85)]", bg: "bg-[rgba(207,164,92,0.08)]", border: "border-[rgba(207,164,92,0.25)]" },
   tie: { label: "Both approaches equal", color: "text-zinc-400", bg: "bg-zinc-500/10", border: "border-zinc-500/30" },
 };
 

@@ -24,7 +24,7 @@ export default function PrivacyPolicyPage() {
 
         <h1
           className="text-3xl font-mono font-bold mb-2"
-          style={{ color: "rgba(0,229,255,0.9)" }}
+          style={{ color: "rgba(207,164,92,0.9)" }}
           data-testid="text-privacy-title"
         >
           Privacy Policy
@@ -156,7 +156,7 @@ export default function PrivacyPolicyPage() {
 
         <div className="mt-12 pt-6 border-t border-white/10">
           <p className="text-[11px] font-mono text-white/40 text-center">
-            See also: <Link href="/terms" className="underline" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="link-terms-from-privacy">Terms of Use</Link> · <Link href="/ai-disclosure" className="underline" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="link-ai-disclosure-from-privacy">AI & Data Disclosure</Link>
+            See also: <Link href="/terms" className="underline" style={{ color: "rgba(207,164,92,0.65)" }} data-testid="link-terms-from-privacy">Terms of Use</Link> · <Link href="/ai-disclosure" className="underline" style={{ color: "rgba(207,164,92,0.65)" }} data-testid="link-ai-disclosure-from-privacy">AI & Data Disclosure</Link>
           </p>
         </div>
 

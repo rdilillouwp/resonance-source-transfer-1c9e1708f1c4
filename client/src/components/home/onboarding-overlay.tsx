@@ -133,7 +133,7 @@ export function OnboardingOverlay({
       const el = document.querySelector(current.target);
       if (el) {
         el.scrollIntoView({ behavior: "smooth", block: "center" });
-        (el as HTMLElement).style.outline = "2px solid rgba(0,229,255,0.5)";
+        (el as HTMLElement).style.outline = "2px solid rgba(207,164,92,0.5)";
         (el as HTMLElement).style.outlineOffset = "4px";
         (el as HTMLElement).style.borderRadius = "8px";
         (el as HTMLElement).style.transition = "outline 0.3s ease";
@@ -158,21 +158,21 @@ export function OnboardingOverlay({
         className="relative w-full max-w-[min(28rem,calc(100vw-1.5rem))] rounded-xl animate-fade-up pointer-events-auto"
         style={{
           background: "linear-gradient(160deg, #141b24 0%, #0e1520 60%, #0a1018 100%)",
-          border: "1px solid rgba(0,229,255,0.22)",
+          border: "1px solid rgba(207,164,92,0.22)",
           boxShadow:
-            "0 0 60px rgba(0,229,255,0.08), inset 0 1px 0 rgba(0,229,255,0.06)",
+            "0 0 60px rgba(207,164,92,0.08), inset 0 1px 0 rgba(207,164,92,0.06)",
         }}
       >
         <div
           className="px-4 sm:px-5 py-3 sm:py-4 flex items-center justify-between"
-          style={{ borderBottom: "1px solid rgba(0,229,255,0.10)" }}
+          style={{ borderBottom: "1px solid rgba(207,164,92,0.10)" }}
         >
           <div className="flex items-center gap-2">
             <div
               className="w-6 h-6 rounded-md flex items-center justify-center flex-shrink-0"
               style={{
-                border: "1px solid rgba(0,229,255,0.25)",
-                background: "rgba(0,229,255,0.06)",
+                border: "1px solid rgba(207,164,92,0.25)",
+                background: "rgba(207,164,92,0.06)",
               }}
             >
               <HelpCircle
@@ -182,7 +182,7 @@ export function OnboardingOverlay({
             </div>
             <span
               className="text-[10px] sm:text-[11px] font-mono uppercase tracking-[0.18em]"
-              style={{ color: "rgba(0,229,255,0.80)" }}
+              style={{ color: "rgba(207,164,92,0.80)" }}
             >
               Orientation: {step + 1} of {steps.length}
             </span>
@@ -222,9 +222,9 @@ export function OnboardingOverlay({
               style={{
                 background:
                   i === step
-                    ? "rgba(0,229,255,0.90)"
+                    ? "rgba(207,164,92,0.90)"
                     : i < step
-                    ? "rgba(0,229,255,0.35)"
+                    ? "rgba(207,164,92,0.35)"
                     : "rgba(255,255,255,0.12)",
               }}
               data-testid={`onboarding-dot-${i}`}
@@ -234,7 +234,7 @@ export function OnboardingOverlay({
 
         <div
           className="px-4 sm:px-5 py-3 sm:py-4 flex items-center justify-between"
-          style={{ borderTop: "1px solid rgba(0,229,255,0.10)" }}
+          style={{ borderTop: "1px solid rgba(207,164,92,0.10)" }}
         >
           <button
             onClick={onDismiss}
@@ -276,8 +276,8 @@ export function OnboardingOverlay({
                 size="sm"
                 className="text-xs font-mono tracking-wider"
                 style={{
-                  background: "rgba(0,229,255,0.15)",
-                  border: "1px solid rgba(0,229,255,0.40)",
+                  background: "rgba(207,164,92,0.15)",
+                  border: "1px solid rgba(207,164,92,0.40)",
                   color: "#00e5ff",
                 }}
                 data-testid="button-onboarding-next"
@@ -299,13 +299,13 @@ export function OnboardingHelpButton({ onClick }: { onClick: () => void }) {
       onClick={onClick}
       data-testid="button-reopen-onboarding"
       aria-label="Reopen orientation guide"
-      className="flex items-center gap-1.5 text-[11px] font-mono tracking-[0.1em] uppercase py-1.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(0,229,255,0.05)] w-full"
-      style={{ color: "rgba(0,229,255,0.55)" }}
+      className="flex items-center gap-1.5 text-[11px] font-mono tracking-[0.1em] uppercase py-1.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(207,164,92,0.05)] w-full"
+      style={{ color: "rgba(207,164,92,0.55)" }}
       onMouseEnter={(e) =>
-        (e.currentTarget.style.color = "rgba(0,229,255,0.85)")
+        (e.currentTarget.style.color = "rgba(207,164,92,0.85)")
       }
       onMouseLeave={(e) =>
-        (e.currentTarget.style.color = "rgba(0,229,255,0.55)")
+        (e.currentTarget.style.color = "rgba(207,164,92,0.55)")
       }
     >
       <HelpCircle className="w-3 h-3" />

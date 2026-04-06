@@ -158,9 +158,9 @@ function ConeDefs({ rings, isThumbnail }: { rings: RingGeo[]; isThumbnail: boole
         <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
       </filter>
       <radialGradient id="apexLock" cx="50%" cy="50%" r="50%">
-        <stop offset="0%"   stopColor="rgba(0,229,255,0.55)" />
-        <stop offset="40%"  stopColor="rgba(0,229,255,0.18)" />
-        <stop offset="100%" stopColor="rgba(0,229,255,0)" />
+        <stop offset="0%"   stopColor="rgba(207,164,92,0.55)" />
+        <stop offset="40%"  stopColor="rgba(207,164,92,0.18)" />
+        <stop offset="100%" stopColor="rgba(207,164,92,0)" />
       </radialGradient>
 
       {/* Front/back clip for perspective split */}
@@ -517,7 +517,7 @@ export function CodexCone({
 
   // Apex lock glow — intensifies during synthesis (0.85) and run (0.42)
   const apexGlowOpacity = isRunning ? (synthesizing ? 0.85 : 0.42) : isCompleted ? 0.32 : 0.10;
-  const apexColor = isHardlocked ? "#ff3b30" : (statusColor || "rgba(0,229,255,1)");
+  const apexColor = isHardlocked ? "#ff3b30" : (statusColor || "rgba(207,164,92,1)");
 
   return (
     <>

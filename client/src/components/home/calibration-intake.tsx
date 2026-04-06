@@ -570,7 +570,7 @@ export function CalibrationIntake({ onComplete, onSkip, inline }: CalibrationInt
   const innerContent = (
     <div className={inline ? "px-5 py-5" : "px-5 py-6 sm:px-8 sm:py-8"}>
           <div className="text-center mb-6">
-            <div className="font-orbitron text-[11px] tracking-[0.25em] uppercase leading-none mb-1.5" style={{ color: "rgba(0,229,255,0.85)" }}>
+            <div className="font-orbitron text-[11px] tracking-[0.25em] uppercase leading-none mb-1.5" style={{ color: "rgba(207,164,92,0.85)" }}>
               urbanwolfprotocol.com
             </div>
             <div className="text-[12px] font-mono mt-2" style={{ color: "rgba(229,233,240,0.55)" }}>
@@ -584,8 +584,8 @@ export function CalibrationIntake({ onComplete, onSkip, inline }: CalibrationInt
                 <div
                   className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-mono transition-all"
                   style={{
-                    background: step >= s ? "rgba(0,229,255,0.20)" : "rgba(255,255,255,0.05)",
-                    border: `1.5px solid ${step >= s ? "rgba(0,229,255,0.60)" : "rgba(255,255,255,0.15)"}`,
+                    background: step >= s ? "rgba(207,164,92,0.20)" : "rgba(255,255,255,0.05)",
+                    border: `1.5px solid ${step >= s ? "rgba(207,164,92,0.60)" : "rgba(255,255,255,0.15)"}`,
                     color: step >= s ? "#00e5ff" : "rgba(229,233,240,0.40)",
                   }}
                   data-testid={`step-indicator-${s}`}
@@ -595,7 +595,7 @@ export function CalibrationIntake({ onComplete, onSkip, inline }: CalibrationInt
                 {s < 3 && (
                   <div
                     className="w-8 h-[2px] rounded"
-                    style={{ background: step > s ? "rgba(0,229,255,0.40)" : "rgba(255,255,255,0.10)" }}
+                    style={{ background: step > s ? "rgba(207,164,92,0.40)" : "rgba(255,255,255,0.10)" }}
                   />
                 )}
               </div>
@@ -607,7 +607,7 @@ export function CalibrationIntake({ onComplete, onSkip, inline }: CalibrationInt
               <div className="text-sm font-mono text-center mb-4" style={{ color: "rgba(229,233,240,0.85)" }}>
                 Before we start, choose how you want responses to feel.
               </div>
-              <div className="text-xs font-mono text-center mb-3" style={{ color: "rgba(0,229,255,0.70)" }}>
+              <div className="text-xs font-mono text-center mb-3" style={{ color: "rgba(207,164,92,0.70)" }}>
                 "Why do people struggle with change?"
               </div>
               <div className="space-y-2.5">
@@ -617,9 +617,9 @@ export function CalibrationIntake({ onComplete, onSkip, inline }: CalibrationInt
                     onClick={() => handleToneSelect(opt.key)}
                     className="w-full text-left rounded-lg px-4 py-3 transition-all"
                     style={{
-                      background: selectedTone === opt.key ? "rgba(0,229,255,0.12)" : "rgba(255,255,255,0.03)",
-                      border: `1px solid ${selectedTone === opt.key ? "rgba(0,229,255,0.50)" : "rgba(255,255,255,0.08)"}`,
-                      boxShadow: selectedTone === opt.key ? "0 0 20px rgba(0,229,255,0.08)" : "none",
+                      background: selectedTone === opt.key ? "rgba(207,164,92,0.12)" : "rgba(255,255,255,0.03)",
+                      border: `1px solid ${selectedTone === opt.key ? "rgba(207,164,92,0.50)" : "rgba(255,255,255,0.08)"}`,
+                      boxShadow: selectedTone === opt.key ? "0 0 20px rgba(207,164,92,0.08)" : "none",
                     }}
                     data-testid={`tone-option-${opt.key}`}
                   >
@@ -636,7 +636,7 @@ export function CalibrationIntake({ onComplete, onSkip, inline }: CalibrationInt
                 onClick={handleStep1Next}
                 disabled={!selectedTone}
                 className="w-full font-orbitron text-[12px] tracking-widest mt-4"
-                style={{ background: selectedTone ? "#00e5ff" : "rgba(0,229,255,0.3)", color: "#0b0f14" }}
+                style={{ background: selectedTone ? "#00e5ff" : "rgba(207,164,92,0.3)", color: "#0b0f14" }}
                 data-testid="button-step1-next"
               >
                 Continue <ArrowRight className="w-4 h-4 ml-2" />
@@ -666,8 +666,8 @@ export function CalibrationIntake({ onComplete, onSkip, inline }: CalibrationInt
                     onClick={() => handleContextToggle(ctx)}
                     className="w-full text-left rounded-lg px-4 py-3 transition-all"
                     style={{
-                      background: selectedContexts.includes(ctx) ? "rgba(0,229,255,0.12)" : "rgba(255,255,255,0.03)",
-                      border: `1px solid ${selectedContexts.includes(ctx) ? "rgba(0,229,255,0.50)" : "rgba(255,255,255,0.08)"}`,
+                      background: selectedContexts.includes(ctx) ? "rgba(207,164,92,0.12)" : "rgba(255,255,255,0.03)",
+                      border: `1px solid ${selectedContexts.includes(ctx) ? "rgba(207,164,92,0.50)" : "rgba(255,255,255,0.08)"}`,
                     }}
                     data-testid={`context-option-${ctx.replace(/[^a-zA-Z0-9]/g, "-")}`}
                   >
@@ -690,7 +690,7 @@ export function CalibrationIntake({ onComplete, onSkip, inline }: CalibrationInt
                     onChange={e => setSpecificText(e.target.value)}
                     placeholder="Describe briefly..."
                     className="w-full rounded-lg px-4 py-2.5 font-mono text-xs focus:outline-none"
-                    style={{ background: "rgba(11,15,20,0.8)", border: "1px solid rgba(0,229,255,0.18)", color: "rgba(229,233,240,0.92)", fontSize: "16px" }}
+                    style={{ background: "rgba(11,15,20,0.8)", border: "1px solid rgba(207,164,92,0.18)", color: "rgba(229,233,240,0.92)", fontSize: "16px" }}
                     data-testid="input-specific-context"
                   />
                 </div>
@@ -708,8 +708,8 @@ export function CalibrationIntake({ onComplete, onSkip, inline }: CalibrationInt
                         onClick={() => setPrimaryContext(ctx)}
                         className="w-full text-left rounded-lg px-4 py-2.5 transition-all"
                         style={{
-                          background: primaryContext === ctx ? "rgba(0,229,255,0.15)" : "rgba(255,255,255,0.02)",
-                          border: `1px solid ${primaryContext === ctx ? "rgba(0,229,255,0.60)" : "rgba(255,255,255,0.06)"}`,
+                          background: primaryContext === ctx ? "rgba(207,164,92,0.15)" : "rgba(255,255,255,0.02)",
+                          border: `1px solid ${primaryContext === ctx ? "rgba(207,164,92,0.60)" : "rgba(255,255,255,0.06)"}`,
                         }}
                         data-testid={`primary-option-${ctx.replace(/[^a-zA-Z0-9]/g, "-")}`}
                       >
@@ -734,8 +734,8 @@ export function CalibrationIntake({ onComplete, onSkip, inline }: CalibrationInt
                         onClick={() => setWorkType(wt)}
                         className="w-full text-left rounded-lg px-4 py-2.5 transition-all"
                         style={{
-                          background: workType === wt ? "rgba(0,229,255,0.12)" : "rgba(255,255,255,0.02)",
-                          border: `1px solid ${workType === wt ? "rgba(0,229,255,0.50)" : "rgba(255,255,255,0.06)"}`,
+                          background: workType === wt ? "rgba(207,164,92,0.12)" : "rgba(255,255,255,0.02)",
+                          border: `1px solid ${workType === wt ? "rgba(207,164,92,0.50)" : "rgba(255,255,255,0.06)"}`,
                         }}
                         data-testid={`worktype-option-${wt.replace(/[^a-zA-Z0-9]/g, "-")}`}
                       >
@@ -753,7 +753,7 @@ export function CalibrationIntake({ onComplete, onSkip, inline }: CalibrationInt
                         onChange={e => setWorkTypeOtherText(e.target.value)}
                         placeholder="Describe your work briefly..."
                         className="w-full rounded-lg px-4 py-2.5 font-mono text-xs focus:outline-none"
-                        style={{ background: "rgba(11,15,20,0.8)", border: "1px solid rgba(0,229,255,0.18)", color: "rgba(229,233,240,0.92)", fontSize: "16px" }}
+                        style={{ background: "rgba(11,15,20,0.8)", border: "1px solid rgba(207,164,92,0.18)", color: "rgba(229,233,240,0.92)", fontSize: "16px" }}
                         data-testid="input-worktype-other"
                       />
                     </div>
@@ -765,7 +765,7 @@ export function CalibrationIntake({ onComplete, onSkip, inline }: CalibrationInt
                 onClick={handleStep2Next}
                 disabled={selectedContexts.length < 1 || (selectedContexts.length >= 2 && !primaryContext) || (needsWorkType && !workType) || (workType === "Other" && !workTypeOtherText.trim())}
                 className="w-full font-orbitron text-[12px] tracking-widest mt-4"
-                style={{ background: (selectedContexts.length >= 1 && (selectedContexts.length === 1 || primaryContext) && (!needsWorkType || workType) && !(workType === "Other" && !workTypeOtherText.trim())) ? "#00e5ff" : "rgba(0,229,255,0.3)", color: "#0b0f14" }}
+                style={{ background: (selectedContexts.length >= 1 && (selectedContexts.length === 1 || primaryContext) && (!needsWorkType || workType) && !(workType === "Other" && !workTypeOtherText.trim())) ? "#00e5ff" : "rgba(207,164,92,0.3)", color: "#0b0f14" }}
                 data-testid="button-step2-next"
               >
                 Continue <ArrowRight className="w-4 h-4 ml-2" />
@@ -813,7 +813,7 @@ export function CalibrationIntake({ onComplete, onSkip, inline }: CalibrationInt
                         placeholder="Type your answer..."
                         rows={4}
                         className="w-full rounded-lg px-4 py-3 font-mono text-xs focus:outline-none resize-none"
-                        style={{ background: "rgba(11,15,20,0.8)", border: "1px solid rgba(0,229,255,0.18)", color: "rgba(229,233,240,0.92)", fontSize: "16px" }}
+                        style={{ background: "rgba(11,15,20,0.8)", border: "1px solid rgba(207,164,92,0.18)", color: "rgba(229,233,240,0.92)", fontSize: "16px" }}
                         data-testid="input-freetext-answer"
                       />
                     ) : (
@@ -824,8 +824,8 @@ export function CalibrationIntake({ onComplete, onSkip, inline }: CalibrationInt
                             onClick={() => handleAnswerQuestion(q.id, idx)}
                             className="w-full text-left rounded-lg px-4 py-3 transition-all"
                             style={{
-                              background: questionAnswers[q.id] === idx ? "rgba(0,229,255,0.12)" : "rgba(255,255,255,0.03)",
-                              border: `1px solid ${questionAnswers[q.id] === idx ? "rgba(0,229,255,0.50)" : "rgba(255,255,255,0.08)"}`,
+                              background: questionAnswers[q.id] === idx ? "rgba(207,164,92,0.12)" : "rgba(255,255,255,0.03)",
+                              border: `1px solid ${questionAnswers[q.id] === idx ? "rgba(207,164,92,0.50)" : "rgba(255,255,255,0.08)"}`,
                             }}
                             data-testid={`question-option-${q.id}-${idx}`}
                           >
@@ -841,7 +841,7 @@ export function CalibrationIntake({ onComplete, onSkip, inline }: CalibrationInt
                         onClick={handleSubmit}
                         disabled={q.freeText ? !((questionAnswers[q.id] as string)?.trim()) : !answered}
                         className="w-full font-orbitron text-[12px] tracking-widest mt-4"
-                        style={{ background: (q.freeText ? (questionAnswers[q.id] as string)?.trim() : answered) ? "#00e5ff" : "rgba(0,229,255,0.3)", color: "#0b0f14" }}
+                        style={{ background: (q.freeText ? (questionAnswers[q.id] as string)?.trim() : answered) ? "#00e5ff" : "rgba(207,164,92,0.3)", color: "#0b0f14" }}
                         data-testid="button-submit-intake"
                       >
                         Continue
@@ -851,7 +851,7 @@ export function CalibrationIntake({ onComplete, onSkip, inline }: CalibrationInt
                         onClick={handleNextQuestion}
                         disabled={!answered}
                         className="w-full font-orbitron text-[12px] tracking-widest mt-4"
-                        style={{ background: answered ? "#00e5ff" : "rgba(0,229,255,0.3)", color: "#0b0f14" }}
+                        style={{ background: answered ? "#00e5ff" : "rgba(207,164,92,0.3)", color: "#0b0f14" }}
                         data-testid="button-next-question"
                       >
                         Next <ArrowRight className="w-4 h-4 ml-2" />
@@ -893,8 +893,8 @@ export function CalibrationIntake({ onComplete, onSkip, inline }: CalibrationInt
         className="relative w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl animate-fade-up"
         style={{
           background: "linear-gradient(160deg, #141b24 0%, #0e1520 60%, #0a1018 100%)",
-          border: "1px solid rgba(0,229,255,0.26)",
-          boxShadow: "0 0 60px rgba(0,229,255,0.10), 0 0 0 1px rgba(0,229,255,0.06), inset 0 1px 0 rgba(0,229,255,0.08), inset 0 -1px 0 rgba(0,0,0,0.40)",
+          border: "1px solid rgba(207,164,92,0.26)",
+          boxShadow: "0 0 60px rgba(207,164,92,0.10), 0 0 0 1px rgba(207,164,92,0.06), inset 0 1px 0 rgba(207,164,92,0.08), inset 0 -1px 0 rgba(0,0,0,0.40)",
         }}
       >
         {innerContent}
@@ -926,13 +926,13 @@ export function PersonalizedLanding({ data, onSelectPrompt, onExplore }: Persona
         className="relative w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl animate-fade-up"
         style={{
           background: "linear-gradient(160deg, #141b24 0%, #0e1520 60%, #0a1018 100%)",
-          border: "1px solid rgba(0,229,255,0.26)",
-          boxShadow: "0 0 60px rgba(0,229,255,0.10), 0 0 0 1px rgba(0,229,255,0.06), inset 0 1px 0 rgba(0,229,255,0.08), inset 0 -1px 0 rgba(0,0,0,0.40)",
+          border: "1px solid rgba(207,164,92,0.26)",
+          boxShadow: "0 0 60px rgba(207,164,92,0.10), 0 0 0 1px rgba(207,164,92,0.06), inset 0 1px 0 rgba(207,164,92,0.08), inset 0 -1px 0 rgba(0,0,0,0.40)",
         }}
       >
         <div className="px-5 py-6 sm:px-8 sm:py-8">
           <div className="text-center mb-6">
-            <div className="font-orbitron text-[11px] tracking-[0.25em] uppercase leading-none mb-1.5" style={{ color: "rgba(0,229,255,0.85)" }}>
+            <div className="font-orbitron text-[11px] tracking-[0.25em] uppercase leading-none mb-1.5" style={{ color: "rgba(207,164,92,0.85)" }}>
               urbanwolfprotocol.com
             </div>
             <div className="font-orbitron text-base sm:text-lg tracking-[0.12em] leading-tight mt-3 mb-2" style={{ color: "rgba(229,233,240,0.90)" }}>
@@ -940,19 +940,19 @@ export function PersonalizedLanding({ data, onSelectPrompt, onExplore }: Persona
             </div>
           </div>
 
-          <div className="rounded-lg px-4 py-4 mb-4" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.15)" }}>
+          <div className="rounded-lg px-4 py-4 mb-4" style={{ background: "rgba(207,164,92,0.04)", border: "1px solid rgba(207,164,92,0.15)" }}>
             <div className="text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.85)" }} data-testid="text-landing-greeting">
               {data.greeting}
             </div>
           </div>
 
-          <div className="rounded-lg px-4 py-3 mb-5" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.10)" }}>
+          <div className="rounded-lg px-4 py-3 mb-5" style={{ background: "rgba(207,164,92,0.03)", border: "1px solid rgba(207,164,92,0.10)" }}>
             <div className="text-[12px] font-mono leading-relaxed whitespace-pre-line" style={{ color: "rgba(229,233,240,0.70)" }} data-testid="text-landing-description">
               {data.description}
             </div>
           </div>
 
-          <div className="text-[10px] font-mono uppercase tracking-[0.18em] mb-3" style={{ color: "rgba(0,229,255,0.80)" }}>
+          <div className="text-[10px] font-mono uppercase tracking-[0.18em] mb-3" style={{ color: "rgba(207,164,92,0.80)" }}>
             Try one of these to start
           </div>
           <div className="space-y-2 mb-5">
@@ -960,14 +960,14 @@ export function PersonalizedLanding({ data, onSelectPrompt, onExplore }: Persona
               <button
                 key={idx}
                 onClick={() => onSelectPrompt(p.prompt)}
-                className="w-full text-left rounded-lg px-4 py-3 transition-all hover:border-cyan-500/40"
+                className="w-full text-left rounded-lg px-4 py-3 transition-all hover:border-[rgba(207,164,92,0.25)]"
                 style={{
-                  background: "rgba(0,229,255,0.04)",
-                  border: "1px solid rgba(0,229,255,0.12)",
+                  background: "rgba(207,164,92,0.04)",
+                  border: "1px solid rgba(207,164,92,0.12)",
                 }}
                 data-testid={`prompt-card-${idx}`}
               >
-                <div className="text-[11px] font-mono uppercase tracking-wider mb-1" style={{ color: "rgba(0,229,255,0.65)" }}>
+                <div className="text-[11px] font-mono uppercase tracking-wider mb-1" style={{ color: "rgba(207,164,92,0.65)" }}>
                   {p.title}
                 </div>
                 <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.75)" }}>
@@ -980,7 +980,7 @@ export function PersonalizedLanding({ data, onSelectPrompt, onExplore }: Persona
           <Button
             onClick={onExplore}
             className="w-full font-orbitron text-[12px] tracking-widest"
-            style={{ background: "rgba(0,229,255,0.12)", border: "1px solid rgba(0,229,255,0.30)", color: "#00e5ff" }}
+            style={{ background: "rgba(207,164,92,0.12)", border: "1px solid rgba(207,164,92,0.30)", color: "#00e5ff" }}
             data-testid="button-explore-own"
           >
             Explore on your own

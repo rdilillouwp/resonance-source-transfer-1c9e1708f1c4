@@ -74,7 +74,7 @@ export function AdaptiveMemoryPanel() {
   if (!status?.isMember) return null;
 
   return (
-    <Card className="border-[rgba(0,229,255,0.15)] bg-[rgba(0,10,20,0.5)]" data-testid="adaptive-memory-panel">
+    <Card className="border-[rgba(207,164,92,0.15)] bg-[rgba(0,10,20,0.5)]" data-testid="adaptive-memory-panel">
       <CardHeader
         className="cursor-pointer py-3 px-4"
         onClick={() => setExpanded(!expanded)}
@@ -82,11 +82,11 @@ export function AdaptiveMemoryPanel() {
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Brain className="w-4 h-4 text-[rgba(0,229,255,0.8)]" />
-            <CardTitle className="text-sm font-medium text-[rgba(0,229,255,0.9)]">
+            <Brain className="w-4 h-4 text-[rgba(207,164,92,0.8)]" />
+            <CardTitle className="text-sm font-medium text-[rgba(207,164,92,0.9)]">
               Adaptive Memory
             </CardTitle>
-            <Badge variant="outline" className="text-xs border-[rgba(0,229,255,0.2)] text-[rgba(0,229,255,0.7)]" data-testid="memory-entry-count">
+            <Badge variant="outline" className="text-xs border-[rgba(207,164,92,0.2)] text-[rgba(207,164,92,0.7)]" data-testid="memory-entry-count">
               {status.entryCount} entries
             </Badge>
           </div>

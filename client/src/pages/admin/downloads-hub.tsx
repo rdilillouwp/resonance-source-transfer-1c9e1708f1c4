@@ -159,13 +159,13 @@ export default function DownloadsHub() {
             className="inline-flex h-auto p-1 gap-0.5 rounded-xl w-auto min-w-full md:min-w-0"
             style={{
               background: "rgba(255,255,255,0.03)",
-              border: "1px solid rgba(0,229,255,0.12)",
+              border: "1px solid rgba(207,164,92,0.12)",
             }}
           >
             <TabsTrigger
               value="reports"
               data-testid="tab-downloads-reports"
-              className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all data-[state=active]:bg-[rgba(0,229,255,0.12)] data-[state=active]:text-[rgba(0,229,255,0.95)] data-[state=active]:shadow-[0_0_12px_rgba(0,229,255,0.08)]"
+              className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all data-[state=active]:bg-[rgba(207,164,92,0.12)] data-[state=active]:text-[rgba(207,164,92,0.95)] data-[state=active]:shadow-[0_0_12px_rgba(207,164,92,0.08)]"
             >
               <FileText className="w-4 h-4" />
               Reports
@@ -174,12 +174,12 @@ export default function DownloadsHub() {
         </div>
 
         <TabsContent value="reports" className="mt-6">
-      <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.10)" }}>
+      <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(207,164,92,0.10)" }}>
         <div className="px-4 py-3 border-b border-white/5 flex items-center gap-2">
-          <FileSearch className="w-4 h-4" style={{ color: "rgba(0,229,255,0.55)" }} />
+          <FileSearch className="w-4 h-4" style={{ color: "rgba(207,164,92,0.55)" }} />
           <span className="text-xs font-mono font-bold text-white/75 uppercase tracking-wider">Available Reports</span>
           {sessions && (
-            <Badge className="h-4 px-1.5 text-xs bg-cyan-500/20 text-cyan-400 border-cyan-500/30 ml-auto">
+            <Badge className="h-4 px-1.5 text-xs bg-[rgba(207,164,92,0.08)] text-[rgba(207,164,92,0.85)] border-[rgba(207,164,92,0.25)] ml-auto">
               {sessions.length} sessions
             </Badge>
           )}

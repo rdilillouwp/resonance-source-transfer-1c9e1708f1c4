@@ -275,7 +275,7 @@ export default function ResonanceWheel({
               <circle
                 cx={cx} cy={cy} r={R}
                 fill="none"
-                stroke="rgba(0,229,255,0.13)"
+                stroke="rgba(207,164,92,0.13)"
                 strokeWidth="0.5"
                 filter="url(#ring-glow)"
               />
@@ -286,20 +286,20 @@ export default function ResonanceWheel({
                   key={`tick-${deg}`}
                   x1={inner.x} y1={inner.y}
                   x2={outer.x} y2={outer.y}
-                  stroke="rgba(0,229,255,0.30)"
+                  stroke="rgba(207,164,92,0.30)"
                   strokeWidth="0.8"
                   strokeLinecap="round"
                 />
               ))}
 
               {/* Top progress arc track */}
-              <path d={topPath} fill="none" stroke="rgba(0,229,255,0.10)" strokeWidth="2.5" strokeLinecap="round" />
+              <path d={topPath} fill="none" stroke="rgba(207,164,92,0.10)" strokeWidth="2.5" strokeLinecap="round" />
               {/* Top progress arc filled */}
               {progressFilledPath && (
                 <path
                   d={progressFilledPath}
                   fill="none"
-                  stroke="rgba(0,229,255,0.58)"
+                  stroke="rgba(207,164,92,0.58)"
                   strokeWidth="2.5"
                   strokeLinecap="round"
                 />
@@ -311,7 +311,7 @@ export default function ResonanceWheel({
 
               {/* Left arc: ELAPSED — fades in when elapsed > 0 */}
               <g style={{ opacity: elapsedLabel ? 1 : 0, transition: "opacity 0.6s ease" }}>
-                <path d={elapsedPath} fill="none" stroke="rgba(0,229,255,0.18)" strokeWidth="1.5" strokeLinecap="round" />
+                <path d={elapsedPath} fill="none" stroke="rgba(207,164,92,0.18)" strokeWidth="1.5" strokeLinecap="round" />
                 <text fontFamily="'Orbitron', monospace" fontSize="5" letterSpacing="1.2" fill="#00e5ff" fillOpacity={0.42}>
                   <textPath href="#arc-elapsed" startOffset="25%" textAnchor="middle">ELAPSED</textPath>
                 </text>
@@ -322,7 +322,7 @@ export default function ResonanceWheel({
 
               {/* Right arc: ETA — fades in when ETA exists */}
               <g style={{ opacity: etaLabel ? 1 : 0, transition: "opacity 0.6s ease" }}>
-                <path d={etaPath} fill="none" stroke="rgba(0,229,255,0.18)" strokeWidth="1.5" strokeLinecap="round" />
+                <path d={etaPath} fill="none" stroke="rgba(207,164,92,0.18)" strokeWidth="1.5" strokeLinecap="round" />
                 <text fontFamily="'Orbitron', monospace" fontSize="5" letterSpacing="1.2" fill="#00e5ff" fillOpacity={0.42}>
                   <textPath href="#arc-eta" startOffset="75%" textAnchor="middle">ETA</textPath>
                 </text>

@@ -63,8 +63,8 @@ export function AdaptiveIntelligenceTelemetry({ sessionId }: { sessionId: number
   return (
     <div className="space-y-3" data-testid="adaptive-intelligence-telemetry">
       <div className="flex items-center gap-2 mb-2">
-        <Brain className="w-4 h-4 text-[rgba(0,229,255,0.8)]" />
-        <h4 className="text-sm font-medium text-[rgba(0,229,255,0.9)]">Adaptive Intelligence</h4>
+        <Brain className="w-4 h-4 text-[rgba(207,164,92,0.8)]" />
+        <h4 className="text-sm font-medium text-[rgba(207,164,92,0.9)]">Adaptive Intelligence</h4>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
@@ -184,7 +184,7 @@ export function AdaptiveIntelligenceTelemetry({ sessionId }: { sessionId: number
               <p className="text-[11px] text-gray-400 leading-relaxed">{telemetry.dualProbeOriginal}</p>
             </div>
             <div>
-              <p className="text-[9px] text-cyan-500/60 mb-0.5">Refined Intent</p>
+              <p className="text-[9px] text-[rgba(207,164,92,0.85)]/60 mb-0.5">Refined Intent</p>
               <p className="text-[11px] text-gray-400 leading-relaxed">{telemetry.dualProbeRefined}</p>
             </div>
           </div>

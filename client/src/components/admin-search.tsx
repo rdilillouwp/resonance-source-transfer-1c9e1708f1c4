@@ -188,9 +188,9 @@ export function AdminSearch() {
         onClick={() => setOpen(true)}
         className="flex items-center gap-1.5 px-2 py-1 rounded transition-all hover-elevate"
         style={{
-          background: "rgba(0,229,255,0.06)",
-          border: "1px solid rgba(0,229,255,0.15)",
-          color: "rgba(0,229,255,0.60)",
+          background: "rgba(207,164,92,0.06)",
+          border: "1px solid rgba(207,164,92,0.15)",
+          color: "rgba(207,164,92,0.60)",
         }}
         data-testid="button-global-search"
         title="Search (Ctrl+K)"
@@ -198,7 +198,7 @@ export function AdminSearch() {
         <Search className="w-3.5 h-3.5" />
         <span className="font-mono text-[10px] tracking-wider hidden sm:inline">SEARCH</span>
         <kbd className="hidden md:inline font-mono text-[9px] px-1 py-0.5 rounded ml-1"
-          style={{ background: "rgba(0,229,255,0.08)", border: "1px solid rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.40)" }}>
+          style={{ background: "rgba(207,164,92,0.08)", border: "1px solid rgba(207,164,92,0.15)", color: "rgba(207,164,92,0.40)" }}>
           ⌘K
         </kbd>
       </button>
@@ -219,12 +219,12 @@ export function AdminSearch() {
       <div className="w-full max-w-xl mx-4 rounded-xl overflow-hidden"
         style={{
           background: "linear-gradient(180deg, #0c1118 0%, #0a0e14 100%)",
-          border: "1px solid rgba(0,229,255,0.25)",
-          boxShadow: "0 0 40px rgba(0,229,255,0.08), 0 20px 60px rgba(0,0,0,0.60)",
+          border: "1px solid rgba(207,164,92,0.25)",
+          boxShadow: "0 0 40px rgba(207,164,92,0.08), 0 20px 60px rgba(0,0,0,0.60)",
         }}>
         <div className="flex items-center gap-3 px-4 py-3"
-          style={{ borderBottom: "1px solid rgba(0,229,255,0.12)" }}>
-          <Search className="w-4 h-4 shrink-0" style={{ color: "rgba(0,229,255,0.50)" }} />
+          style={{ borderBottom: "1px solid rgba(207,164,92,0.12)" }}>
+          <Search className="w-4 h-4 shrink-0" style={{ color: "rgba(207,164,92,0.50)" }} />
           <input
             ref={inputRef}
             type="text"
@@ -233,10 +233,10 @@ export function AdminSearch() {
             onKeyDown={handleKeyDownInInput}
             placeholder="Search sessions, logs, patterns, orgs..."
             className="flex-1 bg-transparent outline-none font-mono text-sm"
-            style={{ color: "rgba(229,233,240,0.90)", caretColor: "rgba(0,229,255,0.70)" }}
+            style={{ color: "rgba(229,233,240,0.90)", caretColor: "rgba(207,164,92,0.70)" }}
             data-testid="input-global-search"
           />
-          {loading && <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(0,229,255,0.50)" }} />}
+          {loading && <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(207,164,92,0.50)" }} />}
           <button onClick={() => setOpen(false)} className="p-1 rounded hover:bg-white/5" data-testid="button-close-search">
             <X className="w-4 h-4" style={{ color: "rgba(229,233,240,0.40)" }} />
           </button>
@@ -245,7 +245,7 @@ export function AdminSearch() {
         <div className="max-h-[50vh] overflow-y-auto" data-testid="search-results">
           {query.length < 2 && (
             <div className="px-4 py-8 text-center">
-              <span className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.30)" }}>
+              <span className="font-mono text-xs" style={{ color: "rgba(207,164,92,0.30)" }}>
                 Type at least 2 characters to search…
               </span>
             </div>
@@ -266,13 +266,13 @@ export function AdminSearch() {
             return (
               <div key={key} data-testid={`search-category-${key}`}>
                 <div className="flex items-center gap-2 px-4 py-2"
-                  style={{ background: "rgba(0,229,255,0.03)" }}>
-                  <Icon className="w-3 h-3" style={{ color: "rgba(0,229,255,0.45)" }} />
+                  style={{ background: "rgba(207,164,92,0.03)" }}>
+                  <Icon className="w-3 h-3" style={{ color: "rgba(207,164,92,0.45)" }} />
                   <span className="font-mono text-[10px] tracking-[0.14em] uppercase"
-                    style={{ color: "rgba(0,229,255,0.55)" }}>
+                    style={{ color: "rgba(207,164,92,0.55)" }}>
                     {config.label}
                   </span>
-                  <span className="font-mono text-[10px]" style={{ color: "rgba(0,229,255,0.30)" }}>
+                  <span className="font-mono text-[10px]" style={{ color: "rgba(207,164,92,0.30)" }}>
                     ({items.length})
                   </span>
                 </div>
@@ -284,8 +284,8 @@ export function AdminSearch() {
                       key={`${key}-${item.id}`}
                       className="w-full text-left px-4 py-2.5 flex flex-col gap-0.5 transition-colors cursor-pointer"
                       style={{
-                        background: isSelected ? "rgba(0,229,255,0.08)" : "transparent",
-                        borderLeft: isSelected ? "2px solid rgba(0,229,255,0.50)" : "2px solid transparent",
+                        background: isSelected ? "rgba(207,164,92,0.08)" : "transparent",
+                        borderLeft: isSelected ? "2px solid rgba(207,164,92,0.50)" : "2px solid transparent",
                       }}
                       onMouseEnter={() => setSelectedIndex(idx)}
                       onClick={() => navigateToResult(key, item)}
@@ -308,7 +308,7 @@ export function AdminSearch() {
         </div>
 
         <div className="flex items-center gap-4 px-4 py-2"
-          style={{ borderTop: "1px solid rgba(0,229,255,0.08)", background: "rgba(0,0,0,0.20)" }}>
+          style={{ borderTop: "1px solid rgba(207,164,92,0.08)", background: "rgba(0,0,0,0.20)" }}>
           <span className="font-mono text-[9px]" style={{ color: "rgba(229,233,240,0.25)" }}>
             ↑↓ navigate
           </span>

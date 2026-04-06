@@ -40,7 +40,7 @@ function SchemaHealthPanel() {
 
   if (isLoading) {
     return (
-      <div className="glass-panel rounded-xl p-6" style={{ border: "1px solid rgba(0,229,255,0.10)" }} data-testid="schema-health-panel">
+      <div className="glass-panel rounded-xl p-6" style={{ border: "1px solid rgba(207,164,92,0.10)" }} data-testid="schema-health-panel">
         <div className="text-sm font-mono text-white/40">Loading schema health...</div>
       </div>
     );
@@ -48,18 +48,18 @@ function SchemaHealthPanel() {
 
   if (!data) {
     return (
-      <div className="glass-panel rounded-xl p-6" style={{ border: "1px solid rgba(0,229,255,0.10)" }} data-testid="schema-health-panel">
+      <div className="glass-panel rounded-xl p-6" style={{ border: "1px solid rgba(207,164,92,0.10)" }} data-testid="schema-health-panel">
         <div className="text-sm font-mono text-white/40">Unable to fetch schema health.</div>
       </div>
     );
   }
 
   return (
-    <div className="glass-panel rounded-xl p-6 space-y-4" style={{ border: `1px solid ${data.valid ? "rgba(0,229,255,0.15)" : "rgba(239,68,68,0.25)"}` }} data-testid="schema-health-panel">
+    <div className="glass-panel rounded-xl p-6 space-y-4" style={{ border: `1px solid ${data.valid ? "rgba(207,164,92,0.15)" : "rgba(239,68,68,0.25)"}` }} data-testid="schema-health-panel">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Database className="w-4 h-4" style={{ color: data.valid ? "rgba(0,229,255,0.7)" : "rgba(239,68,68,0.7)" }} />
-          <span className="font-orbitron text-sm tracking-wider font-bold" style={{ color: data.valid ? "rgba(0,229,255,0.85)" : "rgba(239,68,68,0.85)" }}>
+          <Database className="w-4 h-4" style={{ color: data.valid ? "rgba(207,164,92,0.7)" : "rgba(239,68,68,0.7)" }} />
+          <span className="font-orbitron text-sm tracking-wider font-bold" style={{ color: data.valid ? "rgba(207,164,92,0.85)" : "rgba(239,68,68,0.85)" }}>
             Schema Health
           </span>
         </div>
@@ -188,7 +188,7 @@ export default function SettingsHub() {
             className="inline-flex h-auto p-1 gap-0.5 rounded-xl w-auto min-w-full md:min-w-0"
             style={{
               background: "rgba(255,255,255,0.03)",
-              border: "1px solid rgba(0,229,255,0.12)",
+              border: "1px solid rgba(207,164,92,0.12)",
             }}
           >
             {TABS.map(({ value, label, icon: Icon }) => (
@@ -196,7 +196,7 @@ export default function SettingsHub() {
                 key={value}
                 value={value}
                 data-testid={`tab-${value}`}
-                className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all data-[state=active]:bg-[rgba(0,229,255,0.12)] data-[state=active]:text-[rgba(0,229,255,0.95)] data-[state=active]:shadow-[0_0_12px_rgba(0,229,255,0.08)]"
+                className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all data-[state=active]:bg-[rgba(207,164,92,0.12)] data-[state=active]:text-[rgba(207,164,92,0.95)] data-[state=active]:shadow-[0_0_12px_rgba(207,164,92,0.08)]"
               >
                 <Icon className="w-4 h-4" />
                 {label}

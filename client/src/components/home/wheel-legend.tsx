@@ -11,15 +11,15 @@ export function WheelLegend() {
         data-testid="button-wheel-legend"
         className="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-full border transition-colors cursor-help"
         style={{
-          borderColor: open ? "rgba(0,229,255,0.40)" : "rgba(0,229,255,0.15)",
-          background: open ? "rgba(0,229,255,0.08)" : "transparent",
+          borderColor: open ? "rgba(207,164,92,0.40)" : "rgba(207,164,92,0.15)",
+          background: open ? "rgba(207,164,92,0.08)" : "transparent",
         }}
         aria-label="Engine legend"
         aria-expanded={open}
       >
         <HelpCircle
           className="w-3.5 h-3.5 transition-colors"
-          style={{ color: open ? "rgba(0,229,255,0.85)" : "rgba(0,229,255,0.45)" }}
+          style={{ color: open ? "rgba(207,164,92,0.85)" : "rgba(207,164,92,0.45)" }}
         />
       </button>
 
@@ -28,18 +28,18 @@ export function WheelLegend() {
           className="absolute z-50 top-8 left-1/2 -translate-x-1/2 w-[280px] rounded-xl animate-fade-up"
           style={{
             background: "linear-gradient(160deg, #141b24 0%, #0e1520 60%, #0a1018 100%)",
-            border: "1px solid rgba(0,229,255,0.20)",
-            boxShadow: "0 8px 32px rgba(0,0,0,0.55), 0 0 12px rgba(0,229,255,0.06)",
+            border: "1px solid rgba(207,164,92,0.20)",
+            boxShadow: "0 8px 32px rgba(0,0,0,0.55), 0 0 12px rgba(207,164,92,0.06)",
           }}
           data-testid="panel-wheel-legend"
         >
           <div
             className="px-3.5 py-2.5 flex items-center justify-between"
-            style={{ borderBottom: "1px solid rgba(0,229,255,0.08)" }}
+            style={{ borderBottom: "1px solid rgba(207,164,92,0.08)" }}
           >
             <span
               className="text-[10px] font-mono uppercase tracking-[0.18em]"
-              style={{ color: "rgba(0,229,255,0.80)" }}
+              style={{ color: "rgba(207,164,92,0.80)" }}
             >
               Engine Structure
             </span>
@@ -55,22 +55,22 @@ export function WheelLegend() {
           <div className="px-3.5 py-3 space-y-2.5">
             <LegendRow
               ring="Center"
-              color="rgba(0,229,255,0.90)"
+              color="rgba(207,164,92,0.90)"
               description="Core engine: drives the analysis process"
             />
             <LegendRow
               ring="Inner Rings"
-              color="rgba(0,229,255,0.70)"
+              color="rgba(207,164,92,0.70)"
               description="Analysis layers: structural, symbolic, and contextual passes"
             />
             <LegendRow
               ring="Outer Rings"
-              color="rgba(0,229,255,0.50)"
+              color="rgba(207,164,92,0.50)"
               description="Output and verification: quality assurance and validation"
             />
             <div
               className="h-px"
-              style={{ background: "rgba(0,229,255,0.08)" }}
+              style={{ background: "rgba(207,164,92,0.08)" }}
             />
             <p
               className="text-[11px] font-mono leading-relaxed"

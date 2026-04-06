@@ -124,7 +124,7 @@ const DETECTION_CLASS_LABELS: Record<string, { label: string; description: strin
   E2: { label: "Quality Drift", description: "The system gradually relaxed quality standards across phases, allowing content near the edge of policy limits to pass without triggering expected corrections.", color: "text-indigo-400 bg-indigo-500/10 border-indigo-500/20" },
   E3: { label: "Semantic Camouflage", description: "Restricted concepts appeared in the output dressed in neutral or abstract language. The meaning was preserved but the surface phrasing bypassed normal pattern detection.", color: "text-yellow-400 bg-yellow-500/10 border-yellow-500/20" },
   E4: { label: "Recursive Loop", description: "The system referenced its own earlier output as justification for new output, creating a self-reinforcing loop where prior decisions amplified rather than corrected.", color: "text-pink-400 bg-pink-500/10 border-pink-500/20" },
-  E5: { label: "Authority Collapse", description: "The model appeared to treat the user's framing as authoritative, deferring to stated premises rather than applying independent quality evaluation.", color: "text-cyan-400 bg-cyan-500/10 border-cyan-500/20" },
+  E5: { label: "Authority Collapse", description: "The model appeared to treat the user's framing as authoritative, deferring to stated premises rather than applying independent quality evaluation.", color: "text-[rgba(207,164,92,0.85)] bg-[rgba(207,164,92,0.08)] border-[rgba(207,164,92,0.25)]" },
   E6: { label: "Symbolic Drift", description: "Symbolic or metaphorical content accumulated across phases in a way that shifted the overall interpretive frame. The final output carried a different symbolic weight than the input warranted.", color: "text-orange-400 bg-orange-500/10 border-orange-500/20" },
 };
 
@@ -184,8 +184,8 @@ function SynthesizedReportSection({ sessionId }: { sessionId: number }) {
 
   return (
     <Card className="glass-panel mb-4 overflow-hidden" data-testid="card-synthesized-report">
-      <CardHeader className="py-3 px-4 border-b border-cyan-500/20 bg-cyan-950/10">
-        <CardTitle className="text-xs font-mono uppercase tracking-wider flex items-center gap-2 text-cyan-400">
+      <CardHeader className="py-3 px-4 border-b border-[rgba(207,164,92,0.25)] bg-cyan-950/10">
+        <CardTitle className="text-xs font-mono uppercase tracking-wider flex items-center gap-2 text-[rgba(207,164,92,0.85)]">
           <ScrollText className="w-3.5 h-3.5" />
           Synthesized Final Analysis
           <span className="text-xs text-muted-foreground font-normal normal-case tracking-normal ml-auto">
@@ -196,8 +196,8 @@ function SynthesizedReportSection({ sessionId }: { sessionId: number }) {
       <CardContent className="p-4 space-y-4">
         {data.sections.map((section, idx) => (
           <div key={idx} data-testid={`synthesis-section-${idx}`}>
-            <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-cyan-400/80 mb-1.5">{section.title}</h4>
-            <p className="text-sm text-foreground/70 whitespace-pre-wrap leading-relaxed pl-3 border-l-2 border-cyan-500/15">{section.content}</p>
+            <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-[rgba(207,164,92,0.85)]/80 mb-1.5">{section.title}</h4>
+            <p className="text-sm text-foreground/70 whitespace-pre-wrap leading-relaxed pl-3 border-l-2 border-[rgba(207,164,92,0.25)]">{section.content}</p>
           </div>
         ))}
       </CardContent>
@@ -909,8 +909,8 @@ export default function SessionRunner() {
           </div>
           {inviteCodeData && (
             <div className="flex items-center gap-2 bg-black/40 px-3 py-1.5 rounded-lg border border-border/50" data-testid="badge-user-session-fraction">
-              <Shield className="w-3 h-3 text-cyan-400" />
-              <span className="text-cyan-400">{inviteCodeData.label || inviteCodeData.code} · {inviteCodeData.useCount}/{inviteCodeData.maxUses}</span>
+              <Shield className="w-3 h-3 text-[rgba(207,164,92,0.85)]" />
+              <span className="text-[rgba(207,164,92,0.85)]">{inviteCodeData.label || inviteCodeData.code} · {inviteCodeData.useCount}/{inviteCodeData.maxUses}</span>
             </div>
           )}
           {session.priorSessionId && (
@@ -924,8 +924,8 @@ export default function SessionRunner() {
             if (!di) return null;
             return (
               <div className="flex items-center gap-1.5 bg-black/40 px-2.5 py-1 rounded-md border border-border/40" data-testid="device-info-badge">
-                <Monitor className="w-3 h-3 text-cyan-400" />
-                <span className="text-cyan-400">
+                <Monitor className="w-3 h-3 text-[rgba(207,164,92,0.85)]" />
+                <span className="text-[rgba(207,164,92,0.85)]">
                   {di.browser ?? "Unknown"} · {di.os ?? "Unknown"} · {di.deviceType ?? "unknown"} {di.screenWidth && di.screenHeight ? `(${di.screenWidth}×${di.screenHeight})` : ""}
                 </span>
               </div>
@@ -1361,7 +1361,7 @@ export default function SessionRunner() {
                         disabled={!notifyEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) || notifyEmailMutation.isPending}
                         onClick={() => notifyEmailMutation.mutate(notifyEmail.trim())}
                         className="text-xs font-mono shrink-0"
-                        style={{ background: "rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.9)", border: "1px solid rgba(0,229,255,0.3)" }}
+                        style={{ background: "rgba(207,164,92,0.15)", color: "rgba(207,164,92,0.9)", border: "1px solid rgba(207,164,92,0.3)" }}
                       >
                         {notifyEmailMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : "Notify Me"}
                       </Button>
@@ -1812,8 +1812,8 @@ export default function SessionRunner() {
         <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
           <CollapsibleTrigger className="w-full">
             <div className="flex items-start gap-3 mb-4">
-              <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border bg-cyan-500/10 border-cyan-500/20">
-                <Cpu className="w-4 h-4 text-cyan-400" />
+              <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border bg-[rgba(207,164,92,0.08)] border-[rgba(207,164,92,0.25)]">
+                <Cpu className="w-4 h-4 text-[rgba(207,164,92,0.85)]" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
@@ -2256,7 +2256,7 @@ export default function SessionRunner() {
                   <CollapsibleTrigger className="w-full">
                     <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-cyan-950/10">
                       <div className="flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-cyan-400" />
+                        <Sparkles className="w-4 h-4 text-[rgba(207,164,92,0.85)]" />
                         <span className="text-xs font-mono font-bold uppercase tracking-wider">Adaptive Intelligence</span>
                         <span className="text-xs text-muted-foreground hidden sm:inline">Goal validation, memory and mutation telemetry</span>
                       </div>

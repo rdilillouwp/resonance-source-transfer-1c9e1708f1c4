@@ -134,7 +134,7 @@ function TrendChart({ data }: { data: TrendRow[] }) {
   return (
     <div className="space-y-4" data-testid="chart-trends">
       <div className="flex items-center gap-4 text-xs font-mono text-white/50 px-2">
-        <span className="flex items-center gap-1"><span className="w-3 h-1 rounded bg-cyan-400 inline-block" /> Cost</span>
+        <span className="flex items-center gap-1"><span className="w-3 h-1 rounded bg-[rgba(207,164,92,0.85)] inline-block" /> Cost</span>
         <span className="flex items-center gap-1"><span className="w-3 h-1 rounded bg-amber-400 inline-block" /> Latency</span>
         <span className="flex items-center gap-1"><span className="w-3 h-1 rounded bg-violet-400 inline-block" /> Sessions</span>
       </div>
@@ -150,7 +150,7 @@ function TrendChart({ data }: { data: TrendRow[] }) {
                 {d.avgLatencySeconds !== null && ` · ${formatDuration(d.avgLatencySeconds)}`}
               </div>
               <div className="w-full flex gap-[1px] items-end h-full">
-                <div className="flex-1 bg-cyan-400/60 rounded-t-sm transition-all" style={{ height: `${Math.max(costHeight, 2)}%` }} />
+                <div className="flex-1 bg-[rgba(207,164,92,0.85)]/60 rounded-t-sm transition-all" style={{ height: `${Math.max(costHeight, 2)}%` }} />
                 <div className="flex-1 bg-amber-400/60 rounded-t-sm transition-all" style={{ height: `${Math.max(latencyHeight, latencyHeight > 0 ? 2 : 0)}%` }} />
                 <div className="flex-1 bg-violet-400/60 rounded-t-sm transition-all" style={{ height: `${Math.max(sessionHeight, 2)}%` }} />
               </div>
@@ -250,12 +250,12 @@ export default function OperationsDashboard() {
 
         <Card className="glass-panel bg-gradient-to-br from-cyan-500/10 to-transparent" data-testid="stat-avg-cost">
           <CardContent className="p-4 flex items-start gap-3">
-            <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-cyan-500/10 border border-cyan-500/20">
-              <Zap className="w-4 h-4 text-cyan-400" />
+            <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-[rgba(207,164,92,0.08)] border border-[rgba(207,164,92,0.25)]">
+              <Zap className="w-4 h-4 text-[rgba(207,164,92,0.85)]" />
             </div>
             <div>
               <p className="text-xs font-mono text-white/55 uppercase tracking-wider">Avg Cost / Session</p>
-              <p className="text-2xl font-mono font-bold mt-0.5 text-cyan-400" data-testid="value-avg-cost">{formatCost(summary?.avgCostPerSession || 0)}</p>
+              <p className="text-2xl font-mono font-bold mt-0.5 text-[rgba(207,164,92,0.85)]" data-testid="value-avg-cost">{formatCost(summary?.avgCostPerSession || 0)}</p>
               <p className="text-[10px] font-mono text-white/35 mt-0.5">{summary?.totalSessions || 0} sessions</p>
             </div>
           </CardContent>
@@ -305,7 +305,7 @@ export default function OperationsDashboard() {
                   return (
                     <div key={rp.routeProfile} className="flex items-center justify-between px-4 py-3 hover:bg-white/[0.03] transition-colors" data-testid={`row-route-${rp.routeProfile}`}>
                       <div className="flex items-center gap-3">
-                        <Badge variant="outline" className="text-xs font-mono text-cyan-400/80 border-cyan-500/25 h-5 px-2">
+                        <Badge variant="outline" className="text-xs font-mono text-[rgba(207,164,92,0.85)]/80 border-[rgba(207,164,92,0.25)] h-5 px-2">
                           {rp.routeProfile || "default"}
                         </Badge>
                         <span className="text-xs font-mono text-white/50">{rp.sessionCount} sessions</span>
@@ -349,7 +349,7 @@ export default function OperationsDashboard() {
                       </div>
                       <div className="flex items-center gap-3">
                         <div className="flex-1 h-1.5 bg-white/5 rounded-full overflow-hidden">
-                          <div className="h-full bg-cyan-400/50 rounded-full transition-all" style={{ width: `${Math.max(pct, 1)}%` }} />
+                          <div className="h-full bg-[rgba(207,164,92,0.85)]/50 rounded-full transition-all" style={{ width: `${Math.max(pct, 1)}%` }} />
                         </div>
                         <span className="text-[10px] font-mono text-white/40 w-16 text-right">{formatTokens(m.totalTokens)} tok</span>
                         <span className="text-[10px] font-mono text-white/30 w-10 text-right">{m.callCount} calls</span>
@@ -417,7 +417,7 @@ export default function OperationsDashboard() {
               <div key={s.id}>
                 <div
                   className={`grid grid-cols-7 px-4 py-2.5 border-b border-white/5 text-xs font-mono transition-colors cursor-pointer ${
-                    expandedSession === s.id ? "bg-cyan-500/[0.06]" : i % 2 === 0 ? "bg-transparent" : "bg-white/[0.015]"
+                    expandedSession === s.id ? "bg-[rgba(207,164,92,0.08)][0.06]" : i % 2 === 0 ? "bg-transparent" : "bg-white/[0.015]"
                   } hover:bg-white/[0.04]`}
                   onClick={() => setExpandedSession(expandedSession === s.id ? null : s.id)}
                   data-testid={`row-session-${s.id}`}
@@ -511,8 +511,8 @@ function OutcomeMetricsPanel() {
     return (
       <CardContent className="py-6">
         <div className="flex items-center gap-2 mb-4">
-          <Target className="w-4 h-4" style={{ color: "rgba(0,229,255,0.6)" }} />
-          <h3 className="text-sm font-mono font-semibold" style={{ color: "rgba(0,229,255,0.8)" }}>
+          <Target className="w-4 h-4" style={{ color: "rgba(207,164,92,0.6)" }} />
+          <h3 className="text-sm font-mono font-semibold" style={{ color: "rgba(207,164,92,0.8)" }}>
             Outcome Feedback
           </h3>
         </div>
@@ -530,19 +530,19 @@ function OutcomeMetricsPanel() {
     spot_on: { label: "Spot On", emoji: "✅", color: "#22c55e" },
     partially_right: { label: "Partially Right", emoji: "◔", color: "#f59e0b" },
     missed_the_mark: { label: "Missed", emoji: "❌", color: "#ef4444" },
-    too_early: { label: "Too Early", emoji: "⏳", color: "rgba(0,229,255,0.7)" },
+    too_early: { label: "Too Early", emoji: "⏳", color: "rgba(207,164,92,0.7)" },
   };
 
   return (
     <CardContent className="py-6">
       <div className="flex items-center gap-2 mb-4">
-        <Target className="w-4 h-4" style={{ color: "rgba(0,229,255,0.6)" }} />
-        <h3 className="text-sm font-mono font-semibold" style={{ color: "rgba(0,229,255,0.8)" }}>
+        <Target className="w-4 h-4" style={{ color: "rgba(207,164,92,0.6)" }} />
+        <h3 className="text-sm font-mono font-semibold" style={{ color: "rgba(207,164,92,0.8)" }}>
           Outcome Feedback
         </h3>
         <Badge variant="outline" className="ml-auto text-[10px] font-mono" style={{
-          borderColor: "rgba(0,229,255,0.2)",
-          color: "rgba(0,229,255,0.6)",
+          borderColor: "rgba(207,164,92,0.2)",
+          color: "rgba(207,164,92,0.6)",
         }}>
           {data.total} total
         </Badge>
@@ -560,7 +560,7 @@ function OutcomeMetricsPanel() {
           { key: "spotOn", label: "Spot On", count: data.spotOn, color: "#22c55e" },
           { key: "partial", label: "Partial", count: data.partiallyRight, color: "#f59e0b" },
           { key: "missed", label: "Missed", count: data.missedTheMark, color: "#ef4444" },
-          { key: "pending", label: "Pending", count: data.tooEarly, color: "rgba(0,229,255,0.7)" },
+          { key: "pending", label: "Pending", count: data.tooEarly, color: "rgba(207,164,92,0.7)" },
         ].map(({ key, label, count, color }) => (
           <div key={key} className="flex flex-col items-center p-3 rounded-lg" style={{
             background: `${color}06`,

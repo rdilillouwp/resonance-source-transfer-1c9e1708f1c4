@@ -20,7 +20,7 @@ export function ConeLegend({ tiers, onFocusTier, initialCollapsed = false }: Con
       >
         <button
           onClick={() => setCollapsed(false)}
-          style={{ color: "rgba(0,229,255,0.55)", background: "none", border: "none", padding: 0, cursor: "pointer" }}
+          style={{ color: "rgba(207,164,92,0.55)", background: "none", border: "none", padding: 0, cursor: "pointer" }}
           title="Expand tier legend"
           data-testid="legend-expand"
         >
@@ -53,13 +53,13 @@ export function ConeLegend({ tiers, onFocusTier, initialCollapsed = false }: Con
       <div className="flex items-center justify-between mb-1.5 px-1">
         <span
           className="font-orbitron text-[8px] uppercase tracking-[0.22em]"
-          style={{ color: "rgba(0,229,255,0.40)" }}
+          style={{ color: "rgba(207,164,92,0.40)" }}
         >
           Tiers
         </span>
         <button
           onClick={() => setCollapsed(true)}
-          style={{ color: "rgba(0,229,255,0.30)", background: "none", border: "none", padding: 0, cursor: "pointer" }}
+          style={{ color: "rgba(207,164,92,0.30)", background: "none", border: "none", padding: 0, cursor: "pointer" }}
           title="Collapse tier legend"
           data-testid="legend-collapse"
         >
@@ -147,7 +147,7 @@ export function ConeLegend({ tiers, onFocusTier, initialCollapsed = false }: Con
             {(isActive || isComplete) && tier.progress > 0 && (
               <span
                 className="font-mono text-[7px] tabular-nums leading-none"
-                style={{ color: "rgba(0,229,255,0.50)", flexShrink: 0 }}
+                style={{ color: "rgba(207,164,92,0.50)", flexShrink: 0 }}
               >
                 {Math.round(tier.progress * 100)}%
               </span>

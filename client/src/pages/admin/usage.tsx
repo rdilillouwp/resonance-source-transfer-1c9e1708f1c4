@@ -285,12 +285,12 @@ export default function AdminUsage() {
 
             <Card className="glass-panel bg-gradient-to-br from-cyan-500/10 to-transparent" data-testid="stat-total-water">
               <CardContent className="p-4 flex items-start gap-3">
-                <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-cyan-500/10 border border-cyan-500/20">
-                  <Droplets className="w-4 h-4 text-cyan-400" />
+                <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-[rgba(207,164,92,0.08)] border border-[rgba(207,164,92,0.25)]">
+                  <Droplets className="w-4 h-4 text-[rgba(207,164,92,0.85)]" />
                 </div>
                 <div>
                   <p className="text-xs font-mono text-white/55 uppercase tracking-wider">Total Water Used</p>
-                  <p className="text-2xl font-mono font-bold mt-0.5 text-cyan-400">{fmtWater(data.summary.totalWaterLiters)}</p>
+                  <p className="text-2xl font-mono font-bold mt-0.5 text-[rgba(207,164,92,0.85)]">{fmtWater(data.summary.totalWaterLiters)}</p>
                   <p className="text-xs font-mono text-white/55 mt-1">
                     {Number(data.waterRateLitersPer1m).toFixed(2)} L per 1M tokens
                   </p>
@@ -393,7 +393,7 @@ export default function AdminUsage() {
                       >
                         <span className="text-white/75 truncate flex items-center gap-2">
                           {row.accessCode ? (
-                            <span className="text-cyan-400/80">{row.accessLabel || row.accessCode}</span>
+                            <span className="text-[rgba(207,164,92,0.85)]/80">{row.accessLabel || row.accessCode}</span>
                           ) : (
                             <span className="text-white/55 italic">No code</span>
                           )}
@@ -518,7 +518,7 @@ export default function AdminUsage() {
                       <span className="text-white/50 text-right">{fmt(row.promptTokens)}</span>
                       <span className="text-white/50 text-right">{fmt(row.completionTokens)}</span>
                       <span className="text-white/75 text-right">{fmt(row.totalTokens)}</span>
-                      <span className="text-cyan-400/70 text-right">{fmtWater(row.estimatedWaterLiters)}</span>
+                      <span className="text-[rgba(207,164,92,0.85)]/70 text-right">{fmtWater(row.estimatedWaterLiters)}</span>
                       <span className="text-green-400/80 text-right">{fmtCost(row.estimatedCostUsd)}</span>
                     </div>
                   ))

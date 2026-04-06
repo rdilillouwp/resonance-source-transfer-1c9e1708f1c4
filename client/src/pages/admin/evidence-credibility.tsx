@@ -98,7 +98,7 @@ interface EvidenceDetail {
 const SOURCE_TYPE_COLORS: Record<string, string> = {
   DirectTelemetry: "text-emerald-400 border-emerald-500/30 bg-emerald-500/10",
   PeerReviewedResearch: "text-blue-400 border-blue-500/30 bg-blue-500/10",
-  ExpertAssessment: "text-cyan-400 border-cyan-500/30 bg-cyan-500/10",
+  ExpertAssessment: "text-[rgba(207,164,92,0.85)] border-[rgba(207,164,92,0.25)] bg-[rgba(207,164,92,0.08)]",
   InstitutionalReport: "text-indigo-400 border-indigo-500/30 bg-indigo-500/10",
   SystemGenerated: "text-zinc-400 border-zinc-500/30 bg-zinc-500/10",
   CrossRunPattern: "text-purple-400 border-purple-500/30 bg-purple-500/10",
