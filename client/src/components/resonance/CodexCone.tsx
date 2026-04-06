@@ -276,7 +276,7 @@ function ConeRing({
         3-layer motion stack (outermost → innermost):
         1. Jitter wrapper  — ±oscillation for retry state
         2. Breathing group — scale 1.0 → 1.015 for active rings
-        3. Rotation group  — CSS animation; paused for pending/complete/hardlock
+        3. Rotation group  — CSS animation; paused for pending/complete only
       */}
       <g style={{ transformOrigin: origin, transform: jDeg !== 0 ? `rotate(${jDeg.toFixed(3)}deg)` : undefined }}>
         <g
