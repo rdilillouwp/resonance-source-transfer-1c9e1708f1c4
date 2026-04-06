@@ -1012,3 +1012,11 @@ select:focus-visible {
   animation: cone-apex-pulse-kf 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
+@keyframes cone-data-sweep-kf {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+.cone-data-sweep {
+  animation: cone-data-sweep-kf 3s linear infinite;
+}
+

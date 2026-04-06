@@ -406,6 +406,24 @@ function ConeRing({
         />
       )}
 
+      {/* Data sweep arc — short bright arc orbiting the active ring independently */}
+      {isActive && !isThumbnail && (
+        <g
+          className="cone-data-sweep"
+          style={{ transformOrigin: `${CONE_CX}px ${cy}px` } as React.CSSProperties}
+        >
+          <ellipse
+            cx={CONE_CX} cy={cy} rx={rx} ry={ry}
+            fill="none" stroke={c}
+            strokeWidth={strokeW * 0.45}
+            strokeLinecap="round"
+            strokeDasharray={`${(perim * 35 / 360).toFixed(2)} ${perim.toFixed(2)}`}
+            strokeOpacity={0.82}
+            filter="url(#coneGlowActive)"
+          />
+        </g>
+      )}
+
       {/* Completion burst flare — rendered outside rotation group */}
       {flashing && (
         <>
@@ -429,6 +447,23 @@ function ConeRing({
             className="cone-completion-flash-outer"
           />
         </>
+      )}
+
+      {/* Ring face label — category name on front face, never rotates */}
+      {!isThumbnail && (
+        <text
+          x={CONE_CX} y={cy + 2}
+          textAnchor="middle"
+          fontFamily="'Orbitron', monospace"
+          fontSize={7}
+          letterSpacing={1.5}
+          fill="white"
+          fillOpacity={isPending ? 0.10 : isActive ? 0.75 : 0.40}
+          clipPath={`url(#coneF${i})`}
+          style={{ pointerEvents: "none" }}
+        >
+          {(tier.categoryName ?? "").slice(0, 9).toUpperCase()}
+        </text>
       )}
 
     </g>
@@ -541,6 +576,24 @@ export function CodexCone({
             flashing={flashingRings.has(i)}
           />
         ))}
+
+        {/* Stack cursor — bright dot on left silhouette edge marking the active tier */}
+        {isRunning && !isThumbnail && (() => {
+          const activeTierIdx = tiers.findIndex(t => t.state === "active");
+          if (activeTierIdx < 0) return null;
+          const cursorRing = rings[activeTierIdx];
+          return (
+            <g style={{
+              transform: `translate(${(CONE_CX - cursorRing.rx).toFixed(2)}px, ${cursorRing.cy.toFixed(2)}px)`,
+              transition: "transform 0.8s cubic-bezier(0.4, 0, 0.2, 1)",
+            }}>
+              <ellipse cx={0} cy={0} rx={5} ry={3}
+                fill={apexColor} fillOpacity={0.92}
+                filter="url(#coneGlowActive)"
+              />
+            </g>
+          );
+        })()}
 
         {/* ── Apex — the visual endpoint the cone funnels into ── */}
 
