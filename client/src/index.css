@@ -1076,3 +1076,10 @@ select:focus-visible {
   25%     { transform: rotate(1.5deg); }
   75%     { transform: rotate(-1.5deg); }
 }
+.gyro-eng-seg-active {
+  animation: gyro-eng-seg-pulse-kf 1.6s ease-in-out infinite;
+}
+@keyframes gyro-eng-seg-pulse-kf {
+  0%, 100% { stroke-opacity: 0.95; }
+  50%      { stroke-opacity: 0.48; }
+}
