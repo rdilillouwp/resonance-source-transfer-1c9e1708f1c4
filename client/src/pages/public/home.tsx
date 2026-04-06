@@ -1301,7 +1301,7 @@ export default function PublicHome() {
                   : "READY";
                 const color = synthesizing ? "#a855f7"
                   : isRetrying ? "#f59e0b"
-                  : runState === "running" ? "#00e5ff"
+                  : runState === "running" ? "rgba(207,164,92,0.90)"
                   : isHardlocked ? "#dc2626"
                   : isKnowledgeGap ? "#f59e0b"
                   : isCompleted ? "#36d7b7"
@@ -1309,7 +1309,7 @@ export default function PublicHome() {
                   : "rgba(207,164,92,0.7)";
                 const bg = synthesizing ? "rgba(168,85,247,0.10)"
                   : isRetrying ? "rgba(245,158,11,0.10)"
-                  : runState === "running" ? "rgba(0,229,255,0.08)"
+                  : runState === "running" ? "rgba(207,164,92,0.08)"
                   : isHardlocked ? "rgba(220,38,38,0.10)"
                   : isKnowledgeGap ? "rgba(245,158,11,0.10)"
                   : isCompleted ? "rgba(54,215,183,0.10)"
@@ -1358,8 +1358,8 @@ export default function PublicHome() {
                   {!returningChecking && returningPhases !== null && (
                     <div data-testid="view-results-readonly" className="space-y-4">
                       <div data-testid="banner-returning-user" className="flex items-center gap-3 px-4 py-3 rounded-xl glass-panel"
-                        style={{ border: "1px solid rgba(0,229,255,0.20)", background: "rgba(0,229,255,0.04)" }}>
-                        <CheckCheck className="w-4 h-4 shrink-0" style={{ color: "#00e5ff" }} />
+                        style={{ border: "1px solid rgba(207,164,92,0.20)", background: "rgba(207,164,92,0.04)" }}>
+                        <CheckCheck className="w-4 h-4 shrink-0" style={{ color: "rgba(207,164,92,0.90)" }} />
                         <div className="flex-1 min-w-0">
                           <span className="text-xs font-mono text-white/75">You're viewing your previous analysis. Your results are permanent.</span>
                         </div>
@@ -1369,7 +1369,7 @@ export default function PublicHome() {
                           size="sm"
                           data-testid="button-new-run-returning"
                           disabled={newRunLoading}
-                          className="shrink-0 border-[#00e5ff]/20 text-[#00e5ff]/80 hover:text-[#00e5ff] hover:border-[#00e5ff]/40 font-mono text-xs"
+                          className="shrink-0 border-[rgba(207,164,92,0.90)]/20 text-[rgba(207,164,92,0.90)]/80 hover:text-[rgba(207,164,92,0.90)] hover:border-[rgba(207,164,92,0.90)]/40 font-mono text-xs"
                         >
                           {newRunLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3 mr-1.5" />}
                           {newRunLoading ? "Preparing…" : "New Run"}
@@ -1512,10 +1512,10 @@ export default function PublicHome() {
                         </div>
                       )}
                       {bypassResult && (
-                        <div data-testid="panel-bypass-result" className="glass-panel rounded-xl p-5 space-y-3 animate-fade-up" style={{ border: "1px solid rgba(0,229,255,0.18)", background: "rgba(0,229,255,0.03)" }}>
+                        <div data-testid="panel-bypass-result" className="glass-panel rounded-xl p-5 space-y-3 animate-fade-up" style={{ border: "1px solid rgba(207,164,92,0.18)", background: "rgba(207,164,92,0.03)" }}>
                           <div className="flex items-center gap-2 mb-1">
-                            <CheckCircle2 className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.7)" }} />
-                            <span data-testid="text-bypass-label" className="text-[10px] font-mono uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.55)" }}>{bypassResult.label}</span>
+                            <CheckCircle2 className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.7)" }} />
+                            <span data-testid="text-bypass-label" className="text-[10px] font-mono uppercase tracking-wider" style={{ color: "rgba(207,164,92,0.55)" }}>{bypassResult.label}</span>
                           </div>
                           <div data-testid="text-bypass-result" className="text-2xl font-mono font-bold" style={{ color: "rgba(255,255,255,0.92)" }}>{bypassResult.result}</div>
                           <Button
@@ -1531,9 +1531,9 @@ export default function PublicHome() {
                         </div>
                       )}
                       {viewOnly && !isAdmin && runState === "idle" && (
-                        <div data-testid="view-only-new-run" className="glass-panel rounded-xl p-4 space-y-3" style={{ borderColor: "rgba(0,229,255,0.15)" }}>
+                        <div data-testid="view-only-new-run" className="glass-panel rounded-xl p-4 space-y-3" style={{ borderColor: "rgba(207,164,92,0.15)" }}>
                           <div className="flex items-center gap-2">
-                            <RefreshCw className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.88)" }} />
+                            <RefreshCw className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.88)" }} />
                             <span className="text-xs font-mono" style={{ color: "rgba(255,255,255,0.5)" }}>
                               Your previous run is complete. {originalCode && useCount !== null && maxUses !== null
                                 ? `Session ${useCount}/${maxUses}.`
@@ -1593,7 +1593,7 @@ export default function PublicHome() {
 
                           {/* Cone engine — center */}
                           <div className="flex flex-col items-center flex-1"
-                            style={{ background: "radial-gradient(ellipse at 50% 55%, rgba(0,229,255,0.04) 0%, transparent 65%)" }}>
+                            style={{ background: "radial-gradient(ellipse at 50% 55%, rgba(207,164,92,0.04) 0%, transparent 65%)" }}>
                             <CodexGyroCone
                               phaseTimeline={enginePhaseTimeline}
                               runState={runState}
@@ -1735,7 +1735,7 @@ export default function PublicHome() {
                         return (
                           <div
                             className="flex items-stretch overflow-x-auto scrollbar-hide rounded-xl"
-                            style={{ background: "rgba(0,0,0,0.35)", border: `1px solid ${isDone ? "rgba(0,229,255,0.20)" : "rgba(0,229,255,0.10)"}` }}
+                            style={{ background: "rgba(0,0,0,0.35)", border: `1px solid ${isDone ? "rgba(207,164,92,0.20)" : "rgba(207,164,92,0.10)"}` }}
                             data-testid="result-tabs" id="output-area"
                           >
                             {tabs.map((tab, idx) => {
@@ -1861,13 +1861,13 @@ export default function PublicHome() {
                             data-testid="button-run-again"
                             disabled={newRunLoading}
                             className="w-full font-orbitron text-[12px] tracking-widest"
-                            style={{ background: "#00e5ff", color: "#0b0f14", boxShadow: "0 0 16px rgba(0,229,255,0.20)" }}
+                            style={{ background: "rgba(207,164,92,0.90)", color: "#0b0f14", boxShadow: "0 0 16px rgba(207,164,92,0.20)" }}
                           >
                             {newRunLoading ? "Preparing new run…" : "RUN ANOTHER ANALYSIS"}
                           </Button>
 
                           {!isAdmin && !reviewSubmitted && !showFeedbackForm && !feedbackDismissed && (
-                            <div className="glass-panel rounded-xl p-4 flex items-center justify-between gap-3" style={{ borderColor: "rgba(0,229,255,0.10)" }} data-testid="widget-feedback-prompt">
+                            <div className="glass-panel rounded-xl p-4 flex items-center justify-between gap-3" style={{ borderColor: "rgba(207,164,92,0.10)" }} data-testid="widget-feedback-prompt">
                               <span className="text-xs font-mono text-white/55">Was this useful? Help improve the system.</span>
                               <div className="flex items-center gap-2 shrink-0">
                                 <Button
@@ -1900,8 +1900,8 @@ export default function PublicHome() {
                           )}
 
                           {!isAdmin && reviewSubmitted && (
-                            <div className="glass-panel rounded-xl p-4 flex items-center gap-3" style={{ borderColor: "rgba(0,229,255,0.20)" }}>
-                              <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: "rgba(0,229,255,0.70)" }} />
+                            <div className="glass-panel rounded-xl p-4 flex items-center gap-3" style={{ borderColor: "rgba(207,164,92,0.20)" }}>
+                              <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: "rgba(207,164,92,0.70)" }} />
                               <span className="text-xs font-mono text-white/55">Review submitted. Thank you for your response.</span>
                             </div>
                           )}
@@ -2063,7 +2063,7 @@ export default function PublicHome() {
               const dashOffset = circ * (1 - prog);
               const cx = cogSz / 2;
               const isComplete = runState === "completed" || runState === "completed_with_errors";
-              const arcColor = isComplete ? "rgba(0,229,255,0.55)" : "rgba(0,229,255,0.92)";
+              const arcColor = isComplete ? "rgba(207,164,92,0.55)" : "rgba(207,164,92,0.92)";
               const elapsedLabel = elapsedSeconds > 0 ? fmtTimeThumb(elapsedSeconds) : "--:--";
               const etaLabel = synthesizing ? "Synthesizing"
                 : isComplete ? "Done"
@@ -2077,17 +2077,17 @@ export default function PublicHome() {
                   height={cogSz}
                   style={{
                     borderRadius: "50%",
-                    background: "radial-gradient(circle at 50% 50%, rgba(0,229,255,0.06) 0%, rgba(8,11,16,0.93) 70%)",
+                    background: "radial-gradient(circle at 50% 50%, rgba(207,164,92,0.06) 0%, rgba(8,11,16,0.93) 70%)",
                     backdropFilter: "blur(18px)",
                     WebkitBackdropFilter: "blur(18px)",
-                    border: "1px solid rgba(0,229,255,0.18)",
-                    boxShadow: "0 0 12px rgba(0,229,255,0.12), 0 4px 20px rgba(0,0,0,0.55)",
+                    border: "1px solid rgba(207,164,92,0.18)",
+                    boxShadow: "0 0 12px rgba(207,164,92,0.12), 0 4px 20px rgba(0,0,0,0.55)",
                     display: "block",
                     flexShrink: 0,
                   }}
                   data-testid="svg-thumb-progress"
                 >
-                  <circle cx={cx} cy={cx} r={arcR} fill="none" stroke="rgba(0,229,255,0.10)" strokeWidth={3.5} />
+                  <circle cx={cx} cy={cx} r={arcR} fill="none" stroke="rgba(207,164,92,0.10)" strokeWidth={3.5} />
                   <circle
                     cx={cx} cy={cx} r={arcR}
                     fill="none"
@@ -2097,7 +2097,7 @@ export default function PublicHome() {
                     strokeDasharray={`${circ} ${circ}`}
                     strokeDashoffset={dashOffset}
                     transform={`rotate(-90 ${cx} ${cx})`}
-                    style={{ transition: "stroke-dashoffset 0.9s ease", filter: "drop-shadow(0 0 4px rgba(0,229,255,0.55))" }}
+                    style={{ transition: "stroke-dashoffset 0.9s ease", filter: "drop-shadow(0 0 4px rgba(207,164,92,0.55))" }}
                   />
                   <text
                     x={cx} y={etaLabel ? cx - 2 : cx + 5}
@@ -2105,8 +2105,8 @@ export default function PublicHome() {
                     fontFamily="'Courier New', monospace"
                     fontSize={cogSz >= 110 ? 14 : 12}
                     fontWeight="bold"
-                    fill="rgba(0,229,255,0.95)"
-                    style={{ textShadow: "0 0 8px rgba(0,229,255,0.7)" }}
+                    fill="rgba(207,164,92,0.95)"
+                    style={{ textShadow: "0 0 8px rgba(207,164,92,0.7)" }}
                     data-testid="text-thumb-elapsed"
                   >
                     {elapsedLabel}
@@ -2117,7 +2117,7 @@ export default function PublicHome() {
                       textAnchor="middle"
                       fontFamily="'Courier New', monospace"
                       fontSize={cogSz >= 110 ? 8 : 7}
-                      fill="rgba(0,229,255,0.55)"
+                      fill="rgba(207,164,92,0.55)"
                       data-testid="text-floating-thumb-eta"
                     >
                       {etaLabel}

@@ -8,6 +8,9 @@ import { getQueryFn } from "@/lib/queryClient";
 import { Lock, Mail, Loader2, Eye, EyeOff } from "lucide-react";
 import { SiGoogle, SiGithub } from "react-icons/si";
 
+const GOLD = "rgba(207,164,92,";
+const PANEL_BG = "linear-gradient(160deg,#0c1018 0%,#080c12 60%,#040609 100%)";
+
 export default function LoginPage() {
   const [, setLocation] = useLocation();
   const { login, isAuthenticated } = useAuth();
@@ -33,7 +36,6 @@ export default function LoginPage() {
     e.preventDefault();
     setLoading(true);
     setError(null);
-
     const result = await login(email, password, needs2FA ? totpCode : undefined);
     if (result.requires2FA) {
       setNeeds2FA(true);
@@ -46,56 +48,66 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center" style={{ background: "#060910" }}>
-      <div className="fixed inset-0 pointer-events-none overflow-hidden" style={{ zIndex: 0 }}>
-        <div className="absolute inset-0 neural-grid" />
-      </div>
+    <div className="min-h-screen flex items-center justify-center" style={{ background: "#040609" }}>
+      <div className="fixed inset-0 pointer-events-none codex-grid-bg" style={{ zIndex: 0 }} />
 
-      <div className="relative z-10 w-full max-w-sm space-y-6 px-4 animate-in fade-in duration-300">
-        <div className="text-center space-y-3">
-          <div className="w-12 h-12 rounded-xl bg-primary/20 border border-primary/40 flex items-center justify-center mx-auto shadow-[0_0_20px_rgba(0,229,255,0.2)]">
-            <Lock className="w-6 h-6 text-primary" />
+      <div className="relative z-10 w-full max-w-sm px-4 animate-in fade-in duration-300">
+        <div className="text-center space-y-3 mb-6">
+          <div
+            className="w-12 h-12 rounded-sm flex items-center justify-center mx-auto"
+            style={{
+              background: `${GOLD}0.06)`,
+              border: `1.5px solid ${GOLD}0.40)`,
+              boxShadow: `0 0 20px ${GOLD}0.12)`,
+            }}
+          >
+            <Lock className="w-5 h-5" style={{ color: `${GOLD}0.80)` }} />
           </div>
           <div>
-            <h1 className="text-xl font-bold tracking-tight" style={{ color: "rgba(229,233,240,0.92)" }} data-testid="text-login-title">
-              Sign In
+            <div className="font-orbitron text-[11px] tracking-[0.25em] uppercase mb-1" style={{ color: `${GOLD}0.55)` }}>
+              URBAN WOLF PROTOCOL
+            </div>
+            <h1 className="font-orbitron text-lg tracking-wider" style={{ color: "rgba(229,233,240,0.92)" }} data-testid="text-login-title">
+              SIGN IN
             </h1>
-            <p className="text-sm mt-1 font-mono" style={{ color: "rgba(229,233,240,0.55)" }}>
-              RESONANCE Account
-            </p>
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 rounded-xl p-6" style={{ background: "rgba(6,9,16,0.85)", border: "1px solid rgba(0,229,255,0.12)" }}>
+        <div
+          className="rounded-sm p-6 space-y-4"
+          style={{ background: PANEL_BG, border: `1px solid ${GOLD}0.18)`, boxShadow: `0 0 40px ${GOLD}0.06), inset 0 1px 0 ${GOLD}0.08)` }}
+        >
           {!needs2FA ? (
             <>
-              <div className="space-y-2">
-                <label className="text-xs font-mono uppercase text-muted-foreground">Email</label>
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-mono uppercase tracking-[0.18em]" style={{ color: `${GOLD}0.50)` }}>Email</label>
                 <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: "rgba(0,229,255,0.5)" }} />
+                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: `${GOLD}0.45)` }} />
                   <Input
                     data-testid="input-login-email"
                     type="email"
                     placeholder="you@example.com"
                     value={email}
                     onChange={e => setEmail(e.target.value)}
-                    className="pl-10 bg-black/50 font-mono"
+                    className="pl-10 font-mono text-sm"
+                    style={{ background: "rgba(4,6,9,0.80)", borderColor: `${GOLD}0.22)`, color: "rgba(229,233,240,0.85)" }}
                     autoFocus
                     required
                   />
                 </div>
               </div>
-              <div className="space-y-2">
-                <label className="text-xs font-mono uppercase text-muted-foreground">Password</label>
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-mono uppercase tracking-[0.18em]" style={{ color: `${GOLD}0.50)` }}>Password</label>
                 <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: "rgba(0,229,255,0.5)" }} />
+                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: `${GOLD}0.45)` }} />
                   <Input
                     data-testid="input-login-password"
                     type={showPassword ? "text" : "password"}
                     placeholder="Your password"
                     value={password}
                     onChange={e => setPassword(e.target.value)}
-                    className="pl-10 pr-10 bg-black/50 font-mono"
+                    className="pl-10 pr-10 font-mono text-sm"
+                    style={{ background: "rgba(4,6,9,0.80)", borderColor: `${GOLD}0.22)`, color: "rgba(229,233,240,0.85)" }}
                     required
                   />
                   <button
@@ -104,50 +116,64 @@ export default function LoginPage() {
                     className="absolute right-3 top-1/2 -translate-y-1/2"
                     data-testid="button-toggle-password"
                   >
-                    {showPassword ? <EyeOff className="w-4 h-4 text-muted-foreground" /> : <Eye className="w-4 h-4 text-muted-foreground" />}
+                    {showPassword
+                      ? <EyeOff className="w-4 h-4" style={{ color: `${GOLD}0.40)` }} />
+                      : <Eye className="w-4 h-4" style={{ color: `${GOLD}0.40)` }} />
+                    }
                   </button>
                 </div>
               </div>
             </>
           ) : (
-            <div className="space-y-2">
-              <label className="text-xs font-mono uppercase text-muted-foreground">Two-Factor Code</label>
+            <div className="space-y-1.5">
+              <label className="text-[10px] font-mono uppercase tracking-[0.18em]" style={{ color: `${GOLD}0.50)` }}>Two-Factor Code</label>
               <Input
                 data-testid="input-login-totp"
                 type="text"
                 placeholder="Enter 6-digit code or recovery code"
                 value={totpCode}
                 onChange={e => setTotpCode(e.target.value)}
-                className="bg-black/50 font-mono text-center tracking-widest"
+                className="font-mono text-center tracking-widest text-sm"
+                style={{ background: "rgba(4,6,9,0.80)", borderColor: `${GOLD}0.22)`, color: "rgba(229,233,240,0.85)" }}
                 autoFocus
                 required
                 maxLength={20}
               />
-              <p className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.45)" }}>
+              <p className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.40)" }}>
                 Enter the code from your authenticator app or a recovery code.
               </p>
             </div>
           )}
 
           {error && (
-            <p className="text-xs text-destructive font-mono" data-testid="text-login-error">{error}</p>
+            <p className="text-xs font-mono" style={{ color: "rgba(239,68,68,0.85)" }} data-testid="text-login-error">{error}</p>
           )}
 
-          <Button
+          <button
             data-testid="button-login-submit"
-            type="submit"
+            type="button"
             disabled={loading}
-            className="w-full hover-elevate shadow-lg shadow-primary/20"
+            onClick={handleSubmit as any}
+            className="w-full py-2.5 rounded-sm font-orbitron text-[11px] tracking-[0.18em] uppercase transition-all disabled:opacity-50"
+            style={{
+              background: `linear-gradient(135deg, ${GOLD}0.22) 0%, ${GOLD}0.14) 100%)`,
+              border: `1px solid ${GOLD}0.45)`,
+              color: `${GOLD}0.92)`,
+              boxShadow: `0 0 16px ${GOLD}0.10)`,
+            }}
           >
-            {loading ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Signing in...</> : needs2FA ? "Verify" : "Sign In"}
-          </Button>
+            {loading
+              ? <span className="flex items-center justify-center gap-2"><Loader2 className="w-4 h-4 animate-spin" />Signing in...</span>
+              : needs2FA ? "VERIFY" : "SIGN IN"
+            }
+          </button>
 
-          <div className="flex items-center justify-between text-xs font-mono">
+          <div className="flex items-center justify-between text-[11px] font-mono pt-1">
             <button
               type="button"
               onClick={() => setLocation("/forgot-password")}
-              className="transition-colors"
-              style={{ color: "rgba(0,229,255,0.7)" }}
+              className="transition-colors hover:opacity-80"
+              style={{ color: `${GOLD}0.60)` }}
               data-testid="link-forgot-password"
             >
               Forgot password?
@@ -155,55 +181,55 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={() => setLocation("/register")}
-              className="transition-colors"
-              style={{ color: "rgba(0,229,255,0.7)" }}
+              className="transition-colors hover:opacity-80"
+              style={{ color: `${GOLD}0.60)` }}
               data-testid="link-register"
             >
               Create account
             </button>
           </div>
-        </form>
+        </div>
 
         {(oauthProviders?.google || oauthProviders?.github) && (
-          <div className="space-y-3">
+          <div className="space-y-3 mt-4">
             <div className="relative flex items-center">
-              <div className="flex-1 h-px" style={{ background: "rgba(0,229,255,0.12)" }} />
-              <span className="px-3 text-xs font-mono" style={{ color: "rgba(229,233,240,0.4)" }}>or</span>
-              <div className="flex-1 h-px" style={{ background: "rgba(0,229,255,0.12)" }} />
+              <div className="flex-1 h-px" style={{ background: `${GOLD}0.12)` }} />
+              <span className="px-3 text-[10px] font-mono" style={{ color: "rgba(229,233,240,0.35)" }}>or</span>
+              <div className="flex-1 h-px" style={{ background: `${GOLD}0.12)` }} />
             </div>
             <div className="space-y-2">
               {oauthProviders?.google && (
-                <Button
+                <button
                   type="button"
-                  variant="outline"
-                  className="w-full font-mono text-xs"
+                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-sm font-mono text-xs transition-all hover:opacity-80"
+                  style={{ background: "rgba(255,255,255,0.04)", border: `1px solid ${GOLD}0.18)`, color: "rgba(229,233,240,0.70)" }}
                   onClick={() => { window.location.href = "/api/auth/oauth/google"; }}
                   data-testid="button-oauth-google"
                 >
-                  <SiGoogle className="w-4 h-4 mr-2" /> Sign in with Google
-                </Button>
+                  <SiGoogle className="w-4 h-4" /> Sign in with Google
+                </button>
               )}
               {oauthProviders?.github && (
-                <Button
+                <button
                   type="button"
-                  variant="outline"
-                  className="w-full font-mono text-xs"
+                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-sm font-mono text-xs transition-all hover:opacity-80"
+                  style={{ background: "rgba(255,255,255,0.04)", border: `1px solid ${GOLD}0.18)`, color: "rgba(229,233,240,0.70)" }}
                   onClick={() => { window.location.href = "/api/auth/oauth/github"; }}
                   data-testid="button-oauth-github"
                 >
-                  <SiGithub className="w-4 h-4 mr-2" /> Sign in with GitHub
-                </Button>
+                  <SiGithub className="w-4 h-4" /> Sign in with GitHub
+                </button>
               )}
             </div>
           </div>
         )}
 
-        <div className="text-center">
+        <div className="text-center mt-5">
           <button
             type="button"
             onClick={() => setLocation("/")}
-            className="text-xs font-mono transition-colors"
-            style={{ color: "rgba(229,233,240,0.4)" }}
+            className="text-[11px] font-mono transition-colors hover:opacity-70"
+            style={{ color: "rgba(229,233,240,0.35)" }}
             data-testid="link-back-home"
           >
             Back to home
