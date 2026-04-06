@@ -1,0 +1,50 @@
+Replace the current cone-based visualization with a full gyroscope-based system UI.
+
+Design a centered, full-height gyroscopic cognition engine built around the wolf sigil as the fixed core anchor. Remove the cone structure completely. Remove the separate bottom strip completely. The visualization should occupy the available vertical space and feel like one unified machine rather than separate components.
+
+Core structure:
+- Place the wolf sigil in the exact center as the non-rotating core.
+- Surround it with multiple concentric rings forming a full gyroscope / orbital mechanism.
+- Each ring represents an active system layer, execution track, or reasoning band.
+- Rings should be visually distinct by radius, thickness, segmentation, and motion behavior, not by cluttered labeling.
+- The overall look should feel precise, mechanical, intelligent, cinematic, and alive.
+
+Motion rules:
+- Active rings rotate smoothly at different speeds and sometimes opposite directions.
+- Rotation speed should imply state intensity.
+- As a ring nears completion, it should slow down.
+- When a ring completes, it should stop and lock into clean alignment.
+- If a ring is blocked, uncertain, or conflicted, it should show restrained instability: micro-wobble, pulse, drag, or partial stutter rather than chaotic motion.
+- If the whole process completes, all rings settle into a stable aligned final state.
+
+Telemetry:
+- Integrate telemetry directly into arc segments on the rings.
+- Do not place tiny floating text at arbitrary positions.
+- Use readable arc-based panels embedded into the circular structure.
+- Telemetry should include items like elapsed time, ETA, step count, progress, confidence, conflict level, or similar system stats.
+- Telemetry must feel native to the gyroscope, not overlaid afterward.
+
+Layout:
+- Eliminate the old progress-bar-and-stop-button strip below the visualization.
+- Expand the gyroscope so it uses the reclaimed space.
+- Keep the composition centered, balanced, and scalable across screen sizes.
+- Ensure the center core remains visually dominant while the outer rings carry state and telemetry.
+
+Visual language:
+- Make it feel like a real cognition engine, not a decorative spinner.
+- Avoid generic sci-fi clutter.
+- Prioritize clarity, hierarchy, and symbolic coherence.
+- The gyroscope should communicate that the system is thinking, stabilizing, resolving, and locking conclusions into place.
+
+Interaction/state mapping:
+- spinning = active processing
+- slowing = nearing completion
+- locked/still = completed
+- pulsing/stuttering = ambiguity or conflict
+- aligned full stillness = final coherent resolution
+
+Important:
+- Commit fully to the gyroscope metaphor.
+- Do not preserve cone logic in hidden form.
+- Do not split the interface into competing visual metaphors.
+- This must read as one unified orbital machine centered on the wolf.
