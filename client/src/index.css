@@ -1065,7 +1065,9 @@ select:focus-visible {
   animation-play-state: paused !important;
 }
 .gyro-eng-wobble {
-  animation: gyro-eng-wobble-kf 0.40s ease-in-out infinite !important;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: gyro-eng-wobble-kf 0.40s ease-in-out infinite;
 }
 @keyframes gyro-eng-cw-kf  { from { transform: rotate(0deg);   } to { transform: rotate(360deg);  } }
 @keyframes gyro-eng-ccw-kf { from { transform: rotate(0deg);   } to { transform: rotate(-360deg); } }

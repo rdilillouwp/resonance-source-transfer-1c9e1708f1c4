@@ -173,11 +173,10 @@ export function GyroscopeEngine({
         const bodyOpacity = isRingComplete ? 0.72 : isActive ? 1.0 : isRingPending ? 0.05 : 0.30;
         const glowFilter  = isActive ? "url(#ge-active)" : isRingComplete ? "url(#ge-soft)" : undefined;
 
-        const ringClass = [
+        const outerClass = [
           "gyro-eng-ring",
           ring.cw ? "gyro-eng-cw" : "gyro-eng-ccw",
           isRingComplete || (isRingPending && !isRunning && !isComplete) ? "gyro-eng-paused" : "",
-          isWobble ? "gyro-eng-wobble" : "",
         ].filter(Boolean).join(" ");
 
         const perim  = 2 * Math.PI * ring.r;
@@ -185,10 +184,13 @@ export function GyroscopeEngine({
 
         return (
           <g key={ring.key}>
+            {/* Outer group: handles CW/CCW rotation (and pause when complete/pending) */}
             <g
-              className={ringClass}
+              className={outerClass}
               style={{ "--gyro-dur": `${dur}s` } as React.CSSProperties}
             >
+              {/* Inner group: handles wobble for retry/hardlock — composes with outer rotation */}
+              <g className={isWobble ? "gyro-eng-wobble" : ""}>
               {/* Shadow depth band */}
               <circle cx={C} cy={C} r={ring.r}
                 fill="none" stroke={c}
@@ -239,6 +241,7 @@ export function GyroscopeEngine({
                   style={{ transition: "stroke-dashoffset 0.92s cubic-bezier(0.4,0,0.2,1)" }}
                 />
               )}
+              </g>
             </g>
 
             {/* Lock seam — static, non-rotating */}
@@ -255,7 +258,7 @@ export function GyroscopeEngine({
       })}
 
       {/* ── Telemetry arcs (static, never rotate) ── */}
-      {!isThumbnail && (isRunning || isComplete) && stepLabel && (
+      {!isThumbnail && isRunning && stepLabel && (
         <text
           fontFamily="'Orbitron', monospace"
           fontSize={7.5}
