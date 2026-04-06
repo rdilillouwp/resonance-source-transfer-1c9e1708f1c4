@@ -221,8 +221,8 @@ function ConeRing({
     : undefined;
 
   // ── CSS Rotation ──────────────────────────────────────────────
-  // Alternating direction per ring. Pending rings are fully stopped.
-  // Speeds: active=14s, synth=8s, retry=20s — mechanical, not holographic.
+  // Pending and complete rings are paused (fully stopped).
+  // Hardlock: fast red seizure (3s). Active: 14s/8s synth. Retry: 20s.
   const rotClass = i % 2 === 0 ? "cone-ring-cw" : "cone-ring-ccw";
   const paused   = isPending || isComplete;
   let rotDur = 14;
