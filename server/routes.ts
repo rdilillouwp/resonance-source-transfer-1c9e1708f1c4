@@ -9,6 +9,20 @@ import { db, startPoolHealthCheck, startPoolMetricsLogging } from "./db";
 import { sql, eq, and, or, desc, ilike, gte, lte } from "drizzle-orm";
 import { api } from "@shared/routes";
 import { ALL_PHASE_IDS, PHASE_NAME_MAP } from "@shared/constants";
+
+const PHASE_ID_CATEGORY_MAP: Record<string, string> = {
+  phase_1: "READING", phase_2: "READING", phase_3: "READING", phase_4: "READING",
+  phase_5: "ANALYSIS", phase_6: "ANALYSIS", phase_7: "ANALYSIS", phase_8: "ANALYSIS",
+  phase_9: "ANALYSIS", phase_9b: "ANALYSIS", phase_10: "ANALYSIS",
+  phase_11: "STRUCTURE", phase_12: "STRUCTURE", phase_13: "STRUCTURE",
+  phase_14: "STRUCTURE", phase_15: "STRUCTURE", phase_15b: "STRUCTURE",
+  phase_16: "REVIEW", phase_17: "REVIEW", phase_18: "REVIEW",
+  phase_19: "REVIEW", phase_20: "REVIEW",
+  phase_21: "QUALITY", phase_22: "QUALITY", phase_23: "QUALITY", phase_24: "QUALITY",
+  psych_1: "PSYCH", psych_2: "PSYCH", psych_3: "PSYCH", psych_4: "PSYCH", psych_5: "PSYCH",
+  psych_6: "PSYCH", psych_7: "PSYCH", psych_8: "PSYCH", psych_9: "PSYCH", psych_10: "PSYCH",
+};
+const CATEGORY_ORDER_SERVER = ["READING", "ANALYSIS", "STRUCTURE", "REVIEW", "QUALITY", "PSYCH"];
 import { z } from "zod";
 import { readFileSync } from "fs";
 import { join } from "path";
@@ -9634,15 +9648,23 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         id: sessions.id,
         status: sessions.status,
         createdAt: sessions.createdAt,
+        updatedAt: sessions.updatedAt,
         clientIp: sessions.clientIp,
         inviteCodeId: sessions.inviteCodeId,
         accountId: sessions.accountId,
+        phaseRoute: sessions.phaseRoute,
       }).from(sessions).where(
         and(
-          or(eq(sessions.status, "completed"), eq(sessions.status, "in_progress"), eq(sessions.status, "hardlocked")),
+          or(
+            eq(sessions.status, "completed"),
+            eq(sessions.status, "in_progress"),
+            eq(sessions.status, "hardlocked"),
+            eq(sessions.status, "failed"),
+            eq(sessions.status, "error"),
+          ),
           or(...identityConditions),
         )
-      ).orderBy(desc(sessions.createdAt)).limit(10);
+      ).orderBy(desc(sessions.createdAt)).limit(50);
 
       if (allSessions.length === 0) {
         return res.json({ sessions: [] });
@@ -9650,18 +9672,48 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       const sessionSummaries = await Promise.all(
         allSessions.map(async (s) => {
-          const logs = await storage.getAuditLogs(s.id, 10);
+          const [logs, phaseExecs, insightLogs] = await Promise.all([
+            storage.getAuditLogs(s.id, 10),
+            storage.getPhaseExecutions(s.id),
+            db.select({ id: auditLogs.id }).from(auditLogs).where(
+              and(eq(auditLogs.sessionId, s.id), eq(auditLogs.action, "phase_passed"), sql`${auditLogs.output} IS NOT NULL AND LENGTH(${auditLogs.output}) > 0`)
+            ),
+          ]);
           const inputLog = logs.find(l => l.action === "session_input");
           const fullPrompt = inputLog?.prompt ?? "";
           const topic = fullPrompt.slice(0, 120) || "Unknown topic";
           const isOwned = (isAccountAuth && accountUser && s.accountId === accountUser.id) ||
             (hasInviteCode && s.inviteCodeId === userSession!.inviteCodeId);
+          const routeIds: string[] = s.phaseRoute?.length ? s.phaseRoute : ALL_PHASE_IDS;
+          const routePhaseCount = routeIds.length;
+          const passedExecs = phaseExecs.filter(pe => pe.status === "passed");
+          const completedCount = passedExecs.length;
+          const insightCount = insightLogs.length;
+          const durationMs = s.updatedAt && s.createdAt
+            ? new Date(s.updatedAt).getTime() - new Date(s.createdAt).getTime()
+            : null;
+          const phaseExecMap = new Map(phaseExecs.map(pe => [pe.phaseId, pe]));
+          const tierBreakdown = CATEGORY_ORDER_SERVER.map(cat => {
+            const catPhaseIds = routeIds.filter(id => PHASE_ID_CATEGORY_MAP[id] === cat);
+            const catTotal = catPhaseIds.length;
+            const catCompleted = catPhaseIds.filter(id => phaseExecMap.get(id)?.status === "passed").length;
+            const catFailed = catPhaseIds.filter(id => {
+              const s2 = phaseExecMap.get(id)?.status;
+              return s2 === "failed" || s2 === "error" || s2 === "hardlocked";
+            }).length;
+            return { tier: cat, total: catTotal, completed: catCompleted, failed: catFailed };
+          }).filter(t => t.total > 0);
           return {
             id: s.id,
             topic: isOwned ? topic : `Session #${s.id}`,
             prompt: isOwned ? fullPrompt : "",
             date: s.createdAt.toISOString(),
             status: s.status,
+            completedCount,
+            routePhaseCount,
+            insightCount,
+            duration: durationMs != null ? Math.round(durationMs / 1000) : null,
+            tierBreakdown,
           };
         })
       );

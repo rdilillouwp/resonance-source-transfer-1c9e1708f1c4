@@ -15,6 +15,8 @@ import { PublicLayoutWrapper } from "@/components/home/public-layout-wrapper";
 
 const PublicHome = lazy(() => import("@/pages/public/home"));
 const SessionView = lazy(() => import("@/pages/public/session-view"));
+const SessionHistoryPage = lazy(() => import("@/pages/public/session-history"));
+const SessionAnalyticsPage = lazy(() => import("@/pages/public/session-analytics"));
 const ProfilePage = lazy(() => import("@/pages/public/profile"));
 const PricingPage = lazy(() => import("@/pages/public/pricing"));
 const TermsPage = lazy(() => import("@/pages/public/terms"));
@@ -169,6 +171,8 @@ function AppRouter() {
           <Route path="/profile">{() => <PublicLayoutWrapper><ProfilePage /></PublicLayoutWrapper>}</Route>
           <Route path="/memory">{() => <PublicLayoutWrapper><MemoryPage /></PublicLayoutWrapper>}</Route>
           <Route path="/session/:id/view">{() => <PublicLayoutWrapper><SessionView /></PublicLayoutWrapper>}</Route>
+          <Route path="/session-history">{() => <PublicLayoutWrapper><SessionHistoryPage /></PublicLayoutWrapper>}</Route>
+          <Route path="/session-analytics">{() => <PublicLayoutWrapper><SessionAnalyticsPage /></PublicLayoutWrapper>}</Route>
           <Route path="/verify">{() => <PublicLayoutWrapper><VerifyPage /></PublicLayoutWrapper>}</Route>
           <Route path="/evaluate/:token" component={EvaluatePage} />
           <Route path="/invite/preview/:code" component={InvitePreviewPage} />

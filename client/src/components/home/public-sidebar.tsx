@@ -5,7 +5,7 @@ import {
   SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Activity, Play, Star, Terminal, KeyRound, History, LogOut, BarChart3 } from "lucide-react";
+import { Activity, Play, Star, Terminal, KeyRound, History, LogOut, BarChart3, BookOpen } from "lucide-react";
 import { NAV_ITEMS_DATA } from "@shared/constants";
 import { PatentNoticeSidebar } from "@/components/patent-notice";
 import { KeyboardShortcutsHint } from "@/components/home/keyboard-shortcuts-sheet";
@@ -40,7 +40,7 @@ const EXTERNAL_NAV_ITEMS = NAV_ITEMS_DATA
   }));
 
 export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick, isAuthenticated, onLogout, onOpenShortcuts, accessToken, maxUses }: { activeSection: Section; onSelect: (s: Section) => void; onCogClick: () => void; onApiAccessClick: () => void; isAuthenticated: boolean; onLogout: () => void; onOpenShortcuts?: () => void; accessToken?: string | null; maxUses?: number | null }) {
-  const [, setLocation] = useLocation();
+  const [location, setLocation] = useLocation();
   return (
     <Sidebar style={{ background: "#04060a", borderRight: "1px solid rgba(207,164,92,0.10)" }}>
       <SidebarHeader style={{
@@ -163,6 +163,62 @@ export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccess
                     </Tooltip>
                   </SidebarMenuItem>
                 ))}
+                <SidebarMenuItem>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <SidebarMenuButton
+                        isActive={location === "/session-history"}
+                        onClick={() => setLocation("/session-history")}
+                        data-testid="nav-history"
+                        className="font-mono text-[11px] tracking-wider transition-all duration-250 rounded-sm my-0.5"
+                        style={location === "/session-history" ? {
+                          borderLeft: "2px solid rgba(207,164,92,0.70)",
+                          color: "rgba(207,164,92,0.85)",
+                          paddingLeft: "10px",
+                          background: "rgba(207,164,92,0.06)",
+                        } : {
+                          borderLeft: "2px solid transparent",
+                          color: "rgba(207,164,92,0.38)",
+                          paddingLeft: "10px",
+                        }}
+                      >
+                        <BookOpen className="w-3.5 h-3.5 shrink-0" style={{ color: location === "/session-history" ? "rgba(207,164,92,0.85)" : "rgba(207,164,92,0.28)" }} />
+                        <span className="uppercase tracking-[0.12em] text-[11px] font-semibold">History</span>
+                      </SidebarMenuButton>
+                    </TooltipTrigger>
+                    <TooltipContent side="right" className="font-mono text-[11px] bg-[#080b10]" style={{ borderColor: "rgba(207,164,92,0.12)", color: "rgba(207,164,92,0.60)" }}>
+                      View your past analysis sessions
+                    </TooltipContent>
+                  </Tooltip>
+                </SidebarMenuItem>
+                <SidebarMenuItem>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <SidebarMenuButton
+                        isActive={location === "/session-analytics"}
+                        onClick={() => setLocation("/session-analytics")}
+                        data-testid="nav-analytics"
+                        className="font-mono text-[11px] tracking-wider transition-all duration-250 rounded-sm my-0.5"
+                        style={location === "/session-analytics" ? {
+                          borderLeft: "2px solid rgba(207,164,92,0.70)",
+                          color: "rgba(207,164,92,0.85)",
+                          paddingLeft: "10px",
+                          background: "rgba(207,164,92,0.06)",
+                        } : {
+                          borderLeft: "2px solid transparent",
+                          color: "rgba(207,164,92,0.38)",
+                          paddingLeft: "10px",
+                        }}
+                      >
+                        <BarChart3 className="w-3.5 h-3.5 shrink-0" style={{ color: location === "/session-analytics" ? "rgba(207,164,92,0.85)" : "rgba(207,164,92,0.28)" }} />
+                        <span className="uppercase tracking-[0.12em] text-[11px] font-semibold">Analytics</span>
+                      </SidebarMenuButton>
+                    </TooltipTrigger>
+                    <TooltipContent side="right" className="font-mono text-[11px] bg-[#080b10]" style={{ borderColor: "rgba(207,164,92,0.12)", color: "rgba(207,164,92,0.60)" }}>
+                      Convergence, tier breakdown, and insight metrics
+                    </TooltipContent>
+                  </Tooltip>
+                </SidebarMenuItem>
               </TooltipProvider>
             </SidebarMenu>
           </SidebarGroupContent>
