@@ -1,5 +1,3 @@
-import type { ConeTier } from "./coneConfig";
-
 export type RunState = "idle" | "running" | "completed" | "completed_with_errors" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" | "error" | "failed";
 export type PhaseState = "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped" | "timed_out";
 
@@ -42,36 +40,9 @@ export interface CategoryDef {
   phases: number[];
 }
 
-export interface CategoryCompletion {
-  done: number;
-  total: number;
-  ratio: number;
-  active: boolean;
-  hasRetry: boolean;
-  hasError: boolean;
-}
-
-export interface CategoryRingLayout {
-  innerR: number;
-  outerR: number;
-  midR: number;
-}
-
 export interface CategoryColor {
   color: string;
   glow: string;
   dim: string;
 }
 
-export interface TransferParticle {
-  fromIdx: number;
-  toIdx: number;
-  startTime: number;
-}
-
-export interface DataFlowParticle {
-  baseAngle: number;
-  speed: number;
-  radius: number;
-  size: number;
-}

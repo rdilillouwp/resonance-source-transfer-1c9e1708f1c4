@@ -54,12 +54,11 @@ export default function ResonanceWheel({
 
   const {
     TOTAL, PHASE_CATEGORIES, getState, activePhaseNum,
-    midAngle, phaseToIdx,
   } = useWheelState(phaseTimeline, runState, completedCount);
 
   const {
     torquePulse, retryStutter, sigilPulse, heartbeat,
-  } = useAnimationState(phaseTimeline, runState, completedCount, TOTAL, midAngle, phaseToIdx);
+  } = useAnimationState(phaseTimeline, runState, completedCount, TOTAL);
 
   const statusLabel = runState === "idle" || runState === "error" ? "READY"
     : runState === "running" ? (synthesizing ? "SYNTHESIZING" : "ANALYZING")
