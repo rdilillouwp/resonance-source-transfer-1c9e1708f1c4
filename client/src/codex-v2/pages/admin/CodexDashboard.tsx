@@ -279,7 +279,7 @@ export default function CodexDashboard() {
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 {[
-                  { label: "Decision Engine", value: "OPERATIONAL", color: "rgba(54,215,183,0.80)" },
+                  { label: "RESONANCE Protocol", value: "OPERATIONAL", color: "rgba(54,215,183,0.80)" },
                   { label: "Analysis Pipeline", value: (data.completionRate ?? 0) > 0 ? "ACTIVE" : "STANDBY", color: (data.completionRate ?? 0) > 0 ? `${GOLD}0.80)` : "rgba(255,255,255,0.35)" },
                   { label: "Data Persistence", value: "NOMINAL", color: "rgba(54,215,183,0.80)" },
                   { label: "Auth System", value: "SECURE", color: "rgba(54,215,183,0.80)" },

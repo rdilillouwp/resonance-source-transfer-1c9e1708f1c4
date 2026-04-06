@@ -127,7 +127,7 @@ function AccessTerminal({ onUnlocked }: { onUnlocked: (token: string) => void })
                 ACCESS TERMINAL
               </div>
               <p className="font-mono text-[10px]" style={{ color: "rgba(229,233,240,0.38)" }}>
-                Enter your invite code to access the Decision Engine.
+                Enter your invite code to access the RESONANCE Protocol.
               </p>
             </div>
 
