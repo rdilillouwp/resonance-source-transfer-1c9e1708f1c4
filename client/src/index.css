@@ -53,8 +53,22 @@
     --destructive-border: 0 72% 50%;
 
     --border: 38 12% 11%;
-    --input: 220 30% 4%;
+    --input: 38 12% 12%;
     --ring: 38 52% 59%;
+
+    --button-outline: rgba(207, 164, 92, 0.22);
+    --badge-outline: rgba(207, 164, 92, 0.22);
+
+    --codex-gold: rgba(207, 164, 92, 1);
+    --codex-gold-dim: rgba(207, 164, 92, 0.35);
+    --codex-gold-faint: rgba(207, 164, 92, 0.10);
+    --codex-brass: rgba(168, 128, 58, 1);
+    --codex-rim: rgba(207, 164, 92, 0.18);
+    --codex-rim-bright: rgba(207, 164, 92, 0.38);
+    --codex-surface-bg: #040609;
+    --codex-panel-bg: #0d1018;
+    --codex-text: rgba(207, 164, 92, 0.90);
+    --codex-text-dim: rgba(207, 164, 92, 0.42);
 
     --sidebar: 220 40% 2%;
     --sidebar-foreground: 40 30% 75%;

@@ -11,7 +11,6 @@ export default {
         sm: ".1875rem", /* 3px */
       },
       colors: {
-        // Flat / base colors (regular buttons)
         background: "hsl(var(--background) / <alpha-value>)",
         foreground: "hsl(var(--foreground) / <alpha-value>)",
         border: "hsl(var(--border) / <alpha-value>)",
@@ -73,7 +72,7 @@ export default {
         "sidebar-accent": {
           DEFAULT: "hsl(var(--sidebar-accent) / <alpha-value>)",
           foreground: "hsl(var(--sidebar-accent-foreground) / <alpha-value>)",
-          border: "var(--sidebar-accent-border)"
+          border: "var(--sidebar-accent-border)",
         },
         status: {
           online: "rgb(34 197 94)",
@@ -81,11 +80,20 @@ export default {
           busy: "rgb(239 68 68)",
           offline: "rgb(156 163 175)",
         },
+        "codex-gold": "var(--codex-gold)",
+        "codex-brass": "var(--codex-brass)",
+        "codex-rim": "var(--codex-rim)",
+        "codex-panel": "var(--codex-panel-bg)",
+        "codex-surface": "var(--codex-surface-bg)",
+        "codex-text": "var(--codex-text)",
+        "codex-dim": "var(--codex-text-dim)",
       },
       fontFamily: {
         sans: ["var(--font-sans)"],
         serif: ["var(--font-serif)"],
         mono: ["var(--font-mono)"],
+        orbitron: ["'Orbitron'", "monospace"],
+        rajdhani: ["'Rajdhani'", "sans-serif"],
       },
       keyframes: {
         "accordion-down": {

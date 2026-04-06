@@ -16,10 +16,15 @@ const Separator = React.forwardRef<
       decorative={decorative}
       orientation={orientation}
       className={cn(
-        "shrink-0 bg-border",
+        "shrink-0",
         orientation === "horizontal" ? "h-[1px] w-full" : "h-full w-[1px]",
         className
       )}
+      style={{
+        background: orientation === "horizontal"
+          ? "linear-gradient(90deg, transparent 0%, rgba(207,164,92,0.12) 20%, rgba(207,164,92,0.18) 50%, rgba(207,164,92,0.12) 80%, transparent 100%)"
+          : "linear-gradient(180deg, transparent 0%, rgba(207,164,92,0.12) 20%, rgba(207,164,92,0.18) 50%, rgba(207,164,92,0.12) 80%, transparent 100%)",
+      }}
       {...props}
     />
   )

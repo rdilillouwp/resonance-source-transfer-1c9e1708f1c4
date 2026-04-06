@@ -1,65 +1,129 @@
+import { ChevronLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+type RunState = "active" | "complete" | "pending" | "retry" | "hardlock";
 
 interface CodexSessionHeaderProps {
   title: string;
   subtitle?: string;
-  badge?: {
+  sessionId?: string;
+  runState?: {
     label: string;
-    state: "active" | "complete" | "pending" | "retry" | "hardlock";
+    state: RunState;
   };
+  showTagline?: boolean;
+  onBack?: () => void;
   right?: React.ReactNode;
   className?: string;
 }
 
+const STATE_STYLES: Record<RunState, string> = {
+  active:    "codex-badge-active",
+  complete:  "codex-badge-complete",
+  pending:   "codex-badge-pending",
+  retry:     "codex-badge-retry",
+  hardlock:  "codex-badge-hardlock",
+};
+
 export function CodexSessionHeader({
   title,
   subtitle,
-  badge,
+  sessionId,
+  runState,
+  showTagline = false,
+  onBack,
   right,
   className,
 }: CodexSessionHeaderProps) {
   return (
     <div
-      className={cn(
-        "flex items-center justify-between gap-4 px-5 py-4",
-        className
-      )}
+      className={cn("flex items-center justify-between gap-3 px-4 py-3", className)}
       style={{
         borderBottom: "1px solid rgba(207,164,92,0.10)",
-        background: "linear-gradient(180deg, rgba(13,16,24,0.95) 0%, rgba(7,9,14,0.95) 100%)",
+        background: "linear-gradient(180deg, rgba(13,16,24,0.98) 0%, rgba(7,9,14,0.98) 100%)",
+        minHeight: "52px",
       }}
     >
-      <div className="flex items-center gap-3 min-w-0">
-        {badge && (
-          <span className={`codex-badge-${badge.state} shrink-0`} data-testid={`badge-session-${badge.state}`}>
-            {badge.label}
+      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+        {onBack && (
+          <button
+            onClick={onBack}
+            className="shrink-0 flex items-center justify-center w-7 h-7 rounded-sm transition-all duration-200"
+            style={{
+              background: "rgba(207,164,92,0.05)",
+              border: "1px solid rgba(207,164,92,0.14)",
+              color: "rgba(207,164,92,0.55)",
+            }}
+            onMouseEnter={e => {
+              e.currentTarget.style.background = "rgba(207,164,92,0.10)";
+              e.currentTarget.style.color = "rgba(207,164,92,0.85)";
+            }}
+            onMouseLeave={e => {
+              e.currentTarget.style.background = "rgba(207,164,92,0.05)";
+              e.currentTarget.style.color = "rgba(207,164,92,0.55)";
+            }}
+            data-testid="button-session-back"
+            aria-label="Go back"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+          </button>
+        )}
+
+        {runState && (
+          <span
+            className={STATE_STYLES[runState.state]}
+            data-testid={`badge-run-state-${runState.state}`}
+          >
+            {runState.label}
           </span>
         )}
-        <div className="min-w-0">
+
+        <div className="min-w-0 flex-1">
           <h2
-            className="font-orbitron text-[13px] font-bold tracking-[0.12em] uppercase truncate"
-            style={{ color: "rgba(207,164,92,0.90)", textShadow: "0 0 20px rgba(207,164,92,0.14)" }}
+            className="font-orbitron text-[12px] font-bold tracking-[0.12em] uppercase truncate"
+            style={{ color: "rgba(207,164,92,0.90)", textShadow: "0 0 20px rgba(207,164,92,0.12)" }}
             data-testid="heading-session-title"
           >
             {title}
           </h2>
-          {subtitle && (
-            <p
-              className="font-mono text-[9px] tracking-[0.12em] uppercase mt-0.5 truncate"
-              style={{ color: "rgba(207,164,92,0.38)" }}
-              data-testid="text-session-subtitle"
-            >
-              {subtitle}
-            </p>
-          )}
+          <div className="flex items-center gap-2 mt-0.5">
+            {subtitle && (
+              <span
+                className="font-mono text-[9px] tracking-[0.10em] uppercase truncate"
+                style={{ color: "rgba(207,164,92,0.35)" }}
+                data-testid="text-session-subtitle"
+              >
+                {subtitle}
+              </span>
+            )}
+            {sessionId && (
+              <span
+                className="font-mono text-[8px] tracking-[0.08em] shrink-0"
+                style={{
+                  color: "rgba(207,164,92,0.22)",
+                  fontVariantNumeric: "tabular-nums",
+                }}
+                data-testid="text-session-id"
+              >
+                #{sessionId.slice(0, 8).toUpperCase()}
+              </span>
+            )}
+          </div>
         </div>
       </div>
 
-      {right && (
-        <div className="flex items-center gap-2 shrink-0">
-          {right}
-        </div>
-      )}
+      <div className="flex items-center gap-2 shrink-0">
+        {right}
+        {showTagline && (
+          <span
+            className="hidden sm:block font-mono text-[7px] tracking-[0.20em] uppercase"
+            style={{ color: "rgba(207,164,92,0.18)" }}
+            data-testid="text-veritas-tagline"
+          >
+            VERITAS OMNIA VINCIT
+          </span>
+        )}
+      </div>
     </div>
   );
 }
@@ -80,9 +144,7 @@ export function CodexPageHeader({
   className,
 }: CodexPageHeaderProps) {
   return (
-    <div
-      className={cn("flex items-center justify-between gap-4 mb-6", className)}
-    >
+    <div className={cn("flex items-center justify-between gap-4 mb-6", className)}>
       <div className="flex items-center gap-3">
         {icon && (
           <div

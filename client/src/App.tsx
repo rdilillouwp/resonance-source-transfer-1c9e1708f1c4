@@ -51,23 +51,53 @@ const AdminBenchmarks = lazy(() => adminChunk().then(m => ({ default: m.AdminBen
 const OperationsDashboard = lazy(() => adminChunk().then(m => ({ default: m.OperationsDashboard })));
 const LiveEvaluation = lazy(() => adminChunk().then(m => ({ default: m.LiveEvaluation })));
 
+function WolfGearMark() {
+  return (
+    <svg width="28" height="28" viewBox="0 0 22 22" fill="none" aria-hidden="true">
+      <circle cx="11" cy="11" r="6" fill="rgba(4,6,10,0.95)" stroke="rgba(207,164,92,0.50)" strokeWidth="0.8" />
+      {Array.from({ length: 8 }, (_, i) => {
+        const ba = (i / 8) * 2 * Math.PI;
+        const rh = 12 * (Math.PI / 180), th = 8 * (Math.PI / 180), rR = 6, tR = 9.5;
+        return (
+          <polygon key={i} fill="rgba(207,164,92,0.65)"
+            points={`${11+rR*Math.cos(ba-rh)},${11+rR*Math.sin(ba-rh)} ${11+tR*Math.cos(ba-th)},${11+tR*Math.sin(ba-th)} ${11+tR*Math.cos(ba+th)},${11+tR*Math.sin(ba+th)} ${11+rR*Math.cos(ba+rh)},${11+rR*Math.sin(ba+rh)}`}
+          />
+        );
+      })}
+      <circle cx="11" cy="11" r="2.5" fill="rgba(4,6,10,0.95)" stroke="rgba(207,164,92,0.55)" strokeWidth="0.7" />
+    </svg>
+  );
+}
+
 function PageLoadingFallback() {
   return (
-    <div className="space-y-5 p-6" data-testid="page-loading-fallback">
-      <div className="flex items-center gap-3">
-        <Skeleton className="h-9 w-9 rounded-sm" style={{ border: "1px solid rgba(207,164,92,0.08)" }} />
-        <div className="space-y-2">
-          <Skeleton className="h-4 w-44 rounded-sm" />
-          <Skeleton className="h-2.5 w-60 rounded-sm" />
+    <div className="flex flex-col items-center gap-6 py-12 px-6" data-testid="page-loading-fallback">
+      <div
+        className="w-12 h-12 rounded-sm flex items-center justify-center animate-pulse"
+        style={{
+          background: "rgba(207,164,92,0.06)",
+          border: "1px solid rgba(207,164,92,0.16)",
+          boxShadow: "0 0 20px rgba(207,164,92,0.04)",
+        }}
+      >
+        <WolfGearMark />
+      </div>
+
+      <div className="w-full max-w-md space-y-4">
+        <div className="flex items-center gap-3">
+          <div className="space-y-2 flex-1">
+            <Skeleton className="h-4 w-44 rounded-sm" style={{ border: "1px solid rgba(207,164,92,0.06)" }} />
+            <Skeleton className="h-2.5 w-64 rounded-sm" style={{ border: "1px solid rgba(207,164,92,0.04)" }} />
+          </div>
         </div>
+        <div className="h-px" style={{ background: "rgba(207,164,92,0.07)" }} />
+        <div className="grid grid-cols-3 gap-3">
+          <Skeleton className="h-20 rounded-sm" style={{ border: "1px solid rgba(207,164,92,0.06)" }} />
+          <Skeleton className="h-20 rounded-sm" style={{ border: "1px solid rgba(207,164,92,0.06)" }} />
+          <Skeleton className="h-20 rounded-sm" style={{ border: "1px solid rgba(207,164,92,0.06)" }} />
+        </div>
+        <Skeleton className="h-48 rounded-sm" style={{ border: "1px solid rgba(207,164,92,0.06)" }} />
       </div>
-      <div className="h-px" style={{ background: "rgba(207,164,92,0.07)" }} />
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <Skeleton className="h-20 rounded-sm" style={{ border: "1px solid rgba(207,164,92,0.06)" }} />
-        <Skeleton className="h-20 rounded-sm" style={{ border: "1px solid rgba(207,164,92,0.06)" }} />
-        <Skeleton className="h-20 rounded-sm" style={{ border: "1px solid rgba(207,164,92,0.06)" }} />
-      </div>
-      <Skeleton className="h-56 rounded-sm" style={{ border: "1px solid rgba(207,164,92,0.06)" }} />
     </div>
   );
 }
