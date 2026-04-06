@@ -126,6 +126,18 @@ interface SelfCorrectionAuditDetails {
 // Standard output is ALSO persisted to sessions.standardOutput so it survives server restarts.
 const sessionStore = new Map<number, { output: string; loading: boolean; error?: string; input: string }>();
 
+// ADMIN ACCESS CONTROL
+// All admin-only routes must call requireAdminToken (or requireAdminAccount from auth-routes.ts)
+// as the FIRST check in the handler. These functions verify account.role === "admin" server-side.
+//
+// ACCESS CONTROL AUDIT (Task #527):
+//   - All routes in ROUTE_INVENTORY marked "admin-only" have been audited.
+//   - FIXED: POST /api/sessions/:id/execute was missing requireAdminToken as its first guard.
+//   - All other admin-only routes confirmed to call requireAdminToken or requireAdminAccount first.
+//
+// IMPORTANT: userSession.isAdmin is a session-level flag for UI display only (watermark suppression,
+// invite label display, frontend feature flags). It NEVER grants access to admin API routes.
+// Admin API access is exclusively gated by requireAdminToken / requireAdminAccount.
 async function requireAdminToken(req: any, res: any): Promise<boolean> {
   const isAccountAdmin = await checkIsAdmin(req);
   if (isAccountAdmin) return true;
@@ -3783,6 +3795,7 @@ export async function registerRoutes(
 
   // --- SESSION EXECUTION ---
   app.post(api.sessions.execute.path, async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
     try {
       if (isDrainingMode()) {
         return res.status(503).json({ message: "Server is restarting. Please try again in a moment." });
@@ -10227,6 +10240,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       let remainingUses: number | null = null;
       let useCount: number | null = null;
       let maxUses: number | null = null;
+      // userSession.isAdmin is a session-level flag that NEVER authorizes access to admin API routes.
+      // Admin API access is exclusively gated by requireAdminToken/requireAdminAccount (account.role === "admin").
+      // This value is returned here for UI/display use only (watermark suppression, invite label display,
+      // frontend feature flags). No backend access gate depends on this value.
       const isAdmin = userSession?.isAdmin === true;
       let expiresAt: string | null = null;
       if (userSession) {

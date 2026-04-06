@@ -1502,6 +1502,10 @@ export class DatabaseStorage implements IStorage {
       const [userSession] = await tx.select().from(userSessions)
         .where(eq(userSessions.sessionToken, token));
       if (!userSession) return { ok: false, reason: "Invalid session." };
+      // userSession.isAdmin is a session-level flag that NEVER authorizes access to admin API routes.
+      // Admin API access is exclusively gated by requireAdminToken/requireAdminAccount (account.role === "admin").
+      // This flag is used here for an operational purpose: bypassing the per-invite usage throttle
+      // for admin-linked sessions. It does NOT grant elevated privileges on any API endpoint.
       if (userSession.isAdmin) return { ok: true };
 
       const activeSessions = await tx.select({ id: sessions.id }).from(sessions)
