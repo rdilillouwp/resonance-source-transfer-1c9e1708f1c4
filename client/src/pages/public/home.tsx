@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo, useCallback, type CSSProperties } from "react";
 import { useToast } from "@/hooks/use-toast";
-import { Button } from "@/components/ui/button";
+import { CodexButton } from "@/components/codex/CodexUI";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import {
   SidebarInset, SidebarProvider, SidebarTrigger,
@@ -1363,17 +1363,16 @@ export default function PublicHome() {
                         <div className="flex-1 min-w-0">
                           <span className="text-xs font-mono text-white/75">You're viewing your previous analysis. Your results are permanent.</span>
                         </div>
-                        <Button
+                        <CodexButton
                           onClick={handleNewRun}
-                          variant="outline"
+                          variant="ghost"
                           size="sm"
                           data-testid="button-new-run-returning"
                           disabled={newRunLoading}
-                          className="shrink-0 border-[rgba(207,164,92,0.90)]/20 text-[rgba(207,164,92,0.90)]/80 hover:text-[rgba(207,164,92,0.90)] hover:border-[rgba(207,164,92,0.90)]/40 font-mono text-xs"
                         >
                           {newRunLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3 mr-1.5" />}
                           {newRunLoading ? "Preparing…" : "New Run"}
-                        </Button>
+                        </CodexButton>
                       </div>
                       {useCount !== null && maxUses !== null && !isAdmin && (
                         <div className="text-[11px] font-mono text-white/40 text-center" data-testid="text-returning-session-fraction">
@@ -1518,16 +1517,15 @@ export default function PublicHome() {
                             <span data-testid="text-bypass-label" className="text-[10px] font-mono uppercase tracking-wider" style={{ color: "rgba(207,164,92,0.55)" }}>{bypassResult.label}</span>
                           </div>
                           <div data-testid="text-bypass-result" className="text-2xl font-mono font-bold" style={{ color: "rgba(255,255,255,0.92)" }}>{bypassResult.result}</div>
-                          <Button
+                          <CodexButton
                             onClick={() => { setBypassResult(null); setInput(""); }}
-                            variant="outline"
+                            variant="ghost"
                             size="sm"
                             data-testid="button-bypass-new-run"
-                            className="border-white/10 text-white/55 hover:text-white/75 font-mono text-xs"
                           >
                             <RefreshCw className="w-3 h-3 mr-1.5" />
                             New Run
-                          </Button>
+                          </CodexButton>
                         </div>
                       )}
                       {viewOnly && !isAdmin && runState === "idle" && (
@@ -1540,15 +1538,15 @@ export default function PublicHome() {
                                 : ""}
                             </span>
                           </div>
-                          <Button
+                          <CodexButton
                             onClick={handleNewRun}
-                            variant="outline"
+                            variant="ghost"
                             data-testid="button-new-run-viewonly"
                             disabled={newRunLoading}
-                            className="w-full border-white/10 text-white/55 hover:text-white/75 font-mono text-xs"
+                            className="w-full"
                           >
                             {newRunLoading ? "Preparing new run…" : "Start New Run"}
-                          </Button>
+                          </CodexButton>
                         </div>
                       )}
                     </>
@@ -1561,7 +1559,7 @@ export default function PublicHome() {
                         <div className="text-sm font-bold text-yellow-400/80 mb-1">Connection Error</div>
                         <div className="text-xs text-white/55 font-mono">{error}</div>
                       </div>
-                      <Button onClick={handleReset} variant="outline" size="sm" className="ml-auto shrink-0 text-xs border-white/10" data-testid="button-reset-error">Reset</Button>
+                      <CodexButton onClick={handleReset} variant="ghost" size="sm" className="ml-auto shrink-0" data-testid="button-reset-error">Reset</CodexButton>
                     </div>
                   )}
 
@@ -1572,7 +1570,7 @@ export default function PublicHome() {
                         <div className="text-sm font-bold text-red-400/80 mb-1">Analysis Failed</div>
                         <div className="text-xs text-white/55 font-mono">{error}</div>
                       </div>
-                      <Button onClick={handleReset} variant="outline" size="sm" className="ml-auto shrink-0 text-xs border-white/10" data-testid="button-try-again">Try Again</Button>
+                      <CodexButton onClick={handleReset} variant="ghost" size="sm" className="ml-auto shrink-0" data-testid="button-try-again">Try Again</CodexButton>
                     </div>
                   )}
 
@@ -1856,30 +1854,29 @@ export default function PublicHome() {
 
                       {isFinished && (
                         <div className="space-y-3">
-                          <Button
+                          <CodexButton
                             onClick={isAdmin ? handleReset : handleNewRun}
                             data-testid="button-run-again"
                             disabled={newRunLoading}
-                            className="w-full font-orbitron text-[12px] tracking-widest"
-                            style={{ background: "rgba(207,164,92,0.90)", color: "#0b0f14", boxShadow: "0 0 16px rgba(207,164,92,0.20)" }}
+                            variant="primary"
+                            className="w-full"
                           >
                             {newRunLoading ? "Preparing new run…" : "RUN ANOTHER ANALYSIS"}
-                          </Button>
+                          </CodexButton>
 
                           {!isAdmin && !reviewSubmitted && !showFeedbackForm && !feedbackDismissed && (
                             <div className="glass-panel rounded-xl p-4 flex items-center justify-between gap-3" style={{ borderColor: "rgba(207,164,92,0.10)" }} data-testid="widget-feedback-prompt">
                               <span className="text-xs font-mono text-white/55">Was this useful? Help improve the system.</span>
                               <div className="flex items-center gap-2 shrink-0">
-                                <Button
-                                  variant="outline"
+                                <CodexButton
+                                  variant="ghost"
                                   size="sm"
                                   data-testid="button-leave-feedback"
                                   onClick={() => setShowFeedbackForm(true)}
-                                  className="border-white/10 text-white/55 hover:text-white/75 font-mono text-xs"
                                 >
                                   <MessageSquare className="w-3 h-3 mr-1.5" />
                                   Leave Feedback
-                                </Button>
+                                </CodexButton>
                                 <button
                                   data-testid="button-dismiss-feedback"
                                   onClick={() => setFeedbackDismissed(true)}
@@ -1963,25 +1960,23 @@ export default function PublicHome() {
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2 sm:gap-2">
-            <Button
-              variant="outline"
+            <CodexButton
+              variant="ghost"
               size="sm"
-              className="border-white/10 text-white/55 hover:text-white/70 font-mono text-xs"
               onClick={() => setShowStopConfirm(false)}
               data-testid="button-cancel-stop"
             >
               Continue Running
-            </Button>
-            <Button
+            </CodexButton>
+            <CodexButton
               size="sm"
-              variant="destructive"
-              className="font-mono text-xs"
+              variant="danger"
               onClick={handleStop}
               disabled={stopping}
               data-testid="button-confirm-stop"
             >
               {stopping ? <><Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />Stopping...</> : <><Square className="w-3.5 h-3.5 mr-1.5" />Stop & Go Home</>}
-            </Button>
+            </CodexButton>
           </DialogFooter>
         </DialogContent>
       </Dialog>

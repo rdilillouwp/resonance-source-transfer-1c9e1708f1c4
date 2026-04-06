@@ -9,6 +9,8 @@ import {
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { CATEGORY_RING_COLORS } from "@/components/resonance/wheelConfig";
 import { CodexPageHeader } from "@/components/codex/CodexSessionHeader";
+import { CodexPanel } from "@/components/codex/CodexUI";
+import { CodexGyroCone } from "@/components/resonance/CodexGyroCone";
 
 const GOLD = "rgba(207,164,92,";
 
@@ -76,23 +78,22 @@ function StatCard({
   label: string; value: string | number; sub?: string; color?: string; testId: string
 }) {
   return (
-    <div
-      className="rounded-sm p-4"
-      style={{ background: `${GOLD}0.02)`, border: `1px solid ${GOLD}0.12)` }}
+    <CodexPanel
+      className="p-4"
       data-testid={testId}
     >
-      <div className="font-mono text-[10px] uppercase tracking-[0.18em] mb-1.5" style={{ color: "rgba(255,255,255,0.35)" }}>
+      <div className="font-mono text-[9px] uppercase tracking-[0.20em] mb-1.5" style={{ color: "rgba(255,255,255,0.32)" }}>
         {label}
       </div>
       <div className="font-orbitron text-2xl font-bold" style={{ color }}>
         {value}
       </div>
       {sub && (
-        <div className="font-mono text-[10px] mt-1" style={{ color: "rgba(255,255,255,0.30)" }}>
+        <div className="font-mono text-[9px] mt-1" style={{ color: "rgba(255,255,255,0.28)" }}>
           {sub}
         </div>
       )}
-    </div>
+    </CodexPanel>
   );
 }
 
@@ -149,12 +150,8 @@ function OverviewTab({ session, prevSession }: { session: HistorySession; prevSe
   return (
     <div className="space-y-5" data-testid="tab-panel-overview">
       <div className="grid grid-cols-2 gap-3">
-        <div
-          className="rounded-sm p-4"
-          style={{ background: `${GOLD}0.02)`, border: `1px solid ${GOLD}0.12)` }}
-          data-testid="stat-convergence"
-        >
-          <div className="font-mono text-[10px] uppercase tracking-[0.18em] mb-1.5" style={{ color: "rgba(255,255,255,0.35)" }}>
+        <CodexPanel className="p-4" data-testid="stat-convergence">
+          <div className="font-mono text-[9px] uppercase tracking-[0.20em] mb-1.5" style={{ color: "rgba(255,255,255,0.32)" }}>
             Convergence
           </div>
           <div className="font-orbitron text-2xl font-bold" style={{ color: `${GOLD}0.90)` }}>
@@ -163,13 +160,9 @@ function OverviewTab({ session, prevSession }: { session: HistorySession; prevSe
           <div className="mt-1.5">
             <DeltaIndicator delta={convergenceDelta} label="convergence" />
           </div>
-        </div>
-        <div
-          className="rounded-sm p-4"
-          style={{ background: `${GOLD}0.02)`, border: `1px solid ${GOLD}0.12)` }}
-          data-testid="stat-synthesis-quality"
-        >
-          <div className="font-mono text-[10px] uppercase tracking-[0.18em] mb-1.5" style={{ color: "rgba(255,255,255,0.35)" }}>
+        </CodexPanel>
+        <CodexPanel className="p-4" data-testid="stat-synthesis-quality">
+          <div className="font-mono text-[9px] uppercase tracking-[0.20em] mb-1.5" style={{ color: "rgba(255,255,255,0.32)" }}>
             Synthesis Quality
           </div>
           <div className="font-orbitron text-2xl font-bold" style={{ color: "#36d7b7" }}>
@@ -178,12 +171,11 @@ function OverviewTab({ session, prevSession }: { session: HistorySession; prevSe
           <div className="mt-1.5">
             <DeltaIndicator delta={synthDelta} label="synthesis" />
           </div>
-        </div>
+        </CodexPanel>
       </div>
 
-      <div
-        className="rounded-sm p-4"
-        style={{ background: `${GOLD}0.02)`, border: `1px solid ${GOLD}0.12)` }}
+      <CodexPanel
+        className="p-4"
         data-testid="panel-session-overview"
       >
         <div className="font-mono text-[10px] uppercase tracking-[0.18em] mb-3" style={{ color: `${GOLD}0.50)` }}>
@@ -248,16 +240,15 @@ function OverviewTab({ session, prevSession }: { session: HistorySession; prevSe
             </div>
           )}
         </div>
-      </div>
+      </CodexPanel>
 
       {convergence != null && (
-        <div
-          className="rounded-sm p-4"
-          style={{ background: `${GOLD}0.02)`, border: `1px solid ${GOLD}0.12)` }}
+        <CodexPanel
+          className="p-4"
           data-testid="panel-convergence-gauge"
         >
           <div className="flex items-center justify-between mb-3">
-            <span className="font-mono text-[10px] uppercase tracking-[0.18em]" style={{ color: `${GOLD}0.50)` }}>
+            <span className="font-mono text-[9px] uppercase tracking-[0.20em]" style={{ color: `${GOLD}0.50)` }}>
               Convergence Gauge
             </span>
             <span className="font-orbitron text-sm font-bold" style={{ color: `${GOLD}0.88)` }}>
@@ -269,7 +260,7 @@ function OverviewTab({ session, prevSession }: { session: HistorySession; prevSe
             <span className="font-mono text-[9px]" style={{ color: "rgba(255,255,255,0.25)" }}>0%</span>
             <span className="font-mono text-[9px]" style={{ color: "rgba(255,255,255,0.25)" }}>100%</span>
           </div>
-        </div>
+        </CodexPanel>
       )}
     </div>
   );
@@ -288,10 +279,9 @@ function TiersTab({ session }: { session: HistorySession }) {
         {["READING", "ANALYSIS", "STRUCTURE", "REVIEW", "QUALITY", "PSYCH"].map((cat, i) => {
           const color = CATEGORY_RING_COLORS[i % CATEGORY_RING_COLORS.length].color;
           return (
-            <div
+            <CodexPanel
               key={cat}
-              className="rounded-sm p-4"
-              style={{ background: `${GOLD}0.015)`, border: `1px solid ${GOLD}0.10)` }}
+              className="p-4"
               data-testid={`tier-row-${cat.toLowerCase()}`}
             >
               <div className="flex items-center justify-between mb-2">
@@ -309,18 +299,17 @@ function TiersTab({ session }: { session: HistorySession }) {
               <p className="font-mono text-[10px] mt-2 leading-relaxed" style={{ color: "rgba(229,233,240,0.35)" }}>
                 {TIER_DESCRIPTIONS[cat] ?? ""}
               </p>
-            </div>
+            </CodexPanel>
           );
         })}
-        <div
-          className="rounded-sm p-3"
-          style={{ background: `${GOLD}0.02)`, border: `1px solid ${GOLD}0.08)` }}
+        <CodexPanel
+          className="p-3"
           data-testid="tier-note"
         >
           <p className="font-mono text-[10px]" style={{ color: "rgba(229,233,240,0.35)" }}>
             Detailed per-tier phase data is available for recent sessions.
           </p>
-        </div>
+        </CodexPanel>
       </div>
     );
   }
@@ -331,10 +320,9 @@ function TiersTab({ session }: { session: HistorySession }) {
         const color = TIER_COLOR_MAP[tier.tier] ?? `rgba(207,164,92,0.80)`;
         const pct = tier.total > 0 ? Math.round((tier.completed / tier.total) * 100) : 0;
         return (
-          <div
+          <CodexPanel
             key={tier.tier}
-            className="rounded-sm p-4"
-            style={{ background: `${GOLD}0.015)`, border: `1px solid ${GOLD}0.10)` }}
+            className="p-4"
             data-testid={`tier-row-${tier.tier.toLowerCase()}`}
           >
             <div className="flex items-center justify-between mb-2">
@@ -364,7 +352,7 @@ function TiersTab({ session }: { session: HistorySession }) {
             <p className="font-mono text-[10px] mt-2 leading-relaxed" style={{ color: "rgba(229,233,240,0.35)" }}>
               {TIER_DESCRIPTIONS[tier.tier] ?? ""}
             </p>
-          </div>
+          </CodexPanel>
         );
       })}
     </div>
@@ -401,15 +389,14 @@ function InsightsTab({ session }: { session: HistorySession }) {
         {metrics.map(m => {
           const Icon = m.icon;
           return (
-            <div
+            <CodexPanel
               key={m.label}
-              className="rounded-sm p-4"
-              style={{ background: `${GOLD}0.02)`, border: `1px solid ${GOLD}0.10)` }}
+              className="p-4"
               data-testid={m.testId}
             >
               <div className="flex items-center gap-1.5 mb-2">
                 <Icon className="w-3 h-3" style={{ color: m.color }} />
-                <span className="font-mono text-[9px] uppercase tracking-[0.18em]" style={{ color: "rgba(255,255,255,0.35)" }}>
+                <span className="font-mono text-[9px] uppercase tracking-[0.18em]" style={{ color: "rgba(255,255,255,0.32)" }}>
                   {m.label}
                 </span>
               </div>
@@ -419,18 +406,17 @@ function InsightsTab({ session }: { session: HistorySession }) {
               <div className="font-mono text-[9px] mt-0.5" style={{ color: "rgba(255,255,255,0.25)" }}>
                 {m.unit}
               </div>
-            </div>
+            </CodexPanel>
           );
         })}
       </div>
 
       {insightCount != null && (
-        <div
-          className="rounded-sm p-4"
-          style={{ background: `${GOLD}0.02)`, border: `1px solid ${GOLD}0.10)` }}
+        <CodexPanel
+          className="p-4"
           data-testid="panel-insight-summary"
         >
-          <div className="font-mono text-[10px] uppercase tracking-[0.18em] mb-2" style={{ color: `${GOLD}0.50)` }}>
+          <div className="font-mono text-[9px] uppercase tracking-[0.20em] mb-2" style={{ color: `${GOLD}0.50)` }}>
             Insight Output Summary
           </div>
           <p className="font-mono text-xs leading-relaxed" style={{ color: "rgba(229,233,240,0.55)" }}>
@@ -442,19 +428,18 @@ function InsightsTab({ session }: { session: HistorySession }) {
               <> Average density: <span style={{ color: "#f59e0b", fontWeight: "bold" }}>{insightDensity}</span> insights per phase.</>
             )}
           </p>
-        </div>
+        </CodexPanel>
       )}
 
       {insightCount == null && (
-        <div
-          className="rounded-sm p-4"
-          style={{ background: `${GOLD}0.02)`, border: `1px solid ${GOLD}0.08)` }}
+        <CodexPanel
+          className="p-4"
           data-testid="panel-no-insight-data"
         >
           <p className="font-mono text-[11px]" style={{ color: "rgba(229,233,240,0.35)" }}>
             Detailed insight metrics are available for sessions completed with full protocol execution.
           </p>
-        </div>
+        </CodexPanel>
       )}
     </div>
   );
@@ -501,23 +486,22 @@ export default function SessionAnalyticsPage() {
         />
 
         {!isAuthenticated && (
-          <div
-            className="rounded-sm p-6 text-center"
-            style={{ background: `${GOLD}0.03)`, border: `1px solid ${GOLD}0.12)` }}
+          <CodexPanel
+            className="p-6 text-center"
             data-testid="banner-login-required-analytics"
           >
-            <p className="font-mono text-sm" style={{ color: "rgba(229,233,240,0.55)" }}>
+            <p className="font-mono text-sm mb-4" style={{ color: "rgba(229,233,240,0.55)" }}>
               Sign in to view session analytics.
             </p>
             <button
               onClick={() => setLocation("/login")}
               data-testid="button-login-analytics"
-              className="mt-4 px-5 py-2 rounded-sm font-mono text-[11px] tracking-[0.1em] uppercase transition-colors hover:opacity-80"
+              className="px-5 py-2 rounded-sm font-mono text-[11px] tracking-[0.1em] uppercase transition-colors hover:opacity-80"
               style={{ background: `${GOLD}0.10)`, color: `${GOLD}0.85)`, border: `1px solid ${GOLD}0.30)` }}
             >
               Sign In
             </button>
-          </div>
+          </CodexPanel>
         )}
 
         {isAuthenticated && isLoading && (
@@ -528,9 +512,8 @@ export default function SessionAnalyticsPage() {
         )}
 
         {isAuthenticated && !isLoading && sessions.length === 0 && (
-          <div
-            className="rounded-sm p-8 text-center"
-            style={{ background: `${GOLD}0.02)`, border: `1px solid ${GOLD}0.10)` }}
+          <CodexPanel
+            className="p-8 text-center"
             data-testid="empty-analytics"
           >
             <BarChart3 className="w-8 h-8 mx-auto mb-3" style={{ color: `${GOLD}0.25)` }} />
@@ -548,7 +531,7 @@ export default function SessionAnalyticsPage() {
             >
               Start Analyzing
             </button>
-          </div>
+          </CodexPanel>
         )}
 
         {isAuthenticated && !isLoading && selectedSession && (
@@ -582,9 +565,8 @@ export default function SessionAnalyticsPage() {
               </div>
             )}
 
-            <div
-              className="rounded-sm p-3 mb-5"
-              style={{ background: `${GOLD}0.03)`, border: `1px solid ${GOLD}0.12)` }}
+            <CodexPanel
+              className="p-3 mb-5"
               data-testid="panel-selected-session-info"
             >
               <div className="flex items-center gap-2 flex-wrap">
@@ -606,7 +588,7 @@ export default function SessionAnalyticsPage() {
                   {selectedSession.topic || "No topic recorded"}
                 </span>
               </div>
-            </div>
+            </CodexPanel>
 
             <div
               className="flex gap-1 mb-5 p-1 rounded-sm"

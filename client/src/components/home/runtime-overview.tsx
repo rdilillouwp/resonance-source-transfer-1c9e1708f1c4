@@ -1,259 +1,273 @@
 import { useRuntimeStats } from "@/hooks/use-runtime-stats";
-import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Terminal, Zap, Search, BarChart3, GitCompareArrows, Sparkles, Brain, ShieldCheck } from "lucide-react";
+import { Terminal, Zap, BarChart3, Shield, Activity, Brain, GitCompareArrows, Sparkles } from "lucide-react";
 import { useMemo } from "react";
 import { ExamplePreviewButton } from "./example-preview";
 import { CodexGyroCone } from "@/components/resonance/CodexGyroCone";
+import { CodexPanel, CodexButton, CodexDivider } from "@/components/codex/CodexUI";
+
+const GOLD = "rgba(207,164,92,";
+
+const TIER_CHIPS = [
+  { label: "INPUT ANALYSIS", color: "rgba(0,229,255," },
+  { label: "PATTERN RECOGNITION", color: "rgba(168,85,247," },
+  { label: "PSYCHIC INFERENCE", color: "rgba(129,140,248," },
+  { label: "SYNTHESIS", color: "rgba(207,164,92," },
+];
+
+const FEATURE_CARDS = [
+  {
+    icon: Brain,
+    title: "Recursive Analysis",
+    desc: "Multi-layer signal decomposition that surfaces what surface-level AI consistently misses.",
+    color: "rgba(0,229,255,",
+  },
+  {
+    icon: Shield,
+    title: "Verified Findings",
+    desc: "Every claim checked against Semantic Scholar, PubMed, OpenAlex, CrossRef and PLOS in real time.",
+    color: "rgba(54,215,183,",
+  },
+  {
+    icon: GitCompareArrows,
+    title: "Contradiction Detection",
+    desc: "Automatically flags conflicting evidence and logical inconsistencies within your content.",
+    color: "rgba(168,85,247,",
+  },
+  {
+    icon: Sparkles,
+    title: "Smart Refinement",
+    desc: "Detects weak or ambiguous inputs and strengthens them before analysis begins.",
+    color: "rgba(245,158,11,",
+  },
+  {
+    icon: Activity,
+    title: "Adaptive Memory",
+    desc: "Learns from past runs to improve future results — more precise with each session.",
+    color: "rgba(207,164,92,",
+  },
+  {
+    icon: BarChart3,
+    title: "Credibility Scoring",
+    desc: "Every finding scored across 12 dimensions: source reliability, logic, evidence chain, and more.",
+    color: "rgba(129,140,248,",
+  },
+];
 
 export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => void }) {
   const { tierTimes } = useRuntimeStats();
   const idleEngineSize = useMemo(() => {
     const w = typeof window !== "undefined" ? window.innerWidth : 1024;
     if (w < 480) return 260;
-    if (w < 640) return Math.min(w - 48, 320);
-    if (w < 1024) return 360;
-    return 400;
+    if (w < 640) return Math.min(w - 48, 300);
+    if (w < 1024) return 340;
+    return 380;
   }, []);
 
   return (
-    <div className="h-full flex flex-col animate-fade-up" style={{ background: "#0b0f14" }}>
+    <div className="h-full flex flex-col" style={{ background: "#040609" }}>
       <div className="flex-1 min-h-0 overflow-y-auto">
-        <div className="max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6 sm:space-y-8">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6 sm:space-y-8">
 
-          {/* ── Value Proposition Hero (above the fold) ── */}
-          <div className="text-center space-y-4 sm:space-y-5" data-testid="section-hero-value-prop">
-            <div className="text-xs sm:text-sm tracking-[0.3em] uppercase font-orbitron" style={{ color: "rgba(207,164,92,0.75)" }} data-testid="text-urban-wolf-protocol">
+          {/* ── Page Header ── */}
+          <div className="text-center space-y-2" data-testid="section-hero-value-prop">
+            <div
+              className="font-orbitron text-[10px] tracking-[0.35em] uppercase mb-3"
+              style={{ color: `${GOLD}0.55)` }}
+              data-testid="text-urban-wolf-protocol"
+            >
               URBAN WOLF PROTOCOL
             </div>
-            <h1 className="font-orbitron text-[24px] sm:text-[32px] lg:text-[38px] tracking-[0.10em] leading-tight" style={{ color: "rgba(229,233,240,0.97)", textShadow: "0 0 30px rgba(207,164,92,0.15)" }}>
+            <h1
+              className="font-orbitron text-[28px] sm:text-[38px] tracking-[0.10em] leading-tight font-bold"
+              style={{
+                color: "rgba(229,233,240,0.95)",
+                textShadow: "0 0 40px rgba(207,164,92,0.14)",
+              }}
+            >
               RESONANCE
             </h1>
-            <p className="text-base sm:text-lg font-mono leading-relaxed max-w-xl mx-auto" style={{ color: "rgba(229,233,240,0.90)" }} data-testid="text-hero-headline">
-              Paste any text. Get analysis 10× deeper than ChatGPT: contradictions, hidden patterns, and verified insights.
+            <p
+              className="font-mono text-sm sm:text-base leading-relaxed max-w-xl mx-auto"
+              style={{ color: "rgba(229,233,240,0.65)" }}
+              data-testid="text-hero-headline"
+            >
+              Decision-grade analysis. Multi-tier verification. Insights that go 10× deeper than standard AI.
             </p>
-            <p className="text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>
-              Built for people who need depth, not surface-level summaries.
-            </p>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
-              <Button
-                onClick={onGoToExecution}
-                data-testid="button-begin-execution-hero"
-                className="font-orbitron tracking-[0.2em] text-[12px] px-7 sm:px-10 font-bold h-10 sm:h-11 transition-all duration-200 hover:scale-[1.03]"
+          </div>
+
+          {/* ── Tier Chips (like reference image top row) ── */}
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {TIER_CHIPS.map((chip) => (
+              <span
+                key={chip.label}
+                className="font-mono text-[9px] tracking-[0.18em] uppercase px-2.5 py-1 rounded-sm"
                 style={{
-                  background: "linear-gradient(135deg, #00e5ff 0%, #e5c070 50%, #00e5ff 100%)",
-                  color: "#0b0f14",
-                  boxShadow: "0 0 28px rgba(207,164,92,0.88), 0 0 56px rgba(207,164,92,0.12), inset 0 1px 0 rgba(255,255,255,0.20)",
-                  border: "1px solid rgba(102,240,255,0.50)",
-                }}>
-                <Zap className="w-4 h-4 mr-2" />START ANALYZING
-              </Button>
-              <ExamplePreviewButton />
+                  background: `${chip.color}0.06)`,
+                  border: `1px solid ${chip.color}0.22)`,
+                  color: `${chip.color}0.80)`,
+                }}
+              >
+                {chip.label}
+              </span>
+            ))}
+          </div>
+
+          {/* ── Cone Centerpiece ── */}
+          <div
+            className="flex flex-col items-center py-4"
+            style={{
+              background: "radial-gradient(ellipse at 50% 55%, rgba(207,164,92,0.04) 0%, transparent 65%)",
+            }}
+          >
+            <CodexGyroCone size={idleEngineSize} />
+
+            {/* Tagline below cone */}
+            <div className="mt-6 text-center">
+              <div className="font-orbitron text-[11px] tracking-[0.22em] uppercase mb-1" style={{ color: `${GOLD}0.55)` }}>
+                CODEX DECISION ENGINE
+              </div>
+              <p className="font-mono text-[11px]" style={{ color: "rgba(229,233,240,0.38)" }}>
+                "Truth is not found. It is assembled."
+              </p>
             </div>
           </div>
 
-          {/* ── Brand Plaque (secondary) ── */}
-          <div className="metal-plate relative shrink-0 text-center rounded px-3 sm:px-4 py-1.5 sm:py-2" data-testid="resonance-header-plaque">
-            {([
-              { top: "5px", left: "5px" },
-              { top: "5px", right: "5px" },
-              { bottom: "5px", left: "5px" },
-              { bottom: "5px", right: "5px" },
-            ] as {top?:string;bottom?:string;left?:string;right?:string}[]).map((pos, i) => (
-              <div key={i} className="absolute w-2 h-2 rounded-full flex items-center justify-center"
-                style={{
-                  ...pos,
-                  background: "radial-gradient(circle at 32% 32%, rgba(207,164,92,0.92), rgba(207,164,92,0.88))",
-                  border: "1px solid rgba(207,164,92,0.92)",
-                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.10), inset 0 -1px 0 rgba(0,0,0,0.50), 0 0 6px rgba(207,164,92,0.92), 0 1px 4px rgba(0,0,0,0.60)"
-                }}>
-                <div className="w-0.5 h-0.5 rounded-full" style={{ background: "rgba(207,164,92,0.70)" }} />
+          {/* ── CTA ── */}
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <CodexButton
+              variant="primary"
+              size="lg"
+              onClick={onGoToExecution}
+              data-testid="button-begin-execution-hero"
+            >
+              <Zap className="w-4 h-4" />
+              START ANALYZING
+            </CodexButton>
+            <ExamplePreviewButton />
+          </div>
+
+          <CodexDivider label="ANALYSIS MODES" />
+
+          {/* ── Analysis Mode Cards ── */}
+          <div className="grid grid-cols-3 gap-3 sm:gap-4" data-testid="analysis-categories-overview">
+            {[
+              { label: "Psychology", depth: "Focused", time: `${tierTimes.psych.min}–${tierTimes.psych.max}m`, color: "rgba(74,222,128," },
+              { label: "Creative", depth: "Expanded", time: `${tierTimes.creative.min}–${tierTimes.creative.max}m`, color: "rgba(251,191,36," },
+              { label: "Full", depth: "Comprehensive", time: `${tierTimes.full.min}–${tierTimes.full.max}m`, color: "rgba(207,164,92," },
+            ].map((tier) => (
+              <CodexPanel key={tier.label} className="p-3 text-center">
+                <div className="font-orbitron text-[10px] tracking-wider uppercase mb-1" style={{ color: `${tier.color}0.75)` }}>
+                  {tier.label}
+                </div>
+                <div className="font-orbitron text-lg font-bold" style={{ color: `${tier.color}0.92)` }}>
+                  {tier.time}
+                </div>
+                <div className="font-mono text-[9px] uppercase tracking-wider mt-0.5" style={{ color: "rgba(229,233,240,0.30)" }}>
+                  {tier.depth}
+                </div>
+              </CodexPanel>
+            ))}
+          </div>
+
+          <CodexDivider label="HOW IT WORKS" />
+
+          {/* ── How It Works — Protocol Steps ── */}
+          <CodexPanel className="p-4 space-y-3" data-testid="section-how-it-works">
+            {[
+              "Paste any text, upload a document, or describe something personal",
+              "Choose a Focus Area for targeted depth, or leave it on Auto",
+              "Select a Content Type so the engine knows what it's reading",
+              `Hit Analyze and results arrive in ${tierTimes.express.min}–${tierTimes.full.max} minutes depending on depth`,
+            ].map((step, i) => (
+              <div key={i} className="flex items-start gap-3">
+                <div
+                  className="w-5 h-5 rounded-sm flex items-center justify-center shrink-0 mt-0.5"
+                  style={{
+                    background: `${GOLD}0.08)`,
+                    border: `1px solid ${GOLD}0.20)`,
+                  }}
+                >
+                  <span className="font-orbitron text-[9px] font-bold" style={{ color: `${GOLD}0.70)` }}>{i + 1}</span>
+                </div>
+                <span className="font-mono text-[12px] sm:text-sm leading-relaxed" style={{ color: "rgba(229,233,240,0.72)" }}>
+                  {step}
+                </span>
               </div>
             ))}
-            <div className="text-center px-2 sm:px-4 leading-snug flex flex-col sm:flex-row sm:flex-wrap justify-center items-center gap-y-0.5">
-              <span className="inline-flex items-center whitespace-nowrap">
-                <span className="text-[7px] leading-none mr-1.5 align-middle" style={{ color: "rgba(207,164,92,0.60)" }}>◆</span>
-                <span className="text-[11px] tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.55)" }}>
-                  Recursive Emotional Symbolism
-                </span>
-              </span>
-              <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] align-middle" style={{ color: "rgba(207,164,92,0.60)" }}>◆</span>
-              <span className="whitespace-nowrap text-[11px] tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.55)" }}>
-                Output Navigation Architecture
-              </span>
-              <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] align-middle" style={{ color: "rgba(207,164,92,0.60)" }}>◆</span>
-              <span className="whitespace-nowrap text-[11px] tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.55)" }}>
-                Neural Cognition Expression
-              </span>
-            </div>
+          </CodexPanel>
+
+          <CodexDivider label="CAPABILITIES" />
+
+          {/* ── Feature Cards ── */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3" data-testid="section-what-makes-different">
+            {FEATURE_CARDS.map((card) => {
+              const Icon = card.icon;
+              return (
+                <CodexPanel
+                  key={card.title}
+                  className="p-3 space-y-2"
+                  data-testid={`card-${card.title.toLowerCase().replace(/\s+/g, "-")}`}
+                >
+                  <div className="flex items-center gap-2">
+                    <div
+                      className="w-7 h-7 rounded-sm flex items-center justify-center shrink-0"
+                      style={{
+                        background: `${card.color}0.08)`,
+                        border: `1px solid ${card.color}0.18)`,
+                      }}
+                    >
+                      <Icon className="w-3.5 h-3.5" style={{ color: `${card.color}0.75)` }} />
+                    </div>
+                    <span className="font-orbitron text-[10px] tracking-wider uppercase" style={{ color: `${card.color}0.88)` }}>
+                      {card.title}
+                    </span>
+                  </div>
+                  <p className="font-mono text-[11px] leading-relaxed" style={{ color: "rgba(229,233,240,0.55)" }}>
+                    {card.desc}
+                  </p>
+                </CodexPanel>
+              );
+            })}
           </div>
 
-          {/* ── Cone Accent — idle state (no phaseTimeline = 5 dim pending rings) ── */}
-          <div className="flex flex-col items-center">
-            <CodexGyroCone size={idleEngineSize} />
-          </div>
-
-          {/* ── What is RESONANCE ── */}
-          <div className="space-y-3 text-center" data-testid="section-what-is-resonance">
-            <h2 className="font-orbitron text-[12px] tracking-[0.18em] uppercase" style={{ color: "rgba(207,164,92,0.90)" }}>What is RESONANCE</h2>
-            <p className="text-sm sm:text-base font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.80)" }}>
-              RESONANCE delivers insights that surface-level AI consistently misses: hidden patterns, verified findings, and depth you can trust.
-              Where standard tools stop at the obvious, RESONANCE keeps going until the full picture emerges.
-            </p>
-            <p className="text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.65)" }}>
-              Works with songs, essays, legal documents, journal entries, messages, social media posts, creative writing, and more.
-            </p>
-          </div>
-
-          {/* ── How It Works ── */}
-          <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(207,164,92,0.10)" }} data-testid="section-how-it-works">
-            <div className="px-4 py-2.5 border-b flex items-center gap-2" style={{ borderColor: "rgba(207,164,92,0.08)", background: "rgba(207,164,92,0.03)" }}>
-              <Terminal className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.90)" }} />
-              <span className="font-orbitron text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(207,164,92,0.92)" }}>How It Works</span>
-            </div>
-            <div className="px-4 py-3 space-y-2.5">
-              <div className="space-y-1.5">
-                <div className="flex items-start gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(207,164,92,0.92)" }} />
-                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Paste any text, upload a document, or describe something personal</span>
-                </div>
-                <div className="flex items-start gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(207,164,92,0.92)" }} />
-                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Choose a <span style={{ color: "rgba(207,164,92,0.92)" }}>Focus Area</span> for targeted depth, or leave it on Auto</span>
-                </div>
-                <div className="flex items-start gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(207,164,92,0.92)" }} />
-                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Select a <span style={{ color: "rgba(207,164,92,0.92)" }}>Content Type</span> so the engine knows what it's reading</span>
-                </div>
-                <div className="flex items-start gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(207,164,92,0.92)" }} />
-                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Hit <span style={{ color: "rgba(207,164,92,0.92)" }}>Analyze</span> and results arrive in <span style={{ color: "rgba(207,164,92,0.92)" }}>{tierTimes.express.min}–{tierTimes.full.max} minutes</span> depending on depth</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* ── CTA Button ── */}
+          {/* ── Bottom CTA ── */}
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2 pb-4">
-            <Button
+            <CodexButton
+              variant="primary"
+              size="lg"
               onClick={onGoToExecution}
               data-testid="button-begin-execution"
-              className="font-orbitron tracking-[0.2em] text-[12px] sm:text-[12px] px-7 sm:px-10 font-bold h-10 sm:h-11 transition-all duration-200 hover:scale-[1.03]"
-              style={{
-                background: "linear-gradient(135deg, #00e5ff 0%, #e5c070 50%, #00e5ff 100%)",
-                color: "#0b0f14",
-                boxShadow: "0 0 28px rgba(207,164,92,0.88), 0 0 56px rgba(207,164,92,0.12), inset 0 1px 0 rgba(255,255,255,0.20)",
-                border: "1px solid rgba(102,240,255,0.50)",
-              }}>
-              <Zap className="w-4 h-4 mr-2" />START ANALYZING
-            </Button>
+            >
+              <Zap className="w-4 h-4" />
+              START ANALYZING
+            </CodexButton>
             <ExamplePreviewButton testId="button-view-example-bottom" />
           </div>
 
-          {/* ── What Makes This Different ── */}
-          <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(251,191,36,0.12)" }} data-testid="section-what-makes-different">
-            <div className="px-4 py-2.5 border-b flex items-center gap-2" style={{ borderColor: "rgba(251,191,36,0.08)", background: "rgba(251,191,36,0.03)" }}>
-              <Zap className="w-3.5 h-3.5" style={{ color: "rgba(251,191,36,0.92)" }} />
-              <span className="font-orbitron text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(251,191,36,0.90)" }}>What Makes This Different</span>
-            </div>
-            <div className="px-4 py-3 space-y-3">
-              <p className="text-[13px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.68)" }}>
-                Standard AI skims the surface. RESONANCE goes deeper, uncovering meaning, context, and connections that other tools consistently miss. The result is insight you can verify and trust.
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-2.5">
-                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-deeper-understanding">
-                  <div className="flex items-center gap-1.5 mb-1.5">
-                    <Zap className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Deeper Understanding</div>
-                  </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>See what others miss: subtext, contradictions, and layered meaning that change how you understand your content.</div>
-                </div>
-                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-proof-you-can-check">
-                  <div className="flex items-center gap-1.5 mb-1.5">
-                    <BarChart3 className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Proof You Can Check</div>
-                  </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Every finding comes with a structured verification report. Traceable evidence so you never have to take AI at its word.</div>
-                </div>
-                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-privacy">
-                  <div className="flex items-center gap-1.5 mb-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Your Content Stays Yours</div>
-                  </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Your content is never sold or shared with third parties. Usage patterns may inform system improvements, but your specific inputs and results stay private to you.</div>
-                </div>
-                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-live-research">
-                  <div className="flex items-center gap-1.5 mb-1.5">
-                    <Search className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Live Research Verification</div>
-                  </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Claims are checked against 5 research databases in real time: Semantic Scholar, PubMed, OpenAlex, CrossRef, and PLOS. Nothing slips through unchecked.</div>
-                </div>
-                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-credibility-scoring">
-                  <div className="flex items-center gap-1.5 mb-1.5">
-                    <BarChart3 className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Credibility Scoring</div>
-                  </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Every claim is scored across 12 dimensions of credibility, from source reliability to logical consistency, giving you a clear picture of what to trust.</div>
-                </div>
-                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-contradiction-detection">
-                  <div className="flex items-center gap-1.5 mb-1.5">
-                    <GitCompareArrows className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Contradiction Detection</div>
-                  </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Automatically flags conflicting evidence and inconsistencies within your content, so you can resolve them before they become problems.</div>
-                </div>
-                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-smart-input">
-                  <div className="flex items-center gap-1.5 mb-1.5">
-                    <Sparkles className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Smart Input Refinement</div>
-                  </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Detects weak or ambiguous inputs and strengthens them before analysis begins. Better questions in, better answers out.</div>
-                </div>
-                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-adaptive-memory">
-                  <div className="flex items-center gap-1.5 mb-1.5">
-                    <Brain className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Adaptive Memory</div>
-                  </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Learns from its own past runs to improve future results. The more you use it, the smarter and more precise it becomes.</div>
-                </div>
-                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-safety-gates">
-                  <div className="flex items-center gap-1.5 mb-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Safety Gates</div>
-                  </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Stops and flags issues instead of hallucinating through them. When something doesn't check out, you'll know, not be misled.</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* ── Analysis Modes ── */}
-          <TooltipProvider>
-            <div className="rounded flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 px-3 sm:px-4 py-1.5 sm:py-2" data-testid="analysis-categories-overview"
-              style={{ border: "1px solid rgba(207,164,92,0.10)", background: "rgba(207,164,92,0.03)" }}>
-              <span className="font-mono text-[12px] tracking-[0.18em] uppercase shrink-0 hidden sm:inline"
-                style={{ color: "rgba(207,164,92,0.92)" }}>MODES</span>
+          {/* ── Brand Plaque ── */}
+          <div
+            className="text-center py-3 px-6 rounded-sm"
+            data-testid="resonance-header-plaque"
+            style={{
+              border: `1px solid ${GOLD}0.10)`,
+              background: `${GOLD}0.02)`,
+            }}
+          >
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
               {[
-                { label: "Psychology", depth: "Focused", time: `${tierTimes.psych.min}–${tierTimes.psych.max}m`, color: "rgba(74,222,128,0.7)", tip: "Core interpretation, emotional depth, and personal insight" },
-                { label: "Creative", depth: "Expanded", time: `${tierTimes.creative.min}–${tierTimes.creative.max}m`, color: "rgba(251,191,36,0.8)", tip: "Creative analysis with voice, identity, and artistic depth" },
-                { label: "Full", depth: "Comprehensive", time: `${tierTimes.full.min}–${tierTimes.full.max}m`, color: "rgba(207,164,92,0.9)", tip: "Maximum depth: the most comprehensive analysis available" },
-              ].map((tier, i) => (
-                <Tooltip key={tier.label}>
-                  <TooltipTrigger asChild>
-                    <span className="inline-flex items-center gap-1.5 cursor-default font-mono text-[12px]">
-                      {i > 0 && <span className="text-[12px] mr-0.5 hidden sm:inline" style={{ color: "rgba(207,164,92,0.38)" }}>●</span>}
-                      <span className="text-white/65">{tier.label}</span>
-                      <span className="font-bold text-[12px]" style={{ color: tier.color }}>{tier.time}</span>
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom" className="font-mono text-[12px] max-w-[220px] border-amber-500/20 bg-[#0b1018] text-amber-200/70">
-                    {tier.tip}
-                  </TooltipContent>
-                </Tooltip>
+                "Recursive Emotional Symbolism",
+                "Output Navigation Architecture",
+                "Neural Cognition Expression",
+              ].map((label, i) => (
+                <span key={label} className="flex items-center gap-2">
+                  {i > 0 && <span className="text-[8px]" style={{ color: `${GOLD}0.30)` }}>◆</span>}
+                  <span className="font-mono text-[11px] tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.40)" }}>
+                    {label}
+                  </span>
+                </span>
               ))}
             </div>
-          </TooltipProvider>
+          </div>
 
         </div>
       </div>
