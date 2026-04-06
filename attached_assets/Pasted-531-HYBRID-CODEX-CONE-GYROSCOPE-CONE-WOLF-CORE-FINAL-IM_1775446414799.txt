@@ -1,0 +1,318 @@
+531 — HYBRID CODEX CONE (GYROSCOPE + CONE + WOLF CORE)  
+FINAL IMPLEMENTATION PROMPT (DETAILED LOCK)
+
+Objective  
+Transform the current floating gyroscopic ring system into a structured conical execution engine that preserves cinematic motion while introducing clear layered processing, visible progress, and a strong central identity anchored in the wolf.
+
+The result must feel:
+- cinematic and impressive
+- structurally real and readable
+- like a machine under load
+- like layered computation, not decoration
+
+This is not a replacement of the current motion system.  
+This is a constraint and evolution of it into a real system.
+
+-------------------------------------
+CORE MODEL (NON-NEGOTIABLE)
+-------------------------------------
+
+Cone = structure (truth)  
+Gyroscope = motion (cinema)  
+Wolf = core (identity)
+
+All three must coexist without competing.
+
+-------------------------------------
+SECTION 1 — STRUCTURAL LOCK (CONE FRAME)
+-------------------------------------
+
+The system must form a visible cone silhouette at all times.
+
+Requirements:
+- Rings are stacked vertically in fixed positions
+- Each ring has a defined Y position (no free vertical movement)
+- Each ring has a defined radius decreasing top → bottom
+- Outer edges of all rings must visually form a cone
+
+Rules:
+- NO floating rings
+- NO orbital drifting
+- NO independent positioning
+- Rings may rotate and tilt, but must remain anchored to their tier
+
+Spacing:
+- Rings are compressed with slight overlap
+- Vertical spacing must feel tight and intentional
+
+Dynamic tiers:
+- 4–6 rings = shallow route
+- 6–8 rings = medium route
+- up to 10 rings = full route
+
+The cone must visibly grow/shrink based on route depth.
+
+-------------------------------------
+SECTION 2 — GYROSCOPE MOTION (CONTROLLED)
+-------------------------------------
+
+Each ring retains gyroscopic motion, but it is constrained.
+
+Allowed motion:
+- rotation around its own center
+- slight tilt (max ~8–12 degrees)
+- axis variation per ring (subtle, not chaotic)
+
+NOT allowed:
+- orbiting away from its position
+- drifting in space
+- breaking alignment with cone
+
+Motion rules:
+- adjacent rings alternate direction (CW / CCW)
+- active ring rotates fastest
+- upper rings may move slightly more than lower ones
+
+Motion must feel:
+- mechanical
+- weighted
+- resistant
+
+NOT:
+- floaty
+- holographic
+- frictionless
+
+-------------------------------------
+SECTION 3 — RING = PROCESSING LAYER
+-------------------------------------
+
+Each ring represents one execution layer.
+
+Behavior:
+- starts rotating when active
+- continues until completed
+- slows slightly before completion
+- then locks completely
+
+Completion sequence:
+- slight delay (100–200ms)
+- radial flare
+- micro outward pulse
+- snap into locked state
+
+Locked state:
+- no rotation
+- reduced glow
+- visually settled
+
+Visual progression:
+- top layers still moving
+- lower layers locked
+
+This must clearly show progress without text.
+
+-------------------------------------
+SECTION 4 — WOLF CORE INTEGRATION
+-------------------------------------
+
+The wolf is the endpoint and core.
+
+Rules:
+- The cone visually converges into the wolf
+- The wolf sits at the apex, not below the system
+- All motion should feel like it feeds into it
+
+Behavior:
+- subtle pulse tied to system activity
+- optional glow sync during synthesis
+
+Enhancement:
+- during synthesis, faint energy lines or visual flow from rings → wolf
+- reinforces “everything resolves here”
+
+Constraints:
+- never obscure the wolf
+- never overpower it with glow or effects
+
+-------------------------------------
+SECTION 5 — TELEMETRY HALO (INSTRUMENT RING)
+-------------------------------------
+
+A thin arc ring surrounds the wolf.
+
+Purpose:
+- display elapsed time, ETA, step count
+- integrate data into the core instead of floating UI
+
+Structure:
+- radius = SIGIL_RADIUS + ~16
+- divided into arc sections
+
+Sections:
+- LEFT: ELAPSED + time
+- RIGHT: ETA + value
+- TOP (optional): step progress arc
+- BOTTOM: step description (existing text, repositioned)
+
+Rendering:
+- textPath along arcs
+- centered via startOffset
+- Orbitron caps (labels), mono for values
+
+Style:
+- very subtle cyan stroke
+- low glow
+- engineering feel
+
+Critical rule:
+The halo must NEVER compete with:
+1. the cone
+2. the wolf
+
+-------------------------------------
+SECTION 6 — BUILD-UP TENSION SYSTEM
+-------------------------------------
+
+As layers complete:
+- overall glow increases slightly
+- motion tightens slightly
+- system feels more “charged”
+
+This creates:
+→ anticipation  
+→ pressure  
+→ momentum  
+
+-------------------------------------
+SECTION 7 — SYNTHESIS (CINEMATIC CLIMAX)
+-------------------------------------
+
+This is the most important moment.
+
+Sequence (~1s total):
+
+Phase 1 — Convergence:
+- remaining rings accelerate
+- motion aligns slightly
+- glow increases
+
+Phase 2 — Synchronization:
+- all rings pulse together
+- system feels unified
+
+Phase 3 — Resolution:
+- flare across rings (top → bottom)
+- energy visually collapses into wolf
+- final lock
+
+This must feel like:
+- inevitability
+- completion
+- payoff
+
+-------------------------------------
+SECTION 8 — MOTION FEEL (IMPORTANT)
+-------------------------------------
+
+Everything must feel:
+
+- heavy
+- controlled
+- deliberate
+- under load
+
+Avoid:
+- perfect smoothness
+- floaty easing
+- overly polished motion
+
+Add:
+- slight resistance
+- micro imperfections
+- mechanical realism
+
+-------------------------------------
+SECTION 9 — REMOVE BOTTOM STRIP
+-------------------------------------
+
+- remove full-width progress bar strip
+- replace with floating STOP button
+
+STOP button:
+- bottom-right overlay
+- minimal
+- red
+- does not block visualization
+
+-------------------------------------
+SECTION 10 — SIZE AND LAYOUT
+-------------------------------------
+
+- increase cone height usage (h * 0.70)
+- desktop fallback ~520px
+- cone must dominate vertical space
+
+-------------------------------------
+SECTION 11 — THUMBNAIL MODE
+-------------------------------------
+
+- preserve cone shape
+- simplify:
+  - no gear teeth
+  - no ticks
+- keep:
+  - ring stack
+  - progress arcs
+  - basic glow
+
+-------------------------------------
+SECTION 12 — PERFORMANCE
+-------------------------------------
+
+- use requestAnimationFrame
+- use transforms, not layout changes
+- maintain 60fps
+
+If needed:
+- reduce detail, NOT structure
+
+-------------------------------------
+SECTION 13 — PERCEPTION TARGET
+-------------------------------------
+
+User must feel:
+
+- “this is doing real work”
+- “there are layers to this”
+- “progress is happening”
+- “something is building”
+- “this system is powerful”
+
+-------------------------------------
+FINAL ACCEPTANCE TEST
+-------------------------------------
+
+Reject if:
+
+- rings appear to float or drift
+- cone shape is not clearly visible
+- motion feels decorative instead of functional
+- wolf feels separate from system
+- no visible sense of progress
+- synthesis has no emotional payoff
+
+PASS if:
+
+- structure is clear instantly
+- motion feels alive and meaningful
+- progress is visible without explanation
+- system feels like a real machine executing layered work
+
+-------------------------------------
+END STATE
+-------------------------------------
+
+This ships as:
+
+A hybrid conical execution engine where each layer rotates like a controlled gyroscope, locks as it completes, and converges into a central wolf core — delivering both cinematic impact and true system visualization.

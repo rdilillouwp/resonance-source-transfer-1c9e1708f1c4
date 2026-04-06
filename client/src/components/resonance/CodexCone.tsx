@@ -185,11 +185,17 @@ function ConeDefs({ rings, isThumbnail }: { rings: RingGeo[]; isThumbnail: boole
         </pattern>
       )}
 
-      {/* Interior fill gradient */}
+      {/* Interior fill gradient — cone body substance */}
       <linearGradient id="coneBg" x1="0.5" y1="0" x2="0.5" y2="1">
-        <stop offset="0%"   stopColor="rgba(0,229,255,0.022)" />
-        <stop offset="50%"  stopColor="rgba(0,0,0,0)" />
-        <stop offset="100%" stopColor="rgba(0,229,255,0.015)" />
+        <stop offset="0%"   stopColor="rgba(0,229,255,0.10)" />
+        <stop offset="45%"  stopColor="rgba(0,229,255,0.032)" />
+        <stop offset="100%" stopColor="rgba(0,229,255,0.065)" />
+      </linearGradient>
+      {/* Interior edge gradient — silhouette line glow */}
+      <linearGradient id="coneSillGrad" x1="0.5" y1="0" x2="0.5" y2="1">
+        <stop offset="0%"   stopColor="rgba(0,229,255,0.55)" />
+        <stop offset="60%"  stopColor="rgba(0,229,255,0.30)" />
+        <stop offset="100%" stopColor="rgba(0,229,255,0.10)" />
       </linearGradient>
     </defs>
   );
