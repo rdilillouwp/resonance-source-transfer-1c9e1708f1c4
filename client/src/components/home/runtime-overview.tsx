@@ -8,7 +8,7 @@ import { WheelLegend } from "./wheel-legend";
 import { ExamplePreviewButton } from "./example-preview";
 
 const IDLE_PHASE_TIMELINE = Array.from({ length: 36 }, (_, i) => ({
-  phaseNumber: i + 101,
+  phaseNumber: i + 1,
   state: "complete" as const,
   retries: 0,
 }));
