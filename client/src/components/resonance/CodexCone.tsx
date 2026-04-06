@@ -5,14 +5,13 @@ import type { ConeTier } from "./coneConfig";
 // ── Constants ──────────────────────────────────────────────────
 
 export const CONE_CX     = 240;
-export const CONE_TOP_Y  = 68;
-export const CONE_APEX_Y = 368;   // wolf sigil is centered here (~55% down from top)
+export const CONE_TOP_Y  = 38;   // reverted from 68; scroll issue was not SVG clipping
+export const CONE_APEX_Y = 368;  // wolf sigil centered here
 const MAX_RX   = 200;
 const MIN_RX   = 22;
 const PERSP    = 0.285;
 
 // Overlap factor: spacing = (ry_i + ry_{i+1}) * OVERLAP
-// 0.52 → rings always overlap, regardless of N
 const RING_OVERLAP = 0.52;
 
 // ── Geometry Utilities ─────────────────────────────────────────
@@ -70,7 +69,7 @@ export interface RingGeo {
 /**
  * Computes N ring geometries using cumulative overlap-based cy positioning.
  * Each ring center is placed so it always overlaps with the adjacent ring,
- * regardless of N. Positions are then normalized to fit CONE_TOP_Y → CONE_APEX_Y.
+ * regardless of N. Positions are normalized to fit CONE_TOP_Y → CONE_APEX_Y.
  */
 export function computeConeRings(N: number): RingGeo[] {
   if (N <= 0) return [];
@@ -88,13 +87,11 @@ export function computeConeRings(N: number): RingGeo[] {
     return [{ rx, ry, cy, strokeW, toothCount: 36, toothDepth: 4, tickCount: 24, perim: ellipsePerim(rx, ry) }];
   }
 
-  // Cumulative positions ensuring overlap at every adjacent pair
   const rawPos: number[] = [ryArr[0]];
   for (let i = 1; i < N; i++) {
     rawPos.push(rawPos[i - 1] + (ryArr[i - 1] + ryArr[i]) * RING_OVERLAP);
   }
 
-  // Normalize to fit CONE_TOP_Y → CONE_APEX_Y
   const rawMin   = rawPos[0];
   const rawRange = rawPos[N - 1] - rawMin;
 
@@ -115,12 +112,12 @@ export function computeConeRings(N: number): RingGeo[] {
 function ConeDefs({ rings, isThumbnail }: { rings: RingGeo[]; isThumbnail: boolean }) {
   return (
     <defs>
-      {/* Soft inner glow (tight, stdDeviation 1–2) */}
+      {/* Soft inner glow */}
       <filter id="coneGlowSoft" x="-80%" y="-80%" width="260%" height="260%">
         <feGaussianBlur stdDeviation="2" result="b" />
         <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
       </filter>
-      {/* Active: layered tight (1.5) + wide (6) per spec § 6 */}
+      {/* Active: layered tight + wide glow */}
       <filter id="coneGlowActive" x="-130%" y="-130%" width="360%" height="360%">
         <feGaussianBlur stdDeviation="1.5" result="tight" />
         <feGaussianBlur stdDeviation="6"   result="wide"  />
@@ -178,25 +175,12 @@ function ConeDefs({ rings, isThumbnail }: { rings: RingGeo[]; isThumbnail: boole
         </clipPath>
       ))}
 
-      {/* Blueprint crosshatch */}
+      {/* Blueprint crosshatch — active/complete rings only */}
       {!isThumbnail && (
         <pattern id="coneHatch" patternUnits="userSpaceOnUse" width="5" height="5" patternTransform="rotate(45 0 0)">
           <line x1="0" y1="0" x2="0" y2="5" stroke="rgba(255,255,255,1)" strokeWidth="0.35" />
         </pattern>
       )}
-
-      {/* Interior fill gradient — cone body substance */}
-      <linearGradient id="coneBg" x1="0.5" y1="0" x2="0.5" y2="1">
-        <stop offset="0%"   stopColor="rgba(0,229,255,0.10)" />
-        <stop offset="45%"  stopColor="rgba(0,229,255,0.032)" />
-        <stop offset="100%" stopColor="rgba(0,229,255,0.065)" />
-      </linearGradient>
-      {/* Interior edge gradient — silhouette line glow */}
-      <linearGradient id="coneSillGrad" x1="0.5" y1="0" x2="0.5" y2="1">
-        <stop offset="0%"   stopColor="rgba(0,229,255,0.55)" />
-        <stop offset="60%"  stopColor="rgba(0,229,255,0.30)" />
-        <stop offset="100%" stopColor="rgba(0,229,255,0.10)" />
-      </linearGradient>
     </defs>
   );
 }
@@ -226,9 +210,9 @@ function ConeRing({
   const isPending  = state === "pending";
   const isRetry    = state === "retry";
 
-  const c      = isHardlock ? "#ff3b30" : color;
-  const baseOp = isPending ? 0.10 : isComplete ? 0.82 : isHardlock ? 0.90 : 1.0;
-  const filt   = isHardlock
+  const c = isHardlock ? "#ff3b30" : color;
+
+  const filt = isHardlock
     ? "url(#coneGlowHardlock)"
     : (isActive && synthesizing)
     ? "url(#coneGlowSynth)"
@@ -237,13 +221,14 @@ function ConeRing({
     : undefined;
 
   // ── CSS Rotation ──────────────────────────────────────────────
-  // Alternating direction; duration = seconds per full rotation (spec § 3: 6–12s)
+  // Alternating direction per ring. Pending rings are fully stopped.
+  // Speeds: active=14s, synth=8s, retry=20s — mechanical, not holographic.
   const rotClass = i % 2 === 0 ? "cone-ring-cw" : "cone-ring-ccw";
-  const paused   = isComplete || isHardlock;
-  let rotDur = 72; // pending: barely perceptible drift
+  const paused   = isPending || isComplete || isHardlock;
+  let rotDur = 14;
   if (!paused) {
-    if (isActive)      rotDur = synthesizing ? 4.5 : 9;
-    else if (isRetry)  rotDur = 14;
+    if (isActive)     rotDur = synthesizing ? 8 : 14;
+    else if (isRetry) rotDur = 20;
   }
 
   // ── Retry jitter ─────────────────────────────────────────────
@@ -276,19 +261,21 @@ function ConeRing({
 
   return (
     <g>
-      {/* Floor shadow — 3D depth illusion */}
-      <ellipse
-        cx={CONE_CX} cy={cy + ry * 0.34}
-        rx={rx * 0.88} ry={ry * 0.52}
-        fill="rgba(0,0,0,0.42)"
-        fillOpacity={isPending ? 0.05 : 0.26}
-      />
+      {/* Floor shadow — grounds the ring; hidden for pending (dormant) layers */}
+      {!isPending && (
+        <ellipse
+          cx={CONE_CX} cy={cy + ry * 0.34}
+          rx={rx * 0.88} ry={ry * 0.52}
+          fill="rgba(0,0,0,0.42)"
+          fillOpacity={isActive ? 0.32 : 0.20}
+        />
+      )}
 
       {/*
         3-layer motion stack (outermost → innermost):
         1. Jitter wrapper  — ±oscillation for retry state
-        2. Breathing group — scale 1.0 → 1.015 for active rings (spec § 4)
-        3. Rotation group  — CSS animation, 6–12s per rotation (spec § 3)
+        2. Breathing group — scale 1.0 → 1.015 for active rings
+        3. Rotation group  — CSS animation; paused for pending/complete/hardlock
       */}
       <g style={{ transformOrigin: origin, transform: jDeg !== 0 ? `rotate(${jDeg.toFixed(3)}deg)` : undefined }}>
         <g
@@ -304,72 +291,94 @@ function ConeRing({
             } as React.CSSProperties}
             filter={filt}
           >
-            {/* Back arc (far face, very dim) */}
-            <ellipse cx={CONE_CX} cy={cy} rx={rx} ry={ry}
-              fill="none" stroke={c}
-              strokeWidth={strokeW * 0.42}
-              strokeOpacity={baseOp * 0.12}
-              clipPath={`url(#coneB${i})`}
-            />
-
-            {/* Ring body — primary mass */}
-            <ellipse cx={CONE_CX} cy={cy} rx={rx} ry={ry}
-              fill={isPending ? "transparent" : `${c}2e`}
-              stroke={c}
-              strokeWidth={isActive ? strokeW * 1.25 : strokeW}
-              strokeOpacity={isActive ? 0.88 : isComplete ? 0.72 : baseOp * 0.55}
-            />
-
-            {/* Front arc highlight */}
-            <ellipse cx={CONE_CX} cy={cy} rx={rx} ry={ry}
-              fill="none" stroke={c}
-              strokeWidth={strokeW * 0.30}
-              strokeOpacity={baseOp * 0.42}
-              clipPath={`url(#coneF${i})`}
-            />
-
-            {/* Inner bevel seam — front only */}
-            <ellipse cx={CONE_CX} cy={cy} rx={rx * 0.83} ry={ry * 0.83}
-              fill="none"
-              stroke="rgba(255,255,255,0.045)"
-              strokeWidth={strokeW * 0.18}
-              strokeOpacity={baseOp}
-              clipPath={`url(#coneF${i})`}
-            />
-
-            {/* Blueprint crosshatch texture */}
-            {!isThumbnail && !isPending && (
+            {/* Pending rings: ghost-thin outline only, nothing more */}
+            {isPending ? (
               <ellipse cx={CONE_CX} cy={cy} rx={rx} ry={ry}
-                fill="url(#coneHatch)"
-                fillOpacity={0.032}
-              />
-            )}
-
-            {/* Gear teeth (spec § 2: 40–80, 20–40% opacity) */}
-            {!isThumbnail && (
-              <path d={gearD}
-                fill={isPending ? "none" : `${c}1a`}
+                fill="transparent"
                 stroke={c}
-                strokeWidth={isActive ? 0.8 : 0.55}
-                strokeOpacity={isActive ? 0.55 : isComplete ? baseOp * 0.38 : baseOp * 0.18}
+                strokeWidth={strokeW * 0.5}
+                strokeOpacity={0.06}
               />
-            )}
+            ) : (
+              <>
+                {/* Back arc (far face, very dim) */}
+                <ellipse cx={CONE_CX} cy={cy} rx={rx} ry={ry}
+                  fill="none" stroke={c}
+                  strokeWidth={strokeW * 0.42}
+                  strokeOpacity={isComplete ? 0.08 : 0.12}
+                  clipPath={`url(#coneB${i})`}
+                />
 
-            {/* Radial tick marks */}
-            {!isThumbnail && (
-              <path d={tickD}
-                fill="none"
-                stroke={isPending ? "rgba(255,255,255,0.10)" : c}
-                strokeWidth={0.45}
-                strokeOpacity={isPending ? 0.22 : baseOp * 0.20}
-              />
+                {/* Ring body — primary mass */}
+                <ellipse cx={CONE_CX} cy={cy} rx={rx} ry={ry}
+                  fill={isComplete ? `${c}1a` : `${c}2e`}
+                  stroke={c}
+                  strokeWidth={isActive ? strokeW * 1.25 : strokeW}
+                  strokeOpacity={isActive ? 1.0 : isComplete ? 0.52 : isHardlock ? 0.90 : 0.72}
+                />
+
+                {/* Front arc highlight */}
+                <ellipse cx={CONE_CX} cy={cy} rx={rx} ry={ry}
+                  fill="none" stroke={c}
+                  strokeWidth={strokeW * 0.30}
+                  strokeOpacity={isComplete ? 0.18 : 0.42}
+                  clipPath={`url(#coneF${i})`}
+                />
+
+                {/* Inner bevel seam — front only */}
+                <ellipse cx={CONE_CX} cy={cy} rx={rx * 0.83} ry={ry * 0.83}
+                  fill="none"
+                  stroke="rgba(255,255,255,0.045)"
+                  strokeWidth={strokeW * 0.18}
+                  strokeOpacity={isComplete ? 0.52 : 1.0}
+                  clipPath={`url(#coneF${i})`}
+                />
+
+                {/* Blueprint crosshatch texture */}
+                {!isThumbnail && (
+                  <ellipse cx={CONE_CX} cy={cy} rx={rx} ry={ry}
+                    fill="url(#coneHatch)"
+                    fillOpacity={isComplete ? 0.018 : 0.032}
+                  />
+                )}
+
+                {/* Gear teeth */}
+                {!isThumbnail && (
+                  <path d={gearD}
+                    fill={`${c}1a`}
+                    stroke={c}
+                    strokeWidth={isActive ? 0.8 : 0.55}
+                    strokeOpacity={isActive ? 0.55 : isComplete ? 0.25 : 0.38}
+                  />
+                )}
+
+                {/* Radial tick marks */}
+                {!isThumbnail && (
+                  <path d={tickD}
+                    fill="none"
+                    stroke={c}
+                    strokeWidth={0.45}
+                    strokeOpacity={isActive ? 0.28 : isComplete ? 0.15 : 0.22}
+                  />
+                )}
+              </>
             )}
           </g>
         </g>
       </g>
 
-      {/* ── Static progress arc (spec § 2: never rotates, reads top → CW) ── */}
-      {progress > 0 && (
+      {/* Lock seam — static ellipse drawn OUTSIDE the rotation group.
+          Appears only on completed rings, never rotates, marks the tier as locked. */}
+      {isComplete && (
+        <ellipse cx={CONE_CX} cy={cy} rx={rx * 1.012} ry={ry * 1.012}
+          fill="none" stroke={c}
+          strokeWidth={0.9}
+          strokeOpacity={0.38}
+        />
+      )}
+
+      {/* Static progress arc — never rotates, reads top → CW */}
+      {!isPending && progress > 0 && (
         <ellipse
           cx={CONE_CX} cy={cy} rx={rx} ry={ry}
           fill="none" stroke={c}
@@ -377,14 +386,14 @@ function ConeRing({
           strokeLinecap="round"
           strokeDasharray={`${perim.toFixed(2)} ${perim.toFixed(2)}`}
           strokeDashoffset={dashOff}
-          strokeOpacity={isPending ? 0.45 : isActive ? 0.95 : 0.70}
+          strokeOpacity={isActive ? 0.95 : 0.70}
           transform={`rotate(-90 ${CONE_CX} ${cy})`}
           filter={isActive ? "url(#coneGlowActive)" : isComplete ? "url(#coneGlowSoft)" : undefined}
           style={{ transition: "stroke-dashoffset 0.92s cubic-bezier(0.4, 0, 0.2, 1)" }}
         />
       )}
 
-      {/* Active pulse ring (spec § 4: breathing outer ellipse) */}
+      {/* Active pulse ring — outer breathing ellipse */}
       {isActive && !isThumbnail && (
         <ellipse
           cx={CONE_CX} cy={cy}
@@ -396,11 +405,9 @@ function ConeRing({
         />
       )}
 
-      {/* ── Completion burst flare (spec § 4: radial flare + shockwave) ── */}
-      {/* Rendered OUTSIDE rotation group so it stays static while bursting */}
+      {/* Completion burst flare — rendered outside rotation group */}
       {flashing && (
         <>
-          {/* Primary shockwave ring — fast radial expand */}
           <ellipse
             cx={CONE_CX} cy={cy}
             rx={rx * 1.06} ry={ry * 1.06}
@@ -411,7 +418,6 @@ function ConeRing({
             style={{ transformOrigin: origin } as React.CSSProperties}
             className="cone-completion-flash"
           />
-          {/* Secondary micro-shockwave — slightly offset timing */}
           <ellipse
             cx={CONE_CX} cy={cy}
             rx={rx * 1.12} ry={ry * 1.12}
@@ -451,7 +457,7 @@ export function CodexCone({
   const N     = Math.max(1, tiers.length);
   const rings = useMemo(() => computeConeRings(N), [N]);
 
-  // ── Completion flare tracking (spec § 4: brief burst on tier lock-in) ─
+  // ── Completion flare tracking (brief burst on tier lock-in) ───
   const prevStates    = useRef<string[]>([]);
   const [flashingRings, setFlashingRings] = useState<Set<number>>(new Set());
 
@@ -478,42 +484,19 @@ export function CodexCone({
         newFlash.forEach(i => next.delete(i));
         return next;
       });
-    }, 460); // flash duration matches CSS animation
+    }, 460);
     return () => clearTimeout(timer);
   }, [tiers]);
 
-  // ── Silhouette paths that CONVERGE INTO the wolf apex center ──
-  // The V-lines don't stop at the last ring — they terminate at CONE_APEX_Y,
-  // the wolf center, making the cone a proper machine that "flows into" the wolf.
-  const sillL = [
-    ...rings.map((r, i) => `${i === 0 ? "M" : "L"} ${(CONE_CX - r.rx).toFixed(2)} ${r.cy.toFixed(2)}`),
-    `L ${CONE_CX.toFixed(2)} ${CONE_APEX_Y.toFixed(2)}`,
-  ].join(" ");
-  const sillR = [
-    ...rings.map((r, i) => `${i === 0 ? "M" : "L"} ${(CONE_CX + r.rx).toFixed(2)} ${r.cy.toFixed(2)}`),
-    `L ${CONE_CX.toFixed(2)} ${CONE_APEX_Y.toFixed(2)}`,
-  ].join(" ");
-
-  // Interior polygon, closed at the apex point (true cone body shape)
-  const interior = N >= 2
-    ? [
-        ...rings.map(r => [CONE_CX - r.rx, r.cy]),
-        [CONE_CX, CONE_APEX_Y],
-        ...[...rings].reverse().map(r => [CONE_CX + r.rx, r.cy]),
-      ]
-        .map((p, i) => `${i === 0 ? "M" : "L"} ${(p[0] as number).toFixed(2)} ${(p[1] as number).toFixed(2)}`)
-        .join(" ") + " Z"
-    : "";
-
-  const isRunning   = runState === "running";
-  const isCompleted = runState === "completed" || runState === "completed_with_errors";
+  const isRunning    = runState === "running";
+  const isCompleted  = runState === "completed" || runState === "completed_with_errors";
   const isHardlocked = runState === "hardlocked" || runState === "hardlocked_reviewable";
 
-  // Synthesis CSS class: drives 3-phase convergence animation (spec § 5)
+  // Synthesis CSS class drives 3-phase convergence animation
   const bodyClass = synthesizing ? "cone-synthesizing" : "";
 
-  // Apex lock glow: active during run (pulses more intensely during synthesis)
-  const apexGlowOpacity = isRunning ? (synthesizing ? 0.70 : 0.42) : isCompleted ? 0.28 : 0.08;
+  // Apex lock glow — intensifies during synthesis (0.85) and run (0.42)
+  const apexGlowOpacity = isRunning ? (synthesizing ? 0.85 : 0.42) : isCompleted ? 0.32 : 0.10;
   const apexColor = isHardlocked ? "#ff3b30" : (statusColor || "rgba(0,229,255,1)");
 
   return (
@@ -538,32 +521,12 @@ export function CodexCone({
         </>
       )}
 
-      {/* ── Cone body ── */}
+      {/* ── Cone body — rings form the cone, no outline or fill overlay ── */}
       <g className={bodyClass}>
 
-        {/* Interior fill — always visible; full opacity during run/complete */}
-        {N >= 2 && (
-          <path d={interior} fill="url(#coneBg)" stroke="none"
-            fillOpacity={(isRunning || isCompleted || isHardlocked) ? 1 : 0.30}
-            style={{ transition: "fill-opacity 0.4s ease" }}
-          />
-        )}
-
-        {/* Silhouette edges — always visible; stronger during run/complete */}
-        {N >= 2 && (
-          <>
-            <path d={sillL} fill="none" stroke="url(#coneSillGrad)" strokeWidth={1.8}
-              strokeOpacity={(isRunning || isCompleted || isHardlocked) ? 1 : 0.32}
-              style={{ transition: "stroke-opacity 0.4s ease" }}
-            />
-            <path d={sillR} fill="none" stroke="url(#coneSillGrad)" strokeWidth={1.8}
-              strokeOpacity={(isRunning || isCompleted || isHardlocked) ? 1 : 0.32}
-              style={{ transition: "stroke-opacity 0.4s ease" }}
-            />
-          </>
-        )}
-
-        {/* Rings — rendered top (wide) → bottom (narrow) */}
+        {/* Rings — rendered top (wide) → bottom (narrow).
+            The graduated ring sizes (MAX_RX=200 → MIN_RX=22) create the
+            cone silhouette. No silhouette lines or interior fill are needed. */}
         {rings.map((geo, i) => (
           <ConeRing
             key={`cr${i}`}
@@ -578,8 +541,7 @@ export function CodexCone({
           />
         ))}
 
-        {/* ── Apex convergence lock — the visual terminal anchor at wolf center ── */}
-        {/* This makes the cone "flow into" the wolf, not just float above it.     */}
+        {/* ── Apex — the visual endpoint the cone funnels into ── */}
 
         {/* Convergence glow halo behind wolf */}
         <ellipse
@@ -592,7 +554,21 @@ export function CodexCone({
           style={{ transition: "fill-opacity 0.6s ease" }}
         />
 
-        {/* Collar rings — mechanical seam rings that transition cone → wolf */}
+        {/* Wolf seat ring — permanent frame around the wolf sigil.
+            Always visible; brightens when analysis is running or complete.
+            This is the visual terminus that the cone feeds into. */}
+        <ellipse
+          cx={CONE_CX} cy={CONE_APEX_Y}
+          rx={108} ry={108 * PERSP * 1.1}
+          fill="none"
+          stroke={apexColor}
+          strokeWidth={1.4}
+          strokeOpacity={(isRunning || isCompleted) ? 0.55 : 0.28}
+          style={{ transition: "stroke-opacity 0.5s ease" }}
+        />
+
+        {/* Collar rings — mechanical seam rings transitioning cone → wolf.
+            Always visible (no run-state gating); decreasing opacity per collar. */}
         {[1.55, 0.95, 0.52].map((s, j) => (
           <ellipse key={`ac${j}`}
             cx={CONE_CX} cy={CONE_APEX_Y + 12 + j * 5}
@@ -601,11 +577,11 @@ export function CodexCone({
             fill="none"
             stroke={apexColor}
             strokeWidth={0.7}
-            strokeOpacity={(0.32 - j * 0.08) * (isRunning || isCompleted ? 1 : 0.4)}
+            strokeOpacity={0.45 - j * 0.10}
           />
         ))}
 
-        {/* Lock node — the single bright point at the apex center */}
+        {/* Lock node — single bright point at apex center */}
         {!isThumbnail && (
           <ellipse
             cx={CONE_CX} cy={CONE_APEX_Y}

@@ -932,8 +932,8 @@ select:focus-visible {
   from { transform: rotate(0deg); }
   to   { transform: rotate(-360deg); }
 }
-.cone-ring-cw  { animation: cone-ring-cw  linear infinite; }
-.cone-ring-ccw { animation: cone-ring-ccw linear infinite; }
+.cone-ring-cw  { animation: cone-ring-cw  cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
+.cone-ring-ccw { animation: cone-ring-ccw cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
 
 /* Active ring breathing pulse (spec § 4: scale 1.0 → 1.015 → 1.0, 2.4s)
    Applied on the breathing wrapper group around the rotation group.       */
