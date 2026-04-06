@@ -1,5 +1,6 @@
 import type { Section } from "./types";
 import { useLocation } from "wouter";
+import { useQuery } from "@tanstack/react-query";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent,
   SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem,
@@ -24,6 +25,89 @@ const CODEX_NAV: {
   { key: "intelligence",   icon: Layers,     label: "Intelligence",  tip: "Side-by-side quality comparison and benchmarks",   path: "/benchmarks" },
   { key: "settings",       icon: Settings,   label: "Settings",      tip: "Profile and account settings",                    path: "/profile" },
 ];
+
+function formatElapsed(createdAt: string): string {
+  const diffMs = Date.now() - new Date(createdAt).getTime();
+  const diffM = Math.floor(diffMs / 60000);
+  if (diffM < 1) return "just now";
+  if (diffM < 60) return `${diffM}m ago`;
+  const diffH = Math.floor(diffM / 60);
+  if (diffH < 24) return `${diffH}h ago`;
+  return `${Math.floor(diffH / 24)}d ago`;
+}
+
+function SessionStatusStrip() {
+  const { data } = useQuery<{
+    sessions: Array<{
+      id: number;
+      status: string;
+      completedCount: number;
+      routePhaseCount: number;
+      createdAt: string;
+    }>;
+  }>({
+    queryKey: ["/api/public/session-history"],
+    staleTime: 30000,
+  });
+
+  const latest = data?.sessions?.[0];
+  if (!latest) return null;
+
+  const pct = latest.routePhaseCount > 0 ? latest.completedCount / latest.routePhaseCount : 0;
+  const r = 7;
+  const circ = 2 * Math.PI * r;
+  const dash = circ * (1 - Math.min(1, pct));
+  const isHardlocked = latest.status === "hardlocked";
+
+  return (
+    <div
+      className="flex items-center gap-2 px-1 py-2"
+      style={{ borderTop: "1px solid rgba(207,164,92,0.07)" }}
+      data-testid="sidebar-session-status-strip"
+    >
+      <svg width="18" height="18" viewBox="0 0 18 18" className="shrink-0">
+        <circle
+          cx="9" cy="9" r={r}
+          fill="none"
+          stroke="rgba(207,164,92,0.08)"
+          strokeWidth="2"
+        />
+        <circle
+          cx="9" cy="9" r={r}
+          fill="none"
+          stroke={isHardlocked ? "rgba(239,68,68,0.60)" : "rgba(207,164,92,0.65)"}
+          strokeWidth="2"
+          strokeDasharray={circ}
+          strokeDashoffset={dash}
+          strokeLinecap="round"
+          style={{ transform: "rotate(-90deg)", transformOrigin: "9px 9px" }}
+        />
+      </svg>
+      <div className="flex flex-col min-w-0 flex-1">
+        <span
+          className="font-mono text-[8px] tracking-[0.12em] uppercase truncate"
+          style={{ color: "rgba(207,164,92,0.55)" }}
+          data-testid="text-sidebar-tiers-complete"
+        >
+          {latest.completedCount}/{latest.routePhaseCount} tiers
+        </span>
+        <span
+          className="font-mono text-[8px] tracking-[0.08em] truncate"
+          style={{ color: "rgba(207,164,92,0.28)" }}
+          data-testid="text-sidebar-elapsed"
+        >
+          {formatElapsed(latest.createdAt)}
+        </span>
+      </div>
+      <span
+        className={isHardlocked ? "codex-badge-hardlock text-[7px]" : "codex-badge-complete text-[7px]"}
+        style={{ flexShrink: 0 }}
+      >
+        {isHardlocked ? "LOCK" : "DONE"}
+      </span>
+    </div>
+  );
+}
 
 export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick, isAuthenticated, onLogout, onOpenShortcuts, accessToken, maxUses }: { activeSection: Section; onSelect: (s: Section) => void; onCogClick: () => void; onApiAccessClick: () => void; isAuthenticated: boolean; onLogout: () => void; onOpenShortcuts?: () => void; accessToken?: string | null; maxUses?: number | null }) {
   const [location, setLocation] = useLocation();
@@ -148,7 +232,9 @@ export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccess
 
       <SidebarFooter style={{ borderTop: "1px solid rgba(207,164,92,0.10)", padding: "10px 12px 12px" }}>
         <div className="flex flex-col gap-0.5">
-          <div className="flex items-center justify-between mb-1.5">
+          <SessionStatusStrip />
+
+          <div className="flex items-center justify-between mb-1.5 mt-1">
             <span className="text-[9px] font-mono font-medium uppercase tracking-[0.22em]" style={{ color: "rgba(207,164,92,0.30)" }}>Status</span>
             <div className="flex items-center gap-1.5">
               <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "rgba(207,164,92,0.80)", boxShadow: "0 0 5px rgba(207,164,92,0.55)" }} />

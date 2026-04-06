@@ -62,7 +62,7 @@ export default function NotFound() {
           style={{ color: "rgba(207,164,92,0.90)", textShadow: "0 0 24px rgba(207,164,92,0.16)" }}
           data-testid="heading-not-found"
         >
-          Route Unregistered
+          404 — SIGNAL LOST
         </h1>
 
         <p

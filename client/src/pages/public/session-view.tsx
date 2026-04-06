@@ -1852,7 +1852,7 @@ export default function SessionView() {
       <CodexSessionHeader
         title={`Session #${data.sessionId}`}
         subtitle={data.routeProfile}
-        sessionId={String(data.sessionId)}
+        sessionId={data.sessionId.toString(16).toUpperCase()}
         runState={mapSessionRunState(data.status)}
         onBack={() => setLocation("/session-history")}
         showTagline
