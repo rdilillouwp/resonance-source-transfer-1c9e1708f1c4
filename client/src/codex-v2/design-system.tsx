@@ -420,6 +420,36 @@ export function CodexConeThumb({ runState = "completed", size = 22 }: { runState
   );
 }
 
+// ─── CodexWaveform ────────────────────────────────────────────────────────────
+export function CodexWaveform({ active = false, synthesizing = false }: { active?: boolean; synthesizing?: boolean }) {
+  const color = synthesizing ? "rgba(168,85,247,0.70)" : "rgba(207,164,92,0.55)";
+  const barCount = 20;
+  const heights = Array.from({ length: barCount }, (_, i) => Math.abs(Math.sin(i * 0.62)) * 14 + 4);
+  return (
+    <>
+      <style>{`
+        @keyframes cwf-pulse {
+          0%,100% { transform: scaleY(1); }
+          50% { transform: scaleY(0.18); }
+        }
+      `}</style>
+      <div className="flex items-end gap-[2px]" style={{ height: 20 }}>
+        {heights.map((h, i) => (
+          <div key={i} style={{
+            width: 3,
+            height: active ? h : 3,
+            background: color,
+            borderRadius: 1,
+            transformOrigin: "bottom",
+            animation: active ? `cwf-pulse ${0.8 + (i % 5) * 0.14}s ease-in-out ${(i * 0.055) % 0.55}s infinite` : "none",
+            transition: "height 0.4s ease",
+          }} />
+        ))}
+      </div>
+    </>
+  );
+}
+
 // ─── Nav items ────────────────────────────────────────────────────────────────
 const PUBLIC_NAV = [
   { key: "overview", label: "OVERVIEW", icon: Activity, path: "/" },

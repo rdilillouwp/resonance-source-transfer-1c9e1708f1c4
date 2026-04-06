@@ -12,7 +12,7 @@ import {
   TrendingUp, TrendingDown, Minus, Zap, Clock, Activity, Layers, Cpu,
 } from "lucide-react";
 import { CATEGORY_RING_COLORS } from "@/components/resonance/wheelConfig";
-import { CodexShell, CodexPanel, toHexSessionId } from "../design-system";
+import { CodexShell, CodexPanel, CodexConeThumb, toHexSessionId } from "../design-system";
 
 const GOLD = "rgba(207,164,92,";
 
@@ -155,38 +155,59 @@ function OverviewTab({ session, prevSession }: { session: HistorySession; prevSe
         <div className="flex items-center justify-around gap-2">
           {/* Convergence ring + delta */}
           <div className="flex flex-col items-center gap-2" data-testid="stat-convergence">
-            <RingWidget
-              value={convergence}
-              color="rgba(207,164,92,0.85)"
-              label="Convergence"
-            />
+            <RingWidget value={convergence} color="rgba(207,164,92,0.85)" label="Convergence" />
             <DeltaIndicator delta={convergenceDelta} label="convergence" />
+          </div>
+
+          <div className="w-px self-stretch" style={{ background: `${GOLD}0.08)` }} />
+
+          {/* Center: Cone visualization */}
+          <div className="flex flex-col items-center gap-2">
+            <div className="relative flex items-center justify-center rounded-sm"
+              style={{ width: 80, height: 88, background: `${GOLD}0.04)`, border: `1px solid ${GOLD}0.12)` }}>
+              <CodexConeThumb runState={status} size={64} />
+            </div>
+            <span className="font-mono text-[8px] uppercase tracking-[0.14em]"
+              style={{ color: status === "completed" ? "rgba(54,215,183,0.55)" : status === "hardlocked" ? "rgba(220,38,38,0.55)" : `${GOLD}0.40)` }}>
+              {status === "completed" ? "COMPLETE" : status === "hardlocked" ? "HARDLOCKED" : status.toUpperCase()}
+            </span>
           </div>
 
           <div className="w-px self-stretch" style={{ background: `${GOLD}0.08)` }} />
 
           {/* Synthesis quality ring + delta */}
           <div className="flex flex-col items-center gap-2" data-testid="stat-synthesis-quality">
-            <RingWidget
-              value={synthesisQuality}
-              color="rgba(54,215,183,0.85)"
-              label="Synthesis Quality"
-            />
+            <RingWidget value={synthesisQuality} color="rgba(54,215,183,0.85)" label="Synthesis Quality" />
             <DeltaIndicator delta={synthDelta} label="synthesis" />
           </div>
+        </div>
 
+        {/* Stats row */}
+        <div className="mt-4 pt-4 flex items-center justify-around gap-2" style={{ borderTop: `1px solid ${GOLD}0.08)` }}>
           {session.insightCount != null && (
-            <>
-              <div className="w-px self-stretch" style={{ background: `${GOLD}0.08)` }} />
-              <div className="flex flex-col items-center gap-2">
-                <RingWidget
-                  value={Math.min(100, Math.round((session.insightCount / Math.max(1, session.routePhaseCount ?? 21)) * 100))}
-                  color="rgba(168,85,247,0.85)"
-                  label="Insight Density"
-                  sublabel={`${session.insightCount} total`}
-                />
+            <div className="text-center">
+              <div className="font-orbitron text-xl font-bold" style={{ color: "rgba(168,85,247,0.85)" }}>{session.insightCount}</div>
+              <div className="font-mono text-[8px] uppercase tracking-[0.14em] mt-0.5" style={{ color: "rgba(255,255,255,0.28)" }}>Insights</div>
+            </div>
+          )}
+          {session.duration != null && (
+            <div className="text-center">
+              <div className="font-orbitron text-xl font-bold" style={{ color: `${GOLD}0.85)` }}>
+                {String(Math.floor(session.duration / 60)).padStart(2, "0")}:{String(session.duration % 60).padStart(2, "0")}
               </div>
-            </>
+              <div className="font-mono text-[8px] uppercase tracking-[0.14em] mt-0.5" style={{ color: "rgba(255,255,255,0.28)" }}>Duration</div>
+            </div>
+          )}
+          {session.completedCount != null && session.routePhaseCount != null && (
+            <div className="text-center">
+              <div className="font-orbitron text-xl font-bold" style={{ color: "rgba(54,215,183,0.85)" }}>
+                {session.completedCount}/{session.routePhaseCount}
+              </div>
+              <div className="font-mono text-[8px] uppercase tracking-[0.14em] mt-0.5" style={{ color: "rgba(255,255,255,0.28)" }}>Tiers</div>
+            </div>
+          )}
+          {session.insightCount == null && session.duration == null && session.completedCount == null && (
+            <span className="font-mono text-[9px]" style={{ color: "rgba(255,255,255,0.20)" }}>No metrics recorded</span>
           )}
         </div>
       </CodexPanel>

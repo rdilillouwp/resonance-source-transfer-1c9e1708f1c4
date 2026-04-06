@@ -33,12 +33,42 @@ import {
 import { type SelectedAnalysisType } from "@/lib/analysis-types";
 
 import {
-  CodexShell, CodexPanel, CodexButton, CodexSessionStatus, CodexTierStatusList, CodexTierRail,
-  toHexSessionId, type RunBadgeStatus,
+  CodexShell, CodexPanel, CodexButton, CodexSessionStatus, CodexTierRail,
+  CodexWaveform, toHexSessionId, type RunBadgeStatus,
 } from "../design-system";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 const GOLD = "rgba(207,164,92,";
+
+const TIER_COLORS_DS = ["#00e5ff","#8b5cf6","#34d399","#4dd0e1","#f59e0b","#a855f7","#36d7b7","#60a5fa","#f87171","#fbbf24"];
+
+const TIER_DESC_MAP: Record<string, string> = {
+  "INPUT ANALYSIS": "Signal decomposition · sentiment mapping · raw cataloguing",
+  "PATTERN RECOGNITION": "Hierarchy construction · recursive validation · output formation",
+  "PSYCH INFERENCE I": "Deep extraction · causal chain · pattern alignment",
+  "PSYCH INFERENCE II": "Psychographic modeling · neural synthesis · inference binding",
+  "CONSTRAINT AUTHORITY": "Cross-platform integrity · boundary enforcement · constraint mapping",
+  "SYNTHESIS": "Decision binding · harmonic convergence · delivery formation",
+  "READING": "Raw input cataloguing · signal decomposition · sentiment mapping",
+  "ANALYSIS": "Recursive pattern validation · hierarchy construction · output formation",
+  "STRUCTURE": "Bundle construction · variant mapping · suppression risk assessment",
+  "REVIEW": "Cross-platform mapping · constraint boundaries · integrity compilation",
+  "QUALITY": "Final integrity audit · decision binding · delivery localization",
+  "PSYCH": "Deep signal extraction · causal chain analysis · pattern synthesis",
+};
+
+const TIER_GENERIC_DESCS = [
+  "Signal decomposition · sentiment mapping · raw cataloguing",
+  "Recursive validation · hierarchy construction · output formation",
+  "Deep signal extraction · causal chain · pattern alignment",
+  "Neural synthesis · psychographic modeling · inference binding",
+  "Cross-platform integrity · boundary enforcement · constraint mapping",
+  "Decision binding · harmonic convergence · delivery formation",
+  "Extended analysis · depth routing · signal amplification",
+  "Pattern cascade · inference expansion · node synthesis",
+  "Convergence binding · validation sweep · output crystallization",
+  "Terminal synthesis · final arbiter · delivery formation",
+];
 const TOTAL_PHASES = 10;
 const POLLING_INTERVAL_ACTIVE_MS = 2200;
 const POLLING_INTERVAL_IDLE_MS = 8000;
@@ -1281,20 +1311,8 @@ export default function CodexHome() {
             )}
           </div>
 
-          {/* ── Below-cone modules: Session Status + CURRENT FOCUS + LIVE SYSTEM FEED ── */}
+          {/* ── Below-cone modules: CURRENT FOCUS + LIVE SYSTEM FEED ── */}
           <div className="px-5 pb-5 space-y-4" style={{ borderTop: `1px solid ${GOLD}0.06)` }}>
-            {/* Session Status */}
-            <div className="pt-4 hidden md:block">
-              <CodexSessionStatus
-                progressPct={Math.round(smoothProgress * 100)}
-                tiersComplete={completedCount}
-                tiersTotal={mainRoutePhaseCount}
-                elapsedSeconds={elapsedSeconds}
-                etaSeconds={typeof etaSecs === "number" ? etaSecs : null}
-                synthesizing={synthesizing}
-                runState={runState}
-              />
-            </div>
 
             {/* CURRENT FOCUS */}
             {(() => {
@@ -1346,25 +1364,115 @@ export default function CodexHome() {
           </div>
         </div>
 
-        {/* ── RIGHT: Tier status panel ── */}
-        <div className="hidden md:flex flex-col shrink-0 overflow-y-auto p-4 space-y-4"
-          style={{ width: 248, borderLeft: `1px solid ${GOLD}0.10)`, background: "rgba(4,6,9,0.50)" }}
+        {/* ── RIGHT: Processing Tiers + Session Status ── */}
+        <div className="hidden md:flex flex-col shrink-0"
+          style={{ width: 284, borderLeft: `1px solid ${GOLD}0.10)`, background: "rgba(4,6,9,0.65)" }}
           data-testid="panel-tier-status"
         >
-          <CodexTierStatusList tiers={tierStatusItems} />
+          {/* Header */}
+          <div className="flex items-center justify-between px-4 py-3 shrink-0"
+            style={{ borderBottom: `1px solid ${GOLD}0.08)`, background: "rgba(4,6,9,0.80)" }}>
+            <span className="font-mono text-[9px] uppercase tracking-[0.22em]" style={{ color: `${GOLD}0.40)` }}>PROCESSING TIERS</span>
+            <span className="font-mono text-[9px] tabular-nums font-bold" style={{ color: `${GOLD}0.35)` }}>
+              {completedCount}/{mainRoutePhaseCount}
+            </span>
+          </div>
 
-          {/* Protocol manifest (compact) */}
-          {enginePhaseTimeline.length > 0 && (
-            <div style={{ borderTop: `1px solid ${GOLD}0.08)` }} className="pt-4">
-              <ProtocolManifest
-                phaseTimeline={enginePhaseTimeline}
-                runState={runState}
-                synthesizing={synthesizing}
-                elapsedSeconds={elapsedSeconds}
-                compact={true}
-              />
+          {/* Tier list */}
+          <div className="flex-1 overflow-y-auto scrollbar-hide">
+            {tierStatusItems.map((tier, i) => {
+              const desc = TIER_DESC_MAP[tier.label.toUpperCase()] ?? TIER_GENERIC_DESCS[i % TIER_GENERIC_DESCS.length];
+              const isActive = tier.state === "active";
+              const isComplete = tier.state === "complete";
+              const isHardlock = tier.state === "hardlock";
+              const isRetry = tier.state === "retry";
+              const filledPct = isComplete ? 100 : Math.round(tier.progress * 100);
+              const color = isHardlock ? "#dc2626" : isRetry ? "#f59e0b" : TIER_COLORS_DS[i % TIER_COLORS_DS.length];
+              return (
+                <div key={i} className="px-4 py-3" style={{ borderBottom: `1px solid ${GOLD}0.04)` }}
+                  data-testid={`tier-detail-${i}`}>
+                  <div className="flex items-start gap-3">
+                    {/* Number badge */}
+                    <div className="w-5 h-5 rounded-sm shrink-0 flex items-center justify-center mt-0.5"
+                      style={{
+                        background: isActive ? `${GOLD}0.10)` : isComplete ? "rgba(54,215,183,0.06)" : "rgba(255,255,255,0.02)",
+                        border: `1px solid ${isActive ? `${GOLD}0.30)` : isComplete ? "rgba(54,215,183,0.18)" : `${GOLD}0.07)`}`,
+                      }}>
+                      <span className="font-mono text-[8px] font-bold"
+                        style={{ color: isActive ? `${GOLD}0.90)` : isComplete ? "rgba(54,215,183,0.70)" : "rgba(255,255,255,0.18)" }}>
+                        {i + 1}
+                      </span>
+                    </div>
+                    {/* Info */}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between mb-0.5">
+                        <span className="font-mono text-[9px] font-bold uppercase tracking-[0.06em] truncate"
+                          style={{ color: isActive ? "rgba(229,233,240,0.92)" : isComplete ? "rgba(54,215,183,0.60)" : "rgba(229,233,240,0.25)" }}>
+                          {tier.label}
+                        </span>
+                        <span className="font-mono text-[8px] ml-1 shrink-0"
+                          style={{ color: isComplete ? "rgba(54,215,183,0.60)" : isActive ? color : `${GOLD}0.20)` }}>
+                          {isComplete ? "✓" : isHardlock ? "LOCK" : isRetry ? "RETRY" : isActive ? `${filledPct}%` : "—"}
+                        </span>
+                      </div>
+                      <div className="font-mono text-[8px] mb-2 leading-snug"
+                        style={{ color: isActive ? "rgba(229,233,240,0.32)" : "rgba(229,233,240,0.14)" }}>
+                        {desc}
+                      </div>
+                      <div className="h-[3px] rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.05)" }}>
+                        <div className="h-full rounded-full transition-all duration-700"
+                          style={{
+                            width: `${filledPct}%`,
+                            background: isComplete ? "rgba(54,215,183,0.45)" : isActive ? `linear-gradient(90deg, ${color}66, ${color})` : "transparent",
+                            boxShadow: isActive ? `0 0 6px ${color}55` : "none",
+                          }} />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+            {/* Placeholder skeleton when no tiers yet */}
+            {tierStatusItems.length === 0 && Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="px-4 py-3" style={{ borderBottom: `1px solid ${GOLD}0.04)` }}>
+                <div className="flex items-start gap-3">
+                  <div className="w-5 h-5 rounded-sm shrink-0 flex items-center justify-center mt-0.5"
+                    style={{ background: "rgba(255,255,255,0.02)", border: `1px solid ${GOLD}0.07)` }}>
+                    <span className="font-mono text-[8px]" style={{ color: "rgba(255,255,255,0.14)" }}>{i + 1}</span>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="h-2 rounded-sm mb-1.5 animate-pulse" style={{ background: "rgba(255,255,255,0.04)", width: `${50 + i * 7}%` }} />
+                    <div className="h-1.5 rounded-sm mb-2 animate-pulse" style={{ background: "rgba(255,255,255,0.03)", width: "85%" }} />
+                    <div className="h-[3px] rounded-full" style={{ background: "rgba(255,255,255,0.04)" }} />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Session Status + Waveform */}
+          <div className="shrink-0 px-4 py-4 space-y-4" style={{ borderTop: `1px solid ${GOLD}0.10)`, background: "rgba(4,6,9,0.80)" }}>
+            <CodexSessionStatus
+              progressPct={Math.round(smoothProgress * 100)}
+              tiersComplete={completedCount}
+              tiersTotal={mainRoutePhaseCount}
+              elapsedSeconds={elapsedSeconds}
+              etaSeconds={typeof etaSecs === "number" ? etaSecs : null}
+              synthesizing={synthesizing}
+              runState={runState}
+            />
+            <div>
+              <CodexWaveform active={runState === "running" || synthesizing} synthesizing={synthesizing} />
+              <p className="font-mono text-[8px] mt-2 leading-relaxed" style={{ color: `${GOLD}0.28)` }}>
+                {synthesizing
+                  ? "SYNTHESIS IN PROGRESS — All tiers pulling in harmonic convergence."
+                  : runState === "hardlocked" ? "HARDLOCKED — Protocol constraints triggered. Intervention required."
+                  : runState === "running" ? "LIVE EXECUTION — The Codex is thinking."
+                  : isFinished ? "ANALYSIS COMPLETE — Output formation successful."
+                  : "AWAITING INPUT — Protocol ready for new analysis."}
+              </p>
             </div>
-          )}
+          </div>
         </div>
       </div>
 
