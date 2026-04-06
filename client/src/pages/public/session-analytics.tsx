@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { CATEGORY_RING_COLORS } from "@/components/resonance/wheelConfig";
+import { CodexPageHeader } from "@/components/codex/CodexSessionHeader";
 
 interface TierBreakdownEntry {
   tier: string;
@@ -487,29 +488,15 @@ export default function SessionAnalyticsPage() {
   return (
     <div
       className="min-h-screen flex flex-col"
-      style={{ background: "#060910", color: "rgba(229,233,240,0.85)" }}
+      style={{ color: "rgba(229,233,240,0.85)" }}
     >
       <div className="flex-1 max-w-3xl mx-auto w-full px-4 py-8 pb-24">
-        <div className="mb-8">
-          <div className="flex items-center gap-3 mb-2">
-            <div
-              className="w-8 h-8 rounded-md flex items-center justify-center"
-              style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)" }}
-            >
-              <BarChart3 className="w-4 h-4" style={{ color: "#00e5ff" }} />
-            </div>
-            <h1
-              className="font-orbitron text-xl font-bold tracking-[0.14em] uppercase"
-              style={{ color: "#00e5ff" }}
-              data-testid="heading-session-analytics"
-            >
-              SESSION ANALYTICS
-            </h1>
-          </div>
-          <p className="font-mono text-[11px] tracking-[0.12em] uppercase" style={{ color: "rgba(0,229,255,0.4)" }}>
-            Per-session metrics · Convergence analysis
-          </p>
-        </div>
+        <CodexPageHeader
+          icon={<BarChart3 className="w-4 h-4" style={{ color: "rgba(207,164,92,0.70)" }} />}
+          title="Session Analytics"
+          subtitle="Per-session metrics · Convergence analysis"
+          className="mb-8"
+        />
 
         {!isAuthenticated && (
           <div
