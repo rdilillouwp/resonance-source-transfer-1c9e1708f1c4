@@ -587,8 +587,8 @@ export function CodexCone({
               transform: `translate(${(CONE_CX - cursorRing.rx).toFixed(2)}px, ${cursorRing.cy.toFixed(2)}px)`,
               transition: "transform 0.8s cubic-bezier(0.4, 0, 0.2, 1)",
             }}>
-              <ellipse cx={0} cy={0} rx={5} ry={3}
-                fill={apexColor} fillOpacity={0.92}
+              <ellipse cx={0} cy={0} rx={5} ry={4}
+                fill="#00e5ff" fillOpacity={0.92}
                 filter="url(#coneGlowActive)"
               />
             </g>
