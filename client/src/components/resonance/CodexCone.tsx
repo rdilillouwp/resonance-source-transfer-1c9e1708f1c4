@@ -268,7 +268,7 @@ function ConeRing({
           cx={CONE_CX} cy={cy + ry * 0.34}
           rx={rx * 0.88} ry={ry * 0.52}
           fill="rgba(0,0,0,0.42)"
-          fillOpacity={isActive ? 0.32 : 0.20}
+          fillOpacity={isActive ? 0.26 : 0.20}
         />
       )}
 
@@ -371,10 +371,10 @@ function ConeRing({
       {/* Lock seam — static ellipse drawn OUTSIDE the rotation group.
           Appears only on completed rings, never rotates, marks the tier as locked. */}
       {isComplete && (
-        <ellipse cx={CONE_CX} cy={cy} rx={rx * 1.012} ry={ry * 1.012}
+        <ellipse cx={CONE_CX} cy={cy} rx={rx * 1.01} ry={ry * 1.01}
           fill="none" stroke={c}
-          strokeWidth={0.9}
-          strokeOpacity={0.38}
+          strokeWidth={0.8}
+          strokeOpacity={0.35}
         />
       )}
 
