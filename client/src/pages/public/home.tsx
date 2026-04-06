@@ -1165,6 +1165,8 @@ export default function PublicHome() {
     return Math.min((completedCount + 0.5) / mainRoutePhaseCount, 1);
   }, [completedCount, mainRoutePhaseCount, runState, synthesizing]);
 
+  const narrowRails = typeof window !== "undefined" && window.innerWidth < 640;
+
   const [execEngineSize, setExecEngineSize] = useState(() => {
     const w = typeof window !== "undefined" ? window.innerWidth : 1024;
     const h = typeof window !== "undefined" ? window.innerHeight : 800;
@@ -1172,19 +1174,19 @@ export default function PublicHome() {
     if (w < 480 || h < 500) size = 260;
     else if (w < 640) size = Math.min(w - 32, 340);
     else if (w < 1024) size = 400;
-    else size = 520;
-    return Math.min(size, Math.floor(h * 0.70));
+    else size = 540;
+    return Math.min(size, Math.floor(h * 0.72));
   });
 
   useEffect(() => {
     function handleResize() {
       const w = window.innerWidth;
       const h = window.innerHeight;
-      let size = 520;
+      let size = 540;
       if (w < 480 || h < 500) size = 260;
       else if (w < 640) size = Math.min(w - 32, 340);
       else if (w < 1024) size = 400;
-      setExecEngineSize(Math.min(size, Math.floor(h * 0.70)));
+      setExecEngineSize(Math.min(size, Math.floor(h * 0.72)));
     }
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
@@ -1538,10 +1540,10 @@ export default function PublicHome() {
                           style={{ background: "radial-gradient(ellipse at 50% 60%, rgba(0,229,255,0.04) 0%, transparent 65%)", marginBottom: 0 }}>
                           {/* 3-zone layout: ConeLegend | cone | AnalysisSpine */}
                           <div className="flex items-start justify-center gap-2 relative">
-                            {/* Left rail: tier legend — hidden on small screens */}
+                            {/* Left rail: tier legend — collapsed on narrow screens */}
                             {runState === "running" && !isFinished && engineTiers.length > 0 && (
-                              <div className="hidden sm:flex items-start self-start" style={{ paddingTop: Math.max(20, execEngineSize * 0.055) }}>
-                                <ConeLegend tiers={engineTiers} onFocusTier={i => focusTierFnRef.current?.(i)} />
+                              <div className="flex items-start self-start" style={{ paddingTop: Math.max(20, execEngineSize * 0.055) }}>
+                                <ConeLegend tiers={engineTiers} onFocusTier={i => focusTierFnRef.current?.(i)} initialCollapsed={narrowRails} />
                               </div>
                             )}
                             {/* Center: WheelLegend + Cone */}
@@ -1562,9 +1564,9 @@ export default function PublicHome() {
                                 onRegisterFocusTier={fn => { focusTierFnRef.current = fn; }}
                               />
                             </div>
-                            {/* Right rail: analysis spine — hidden on small screens */}
+                            {/* Right rail: analysis spine — collapsed on narrow screens */}
                             {runState === "running" && !isFinished && (
-                              <div className="hidden sm:flex items-start self-start" style={{ paddingTop: Math.max(20, execEngineSize * 0.055) }}>
+                              <div className="flex items-start self-start" style={{ paddingTop: Math.max(20, execEngineSize * 0.055) }}>
                                 <AnalysisSpine
                                   runState={runState}
                                   status={status}
@@ -1578,6 +1580,7 @@ export default function PublicHome() {
                                   onNotifyEmailChange={setNotifyEmail}
                                   stopping={stopping}
                                   onStop={() => setShowStopConfirm(true)}
+                                  initialCollapsed={narrowRails}
                                 />
                               </div>
                             )}

@@ -5,10 +5,11 @@ import type { ConeTier } from "./coneConfig";
 interface ConeLegendProps {
   tiers: ConeTier[];
   onFocusTier?: (i: number) => void;
+  initialCollapsed?: boolean;
 }
 
-export function ConeLegend({ tiers, onFocusTier }: ConeLegendProps) {
-  const [collapsed, setCollapsed] = useState(false);
+export function ConeLegend({ tiers, onFocusTier, initialCollapsed = false }: ConeLegendProps) {
+  const [collapsed, setCollapsed] = useState(initialCollapsed);
 
   if (collapsed) {
     return (

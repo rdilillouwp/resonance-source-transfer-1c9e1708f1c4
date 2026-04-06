@@ -118,6 +118,7 @@ interface AnalysisSpineProps {
   onNotifyEmailChange?: (email: string) => void;
   stopping: boolean;
   onStop: () => void;
+  initialCollapsed?: boolean;
 }
 
 export function AnalysisSpine({
@@ -133,8 +134,9 @@ export function AnalysisSpine({
   onNotifyEmailChange,
   stopping,
   onStop,
+  initialCollapsed = false,
 }: AnalysisSpineProps) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [emailSaved, setEmailSaved] = useState(false);
   const [expandedRow, setExpandedRow] = useState<number | null>(null);
   const [adminExpanded, setAdminExpanded] = useState(false);
@@ -181,13 +183,15 @@ export function AnalysisSpine({
 
   const elapsedLabel = fmtMM_SS(elapsedSeconds);
 
+  const activeStepId = activeStep?.id ?? null;
+
   useEffect(() => {
     if (feedRef.current) {
       const activeEl = feedRef.current.querySelector('[data-active="true"]');
       if (activeEl) activeEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
       else feedRef.current.scrollTop = feedRef.current.scrollHeight;
     }
-  }, [activity.length]);
+  }, [activity.length, activeStepId]);
 
   const bColor = badgeColor(badge);
   const TRACK_H = 200;
