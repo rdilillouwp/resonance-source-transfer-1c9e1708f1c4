@@ -1020,3 +1020,32 @@ select:focus-visible {
   animation: cone-data-sweep-kf 3s linear infinite;
 }
 
+
+/* Gyroscope ring animations */
+.gyro-ring-outer {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: gyro-spin-y 14s linear infinite;
+}
+.gyro-ring-mid {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: gyro-spin-x 9s linear infinite reverse;
+}
+.gyro-ring-inner {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: gyro-spin-z 5s linear infinite;
+}
+@keyframes gyro-spin-y {
+  from { transform: rotateY(0deg); }
+  to   { transform: rotateY(360deg); }
+}
+@keyframes gyro-spin-x {
+  from { transform: rotateX(0deg); }
+  to   { transform: rotateX(-360deg); }
+}
+@keyframes gyro-spin-z {
+  from { transform: rotateZ(0deg); }
+  to   { transform: rotateZ(360deg); }
+}

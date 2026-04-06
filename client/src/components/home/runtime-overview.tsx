@@ -1,17 +1,10 @@
 import { useRuntimeStats } from "@/hooks/use-runtime-stats";
-import CircularProtocolEngine from "@/components/CircularProtocolEngine";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Terminal, Zap, Search, BarChart3, GitCompareArrows, Sparkles, Brain, ShieldCheck } from "lucide-react";
 import { useMemo } from "react";
-import { WheelLegend } from "./wheel-legend";
 import { ExamplePreviewButton } from "./example-preview";
-
-const IDLE_PHASE_TIMELINE = Array.from({ length: 36 }, (_, i) => ({
-  phaseNumber: i + 1,
-  state: (i < 9 ? "complete" : i === 9 ? "processing" : "pending") as "complete" | "processing" | "pending",
-  retries: 0,
-}));
+import { GyroscopeViz } from "@/components/resonance/GyroscopeViz";
 
 export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => void }) {
   const { tierTimes } = useRuntimeStats();
@@ -95,12 +88,9 @@ export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: (
             </div>
           </div>
 
-          {/* ── Engine Accent ── */}
+          {/* ── Gyroscope Accent ── */}
           <div className="flex flex-col items-center">
-            <div className="flex justify-end w-full px-2 mb-1">
-              <WheelLegend />
-            </div>
-            <CircularProtocolEngine phaseTimeline={IDLE_PHASE_TIMELINE} runState="running" completedCount={9} size={idleEngineSize} />
+            <GyroscopeViz size={idleEngineSize} />
           </div>
 
           {/* ── What is RESONANCE ── */}
