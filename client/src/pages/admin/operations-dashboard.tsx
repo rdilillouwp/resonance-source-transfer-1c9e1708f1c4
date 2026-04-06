@@ -417,7 +417,7 @@ export default function OperationsDashboard() {
               <div key={s.id}>
                 <div
                   className={`grid grid-cols-7 px-4 py-2.5 border-b border-white/5 text-xs font-mono transition-colors cursor-pointer ${
-                    expandedSession === s.id ? "bg-[rgba(207,164,92,0.08)][0.06]" : i % 2 === 0 ? "bg-transparent" : "bg-white/[0.015]"
+                    expandedSession === s.id ? "bg-[rgba(207,164,92,0.07)]" : i % 2 === 0 ? "bg-transparent" : "bg-white/[0.015]"
                   } hover:bg-white/[0.04]`}
                   onClick={() => setExpandedSession(expandedSession === s.id ? null : s.id)}
                   data-testid={`row-session-${s.id}`}
