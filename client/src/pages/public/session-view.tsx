@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, type ComponentPropsWithoutRef, useRef } from "react";
 import ReactMarkdown from "react-markdown";
-import { useParams } from "wouter";
+import { useParams, useLocation } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { startBehavioralTracking, stopBehavioralTracking, trackSaveBookmark, trackShare } from "@/lib/behavioral-tracker";
@@ -18,6 +18,7 @@ import { useToast } from "@/hooks/use-toast";
 import { PhaseTimelineStrip, CertificationSeal, AtAGlanceBar, ConfidenceSeal, UncertaintySection, ScopeConstraintsBanner, ContradictionFlagsPanel } from "@/components/shared/session-result-components";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { buildProtocolOutputSections, buildExportTraceLines, triggerTextDownload, toAsciiSafe } from "@/lib/export-utils";
+import { CodexSessionHeader } from "@/components/codex/CodexSessionHeader";
 import { DiffPanel } from "@/components/diff-panel";
 import { AdminReportPanel } from "@/components/admin-report-panel";
 
@@ -1620,9 +1621,16 @@ function AdminPasswordGate({
   );
 }
 
+function mapSessionRunState(status: "completed" | "hardlocked"): { label: string; state: "complete" | "hardlock" } {
+  return status === "hardlocked"
+    ? { label: "HARDLOCK", state: "hardlock" }
+    : { label: "COMPLETE", state: "complete" };
+}
+
 export default function SessionView() {
   const params = useParams<{ id: string }>();
   const sessionId = Number(params.id);
+  const [, setLocation] = useLocation();
   const { toast } = useToast();
   const [requestAccessOpen, setRequestAccessOpen] = useState(false);
   const [hardlockNoticeOpen, setHardlockNoticeOpen] = useState(false);
@@ -1803,7 +1811,7 @@ export default function SessionView() {
   const hasDetails = Boolean(effectiveData.proof || (effectiveData.phaseTimeline?.length ?? 0) > 0);
 
   return (
-    <div className="min-h-screen" style={{ background: "#060d14" }}>
+    <div className="min-h-screen">
       {data.isAdmin && viewingAsUser && adminReportUnlocked && (
         <div
           className="fixed bottom-0 left-0 right-0 z-50 flex items-center justify-between px-5 py-3"
@@ -1841,16 +1849,20 @@ export default function SessionView() {
         <div className="absolute bottom-[10%] right-[10%] w-[500px] h-[400px] ambient-glow-amber" />
       </div>
 
-      <div className="relative z-10 max-w-4xl mx-auto px-4 py-8">
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-3">
-            <Shield className="w-5 h-5" style={{ color: "#00e5ff" }} />
-            <span className="font-orbitron text-sm tracking-[0.2em]" style={{ color: "rgba(0,229,255,0.6)" }}>
-              RESONANCE
-            </span>
-          </div>
-          <div className="flex gap-2 items-center">
-            <div className="flex items-center rounded-lg overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.2)" }} data-testid="selector-display-mode">
+      <CodexSessionHeader
+        title={`Session #${data.sessionId}`}
+        subtitle={data.routeProfile}
+        sessionId={String(data.sessionId)}
+        runState={mapSessionRunState(data.status)}
+        onBack={() => setLocation("/session-history")}
+        showTagline
+        right={
+          <div className="flex gap-1.5 items-center">
+            <div
+              className="flex items-center rounded-sm overflow-hidden"
+              style={{ border: "1px solid rgba(207,164,92,0.15)" }}
+              data-testid="selector-display-mode"
+            >
               {(["QUICK", "STANDARD", "DEEP"] as const).map((mode) => {
                 const active = (selectedDisplayMode || data?.displayMode || "STANDARD") === mode;
                 return (
@@ -1865,51 +1877,59 @@ export default function SessionView() {
                         body: JSON.stringify({ displayMode: mode }),
                       }).catch(() => {});
                     }}
-                    className="px-2.5 py-1 text-xs font-medium transition-colors"
+                    className="px-2 py-1 font-mono text-[10px] tracking-[0.10em] transition-colors"
                     style={{
-                      background: active ? "rgba(0,229,255,0.15)" : "transparent",
-                      color: active ? "#00e5ff" : "rgba(0,229,255,0.4)",
+                      background: active ? "rgba(207,164,92,0.12)" : "transparent",
+                      color: active ? "rgba(207,164,92,0.85)" : "rgba(207,164,92,0.35)",
                     }}
                     data-testid={`button-display-mode-${mode.toLowerCase()}`}
                   >
-                    {mode === "QUICK" ? "Quick" : mode === "STANDARD" ? "Standard" : "Deep"}
+                    {mode === "QUICK" ? "QK" : mode === "STANDARD" ? "STD" : "DP"}
                   </button>
                 );
               })}
             </div>
-            <Button
-              variant="outline"
-              size="sm"
+            <button
               onClick={handleCopyLink}
-              className="gap-1.5 text-sm border-[#00e5ff]/20 text-[#00e5ff]/70 hover:bg-[#00e5ff]/10 hover:text-[#00e5ff]"
+              className="flex items-center gap-1 px-2 py-1 rounded-sm font-mono text-[10px] tracking-[0.08em] transition-all"
+              style={{ color: "rgba(207,164,92,0.50)", border: "1px solid rgba(207,164,92,0.12)" }}
+              onMouseEnter={e => (e.currentTarget.style.color = "rgba(207,164,92,0.85)")}
+              onMouseLeave={e => (e.currentTarget.style.color = "rgba(207,164,92,0.50)")}
               data-testid="button-copy-link"
+              title="Copy share link"
             >
-              <Copy className="w-3.5 h-3.5" /> Share
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
+              <Copy className="w-3 h-3" /> Share
+            </button>
+            <button
               onClick={handleExportReport}
-              className="gap-1.5 text-sm border-[#00e5ff]/20 text-[#00e5ff]/70 hover:bg-[#00e5ff]/10 hover:text-[#00e5ff]"
+              className="flex items-center gap-1 px-2 py-1 rounded-sm font-mono text-[10px] tracking-[0.08em] transition-all"
+              style={{ color: "rgba(207,164,92,0.50)", border: "1px solid rgba(207,164,92,0.12)" }}
+              onMouseEnter={e => (e.currentTarget.style.color = "rgba(207,164,92,0.85)")}
+              onMouseLeave={e => (e.currentTarget.style.color = "rgba(207,164,92,0.50)")}
               data-testid="button-export-report"
+              title="Export report"
             >
-              <Download className="w-3.5 h-3.5" /> Export Report
-            </Button>
+              <Download className="w-3 h-3" /> Export
+            </button>
             {data?.status === "completed" && (
-              <Button
-                variant="outline"
-                size="sm"
+              <button
                 onClick={handleDownloadCertificate}
                 disabled={downloadingCert}
-                className="gap-1.5 text-sm border-[#00e5ff]/20 text-[#00e5ff]/70 hover:bg-[#00e5ff]/10 hover:text-[#00e5ff]"
+                className="flex items-center gap-1 px-2 py-1 rounded-sm font-mono text-[10px] tracking-[0.08em] transition-all disabled:opacity-40"
+                style={{ color: "rgba(207,164,92,0.50)", border: "1px solid rgba(207,164,92,0.12)" }}
+                onMouseEnter={e => (e.currentTarget.style.color = "rgba(207,164,92,0.85)")}
+                onMouseLeave={e => (e.currentTarget.style.color = "rgba(207,164,92,0.50)")}
                 data-testid="button-download-certificate"
+                title="Download certificate"
               >
-                {downloadingCert ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Award className="w-3.5 h-3.5" />} Download Certificate
-              </Button>
+                {downloadingCert ? <Loader2 className="w-3 h-3 animate-spin" /> : <Award className="w-3 h-3" />} Cert
+              </button>
             )}
           </div>
-        </div>
+        }
+      />
 
+      <div className="relative z-10 max-w-4xl mx-auto px-4 py-6">
         <CompactHeader data={effectiveData} />
 
         <DecisionHeadline

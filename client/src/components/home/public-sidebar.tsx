@@ -5,42 +5,44 @@ import {
   SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Activity, Play, Star, Terminal, KeyRound, History, LogOut, BarChart3, BookOpen } from "lucide-react";
-import { NAV_ITEMS_DATA } from "@shared/constants";
+import { Activity, Terminal, KeyRound, History, LogOut, BarChart3, Layers, Settings } from "lucide-react";
 import { PatentNoticeSidebar } from "@/components/patent-notice";
 import { KeyboardShortcutsHint } from "@/components/home/keyboard-shortcuts-sheet";
 import { RecentSessionsPopover } from "@/components/home/recent-sessions";
 
-const ICON_MAP: Record<string, typeof Activity> = {
-  runtime: Activity,
-  execution: Play,
-  reviews: Star,
-  benchmarks: BarChart3,
-};
-
-const EXTERNAL_NAV_KEYS = new Set(["reviews", "benchmarks"]);
-
-export const NAV_ITEMS = NAV_ITEMS_DATA
-  .filter(item => !EXTERNAL_NAV_KEYS.has(item.key))
-  .map(item => ({
-    key: item.key as Section,
-    icon: ICON_MAP[item.key] || Activity,
-    label: item.label,
-    tip: item.tip,
-  }));
-
-const EXTERNAL_NAV_ITEMS = NAV_ITEMS_DATA
-  .filter(item => EXTERNAL_NAV_KEYS.has(item.key))
-  .map(item => ({
-    key: item.key,
-    icon: ICON_MAP[item.key] || Activity,
-    label: item.label,
-    tip: item.tip,
-    path: item.path,
-  }));
+const CODEX_NAV: {
+  key: string;
+  icon: typeof Activity;
+  label: string;
+  tip: string;
+  section?: Section;
+  path?: string;
+}[] = [
+  { key: "overview",       icon: Activity,   label: "Overview",      tip: "Protocol overview and system status",             section: "runtime" },
+  { key: "sessions",       icon: History,    label: "Sessions",      tip: "View your past analysis sessions",                path: "/session-history" },
+  { key: "analytics",      icon: BarChart3,  label: "Analytics",     tip: "Convergence, tier breakdown, and insight metrics", path: "/session-analytics" },
+  { key: "intelligence",   icon: Layers,     label: "Intelligence",  tip: "Side-by-side quality comparison and benchmarks",   path: "/benchmarks" },
+  { key: "settings",       icon: Settings,   label: "Settings",      tip: "Profile and account settings",                    path: "/profile" },
+];
 
 export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick, isAuthenticated, onLogout, onOpenShortcuts, accessToken, maxUses }: { activeSection: Section; onSelect: (s: Section) => void; onCogClick: () => void; onApiAccessClick: () => void; isAuthenticated: boolean; onLogout: () => void; onOpenShortcuts?: () => void; accessToken?: string | null; maxUses?: number | null }) {
   const [location, setLocation] = useLocation();
+
+  function isNavActive(item: typeof CODEX_NAV[0]): boolean {
+    if (item.section) return activeSection === item.section && location === "/";
+    if (item.path) return location === item.path;
+    return false;
+  }
+
+  function handleNavClick(item: typeof CODEX_NAV[0]) {
+    if (item.section) {
+      onSelect(item.section);
+      if (location !== "/") setLocation("/");
+    } else if (item.path) {
+      setLocation(item.path);
+    }
+  }
+
   return (
     <Sidebar style={{ background: "#04060a", borderRight: "1px solid rgba(207,164,92,0.10)" }}>
       <SidebarHeader style={{
@@ -105,18 +107,18 @@ export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccess
           <SidebarGroupContent>
             <SidebarMenu>
               <TooltipProvider delayDuration={400}>
-                {NAV_ITEMS.map((item) => {
-                  const isActive = activeSection === item.key;
+                {CODEX_NAV.map((item) => {
+                  const active = isNavActive(item);
                   return (
                     <SidebarMenuItem key={item.key}>
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <SidebarMenuButton
-                            isActive={isActive}
-                            onClick={() => onSelect(item.key)}
+                            isActive={active}
+                            onClick={() => handleNavClick(item)}
                             data-testid={`nav-${item.key}`}
                             className="font-mono text-[11px] tracking-wider transition-all duration-200 rounded-sm my-0.5"
-                            style={isActive ? {
+                            style={active ? {
                               borderLeft: "2px solid rgba(207,164,92,0.80)",
                               background: "linear-gradient(90deg, rgba(207,164,92,0.10) 0%, rgba(207,164,92,0.02) 100%)",
                               color: "rgba(207,164,92,0.92)",
@@ -127,7 +129,7 @@ export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccess
                               paddingLeft: "10px",
                             }}
                           >
-                            <item.icon className="w-3.5 h-3.5 shrink-0" style={isActive ? { color: "rgba(207,164,92,0.85)" } : { color: "rgba(207,164,92,0.30)" }} />
+                            <item.icon className="w-3.5 h-3.5 shrink-0" style={active ? { color: "rgba(207,164,92,0.85)" } : { color: "rgba(207,164,92,0.30)" }} />
                             <span className="uppercase tracking-[0.12em] text-[11px] font-semibold">{item.label}</span>
                           </SidebarMenuButton>
                         </TooltipTrigger>
@@ -138,87 +140,6 @@ export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccess
                     </SidebarMenuItem>
                   );
                 })}
-                {EXTERNAL_NAV_ITEMS.map((item) => (
-                  <SidebarMenuItem key={item.key}>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <SidebarMenuButton
-                          isActive={false}
-                          onClick={() => setLocation(item.path)}
-                          data-testid={`nav-${item.key}`}
-                          className="font-mono text-[11px] tracking-wider transition-all duration-200 rounded-sm my-0.5"
-                          style={{
-                            borderLeft: "2px solid transparent",
-                            color: "rgba(207,164,92,0.38)",
-                            paddingLeft: "10px",
-                          }}
-                        >
-                          <item.icon className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(207,164,92,0.28)" }} />
-                          <span className="uppercase tracking-[0.12em] text-[11px] font-semibold">{item.label}</span>
-                        </SidebarMenuButton>
-                      </TooltipTrigger>
-                      <TooltipContent side="right" className="font-mono text-[11px] bg-[#080b10]" style={{ borderColor: "rgba(207,164,92,0.12)", color: "rgba(207,164,92,0.60)" }}>
-                        {item.tip}
-                      </TooltipContent>
-                    </Tooltip>
-                  </SidebarMenuItem>
-                ))}
-                <SidebarMenuItem>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <SidebarMenuButton
-                        isActive={location === "/session-history"}
-                        onClick={() => setLocation("/session-history")}
-                        data-testid="nav-history"
-                        className="font-mono text-[11px] tracking-wider transition-all duration-250 rounded-sm my-0.5"
-                        style={location === "/session-history" ? {
-                          borderLeft: "2px solid rgba(207,164,92,0.70)",
-                          color: "rgba(207,164,92,0.85)",
-                          paddingLeft: "10px",
-                          background: "rgba(207,164,92,0.06)",
-                        } : {
-                          borderLeft: "2px solid transparent",
-                          color: "rgba(207,164,92,0.38)",
-                          paddingLeft: "10px",
-                        }}
-                      >
-                        <BookOpen className="w-3.5 h-3.5 shrink-0" style={{ color: location === "/session-history" ? "rgba(207,164,92,0.85)" : "rgba(207,164,92,0.28)" }} />
-                        <span className="uppercase tracking-[0.12em] text-[11px] font-semibold">History</span>
-                      </SidebarMenuButton>
-                    </TooltipTrigger>
-                    <TooltipContent side="right" className="font-mono text-[11px] bg-[#080b10]" style={{ borderColor: "rgba(207,164,92,0.12)", color: "rgba(207,164,92,0.60)" }}>
-                      View your past analysis sessions
-                    </TooltipContent>
-                  </Tooltip>
-                </SidebarMenuItem>
-                <SidebarMenuItem>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <SidebarMenuButton
-                        isActive={location === "/session-analytics"}
-                        onClick={() => setLocation("/session-analytics")}
-                        data-testid="nav-analytics"
-                        className="font-mono text-[11px] tracking-wider transition-all duration-250 rounded-sm my-0.5"
-                        style={location === "/session-analytics" ? {
-                          borderLeft: "2px solid rgba(207,164,92,0.70)",
-                          color: "rgba(207,164,92,0.85)",
-                          paddingLeft: "10px",
-                          background: "rgba(207,164,92,0.06)",
-                        } : {
-                          borderLeft: "2px solid transparent",
-                          color: "rgba(207,164,92,0.38)",
-                          paddingLeft: "10px",
-                        }}
-                      >
-                        <BarChart3 className="w-3.5 h-3.5 shrink-0" style={{ color: location === "/session-analytics" ? "rgba(207,164,92,0.85)" : "rgba(207,164,92,0.28)" }} />
-                        <span className="uppercase tracking-[0.12em] text-[11px] font-semibold">Analytics</span>
-                      </SidebarMenuButton>
-                    </TooltipTrigger>
-                    <TooltipContent side="right" className="font-mono text-[11px] bg-[#080b10]" style={{ borderColor: "rgba(207,164,92,0.12)", color: "rgba(207,164,92,0.60)" }}>
-                      Convergence, tier breakdown, and insight metrics
-                    </TooltipContent>
-                  </Tooltip>
-                </SidebarMenuItem>
               </TooltipProvider>
             </SidebarMenu>
           </SidebarGroupContent>

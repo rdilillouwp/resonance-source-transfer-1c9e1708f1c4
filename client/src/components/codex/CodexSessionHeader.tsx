@@ -1,7 +1,7 @@
 import { ChevronLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type RunState = "active" | "complete" | "pending" | "retry" | "hardlock";
+type RunState = "active" | "complete" | "pending" | "retry" | "hardlock" | "synthesizing" | "live";
 
 interface CodexSessionHeaderProps {
   title: string;
@@ -18,11 +18,13 @@ interface CodexSessionHeaderProps {
 }
 
 const STATE_STYLES: Record<RunState, string> = {
-  active:    "codex-badge-active",
-  complete:  "codex-badge-complete",
-  pending:   "codex-badge-pending",
-  retry:     "codex-badge-retry",
-  hardlock:  "codex-badge-hardlock",
+  active:       "codex-badge-active",
+  complete:     "codex-badge-complete",
+  pending:      "codex-badge-pending",
+  retry:        "codex-badge-retry",
+  hardlock:     "codex-badge-hardlock",
+  synthesizing: "codex-badge-active",
+  live:         "codex-badge-complete",
 };
 
 export function CodexSessionHeader({

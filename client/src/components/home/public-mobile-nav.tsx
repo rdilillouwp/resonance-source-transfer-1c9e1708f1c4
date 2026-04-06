@@ -1,40 +1,19 @@
 import { useState } from "react";
-import { MoreHorizontal, X, Activity, Play, Star, BarChart3 } from "lucide-react";
+import { MoreHorizontal, X, Activity, History, BarChart3, Layers, Settings } from "lucide-react";
 import { useKeyboardOpen } from "@/hooks/use-keyboard-open";
 import { useLocation } from "wouter";
-import { NAV_ITEMS_DATA } from "@shared/constants";
 import type { Section } from "./types";
 
-const ICON_MAP: Record<string, typeof Activity> = {
-  runtime: Activity,
-  execution: Play,
-  reviews: Star,
-  benchmarks: BarChart3,
-};
+const PRIMARY_NAV: { key: string; label: string; tip: string; section?: Section; path?: string; icon: typeof Activity }[] = [
+  { key: "overview",  icon: Activity,  label: "Overview",  tip: "Protocol",          section: "runtime" },
+  { key: "sessions",  icon: History,   label: "Sessions",  tip: "History",            path: "/session-history" },
+  { key: "analytics", icon: BarChart3, label: "Analytics", tip: "Metrics",            path: "/session-analytics" },
+];
 
-const SECTION_KEYS: Set<string> = new Set(["runtime", "execution"]);
-const PRIMARY_KEYS = ["runtime", "execution", "reviews"];
-const MORE_KEYS = ["benchmarks"];
-
-const primaryItems = NAV_ITEMS_DATA
-  .filter(item => PRIMARY_KEYS.includes(item.key))
-  .map(item => ({
-    key: item.key,
-    label: item.label,
-    tip: item.tip,
-    path: item.path,
-    icon: ICON_MAP[item.key] || Activity,
-  }));
-
-const moreItems = NAV_ITEMS_DATA
-  .filter(item => MORE_KEYS.includes(item.key))
-  .map(item => ({
-    key: item.key,
-    label: item.label,
-    tip: item.tip,
-    path: item.path,
-    icon: ICON_MAP[item.key] || Activity,
-  }));
+const MORE_NAV: { key: string; label: string; tip: string; path: string; icon: typeof Activity }[] = [
+  { key: "intelligence", icon: Layers,   label: "Intelligence", tip: "Benchmarks and quality comparison", path: "/benchmarks" },
+  { key: "settings",     icon: Settings, label: "Settings",     tip: "Profile and account settings",      path: "/profile" },
+];
 
 interface Props {
   activeSection: Section;
@@ -43,15 +22,22 @@ interface Props {
 
 export function PublicMobileBottomNav({ activeSection, onSelect }: Props) {
   const [moreOpen, setMoreOpen] = useState(false);
-  const [, setLocation] = useLocation();
+  const [location, setLocation] = useLocation();
   const keyboardOpen = useKeyboardOpen();
 
-  const handleNavClick = (key: string, path: string) => {
-    if (SECTION_KEYS.has(key)) {
-      onSelect(key as Section);
-    } else {
-      setLocation(path);
+  const handleNavClick = (item: typeof PRIMARY_NAV[0] | typeof MORE_NAV[0]) => {
+    if ("section" in item && item.section) {
+      onSelect(item.section);
+      if (location !== "/") setLocation("/");
+    } else if (item.path) {
+      setLocation(item.path);
     }
+  };
+
+  const isPrimaryActive = (item: typeof PRIMARY_NAV[0]) => {
+    if (item.section) return activeSection === item.section && location === "/";
+    if (item.path) return location === item.path;
+    return false;
   };
 
   return (
@@ -85,10 +71,10 @@ export function PublicMobileBottomNav({ activeSection, onSelect }: Props) {
               </button>
             </div>
             <div className="codex-divider mx-3 mb-1" />
-            {moreItems.map(item => (
+            {MORE_NAV.map(item => (
               <button
                 key={item.key}
-                onClick={() => { setMoreOpen(false); handleNavClick(item.key, item.path); }}
+                onClick={() => { setMoreOpen(false); handleNavClick(item); }}
                 className="flex items-center gap-3 px-3 py-2.5 rounded-sm transition-colors w-full text-left"
                 data-testid={`mobile-more-${item.key}`}
                 style={{
@@ -131,12 +117,12 @@ export function PublicMobileBottomNav({ activeSection, onSelect }: Props) {
         }}
       >
         <div className="flex items-center justify-around h-14 px-1">
-          {primaryItems.map(item => {
-            const isActive = SECTION_KEYS.has(item.key) && activeSection === item.key;
+          {PRIMARY_NAV.map(item => {
+            const isActive = isPrimaryActive(item);
             return (
               <button
                 key={item.key}
-                onClick={() => handleNavClick(item.key, item.path)}
+                onClick={() => handleNavClick(item)}
                 className="flex flex-col items-center justify-center gap-0 px-1.5 py-1 rounded-sm transition-all duration-200"
                 data-testid={`public-mobile-nav-${item.key}`}
                 style={{

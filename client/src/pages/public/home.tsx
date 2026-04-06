@@ -30,7 +30,7 @@ import { RawPhaseOutputs, SystemModeArtifacts } from "@/components/home/system-m
 import { ProviderPanel } from "@/components/home/provider-panel";
 import { CommandInput } from "@/components/home/command-input";
 import { RuntimeOverviewSection } from "@/components/home/runtime-overview";
-import { PublicSidebar, NAV_ITEMS } from "@/components/home/public-sidebar";
+import { PublicSidebar } from "@/components/home/public-sidebar";
 import { ReviewGate } from "@/components/home/review-gate";
 import { InviteGate } from "@/components/home/invite-gate";
 import { ApiAccessRequestDialog } from "@/components/home/modals";
@@ -1267,7 +1267,7 @@ export default function PublicHome() {
                 </span>
               ) : (
                 <span className="font-orbitron text-[10px] uppercase tracking-[0.18em] hidden sm:block truncate" style={{ color: "rgba(207,164,92,0.40)" }}>
-                  {NAV_ITEMS.find(n => n.key === activeSection)?.label ?? "Overview"}
+                  {activeSection === "execution" ? "Analyze" : "Overview"}
                 </span>
               )}
             </div>

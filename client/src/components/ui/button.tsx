@@ -11,7 +11,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground border border-primary-border uppercase tracking-[0.10em]",
+          "bg-[rgba(8,11,17,0.92)] text-[color:var(--codex-text)] border border-[rgba(207,164,92,0.22)] uppercase tracking-[0.10em] hover:border-[rgba(207,164,92,0.42)] hover:bg-[rgba(12,16,24,0.95)]",
         destructive:
           "bg-destructive text-destructive-foreground border border-destructive-border",
         outline:
