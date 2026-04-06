@@ -221,7 +221,7 @@ function ConeRing({
   const isRetry    = state === "retry";
 
   const c      = isHardlock ? "#ff3b30" : color;
-  const baseOp = isPending ? 0.18 : isComplete ? 0.50 : isHardlock ? 0.90 : 1.0;
+  const baseOp = isPending ? 0.06 : isComplete ? 0.50 : isHardlock ? 0.90 : 1.0;
   const filt   = isHardlock
     ? "url(#coneGlowHardlock)"
     : (isActive && synthesizing)
@@ -534,13 +534,13 @@ export function CodexCone({
       {/* ── Cone body ── */}
       <g className={bodyClass}>
 
-        {/* Interior fill — true cone body shape, narrows to wolf apex */}
-        {N >= 2 && (
+        {/* Interior fill — only visible once analysis starts */}
+        {N >= 2 && (isRunning || isCompleted || isHardlocked) && (
           <path d={interior} fill="url(#coneBg)" stroke="none" />
         )}
 
-        {/* Silhouette edges — the defining V-lines of the cone, converging into wolf */}
-        {N >= 2 && (
+        {/* Silhouette edges — fade in with run state; invisible in idle */}
+        {N >= 2 && (isRunning || isCompleted || isHardlocked) && (
           <>
             <path d={sillL} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth={0.6} />
             <path d={sillR} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth={0.6} />
