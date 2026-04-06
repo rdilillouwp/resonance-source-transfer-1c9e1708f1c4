@@ -15,7 +15,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Loader2, Terminal, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw, ChevronDown, ChevronRight, Lock, Activity, FileText, AlertTriangle, Radio, Sparkles, Eye, Award, Clock, Cpu, AlertOctagon, Layers, RotateCw, Rocket, Lightbulb, ScrollText, Monitor, Zap, Mail, Download, MoreHorizontal, Trash2, RotateCcw } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DiffPanel } from "@/components/diff-panel";
-import CircularProtocolEngine from "@/components/CircularProtocolEngine";
+import { CodexGyroCone as CircularProtocolEngine } from "@/components/resonance/CodexGyroCone";
 import { UserIntelligencePanel } from "@/components/user-intelligence-panel";
 import { EvidenceCredibilityPanel } from "@/components/evidence-credibility-panel";
 import { CrossRunPatternNotes } from "@/components/cross-run-pattern-notes";

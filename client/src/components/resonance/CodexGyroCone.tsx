@@ -11,14 +11,19 @@ const VB_H  = 460;
 const CX    = 240;
 
 // ── Funnel geometry ─────────────────────────────────────────────────────
-// Rings stack top-to-bottom: top ring widest, bottom ring narrowest.
-// Wolf sigil lives at the cone apex below all rings.
 const TOP_Y  = 60;
 const BOT_Y  = 354;
 const APEX_Y = 416;
 const PERSP  = 0.24; // ry = rx * PERSP (shallow foreshortening)
 
-// ── Ring definitions (outermost → innermost) ───────────────────────────
+// ── State colours ────────────────────────────────────────────────────────
+// PENDING spec: dim amber/gold — visible as a ghost ring, not the tier color
+const PENDING_COLOR  = "#c8922a";   // dim gold (spec: #3d2e0a area, but brighter base)
+const HARDLOCK_COLOR = "#dc2626";
+const RETRY_COLOR    = "#f59e0b";
+const SYNTH_COLOR    = "#c084fc";
+
+// ── Ring definitions (widest top → narrowest bottom) ───────────────────
 // Colors match the CODEX spec: blue, violet, teal, amber, purple
 const RING_DEFS = [
   { key: "READING",   rx: 200, strokeW: 22, speed: 22, cw: true,  color: "#00e5ff", glow: "rgba(0,229,255,0.65)"   },
@@ -29,7 +34,6 @@ const RING_DEFS = [
 ] as const;
 
 const N_RINGS = RING_DEFS.length;
-const IDLE_RING_COUNT = 5;
 
 // Distribute ring centre-y evenly across funnel
 const RING_CY = RING_DEFS.map((_, i) =>
@@ -60,88 +64,66 @@ function ellipPerim(rx: number, ry: number): number {
 }
 
 // ── Gear teeth ──────────────────────────────────────────────────────────
-// 36 teeth per ring: every 4th is a major (taller) tooth.
-// Drawn as radial line segments on the outer rim of each ring.
+// 36 teeth per ring (every 4th is major/taller). Full mode only.
 function GearTeeth({
   cx, cy, rx, ry, color, opacity,
 }: { cx: number; cy: number; rx: number; ry: number; color: string; opacity: number }) {
   const N_TEETH = 36;
-  const teeth = Array.from({ length: N_TEETH }, (_, t) => {
+  const items = Array.from({ length: N_TEETH }, (_, t) => {
     const aDeg = (t / N_TEETH) * 360;
     const major = t % 4 === 0;
-    const outerScale = major ? 1.118 : 1.075;
-    const strokeW = major ? 1.6 : 1.0;
     const [ix, iy] = ePoint(cx, cy, rx, ry, aDeg);
-    const [ox, oy] = ePoint(cx, cy, rx * outerScale, ry * outerScale, aDeg);
+    const [ox, oy] = ePoint(cx, cy, rx * (major ? 1.118 : 1.075), ry * (major ? 1.118 : 1.075), aDeg);
     return (
       <line key={t} x1={ix} y1={iy} x2={ox} y2={oy}
-        stroke={color}
-        strokeWidth={strokeW}
-        strokeOpacity={opacity}
-        strokeLinecap="butt"
+        stroke={color} strokeWidth={major ? 1.6 : 1.0} strokeOpacity={opacity} strokeLinecap="butt"
       />
     );
   });
-  return <>{teeth}</>;
+  return <>{items}</>;
 }
 
-// ── Rotation direction arrows ───────────────────────────────────────────
+// ── Rotation direction arrows ────────────────────────────────────────────
 // 3 small triangular arrowheads at 120° intervals, static (outside rotation group).
-// Each arrow points in the rotation direction (CW or CCW tangentially).
+// Each points tangentially in the CW or CCW direction of the ring.
 function RotationArrows({
   cx, cy, rx, ry, cw, color, opacity,
 }: { cx: number; cy: number; rx: number; ry: number; cw: boolean; color: string; opacity: number }) {
-  const angles = [30, 150, 270];
-  const arrows = angles.map(angleDeg => {
+  const arrows = [30, 150, 270].map(angleDeg => {
     const θ = angleDeg * (Math.PI / 180);
-    const tipScale = 1.13;
-    const px = cx + rx * tipScale * Math.cos(θ);
-    const py = cy + ry * tipScale * Math.sin(θ);
-
-    // Tangent direction on the ellipse (CW or CCW)
+    const px = cx + rx * 1.13 * Math.cos(θ);
+    const py = cy + ry * 1.13 * Math.sin(θ);
     const txRaw = cw ?  Math.sin(θ) : -Math.sin(θ);
     const tyRaw = cw ? -Math.cos(θ) :  Math.cos(θ);
-    const tx = txRaw * rx;
-    const ty = tyRaw * ry;
+    const tx = txRaw * rx; const ty = tyRaw * ry;
     const tLen = Math.sqrt(tx * tx + ty * ty) || 1;
-    const tnx = tx / tLen;
-    const tny = ty / tLen;
-    // Normal (outward from ellipse centre)
-    const nnx = -tny;
-    const nny = tnx;
-
-    const tipSize = 6.0;
-    const halfW = 2.6;
-
-    const bx = px - tnx * tipSize;
-    const by = py - tny * tipSize;
-    const lx = bx + nnx * halfW;
-    const ly = by + nny * halfW;
-    const rx2 = bx - nnx * halfW;
-    const ry2 = by - nny * halfW;
-
+    const tnx = tx / tLen; const tny = ty / tLen;
+    const nnx = -tny; const nny = tnx;
+    const tipSize = 5.8; const halfW = 2.5;
+    const bx = px - tnx * tipSize; const by = py - tny * tipSize;
+    const lx = bx + nnx * halfW; const ly = by + nny * halfW;
+    const rx2 = bx - nnx * halfW; const ry2 = by - nny * halfW;
     return (
       <polygon key={angleDeg}
         points={`${px.toFixed(1)},${py.toFixed(1)} ${lx.toFixed(1)},${ly.toFixed(1)} ${rx2.toFixed(1)},${ry2.toFixed(1)}`}
-        fill={color}
-        fillOpacity={opacity}
+        fill={color} fillOpacity={opacity}
       />
     );
   });
   return <>{arrows}</>;
 }
 
-// ── State helpers ───────────────────────────────────────────────────────
+// ── State helpers ────────────────────────────────────────────────────────
 function segmentColor(
   phaseState: PhaseState,
   isPhaseActive: boolean,
   ringColor: string,
 ): { color: string; opacity: number } {
-  if (phaseState === "hardlock") return { color: "#dc2626", opacity: 0.90 };
-  if (phaseState === "retry")    return { color: "#f59e0b", opacity: 0.85 };
+  if (phaseState === "hardlock") return { color: HARDLOCK_COLOR, opacity: 0.90 };
+  if (phaseState === "retry")    return { color: RETRY_COLOR, opacity: 0.85 };
   if (isPhaseActive || phaseState === "processing") return { color: ringColor, opacity: 0.95 };
   if (phaseState === "complete") return { color: ringColor, opacity: 0.70 };
-  return { color: ringColor, opacity: 0.08 };
+  return { color: PENDING_COLOR, opacity: 0.12 };
 }
 
 function labelOpacity(phaseState: PhaseState, isPhaseActive: boolean): number {
@@ -171,17 +153,17 @@ function computeRingState(
   const progress    = done / phases.length;
 
   let state: ConeTier["state"];
-  if (hasHardlock)             state = "hardlock";
-  else if (hasRetry)           state = "retry";
-  else if (isActive)           state = "active";
+  if (hasHardlock)                 state = "hardlock";
+  else if (hasRetry)               state = "retry";
+  else if (isActive)               state = "active";
   else if (done === phases.length) state = "complete";
-  else                         state = "pending";
+  else                             state = "pending";
 
   return { state, progress, hasPhases: true };
 }
 
-// ── Props ───────────────────────────────────────────────────────────────
-interface CodexGyroConeProps extends Partial<CircularProtocolEngineProps> {
+// ── Props ────────────────────────────────────────────────────────────────
+interface CodexGyroConeProps {
   phaseTimeline?: PhaseTimelineEntry[];
   runState?: CircularProtocolEngineProps["runState"];
   completedCount?: number;
@@ -195,7 +177,7 @@ interface CodexGyroConeProps extends Partial<CircularProtocolEngineProps> {
   onRegisterFocusTier?: (fn: (i: number) => void) => void;
 }
 
-// ── Component ───────────────────────────────────────────────────────────
+// ── Component ─────────────────────────────────────────────────────────────
 export function CodexGyroCone({
   phaseTimeline = [],
   runState = "idle",
@@ -259,15 +241,12 @@ export function CodexGyroCone({
     : runState === "hardlocked_reviewable" ? "hardlocked"
     : runState;
 
-  const wolfRingColor   = isHardlocked ? "#dc2626" : "#00e5ff";
+  const wolfRingColor   = isHardlocked ? HARDLOCK_COLOR : "#00e5ff";
   const wolfRingOpacity = isHardlocked ? 0.85 : isComplete ? 0.90 : isRunning ? 0.72 : 0.38;
-
-  // Synthesis: purple/white pulse + lightning effect via CSS class
-  const containerClass = synthesizing ? "cgc-container cgc--synthesizing" : "cgc-container";
 
   return (
     <div
-      className={containerClass}
+      className={`cgc-container${synthesizing ? " cgc--synthesizing" : ""}`}
       style={{ position: "relative", width: size, height: svgHeight, display: "inline-block" }}
       data-testid="codex-gyro-cone"
     >
@@ -294,7 +273,7 @@ export function CodexGyroCone({
             <feGaussianBlur in="SourceGraphic" stdDeviation="3" result="b" />
             <feComposite in="SourceGraphic" in2="b" operator="over" />
           </filter>
-          <filter id="cgc-synth" x="-80%" y="-80%" width="260%" height="260%">
+          <filter id="cgc-synth-blur" x="-80%" y="-80%" width="260%" height="260%">
             <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="b" />
             <feComposite in="SourceGraphic" in2="b" operator="over" />
           </filter>
@@ -303,8 +282,8 @@ export function CodexGyroCone({
             <stop offset="100%" stopColor="#00e5ff" stopOpacity="0" />
           </radialGradient>
           <radialGradient id="cgc-synth-grad" cx="50%" cy="50%" r="50%">
-            <stop offset="0%"   stopColor="#c084fc" stopOpacity="0.12" />
-            <stop offset="100%" stopColor="#c084fc" stopOpacity="0" />
+            <stop offset="0%"   stopColor={SYNTH_COLOR} stopOpacity="0.15" />
+            <stop offset="100%" stopColor={SYNTH_COLOR} stopOpacity="0" />
           </radialGradient>
           {/* Front-face clip: strokes at or below ring centre-y appear as "front face" */}
           {RING_CY.map((cy, i) => (
@@ -321,7 +300,7 @@ export function CodexGyroCone({
         {synthesizing && (
           <ellipse cx={CX} cy={(TOP_Y + APEX_Y) / 2} rx={222} ry={192}
             fill="url(#cgc-synth-grad)"
-            filter="url(#cgc-synth)"
+            filter="url(#cgc-synth-blur)"
             className="cgc-synth-bloom"
           />
         )}
@@ -336,58 +315,75 @@ export function CodexGyroCone({
 
           const isActive       = rs.state === "active";
           const isRingComplete = rs.state === "complete";
-          const isRingPending  = !rs.hasPhases || rs.state === "pending";
-          const isWobble       = rs.state === "retry" || rs.state === "hardlock";
+          const isRingPending  = rs.state === "pending";
           const isHardlockRing = rs.state === "hardlock";
           const isRetryRing    = rs.state === "retry";
+          const isWobble       = isRetryRing || isHardlockRing;
 
-          // Ring colour overrides on fault states; synthesis → purple
-          const c = synthesizing ? "#c084fc"
-            : isHardlockRing ? "#dc2626"
-            : isRetryRing    ? "#f59e0b"
+          // Ring stroke colour — pending uses dim gold, not tier color
+          const c = synthesizing    ? SYNTH_COLOR
+            : isHardlockRing        ? HARDLOCK_COLOR
+            : isRetryRing           ? RETRY_COLOR
+            : isRingPending         ? PENDING_COLOR
             : ring.color;
 
-          const glowFilter  = (isActive || synthesizing) ? "url(#cgc-active)" : isRingComplete ? "url(#cgc-soft)" : undefined;
-          const bodyOpacity = N > 0 ? 0 : (isRingComplete ? 0.70 : isActive ? 1.0 : isRingPending ? 0.06 : 0.28);
+          const glowFilter = (isActive || synthesizing) ? "url(#cgc-active)"
+            : isRingComplete ? "url(#cgc-soft)"
+            : undefined;
 
-          const slowing  = isActive && rs.progress > 0.75;
-          const dur      = synthesizing ? ring.speed * 0.55 : slowing ? ring.speed * 1.8 : ring.speed;
+          // Body rendered only when no per-phase segments
+          const bodyOpacity = N > 0 ? 0
+            : isRingComplete ? 0.68
+            : isActive       ? 1.0
+            : isRingPending  ? 0.08   // ghost ring (pending = very faint)
+            : 0.28;
 
-          const rotClass   = ring.cw ? "cone-ring-cw" : "cone-ring-ccw";
-          const pauseClass = !synthesizing && (isRingComplete || (isRingPending && !isRunning && !isComplete)) ? "cone-ring-paused" : "";
-          const origin     = `${CX}px ${cy}px`;
+          const slowing   = isActive && rs.progress > 0.75;
+          const baseDur   = ring.speed;
+          const dur       = synthesizing ? baseDur * 0.55 : slowing ? baseDur * 1.8 : baseDur;
+
+          // CGC-specific class names (not the legacy cone-ring-* ones)
+          const rotClass  = ring.cw ? "cgc-ring-cw" : "cgc-ring-ccw";
+          // Pending rings in a non-running, non-complete state spin very slowly (not paused)
+          const pauseClass = !synthesizing && isHardlockRing ? "cgc-ring-paused"
+            : !synthesizing && isRingComplete && !isRunning && !isComplete ? "cgc-ring-paused"
+            : "";
+          const jitterClass  = isWobble ? "cgc-jitter" : "";
+          const synthClass   = synthesizing ? "cgc-synthesis-pulse" : "";
+          const stateClass   = `cgc-ring--${rs.state}`;
+          const origin       = `${CX}px ${cy}px`;
 
           const perim   = ellipPerim(ring.rx, ry);
           const dashOff = perim * (1 - Math.min(rs.progress, 1));
-
           const segSpan = N > 0 ? 360 / N : 360;
           const segGap  = N > 1 ? 1.5 : 0;
           const lblSize = Math.max(3.2, Math.min(5.2, ring.rx * 0.030));
 
-          // Gear teeth opacity
-          const teethOpacity = isHardlockRing ? 0.45
-            : isActive     ? 0.55
-            : isRingComplete ? 0.32
-            : isRingPending  ? 0.10
+          // Gear teeth opacity — pending rings get very faint teeth
+          const teethOpacity = isHardlockRing ? 0.42
+            : isActive       ? 0.55
+            : isRingComplete ? 0.30
+            : isRingPending  ? 0.08
             : 0.20;
 
-          // Arrow opacity — show when active or always faintly
-          const arrowOpacity = isActive ? 0.72 : isRingComplete ? 0.28 : isRingPending ? 0.06 : 0.18;
+          // Arrow opacity
+          const arrowOpacity = isActive ? 0.65 : isRingComplete ? 0.24 : isRingPending ? 0.06 : 0.14;
 
           return (
-            <g key={ring.key}>
+            <g key={ring.key} className={stateClass}>
               {/* ── Rotating ring group ── */}
               <g
-                className={[rotClass, pauseClass, synthesizing ? "cgc-synth-ring" : ""].filter(Boolean).join(" ")}
+                className={[rotClass, pauseClass, synthClass].filter(Boolean).join(" ")}
                 style={{ animationDuration: `${dur}s`, transformOrigin: origin } as React.CSSProperties}
               >
-                <g className={isWobble ? "gyro-eng-wobble" : ""}>
+                {/* Wobble/jitter sub-group for retry/hardlock */}
+                <g className={jitterClass}>
 
-                  {/* Dark outer disk body — gives the mechanical "disk" appearance */}
+                  {/* Dark outer disk body — "machined disk" appearance */}
                   <ellipse cx={CX} cy={cy} rx={ring.rx * 1.07} ry={ry * 1.07}
                     fill="none" stroke="#0d1117"
                     strokeWidth={ring.strokeW + 8}
-                    strokeOpacity={0.88}
+                    strokeOpacity={0.90}
                   />
 
                   {/* Shadow depth band */}
@@ -397,7 +393,7 @@ export function CodexGyroCone({
                     strokeOpacity={isActive ? 0.12 : 0.04}
                   />
 
-                  {/* Solid ring body (rendered only when no per-phase segments) */}
+                  {/* Solid ring body (no per-phase segments) */}
                   {bodyOpacity > 0 && (
                     <>
                       <ellipse cx={CX} cy={cy} rx={ring.rx} ry={ry}
@@ -409,7 +405,7 @@ export function CodexGyroCone({
                       <ellipse cx={CX} cy={cy} rx={ring.rx * 0.84} ry={ry * 0.84}
                         fill="none" stroke={c}
                         strokeWidth={1.0}
-                        strokeOpacity={isRingComplete ? 0.20 : isActive ? 0.32 : 0.06}
+                        strokeOpacity={isRingComplete ? 0.20 : isActive ? 0.32 : 0.05}
                       />
                     </>
                   )}
@@ -420,7 +416,8 @@ export function CodexGyroCone({
                     const a2 = (si + 1) * segSpan - 90 - segGap / 2;
                     const phaseState    = getState(phase.phaseNumber);
                     const isPhaseActive = phase.phaseNumber === activePhaseNum;
-                    const { color: sc, opacity: so } = segmentColor(phaseState, isPhaseActive, synthesizing ? "#c084fc" : c);
+                    const arcColor      = synthesizing ? SYNTH_COLOR : ring.color;
+                    const { color: sc, opacity: so } = segmentColor(phaseState, isPhaseActive, arcColor);
                     const useGlow = isPhaseActive || phaseState === "processing" || synthesizing;
                     return (
                       <path key={phase.phaseNumber}
@@ -430,18 +427,18 @@ export function CodexGyroCone({
                         strokeWidth={ring.strokeW}
                         strokeOpacity={so}
                         filter={useGlow ? "url(#cgc-seg)" : undefined}
-                        className={useGlow ? "gyro-eng-seg-active" : undefined}
+                        className={useGlow ? "cgc-pulse-active" : undefined}
                       />
                     );
                   })}
 
-                  {/* Inner bevel + outer structural edge */}
+                  {/* Inner bevel + outer structural edge overlaid on segments */}
                   {N > 0 && (
                     <>
                       <ellipse cx={CX} cy={cy} rx={ring.rx * 0.84} ry={ry * 0.84}
                         fill="none" stroke={c}
                         strokeWidth={0.8}
-                        strokeOpacity={isActive ? 0.28 : isRingComplete ? 0.16 : 0.05}
+                        strokeOpacity={isActive ? 0.28 : isRingComplete ? 0.16 : 0.04}
                       />
                       <ellipse cx={CX} cy={cy} rx={ring.rx * 1.05} ry={ry * 1.05}
                         fill="none" stroke={c}
@@ -459,26 +456,10 @@ export function CodexGyroCone({
                     return (
                       <line key={si}
                         x1={ox1} y1={oy1} x2={ox2} y2={oy2}
-                        stroke="#040609"
-                        strokeWidth={1.8}
-                        strokeOpacity={0.9}
+                        stroke="#040609" strokeWidth={1.8} strokeOpacity={0.9}
                       />
                     );
                   })}
-
-                  {/* Progress arc (active ring, no phase segments) */}
-                  {isActive && N === 0 && rs.progress > 0 && (
-                    <ellipse cx={CX} cy={cy} rx={ring.rx} ry={ry}
-                      fill="none" stroke={c}
-                      strokeWidth={ring.strokeW * 1.25}
-                      strokeOpacity={0.88}
-                      strokeDasharray={`${perim.toFixed(2)} ${perim.toFixed(2)}`}
-                      strokeDashoffset={dashOff.toFixed(2)}
-                      filter="url(#cgc-active)"
-                      transform={`rotate(-90 ${CX} ${cy})`}
-                      style={{ transition: "stroke-dashoffset 0.92s cubic-bezier(0.4,0,0.2,1)" }}
-                    />
-                  )}
 
                   {/* Gear teeth — full mode only */}
                   {!isThumbnail && (
@@ -491,7 +472,7 @@ export function CodexGyroCone({
                   <ellipse cx={CX} cy={cy} rx={ring.rx} ry={ry}
                     fill="none" stroke={c}
                     strokeWidth={ring.strokeW * 0.20}
-                    strokeOpacity={isActive ? 0.44 : isRingComplete ? 0.26 : 0.10}
+                    strokeOpacity={isActive ? 0.44 : isRingComplete ? 0.26 : 0.08}
                     clipPath={`url(#cgcFront${i})`}
                   />
                 </g>
@@ -524,17 +505,18 @@ export function CodexGyroCone({
                 );
               })}
 
-              {/* Completion lock seam — static */}
+              {/* Completion lock seam — static, non-rotating */}
               {isRingComplete && !synthesizing && (
                 <ellipse cx={CX} cy={cy} rx={ring.rx * 1.025} ry={ry * 1.025}
                   fill="none" stroke={c}
                   strokeWidth={1.5}
-                  strokeOpacity={0.50}
+                  strokeOpacity={0.48}
                   filter="url(#cgc-soft)"
+                  className="cgc-lock-flash"
                 />
               )}
 
-              {/* Rotation direction arrows — full mode only, static */}
+              {/* Rotation direction arrows — full mode, static */}
               {!isThumbnail && (
                 <RotationArrows
                   cx={CX} cy={cy} rx={ring.rx} ry={ry}
@@ -547,13 +529,13 @@ export function CodexGyroCone({
 
         {/* ── Wolf hub rings at cone apex ── */}
         <ellipse cx={CX} cy={APEX_Y} rx={30} ry={30 * PERSP * 1.4}
-          fill={synthesizing ? "#c084fc" : "#00e5ff"}
+          fill={synthesizing ? SYNTH_COLOR : "#00e5ff"}
           fillOpacity={synthesizing ? 0.22 : isComplete ? 0.18 : isRunning ? 0.10 : 0.04}
           filter="url(#cgc-wolf)"
         />
         <ellipse cx={CX} cy={APEX_Y} rx={26} ry={26 * PERSP * 1.4}
           fill="none"
-          stroke={synthesizing ? "#c084fc" : wolfRingColor}
+          stroke={synthesizing ? SYNTH_COLOR : wolfRingColor}
           strokeWidth={2}
           strokeOpacity={synthesizing ? 0.90 : wolfRingOpacity}
           filter="url(#cgc-soft)"
@@ -564,11 +546,11 @@ export function CodexGyroCone({
           strokeOpacity={isComplete ? 0.48 : 0.18}
         />
 
-        {/* Synthesis lightning bolts */}
+        {/* Synthesis lightning bolts toward apex */}
         {synthesizing && (
           <>
             <line x1={CX - 60} y1={TOP_Y + 40} x2={CX} y2={APEX_Y}
-              stroke="#c084fc" strokeWidth={1.0} strokeOpacity={0.30}
+              stroke={SYNTH_COLOR} strokeWidth={1.0} strokeOpacity={0.30}
               className="cgc-lightning"
             />
             <line x1={CX + 80} y1={TOP_Y + 60} x2={CX} y2={APEX_Y}
@@ -585,7 +567,7 @@ export function CodexGyroCone({
             textAnchor="middle"
             fontFamily="monospace"
             fontSize={7.5}
-            fill={synthesizing ? "#c084fc" : "#00e5ff"}
+            fill={synthesizing ? SYNTH_COLOR : "#00e5ff"}
             fillOpacity={0.55}
           >
             {synthesizing ? "SYNTH"

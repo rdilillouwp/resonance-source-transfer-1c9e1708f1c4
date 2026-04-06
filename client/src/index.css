@@ -1100,6 +1100,51 @@ select:focus-visible {
 
 /* ── CodexGyroCone (CGC) animations ──────────────────────────── */
 
+/* Ring rotation — CGC canonical keyframes (replaces legacy cone-ring-* for CGC) */
+@keyframes cgc-spin-cw  { from { transform: rotate(0deg);    } to { transform: rotate(360deg);   } }
+@keyframes cgc-spin-ccw { from { transform: rotate(0deg);    } to { transform: rotate(-360deg);  } }
+
+.cgc-ring-cw  { animation: cgc-spin-cw  cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
+.cgc-ring-ccw { animation: cgc-spin-ccw cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
+.cgc-ring-paused { animation-play-state: paused !important; }
+
+/* Active ring: energy arc pulse (applied to active arc segments) */
+@keyframes cgc-pulse-active-kf {
+  0%, 100% { stroke-opacity: 0.95; }
+  50%      { stroke-opacity: 0.45; }
+}
+.cgc-pulse-active { animation: cgc-pulse-active-kf 1.6s ease-in-out infinite; }
+
+/* Retry stutter jitter (applied to inner <g> of retry/hardlock rings) */
+@keyframes cgc-jitter-kf {
+  0%, 100% { transform: rotate(0deg);    }
+  25%      { transform: rotate(1.8deg);  }
+  75%      { transform: rotate(-1.8deg); }
+}
+.cgc-jitter {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cgc-jitter-kf 0.35s ease-in-out infinite;
+}
+
+/* Synthesis: all rings sync brightness/saturation pulse */
+@keyframes cgc-synthesis-pulse-kf {
+  0%, 100% { filter: brightness(1.00) saturate(1.0); }
+  30%      { filter: brightness(1.28) saturate(1.5); }
+  60%      { filter: brightness(1.50) saturate(1.9); }
+  80%      { filter: brightness(1.18) saturate(1.3); }
+}
+.cgc-synthesis-pulse { animation: cgc-synthesis-pulse-kf 0.90s ease-in-out infinite; }
+
+/* Lock flash: one-shot burst-then-dim on completion seam ring */
+@keyframes cgc-lock-flash-kf {
+  0%   { stroke-opacity: 0.90; }
+  18%  { stroke-opacity: 0.75; }
+  55%  { stroke-opacity: 0.55; }
+  100% { stroke-opacity: 0.40; }
+}
+.cgc-lock-flash { animation: cgc-lock-flash-kf 0.55s cubic-bezier(0.2, 1.0, 0.3, 1.0) forwards; }
+
 /* Synthesis bloom — purple radial pulse on the ambient ellipse */
 @keyframes cgc-synth-bloom-kf {
   0%, 100% { fill-opacity: 0.05; transform: scale(1.00); }
@@ -1111,19 +1156,7 @@ select:focus-visible {
   animation: cgc-synth-bloom-kf 1.1s ease-in-out infinite;
 }
 
-/* Synthesis ring — faster spin + purple-white flicker */
-@keyframes cgc-synth-ring-pulse-kf {
-  0%, 100% { filter: brightness(1.0) saturate(1.0); }
-  30%      { filter: brightness(1.25) saturate(1.4); }
-  60%      { filter: brightness(1.45) saturate(1.6); }
-  80%      { filter: brightness(1.15) saturate(1.2); }
-}
-.cgc-synth-ring {
-  animation-timing-function: linear !important;
-  filter: brightness(1.1) saturate(1.2);
-}
-
-/* Lightning discharge — strobe opacity for the synthesis bolt lines */
+/* Lightning discharge — strobe opacity for synthesis bolt lines */
 @keyframes cgc-lightning-kf {
   0%   { stroke-opacity: 0;    }
   12%  { stroke-opacity: 0.55; }
