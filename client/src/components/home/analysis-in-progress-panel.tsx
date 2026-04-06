@@ -180,7 +180,7 @@ export function AnalysisInProgressPanel({
     }));
   }, [executionTrace]);
 
-  // Show manifest when we have real phase data OR when it's a completed/terminal run
+  // Show manifest only when there is real phase-timeline data from the server
   const showManifest = phaseTimeline.length > 0;
 
   return (
@@ -285,7 +285,7 @@ export function AnalysisInProgressPanel({
           <ProtocolManifest
             phaseTimeline={phaseTimeline}
             runState={runState}
-            synthesizing={synthesisInProgress || synthesisDone}
+            synthesizing={synthesisInProgress}
             elapsedSeconds={elapsedSeconds}
             compact={true}
           />
