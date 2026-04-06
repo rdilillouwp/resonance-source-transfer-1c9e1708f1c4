@@ -38,7 +38,7 @@ import { PatentNoticeFooter } from "@/components/patent-notice";
 import { AttestationSummary } from "@/components/shared/attestation-summary";
 import { LegalFooterLinks } from "@/components/legal-footer";
 import { PhaseDetailPanel } from "@/components/resonance/PhaseDetailPanel";
-import { GyroscopeEngine } from "@/components/resonance/GyroscopeEngine";
+import { ConeEngine } from "@/components/resonance/ConeEngine";
 import type { ConeTier } from "@/components/resonance/coneConfig";
 import { useAuth } from "@/lib/auth";
 import { PublicMobileBottomNav } from "@/components/home/public-mobile-nav";
@@ -1249,37 +1249,92 @@ export default function PublicHome() {
 
         <SidebarInset className="flex flex-col flex-1 min-h-0 overflow-hidden relative z-10">
           <SystemStatusBar />
-          <header className="grid grid-cols-[1fr_auto_1fr] items-center px-4 py-2.5 shrink-0 backdrop-blur-sm"
-            style={{ background: "rgba(8,11,16,0.92)", borderBottom: "1px solid rgba(0,229,255,0.08)" }}>
-            <div className="flex items-center gap-3 min-w-0">
-              <SidebarTrigger style={{ color: "rgba(0,229,255,0.3)" }} className="shrink-0 hover:text-[#00e5ff]/50 transition-colors duration-200" data-testid="button-sidebar-toggle" />
-              <div className="h-4 w-px shrink-0" style={{ background: "rgba(0,229,255,0.10)" }} />
-              <span className="font-orbitron text-[11px] uppercase tracking-[0.2em] hidden sm:block truncate" style={{ color: "rgba(0,229,255,0.7)" }}>
-                {NAV_ITEMS.find(n => n.key === activeSection)?.label ?? "Overview"}
-              </span>
+          <header className="grid grid-cols-[1fr_auto_1fr] items-center px-4 py-2 shrink-0"
+            style={{ background: "rgba(4,6,10,0.97)", borderBottom: "1px solid rgba(207,164,92,0.12)" }}>
+            {/* Left: sidebar trigger + session chip when run is active */}
+            <div className="flex items-center gap-2.5 min-w-0">
+              <SidebarTrigger style={{ color: "rgba(207,164,92,0.45)" }} className="shrink-0 hover:text-[rgba(207,164,92,0.8)] transition-colors duration-200" data-testid="button-sidebar-toggle" />
+              <div className="h-3.5 w-px shrink-0" style={{ background: "rgba(207,164,92,0.12)" }} />
+              {isRunActive && sessionId ? (
+                <span
+                  data-testid="badge-session-id"
+                  className="hidden sm:flex items-center gap-1.5 font-mono text-[10px] tracking-[0.14em] uppercase px-2 py-0.5 rounded-sm"
+                  style={{ background: "rgba(207,164,92,0.07)", color: "rgba(207,164,92,0.70)", border: "1px solid rgba(207,164,92,0.18)" }}
+                >
+                  <span style={{ color: "rgba(207,164,92,0.40)" }}>SESSION</span>
+                  <span>#{sessionId}</span>
+                </span>
+              ) : (
+                <span className="font-orbitron text-[10px] uppercase tracking-[0.18em] hidden sm:block truncate" style={{ color: "rgba(207,164,92,0.40)" }}>
+                  {NAV_ITEMS.find(n => n.key === activeSection)?.label ?? "Overview"}
+                </span>
+              )}
             </div>
-            <div className="hidden md:flex items-center justify-center px-4">
-              <span className="font-orbitron text-[12px] tracking-[0.22em] uppercase whitespace-nowrap" style={{ color: "rgba(0,229,255,0.55)" }}>
+
+            {/* Center: RESONANCE wordmark */}
+            <div className="flex flex-col items-center justify-center px-4">
+              <span className="font-orbitron text-[13px] md:text-[15px] tracking-[0.28em] uppercase whitespace-nowrap font-bold" style={{ color: "rgba(207,164,92,0.90)", textShadow: "0 0 28px rgba(207,164,92,0.22), 0 0 8px rgba(207,164,92,0.10)" }}>
                 RESONANCE
               </span>
+              <span className="hidden md:block font-mono text-[9px] tracking-[0.22em] uppercase mt-0.5" style={{ color: "rgba(207,164,92,0.32)" }}>
+                VERITAS OMNIA VINCIT
+              </span>
             </div>
-            <div className="flex items-center justify-end col-start-3">
+
+            {/* Right: run state badge or user info */}
+            <div className="flex items-center justify-end gap-2">
+              {/* Run state badge — always visible; shows READY when idle */}
+              {(() => {
+                const isHardlocked = runState === "hardlocked" || runState === "hardlocked_reviewable";
+                const isCompleted  = runState === "completed" || runState === "completed_with_errors";
+                const isRetrying   = runState === "running" && enginePhaseTimeline.some(p => p.state === "retry");
+                const isKnowledgeGap = runState === "knowledge_gap";
+                const isError      = runState === "error";
+                const label = synthesizing ? "SYNTHESIZING"
+                  : isRetrying ? "RETRYING"
+                  : runState === "running" ? "RUNNING"
+                  : isHardlocked ? "HARDLOCK"
+                  : isKnowledgeGap ? "KNOWLEDGE GAP"
+                  : isCompleted ? "APPROVED"
+                  : (runState === "failed" || isError) ? "FAILED"
+                  : "READY";
+                const color = synthesizing ? "#a855f7"
+                  : isRetrying ? "#f59e0b"
+                  : runState === "running" ? "#00e5ff"
+                  : isHardlocked ? "#dc2626"
+                  : isKnowledgeGap ? "#f59e0b"
+                  : isCompleted ? "#36d7b7"
+                  : (runState === "failed" || isError) ? "#dc2626"
+                  : "rgba(207,164,92,0.7)";
+                const bg = synthesizing ? "rgba(168,85,247,0.10)"
+                  : isRetrying ? "rgba(245,158,11,0.10)"
+                  : runState === "running" ? "rgba(0,229,255,0.08)"
+                  : isHardlocked ? "rgba(220,38,38,0.10)"
+                  : isKnowledgeGap ? "rgba(245,158,11,0.10)"
+                  : isCompleted ? "rgba(54,215,183,0.10)"
+                  : (runState === "failed" || isError) ? "rgba(220,38,38,0.10)"
+                  : "rgba(207,164,92,0.07)";
+                return (
+                  <span
+                    data-testid="badge-run-state"
+                    className="hidden sm:flex items-center gap-1.5 font-mono text-[10px] tracking-[0.16em] uppercase px-2.5 py-1 rounded-sm"
+                    style={{ background: bg, color, border: `1px solid ${color}30`, boxShadow: `0 0 12px ${color}18` }}
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full inline-block" style={{ background: color, boxShadow: `0 0 6px ${color}` }} />
+                    {label}
+                  </span>
+                );
+              })()}
+              {/* User badge — non-admin users with code */}
               {!isAdmin && (userLabel || userCode) && remainingUses !== null && maxUses !== null && (
                 <a href="/profile" data-testid="badge-header-user"
-                  className="hidden sm:flex items-center gap-1.5 font-mono text-[10px] tracking-wider px-2.5 py-1 rounded-md cursor-pointer transition-all duration-200 truncate hover:brightness-125"
-                  style={{ background: "rgba(0,229,255,0.10)", color: "rgba(0,229,255,0.75)", border: "1px solid rgba(0,229,255,0.22)", boxShadow: "0 0 10px rgba(0,229,255,0.06)", backdropFilter: "blur(6px)" }}
+                  className="hidden lg:flex items-center gap-1.5 font-mono text-[10px] tracking-wider px-2 py-0.5 rounded-sm cursor-pointer transition-all duration-200 truncate hover:brightness-125"
+                  style={{ background: "rgba(207,164,92,0.06)", color: "rgba(207,164,92,0.55)", border: "1px solid rgba(207,164,92,0.15)" }}
                   onClick={(e) => { e.preventDefault(); window.history.pushState({}, "", "/profile"); window.dispatchEvent(new PopStateEvent("popstate")); }}>
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <circle cx="12" cy="7" r="4"/><path d="M5.5 21a6.5 6.5 0 0 1 13 0"/>
                   </svg>
-                  {userLabel || userCode} · {remainingUses}/{maxUses}{codeExpiresAt && (() => {
-                    const remaining = new Date(codeExpiresAt).getTime() - Date.now();
-                    if (remaining <= 0) return " · Expired";
-                    const days = Math.floor(remaining / (1000 * 60 * 60 * 24));
-                    const hours = Math.floor((remaining % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-                    if (days > 0) return ` · ${days}d left`;
-                    return ` · ${hours}h left`;
-                  })()}
+                  {userLabel || userCode} · {remainingUses}/{maxUses}
                 </a>
               )}
             </div>
@@ -1532,32 +1587,86 @@ export default function PublicHome() {
                       )}
                       {/* ── Engine Chamber — visible only during/after execution ── */}
                       {(runState === "running" || runState === "failed" || isFinished) && (
-                        <div ref={inlineEngineRef} className="flex flex-col items-center animate-fade-up relative" data-testid="panel-circular-engine" id="resonance-wheel"
-                          style={{ background: "radial-gradient(ellipse at 50% 60%, rgba(0,229,255,0.04) 0%, transparent 65%)", marginBottom: 0 }}>
-                          <GyroscopeEngine
-                            phaseTimeline={enginePhaseTimeline}
-                            runState={runState}
-                            completedCount={completedCount}
-                            size={execEngineSize}
-                            onCenterClick={() => setPhaseDetailOpen(true)}
-                            synthesizing={synthesizing}
-                            elapsedSeconds={elapsedSeconds}
-                            etaSecs={etaSecs}
-                            onTiersChange={setEngineTiers}
-                            onRegisterFocusTier={fn => { focusTierFnRef.current = fn; }}
-                          />
-                          {/* Stop button — below the gyroscope on all screens */}
-                          {runState === "running" && !isFinished && (
-                            <div className="flex justify-center mt-3">
-                              <button
-                                onClick={() => setShowStopConfirm(true)}
-                                disabled={stopping}
-                                data-testid="button-stop-run"
-                                className="flex items-center gap-1.5 text-red-400/60 hover:text-red-400/90 border border-red-500/20 hover:border-red-500/40 px-3 py-1 rounded transition-colors font-mono text-[11px] uppercase tracking-widest"
-                              >
-                                <Square className="w-2.5 h-2.5" />
-                                {stopping ? "Stopping…" : "Stop"}
-                              </button>
+                        <div ref={inlineEngineRef} className="flex gap-4 items-start animate-fade-up relative" data-testid="panel-circular-engine" id="resonance-wheel"
+                          style={{ marginBottom: 0 }}>
+
+                          {/* Cone engine — center */}
+                          <div className="flex flex-col items-center flex-1"
+                            style={{ background: "radial-gradient(ellipse at 50% 55%, rgba(0,229,255,0.04) 0%, transparent 65%)" }}>
+                            <ConeEngine
+                              phaseTimeline={enginePhaseTimeline}
+                              runState={runState}
+                              completedCount={completedCount}
+                              size={execEngineSize}
+                              onCenterClick={() => setPhaseDetailOpen(true)}
+                              synthesizing={synthesizing}
+                              elapsedSeconds={elapsedSeconds}
+                              etaSecs={etaSecs}
+                              onTiersChange={setEngineTiers}
+                              onRegisterFocusTier={fn => { focusTierFnRef.current = fn; }}
+                            />
+                            {/* Stop button — below the cone on all screens */}
+                            {runState === "running" && !isFinished && (
+                              <div className="flex justify-center mt-3">
+                                <button
+                                  onClick={() => setShowStopConfirm(true)}
+                                  disabled={stopping}
+                                  data-testid="button-stop-run"
+                                  className="flex items-center gap-1.5 px-3 py-1 rounded-sm transition-colors font-mono text-[11px] uppercase tracking-widest"
+                                  style={{ color: "rgba(220,38,38,0.65)", border: "1px solid rgba(220,38,38,0.22)" }}
+                                  onMouseEnter={e => { e.currentTarget.style.color = "rgba(220,38,38,0.92)"; e.currentTarget.style.borderColor = "rgba(220,38,38,0.45)"; }}
+                                  onMouseLeave={e => { e.currentTarget.style.color = "rgba(220,38,38,0.65)"; e.currentTarget.style.borderColor = "rgba(220,38,38,0.22)"; }}
+                                >
+                                  <Square className="w-2.5 h-2.5" />
+                                  {stopping ? "Stopping…" : "Stop"}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* PROCESSING TIERS — right panel, md+ only */}
+                          {engineTiers.length > 0 && (
+                            <div className="hidden md:flex flex-col gap-1 shrink-0 pt-6" style={{ width: 176 }}>
+                              <div className="flex items-center gap-2 mb-2">
+                                <div className="flex-1 h-px" style={{ background: "rgba(207,164,92,0.15)" }} />
+                                <span className="font-mono text-[9px] uppercase tracking-[0.22em] whitespace-nowrap" style={{ color: "rgba(207,164,92,0.50)" }}>
+                                  Processing Tiers
+                                </span>
+                                <div className="flex-1 h-px" style={{ background: "rgba(207,164,92,0.15)" }} />
+                              </div>
+                              {engineTiers.map((tier, i) => {
+                                const isActive   = tier.state === "active";
+                                const isComplete = tier.state === "complete";
+                                const isHardlock = tier.state === "hardlock";
+                                const isRetry    = tier.state === "retry";
+                                const icon = isComplete ? "✓" : isHardlock ? "✕" : isRetry ? "⟳" : isActive ? "●" : "○";
+                                const statusColor = isHardlock ? "#dc2626" : isRetry ? "#f59e0b" : isComplete ? tier.color : isActive ? tier.color : "rgba(255,255,255,0.20)";
+                                const pct = Math.round(tier.progress * 100);
+                                return (
+                                  <div
+                                    key={i}
+                                    data-testid={`tier-row-${i}`}
+                                    className="flex items-center gap-2 px-2 py-1.5 rounded-sm transition-colors duration-150"
+                                    style={{
+                                      background: isActive ? "rgba(0,0,0,0.35)" : "transparent",
+                                      border: `1px solid ${isActive ? `${tier.color}22` : "transparent"}`,
+                                    }}
+                                  >
+                                    <span className="font-mono text-[9px] shrink-0 w-4 text-right" style={{ color: "rgba(255,255,255,0.22)" }}>
+                                      {i + 1}
+                                    </span>
+                                    <span className="text-[11px] shrink-0" style={{ color: statusColor }}>{icon}</span>
+                                    <span className="font-mono text-[10px] flex-1 truncate" style={{ color: isActive ? tier.color : isComplete ? "rgba(255,255,255,0.65)" : "rgba(255,255,255,0.30)" }}>
+                                      {tier.label}
+                                    </span>
+                                    {pct > 0 && (
+                                      <span className="font-mono text-[9px] shrink-0" style={{ color: isComplete ? tier.color : "rgba(255,255,255,0.28)" }}>
+                                        {pct}%
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })}
                             </div>
                           )}
                         </div>

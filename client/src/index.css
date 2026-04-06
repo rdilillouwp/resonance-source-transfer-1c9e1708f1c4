@@ -21,7 +21,7 @@
     --font-orbitron: 'Orbitron', monospace;
     --font-rajdhani: 'Rajdhani', sans-serif;
 
-    --background: 210 30% 5%;
+    --background: 220 35% 3%;
     --foreground: 210 20% 95%;
 
     --card: 218 25% 7%;
@@ -56,14 +56,14 @@
     --input: 210 25% 7%;
     --ring: 188 100% 50%;
 
-    --sidebar: 210 30% 4%;
-    --sidebar-foreground: 210 15% 88%;
-    --sidebar-border: 200 22% 10%;
-    --sidebar-primary: 188 100% 50%;
-    --sidebar-primary-foreground: 210 30% 5%;
-    --sidebar-accent: 210 25% 9%;
-    --sidebar-accent-foreground: 188 100% 50%;
-    --sidebar-ring: 188 100% 50%;
+    --sidebar: 220 40% 2%;
+    --sidebar-foreground: 40 30% 75%;
+    --sidebar-border: 38 30% 14%;
+    --sidebar-primary: 38 52% 59%;
+    --sidebar-primary-foreground: 220 35% 5%;
+    --sidebar-accent: 220 30% 6%;
+    --sidebar-accent-foreground: 38 52% 59%;
+    --sidebar-ring: 38 52% 59%;
 
     --radius: 0.375rem;
 
@@ -73,6 +73,19 @@
     --crimson: rgba(225, 29, 72, 1);
     --crimson-dim: rgba(225, 29, 72, 0.35);
     --gold-trim: rgba(207, 164, 92, 0.25);
+
+    --gold: rgba(207, 164, 92, 1);
+    --gold-bright: rgba(230, 190, 110, 1);
+    --gold-dim: rgba(207, 164, 92, 0.35);
+    --gold-glow-raw: rgba(207, 164, 92, 0.18);
+    --amber: rgba(245, 158, 11, 1);
+    --amber-dim: rgba(245, 158, 11, 0.35);
+
+    --tier-reading: rgba(0, 229, 255, 1);
+    --tier-analysis: rgba(54, 215, 183, 1);
+    --tier-structure: rgba(129, 140, 248, 1);
+    --tier-quality: rgba(245, 158, 11, 1);
+    --tier-psych: rgba(168, 85, 247, 1);
 
     --elevate-1: rgba(0, 229, 255, 0.04);
     --elevate-2: rgba(0, 229, 255, 0.08);
@@ -84,7 +97,7 @@
   body {
     @apply bg-background text-foreground antialiased;
     font-family: var(--font-sans);
-    background-color: #060d14;
+    background-color: #040609;
     -webkit-user-select: none;
     -moz-user-select: none;
     -ms-user-select: none;
@@ -932,8 +945,9 @@ select:focus-visible {
   from { transform: rotate(0deg); }
   to   { transform: rotate(-360deg); }
 }
-.cone-ring-cw  { animation: cone-ring-cw  cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
-.cone-ring-ccw { animation: cone-ring-ccw cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
+.cone-ring-cw     { animation: cone-ring-cw  cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
+.cone-ring-ccw    { animation: cone-ring-ccw cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
+.cone-ring-paused { animation-play-state: paused !important; }
 
 /* Active ring breathing pulse (spec § 4: scale 1.0 → 1.015 → 1.0, 2.4s)
    Applied on the breathing wrapper group around the rotation group.       */
