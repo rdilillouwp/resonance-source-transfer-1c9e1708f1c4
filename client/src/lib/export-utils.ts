@@ -117,12 +117,14 @@ export function buildExportTraceLines(
 }
 
 export function triggerTextDownload(content: string, filename: string): void {
-  const encoded = encodeURIComponent(content);
+  const blob = new Blob([content], { type: "application/octet-stream" });
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  a.href = `data:text/plain;charset=utf-8,${encoded}`;
+  a.href = url;
   a.download = filename;
   a.style.display = "none";
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
 }

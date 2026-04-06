@@ -439,7 +439,7 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin, isPublic }: 
       "─".repeat(30),
       protocol,
     ];
-    const blob = new Blob([lines.join("\n")], { type: "text/plain" });
+    const blob = new Blob([lines.join("\n")], { type: "application/octet-stream" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
