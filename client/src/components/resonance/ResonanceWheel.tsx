@@ -196,90 +196,144 @@ export default function ResonanceWheel({
           statusColor={statusColor}
         />
 
-        {/* ── Wolf telemetry halo — thin arc ring + textPath labels ── */}
-        {!isThumbnail && isRunning && (
-          <g style={{ opacity: 1, transition: "opacity 0.6s ease" }}>
-            {/* Full halo ring — very dim structural guide */}
-            <circle
-              cx={HALO_CX} cy={HALO_CY} r={HALO_R}
-              fill="none"
-              stroke="rgba(0,229,255,0.10)"
-              strokeWidth={0.8}
-            />
+        {/* ── Telemetry halo ring — arc sections around wolf ── */}
+        {!isThumbnail && isRunning && (() => {
+          const R = SIGIL_RADIUS + 16; // 111 SVG units from wolf center
+          const cx = CX;
+          const cy = CONE_APEX_Y;
+          const toRad = (d: number) => (d * Math.PI) / 180;
 
-            {/* Overall progress arc — bright, grows as phases complete */}
-            {overallProgress > 0.01 && (
+          // Compute a point on the ring at math angle deg (0=right, CCW positive)
+          const pt = (deg: number) => ({
+            x: cx + R * Math.cos(toRad(deg)),
+            y: cy - R * Math.sin(toRad(deg)),
+          });
+
+          // Build SVG arc path. sweep=1 means CW in SVG (text flows left-to-right along bottom arcs).
+          // largeArc=1 if the arc spans > 180°.
+          const arcSeg = (startDeg: number, endDeg: number, sweepFlag: 0 | 1, spanDeg: number) => {
+            const s = pt(startDeg);
+            const e = pt(endDeg);
+            const large = spanDeg > 180 ? 1 : 0;
+            return `M ${s.x} ${s.y} A ${R} ${R} 0 ${large} ${sweepFlag} ${e.x} ${e.y}`;
+          };
+
+          // TOP ARC: step X/Y — spans 30°–150° (upper portion), text flows left to right
+          // In SVG, going from 150°→30° with sweep=0 (CCW) draws the upper arc, text reads normally.
+          const topPath = arcSeg(150, 30, 0, 120);
+
+          // Step progress arc: filled portion from 150° going CW (decreasing angle) by stepProgress
+          const totalPhases = (synthesizing ? TOTAL + 1 : TOTAL) || 1;
+          const stepProgress = synthesizing ? 1 : Math.min(completedCount / totalPhases, 1);
+          const progressFilled = 120 * stepProgress;
+          const progressFilledPath = stepProgress > 0.01
+            ? arcSeg(150, Math.max(30, 150 - progressFilled), 0, progressFilled)
+            : null;
+
+          const stepNum = synthesizing ? TOTAL + 1 : Math.min(completedCount + 1, TOTAL);
+          const stepLabel = `${stepNum} / ${TOTAL}`;
+
+          // LEFT ARC: ELAPSED — spans 195°–285° (lower-left quadrant)
+          // sweep=1 (CW in SVG screen) traces the short lower-left arc from 195° to 285°
+          // textPath flows from 195°(outer-left) through 240°(bottom-left) to 285°: readable along lower-left
+          const elapsedPath = arcSeg(195, 285, 1, 90);
+
+          // RIGHT ARC: ETA — spans 255°–345° (lower-right quadrant)
+          // sweep=1 (CW in SVG screen) traces the short lower-right arc from 255° to 345°
+          // textPath flows from 255°(bottom-left-area) through 300°(bottom-right) to 345°(outer-right)
+          const etaPath = arcSeg(255, 345, 1, 90);
+
+          // Tick marks: short radial lines at section boundaries
+          // Section boundaries: 30°, 150° (top arc ends), 195°, 285° (elapsed arc), 255°, 345° (eta arc)
+          const tickAngles = [30, 150, 195, 285, 255, 345];
+          const tickInner = R - 4;
+          const tickOuter = R + 4;
+          const tickLines = tickAngles.map(deg => {
+            const inner = {
+              x: cx + tickInner * Math.cos(toRad(deg)),
+              y: cy - tickInner * Math.sin(toRad(deg)),
+            };
+            const outer = {
+              x: cx + tickOuter * Math.cos(toRad(deg)),
+              y: cy - tickOuter * Math.sin(toRad(deg)),
+            };
+            return { inner, outer, deg };
+          });
+
+          return (
+            <g>
+              <defs>
+                <filter id="ring-glow" x="-25%" y="-25%" width="150%" height="150%">
+                  <feGaussianBlur in="SourceGraphic" stdDeviation="1.5" result="blur" />
+                  <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+                </filter>
+                <path id="arc-elapsed" d={elapsedPath} />
+                <path id="arc-eta" d={etaPath} />
+                <path id="arc-step" d={topPath} />
+              </defs>
+
+              {/* Thin base ring — full circle, very subtle */}
               <circle
-                cx={HALO_CX} cy={HALO_CY} r={PROGRESS_R}
+                cx={cx} cy={cy} r={R}
                 fill="none"
-                stroke="#00e5ff"
-                strokeWidth={1.5}
-                strokeLinecap="round"
-                strokeDasharray={`${(PROG_CIRC * overallProgress).toFixed(2)} ${PROG_CIRC.toFixed(2)}`}
-                strokeOpacity={0.55}
-                transform={`rotate(-90 ${HALO_CX} ${HALO_CY})`}
+                stroke="rgba(0,229,255,0.13)"
+                strokeWidth="0.5"
+                filter="url(#ring-glow)"
               />
-            )}
 
-            {/* ELAPSED arc label — lower-left (8 o'clock) */}
-            {elapsedLabel && (
-              <text
-                fontFamily="'JetBrains Mono', monospace"
-                fontSize="8.5"
-                letterSpacing="0.8"
-                fill="#00e5ff"
-                fillOpacity={0.82}
-                data-testid="text-elapsed-in-cone"
-              >
-                <textPath
-                  href="#wolf-halo-elapsed"
-                  startOffset="50%"
-                  textAnchor="middle"
-                >
-                  {`ELAPSED · ${elapsedLabel}`}
-                </textPath>
+              {/* Section divider ticks at arc boundaries */}
+              {tickLines.map(({ inner, outer, deg }) => (
+                <line
+                  key={`tick-${deg}`}
+                  x1={inner.x} y1={inner.y}
+                  x2={outer.x} y2={outer.y}
+                  stroke="rgba(0,229,255,0.30)"
+                  strokeWidth="0.8"
+                  strokeLinecap="round"
+                />
+              ))}
+
+              {/* Top progress arc track */}
+              <path d={topPath} fill="none" stroke="rgba(0,229,255,0.10)" strokeWidth="2.5" strokeLinecap="round" />
+              {/* Top progress arc filled */}
+              {progressFilledPath && (
+                <path
+                  d={progressFilledPath}
+                  fill="none"
+                  stroke="rgba(0,229,255,0.58)"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                />
+              )}
+              {/* Step count label on top arc */}
+              <text fontFamily="'Orbitron', monospace" fontSize="6.5" letterSpacing="1.5" fill="#00e5ff" fillOpacity={0.55} data-testid="text-step-arc">
+                <textPath href="#arc-step" startOffset="50%" textAnchor="middle">{stepLabel}</textPath>
               </text>
-            )}
 
-            {/* ETA arc label — lower-right (4 o'clock) */}
-            {etaLabel && (
-              <text
-                fontFamily="'JetBrains Mono', monospace"
-                fontSize="8.5"
-                letterSpacing="0.8"
-                fill="#00e5ff"
-                fillOpacity={0.68}
-                data-testid="text-eta-in-cone"
-              >
-                <textPath
-                  href="#wolf-halo-eta"
-                  startOffset="50%"
-                  textAnchor="middle"
-                >
-                  {`ETA · ${etaLabel}`}
-                </textPath>
-              </text>
-            )}
-          </g>
-        )}
+              {/* Left arc: ELAPSED — fades in when elapsed > 0 */}
+              <g style={{ opacity: elapsedLabel ? 1 : 0, transition: "opacity 0.6s ease" }}>
+                <path d={elapsedPath} fill="none" stroke="rgba(0,229,255,0.18)" strokeWidth="1.5" strokeLinecap="round" />
+                <text fontFamily="'Orbitron', monospace" fontSize="5" letterSpacing="1.2" fill="#00e5ff" fillOpacity={0.42}>
+                  <textPath href="#arc-elapsed" startOffset="25%" textAnchor="middle">ELAPSED</textPath>
+                </text>
+                <text fontFamily="'JetBrains Mono', monospace" fontSize="8" letterSpacing="0.5" fill="#00e5ff" fillOpacity={0.80} data-testid="text-elapsed-in-cone">
+                  <textPath href="#arc-elapsed" startOffset="72%" textAnchor="middle">{elapsedLabel ?? ""}</textPath>
+                </text>
+              </g>
 
-        {/* ── Current step description — below wolf ── */}
-        {!isThumbnail && isRunning && currentStepDesc && (
-          <text
-            x={CX}
-            y={CONE_APEX_Y + SIGIL_RADIUS + 22}
-            textAnchor="middle"
-            fontFamily="'JetBrains Mono', monospace"
-            fontSize="8"
-            letterSpacing="0.5"
-            fill="#00e5ff"
-            fillOpacity={0.75}
-            style={{ transition: "opacity 0.5s ease" }}
-            data-testid="text-step-description"
-          >
-            {currentStepDesc.length > 44 ? currentStepDesc.slice(0, 44) + "…" : currentStepDesc}
-          </text>
-        )}
+              {/* Right arc: ETA — fades in when ETA exists */}
+              <g style={{ opacity: etaLabel ? 1 : 0, transition: "opacity 0.6s ease" }}>
+                <path d={etaPath} fill="none" stroke="rgba(0,229,255,0.18)" strokeWidth="1.5" strokeLinecap="round" />
+                <text fontFamily="'Orbitron', monospace" fontSize="5" letterSpacing="1.2" fill="#00e5ff" fillOpacity={0.42}>
+                  <textPath href="#arc-eta" startOffset="75%" textAnchor="middle">ETA</textPath>
+                </text>
+                <text fontFamily="'JetBrains Mono', monospace" fontSize="8" letterSpacing="0.5" fill="#00e5ff" fillOpacity={0.80} data-testid="text-eta-in-cone">
+                  <textPath href="#arc-eta" startOffset="28%" textAnchor="middle">{etaLabel ?? ""}</textPath>
+                </text>
+              </g>
+            </g>
+          );
+        })()}
       </svg>
 
       {/* ── Wolf Sigil — positioned at cone apex ── */}

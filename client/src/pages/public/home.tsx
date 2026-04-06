@@ -1536,7 +1536,7 @@ export default function PublicHome() {
                       )}
                       {/* ── Engine Chamber — visible only during/after execution ── */}
                       {(runState === "running" || runState === "failed" || isFinished) && (
-                        <div ref={inlineEngineRef} className="animate-fade-up relative" data-testid="panel-circular-engine" id="resonance-wheel"
+                        <div ref={inlineEngineRef} className="flex flex-col items-center animate-fade-up relative" data-testid="panel-circular-engine" id="resonance-wheel"
                           style={{ background: "radial-gradient(ellipse at 50% 60%, rgba(0,229,255,0.04) 0%, transparent 65%)", marginBottom: 0 }}>
                           {/* 3-zone layout: ConeLegend | cone | AnalysisSpine */}
                           <div className="flex items-start justify-center gap-2 relative">
