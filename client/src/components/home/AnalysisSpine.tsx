@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from "react";
-import { Loader2, Square } from "lucide-react";
+import { Loader2, Square, Shield, Mail, ChevronDown, ChevronUp } from "lucide-react";
 import type { RunState, PublicStatus, PhaseTimelineEntry } from "./types";
 import type { EtaResult } from "./shared-ui";
 
@@ -17,6 +17,22 @@ const SAFE_STEPS = [
   "Applying final adjustments",
   "Preparing results",
 ];
+
+const STEP_DESCRIPTIONS: Record<string, string> = {
+  "Understanding input":           "Parsing and mapping the input document structure",
+  "Evaluating context":            "Building semantic context and relevance model",
+  "Building initial response":     "Constructing initial draft from evaluated context",
+  "Checking structural integrity": "Validating argument flow and logical coherence",
+  "Verifying content accuracy":    "Cross-checking facts, citations and key claims",
+  "Refining output quality":       "Improving clarity, depth and tone of output",
+  "Cross-referencing patterns":    "Identifying cross-domain patterns and relationships",
+  "Validating consistency":        "Ensuring internal consistency across all sections",
+  "Applying final adjustments":    "Making targeted refinements based on validation",
+  "Preparing results":             "Packaging and formatting the final output",
+  "Adjusting for consistency":     "Re-aligning sections after retry or validation loop",
+  "Synthesizing output":           "Fusing all section outputs into a unified report",
+  "Analysis interrupted":          "Run was stopped or a hard-lock condition was reached",
+};
 
 function deriveBadge(
   runState: RunState,
@@ -85,6 +101,10 @@ function fmtMM_SS(secs: number): string {
   return `${String(Math.floor(r / 60)).padStart(2, "0")}:${String(r % 60).padStart(2, "0")}`;
 }
 
+function saveNotifyEmail(email: string) {
+  try { localStorage.setItem("resonance_notify_email", email); } catch {}
+}
+
 interface AnalysisSpineProps {
   runState: RunState;
   status: PublicStatus | null;
@@ -105,12 +125,19 @@ export function AnalysisSpine({
   status,
   elapsedSeconds,
   etaSecs,
+  isAdmin,
+  sessionId,
   synthesizing,
   synthesisPassed,
+  notifyEmail,
+  onNotifyEmailChange,
   stopping,
   onStop,
 }: AnalysisSpineProps) {
   const [collapsed, setCollapsed] = useState(false);
+  const [emailSaved, setEmailSaved] = useState(false);
+  const [expandedRow, setExpandedRow] = useState<number | null>(null);
+  const [adminExpanded, setAdminExpanded] = useState(false);
   const feedRef = useRef<HTMLDivElement>(null);
 
   const completedCount    = status?.completedCount    ?? 0;
@@ -119,6 +146,9 @@ export function AnalysisSpine({
   const synthesisInProg   = synthesizing ?? !!status?.synthesisInProgress;
   const synthDone         = synthesisPassed ?? !!status?.synthesisPassed;
   const phaseTimeline     = (status?.phaseTimeline ?? []) as PhaseTimelineEntry[];
+
+  const hasValidEmail = !!(notifyEmail && notifyEmail.includes("@"));
+  const isActiveRun   = runState === "running";
 
   const badge = useMemo(
     () => deriveBadge(runState, completedCount, routePhaseCount, totalRetries, synthesisInProg),
@@ -137,6 +167,11 @@ export function AnalysisSpine({
     [completedCount, routePhaseCount, totalRetries, synthesisInProg, synthDone, phaseTimeline],
   );
 
+  const activeStep = useMemo(
+    () => activity.find(e => e.state === "active") ?? null,
+    [activity],
+  );
+
   const etaLabel = useMemo(() => {
     if (etaSecs === "calculating") return "…";
     if (etaSecs === "imminent" || etaSecs === 0) return "~0:15";
@@ -148,13 +183,21 @@ export function AnalysisSpine({
 
   useEffect(() => {
     if (feedRef.current) {
-      const el = feedRef.current;
-      el.scrollTop = el.scrollHeight;
+      const activeEl = feedRef.current.querySelector('[data-active="true"]');
+      if (activeEl) activeEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      else feedRef.current.scrollTop = feedRef.current.scrollHeight;
     }
   }, [activity.length]);
 
   const bColor = badgeColor(badge);
   const TRACK_H = 200;
+
+  const handleEmailChange = (val: string) => {
+    onNotifyEmailChange?.(val);
+    saveNotifyEmail(val);
+    setEmailSaved(true);
+    setTimeout(() => setEmailSaved(false), 2000);
+  };
 
   if (collapsed) {
     return (
@@ -194,7 +237,7 @@ export function AnalysisSpine({
       style={{ width: 168, minWidth: 168 }}
       data-testid="analysis-spine"
     >
-      {/* Header row: STOP + badge */}
+      {/* Header row: STOP + badge + collapse */}
       <div className="flex items-center justify-between gap-2 px-1">
         <button
           onClick={onStop}
@@ -218,6 +261,7 @@ export function AnalysisSpine({
             background: `${bColor}12`,
             border: `1px solid ${bColor}25`,
           }}
+          data-testid="spine-status-badge"
         >
           {badge}
         </span>
@@ -239,14 +283,13 @@ export function AnalysisSpine({
           <span className="font-orbitron text-[7px] uppercase tracking-[0.12em]" style={{ color: "rgba(0,229,255,0.35)" }}>
             ELA
           </span>
-          <span className="font-mono text-[8.5px] tabular-nums" style={{ color: "rgba(0,229,255,0.75)" }}>
+          <span className="font-mono text-[8.5px] tabular-nums" style={{ color: "rgba(0,229,255,0.75)" }} data-testid="spine-elapsed">
             {elapsedLabel}
           </span>
         </div>
 
         {/* Thermometer track */}
         <div style={{ position: "relative", flex: 1, height: TRACK_H }}>
-          {/* Background track */}
           <div style={{
             position: "absolute", inset: 0,
             borderRadius: 4,
@@ -290,17 +333,28 @@ export function AnalysisSpine({
             )}
           </div>
 
-          {/* Step counter centered */}
+          {/* Step counter + current step name centered in rail */}
           <div style={{
             position: "absolute",
             top: "50%",
             left: "50%",
             transform: "translate(-50%, -50%)",
             zIndex: 2,
+            textAlign: "center",
+            width: "90%",
           }}>
-            <span className="font-orbitron text-[8px] tabular-nums" style={{ color: "rgba(0,229,255,0.50)" }}>
+            <div className="font-orbitron text-[8px] tabular-nums" style={{ color: "rgba(0,229,255,0.50)" }} data-testid="spine-phase-count">
               {completedCount}/{routePhaseCount}
-            </span>
+            </div>
+            {activeStep && (
+              <div
+                className="font-mono text-[7px] leading-tight mt-0.5 break-words"
+                style={{ color: "rgba(0,229,255,0.38)", maxWidth: "100%" }}
+                data-testid="spine-current-step"
+              >
+                {activeStep.label}
+              </div>
+            )}
           </div>
         </div>
 
@@ -310,50 +364,137 @@ export function AnalysisSpine({
             ETA
           </span>
           {etaLabel && (
-            <span className="font-mono text-[8.5px] tabular-nums" style={{ color: "rgba(0,229,255,0.60)" }}>
+            <span className="font-mono text-[8.5px] tabular-nums" style={{ color: "rgba(0,229,255,0.60)" }} data-testid="spine-eta">
               {etaLabel}
             </span>
           )}
         </div>
       </div>
 
-      {/* Activity feed */}
+      {/* Activity feed — clickable rows with inline description */}
       <div
         ref={feedRef}
         className="flex flex-col gap-0.5 overflow-y-auto"
-        style={{ maxHeight: 120, scrollbarWidth: "none" }}
+        style={{ maxHeight: 140, scrollbarWidth: "none" }}
         data-testid="spine-activity-feed"
       >
-        {activity.slice(-8).map(entry => (
-          <div
-            key={entry.id}
-            className="flex items-center gap-1.5 px-1"
-            style={{ opacity: entry.state === "pending" ? 0.25 : 1 }}
-          >
-            {entry.state === "completed" ? (
-              <div style={{ width: 5, height: 5, borderRadius: "50%", background: "rgba(74,222,128,0.70)", flexShrink: 0 }} />
-            ) : entry.state === "active" ? (
-              <Loader2 className="animate-spin" style={{ width: 5, height: 5, color: bColor, flexShrink: 0 }} />
-            ) : (
-              <div style={{ width: 5, height: 5, borderRadius: "50%", background: "rgba(255,255,255,0.08)", flexShrink: 0 }} />
-            )}
-            <span
-              className="font-mono text-[8px] leading-tight"
-              style={{
-                color: entry.state === "active" ? bColor : entry.state === "completed" ? "rgba(255,255,255,0.50)" : "rgba(255,255,255,0.18)",
-              }}
-            >
-              {entry.label}
-            </span>
-          </div>
-        ))}
+        {activity.map(entry => {
+          const desc = STEP_DESCRIPTIONS[entry.label];
+          const isExpanded = expandedRow === entry.id;
+          return (
+            <div key={entry.id} data-active={entry.state === "active" ? "true" : undefined}>
+              <div
+                className="flex items-center gap-1.5 px-1 py-0.5 rounded cursor-pointer"
+                style={{
+                  opacity: entry.state === "pending" ? 0.28 : 1,
+                  background: isExpanded ? "rgba(0,229,255,0.05)" : "transparent",
+                  transition: "background 0.15s",
+                }}
+                onClick={() => setExpandedRow(isExpanded ? null : entry.id)}
+                title={desc}
+                data-testid={`spine-activity-${entry.state}-${entry.id}`}
+              >
+                {entry.state === "completed" ? (
+                  <div style={{ width: 5, height: 5, borderRadius: "50%", background: "rgba(74,222,128,0.70)", flexShrink: 0 }} />
+                ) : entry.state === "active" ? (
+                  <Loader2 className="animate-spin" style={{ width: 5, height: 5, color: bColor, flexShrink: 0 }} />
+                ) : (
+                  <div style={{ width: 5, height: 5, borderRadius: "50%", background: "rgba(255,255,255,0.08)", flexShrink: 0 }} />
+                )}
+                <span
+                  className="font-mono text-[8px] leading-tight flex-1"
+                  style={{
+                    color: entry.state === "active" ? bColor : entry.state === "completed" ? "rgba(255,255,255,0.50)" : "rgba(255,255,255,0.18)",
+                  }}
+                >
+                  {entry.label}
+                </span>
+              </div>
+              {isExpanded && desc && (
+                <div
+                  className="px-3 pb-1 font-mono text-[7px] leading-snug"
+                  style={{ color: "rgba(255,255,255,0.30)" }}
+                  data-testid={`spine-activity-desc-${entry.id}`}
+                >
+                  {desc}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
 
-      {/* Safe-to-close note */}
-      {runState === "running" && (
-        <p className="px-1 font-mono text-[7.5px] leading-tight" style={{ color: "rgba(255,255,255,0.20)" }}>
-          Safe to close — run continues in background.
-        </p>
+      {/* Safe-to-close + email notification */}
+      {isActiveRun && (
+        <div className="px-1 pt-1" style={{ borderTop: "1px solid rgba(0,229,255,0.07)" }}>
+          <div className="flex items-center gap-1 mb-1">
+            <Shield style={{ width: 9, height: 9, color: "rgba(74,222,128,0.65)", flexShrink: 0 }} />
+            <p className="font-mono text-[7.5px] leading-tight" style={{ color: "rgba(255,255,255,0.22)" }} data-testid="spine-safe-to-close">
+              Safe to close — run continues server-side.
+            </p>
+          </div>
+          {hasValidEmail ? (
+            <div className="flex items-start gap-1 ml-3">
+              <Mail style={{ width: 8, height: 8, color: "rgba(0,229,255,0.45)", flexShrink: 0, marginTop: 1 }} />
+              <span className="font-mono text-[7px] leading-tight break-all" style={{ color: "rgba(229,233,240,0.45)" }} data-testid="spine-notify-email-status">
+                Will email {notifyEmail} when done.
+              </span>
+            </div>
+          ) : onNotifyEmailChange ? (
+            <div className="ml-3">
+              <div className="flex items-center gap-1 mb-1">
+                <Mail style={{ width: 8, height: 8, color: "rgba(0,229,255,0.35)", flexShrink: 0 }} />
+                <span className="font-mono text-[7px]" style={{ color: "rgba(229,233,240,0.40)" }}>
+                  Notify when done:
+                </span>
+              </div>
+              <input
+                type="email"
+                data-testid="spine-input-notify-email"
+                placeholder="your@email.com"
+                value={notifyEmail ?? ""}
+                onChange={e => handleEmailChange(e.target.value)}
+                className="w-full bg-transparent text-[11px] font-mono text-white/60 placeholder:text-white/20 outline-none rounded px-2 py-1"
+                style={{ border: "1px solid rgba(0,229,255,0.12)", background: "rgba(0,229,255,0.03)", fontSize: "16px" }}
+              />
+              {emailSaved && (
+                <span className="font-mono text-[7px] mt-0.5" style={{ color: "rgba(74,222,128,0.65)" }} data-testid="spine-email-saved">
+                  Saved
+                </span>
+              )}
+            </div>
+          ) : null}
+        </div>
+      )}
+
+      {/* Admin trace — collapsible, only for admins */}
+      {isAdmin && (
+        <div style={{ borderTop: "1px solid rgba(0,229,255,0.07)" }}>
+          <button
+            className="w-full px-1 py-1 flex items-center justify-between font-mono text-[7.5px] uppercase tracking-wider"
+            style={{ color: "rgba(0,229,255,0.45)", background: "transparent", border: "none", cursor: "pointer" }}
+            onClick={() => setAdminExpanded(p => !p)}
+            data-testid="spine-admin-trace-toggle"
+          >
+            <span>Admin Trace</span>
+            {adminExpanded ? <ChevronUp style={{ width: 9, height: 9 }} /> : <ChevronDown style={{ width: 9, height: 9 }} />}
+          </button>
+          {adminExpanded && (
+            <div className="px-1 pb-2 grid grid-cols-2 gap-1" data-testid="spine-admin-trace">
+              {[
+                { label: "Session", value: sessionId != null ? String(sessionId) : "—" },
+                { label: "Phases", value: `${completedCount}/${routePhaseCount}` },
+                { label: "Retries", value: String(totalRetries) },
+                { label: "Elapsed", value: elapsedSeconds > 0 ? fmtMM_SS(elapsedSeconds) : "—" },
+              ].map(s => (
+                <div key={s.label} className="rounded px-1.5 py-1" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.08)" }}>
+                  <div className="font-mono text-[6.5px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.40)" }}>{s.label}</div>
+                  <div className="font-mono text-[9px] font-bold tabular-nums" style={{ color: "rgba(0,229,255,0.75)" }} data-testid={`spine-admin-${s.label.toLowerCase()}`}>{s.value}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

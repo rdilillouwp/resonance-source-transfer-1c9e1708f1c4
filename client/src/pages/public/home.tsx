@@ -1744,7 +1744,7 @@ export default function PublicHome() {
                       ) : outputMode === "system" || runState === "running" || analysisPanelLocked ? (
                         <div className="flex flex-col gap-4">
                           {/* AnalysisInProgressPanel: only shown post-run (during run the AnalysisSpine right rail handles this) */}
-                          {analysisPanelLocked && !isFinished && (
+                          {analysisPanelLocked && isFinished && (
                             <AnalysisInProgressPanel
                               runState={runState}
                               status={status}

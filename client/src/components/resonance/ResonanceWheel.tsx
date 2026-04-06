@@ -3,7 +3,6 @@ import type { CircularProtocolEngineProps } from "./wheelTypes";
 import { CX, SIGIL_RADIUS, PHASE_DESCRIPTIONS } from "./wheelConfig";
 import { useWheelState, useAnimationState } from "./wheelState";
 import { CenterCoreHTML } from "./CenterCore";
-import { WheelTooltip } from "./WheelTooltip";
 import { CodexCone, CONE_APEX_Y, computeConeRings } from "./CodexCone";
 import { buildConeTiers } from "./coneConfig";
 
@@ -138,10 +137,6 @@ export default function ResonanceWheel({
     return Math.min(completedCount / TOTAL, 1.0);
   }, [synthesizing, completedCount, TOTAL]);
 
-  const [tooltipInfo, setTooltipInfo] = useState<{
-    visible: boolean; x: number; y: number; label: string; description?: string;
-  }>({ visible: false, x: 0, y: 0, label: "" });
-
   const handleTierKeyDown = useCallback((e: React.KeyboardEvent, i: number) => {
     const last = tiers.length - 1;
     if (e.key === "ArrowDown" || e.key === "ArrowRight") {
@@ -154,21 +149,8 @@ export default function ResonanceWheel({
       const n = Math.max(0, i - 1);
       setFocusedTier(n);
       tierBtnRefs.current[n]?.focus();
-    } else if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      const geo = rings[i];
-      const px  = (CX / 480) * size;
-      const py  = (geo.cy / 480) * size - (geo.ry / 480) * size - 8;
-      setTooltipInfo({
-        visible: true, x: px, y: py,
-        label: tiers[i].label,
-        description: `Status: ${tiers[i].state} · ${Math.round(tiers[i].progress * 100)}% complete`,
-      });
-      setTimeout(() => setTooltipInfo(prev => ({ ...prev, visible: false })), 3000);
-    } else if (e.key === "Escape") {
-      setTooltipInfo(prev => ({ ...prev, visible: false }));
     }
-  }, [tiers, rings, size]);
+  }, [tiers]);
 
   const handleWheelClick = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
     if (!onCenterClick) return;
@@ -377,13 +359,6 @@ export default function ResonanceWheel({
         }. Status: {statusLabel}.
       </div>
 
-      <WheelTooltip
-        visible={tooltipInfo.visible}
-        x={tooltipInfo.x}
-        y={tooltipInfo.y}
-        label={tooltipInfo.label}
-        description={tooltipInfo.description}
-      />
     </div>
   );
 }
