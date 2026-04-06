@@ -534,16 +534,25 @@ export function CodexCone({
       {/* ── Cone body ── */}
       <g className={bodyClass}>
 
-        {/* Interior fill — only visible once analysis starts */}
-        {N >= 2 && (isRunning || isCompleted || isHardlocked) && (
-          <path d={interior} fill="url(#coneBg)" stroke="none" />
+        {/* Interior fill — fades in when analysis starts */}
+        {N >= 2 && (
+          <path d={interior} fill="url(#coneBg)" stroke="none"
+            fillOpacity={(isRunning || isCompleted || isHardlocked) ? 1 : 0}
+            style={{ transition: "fill-opacity 0.4s ease" }}
+          />
         )}
 
-        {/* Silhouette edges — fade in with run state; invisible in idle */}
-        {N >= 2 && (isRunning || isCompleted || isHardlocked) && (
+        {/* Silhouette edges — near-zero in idle, fade up with run state */}
+        {N >= 2 && (
           <>
-            <path d={sillL} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth={0.6} />
-            <path d={sillR} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth={0.6} />
+            <path d={sillL} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth={0.6}
+              strokeOpacity={(isRunning || isCompleted || isHardlocked) ? 1 : 0.01}
+              style={{ transition: "stroke-opacity 0.4s ease" }}
+            />
+            <path d={sillR} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth={0.6}
+              strokeOpacity={(isRunning || isCompleted || isHardlocked) ? 1 : 0.01}
+              style={{ transition: "stroke-opacity 0.4s ease" }}
+            />
           </>
         )}
 
