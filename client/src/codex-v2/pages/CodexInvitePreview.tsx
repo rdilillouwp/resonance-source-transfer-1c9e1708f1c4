@@ -84,8 +84,8 @@ export default function CodexInvitePreview() {
         <div className="flex flex-col items-center mb-6">
           <WolfGearMark size={44} />
           <div className="mt-2 text-center">
-            <div className="font-orbitron text-base font-bold tracking-[0.22em]" style={{ color: `${GOLD}0.90)` }}>CODEX</div>
-            <div className="font-mono text-[9px] tracking-[0.22em] uppercase mt-0.5" style={{ color: `${GOLD}0.35)` }}>DECISION ENGINE</div>
+            <div className="font-mono text-[9px] tracking-[0.22em] uppercase" style={{ color: `${GOLD}0.42)` }}>URBAN WOLF PROTOCOL</div>
+            <div className="font-orbitron text-base font-bold tracking-[0.22em] mt-0.5" style={{ color: `${GOLD}0.90)` }}>RESONANCE</div>
           </div>
         </div>
 
