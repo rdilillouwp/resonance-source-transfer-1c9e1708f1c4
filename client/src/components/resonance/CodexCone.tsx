@@ -224,11 +224,12 @@ function ConeRing({
   // Alternating direction per ring. Pending rings are fully stopped.
   // Speeds: active=14s, synth=8s, retry=20s — mechanical, not holographic.
   const rotClass = i % 2 === 0 ? "cone-ring-cw" : "cone-ring-ccw";
-  const paused   = isPending || isComplete || isHardlock;
+  const paused   = isPending || isComplete;
   let rotDur = 14;
   if (!paused) {
-    if (isActive)     rotDur = synthesizing ? 8 : 14;
-    else if (isRetry) rotDur = 20;
+    if (isActive)      rotDur = synthesizing ? 8 : 14;
+    else if (isRetry)  rotDur = 20;
+    else if (isHardlock) rotDur = 3; // fast seizure rotation for hardlock
   }
 
   // ── Retry jitter ─────────────────────────────────────────────
@@ -261,8 +262,8 @@ function ConeRing({
 
   return (
     <g>
-      {/* Floor shadow — grounds the ring; hidden for pending (dormant) layers */}
-      {!isPending && (
+      {/* Floor shadow — only on active and complete rings (spec point 7c) */}
+      {(isActive || isComplete) && (
         <ellipse
           cx={CONE_CX} cy={cy + ry * 0.34}
           rx={rx * 0.88} ry={ry * 0.52}
@@ -296,8 +297,8 @@ function ConeRing({
               <ellipse cx={CONE_CX} cy={cy} rx={rx} ry={ry}
                 fill="transparent"
                 stroke={c}
-                strokeWidth={strokeW * 0.5}
-                strokeOpacity={0.06}
+                strokeWidth={strokeW * 0.6}
+                strokeOpacity={0.05}
               />
             ) : (
               <>
