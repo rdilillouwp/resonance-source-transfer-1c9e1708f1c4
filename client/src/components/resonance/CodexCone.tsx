@@ -5,9 +5,9 @@ import type { ConeTier } from "./coneConfig";
 // ── Constants ──────────────────────────────────────────────────
 
 export const CONE_CX     = 240;
-export const CONE_TOP_Y  = 52;
-export const CONE_APEX_Y = 393;   // wolf sigil is centered here
-const MAX_RX   = 185;
+export const CONE_TOP_Y  = 38;
+export const CONE_APEX_Y = 368;   // wolf sigil is centered here (~55% down from top)
+const MAX_RX   = 200;
 const MIN_RX   = 22;
 const PERSP    = 0.285;
 
@@ -206,10 +206,11 @@ interface RingProps {
   heartbeat: number;
   retryStutter: boolean;
   flashing: boolean;
+  categoryLabel?: string;
 }
 
 function ConeRing({
-  geo, tier, i, isThumbnail, synthesizing, heartbeat, retryStutter, flashing,
+  geo, tier, i, isThumbnail, synthesizing, heartbeat, retryStutter, flashing, categoryLabel,
 }: RingProps) {
   const { rx, ry, cy, strokeW, toothCount, toothDepth, tickCount, perim } = geo;
   const { color, state, progress } = tier;
@@ -221,7 +222,7 @@ function ConeRing({
   const isRetry    = state === "retry";
 
   const c      = isHardlock ? "#ff3b30" : color;
-  const baseOp = isPending ? 0.06 : isComplete ? 0.50 : isHardlock ? 0.90 : 1.0;
+  const baseOp = isPending ? 0.10 : isComplete ? 0.65 : isHardlock ? 0.90 : 1.0;
   const filt   = isHardlock
     ? "url(#coneGlowHardlock)"
     : (isActive && synthesizing)
@@ -310,8 +311,8 @@ function ConeRing({
             <ellipse cx={CONE_CX} cy={cy} rx={rx} ry={ry}
               fill={isPending ? "transparent" : `${c}14`}
               stroke={c}
-              strokeWidth={strokeW}
-              strokeOpacity={baseOp * 0.60}
+              strokeWidth={isActive ? strokeW * 1.25 : strokeW}
+              strokeOpacity={isActive ? 0.88 : isComplete ? baseOp * 0.75 : baseOp * 0.55}
             />
 
             {/* Front arc highlight */}
@@ -344,8 +345,8 @@ function ConeRing({
               <path d={gearD}
                 fill={isPending ? "none" : `${c}1a`}
                 stroke={c}
-                strokeWidth={0.55}
-                strokeOpacity={baseOp * 0.24}
+                strokeWidth={isActive ? 0.8 : 0.55}
+                strokeOpacity={isActive ? 0.55 : isComplete ? baseOp * 0.38 : baseOp * 0.18}
               />
             )}
 
@@ -416,6 +417,24 @@ function ConeRing({
             className="cone-completion-flash-outer"
           />
         </>
+      )}
+
+      {/* ── Category label on ring left edge ── */}
+      {!isThumbnail && categoryLabel && (
+        <text
+          x={CONE_CX - rx - 4}
+          y={cy + 3}
+          textAnchor="end"
+          fontFamily="'Orbitron', monospace"
+          fontSize="6.5"
+          letterSpacing="1.5"
+          fill={c}
+          fillOpacity={isPending ? 0.22 : isActive ? 1.0 : 0.65}
+          filter={isActive ? "url(#coneGlowSoft)" : undefined}
+          style={{ transition: "fill-opacity 0.4s ease", pointerEvents: "none" }}
+        >
+          {categoryLabel}
+        </text>
       )}
     </g>
   );
@@ -568,6 +587,7 @@ export function CodexCone({
             heartbeat={heartbeat}
             retryStutter={retryStutter}
             flashing={flashingRings.has(i)}
+            categoryLabel={tiers[i]?.categoryName}
           />
         ))}
 

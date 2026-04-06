@@ -86,8 +86,8 @@ export function CenterCoreSVG({ runState, heartbeat }: { runState: RunState; hea
   );
 }
 
-export function CenterCoreHTML({ runState, scale, sigilPulse, torquePulse, heartbeat, onCenterClick }: {
-  runState: RunState; scale: number; sigilPulse: boolean; torquePulse: boolean; heartbeat: number; onCenterClick?: () => void;
+export function CenterCoreHTML({ runState, scale, sigilPulse, torquePulse, heartbeat, onCenterClick, isThumbnail }: {
+  runState: RunState; scale: number; sigilPulse: boolean; torquePulse: boolean; heartbeat: number; onCenterClick?: () => void; isThumbnail?: boolean;
 }) {
   const { sigilStyle, sigilGlow, sigilBorder } = CenterCore({ runState, scale, sigilPulse, torquePulse, heartbeat, energyLevel: 0 });
 
@@ -109,7 +109,7 @@ export function CenterCoreHTML({ runState, scale, sigilPulse, torquePulse, heart
       aria-label={onCenterClick ? "Open engine phase details" : "Resonance Engine core indicator"}>
       <img src={wolfSigilPath} alt="Resonance Engine Core"
         style={{
-          width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 38%",
+          width: "100%", height: "100%", objectFit: "cover", objectPosition: isThumbnail ? "50% 50%" : "50% 38%",
           background: "#060a0f",
           ...sigilStyle, transition: "filter 0.3s ease",
         }} />

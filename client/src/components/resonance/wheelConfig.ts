@@ -2,7 +2,7 @@ import type { CategoryColor } from "./wheelTypes";
 
 export const CX = 240;
 export const CY = 240;
-export const SIGIL_RADIUS = 72;
+export const SIGIL_RADIUS = 95;
 
 export const OUTER_RING_R = 282;
 export const PHASE_RING_OUTER_R = 202;

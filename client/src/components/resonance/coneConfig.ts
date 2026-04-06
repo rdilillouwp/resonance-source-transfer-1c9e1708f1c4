@@ -4,6 +4,7 @@ export interface ConeTier {
   index: number;
   total: number;
   label: string;
+  categoryName: string;
   color: string;
   glow: string;
   dim: string;
@@ -39,16 +40,20 @@ export function buildConeTiers(
   synthesizing: boolean,
   synthesisPassed: boolean,
 ): ConeTier[] {
-  const raw: Omit<ConeTier, "index" | "total" | "label">[] = [];
+  const raw: Omit<ConeTier, "index" | "total" | "label" | "categoryName">[] = [];
+  const catNames: string[] = [];
 
   for (const cat of PHASE_CATEGORIES) {
     const shouldSplit = SPLIT_CATS.has(cat.name) && cat.phases.length >= 4;
     if (shouldSplit) {
       const mid = Math.ceil(cat.phases.length / 2);
       raw.push(makeTier(cat.phases.slice(0, mid), cat.name, 0, getState, activePhaseNum, synthesizing));
+      catNames.push(`${cat.name} A`);
       raw.push(makeTier(cat.phases.slice(mid), cat.name, 1, getState, activePhaseNum, synthesizing));
+      catNames.push(`${cat.name} B`);
     } else {
       raw.push(makeTier(cat.phases, cat.name, 0, getState, activePhaseNum, synthesizing));
+      catNames.push(cat.name);
     }
   }
 
@@ -60,13 +65,15 @@ export function buildConeTiers(
     state:    synthesisPassed ? "complete" : synthesizing ? "active" : "pending",
     phaseCount: 1,
   });
+  catNames.push("SYNTHESIS");
 
   const total = raw.length;
   return raw.map((t, i) => ({
     ...t,
     index: i,
     total,
-    label: `Processing Layer ${i + 1} of ${total}`,
+    categoryName: catNames[i] ?? "",
+    label: catNames[i] ?? `Layer ${i + 1}`,
   }));
 }
 
@@ -77,7 +84,7 @@ function makeTier(
   getState: (n: number) => PhaseState,
   activePhaseNum: number | null,
   synthesizing: boolean,
-): Omit<ConeTier, "index" | "total" | "label"> {
+): Omit<ConeTier, "index" | "total" | "label" | "categoryName"> {
   const done = phases.filter(p => getState(p) === "complete").length;
   const progress = phases.length > 0 ? done / phases.length : 0;
   const isActive   = !synthesizing && activePhaseNum !== null && phases.includes(activePhaseNum);

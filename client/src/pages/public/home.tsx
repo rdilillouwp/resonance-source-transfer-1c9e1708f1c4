@@ -1541,12 +1541,14 @@ export default function PublicHome() {
                             size={execEngineSize}
                             onCenterClick={() => setPhaseDetailOpen(true)}
                             synthesizing={synthesizing}
+                            elapsedSeconds={elapsedSeconds}
+                            etaSecs={etaSecs}
                           />
                         </div>
                       )}
 
-                      {/* ── Engine Telemetry Strip — visible during/after execution ── */}
-                      {(runState === "running" || isFinished) && (
+                      {/* ── Engine Telemetry Strip — hidden during active run (info is in the cone), reappears on completion ── */}
+                      {isFinished && (
                         <div className="rounded-lg overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.12)" }}>
                           <EngineTelemetryStrip
                             runState={runState}
@@ -1562,16 +1564,42 @@ export default function PublicHome() {
                             outputStatus={status?.outputStatus}
                             finalStatus={status?.finalStatus}
                           />
-                          {runState === "running" && (
-                            <div className="h-0.5 overflow-hidden" style={{ background: "rgba(0,229,255,0.06)" }}>
-                              <div className="h-full transition-all duration-700"
-                                data-testid="progress-bar"
-                                style={{
-                                  width: `${smoothProgress * 100}%`,
-                                  background: "linear-gradient(90deg, rgba(0,229,255,0.88) 0%, #00e5ff 100%)",
-                                }} />
+                        </div>
+                      )}
+                      {/* ── Stop button strip — visible during active run only ── */}
+                      {runState === "running" && (
+                        <div className="rounded-lg overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.12)" }}>
+                          <div className="shrink-0 flex items-center px-5 py-2 flex-wrap gap-y-1" style={{ background: "#06080c", borderTop: "1px solid rgba(0,229,255,0.12)" }}>
+                            <div className="flex items-center gap-[2px] mr-auto">
+                              {Array.from({ length: 8 }, (_, i) => {
+                                const filled = i < Math.round(8 * Math.min(1, (completedCount + 0.5) / (status?.routePhaseCount ?? TOTAL_PHASES)));
+                                return (
+                                  <div key={i} style={{
+                                    width: 5, height: 8, borderRadius: 1,
+                                    background: filled ? "rgba(225,29,72,0.85)" : "rgba(0,229,255,0.10)",
+                                    boxShadow: filled ? "0 0 3px rgba(225,29,72,0.40)" : "none",
+                                    transition: "background 0.3s ease",
+                                  }} />
+                                );
+                              })}
                             </div>
-                          )}
+                            <button
+                              onClick={() => setShowStopConfirm(true)}
+                              disabled={stopping}
+                              data-testid="button-stop-run"
+                              className="ml-auto flex items-center gap-1 text-red-400/50 hover:text-red-400/80 border border-red-500/20 hover:border-red-500/40 px-2 py-0.5 rounded transition-colors font-mono text-[12px] uppercase tracking-widest shrink-0"
+                            >
+                              Stop
+                            </button>
+                          </div>
+                          <div className="h-0.5 overflow-hidden" style={{ background: "rgba(0,229,255,0.06)" }}>
+                            <div className="h-full transition-all duration-700"
+                              data-testid="progress-bar"
+                              style={{
+                                width: `${smoothProgress * 100}%`,
+                                background: "linear-gradient(90deg, rgba(0,229,255,0.88) 0%, #00e5ff 100%)",
+                              }} />
+                          </div>
                         </div>
                       )}
 

@@ -16,6 +16,8 @@ export interface CircularProtocolEngineProps {
   size?: number;
   onCenterClick?: () => void;
   synthesizing?: boolean;
+  elapsedSeconds?: number;
+  etaSecs?: number | "calculating" | "imminent" | null;
 }
 
 export interface CategoryDef {

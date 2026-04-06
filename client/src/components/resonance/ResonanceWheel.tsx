@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef, useMemo } from "react";
 import type { CircularProtocolEngineProps } from "./wheelTypes";
-import { CX, SIGIL_RADIUS } from "./wheelConfig";
+import { CX, SIGIL_RADIUS, PHASE_DESCRIPTIONS } from "./wheelConfig";
 import { useWheelState, useAnimationState } from "./wheelState";
 import { CenterCoreHTML } from "./CenterCore";
 import { WheelTooltip } from "./WheelTooltip";
@@ -9,6 +9,7 @@ import { buildConeTiers } from "./coneConfig";
 
 export default function ResonanceWheel({
   phaseTimeline, runState, completedCount, size = 480, onCenterClick, synthesizing,
+  elapsedSeconds, etaSecs,
 }: CircularProtocolEngineProps) {
   const scale      = size / 480;
   const isThumbnail = size <= 110;
@@ -48,6 +49,31 @@ export default function ResonanceWheel({
 
   const sigilTopPx  = (CONE_APEX_Y / 480) * size - SIGIL_RADIUS * scale;
   const sigilLeftPx = (CX / 480) * size - SIGIL_RADIUS * scale;
+
+  const isRunning = runState === "running";
+
+  const activePhaseEntry = useMemo(
+    () => phaseTimeline.find(p => p.state === "processing" || p.state === "retry"),
+    [phaseTimeline],
+  );
+
+  const currentStepDesc = useMemo(() => {
+    if (synthesizing) return "Synthesising all phase outputs";
+    if (!activePhaseEntry) return null;
+    return activePhaseEntry.label ?? PHASE_DESCRIPTIONS[activePhaseEntry.phaseNumber] ?? null;
+  }, [activePhaseEntry, synthesizing]);
+
+  const fmtTime = (s: number) => {
+    if (!Number.isFinite(s) || s < 0) return "--:--";
+    const r = Math.round(s);
+    return `${String(Math.floor(r / 60)).padStart(2, "0")}:${String(r % 60).padStart(2, "0")}`;
+  };
+
+  const elapsedLabel = (elapsedSeconds !== undefined && elapsedSeconds > 0) ? fmtTime(elapsedSeconds) : null;
+  const etaLabel = etaSecs === "imminent" ? "Any moment…"
+    : etaSecs === "calculating" ? "Calculating…"
+    : (typeof etaSecs === "number" && etaSecs > 0) ? `~${fmtTime(etaSecs)}`
+    : null;
 
   const [focusedTier, setFocusedTier]     = useState(0);
   const [tooltipInfo, setTooltipInfo]     = useState<{
@@ -118,6 +144,85 @@ export default function ResonanceWheel({
           statusLabel={statusLabel}
           statusColor={statusColor}
         />
+
+        {/* ── Current step description — below wolf ── */}
+        {!isThumbnail && isRunning && currentStepDesc && (
+          <text
+            x={CX}
+            y={CONE_APEX_Y + SIGIL_RADIUS + 18}
+            textAnchor="middle"
+            fontFamily="'JetBrains Mono', monospace"
+            fontSize="8"
+            letterSpacing="0.5"
+            fill="#00e5ff"
+            fillOpacity={0.80}
+            style={{ transition: "opacity 0.5s ease" }}
+            data-testid="text-step-description"
+          >
+            {currentStepDesc.length > 42 ? currentStepDesc.slice(0, 42) + "…" : currentStepDesc}
+          </text>
+        )}
+
+        {/* ── Elapsed / ETA floating labels — 8 o'clock / 4 o'clock of wolf ── */}
+        {!isThumbnail && isRunning && elapsedLabel && (
+          <>
+            <text
+              x={CX - SIGIL_RADIUS - 10}
+              y={CONE_APEX_Y + 4}
+              textAnchor="end"
+              fontFamily="'JetBrains Mono', monospace"
+              fontSize="7.5"
+              letterSpacing="0.5"
+              fill="#00e5ff"
+              fillOpacity={0.70}
+              data-testid="text-elapsed-in-cone"
+            >
+              {elapsedLabel}
+            </text>
+            <text
+              x={CX - SIGIL_RADIUS - 10}
+              y={CONE_APEX_Y - 5}
+              textAnchor="end"
+              fontFamily="'Orbitron', monospace"
+              fontSize="5.5"
+              letterSpacing="1"
+              fill="#00e5ff"
+              fillOpacity={0.45}
+            >
+              ELAPSED
+            </text>
+          </>
+        )}
+
+        {!isThumbnail && isRunning && etaLabel && (
+          <>
+            <text
+              x={CX + SIGIL_RADIUS + 10}
+              y={CONE_APEX_Y + 4}
+              textAnchor="start"
+              fontFamily="'JetBrains Mono', monospace"
+              fontSize="7.5"
+              letterSpacing="0.5"
+              fill="#00e5ff"
+              fillOpacity={0.70}
+              data-testid="text-eta-in-cone"
+            >
+              {etaLabel}
+            </text>
+            <text
+              x={CX + SIGIL_RADIUS + 10}
+              y={CONE_APEX_Y - 5}
+              textAnchor="start"
+              fontFamily="'Orbitron', monospace"
+              fontSize="5.5"
+              letterSpacing="1"
+              fill="#00e5ff"
+              fillOpacity={0.45}
+            >
+              ETA
+            </text>
+          </>
+        )}
       </svg>
 
       {/* ── Wolf Sigil — positioned at cone apex ── */}
@@ -137,6 +242,7 @@ export default function ResonanceWheel({
           torquePulse={torquePulse}
           heartbeat={heartbeat}
           onCenterClick={onCenterClick}
+          isThumbnail={isThumbnail}
         />
       </div>
 
