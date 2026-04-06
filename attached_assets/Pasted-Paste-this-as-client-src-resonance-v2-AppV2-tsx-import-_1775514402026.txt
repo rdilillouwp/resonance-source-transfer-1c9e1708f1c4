@@ -1,0 +1,1225 @@
+Paste this as:
+
+client/src/resonance-v2/AppV2.tsx
+
+import React, { useMemo } from "react";
+
+type EngineState =
+  | "READY"
+  | "RUNNING"
+  | "SYNTHESIZING"
+  | "RETRYING"
+  | "HARDLOCK"
+  | "COMPLETED";
+
+type Tier = {
+  id: number;
+  label: string;
+  progress: number;
+  state: "pending" | "active" | "complete" | "retry" | "hardlock";
+};
+
+export default function AppV2() {
+  const engineState: EngineState = "RUNNING";
+
+  const tiers: Tier[] = [
+    { id: 1, label: "INPUT ANALYSIS", progress: 100, state: "complete" },
+    { id: 2, label: "PATTERN RECOGNITION", progress: 100, state: "complete" },
+    { id: 3, label: "PSYCH INFERENCE I", progress: 86, state: "active" },
+    { id: 4, label: "PSYCH INFERENCE II", progress: 0, state: "pending" },
+    { id: 5, label: "CONSTRAINT AUTHORITY", progress: 0, state: "pending" },
+    { id: 6, label: "SYNTHESIS", progress: 0, state: "pending" },
+  ];
+
+  const overall = Math.round(
+    tiers.reduce((a, t) => a + t.progress, 0) / tiers.length
+  );
+
+  return (
+    <div style={styles.app}>
+      <Sidebar overall={overall} />
+      <div style={styles.main}>
+        <TopBar state={engineState} />
+        <div style={styles.content}>
+          <div style={styles.left}>
+            <HeaderBlock />
+            <TierRail tiers={tiers} />
+            <div style={styles.heroWrap}>
+              <div style={styles.engineCol}>
+                <ResonanceGyroCone
+                  state={engineState}
+                  ringCount={8}
+                  activeIndex={2}
+                  overall={overall}
+                />
+                <SessionStatus overall={overall} tiers={tiers} />
+                <CurrentFocus />
+                <LiveFeed />
+              </div>
+              <div style={styles.statusCol}>
+                <TierStatusList tiers={tiers} />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* =========================
+   BRAND / SHELL
+========================= */
+
+function Sidebar({ overall }: { overall: number }) {
+  return (
+    <aside style={styles.sidebar}>
+      <div>
+        <div style={styles.brandBlock}>
+          <WolfBadge />
+          <div>
+            <div style={styles.brand}>RESONANCE</div>
+            <div style={styles.brandSub}>Urban Wolf Protocol</div>
+            <div style={styles.brandMotto}>VERITAS OMNIA VINCIT</div>
+          </div>
+        </div>
+
+        <nav style={styles.nav}>
+          {["OVERVIEW", "SESSIONS", "ANALYTICS", "INTELLIGENCE", "SETTINGS"].map(
+            (item, i) => (
+              <div
+                key={item}
+                style={{
+                  ...styles.navItem,
+                  ...(i === 0 ? styles.navItemActive : {}),
+                }}
+              >
+                {item}
+              </div>
+            )
+          )}
+        </nav>
+      </div>
+
+      <div style={styles.sidebarStatus}>
+        <div style={styles.sidebarStatusLabel}>CURRENT SESSION</div>
+        <div style={styles.sidebarRingWrap}>
+          <MiniRing progress={overall} />
+          <div>
+            <div style={styles.sidebarStatusValue}>{overall}%</div>
+            <div style={styles.sidebarStatusSub}>ACTIVE</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+function TopBar({ state }: { state: EngineState }) {
+  return (
+    <div style={styles.topbar}>
+      <div style={styles.topbarLeft}>
+        <span style={styles.sessionId}>A7A3F-9C11</span>
+        <StatusBadge state={state} />
+      </div>
+      <div style={styles.topbarRight}>VERITAS OMNIA VINCIT</div>
+    </div>
+  );
+}
+
+function HeaderBlock() {
+  return (
+    <div style={styles.headerBlock}>
+      <div style={styles.eyebrow}>LIVE EXECUTION</div>
+      <div style={styles.headerTitle}>PROCESSING — The Resonance is thinking.</div>
+      <div style={styles.headerSub}>SESSION A7A3F-9C11</div>
+    </div>
+  );
+}
+
+function TierRail({ tiers }: { tiers: Tier[] }) {
+  return (
+    <div style={styles.tierRail}>
+      {tiers.map((tier) => (
+        <div
+          key={tier.id}
+          style={{
+            ...styles.tierTab,
+            ...(tier.state === "active" ? styles.tierTabActive : {}),
+          }}
+        >
+          <span style={styles.tierTabNum}>{tier.id}</span>
+          <span>{tier.label}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* =========================
+   ENGINE
+========================= */
+
+function ResonanceGyroCone({
+  state,
+  ringCount = 8,
+  activeIndex = 2,
+  overall = 72,
+}: {
+  state: EngineState;
+  ringCount?: number;
+  activeIndex?: number;
+  overall?: number;
+}) {
+  const width = 700;
+  const height = 760;
+  const centerX = 320;
+  const topY = 110;
+  const bottomY = 575;
+
+  const rings = useMemo(() => {
+    return Array.from({ length: ringCount }).map((_, i) => {
+      const t = i / Math.max(ringCount - 1, 1);
+      const rx = 195 - t * 135;
+      const ry = 44 - t * 20;
+      const y = topY + t * (bottomY - topY);
+      const thickness = 18 - t * 6;
+      return { i, rx, ry, y, thickness };
+    });
+  }, [ringCount]);
+
+  const stateColors = {
+    READY: "#27c2d6",
+    RUNNING: "#c89b3c",
+    SYNTHESIZING: "#8d6bff",
+    RETRYING: "#d98a29",
+    HARDLOCK: "#d64646",
+    COMPLETED: "#3baa5c",
+  };
+
+  const accent = stateColors[state];
+
+  return (
+    <div style={styles.enginePanel}>
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        style={{ width: "100%", height: "100%", display: "block" }}
+      >
+        <defs>
+          <linearGradient id="ringMetal" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#2a2f3c" />
+            <stop offset="35%" stopColor="#596174" />
+            <stop offset="65%" stopColor="#232938" />
+            <stop offset="100%" stopColor="#11151f" />
+          </linearGradient>
+
+          <linearGradient id="ringInner" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="rgba(255,255,255,.18)" />
+            <stop offset="50%" stopColor="rgba(255,255,255,.04)" />
+            <stop offset="100%" stopColor="rgba(0,0,0,.28)" />
+          </linearGradient>
+
+          <filter id="goldGlow" x="-200%" y="-200%" width="400%" height="400%">
+            <feGaussianBlur stdDeviation="6" result="blur" />
+            <feColorMatrix
+              in="blur"
+              type="matrix"
+              values="
+                1 0 0 0 0
+                0 0.8 0 0 0
+                0 0 0.3 0 0
+                0 0 0 0.9 0
+              "
+            />
+          </filter>
+
+          <filter id="purpleGlow" x="-200%" y="-200%" width="400%" height="400%">
+            <feGaussianBlur stdDeviation="7" result="blur" />
+            <feColorMatrix
+              in="blur"
+              type="matrix"
+              values="
+                0.6 0 0 0 0
+                0 0.4 0 0 0
+                0 0 1 0 0
+                0 0 0 0.95 0
+              "
+            />
+          </filter>
+
+          <filter id="redGlow" x="-200%" y="-200%" width="400%" height="400%">
+            <feGaussianBlur stdDeviation="7" result="blur" />
+            <feColorMatrix
+              in="blur"
+              type="matrix"
+              values="
+                1 0 0 0 0
+                0 0.2 0 0 0
+                0 0 0.2 0 0
+                0 0 0 1 0
+              "
+            />
+          </filter>
+
+          <radialGradient id="bgCore" cx="50%" cy="35%" r="70%">
+            <stop offset="0%" stopColor="rgba(39,194,214,.15)" />
+            <stop offset="40%" stopColor="rgba(39,194,214,.05)" />
+            <stop offset="100%" stopColor="rgba(0,0,0,0)" />
+          </radialGradient>
+        </defs>
+
+        <rect x="0" y="0" width={width} height={height} fill="transparent" />
+        <circle cx={centerX} cy={245} r={235} fill="url(#bgCore)" />
+
+        <line
+          x1={centerX}
+          y1={70}
+          x2={centerX}
+          y2={635}
+          stroke="rgba(200,155,60,.35)"
+          strokeWidth="2"
+        />
+
+        {rings.map((ring, idx) => {
+          const isActive = idx === activeIndex;
+          const progress =
+            idx < activeIndex ? 100 : idx === activeIndex ? 86 : 0;
+
+          const glowFilter =
+            state === "SYNTHESIZING"
+              ? "url(#purpleGlow)"
+              : state === "HARDLOCK"
+              ? "url(#redGlow)"
+              : "url(#goldGlow)";
+
+          const strokeColor =
+            state === "HARDLOCK"
+              ? "#d64646"
+              : state === "SYNTHESIZING"
+              ? "#8d6bff"
+              : idx < activeIndex
+              ? "#3baa5c"
+              : isActive
+              ? accent
+              : "rgba(255,255,255,.18)";
+
+          const progressPath = describeArc(
+            centerX,
+            ring.y,
+            ring.rx - ring.thickness * 0.7,
+            ring.ry - ring.thickness * 0.42,
+            -210,
+            -210 + progress * 3.0
+          );
+
+          return (
+            <g key={idx}>
+              {idx < 3 && (
+                <ellipse
+                  cx={centerX}
+                  cy={ring.y}
+                  rx={ring.rx + 18}
+                  ry={ring.ry + 8}
+                  fill="none"
+                  stroke="rgba(200,155,60,.08)"
+                  strokeWidth="1"
+                />
+              )}
+
+              <g
+                style={{
+                  transformOrigin: `${centerX}px ${ring.y}px`,
+                  animation:
+                    state === "HARDLOCK"
+                      ? "none"
+                      : `${idx % 2 === 0 ? "spinCW" : "spinCCW"} ${
+                          isActive ? 8 : 18 + idx * 2
+                        }s linear infinite`,
+                }}
+              >
+                {renderGearEllipse(
+                  centerX,
+                  ring.y,
+                  ring.rx,
+                  ring.ry,
+                  36 + idx * 4,
+                  7 - idx * 0.5,
+                  "rgba(200,155,60,.24)"
+                )}
+
+                <ellipse
+                  cx={centerX}
+                  cy={ring.y}
+                  rx={ring.rx}
+                  ry={ring.ry}
+                  fill="none"
+                  stroke="url(#ringMetal)"
+                  strokeWidth={ring.thickness}
+                />
+                <ellipse
+                  cx={centerX}
+                  cy={ring.y}
+                  rx={ring.rx - ring.thickness * 0.4}
+                  ry={ring.ry - ring.thickness * 0.25}
+                  fill="none"
+                  stroke="rgba(255,255,255,.12)"
+                  strokeWidth="1.5"
+                />
+                {renderTicks(
+                  centerX,
+                  ring.y,
+                  ring.rx - ring.thickness * 0.15,
+                  ring.ry - ring.thickness * 0.12,
+                  18 + idx * 4,
+                  "rgba(255,255,255,.18)"
+                )}
+              </g>
+
+              <path
+                d={progressPath}
+                fill="none"
+                stroke={strokeColor}
+                strokeWidth={Math.max(5, ring.thickness * 0.42)}
+                strokeLinecap="round"
+                filter={isActive || state === "SYNTHESIZING" ? glowFilter : undefined}
+                opacity={idx > activeIndex + 2 ? 0.35 : 1}
+              />
+            </g>
+          );
+        })}
+
+        {state === "SYNTHESIZING" && (
+          <g>
+            <path
+              d={`M ${centerX} 95 L ${centerX - 28} 225 L ${centerX + 18} 225 L ${centerX - 6} 365 L ${centerX + 54} 365 L ${centerX} 560`}
+              fill="none"
+              stroke="#9b7cff"
+              strokeWidth="4"
+              filter="url(#purpleGlow)"
+              opacity="0.9"
+            />
+          </g>
+        )}
+
+        <g transform={`translate(${centerX - 64}, 592)`}>
+          <circle
+            cx="64"
+            cy="64"
+            r="58"
+            fill="#0d1320"
+            stroke="rgba(200,155,60,.55)"
+            strokeWidth="2"
+          />
+          <circle
+            cx="64"
+            cy="64"
+            r="42"
+            fill="none"
+            stroke="rgba(39,194,214,.18)"
+            strokeWidth="1"
+          />
+          <path
+            d="M42 84 L50 44 L64 58 L78 44 L86 84 L73 76 L64 84 L55 76 Z"
+            fill={state === "HARDLOCK" ? "#d64646" : "#c89b3c"}
+            filter={
+              state === "SYNTHESIZING"
+                ? "url(#purpleGlow)"
+                : state === "HARDLOCK"
+                ? "url(#redGlow)"
+                : "url(#goldGlow)"
+            }
+          />
+          <text
+            x="64"
+            y="116"
+            textAnchor="middle"
+            fill="rgba(231,236,245,.72)"
+            fontSize="10"
+            letterSpacing="2"
+          >
+            RESONANCE
+          </text>
+        </g>
+
+        <text
+          x={centerX}
+          y={48}
+          textAnchor="middle"
+          fill="rgba(231,236,245,.72)"
+          fontSize="14"
+          letterSpacing="4"
+        >
+          RESONANCE ENGINE
+        </text>
+
+        <text
+          x={centerX}
+          y={704}
+          textAnchor="middle"
+          fill="rgba(200,155,60,.84)"
+          fontSize="12"
+          letterSpacing="3"
+        >
+          SYSTEM CONVERGENCE {overall}%
+        </text>
+      </svg>
+    </div>
+  );
+}
+
+function renderGearEllipse(
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  count: number,
+  toothDepth: number,
+  stroke: string
+) {
+  const lines = [];
+  for (let i = 0; i < count; i++) {
+    const a = (Math.PI * 2 * i) / count;
+    const x1 = cx + Math.cos(a) * rx;
+    const y1 = cy + Math.sin(a) * ry;
+    const x2 = cx + Math.cos(a) * (rx + toothDepth);
+    const y2 = cy + Math.sin(a) * (ry + toothDepth * 0.35);
+    lines.push(
+      <line
+        key={i}
+        x1={x1}
+        y1={y1}
+        x2={x2}
+        y2={y2}
+        stroke={stroke}
+        strokeWidth="1.2"
+      />
+    );
+  }
+  return <g>{lines}</g>;
+}
+
+function renderTicks(
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  count: number,
+  stroke: string
+) {
+  const lines = [];
+  for (let i = 0; i < count; i++) {
+    const a = (Math.PI * 2 * i) / count;
+    const x1 = cx + Math.cos(a) * (rx - 5);
+    const y1 = cy + Math.sin(a) * (ry - 2);
+    const x2 = cx + Math.cos(a) * (rx - 13);
+    const y2 = cy + Math.sin(a) * (ry - 6);
+    lines.push(
+      <line
+        key={i}
+        x1={x1}
+        y1={y1}
+        x2={x2}
+        y2={y2}
+        stroke={stroke}
+        strokeWidth="1"
+      />
+    );
+  }
+  return <g>{lines}</g>;
+}
+
+function polarToCartesian(
+  centerX: number,
+  centerY: number,
+  radiusX: number,
+  radiusY: number,
+  angleInDegrees: number
+) {
+  const angleInRadians = ((angleInDegrees - 90) * Math.PI) / 180.0;
+  return {
+    x: centerX + radiusX * Math.cos(angleInRadians),
+    y: centerY + radiusY * Math.sin(angleInRadians),
+  };
+}
+
+function describeArc(
+  x: number,
+  y: number,
+  radiusX: number,
+  radiusY: number,
+  startAngle: number,
+  endAngle: number
+) {
+  const start = polarToCartesian(x, y, radiusX, radiusY, endAngle);
+  const end = polarToCartesian(x, y, radiusX, radiusY, startAngle);
+  const largeArcFlag = endAngle - startAngle <= 180 ? "0" : "1";
+  return [
+    "M",
+    start.x,
+    start.y,
+    "A",
+    radiusX,
+    radiusY,
+    0,
+    largeArcFlag,
+    0,
+    end.x,
+    end.y,
+  ].join(" ");
+}
+
+/* =========================
+   SUPPORT MODULES
+========================= */
+
+function SessionStatus({
+  overall,
+  tiers,
+}: {
+  overall: number;
+  tiers: Tier[];
+}) {
+  const completeCount = tiers.filter((t) => t.state === "complete").length;
+  return (
+    <div style={styles.panel}>
+      <div style={styles.panelTitle}>SESSION STATUS</div>
+      <div style={styles.statusGrid}>
+        <div style={styles.statusRingCol}>
+          <MiniRing progress={overall} size={90} />
+          <div style={styles.statusPercent}>{overall}%</div>
+        </div>
+        <div style={styles.statusMetrics}>
+          <Metric label="TIERS COMPLETE" value={`${completeCount}/${tiers.length}`} />
+          <Metric label="ELAPSED" value="02:31" />
+          <Metric label="ETA" value="01:14" />
+        </div>
+      </div>
+      <div style={styles.synthesisText}>
+        SYNTHESIS IN PROGRESS — All tiers pulling in harmonic convergence...
+      </div>
+    </div>
+  );
+}
+
+function CurrentFocus() {
+  return (
+    <div style={styles.panel}>
+      <div style={styles.panelTitle}>CURRENT FOCUS</div>
+      <div style={styles.focusTitle}>PSYCH INFERENCE I</div>
+      <div style={styles.focusBody}>
+        Active resonance modeling, contradiction tracing, and emotional pattern
+        consolidation are underway.
+      </div>
+    </div>
+  );
+}
+
+function LiveFeed() {
+  const events = [
+    "02:31 — Pattern recognition locked",
+    "02:28 — Resonance cluster elevated",
+    "02:19 — Constraint thread opened",
+    "02:06 — Inference band activated",
+  ];
+  return (
+    <div style={styles.panel}>
+      <div style={styles.panelTitle}>LIVE SYSTEM FEED</div>
+      <div style={styles.feedList}>
+        {events.map((e) => (
+          <div key={e} style={styles.feedItem}>
+            {e}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function TierStatusList({ tiers }: { tiers: Tier[] }) {
+  return (
+    <div style={styles.panelTall}>
+      <div style={styles.panelTitle}>TIER STATUS</div>
+      {tiers.map((tier) => {
+        const color =
+          tier.state === "complete"
+            ? "#3baa5c"
+            : tier.state === "active"
+            ? "#c89b3c"
+            : tier.state === "retry"
+            ? "#d98a29"
+            : tier.state === "hardlock"
+            ? "#d64646"
+            : "rgba(255,255,255,.18)";
+        return (
+          <div key={tier.id} style={styles.tierRow}>
+            <div style={styles.tierRowTop}>
+              <div style={styles.tierNameWrap}>
+                <span style={styles.tierIndex}>{tier.id}</span>
+                <span style={styles.tierName}>{tier.label}</span>
+              </div>
+              <span style={{ ...styles.tierPct, color }}>{tier.progress}%</span>
+            </div>
+            <div style={styles.progressTrack}>
+              <div
+                style={{
+                  ...styles.progressFill,
+                  width: `${tier.progress}%`,
+                  background: color,
+                }}
+              />
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/* =========================
+   SMALL UI
+========================= */
+
+function StatusBadge({ state }: { state: EngineState }) {
+  const map: Record<EngineState, string> = {
+    READY: "#27c2d6",
+    RUNNING: "#c89b3c",
+    SYNTHESIZING: "#8d6bff",
+    RETRYING: "#d98a29",
+    HARDLOCK: "#d64646",
+    COMPLETED: "#3baa5c",
+  };
+  return (
+    <span
+      style={{
+        ...styles.badge,
+        borderColor: map[state],
+        color: map[state],
+        boxShadow: `0 0 14px ${hexToRgba(map[state], 0.22)}`,
+      }}
+    >
+      {state}
+    </span>
+  );
+}
+
+function MiniRing({
+  progress,
+  size = 56,
+}: {
+  progress: number;
+  size?: number;
+}) {
+  const stroke = 5;
+  const radius = (size - stroke) / 2;
+  const c = 2 * Math.PI * radius;
+  const offset = c - (progress / 100) * c;
+
+  return (
+    <svg width={size} height={size}>
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={radius}
+        fill="none"
+        stroke="rgba(255,255,255,.12)"
+        strokeWidth={stroke}
+      />
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={radius}
+        fill="none"
+        stroke="#c89b3c"
+        strokeWidth={stroke}
+        strokeDasharray={c}
+        strokeDashoffset={offset}
+        strokeLinecap="round"
+        transform={`rotate(-90 ${size / 2} ${size / 2})`}
+      />
+    </svg>
+  );
+}
+
+function Metric({ label, value }: { label: string; value: string }) {
+  return (
+    <div style={styles.metric}>
+      <div style={styles.metricLabel}>{label}</div>
+      <div style={styles.metricValue}>{value}</div>
+    </div>
+  );
+}
+
+function WolfBadge() {
+  return (
+    <div style={styles.wolfBadge}>
+      <div style={styles.wolfInner}>◈</div>
+    </div>
+  );
+}
+
+function hexToRgba(hex: string, alpha: number) {
+  const raw = hex.replace("#", "");
+  const bigint = parseInt(raw, 16);
+  const r = (bigint >> 16) & 255;
+  const g = (bigint >> 8) & 255;
+  const b = bigint & 255;
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+/* =========================
+   STYLES
+========================= */
+
+const styles: Record<string, React.CSSProperties> = {
+  app: {
+    minHeight: "100vh",
+    display: "flex",
+    background:
+      "radial-gradient(circle at 58% 16%, rgba(39,194,214,.10), transparent 18%), linear-gradient(180deg, #04070d 0%, #070b14 100%)",
+    color: "#e7ecf5",
+    fontFamily:
+      'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+  },
+
+  sidebar: {
+    width: 260,
+    borderRight: "1px solid rgba(200,155,60,.18)",
+    padding: "26px 18px",
+    display: "flex",
+    flexDirection: "column",
+    justifyContent: "space-between",
+    background:
+      "linear-gradient(180deg, rgba(255,255,255,.01), rgba(255,255,255,0)), rgba(8,12,20,.68)",
+    backdropFilter: "blur(10px)",
+  },
+
+  brandBlock: {
+    display: "flex",
+    alignItems: "center",
+    gap: 14,
+    marginBottom: 34,
+  },
+
+  wolfBadge: {
+    width: 42,
+    height: 42,
+    borderRadius: "50%",
+    border: "1px solid rgba(200,155,60,.46)",
+    display: "grid",
+    placeItems: "center",
+    boxShadow: "0 0 20px rgba(39,194,214,.12)",
+  },
+
+  wolfInner: {
+    color: "#c89b3c",
+    fontSize: 18,
+  },
+
+  brand: {
+    fontSize: 22,
+    letterSpacing: "0.32em",
+    color: "#c89b3c",
+    fontWeight: 700,
+  },
+
+  brandSub: {
+    fontSize: 11,
+    color: "rgba(231,236,245,.72)",
+    letterSpacing: "0.14em",
+    marginTop: 4,
+  },
+
+  brandMotto: {
+    fontSize: 10,
+    color: "rgba(231,236,245,.36)",
+    letterSpacing: "0.18em",
+    marginTop: 8,
+  },
+
+  nav: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 8,
+  },
+
+  navItem: {
+    padding: "12px 14px",
+    border: "1px solid transparent",
+    color: "rgba(231,236,245,.72)",
+    letterSpacing: "0.16em",
+    fontSize: 12,
+    cursor: "pointer",
+  },
+
+  navItemActive: {
+    color: "#c89b3c",
+    border: "1px solid rgba(200,155,60,.30)",
+    background: "rgba(200,155,60,.06)",
+  },
+
+  sidebarStatus: {
+    border: "1px solid rgba(200,155,60,.20)",
+    padding: 14,
+    background: "rgba(255,255,255,.02)",
+  },
+
+  sidebarStatusLabel: {
+    fontSize: 10,
+    letterSpacing: "0.18em",
+    color: "rgba(231,236,245,.46)",
+    marginBottom: 10,
+  },
+
+  sidebarRingWrap: {
+    display: "flex",
+    alignItems: "center",
+    gap: 12,
+  },
+
+  sidebarStatusValue: {
+    color: "#c89b3c",
+    fontSize: 22,
+    fontWeight: 700,
+  },
+
+  sidebarStatusSub: {
+    color: "rgba(231,236,245,.55)",
+    fontSize: 11,
+    letterSpacing: "0.16em",
+  },
+
+  main: {
+    flex: 1,
+    minWidth: 0,
+    display: "flex",
+    flexDirection: "column",
+  },
+
+  topbar: {
+    minHeight: 58,
+    borderBottom: "1px solid rgba(200,155,60,.15)",
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    padding: "0 26px",
+    background: "rgba(10,14,24,.55)",
+    backdropFilter: "blur(8px)",
+  },
+
+  topbarLeft: {
+    display: "flex",
+    alignItems: "center",
+    gap: 14,
+  },
+
+  sessionId: {
+    fontSize: 13,
+    letterSpacing: "0.18em",
+    color: "#e7ecf5",
+  },
+
+  topbarRight: {
+    fontSize: 11,
+    letterSpacing: "0.22em",
+    color: "rgba(231,236,245,.42)",
+  },
+
+  badge: {
+    border: "1px solid",
+    padding: "6px 10px",
+    fontSize: 10,
+    letterSpacing: "0.18em",
+    fontWeight: 700,
+  },
+
+  content: {
+    flex: 1,
+    padding: 24,
+    minWidth: 0,
+  },
+
+  left: {
+    minWidth: 0,
+  },
+
+  headerBlock: {
+    marginBottom: 18,
+  },
+
+  eyebrow: {
+    fontSize: 11,
+    letterSpacing: "0.24em",
+    color: "rgba(231,236,245,.48)",
+    marginBottom: 8,
+  },
+
+  headerTitle: {
+    fontSize: 30,
+    lineHeight: 1.1,
+    color: "#e7ecf5",
+    marginBottom: 6,
+    fontWeight: 700,
+  },
+
+  headerSub: {
+    fontSize: 12,
+    color: "rgba(231,236,245,.52)",
+    letterSpacing: "0.16em",
+  },
+
+  tierRail: {
+    display: "flex",
+    gap: 10,
+    flexWrap: "wrap",
+    marginBottom: 20,
+  },
+
+  tierTab: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    padding: "10px 12px",
+    border: "1px solid rgba(255,255,255,.08)",
+    background: "rgba(255,255,255,.02)",
+    color: "rgba(231,236,245,.72)",
+    fontSize: 11,
+    letterSpacing: "0.12em",
+  },
+
+  tierTabActive: {
+    border: "1px solid rgba(200,155,60,.34)",
+    color: "#c89b3c",
+    background: "rgba(200,155,60,.05)",
+  },
+
+  tierTabNum: {
+    width: 18,
+    height: 18,
+    borderRadius: "50%",
+    border: "1px solid currentColor",
+    display: "grid",
+    placeItems: "center",
+    fontSize: 10,
+  },
+
+  heroWrap: {
+    display: "grid",
+    gridTemplateColumns: "minmax(0, 1.55fr) minmax(320px, .9fr)",
+    gap: 22,
+    alignItems: "start",
+  },
+
+  engineCol: {
+    minWidth: 0,
+  },
+
+  statusCol: {
+    minWidth: 0,
+  },
+
+  enginePanel: {
+    minHeight: 760,
+    border: "1px solid rgba(200,155,60,.18)",
+    background:
+      "linear-gradient(180deg, rgba(255,255,255,.02), rgba(255,255,255,.01))",
+    overflow: "hidden",
+  },
+
+  panel: {
+    marginTop: 18,
+    border: "1px solid rgba(200,155,60,.18)",
+    background: "rgba(255,255,255,.02)",
+    padding: 18,
+  },
+
+  panelTall: {
+    border: "1px solid rgba(200,155,60,.18)",
+    background: "rgba(255,255,255,.02)",
+    padding: 18,
+    minHeight: 660,
+  },
+
+  panelTitle: {
+    fontSize: 11,
+    letterSpacing: "0.24em",
+    color: "#c89b3c",
+    marginBottom: 14,
+  },
+
+  statusGrid: {
+    display: "grid",
+    gridTemplateColumns: "120px 1fr",
+    gap: 20,
+    alignItems: "center",
+  },
+
+  statusRingCol: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: 8,
+  },
+
+  statusPercent: {
+    color: "#c89b3c",
+    fontSize: 20,
+    fontWeight: 700,
+  },
+
+  statusMetrics: {
+    display: "grid",
+    gridTemplateColumns: "repeat(3, 1fr)",
+    gap: 14,
+  },
+
+  metric: {
+    borderLeft: "2px solid rgba(200,155,60,.34)",
+    paddingLeft: 10,
+  },
+
+  metricLabel: {
+    fontSize: 10,
+    letterSpacing: "0.16em",
+    color: "rgba(231,236,245,.46)",
+    marginBottom: 6,
+  },
+
+  metricValue: {
+    fontSize: 18,
+    color: "#e7ecf5",
+    fontWeight: 700,
+  },
+
+  synthesisText: {
+    marginTop: 16,
+    fontSize: 12,
+    color: "rgba(231,236,245,.72)",
+    lineHeight: 1.6,
+  },
+
+  focusTitle: {
+    fontSize: 18,
+    color: "#e7ecf5",
+    fontWeight: 700,
+    marginBottom: 8,
+  },
+
+  focusBody: {
+    fontSize: 13,
+    lineHeight: 1.65,
+    color: "rgba(231,236,245,.72)",
+  },
+
+  feedList: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 8,
+  },
+
+  feedItem: {
+    fontSize: 12,
+    color: "rgba(231,236,245,.72)",
+    fontFamily:
+      'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
+  },
+
+  tierRow: {
+    marginBottom: 16,
+  },
+
+  tierRowTop: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 8,
+    gap: 10,
+  },
+
+  tierNameWrap: {
+    display: "flex",
+    alignItems: "center",
+    gap: 10,
+    minWidth: 0,
+  },
+
+  tierIndex: {
+    width: 22,
+    height: 22,
+    borderRadius: "50%",
+    border: "1px solid rgba(200,155,60,.32)",
+    display: "grid",
+    placeItems: "center",
+    color: "#c89b3c",
+    fontSize: 11,
+    flex: "0 0 auto",
+  },
+
+  tierName: {
+    fontSize: 12,
+    letterSpacing: "0.10em",
+    color: "#e7ecf5",
+  },
+
+  tierPct: {
+    fontSize: 12,
+    fontWeight: 700,
+    flex: "0 0 auto",
+  },
+
+  progressTrack: {
+    height: 8,
+    background: "rgba(255,255,255,.07)",
+    overflow: "hidden",
+  },
+
+  progressFill: {
+    height: "100%",
+  },
+};
+
+Then replace:
+
+client/src/App.tsx
+
+with:
+
+import AppV2 from "./resonance-v2/AppV2";
+
+export default AppV2;
+
+And add this to your global CSS file, usually:
+
+client/src/index.css
+
+html, body, #root {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: #04070d;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+@keyframes spinCW {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes spinCCW {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(-360deg); }
+}
+
+This gives you:
+	•	Resonance branding
+	•	permanent sidebar
+	•	proper top bar
+	•	left-dominant engine layout
+	•	right-side tier panel
+	•	actual mechanical cone/gyro SVG
+	•	wolf convergence core
+	•	session status / current focus / live feed
+
+If you want, next I’ll give you the matching login/register/invite screens in the same style.

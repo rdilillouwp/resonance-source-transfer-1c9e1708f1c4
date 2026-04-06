@@ -13,7 +13,7 @@ import {
   AlertCircle, CheckCircle2, Loader2, RefreshCw, MessageSquare, Square, FileText, ChevronDown,
 } from "lucide-react";
 
-import { CodexGyroCone } from "@/components/resonance/CodexGyroCone";
+import ResonanceWheel from "@/components/resonance/ResonanceWheel";
 import { ProtocolManifest } from "@/components/home/protocol-manifest";
 import { CommandInput } from "@/components/home/command-input";
 import { ProviderPanel } from "@/components/home/provider-panel";
@@ -1198,7 +1198,7 @@ export default function CodexHome() {
         >
           {/* Cone centered */}
           <div className="flex flex-col items-center justify-center flex-1 p-4">
-            <CodexGyroCone
+            <ResonanceWheel
               phaseTimeline={enginePhaseTimeline}
               runState={runState}
               completedCount={completedCount}
