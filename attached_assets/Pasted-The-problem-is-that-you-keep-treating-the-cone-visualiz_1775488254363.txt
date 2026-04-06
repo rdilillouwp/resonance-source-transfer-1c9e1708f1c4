@@ -1,0 +1,95 @@
+The problem is that you keep treating the cone visualization as the redesign target.
+
+That is incorrect.
+
+The cone is only the centerpiece of a much larger redesign.
+
+What I actually want is a full product-wide redesign where the entire application is rebuilt to match the exact visual language, mood, structure, and design intelligence of the selected canonical reference.
+
+The selected reference is not just for the cone.
+It is the canonical design language for the whole product.
+
+This means:
+- all screens
+- all pages
+- all flows
+- all navigation
+- all panels
+- all cards
+- all buttons
+- all forms
+- all auth screens
+- all invite code screens
+- all onboarding screens
+- all dashboards
+- all session views
+- all analytics views
+- all detail views
+- all empty states
+- all loading states
+- all error states
+must be redesigned to feel like they belong to the exact same visual system as the selected reference.
+
+Do not isolate the redesign to the cone.
+Do not leave the rest of the product looking like an old generic app with one redesigned centerpiece.
+
+That is failure.
+
+The entire product must feel like one unified CODEX / RESONANCE system.
+
+CORE RULE:
+Preserve all functionality and user capabilities, but redesign the full interface system around them.
+
+That means:
+- functionality stays
+- capabilities stay
+- routes can be reorganized if better
+- flows can be improved if better
+- page grouping can change if better
+- but the whole product must be visually and structurally rebuilt into the chosen design language
+
+What I want from you:
+1. Apply the chosen reference aesthetic across the entire application
+2. Rebuild every major screen so it feels like part of the same world
+3. Make the cone/gyroscope engine the centerpiece where appropriate, but not the only redesigned part
+4. Ensure auth, invite code, onboarding, dashboard, analytics, sessions, detail pages, and system states all inherit the same visual language
+5. Replace generic UI patterns with the selected premium cinematic codex-machine style wherever possible
+
+The chosen reference defines the system language:
+- dark cinematic background
+- brass / gold mechanical framing
+- restrained spectral energy accents
+- codex / blueprint undertones
+- premium intelligence
+- mythic-mechanical hierarchy
+- wolf-centered identity
+- engineered depth instead of flat UI
+- cinematic but controlled presentation
+
+You must interpret the reference as a complete application design language, not as an isolated hero graphic.
+
+NON-NEGOTIABLE:
+Do not redesign only the cone.
+Redesign the whole product to fit the cone’s world.
+
+The correct result is:
+the cone looks like it belongs in the product because the entire product now looks like it was designed from the same canonical visual system.
+
+The incorrect result is:
+a beautiful cone dropped into an otherwise generic interface.
+
+When implementing:
+- audit every existing page and flow
+- preserve capability
+- redesign all surfaces into the canonical style
+- reorganize structure where needed for coherence
+- keep the product functional
+- make the whole application feel authored, intentional, and unified
+
+If something already works functionally, do not delete it by default.
+Instead, redesign it so it belongs to the new system.
+
+If something should be moved, merged, elevated, or restructured, do that — but preserve capability.
+
+FINAL INSTRUCTION:
+Treat the selected reference as the canonical design system for the entire product, not just the processing visualization.
