@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback, type CSSProperties } from "react";
 import { useToast } from "@/hooks/use-toast";
-import CircularProtocolEngine from "@/components/CircularProtocolEngine";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import {
@@ -21,7 +20,6 @@ import {
 import { getDeviceInfo } from "@/components/home/types";
 import { AnimatedBackground } from "@/components/home/shared-ui";
 import { useEta } from "@/components/home/shared-ui";
-import { EngineTelemetryStrip } from "@/components/home/telemetry";
 import { AnalysisInProgressPanel } from "@/components/home/analysis-in-progress-panel";
 import { HardlockPanel } from "@/components/home/hardlock-panel";
 import { MultiModelComparisonView } from "@/components/home/multi-model-comparison";
@@ -39,10 +37,8 @@ import { POLLING_INTERVAL_ACTIVE_MS, POLLING_INTERVAL_IDLE_MS } from "@shared/co
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { AttestationSummary } from "@/components/shared/attestation-summary";
 import { LegalFooterLinks } from "@/components/legal-footer";
-import { WheelLegend } from "@/components/home/wheel-legend";
 import { PhaseDetailPanel } from "@/components/resonance/PhaseDetailPanel";
-import { ConeLegend } from "@/components/resonance/ConeLegend";
-import { AnalysisSpine } from "@/components/home/AnalysisSpine";
+import { GyroscopeEngine } from "@/components/resonance/GyroscopeEngine";
 import type { ConeTier } from "@/components/resonance/coneConfig";
 import { useAuth } from "@/lib/auth";
 import { PublicMobileBottomNav } from "@/components/home/public-mobile-nav";
@@ -1538,56 +1534,21 @@ export default function PublicHome() {
                       {(runState === "running" || runState === "failed" || isFinished) && (
                         <div ref={inlineEngineRef} className="flex flex-col items-center animate-fade-up relative" data-testid="panel-circular-engine" id="resonance-wheel"
                           style={{ background: "radial-gradient(ellipse at 50% 60%, rgba(0,229,255,0.04) 0%, transparent 65%)", marginBottom: 0 }}>
-                          {/* 3-zone layout: ConeLegend | cone | AnalysisSpine */}
-                          <div className="flex items-start justify-center gap-2 relative">
-                            {/* Left rail: tier legend — collapsed on narrow screens */}
-                            {runState === "running" && !isFinished && engineTiers.length > 0 && (
-                              <div className="flex items-start self-start" style={{ paddingTop: Math.max(20, execEngineSize * 0.055) }}>
-                                <ConeLegend tiers={engineTiers} onFocusTier={i => focusTierFnRef.current?.(i)} initialCollapsed={narrowRails} />
-                              </div>
-                            )}
-                            {/* Center: WheelLegend + Cone */}
-                            <div className="flex flex-col items-center">
-                              <div className="flex justify-end w-full px-2 mb-1">
-                                <WheelLegend />
-                              </div>
-                              <CircularProtocolEngine
-                                phaseTimeline={enginePhaseTimeline}
-                                runState={runState}
-                                completedCount={completedCount}
-                                size={execEngineSize}
-                                onCenterClick={() => setPhaseDetailOpen(true)}
-                                synthesizing={synthesizing}
-                                elapsedSeconds={elapsedSeconds}
-                                etaSecs={etaSecs}
-                                onTiersChange={setEngineTiers}
-                                onRegisterFocusTier={fn => { focusTierFnRef.current = fn; }}
-                              />
-                            </div>
-                            {/* Right rail: analysis spine — collapsed on narrow screens */}
-                            {runState === "running" && !isFinished && (
-                              <div className="flex items-start self-start" style={{ paddingTop: Math.max(20, execEngineSize * 0.055) }}>
-                                <AnalysisSpine
-                                  runState={runState}
-                                  status={status}
-                                  elapsedSeconds={elapsedSeconds}
-                                  etaSecs={etaSecs}
-                                  isAdmin={isAdmin}
-                                  sessionId={sessionId}
-                                  synthesizing={synthesizing}
-                                  synthesisPassed={status?.synthesisPassed}
-                                  notifyEmail={notifyEmail}
-                                  onNotifyEmailChange={setNotifyEmail}
-                                  stopping={stopping}
-                                  onStop={() => setShowStopConfirm(true)}
-                                  initialCollapsed={narrowRails}
-                                />
-                              </div>
-                            )}
-                          </div>
-                          {/* Floating STOP button — mobile only (spine handles desktop) */}
+                          <GyroscopeEngine
+                            phaseTimeline={enginePhaseTimeline}
+                            runState={runState}
+                            completedCount={completedCount}
+                            size={execEngineSize}
+                            onCenterClick={() => setPhaseDetailOpen(true)}
+                            synthesizing={synthesizing}
+                            elapsedSeconds={elapsedSeconds}
+                            etaSecs={etaSecs}
+                            onTiersChange={setEngineTiers}
+                            onRegisterFocusTier={fn => { focusTierFnRef.current = fn; }}
+                          />
+                          {/* Stop button — below the gyroscope on all screens */}
                           {runState === "running" && !isFinished && (
-                            <div className="sm:hidden flex justify-end mt-2 px-2">
+                            <div className="flex justify-center mt-3">
                               <button
                                 onClick={() => setShowStopConfirm(true)}
                                 disabled={stopping}
@@ -1599,26 +1560,6 @@ export default function PublicHome() {
                               </button>
                             </div>
                           )}
-                        </div>
-                      )}
-
-                      {/* ── Engine Telemetry Strip — hidden during active run (info is in the cone), reappears on completion ── */}
-                      {isFinished && (
-                        <div className="rounded-lg overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.12)" }}>
-                          <EngineTelemetryStrip
-                            runState={runState}
-                            completedCount={completedCount}
-                            totalPhases={status?.routePhaseCount ?? TOTAL_PHASES}
-                            elapsedSeconds={elapsedSeconds}
-                            provider={provider}
-                            stopping={stopping}
-                            onStop={() => setShowStopConfirm(true)}
-                            sessionId={sessionId}
-                            etaSecs={etaSecs}
-                            synthesizing={synthesizing}
-                            outputStatus={status?.outputStatus}
-                            finalStatus={status?.finalStatus}
-                          />
                         </div>
                       )}
                       {/* Progress bar (sr/test ref, visually handled by AnalysisSpine rail) */}
