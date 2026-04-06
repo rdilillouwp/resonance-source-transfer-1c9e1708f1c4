@@ -5,7 +5,7 @@ import type { ConeTier } from "./coneConfig";
 // ── Constants ──────────────────────────────────────────────────
 
 export const CONE_CX     = 240;
-export const CONE_TOP_Y  = 38;
+export const CONE_TOP_Y  = 68;
 export const CONE_APEX_Y = 368;   // wolf sigil is centered here (~55% down from top)
 const MAX_RX   = 200;
 const MIN_RX   = 22;
@@ -227,7 +227,7 @@ function ConeRing({
   const isRetry    = state === "retry";
 
   const c      = isHardlock ? "#ff3b30" : color;
-  const baseOp = isPending ? 0.10 : isComplete ? 0.65 : isHardlock ? 0.90 : 1.0;
+  const baseOp = isPending ? 0.10 : isComplete ? 0.82 : isHardlock ? 0.90 : 1.0;
   const filt   = isHardlock
     ? "url(#coneGlowHardlock)"
     : (isActive && synthesizing)
@@ -314,10 +314,10 @@ function ConeRing({
 
             {/* Ring body — primary mass */}
             <ellipse cx={CONE_CX} cy={cy} rx={rx} ry={ry}
-              fill={isPending ? "transparent" : `${c}14`}
+              fill={isPending ? "transparent" : `${c}2e`}
               stroke={c}
               strokeWidth={isActive ? strokeW * 1.25 : strokeW}
-              strokeOpacity={isActive ? 0.88 : isComplete ? baseOp * 0.75 : baseOp * 0.55}
+              strokeOpacity={isActive ? 0.88 : isComplete ? 0.72 : baseOp * 0.55}
             />
 
             {/* Front arc highlight */}
@@ -541,23 +541,23 @@ export function CodexCone({
       {/* ── Cone body ── */}
       <g className={bodyClass}>
 
-        {/* Interior fill — fades in when analysis starts */}
+        {/* Interior fill — always visible; full opacity during run/complete */}
         {N >= 2 && (
           <path d={interior} fill="url(#coneBg)" stroke="none"
-            fillOpacity={(isRunning || isCompleted || isHardlocked) ? 1 : 0}
+            fillOpacity={(isRunning || isCompleted || isHardlocked) ? 1 : 0.30}
             style={{ transition: "fill-opacity 0.4s ease" }}
           />
         )}
 
-        {/* Silhouette edges — near-zero in idle, fade up with run state */}
+        {/* Silhouette edges — always visible; stronger during run/complete */}
         {N >= 2 && (
           <>
-            <path d={sillL} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth={0.6}
-              strokeOpacity={(isRunning || isCompleted || isHardlocked) ? 1 : 0.01}
+            <path d={sillL} fill="none" stroke="url(#coneSillGrad)" strokeWidth={1.8}
+              strokeOpacity={(isRunning || isCompleted || isHardlocked) ? 1 : 0.32}
               style={{ transition: "stroke-opacity 0.4s ease" }}
             />
-            <path d={sillR} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth={0.6}
-              strokeOpacity={(isRunning || isCompleted || isHardlocked) ? 1 : 0.01}
+            <path d={sillR} fill="none" stroke="url(#coneSillGrad)" strokeWidth={1.8}
+              strokeOpacity={(isRunning || isCompleted || isHardlocked) ? 1 : 0.32}
               style={{ transition: "stroke-opacity 0.4s ease" }}
             />
           </>
