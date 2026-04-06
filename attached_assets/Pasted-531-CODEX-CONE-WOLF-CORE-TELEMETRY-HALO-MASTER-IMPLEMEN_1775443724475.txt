@@ -1,0 +1,314 @@
+531 — CODEX CONE + WOLF CORE + TELEMETRY HALO  
+MASTER IMPLEMENTATION PROMPT (FINAL)
+
+Objective  
+Build a cinematic, precision conical execution engine that replaces the flat ResonanceWheel and serves as the live visual body of the system while processing. The visualization must feel powerful, intelligent, and layered while remaining structurally clear and readable. It must communicate real progression, system depth, and convergence without exposing internal IP.
+
+This is not a loading animation.  
+This is the visible execution of the system.
+
+-------------------------------------
+CORE DOCTRINE
+-------------------------------------
+
+- Structure communicates truth  
+- Motion and light deliver cinematic impact  
+- The system must always be readable in a freeze-frame  
+- Cinematic effects must NEVER break structural clarity  
+- The wolf is the core. Everything converges into it  
+
+-------------------------------------
+VISUAL IDENTITY
+-------------------------------------
+
+The system must read as:
+- a conical mechanical engine  
+- stacked processing layers under load  
+- a precision instrument  
+- a Renaissance codex machine brought to life  
+
+It must NOT read as:
+- a spinner  
+- a floating ring system  
+- a steampunk sculpture  
+- a sci-fi energy orb  
+- decorative concept art  
+
+-------------------------------------
+SECTION 1 — CONE GEOMETRY (LOCKED)
+-------------------------------------
+
+- Side-view conical structure using stacked elliptical rings  
+- Widest at top, narrowing continuously to bottom apex  
+- Rings must be compressed and slightly overlapping  
+- NO gaps, NO floating, NO exploded spacing  
+
+Dynamic ring count:
+- 4–6 rings = minimal route  
+- 6–8 rings = medium route  
+- up to 10 rings = deep/full route  
+
+Cone shape must visibly change based on route depth  
+
+Apex:
+- bottom anchor point  
+- wolf sigil sits exactly at the apex  
+- the cone must visually converge INTO the wolf  
+
+-------------------------------------
+SECTION 2 — WOLF CORE (NON-NEGOTIABLE)
+-------------------------------------
+
+- Preserve existing wolf sigil and CenterCoreHTML unchanged  
+- The wolf is the symbolic and visual core of the system  
+- All rings converge into the wolf — it is the terminal anchor  
+
+Behavior:
+- subtle pulse during processing (heartbeat / torque-linked)
+- scale oscillation ~1.0 → 1.015 → 1.0 (very subtle)
+- optional soft glow sync during synthesis  
+
+Constraints:
+- nothing may obscure the wolf  
+- halo, rings, or effects must not overpower it  
+- wolf must remain visible at all sizes  
+
+-------------------------------------
+SECTION 3 — RING DESIGN
+-------------------------------------
+
+Each ring must feel like a machined execution layer:
+
+Required:
+- elliptical band with depth shading  
+- subtle gear teeth along outer edge  
+- fine radial tick marks  
+- integrated progress arc (Apple-style clarity)  
+
+Progress:
+- uses strokeDasharray / offset  
+- must be readable instantly  
+
+States:
+- ACTIVE → bright, fast, dominant  
+- COMPLETE → dim, locked, stable  
+- PENDING → faint, minimal  
+
+-------------------------------------
+SECTION 4 — MOTION SYSTEM (CINEMATIC CORE)
+-------------------------------------
+
+Rotation:
+- adjacent rings alternate direction (CW / CCW)  
+- base speed: 6–12s per rotation  
+- active ring: 1.5x–2.2x speed  
+
+Motion must feel:
+- heavy  
+- deliberate  
+- torque-driven  
+
+NOT:
+- floaty  
+- frictionless  
+- decorative  
+
+-------------------------------------
+SECTION 5 — STATE BEHAVIORS
+-------------------------------------
+
+ACTIVE:
+- strongest glow  
+- faster rotation  
+- subtle breathing pulse  
+
+COMPLETION:
+- 100–200ms delay  
+- radial flare  
+- micro outward pulse  
+- immediate lock  
+
+COMPLETE:
+- rotation stops  
+- glow reduces  
+- visually settled  
+
+PENDING:
+- faint  
+- minimal movement  
+
+RETRY:
+- jitter / stutter (machine resistance, not glitch)  
+- small rotation oscillation  
+
+HARDLOCK:
+- instant freeze (no easing)  
+- red danger color  
+- seized state  
+
+-------------------------------------
+SECTION 6 — BUILD-UP TENSION SYSTEM
+-------------------------------------
+
+As rings complete:
+- global glow increases slightly  
+- system motion tightens slightly  
+- visual intensity builds  
+
+This creates:
+→ pressure  
+→ anticipation  
+→ momentum  
+
+-------------------------------------
+SECTION 7 — SYNTHESIS (HERO MOMENT)
+-------------------------------------
+
+Duration: ~1 second total  
+
+Phase 1 — Convergence:
+- all rings accelerate  
+- glow ramps up  
+
+Phase 2 — Sync:
+- all rings pulse together  
+- rotation aligns  
+
+Phase 3 — Release:
+- flare across rings (top → bottom)  
+- final resolution  
+
+This must feel like:
+- culmination  
+- inevitability  
+- system resolving  
+
+-------------------------------------
+SECTION 8 — TELEMETRY HALO (WOLF-CENTERED)
+-------------------------------------
+
+- thin arc ring around wolf  
+- radius = SIGIL_RADIUS + ~16  
+- only visible when running  
+- gated on !isThumbnail  
+
+Sections:
+
+LEFT ARC:
+- ELAPSED label  
+- MM:SS value  
+- fades in when active  
+
+RIGHT ARC:
+- ETA label  
+- dynamic value  
+- fades in when available  
+
+TOP ARC (optional):
+- Step X/Y as progress arc  
+
+BOTTOM:
+- current step description (existing text, adjusted position)  
+
+Text:
+- rendered via textPath  
+- follows curvature  
+- centered using startOffset  
+
+Style:
+- stroke rgba(0,229,255,0.15)  
+- glow very subtle  
+- must not compete with wolf  
+
+Rule:
+If the halo draws more attention than the cone or wolf → it is wrong  
+
+-------------------------------------
+SECTION 9 — REMOVE BOTTOM STRIP
+-------------------------------------
+
+- remove full-width progress/STOP strip  
+- replace with floating STOP button  
+
+STOP button:
+- bottom-right overlay  
+- minimal  
+- red styling  
+- must not block visualization  
+
+-------------------------------------
+SECTION 10 — SIZE / LAYOUT
+-------------------------------------
+
+- increase cone height usage  
+- cap from h * 0.55 → h * 0.70  
+- desktop fallback 480 → 520  
+
+Cone must dominate vertical space  
+
+-------------------------------------
+SECTION 11 — THUMBNAIL MODE
+-------------------------------------
+
+- same cone geometry  
+- remove fine detail  
+- keep:
+  - ellipses  
+  - progress arcs  
+  - basic glow  
+
+Must remain recognizable  
+
+-------------------------------------
+SECTION 12 — PERFORMANCE
+-------------------------------------
+
+- use requestAnimationFrame  
+- SVG transforms only  
+- maintain 60fps  
+
+If needed:
+- reduce detail  
+- NEVER reduce structure  
+
+-------------------------------------
+SECTION 13 — PERCEPTION TARGET
+-------------------------------------
+
+User must feel:
+- “this is doing real work”  
+- “this has layers”  
+- “progress is happening”  
+- “something is building”  
+- “this is powerful”  
+
+-------------------------------------
+FINAL ACCEPTANCE TEST
+-------------------------------------
+
+PASS only if:
+
+1. Freeze-frame:
+- progress is instantly readable  
+
+2. Motion:
+- feels like a real system under load  
+
+3. Emotional arc:
+- buildup → tension → release  
+
+4. Identity:
+User reaction is:
+“This looks like a real machine executing work”  
+
+NOT:
+“That’s a spinner”  
+
+-------------------------------------
+END STATE
+-------------------------------------
+
+This ships as:
+A cinematic execution engine that makes the system feel real, deep, and powerful.
+
+Anything less is failure.

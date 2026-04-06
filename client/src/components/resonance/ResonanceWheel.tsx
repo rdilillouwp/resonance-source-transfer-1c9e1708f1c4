@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useMemo } from "react";
+import { useState, useCallback, useRef, useMemo, useEffect } from "react";
 import type { CircularProtocolEngineProps } from "./wheelTypes";
 import { CX, SIGIL_RADIUS, PHASE_DESCRIPTIONS } from "./wheelConfig";
 import { useWheelState, useAnimationState } from "./wheelState";
@@ -7,9 +7,48 @@ import { WheelTooltip } from "./WheelTooltip";
 import { CodexCone, CONE_APEX_Y, computeConeRings } from "./CodexCone";
 import { buildConeTiers } from "./coneConfig";
 
+// ── Wolf telemetry halo geometry ────────────────────────────────
+// Wolf center: (CX=240, CONE_APEX_Y=368) in 480×480 viewBox
+// Halo radius: SIGIL_RADIUS + 16 = 111 SVG units
+//
+// Arc angles (SVG convention: 0°=right, 90°=down, 180°=left, 270°=up):
+//   8 o'clock = 150° (lower-left)  → ELAPSED arc centered at 150° (span 125°→175°)
+//   4 o'clock = 30°  (lower-right) → ETA arc centered at 30°  (span 5°→55°)
+//
+// For readable text: arcs run counter-clockwise (sweep-flag=0)
+//   going from larger angle to smaller → path direction has positive x-component at midpoint
+
+const HALO_R       = SIGIL_RADIUS + 16;          // 111
+const HALO_CX      = CX;                         // 240
+const HALO_CY      = CONE_APEX_Y;                // 368
+const PROGRESS_R   = SIGIL_RADIUS + 6;           // 101
+const HALO_CIRC    = 2 * Math.PI * HALO_R;       // full halo circumference
+const PROG_CIRC    = 2 * Math.PI * PROGRESS_R;   // progress ring circumference
+
+// Arc endpoint helpers (angles in degrees)
+function arcPt(angleDeg: number, r: number): [number, number] {
+  const rad = angleDeg * (Math.PI / 180);
+  return [
+    parseFloat((HALO_CX + r * Math.cos(rad)).toFixed(2)),
+    parseFloat((HALO_CY + r * Math.sin(rad)).toFixed(2)),
+  ];
+}
+
+// ELAPSED arc: 175° → 125°, sweep=0 (CCW)
+const [ex1, ey1] = arcPt(175, HALO_R);
+const [ex2, ey2] = arcPt(125, HALO_R);
+const ELAPSED_PATH = `M ${ex1} ${ey1} A ${HALO_R} ${HALO_R} 0 0 0 ${ex2} ${ey2}`;
+
+// ETA arc: 55° → 5°, sweep=0 (CCW)
+const [etax1, etay1] = arcPt(55, HALO_R);
+const [etax2, etay2] = arcPt(5, HALO_R);
+const ETA_PATH = `M ${etax1} ${etay1} A ${HALO_R} ${HALO_R} 0 0 0 ${etax2} ${etay2}`;
+
+// ── Component ───────────────────────────────────────────────────
+
 export default function ResonanceWheel({
   phaseTimeline, runState, completedCount, size = 480, onCenterClick, synthesizing,
-  elapsedSeconds, etaSecs,
+  elapsedSeconds, etaSecs, onTiersChange, onRegisterFocusTier,
 }: CircularProtocolEngineProps) {
   const scale      = size / 480;
   const isThumbnail = size <= 110;
@@ -52,6 +91,23 @@ export default function ResonanceWheel({
 
   const isRunning = runState === "running";
 
+  // Emit tiers to parent for ConeLegend
+  useEffect(() => {
+    onTiersChange?.(tiers);
+  }, [tiers, onTiersChange]);
+
+  // Register focus function for ConeLegend tier-click cross-linking
+  const [focusedTier, setFocusedTier] = useState(0);
+  const tierBtnRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  useEffect(() => {
+    if (!onRegisterFocusTier) return;
+    onRegisterFocusTier((i: number) => {
+      setFocusedTier(i);
+      tierBtnRefs.current[i]?.focus();
+    });
+  }, [onRegisterFocusTier]);
+
   const activePhaseEntry = useMemo(
     () => phaseTimeline.find(p => p.state === "processing" || p.state === "retry"),
     [phaseTimeline],
@@ -70,16 +126,21 @@ export default function ResonanceWheel({
   };
 
   const elapsedLabel = (elapsedSeconds !== undefined && elapsedSeconds > 0) ? fmtTime(elapsedSeconds) : null;
-  const etaLabel = etaSecs === "imminent" ? "Any moment…"
-    : etaSecs === "calculating" ? "Calculating…"
+  const etaLabel = etaSecs === "imminent" ? "~0:15"
+    : etaSecs === "calculating" ? "…"
     : (typeof etaSecs === "number" && etaSecs > 0) ? `~${fmtTime(etaSecs)}`
     : null;
 
-  const [focusedTier, setFocusedTier]     = useState(0);
-  const [tooltipInfo, setTooltipInfo]     = useState<{
+  // Progress ring fraction (overall phases completed)
+  const overallProgress = useMemo(() => {
+    if (synthesizing) return 1.0;
+    if (TOTAL <= 0) return 0;
+    return Math.min(completedCount / TOTAL, 1.0);
+  }, [synthesizing, completedCount, TOTAL]);
+
+  const [tooltipInfo, setTooltipInfo] = useState<{
     visible: boolean; x: number; y: number; label: string; description?: string;
   }>({ visible: false, x: 0, y: 0, label: "" });
-  const tierBtnRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const handleTierKeyDown = useCallback((e: React.KeyboardEvent, i: number) => {
     const last = tiers.length - 1;
@@ -132,6 +193,14 @@ export default function ResonanceWheel({
         style={{ position: "absolute", inset: 0, overflow: "visible" }}
         aria-hidden="true"
       >
+        {/* Wolf halo arc path definitions */}
+        {!isThumbnail && (
+          <defs>
+            <path id="wolf-halo-elapsed" d={ELAPSED_PATH} />
+            <path id="wolf-halo-eta"     d={ETA_PATH} />
+          </defs>
+        )}
+
         <CodexCone
           tiers={tiers}
           runState={runState}
@@ -145,83 +214,89 @@ export default function ResonanceWheel({
           statusColor={statusColor}
         />
 
+        {/* ── Wolf telemetry halo — thin arc ring + textPath labels ── */}
+        {!isThumbnail && isRunning && (
+          <g style={{ opacity: 1, transition: "opacity 0.6s ease" }}>
+            {/* Full halo ring — very dim structural guide */}
+            <circle
+              cx={HALO_CX} cy={HALO_CY} r={HALO_R}
+              fill="none"
+              stroke="rgba(0,229,255,0.10)"
+              strokeWidth={0.8}
+            />
+
+            {/* Overall progress arc — bright, grows as phases complete */}
+            {overallProgress > 0.01 && (
+              <circle
+                cx={HALO_CX} cy={HALO_CY} r={PROGRESS_R}
+                fill="none"
+                stroke="#00e5ff"
+                strokeWidth={1.5}
+                strokeLinecap="round"
+                strokeDasharray={`${(PROG_CIRC * overallProgress).toFixed(2)} ${PROG_CIRC.toFixed(2)}`}
+                strokeOpacity={0.55}
+                transform={`rotate(-90 ${HALO_CX} ${HALO_CY})`}
+              />
+            )}
+
+            {/* ELAPSED arc label — lower-left (8 o'clock) */}
+            {elapsedLabel && (
+              <text
+                fontFamily="'JetBrains Mono', monospace"
+                fontSize="8.5"
+                letterSpacing="0.8"
+                fill="#00e5ff"
+                fillOpacity={0.82}
+                data-testid="text-elapsed-in-cone"
+              >
+                <textPath
+                  href="#wolf-halo-elapsed"
+                  startOffset="50%"
+                  textAnchor="middle"
+                >
+                  {`ELAPSED · ${elapsedLabel}`}
+                </textPath>
+              </text>
+            )}
+
+            {/* ETA arc label — lower-right (4 o'clock) */}
+            {etaLabel && (
+              <text
+                fontFamily="'JetBrains Mono', monospace"
+                fontSize="8.5"
+                letterSpacing="0.8"
+                fill="#00e5ff"
+                fillOpacity={0.68}
+                data-testid="text-eta-in-cone"
+              >
+                <textPath
+                  href="#wolf-halo-eta"
+                  startOffset="50%"
+                  textAnchor="middle"
+                >
+                  {`ETA · ${etaLabel}`}
+                </textPath>
+              </text>
+            )}
+          </g>
+        )}
+
         {/* ── Current step description — below wolf ── */}
         {!isThumbnail && isRunning && currentStepDesc && (
           <text
             x={CX}
-            y={CONE_APEX_Y + SIGIL_RADIUS + 18}
+            y={CONE_APEX_Y + SIGIL_RADIUS + 22}
             textAnchor="middle"
             fontFamily="'JetBrains Mono', monospace"
             fontSize="8"
             letterSpacing="0.5"
             fill="#00e5ff"
-            fillOpacity={0.80}
+            fillOpacity={0.75}
             style={{ transition: "opacity 0.5s ease" }}
             data-testid="text-step-description"
           >
-            {currentStepDesc.length > 42 ? currentStepDesc.slice(0, 42) + "…" : currentStepDesc}
+            {currentStepDesc.length > 44 ? currentStepDesc.slice(0, 44) + "…" : currentStepDesc}
           </text>
-        )}
-
-        {/* ── Elapsed / ETA floating labels — 8 o'clock / 4 o'clock of wolf ── */}
-        {!isThumbnail && isRunning && elapsedLabel && (
-          <>
-            <text
-              x={CX - SIGIL_RADIUS - 10}
-              y={CONE_APEX_Y + 4}
-              textAnchor="end"
-              fontFamily="'JetBrains Mono', monospace"
-              fontSize="7.5"
-              letterSpacing="0.5"
-              fill="#00e5ff"
-              fillOpacity={0.70}
-              data-testid="text-elapsed-in-cone"
-            >
-              {elapsedLabel}
-            </text>
-            <text
-              x={CX - SIGIL_RADIUS - 10}
-              y={CONE_APEX_Y - 5}
-              textAnchor="end"
-              fontFamily="'Orbitron', monospace"
-              fontSize="5.5"
-              letterSpacing="1"
-              fill="#00e5ff"
-              fillOpacity={0.45}
-            >
-              ELAPSED
-            </text>
-          </>
-        )}
-
-        {!isThumbnail && isRunning && etaLabel && (
-          <>
-            <text
-              x={CX + SIGIL_RADIUS + 10}
-              y={CONE_APEX_Y + 4}
-              textAnchor="start"
-              fontFamily="'JetBrains Mono', monospace"
-              fontSize="7.5"
-              letterSpacing="0.5"
-              fill="#00e5ff"
-              fillOpacity={0.70}
-              data-testid="text-eta-in-cone"
-            >
-              {etaLabel}
-            </text>
-            <text
-              x={CX + SIGIL_RADIUS + 10}
-              y={CONE_APEX_Y - 5}
-              textAnchor="start"
-              fontFamily="'Orbitron', monospace"
-              fontSize="5.5"
-              letterSpacing="1"
-              fill="#00e5ff"
-              fillOpacity={0.45}
-            >
-              ETA
-            </text>
-          </>
         )}
       </svg>
 
@@ -273,16 +348,6 @@ export default function ResonanceWheel({
                 className="wheel-segment-focus pointer-events-auto absolute"
                 onKeyDown={e => handleTierKeyDown(e, i)}
                 onFocus={() => setFocusedTier(i)}
-                onClick={() => {
-                  setTooltipInfo({
-                    visible: true,
-                    x: (CX / 480) * size,
-                    y: pxCY - pxRY - 8,
-                    label: tier.label,
-                    description: `Status: ${tier.state} · ${Math.round(tier.progress * 100)}% complete`,
-                  });
-                  setTimeout(() => setTooltipInfo(prev => ({ ...prev, visible: false })), 3000);
-                }}
                 style={{
                   left:   (CX / 480) * size - pxRX,
                   top:    pxCY - pxRY,

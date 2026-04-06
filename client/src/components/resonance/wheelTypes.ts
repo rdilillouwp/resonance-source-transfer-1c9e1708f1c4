@@ -9,6 +9,19 @@ export interface PhaseTimelineEntry {
   retries?: number;
 }
 
+export interface ConeTier {
+  index: number;
+  total: number;
+  label: string;
+  categoryName: string;
+  color: string;
+  glow: string;
+  dim: string;
+  progress: number;
+  state: "pending" | "active" | "complete" | "retry" | "hardlock";
+  phaseCount: number;
+}
+
 export interface CircularProtocolEngineProps {
   phaseTimeline: PhaseTimelineEntry[];
   runState: RunState;
@@ -18,6 +31,8 @@ export interface CircularProtocolEngineProps {
   synthesizing?: boolean;
   elapsedSeconds?: number;
   etaSecs?: number | "calculating" | "imminent" | null;
+  onTiersChange?: (tiers: ConeTier[]) => void;
+  onRegisterFocusTier?: (fn: (i: number) => void) => void;
 }
 
 export interface CategoryDef {

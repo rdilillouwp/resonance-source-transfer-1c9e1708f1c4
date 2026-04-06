@@ -1,17 +1,6 @@
-import type { PhaseState, CategoryDef } from "./wheelTypes";
+import type { PhaseState, CategoryDef, ConeTier } from "./wheelTypes";
 
-export interface ConeTier {
-  index: number;
-  total: number;
-  label: string;
-  categoryName: string;
-  color: string;
-  glow: string;
-  dim: string;
-  progress: number;
-  state: "pending" | "active" | "complete" | "retry" | "hardlock";
-  phaseCount: number;
-}
+export type { ConeTier };
 
 export const CONE_TIER_COLORS = [
   { color: "#00e5ff", glow: "rgba(0,229,255,0.55)",   dim: "rgba(0,229,255,0.10)"   },

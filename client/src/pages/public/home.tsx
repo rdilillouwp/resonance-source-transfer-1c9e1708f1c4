@@ -41,6 +41,9 @@ import { AttestationSummary } from "@/components/shared/attestation-summary";
 import { LegalFooterLinks } from "@/components/legal-footer";
 import { WheelLegend } from "@/components/home/wheel-legend";
 import { PhaseDetailPanel } from "@/components/resonance/PhaseDetailPanel";
+import { ConeLegend } from "@/components/resonance/ConeLegend";
+import { AnalysisSpine } from "@/components/home/AnalysisSpine";
+import type { ConeTier } from "@/components/resonance/coneConfig";
 import { useAuth } from "@/lib/auth";
 import { PublicMobileBottomNav } from "@/components/home/public-mobile-nav";
 import { SystemStatusBar } from "@/components/home/status-bar";
@@ -212,6 +215,8 @@ export default function PublicHome() {
   const analysisPanelTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [stopping, setStopping] = useState(false);
   const [resultTab, setResultTab] = useState<ResultTab>("results");
+  const [engineTiers, setEngineTiers] = useState<ConeTier[]>([]);
+  const focusTierFnRef = useRef<((i: number) => void) | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const runStartRef = useRef<number | null>(null);
@@ -1167,19 +1172,19 @@ export default function PublicHome() {
     if (w < 480 || h < 500) size = 260;
     else if (w < 640) size = Math.min(w - 32, 340);
     else if (w < 1024) size = 400;
-    else size = 480;
-    return Math.min(size, Math.floor(h * 0.55));
+    else size = 520;
+    return Math.min(size, Math.floor(h * 0.70));
   });
 
   useEffect(() => {
     function handleResize() {
       const w = window.innerWidth;
       const h = window.innerHeight;
-      let size = 480;
+      let size = 520;
       if (w < 480 || h < 500) size = 260;
       else if (w < 640) size = Math.min(w - 32, 340);
       else if (w < 1024) size = 400;
-      setExecEngineSize(Math.min(size, Math.floor(h * 0.55)));
+      setExecEngineSize(Math.min(size, Math.floor(h * 0.70)));
     }
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
@@ -1529,21 +1534,68 @@ export default function PublicHome() {
                       )}
                       {/* ── Engine Chamber — visible only during/after execution ── */}
                       {(runState === "running" || runState === "failed" || isFinished) && (
-                        <div ref={inlineEngineRef} className="flex flex-col items-center animate-fade-up" data-testid="panel-circular-engine" id="resonance-wheel"
+                        <div ref={inlineEngineRef} className="animate-fade-up relative" data-testid="panel-circular-engine" id="resonance-wheel"
                           style={{ background: "radial-gradient(ellipse at 50% 60%, rgba(0,229,255,0.04) 0%, transparent 65%)", marginBottom: 0 }}>
-                          <div className="flex justify-end w-full px-2 mb-1">
-                            <WheelLegend />
+                          {/* 3-zone layout: ConeLegend | cone | AnalysisSpine */}
+                          <div className="flex items-start justify-center gap-2 relative">
+                            {/* Left rail: tier legend — hidden on small screens */}
+                            {runState === "running" && !isFinished && engineTiers.length > 0 && (
+                              <div className="hidden sm:flex items-start self-start" style={{ paddingTop: Math.max(20, execEngineSize * 0.055) }}>
+                                <ConeLegend tiers={engineTiers} onFocusTier={i => focusTierFnRef.current?.(i)} />
+                              </div>
+                            )}
+                            {/* Center: WheelLegend + Cone */}
+                            <div className="flex flex-col items-center">
+                              <div className="flex justify-end w-full px-2 mb-1">
+                                <WheelLegend />
+                              </div>
+                              <CircularProtocolEngine
+                                phaseTimeline={enginePhaseTimeline}
+                                runState={runState}
+                                completedCount={completedCount}
+                                size={execEngineSize}
+                                onCenterClick={() => setPhaseDetailOpen(true)}
+                                synthesizing={synthesizing}
+                                elapsedSeconds={elapsedSeconds}
+                                etaSecs={etaSecs}
+                                onTiersChange={setEngineTiers}
+                                onRegisterFocusTier={fn => { focusTierFnRef.current = fn; }}
+                              />
+                            </div>
+                            {/* Right rail: analysis spine — hidden on small screens */}
+                            {runState === "running" && !isFinished && (
+                              <div className="hidden sm:flex items-start self-start" style={{ paddingTop: Math.max(20, execEngineSize * 0.055) }}>
+                                <AnalysisSpine
+                                  runState={runState}
+                                  status={status}
+                                  elapsedSeconds={elapsedSeconds}
+                                  etaSecs={etaSecs}
+                                  isAdmin={isAdmin}
+                                  sessionId={sessionId}
+                                  synthesizing={synthesizing}
+                                  synthesisPassed={status?.synthesisPassed}
+                                  notifyEmail={notifyEmail}
+                                  onNotifyEmailChange={setNotifyEmail}
+                                  stopping={stopping}
+                                  onStop={() => setShowStopConfirm(true)}
+                                />
+                              </div>
+                            )}
                           </div>
-                          <CircularProtocolEngine
-                            phaseTimeline={enginePhaseTimeline}
-                            runState={runState}
-                            completedCount={completedCount}
-                            size={execEngineSize}
-                            onCenterClick={() => setPhaseDetailOpen(true)}
-                            synthesizing={synthesizing}
-                            elapsedSeconds={elapsedSeconds}
-                            etaSecs={etaSecs}
-                          />
+                          {/* Floating STOP button — mobile only (spine handles desktop) */}
+                          {runState === "running" && !isFinished && (
+                            <div className="sm:hidden flex justify-end mt-2 px-2">
+                              <button
+                                onClick={() => setShowStopConfirm(true)}
+                                disabled={stopping}
+                                data-testid="button-stop-run"
+                                className="flex items-center gap-1.5 text-red-400/60 hover:text-red-400/90 border border-red-500/20 hover:border-red-500/40 px-3 py-1 rounded transition-colors font-mono text-[11px] uppercase tracking-widest"
+                              >
+                                <Square className="w-2.5 h-2.5" />
+                                {stopping ? "Stopping…" : "Stop"}
+                              </button>
+                            </div>
+                          )}
                         </div>
                       )}
 
@@ -1566,41 +1618,16 @@ export default function PublicHome() {
                           />
                         </div>
                       )}
-                      {/* ── Stop button strip — visible during active run only ── */}
+                      {/* Progress bar (sr/test ref, visually handled by AnalysisSpine rail) */}
                       {runState === "running" && (
-                        <div className="rounded-lg overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.12)" }}>
-                          <div className="shrink-0 flex items-center px-5 py-2 flex-wrap gap-y-1" style={{ background: "#06080c", borderTop: "1px solid rgba(0,229,255,0.12)" }}>
-                            <div className="flex items-center gap-[2px] mr-auto">
-                              {Array.from({ length: 8 }, (_, i) => {
-                                const filled = i < Math.round(8 * Math.min(1, (completedCount + 0.5) / (status?.routePhaseCount ?? TOTAL_PHASES)));
-                                return (
-                                  <div key={i} style={{
-                                    width: 5, height: 8, borderRadius: 1,
-                                    background: filled ? "rgba(225,29,72,0.85)" : "rgba(0,229,255,0.10)",
-                                    boxShadow: filled ? "0 0 3px rgba(225,29,72,0.40)" : "none",
-                                    transition: "background 0.3s ease",
-                                  }} />
-                                );
-                              })}
-                            </div>
-                            <button
-                              onClick={() => setShowStopConfirm(true)}
-                              disabled={stopping}
-                              data-testid="button-stop-run"
-                              className="ml-auto flex items-center gap-1 text-red-400/50 hover:text-red-400/80 border border-red-500/20 hover:border-red-500/40 px-2 py-0.5 rounded transition-colors font-mono text-[12px] uppercase tracking-widest shrink-0"
-                            >
-                              Stop
-                            </button>
-                          </div>
-                          <div className="h-0.5 overflow-hidden" style={{ background: "rgba(0,229,255,0.06)" }}>
-                            <div className="h-full transition-all duration-700"
-                              data-testid="progress-bar"
-                              style={{
-                                width: `${smoothProgress * 100}%`,
-                                background: "linear-gradient(90deg, rgba(0,229,255,0.88) 0%, #00e5ff 100%)",
-                              }} />
-                          </div>
-                        </div>
+                        <div
+                          data-testid="progress-bar"
+                          aria-hidden="true"
+                          style={{
+                            position: "absolute", height: 0, width: 0, overflow: "hidden",
+                            pointerEvents: "none",
+                          }}
+                        />
                       )}
 
                       {runState === "hardlocked" && (
@@ -1716,26 +1743,25 @@ export default function PublicHome() {
                         />
                       ) : outputMode === "system" || runState === "running" || analysisPanelLocked ? (
                         <div className="flex flex-col gap-4">
-                          {(runState === "running" || analysisPanelLocked) && (
-                            <>
-                              <AnalysisInProgressPanel
-                                runState={runState}
-                                status={status}
-                                elapsedSeconds={elapsedSeconds}
-                                etaSecs={etaSecs}
-                                isAdmin={isAdmin}
-                                sessionId={sessionId}
-                                synthesizing={synthesizing}
-                                synthesisPassed={status?.synthesisPassed}
-                                notifyEmail={notifyEmail}
-                                onNotifyEmailChange={setNotifyEmail}
-                              />
-                              {pollWarning && (
-                                <div data-testid="poll-warning-banner" className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-200">
-                                  {pollWarning}
-                                </div>
-                              )}
-                            </>
+                          {/* AnalysisInProgressPanel: only shown post-run (during run the AnalysisSpine right rail handles this) */}
+                          {analysisPanelLocked && !isFinished && (
+                            <AnalysisInProgressPanel
+                              runState={runState}
+                              status={status}
+                              elapsedSeconds={elapsedSeconds}
+                              etaSecs={etaSecs}
+                              isAdmin={isAdmin}
+                              sessionId={sessionId}
+                              synthesizing={synthesizing}
+                              synthesisPassed={status?.synthesisPassed}
+                              notifyEmail={notifyEmail}
+                              onNotifyEmailChange={setNotifyEmail}
+                            />
+                          )}
+                          {(runState === "running" || analysisPanelLocked) && pollWarning && (
+                            <div data-testid="poll-warning-banner" className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-200">
+                              {pollWarning}
+                            </div>
                           )}
                           <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} activeTab={isFinished ? resultTab : undefined} etaSecs={etaSecs} onInteractionSignal={handleInteractionSignal} interactionSignal={interactionSignal} showInteraction={executionMode === "analyze"} synthesizing={synthesizing} userInput={input} />
                         </div>

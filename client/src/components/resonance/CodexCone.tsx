@@ -206,11 +206,10 @@ interface RingProps {
   heartbeat: number;
   retryStutter: boolean;
   flashing: boolean;
-  categoryLabel?: string;
 }
 
 function ConeRing({
-  geo, tier, i, isThumbnail, synthesizing, heartbeat, retryStutter, flashing, categoryLabel,
+  geo, tier, i, isThumbnail, synthesizing, heartbeat, retryStutter, flashing,
 }: RingProps) {
   const { rx, ry, cy, strokeW, toothCount, toothDepth, tickCount, perim } = geo;
   const { color, state, progress } = tier;
@@ -419,23 +418,6 @@ function ConeRing({
         </>
       )}
 
-      {/* ── Category label on ring left edge ── */}
-      {!isThumbnail && categoryLabel && (
-        <text
-          x={CONE_CX - rx - 4}
-          y={cy + 3}
-          textAnchor="end"
-          fontFamily="'Orbitron', monospace"
-          fontSize="6.5"
-          letterSpacing="1.5"
-          fill={c}
-          fillOpacity={isPending ? 0.22 : isActive ? 1.0 : 0.65}
-          filter={isActive ? "url(#coneGlowSoft)" : undefined}
-          style={{ transition: "fill-opacity 0.4s ease", pointerEvents: "none" }}
-        >
-          {categoryLabel}
-        </text>
-      )}
     </g>
   );
 }
@@ -587,7 +569,6 @@ export function CodexCone({
             heartbeat={heartbeat}
             retryStutter={retryStutter}
             flashing={flashingRings.has(i)}
-            categoryLabel={tiers[i]?.categoryName}
           />
         ))}
 
