@@ -64,7 +64,9 @@ function ellipPerim(rx: number, ry: number): number {
 }
 
 // ── Gear teeth ──────────────────────────────────────────────────────────
-// 36 teeth per ring (every 4th is major/taller). Full mode only.
+// 36 teeth per ring (every 4th is a major "key tooth"). Full mode only.
+// Thick stroke (4–6px) gives the visual impression of solid rectangular tabs
+// protruding from the outer rim — matching the gear-notch look in the reference images.
 function GearTeeth({
   cx, cy, rx, ry, color, opacity,
 }: { cx: number; cy: number; rx: number; ry: number; color: string; opacity: number }) {
@@ -72,11 +74,14 @@ function GearTeeth({
   const items = Array.from({ length: N_TEETH }, (_, t) => {
     const aDeg = (t / N_TEETH) * 360;
     const major = t % 4 === 0;
-    const [ix, iy] = ePoint(cx, cy, rx, ry, aDeg);
-    const [ox, oy] = ePoint(cx, cy, rx * (major ? 1.118 : 1.075), ry * (major ? 1.118 : 1.075), aDeg);
+    const innerScale = 1.00;
+    const outerScale = major ? 1.125 : 1.08;
+    const strokeW    = major ? 4.5   : 3.2;
+    const [ix, iy] = ePoint(cx, cy, rx * innerScale, ry * innerScale, aDeg);
+    const [ox, oy] = ePoint(cx, cy, rx * outerScale, ry * outerScale, aDeg);
     return (
       <line key={t} x1={ix} y1={iy} x2={ox} y2={oy}
-        stroke={color} strokeWidth={major ? 1.6 : 1.0} strokeOpacity={opacity} strokeLinecap="butt"
+        stroke={color} strokeWidth={strokeW} strokeOpacity={opacity} strokeLinecap="square"
       />
     );
   });
