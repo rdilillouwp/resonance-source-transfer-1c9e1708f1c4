@@ -73,7 +73,8 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <div
+        <form
+          onSubmit={handleSubmit}
           className="rounded-sm p-6 space-y-4"
           style={{ background: PANEL_BG, border: `1px solid ${GOLD}0.18)`, boxShadow: `0 0 40px ${GOLD}0.06), inset 0 1px 0 ${GOLD}0.08)` }}
         >
@@ -151,9 +152,8 @@ export default function LoginPage() {
 
           <button
             data-testid="button-login-submit"
-            type="button"
+            type="submit"
             disabled={loading}
-            onClick={handleSubmit as any}
             className="w-full py-2.5 rounded-sm font-orbitron text-[11px] tracking-[0.18em] uppercase transition-all disabled:opacity-50"
             style={{
               background: `linear-gradient(135deg, ${GOLD}0.22) 0%, ${GOLD}0.14) 100%)`,
@@ -188,7 +188,7 @@ export default function LoginPage() {
               Create account
             </button>
           </div>
-        </div>
+        </form>
 
         {(oauthProviders?.google || oauthProviders?.github) && (
           <div className="space-y-3 mt-4">
