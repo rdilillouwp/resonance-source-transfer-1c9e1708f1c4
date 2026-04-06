@@ -33,6 +33,7 @@ The application features distinct Public User Interface and Admin Control Panel 
 - **Technology Stack**: React, TypeScript, Vite, Wouter, TanStack Query, Shadcn/ui, and Tailwind CSS.
 - **UI/UX Decisions**: Dark mode, three-zone layout, cyberpunk/luxury color palette, custom typography, analysis type selection, image upload, comparative analysis panels, telemetry display, proof modal, reproducibility features, mobile bottom navigation, keyboard shortcuts, Recent Sessions popover, system health status bar, and first-run onboarding tooltip tour.
 - **Admin Interface**: Dedicated navigation for sessions, analytics, intelligence, downloads, and settings.
+- **Codex v2 UI** (`client/src/codex-v2/`): Rebuilt public-facing and admin UI with permanent left sidebar (CODEX / DECISION ENGINE, "VERITAS OMNIA VINCIT"), `CodexShell` with cone-dominant LEFT ~55% / tier-status RIGHT 248px layout, and gold Orbitron/JetBrains Mono design system. Files: `design-system.tsx`, pages: `CodexHome`, `CodexLogin`, `CodexRegister`, `CodexForgotPassword`, `CodexInvitePreview` (uses wouter `useParams<{code}>`), `CodexSessionHistory` (filter tabs: ALL/COMPLETED/INTERRUPTED/ERROR), `CodexSessionAnalytics` (overview/tier/insights tabs), admin: `CodexDashboard` (no CodexShell — AdminPanel provides layout), `CodexSessionsHub` (no CodexShell). All routes wired in App.tsx; original pages NOT mutated.
 
 **Backend:**
 - **Technology Stack**: Express.js, TypeScript, PostgreSQL (Drizzle ORM).

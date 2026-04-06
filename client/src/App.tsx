@@ -9,14 +9,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import NotFound from "@/pages/not-found";
 import { AuthProvider, useAuth } from "@/lib/auth";
 
-import { AppLayout } from "@/components/layout/app-layout";
 import { AdminGuard } from "@/components/admin-guard";
-import { PublicLayoutWrapper } from "@/components/home/public-layout-wrapper";
+import { CodexPublicShell } from "@/codex-v2/pages/CodexPublicShell";
 
-const PublicHome = lazy(() => import("@/pages/public/home"));
 const SessionView = lazy(() => import("@/pages/public/session-view"));
-const SessionHistoryPage = lazy(() => import("@/pages/public/session-history"));
-const SessionAnalyticsPage = lazy(() => import("@/pages/public/session-analytics"));
 const ProfilePage = lazy(() => import("@/pages/public/profile"));
 const PricingPage = lazy(() => import("@/pages/public/pricing"));
 const TermsPage = lazy(() => import("@/pages/public/terms"));
@@ -27,29 +23,20 @@ const BenchmarksPage = lazy(() => import("@/pages/public/benchmarks"));
 const MemoryPage = lazy(() => import("@/pages/public/memory"));
 const EvaluatePage = lazy(() => import("@/pages/public/evaluate"));
 const VerifyPage = lazy(() => import("@/pages/public/verify"));
-const LoginPage = lazy(() => import("@/pages/public/login"));
-const RegisterPage = lazy(() => import("@/pages/public/register"));
-const ForgotPasswordPage = lazy(() => import("@/pages/public/forgot-password"));
 const ResetPasswordPage = lazy(() => import("@/pages/public/reset-password"));
-const InvitePreviewPage = lazy(() => import("@/pages/public/invite-preview"));
 
-const Dashboard = lazy(() => import("@/pages/dashboard"));
-const Sessions = lazy(() => import("@/pages/sessions"));
-const SessionRunner = lazy(() => import("@/pages/session-runner"));
-const AuditLogs = lazy(() => import("@/pages/audit-logs"));
-const TestRun = lazy(() => import("@/pages/test-run"));
-const adminChunk = () => import("@/pages/admin/chunk");
-const OutputBundle = lazy(() => adminChunk().then(m => ({ default: m.OutputBundle })));
-const IntelligenceHub = lazy(() => adminChunk().then(m => ({ default: m.IntelligenceHub })));
-const BillingHub = lazy(() => adminChunk().then(m => ({ default: m.BillingHub })));
-const RequestsHub = lazy(() => adminChunk().then(m => ({ default: m.RequestsHub })));
-const SessionsHub = lazy(() => adminChunk().then(m => ({ default: m.SessionsHub })));
-const InsightsHub = lazy(() => adminChunk().then(m => ({ default: m.InsightsHub })));
-const SettingsHub = lazy(() => adminChunk().then(m => ({ default: m.SettingsHub })));
-const DownloadsHub = lazy(() => adminChunk().then(m => ({ default: m.DownloadsHub })));
-const AdminBenchmarks = lazy(() => adminChunk().then(m => ({ default: m.AdminBenchmarks })));
-const OperationsDashboard = lazy(() => adminChunk().then(m => ({ default: m.OperationsDashboard })));
-const LiveEvaluation = lazy(() => adminChunk().then(m => ({ default: m.LiveEvaluation })));
+// ── Codex v2 pages (new shell + layout) ─────────────────────────────────────
+const CodexHome = lazy(() => import("@/codex-v2/pages/CodexHome"));
+const CodexLogin = lazy(() => import("@/codex-v2/pages/CodexLogin"));
+const CodexRegister = lazy(() => import("@/codex-v2/pages/CodexRegister"));
+const CodexForgotPassword = lazy(() => import("@/codex-v2/pages/CodexForgotPassword"));
+const CodexInvitePreview = lazy(() => import("@/codex-v2/pages/CodexInvitePreview"));
+const CodexSessionHistory = lazy(() => import("@/codex-v2/pages/CodexSessionHistory"));
+const CodexSessionAnalytics = lazy(() => import("@/codex-v2/pages/CodexSessionAnalytics"));
+const CodexDashboard = lazy(() => import("@/codex-v2/pages/admin/CodexDashboard"));
+const CodexSessionsHub = lazy(() => import("@/codex-v2/pages/admin/CodexSessionsHub"));
+const CodexAdminPanel = lazy(() => import("@/codex-v2/pages/admin/CodexAdminPanel"));
+
 
 function WolfGearMark() {
   return (
@@ -108,45 +95,6 @@ function Redirect({ to }: { to: string }) {
   return null;
 }
 
-function AdminPanel() {
-  return (
-    <AdminGuard>
-      <AppLayout>
-        <ErrorBoundary fallbackTitle="Admin panel error" showHomeButton={true}>
-          <Suspense fallback={<PageLoadingFallback />}>
-            <Switch>
-              <Route path="/" component={Dashboard} />
-              <Route path="/sessions/:id/bundle" component={OutputBundle} />
-              <Route path="/sessions/:id" component={SessionRunner} />
-              <Route path="/sessions" component={SessionsHub} />
-              <Route path="/insights" component={InsightsHub} />
-              <Route path="/intelligence">{() => <IntelligenceHub />}</Route>
-              <Route path="/downloads" component={DownloadsHub} />
-              <Route path="/requests" component={RequestsHub} />
-              <Route path="/billing" component={BillingHub} />
-              <Route path="/settings" component={SettingsHub} />
-              <Route path="/benchmarks" component={AdminBenchmarks} />
-              <Route path="/operations" component={OperationsDashboard} />
-              <Route path="/evaluation" component={LiveEvaluation} />
-              <Route path="/invites">{() => <Redirect to="/requests#invites" />}</Route>
-              <Route path="/usage">{() => <Redirect to="/billing#usage" />}</Route>
-              <Route path="/test-run" component={TestRun} />
-
-              <Route path="/audit-logs">{() => <Redirect to="/sessions#activity" />}</Route>
-              <Route path="/analytics">{() => <Redirect to="/insights#analytics" />}</Route>
-              <Route path="/forensic-audit">{() => <Redirect to="/insights#compare" />}</Route>
-              <Route path="/protocols">{() => <Redirect to="/settings#rules" />}</Route>
-              <Route path="/protocol-shield">{() => <Redirect to="/settings#protection" />}</Route>
-              <Route path="/explain">{() => <Redirect to="/insights#summary" />}</Route>
-              <Route component={NotFound} />
-            </Switch>
-          </Suspense>
-        </ErrorBoundary>
-      </AppLayout>
-    </AdminGuard>
-  );
-}
-
 
 function ReferralRedirect() {
   const { slug } = useParams<{ slug: string }>();
@@ -188,30 +136,32 @@ function AppRouter() {
       <EmailVerificationBanner />
       <Suspense fallback={<PageLoadingFallback />}>
         <Switch>
-          <Route path="/" component={PublicHome} />
-          <Route path="/login" component={LoginPage} />
-          <Route path="/register" component={RegisterPage} />
-          <Route path="/forgot-password" component={ForgotPasswordPage} />
-          <Route path="/reset-password" component={ResetPasswordPage} />
-          <Route path="/reviews">{() => <PublicLayoutWrapper><ReviewsPage /></PublicLayoutWrapper>}</Route>
-          <Route path="/benchmarks">{() => <PublicLayoutWrapper><BenchmarksPage /></PublicLayoutWrapper>}</Route>
-          <Route path="/pricing">{() => <PublicLayoutWrapper><PricingPage /></PublicLayoutWrapper>}</Route>
-          <Route path="/terms" component={TermsPage} />
-          <Route path="/privacy" component={PrivacyPage} />
-          <Route path="/ai-disclosure" component={AIDisclosurePage} />
-          <Route path="/profile">{() => <PublicLayoutWrapper><ProfilePage /></PublicLayoutWrapper>}</Route>
-          <Route path="/memory">{() => <PublicLayoutWrapper><MemoryPage /></PublicLayoutWrapper>}</Route>
-          <Route path="/session/:id/view">{() => <PublicLayoutWrapper><SessionView /></PublicLayoutWrapper>}</Route>
-          <Route path="/session-history">{() => <PublicLayoutWrapper><SessionHistoryPage /></PublicLayoutWrapper>}</Route>
-          <Route path="/session-analytics">{() => <PublicLayoutWrapper><SessionAnalyticsPage /></PublicLayoutWrapper>}</Route>
-          <Route path="/verify">{() => <PublicLayoutWrapper><VerifyPage /></PublicLayoutWrapper>}</Route>
-          <Route path="/evaluate/:token" component={EvaluatePage} />
-          <Route path="/invite/preview/:code" component={InvitePreviewPage} />
+          <Route path="/" component={CodexHome} />
+          <Route path="/login">{() => <CodexPublicShell hideSidebar><CodexLogin /></CodexPublicShell>}</Route>
+          <Route path="/register">{() => <CodexPublicShell hideSidebar><CodexRegister /></CodexPublicShell>}</Route>
+          <Route path="/forgot-password">{() => <CodexPublicShell hideSidebar><CodexForgotPassword /></CodexPublicShell>}</Route>
+          <Route path="/reset-password">{() => <CodexPublicShell><ResetPasswordPage /></CodexPublicShell>}</Route>
+          <Route path="/reviews">{() => <CodexPublicShell><ReviewsPage /></CodexPublicShell>}</Route>
+          <Route path="/benchmarks">{() => <CodexPublicShell><BenchmarksPage /></CodexPublicShell>}</Route>
+          <Route path="/pricing">{() => <CodexPublicShell><PricingPage /></CodexPublicShell>}</Route>
+          <Route path="/terms">{() => <CodexPublicShell><TermsPage /></CodexPublicShell>}</Route>
+          <Route path="/privacy">{() => <CodexPublicShell><PrivacyPage /></CodexPublicShell>}</Route>
+          <Route path="/ai-disclosure">{() => <CodexPublicShell><AIDisclosurePage /></CodexPublicShell>}</Route>
+          <Route path="/profile">{() => <CodexPublicShell><ProfilePage /></CodexPublicShell>}</Route>
+          <Route path="/memory">{() => <CodexPublicShell><MemoryPage /></CodexPublicShell>}</Route>
+          <Route path="/session/:id/view">{() => <CodexPublicShell><SessionView /></CodexPublicShell>}</Route>
+          <Route path="/session-history" component={CodexSessionHistory} />
+          <Route path="/session-analytics" component={CodexSessionAnalytics} />
+          <Route path="/verify">{() => <CodexPublicShell><VerifyPage /></CodexPublicShell>}</Route>
+          <Route path="/evaluate/:token">{() => <CodexPublicShell><EvaluatePage /></CodexPublicShell>}</Route>
+          <Route path="/invite/preview/:code" component={CodexInvitePreview} />
           <Route path="/refer/:slug" component={ReferralRedirect} />
           <Route path="/analyze">{() => <Redirect to="/" />}</Route>
           <Route path="/dashboard">{() => <Redirect to="/" />}</Route>
           <Route path="/execution">{() => <Redirect to="/" />}</Route>
-          <Route path="/admin" nest component={AdminPanel} />
+          <Route path="/admin">{() => <AdminGuard><Suspense fallback={<PageLoadingFallback />}><CodexDashboard /></Suspense></AdminGuard>}</Route>
+          <Route path="/admin/sessions">{() => <AdminGuard><Suspense fallback={<PageLoadingFallback />}><CodexSessionsHub /></Suspense></AdminGuard>}</Route>
+          <Route path="/admin" nest>{() => <Suspense fallback={<PageLoadingFallback />}><CodexAdminPanel /></Suspense>}</Route>
           <Route component={NotFound} />
         </Switch>
       </Suspense>

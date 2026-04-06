@@ -1,0 +1,260 @@
+What & Why
+The entire public-facing and admin UI must be rebuilt in parallel — new files, new component system, new layout architecture — then swapped in to replace the existing interface. The current app has the right color tokens but the wrong structural DNA: the cone is inserted into a generic SaaS/mobile layout rather than the layout being designed around the cone.
+
+The canonical reference is the attached Codex Cone full-protocol visualization and the attached full-product UI mockups. These references are not inspiration. They are the target. Every screen must feel authored by the same mechanical intelligence system.
+
+Critical rule:
+Preserve all existing functionality, routes, auth behavior, data flows, and user capabilities unless explicitly marked out of scope. Do not preserve the current layout structure, current component composition, or current page hierarchy by default. Preserve capability. Rebuild presentation.
+
+Core failure of previous work
+The layout is wrong. The processing view puts the cone centered with content stacking below it. The reference shows the cone occupying the dominant LEFT half of the screen, with a tier status panel on the RIGHT, and the whole view inside a shell that has a permanent left sidebar with CODEX / DECISION ENGINE branding. The nav, session ID format, session history thumbnails, active tier display, and overall structural hierarchy differ substantially from the reference.
+
+Non-negotiable anti-failure clause
+The following outcomes are unacceptable and count as failure:
+	•	old app layout with a redesigned cone dropped into it
+	•	generic SaaS/mobile cards retained under new colors
+	•	flat HUD / neon-ring aesthetic replacing the mechanical codex language
+	•	shell-wrapping old screens without rebuilding their internal composition
+	•	preserving old page layout simply because it already exists
+	•	using the selected references as “loose inspiration” instead of the actual target
+
+Done looks like
+
+Shell & Nav
+	•	Permanent left sidebar on desktop, not collapsible:
+	•	wolf gear mark
+	•	“CODEX” / “DECISION ENGINE” wordmark
+	•	“VERITAS OMNIA VINCIT” subtext
+	•	nav items: OVERVIEW, SESSIONS, ANALYTICS, INTELLIGENCE, SETTINGS
+	•	session status strip at bottom showing current session progress ring
+	•	Top bar:
+	•	session hex ID in format A7A3F-9C11, derived from session numeric ID
+	•	status badge: RUNNING / SYNTHESIZING / HARDLOCK / RETRYING / READY
+	•	“VERITAS OMNIA VINCIT” right-aligned
+
+Processing / Live Execution view (most critical)
+	•	Header: “PROCESSING — The Codex is thinking.” or “LIVE EXECUTION” with session ID
+	•	Tier breadcrumb strip across top:
+	•	INPUT ANALYSIS
+	•	PATTERN RECOGNITION
+	•	PSYCH INFERENCE I
+	•	PSYCH INFERENCE II
+	•	CONSTRAINT AUTHORITY
+	•	SYNTHESIS
+	•	active one highlighted in gold
+	•	Main area:
+	•	cone occupies LEFT ~55% of the primary content area
+	•	RIGHT side shows numbered tier status list (1–10) with completion % bars
+	•	Below cone on left:
+	•	SESSION STATUS module
+	•	circular progress ring
+	•	overall %
+	•	tiers complete (N/10)
+	•	elapsed time (MM:SS)
+	•	estimated remaining
+	•	“SYNTHESIS IN PROGRESS — All tiers pulling in harmonic convergence…” appears when synthesizing
+	•	CURRENT FOCUS section shows active tier name + description
+	•	LIVE SYSTEM FEED at bottom with timestamped phase events
+	•	All states visually distinct:
+	•	RUNNING = gold activity
+	•	SYNTHESIZING = all rings pulse purple
+	•	HARDLOCK = red cone freeze
+	•	RETRYING = orange jitter
+	•	COMPLETED = green burst then settled
+
+Session History (public)
+	•	Card/list rows:
+	•	mini cone thumbnail (22px)
+	•	hex session ID
+	•	date/time
+	•	CONVERGENCE %
+	•	INSIGHTS count
+	•	TIERS COMPLETE (N/10)
+	•	status badge
+	•	Filter tabs:
+	•	ALL
+	•	COMPLETED
+	•	INTERRUPTED
+	•	ERROR
+
+Session Analytics (public)
+	•	Tabs:
+	•	OVERVIEW
+	•	TIER BREAKDOWN
+	•	INSIGHTS
+	•	SYSTEM METRICS
+	•	OVERVIEW includes:
+	•	convergence ring (89%)
+	•	synthesis quality ring (94%)
+	•	tier performance bars
+	•	convergence over time chart
+	•	insight density
+	•	average process time
+	•	system efficiency
+	•	SESSION SUMMARY text block
+
+Auth / Access Screens
+	•	Login / Register / Forgot Password:
+	•	styled as access terminals
+	•	dark panel
+	•	gold mechanical border
+	•	monospace labels
+	•	terminal-feel inputs
+	•	no generic auth card / form aesthetics
+	•	Invite preview:
+	•	“SYSTEM ACCESS GRANT” treatment
+	•	code displayed prominently in mono
+
+Admin Dashboard
+	•	Stat cards:
+	•	SESSIONS
+	•	COMPLETION RATE
+	•	AVG. PROCESS TIME
+	•	INSIGHTS GENERATED
+	•	EXECUTION OVERVIEW section
+	•	ACTIVITY FEED with timestamped mono events
+	•	INTELLIGENCE TREND mini line chart
+	•	TIER PERFORMANCE bar chart
+
+Admin Sessions Hub
+	•	Table/list rows:
+	•	mini cone thumbnail
+	•	hex session ID
+	•	date/time
+	•	status badge
+	•	convergence %
+	•	tiers complete
+	•	duration
+
+Implementation approach
+
+DO NOT MUTATE existing files except final wiring in App.tsx / routes.
+
+Step 1 — New design system foundation
+Create client/src/codex-v2/design-system.tsx with:
+	•	CodexShell — full-page wrapper with sidebar + main area layout
+	•	CodexSidebar — permanent sidebar with wolf gear mark, CODEX wordmark, nav, session strip
+	•	CodexTopBar — session hex ID + status badge + motto
+	•	CodexPanel — dark mechanical panel with gold border
+	•	CodexButton — illuminated machine control button
+	•	CodexInput — terminal-feel input
+	•	CodexNav — sidebar nav items with gold accent on active
+	•	CodexStatTile — metric tile with Orbitron number + gold left border
+	•	CodexTierRail — tier breadcrumb strip across top
+	•	CodexSessionStatus — progress ring + tier count + elapsed + ETA
+	•	CodexTierStatusList — numbered tier list with %, color-coded by state
+	•	CodexActivityFeed — timestamped event list in mono
+	•	CodexConeThumb — 22px mini cone SVG for session rows
+
+Helper:
+	•	toHexSessionId(numericId: number): string
+	•	converts numeric ID to “A7A3F-9C11” format with zero-padding and hyphen after 5 chars
+
+Step 2 — New processing view
+Create client/src/codex-v2/pages/CodexHome.tsx as a full parallel rebuild of public/home.tsx.
+	•	Wrap in CodexShell
+	•	Copy logic/hooks from current page
+	•	Rebuild render layer only
+	•	Processing layout must match reference:
+	•	top = CodexTierRail
+	•	left = CodexGyroCone or corrected cone component
+	•	right = CodexTierStatusList
+	•	below left = CodexSessionStatus / current focus / system feed
+	•	Idle/input state:
+	•	command input centered with mechanical framing
+	•	“FEED THE MACHINE” / “SUBMIT FOR ANALYSIS” tone
+	•	Completed state:
+	•	results displayed in CodexPanel sections
+
+Important:
+If existing CodexGyroCone does not match the canonical references closely enough, create a corrected v2 version rather than forcing the old one into the new shell.
+
+Step 3 — New session history + analytics
+Create:
+	•	client/src/codex-v2/pages/CodexSessionHistory.tsx
+	•	client/src/codex-v2/pages/CodexSessionAnalytics.tsx
+
+These are full parallel rebuilds of:
+	•	public/session-history.tsx
+	•	public/session-analytics.tsx
+
+Requirements:
+	•	Session history rows use CodexConeThumb + hex ID + convergence + insights + tiers
+	•	Analytics uses convergence ring, tier bars, charts, tabbed views, codex-style metric modules
+
+Step 4 — New auth screens
+Create:
+	•	client/src/codex-v2/pages/CodexLogin.tsx
+	•	client/src/codex-v2/pages/CodexRegister.tsx
+	•	client/src/codex-v2/pages/CodexForgotPassword.tsx
+	•	client/src/codex-v2/pages/CodexInvitePreview.tsx
+
+Preserve all existing auth logic and invite behavior.
+Rebuild presentation completely.
+
+Step 5 — New admin layout + key admin screens
+Create:
+	•	client/src/codex-v2/pages/admin/CodexDashboard.tsx
+	•	client/src/codex-v2/pages/admin/CodexSessionsHub.tsx
+
+Requirements:
+	•	stat tiles
+	•	execution overview
+	•	activity feed
+	•	intelligence trend chart
+	•	tier performance chart
+	•	sessions hub rows in codex format
+
+Step 6 — Wire in
+Update client/src/App.tsx to route to new v2 pages.
+Keep old pages as fallbacks only.
+Do not delete old pages.
+Just stop routing to them.
+
+Mobile / responsive behavior (must be explicit)
+The references are desktop-first, but this must still behave intentionally on mobile.
+Do not collapse into generic stacked-card mobile SaaS layouts.
+
+Mobile rules:
+	•	keep the codex shell language intact
+	•	on mobile, sidebar becomes a controlled top-left or slide-out system nav, not generic bottom-tab styling unless explicitly designed in the codex language
+	•	the processing view must still privilege the cone as the dominant visual element
+	•	the tier status list may stack below on mobile, but must retain codex panel styling
+	•	auth/access screens must remain terminal-like, not default mobile forms
+	•	if a layout must stack, stack within the codex system language, not generic app conventions
+
+Planning requirement before coding
+Before implementation, output:
+	1.	complete audit of in-scope screens
+	2.	mapping from old screens to new v2 screens
+	3.	component system inventory
+	4.	responsive behavior plan
+	5.	then begin implementation
+
+Out of scope
+	•	Backend / API changes
+	•	Admin sub-pages beyond Dashboard and Sessions Hub
+	•	Billing / benchmarks / operations full redesign for this task
+	•	Mobile-native app work outside responsive web behavior
+
+Important out-of-scope clarification:
+Only explicitly named out-of-scope pages may temporarily keep old internal content inside the new shell.
+All named in-scope pages above must be fully rebuilt, not shell-wrapped.
+
+Relevant files
+	•	client/src/pages/public/home.tsx
+	•	client/src/pages/public/session-history.tsx
+	•	client/src/pages/public/session-analytics.tsx
+	•	client/src/pages/public/login.tsx
+	•	client/src/pages/public/register.tsx
+	•	client/src/pages/public/invite-preview.tsx
+	•	client/src/pages/dashboard.tsx
+	•	client/src/pages/admin/sessions-hub.tsx
+	•	client/src/components/resonance/CodexGyroCone.tsx
+	•	client/src/components/codex/CodexUI.tsx
+	•	client/src/components/home/public-sidebar.tsx
+	•	client/src/components/home/analysis-in-progress-panel.tsx
+	•	client/src/components/layout/app-layout.tsx
+	•	client/src/App.tsx
+	•	client/src/index.css
+	•	attached reference images

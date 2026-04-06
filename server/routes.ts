@@ -4222,6 +4222,63 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/admin/dashboard", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const [countRows, completedRows, phaseRows] = await Promise.all([
+        db.select({ total: sql<number>`count(*)::int` }).from(sessions),
+        db.select({
+          total: sql<number>`count(*)::int`,
+          avgSecs: sql<number>`avg(extract(epoch from (${sessions.lastPhaseCompletedAt} - ${sessions.createdAt})))`,
+        }).from(sessions).where(sql`${sessions.status} = 'completed' AND ${sessions.lastPhaseCompletedAt} IS NOT NULL`),
+        db.select({ total: sql<number>`count(*)::int` }).from(phaseExecutions),
+      ]);
+      const totalSessions = countRows[0]?.total ?? 0;
+      const completedCount = completedRows[0]?.total ?? 0;
+      const avgProcessTimeSecs = Math.round(completedRows[0]?.avgSecs ?? 0);
+      const totalInsights = phaseRows[0]?.total ?? 0;
+      const completionRate = totalSessions > 0 ? Math.round((completedCount / totalSessions) * 100) : 0;
+      res.json({ totalSessions, completedCount, completionRate, avgProcessTimeSecs, totalInsights });
+    } catch (err: any) {
+      logApiError(req, err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.get("/api/admin/sessions", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const result = await db.execute(sql`
+        SELECT
+          s.id,
+          s.status,
+          s.provider,
+          s.created_at AS "createdAt",
+          s.last_phase_completed_at AS "completedAt",
+          s.current_phase_index AS "completedCount",
+          CASE
+            WHEN s.phase_route IS NOT NULL
+            THEN jsonb_array_length(s.phase_route::jsonb)
+            ELSE NULL
+          END AS "routePhaseCount",
+          CASE
+            WHEN s.last_phase_completed_at IS NOT NULL
+            THEN EXTRACT(EPOCH FROM (s.last_phase_completed_at - s.created_at))::int
+            ELSE NULL
+          END AS duration,
+          ic.code AS "userCode"
+        FROM sessions s
+        LEFT JOIN invite_codes ic ON ic.id = s.invite_code_id
+        ORDER BY s.created_at DESC
+        LIMIT 200
+      `);
+      res.json({ sessions: result.rows ?? result });
+    } catch (err: any) {
+      logApiError(req, err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
   app.get("/api/admin/check", async (req, res) => {
     const isAccountAdmin = await checkIsAdmin(req);
     if (!isAccountAdmin) {
