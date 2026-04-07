@@ -121,7 +121,9 @@ function BenchmarksSidebar() {
       const csrfMatch = document.cookie.match(/(?:^|;\s*)resonance_csrf=([^;]*)/);
       const csrf = csrfMatch ? decodeURIComponent(csrfMatch[1]) : undefined;
       await fetch("/api/public/logout", { method: "POST", headers: csrf ? { "x-csrf-token": csrf } : {}, credentials: "include" });
-    } catch {}
+    } catch (err) {
+      console.warn("[benchmarks] Logout request failed:", err);
+    }
     try { localStorage.removeItem("resonance_original_code"); } catch {}
     setIsAuthenticated(false);
     window.location.href = "/login";

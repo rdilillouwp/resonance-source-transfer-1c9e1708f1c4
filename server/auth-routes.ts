@@ -7,7 +7,7 @@ import bcrypt from "bcrypt";
 import { randomUUID, randomBytes } from "crypto";
 import { TOTP, Secret } from "otpauth";
 import QRCode from "qrcode";
-import nodemailer from "nodemailer";
+import { getTransporter, getFromAddress } from "./lib/email-service";
 
 const BCRYPT_ROUNDS = 12;
 
@@ -56,7 +56,7 @@ const OAUTH_STATE_COOKIE_OPTIONS = {
 };
 
 function getCookies(req: Request): Record<string, string | undefined> {
-  return (req as unknown as { cookies?: Record<string, string> }).cookies || {};
+  return req.cookies || {};
 }
 
 function getAuthToken(req: Request): string | undefined {
@@ -143,21 +143,8 @@ function getAppUrl(): string {
   return `${protocol}://${domain}`;
 }
 
-function getEmailTransporter() {
-  const host = process.env.SMTP_HOST;
-  const port = parseInt(process.env.SMTP_PORT || "587", 10);
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
-  if (!host || !user || !pass) return null;
-  return nodemailer.createTransport({ host, port, secure: port === 465, auth: { user, pass } });
-}
-
-function getFromAddress(): string {
-  return process.env.SMTP_FROM || process.env.SMTP_USER || "noreply@resonance.local";
-}
-
 async function sendVerificationEmail(email: string, token: string): Promise<boolean> {
-  const transporter = getEmailTransporter();
+  const transporter = getTransporter();
   if (!transporter) {
     console.log(`[auth] Verification email skipped (SMTP not configured).`);
     return false;
@@ -178,7 +165,7 @@ async function sendVerificationEmail(email: string, token: string): Promise<bool
 }
 
 async function sendPasswordResetEmail(email: string, token: string): Promise<boolean> {
-  const transporter = getEmailTransporter();
+  const transporter = getTransporter();
   if (!transporter) {
     console.log(`[auth] Password reset email skipped (SMTP not configured).`);
     return false;

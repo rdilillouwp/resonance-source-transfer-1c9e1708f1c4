@@ -1,8 +1,30 @@
 import { storage } from "../../storage";
 import { executePhase } from "./executors/phase-executor";
 import { runEmergenceDetection } from "./emergence-detector";
-import type { EmergentFunction } from "@shared/schema";
+import type { EmergentFunction, EmergentStressRun } from "@shared/schema";
 import type { ProtocolDefinition, PhaseDefinition } from "./types";
+
+export interface BranchDefinition {
+  id: string;
+  name: string;
+  lens: string;
+}
+
+export interface StressTestConfig {
+  limits: typeof DEFAULT_LIMITS;
+  selectedBranches?: string[] | null;
+}
+
+export interface BranchResult {
+  branchId: string;
+  name: string;
+  sessionId: number;
+  status: "completed" | "partial" | "error";
+  phasesRun: string[];
+  durationMs: number;
+  lensedInput: string;
+  terminatedEarly: boolean;
+}
 
 export const BRANCH_DEFINITIONS = [
   { id: "BRANCH_01", name: "Grief Interpretation",          lens: "grief" },
@@ -25,7 +47,7 @@ export const DEFAULT_LIMITS = {
 
 export const stressRunStore = new Map<string, { startMs: number; aborted: boolean }>();
 
-export async function runBranch(branchDef: any, input: string, protocolId: number, protocol: ProtocolDefinition, limits: typeof DEFAULT_LIMITS, runId: string) {
+export async function runBranch(branchDef: BranchDefinition, input: string, protocolId: number, protocol: ProtocolDefinition, limits: typeof DEFAULT_LIMITS, runId: string): Promise<BranchResult> {
   const startMs = Date.now();
   
   // 1. Create session record
@@ -88,7 +110,7 @@ export async function runBranch(branchDef: any, input: string, protocolId: numbe
   };
 }
 
-export async function generateDiagnosticReport(stressRun: any, allBranchResults: any[], efIdsFound: string[]) {
+export async function generateDiagnosticReport(stressRun: EmergentStressRun | null, allBranchResults: BranchResult[], efIdsFound: string[]) {
   const allEFs = await storage.getEmergentFunctions();
   const foundEFs = allEFs.filter(ef => efIdsFound.includes(ef.efId));
   const seeds = await storage.getSeededEFs();
@@ -207,7 +229,7 @@ export async function generateDiagnosticReport(stressRun: any, allBranchResults:
         durationMs: r.durationMs,
         phasesRun: r.phasesRun
       })),
-    terminationReason: stressRun.terminationReason
+    terminationReason: stressRun?.terminationReason ?? null
   };
 
   // Section 10: Emergence Map
@@ -237,7 +259,7 @@ export async function generateDiagnosticReport(stressRun: any, allBranchResults:
   };
 }
 
-export async function runStressTest(runId: string, input: string, config: any) {
+export async function runStressTest(runId: string, input: string, config: StressTestConfig) {
   const run = await storage.getStressRun(runId);
   if (!run) return;
 
@@ -302,7 +324,7 @@ export async function runStressTest(runId: string, input: string, config: any) {
     }
   }
 
-  const finalRun = await storage.getStressRun(runId);
+  const finalRun = await storage.getStressRun(runId) ?? null;
   const report = await generateDiagnosticReport(finalRun, allBranchResults, Array.from(efIdsFound));
 
   await storage.updateStressRun(runId, {

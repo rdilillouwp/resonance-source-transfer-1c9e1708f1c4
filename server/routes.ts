@@ -4617,8 +4617,7 @@ export async function registerRoutes(
   });
 
   app.post("/api/admin/logout", async (req, res) => {
-    const cookies = (req as unknown as { cookies?: Record<string, string> }).cookies || {};
-    const token = cookies.resonance_auth;
+    const token = req.cookies?.["resonance_auth"];
     if (token) {
       await deleteAuthSession(token);
     }
@@ -5853,8 +5852,13 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       });
 
       // Call runStressTest in background
-      runStressTest(runId, input, stressConfig).catch(err => {
+      runStressTest(runId, input, stressConfig).catch(async (err: unknown) => {
         console.error(`Stress test ${runId} failed:`, err);
+        try {
+          await storage.updateStressRun(runId, { status: "failed" });
+        } catch (updateErr) {
+          console.error(`[stress-test] Failed to mark run ${runId} as failed:`, updateErr);
+        }
       });
 
       res.json({ runId, status: "running" });

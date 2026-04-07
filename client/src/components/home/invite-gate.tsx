@@ -222,7 +222,9 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
               const info = await infoRes.json();
               expiresAt = info.expiresAt ?? null;
             }
-          } catch {}
+          } catch (err) {
+            console.warn("[invite-gate] Token info fetch failed:", err);
+          }
           const welcomePayload = {
             token: data.token,
             code: trimmed,
@@ -252,7 +254,9 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
                   const landing = await landingRes.json();
                   setLandingData(landing);
                 }
-              } catch {} finally {
+              } catch (err) {
+                console.warn("[invite-gate] Generate-landing fetch failed:", err);
+              } finally {
                 setIntakeSubmitting(false);
               }
             }

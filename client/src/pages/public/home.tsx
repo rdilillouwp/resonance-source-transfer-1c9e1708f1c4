@@ -523,7 +523,9 @@ export default function PublicHome() {
         }
         startPolling(id, accessToken ?? undefined);
       }
-    } catch {}
+    } catch (err) {
+      console.warn("[home] Failed to check/resume active session:", err);
+    }
   }, [accessToken, runState]);
 
   useEffect(() => {

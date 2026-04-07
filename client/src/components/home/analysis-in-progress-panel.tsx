@@ -235,7 +235,9 @@ export function AnalysisInProgressPanel({
         setEmailSaved(true);
         setTimeout(() => setEmailSaved(false), 3000);
       }
-    } catch {}
+    } catch (err) {
+      console.warn("[analysis-panel] Email save failed:", err);
+    }
   };
 
   useEffect(() => {

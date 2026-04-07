@@ -5,7 +5,7 @@ import { generateCertificate } from "./certificate-generator";
 
 let transporter: Transporter | null = null;
 
-function getTransporter(): Transporter | null {
+export function getTransporter(): Transporter | null {
   if (transporter) return transporter;
 
   const host = process.env.SMTP_HOST;
@@ -27,7 +27,7 @@ function getTransporter(): Transporter | null {
   return transporter;
 }
 
-function getFromAddress(): string {
+export function getFromAddress(): string {
   return process.env.SMTP_FROM || process.env.SMTP_USER || "noreply@resonance.local";
 }
 

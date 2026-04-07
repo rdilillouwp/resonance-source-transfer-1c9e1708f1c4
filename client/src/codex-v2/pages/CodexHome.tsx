@@ -443,7 +443,9 @@ export default function CodexHome() {
             setAccessToken(data.token);
           }
         }
-      } catch {}
+      } catch (err) {
+        console.warn("[CodexHome] Auto-login fetch failed:", err);
+      }
     })();
   }, [authLoading, isAccountAuthenticated, accessToken]);
 
