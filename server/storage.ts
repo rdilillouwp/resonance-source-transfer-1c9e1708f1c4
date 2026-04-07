@@ -87,7 +87,7 @@ export interface IStorage {
     routeAudit: { details: Record<string, unknown> },
   ): Promise<Session>;
   updateSessionStatus(id: number, status: string, phaseIndex: number, adminOverride?: boolean, expectedStatus?: string): Promise<Session>;
-  atomicFinalizeSession(id: number, phaseIndex: number): Promise<{ success: boolean; session: Session; reason?: string }>;
+  atomicFinalizeSession(id: number, phaseIndex: number, finalPhaseRoute?: string[]): Promise<{ success: boolean; session: Session; reason?: string }>;
   updateSessionPhaseRoute(id: number, phaseRoute: string[]): Promise<Session>;
   updateSessionRouteProfile(id: number, routeProfile: string): Promise<Session>;
   updateSessionNotifyEmail(id: number, email: string): Promise<Session>;
@@ -760,7 +760,7 @@ export class DatabaseStorage implements IStorage {
     }, 3, `updateSessionStatus(${id}, ${status})`);
   }
 
-  async atomicFinalizeSession(id: number, phaseIndex: number): Promise<{ success: boolean; session: Session; reason?: string }> {
+  async atomicFinalizeSession(id: number, phaseIndex: number, finalPhaseRoute?: string[]): Promise<{ success: boolean; session: Session; reason?: string }> {
     const [current] = await db.select().from(sessions).where(eq(sessions.id, id));
     if (!current) {
       throw new Error(`Session ${id} not found during atomic finalization`);
@@ -784,8 +784,42 @@ export class DatabaseStorage implements IStorage {
       return { success: false, session: failedSession, reason: "synthesizedOutput is NULL or empty" };
     }
 
+    // Write-time invariant check: passedExecCount must not exceed finalPhaseRoute.length.
+    // If violated, it means route adaptation added phases that were not captured in
+    // finalPhaseRoute — log the violation before writing so it can be investigated.
+    if (finalPhaseRoute && finalPhaseRoute.length > 0) {
+      const passedExecRows = await db
+        .select({ id: phaseExecutions.id })
+        .from(phaseExecutions)
+        .where(and(eq(phaseExecutions.sessionId, id), eq(phaseExecutions.status, "passed")));
+      const passedExecCount = passedExecRows.length;
+      if (passedExecCount > finalPhaseRoute.length) {
+        console.error(
+          `[ATOMIC-FINALIZE][INVARIANT] Session ${id}: passedExecCount=${passedExecCount} exceeds finalPhaseRoute.length=${finalPhaseRoute.length} at write time — route is stale`
+        );
+        await db.insert(auditLogs).values({
+          sessionId: id,
+          action: "phase_route_invariant_violation",
+          details: {
+            passedExecCount,
+            finalPhaseRouteLength: finalPhaseRoute.length,
+            violationDetectedAt: "atomicFinalizeSession",
+          },
+        }).catch(() => {});
+      }
+    }
+
+    // Write status update atomically with the final phaseRoute so sessions.phaseRoute
+    // is always the canonical source for routePhaseCount after finalization.
     const [updated] = await db.update(sessions)
-      .set({
+      .set(finalPhaseRoute && finalPhaseRoute.length > 0 ? {
+        status: "completed",
+        currentPhaseIndex: phaseIndex,
+        outputStatus: "certified",
+        finalStatus: "certified",
+        phaseRoute: finalPhaseRoute,
+        updatedAt: new Date(),
+      } : {
         status: "completed",
         currentPhaseIndex: phaseIndex,
         outputStatus: "certified",

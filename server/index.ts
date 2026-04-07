@@ -312,7 +312,7 @@ app.use((req, res, next) => {
         console.log(`[RECOVERY] Found ${stuckSessions.length} interrupted session(s) from prior run`);
         for (const s of stuckSessions) {
           if (s.status === "finalizing") {
-            const finalizeResult = await storage.atomicFinalizeSession(s.id, s.currentPhaseIndex);
+            const finalizeResult = await storage.atomicFinalizeSession(s.id, s.currentPhaseIndex, s.phaseRoute ?? undefined);
             if (finalizeResult.success) {
               try {
                 const { applyFinalizationGate } = await import("./lib/runtime/finalization-gate");

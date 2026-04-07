@@ -368,7 +368,7 @@ function deriveFinalizationFailureReason(reason: string | undefined): string {
   return "db_write_failed";
 }
 
-async function gatedAtomicFinalize(sessionId: number, routeLength: number): Promise<{ success: boolean; reason?: string }> {
+async function gatedAtomicFinalize(sessionId: number, routeLength: number, finalPhaseRoute?: string[]): Promise<{ success: boolean; reason?: string }> {
   const safeLog = (action: string, details: Record<string, unknown>) =>
     storage.createAuditLog({ sessionId, action, details: { ...details, timestamp: Date.now() } })
       .catch((e: unknown) => console.warn(`[FINALIZATION] Session ${sessionId}: audit log write failed (${action}):`, (e instanceof Error ? e.message : String(e))));
@@ -424,7 +424,7 @@ async function gatedAtomicFinalize(sessionId: number, routeLength: number): Prom
 
   let result: { success: boolean; reason?: string };
   try {
-    result = await storage.atomicFinalizeSession(sessionId, routeLength);
+    result = await storage.atomicFinalizeSession(sessionId, routeLength, finalPhaseRoute);
   } catch (writeErr: unknown) {
     const writeErrMsg = writeErr instanceof Error ? writeErr.message : String(writeErr);
     console.error(`[FINALIZATION-GATE] Session ${sessionId}: atomicFinalizeSession threw:`, writeErrMsg);
@@ -1391,7 +1391,10 @@ async function runSequentialLoop(
         if (terminalStatuses.includes(finalStatus)) {
           if (finalStatus === "finalizing") {
             try {
-              const finalizeResult = await gatedAtomicFinalize(sessionId, routePhases.length);
+              // Invariant check: completedCount must not exceed routePhaseCount at finalization.
+              // Atomically persist the final adapted route alongside the completed status
+              // so sessions.phaseRoute is always the canonical source for routePhaseCount.
+              const finalizeResult = await gatedAtomicFinalize(sessionId, routePhases.length, routePhases);
               if (!finalizeResult.success) {
                 const isSynthesisMissing = finalizeResult.reason?.includes("synthesizedOutput") || finalizeResult.reason?.includes("NULL or empty");
                 if (isSynthesisMissing) {
@@ -2090,7 +2093,7 @@ async function runSequentialLoop(
           } else {
             console.log(`[COMPLETION-TRUTH] Session ${sessionId}: Decision completion truth PASSED`);
             if (postSynthFresh.status === "finalizing") {
-              const truthFinalizeResult = await gatedAtomicFinalize(sessionId, routePhases.length);
+              const truthFinalizeResult = await gatedAtomicFinalize(sessionId, routePhases.length, routePhases);
               if (!truthFinalizeResult.success) {
                 const truthIsSynthMissing = truthFinalizeResult.reason?.includes("synthesizedOutput") || truthFinalizeResult.reason?.includes("NULL or empty");
                 if (truthIsSynthMissing) {
@@ -2104,7 +2107,7 @@ async function runSequentialLoop(
           }
         } else {
           if (postSynthFresh.status === "finalizing") {
-            const nonDecisionFinalizeResult = await gatedAtomicFinalize(sessionId, routePhases.length);
+            const nonDecisionFinalizeResult = await gatedAtomicFinalize(sessionId, routePhases.length, routePhases);
             if (!nonDecisionFinalizeResult.success) {
               const ndIsSynthMissing = nonDecisionFinalizeResult.reason?.includes("synthesizedOutput") || nonDecisionFinalizeResult.reason?.includes("NULL or empty");
               if (ndIsSynthMissing) {
@@ -2137,7 +2140,7 @@ async function runSequentialLoop(
           }).catch((e: unknown) => console.warn(`[COMPLETION-TRUTH] updateSessionAdaptiveIntelligence failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
         } else {
           console.error(`[COMPLETION-TRUTH] Session ${sessionId}: Error during check — attempting atomic finalization for non-decision session:`, ctErr);
-          const errorFinalizeResult = await gatedAtomicFinalize(sessionId, routePhases.length).catch((e: unknown) => { console.warn(`[SYNTH-GUARD] gatedAtomicFinalize failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))); return null; });
+          const errorFinalizeResult = await gatedAtomicFinalize(sessionId, routePhases.length, routePhases).catch((e: unknown) => { console.warn(`[SYNTH-GUARD] gatedAtomicFinalize failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))); return null; });
           if (!errorFinalizeResult?.success) {
             const errReason = errorFinalizeResult?.reason || "atomic finalization failed during error recovery";
             const errIsSynthMissing = errReason.includes("synthesizedOutput") || errReason.includes("NULL or empty");
@@ -10141,9 +10144,15 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           const isOwned = (isAccountAuth && accountUser && s.accountId === accountUser.id) ||
             (hasInviteCode && s.inviteCodeId === userSession!.inviteCodeId);
           const routeIds: string[] = s.phaseRoute?.length ? s.phaseRoute : ALL_PHASE_IDS;
-          const routePhaseCount = routeIds.length;
           const passedExecs = phaseExecs.filter(pe => pe.status === "passed");
-          const completedCount = passedExecs.length;
+          // sessions.phaseRoute is the canonical source for routePhaseCount. It is written
+          // atomically at finalization (via atomicFinalizeSession with finalPhaseRoute) so it
+          // always reflects the final adapted route. Detection backstop: log if violated.
+          const routePhaseCount = routeIds.length;
+          const completedCount = Math.min(passedExecs.length, routePhaseCount);
+          if (passedExecs.length > routePhaseCount) {
+            console.error(`[SESSION-HISTORY] Invariant violation: session ${s.id} has ${passedExecs.length} passed executions but canonical routePhaseCount=${routePhaseCount} — phaseRoute is stale`);
+          }
           const insightCount = insightLogs.length;
           const durationMs = s.updatedAt && s.createdAt
             ? new Date(s.updatedAt).getTime() - new Date(s.createdAt).getTime()
@@ -11776,7 +11785,22 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             const postLoopCheck = await storage.getSession(session.id);
             if (postLoopCheck && postLoopCheck.status === "in_progress") {
               console.log(`[IIFE-FINALIZE] Session ${session.id}: Loop completed but session still in_progress — triggering finalization`);
+              // Invariant check before finalization: completedCount must not exceed routePhaseCount.
               try {
+                const postLoopExecs = await storage.getPhaseExecutions(session.id);
+                const postLoopPassedCount = postLoopExecs.filter(pe => pe.status === "passed").length;
+                const postLoopStoredRoute = postLoopCheck.phaseRoute ?? liveRoute;
+                if (postLoopPassedCount > postLoopStoredRoute.length) {
+                  console.error(`[FINALIZE-INVARIANT] Session ${session.id}: completedCount=${postLoopPassedCount} exceeds routePhaseCount=${postLoopStoredRoute.length} before finalization — phaseRoute is stale`);
+                  await storage.createAuditLog({
+                    sessionId: session.id,
+                    action: "phase_route_stale_detected",
+                    details: { passedCount: postLoopPassedCount, storedRouteLength: postLoopStoredRoute.length },
+                  }).catch(() => {});
+                }
+              } catch (_invErr) {}
+              try {
+                await storage.updateSessionPhaseRoute(session.id, liveRoute);
                 const { finalizeSession } = await import("./lib/runtime/phase-controller");
                 await finalizeSession(session.id, enrichedInput);
                 const { applyFinalizationGate } = await import("./lib/runtime/finalization-gate");
@@ -12637,18 +12661,19 @@ Be specific about content differences, not process details. Do not mention inter
 
       const currentPhase = session.currentPhaseIndex;
 
-      const hasExplicitRoute = !!session.phaseRoute;
-      const sessionPhaseRoute = hasExplicitRoute
-        ? session.phaseRoute!
-        : (regularPhaseExecutions.length > 0
-          ? ALL_PHASE_IDS.filter(id => regularPhaseExecutions.some(pe => pe.phaseId === id))
-          : MINIMAL_FALLBACK_PHASE_IDS);
+      // sessions.phaseRoute is the canonical source for routePhaseCount. It is written
+      // atomically at finalization (via atomicFinalizeSession with finalPhaseRoute) so it
+      // always reflects the final adapted route. Fallback to ALL_PHASE_IDS when phaseRoute
+      // is absent or empty — identical semantics to session-history and public-session-view.
+      const hasExplicitRoute = !!(session.phaseRoute?.length);
+      const sessionPhaseRoute: string[] = hasExplicitRoute ? session.phaseRoute! : ALL_PHASE_IDS;
       const sessionRouteProfile = session.routeProfile || (hasExplicitRoute ? "full" : "derived");
       const executedPhaseCount = passedPhases.length;
-      const totalPhases = executedPhaseCount > 0 && executedPhaseCount < sessionPhaseRoute.length && (session.status === "completed" || session.status === "finalizing")
-        ? executedPhaseCount
-        : sessionPhaseRoute.length;
+      const totalPhases = sessionPhaseRoute.length;
       const completedCount = Math.min(completedPhases.length, totalPhases);
+      if (passedPhases.length > totalPhases) {
+        console.error(`[STATUS-ENDPOINT] Invariant violation: session ${sessionId} has ${passedPhases.length} passed phases but canonical routePhaseCount=${totalPhases} — phaseRoute is stale`);
+      }
 
       const effectiveTotalPhases = synthPhaseExec ? totalPhases + 1 : totalPhases;
       const effectiveCompletedCount = synthPhaseExec?.status === "passed" ? completedCount + 1 : completedCount;
@@ -12909,9 +12934,9 @@ Be specific about content differences, not process details. Do not mention inter
       const statusPayload: Record<string, any> = {
         status,
         provider: session.provider,
-        completedCount: effectiveCompletedCount,
+        completedCount: completedCount,
         currentPhaseIndex: currentPhase,
-        routePhaseCount: effectiveTotalPhases,
+        routePhaseCount: totalPhases,
         totalRetries,
         externalConstraintRetries: totalExternalConstraintRetries,
         contentRetries: Math.max(0, totalRetries - totalExternalConstraintRetries),
@@ -13057,15 +13082,17 @@ Be specific about content differences, not process details. Do not mention inter
         session.status
       ) as "running" | "completed" | "hardlocked";
       const executedViewPhaseCount = passedPhases.length;
-      const hasExplicitRoute2 = !!session.phaseRoute;
-      const derivedRoute2 = hasExplicitRoute2
-        ? session.phaseRoute!
-        : (phaseExecutions.length > 0
-          ? ALL_PHASE_IDS.filter(id => phaseExecutions.some(pe => pe.phaseId === id))
-          : MINIMAL_FALLBACK_PHASE_IDS);
-      const routePhaseCount = executedViewPhaseCount > 0 && executedViewPhaseCount < derivedRoute2.length && (session.status === "completed" || (session.status as string) === "finalizing")
-        ? executedViewPhaseCount
-        : derivedRoute2.length;
+      // sessions.phaseRoute is the canonical source for routePhaseCount. It is written
+      // atomically at finalization so it always reflects the final adapted route.
+      // Fallback to ALL_PHASE_IDS when phaseRoute is absent or empty — identical
+      // semantics to session-history and public-status endpoints (?.length check).
+      const hasExplicitRoute2 = !!(session.phaseRoute?.length);
+      const derivedRoute2: string[] = hasExplicitRoute2 ? session.phaseRoute! : ALL_PHASE_IDS;
+      // Detection backstop: log if violated (should not occur after the finalization fix).
+      const routePhaseCount = derivedRoute2.length;
+      if (executedViewPhaseCount > routePhaseCount && (session.status === "completed" || (session.status as string) === "finalizing")) {
+        console.error(`[SESSION-VIEW] Invariant violation: session ${sessionId} has ${executedViewPhaseCount} passed phases but canonical routePhaseCount=${routePhaseCount} — phaseRoute is stale`);
+      }
 
       const publicScLog = logs.find(l => l.action === "self_correction");
       const publicScDetails = publicScLog?.details as SelfCorrectionAuditDetails | undefined;
@@ -13200,8 +13227,8 @@ Be specific about content differences, not process details. Do not mention inter
         totalRetries,
         externalConstraintRetries: totalExternalConstraintRetries,
         contentRetries: Math.max(0, totalRetries - totalExternalConstraintRetries),
-        completedCount: Math.min(completedPhases.length, sessionPhaseRoute.length),
-        routePhaseCount: sessionPhaseRoute.length,
+        completedCount: Math.min(completedPhases.length, routePhaseCount),
+        routePhaseCount,
         hardlockReason: session.status === "hardlocked"
           ? "The enforcement protocol determined that this content cannot be processed to completion."
           : null,
