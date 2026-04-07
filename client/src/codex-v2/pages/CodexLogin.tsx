@@ -61,11 +61,11 @@ export default function CodexLogin() {
       <div className="flex flex-col items-center mb-8 relative z-10">
         <WolfGearMark size={52} />
         <div className="mt-3 text-center">
-          <div className="font-mono text-[9px] tracking-[0.22em] uppercase" style={{ color: `${GOLD}0.45)` }}>
-            URBAN WOLF PROTOCOL
+          <div className="font-orbitron text-xl font-bold tracking-[0.22em]" style={{ color: `${GOLD}0.95)`, textShadow: `0 0 28px ${GOLD}0.20)` }}>
+            CODEX
           </div>
-          <div className="font-orbitron text-xl font-bold tracking-[0.22em] mt-0.5" style={{ color: `${GOLD}0.95)`, textShadow: `0 0 28px ${GOLD}0.20)` }}>
-            RESONANCE
+          <div className="font-mono text-[10px] tracking-[0.22em] uppercase mt-0.5" style={{ color: `${GOLD}0.40)` }}>
+            DECISION ENGINE
           </div>
           <div className="font-mono text-[8px] tracking-[0.18em] uppercase mt-1 italic" style={{ color: `${GOLD}0.22)` }}>
             VERITAS OMNIA VINCIT
@@ -262,7 +262,7 @@ export default function CodexLogin() {
           {/* Footer strip */}
           <div className="px-5 py-2 flex items-center justify-between" style={{ borderTop: `1px solid ${GOLD}0.07)`, background: `${GOLD}0.02)` }}>
             <span className="font-mono text-[8px] uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.15)" }}>
-              URBAN WOLF PROTOCOL: RESONANCE
+              CODEX DECISION ENGINE
             </span>
             <span className="font-mono text-[8px] uppercase tracking-widest italic" style={{ color: "rgba(255,255,255,0.12)" }}>
               VERITAS OMNIA VINCIT

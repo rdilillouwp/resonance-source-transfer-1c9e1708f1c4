@@ -455,22 +455,14 @@ export function CodexSidebar({ onLogout, isAdmin = false, sidebarRunState, sideb
       <div className="flex flex-col items-center py-5 px-4 gap-3" style={{ borderBottom: `1px solid ${GOLD}0.09)` }}>
         <WolfGearMark size={44} />
         <div className="text-center">
-          <div className="font-mono text-[8px] tracking-[0.20em] uppercase" style={{ color: `${GOLD}0.45)` }}>
-            URBAN WOLF PROTOCOL
+          <div className="font-orbitron text-sm font-bold tracking-[0.22em]" style={{ color: `${GOLD}0.95)`, textShadow: `0 0 20px ${GOLD}0.16)` }}>
+            CODEX
           </div>
-          <div className="font-orbitron text-sm font-bold tracking-[0.22em] mt-0.5" style={{ color: `${GOLD}0.95)`, textShadow: `0 0 20px ${GOLD}0.16)` }}>
-            RESONANCE
+          <div className="font-mono text-[9px] tracking-[0.20em] uppercase mt-0.5" style={{ color: `${GOLD}0.40)` }}>
+            DECISION ENGINE
           </div>
           <div className="font-mono text-[7px] tracking-[0.16em] uppercase mt-1 italic" style={{ color: `${GOLD}0.22)` }}>
             VERITAS OMNIA VINCIT
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-x-1 gap-y-0.5 mt-2 px-1">
-            {["Recursive Emotional Symbolism", "Output Navigation Architecture", "Neural Cognition Expression"].map((phrase, i) => (
-              <span key={phrase} className="flex items-center gap-1">
-                {i > 0 && <span style={{ color: `${GOLD}0.22)`, fontSize: 6 }}>◆</span>}
-                <span className="font-mono uppercase" style={{ fontSize: 6, letterSpacing: "0.10em", color: `${GOLD}0.22)` }}>{phrase}</span>
-              </span>
-            ))}
           </div>
         </div>
       </div>
@@ -595,8 +587,8 @@ export function CodexMobileSidebar({ open, onClose, onLogout, isAdmin = false }:
         <div className="flex items-center gap-3 px-4 py-5" style={{ borderBottom: `1px solid ${GOLD}0.09)` }}>
           <WolfGearMark size={36} />
           <div>
-            <div className="font-mono text-[8px] tracking-[0.18em] uppercase" style={{ color: `${GOLD}0.42)` }}>URBAN WOLF PROTOCOL</div>
-            <div className="font-orbitron text-sm font-bold tracking-[0.22em]" style={{ color: `${GOLD}0.95)` }}>RESONANCE</div>
+            <div className="font-orbitron text-sm font-bold tracking-[0.22em]" style={{ color: `${GOLD}0.95)` }}>CODEX</div>
+            <div className="font-mono text-[8px] tracking-[0.18em] uppercase" style={{ color: `${GOLD}0.38)` }}>DECISION ENGINE</div>
           </div>
         </div>
         <nav className="flex-1 py-3 px-2 space-y-0.5">
@@ -696,7 +688,7 @@ export function CodexTopBar({ sessionId, status: runBadgeStatus = "READY", onMen
           </div>
         ) : (
           <span className="font-mono text-[9px] tracking-[0.22em] uppercase" style={{ color: `${GOLD}0.28)` }}>
-            URBAN WOLF PROTOCOL · RESONANCE
+            CODEX · DECISION ENGINE
           </span>
         )}
       </div>

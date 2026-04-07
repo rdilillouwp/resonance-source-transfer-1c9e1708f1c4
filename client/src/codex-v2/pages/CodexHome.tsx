@@ -101,11 +101,11 @@ function AccessTerminal({ onUnlocked }: { onUnlocked: (token: string) => void })
         <div className="w-full max-w-md space-y-4">
           {/* Wordmark */}
           <div className="text-center mb-8 space-y-1">
-            <div className="font-mono text-[10px] tracking-[0.24em] uppercase" style={{ color: `${GOLD}0.48)` }}>
-              URBAN WOLF PROTOCOL
+            <div className="font-orbitron text-2xl font-bold tracking-[0.28em]" style={{ color: `${GOLD}0.95)` }}>
+              CODEX
             </div>
-            <div className="font-orbitron text-2xl font-bold tracking-[0.28em] mt-0.5" style={{ color: `${GOLD}0.95)` }}>
-              RESONANCE
+            <div className="font-mono text-[11px] tracking-[0.24em] uppercase" style={{ color: `${GOLD}0.45)` }}>
+              DECISION ENGINE
             </div>
             <div className="font-mono text-[9px] tracking-[0.18em] uppercase italic" style={{ color: `${GOLD}0.22)` }}>
               VERITAS OMNIA VINCIT
@@ -127,7 +127,7 @@ function AccessTerminal({ onUnlocked }: { onUnlocked: (token: string) => void })
                 ACCESS TERMINAL
               </div>
               <p className="font-mono text-[10px]" style={{ color: "rgba(229,233,240,0.38)" }}>
-                Enter your invite code to access the RESONANCE Protocol.
+                Enter your invite code to access the Decision Engine.
               </p>
             </div>
 
