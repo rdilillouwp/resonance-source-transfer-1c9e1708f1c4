@@ -46,6 +46,13 @@ function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+function getErrStatus(err: unknown): string {
+  if (err !== null && typeof err === "object" && "status" in err) {
+    return String((err as { status?: unknown }).status ?? "unknown");
+  }
+  return "unknown";
+}
+
 if (replitClient) {
   console.log("[AI] Primary: Replit managed integration");
   if (fallbackClient) console.log("[AI] Fallback: user direct key available");
@@ -123,12 +130,12 @@ export async function callOpenAI(
       const inCooldown = Date.now() < replitCooldownUntil;
 
       if (!inCooldown) {
-        let lastErr: any = null;
+        let lastErr: unknown = null;
         for (let retry = 0; retry < REPLIT_RETRY_ATTEMPTS; retry++) {
           try {
             return await doCall(replitClient, messages, model, maxTokens, controller.signal);
-          } catch (err: any) {
-            if (controller.signal.aborted || err?.name === "AbortError") {
+          } catch (err: unknown) {
+            if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
               throw new Error("Phase execution timed out after 300s");
             }
             lastErr = err;
@@ -146,13 +153,13 @@ export async function callOpenAI(
                 console.warn(`[AI] Replit integration 429 after ${REPLIT_RETRY_ATTEMPTS} attempts — cooldown for ${REPLIT_COOLDOWN_MS / 1000}s`);
               }
               if (fallbackClient) {
-                console.warn(`[AI] Replit integration error (${err?.status ?? "unknown"}) — falling back to direct key`);
+                console.warn(`[AI] Replit integration error (${getErrStatus(err)}) — falling back to direct key`);
                 return await doCall(fallbackClient, messages, model, maxTokens, controller.signal);
               }
             }
 
             if (isQuotaOrAuthError(err) && fallbackClient) {
-              console.warn(`[AI] Replit integration error (${err?.status ?? "unknown"}) — falling back to direct key`);
+              console.warn(`[AI] Replit integration error (${getErrStatus(err)}) — falling back to direct key`);
               return await doCall(fallbackClient, messages, model, maxTokens, controller.signal);
             }
 
@@ -175,8 +182,8 @@ export async function callOpenAI(
     }
 
     throw new Error("No OpenAI client available - configure AI_INTEGRATIONS_OPENAI_API_KEY or OpenAI env var");
-  } catch (error: any) {
-    if (controller.signal.aborted || error?.name === "AbortError") {
+  } catch (error: unknown) {
+    if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
       throw new Error("Phase execution timed out after 300s");
     }
     throw error;

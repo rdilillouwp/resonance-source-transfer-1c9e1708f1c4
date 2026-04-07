@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useToast } from "@/hooks/use-toast";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { suggestions as welcomeSuggestions } from "@/lib/suggestion-config";
@@ -159,6 +160,7 @@ function CertificateOnlyView({ data }: { data: CertificateOnlyData }) {
 }
 
 export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent }: { onUnlocked: (token: string, code: string, isAdmin?: boolean, remainingUses?: number, prefillPrompt?: string) => void; initialError?: string | null; onClose?: () => void; showTermsConsent?: boolean }) {
+  const { toast } = useToast();
   const [code, setCode]       = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState<string | null>(initialError ?? null);
@@ -224,6 +226,7 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
             }
           } catch (err) {
             console.warn("[invite-gate] Token info fetch failed:", err);
+            toast({ title: "Token info unavailable", description: "Could not retrieve token details. Your access has been granted.", variant: "destructive" });
           }
           const welcomePayload = {
             token: data.token,
@@ -256,6 +259,7 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
                 }
               } catch (err) {
                 console.warn("[invite-gate] Generate-landing fetch failed:", err);
+                toast({ title: "Personalization unavailable", description: "Could not load your personalized experience. Standard view is active.", variant: "destructive" });
               } finally {
                 setIntakeSubmitting(false);
               }

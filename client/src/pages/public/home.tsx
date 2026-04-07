@@ -238,6 +238,7 @@ export default function PublicHome() {
         }
       } catch (err) {
         console.warn("[home] Auto session-token fetch failed:", err);
+        homeToast({ title: "Session initialization failed", description: "Could not automatically start your session. Please try refreshing.", variant: "destructive" });
       }
     })();
   }, [authLoading, isAccountAuthenticated, accessToken]);
@@ -531,6 +532,7 @@ export default function PublicHome() {
       }
     } catch (err) {
       console.warn("[home] Failed to check/resume active session:", err);
+      homeToast({ title: "Session resume failed", description: "Could not restore your previous session. You may need to start a new one.", variant: "destructive" });
     }
   }, [accessToken, runState]);
 

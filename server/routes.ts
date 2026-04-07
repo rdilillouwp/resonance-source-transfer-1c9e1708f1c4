@@ -5853,16 +5853,17 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       // Call runStressTest in background
       runStressTest(runId, input, stressConfig).catch(async (err: unknown) => {
-        console.error(`Stress test ${runId} failed:`, err);
+        const failReason = err instanceof Error ? err.message : String(err);
+        console.error(`Stress test ${runId} failed:`, failReason);
         try {
-          await storage.updateStressRun(runId, { status: "failed" });
+          await storage.updateStressRun(runId, { status: "failed", terminationReason: failReason });
         } catch (updateErr) {
           console.error(`[stress-test] Failed to mark run ${runId} as failed:`, updateErr);
         }
       });
 
       res.json({ runId, status: "running" });
-    } catch (err: any) {
+    } catch (err: unknown) {
       logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
