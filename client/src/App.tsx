@@ -36,7 +36,6 @@ const CodexSessionAnalytics = lazy(() => import("@/codex-v2/pages/CodexSessionAn
 const CodexDashboard = lazy(() => import("@/codex-v2/pages/admin/CodexDashboard"));
 const CodexSessionsHub = lazy(() => import("@/codex-v2/pages/admin/CodexSessionsHub"));
 const CodexAdminPanel = lazy(() => import("@/codex-v2/pages/admin/CodexAdminPanel"));
-const CodexSessionDetail = lazy(() => import("@/codex-v2/pages/CodexSessionDetail"));
 
 
 function WolfGearMark() {
@@ -150,7 +149,7 @@ function AppRouter() {
           <Route path="/ai-disclosure">{() => <CodexPublicShell><AIDisclosurePage /></CodexPublicShell>}</Route>
           <Route path="/profile">{() => <CodexPublicShell><ProfilePage /></CodexPublicShell>}</Route>
           <Route path="/memory">{() => <CodexPublicShell><MemoryPage /></CodexPublicShell>}</Route>
-          <Route path="/session/:id/view" component={CodexSessionDetail} />
+          <Route path="/session/:id/view">{() => <CodexPublicShell><SessionView /></CodexPublicShell>}</Route>
           <Route path="/session-history" component={CodexSessionHistory} />
           <Route path="/session-analytics" component={CodexSessionAnalytics} />
           <Route path="/verify">{() => <CodexPublicShell><VerifyPage /></CodexPublicShell>}</Route>

@@ -412,7 +412,7 @@ export default function CodexSessionHistory() {
             "Every session is a step closer to truth."
           </p>
           <p className="font-orbitron text-[9px] tracking-[0.18em] uppercase" style={{ color: `${GOLD}0.30)` }}>
-            RESONANCE remembers.
+            The Codex remembers.
           </p>
         </div>
       </div>
