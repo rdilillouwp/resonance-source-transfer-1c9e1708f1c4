@@ -445,7 +445,7 @@ export const parseRuns = pgTable("parse_runs", {
 
 export const parsePhaseEvents = pgTable("parse_phase_events", {
   id: serial("id").primaryKey(),
-  parseRunId: integer("parse_run_id").references(() => parseRuns.id).notNull(),
+  parseRunId: integer("parse_run_id").references(() => parseRuns.id),
   phaseId: text("phase_id").notNull(),
   status: text("status").notNull(),
   durationMs: integer("duration_ms"),

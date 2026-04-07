@@ -22,14 +22,16 @@ function redactId(id: string | number): string {
   return s.length > 8 ? s.slice(0, 8) + "…" : s;
 }
 
-class PhaseTimeoutError extends Error {
+import { getPhaseTimingBudget } from "./phase-timing-budget";
+
+export class PhaseTimeoutError extends Error {
   constructor(phaseId: string, timeoutMs: number) {
     super(`Phase ${phaseId} timed out after ${timeoutMs / 1000}s`);
     this.name = "PhaseTimeoutError";
   }
 }
 
-function withCallTimeout<T>(promise: Promise<T>, timeoutMs: number, phaseId: string): Promise<T> {
+export function withCallTimeout<T>(promise: Promise<T>, timeoutMs: number, phaseId: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
   return Promise.race([
     promise.then(v => { clearTimeout(timer); return v; }, e => { clearTimeout(timer); throw e; }),

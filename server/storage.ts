@@ -261,6 +261,7 @@ export interface IStorage {
   countActiveParseRuns(orgId: number): Promise<number>;
 
   createParsePhaseEvent(data: InsertParsePhaseEvent): Promise<ParsePhaseEvent>;
+  getPhaseP90(phaseId: string): Promise<{ p90: number | null; sampleCount: number }>;
 
   createApiBillingEvent(data: InsertApiBillingEvent): Promise<ApiBillingEvent | null>;
   getApiBillingEventByParseRun(parseRunId: number): Promise<ApiBillingEvent | undefined>;
@@ -2245,6 +2246,37 @@ export class DatabaseStorage implements IStorage {
   async createParsePhaseEvent(data: InsertParsePhaseEvent): Promise<ParsePhaseEvent> {
     const [row] = await db.insert(parsePhaseEvents).values(data).returning();
     return row;
+  }
+
+  async getPhaseP90(phaseId: string): Promise<{ p90: number | null; sampleCount: number }> {
+    const results = await db
+      .select({
+        durationMs: parsePhaseEvents.durationMs,
+      })
+      .from(parsePhaseEvents)
+      .where(
+        and(
+          eq(parsePhaseEvents.phaseId, phaseId),
+          eq(parsePhaseEvents.status, "passed"),
+          isNotNull(parsePhaseEvents.durationMs)
+        )
+      );
+
+    if (results.length === 0) {
+      return { p90: null, sampleCount: 0 };
+    }
+
+    const durations = results
+      .map((r) => r.durationMs!)
+      .sort((a, b) => a - b);
+    
+    const p90Index = Math.floor(durations.length * 0.9);
+    const p90 = durations[p90Index];
+
+    return {
+      p90,
+      sampleCount: durations.length,
+    };
   }
 
   async createApiBillingEvent(data: InsertApiBillingEvent): Promise<ApiBillingEvent | null> {

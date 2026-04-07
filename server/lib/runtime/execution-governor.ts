@@ -595,7 +595,19 @@ export function governorDetectRoute(
 
   const classification = classifyInput(input);
   const preflight = preflightSufficiency(input);
-  const tier = overrideTier ?? applyPreflightToTier(preflight, classification.tier);
+  let tier = overrideTier ?? applyPreflightToTier(preflight, classification.tier);
+
+  // --- TASK T002: Auto-Express Mode Trigger ---
+  // If simple factual pattern detected and short input, force LOW (express) tier
+  if (SIMPLE_FACTUAL_PATTERNS.some(rx => rx.test(input))) {
+    const wordCount = input.trim().split(/\s+/).filter(Boolean).length;
+    if (wordCount <= 15 && tier !== "LOW") {
+      console.log(`[GOVERNOR] Simple factual query detected — forcing auto-express mode (tier=LOW)`);
+      tier = "LOW";
+      adjustments.push("Auto-Express: forced LOW tier for simple factual query");
+    }
+  }
+  // -------------------------------------------
 
   const budget = TIER_BUDGETS[tier];
   let finalPhaseIds = [...detected.phaseIds];
@@ -679,6 +691,26 @@ export function governorAdaptRoute(
   }
 
   const adaptation = _legacyAdapt(completedPhaseId, spineOutput, currentRoute, completedPhaseIds, initialTier, options);
+
+  // --- TASK T002: Adaptive Routing Enhancement ---
+  // Extend route dynamically based on signals in spineOutput
+  const lowerSpine = spineOutput.toLowerCase();
+  const adaptiveSignals = [
+    { pattern: /\b(contradiction|conflict|discrepancy)\b/i, phase: "phase_15", reason: "Potential contradiction detected in analysis" },
+    { pattern: /\b(low confidence|uncertain|unclear|ambiguous)\b/i, phase: "phase_16", reason: "Low confidence signal in phase output" },
+    { pattern: /\b(weak grounding|unsupported|insufficient evidence)\b/i, phase: "phase_9b", reason: "Weak grounding or evidence gap detected" }
+  ];
+
+  for (const signal of adaptiveSignals) {
+    if (signal.pattern.test(lowerSpine)) {
+      if (!completedPhaseIds.has(signal.phase) && !currentRoute.includes(signal.phase) && !adaptation.added.includes(signal.phase)) {
+        adaptation.added.push(signal.phase);
+        adaptation.reasons.push(`Adaptive: ${signal.reason}`);
+        console.log(`[GOVERNOR] Adaptive route extension: adding ${signal.phase} due to signal "${signal.reason}"`);
+      }
+    }
+  }
+  // ----------------------------------------------
 
   if (options?.isDecisionSession) {
     adaptation.added = adaptation.added.filter((phaseId: string) => {

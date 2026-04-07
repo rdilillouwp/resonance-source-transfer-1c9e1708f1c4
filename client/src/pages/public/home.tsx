@@ -194,13 +194,8 @@ export default function PublicHome() {
     });
   }, [accessToken]);
 
-  const toggleExecutionMode = useCallback(() => {
-    setExecutionMode(prev => prev === "express" ? "analyze" : "express");
-  }, []);
-
   useKeyboardShortcuts({
     onFocusCommandInput: focusCommandInput,
-    onToggleExecutionMode: toggleExecutionMode,
   });
   const [termsAccepted, setTermsAccepted] = useState<boolean>(() => {
     try { return localStorage.getItem("resonance_terms_accepted") === "true"; } catch { return false; }

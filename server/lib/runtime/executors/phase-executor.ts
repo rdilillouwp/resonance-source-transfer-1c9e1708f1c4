@@ -336,23 +336,14 @@ function buildUserPrompt(
   return lines.join("\n");
 }
 
+import { getPhaseTimingBudget } from "../phase-timing-budget";
+import { withCallTimeout, PhaseTimeoutError } from "../retry-manager";
+
 export async function executePhase(
   ctx: PhaseExecutionContext
 ): Promise<PhaseExecutionResult> {
   const phase = ctx.phaseDefinition;
-
-  const ambiguityResult = detectAmbiguity(ctx.userInput);
-  if (ambiguityResult.detected) {
-    await logSessionEvent(ctx.sessionId, "frdr_detection", {
-      phaseId: phase.id,
-      detected: true,
-      signalTypes: ambiguityResult.signalTypes,
-      signals: ambiguityResult.signals.map(s => ({
-        type: s.type,
-        matchedPattern: s.matchedPattern,
-      })),
-    });
-  }
+  const startTime = Date.now();
 
   await logSessionEvent(ctx.sessionId, "phase_started", {
     phaseId: phase.id,
@@ -385,13 +376,79 @@ export async function executePhase(
     semanticVerdict: null,
   });
 
-  const retryResult = await executeWithRetry(ctx, phaseExec.id);
-  const result = retryResult.result;
+  let result: PhaseExecutionResult;
+  let finalStatus: string;
+  const timingBudget = await getPhaseTimingBudget(phase.id, phase.moduleType);
 
-  const finalStatus = result.status === "passed" ? "passed"
-    : result.status === "hardlocked" ? "hardlocked"
-      : result.status === "knowledge_gap" ? "knowledge_gap"
-        : "failed";
+  try {
+    const retryResult = await withCallTimeout(
+      executeWithRetry(ctx, phaseExec.id),
+      timingBudget,
+      phase.id
+    );
+    result = retryResult.result;
+    
+    finalStatus = result.status === "passed" ? "passed"
+      : result.status === "hardlocked" ? "hardlocked"
+        : result.status === "knowledge_gap" ? "knowledge_gap"
+          : "failed";
+
+    if (retryResult.hardlocked) {
+      await triggerHardlock(
+        ctx.sessionId,
+        phase.id,
+        retryResult.hardlockReason || "Hardlock condition triggered",
+        retryResult.breachType || "HARDLOCK_CONDITION_MET",
+        result.prompt,
+        retryResult.failingRules
+      );
+    }
+  } catch (error) {
+    if (error instanceof PhaseTimeoutError) {
+      console.warn(`[PHASE-TIMEOUT] ${phase.id} timed out after ${timingBudget}ms. Degrading gracefully.`);
+      
+      finalStatus = "timed_out";
+      result = {
+        phaseId: phase.id,
+        phaseName: phase.name,
+        status: "passed", // Mark as passed to continue session but status in DB will be timed_out
+        output: "[PHASE TIMED OUT] The analytical engine exceeded the allocated time budget for this stage. Continuing with partial context.",
+        prompt: "",
+        promptHash: "",
+        validatorResults: {
+          phaseId: phase.id,
+          passed: true,
+          hardlocked: false,
+          rules: [],
+          summary: "Phase timed out",
+          corrections: [],
+        },
+        retries: 0,
+        externalConstraintRetries: 0,
+        infrastructureRetries: 0,
+        model: ctx.model || "timeout-fallback",
+        provider: ctx.provider,
+        promptTokens: 0,
+        completionTokens: 0,
+      };
+    } else {
+      throw error;
+    }
+  }
+
+  const durationMs = Date.now() - startTime;
+
+  // Always record phase timing — parseRunId is nullable so protocol sessions record too
+  try {
+    await storage.createParsePhaseEvent({
+      parseRunId: (ctx as any).parseRunId ?? null,
+      phaseId: phase.id,
+      status: finalStatus,
+      durationMs,
+    });
+  } catch {
+    // Non-fatal — timing record failure should not affect session
+  }
 
   let stepHash: string | undefined;
   let stepHashTimestamp: string | undefined;
@@ -427,17 +484,6 @@ export async function executePhase(
 
   // Log the execution
   await logPhaseExecution(ctx.sessionId, phaseExec.id, result);
-
-  if (retryResult.hardlocked) {
-    await triggerHardlock(
-      ctx.sessionId,
-      phase.id,
-      retryResult.hardlockReason || "Hardlock condition triggered",
-      retryResult.breachType || "HARDLOCK_CONDITION_MET",
-      result.prompt,
-      retryResult.failingRules
-    );
-  }
 
   return result;
 }
