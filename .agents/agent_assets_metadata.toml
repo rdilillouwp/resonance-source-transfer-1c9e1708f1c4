@@ -786,3 +786,9 @@ id = "NS0dei_wQAeBp0o5o8vdz"
 uri = "file://.local/resonance_session_report.md"
 type = "text"
 title = "RESONANCE Protocol — Hardening Session Report"
+
+[[outputs]]
+id = "4oQ8gKIsWRXG4lGiFy38H"
+uri = "file://.local/tasks/wheel-reference.md"
+type = "text"
+title = "Resonance Wheel Reference"
