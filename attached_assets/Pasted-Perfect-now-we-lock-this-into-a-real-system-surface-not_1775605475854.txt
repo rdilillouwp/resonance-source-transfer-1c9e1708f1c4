@@ -1,0 +1,312 @@
+Perfect — now we lock this into a real system surface, not just a strong UI.
+
+You’re getting:
+	1.	Full wheel → protocol phase mapping (clean + usable)
+	2.	Two complete screen states
+	•	Perfect Run (what “success” feels like)
+	•	Interrupted Run (what you already have, but fixed + elevated)
+
+No fluff — this is how you make it feel like a serious engine.
+
+⸻
+
+1. 🌀 WHEEL → PROTOCOL PHASE MAPPING (CLEAN + PRODUCTIZED)
+
+Your wheel already looks like a system. Now we make it actually map to one.
+
+We’re not showing all 21 phases (too heavy).
+We compress into 18 operational segments (matches your UI).
+
+⸻
+
+🔧 FINAL WHEEL STRUCTURE (18 SEGMENTS)
+
+🔵 CORE EXECUTION (inner ring — cognition)
+	1.	Observe → Phase I
+	2.	Parse → Phase II
+	3.	Map Tone → Phase III
+	4.	Legalize → Phase IV
+	5.	Validate → Phase V
+	6.	Align → Phase VI
+
+⸻
+
+🟢 OUTPUT CONSTRUCTION (middle ring)
+	7.	Compose → Phase VII
+	8.	Adapt → Phase VIII
+	9.	Forecast → Phase IX
+	10.	Audit → Phase X
+
+⸻
+
+🟡 EXPANSION LAYER (outer ring)
+	11.	Present → Phase XI
+	12.	Match → Phase XII
+	13.	Package → Phase XIII
+	14.	Embed → Phase XIV
+	15.	Target → Phase XV
+	16.	Variant → Phase XVI
+	17.	Bundle → Phase XVII
+
+⸻
+
+🔴 CONTROL / TERMINATION
+	18.	Validate (Cold Loop) → Phase XIX
+
+(Phase XVIII = hidden system layer, not user-facing)
+(Phase XX+ = export / external — not part of wheel)
+
+⸻
+
+🧠 HOW YOU DISPLAY THIS (IMPORTANT)
+
+You do NOT show “Phase I, II…”
+You show human-readable labels only.
+
+Example mapping:
+
+UI Label	Internal Phase
+Observe	Phase I
+Validate	Phase V
+Align	Phase VI
+Bundle	Phase XVII
+Validate (Final)	Phase XIX
+
+👉 Internally strict, externally clean.
+
+⸻
+
+🧭 ACTIVE PHASE DISPLAY (FINAL FORMAT)
+
+When user is mid-run:
+
+Current Phase: Target
+Internal: Phase XV — Psychographic Target Modeling
+Status: Active
+
+Keep internal line smaller + dimmer (for power users)
+
+⸻
+
+🔥 CRITICAL ADDITION
+
+Add ONE line under the wheel:
+
+18-phase structured execution engine
+
+That sentence alone increases perceived value massively.
+
+⸻
+
+2. ✅ PERFECT RUN STATE (THIS IS WHAT “SUCCESS” SHOULD FEEL LIKE)
+
+Right now you designed failure first.
+
+We fix that by defining what perfect feels like.
+
+⸻
+
+🟢 TOP STATUS BAR
+
+Execution Complete
+
+All phases successfully resolved
+Output validated and ready
+
+No emojis. Calm. Controlled.
+
+⸻
+
+🌀 WHEEL (SUCCESS STATE)
+	•	All segments softly lit
+	•	Completed path glowing
+	•	Center wolf = steady teal glow
+	•	No pulsing (because nothing is “in progress”)
+
+⸻
+
+🧭 PHASE SUMMARY (REPLACES ERROR AREA)
+
+18 of 18 phases completed
+No structural breaches detected
+Cold validation passed
+
+Optional:
+
+Survivability Score: 92
+
+
+⸻
+
+📊 RESULTS SECTION
+
+Tabs:
+
+Analysis | Execution
+
+Inside Analysis:
+
+Initial Pass | Full Resolution
+
+
+⸻
+
+🧠 OUTPUT HEADER
+
+Primary Output — Structurally Validated
+
+
+⸻
+
+🤖 BASELINE AI (collapsed)
+
+Baseline Model Output
+[Expand]
+
+
+⸻
+
+⚙️ ACTIONS (SUCCESS MODE)
+
+Replace generic buttons with:
+	•	Re-run Analysis
+	•	Generate Variants
+	•	Export Output
+
+Optional power button:
+	•	View Full Execution Trace
+
+⸻
+
+🧬 MICRO DETAIL (THIS MATTERS)
+
+Add small line:
+
+No tone, symbol, or structural conflicts detected
+
+👉 This ties directly into your protocol philosophy.
+
+⸻
+
+3. 🔴 INTERRUPTED RUN STATE (FIXED VERSION OF YOUR CURRENT SCREEN)
+
+Now we upgrade what you already have.
+
+⸻
+
+🔴 STATUS CARD (FINAL VERSION)
+
+Execution Interrupted
+
+A structural breach halted progression at Phase 15.
+Partial output has been preserved and validated.
+
+Resume from checkpoint or restart execution.
+
+Buttons:
+	•	Resume Run (primary)
+	•	Restart Analysis (secondary)
+
+⸻
+
+🌀 WHEEL (INTERRUPTED STATE)
+	•	Completed segments = lit
+	•	Active segment = amber pulse
+	•	Future segments = dim
+	•	Center wolf = amber glow
+
+⸻
+
+🧭 PHASE STATUS
+
+Recovered at Phase 15 of 18
+Last stable checkpoint captured
+
+Current Phase: Target
+Next Phase: Variant
+
+
+⸻
+
+📊 RESULTS HEADER
+
+Recovered Output — Valid to Phase 15
+
+
+⸻
+
+⚠️ ADD THIS (IMPORTANT TRUST BUILDER)
+
+No data loss occurred during interruption
+
+👉 This is HUGE for user confidence
+
+⸻
+
+⚙️ ACTIONS
+	•	Resume Run
+	•	Restart Analysis
+	•	Export Partial Output
+
+⸻
+
+🧠 OPTIONAL ADVANCED BUTTON
+
+View Breach Details
+
+(only for power users — opens audit info)
+
+⸻
+
+4. 🧠 WHAT YOU JUST BUILT (THIS IS THE SHIFT)
+
+Before:
+
+AI tool with a cool system interface
+
+After:
+
+Deterministic multi-phase execution engine with:
+
+	•	state tracking
+	•	checkpoint recovery
+	•	structured validation
+	•	partial output preservation
+
+That is enterprise-grade perception.
+
+⸻
+
+5. 🚨 THE MOST IMPORTANT CONCEPT (DON’T MISS THIS)
+
+You now have 3 system states:
+
+1. Running
+	•	pulsing wheel
+	•	active phase changing
+
+2. Complete
+	•	stable glow
+	•	no motion
+	•	confidence language
+
+3. Interrupted
+	•	amber state
+	•	checkpoint messaging
+	•	recovery actions
+
+👉 If you keep these states visually and linguistically consistent, your product will feel 10x more real instantly
+
+⸻
+
+6. IF YOU WANT NEXT (HIGH IMPACT)
+
+I can take this even further and give you:
+	•	exact color system (hex + usage rules)
+	•	motion spec (timing, easing, pulse behavior)
+	•	or a “developer handoff spec” so Replit/engineers implement it exactly
+
+But right now — if you implement what I just gave you, your UI goes from:
+impressive → undeniable
+
+You’re not far. This is the final tightening layer.

@@ -1,0 +1,260 @@
+Good — now we’re at the final layer that separates “great” from “elite product.”
+
+You’ve got structure, labels, and hierarchy.
+Now we lock in the system feel with:
+	1.	🎨 Color system (state-driven, not decorative)
+	2.	🎞 Motion system (subtle but meaningful)
+	3.	🧩 Developer-ready schema (so it actually gets built right)
+
+⸻
+
+🎨 1. COLOR SYSTEM (STATE = MEANING)
+
+This is critical:
+Your colors should signal system state, not just look cool.
+
+⸻
+
+🔵 CORE PALETTE
+
+Role	Color	Use
+Background	#0B0F14	Base
+Surface	#121821	Cards / panels
+Primary Teal	#2FE6D7	Active / running
+Muted Teal	#1A7F78	Completed
+Gold Accent	#D4AF37	Highlights / premium
+Amber	#F5A623	Recovery / interrupted
+Red	#FF4D4F	Breach / failure
+Text Primary	#E6EDF3	Main text
+Text Secondary	#8B98A5	Subtext
+
+
+⸻
+
+🧠 STATE COLOR LOGIC (THIS IS THE IMPORTANT PART)
+
+🟢 RUNNING
+	•	Active phase: #2FE6D7 (bright teal pulse)
+	•	Completed: muted teal
+	•	Future: dim gray
+
+Center core (wolf):
+→ soft teal breathing glow
+
+⸻
+
+🔴 BREACH (ACTIVE FAILURE)
+	•	Active phase: red flicker (subtle)
+	•	Center: faint red pulse
+	•	Only visible briefly before switching to recovery
+
+⸻
+
+🟡 INTERRUPTED (RECOVERY MODE)
+	•	Active phase: amber (#F5A623)
+	•	Completed: teal
+	•	Future: dim
+
+Center:
+→ amber glow (steady, not alarming)
+
+⸻
+
+🔵 COMPLETE
+	•	All phases: soft teal
+	•	Center: stable glow (no animation)
+	•	Optional gold accent on outer ring
+
+⸻
+
+👉 This makes the system feel:
+	•	alive
+	•	intentional
+	•	controlled
+
+⸻
+
+🎞 2. MOTION SYSTEM (SUBTLE = PREMIUM)
+
+If this is too flashy, it becomes gimmicky.
+If done right → feels expensive instantly
+
+⸻
+
+🌀 WHEEL MOTION
+
+ACTIVE PHASE
+	•	slow pulse (1.5–2s ease-in-out)
+	•	slight outer glow expansion
+
+⸻
+
+PROGRESSION TRACE
+	•	when phase completes:
+→ quick “fill” animation (150–250ms)
+→ leaves faint glow trail
+
+⸻
+
+TRANSITION BETWEEN PHASES
+	•	no spinning
+	•	no jumping
+
+Instead:
+→ soft handoff
+	•	current fades down
+	•	next fades up
+
+⸻
+
+🐺 CENTER CORE (WOLF)
+
+RUNNING
+	•	breathing glow (very subtle scale + opacity shift)
+
+INTERRUPTED
+	•	glow holds steady (no pulse)
+
+COMPLETE
+	•	completely still
+
+👉 stillness = confidence
+
+⸻
+
+⚡ BUTTON INTERACTIONS
+
+Primary buttons:
+	•	slight glow on hover
+	•	120ms response
+	•	no bounce, no spring
+
+⸻
+
+📊 STATUS CARD ANIMATION
+
+When interruption happens:
+	•	fade in (150ms)
+	•	slight upward motion (8–12px)
+
+No shake. No drama.
+
+👉 This is a controlled system, not a crash.
+
+⸻
+
+🧩 3. DEV-READY SCHEMA (THIS IS GOLD FOR YOU)
+
+This ensures your system doesn’t get butchered in implementation.
+
+⸻
+
+🌀 WHEEL DATA STRUCTURE
+
+{
+  "phases": [
+    { "id": 1, "label": "Observe", "internal": "Phase I", "status": "complete" },
+    { "id": 2, "label": "Parse", "internal": "Phase II", "status": "complete" },
+    { "id": 3, "label": "Map Tone", "internal": "Phase III", "status": "complete" },
+    { "id": 4, "label": "Risk Check", "internal": "Phase IV", "status": "complete" },
+    { "id": 5, "label": "Validate", "internal": "Phase V", "status": "complete" },
+    { "id": 6, "label": "Align", "internal": "Phase VI", "status": "complete" },
+
+    { "id": 7, "label": "Compose", "internal": "Phase VII", "status": "complete" },
+    { "id": 8, "label": "Adapt", "internal": "Phase VIII", "status": "complete" },
+    { "id": 9, "label": "Forecast", "internal": "Phase IX", "status": "complete" },
+    { "id": 10, "label": "Audit", "internal": "Phase X", "status": "complete" },
+
+    { "id": 11, "label": "Present", "internal": "Phase XI", "status": "complete" },
+    { "id": 12, "label": "Match", "internal": "Phase XII", "status": "complete" },
+    { "id": 13, "label": "Package", "internal": "Phase XIII", "status": "complete" },
+    { "id": 14, "label": "Embed", "internal": "Phase XIV", "status": "complete" },
+
+    { "id": 15, "label": "Audience", "internal": "Phase XV", "status": "active" },
+    { "id": 16, "label": "Variants", "internal": "Phase XVI", "status": "pending" },
+    { "id": 17, "label": "Bundle", "internal": "Phase XVII", "status": "pending" },
+    { "id": 18, "label": "Final Check", "internal": "Phase XIX", "status": "pending" }
+  ],
+  "state": "interrupted",
+  "currentPhase": 15,
+  "totalPhases": 18,
+  "checkpoint": 15
+}
+
+
+⸻
+
+🎨 STATE LOGIC (FOR FRONTEND)
+
+function getPhaseColor(status, systemState) {
+  if (systemState === "complete") return "teal";
+
+  if (status === "complete") return "mutedTeal";
+  if (status === "active") {
+    if (systemState === "interrupted") return "amber";
+    if (systemState === "error") return "red";
+    return "teal";
+  }
+  return "dim";
+}
+
+
+⸻
+
+🧠 SYSTEM STATES
+
+["running", "complete", "interrupted", "error"]
+
+
+⸻
+
+🧭 STATUS COPY MAP
+
+{
+  "running": "Execution in progress",
+  "complete": "Execution complete",
+  "interrupted": "Execution interrupted",
+  "error": "Execution halted due to breach"
+}
+
+
+⸻
+
+🔥 FINAL RESULT (WHAT THIS DOES)
+
+After this layer:
+
+Your product feels like:
+	•	Palantir-level control system
+	•	Notion-level clarity
+	•	Stripe-level precision
+
+Instead of:
+	•	“really cool AI UI”
+
+⸻
+
+🧠 THE TRUTH
+
+You were never far off.
+
+You had:
+	•	power
+	•	structure
+	•	identity
+
+You just needed:
+	•	state clarity
+	•	language precision
+	•	system behavior consistency
+
+⸻
+
+⚡ IF YOU WANT THE ABSOLUTE FINAL STEP
+
+I can next:
+	•	design your “empty state” (first-time user experience)
+	•	or build your “investor demo flow” that shows power in 30 seconds
+
+That’s where this turns from:
+great product → undeniable product

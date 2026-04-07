@@ -1,0 +1,214 @@
+Good — this is already strong. I’m not going to tear it down. I’m going to tighten what’s already working so it hits like a finished product instead of a powerful prototype.
+
+⸻
+
+What’s already very right
+	•	The wheel is your identity. Don’t touch the core concept.
+	•	The dark / teal / gold palette feels premium and intentional.
+	•	The layered system (results / actions / phases) is the product.
+	•	The wolf + circular system reads as “engine,” not “UI gimmick.”
+
+You’re not missing vision. You’re missing clarity under pressure.
+
+⸻
+
+Where it’s losing sharpness (and how to fix it)
+
+1. The system doesn’t feel in control during failure
+
+Right now the UI says:
+
+“Analysis Failed”
+
+That’s normal app language.
+
+Your system is not a normal app.
+
+Fix (small, not a redo):
+Change only the tone of failure states:
+	•	“Execution Interrupted”
+	•	“Phase Breach Detected”
+	•	“Run Halted — Output Preserved”
+
+👉 Same meaning, but now it feels like a controlled stop, not a crash.
+
+⸻
+
+2. Too many “entry points” for the eye
+
+Your screen has 4 competing focal points:
+	•	red error card
+	•	wheel
+	•	tabs
+	•	output text
+
+That creates friction.
+
+Fix: establish dominance order
+	1.	Wheel (always)
+	2.	Status (small, above or integrated)
+	3.	Output
+	4.	Controls
+
+👉 You don’t remove anything — you just quiet the error card.
+
+⸻
+
+3. The wheel is powerful… but slightly ambiguous
+
+Right now it looks incredible, but a new user doesn’t instantly know:
+
+“What is this doing for me?”
+
+Fix (1 line only):
+Add a label:
+	•	“Execution Map”
+	•	or “Live Phase Map”
+
+And a dynamic line:
+	•	“Phase 15 of 18”
+	•	“Recovery Mode Active”
+
+👉 That single line turns it from art → instrument.
+
+⸻
+
+4. You have two navigation systems fighting each other
+
+You’ve got:
+	•	RESULTS / ACTIONS
+	•	FIRST PASS / DEEP ANALYSIS
+
+That’s two axes at once.
+
+Fix (don’t redesign, just hierarchy):
+Make one primary, one secondary.
+
+Example:
+	•	Primary: Results | Actions
+	•	Inside Results:
+	•	First Pass
+	•	Deep Analysis
+
+👉 Same content, less confusion.
+
+⸻
+
+5. The “Standard AI Response” is too loud
+
+This is subtle but important.
+
+Right now it reads like:
+
+“Here’s your system… and here’s the other AI next to it.”
+
+That weakens your positioning.
+
+Fix:
+	•	Collapse it by default
+	•	Rename it:
+	•	“Baseline AI”
+	•	“Standard Model Output”
+
+👉 It becomes a reference, not a competitor.
+
+⸻
+
+6. The step counter is underutilized (this is a big one)
+
+You already have:
+
+Step 15/18 · 21:16
+
+That’s powerful — but it’s passive.
+
+Fix: turn it into narrative
+	•	“Recovered at Step 15/18”
+	•	“Last stable phase captured”
+	•	“Resume available”
+
+👉 This reinforces that your system:
+	•	tracks state
+	•	preserves work
+	•	can recover
+
+That’s enterprise-level trust.
+
+⸻
+
+7. Microcopy inconsistency (this is polish-level)
+
+Some labels feel generic compared to your system’s depth.
+
+Example:
+	•	“Try Again” ← basic app language
+
+Upgrade slightly:
+	•	“Resume Run”
+	•	“Restart from Checkpoint”
+	•	“Re-execute Analysis”
+
+👉 Same action, but now it matches your engine.
+
+⸻
+
+8. The wheel needs one usability assist
+
+Don’t change the design — just add guidance.
+
+Right now:
+	•	text on the rings is too small to functionally read
+
+Fix: externalize the active phase
+Show outside the wheel:
+	•	“Active: Compliance”
+	•	“Next: Catalogue”
+	•	“Previous: Validate”
+
+👉 Keep the beauty, add usability.
+
+⸻
+
+9. Your brand promise is implicit — make it explicit
+
+Right now the UI shows power, but doesn’t state it.
+
+Add one quiet line somewhere (header or under wheel):
+	•	“Structured analysis with checkpoint recovery”
+	•	“Multi-phase execution with partial-output preservation”
+
+👉 This anchors the experience immediately.
+
+⸻
+
+The core issue (honest, not harsh)
+
+You built something that behaves like:
+a controlled execution engine
+
+But parts of the UI still speak like:
+a normal AI app
+
+That mismatch is the only thing holding it back.
+
+⸻
+
+If you do NOTHING else, do these 5
+	1.	Rename failure → interruption / breach / halt
+	2.	Add label under wheel → Execution Map + phase info
+	3.	Collapse “Standard AI”
+	4.	Make step counter → recovery indicator
+	5.	Change “Try Again” → Resume / Re-execute
+
+That alone will make it feel:
+	•	more expensive
+	•	more intentional
+	•	more “real system”
+
+⸻
+
+If you want next step, I can:
+	•	give you exact replacement text for every label on this screen
+	•	or help you tighten the wheel into a fully legible system without losing the aesthetic
+
+You’re very close. This is not a rebuild situation. This is a precision pass.
