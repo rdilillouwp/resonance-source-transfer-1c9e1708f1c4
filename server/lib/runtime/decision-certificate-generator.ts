@@ -191,15 +191,16 @@ export async function generateDecisionCertificate(
     });
 
     return { certificate, skipCategory: null, skipCode: null, skipReason: null };
-  } catch (err: any) {
-    const errorDetail = err?.message || String(err);
+  } catch (err: unknown) {
+    const errorDetail = err instanceof Error ? err.message : String(err);
+    const errorStack = err instanceof Error ? (err.stack?.slice(0, 500) ?? null) : null;
     console.error(`[CERTIFICATE] Session ${sessionId}: Generation failed:`, errorDetail);
     try {
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
         certificateGenerationError: {
           error: errorDetail,
           timestamp: Date.now(),
-          stack: err?.stack?.slice(0, 500) || null,
+          stack: errorStack,
         },
       });
     } catch (logErr) {

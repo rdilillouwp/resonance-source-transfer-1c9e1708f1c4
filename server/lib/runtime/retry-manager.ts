@@ -388,7 +388,8 @@ export async function executeWithRetry(
         lastFinishReason = cont.finishReason;
         continuations++;
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
       if (error instanceof ProtocolLeakageError) {
         const prompt = currentMessages.map(m => `[${m.role.toUpperCase()}]: [BLOCKED]`).join("\n");
         const reason = `PROTOCOL_ISOLATION_BREACH: ${error.violation} (matched in ${error.messageRole} message)`;
@@ -436,14 +437,14 @@ export async function executeWithRetry(
 
         for (let fi = currentIdx + 1; fi < failoverProviders.length; fi++) {
           const fallbackProvider = failoverProviders[fi];
-          console.log(`[FAILOVER] Session ${redactId(ctx.sessionId)}, phase ${phase.id}: Provider ${activeProvider} failed (${error.message}). Attempting failover to ${fallbackProvider}...`);
+          console.log(`[FAILOVER] Session ${redactId(ctx.sessionId)}, phase ${phase.id}: Provider ${activeProvider} failed (${errorMessage}). Attempting failover to ${fallbackProvider}...`);
 
           logSessionEvent(ctx.sessionId, "provider_failover", {
             phaseId: phase.id,
             attempt,
             fromProvider: activeProvider,
             toProvider: fallbackProvider,
-            errorMessage: error.message,
+            errorMessage,
             timestamp: Date.now(),
           }).catch((e: unknown) => console.warn(`[TELEMETRY] Event log failed:`, (e instanceof Error ? e.message : String(e))));
 
@@ -515,7 +516,8 @@ export async function executeWithRetry(
             }
 
             break;
-          } catch (fallbackError: any) {
+          } catch (fallbackError: unknown) {
+            const fallbackErrMsg = fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
             if (fallbackError instanceof ProtocolLeakageError) {
               const fbPrompt = currentMessages.map(m => `[${m.role.toUpperCase()}]: [BLOCKED]`).join("\n");
               const fbReason = `PROTOCOL_ISOLATION_BREACH: ${fallbackError.violation} (matched in ${fallbackError.messageRole} message)`;
@@ -556,12 +558,12 @@ export async function executeWithRetry(
                 breachType: "PROTOCOL_ISOLATION_BREACH",
               };
             }
-            console.warn(`[FAILOVER] Session ${redactId(ctx.sessionId)}, phase ${phase.id}: Failover to ${fallbackProvider} also failed: ${fallbackError.message}`);
+            console.warn(`[FAILOVER] Session ${redactId(ctx.sessionId)}, phase ${phase.id}: Failover to ${fallbackProvider} also failed: ${fallbackErrMsg}`);
             logSessionEvent(ctx.sessionId, "provider_failover_failed", {
               phaseId: phase.id,
               attempt,
               provider: fallbackProvider,
-              errorMessage: fallbackError.message,
+              errorMessage: fallbackErrMsg,
               timestamp: Date.now(),
             }).catch((e: unknown) => console.warn(`[TELEMETRY] Event log failed:`, (e instanceof Error ? e.message : String(e))));
           }
@@ -580,8 +582,8 @@ export async function executeWithRetry(
               timeout_ms: PHASE_CALL_TIMEOUT_MS,
             }).catch((e: unknown) => console.warn(`[TELEMETRY] Event log failed:`, (e instanceof Error ? e.message : String(e))));
           }
-          callError = error.message;
-          output = `[MODEL ERROR]: ${error.message}`;
+          callError = errorMessage;
+          output = `[MODEL ERROR]: ${errorMessage}`;
         }
       } else {
         if (isRetryableProviderError(error)) {
@@ -598,8 +600,8 @@ export async function executeWithRetry(
             timeout_ms: PHASE_CALL_TIMEOUT_MS,
           }).catch((e: unknown) => console.warn(`[TELEMETRY] Event log failed:`, (e instanceof Error ? e.message : String(e))));
         }
-        callError = error.message;
-        output = `[MODEL ERROR]: ${error.message}`;
+        callError = errorMessage;
+        output = `[MODEL ERROR]: ${errorMessage}`;
       }
     }
 

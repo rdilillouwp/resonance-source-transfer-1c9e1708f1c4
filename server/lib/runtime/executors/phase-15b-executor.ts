@@ -44,8 +44,8 @@ export async function executePhase15B(input: Phase15BInput): Promise<Phase15BRes
   const searchTerms = extractSymbolicTermsFromSession(symbolStack, toneCodes, archetypes);
   let citations: ResearchCitation[] = [];
   const [researchResult, behavioralEvents] = await Promise.all([
-    queryAcademicResearch(searchTerms, sessionId).catch((err: any) => {
-      logSessionEvent(sessionId, "phase_15b_research_error", { error: err?.message || String(err) });
+    queryAcademicResearch(searchTerms, sessionId).catch((err: unknown) => {
+      logSessionEvent(sessionId, "phase_15b_research_error", { error: err instanceof Error ? err.message : String(err) });
       return [] as ResearchCitation[];
     }),
     storage.getBehavioralEventsBySession(sessionId),
@@ -102,8 +102,8 @@ export async function executePhase15B(input: Phase15BInput): Promise<Phase15BRes
       skipInspection: false,
     });
     aiSynthesis = result.output || null;
-  } catch (err: any) {
-    await logSessionEvent(sessionId, "phase_15b_ai_synthesis_error", { error: err?.message || String(err) });
+  } catch (err: unknown) {
+    await logSessionEvent(sessionId, "phase_15b_ai_synthesis_error", { error: err instanceof Error ? err.message : String(err) });
   }
 
   try {
@@ -130,8 +130,8 @@ export async function executePhase15B(input: Phase15BInput): Promise<Phase15BRes
         citationIds: citations.map(c => c.id),
       });
     }
-  } catch (err: any) {
-    await logSessionEvent(sessionId, "phase_15b_score_save_error", { error: err?.message || String(err) });
+  } catch (err: unknown) {
+    await logSessionEvent(sessionId, "phase_15b_score_save_error", { error: err instanceof Error ? err.message : String(err) });
   }
 
   try {
@@ -150,8 +150,8 @@ export async function executePhase15B(input: Phase15BInput): Promise<Phase15BRes
       resonanceRating: combinedScore,
       updatedAt: new Date(),
     }).where(eq(sessions.id, sessionId));
-  } catch (err: any) {
-    await logSessionEvent(sessionId, "phase_15b_session_update_error", { error: err?.message || String(err) });
+  } catch (err: unknown) {
+    await logSessionEvent(sessionId, "phase_15b_session_update_error", { error: err instanceof Error ? err.message : String(err) });
   }
 
   correlateSymbolsWithBehavior(

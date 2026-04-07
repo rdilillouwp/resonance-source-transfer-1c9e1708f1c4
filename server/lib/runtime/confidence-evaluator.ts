@@ -87,9 +87,9 @@ export async function evaluateConfidence(
       skipInspection: true,
     });
 
-    let parsed: any;
+    let parsed: Record<string, unknown>;
     try {
-      parsed = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim());
+      parsed = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim()) as Record<string, unknown>;
     } catch (e) {
       console.warn("[confidence-evaluator] JSON parse failed:", e);
       return defaultResult;
@@ -101,13 +101,13 @@ export async function evaluateConfidence(
       : "Medium";
 
     const assumptions = Array.isArray(parsed.assumptions)
-      ? parsed.assumptions.filter((a: any) => typeof a === "string").slice(0, 5)
+      ? parsed.assumptions.filter((a) => typeof a === "string").slice(0, 5) as string[]
       : [];
     const unknowns = Array.isArray(parsed.unknowns)
-      ? parsed.unknowns.filter((u: any) => typeof u === "string").slice(0, 5)
+      ? parsed.unknowns.filter((u) => typeof u === "string").slice(0, 5) as string[]
       : [];
     const failurePoints = Array.isArray(parsed.failurePoints)
-      ? parsed.failurePoints.filter((f: any) => typeof f === "string").slice(0, 5)
+      ? parsed.failurePoints.filter((f) => typeof f === "string").slice(0, 5) as string[]
       : [];
 
     const uncertaintyLines: string[] = [

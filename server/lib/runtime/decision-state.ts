@@ -1527,8 +1527,8 @@ CRITICAL RULES:
     };
     console.log(`[FIELD-GEN] Session ${state.sessionId}: Field-first generation set ${fieldsSet}/6 public fields (dominant_constraint=${dominantConstraint?.slice(0, 50) || "none"})`);
     return patched;
-  } catch (err: any) {
-    console.error(`[FIELD-GEN] Session ${state.sessionId}: Field-first generation failed: ${err?.message}`);
+  } catch (err: unknown) {
+    console.error(`[FIELD-GEN] Session ${state.sessionId}: Field-first generation failed: ${err instanceof Error ? err.message : String(err)}`);
     return state;
   }
 }

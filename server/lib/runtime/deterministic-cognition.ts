@@ -825,12 +825,13 @@ export async function runDeterministicCognitionPipeline(
       final_output: finalOutput,
       bypassed: false,
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const errMsg = err instanceof Error ? err.message : String(err);
     state.session_valid = false;
-    state.failure_reason = `Pipeline error: ${err?.message || String(err)}`;
+    state.failure_reason = `Pipeline error: ${errMsg}`;
 
     await logSessionEvent(sessionId, "deterministic_cognition_error", {
-      error: err?.message || String(err),
+      error: errMsg,
       steps_completed: state.execution_step_log,
     }).catch(() => {});
 

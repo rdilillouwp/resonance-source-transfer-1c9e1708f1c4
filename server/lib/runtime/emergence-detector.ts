@@ -517,7 +517,7 @@ export async function runEmergenceDetection(sessionId: number): Promise<void> {
         });
       }
     }
-  } catch (err: any) {
-    console.warn("[emergence] Behavioral pattern injection failed:", err?.message || String(err));
+  } catch (err: unknown) {
+    console.warn("[emergence] Behavioral pattern injection failed:", err instanceof Error ? err.message : String(err));
   }
 }

@@ -13,7 +13,6 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@playwright/test": "^1.59.1",
     "@radix-ui/react-accordion": "^1.2.4",
     "@radix-ui/react-alert-dialog": "^1.1.7",
     "@radix-ui/react-aspect-ratio": "^1.1.3",
@@ -46,7 +45,6 @@
     "@types/cookie-parser": "^1.4.10",
     "@types/nodemailer": "^7.0.11",
     "@types/qrcode": "^1.5.6",
-    "@types/supertest": "^7.2.0",
     "autoprefixer": "^10.4.27",
     "bcrypt": "^6.0.0",
     "class-variance-authority": "^0.7.1",
@@ -77,11 +75,9 @@
     "react-markdown": "^10.1.0",
     "react-resizable-panels": "^2.1.7",
     "recharts": "^2.15.2",
-    "supertest": "^7.2.2",
     "tailwind-merge": "^2.6.1",
     "tailwindcss-animate": "^1.0.7",
     "vaul": "^1.1.2",
-    "vitest": "^4.1.0",
     "wouter": "^3.3.5",
     "ws": "^8.18.0",
     "zod": "^3.25.76",
@@ -103,7 +99,11 @@
     "tailwindcss": "^3.4.17",
     "tsx": "^4.20.5",
     "typescript": "5.6.3",
-    "vite": "^7.3.0"
+    "vite": "^7.3.0",
+    "@playwright/test": "^1.59.1",
+    "supertest": "^7.2.2",
+    "@types/supertest": "^7.2.0",
+    "vitest": "^4.1.0"
   },
   "overrides": {
     "drizzle-kit": {

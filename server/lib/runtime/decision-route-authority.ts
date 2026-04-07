@@ -26,9 +26,10 @@ function loadPhaseRegistryFromProtocol(): Record<string, PhaseFamily> {
       }
     }
     return registry;
-  } catch (err: any) {
-    if (err.message?.includes("missing a valid phaseFamily")) throw err;
-    console.error("[DECISION-ROUTE-AUTHORITY] Failed to load phase registry from protocol JSON, using static fallback:", err?.message);
+  } catch (err: unknown) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    if (errMsg.includes("missing a valid phaseFamily")) throw err;
+    console.error("[DECISION-ROUTE-AUTHORITY] Failed to load phase registry from protocol JSON, using static fallback:", errMsg);
     return STATIC_PHASE_FAMILY_FALLBACK;
   }
 }

@@ -102,16 +102,17 @@ export async function runInterPhaseSemanticVerification(
     }
 
     return firstResult;
-  } catch (err: any) {
-    const isTimeout = err?.message?.includes("timed out") || err?.message?.includes("timeout");
-    console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhaseId}: Verification failed (fail-open, skip) — ${isTimeout ? "timeout" : err?.message?.slice(0, 200)}`);
+  } catch (err: unknown) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    const isTimeout = errMsg.includes("timed out") || errMsg.includes("timeout");
+    console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhaseId}: Verification failed (fail-open, skip) — ${isTimeout ? "timeout" : errMsg.slice(0, 200)}`);
 
     return {
       coherenceScore: 10,
       contradictionDetected: false,
       unsupportedInference: false,
       verdict: "skip",
-      reason: `Verification skipped (fail-open): ${isTimeout ? "timeout exceeded 15s" : (err?.message?.slice(0, 100) || "unknown error")}`,
+      reason: `Verification skipped (fail-open): ${isTimeout ? "timeout exceeded 15s" : errMsg.slice(0, 100)}`,
     };
   }
 }

@@ -224,11 +224,13 @@ export async function evaluateDecisionInevitability(
       cleanedOutput = cleanedOutput.substring(firstBrace, endPos + 1);
     }
     cleanedOutput = cleanedOutput.replace(/,\s*}/g, "}").replace(/,\s*]/g, "]");
-    let parsed: any;
+    let parsed: Record<string, unknown>;
     try {
-      parsed = JSON.parse(cleanedOutput);
-    } catch (jsonErr: any) {
-      console.error(`[INEVITABILITY-EVALUATOR] JSON parse failed (pos ${jsonErr.message?.match(/position (\d+)/)?.[1] || '?'}), raw length=${cleanedOutput.length}, snippet: ${cleanedOutput.substring(0, 200)}...`);
+      parsed = JSON.parse(cleanedOutput) as Record<string, unknown>;
+    } catch (jsonErr: unknown) {
+      const jsonErrMsg = jsonErr instanceof Error ? jsonErr.message : String(jsonErr);
+      const posMatch = jsonErrMsg.match(/position (\d+)/);
+      console.error(`[INEVITABILITY-EVALUATOR] JSON parse failed (pos ${posMatch?.[1] || '?'}), raw length=${cleanedOutput.length}, snippet: ${cleanedOutput.substring(0, 200)}...`);
       throw jsonErr;
     }
 

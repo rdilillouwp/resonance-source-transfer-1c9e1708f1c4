@@ -110,13 +110,14 @@ export async function runEvidenceAlignmentGate(
     const weakFields: string[] = Array.isArray(parsed.weak_fields) ? parsed.weak_fields : [];
 
     firstResult = { verdict, missingEvidence, weakFields, reason: parsed.explanation || "" };
-  } catch (err: any) {
-    console.warn(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: Gate evaluation failed — marking as repairable (fail-safe) — ${err?.message?.slice(0, 200)}`);
+  } catch (err: unknown) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    console.warn(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: Gate evaluation failed — marking as repairable (fail-safe) — ${errMsg.slice(0, 200)}`);
     firstResult = {
       verdict: "repairable",
       missingEvidence: [],
       weakFields: [],
-      reason: `Evaluation failed (fail-safe): ${err?.message?.slice(0, 100) || "unknown error"}`,
+      reason: `Evaluation failed (fail-safe): ${errMsg.slice(0, 100)}`,
     };
   }
 
@@ -190,8 +191,9 @@ export async function runEvidenceAlignmentGate(
       repairedFields: {},
       reason: firstResult.reason,
     };
-  } catch (repairErr: any) {
-    console.warn(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: Repair attempt threw — ${repairErr?.message?.slice(0, 100)}`);
+  } catch (repairErr: unknown) {
+    const repairErrMsg = repairErr instanceof Error ? repairErr.message : String(repairErr);
+    console.warn(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: Repair attempt threw — ${repairErrMsg.slice(0, 100)}`);
 
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
       evidenceAlignmentResult: {
@@ -210,7 +212,7 @@ export async function runEvidenceAlignmentGate(
       repairAttempted: true,
       repairSucceeded: false,
       repairedFields: {},
-      reason: `${firstResult.reason} (repair failed: ${repairErr?.message?.slice(0, 100)})`,
+      reason: `${firstResult.reason} (repair failed: ${repairErrMsg.slice(0, 100)})`,
     };
   }
 }
