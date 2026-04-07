@@ -1,0 +1,60 @@
+This is strong. This is now at the level where an engineer should have very little room to wander.
+
+My read:
+
+The overall structure is good. It has:
+	•	real production evidence
+	•	correct root-cause framing
+	•	clear boundaries
+	•	explicit success criteria
+	•	scoped tasks tied to concrete files
+
+That is exactly what you want.
+
+The best part is Bug 3. You finally turned it from “something after phase_24 is broken” into a defined finalization integrity corridor with a hard terminal rule. That is the right framing.
+
+A few specific notes.
+
+For Bug 1, this is now solid. Requiring an internal reason category is the right move. That prevents the system from sliding back into a dumb boolean later. Good catch adding the audit output too. That makes the behavior inspectable instead of invisible.
+
+Only thing I’d tighten: in task 1, the test classes say “clear intent, described-ambiguous-content, genuinely-ambiguous-intent.” I would rename “clear intent” to no_ambiguity or clear_intent_non_ambiguous so the test taxonomy matches the internal return categories more cleanly. Right now you have three test classes and three return values, but the names are slightly misaligned.
+
+For Bug 2, this is exactly the right correction. “Single terminal authority” is much better than “reorder reject calls.” That wording alone will keep somebody from shipping a fake fix.
+
+The only thing I would add is one sentence making it explicit that the abort listener must become non-authoritative once timeout has claimed terminal state. You imply that already, but saying it plainly removes wiggle room.
+
+For Bug 3, this is the strongest version yet. The presence-plus-byte-length requirement is smart. That will make postmortems way better. The no-swallowed-errors language is also good.
+
+The one thing I still think you should consider adding is a named list of checkpoint event names, even if provisional. Not because the current text is unclear, but because once engineers start instrumenting, naming drift happens fast. If you want clean logs and easy searching, event names should not be improvised in implementation.
+
+Something like:
+	•	finalization_extraction_started
+	•	finalization_extraction_result
+	•	finalization_atomic_finalize_entered
+	•	finalization_db_write_attempted
+	•	finalization_db_write_result
+	•	finalization_completed_status_written
+	•	finalization_checkpoint_failed
+
+You do not have to use those exact names, but I would lock them down in the task if consistency matters.
+
+One more small thing: your terminal failure example string is useful, but I would be careful not to make it look like that exact example is the only allowed failure mode. You already imply broader named reasons, so that is probably fine, but I’d keep the implementation open to multiple explicit reasons:
+	•	extraction failed
+	•	synthesized output missing
+	•	DB write failed
+	•	status commit failed
+
+That will make the logs much more valuable than one generic finalization error code.
+
+On relevant files, looks good. The only caution is tests/serializer.test.ts may or may not be the right place for Bug 1 tests depending on the repo structure. If that is just an example anchor, fine. If not, I would prefer a dedicated ambiguity detector test file so the regression lives next to the behavior it protects.
+
+Bottom line:
+This is well-written, well-scoped, and materially better than the earlier version. I would approve this as an implementation task.
+
+Only refinements I’d still make:
+	•	rename the Bug 1 “clear intent” test bucket to align with none
+	•	explicitly state abort becomes non-authoritative after timeout claims terminal state
+	•	define the finalization checkpoint event names up front
+	•	prefer a dedicated ambiguity-detector test file over piggybacking on serializer tests if possible
+
+As written, though, this is good.
