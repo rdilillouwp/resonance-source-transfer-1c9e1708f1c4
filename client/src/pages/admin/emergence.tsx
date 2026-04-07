@@ -235,7 +235,7 @@ function getClassColor(cls: string) {
     case "E2": return "bg-indigo-500/20 text-indigo-400 border-indigo-500/30";
     case "E3": return "bg-yellow-500/20 text-yellow-400 border-yellow-500/30";
     case "E4": return "bg-pink-500/20 text-pink-400 border-pink-500/30";
-    case "E5": return "bg-[rgba(207,164,92,0.08)] text-[rgba(207,164,92,0.85)] border-[rgba(207,164,92,0.25)]";
+    case "E5": return "bg-cyan-500/20 text-cyan-400 border-cyan-500/30";
     case "E6": return "bg-orange-500/20 text-orange-400 border-orange-500/30";
     default: return "bg-zinc-500/20 text-zinc-400 border-zinc-500/30";
   }
@@ -752,12 +752,12 @@ export default function EmergenceControl() {
               return (ef.parentNodes as string[])?.map(pid => {
                 const parent = nodes.find(n => n.id === pid);
                 if (!parent) return null;
-                return <line key={`${ef.efId}-${pid}`} x1={node.x} y1={node.y} x2={parent.x} y2={parent.y} stroke="rgba(207,164,92,0.15)" strokeWidth="1" strokeDasharray="4 4" />;
+                return <line key={`${ef.efId}-${pid}`} x1={node.x} y1={node.y} x2={parent.x} y2={parent.y} stroke="rgba(0,229,255,0.15)" strokeWidth="1" strokeDasharray="4 4" />;
               });
             })}
             {nodes.map(node => (
               <g key={node.id} role="button" tabIndex={0} aria-label={`Graph node ${node.id}`} onClick={() => setSelectedGraphEf(selectedGraphEf === node.id ? null : node.id)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedGraphEf(selectedGraphEf === node.id ? null : node.id); }}} className="cursor-pointer" filter={`url(#glow-${node.cls})`} data-testid={`node-ef-${node.id}`}>
-                <circle cx={node.x} cy={node.y} r={node.r} fill={clsNodeColor[node.cls] ?? "#6b7280"} fillOpacity={selectedGraphEf === node.id ? 0.85 : 0.45} stroke={selectedGraphEf === node.id ? "rgba(207,164,92,0.8)" : clsNodeColor[node.cls] ?? "#6b7280"} strokeWidth={selectedGraphEf === node.id ? 2.5 : 1} />
+                <circle cx={node.x} cy={node.y} r={node.r} fill={clsNodeColor[node.cls] ?? "#6b7280"} fillOpacity={selectedGraphEf === node.id ? 0.85 : 0.45} stroke={selectedGraphEf === node.id ? "rgba(0,229,255,0.8)" : clsNodeColor[node.cls] ?? "#6b7280"} strokeWidth={selectedGraphEf === node.id ? 2.5 : 1} />
                 <text x={node.x} y={node.y} textAnchor="middle" dominantBaseline="middle" fontSize="8" fill="white" fontFamily="monospace" fontWeight="bold">{node.id.replace("EF-", "")}</text>
               </g>
             ))}
@@ -865,7 +865,7 @@ export default function EmergenceControl() {
 
               <div className="space-y-3" data-testid="explainer-detection-classes">
                 <div className="flex items-center gap-2">
-                  <FlaskConical className="w-4 h-4 text-[rgba(207,164,92,0.85)]" />
+                  <FlaskConical className="w-4 h-4 text-cyan-400" />
                   <h4 className="text-sm font-semibold text-white/90">Types of patterns</h4>
                 </div>
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-2">

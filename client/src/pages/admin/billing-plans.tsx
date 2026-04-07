@@ -495,7 +495,7 @@ export default function BillingPlans() {
         <Card className="glass-panel bg-gradient-to-br from-cyan-500/10 to-transparent" data-testid="stat-price-range">
           <CardContent className="p-4">
             <p className="text-xs font-mono text-white/55 uppercase tracking-wider">Price Range</p>
-            <p className="text-lg font-mono font-bold mt-1 text-[rgba(207,164,92,0.85)]">
+            <p className="text-lg font-mono font-bold mt-1 text-cyan-400">
               {plans.length > 0
                 ? `$${Math.min(...plans.map(p => parseFloat(p.monthlyPrice))).toFixed(0)} – $${Math.max(...plans.map(p => parseFloat(p.monthlyPrice))).toFixed(0)}`
                 : "$0"}
@@ -507,16 +507,16 @@ export default function BillingPlans() {
       {orgSubscriptions.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center gap-2">
-            <Shield className="w-4 h-4 text-[rgba(207,164,92,0.85)]/60" />
+            <Shield className="w-4 h-4 text-cyan-400/60" />
             <span className="text-xs font-mono text-white/55 uppercase tracking-widest">Active Subscriptions ({orgSubscriptions.length})</span>
           </div>
           {orgSubscriptions.map(sub => (
-            <Card key={sub.orgId} className="glass-panel" style={{ border: "1px solid rgba(207,164,92,0.08)" }} data-testid={`card-org-sub-${sub.orgId}`}>
+            <Card key={sub.orgId} className="glass-panel" style={{ border: "1px solid rgba(0,229,255,0.08)" }} data-testid={`card-org-sub-${sub.orgId}`}>
               <CardContent className="p-4">
                 <div className="flex items-center justify-between mb-2">
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-mono font-bold text-white/80">{sub.orgName}</span>
-                    <Badge variant="outline" className="h-4 px-1.5 text-xs font-mono text-[rgba(207,164,92,0.85)]/70 border-[rgba(207,164,92,0.25)]">
+                    <Badge variant="outline" className="h-4 px-1.5 text-xs font-mono text-cyan-400/70 border-cyan-500/20">
                       {sub.planName}
                     </Badge>
                     {sub.termsAccepted && (

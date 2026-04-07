@@ -23,15 +23,11 @@ function useSessionAdmin(): { isAdmin: boolean; inviteLabel: string | null; invi
         if (tokenRes.ok) {
           const tokenData = await tokenRes.json();
           const isAdmin = !!tokenData.isAdmin;
-          if (isAdmin) {
-            setState({ isAdmin: true, inviteLabel: null, inviteCode: null });
-            return;
-          }
           const rawCode = tokenData.inviteCode || null;
           const rawLabel = tokenData.inviteLabel || null;
-          const inviteCode = rawCode === "ADMIN" ? null : rawCode;
-          const inviteLabel = (rawLabel && /admin/i.test(rawLabel)) ? null : rawLabel;
-          setState({ isAdmin: false, inviteLabel, inviteCode });
+          const inviteCode = (rawCode === "ADMIN" || isAdmin) ? null : rawCode;
+          const inviteLabel = (rawLabel && /admin/i.test(rawLabel)) || isAdmin ? null : rawLabel;
+          setState({ isAdmin, inviteLabel, inviteCode });
         } else {
           setState(prev => ({ ...prev, isAdmin: false }));
         }
@@ -53,24 +49,17 @@ function useSessionAdmin(): { isAdmin: boolean; inviteLabel: string | null; invi
   return state;
 }
 
-function formatWatermarkDateTime(date: Date): string {
-  const datePart = date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-  const timePart = date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
-  return `${datePart} • ${timePart}`;
+function formatWatermarkDate(): string {
+  const now = new Date();
+  return now.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
 function WatermarkOverlay({ inviteLabel, inviteCode }: { inviteLabel: string | null; inviteCode: string | null }) {
-  const [dateTime, setDateTime] = useState<string>(() => formatWatermarkDateTime(new Date()));
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setDateTime(formatWatermarkDateTime(new Date()));
-    }, 60000);
-    return () => clearInterval(interval);
-  }, []);
-
-  const identifier = inviteLabel || inviteCode;
-  const text = identifier ? `${identifier} • ${dateTime}` : dateTime;
+  const parts: string[] = [];
+  if (inviteLabel) parts.push(inviteLabel);
+  if (inviteCode) parts.push(inviteCode);
+  parts.push(formatWatermarkDate());
+  const text = parts.join(" • ");
 
   return (
     <div

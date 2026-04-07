@@ -83,7 +83,7 @@ function getSeverity(action: string): "info" | "warn" | "error" | "success" {
 
 const SEVERITY_COLORS = {
   success: { dot: "#22c55e", bg: "rgba(34,197,94,0.06)", border: "rgba(34,197,94,0.15)" },
-  info: { dot: "rgba(207,164,92,0.70)", bg: "rgba(207,164,92,0.04)", border: "rgba(207,164,92,0.10)" },
+  info: { dot: "rgba(0,229,255,0.70)", bg: "rgba(0,229,255,0.04)", border: "rgba(0,229,255,0.10)" },
   warn: { dot: "#eab308", bg: "rgba(234,179,8,0.06)", border: "rgba(234,179,8,0.15)" },
   error: { dot: "#ef4444", bg: "rgba(239,68,68,0.06)", border: "rgba(239,68,68,0.15)" },
 };
@@ -97,27 +97,27 @@ function ProtocolPulse({ activeSessions, totalSessions }: { activeSessions: numb
   return (
     <div className="relative flex items-center justify-center" style={{ width: 140, height: 140 }}>
       <svg width={140} height={140} viewBox="0 0 140 140" className="absolute inset-0">
-        <circle cx="70" cy="70" r={r} fill="none" stroke="rgba(207,164,92,0.06)" strokeWidth="4" />
-        <circle cx="70" cy="70" r={r} fill="none" stroke="rgba(207,164,92,0.35)" strokeWidth="4"
+        <circle cx="70" cy="70" r={r} fill="none" stroke="rgba(0,229,255,0.06)" strokeWidth="4" />
+        <circle cx="70" cy="70" r={r} fill="none" stroke="rgba(0,229,255,0.35)" strokeWidth="4"
           strokeDasharray={circ} strokeDashoffset={offset}
           strokeLinecap="round" transform="rotate(-90 70 70)"
           className="transition-all duration-1000" />
-        <circle cx="70" cy="70" r={r + 8} fill="none" stroke="rgba(207,164,92,0.04)" strokeWidth="1" strokeDasharray="4 8" />
-        <circle cx="70" cy="70" r={r - 12} fill="none" stroke="rgba(207,164,92,0.08)" strokeWidth="1" />
+        <circle cx="70" cy="70" r={r + 8} fill="none" stroke="rgba(0,229,255,0.04)" strokeWidth="1" strokeDasharray="4 8" />
+        <circle cx="70" cy="70" r={r - 12} fill="none" stroke="rgba(0,229,255,0.08)" strokeWidth="1" />
       </svg>
       <div className="relative text-center select-none">
         <div className="font-orbitron text-2xl font-bold leading-none"
-          style={{ color: activeSessions > 0 ? "rgba(207,164,92,0.95)" : "rgba(255,255,255,0.25)" }}>
+          style={{ color: activeSessions > 0 ? "rgba(0,229,255,0.95)" : "rgba(255,255,255,0.25)" }}>
           {activeSessions}
         </div>
         <div className="text-[10px] font-mono uppercase tracking-[0.22em] mt-1"
-          style={{ color: "rgba(207,164,92,0.40)" }}>
+          style={{ color: "rgba(0,229,255,0.40)" }}>
           {activeSessions === 1 ? "ACTIVE" : "ACTIVE"}
         </div>
       </div>
       {activeSessions > 0 && (
         <div className="absolute inset-0 rounded-full animate-pulse" style={{
-          boxShadow: "0 0 30px rgba(207,164,92,0.08), inset 0 0 20px rgba(207,164,92,0.03)",
+          boxShadow: "0 0 30px rgba(0,229,255,0.08), inset 0 0 20px rgba(0,229,255,0.03)",
           pointerEvents: "none",
         }} />
       )}
@@ -146,7 +146,7 @@ function RuntimeTicker({ sessions }: { sessions: { id: number; status: string; c
       {recentEvents.map((e) => (
         <Link key={e.id} href={`/sessions/${e.id}`}>
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg shrink-0 cursor-pointer transition-all hover:scale-105"
-            style={{ background: "rgba(0,0,0,0.30)", border: "1px solid rgba(207,164,92,0.08)" }}>
+            style={{ background: "rgba(0,0,0,0.30)", border: "1px solid rgba(0,229,255,0.08)" }}>
             <div className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: e.color }} />
             <span className="text-[10px] font-mono tracking-wide" style={{ color: e.color }}>{e.label}</span>
             <span className="text-[10px] font-mono text-white/25">#{e.id}</span>
@@ -289,41 +289,14 @@ export default function Dashboard() {
     : `${issueCount} issue${issueCount !== 1 ? "s" : ""}, action needed`;
   const statusColor = systemStatus === "green" ? "#22c55e" : systemStatus === "yellow" ? "#eab308" : "#ef4444";
 
-  const avgProcessTimeMins = useMemo(() => {
-    if (!sessions?.length) return null;
-    const completed = sessions.filter(s => s.status === "completed" && s.updatedAt && s.createdAt);
-    if (!completed.length) return null;
-    const totalMs = completed.reduce((sum, s) => {
-      return sum + (new Date(s.updatedAt || s.createdAt).getTime() - new Date(s.createdAt).getTime());
-    }, 0);
-    return Math.round((totalMs / completed.length) / 60000 * 10) / 10;
-  }, [sessions]);
-
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="font-orbitron text-lg tracking-[0.18em] uppercase" style={{ color: "rgba(207,164,92,0.92)" }}>
-            DASHBOARD
-          </h1>
-          <p className="text-xs font-mono mt-0.5 tracking-widest" style={{ color: "rgba(229,233,240,0.35)" }}>
-            EXECUTION OVERVIEW · REAL-TIME STATUS
-          </p>
-        </div>
-        <div className="flex items-center gap-1" style={{ background: "rgba(207,164,92,0.05)", border: "1px solid rgba(207,164,92,0.12)", borderRadius: "4px", padding: "2px" }}>
-          {(["Live", "Last 7 Days", "All Time"] as const).map((label) => (
-            <span key={label} className="px-3 py-1 text-[10px] font-mono tracking-widest uppercase cursor-pointer transition-all"
-              style={{ color: "rgba(207,164,92,0.50)", borderRadius: "2px" }}>
-              {label}
-            </span>
-          ))}
-        </div>
-      </div>
+      <WolfPageHeader title="Dashboard" subtitle="See what's happening at a glance" icon={Activity} />
 
       <div className="rounded-xl overflow-hidden" data-testid="panel-command-center"
         style={{
-          background: "linear-gradient(135deg, rgba(207,164,92,0.03) 0%, rgba(6,10,15,0.95) 40%, rgba(207,164,92,0.02) 100%)",
-          border: "1px solid rgba(207,164,92,0.10)",
+          background: "linear-gradient(135deg, rgba(0,229,255,0.03) 0%, rgba(6,10,15,0.95) 40%, rgba(0,229,255,0.02) 100%)",
+          border: "1px solid rgba(0,229,255,0.10)",
         }}>
         <div className="p-6 flex flex-col md:flex-row items-center gap-6">
           <ProtocolPulse activeSessions={activeSessions.length} totalSessions={totalSessions} />
@@ -493,66 +466,58 @@ export default function Dashboard() {
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4" data-testid="grid-stat-cards">
+        <Link href="/settings#rules">
+          <div className="glass-panel rounded-xl p-4 cursor-pointer hover:border-primary/40 transition-all group"
+            data-testid="card-stat-protocols"
+            style={{ background: "linear-gradient(135deg, rgba(0,229,255,0.04) 0%, rgba(6,10,15,0.6) 100%)", borderLeft: "3px solid rgba(0,229,255,0.40)" }}>
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-xs font-mono tracking-wider uppercase" style={{ color: "rgba(0,229,255,0.50)" }}>Run Rules</span>
+              <List className="w-4 h-4" style={{ color: "rgba(0,229,255,0.45)" }} />
+            </div>
+            <div className="text-2xl font-bold font-orbitron" style={{ color: "rgba(0,229,255,0.90)" }}>{protocols?.length || 0}</div>
+            <div className="text-xs font-mono mt-1" style={{ color: "rgba(255,255,255,0.35)" }}>Run configurations</div>
+          </div>
+        </Link>
+
         <Link href="/sessions">
-          <div className="rounded-sm p-4 cursor-pointer transition-all group"
-            data-testid="card-stat-sessions"
-            style={{ background: "linear-gradient(135deg, rgba(207,164,92,0.06) 0%, rgba(6,10,15,0.80) 100%)", border: "1px solid rgba(207,164,92,0.18)", borderLeft: "3px solid rgba(207,164,92,0.50)" }}>
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] font-mono tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.55)" }}>Sessions</span>
-              <Activity className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.40)" }} />
+          <div className="glass-panel rounded-xl p-4 cursor-pointer hover:border-blue-500/30 transition-all group"
+            data-testid="card-stat-active"
+            style={{ background: "linear-gradient(135deg, rgba(59,130,246,0.04) 0%, rgba(6,10,15,0.6) 100%)", borderLeft: "3px solid rgba(59,130,246,0.40)" }}>
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-xs font-mono tracking-wider uppercase" style={{ color: "rgba(59,130,246,0.55)" }}>Running Now</span>
+              <Activity className="w-4 h-4" style={{ color: "rgba(59,130,246,0.50)" }} />
             </div>
-            <div className="font-orbitron text-2xl font-bold" style={{ color: "rgba(207,164,92,0.92)" }}>{totalSessions.toLocaleString()}</div>
-            <div className="text-[10px] font-mono mt-1.5" style={{ color: "rgba(229,233,240,0.35)" }}>
-              {activeSessions.length > 0 ? `${activeSessions.length} running now` : "Total protocol runs"}
+            <div className="flex items-center gap-3">
+              <div className="text-2xl font-bold font-orbitron" style={{ color: "rgba(59,130,246,0.90)" }}>{activeSessions.length}</div>
+              <MiniSparkline values={sessionSparkline} color="rgba(59,130,246,0.6)" />
             </div>
+            <div className="text-xs font-mono mt-1" style={{ color: "rgba(255,255,255,0.35)" }}>Active sessions</div>
+          </div>
+        </Link>
+
+        <Link href={lastBlocked ? `/sessions/${lastBlocked.id}` : "/sessions#activity"}>
+          <div className="glass-panel rounded-xl p-4 cursor-pointer hover:border-red-500/30 transition-all group"
+            data-testid="card-stat-hardlocked"
+            style={{ background: "linear-gradient(135deg, rgba(239,68,68,0.04) 0%, rgba(6,10,15,0.6) 100%)", borderLeft: "3px solid rgba(239,68,68,0.35)" }}>
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-xs font-mono tracking-wider uppercase" style={{ color: "rgba(239,68,68,0.55)" }}>Blocked</span>
+              <ShieldAlert className="w-4 h-4" style={{ color: "rgba(239,68,68,0.50)" }} />
+            </div>
+            <div className="text-2xl font-bold font-orbitron" style={{ color: "rgba(239,68,68,0.85)" }}>{blockedSessions.length}</div>
+            <div className="text-xs font-mono mt-1" style={{ color: "rgba(255,255,255,0.35)" }}>Runs that couldn't finish</div>
           </div>
         </Link>
 
         <Link href="/sessions#activity">
-          <div className="rounded-sm p-4 cursor-pointer transition-all group"
-            data-testid="card-stat-completion-rate"
-            style={{ background: "linear-gradient(135deg, rgba(34,197,94,0.05) 0%, rgba(6,10,15,0.80) 100%)", border: "1px solid rgba(34,197,94,0.15)", borderLeft: "3px solid rgba(34,197,94,0.40)" }}>
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] font-mono tracking-widest uppercase" style={{ color: "rgba(34,197,94,0.55)" }}>Completion Rate</span>
-              <CheckCircle2 className="w-3.5 h-3.5" style={{ color: "rgba(34,197,94,0.45)" }} />
+          <div className="glass-panel rounded-xl p-4 cursor-pointer hover:border-green-500/30 transition-all group"
+            data-testid="card-stat-completed"
+            style={{ background: "linear-gradient(135deg, rgba(34,197,94,0.04) 0%, rgba(6,10,15,0.6) 100%)", borderLeft: "3px solid rgba(34,197,94,0.35)" }}>
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-xs font-mono tracking-wider uppercase" style={{ color: "rgba(34,197,94,0.55)" }}>Completed</span>
+              <CheckCircle2 className="w-4 h-4" style={{ color: "rgba(34,197,94,0.50)" }} />
             </div>
-            <div className="font-orbitron text-2xl font-bold" style={{ color: "rgba(34,197,94,0.88)" }}>{completionRate}%</div>
-            <div className="text-[10px] font-mono mt-1.5" style={{ color: "rgba(229,233,240,0.35)" }}>
-              {completedSessions.length} of {totalSessions} sessions complete
-            </div>
-          </div>
-        </Link>
-
-        <div className="rounded-sm p-4"
-          data-testid="card-stat-avg-process-time"
-          style={{ background: "linear-gradient(135deg, rgba(59,130,246,0.05) 0%, rgba(6,10,15,0.80) 100%)", border: "1px solid rgba(59,130,246,0.14)", borderLeft: "3px solid rgba(59,130,246,0.38)" }}>
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] font-mono tracking-widest uppercase" style={{ color: "rgba(59,130,246,0.55)" }}>Avg. Process Time</span>
-            <Clock className="w-3.5 h-3.5" style={{ color: "rgba(59,130,246,0.40)" }} />
-          </div>
-          <div className="font-orbitron text-2xl font-bold" style={{ color: "rgba(59,130,246,0.88)" }}>
-            {avgProcessTimeMins !== null ? `${avgProcessTimeMins}m` : "—"}
-          </div>
-          <div className="text-[10px] font-mono mt-1.5" style={{ color: "rgba(229,233,240,0.35)" }}>
-            Per completed session
-          </div>
-        </div>
-
-        <Link href="/insights">
-          <div className="rounded-sm p-4 cursor-pointer transition-all group"
-            data-testid="card-stat-insights-generated"
-            style={{ background: "linear-gradient(135deg, rgba(139,92,246,0.05) 0%, rgba(6,10,15,0.80) 100%)", border: "1px solid rgba(139,92,246,0.14)", borderLeft: "3px solid rgba(139,92,246,0.38)" }}>
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] font-mono tracking-widest uppercase" style={{ color: "rgba(139,92,246,0.55)" }}>Insights Generated</span>
-              <BarChart3 className="w-3.5 h-3.5" style={{ color: "rgba(139,92,246,0.40)" }} />
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="font-orbitron text-2xl font-bold" style={{ color: "rgba(139,92,246,0.88)" }}>{completedSessions.length}</div>
-              <MiniSparkline values={sessionSparkline} color="rgba(139,92,246,0.6)" />
-            </div>
-            <div className="text-[10px] font-mono mt-1.5" style={{ color: "rgba(229,233,240,0.35)" }}>
-              {patternSummary?.canonGrade ?? 0} verified patterns
-            </div>
+            <div className="text-2xl font-bold font-orbitron" style={{ color: "rgba(34,197,94,0.85)" }}>{completedSessions.length}</div>
+            <div className="text-xs font-mono mt-1" style={{ color: "rgba(255,255,255,0.35)" }}>{completionRate}% completion rate</div>
           </div>
         </Link>
       </div>
@@ -645,7 +610,7 @@ export default function Dashboard() {
             onClick={() => setSessionsExpanded(e => !e)}
             className="w-full p-4 flex items-center gap-2 text-left transition-colors hover:bg-white/[0.01]"
             data-testid="button-toggle-sessions"
-            style={{ borderBottom: "1px solid rgba(207,164,92,0.08)" }}>
+            style={{ borderBottom: "1px solid rgba(0,229,255,0.08)" }}>
             <Terminal className="w-4 h-4" style={{ color: "rgba(59,130,246,0.65)" }} />
             <div>
               <span className="text-sm font-medium text-white/70">Active Runs</span>
@@ -665,7 +630,7 @@ export default function Dashboard() {
               <div className="flex flex-col items-center justify-center h-32 text-center">
                 <div className="text-xs font-mono text-white/25 mb-2">No active runs right now</div>
                 <Link href="/sessions">
-                  <Button variant="link" className="text-xs" style={{ color: "rgba(207,164,92,0.60)" }}>View All Sessions</Button>
+                  <Button variant="link" className="text-xs" style={{ color: "rgba(0,229,255,0.60)" }}>View All Sessions</Button>
                 </Link>
               </div>
             ) : (
@@ -684,7 +649,7 @@ export default function Dashboard() {
                       onClick={() => setSelectedActiveSessionId(session.id)}>
                       <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs" style={{ color: "rgba(207,164,92,0.75)" }}>
+                          <span className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.75)" }}>
                             Run #{session.id}
                           </span>
                           <StatusBadge status={session.status} />
@@ -700,7 +665,7 @@ export default function Dashboard() {
                         <div className="h-full rounded-full transition-all duration-500"
                           style={{
                             width: `${progressPct}%`,
-                            background: "linear-gradient(90deg, rgba(59,130,246,0.60) 0%, rgba(207,164,92,0.60) 100%)",
+                            background: "linear-gradient(90deg, rgba(59,130,246,0.60) 0%, rgba(0,229,255,0.60) 100%)",
                             boxShadow: "0 0 6px rgba(59,130,246,0.30)",
                           }} />
                       </div>
@@ -717,8 +682,8 @@ export default function Dashboard() {
             onClick={() => setLogsExpanded(e => !e)}
             className="w-full p-4 flex items-center gap-2 text-left transition-colors hover:bg-white/[0.01]"
             data-testid="button-toggle-logs"
-            style={{ borderBottom: "1px solid rgba(207,164,92,0.08)" }}>
-            <Clock className="w-4 h-4" style={{ color: "rgba(207,164,92,0.55)" }} />
+            style={{ borderBottom: "1px solid rgba(0,229,255,0.08)" }}>
+            <Clock className="w-4 h-4" style={{ color: "rgba(0,229,255,0.55)" }} />
             <div>
               <span className="text-sm font-medium text-white/70">Recent Activity</span>
               <span className="text-xs font-mono ml-2" style={{ color: "rgba(229,233,240,0.35)" }}>Latest events across the system</span>
@@ -753,7 +718,7 @@ export default function Dashboard() {
                         </div>
                         <div className="text-xs text-white/35 font-mono truncate mt-0.5 flex items-center gap-1.5">
                           {logIdentity?.identity && (
-                            <span className="text-[rgba(207,164,92,0.85)]/60" data-testid={`log-identity-${log.id}`}>{logIdentity.identity}</span>
+                            <span className="text-cyan-400/60" data-testid={`log-identity-${log.id}`}>{logIdentity.identity}</span>
                           )}
                           {logIdentity?.identity && logIdentity?.ip && <span className="text-white/15">·</span>}
                           {logIdentity?.ip && <span data-testid={`log-ip-${log.id}`}>{logIdentity.ip}</span>}
@@ -772,7 +737,7 @@ export default function Dashboard() {
             </div>
             <div className="mt-3 text-center">
               <Link href="/sessions#activity">
-                <Button variant="ghost" size="sm" className="text-xs font-mono" style={{ color: "rgba(207,164,92,0.50)" }}>
+                <Button variant="ghost" size="sm" className="text-xs font-mono" style={{ color: "rgba(0,229,255,0.50)" }}>
                   VIEW ALL ACTIVITY
                 </Button>
               </Link>

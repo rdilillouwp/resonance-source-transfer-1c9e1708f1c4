@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback, type CSSProperties } from "react";
 import { useToast } from "@/hooks/use-toast";
-import { CodexButton } from "@/components/codex/CodexUI";
+import CircularProtocolEngine from "@/components/CircularProtocolEngine";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import {
   SidebarInset, SidebarProvider, SidebarTrigger,
@@ -20,9 +21,9 @@ import {
 import { getDeviceInfo } from "@/components/home/types";
 import { AnimatedBackground } from "@/components/home/shared-ui";
 import { useEta } from "@/components/home/shared-ui";
+import { EngineTelemetryStrip } from "@/components/home/telemetry";
 import { AnalysisInProgressPanel } from "@/components/home/analysis-in-progress-panel";
 import { HardlockPanel } from "@/components/home/hardlock-panel";
-import { ProtocolManifest } from "@/components/home/protocol-manifest";
 import { MultiModelComparisonView } from "@/components/home/multi-model-comparison";
 import { ComparisonPanels } from "@/components/home/comparison-panels";
 import { PhaseExecutionTimeline, ExecutionProofPanel, ExecutionTracePanel } from "@/components/home/execution-panels";
@@ -30,7 +31,7 @@ import { RawPhaseOutputs, SystemModeArtifacts } from "@/components/home/system-m
 import { ProviderPanel } from "@/components/home/provider-panel";
 import { CommandInput } from "@/components/home/command-input";
 import { RuntimeOverviewSection } from "@/components/home/runtime-overview";
-import { PublicSidebar } from "@/components/home/public-sidebar";
+import { PublicSidebar, NAV_ITEMS } from "@/components/home/public-sidebar";
 import { ReviewGate } from "@/components/home/review-gate";
 import { InviteGate } from "@/components/home/invite-gate";
 import { ApiAccessRequestDialog } from "@/components/home/modals";
@@ -38,9 +39,8 @@ import { POLLING_INTERVAL_ACTIVE_MS, POLLING_INTERVAL_IDLE_MS } from "@shared/co
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { AttestationSummary } from "@/components/shared/attestation-summary";
 import { LegalFooterLinks } from "@/components/legal-footer";
+import { WheelLegend } from "@/components/home/wheel-legend";
 import { PhaseDetailPanel } from "@/components/resonance/PhaseDetailPanel";
-import { CodexGyroCone } from "@/components/resonance/CodexGyroCone";
-import type { ConeTier } from "@/components/resonance/coneConfig";
 import { useAuth } from "@/lib/auth";
 import { PublicMobileBottomNav } from "@/components/home/public-mobile-nav";
 import { SystemStatusBar } from "@/components/home/status-bar";
@@ -212,8 +212,6 @@ export default function PublicHome() {
   const analysisPanelTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [stopping, setStopping] = useState(false);
   const [resultTab, setResultTab] = useState<ResultTab>("results");
-  const [engineTiers, setEngineTiers] = useState<ConeTier[]>([]);
-  const focusTierFnRef = useRef<((i: number) => void) | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const runStartRef = useRef<number | null>(null);
@@ -650,16 +648,10 @@ export default function PublicHome() {
           prevCompletedRef.current = newCount;
         }
 
-        // Task #521: isDelivered is true as soon as the delivery gate passes,
-        // before post-processing completes. Timer stops at delivery, not at post-processing end.
-        const isDelivered = data.isDelivered === true;
         const isTerminal = data.status === "completed" || data.status === "completed_with_errors" || data.status === "hardlocked" || data.status === "hardlocked_reviewable" || data.status === "knowledge_gap" || data.status === "cancelled" || data.status === "failed";
-        if (isDelivered || isTerminal) {
+        if (isTerminal) {
           if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
-          if (data.serverStartedAt && data.deliveredAt) {
-            // Prefer deliveredAt (when output was frozen) over serverCompletedAt (post-processing end)
-            setElapsedSeconds(Math.floor((data.deliveredAt - data.serverStartedAt) / 1000));
-          } else if (data.serverStartedAt && data.serverCompletedAt) {
+          if (data.serverStartedAt && data.serverCompletedAt) {
             setElapsedSeconds(Math.floor((data.serverCompletedAt - data.serverStartedAt) / 1000));
           }
           pollingStartTimeRef.current = null;
@@ -1118,7 +1110,7 @@ export default function PublicHome() {
 
 
   const isRunActive = runState === "running" || runState === "completed" || runState === "completed_with_errors" || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap" || runState === "failed";
-  const isFinished  = runState === "completed" || runState === "completed_with_errors" || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap" || runState === "failed" || runState === "error";
+  const isFinished  = runState === "completed" || runState === "completed_with_errors" || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap";
 
   useEffect(() => {
     if (runState === "running") {
@@ -1162,8 +1154,6 @@ export default function PublicHome() {
     return Math.min((completedCount + 0.5) / mainRoutePhaseCount, 1);
   }, [completedCount, mainRoutePhaseCount, runState, synthesizing]);
 
-  const narrowRails = typeof window !== "undefined" && window.innerWidth < 640;
-
   const [execEngineSize, setExecEngineSize] = useState(() => {
     const w = typeof window !== "undefined" ? window.innerWidth : 1024;
     const h = typeof window !== "undefined" ? window.innerHeight : 800;
@@ -1171,19 +1161,19 @@ export default function PublicHome() {
     if (w < 480 || h < 500) size = 260;
     else if (w < 640) size = Math.min(w - 32, 340);
     else if (w < 1024) size = 400;
-    else size = 540;
-    return Math.min(size, Math.floor(h * 0.72));
+    else size = 480;
+    return Math.min(size, Math.floor(h * 0.55));
   });
 
   useEffect(() => {
     function handleResize() {
       const w = window.innerWidth;
       const h = window.innerHeight;
-      let size = 540;
+      let size = 480;
       if (w < 480 || h < 500) size = 260;
       else if (w < 640) size = Math.min(w - 32, 340);
       else if (w < 1024) size = 400;
-      setExecEngineSize(Math.min(size, Math.floor(h * 0.72)));
+      setExecEngineSize(Math.min(size, Math.floor(h * 0.55)));
     }
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
@@ -1250,92 +1240,37 @@ export default function PublicHome() {
 
         <SidebarInset className="flex flex-col flex-1 min-h-0 overflow-hidden relative z-10">
           <SystemStatusBar />
-          <header className="grid grid-cols-[1fr_auto_1fr] items-center px-4 py-2 shrink-0"
-            style={{ background: "rgba(4,6,10,0.97)", borderBottom: "1px solid rgba(207,164,92,0.12)" }}>
-            {/* Left: sidebar trigger + session chip when run is active */}
-            <div className="flex items-center gap-2.5 min-w-0">
-              <SidebarTrigger style={{ color: "rgba(207,164,92,0.45)" }} className="shrink-0 hover:text-[rgba(207,164,92,0.8)] transition-colors duration-200" data-testid="button-sidebar-toggle" />
-              <div className="h-3.5 w-px shrink-0" style={{ background: "rgba(207,164,92,0.12)" }} />
-              {isRunActive && sessionId ? (
-                <span
-                  data-testid="badge-session-id"
-                  className="hidden sm:flex items-center gap-1.5 font-mono text-[10px] tracking-[0.14em] uppercase px-2 py-0.5 rounded-sm"
-                  style={{ background: "rgba(207,164,92,0.07)", color: "rgba(207,164,92,0.70)", border: "1px solid rgba(207,164,92,0.18)" }}
-                >
-                  <span style={{ color: "rgba(207,164,92,0.40)" }}>SESSION</span>
-                  <span>#{sessionId}</span>
-                </span>
-              ) : (
-                <span className="font-orbitron text-[10px] uppercase tracking-[0.18em] hidden sm:block truncate" style={{ color: "rgba(207,164,92,0.40)" }}>
-                  {activeSection === "execution" ? "Analyze" : "Overview"}
-                </span>
-              )}
+          <header className="grid grid-cols-[1fr_auto_1fr] items-center px-4 py-2.5 shrink-0 backdrop-blur-sm"
+            style={{ background: "rgba(8,11,16,0.92)", borderBottom: "1px solid rgba(0,229,255,0.08)" }}>
+            <div className="flex items-center gap-3 min-w-0">
+              <SidebarTrigger style={{ color: "rgba(0,229,255,0.3)" }} className="shrink-0 hover:text-[#00e5ff]/50 transition-colors duration-200" data-testid="button-sidebar-toggle" />
+              <div className="h-4 w-px shrink-0" style={{ background: "rgba(0,229,255,0.10)" }} />
+              <span className="font-orbitron text-[11px] uppercase tracking-[0.2em] hidden sm:block truncate" style={{ color: "rgba(0,229,255,0.7)" }}>
+                {NAV_ITEMS.find(n => n.key === activeSection)?.label ?? "Overview"}
+              </span>
             </div>
-
-            {/* Center: RESONANCE wordmark */}
-            <div className="flex flex-col items-center justify-center px-4">
-              <span className="font-orbitron text-[13px] md:text-[15px] tracking-[0.28em] uppercase whitespace-nowrap font-bold" style={{ color: "rgba(207,164,92,0.90)", textShadow: "0 0 28px rgba(207,164,92,0.22), 0 0 8px rgba(207,164,92,0.10)" }}>
+            <div className="hidden md:flex items-center justify-center px-4">
+              <span className="font-orbitron text-[12px] tracking-[0.22em] uppercase whitespace-nowrap" style={{ color: "rgba(0,229,255,0.55)" }}>
                 RESONANCE
               </span>
-              <span className="hidden md:block font-mono text-[9px] tracking-[0.22em] uppercase mt-0.5" style={{ color: "rgba(207,164,92,0.32)" }}>
-                VERITAS OMNIA VINCIT
-              </span>
             </div>
-
-            {/* Right: run state badge or user info */}
-            <div className="flex items-center justify-end gap-2">
-              {/* Run state badge — always visible; shows READY when idle */}
-              {(() => {
-                const isHardlocked = runState === "hardlocked" || runState === "hardlocked_reviewable";
-                const isCompleted  = runState === "completed" || runState === "completed_with_errors";
-                const isRetrying   = runState === "running" && enginePhaseTimeline.some(p => p.state === "retry");
-                const isKnowledgeGap = runState === "knowledge_gap";
-                const isError      = runState === "error";
-                const label = synthesizing ? "SYNTHESIZING"
-                  : isRetrying ? "RETRYING"
-                  : runState === "running" ? "RUNNING"
-                  : isHardlocked ? "HARDLOCK"
-                  : isKnowledgeGap ? "KNOWLEDGE GAP"
-                  : isCompleted ? "APPROVED"
-                  : (runState === "failed" || isError) ? "FAILED"
-                  : "READY";
-                const color = synthesizing ? "#a855f7"
-                  : isRetrying ? "#f59e0b"
-                  : runState === "running" ? "rgba(207,164,92,0.90)"
-                  : isHardlocked ? "#dc2626"
-                  : isKnowledgeGap ? "#f59e0b"
-                  : isCompleted ? "#36d7b7"
-                  : (runState === "failed" || isError) ? "#dc2626"
-                  : "rgba(207,164,92,0.7)";
-                const bg = synthesizing ? "rgba(168,85,247,0.10)"
-                  : isRetrying ? "rgba(245,158,11,0.10)"
-                  : runState === "running" ? "rgba(207,164,92,0.08)"
-                  : isHardlocked ? "rgba(220,38,38,0.10)"
-                  : isKnowledgeGap ? "rgba(245,158,11,0.10)"
-                  : isCompleted ? "rgba(54,215,183,0.10)"
-                  : (runState === "failed" || isError) ? "rgba(220,38,38,0.10)"
-                  : "rgba(207,164,92,0.07)";
-                return (
-                  <span
-                    data-testid="badge-run-state"
-                    className="hidden sm:flex items-center gap-1.5 font-mono text-[10px] tracking-[0.16em] uppercase px-2.5 py-1 rounded-sm"
-                    style={{ background: bg, color, border: `1px solid ${color}30`, boxShadow: `0 0 12px ${color}18` }}
-                  >
-                    <span className="w-1.5 h-1.5 rounded-full inline-block" style={{ background: color, boxShadow: `0 0 6px ${color}` }} />
-                    {label}
-                  </span>
-                );
-              })()}
-              {/* User badge — non-admin users with code */}
+            <div className="flex items-center justify-end col-start-3">
               {!isAdmin && (userLabel || userCode) && remainingUses !== null && maxUses !== null && (
                 <a href="/profile" data-testid="badge-header-user"
-                  className="hidden lg:flex items-center gap-1.5 font-mono text-[10px] tracking-wider px-2 py-0.5 rounded-sm cursor-pointer transition-all duration-200 truncate hover:brightness-125"
-                  style={{ background: "rgba(207,164,92,0.06)", color: "rgba(207,164,92,0.55)", border: "1px solid rgba(207,164,92,0.15)" }}
+                  className="hidden sm:flex items-center gap-1.5 font-mono text-[10px] tracking-wider px-2.5 py-1 rounded-md cursor-pointer transition-all duration-200 truncate hover:brightness-125"
+                  style={{ background: "rgba(0,229,255,0.10)", color: "rgba(0,229,255,0.75)", border: "1px solid rgba(0,229,255,0.22)", boxShadow: "0 0 10px rgba(0,229,255,0.06)", backdropFilter: "blur(6px)" }}
                   onClick={(e) => { e.preventDefault(); window.history.pushState({}, "", "/profile"); window.dispatchEvent(new PopStateEvent("popstate")); }}>
-                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <circle cx="12" cy="7" r="4"/><path d="M5.5 21a6.5 6.5 0 0 1 13 0"/>
                   </svg>
-                  {userLabel || userCode} · {remainingUses}/{maxUses}
+                  {userLabel || userCode} · {remainingUses}/{maxUses}{codeExpiresAt && (() => {
+                    const remaining = new Date(codeExpiresAt).getTime() - Date.now();
+                    if (remaining <= 0) return " · Expired";
+                    const days = Math.floor(remaining / (1000 * 60 * 60 * 24));
+                    const hours = Math.floor((remaining % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+                    if (days > 0) return ` · ${days}d left`;
+                    return ` · ${hours}h left`;
+                  })()}
                 </a>
               )}
             </div>
@@ -1358,21 +1293,22 @@ export default function PublicHome() {
                   {!returningChecking && returningPhases !== null && (
                     <div data-testid="view-results-readonly" className="space-y-4">
                       <div data-testid="banner-returning-user" className="flex items-center gap-3 px-4 py-3 rounded-xl glass-panel"
-                        style={{ border: "1px solid rgba(207,164,92,0.20)", background: "rgba(207,164,92,0.04)" }}>
-                        <CheckCheck className="w-4 h-4 shrink-0" style={{ color: "rgba(207,164,92,0.90)" }} />
+                        style={{ border: "1px solid rgba(0,229,255,0.20)", background: "rgba(0,229,255,0.04)" }}>
+                        <CheckCheck className="w-4 h-4 shrink-0" style={{ color: "#00e5ff" }} />
                         <div className="flex-1 min-w-0">
                           <span className="text-xs font-mono text-white/75">You're viewing your previous analysis. Your results are permanent.</span>
                         </div>
-                        <CodexButton
+                        <Button
                           onClick={handleNewRun}
-                          variant="ghost"
+                          variant="outline"
                           size="sm"
                           data-testid="button-new-run-returning"
                           disabled={newRunLoading}
+                          className="shrink-0 border-[#00e5ff]/20 text-[#00e5ff]/80 hover:text-[#00e5ff] hover:border-[#00e5ff]/40 font-mono text-xs"
                         >
                           {newRunLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3 mr-1.5" />}
                           {newRunLoading ? "Preparing…" : "New Run"}
-                        </CodexButton>
+                        </Button>
                       </div>
                       {useCount !== null && maxUses !== null && !isAdmin && (
                         <div className="text-[11px] font-mono text-white/40 text-center" data-testid="text-returning-session-fraction">
@@ -1511,42 +1447,43 @@ export default function PublicHome() {
                         </div>
                       )}
                       {bypassResult && (
-                        <div data-testid="panel-bypass-result" className="glass-panel rounded-xl p-5 space-y-3 animate-fade-up" style={{ border: "1px solid rgba(207,164,92,0.18)", background: "rgba(207,164,92,0.03)" }}>
+                        <div data-testid="panel-bypass-result" className="glass-panel rounded-xl p-5 space-y-3 animate-fade-up" style={{ border: "1px solid rgba(0,229,255,0.18)", background: "rgba(0,229,255,0.03)" }}>
                           <div className="flex items-center gap-2 mb-1">
-                            <CheckCircle2 className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.7)" }} />
-                            <span data-testid="text-bypass-label" className="text-[10px] font-mono uppercase tracking-wider" style={{ color: "rgba(207,164,92,0.55)" }}>{bypassResult.label}</span>
+                            <CheckCircle2 className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.7)" }} />
+                            <span data-testid="text-bypass-label" className="text-[10px] font-mono uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.55)" }}>{bypassResult.label}</span>
                           </div>
                           <div data-testid="text-bypass-result" className="text-2xl font-mono font-bold" style={{ color: "rgba(255,255,255,0.92)" }}>{bypassResult.result}</div>
-                          <CodexButton
+                          <Button
                             onClick={() => { setBypassResult(null); setInput(""); }}
-                            variant="ghost"
+                            variant="outline"
                             size="sm"
                             data-testid="button-bypass-new-run"
+                            className="border-white/10 text-white/55 hover:text-white/75 font-mono text-xs"
                           >
                             <RefreshCw className="w-3 h-3 mr-1.5" />
                             New Run
-                          </CodexButton>
+                          </Button>
                         </div>
                       )}
                       {viewOnly && !isAdmin && runState === "idle" && (
-                        <div data-testid="view-only-new-run" className="glass-panel rounded-xl p-4 space-y-3" style={{ borderColor: "rgba(207,164,92,0.15)" }}>
+                        <div data-testid="view-only-new-run" className="glass-panel rounded-xl p-4 space-y-3" style={{ borderColor: "rgba(0,229,255,0.15)" }}>
                           <div className="flex items-center gap-2">
-                            <RefreshCw className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.88)" }} />
+                            <RefreshCw className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.88)" }} />
                             <span className="text-xs font-mono" style={{ color: "rgba(255,255,255,0.5)" }}>
                               Your previous run is complete. {originalCode && useCount !== null && maxUses !== null
                                 ? `Session ${useCount}/${maxUses}.`
                                 : ""}
                             </span>
                           </div>
-                          <CodexButton
+                          <Button
                             onClick={handleNewRun}
-                            variant="ghost"
+                            variant="outline"
                             data-testid="button-new-run-viewonly"
                             disabled={newRunLoading}
-                            className="w-full"
+                            className="w-full border-white/10 text-white/55 hover:text-white/75 font-mono text-xs"
                           >
                             {newRunLoading ? "Preparing new run…" : "Start New Run"}
-                          </CodexButton>
+                          </Button>
                         </div>
                       )}
                     </>
@@ -1559,7 +1496,7 @@ export default function PublicHome() {
                         <div className="text-sm font-bold text-yellow-400/80 mb-1">Connection Error</div>
                         <div className="text-xs text-white/55 font-mono">{error}</div>
                       </div>
-                      <CodexButton onClick={handleReset} variant="ghost" size="sm" className="ml-auto shrink-0" data-testid="button-reset-error">Reset</CodexButton>
+                      <Button onClick={handleReset} variant="outline" size="sm" className="ml-auto shrink-0 text-xs border-white/10" data-testid="button-reset-error">Reset</Button>
                     </div>
                   )}
 
@@ -1570,7 +1507,7 @@ export default function PublicHome() {
                         <div className="text-sm font-bold text-red-400/80 mb-1">Analysis Failed</div>
                         <div className="text-xs text-white/55 font-mono">{error}</div>
                       </div>
-                      <CodexButton onClick={handleReset} variant="ghost" size="sm" className="ml-auto shrink-0" data-testid="button-try-again">Try Again</CodexButton>
+                      <Button onClick={handleReset} variant="outline" size="sm" className="ml-auto shrink-0 text-xs border-white/10" data-testid="button-try-again">Try Again</Button>
                     </div>
                   )}
 
@@ -1586,93 +1523,59 @@ export default function PublicHome() {
                       )}
                       {/* ── Engine Chamber — visible only during/after execution ── */}
                       {(runState === "running" || runState === "failed" || isFinished) && (
-                        <div ref={inlineEngineRef} className="flex gap-4 items-start animate-fade-up relative" data-testid="panel-circular-engine" id="resonance-wheel"
-                          style={{ marginBottom: 0 }}>
-
-                          {/* Cone engine — center */}
-                          <div className="flex flex-col items-center flex-1"
-                            style={{ background: "radial-gradient(ellipse at 50% 55%, rgba(207,164,92,0.04) 0%, transparent 65%)" }}>
-                            <CodexGyroCone
-                              phaseTimeline={enginePhaseTimeline}
-                              runState={runState}
-                              completedCount={completedCount}
-                              size={execEngineSize}
-                              onCenterClick={() => setPhaseDetailOpen(true)}
-                              synthesizing={synthesizing}
-                              elapsedSeconds={elapsedSeconds}
-                              etaSecs={etaSecs}
-                              onTiersChange={setEngineTiers}
-                              onRegisterFocusTier={fn => { focusTierFnRef.current = fn; }}
-                            />
-                            {/* Stop button — below the cone on all screens */}
-                            {runState === "running" && !isFinished && (
-                              <div className="flex justify-center mt-3">
-                                <button
-                                  onClick={() => setShowStopConfirm(true)}
-                                  disabled={stopping}
-                                  data-testid="button-stop-run"
-                                  className="flex items-center gap-1.5 px-3 py-1 rounded-sm transition-colors font-mono text-[11px] uppercase tracking-widest"
-                                  style={{ color: "rgba(220,38,38,0.65)", border: "1px solid rgba(220,38,38,0.22)" }}
-                                  onMouseEnter={e => { e.currentTarget.style.color = "rgba(220,38,38,0.92)"; e.currentTarget.style.borderColor = "rgba(220,38,38,0.45)"; }}
-                                  onMouseLeave={e => { e.currentTarget.style.color = "rgba(220,38,38,0.65)"; e.currentTarget.style.borderColor = "rgba(220,38,38,0.22)"; }}
-                                >
-                                  <Square className="w-2.5 h-2.5" />
-                                  {stopping ? "Stopping…" : "Stop"}
-                                </button>
-                              </div>
-                            )}
+                        <div ref={inlineEngineRef} className="flex flex-col items-center animate-fade-up" data-testid="panel-circular-engine" id="resonance-wheel"
+                          style={{ background: "radial-gradient(ellipse at 50% 60%, rgba(0,229,255,0.04) 0%, transparent 65%)", marginBottom: 0 }}>
+                          <div className="flex justify-end w-full px-2 mb-1">
+                            <WheelLegend />
                           </div>
-
-                          {/* PROTOCOL EXECUTION MANIFEST — right panel, md+ only (replaces Processing Tiers tier-level view) */}
-                          {enginePhaseTimeline.length > 0 && (
-                            <div className="hidden md:block shrink-0 pt-2" style={{ width: 220 }}>
-                              <ProtocolManifest
-                                phaseTimeline={enginePhaseTimeline}
-                                runState={runState}
-                                synthesizing={synthesizing}
-                                elapsedSeconds={elapsedSeconds}
-                                compact={true}
-                              />
-                            </div>
-                          )}
-                        </div>
-                      )}
-                      {/* Progress bar (sr/test ref, visually handled by AnalysisSpine rail) */}
-                      {runState === "running" && (
-                        <div
-                          data-testid="progress-bar"
-                          aria-hidden="true"
-                          style={{
-                            position: "absolute", height: 0, width: 0, overflow: "hidden",
-                            pointerEvents: "none",
-                          }}
-                        />
-                      )}
-
-                      {/* Mobile manifest — shown below cone on small screens (md panel hidden) */}
-                      {enginePhaseTimeline.length > 0 && (
-                        <div className="md:hidden mt-2">
-                          <ProtocolManifest
+                          <CircularProtocolEngine
                             phaseTimeline={enginePhaseTimeline}
                             runState={runState}
+                            completedCount={completedCount}
+                            size={execEngineSize}
+                            onCenterClick={() => setPhaseDetailOpen(true)}
                             synthesizing={synthesizing}
-                            elapsedSeconds={elapsedSeconds}
-                            compact={true}
                           />
                         </div>
                       )}
 
+                      {/* ── Engine Telemetry Strip — visible during/after execution ── */}
+                      {(runState === "running" || isFinished) && (
+                        <div className="rounded-lg overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.12)" }}>
+                          <EngineTelemetryStrip
+                            runState={runState}
+                            completedCount={completedCount}
+                            totalPhases={status?.routePhaseCount ?? TOTAL_PHASES}
+                            elapsedSeconds={elapsedSeconds}
+                            provider={provider}
+                            stopping={stopping}
+                            onStop={() => setShowStopConfirm(true)}
+                            sessionId={sessionId}
+                            etaSecs={etaSecs}
+                            synthesizing={synthesizing}
+                            outputStatus={status?.outputStatus}
+                            finalStatus={status?.finalStatus}
+                          />
+                          {runState === "running" && (
+                            <div className="h-0.5 overflow-hidden" style={{ background: "rgba(0,229,255,0.06)" }}>
+                              <div className="h-full transition-all duration-700"
+                                data-testid="progress-bar"
+                                style={{
+                                  width: `${smoothProgress * 100}%`,
+                                  background: "linear-gradient(90deg, rgba(0,229,255,0.88) 0%, #00e5ff 100%)",
+                                }} />
+                            </div>
+                          )}
+                        </div>
+                      )}
+
                       {runState === "hardlocked" && (
-                        <HardlockPanel
-                          hardlockReason={status?.hardlockReason ?? null}
-                          isAdmin={isAdmin}
-                          phaseNumber={enginePhaseTimeline.find(p => p.state === "hardlock")?.phaseNumber as number | undefined}
-                        />
+                        <HardlockPanel hardlockReason={status?.hardlockReason ?? null} isAdmin={isAdmin} />
                       )}
 
                       {/* ── Result Tabs — visible when run is active or finished ── */}
                       {isRunActive && (() => {
-                        const hasDiffContent = isFinished && !!status?.standardOutput && !!status?.protocolOutput;
+                        const hasDiffContent = runState === "completed" && !!status?.standardOutput && !!status?.protocolOutput;
                         const hasCertContent = isFinished;
                         const tabs: { key: ResultTab; label: string }[] = [
                           { key: "results", label: "Results" },
@@ -1733,7 +1636,7 @@ export default function PublicHome() {
                         return (
                           <div
                             className="flex items-stretch overflow-x-auto scrollbar-hide rounded-xl"
-                            style={{ background: "rgba(0,0,0,0.35)", border: `1px solid ${isDone ? "rgba(207,164,92,0.20)" : "rgba(207,164,92,0.10)"}` }}
+                            style={{ background: "rgba(0,0,0,0.35)", border: `1px solid ${isDone ? "rgba(0,229,255,0.20)" : "rgba(0,229,255,0.10)"}` }}
                             data-testid="result-tabs" id="output-area"
                           >
                             {tabs.map((tab, idx) => {
@@ -1755,7 +1658,6 @@ export default function PublicHome() {
                                     borderRight: idx < tabs.length - 1 ? "1px solid rgba(255,255,255,0.06)" : "none",
                                     boxShadow: isActiveTab ? colors.glow : "none",
                                     transition: "background 0.4s ease, color 0.4s ease, border-color 0.4s ease, box-shadow 0.4s ease",
-                                    touchAction: "manipulation",
                                   }}
                                 >
                                   {tabDone && <span style={{ marginRight: 6, fontSize: 12, opacity: isActiveTab ? 1 : 0.6 }}>✓</span>}
@@ -1779,25 +1681,25 @@ export default function PublicHome() {
                         />
                       ) : outputMode === "system" || runState === "running" || analysisPanelLocked ? (
                         <div className="flex flex-col gap-4">
-                          {/* AnalysisInProgressPanel: only shown post-run (during run the AnalysisSpine right rail handles this) */}
-                          {analysisPanelLocked && isFinished && (
-                            <AnalysisInProgressPanel
-                              runState={runState}
-                              status={status}
-                              elapsedSeconds={elapsedSeconds}
-                              etaSecs={etaSecs}
-                              isAdmin={isAdmin}
-                              sessionId={sessionId}
-                              synthesizing={synthesizing}
-                              synthesisPassed={status?.synthesisPassed}
-                              notifyEmail={notifyEmail}
-                              onNotifyEmailChange={setNotifyEmail}
-                            />
-                          )}
-                          {(runState === "running" || analysisPanelLocked) && pollWarning && (
-                            <div data-testid="poll-warning-banner" className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-200">
-                              {pollWarning}
-                            </div>
+                          {(runState === "running" || analysisPanelLocked) && (
+                            <>
+                              <AnalysisInProgressPanel
+                                runState={runState}
+                                status={status}
+                                elapsedSeconds={elapsedSeconds}
+                                etaSecs={etaSecs}
+                                isAdmin={isAdmin}
+                                sessionId={sessionId}
+                                synthesizing={synthesizing}
+                                notifyEmail={notifyEmail}
+                                onNotifyEmailChange={setNotifyEmail}
+                              />
+                              {pollWarning && (
+                                <div data-testid="poll-warning-banner" className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-200">
+                                  {pollWarning}
+                                </div>
+                              )}
+                            </>
                           )}
                           <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} activeTab={isFinished ? resultTab : undefined} etaSecs={etaSecs} onInteractionSignal={handleInteractionSignal} interactionSignal={interactionSignal} showInteraction={executionMode === "analyze"} synthesizing={synthesizing} userInput={input} />
                         </div>
@@ -1854,29 +1756,30 @@ export default function PublicHome() {
 
                       {isFinished && (
                         <div className="space-y-3">
-                          <CodexButton
+                          <Button
                             onClick={isAdmin ? handleReset : handleNewRun}
                             data-testid="button-run-again"
                             disabled={newRunLoading}
-                            variant="primary"
-                            className="w-full"
+                            className="w-full font-orbitron text-[12px] tracking-widest"
+                            style={{ background: "#00e5ff", color: "#0b0f14", boxShadow: "0 0 16px rgba(0,229,255,0.20)" }}
                           >
                             {newRunLoading ? "Preparing new run…" : "RUN ANOTHER ANALYSIS"}
-                          </CodexButton>
+                          </Button>
 
                           {!isAdmin && !reviewSubmitted && !showFeedbackForm && !feedbackDismissed && (
-                            <div className="glass-panel rounded-xl p-4 flex items-center justify-between gap-3" style={{ borderColor: "rgba(207,164,92,0.10)" }} data-testid="widget-feedback-prompt">
+                            <div className="glass-panel rounded-xl p-4 flex items-center justify-between gap-3" style={{ borderColor: "rgba(0,229,255,0.10)" }} data-testid="widget-feedback-prompt">
                               <span className="text-xs font-mono text-white/55">Was this useful? Help improve the system.</span>
                               <div className="flex items-center gap-2 shrink-0">
-                                <CodexButton
-                                  variant="ghost"
+                                <Button
+                                  variant="outline"
                                   size="sm"
                                   data-testid="button-leave-feedback"
                                   onClick={() => setShowFeedbackForm(true)}
+                                  className="border-white/10 text-white/55 hover:text-white/75 font-mono text-xs"
                                 >
                                   <MessageSquare className="w-3 h-3 mr-1.5" />
                                   Leave Feedback
-                                </CodexButton>
+                                </Button>
                                 <button
                                   data-testid="button-dismiss-feedback"
                                   onClick={() => setFeedbackDismissed(true)}
@@ -1897,8 +1800,8 @@ export default function PublicHome() {
                           )}
 
                           {!isAdmin && reviewSubmitted && (
-                            <div className="glass-panel rounded-xl p-4 flex items-center gap-3" style={{ borderColor: "rgba(207,164,92,0.20)" }}>
-                              <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: "rgba(207,164,92,0.70)" }} />
+                            <div className="glass-panel rounded-xl p-4 flex items-center gap-3" style={{ borderColor: "rgba(0,229,255,0.20)" }}>
+                              <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: "rgba(0,229,255,0.70)" }} />
                               <span className="text-xs font-mono text-white/55">Review submitted. Thank you for your response.</span>
                             </div>
                           )}
@@ -1960,23 +1863,25 @@ export default function PublicHome() {
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2 sm:gap-2">
-            <CodexButton
-              variant="ghost"
+            <Button
+              variant="outline"
               size="sm"
+              className="border-white/10 text-white/55 hover:text-white/70 font-mono text-xs"
               onClick={() => setShowStopConfirm(false)}
               data-testid="button-cancel-stop"
             >
               Continue Running
-            </CodexButton>
-            <CodexButton
+            </Button>
+            <Button
               size="sm"
-              variant="danger"
+              variant="destructive"
+              className="font-mono text-xs"
               onClick={handleStop}
               disabled={stopping}
               data-testid="button-confirm-stop"
             >
               {stopping ? <><Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />Stopping...</> : <><Square className="w-3.5 h-3.5 mr-1.5" />Stop & Go Home</>}
-            </CodexButton>
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -2051,76 +1956,71 @@ export default function PublicHome() {
             title="Drag to reposition · Click to view phases"
             role="button"
           >
-            {(() => {
-              const arcR = cogSz / 2 - 8;
-              const circ = 2 * Math.PI * arcR;
-              const prog = mainRoutePhaseCount > 0 ? Math.min(completedCount / mainRoutePhaseCount, 1) : 0;
-              const dashOffset = circ * (1 - prog);
-              const cx = cogSz / 2;
-              const isComplete = runState === "completed" || runState === "completed_with_errors";
-              const arcColor = isComplete ? "rgba(207,164,92,0.55)" : "rgba(207,164,92,0.92)";
-              const elapsedLabel = elapsedSeconds > 0 ? fmtTimeThumb(elapsedSeconds) : "--:--";
-              const etaLabel = synthesizing ? "Synthesizing"
-                : isComplete ? "Done"
-                : etaSecs === "calculating" ? "Calculating…"
-                : etaSecs === "imminent" ? "Any moment…"
-                : typeof etaSecs === "number" && etaSecs > 5 ? `~${fmtTimeThumb(Math.round(etaSecs))} left`
-                : null;
-              return (
-                <svg
-                  width={cogSz}
-                  height={cogSz}
-                  style={{
-                    borderRadius: "50%",
-                    background: "radial-gradient(circle at 50% 50%, rgba(207,164,92,0.06) 0%, rgba(8,11,16,0.93) 70%)",
-                    backdropFilter: "blur(18px)",
-                    WebkitBackdropFilter: "blur(18px)",
-                    border: "1px solid rgba(207,164,92,0.18)",
-                    boxShadow: "0 0 12px rgba(207,164,92,0.12), 0 4px 20px rgba(0,0,0,0.55)",
-                    display: "block",
-                    flexShrink: 0,
-                  }}
-                  data-testid="svg-thumb-progress"
-                >
-                  <circle cx={cx} cy={cx} r={arcR} fill="none" stroke="rgba(207,164,92,0.10)" strokeWidth={3.5} />
-                  <circle
-                    cx={cx} cy={cx} r={arcR}
-                    fill="none"
-                    stroke={arcColor}
-                    strokeWidth={3.5}
-                    strokeLinecap="round"
-                    strokeDasharray={`${circ} ${circ}`}
-                    strokeDashoffset={dashOffset}
-                    transform={`rotate(-90 ${cx} ${cx})`}
-                    style={{ transition: "stroke-dashoffset 0.9s ease", filter: "drop-shadow(0 0 4px rgba(207,164,92,0.55))" }}
-                  />
-                  <text
-                    x={cx} y={etaLabel ? cx - 2 : cx + 5}
-                    textAnchor="middle"
-                    fontFamily="'Courier New', monospace"
-                    fontSize={cogSz >= 110 ? 14 : 12}
-                    fontWeight="bold"
-                    fill="rgba(207,164,92,0.95)"
-                    style={{ textShadow: "0 0 8px rgba(207,164,92,0.7)" }}
-                    data-testid="text-thumb-elapsed"
-                  >
-                    {elapsedLabel}
-                  </text>
-                  {etaLabel && (
-                    <text
-                      x={cx} y={cx + 13}
-                      textAnchor="middle"
-                      fontFamily="'Courier New', monospace"
-                      fontSize={cogSz >= 110 ? 8 : 7}
-                      fill="rgba(207,164,92,0.55)"
-                      data-testid="text-floating-thumb-eta"
-                    >
-                      {etaLabel}
-                    </text>
-                  )}
-                </svg>
-              );
-            })()}
+            <div
+              style={{
+                width: cogSz,
+                height: cogSz,
+                borderRadius: "50%",
+                background: "radial-gradient(circle at 50% 50%, rgba(0,229,255,0.05) 0%, rgba(8,11,16,0.92) 70%)",
+                backdropFilter: "blur(18px)",
+                WebkitBackdropFilter: "blur(18px)",
+                border: "1px solid rgba(0,229,255,0.18)",
+                boxShadow: "0 0 12px rgba(0,229,255,0.12), 0 4px 20px rgba(0,0,0,0.55)",
+                overflow: "hidden",
+                position: "relative",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <CircularProtocolEngine
+                phaseTimeline={enginePhaseTimeline}
+                runState={runState}
+                completedCount={completedCount}
+                size={cogSz}
+                synthesizing={synthesizing}
+              />
+            </div>
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: 1,
+                pointerEvents: "none",
+                width: "100%",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 3 }}>
+                <span className="text-[9px] font-mono font-bold tracking-wider" data-testid="text-thumb-phase"
+                  style={{ color: "rgba(0,229,255,0.92)", textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}>
+                  {synthesizing ? "Synthesizing" : `Step ${status?.currentPhaseIndex != null ? status.currentPhaseIndex + 1 : completedCount}/${mainRoutePhaseCount}`}
+                </span>
+                <span className="text-[9px] font-mono" style={{ color: "rgba(0,229,255,0.40)" }}>·</span>
+                <span className="text-[9px] font-mono tabular-nums"
+                  style={{ color: "rgba(0,229,255,0.78)", textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}>
+                  {elapsedSeconds > 0 ? fmtTimeThumb(elapsedSeconds) : "--:--"}
+                </span>
+              </div>
+              {etaSecs === "calculating" && (
+                <span className="text-[8px] font-mono tabular-nums" data-testid="text-floating-thumb-eta"
+                  style={{ color: "rgba(0,229,255,0.55)", textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}>
+                  Calculating…
+                </span>
+              )}
+              {etaSecs === "imminent" && (
+                <span className="text-[8px] font-mono tabular-nums" data-testid="text-floating-thumb-eta"
+                  style={{ color: "rgba(0,229,255,0.55)", textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}>
+                  Any moment…
+                </span>
+              )}
+              {typeof etaSecs === "number" && etaSecs > 5 && (
+                <span className="text-[8px] font-mono tabular-nums" data-testid="text-floating-thumb-eta"
+                  style={{ color: "rgba(0,229,255,0.55)", textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}>
+                  ~{fmtTimeThumb(Math.round(etaSecs))} left
+                </span>
+              )}
+            </div>
           </div>
         );
       })()}

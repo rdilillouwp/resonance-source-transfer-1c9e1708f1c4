@@ -8,9 +8,9 @@ interface HealthStatus {
 const STATUS_CONFIG = {
   operational: {
     color: "#00e5ff",
-    bg: "rgba(207,164,92,0.06)",
-    border: "rgba(207,164,92,0.12)",
-    glow: "rgba(207,164,92,0.4)",
+    bg: "rgba(0,229,255,0.06)",
+    border: "rgba(0,229,255,0.12)",
+    glow: "rgba(0,229,255,0.4)",
     label: "All Systems Operational",
   },
   degraded: {

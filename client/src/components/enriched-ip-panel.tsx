@@ -101,7 +101,7 @@ export function EnrichedIpPanel({ ip, onClose, displayName }: EnrichedIpPanelPro
           <DetailSection title="Identity">
             <DetailField label="IP Address" value={data.ip} />
             {data.accessCodes.length > 0 && (
-              <DetailField label="Access Code(s)" value={data.accessCodes.join(", ")} color="text-[rgba(207,164,92,0.85)]/80" />
+              <DetailField label="Access Code(s)" value={data.accessCodes.join(", ")} color="text-cyan-400/80" />
             )}
             {data.accessLabels.length > 0 && (
               <DetailField label="Label(s)" value={data.accessLabels.join(", ")} />

@@ -116,8 +116,8 @@ function HeatmapCell({ value, max }: { value: number; max: number }) {
     <div
       className="w-full h-8 rounded flex items-center justify-center text-xs font-mono font-bold"
       style={{
-        background: `rgba(207,164,92,${alpha})`,
-        color: intensity > 0.5 ? "#1a1a1a" : "rgba(207,164,92,0.9)",
+        background: `rgba(0,229,255,${alpha})`,
+        color: intensity > 0.5 ? "#1a1a1a" : "rgba(0,229,255,0.9)",
       }}
     >
       {value}
@@ -632,7 +632,7 @@ export default function BehavioralResonance() {
                       awaiting_research: "bg-purple-900/60 text-purple-300",
                       scoring: "bg-amber-900/60 text-amber-300",
                       complete: "bg-green-900/60 text-green-300",
-                      recomputing: "bg-cyan-900/60 text-[rgba(207,164,92,0.95)]",
+                      recomputing: "bg-cyan-900/60 text-cyan-300",
                     };
                     const stageLabels: Record<string, string> = {
                       awaiting_phase15: "Pre-loop",
@@ -654,7 +654,7 @@ export default function BehavioralResonance() {
                           {ls.phase15Completed ? <span className="text-green-400 text-xs">✓</span> : <span className="text-zinc-600 text-xs">-</span>}
                         </div>
                         <div className="text-center">
-                          {ls.phase15bRecomputed ? <span className="text-[rgba(207,164,92,0.85)] text-xs">↻</span> : ls.phase15bExecuted ? <span className="text-green-400 text-xs">✓</span> : <span className="text-zinc-600 text-xs">-</span>}
+                          {ls.phase15bRecomputed ? <span className="text-cyan-400 text-xs">↻</span> : ls.phase15bExecuted ? <span className="text-green-400 text-xs">✓</span> : <span className="text-zinc-600 text-xs">-</span>}
                         </div>
                         <div className="text-center text-xs font-mono text-zinc-300">{ls.behavioralEventCount}</div>
                         <div className="text-center text-xs font-mono text-zinc-300">{ls.researchCitationCount}</div>
@@ -707,8 +707,8 @@ function SummaryCard({ icon: Icon, label, value, loading, highlight }: {
       <CardContent className="pt-5 pb-4">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg flex items-center justify-center"
-            style={{ background: "rgba(207,164,92,0.1)", border: "1px solid rgba(207,164,92,0.2)" }}>
-            <Icon className="w-4 h-4" style={{ color: "rgba(207,164,92,0.7)" }} />
+            style={{ background: "rgba(0,229,255,0.1)", border: "1px solid rgba(0,229,255,0.2)" }}>
+            <Icon className="w-4 h-4" style={{ color: "rgba(0,229,255,0.7)" }} />
           </div>
           <div>
             <div className="text-xs font-mono uppercase tracking-wider text-zinc-500">{label}</div>

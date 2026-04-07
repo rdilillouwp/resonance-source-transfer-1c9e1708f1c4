@@ -91,33 +91,33 @@ export function PhaseBreakdownSection({ phaseTimeline, isAdmin = false }: { phas
   const totalExternalConstraintRetries = phaseTimeline.reduce((sum, p) => sum + (p.externalConstraintRetries ?? 0), 0);
 
   const stateConfig: Record<string, { color: string; bg: string; label: string }> = {
-    complete: { color: "rgba(207,164,92,0.95)", bg: "rgba(207,164,92,0.06)", label: "PASS" },
+    complete: { color: "rgba(0,229,255,0.95)", bg: "rgba(0,229,255,0.06)", label: "PASS" },
     hardlock: { color: "rgba(255,92,92,0.8)", bg: "rgba(255,92,92,0.06)", label: "PAUSED" },
     retry: { color: "rgba(225,29,72,0.8)", bg: "rgba(225,29,72,0.06)", label: "CHECKED" },
     skipped: { color: "rgba(255,255,255,0.2)", bg: "rgba(255,255,255,0.02)", label: "SKIPPED" },
     pending: { color: "rgba(255,255,255,0.15)", bg: "rgba(255,255,255,0.02)", label: "PENDING" },
-    processing: { color: "rgba(207,164,92,0.90)", bg: "rgba(207,164,92,0.04)", label: "EXEC" },
+    processing: { color: "rgba(0,229,255,0.90)", bg: "rgba(0,229,255,0.04)", label: "EXEC" },
   };
 
   return (
-    <div className="lg:col-span-2 rounded-xl overflow-hidden" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(207,164,92,0.08)" }}>
+    <div className="lg:col-span-2 rounded-xl overflow-hidden" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }}>
       <button
         onClick={() => setIsOpen(!isOpen)}
         className="w-full px-4 py-3 flex items-center justify-between hover:opacity-80 transition-opacity"
         data-testid="button-toggle-phase-breakdown"
       >
         <div className="flex items-center gap-2">
-          <Layers className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.90)" }} />
-          <span className="font-orbitron text-[12px] tracking-widest" style={{ color: "rgba(207,164,92,0.88)" }}>
+          <Layers className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.90)" }} />
+          <span className="font-orbitron text-[12px] tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>
             STEP BREAKDOWN
           </span>
-          <span className="text-[12px] font-mono px-2 py-0.5 rounded" style={{ color: "rgba(207,164,92,0.92)", background: "rgba(207,164,92,0.06)" }}>
+          <span className="text-[12px] font-mono px-2 py-0.5 rounded" style={{ color: "rgba(0,229,255,0.92)", background: "rgba(0,229,255,0.06)" }}>
             {passedCount} passed · {skippedCount} skipped{totalRetries > 0 ? ` · ${totalRetries} checks${totalExternalConstraintRetries > 0 ? ` (${totalExternalConstraintRetries} exempt)` : ""}` : ""}
           </span>
         </div>
         {isOpen
-          ? <ChevronDown className="w-4 h-4" style={{ color: "rgba(207,164,92,0.92)" }} />
-          : <ChevronRight className="w-4 h-4" style={{ color: "rgba(207,164,92,0.92)" }} />}
+          ? <ChevronDown className="w-4 h-4" style={{ color: "rgba(0,229,255,0.92)" }} />
+          : <ChevronRight className="w-4 h-4" style={{ color: "rgba(0,229,255,0.92)" }} />}
       </button>
       {isOpen && (
         <div className="px-4 pb-4 space-y-1" data-testid="phase-breakdown-accordion">

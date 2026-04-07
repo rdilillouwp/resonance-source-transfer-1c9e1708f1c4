@@ -60,10 +60,10 @@ export function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId:
 
   if (submitted) {
     return (
-      <div className="glass-panel rounded-xl p-5 flex items-center gap-3 animate-fade-up" style={{ borderColor: "rgba(207,164,92,0.20)" }} data-testid="widget-review-thanks">
-        <CheckCircle2 className="w-5 h-5 shrink-0" style={{ color: "rgba(207,164,92,0.92)" }} />
+      <div className="glass-panel rounded-xl p-5 flex items-center gap-3 animate-fade-up" style={{ borderColor: "rgba(0,229,255,0.20)" }} data-testid="widget-review-thanks">
+        <CheckCircle2 className="w-5 h-5 shrink-0" style={{ color: "rgba(0,229,255,0.92)" }} />
         <div>
-          <div className="text-sm font-mono font-bold" style={{ color: "rgba(207,164,92,0.92)" }}>Review submitted. Thank you.</div>
+          <div className="text-sm font-mono font-bold" style={{ color: "rgba(0,229,255,0.92)" }}>Review submitted. Thank you.</div>
           <div className="text-[12px] font-mono text-white/55 mt-0.5">Your response helps others understand what this tool is capable of.</div>
         </div>
       </div>
@@ -74,11 +74,11 @@ export function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId:
   const selectClass = `${fieldClass} appearance-none cursor-pointer`;
 
   return (
-    <div className="glass-panel rounded-xl p-5 space-y-4 animate-fade-up" style={{ borderColor: "rgba(207,164,92,0.10)" }} data-testid="widget-review">
+    <div className="glass-panel rounded-xl p-5 space-y-4 animate-fade-up" style={{ borderColor: "rgba(0,229,255,0.10)" }} data-testid="widget-review">
       <div className="flex items-start gap-3">
         <div className="w-7 h-7 rounded-md flex items-center justify-center shrink-0 mt-0.5"
-          style={{ border: "1px solid rgba(207,164,92,0.92)", background: "rgba(207,164,92,0.08)" }}>
-          <Star className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.70)" }} />
+          style={{ border: "1px solid rgba(0,229,255,0.92)", background: "rgba(0,229,255,0.08)" }}>
+          <Star className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.70)" }} />
         </div>
         <div>
           <div className="text-sm font-mono font-bold text-white/70">Leave feedback</div>
@@ -112,7 +112,7 @@ export function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId:
                       ? "border"
                       : "border-white/8 bg-white/[0.02] text-white/60 hover:border-white/20 hover:text-white/70"
                   }`}
-                  style={ratings[cat.key] === n ? { borderColor: "rgba(207,164,92,0.90)", background: "rgba(207,164,92,0.15)", color: "#00e5ff" } : undefined}
+                  style={ratings[cat.key] === n ? { borderColor: "rgba(0,229,255,0.90)", background: "rgba(0,229,255,0.15)", color: "#00e5ff" } : undefined}
                 >
                   {n}
                 </button>
@@ -160,7 +160,7 @@ export function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId:
                     ? "border"
                     : "border-white/8 bg-white/[0.02] text-white/60 hover:border-white/20 hover:text-white/70"
                 }`}
-                style={recommend === o ? { borderColor: "rgba(207,164,92,0.90)", background: "rgba(207,164,92,0.15)", color: "#00e5ff" } : undefined}
+                style={recommend === o ? { borderColor: "rgba(0,229,255,0.90)", background: "rgba(0,229,255,0.15)", color: "#00e5ff" } : undefined}
               >
                 {o}
               </button>
@@ -233,7 +233,7 @@ export function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId:
         onClick={handleSubmit}
         disabled={loading}
         className="w-full font-orbitron text-[12px] tracking-widest"
-        style={{ background: "#00e5ff", color: "#0b0f14", boxShadow: "0 0 16px rgba(207,164,92,0.20)" }}
+        style={{ background: "#00e5ff", color: "#0b0f14", boxShadow: "0 0 16px rgba(0,229,255,0.20)" }}
       >
         {loading ? <><Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" />Submitting...</> : "SUBMIT REVIEW"}
       </Button>

@@ -31,7 +31,7 @@ const TIER_CORE_FUNCTIONS: Record<string, string> = {
 
 const STATE_CONFIG: Record<PhaseState | "pending", { label: string; color: string; icon: typeof CheckCircle2 }> = {
   complete: { label: "Complete", color: "rgba(74,222,128,0.90)", icon: CheckCircle2 },
-  processing: { label: "Processing", color: "rgba(207,164,92,0.95)", icon: Loader2 },
+  processing: { label: "Processing", color: "rgba(0,229,255,0.95)", icon: Loader2 },
   pending: { label: "Pending", color: "rgba(255,255,255,0.30)", icon: Circle },
   retry: { label: "Retrying", color: "rgba(251,191,36,0.90)", icon: RotateCw },
   hardlock: { label: "Blocked", color: "rgba(255,92,92,0.90)", icon: AlertTriangle },
@@ -118,7 +118,7 @@ export function TierDeepDiveSheet({ open, onClose, tier, nextTierName }: TierDee
         style={{
           background: "rgba(6,9,16,0.98)",
           borderLeft: `1px solid ${catColor.color}33`,
-          borderTop: "1px solid rgba(207,164,92,0.12)",
+          borderTop: "1px solid rgba(0,229,255,0.12)",
           boxShadow: `-8px 0 40px rgba(0,0,0,0.6), 0 0 20px ${catColor.glow}22`,
         }}
         data-testid="tier-deep-dive-panel"
@@ -179,10 +179,10 @@ export function TierDeepDiveSheet({ open, onClose, tier, nextTierName }: TierDee
 
           <div
             className="rounded-xl p-4"
-            style={{ background: "rgba(207,164,92,0.02)", border: "1px solid rgba(207,164,92,0.08)" }}
+            style={{ background: "rgba(0,229,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }}
             data-testid="panel-core-function"
           >
-            <div className="font-mono text-[10px] uppercase tracking-[0.18em] mb-2" style={{ color: "rgba(207,164,92,0.45)" }}>
+            <div className="font-mono text-[10px] uppercase tracking-[0.18em] mb-2" style={{ color: "rgba(0,229,255,0.45)" }}>
               Core Function
             </div>
             <p className="font-mono text-[11px] leading-relaxed" style={{ color: "rgba(229,233,240,0.65)" }}>
@@ -192,10 +192,10 @@ export function TierDeepDiveSheet({ open, onClose, tier, nextTierName }: TierDee
 
           <div
             className="rounded-xl p-4"
-            style={{ background: "rgba(207,164,92,0.02)", border: "1px solid rgba(207,164,92,0.08)" }}
+            style={{ background: "rgba(0,229,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }}
             data-testid="panel-activity-stats"
           >
-            <div className="font-mono text-[10px] uppercase tracking-[0.18em] mb-3" style={{ color: "rgba(207,164,92,0.45)" }}>
+            <div className="font-mono text-[10px] uppercase tracking-[0.18em] mb-3" style={{ color: "rgba(0,229,255,0.45)" }}>
               Activity Stats
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -241,10 +241,10 @@ export function TierDeepDiveSheet({ open, onClose, tier, nextTierName }: TierDee
           {signalWeights.length > 0 && (
             <div
               className="rounded-xl p-4"
-              style={{ background: "rgba(207,164,92,0.02)", border: "1px solid rgba(207,164,92,0.08)" }}
+              style={{ background: "rgba(0,229,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }}
               data-testid="panel-signal-weights"
             >
-              <div className="font-mono text-[10px] uppercase tracking-[0.18em] mb-3" style={{ color: "rgba(207,164,92,0.45)" }}>
+              <div className="font-mono text-[10px] uppercase tracking-[0.18em] mb-3" style={{ color: "rgba(0,229,255,0.45)" }}>
                 Signal Weights
               </div>
               <div className="space-y-2.5">
@@ -263,10 +263,10 @@ export function TierDeepDiveSheet({ open, onClose, tier, nextTierName }: TierDee
 
           <div
             className="rounded-xl p-4"
-            style={{ background: "rgba(207,164,92,0.02)", border: "1px solid rgba(207,164,92,0.08)" }}
+            style={{ background: "rgba(0,229,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }}
             data-testid="panel-phase-list"
           >
-            <div className="font-mono text-[10px] uppercase tracking-[0.18em] mb-3" style={{ color: "rgba(207,164,92,0.45)" }}>
+            <div className="font-mono text-[10px] uppercase tracking-[0.18em] mb-3" style={{ color: "rgba(0,229,255,0.45)" }}>
               Phases ({tier.phases.length})
             </div>
             <div className="space-y-1.5">
@@ -279,7 +279,7 @@ export function TierDeepDiveSheet({ open, onClose, tier, nextTierName }: TierDee
                     key={num}
                     className="flex items-start gap-2 py-1.5 px-2 rounded-lg"
                     style={{
-                      background: state === "processing" ? "rgba(207,164,92,0.04)" : "transparent",
+                      background: state === "processing" ? "rgba(0,229,255,0.04)" : "transparent",
                     }}
                     data-testid={`deep-dive-phase-${num}`}
                   >
@@ -287,7 +287,7 @@ export function TierDeepDiveSheet({ open, onClose, tier, nextTierName }: TierDee
                       <PhaseStateIcon state={state} />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="font-mono text-[11px] font-semibold" style={{ color: state === "complete" ? "rgba(229,233,240,0.80)" : state === "processing" ? "rgba(207,164,92,0.95)" : "rgba(229,233,240,0.40)" }}>
+                      <div className="font-mono text-[11px] font-semibold" style={{ color: state === "complete" ? "rgba(229,233,240,0.80)" : state === "processing" ? "rgba(0,229,255,0.95)" : "rgba(229,233,240,0.40)" }}>
                         {num}. {label}
                       </div>
                       {desc && (
@@ -305,17 +305,17 @@ export function TierDeepDiveSheet({ open, onClose, tier, nextTierName }: TierDee
           {nextTierName && (
             <div
               className="rounded-xl p-3 flex items-center justify-between"
-              style={{ background: "rgba(207,164,92,0.03)", border: "1px solid rgba(207,164,92,0.10)" }}
+              style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.10)" }}
               data-testid="panel-next-tier"
             >
               <span className="font-mono text-[10px] uppercase tracking-[0.15em]" style={{ color: "rgba(255,255,255,0.35)" }}>
                 Next Tier
               </span>
               <div className="flex items-center gap-1.5">
-                <span className="font-orbitron text-[11px] font-bold uppercase tracking-[0.12em]" style={{ color: "rgba(207,164,92,0.7)" }}>
+                <span className="font-orbitron text-[11px] font-bold uppercase tracking-[0.12em]" style={{ color: "rgba(0,229,255,0.7)" }}>
                   {nextTierName}
                 </span>
-                <ChevronRight className="w-3 h-3" style={{ color: "rgba(207,164,92,0.5)" }} />
+                <ChevronRight className="w-3 h-3" style={{ color: "rgba(0,229,255,0.5)" }} />
               </div>
             </div>
           )}

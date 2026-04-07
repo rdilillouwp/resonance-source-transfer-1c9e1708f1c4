@@ -53,10 +53,10 @@ function deriveBadge(
 
 function badgeColor(badge: StatusBadge): string {
   switch (badge) {
-    case "Running":    return "rgba(207,164,92,0.90)";
+    case "Running":    return "rgba(0,229,255,0.90)";
     case "Validating": return "rgba(102,240,255,0.90)";
     case "Adjusting":  return "rgba(251,191,36,0.90)";
-    case "Finalizing": return "rgba(207,164,92,0.95)";
+    case "Finalizing": return "rgba(0,229,255,0.95)";
     case "Complete":   return "rgba(74,222,128,0.95)";
     case "Interrupted":return "rgba(255,92,92,0.90)";
     case "Error":      return "rgba(255,92,92,0.90)";
@@ -216,7 +216,7 @@ export function AnalysisSpine({
         <div
           style={{
             width: 3, height: TRACK_H, borderRadius: 2,
-            background: "rgba(207,164,92,0.06)",
+            background: "rgba(0,229,255,0.06)",
             position: "relative", overflow: "hidden",
           }}
         >
@@ -272,7 +272,7 @@ export function AnalysisSpine({
         <button
           onClick={() => setCollapsed(true)}
           className="text-[10px] leading-none"
-          style={{ color: "rgba(207,164,92,0.30)", background: "none", border: "none", cursor: "pointer", padding: 0 }}
+          style={{ color: "rgba(0,229,255,0.30)", background: "none", border: "none", cursor: "pointer", padding: 0 }}
           title="Collapse"
           data-testid="spine-collapse"
         >
@@ -284,10 +284,10 @@ export function AnalysisSpine({
       <div className="flex items-stretch gap-2 px-1">
         {/* Elapsed label on left */}
         <div className="flex flex-col justify-between items-end" style={{ minWidth: 28 }}>
-          <span className="font-orbitron text-[7px] uppercase tracking-[0.12em]" style={{ color: "rgba(207,164,92,0.35)" }}>
+          <span className="font-orbitron text-[7px] uppercase tracking-[0.12em]" style={{ color: "rgba(0,229,255,0.35)" }}>
             ELA
           </span>
-          <span className="font-mono text-[8.5px] tabular-nums" style={{ color: "rgba(207,164,92,0.75)" }} data-testid="spine-elapsed">
+          <span className="font-mono text-[8.5px] tabular-nums" style={{ color: "rgba(0,229,255,0.75)" }} data-testid="spine-elapsed">
             {elapsedLabel}
           </span>
         </div>
@@ -297,8 +297,8 @@ export function AnalysisSpine({
           <div style={{
             position: "absolute", inset: 0,
             borderRadius: 4,
-            background: "rgba(207,164,92,0.05)",
-            border: "1px solid rgba(207,164,92,0.10)",
+            background: "rgba(0,229,255,0.05)",
+            border: "1px solid rgba(0,229,255,0.10)",
             overflow: "hidden",
           }}>
             {/* Phase ticks */}
@@ -310,7 +310,7 @@ export function AnalysisSpine({
                   bottom: `${pct}%`,
                   left: 0, right: 0,
                   height: 1,
-                  background: "rgba(207,164,92,0.08)",
+                  background: "rgba(0,229,255,0.08)",
                 }} />
               );
             })}
@@ -347,13 +347,13 @@ export function AnalysisSpine({
             textAlign: "center",
             width: "90%",
           }}>
-            <div className="font-orbitron text-[8px] tabular-nums" style={{ color: "rgba(207,164,92,0.50)" }} data-testid="spine-phase-count">
+            <div className="font-orbitron text-[8px] tabular-nums" style={{ color: "rgba(0,229,255,0.50)" }} data-testid="spine-phase-count">
               {completedCount}/{routePhaseCount}
             </div>
             {activeStep && (
               <div
                 className="font-mono text-[7px] leading-tight mt-0.5 break-words"
-                style={{ color: "rgba(207,164,92,0.38)", maxWidth: "100%" }}
+                style={{ color: "rgba(0,229,255,0.38)", maxWidth: "100%" }}
                 data-testid="spine-current-step"
               >
                 {activeStep.label}
@@ -364,11 +364,11 @@ export function AnalysisSpine({
 
         {/* ETA label on right */}
         <div className="flex flex-col justify-between items-start" style={{ minWidth: 28 }}>
-          <span className="font-orbitron text-[7px] uppercase tracking-[0.12em]" style={{ color: "rgba(207,164,92,0.35)" }}>
+          <span className="font-orbitron text-[7px] uppercase tracking-[0.12em]" style={{ color: "rgba(0,229,255,0.35)" }}>
             ETA
           </span>
           {etaLabel && (
-            <span className="font-mono text-[8.5px] tabular-nums" style={{ color: "rgba(207,164,92,0.60)" }} data-testid="spine-eta">
+            <span className="font-mono text-[8.5px] tabular-nums" style={{ color: "rgba(0,229,255,0.60)" }} data-testid="spine-eta">
               {etaLabel}
             </span>
           )}
@@ -391,7 +391,7 @@ export function AnalysisSpine({
                 className="flex items-center gap-1.5 px-1 py-0.5 rounded cursor-pointer"
                 style={{
                   opacity: entry.state === "pending" ? 0.28 : 1,
-                  background: isExpanded ? "rgba(207,164,92,0.05)" : "transparent",
+                  background: isExpanded ? "rgba(0,229,255,0.05)" : "transparent",
                   transition: "background 0.15s",
                 }}
                 onClick={() => setExpandedRow(isExpanded ? null : entry.id)}
@@ -430,7 +430,7 @@ export function AnalysisSpine({
 
       {/* Safe-to-close + email notification */}
       {isActiveRun && (
-        <div className="px-1 pt-1" style={{ borderTop: "1px solid rgba(207,164,92,0.07)" }}>
+        <div className="px-1 pt-1" style={{ borderTop: "1px solid rgba(0,229,255,0.07)" }}>
           <div className="flex items-center gap-1 mb-1">
             <Shield style={{ width: 9, height: 9, color: "rgba(74,222,128,0.65)", flexShrink: 0 }} />
             <p className="font-mono text-[7.5px] leading-tight" style={{ color: "rgba(255,255,255,0.22)" }} data-testid="spine-safe-to-close">
@@ -439,7 +439,7 @@ export function AnalysisSpine({
           </div>
           {hasValidEmail ? (
             <div className="flex items-start gap-1 ml-3">
-              <Mail style={{ width: 8, height: 8, color: "rgba(207,164,92,0.45)", flexShrink: 0, marginTop: 1 }} />
+              <Mail style={{ width: 8, height: 8, color: "rgba(0,229,255,0.45)", flexShrink: 0, marginTop: 1 }} />
               <span className="font-mono text-[7px] leading-tight break-all" style={{ color: "rgba(229,233,240,0.45)" }} data-testid="spine-notify-email-status">
                 Will email {notifyEmail} when done.
               </span>
@@ -447,7 +447,7 @@ export function AnalysisSpine({
           ) : onNotifyEmailChange ? (
             <div className="ml-3">
               <div className="flex items-center gap-1 mb-1">
-                <Mail style={{ width: 8, height: 8, color: "rgba(207,164,92,0.35)", flexShrink: 0 }} />
+                <Mail style={{ width: 8, height: 8, color: "rgba(0,229,255,0.35)", flexShrink: 0 }} />
                 <span className="font-mono text-[7px]" style={{ color: "rgba(229,233,240,0.40)" }}>
                   Notify when done:
                 </span>
@@ -459,7 +459,7 @@ export function AnalysisSpine({
                 value={notifyEmail ?? ""}
                 onChange={e => handleEmailChange(e.target.value)}
                 className="w-full bg-transparent text-[11px] font-mono text-white/60 placeholder:text-white/20 outline-none rounded px-2 py-1"
-                style={{ border: "1px solid rgba(207,164,92,0.12)", background: "rgba(207,164,92,0.03)", fontSize: "16px" }}
+                style={{ border: "1px solid rgba(0,229,255,0.12)", background: "rgba(0,229,255,0.03)", fontSize: "16px" }}
               />
               {emailSaved && (
                 <span className="font-mono text-[7px] mt-0.5" style={{ color: "rgba(74,222,128,0.65)" }} data-testid="spine-email-saved">
@@ -473,10 +473,10 @@ export function AnalysisSpine({
 
       {/* Admin trace — collapsible, only for admins */}
       {isAdmin && (
-        <div style={{ borderTop: "1px solid rgba(207,164,92,0.07)" }}>
+        <div style={{ borderTop: "1px solid rgba(0,229,255,0.07)" }}>
           <button
             className="w-full px-1 py-1 flex items-center justify-between font-mono text-[7.5px] uppercase tracking-wider"
-            style={{ color: "rgba(207,164,92,0.45)", background: "transparent", border: "none", cursor: "pointer" }}
+            style={{ color: "rgba(0,229,255,0.45)", background: "transparent", border: "none", cursor: "pointer" }}
             onClick={() => setAdminExpanded(p => !p)}
             data-testid="spine-admin-trace-toggle"
           >
@@ -491,9 +491,9 @@ export function AnalysisSpine({
                 { label: "Retries", value: String(totalRetries) },
                 { label: "Elapsed", value: elapsedSeconds > 0 ? fmtMM_SS(elapsedSeconds) : "—" },
               ].map(s => (
-                <div key={s.label} className="rounded px-1.5 py-1" style={{ background: "rgba(207,164,92,0.04)", border: "1px solid rgba(207,164,92,0.08)" }}>
-                  <div className="font-mono text-[6.5px] uppercase tracking-wider" style={{ color: "rgba(207,164,92,0.40)" }}>{s.label}</div>
-                  <div className="font-mono text-[9px] font-bold tabular-nums" style={{ color: "rgba(207,164,92,0.75)" }} data-testid={`spine-admin-${s.label.toLowerCase()}`}>{s.value}</div>
+                <div key={s.label} className="rounded px-1.5 py-1" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.08)" }}>
+                  <div className="font-mono text-[6.5px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.40)" }}>{s.label}</div>
+                  <div className="font-mono text-[9px] font-bold tabular-nums" style={{ color: "rgba(0,229,255,0.75)" }} data-testid={`spine-admin-${s.label.toLowerCase()}`}>{s.value}</div>
                 </div>
               ))}
             </div>

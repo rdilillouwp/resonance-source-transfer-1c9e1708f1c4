@@ -76,7 +76,7 @@ const PLAN_STYLES: Record<string, { gradient: string; accent: string; icon: type
   },
   resonance: {
     gradient: "from-cyan-500/15 via-teal-500/10 to-transparent",
-    accent: "text-amber-200/70",
+    accent: "text-cyan-400",
     icon: Crown,
     badge: "Best Value",
   },
@@ -109,13 +109,13 @@ function CurrentPlanBanner({ status }: { status: OrgSubscriptionStatus }) {
   return (
     <Card
       className="glass-panel mb-8 overflow-hidden"
-      style={{ border: "1px solid rgba(207,164,92,0.15)" }}
+      style={{ border: "1px solid rgba(0,229,255,0.15)" }}
       data-testid="card-current-plan"
     >
       <CardContent className="p-6">
         <div className="flex items-center gap-2 mb-4">
-          <CreditCard className="w-4 h-4" style={{ color: "rgba(207,164,92,0.6)" }} />
-          <span className="text-xs font-mono font-bold uppercase tracking-wider" style={{ color: "rgba(207,164,92,0.6)" }}>
+          <CreditCard className="w-4 h-4" style={{ color: "rgba(0,229,255,0.6)" }} />
+          <span className="text-xs font-mono font-bold uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.6)" }}>
             Your Current Plan
           </span>
         </div>
@@ -146,7 +146,7 @@ function CurrentPlanBanner({ status }: { status: OrgSubscriptionStatus }) {
                 className="h-1.5 rounded-full transition-all"
                 style={{
                   width: `${usagePercent}%`,
-                  background: usagePercent > 90 ? "rgba(239,68,68,0.7)" : usagePercent > 70 ? "rgba(234,179,8,0.7)" : "rgba(207,164,92,0.5)",
+                  background: usagePercent > 90 ? "rgba(239,68,68,0.7)" : usagePercent > 70 ? "rgba(234,179,8,0.7)" : "rgba(0,229,255,0.5)",
                 }}
                 data-testid="bar-credits-usage"
               />
@@ -201,14 +201,14 @@ function PlanCard({ plan, currentPlanSlug, onSubscribe, isSubscribing, paypalUna
   return (
     <Card
       className={`glass-panel bg-gradient-to-br ${style.gradient} relative overflow-hidden transition-all hover:scale-[1.02] hover:shadow-lg`}
-      style={{ border: isCurrentPlan ? "2px solid rgba(207,164,92,0.4)" : "1px solid rgba(255,255,255,0.08)" }}
+      style={{ border: isCurrentPlan ? "2px solid rgba(0,229,255,0.4)" : "1px solid rgba(255,255,255,0.08)" }}
       data-testid={`card-plan-${plan.slug}`}
     >
       {isCurrentPlan && (
         <div className="absolute top-3 left-3">
           <Badge
             className="text-[12px] font-mono font-bold px-2 py-0.5 border-0"
-            style={{ background: "rgba(207,164,92,0.15)", color: "rgba(207,164,92,0.85)" }}
+            style={{ background: "rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.85)" }}
             data-testid={`badge-current-${plan.slug}`}
           >
             Current Plan
@@ -220,8 +220,8 @@ function PlanCard({ plan, currentPlanSlug, onSubscribe, isSubscribing, paypalUna
           <Badge
             className="text-[12px] font-mono font-bold px-2 py-0.5 border-0"
             style={{
-              background: plan.slug === "resonance" ? "rgba(207,164,92,0.15)" : "rgba(139,92,246,0.15)",
-              color: plan.slug === "resonance" ? "rgba(207,164,92,0.85)" : "rgba(139,92,246,0.85)",
+              background: plan.slug === "resonance" ? "rgba(0,229,255,0.15)" : "rgba(139,92,246,0.15)",
+              color: plan.slug === "resonance" ? "rgba(0,229,255,0.85)" : "rgba(139,92,246,0.85)",
             }}
             data-testid={`badge-plan-${plan.slug}`}
           >
@@ -307,21 +307,21 @@ function PlanCard({ plan, currentPlanSlug, onSubscribe, isSubscribing, paypalUna
             background: paypalUnavailable
               ? "rgba(255,255,255,0.05)"
               : plan.slug === "resonance"
-                ? "rgba(207,164,92,0.15)"
+                ? "rgba(0,229,255,0.15)"
                 : plan.slug === "arc"
                   ? "rgba(139,92,246,0.15)"
                   : "rgba(245,158,11,0.15)",
             border: `1px solid ${paypalUnavailable
               ? "rgba(255,255,255,0.08)"
               : plan.slug === "resonance"
-                ? "rgba(207,164,92,0.25)"
+                ? "rgba(0,229,255,0.25)"
                 : plan.slug === "arc"
                   ? "rgba(139,92,246,0.25)"
                   : "rgba(245,158,11,0.25)"}`,
             color: paypalUnavailable
               ? "rgba(255,255,255,0.3)"
               : plan.slug === "resonance"
-                ? "rgba(207,164,92,0.85)"
+                ? "rgba(0,229,255,0.85)"
                 : plan.slug === "arc"
                   ? "rgba(139,92,246,0.85)"
                   : "rgba(245,158,11,0.85)",
@@ -588,7 +588,7 @@ export default function PricingPage() {
         data-testid="page-pricing-capturing"
       >
         <div className="text-center space-y-4">
-          <Loader2 className="w-8 h-8 animate-spin mx-auto" style={{ color: "rgba(207,164,92,0.7)" }} />
+          <Loader2 className="w-8 h-8 animate-spin mx-auto" style={{ color: "rgba(0,229,255,0.7)" }} />
           <p className="text-white/70 font-mono text-sm">Processing your PayPal payment...</p>
           <p className="text-white/40 font-mono text-xs">Please do not close this page.</p>
         </div>
@@ -614,8 +614,8 @@ export default function PricingPage() {
 
         <div className="text-center mb-12">
           <div className="flex items-center justify-center gap-2 mb-3">
-            <Shield className="w-5 h-5" style={{ color: "rgba(207,164,92,0.6)" }} />
-            <span className="text-[12px] font-mono uppercase tracking-[0.2em]" style={{ color: "rgba(207,164,92,0.5)" }}>
+            <Shield className="w-5 h-5" style={{ color: "rgba(0,229,255,0.6)" }} />
+            <span className="text-[12px] font-mono uppercase tracking-[0.2em]" style={{ color: "rgba(0,229,255,0.5)" }}>
               Pricing Plans
             </span>
           </div>
@@ -638,7 +638,7 @@ export default function PricingPage() {
 
         {isLoading ? (
           <div className="flex justify-center py-20">
-            <Loader2 className="w-8 h-8 animate-spin" style={{ color: "rgba(207,164,92,0.5)" }} data-testid="loader-pricing" />
+            <Loader2 className="w-8 h-8 animate-spin" style={{ color: "rgba(0,229,255,0.5)" }} data-testid="loader-pricing" />
           </div>
         ) : plans.length === 0 ? (
           <div className="text-center py-20">
@@ -689,7 +689,7 @@ export default function PricingPage() {
               <button
                 onClick={() => setLocation("/terms")}
                 className="text-[12px] font-mono hover:underline transition-colors"
-                style={{ color: "rgba(207,164,92,0.5)" }}
+                style={{ color: "rgba(0,229,255,0.5)" }}
                 data-testid="link-terms"
               >
                 View Terms of Use

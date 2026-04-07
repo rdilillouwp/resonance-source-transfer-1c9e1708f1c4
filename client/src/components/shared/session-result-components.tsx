@@ -9,13 +9,13 @@ interface PhaseTimelineEntry {
 }
 
 const PHASE_STATE_COLORS: Record<string, string> = {
-  complete: "rgba(207,164,92,0.6)",
+  complete: "rgba(0,229,255,0.6)",
   retry: "rgba(255,193,7,0.6)",
   hardlock: "rgba(239,68,68,0.6)",
   timed_out: "rgba(255,140,0,0.6)",
   skipped: "rgba(255,255,255,0.2)",
   pending: "rgba(255,255,255,0.15)",
-  processing: "rgba(207,164,92,0.4)",
+  processing: "rgba(0,229,255,0.4)",
 };
 
 export function PhaseTimelineStrip({
@@ -91,8 +91,8 @@ export function CertificationBadge({
       <span
         className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
         style={{
-          background: "rgba(207,164,92,0.15)",
-          border: "1px solid rgba(207,164,92,0.3)",
+          background: "rgba(0,229,255,0.15)",
+          border: "1px solid rgba(0,229,255,0.3)",
           color: "#00e5ff",
         }}
         data-testid={testId}
@@ -183,12 +183,12 @@ export function CertificationSeal({
   const confidenceLevel = data.trustSignals?.confidenceLevel;
 
   const bgColor = isCertified
-    ? "rgba(207,164,92,0.04)"
+    ? "rgba(0,229,255,0.04)"
     : isCompletedNeedsReview || isKnowledgeGap
     ? "rgba(255,191,0,0.04)"
     : "rgba(239,68,68,0.04)";
   const borderColor = isCertified
-    ? "rgba(207,164,92,0.15)"
+    ? "rgba(0,229,255,0.15)"
     : isCompletedNeedsReview || isKnowledgeGap
     ? "rgba(255,191,0,0.15)"
     : "rgba(239,68,68,0.15)";
@@ -198,12 +198,12 @@ export function CertificationSeal({
     ? "border-amber-400/40"
     : "border-destructive/40";
   const iconBg = isCertified
-    ? "rgba(207,164,92,0.06)"
+    ? "rgba(0,229,255,0.06)"
     : isCompletedNeedsReview || isKnowledgeGap
     ? "rgba(255,191,0,0.06)"
     : "rgba(239,68,68,0.06)";
   const iconShadow = isCertified
-    ? "0 0 20px rgba(207,164,92,0.12)"
+    ? "0 0 20px rgba(0,229,255,0.12)"
     : isCompletedNeedsReview || isKnowledgeGap
     ? "0 0 20px rgba(255,191,0,0.08)"
     : "0 0 20px rgba(239,68,68,0.08)";
@@ -284,17 +284,17 @@ export function AtAGlanceBar({
     <div
       className="flex flex-wrap gap-x-6 gap-y-2 rounded-lg px-4 py-2.5"
       style={{
-        background: "rgba(207,164,92,0.02)",
-        border: "1px solid rgba(207,164,92,0.08)",
+        background: "rgba(0,229,255,0.02)",
+        border: "1px solid rgba(0,229,255,0.08)",
       }}
       data-testid={testId}
     >
       {items.map(({ label, value, color }) => (
         <div key={label} className="flex items-center gap-1.5" data-testid={`glance-${label.toLowerCase()}`}>
-          <span className="text-[11px] uppercase tracking-wider" style={{ color: "rgba(207,164,92,0.35)" }}>
+          <span className="text-[11px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>
             {label}
           </span>
-          <span className="text-sm font-bold font-mono" style={{ color: color || "rgba(207,164,92,0.7)" }}>
+          <span className="text-sm font-bold font-mono" style={{ color: color || "rgba(0,229,255,0.7)" }}>
             {value}
           </span>
         </div>

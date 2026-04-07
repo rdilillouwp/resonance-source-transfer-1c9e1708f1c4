@@ -34,7 +34,7 @@ interface AggregateData {
   categoryBreakdown: Record<string, { pipelineWins: number; singlePassWins: number; ties: number; total: number }>;
 }
 
-const CYAN = "rgba(207,164,92,";
+const CYAN = "rgba(0,229,255,";
 
 export default function AdminEvaluations({ embedded }: { embedded?: boolean } = {}) {
   const { toast } = useToast();
@@ -266,7 +266,7 @@ export default function AdminEvaluations({ embedded }: { embedded?: boolean } = 
                       <div key={metric} className="flex items-center justify-between text-xs font-mono">
                         <span className="text-white/55 capitalize w-24">{metric}</span>
                         <div className="flex items-center gap-3">
-                          <span className="text-[rgba(207,164,92,0.85)]" data-testid={`text-pipeline-${metric}`}>
+                          <span className="text-cyan-400" data-testid={`text-pipeline-${metric}`}>
                             Pipeline: {aggregate.pipelineMetrics![metric].toFixed(1)}
                           </span>
                           <span className="text-white/40">vs</span>
@@ -274,7 +274,7 @@ export default function AdminEvaluations({ embedded }: { embedded?: boolean } = 
                             Single: {aggregate.singlePassMetrics![metric].toFixed(1)}
                           </span>
                           {aggregate.pipelineMetrics![metric] > aggregate.singlePassMetrics![metric] && (
-                            <Badge variant="outline" className="h-4 px-1 text-[10px] text-[rgba(207,164,92,0.85)] border-[rgba(207,164,92,0.25)] bg-[rgba(207,164,92,0.08)]">+</Badge>
+                            <Badge variant="outline" className="h-4 px-1 text-[10px] text-cyan-400 border-cyan-500/20 bg-cyan-500/5">+</Badge>
                           )}
                         </div>
                       </div>
@@ -299,7 +299,7 @@ export default function AdminEvaluations({ embedded }: { embedded?: boolean } = 
                     >
                       <span className="text-white/70 capitalize">{cat}</span>
                       <div className="flex items-center gap-4 text-white/55">
-                        <span>Pipeline: <strong className="text-[rgba(207,164,92,0.85)]">{data.pipelineWins}</strong></span>
+                        <span>Pipeline: <strong className="text-cyan-400">{data.pipelineWins}</strong></span>
                         <span>Single: <strong className="text-white/70">{data.singlePassWins}</strong></span>
                         <span>Ties: <strong className="text-yellow-400/70">{data.ties}</strong></span>
                         <span>Total: {data.total}</span>
@@ -343,7 +343,7 @@ export default function AdminEvaluations({ embedded }: { embedded?: boolean } = 
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-xs font-mono text-white/55">#{s.id}</span>
                           {s.category && (
-                            <Badge variant="outline" className="h-4 px-1.5 text-[10px] text-[rgba(207,164,92,0.85)]/70 border-[rgba(207,164,92,0.25)] bg-[rgba(207,164,92,0.08)]">
+                            <Badge variant="outline" className="h-4 px-1.5 text-[10px] text-cyan-400/70 border-cyan-500/20 bg-cyan-500/5">
                               {s.category}
                             </Badge>
                           )}
@@ -415,7 +415,7 @@ function StatCard({ icon: Icon, label, value, highlight }: { icon: any; label: s
           <Icon className="w-3.5 h-3.5" style={{ color: highlight ? "#00e5ff" : "rgba(255,255,255,0.35)" }} />
           <span className="text-[10px] font-mono text-white/45 uppercase tracking-wider">{label}</span>
         </div>
-        <div className={`text-2xl font-bold font-mono ${highlight ? "text-[rgba(207,164,92,0.85)]" : "text-white/80"}`}>
+        <div className={`text-2xl font-bold font-mono ${highlight ? "text-cyan-400" : "text-white/80"}`}>
           {value}
         </div>
       </CardContent>

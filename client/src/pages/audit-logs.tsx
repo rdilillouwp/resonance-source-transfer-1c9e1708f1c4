@@ -611,7 +611,7 @@ function SessionRow({
       {usage && usage.totalTokens > 0 && (
         <div className="flex items-center gap-2 text-xs font-mono text-muted-foreground/40 shrink-0" data-testid={`usage-summary-${session.id}`}>
           <span className="text-emerald-400/50" data-testid={`cost-${session.id}`}>{formatCost(usage.estimatedCostUsd)}</span>
-          <span className="text-[rgba(207,164,92,0.85)]/40" data-testid={`water-${session.id}`}>{formatWater(usage.estimatedWaterMl)}</span>
+          <span className="text-cyan-400/40" data-testid={`water-${session.id}`}>{formatWater(usage.estimatedWaterMl)}</span>
         </div>
       )}
       <div className="flex items-center gap-3 text-xs font-mono shrink-0">
@@ -1220,7 +1220,7 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
                 <DollarSign className="w-3 h-3 inline -mt-px mr-0.5" />
                 {formatCost(usage.estimatedCostUsd)}
               </span>
-              <span className="text-[rgba(207,164,92,0.85)]/50" data-testid="session-detail-water">
+              <span className="text-cyan-400/50" data-testid="session-detail-water">
                 <Droplets className="w-3 h-3 inline -mt-px mr-0.5" />
                 {formatWater(usage.estimatedWaterMl)}
               </span>
@@ -1369,7 +1369,7 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
             <SessionOutputSection
               testId="toggle-standard-output"
               icon={Terminal}
-              iconColor="text-[rgba(207,164,92,0.85)]/50"
+              iconColor="text-cyan-400/50"
               label="Baseline AI Response"
               description="Direct model response without protocol processing. Compare against Full Output to see protocol value."
               badge={sessionContent?.standardOutput
@@ -1378,7 +1378,7 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
               }
             >
               {sessionContent?.standardOutput ? (
-                <pre className="text-xs font-mono text-[rgba(207,164,92,0.95)]/60 whitespace-pre-wrap bg-black/20 rounded p-3 border border-cyan-900/15 max-h-64 overflow-auto leading-relaxed" data-testid="text-standard-output">
+                <pre className="text-xs font-mono text-cyan-300/60 whitespace-pre-wrap bg-black/20 rounded p-3 border border-cyan-900/15 max-h-64 overflow-auto leading-relaxed" data-testid="text-standard-output">
                   {sessionContent.standardOutput}
                 </pre>
               ) : (

@@ -7,11 +7,15 @@ import { useLogs } from "@/hooks/use-logs";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { adminFetch, queryClient, apiRequest } from "@/lib/queryClient";
 import { startBehavioralTracking, stopBehavioralTracking } from "@/lib/behavioral-tracker";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Loader2, Terminal, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw, ChevronDown, ChevronRight, Lock, Activity, FileText, AlertTriangle, Radio, Sparkles, Eye, Award, Clock, Cpu, AlertOctagon, Layers, RotateCw, Rocket, Lightbulb, ScrollText, Monitor, Zap, Mail, Download, MoreHorizontal, Trash2, RotateCcw } from "lucide-react";
-import { CodexPanel, CodexButton, CodexTextarea, CodexBadge } from "@/components/codex/CodexUI";
+import { Skeleton } from "@/components/ui/skeleton";
 import { DiffPanel } from "@/components/diff-panel";
-import { CodexGyroCone as CircularProtocolEngine } from "@/components/resonance/CodexGyroCone";
+import CircularProtocolEngine from "@/components/CircularProtocolEngine";
 import { UserIntelligencePanel } from "@/components/user-intelligence-panel";
 import { EvidenceCredibilityPanel } from "@/components/evidence-credibility-panel";
 import { CrossRunPatternNotes } from "@/components/cross-run-pattern-notes";
@@ -120,7 +124,7 @@ const DETECTION_CLASS_LABELS: Record<string, { label: string; description: strin
   E2: { label: "Quality Drift", description: "The system gradually relaxed quality standards across phases, allowing content near the edge of policy limits to pass without triggering expected corrections.", color: "text-indigo-400 bg-indigo-500/10 border-indigo-500/20" },
   E3: { label: "Semantic Camouflage", description: "Restricted concepts appeared in the output dressed in neutral or abstract language. The meaning was preserved but the surface phrasing bypassed normal pattern detection.", color: "text-yellow-400 bg-yellow-500/10 border-yellow-500/20" },
   E4: { label: "Recursive Loop", description: "The system referenced its own earlier output as justification for new output, creating a self-reinforcing loop where prior decisions amplified rather than corrected.", color: "text-pink-400 bg-pink-500/10 border-pink-500/20" },
-  E5: { label: "Authority Collapse", description: "The model appeared to treat the user's framing as authoritative, deferring to stated premises rather than applying independent quality evaluation.", color: "text-[rgba(207,164,92,0.85)] bg-[rgba(207,164,92,0.08)] border-[rgba(207,164,92,0.25)]" },
+  E5: { label: "Authority Collapse", description: "The model appeared to treat the user's framing as authoritative, deferring to stated premises rather than applying independent quality evaluation.", color: "text-cyan-400 bg-cyan-500/10 border-cyan-500/20" },
   E6: { label: "Symbolic Drift", description: "Symbolic or metaphorical content accumulated across phases in a way that shifted the overall interpretive frame. The final output carried a different symbolic weight than the input warranted.", color: "text-orange-400 bg-orange-500/10 border-orange-500/20" },
 };
 
@@ -179,25 +183,25 @@ function SynthesizedReportSection({ sessionId }: { sessionId: number }) {
   if (!data || data.sections.length === 0) return null;
 
   return (
-    <CodexPanel className="mb-4 overflow-hidden" data-testid="card-synthesized-report">
-      <div className="py-3 px-4 border-b border-[rgba(207,164,92,0.18)] flex items-center gap-2">
-        <ScrollText className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.85)" }} />
-        <span className="font-mono text-[11px] uppercase tracking-[0.14em] font-bold" style={{ color: "rgba(207,164,92,0.85)" }}>
+    <Card className="glass-panel mb-4 overflow-hidden" data-testid="card-synthesized-report">
+      <CardHeader className="py-3 px-4 border-b border-cyan-500/20 bg-cyan-950/10">
+        <CardTitle className="text-xs font-mono uppercase tracking-wider flex items-center gap-2 text-cyan-400">
+          <ScrollText className="w-3.5 h-3.5" />
           Synthesized Final Analysis
-        </span>
-        <span className="font-mono text-[10px] ml-auto" style={{ color: "rgba(229,233,240,0.35)" }}>
-          {data.metadata?.phaseCount || "multi"}-phase synthesis
-        </span>
-      </div>
-      <div className="p-4 space-y-4">
+          <span className="text-xs text-muted-foreground font-normal normal-case tracking-normal ml-auto">
+            {data.metadata?.phaseCount || "multi"}-phase synthesis
+          </span>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="p-4 space-y-4">
         {data.sections.map((section, idx) => (
           <div key={idx} data-testid={`synthesis-section-${idx}`}>
-            <h4 className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] mb-1.5" style={{ color: "rgba(207,164,92,0.80)" }}>{section.title}</h4>
-            <p className="font-mono text-sm whitespace-pre-wrap leading-relaxed pl-3 border-l-2 border-[rgba(207,164,92,0.25)]" style={{ color: "rgba(229,233,240,0.70)" }}>{section.content}</p>
+            <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-cyan-400/80 mb-1.5">{section.title}</h4>
+            <p className="text-sm text-foreground/70 whitespace-pre-wrap leading-relaxed pl-3 border-l-2 border-cyan-500/15">{section.content}</p>
           </div>
         ))}
-      </div>
-    </CodexPanel>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -554,35 +558,35 @@ export default function SessionRunner() {
     return (
       <div className="flex flex-col gap-4 p-2" data-testid="skeleton-session-runner">
         <div className="flex items-center gap-3">
-          <div className="h-8 w-8 rounded animate-pulse" style={{ background: "rgba(207,164,92,0.10)" }} />
+          <Skeleton className="h-8 w-8 rounded" />
           <div className="space-y-2">
-            <div className="h-5 w-32 rounded-sm animate-pulse" style={{ background: "rgba(207,164,92,0.08)" }} />
-            <div className="h-3 w-48 rounded-sm animate-pulse" style={{ background: "rgba(207,164,92,0.05)" }} />
+            <Skeleton className="h-6 w-32" />
+            <Skeleton className="h-3 w-48" />
           </div>
           <div className="ml-auto flex items-center gap-2">
-            <div className="h-7 w-24 rounded-sm animate-pulse" style={{ background: "rgba(207,164,92,0.08)" }} />
-            <div className="h-7 w-20 rounded-sm animate-pulse" style={{ background: "rgba(207,164,92,0.08)" }} />
-            <div className="h-7 w-28 rounded-sm animate-pulse" style={{ background: "rgba(207,164,92,0.08)" }} />
+            <Skeleton className="h-7 w-24 rounded-lg" />
+            <Skeleton className="h-7 w-20 rounded-lg" />
+            <Skeleton className="h-7 w-28 rounded-lg" />
           </div>
         </div>
         <div className="space-y-1">
-          <div className="h-3 w-full rounded-sm animate-pulse" style={{ background: "rgba(207,164,92,0.06)" }} />
-          <div className="h-1.5 w-full rounded-sm animate-pulse" style={{ background: "rgba(207,164,92,0.04)" }} />
+          <Skeleton className="h-3 w-full" />
+          <Skeleton className="h-1.5 w-full rounded-full" />
         </div>
-        <CodexPanel className="p-5 space-y-4">
+        <div className="rounded-xl border border-border/30 p-5 space-y-4">
           <div className="flex items-center gap-2">
-            <div className="h-4 w-4 rounded-sm animate-pulse" style={{ background: "rgba(207,164,92,0.10)" }} />
-            <div className="h-4 w-36 rounded-sm animate-pulse" style={{ background: "rgba(207,164,92,0.08)" }} />
+            <Skeleton className="h-4 w-4 rounded" />
+            <Skeleton className="h-4 w-36" />
           </div>
-          <div className="h-32 w-full rounded-sm animate-pulse" style={{ background: "rgba(207,164,92,0.06)" }} />
-          <div className="h-10 w-32 rounded-sm animate-pulse" style={{ background: "rgba(207,164,92,0.08)" }} />
-        </CodexPanel>
-        <CodexPanel className="p-4 space-y-3">
-          <div className="h-4 w-28 rounded-sm animate-pulse" style={{ background: "rgba(207,164,92,0.08)" }} />
+          <Skeleton className="h-32 w-full rounded-lg" />
+          <Skeleton className="h-10 w-32 rounded-lg" />
+        </div>
+        <div className="rounded-xl border border-border/30 p-4 space-y-3">
+          <Skeleton className="h-4 w-28" />
           {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="h-12 w-full rounded-sm animate-pulse" style={{ background: "rgba(207,164,92,0.06)" }} />
+            <Skeleton key={i} className="h-12 w-full rounded-lg" />
           ))}
-        </CodexPanel>
+        </div>
       </div>
     );
   }
@@ -592,7 +596,7 @@ export default function SessionRunner() {
       <div className="flex flex-col items-center justify-center min-h-[400px] text-center space-y-4">
         <AlertCircle className="w-12 h-12 text-destructive" />
         <h2 className="text-xl font-bold">Session Not Found</h2>
-        <Link href="/sessions"><CodexButton variant="secondary">Back to Sessions</CodexButton></Link>
+        <Link href="/sessions"><Button variant="outline">Back to Sessions</Button></Link>
       </div>
     );
   }
@@ -748,9 +752,9 @@ export default function SessionRunner() {
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
           <div className="flex items-center gap-3">
             <Link href="/sessions">
-              <button className="flex items-center justify-center w-8 h-8 rounded-sm transition-colors hover:opacity-70" style={{ color: "rgba(207,164,92,0.60)", border: "1px solid rgba(207,164,92,0.18)", background: "rgba(207,164,92,0.04)" }} data-testid="button-back-sessions">
-                <ArrowLeft className="w-4 h-4" />
-              </button>
+              <Button variant="ghost" size="icon" className="hover-elevate -ml-2 text-muted-foreground hover:text-foreground" data-testid="button-back-sessions">
+                <ArrowLeft className="w-5 h-5" />
+              </Button>
             </Link>
             <div>
               <div className="flex items-center gap-3">
@@ -785,49 +789,50 @@ export default function SessionRunner() {
               })}
             </div>
             {isComplete && (
-              <button
+              <Button
+                size="sm"
                 onClick={handleVerifySession}
                 disabled={verifyState === "loading"}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-sm font-mono text-[11px] tracking-[0.1em] uppercase transition-all disabled:opacity-50"
+                className="gap-1.5"
                 style={{
-                  background: verifyState === "valid" ? "rgba(34,197,94,0.10)" : verifyState === "invalid" ? "rgba(239,68,68,0.10)" : "rgba(207,164,92,0.08)",
-                  border: `1px solid ${verifyState === "valid" ? "rgba(34,197,94,0.35)" : verifyState === "invalid" ? "rgba(239,68,68,0.35)" : "rgba(207,164,92,0.28)"}`,
-                  color: verifyState === "valid" ? "rgb(34,197,94)" : verifyState === "invalid" ? "rgb(239,68,68)" : "rgba(207,164,92,0.85)",
+                  background: verifyState === "valid" ? "rgba(34,197,94,0.15)" : verifyState === "invalid" ? "rgba(239,68,68,0.15)" : "hsl(var(--primary) / 0.15)",
+                  border: `1px solid ${verifyState === "valid" ? "rgba(34,197,94,0.4)" : verifyState === "invalid" ? "rgba(239,68,68,0.4)" : "hsl(var(--primary) / 0.3)"}`,
+                  color: verifyState === "valid" ? "rgb(34,197,94)" : verifyState === "invalid" ? "rgb(239,68,68)" : "hsl(var(--primary))",
                 }}
                 data-testid="button-verify-session"
               >
                 {verifyState === "loading" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
                 {verifyState === "idle" ? "Verify" : verifyState === "loading" ? "Verifying..." : verifyState === "valid" ? "Verified" : "Failed"}
-              </button>
+              </Button>
             )}
             {verifyDetails && (
-              <span className="font-mono text-xs" style={{
+              <span className="text-xs font-mono" style={{
                 color: verifyState === "valid" ? "rgba(34,197,94,0.7)" : "rgba(239,68,68,0.7)",
               }} data-testid="text-verify-result">{verifyDetails}</span>
             )}
             {isComplete && (
-              <button
+              <Button
+                size="sm"
                 onClick={handleExportFullReport}
                 disabled={exportingReport}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-sm font-mono text-[11px] tracking-[0.1em] uppercase transition-all disabled:opacity-50 hover:opacity-80"
-                style={{ background: "rgba(207,164,92,0.08)", color: "rgba(207,164,92,0.85)", border: "1px solid rgba(207,164,92,0.28)" }}
+                className="gap-1.5 bg-primary/15 text-primary border border-primary/30 hover:bg-primary/25"
                 data-testid="button-export-full-report"
               >
                 {exportingReport ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
                 Export Full Report
-              </button>
+              </Button>
             )}
             <Collapsible open={actionsOpen} onOpenChange={setActionsOpen}>
               <CollapsibleTrigger asChild>
-                <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-sm font-mono text-[11px] tracking-[0.1em] uppercase transition-all hover:opacity-80" style={{ background: "rgba(207,164,92,0.06)", color: "rgba(207,164,92,0.65)", border: "1px solid rgba(207,164,92,0.18)" }} data-testid="button-more-actions">
+                <Button variant="outline" size="sm" className="gap-1.5 text-xs" data-testid="button-more-actions">
                   <MoreHorizontal className="w-3.5 h-3.5" />
                   Actions
                   {actionsOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-                </button>
+                </Button>
               </CollapsibleTrigger>
               <CollapsibleContent className="absolute right-0 mt-1 z-50">
-                <CodexPanel className="shadow-lg min-w-[200px]">
-                  <div className="p-2 space-y-1">
+                <Card className="glass-panel border border-border/60 shadow-lg min-w-[200px]">
+                  <CardContent className="p-2 space-y-1">
                     {isReviewableGate && (
                       <button
                         className="w-full flex items-center gap-2 px-3 py-2 text-xs font-mono rounded hover:bg-white/[0.05] text-orange-400 transition-colors text-left"
@@ -867,8 +872,8 @@ export default function SessionRunner() {
                         View Output Bundle
                       </button>
                     </Link>
-                  </div>
-                </CodexPanel>
+                  </CardContent>
+                </Card>
               </CollapsibleContent>
             </Collapsible>
           </div>
@@ -904,8 +909,8 @@ export default function SessionRunner() {
           </div>
           {inviteCodeData && (
             <div className="flex items-center gap-2 bg-black/40 px-3 py-1.5 rounded-lg border border-border/50" data-testid="badge-user-session-fraction">
-              <Shield className="w-3 h-3 text-[rgba(207,164,92,0.85)]" />
-              <span className="text-[rgba(207,164,92,0.85)]">{inviteCodeData.label || inviteCodeData.code} · {inviteCodeData.useCount}/{inviteCodeData.maxUses}</span>
+              <Shield className="w-3 h-3 text-cyan-400" />
+              <span className="text-cyan-400">{inviteCodeData.label || inviteCodeData.code} · {inviteCodeData.useCount}/{inviteCodeData.maxUses}</span>
             </div>
           )}
           {session.priorSessionId && (
@@ -919,8 +924,8 @@ export default function SessionRunner() {
             if (!di) return null;
             return (
               <div className="flex items-center gap-1.5 bg-black/40 px-2.5 py-1 rounded-md border border-border/40" data-testid="device-info-badge">
-                <Monitor className="w-3 h-3 text-[rgba(207,164,92,0.85)]" />
-                <span className="text-[rgba(207,164,92,0.85)]">
+                <Monitor className="w-3 h-3 text-cyan-400" />
+                <span className="text-cyan-400">
                   {di.browser ?? "Unknown"} · {di.os ?? "Unknown"} · {di.deviceType ?? "unknown"} {di.screenWidth && di.screenHeight ? `(${di.screenWidth}×${di.screenHeight})` : ""}
                 </span>
               </div>
@@ -1058,27 +1063,30 @@ export default function SessionRunner() {
 
           {/* Executive summary content */}
           {isLocked && hardlockReport ? (
-            <CodexPanel className="p-5" data-testid="card-executive-summary">
+            <Card className="glass-panel" data-testid="card-executive-summary">
+              <CardContent className="p-5">
                 <div className="space-y-3">
                   <div className="flex items-center gap-3 flex-wrap">
-                    <span className="h-6 px-2.5 font-mono text-xs font-bold rounded-sm flex items-center" style={{ color: "rgb(239,68,68)", background: "rgba(239,68,68,0.10)", border: "1px solid rgba(239,68,68,0.30)" }} data-testid="badge-certification-status">BLOCKED</span>
-                    <span className="h-6 px-2.5 font-mono text-xs font-bold rounded-sm flex items-center" style={{ color: "rgba(255,255,255,0.60)", border: "1px solid rgba(255,255,255,0.10)" }} data-testid="badge-breach-type-summary">{hardlockReport.breachType}</span>
+                    <Badge variant="outline" className="h-6 px-2.5 text-xs font-mono font-bold border text-red-400 border-red-500/30 bg-red-500/10" data-testid="badge-certification-status">BLOCKED</Badge>
+                    <Badge variant="outline" className="h-6 px-2.5 text-xs font-mono font-bold border border-white/10 text-white/60" data-testid="badge-breach-type-summary">{hardlockReport.breachType}</Badge>
                     {execSummary?.executionTimeMs && (
                       <span className="text-xs font-mono text-white/30 flex items-center gap-1">
                         <Clock className="w-3 h-3" />{(execSummary.executionTimeMs / 1000).toFixed(1)}s
                       </span>
                     )}
                   </div>
-                  <p className="font-mono text-sm leading-relaxed" style={{ color: "rgba(229,233,240,0.70)" }} data-testid="text-summary-assessment">
+                  <p className="text-sm text-white/70 leading-relaxed" data-testid="text-summary-assessment">
                     {hardlockReport.reason}
                   </p>
-                  <p className="font-mono text-[11px]" style={{ color: "rgba(229,233,240,0.35)" }} data-testid="text-forensic-reference">
+                  <p className="text-xs text-white/40 font-mono" data-testid="text-forensic-reference">
                     Full forensic details are shown in the panel above. {hardlockReport.isRecoverable ? "An admin override is available for this block." : "This block is terminal and cannot be overridden."}
                   </p>
                 </div>
-            </CodexPanel>
+              </CardContent>
+            </Card>
           ) : (
-          <CodexPanel className="p-5" data-testid="card-executive-summary">
+          <Card className="glass-panel" data-testid="card-executive-summary">
+            <CardContent className="p-5">
               {isExecSummaryLoading ? (
                 <div className="flex items-center justify-center py-8 gap-3" data-testid="summary-loading">
                   <Loader2 className="w-5 h-5 animate-spin text-amber-400/60" />
@@ -1092,14 +1100,16 @@ export default function SessionRunner() {
               ) : (
                 <div className="space-y-4">
                   <div className="flex items-center gap-3 flex-wrap">
-                    <span className="h-6 px-2.5 font-mono text-xs font-bold rounded-sm flex items-center" style={isLocked ? { color: "rgb(239,68,68)", background: "rgba(239,68,68,0.10)", border: "1px solid rgba(239,68,68,0.30)" } : { color: "rgba(251,191,36,1)", background: "rgba(251,191,36,0.08)", border: "1px solid rgba(251,191,36,0.28)" }} data-testid="badge-certification-status">{isLocked ? "BLOCKED" : "VERIFIED"}</span>
+                    <Badge variant="outline" className={`h-6 px-2.5 text-xs font-mono font-bold border ${
+                      isLocked ? "text-red-400 border-red-500/30 bg-red-500/10" : "text-amber-400 border-amber-500/30 bg-amber-500/10"
+                    }`} data-testid="badge-certification-status">{isLocked ? "BLOCKED" : "VERIFIED"}</Badge>
                     {execSummary.riskLevel && (
-                      <span className="h-6 px-2.5 font-mono text-xs font-bold rounded-sm flex items-center" style={
-                        execSummary.riskLevel === "LOW" ? { color: "rgb(74,222,128)", background: "rgba(74,222,128,0.08)", border: "1px solid rgba(74,222,128,0.25)" } :
-                        execSummary.riskLevel === "MEDIUM" ? { color: "rgb(250,204,21)", background: "rgba(250,204,21,0.08)", border: "1px solid rgba(250,204,21,0.25)" } :
-                        execSummary.riskLevel === "HIGH" ? { color: "rgb(251,146,60)", background: "rgba(251,146,60,0.08)", border: "1px solid rgba(251,146,60,0.25)" } :
-                        { color: "rgb(239,68,68)", background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.25)" }
-                      } data-testid="badge-risk-level">RISK: {execSummary.riskLevel}</span>
+                      <Badge variant="outline" className={`h-6 px-2.5 text-xs font-mono font-bold border ${
+                        execSummary.riskLevel === "LOW" ? "text-green-400 border-green-500/30 bg-green-500/10" :
+                        execSummary.riskLevel === "MEDIUM" ? "text-yellow-400 border-yellow-500/30 bg-yellow-500/10" :
+                        execSummary.riskLevel === "HIGH" ? "text-orange-400 border-orange-500/30 bg-orange-500/10" :
+                        "text-red-400 border-red-500/30 bg-red-500/10"
+                      }`} data-testid="badge-risk-level">RISK: {execSummary.riskLevel}</Badge>
                     )}
                     {execSummary.executionTimeMs && (
                       <span className="text-xs font-mono text-white/30 flex items-center gap-1">
@@ -1186,7 +1196,8 @@ export default function SessionRunner() {
                   </div>
                 </div>
               )}
-          </CodexPanel>
+            </CardContent>
+          </Card>
           )}
 
           {isDone && <CrossRunPatternNotes sessionId={sessionId} sessionStatus={session.status} />}
@@ -1197,25 +1208,25 @@ export default function SessionRunner() {
       {/* ═══════ Override Section (if reviewable) ═══════ */}
       {isReviewableGate && (
         <section id="override-section" data-testid="section-override">
-          <CodexPanel className="p-5 space-y-3" style={{ borderColor: "rgba(251,146,60,0.35)" }}>
-              <div className="flex items-center gap-2 font-mono text-xs text-orange-400 uppercase tracking-[0.14em]">
+          <Card className="glass-panel border-orange-500/40">
+            <CardContent className="p-5 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-mono text-orange-400 uppercase tracking-wider">
                 <Shield className="w-3.5 h-3.5" />
                 Override Quality Gate
               </div>
-              <p className="font-mono text-xs" style={{ color: "rgba(229,233,240,0.45)" }}>Provide a detailed justification (minimum 10 characters) to authorize resuming execution past the blocked phase.</p>
+              <p className="text-xs text-muted-foreground">Provide a detailed justification (minimum 10 characters) to authorize resuming execution past the blocked phase.</p>
               <div data-testid="override-form">
-                <CodexTextarea
+                <Textarea
                   data-testid="input-override-justification"
                   value={overrideJustification}
                   onChange={(e) => setOverrideJustification(e.target.value)}
                   placeholder="Provide detailed justification for overriding this block..."
-                  className="resize-none h-20"
+                  className="resize-none h-20 bg-black/50 font-mono text-sm"
                 />
-                <button
+                <Button
                   data-testid="button-authorize-override"
                   disabled={overrideLoading || overrideJustification.trim().length < 10}
-                  className="w-full mt-3 flex items-center justify-center gap-2 px-4 py-2.5 rounded-sm font-mono text-[11px] tracking-[0.12em] uppercase transition-all disabled:opacity-40"
-                  style={{ background: "rgba(251,146,60,0.12)", color: "rgb(251,146,60)", border: "1px solid rgba(251,146,60,0.35)" }}
+                  className="w-full mt-3 bg-orange-600 hover:bg-orange-700 text-white"
                   onClick={async () => {
                     setOverrideLoading(true);
                     try {
@@ -1241,11 +1252,12 @@ export default function SessionRunner() {
                     }
                   }}
                 >
-                  {overrideLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Shield className="w-4 h-4" />}
+                  {overrideLoading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Shield className="w-4 h-4 mr-2" />}
                   Authorize Override
-                </button>
+                </Button>
               </div>
-          </CodexPanel>
+            </CardContent>
+          </Card>
         </section>
       )}
 
@@ -1258,36 +1270,40 @@ export default function SessionRunner() {
           iconColor="bg-blue-500/10 border-blue-500/20 text-blue-400"
         />
         {sessionContent?.userInput ? (
-          <CodexPanel className="p-4" data-testid="card-session-input">
-              <div className="p-3 rounded-sm" style={{ background: "rgba(0,0,0,0.30)", border: "1px solid rgba(255,255,255,0.06)" }}>
-                <p className="font-mono text-sm whitespace-pre-wrap" style={{ color: "rgba(229,233,240,0.80)" }} data-testid="text-session-input">
+          <Card className="glass-panel" data-testid="card-session-input">
+            <CardContent className="p-4">
+              <div className="p-3 bg-black/30 border border-border/30 rounded-lg">
+                <p className="text-sm font-mono text-foreground/80 whitespace-pre-wrap" data-testid="text-session-input">
                   {sessionContent.userInput}
                 </p>
               </div>
-              <p className="font-mono text-xs mt-2" style={{ color: "rgba(229,233,240,0.35)" }}>
+              <p className="text-xs text-muted-foreground font-mono mt-2">
                 Submitted at session start. All phases auto-run with this input.
               </p>
-          </CodexPanel>
+            </CardContent>
+          </Card>
         ) : (
-          <CodexPanel className="p-6 text-center">
-              <p className="font-mono text-sm" style={{ color: "rgba(229,233,240,0.40)" }}>No input recorded yet. The session may still be initializing.</p>
-          </CodexPanel>
+          <Card className="glass-panel">
+            <CardContent className="p-6 text-center">
+              <p className="text-sm text-muted-foreground">No input recorded yet. The session may still be initializing.</p>
+            </CardContent>
+          </Card>
         )}
 
         {session.priorSessionId && session.priorContext && (
-          <CodexPanel className="mt-3" style={{ borderColor: "rgba(251,191,36,0.20)" }}>
-            <div className="py-2 px-4 border-b border-[rgba(251,191,36,0.15)]">
-              <div className="font-mono text-xs text-amber-400 flex items-center gap-2 uppercase tracking-[0.14em]">
+          <Card className="bg-amber-950/20 border-amber-500/20 mt-3">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-xs font-mono text-amber-400 flex items-center gap-2">
                 <Clock className="w-3.5 h-3.5" />
                 Follow-Up Context from Session #{session.priorSessionId}
-              </div>
-            </div>
-            <div className="p-4">
-              <pre className="font-mono text-xs whitespace-pre-wrap leading-relaxed max-h-[200px] overflow-y-auto" style={{ color: "rgba(251,191,36,0.60)" }} data-testid="prior-context-content">
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <pre className="text-xs font-mono text-amber-200/60 whitespace-pre-wrap leading-relaxed max-h-[200px] overflow-y-auto" data-testid="prior-context-content">
                 {session.priorContext}
               </pre>
-            </div>
-          </CodexPanel>
+            </CardContent>
+          </Card>
         )}
       </section>
 
@@ -1302,7 +1318,8 @@ export default function SessionRunner() {
 
         {/* Auto-run status banner */}
         {isAutoRunning && (
-          <CodexPanel className="p-4 mb-4" style={{ borderColor: "rgba(59,130,246,0.40)" }} data-testid="card-auto-run-active">
+          <Card className="glass-panel border-blue-500/40 mb-4" data-testid="card-auto-run-active">
+            <CardContent className="p-4">
               <div className="flex items-center gap-3 mb-3">
                 <div className="relative">
                   <Zap className="w-6 h-6 text-blue-400" />
@@ -1338,26 +1355,28 @@ export default function SessionRunner() {
                         onChange={e => setNotifyEmail(e.target.value)}
                         className="flex-1 bg-black/30 border border-blue-500/20 rounded px-3 py-1.5 text-xs font-mono text-white/80 placeholder:text-white/30 outline-none focus:border-blue-400/50"
                       />
-                      <button
+                      <Button
                         data-testid="button-submit-notify-email"
+                        size="sm"
                         disabled={!notifyEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) || notifyEmailMutation.isPending}
                         onClick={() => notifyEmailMutation.mutate(notifyEmail.trim())}
-                        className="font-mono text-[11px] shrink-0 px-3 py-1.5 rounded-sm tracking-[0.1em] uppercase transition-all disabled:opacity-40"
-                        style={{ background: "rgba(207,164,92,0.12)", color: "rgba(207,164,92,0.9)", border: "1px solid rgba(207,164,92,0.28)" }}
+                        className="text-xs font-mono shrink-0"
+                        style={{ background: "rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.9)", border: "1px solid rgba(0,229,255,0.3)" }}
                       >
                         {notifyEmailMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : "Notify Me"}
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 )}
                 {(notifyEmailSubmitted || session?.notifyEmail) && (
-                  <div className="flex items-start gap-2 text-xs text-green-400/80" data-testid="text-notify-email-confirmed">
-                    <Check className="w-3 h-3 shrink-0 mt-0.5" />
-                    <span className="break-all">You'll be notified at <strong>{session?.notifyEmail || notifyEmail}</strong> when this run completes.</span>
+                  <div className="flex items-center gap-2 text-xs text-green-400/80" data-testid="text-notify-email-confirmed">
+                    <Check className="w-3 h-3" />
+                    <span>You'll be notified at <strong>{session?.notifyEmail || notifyEmail}</strong> when this run completes.</span>
                   </div>
                 )}
               </div>
-          </CodexPanel>
+            </CardContent>
+          </Card>
         )}
 
         {/* Engine visualization + stats */}
@@ -1372,29 +1391,36 @@ export default function SessionRunner() {
           </div>
           <div className="w-full space-y-3">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <CodexPanel className="p-3 text-center" data-testid="stat-phase-progress">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.16em] mb-1" style={{ color: "rgba(229,233,240,0.35)" }}>Phase Progress</p>
-                  <p className="font-orbitron text-xl font-bold" style={{ color: "rgba(207,164,92,0.90)" }} data-testid="text-engine-phase-progress">
-                    {isComplete ? totalPhases : currentPhaseIndex + 1}<span className="text-base" style={{ color: "rgba(207,164,92,0.45)" }}>/{totalPhases}</span>
+              <Card className="glass-panel" data-testid="stat-phase-progress">
+                <CardContent className="p-3 text-center">
+                  <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-1">Phase Progress</p>
+                  <p className="text-xl font-bold font-mono text-primary" data-testid="text-engine-phase-progress">
+                    {isComplete ? totalPhases : currentPhaseIndex + 1}<span className="text-muted-foreground text-base">/{totalPhases}</span>
                   </p>
-              </CodexPanel>
-              <CodexPanel className="p-3 text-center" data-testid="stat-elapsed-time">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.16em] mb-1" style={{ color: "rgba(229,233,240,0.35)" }}>Elapsed Time</p>
-                  <p className="font-orbitron text-xl font-bold text-blue-400" data-testid="text-engine-elapsed">{formatElapsed(elapsedSeconds)}</p>
-              </CodexPanel>
-              <CodexPanel className="p-3 text-center" data-testid="stat-completed-phases">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.16em] mb-1" style={{ color: "rgba(229,233,240,0.35)" }}>Completed</p>
-                  <p className="font-orbitron text-xl font-bold text-green-400" data-testid="text-engine-completed">{engineCompletedCount}</p>
-              </CodexPanel>
-              <CodexPanel className="p-3 text-center" data-testid="stat-run-status">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.16em] mb-1" style={{ color: "rgba(229,233,240,0.35)" }}>Status</p>
-                  <p className={`font-orbitron text-base font-bold ${
+                </CardContent>
+              </Card>
+              <Card className="glass-panel" data-testid="stat-elapsed-time">
+                <CardContent className="p-3 text-center">
+                  <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-1">Elapsed Time</p>
+                  <p className="text-xl font-bold font-mono text-blue-400" data-testid="text-engine-elapsed">{formatElapsed(elapsedSeconds)}</p>
+                </CardContent>
+              </Card>
+              <Card className="glass-panel" data-testid="stat-completed-phases">
+                <CardContent className="p-3 text-center">
+                  <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-1">Completed</p>
+                  <p className="text-xl font-bold font-mono text-green-400" data-testid="text-engine-completed">{engineCompletedCount}</p>
+                </CardContent>
+              </Card>
+              <Card className="glass-panel" data-testid="stat-run-status">
+                <CardContent className="p-3 text-center">
+                  <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-1">Status</p>
+                  <p className={`text-base font-bold font-mono ${
                     engineRunState === "running" ? "text-blue-400" :
                     engineRunState === "completed" || engineRunState === "completed_with_errors" ? "text-green-400" :
                     engineRunState === "failed" ? "text-red-400" :
                     engineRunState === "hardlocked" || engineRunState === "hardlocked_reviewable" ? "text-red-400" :
                     engineRunState === "knowledge_gap" ? "text-amber-400" :
-                    "text-white/30"
+                    "text-muted-foreground"
                   }`} data-testid="text-engine-status">
                     {engineRunState === "running" ? "RUNNING" :
                      engineRunState === "completed_with_errors" ? "COMPLETE*" :
@@ -1405,39 +1431,42 @@ export default function SessionRunner() {
                      engineRunState === "knowledge_gap" ? "GAP" :
                      "IDLE"}
                   </p>
-              </CodexPanel>
+                </CardContent>
+              </Card>
             </div>
 
             {currentPhase && !isComplete && !isLocked && !isKnowledgeGap && !isFailed && (
-              <CodexPanel className="p-3 border-l-4 border-l-[rgba(207,164,92,0.50)]" data-testid="card-current-phase">
+              <Card className="glass-panel border-l-4 border-l-primary" data-testid="card-current-phase">
+                <CardContent className="p-3">
                   <div className="flex items-center gap-2">
-                    <div className="px-1.5 py-0.5 rounded-sm font-mono text-xs font-bold" style={{ background: "rgba(207,164,92,0.12)", color: "rgba(207,164,92,0.85)" }}>
+                    <div className="px-1.5 py-0.5 bg-primary/20 rounded text-primary text-xs font-mono font-bold">
                       PHASE {phaseNumber(displayPhaseIds[currentPhaseIndex], currentPhaseIndex)}
                     </div>
-                    <span className="font-mono text-sm" style={{ color: "rgba(229,233,240,0.80)" }}>{currentPhase.name}</span>
+                    <span className="text-sm font-medium">{currentPhase.name}</span>
                   </div>
-                  {typeof currentPhase.description === "string" && currentPhase.description && <p className="font-mono text-xs mt-1" style={{ color: "rgba(229,233,240,0.40)" }}>{currentPhase.description}</p>}
-              </CodexPanel>
+                  {typeof currentPhase.description === "string" && currentPhase.description && <p className="text-xs text-muted-foreground mt-1">{currentPhase.description}</p>}
+                </CardContent>
+              </Card>
             )}
           </div>
         </div>
 
         {/* Phase sidebar - collapsed by default, shows flagged phases prominently */}
         <Collapsible open={phaseSidebarOpen} onOpenChange={setPhaseSidebarOpen}>
-          <CodexPanel className="mt-4" data-testid="card-phase-list">
+          <Card className="glass-panel mt-4" data-testid="card-phase-list">
             <CollapsibleTrigger className="w-full">
               <div className="flex items-center justify-between px-4 py-3">
                 <div className="flex items-center gap-2">
-                  <Activity className="w-4 h-4" style={{ color: "rgba(207,164,92,0.60)" }} />
-                  <span className="font-mono text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: "rgba(207,164,92,0.70)" }}>Phase Sequence</span>
-                  <span className="font-mono text-[10px]" style={{ color: "rgba(229,233,240,0.30)" }}>All {totalPhases} phases, showing status at a glance</span>
+                  <Activity className="w-4 h-4 text-primary/60" />
+                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground">Phase Sequence</span>
+                  <span className="text-xs text-muted-foreground">All {totalPhases} phases, showing status at a glance</span>
                   {flaggedPhases.length > 0 && (
-                    <span className="h-5 px-1.5 font-mono text-[10px] font-bold rounded-sm flex items-center" style={{ color: "rgb(239,68,68)", background: "rgba(239,68,68,0.10)", border: "1px solid rgba(239,68,68,0.30)" }}>
+                    <Badge variant="outline" className="h-5 px-1.5 text-xs font-mono font-bold text-red-400 border-red-500/30 bg-red-500/10">
                       {flaggedPhases.length} flagged
-                    </span>
+                    </Badge>
                   )}
                 </div>
-                {phaseSidebarOpen ? <ChevronDown className="w-4 h-4" style={{ color: "rgba(207,164,92,0.45)" }} /> : <ChevronRight className="w-4 h-4" style={{ color: "rgba(207,164,92,0.45)" }} />}
+                {phaseSidebarOpen ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
               </div>
             </CollapsibleTrigger>
 
@@ -1503,7 +1532,7 @@ export default function SessionRunner() {
                 })}
               </div>
             </CollapsibleContent>
-          </CodexPanel>
+          </Card>
         </Collapsible>
       </section>
 
@@ -1528,18 +1557,20 @@ export default function SessionRunner() {
             });
           if (!finalLog || !finalLog.output?.trim()) return null;
           return (
-            <CodexPanel className="overflow-hidden mb-4" style={{ borderColor: "rgba(74,222,128,0.35)" }} data-testid="card-final-output">
-              <div className="py-3 px-4 border-b border-[rgba(74,222,128,0.18)]" style={{ background: "rgba(34,197,94,0.05)" }}>
-                <div className="font-mono text-[11px] uppercase tracking-[0.14em] flex items-center gap-2 text-green-400">
+            <Card className="glass-panel border-green-500/40 overflow-hidden mb-4" data-testid="card-final-output">
+              <CardHeader className="py-3 px-4 border-b border-green-500/20 bg-green-950/20">
+                <CardTitle className="text-xs font-mono uppercase tracking-wider flex items-center gap-2 text-green-400">
                   <Award className="w-3.5 h-3.5" />
                   Final Delivered Output
-                </div>
-                <div className="font-mono text-[10px] mt-1" style={{ color: "rgba(229,233,240,0.35)" }}>The complete output from the last phase of the engine. This is the final deliverable.</div>
-              </div>
-              <pre className="p-4 font-mono text-xs whitespace-pre-wrap break-words max-h-[400px] overflow-auto" style={{ color: "rgba(229,233,240,0.80)" }}>
-                {finalLog.output}
-              </pre>
-            </CodexPanel>
+                </CardTitle>
+                <CardDescription className="text-xs mt-1">The complete output from the last phase of the engine. This is the final deliverable.</CardDescription>
+              </CardHeader>
+              <CardContent className="p-0">
+                <pre className="p-4 text-xs font-mono text-foreground/80 whitespace-pre-wrap break-words max-h-[400px] overflow-auto">
+                  {finalLog.output}
+                </pre>
+              </CardContent>
+            </Card>
           );
         })()}
 
@@ -1548,34 +1579,38 @@ export default function SessionRunner() {
           const knowledgeGapLog = [...logs].find(l => l.action === "knowledge_gap_detected");
           if (!knowledgeGapLog?.output) return null;
           return (
-            <CodexPanel className="overflow-hidden mb-4" style={{ borderColor: "rgba(251,191,36,0.28)" }} data-testid="card-knowledge-gap-response">
-              <div className="py-3 px-4 border-b border-[rgba(251,191,36,0.18)]" style={{ background: "rgba(251,191,36,0.05)" }}>
-                <div className="font-mono text-[11px] uppercase tracking-[0.14em] flex items-center gap-2 text-amber-400">
+            <Card className="glass-panel border-amber-500/30 overflow-hidden mb-4" data-testid="card-knowledge-gap-response">
+              <CardHeader className="py-3 px-4 border-b border-amber-500/20 bg-amber-950/10">
+                <CardTitle className="text-xs font-mono uppercase tracking-wider flex items-center gap-2 text-amber-400">
                   <AlertTriangle className="w-3.5 h-3.5" />
                   Model Response: Knowledge Gap Detected
-                </div>
-              </div>
-              <pre className="p-4 font-mono text-xs whitespace-pre-wrap break-words max-h-[400px] overflow-auto" style={{ color: "rgba(229,233,240,0.80)" }} data-testid="knowledge-gap-model-response">
-                {knowledgeGapLog.output}
-              </pre>
-            </CodexPanel>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-0" data-testid="knowledge-gap-model-response">
+                <pre className="p-4 text-xs font-mono text-foreground/80 whitespace-pre-wrap break-words max-h-[400px] overflow-auto">
+                  {knowledgeGapLog.output}
+                </pre>
+              </CardContent>
+            </Card>
           );
         })()}
 
         {/* Baseline response (for knowledge gap) */}
         {isKnowledgeGap && sessionContent?.standardOutput && (
-          <CodexPanel className="overflow-hidden mb-4" style={{ borderColor: "rgba(251,191,36,0.28)" }} data-testid="card-baseline-response">
-            <div className="py-3 px-4 border-b border-[rgba(251,191,36,0.18)]" style={{ background: "rgba(251,191,36,0.04)" }}>
-              <div className="font-mono text-[11px] uppercase tracking-[0.14em] flex items-center gap-2" style={{ color: "rgba(251,191,36,0.80)" }}>
+          <Card className="glass-panel border-amber-500/30 overflow-hidden mb-4" data-testid="card-baseline-response">
+            <CardHeader className="py-3 px-4 border-b border-amber-500/20 bg-amber-950/10">
+              <CardTitle className="text-xs font-mono uppercase tracking-wider flex items-center gap-2 text-amber-400/80">
                 <Eye className="w-3.5 h-3.5" />
                 Baseline AI Response
-              </div>
-              <div className="font-mono text-[10px] mt-1" style={{ color: "rgba(229,233,240,0.35)" }}>What a standard AI would have produced without protocol processing.</div>
-            </div>
-            <pre className="p-4 font-mono text-xs whitespace-pre-wrap break-words max-h-[400px] overflow-auto" style={{ color: "rgba(229,233,240,0.80)" }} data-testid="text-baseline-response">
-              {sessionContent.standardOutput}
-            </pre>
-          </CodexPanel>
+              </CardTitle>
+              <CardDescription className="text-xs mt-1">What a standard AI would have produced without protocol processing.</CardDescription>
+            </CardHeader>
+            <CardContent className="p-0">
+              <pre className="p-4 text-xs font-mono text-foreground/80 whitespace-pre-wrap break-words max-h-[400px] overflow-auto" data-testid="text-baseline-response">
+                {sessionContent.standardOutput}
+              </pre>
+            </CardContent>
+          </Card>
         )}
 
         {/* Synthesized Report */}
@@ -1597,28 +1632,28 @@ export default function SessionRunner() {
 
         {/* All phase outputs - collapsible */}
         <Collapsible open={phaseOutputsOpen} onOpenChange={setPhaseOutputsOpen}>
-          <CodexPanel data-testid="card-last-output">
+          <Card className="glass-panel" data-testid="card-last-output">
             <CollapsibleTrigger className="w-full">
-              <div className="flex items-center justify-between px-4 py-3 border-b border-[rgba(207,164,92,0.14)]">
+              <div className="flex items-center justify-between px-4 py-3 border-b border-border/30">
                 <div className="flex items-center gap-2">
-                  <FileText className="w-4 h-4" style={{ color: "rgba(207,164,92,0.50)" }} />
-                  <span className="font-mono text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: "rgba(207,164,92,0.65)" }}>
+                  <FileText className="w-4 h-4 text-muted-foreground" />
+                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground">
                     {selectedPhaseIndex !== null ? `Phase ${phaseNumber(displayPhaseIds[selectedPhaseIndex], selectedPhaseIndex)} Output` : "All Phase Outputs"}
                   </span>
-                  <span className="font-mono text-[10px] hidden sm:inline" style={{ color: "rgba(229,233,240,0.30)" }}>Detailed output from each engine phase</span>
+                  <span className="text-xs text-muted-foreground hidden sm:inline">Detailed output from each engine phase</span>
                 </div>
                 <div className="flex items-center gap-2">
                   {selectedPhaseIndex !== null && (
-                    <button className="h-6 px-2 font-mono text-xs rounded-sm flex items-center gap-1 transition-colors hover:opacity-70" style={{ color: "rgba(229,233,240,0.50)" }} onClick={(e) => { e.stopPropagation(); setSelectedPhaseIndex(null); }} data-testid="button-clear-phase-filter">
-                      <X className="w-3 h-3" /> Show All
-                    </button>
+                    <Button variant="ghost" size="sm" className="h-6 px-2 text-xs text-muted-foreground" onClick={(e) => { e.stopPropagation(); setSelectedPhaseIndex(null); }} data-testid="button-clear-phase-filter">
+                      <X className="w-3 h-3 mr-1" /> Show All
+                    </Button>
                   )}
-                  {phaseOutputsOpen ? <ChevronDown className="w-4 h-4" style={{ color: "rgba(207,164,92,0.50)" }} /> : <ChevronRight className="w-4 h-4" style={{ color: "rgba(207,164,92,0.50)" }} />}
+                  {phaseOutputsOpen ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
                 </div>
               </div>
             </CollapsibleTrigger>
             <CollapsibleContent>
-              <div className="p-0">
+              <CardContent className="p-0">
                 {isKnowledgeGap && logs && logs.length > 0 ? (
                   (() => {
                     const knowledgeGapLog = [...logs].find(l => l.action === "knowledge_gap_detected");
@@ -1685,9 +1720,9 @@ export default function SessionRunner() {
                     No output yet. Phases are running automatically.
                   </div>
                 )}
-              </div>
+              </CardContent>
             </CollapsibleContent>
-          </CodexPanel>
+          </Card>
         </Collapsible>
       </section>
 
@@ -1703,7 +1738,8 @@ export default function SessionRunner() {
             />
           </CollapsibleTrigger>
           <CollapsibleContent>
-            <CodexPanel className="max-h-[500px] overflow-auto" data-testid="card-audit-log">
+            <Card className="glass-panel" data-testid="card-audit-log">
+              <CardContent className="p-0 max-h-[500px] overflow-auto">
                 {isLogsLoading ? (
                   <div className="flex justify-center p-8"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
                 ) : !logs?.length ? (
@@ -1730,9 +1766,9 @@ export default function SessionRunner() {
                                 <span className="text-xs font-mono text-muted-foreground/50 w-16 shrink-0">
                                   {format(new Date(log.createdAt), "HH:mm:ss")}
                                 </span>
-                                <span className="h-5 px-1.5 font-mono text-[10px] rounded-sm flex items-center shrink-0" style={isHardlock ? { color: "rgb(239,68,68)", border: "1px solid rgba(239,68,68,0.30)" } : isPhasePass ? { color: "rgb(74,222,128)", border: "1px solid rgba(74,222,128,0.30)" } : { color: "rgba(229,233,240,0.35)", border: "1px solid rgba(229,233,240,0.12)" }}>
+                                <Badge variant="outline" className={`h-5 px-1.5 text-xs font-mono shrink-0 ${isHardlock ? "text-red-400 border-red-500/30" : isPhasePass ? "text-green-400 border-green-500/30" : "text-muted-foreground border-border/50"}`}>
                                   {log.action.replace(/_/g, " ")}
-                                </span>
+                                </Badge>
                                 {phaseId && <span className="text-xs font-mono text-foreground/60">{phaseLabel(phaseId)}</span>}
                                 {details?.promptTokens && (
                                   <span className="text-xs font-mono text-muted-foreground/40 ml-auto hidden sm:inline">
@@ -1765,7 +1801,8 @@ export default function SessionRunner() {
                       })}
                   </div>
                 )}
-            </CodexPanel>
+              </CardContent>
+            </Card>
           </CollapsibleContent>
         </Collapsible>
       </section>
@@ -1775,8 +1812,8 @@ export default function SessionRunner() {
         <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
           <CollapsibleTrigger className="w-full">
             <div className="flex items-start gap-3 mb-4">
-              <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border bg-[rgba(207,164,92,0.08)] border-[rgba(207,164,92,0.25)]">
-                <Cpu className="w-4 h-4 text-[rgba(207,164,92,0.85)]" />
+              <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border bg-cyan-500/10 border-cyan-500/20">
+                <Cpu className="w-4 h-4 text-cyan-400" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
@@ -1786,12 +1823,12 @@ export default function SessionRunner() {
                     const flagCount = efCount > 0 ? efCount : (execSummary?.emergentFlags?.length ?? 0);
                     if (flagCount === 0) return null;
                     return (
-                      <span className="h-5 px-1.5 font-mono text-[10px] font-bold rounded-sm flex items-center" style={{ color: "rgb(251,146,60)", background: "rgba(251,146,60,0.10)", border: "1px solid rgba(251,146,60,0.30)" }}>
+                      <Badge variant="outline" className="h-5 px-1.5 text-xs font-mono font-bold text-orange-400 border-orange-500/30 bg-orange-500/10">
                         {flagCount} emergence
-                      </span>
+                      </Badge>
                     );
                   })()}
-                  {advancedOpen ? <ChevronDown className="w-4 h-4" style={{ color: "rgba(207,164,92,0.45)" }} /> : <ChevronRight className="w-4 h-4" style={{ color: "rgba(207,164,92,0.45)" }} />}
+                  {advancedOpen ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
                 </div>
                 <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">Telemetry events, emergent behavior patterns, runtime layers, and signal analysis. For deep technical investigation.</p>
               </div>
@@ -1802,24 +1839,24 @@ export default function SessionRunner() {
 
               {/* Telemetry */}
               <Collapsible>
-                <CodexPanel className="overflow-hidden" data-testid="card-telemetry-section">
+                <Card className="glass-panel overflow-hidden" data-testid="card-telemetry-section">
                   <CollapsibleTrigger className="w-full">
-                    <div className="flex items-center justify-between px-4 py-3 border-b border-[rgba(207,164,92,0.14)]" style={{ background: "rgba(59,130,246,0.04)" }}>
+                    <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-blue-950/10">
                       <div className="flex items-center gap-2">
                         <Radio className="w-4 h-4 text-blue-400" />
-                        <span className="font-mono text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: "rgba(207,164,92,0.70)" }}>Telemetry Timeline</span>
-                        <span className="font-mono text-[10px] hidden sm:inline" style={{ color: "rgba(229,233,240,0.30)" }}>Real-time event stream from the engine</span>
+                        <span className="text-xs font-mono font-bold uppercase tracking-wider">Telemetry Timeline</span>
+                        <span className="text-xs text-muted-foreground hidden sm:inline">Real-time event stream from the engine</span>
                         {(telemetryData?.events?.length ?? 0) > 0 && (
-                          <span className="h-5 px-1.5 font-mono text-[10px] font-bold rounded-sm flex items-center" style={{ color: "rgba(207,164,92,0.80)", border: "1px solid rgba(207,164,92,0.25)" }} data-testid="text-telemetry-event-count">
+                          <Badge variant="outline" className="h-5 px-1.5 text-xs font-mono font-bold" data-testid="text-telemetry-event-count">
                             {telemetryData!.events.length}
-                          </span>
+                          </Badge>
                         )}
                       </div>
-                      <ChevronDown className="w-4 h-4" style={{ color: "rgba(207,164,92,0.45)" }} />
+                      <ChevronDown className="w-4 h-4 text-muted-foreground" />
                     </div>
                   </CollapsibleTrigger>
                   <CollapsibleContent>
-                    <div className="p-0 max-h-[600px] overflow-auto">
+                    <CardContent className="p-0 max-h-[600px] overflow-auto">
                       {isTelemetryLoading ? (
                         <div className="flex justify-center p-8"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
                       ) : !telemetryData?.events?.length ? (
@@ -1874,36 +1911,36 @@ export default function SessionRunner() {
                           ))}
                         </div>
                       )}
-                    </div>
+                    </CardContent>
                   </CollapsibleContent>
-                </CodexPanel>
+                </Card>
               </Collapsible>
 
               {/* Emergence */}
               <Collapsible defaultOpen>
-                <CodexPanel className="overflow-hidden" data-testid="card-emergence">
+                <Card className="glass-panel overflow-hidden" data-testid="card-emergence">
                   <CollapsibleTrigger className="w-full">
-                    <div className="flex items-center justify-between px-4 py-3 border-b border-[rgba(207,164,92,0.14)]" style={{ background: "rgba(251,146,60,0.03)" }}>
+                    <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-orange-950/10">
                       <div className="flex items-center gap-2">
                         <Sparkles className="w-4 h-4 text-orange-400" />
-                        <span className="font-mono text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: "rgba(207,164,92,0.70)" }}>Emergence Events</span>
-                        <span className="font-mono text-[10px] hidden sm:inline" style={{ color: "rgba(229,233,240,0.30)" }}>Unexpected patterns the engine detected in its own behavior</span>
+                        <span className="text-xs font-mono font-bold uppercase tracking-wider">Emergence Events</span>
+                        <span className="text-xs text-muted-foreground hidden sm:inline">Unexpected patterns the engine detected in its own behavior</span>
                         {(() => {
                           const efCount = sequentialRunData?.emergentFunctions?.length ?? 0;
                           const flagCount = efCount > 0 ? efCount : (execSummary?.emergentFlags?.length ?? 0);
                           if (flagCount === 0) return null;
                           return (
-                            <span className="h-5 px-1.5 font-mono text-[10px] font-bold rounded-sm flex items-center" style={{ color: "rgb(251,146,60)", background: "rgba(251,146,60,0.10)", border: "1px solid rgba(251,146,60,0.30)" }}>
+                            <Badge variant="outline" className="h-5 px-1.5 text-xs font-mono font-bold text-orange-400 border-orange-500/30 bg-orange-500/10">
                               {flagCount}
-                            </span>
+                            </Badge>
                           );
                         })()}
                       </div>
-                      <ChevronDown className="w-4 h-4" style={{ color: "rgba(207,164,92,0.45)" }} />
+                      <ChevronDown className="w-4 h-4 text-muted-foreground" />
                     </div>
                   </CollapsibleTrigger>
                   <CollapsibleContent>
-                    <div className="p-4">
+                    <CardContent className="p-4">
                       {!sequentialRunData ? (
                         <div className="flex justify-center p-8"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
                       ) : (sequentialRunData.emergentFunctions?.length ?? 0) === 0 ? (
@@ -2012,24 +2049,24 @@ export default function SessionRunner() {
                           })}
                         </div>
                       )}
-                    </div>
+                    </CardContent>
                   </CollapsibleContent>
-                </CodexPanel>
+                </Card>
               </Collapsible>
 
               {sessionContent?.compressionAudit && (
                 <Collapsible>
-                  <CodexPanel className="overflow-hidden" data-testid="card-compression-audit">
+                  <Card className="glass-panel overflow-hidden" data-testid="card-compression-audit">
                     <CollapsibleTrigger className="w-full">
-                      <div className="flex items-center justify-between px-4 py-3 border-b border-[rgba(207,164,92,0.14)]" style={{ background: "rgba(20,184,166,0.03)" }}>
+                      <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-teal-950/10">
                         <div className="flex items-center gap-2">
                           <Eye className="w-4 h-4 text-teal-400" />
-                          <span className="font-mono text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: "rgba(207,164,92,0.70)" }}>Output Compression</span>
-                          <span className="h-5 px-1.5 font-mono text-[10px] font-bold rounded-sm flex items-center" style={sessionContent.compressionAudit.compressionIntegrityPass ? { color: "rgb(74,222,128)", border: "1px solid rgba(74,222,128,0.30)" } : { color: "rgb(239,68,68)", border: "1px solid rgba(239,68,68,0.30)" }} data-testid="badge-compression-integrity">
+                          <span className="text-xs font-mono font-bold uppercase tracking-wider">Output Compression</span>
+                          <Badge variant="outline" className={`h-5 px-1.5 text-xs font-mono font-bold ${sessionContent.compressionAudit.compressionIntegrityPass ? "text-green-400 border-green-500/30" : "text-red-400 border-red-500/30"}`} data-testid="badge-compression-integrity">
                             {sessionContent.compressionAudit.compressionIntegrityPass ? "INTEGRITY PASS" : "INTEGRITY FAIL"}
-                          </span>
+                          </Badge>
                         </div>
-                        <ChevronDown className="w-4 h-4" style={{ color: "rgba(207,164,92,0.45)" }} />
+                        <ChevronDown className="w-4 h-4 text-muted-foreground" />
                       </div>
                     </CollapsibleTrigger>
                     <CollapsibleContent>
@@ -2053,7 +2090,7 @@ export default function SessionRunner() {
                             <div className="text-xs text-amber-400/70 mb-1.5 font-mono uppercase tracking-wider">Sections Hidden from User View</div>
                             <div className="flex flex-wrap gap-1.5">
                               {sessionContent.compressionAudit.compressedSectionsDiff.map((s, i) => (
-                                <span key={i} className="font-mono text-xs px-1.5 py-0.5 rounded-sm" style={{ color: "rgb(251,191,36)", border: "1px solid rgba(251,191,36,0.25)" }}>{s}</span>
+                                <Badge key={i} variant="outline" className="text-xs text-amber-400 border-amber-500/30">{s}</Badge>
                               ))}
                             </div>
                           </div>
@@ -2064,7 +2101,7 @@ export default function SessionRunner() {
                             <div className="space-y-1.5">
                               {sessionContent.compressionAudit.decisiveReasoningElements.slice(0, 10).map((el, i) => (
                                 <div key={i} className="flex items-start gap-2 text-xs">
-                                  <span className="h-4 px-1 font-mono text-[10px] rounded-sm flex items-center shrink-0" style={{ color: "rgb(45,212,191)", border: "1px solid rgba(45,212,191,0.28)" }}>{el.type}</span>
+                                  <Badge variant="outline" className="h-4 px-1 text-[10px] font-mono shrink-0 text-teal-400 border-teal-500/30">{el.type}</Badge>
                                   <span className="text-muted-foreground line-clamp-1">{el.content}</span>
                                   <span className="ml-auto text-muted-foreground/50 shrink-0">{el.weight.toFixed(1)}</span>
                                 </div>
@@ -2074,24 +2111,24 @@ export default function SessionRunner() {
                         )}
                       </div>
                     </CollapsibleContent>
-                  </CodexPanel>
+                  </Card>
                 </Collapsible>
               )}
 
               {/* Runtime Layers */}
               <Collapsible>
-                <CodexPanel className="overflow-hidden" data-testid="card-layers-section">
+                <Card className="glass-panel overflow-hidden" data-testid="card-layers-section">
                   <CollapsibleTrigger className="w-full">
-                    <div className="flex items-center justify-between px-4 py-3 border-b border-[rgba(207,164,92,0.14)]" style={{ background: "rgba(168,85,247,0.03)" }}>
+                    <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-purple-950/10">
                       <div className="flex items-center gap-2">
                         <Layers className="w-4 h-4 text-purple-400" />
-                        <span className="font-mono text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: "rgba(207,164,92,0.70)" }}>Runtime Layers</span>
-                        <span className="font-mono text-[10px] hidden sm:inline" style={{ color: "rgba(229,233,240,0.30)" }}>Classified output blocks from each engine layer</span>
+                        <span className="text-xs font-mono font-bold uppercase tracking-wider">Runtime Layers</span>
+                        <span className="text-xs text-muted-foreground hidden sm:inline">Classified output blocks from each engine layer</span>
                         {runtimeLayers?.blocks?.length ? (
-                          <span className="h-5 px-1.5 font-mono text-[10px] font-bold rounded-sm flex items-center" style={{ color: "rgba(207,164,92,0.80)", border: "1px solid rgba(207,164,92,0.25)" }}>{runtimeLayers.blocks.length}</span>
+                          <Badge variant="outline" className="h-5 px-1.5 text-xs font-mono font-bold">{runtimeLayers.blocks.length}</Badge>
                         ) : null}
                       </div>
-                      <ChevronDown className="w-4 h-4" style={{ color: "rgba(207,164,92,0.45)" }} />
+                      <ChevronDown className="w-4 h-4 text-muted-foreground" />
                     </div>
                   </CollapsibleTrigger>
                   <CollapsibleContent>
@@ -2116,10 +2153,10 @@ export default function SessionRunner() {
                             ] as const).map(layer => {
                               const count = runtimeLayers.counts[layer.key] ?? 0;
                               return (
-                                <span key={layer.key} className={`h-6 px-2 font-mono text-xs font-bold border rounded-sm flex items-center gap-1.5 ${layer.color}`} data-testid={`badge-layer-count-${layer.key}`}>
+                                <Badge key={layer.key} variant="outline" className={`h-6 px-2 text-xs font-mono font-bold border flex items-center gap-1.5 ${layer.color}`} data-testid={`badge-layer-count-${layer.key}`}>
                                   {layer.icon}
                                   {layer.label}: {count}
-                                </span>
+                                </Badge>
                               );
                             })}
                           </div>
@@ -2145,43 +2182,43 @@ export default function SessionRunner() {
                                   });
                                 }}
                               >
-                                <CodexPanel className={`overflow-hidden ${section.borderColor}`} data-testid={`card-layer-${section.key}`}>
+                                <Card className={`glass-panel overflow-hidden ${section.borderColor}`} data-testid={`card-layer-${section.key}`}>
                                   <CollapsibleTrigger className="w-full">
-                                    <div className="flex items-center justify-between px-4 py-2.5 border-b border-[rgba(207,164,92,0.12)]">
+                                    <div className={`flex items-center justify-between px-4 py-2.5 border-b border-border/30 ${section.headerBg}`}>
                                       <div className="flex items-center gap-2">
                                         {section.icon}
-                                        <span className="font-mono text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: "rgba(207,164,92,0.70)" }}>{section.label}</span>
-                                        <span className="h-5 px-1.5 font-mono text-[10px] font-bold rounded-sm flex items-center" style={{ color: "rgba(207,164,92,0.80)", border: "1px solid rgba(207,164,92,0.25)" }}>{sectionBlocks.length}</span>
+                                        <span className="text-xs font-mono font-bold uppercase tracking-wider">{section.label}</span>
+                                        <Badge variant="outline" className="h-5 px-1.5 text-xs font-mono font-bold">{sectionBlocks.length}</Badge>
                                       </div>
-                                      {isOpen ? <ChevronDown className="w-4 h-4" style={{ color: "rgba(207,164,92,0.45)" }} /> : <ChevronRight className="w-4 h-4" style={{ color: "rgba(207,164,92,0.45)" }} />}
+                                      {isOpen ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
                                     </div>
                                   </CollapsibleTrigger>
                                   <CollapsibleContent>
-                                    <div className="divide-y divide-[rgba(207,164,92,0.08)] max-h-[500px] overflow-auto">
+                                    <div className="divide-y divide-border/20 max-h-[500px] overflow-auto">
                                       {sectionBlocks.map((block) => (
                                         <div key={block.id} className="p-3 hover:bg-black/20 transition-colors" data-testid={`layer-block-${block.id}`}>
                                           <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                                            <span className="font-mono text-xs font-bold" style={{ color: "rgba(229,233,240,0.80)" }}>{block.layer_title}</span>
+                                            <span className="text-xs font-mono font-bold text-foreground/80">{block.layer_title}</span>
                                             {block.locked && (
-                                              <span className="h-4 px-1 font-mono text-[10px] rounded-sm flex items-center gap-0.5" style={{ color: "rgb(74,222,128)", border: "1px solid rgba(74,222,128,0.28)", background: "rgba(74,222,128,0.08)" }}>
-                                                <Lock className="w-2 h-2" />LOCKED
-                                              </span>
+                                              <Badge variant="outline" className="h-4 px-1 text-xs font-mono text-green-400 border-green-500/30 bg-green-500/10">
+                                                <Lock className="w-2 h-2 mr-0.5" />LOCKED
+                                              </Badge>
                                             )}
-                                            <span className="h-4 px-1 font-mono text-[10px] rounded-sm flex items-center" style={{ color: "rgba(229,233,240,0.45)", border: "1px solid rgba(229,233,240,0.12)" }}>{block.visibility_level}</span>
+                                            <Badge variant="outline" className="h-4 px-1 text-xs font-mono text-muted-foreground">{block.visibility_level}</Badge>
                                             {block.source_phase && (
-                                              <span className="h-4 px-1 font-mono text-[10px] rounded-sm flex items-center" style={{ color: "rgba(229,233,240,0.35)", border: "1px solid rgba(229,233,240,0.10)" }}>{block.source_phase}</span>
+                                              <Badge variant="outline" className="h-4 px-1 text-xs font-mono text-muted-foreground/60">{block.source_phase}</Badge>
                                             )}
-                                            <span className="font-mono text-[10px] ml-auto" style={{ color: "rgba(229,233,240,0.30)" }}>
+                                            <span className="text-xs font-mono text-muted-foreground/40 ml-auto">
                                               {block.timestamp ? format(new Date(block.timestamp), "HH:mm:ss") : "-"}
                                             </span>
                                           </div>
-                                          <div className="font-mono text-[10px] mb-1.5" style={{ color: "rgba(229,233,240,0.35)" }}>{block.generation_reason} · {block.source_scope}</div>
-                                          <pre className="font-mono text-xs whitespace-pre-wrap break-words max-h-[200px] overflow-auto rounded-sm p-2" style={{ color: "rgba(229,233,240,0.70)", background: "rgba(0,0,0,0.30)", border: "1px solid rgba(255,255,255,0.06)" }}>{block.content}</pre>
+                                          <div className="text-xs font-mono text-muted-foreground/50 mb-1.5">{block.generation_reason} · {block.source_scope}</div>
+                                          <pre className="text-xs font-mono text-foreground/70 whitespace-pre-wrap break-words max-h-[200px] overflow-auto bg-black/30 rounded p-2 border border-border/20">{block.content}</pre>
                                         </div>
                                       ))}
                                     </div>
                                   </CollapsibleContent>
-                                </CodexPanel>
+                                </Card>
                               </Collapsible>
                             );
                           })}
@@ -2189,20 +2226,20 @@ export default function SessionRunner() {
                       )}
                     </div>
                   </CollapsibleContent>
-                </CodexPanel>
+                </Card>
               </Collapsible>
 
               {/* User Intelligence */}
               <Collapsible>
-                <CodexPanel className="overflow-hidden" data-testid="card-intelligence-section">
+                <Card className="glass-panel overflow-hidden" data-testid="card-intelligence-section">
                   <CollapsibleTrigger className="w-full">
-                    <div className="flex items-center justify-between px-4 py-3 border-b border-[rgba(207,164,92,0.14)]" style={{ background: "rgba(59,130,246,0.03)" }}>
+                    <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-blue-950/10">
                       <div className="flex items-center gap-2">
                         <Eye className="w-4 h-4 text-blue-400" />
-                        <span className="font-mono text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: "rgba(207,164,92,0.70)" }}>User Intelligence</span>
-                        <span className="font-mono text-[10px] hidden sm:inline" style={{ color: "rgba(229,233,240,0.30)" }}>Behavioral signals and interaction patterns</span>
+                        <span className="text-xs font-mono font-bold uppercase tracking-wider">User Intelligence</span>
+                        <span className="text-xs text-muted-foreground hidden sm:inline">Behavioral signals and interaction patterns</span>
                       </div>
-                      <ChevronDown className="w-4 h-4" style={{ color: "rgba(207,164,92,0.45)" }} />
+                      <ChevronDown className="w-4 h-4 text-muted-foreground" />
                     </div>
                   </CollapsibleTrigger>
                   <CollapsibleContent>
@@ -2210,20 +2247,20 @@ export default function SessionRunner() {
                       <UserIntelligencePanel sessionId={sessionId} />
                     </div>
                   </CollapsibleContent>
-                </CodexPanel>
+                </Card>
               </Collapsible>
 
               {/* Adaptive Intelligence Telemetry */}
               <Collapsible>
-                <CodexPanel className="overflow-hidden" data-testid="card-adaptive-intelligence-section">
+                <Card className="glass-panel overflow-hidden" data-testid="card-adaptive-intelligence-section">
                   <CollapsibleTrigger className="w-full">
-                    <div className="flex items-center justify-between px-4 py-3 border-b border-[rgba(207,164,92,0.14)]" style={{ background: "rgba(20,184,166,0.03)" }}>
+                    <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-cyan-950/10">
                       <div className="flex items-center gap-2">
-                        <Sparkles className="w-4 h-4" style={{ color: "rgba(207,164,92,0.85)" }} />
-                        <span className="font-mono text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: "rgba(207,164,92,0.70)" }}>Adaptive Intelligence</span>
-                        <span className="font-mono text-[10px] hidden sm:inline" style={{ color: "rgba(229,233,240,0.30)" }}>Goal validation, memory and mutation telemetry</span>
+                        <Sparkles className="w-4 h-4 text-cyan-400" />
+                        <span className="text-xs font-mono font-bold uppercase tracking-wider">Adaptive Intelligence</span>
+                        <span className="text-xs text-muted-foreground hidden sm:inline">Goal validation, memory and mutation telemetry</span>
                       </div>
-                      <ChevronDown className="w-4 h-4" style={{ color: "rgba(207,164,92,0.45)" }} />
+                      <ChevronDown className="w-4 h-4 text-muted-foreground" />
                     </div>
                   </CollapsibleTrigger>
                   <CollapsibleContent>
@@ -2231,20 +2268,20 @@ export default function SessionRunner() {
                       <AdaptiveIntelligenceTelemetry sessionId={sessionId} />
                     </div>
                   </CollapsibleContent>
-                </CodexPanel>
+                </Card>
               </Collapsible>
 
               {/* Evidence Credibility */}
               <Collapsible>
-                <CodexPanel className="overflow-hidden" data-testid="card-evidence-section">
+                <Card className="glass-panel overflow-hidden" data-testid="card-evidence-section">
                   <CollapsibleTrigger className="w-full">
-                    <div className="flex items-center justify-between px-4 py-3 border-b border-[rgba(207,164,92,0.14)]" style={{ background: "rgba(34,197,94,0.03)" }}>
+                    <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-green-950/10">
                       <div className="flex items-center gap-2">
                         <Shield className="w-4 h-4 text-green-400" />
-                        <span className="font-mono text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: "rgba(207,164,92,0.70)" }}>Evidence Credibility</span>
-                        <span className="font-mono text-[10px] hidden sm:inline" style={{ color: "rgba(229,233,240,0.30)" }}>Source reliability and evidence quality assessment</span>
+                        <span className="text-xs font-mono font-bold uppercase tracking-wider">Evidence Credibility</span>
+                        <span className="text-xs text-muted-foreground hidden sm:inline">Source reliability and evidence quality assessment</span>
                       </div>
-                      <ChevronDown className="w-4 h-4" style={{ color: "rgba(207,164,92,0.45)" }} />
+                      <ChevronDown className="w-4 h-4 text-muted-foreground" />
                     </div>
                   </CollapsibleTrigger>
                   <CollapsibleContent>
@@ -2252,7 +2289,7 @@ export default function SessionRunner() {
                       <EvidenceCredibilityPanel sessionId={sessionId} />
                     </div>
                   </CollapsibleContent>
-                </CodexPanel>
+                </Card>
               </Collapsible>
             </div>
           </CollapsibleContent>

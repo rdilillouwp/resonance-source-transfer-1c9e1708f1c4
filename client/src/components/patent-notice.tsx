@@ -8,7 +8,7 @@ export function PatentNoticeFooter() {
     >
       <p
         className="text-[10px] font-mono leading-relaxed"
-        style={{ color: "rgba(207,164,92,0.18)" }}
+        style={{ color: "rgba(0,229,255,0.18)" }}
       >
         {PATENT_NOTICE_FULL}
       </p>
@@ -24,7 +24,7 @@ export function PatentNoticeSidebar() {
     >
       <p
         className="text-[8px] font-mono leading-snug"
-        style={{ color: "rgba(207,164,92,0.22)" }}
+        style={{ color: "rgba(0,229,255,0.22)" }}
       >
         {PATENT_NOTICE_SHORT}
       </p>

@@ -6,25 +6,25 @@ export function LegalFooterLinks() {
       <Link
         href="/terms"
         className="text-[10px] font-mono hover:underline transition-colors"
-        style={{ color: "rgba(207,164,92,0.35)" }}
+        style={{ color: "rgba(0,229,255,0.35)" }}
         data-testid="link-footer-terms"
       >
         Terms of Use
       </Link>
-      <span className="text-[10px]" style={{ color: "rgba(207,164,92,0.15)" }}>·</span>
+      <span className="text-[10px]" style={{ color: "rgba(0,229,255,0.15)" }}>·</span>
       <Link
         href="/privacy"
         className="text-[10px] font-mono hover:underline transition-colors"
-        style={{ color: "rgba(207,164,92,0.35)" }}
+        style={{ color: "rgba(0,229,255,0.35)" }}
         data-testid="link-footer-privacy"
       >
         Privacy Policy
       </Link>
-      <span className="text-[10px]" style={{ color: "rgba(207,164,92,0.15)" }}>·</span>
+      <span className="text-[10px]" style={{ color: "rgba(0,229,255,0.15)" }}>·</span>
       <Link
         href="/ai-disclosure"
         className="text-[10px] font-mono hover:underline transition-colors"
-        style={{ color: "rgba(207,164,92,0.35)" }}
+        style={{ color: "rgba(0,229,255,0.35)" }}
         data-testid="link-footer-ai-disclosure"
       >
         AI & Data Disclosure

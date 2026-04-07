@@ -75,7 +75,7 @@ interface AnalyticsData {
 
 type DatePreset = "7d" | "30d" | "90d" | "all";
 
-const CYAN = "rgba(207,164,92,";
+const CYAN = "rgba(0,229,255,";
 const CHART_COLORS = {
   completed: "#00e5ff",
   hardlocked: "#ef4444",
@@ -408,7 +408,7 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
                       >
                         <span className="text-white/75 truncate">
                           {user.accessCode ? (
-                            <span className="text-[rgba(207,164,92,0.85)]/80">{user.accessLabel || user.accessCode}</span>
+                            <span className="text-cyan-400/80">{user.accessLabel || user.accessCode}</span>
                           ) : (
                             <span className="text-white/55 italic">No code</span>
                           )}

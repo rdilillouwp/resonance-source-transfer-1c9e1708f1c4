@@ -9,12 +9,9 @@ const Card = React.forwardRef<
   <div
     ref={ref}
     className={cn(
-      "shadcn-card rounded-sm border bg-card border-card-border text-card-foreground shadow-sm",
+      "shadcn-card rounded-xl border bg-card border-card-border text-card-foreground shadow-sm",
       className
     )}
-    style={{
-      boxShadow: "inset 0 1px 0 rgba(207,164,92,0.06), inset 0 -1px 0 rgba(0,0,0,0.45), 0 4px 20px rgba(0,0,0,0.70)",
-    }}
     {...props}
   />
 ));
@@ -78,7 +75,6 @@ const CardFooter = React.forwardRef<
   />
 ))
 CardFooter.displayName = "CardFooter"
-
 export {
   Card,
   CardHeader,

@@ -32,13 +32,13 @@ function friendlyCode(code: string, map: Record<string, string>): string {
 type VerdictClass = "PROTOCOL_WIN" | "BASELINE_WIN" | "TIE_OUTCOME_PROTOCOL_WIN_PROCESS" | "TRUE_TIE" | "INCONCLUSIVE";
 
 const VERDICT_COLORS: Record<string, string> = {
-  PROTOCOL_WIN: "text-[rgba(207,164,92,0.85)] bg-[rgba(207,164,92,0.08)] border-[rgba(207,164,92,0.25)]",
+  PROTOCOL_WIN: "text-cyan-400 bg-cyan-500/10 border-cyan-500/30",
   BASELINE_WIN: "text-red-400 bg-red-500/10 border-red-500/30",
   TIE_OUTCOME_PROTOCOL_WIN_PROCESS: "text-violet-400 bg-violet-500/10 border-violet-500/30",
   TRUE_TIE: "text-zinc-400 bg-zinc-500/10 border-zinc-500/30",
   INCONCLUSIVE: "text-amber-400 bg-amber-500/10 border-amber-500/30",
   baseline: "text-red-400 bg-red-500/10 border-red-500/30",
-  protocol: "text-[rgba(207,164,92,0.85)] bg-[rgba(207,164,92,0.08)] border-[rgba(207,164,92,0.25)]",
+  protocol: "text-cyan-400 bg-cyan-500/10 border-cyan-500/30",
   tie: "text-zinc-400 bg-zinc-500/10 border-zinc-500/30",
 };
 

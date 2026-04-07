@@ -113,7 +113,7 @@ function AdminField({
   if (value === null || value === undefined || value === "") return null;
   return (
     <div className="flex flex-col gap-0.5 mb-3">
-      <span className="text-[10px] uppercase tracking-widest font-medium" style={{ color: "rgba(207,164,92,0.40)" }}>
+      <span className="text-[10px] uppercase tracking-widest font-medium" style={{ color: "rgba(0,229,255,0.40)" }}>
         {label}
       </span>
       <div
@@ -130,13 +130,13 @@ function AdminList({ label, items }: { label: string; items: string[] }) {
   if (!items || items.length === 0) return null;
   return (
     <div className="mb-3">
-      <span className="text-[10px] uppercase tracking-widest font-medium block mb-1.5" style={{ color: "rgba(207,164,92,0.40)" }}>
+      <span className="text-[10px] uppercase tracking-widest font-medium block mb-1.5" style={{ color: "rgba(0,229,255,0.40)" }}>
         {label}
       </span>
       <ul className="space-y-1">
         {items.map((item, i) => (
           <li key={i} className="flex gap-2 text-sm font-mono" style={{ color: "rgba(255,255,255,0.65)" }}>
-            <span className="shrink-0 mt-1.5 w-1 h-1 rounded-full" style={{ background: "rgba(207,164,92,0.35)" }} />
+            <span className="shrink-0 mt-1.5 w-1 h-1 rounded-full" style={{ background: "rgba(0,229,255,0.35)" }} />
             <span>{item}</span>
           </li>
         ))}
@@ -164,7 +164,7 @@ function AdminSection({
   return (
     <div
       className="rounded-xl overflow-hidden mb-4"
-      style={{ background: "rgba(207,164,92,0.025)", border: "1px solid rgba(207,164,92,0.12)" }}
+      style={{ background: "rgba(0,229,255,0.025)", border: "1px solid rgba(0,229,255,0.12)" }}
       data-testid={testId}
     >
       <button
@@ -174,12 +174,12 @@ function AdminSection({
       >
         <div
           className="w-7 h-7 rounded-md flex items-center justify-center shrink-0"
-          style={{ background: "rgba(207,164,92,0.07)", border: "1px solid rgba(207,164,92,0.15)" }}
+          style={{ background: "rgba(0,229,255,0.07)", border: "1px solid rgba(0,229,255,0.15)" }}
         >
-          <Icon className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.80)" }} />
+          <Icon className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.80)" }} />
         </div>
         <div className="flex-1 text-left">
-          <div className="font-orbitron text-xs font-bold tracking-[0.15em] uppercase" style={{ color: "rgba(207,164,92,0.88)" }}>
+          <div className="font-orbitron text-xs font-bold tracking-[0.15em] uppercase" style={{ color: "rgba(0,229,255,0.88)" }}>
             {title}
           </div>
           {subtitle && (
@@ -189,11 +189,11 @@ function AdminSection({
           )}
         </div>
         {open
-          ? <ChevronDown className="w-4 h-4 shrink-0" style={{ color: "rgba(207,164,92,0.40)" }} />
-          : <ChevronRight className="w-4 h-4 shrink-0" style={{ color: "rgba(207,164,92,0.40)" }} />}
+          ? <ChevronDown className="w-4 h-4 shrink-0" style={{ color: "rgba(0,229,255,0.40)" }} />
+          : <ChevronRight className="w-4 h-4 shrink-0" style={{ color: "rgba(0,229,255,0.40)" }} />}
       </button>
       {open && (
-        <div className="px-5 pb-5 border-t" style={{ borderColor: "rgba(207,164,92,0.06)" }}>
+        <div className="px-5 pb-5 border-t" style={{ borderColor: "rgba(0,229,255,0.06)" }}>
           <div className="pt-4">
             {children}
           </div>
@@ -214,7 +214,7 @@ function Section1FinalDecision({ data }: { data: AdminSessionData }) {
       <AdminField label="Rendered Compression Level" value={data.renderedCompressionLevel} />
       {output ? (
         <div>
-          <span className="text-[10px] uppercase tracking-widest font-medium block mb-2" style={{ color: "rgba(207,164,92,0.40)" }}>
+          <span className="text-[10px] uppercase tracking-widest font-medium block mb-2" style={{ color: "rgba(0,229,255,0.40)" }}>
             Protocol Output (Uncompressed)
           </span>
           <pre
@@ -222,7 +222,7 @@ function Section1FinalDecision({ data }: { data: AdminSessionData }) {
             style={{
               background: "rgba(0,0,0,0.35)",
               color: "rgba(255,255,255,0.70)",
-              border: "1px solid rgba(207,164,92,0.08)",
+              border: "1px solid rgba(0,229,255,0.08)",
               maxHeight: "400px",
               whiteSpace: "pre-wrap",
               wordBreak: "break-word",
@@ -267,11 +267,11 @@ function Section2ConfidenceBreakdown({ data }: { data: AdminSessionData }) {
         )}
         <div
           className="rounded-lg px-3 py-2.5 text-center"
-          style={{ background: "rgba(207,164,92,0.05)", border: "1px solid rgba(207,164,92,0.15)" }}
+          style={{ background: "rgba(0,229,255,0.05)", border: "1px solid rgba(0,229,255,0.15)" }}
           data-testid="admin-integrity-score"
         >
           <div className="text-[10px] uppercase tracking-widest mb-0.5" style={{ color: "rgba(255,255,255,0.35)" }}>Completion</div>
-          <div className="text-sm font-bold font-mono" style={{ color: "rgba(207,164,92,0.85)" }}>{score ?? 0}%</div>
+          <div className="text-sm font-bold font-mono" style={{ color: "rgba(0,229,255,0.85)" }}>{score ?? 0}%</div>
         </div>
         {qgPassed !== undefined && (
           <div
@@ -289,11 +289,11 @@ function Section2ConfidenceBreakdown({ data }: { data: AdminSessionData }) {
         {valueScore !== undefined && (
           <div
             className="rounded-lg px-3 py-2.5 text-center"
-            style={{ background: "rgba(207,164,92,0.05)", border: "1px solid rgba(207,164,92,0.15)" }}
+            style={{ background: "rgba(0,229,255,0.05)", border: "1px solid rgba(0,229,255,0.15)" }}
             data-testid="admin-value-score"
           >
             <div className="text-[10px] uppercase tracking-widest mb-0.5" style={{ color: "rgba(255,255,255,0.35)" }}>Value Score</div>
-            <div className="text-sm font-bold font-mono" style={{ color: "rgba(207,164,92,0.85)" }}>{valueScore}/100</div>
+            <div className="text-sm font-bold font-mono" style={{ color: "rgba(0,229,255,0.85)" }}>{valueScore}/100</div>
           </div>
         )}
       </div>
@@ -324,7 +324,7 @@ function Section3StabilityConflict({ data }: { data: AdminSessionData }) {
     <AdminSection icon={GitBranch} title="Decision Stability + Conflict Analysis" subtitle="Stability across reasoning paths, competing conclusions, internal disagreement" testId="admin-section-3-stability">
       {contradictionFlags.length > 0 ? (
         <div className="space-y-3 mb-4">
-          <span className="text-[10px] uppercase tracking-widest font-medium block" style={{ color: "rgba(207,164,92,0.40)" }}>
+          <span className="text-[10px] uppercase tracking-widest font-medium block" style={{ color: "rgba(0,229,255,0.40)" }}>
             Contradiction Flags ({contradictionFlags.length})
           </span>
           {contradictionFlags.map((flag, i) => (
@@ -344,7 +344,7 @@ function Section3StabilityConflict({ data }: { data: AdminSessionData }) {
                 Alternative interpretation: {flag.alternativeInterpretation}
               </div>
               {flag.sourcePhases && flag.sourcePhases.length > 0 && (
-                <div className="text-[11px] font-mono mt-1" style={{ color: "rgba(207,164,92,0.35)" }}>
+                <div className="text-[11px] font-mono mt-1" style={{ color: "rgba(0,229,255,0.35)" }}>
                   Source phases: {flag.sourcePhases.join(", ")}
                 </div>
               )}
@@ -359,12 +359,12 @@ function Section3StabilityConflict({ data }: { data: AdminSessionData }) {
 
       {authorityState !== undefined && authorityState !== null && (
         <div className="mb-3">
-          <span className="text-[10px] uppercase tracking-widest font-medium block mb-1.5" style={{ color: "rgba(207,164,92,0.40)" }}>
+          <span className="text-[10px] uppercase tracking-widest font-medium block mb-1.5" style={{ color: "rgba(0,229,255,0.40)" }}>
             Authority State
           </span>
           <pre
             className="text-[11px] font-mono rounded p-3 overflow-auto"
-            style={{ background: "rgba(0,0,0,0.25)", color: "rgba(255,255,255,0.55)", border: "1px solid rgba(207,164,92,0.07)", maxHeight: "150px" }}
+            style={{ background: "rgba(0,0,0,0.25)", color: "rgba(255,255,255,0.55)", border: "1px solid rgba(0,229,255,0.07)", maxHeight: "150px" }}
           >
             {JSON.stringify(authorityState, null, 2)}
           </pre>
@@ -373,12 +373,12 @@ function Section3StabilityConflict({ data }: { data: AdminSessionData }) {
 
       {pressureState !== undefined && pressureState !== null && (
         <div className="mb-3">
-          <span className="text-[10px] uppercase tracking-widest font-medium block mb-1.5" style={{ color: "rgba(207,164,92,0.40)" }}>
+          <span className="text-[10px] uppercase tracking-widest font-medium block mb-1.5" style={{ color: "rgba(0,229,255,0.40)" }}>
             Pressure State
           </span>
           <pre
             className="text-[11px] font-mono rounded p-3 overflow-auto"
-            style={{ background: "rgba(0,0,0,0.25)", color: "rgba(255,255,255,0.55)", border: "1px solid rgba(207,164,92,0.07)", maxHeight: "150px" }}
+            style={{ background: "rgba(0,0,0,0.25)", color: "rgba(255,255,255,0.55)", border: "1px solid rgba(0,229,255,0.07)", maxHeight: "150px" }}
           >
             {JSON.stringify(pressureState, null, 2)}
           </pre>
@@ -387,7 +387,7 @@ function Section3StabilityConflict({ data }: { data: AdminSessionData }) {
 
       {overrideAuditTrail.length > 0 && (
         <div>
-          <span className="text-[10px] uppercase tracking-widest font-medium block mb-1.5" style={{ color: "rgba(207,164,92,0.40)" }}>
+          <span className="text-[10px] uppercase tracking-widest font-medium block mb-1.5" style={{ color: "rgba(0,229,255,0.40)" }}>
             Override Audit Trail ({overrideAuditTrail.length} events)
           </span>
           <div className="space-y-1.5">
@@ -410,7 +410,7 @@ function Section3StabilityConflict({ data }: { data: AdminSessionData }) {
 
 function getPhaseStatusLabel(state: string): { label: string; color: string } {
   switch (state) {
-    case "complete": return { label: "PASS", color: "rgba(207,164,92,0.95)" };
+    case "complete": return { label: "PASS", color: "rgba(0,229,255,0.95)" };
     case "retry": return { label: "RETRY", color: "rgba(255,191,0,0.85)" };
     case "hardlock": return { label: "FAIL", color: "rgba(255,92,92,0.85)" };
     case "skipped": return { label: "SKIPPED", color: "rgba(255,255,255,0.30)" };
@@ -516,7 +516,7 @@ function Section5RetryLog({ data }: { data: AdminSessionData }) {
         <div className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.35)" }}>No retries recorded. All phases passed on first attempt.</div>
       ) : (
         <div className="space-y-2">
-          <span className="text-[10px] uppercase tracking-widest font-medium block" style={{ color: "rgba(207,164,92,0.40)" }}>
+          <span className="text-[10px] uppercase tracking-widest font-medium block" style={{ color: "rgba(0,229,255,0.40)" }}>
             Phases Requiring Retries
           </span>
           {phasesWithRetries.map((phase, idx) => {
@@ -554,7 +554,7 @@ function Section5RetryLog({ data }: { data: AdminSessionData }) {
                       ? `${phase.retries} ${phase.retries === 1 ? "retry" : "retries"} total — ${extCount} external constraint, ${phase.retries - extCount} content ${phase.retries - extCount === 1 ? "retry" : "retries"}`
                       : `${phase.retries} content ${phase.retries === 1 ? "retry" : "retries"} — quality standards not met on first attempt`}
                 </div>
-                <div className="text-[11px] font-mono pl-7 mt-0.5" style={{ color: phase.state === "complete" ? "rgba(207,164,92,0.55)" : "rgba(255,92,92,0.55)" }}>
+                <div className="text-[11px] font-mono pl-7 mt-0.5" style={{ color: phase.state === "complete" ? "rgba(0,229,255,0.55)" : "rgba(255,92,92,0.55)" }}>
                   Resolution: {phase.state === "complete" ? "Passed after retries" : phase.state === "hardlock" ? "Failed — hardlock triggered" : phase.state === "skipped" ? "Skipped after retries" : "Pending"}
                 </div>
               </div>
@@ -583,7 +583,7 @@ function Section6FailureLimitation({ data }: { data: AdminSessionData }) {
 
       {failedPhases.length > 0 ? (
         <div className="mb-4">
-          <span className="text-[10px] uppercase tracking-widest font-medium block mb-2" style={{ color: "rgba(207,164,92,0.40)" }}>
+          <span className="text-[10px] uppercase tracking-widest font-medium block mb-2" style={{ color: "rgba(0,229,255,0.40)" }}>
             Phases That Failed ({failedPhases.length})
           </span>
           {failedPhases.map((phase, idx) => {
@@ -614,7 +614,7 @@ function Section6FailureLimitation({ data }: { data: AdminSessionData }) {
       {data.failureReason && <AdminField label="Output Failure Reason" value={data.failureReason} />}
 
       <div className="mt-2">
-        <span className="text-[10px] uppercase tracking-widest font-medium block mb-1.5" style={{ color: "rgba(207,164,92,0.40)" }}>
+        <span className="text-[10px] uppercase tracking-widest font-medium block mb-1.5" style={{ color: "rgba(0,229,255,0.40)" }}>
           System-Level Edge Cases (Applicable to All Sessions)
         </span>
         <ul className="space-y-1">
@@ -653,9 +653,9 @@ function Section7InputSufficiency({ data }: { data: AdminSessionData }) {
             </span>
           </div>
         ) : (
-          <div className="flex items-center gap-2 rounded-lg px-3 py-2" style={{ background: "rgba(207,164,92,0.04)", border: "1px solid rgba(207,164,92,0.12)" }}>
-            <CheckCircle2 className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.70)" }} />
-            <span className="text-sm font-mono" style={{ color: "rgba(207,164,92,0.80)" }}>Input accepted without modification</span>
+          <div className="flex items-center gap-2 rounded-lg px-3 py-2" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.12)" }}>
+            <CheckCircle2 className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.70)" }} />
+            <span className="text-sm font-mono" style={{ color: "rgba(0,229,255,0.80)" }}>Input accepted without modification</span>
           </div>
         )}
       </div>
@@ -670,7 +670,7 @@ function Section7InputSufficiency({ data }: { data: AdminSessionData }) {
 
       {selfCorrectionReport && (
         <div className="mt-3">
-          <span className="text-[10px] uppercase tracking-widest font-medium block mb-2" style={{ color: "rgba(207,164,92,0.40)" }}>
+          <span className="text-[10px] uppercase tracking-widest font-medium block mb-2" style={{ color: "rgba(0,229,255,0.40)" }}>
             Self-Correction Details
           </span>
           {selfCorrectionReport.recoveryReason && (
@@ -694,7 +694,7 @@ function Section7InputSufficiency({ data }: { data: AdminSessionData }) {
 
       {data.userInput && (
         <div className="mt-3">
-          <span className="text-[10px] uppercase tracking-widest font-medium block mb-1.5" style={{ color: "rgba(207,164,92,0.40)" }}>
+          <span className="text-[10px] uppercase tracking-widest font-medium block mb-1.5" style={{ color: "rgba(0,229,255,0.40)" }}>
             Original User Input (Full)
           </span>
           <pre
@@ -728,18 +728,18 @@ function Section8Certification({ data }: { data: AdminSessionData }) {
   return (
     <AdminSection icon={Shield} title="System Validation / Certification" subtitle="Full certification data and quality gate results" testId="admin-section-8-certification">
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
-        <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(207,164,92,0.04)", border: "1px solid rgba(207,164,92,0.12)" }}>
+        <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.12)" }}>
           <div className="text-[10px] uppercase tracking-widest mb-0.5" style={{ color: "rgba(255,255,255,0.35)" }}>Completion Score</div>
-          <div className="text-base font-bold font-mono" style={{ color: "rgba(207,164,92,0.85)" }}>{integrityScore}%</div>
+          <div className="text-base font-bold font-mono" style={{ color: "rgba(0,229,255,0.85)" }}>{integrityScore}%</div>
         </div>
-        <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(207,164,92,0.04)", border: "1px solid rgba(207,164,92,0.12)" }}>
+        <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.12)" }}>
           <div className="text-[10px] uppercase tracking-widest mb-0.5" style={{ color: "rgba(255,255,255,0.35)" }}>Phases Completed</div>
-          <div className="text-base font-bold font-mono" style={{ color: "rgba(207,164,92,0.85)" }}>{completedCount}/{routePhaseCount}</div>
+          <div className="text-base font-bold font-mono" style={{ color: "rgba(0,229,255,0.85)" }}>{completedCount}/{routePhaseCount}</div>
         </div>
         {certTier && (
-          <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(207,164,92,0.04)", border: "1px solid rgba(207,164,92,0.12)" }}>
+          <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.12)" }}>
             <div className="text-[10px] uppercase tracking-widest mb-0.5" style={{ color: "rgba(255,255,255,0.35)" }}>Certification Tier</div>
-            <div className="text-base font-bold font-mono" style={{ color: "rgba(207,164,92,0.85)" }}>{certTier}</div>
+            <div className="text-base font-bold font-mono" style={{ color: "rgba(0,229,255,0.85)" }}>{certTier}</div>
           </div>
         )}
       </div>
@@ -799,7 +799,7 @@ function Section9SignalMap({ data }: { data: AdminSessionData }) {
     {
       label: "Decision",
       value: decisionLabel,
-      color: data.status === "hardlocked" ? "rgba(255,191,0,0.85)" : isHigh ? "rgba(207,164,92,0.90)" : isLow ? "rgba(239,68,68,0.80)" : "rgba(207,164,92,0.80)",
+      color: data.status === "hardlocked" ? "rgba(255,191,0,0.85)" : isHigh ? "rgba(0,229,255,0.90)" : isLow ? "rgba(239,68,68,0.80)" : "rgba(0,229,255,0.80)",
       definition: "Decision reflects the overall protocol output status: Clear = unambiguous high-confidence output; Mixed = moderate confidence with caveats; Unclear = low confidence requiring review; Provisional = output held pending quality verification.",
     },
     {
@@ -863,12 +863,12 @@ export function AdminReportPanel({ data, onViewAsUser }: AdminReportPanelProps) 
   return (
     <div
       className="rounded-2xl overflow-hidden"
-      style={{ background: "rgba(0,4,12,0.85)", border: "2px solid rgba(207,164,92,0.22)" }}
+      style={{ background: "rgba(0,4,12,0.85)", border: "2px solid rgba(0,229,255,0.22)" }}
       data-testid="admin-report-panel"
     >
       <div
         className="px-6 py-4 flex items-center justify-between"
-        style={{ borderBottom: "1px solid rgba(207,164,92,0.12)", background: "rgba(207,164,92,0.04)" }}
+        style={{ borderBottom: "1px solid rgba(0,229,255,0.12)", background: "rgba(0,229,255,0.04)" }}
       >
         <div className="flex items-center gap-3">
           <Shield className="w-5 h-5" style={{ color: "#00e5ff" }} />
@@ -876,7 +876,7 @@ export function AdminReportPanel({ data, onViewAsUser }: AdminReportPanelProps) 
             <div className="font-orbitron text-sm font-bold tracking-[0.2em] uppercase" style={{ color: "#00e5ff" }}>
               Admin Report
             </div>
-            <div className="text-[10px] font-mono mt-0.5" style={{ color: "rgba(207,164,92,0.45)" }}>
+            <div className="text-[10px] font-mono mt-0.5" style={{ color: "rgba(0,229,255,0.45)" }}>
               Full system transparency — session #{data.sessionId}
             </div>
           </div>
@@ -885,9 +885,9 @@ export function AdminReportPanel({ data, onViewAsUser }: AdminReportPanelProps) 
           onClick={onViewAsUser}
           className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-mono transition-colors hover:opacity-80"
           style={{
-            background: "rgba(207,164,92,0.08)",
-            border: "1px solid rgba(207,164,92,0.20)",
-            color: "rgba(207,164,92,0.80)",
+            background: "rgba(0,229,255,0.08)",
+            border: "1px solid rgba(0,229,255,0.20)",
+            color: "rgba(0,229,255,0.80)",
           }}
           data-testid="button-view-as-user"
         >

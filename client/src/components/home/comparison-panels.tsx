@@ -70,14 +70,14 @@ function HomeDepthPreviewPanel({ bullets, userInput, sessionId }: { bullets: str
     <div
       className="rounded-lg overflow-hidden mt-4"
       style={{
-        background: "rgba(207,164,92,0.02)",
-        border: "1px solid rgba(207,164,92,0.18)",
+        background: "rgba(0,229,255,0.02)",
+        border: "1px solid rgba(0,229,255,0.18)",
       }}
       data-testid="section-depth-preview-home"
     >
-      <div className="px-3 py-2 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(207,164,92,0.10)", background: "rgba(207,164,92,0.04)" }}>
-        <Microscope className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.80)" }} />
-        <span className="text-[11px] font-mono uppercase tracking-wider font-bold" style={{ color: "rgba(207,164,92,0.85)" }}>
+      <div className="px-3 py-2 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.10)", background: "rgba(0,229,255,0.04)" }}>
+        <Microscope className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.80)" }} />
+        <span className="text-[11px] font-mono uppercase tracking-wider font-bold" style={{ color: "rgba(0,229,255,0.85)" }}>
           What Full Analysis Would Uncover
         </span>
         <span className="text-[9px] ml-auto px-1.5 py-0.5 rounded-full" style={{
@@ -92,21 +92,21 @@ function HomeDepthPreviewPanel({ bullets, userInput, sessionId }: { bullets: str
       <div className="p-3 space-y-2">
         {bullets.map((bullet, idx) => (
           <div key={idx} className="flex gap-2 pl-1" data-testid={`depth-bullet-home-${idx}`}>
-            <span className="shrink-0 mt-1.5 w-1.5 h-1.5 rounded-full" style={{ background: "rgba(207,164,92,0.5)" }} />
+            <span className="shrink-0 mt-1.5 w-1.5 h-1.5 rounded-full" style={{ background: "rgba(0,229,255,0.5)" }} />
             <p className="text-[11px] leading-relaxed font-mono" style={{ color: "rgba(255,255,255,0.65)" }}>{bullet}</p>
           </div>
         ))}
         {userInput && sessionId && (
-          <div className="pt-2 flex items-center gap-2" style={{ borderTop: "1px solid rgba(207,164,92,0.08)" }}>
+          <div className="pt-2 flex items-center gap-2" style={{ borderTop: "1px solid rgba(0,229,255,0.08)" }}>
             <Button
               onClick={handleRunFullAnalysis}
               disabled={submitting}
               size="sm"
               className="gap-1 text-[10px] font-mono tracking-wider h-7 px-2.5"
               style={{
-                background: "rgba(207,164,92,0.15)",
-                color: "rgba(207,164,92,0.95)",
-                border: "1px solid rgba(207,164,92,0.40)",
+                background: "rgba(0,229,255,0.15)",
+                color: "rgba(0,229,255,0.95)",
+                border: "1px solid rgba(0,229,255,0.40)",
               }}
               data-testid="button-run-full-analysis-home"
             >
@@ -165,7 +165,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
   const completedCount = status?.completedCount ?? 0;
   const routePhaseCount = status?.routePhaseCount ?? TOTAL_PHASES;
   const synthesizing = synthesizingProp ?? !!status?.synthesisInProgress;
-  const hasProgressiveOutput = runState === "running" && !!status?.protocolOutput && !status?.protocolComplete && !synthesizing;
+  const hasProgressiveOutput = !!status?.protocolOutput && !status?.protocolComplete && !synthesizing && runState !== "hardlocked";
 
   const stageLabel = useMemo(() => {
     if (synthesizing) return "Synthesizing final answer";
@@ -200,21 +200,21 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
     <div className="rounded-lg overflow-hidden flex flex-col transition-all duration-500"
       style={{
         background: "rgba(10,12,18,0.65)",
-        border: `1px solid ${runState === "running" ? "rgba(207,164,92,0.18)" : "rgba(255,255,255,0.06)"}`,
-        boxShadow: runState === "running" ? "0 0 20px rgba(207,164,92,0.04)" : "none",
+        border: `1px solid ${runState === "running" ? "rgba(0,229,255,0.18)" : "rgba(255,255,255,0.06)"}`,
+        boxShadow: runState === "running" ? "0 0 20px rgba(0,229,255,0.04)" : "none",
       }}
       data-testid="panel-standard-ai">
       <div className="px-3 py-2 border-b flex flex-col gap-0.5 shrink-0"
-        style={{ borderColor: runState === "running" ? "rgba(207,164,92,0.10)" : "rgba(255,255,255,0.04)", background: "rgba(0,0,0,0.15)" }}>
+        style={{ borderColor: runState === "running" ? "rgba(0,229,255,0.10)" : "rgba(255,255,255,0.04)", background: "rgba(0,0,0,0.15)" }}>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${runState === "running" ? "animate-pulse" : ""}`}
-              style={{ background: runState === "running" ? "rgba(207,164,92,0.88)" : "rgba(255,255,255,0.15)" }} />
-            <span className="text-sm font-semibold tracking-wide" style={{ color: runState === "running" ? "rgba(207,164,92,0.90)" : "rgba(255,255,255,0.50)" }}>Standard AI Response</span>
+              style={{ background: runState === "running" ? "rgba(0,229,255,0.88)" : "rgba(255,255,255,0.15)" }} />
+            <span className="text-sm font-semibold tracking-wide" style={{ color: runState === "running" ? "rgba(0,229,255,0.90)" : "rgba(255,255,255,0.50)" }}>Standard AI Response</span>
           </div>
           {runState === "running" ? (
             <span className="inline-flex items-center gap-1 text-[12px] font-mono px-1.5 py-0.5 rounded"
-              style={{ background: "rgba(207,164,92,0.06)", border: "1px solid rgba(207,164,92,0.15)", color: "rgba(207,164,92,0.92)" }}>
+              style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.92)" }}>
               {revealedStandardOutput ? "READY" : <><Loader2 className="w-2 h-2 animate-spin" />Rendering response…</>}
             </span>
           ) : (
@@ -242,13 +242,13 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
             </>
           ) : runState === "running" ? (
             <div className="flex flex-col items-center justify-center flex-1 gap-2">
-              <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(207,164,92,0.95)" }} />
-              <span className="text-[12px] font-mono" style={{ color: "rgba(207,164,92,0.88)" }}>
+              <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(0,229,255,0.95)" }} />
+              <span className="text-[12px] font-mono" style={{ color: "rgba(0,229,255,0.88)" }}>
                 {completedCount < 1 ? "Generating..." : "Processing..."}
               </span>
-              <div className="w-full h-0.5 rounded-full overflow-hidden" style={{ background: "rgba(207,164,92,0.06)" }}>
+              <div className="w-full h-0.5 rounded-full overflow-hidden" style={{ background: "rgba(0,229,255,0.06)" }}>
                 <div className="h-full rounded-full transition-all duration-700"
-                  style={{ width: `${Math.max(5, smoothProgress * 100)}%`, background: "rgba(207,164,92,0.88)" }} />
+                  style={{ width: `${Math.max(5, smoothProgress * 100)}%`, background: "rgba(0,229,255,0.88)" }} />
               </div>
             </div>
           ) : isTerminal ? (
@@ -274,18 +274,18 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
       <div className="rounded-lg overflow-hidden flex flex-col transition-all duration-500"
         style={{
           background: runState === "hardlocked" ? "rgba(30,8,8,0.5)" : runState === "knowledge_gap" ? "rgba(30,20,0,0.5)" : "rgba(10,12,18,0.65)",
-          border: `1px solid ${runState === "hardlocked" ? "rgba(239,68,68,0.18)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.22)" : runState === "completed" ? "rgba(207,164,92,0.88)" : synthesizing ? "rgba(207,164,92,0.45)" : "rgba(207,164,92,0.10)"}`,
-          boxShadow: runState === "completed" ? "0 0 24px rgba(207,164,92,0.08)" : runState === "hardlocked" ? "0 0 24px rgba(239,68,68,0.04)" : runState === "knowledge_gap" ? "0 0 24px rgba(245,158,11,0.04)" : synthesizing ? "0 0 20px rgba(207,164,92,0.05)" : "none",
+          border: `1px solid ${runState === "hardlocked" ? "rgba(239,68,68,0.18)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.22)" : runState === "completed" ? "rgba(0,229,255,0.88)" : synthesizing ? "rgba(0,229,255,0.45)" : "rgba(0,229,255,0.10)"}`,
+          boxShadow: runState === "completed" ? "0 0 24px rgba(0,229,255,0.08)" : runState === "hardlocked" ? "0 0 24px rgba(239,68,68,0.04)" : runState === "knowledge_gap" ? "0 0 24px rgba(245,158,11,0.04)" : synthesizing ? "0 0 20px rgba(0,229,255,0.05)" : "none",
         }}
         data-testid="panel-resonance">
         <div className="px-3 py-2 border-b flex items-center justify-between shrink-0"
           style={{
-            borderColor: runState === "hardlocked" ? "rgba(239,68,68,0.12)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.12)" : "rgba(207,164,92,0.08)",
-            background: runState === "hardlocked" ? "rgba(30,8,8,0.3)" : runState === "knowledge_gap" ? "rgba(30,20,0,0.3)" : "rgba(207,164,92,0.03)",
+            borderColor: runState === "hardlocked" ? "rgba(239,68,68,0.12)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.12)" : "rgba(0,229,255,0.08)",
+            background: runState === "hardlocked" ? "rgba(30,8,8,0.3)" : runState === "knowledge_gap" ? "rgba(30,20,0,0.3)" : "rgba(0,229,255,0.03)",
           }}>
           <div className="flex items-center gap-2">
-            <Shield className="w-3 h-3" style={{ color: runState === "hardlocked" ? "rgba(239,68,68,0.65)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.65)" : "rgba(207,164,92,0.88)" }} />
-            <span className="font-orbitron text-sm tracking-wider" style={{ color: runState === "hardlocked" ? "rgba(239,68,68,0.7)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.7)" : "rgba(207,164,92,0.88)" }}>
+            <Shield className="w-3 h-3" style={{ color: runState === "hardlocked" ? "rgba(239,68,68,0.65)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.65)" : "rgba(0,229,255,0.88)" }} />
+            <span className="font-orbitron text-sm tracking-wider" style={{ color: runState === "hardlocked" ? "rgba(239,68,68,0.7)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.7)" : "rgba(0,229,255,0.88)" }}>
               {!isAdmin && status?.protocolComplete ? "Protocol Complete" : "Deep Analysis"}
             </span>
           </div>
@@ -307,7 +307,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               const s = status?.integrityScore ?? 0;
               const qualityPassed = status?.qualityGatePassed ?? (s >= 70);
               const cfg = qualityPassed
-                ? { bg: "rgba(207,164,92,0.10)", border: "rgba(207,164,92,0.38)", color: "rgba(207,164,92,0.92)", label: "Validated", icon: <CheckCircle2 className="w-2 h-2" /> }
+                ? { bg: "rgba(0,229,255,0.10)", border: "rgba(0,229,255,0.38)", color: "rgba(0,229,255,0.92)", label: "Validated", icon: <CheckCircle2 className="w-2 h-2" /> }
                 : { bg: "rgba(255,191,0,0.10)", border: "rgba(255,191,0,0.30)", color: "rgba(255,191,0,0.70)", label: "COMPLETED — NEEDS REVIEW", icon: <AlertTriangle className="w-2 h-2" /> };
               return (
                 <span className="inline-flex items-center gap-1 text-[12px] font-mono font-bold px-1.5 py-0.5 rounded"
@@ -318,20 +318,20 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
             })()}
             {synthesizing && (
               <span className="inline-flex items-center gap-1 text-[12px] font-mono px-1.5 py-0.5 rounded animate-pulse"
-                style={{ background: "rgba(207,164,92,0.08)", border: "1px solid rgba(207,164,92,0.30)", color: "rgba(207,164,92,0.92)" }}
+                style={{ background: "rgba(0,229,255,0.08)", border: "1px solid rgba(0,229,255,0.30)", color: "rgba(0,229,255,0.92)" }}
                 data-testid="badge-synthesizing">
                 <Loader2 className="w-2 h-2 animate-spin" />SYNTHESIZING
               </span>
             )}
             {runState === "running" && !synthesizing && !hasProgressiveOutput && (
               <span className="inline-flex items-center gap-1 text-[12px] font-mono px-1.5 py-0.5 rounded"
-                style={{ background: "rgba(207,164,92,0.06)", border: "1px solid rgba(207,164,92,0.15)", color: "rgba(207,164,92,0.88)" }}>
+                style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.88)" }}>
                 <Loader2 className="w-2 h-2 animate-spin" />{stageLabel.toUpperCase()}
               </span>
             )}
             {runState === "running" && !synthesizing && hasProgressiveOutput && (
               <span className="inline-flex items-center gap-1.5 text-[12px] font-mono px-1.5 py-0.5 rounded"
-                style={{ background: "rgba(207,164,92,0.06)", border: "1px solid rgba(207,164,92,0.15)", color: "rgba(207,164,92,0.88)" }}>
+                style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.88)" }}>
                 {completedCount}/{routePhaseCount}
                 {elapsedSeconds > 0 && <span className="opacity-50">{fmtTime(elapsedSeconds)}</span>}
               </span>
@@ -369,10 +369,10 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
             </div>
           ) : synthesizing ? (
             <div className="flex flex-col items-center justify-center flex-1 gap-3 text-center px-4" data-testid="synthesis-placeholder">
-              <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{ background: "rgba(207,164,92,0.06)", border: "1px solid rgba(207,164,92,0.20)" }}>
-                <Loader2 className="w-5 h-5 animate-spin" style={{ color: "rgba(207,164,92,0.90)" }} />
+              <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.20)" }}>
+                <Loader2 className="w-5 h-5 animate-spin" style={{ color: "rgba(0,229,255,0.90)" }} />
               </div>
-              <span className="text-[13px] font-semibold tracking-wide" style={{ color: "rgba(207,164,92,0.92)" }}>
+              <span className="text-[13px] font-semibold tracking-wide" style={{ color: "rgba(0,229,255,0.92)" }}>
                 Synthesizing Final Analysis
               </span>
               <span className="text-[11px] font-mono max-w-[320px] leading-relaxed" style={{ color: "rgba(255,255,255,0.45)" }}>
@@ -384,7 +384,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                   ["Integrity check complete", true],
                   ["Final synthesis in progress", false],
                 ].map(([label, done]) => (
-                  <div key={label as string} className="flex items-center gap-2 text-[11px] font-mono" style={{ color: done ? "rgba(207,164,92,0.65)" : "rgba(207,164,92,0.90)" }}>
+                  <div key={label as string} className="flex items-center gap-2 text-[11px] font-mono" style={{ color: done ? "rgba(0,229,255,0.65)" : "rgba(0,229,255,0.90)" }}>
                     {done ? <CheckCircle2 className="w-3 h-3" /> : <Loader2 className="w-3 h-3 animate-spin" />}
                     {label as string}
                   </div>
@@ -398,38 +398,21 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                   : "Usually under 1 minute. The result will appear automatically."}
               </span>
             </div>
-          ) : isTerminal && !status?.protocolOutput ? (
-            <div className="flex flex-col items-center justify-center flex-1 gap-3 text-center px-4" data-testid="preparing-output-state">
-              <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{ background: "rgba(207,164,92,0.06)", border: "1px solid rgba(207,164,92,0.18)" }}>
-                {status?.protocolComplete
-                  ? <CheckCircle2 className="w-5 h-5" style={{ color: "rgba(207,164,92,0.85)" }} />
-                  : <Loader2 className="w-5 h-5 animate-spin" style={{ color: "rgba(207,164,92,0.85)" }} />
-                }
-              </div>
-              <span className="text-[13px] font-semibold tracking-wide" style={{ color: "rgba(207,164,92,0.88)" }}>
-                {status?.protocolComplete ? "Output not available" : "Preparing output…"}
-              </span>
-              <span className="text-[11px] font-mono max-w-[300px] leading-relaxed" style={{ color: "rgba(255,255,255,0.40)" }}>
-                {status?.protocolComplete
-                  ? "The protocol completed but no output was stored for this session."
-                  : "Analysis complete. The final result will appear momentarily."}
-              </span>
-            </div>
           ) : status?.protocolComplete && status?.protocolOutput ? (
             (() => {
               const { cleanOutput, depthBullets } = parseDepthPreview(status.protocolOutput);
               return (
                 <>
-                  <div className="mb-3 px-3 py-2 rounded-lg flex items-center gap-2" style={{ background: "rgba(207,164,92,0.04)", border: "1px solid rgba(207,164,92,0.15)" }} data-testid="completion-banner">
-                    <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: "rgba(207,164,92,0.90)" }} />
+                  <div className="mb-3 px-3 py-2 rounded-lg flex items-center gap-2" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.15)" }} data-testid="completion-banner">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: "rgba(0,229,255,0.90)" }} />
                     <div>
-                      <span className="text-[12px] font-semibold" style={{ color: "rgba(207,164,92,0.92)" }}>Final analysis ready</span>
+                      <span className="text-[12px] font-semibold" style={{ color: "rgba(0,229,255,0.92)" }}>Final analysis ready</span>
                       <span className="text-[10px] font-mono ml-2" style={{ color: "rgba(255,255,255,0.35)" }}>
                         A standard AI response is shown alongside for comparison.
                       </span>
                     </div>
                   </div>
-                  <pre data-testid="output-text-content" className="text-[12.5px] font-mono text-white/75 whitespace-pre-wrap break-words leading-relaxed flex-1">{cleanOutput}</pre>
+                  <pre className="text-[12.5px] font-mono text-white/75 whitespace-pre-wrap break-words leading-relaxed flex-1">{cleanOutput}</pre>
                   {depthBullets.length > 0 && (
                     <HomeDepthPreviewPanel bullets={depthBullets} userInput={userInput} sessionId={sessionId} />
                   )}
@@ -441,18 +424,18 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               const { cleanOutput } = parseDepthPreview(status.protocolOutput);
               return (
                 <>
-                  <pre data-testid="output-text-content" className="text-[12px] font-mono text-white/70 whitespace-pre-wrap break-words leading-relaxed flex-1">{cleanOutput}</pre>
+                  <pre className="text-[12px] font-mono text-white/70 whitespace-pre-wrap break-words leading-relaxed flex-1">{cleanOutput}</pre>
                   {hasProgressiveOutput && (
-                    <div className="mt-2 pt-2 flex items-center justify-between gap-2 text-[12px] font-mono" style={{ borderTop: "1px solid rgba(207,164,92,0.06)", color: "rgba(207,164,92,0.88)" }}>
+                    <div className="mt-2 pt-2 flex items-center justify-between gap-2 text-[12px] font-mono" style={{ borderTop: "1px solid rgba(0,229,255,0.06)", color: "rgba(0,229,255,0.88)" }}>
                       <span className="flex items-center gap-1.5">
-                        <Loader2 className="w-2.5 h-2.5 animate-spin" style={{ color: "rgba(207,164,92,0.92)" }} />
+                        <Loader2 className="w-2.5 h-2.5 animate-spin" style={{ color: "rgba(0,229,255,0.92)" }} />
                         {completedCount}/{routePhaseCount} · {stageLabel.toLowerCase()}
                       </span>
                       <span className="flex items-center gap-2 shrink-0">
                         {elapsedSeconds > 0 && <span className="text-white/55">{fmtTime(elapsedSeconds)} elapsed</span>}
-                        {etaSecs === "calculating" && <span style={{ color: "rgba(207,164,92,0.38)" }}>Calculating…</span>}
-                        {etaSecs === "imminent" && <span style={{ color: "rgba(207,164,92,0.38)" }}>Any moment…</span>}
-                        {typeof etaSecs === "number" && etaSecs > 5 && <span style={{ color: "rgba(207,164,92,0.38)" }}>~{fmtTime(etaSecs)} left</span>}
+                        {etaSecs === "calculating" && <span style={{ color: "rgba(0,229,255,0.38)" }}>Calculating…</span>}
+                        {etaSecs === "imminent" && <span style={{ color: "rgba(0,229,255,0.38)" }}>Any moment…</span>}
+                        {typeof etaSecs === "number" && etaSecs > 5 && <span style={{ color: "rgba(0,229,255,0.38)" }}>~{fmtTime(etaSecs)} left</span>}
                       </span>
                     </div>
                   )}
@@ -462,8 +445,8 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           ) : (
             <div className="flex flex-col flex-1 gap-3">
               <div className="flex items-center gap-3 mb-1">
-                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" style={{ color: "rgba(207,164,92,0.90)" }} />
-                <span className="text-[12px] font-mono font-semibold" style={{ color: "rgba(207,164,92,0.92)" }}>
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" style={{ color: "rgba(0,229,255,0.90)" }} />
+                <span className="text-[12px] font-mono font-semibold" style={{ color: "rgba(0,229,255,0.92)" }}>
                   {stageLabel}
                 </span>
                 <span className="ml-auto text-[11px] font-mono" style={{ color: "rgba(255,255,255,0.35)" }}>
@@ -473,16 +456,16 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               <div className="w-full h-0.5 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.04)" }}>
                 <div className="h-full rounded-full transition-all duration-700"
                   data-testid="progress-bar"
-                  style={{ width: `${smoothProgress * 100}%`, background: "rgba(207,164,92,0.90)" }} />
+                  style={{ width: `${smoothProgress * 100}%`, background: "rgba(0,229,255,0.90)" }} />
               </div>
-              <div className="flex items-center justify-between gap-2 text-[11px] font-mono" style={{ color: "rgba(207,164,92,0.60)" }}>
+              <div className="flex items-center justify-between gap-2 text-[11px] font-mono" style={{ color: "rgba(0,229,255,0.60)" }}>
                 <span>
                   {elapsedSeconds > 0 && <span className="text-white/45">{fmtTime(elapsedSeconds)} elapsed</span>}
                 </span>
                 <span>
-                  {etaSecs === "calculating" && <span style={{ color: "rgba(207,164,92,0.38)" }}>Calculating…</span>}
-                  {etaSecs === "imminent" && <span style={{ color: "rgba(207,164,92,0.38)" }}>Any moment…</span>}
-                  {typeof etaSecs === "number" && etaSecs > 5 && <span style={{ color: "rgba(207,164,92,0.38)" }}>~{fmtTime(etaSecs)} left</span>}
+                  {etaSecs === "calculating" && <span style={{ color: "rgba(0,229,255,0.38)" }}>Calculating…</span>}
+                  {etaSecs === "imminent" && <span style={{ color: "rgba(0,229,255,0.38)" }}>Any moment…</span>}
+                  {typeof etaSecs === "number" && etaSecs > 5 && <span style={{ color: "rgba(0,229,255,0.38)" }}>~{fmtTime(etaSecs)} left</span>}
                 </span>
               </div>
               {(status?.structureBlocks && status.structureBlocks.length > 0) ? (
@@ -517,9 +500,9 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
         </div>
         <div className="px-3 pb-2.5 flex items-center gap-2">
           {[["Validation", "Enforced"], ["Output", status?.protocolComplete ? "Delivered" : runState === "failed" ? "Unavailable" : isTerminal ? "Finalizing…" : "Pending"]].map(([l, v]) => (
-            <div key={l} className="flex-1 py-1 rounded text-center" style={{ background: "rgba(207,164,92,0.03)", border: "1px solid rgba(207,164,92,0.08)" }}>
+            <div key={l} className="flex-1 py-1 rounded text-center" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.08)" }}>
               <div className="text-[12px] font-mono text-white/50 uppercase tracking-wider">{l}</div>
-              <div className="text-[12px] font-mono font-semibold" style={{ color: runState === "completed" ? "rgba(207,164,92,0.88)" : runState === "hardlocked" ? "rgba(239,68,68,0.45)" : "rgba(207,164,92,0.88)" }}>{v}</div>
+              <div className="text-[12px] font-mono font-semibold" style={{ color: runState === "completed" ? "rgba(0,229,255,0.88)" : runState === "hardlocked" ? "rgba(239,68,68,0.45)" : "rgba(0,229,255,0.88)" }}>{v}</div>
             </div>
           ))}
         </div>
@@ -539,10 +522,9 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               onClick={() => setMobileTab("baseline")}
               className="flex-1 py-3 min-h-[44px] text-[12px] font-mono font-semibold tracking-wide text-center transition-colors"
               style={{
-                background: mobileTab === "baseline" ? "rgba(207,164,92,0.10)" : "rgba(255,255,255,0.02)",
-                color: mobileTab === "baseline" ? "rgba(207,164,92,0.92)" : "rgba(255,255,255,0.55)",
+                background: mobileTab === "baseline" ? "rgba(0,229,255,0.10)" : "rgba(255,255,255,0.02)",
+                color: mobileTab === "baseline" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.55)",
                 borderRight: "1px solid rgba(255,255,255,0.08)",
-                touchAction: "manipulation",
               }}
             >
               FIRST-PASS
@@ -555,9 +537,8 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               onClick={() => setMobileTab("protocol")}
               className="flex-1 py-3 min-h-[44px] text-[12px] font-mono font-semibold tracking-wide text-center transition-colors"
               style={{
-                background: mobileTab === "protocol" ? "rgba(207,164,92,0.10)" : "rgba(255,255,255,0.02)",
-                color: mobileTab === "protocol" ? "rgba(207,164,92,0.92)" : "rgba(255,255,255,0.55)",
-                touchAction: "manipulation",
+                background: mobileTab === "protocol" ? "rgba(0,229,255,0.10)" : "rgba(255,255,255,0.02)",
+                color: mobileTab === "protocol" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.55)",
               }}
             >
               {synthesizing ? "SYNTHESIZING..." : (status?.outputStatus === "withheld" || status?.outputStatus === "missing" || status?.outputStatus === "partial") ? (status?.outputStatus === "withheld" ? "WITHHELD" : status?.outputStatus === "partial" ? "PARTIAL" : "INCOMPLETE") : status?.protocolComplete ? "COMPLETE" : "DEEP ANALYSIS"}
@@ -585,7 +566,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
         const isOutputMissing = status?.outputStatus === "missing";
         const isHonestComplete = isCompleted && outputDelivered && qualityPassed;
         const sealConfig = isHonestComplete
-          ? { border: "rgba(207,164,92,0.92)", bg: "rgba(207,164,92,0.05)", shadow: "0 0 30px rgba(207,164,92,0.10)", icon: <Shield className="w-6 h-6" style={{ color: "rgba(207,164,92,0.92)" }} />, label: "Validated", labelColor: "rgba(207,164,92,0.95)" }
+          ? { border: "rgba(0,229,255,0.92)", bg: "rgba(0,229,255,0.05)", shadow: "0 0 30px rgba(0,229,255,0.10)", icon: <Shield className="w-6 h-6" style={{ color: "rgba(0,229,255,0.92)" }} />, label: "Validated", labelColor: "rgba(0,229,255,0.95)" }
           : isOutputWithheld
           ? { border: "rgba(255,191,0,0.40)", bg: "rgba(255,191,0,0.05)", shadow: "0 0 30px rgba(255,191,0,0.08)", icon: <AlertTriangle className="w-6 h-6" style={{ color: "rgba(255,191,0,0.60)" }} />, label: "OUTPUT WITHHELD", labelColor: "rgba(255,191,0,0.80)" }
           : isOutputMissing
@@ -637,7 +618,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
       )}
 
 
-      {showSection("actions") && isTerminal && sessionId && (
+      {showSection("actions") && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && sessionId && (
         <div className="flex gap-2" data-testid="results-actions">
           <button
             data-testid="button-export-report"
@@ -706,7 +687,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               triggerTextDownload(doc, `resonance-report-${proof?.runId || sessionId}.txt`);
             }}
             className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-mono transition-all duration-200 hover:opacity-80"
-            style={{ background: "rgba(207,164,92,0.06)", border: "1px solid rgba(207,164,92,0.15)", color: "rgba(207,164,92,0.90)" }}
+            style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.90)" }}
           >
             <FileText className="w-3.5 h-3.5" /> Export Report
           </button>
@@ -752,7 +733,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
               )}
               {generatedImage && !generateVisualMutation.isPending && (
-                <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.90)" }}>Ready</span>
+                <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.90)" }}>Ready</span>
               )}
             </button>
             {generateVisualMutation.isError && (

@@ -89,7 +89,7 @@ function InviteShareGraphic({
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
-    ctx.strokeStyle = "rgba(207,164,92,0.04)";
+    ctx.strokeStyle = "rgba(0,229,255,0.04)";
     ctx.lineWidth = 1;
     for (let i = 0; i < W; i += 36) {
       ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, H); ctx.stroke();
@@ -100,52 +100,52 @@ function InviteShareGraphic({
 
     const topBarY = 0;
     const topBarGrad = ctx.createLinearGradient(0, topBarY, 0, topBarY + 4);
-    topBarGrad.addColorStop(0, "rgba(207,164,92,0.6)");
-    topBarGrad.addColorStop(1, "rgba(207,164,92,0)");
+    topBarGrad.addColorStop(0, "rgba(0,229,255,0.6)");
+    topBarGrad.addColorStop(1, "rgba(0,229,255,0)");
     ctx.fillStyle = topBarGrad;
     ctx.fillRect(0, topBarY, W, 4);
 
     ctx.font = "bold 16px 'Courier New', monospace";
-    ctx.fillStyle = "rgba(207,164,92,0.85)";
+    ctx.fillStyle = "rgba(0,229,255,0.85)";
     ctx.textAlign = "center";
     ctx.fillText("U R B A N   W O L F   P R O T O C O L", cx, 55);
 
     ctx.font = "bold 13px 'Courier New', monospace";
-    ctx.fillStyle = "rgba(207,164,92,0.4)";
+    ctx.fillStyle = "rgba(0,229,255,0.4)";
     ctx.fillText("- PRIVATE INTELLIGENCE PLATFORM -", cx, 80);
 
     const ringY = 400;
     const ringR = 250;
 
     const outerGlow = ctx.createRadialGradient(cx, ringY, ringR - 40, cx, ringY, ringR + 80);
-    outerGlow.addColorStop(0, "rgba(207,164,92,0)");
-    outerGlow.addColorStop(0.5, "rgba(207,164,92,0.06)");
-    outerGlow.addColorStop(0.8, "rgba(207,164,92,0.03)");
-    outerGlow.addColorStop(1, "rgba(207,164,92,0)");
+    outerGlow.addColorStop(0, "rgba(0,229,255,0)");
+    outerGlow.addColorStop(0.5, "rgba(0,229,255,0.06)");
+    outerGlow.addColorStop(0.8, "rgba(0,229,255,0.03)");
+    outerGlow.addColorStop(1, "rgba(0,229,255,0)");
     ctx.fillStyle = outerGlow;
     ctx.fillRect(cx - ringR - 100, ringY - ringR - 100, (ringR + 100) * 2, (ringR + 100) * 2);
 
-    ctx.strokeStyle = "rgba(207,164,92,0.07)";
+    ctx.strokeStyle = "rgba(0,229,255,0.07)";
     ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(cx, ringY, ringR + 45, 0, Math.PI * 2); ctx.stroke();
 
-    ctx.strokeStyle = "rgba(207,164,92,0.12)";
+    ctx.strokeStyle = "rgba(0,229,255,0.12)";
     ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(cx, ringY, ringR + 20, 0, Math.PI * 2); ctx.stroke();
 
     ctx.save();
-    ctx.shadowColor = "rgba(207,164,92,0.5)";
+    ctx.shadowColor = "rgba(0,229,255,0.5)";
     ctx.shadowBlur = 20;
-    ctx.strokeStyle = "rgba(207,164,92,0.55)";
+    ctx.strokeStyle = "rgba(0,229,255,0.55)";
     ctx.lineWidth = 3.5;
     ctx.beginPath(); ctx.arc(cx, ringY, ringR, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
 
-    ctx.strokeStyle = "rgba(207,164,92,0.15)";
+    ctx.strokeStyle = "rgba(0,229,255,0.15)";
     ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(cx, ringY, ringR - 20, 0, Math.PI * 2); ctx.stroke();
 
-    ctx.strokeStyle = "rgba(207,164,92,0.08)";
+    ctx.strokeStyle = "rgba(0,229,255,0.08)";
     ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(cx, ringY, ringR - 40, 0, Math.PI * 2); ctx.stroke();
 
@@ -158,40 +158,40 @@ function InviteShareGraphic({
       const y2 = ringY + Math.sin(angle) * (ringR + 15);
       const alpha = 0.2 + (i / segments) * 0.45;
       ctx.save();
-      ctx.shadowColor = `rgba(207,164,92,${alpha * 0.5})`;
+      ctx.shadowColor = `rgba(0,229,255,${alpha * 0.5})`;
       ctx.shadowBlur = 6;
-      ctx.strokeStyle = `rgba(207,164,92,${alpha})`;
+      ctx.strokeStyle = `rgba(0,229,255,${alpha})`;
       ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
       ctx.restore();
     }
 
     const coreGlow = ctx.createRadialGradient(cx, ringY, 0, cx, ringY, 140);
-    coreGlow.addColorStop(0, "rgba(207,164,92,0.12)");
-    coreGlow.addColorStop(0.5, "rgba(207,164,92,0.04)");
-    coreGlow.addColorStop(1, "rgba(207,164,92,0)");
+    coreGlow.addColorStop(0, "rgba(0,229,255,0.12)");
+    coreGlow.addColorStop(0.5, "rgba(0,229,255,0.04)");
+    coreGlow.addColorStop(1, "rgba(0,229,255,0)");
     ctx.fillStyle = coreGlow;
     ctx.fillRect(cx - 140, ringY - 140, 280, 280);
 
     ctx.save();
-    ctx.shadowColor = "rgba(207,164,92,0.4)";
+    ctx.shadowColor = "rgba(0,229,255,0.4)";
     ctx.shadowBlur = 25;
     ctx.font = "bold 80px 'Orbitron', sans-serif";
-    ctx.fillStyle = "rgba(207,164,92,0.92)";
+    ctx.fillStyle = "rgba(0,229,255,0.92)";
     ctx.textAlign = "center";
     ctx.fillText("UW", cx, ringY + 28);
     ctx.restore();
 
     ctx.font = "15px 'Courier New', monospace";
-    ctx.fillStyle = "rgba(207,164,92,0.35)";
+    ctx.fillStyle = "rgba(0,229,255,0.35)";
     ctx.fillText("21-PHASE ENGINE", cx, ringY + 58);
 
     const titleY = ringY + ringR + 55;
     ctx.save();
-    ctx.shadowColor = "rgba(207,164,92,0.3)";
+    ctx.shadowColor = "rgba(0,229,255,0.3)";
     ctx.shadowBlur = 10;
     ctx.font = "bold 28px 'Orbitron', sans-serif";
-    ctx.fillStyle = "rgba(207,164,92,0.95)";
+    ctx.fillStyle = "rgba(0,229,255,0.95)";
     ctx.fillText("RESONANCE", cx, titleY);
     ctx.restore();
 
@@ -208,9 +208,9 @@ function InviteShareGraphic({
     ];
 
     const featDivGrad1 = ctx.createLinearGradient(cx - 320, 0, cx + 320, 0);
-    featDivGrad1.addColorStop(0, "rgba(207,164,92,0)");
-    featDivGrad1.addColorStop(0.5, "rgba(207,164,92,0.35)");
-    featDivGrad1.addColorStop(1, "rgba(207,164,92,0)");
+    featDivGrad1.addColorStop(0, "rgba(0,229,255,0)");
+    featDivGrad1.addColorStop(0.5, "rgba(0,229,255,0.35)");
+    featDivGrad1.addColorStop(1, "rgba(0,229,255,0)");
     ctx.strokeStyle = featDivGrad1;
     ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(cx - 320, featY - 20); ctx.lineTo(cx + 320, featY - 20); ctx.stroke();
@@ -220,12 +220,12 @@ function InviteShareGraphic({
     const featBoxX = cx - featBoxW / 2;
     const featBoxY = featY - 12;
     const featBoxGrad = ctx.createLinearGradient(featBoxX, featBoxY, featBoxX + featBoxW, featBoxY + featBoxH);
-    featBoxGrad.addColorStop(0, "rgba(207,164,92,0.04)");
-    featBoxGrad.addColorStop(1, "rgba(207,164,92,0.01)");
+    featBoxGrad.addColorStop(0, "rgba(0,229,255,0.04)");
+    featBoxGrad.addColorStop(1, "rgba(0,229,255,0.01)");
     ctx.fillStyle = featBoxGrad;
     roundRect(ctx, featBoxX, featBoxY, featBoxW, featBoxH, 10);
     ctx.fill();
-    ctx.strokeStyle = "rgba(207,164,92,0.12)";
+    ctx.strokeStyle = "rgba(0,229,255,0.12)";
     ctx.lineWidth = 1;
     roundRect(ctx, featBoxX, featBoxY, featBoxW, featBoxH, 10);
     ctx.stroke();
@@ -233,20 +233,20 @@ function InviteShareGraphic({
     features.forEach((feat, i) => {
       const fy = featY + 18 + i * 42;
       ctx.font = "bold 20px 'Courier New', monospace";
-      ctx.fillStyle = "rgba(207,164,92,0.82)";
+      ctx.fillStyle = "rgba(0,229,255,0.82)";
       ctx.textAlign = "center";
-      const dotColor = "rgba(207,164,92,0.6)";
+      const dotColor = "rgba(0,229,255,0.6)";
       ctx.fillStyle = dotColor;
       ctx.beginPath(); ctx.arc(cx - 260, fy - 5, 4, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "rgba(207,164,92,0.82)";
+      ctx.fillStyle = "rgba(0,229,255,0.82)";
       ctx.textAlign = "left";
       ctx.fillText(feat, cx - 240, fy);
     });
 
     const featDivGrad2 = ctx.createLinearGradient(cx - 320, 0, cx + 320, 0);
-    featDivGrad2.addColorStop(0, "rgba(207,164,92,0)");
-    featDivGrad2.addColorStop(0.5, "rgba(207,164,92,0.35)");
-    featDivGrad2.addColorStop(1, "rgba(207,164,92,0)");
+    featDivGrad2.addColorStop(0, "rgba(0,229,255,0)");
+    featDivGrad2.addColorStop(0.5, "rgba(0,229,255,0.35)");
+    featDivGrad2.addColorStop(1, "rgba(0,229,255,0)");
     ctx.strokeStyle = featDivGrad2;
     ctx.beginPath(); ctx.moveTo(cx - 320, featBoxY + featBoxH + 15); ctx.lineTo(cx + 320, featBoxY + featBoxH + 15); ctx.stroke();
 
@@ -265,16 +265,16 @@ function InviteShareGraphic({
     const codeBoxY = codeY - 65;
 
     const codeBoxGrad = ctx.createLinearGradient(codeBoxX, codeBoxY, codeBoxX + codeBoxW, codeBoxY + codeBoxH);
-    codeBoxGrad.addColorStop(0, "rgba(207,164,92,0.10)");
-    codeBoxGrad.addColorStop(1, "rgba(207,164,92,0.04)");
+    codeBoxGrad.addColorStop(0, "rgba(0,229,255,0.10)");
+    codeBoxGrad.addColorStop(1, "rgba(0,229,255,0.04)");
     ctx.fillStyle = codeBoxGrad;
     roundRect(ctx, codeBoxX, codeBoxY, codeBoxW, codeBoxH, 14);
     ctx.fill();
 
     ctx.save();
-    ctx.shadowColor = "rgba(207,164,92,0.3)";
+    ctx.shadowColor = "rgba(0,229,255,0.3)";
     ctx.shadowBlur = 12;
-    ctx.strokeStyle = "rgba(207,164,92,0.50)";
+    ctx.strokeStyle = "rgba(0,229,255,0.50)";
     ctx.lineWidth = 2;
     roundRect(ctx, codeBoxX, codeBoxY, codeBoxW, codeBoxH, 14);
     ctx.stroke();
@@ -282,10 +282,10 @@ function InviteShareGraphic({
     ctx.restore();
 
     ctx.save();
-    ctx.shadowColor = "rgba(207,164,92,0.35)";
+    ctx.shadowColor = "rgba(0,229,255,0.35)";
     ctx.shadowBlur = 15;
     ctx.font = "bold 56px 'Orbitron', 'Courier New', monospace";
-    ctx.fillStyle = "rgba(207,164,92,0.97)";
+    ctx.fillStyle = "rgba(0,229,255,0.97)";
     ctx.textAlign = "center";
     ctx.fillText(code, cx, codeY);
     ctx.restore();
@@ -304,24 +304,24 @@ function InviteShareGraphic({
     const usesBadgeY = usesY - 28;
 
     const usesBadgeGrad = ctx.createLinearGradient(usesBadgeX, usesBadgeY, usesBadgeX + measuredW, usesBadgeY + usesBadgeH);
-    usesBadgeGrad.addColorStop(0, "rgba(207,164,92,0.15)");
-    usesBadgeGrad.addColorStop(1, "rgba(207,164,92,0.06)");
+    usesBadgeGrad.addColorStop(0, "rgba(0,229,255,0.15)");
+    usesBadgeGrad.addColorStop(1, "rgba(0,229,255,0.06)");
     ctx.fillStyle = usesBadgeGrad;
     roundRect(ctx, usesBadgeX, usesBadgeY, measuredW, usesBadgeH, 8);
     ctx.fill();
-    ctx.strokeStyle = "rgba(207,164,92,0.45)";
+    ctx.strokeStyle = "rgba(0,229,255,0.45)";
     ctx.lineWidth = 1.5;
     roundRect(ctx, usesBadgeX, usesBadgeY, measuredW, usesBadgeH, 8);
     ctx.stroke();
 
     ctx.font = "bold 22px 'Orbitron', sans-serif";
-    ctx.fillStyle = "rgba(207,164,92,0.95)";
+    ctx.fillStyle = "rgba(0,229,255,0.95)";
     ctx.textAlign = "center";
     ctx.fillText(usesText, cx, usesY);
 
     if (label) {
       ctx.font = "16px 'Courier New', monospace";
-      ctx.fillStyle = "rgba(207,164,92,0.85)";
+      ctx.fillStyle = "rgba(0,229,255,0.85)";
       ctx.fillText(label.toUpperCase(), cx, usesY + 40);
     }
 
@@ -340,26 +340,26 @@ function InviteShareGraphic({
     const urlBoxW = 560;
     const urlBoxH = 52;
     const urlBoxGrad = ctx.createLinearGradient(cx - urlBoxW / 2, 0, cx + urlBoxW / 2, 0);
-    urlBoxGrad.addColorStop(0, "rgba(207,164,92,0.05)");
-    urlBoxGrad.addColorStop(0.5, "rgba(207,164,92,0.12)");
-    urlBoxGrad.addColorStop(1, "rgba(207,164,92,0.05)");
+    urlBoxGrad.addColorStop(0, "rgba(0,229,255,0.05)");
+    urlBoxGrad.addColorStop(0.5, "rgba(0,229,255,0.12)");
+    urlBoxGrad.addColorStop(1, "rgba(0,229,255,0.05)");
     ctx.fillStyle = urlBoxGrad;
     roundRect(ctx, cx - urlBoxW / 2, urlY - 34, urlBoxW, urlBoxH, 10);
     ctx.fill();
-    ctx.strokeStyle = "rgba(207,164,92,0.20)";
+    ctx.strokeStyle = "rgba(0,229,255,0.20)";
     ctx.lineWidth = 1;
     roundRect(ctx, cx - urlBoxW / 2, urlY - 34, urlBoxW, urlBoxH, 10);
     ctx.stroke();
 
     ctx.font = "bold 20px 'Courier New', monospace";
-    ctx.fillStyle = "rgba(207,164,92,0.80)";
+    ctx.fillStyle = "rgba(0,229,255,0.80)";
     ctx.fillText(appUrl.replace(/^https?:\/\//, ""), cx, urlY);
 
     const footY = H - 35;
     const footGrad = ctx.createLinearGradient(cx - 350, 0, cx + 350, 0);
-    footGrad.addColorStop(0, "rgba(207,164,92,0)");
-    footGrad.addColorStop(0.5, "rgba(207,164,92,0.20)");
-    footGrad.addColorStop(1, "rgba(207,164,92,0)");
+    footGrad.addColorStop(0, "rgba(0,229,255,0)");
+    footGrad.addColorStop(0.5, "rgba(0,229,255,0.20)");
+    footGrad.addColorStop(1, "rgba(0,229,255,0)");
     ctx.strokeStyle = footGrad;
     ctx.beginPath(); ctx.moveTo(cx - 350, footY - 20); ctx.lineTo(cx + 350, footY - 20); ctx.stroke();
 
@@ -408,12 +408,12 @@ function InviteShareGraphic({
 
   return (
     <div className="mt-4 rounded-xl overflow-hidden"
-      style={{ background: "rgba(207,164,92,0.03)", border: "1px solid rgba(207,164,92,0.15)" }}>
+      style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.15)" }}>
       <div className="flex items-center justify-between px-4 py-3"
-        style={{ borderBottom: "1px solid rgba(207,164,92,0.10)" }}>
+        style={{ borderBottom: "1px solid rgba(0,229,255,0.10)" }}>
         <div className="flex items-center gap-2">
-          <Image className="w-4 h-4" style={{ color: "rgba(207,164,92,0.92)" }} />
-          <span className="font-mono text-xs tracking-[0.14em] uppercase" style={{ color: "rgba(207,164,92,0.90)" }}>
+          <Image className="w-4 h-4" style={{ color: "rgba(0,229,255,0.92)" }} />
+          <span className="font-mono text-xs tracking-[0.14em] uppercase" style={{ color: "rgba(0,229,255,0.90)" }}>
             SHARE GRAPHIC
           </span>
           <span className="font-mono text-xs text-white/55">{code}</span>
@@ -526,7 +526,7 @@ ${appUrl}`;
     window.open(`sms:?&body=${encodeURIComponent(smsBody)}`, "_self");
   };
 
-  const cyan = "rgba(207,164,92,";
+  const cyan = "rgba(0,229,255,";
   const panel: CSSProperties = {
     background: "#080c12",
     border: `1px solid ${cyan}0.22)`,
@@ -561,7 +561,7 @@ ${appUrl}`;
           </button>
         </div>
 
-        <div style={{ height: "1px", background: "linear-gradient(90deg, transparent, rgba(207,164,92,0.88), transparent)" }} />
+        <div style={{ height: "1px", background: "linear-gradient(90deg, transparent, rgba(0,229,255,0.88), transparent)" }} />
 
         <div className="px-5 py-5 space-y-5">
           <div>
@@ -578,7 +578,7 @@ ${appUrl}`;
               Your Access Code
             </div>
             <div className="flex items-center justify-between px-4 py-3.5 rounded-lg"
-              style={{ background: "rgba(207,164,92,0.05)", border: `1px solid ${cyan}0.28)`, boxShadow: `0 0 14px ${cyan}0.06) inset` }}>
+              style={{ background: "rgba(0,229,255,0.05)", border: `1px solid ${cyan}0.28)`, boxShadow: `0 0 14px ${cyan}0.06) inset` }}>
               <span className="font-mono text-lg font-bold tracking-[0.25em]" style={{ color: "#00e5ff" }} data-testid="text-template-code">{code}</span>
               <CopyButton text={code} />
             </div>
@@ -615,7 +615,7 @@ ${appUrl}`;
           </div>
         </div>
 
-        <div style={{ height: "1px", background: "linear-gradient(90deg, transparent, rgba(207,164,92,0.15), transparent)" }} />
+        <div style={{ height: "1px", background: "linear-gradient(90deg, transparent, rgba(0,229,255,0.15), transparent)" }} />
 
         <div className="px-5 py-4" style={{ background: "rgba(4,7,12,0.50)" }}>
           <div className="text-xs font-mono leading-relaxed mb-3" style={{ color: "rgba(229,233,240,0.62)" }}>
@@ -638,7 +638,7 @@ ${appUrl}`;
           className="font-mono text-xs gap-1.5"
           style={copied
             ? { background: "rgba(34,197,94,0.15)", color: "rgba(134,239,172,0.80)", border: "1px solid rgba(34,197,94,0.25)" }
-            : { background: "rgba(207,164,92,0.12)", color: "rgba(207,164,92,0.88)", border: "1px solid rgba(207,164,92,0.38)" }}
+            : { background: "rgba(0,229,255,0.12)", color: "rgba(0,229,255,0.88)", border: "1px solid rgba(0,229,255,0.38)" }}
         >
           {copied ? <><Check className="w-3 h-3" />Copied!</> : <><Mail className="w-3 h-3" />Copy as Text</>}
         </Button>
@@ -940,7 +940,7 @@ export default function AdminInvites() {
           ctx.fillStyle = bgGrad;
           ctx.fillRect(0, 0, W, H);
 
-          ctx.strokeStyle = "rgba(207,164,92,0.04)";
+          ctx.strokeStyle = "rgba(0,229,255,0.04)";
           ctx.lineWidth = 1;
           for (let i = 0; i < W; i += 36) {
             ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, H); ctx.stroke();
@@ -950,13 +950,13 @@ export default function AdminInvites() {
           }
 
           const topBarGrad = ctx.createLinearGradient(0, 0, 0, 4);
-          topBarGrad.addColorStop(0, "rgba(207,164,92,0.6)");
-          topBarGrad.addColorStop(1, "rgba(207,164,92,0)");
+          topBarGrad.addColorStop(0, "rgba(0,229,255,0.6)");
+          topBarGrad.addColorStop(1, "rgba(0,229,255,0)");
           ctx.fillStyle = topBarGrad;
           ctx.fillRect(0, 0, W, 4);
 
           ctx.font = "bold 16px 'Courier New', monospace";
-          ctx.fillStyle = "rgba(207,164,92,0.85)";
+          ctx.fillStyle = "rgba(0,229,255,0.85)";
           ctx.textAlign = "center";
           ctx.fillText("U R B A N   W O L F   P R O T O C O L", cxPos, 55);
 
@@ -964,33 +964,33 @@ export default function AdminInvites() {
           const ringR = 250;
 
           const outerGlowShare = ctx.createRadialGradient(cxPos, ringY, ringR - 40, cxPos, ringY, ringR + 80);
-          outerGlowShare.addColorStop(0, "rgba(207,164,92,0)");
-          outerGlowShare.addColorStop(0.5, "rgba(207,164,92,0.06)");
-          outerGlowShare.addColorStop(1, "rgba(207,164,92,0)");
+          outerGlowShare.addColorStop(0, "rgba(0,229,255,0)");
+          outerGlowShare.addColorStop(0.5, "rgba(0,229,255,0.06)");
+          outerGlowShare.addColorStop(1, "rgba(0,229,255,0)");
           ctx.fillStyle = outerGlowShare;
           ctx.fillRect(cxPos - ringR - 100, ringY - ringR - 100, (ringR + 100) * 2, (ringR + 100) * 2);
 
-          ctx.strokeStyle = "rgba(207,164,92,0.07)";
+          ctx.strokeStyle = "rgba(0,229,255,0.07)";
           ctx.lineWidth = 1;
           ctx.beginPath(); ctx.arc(cxPos, ringY, ringR + 45, 0, Math.PI * 2); ctx.stroke();
 
-          ctx.strokeStyle = "rgba(207,164,92,0.12)";
+          ctx.strokeStyle = "rgba(0,229,255,0.12)";
           ctx.lineWidth = 2;
           ctx.beginPath(); ctx.arc(cxPos, ringY, ringR + 20, 0, Math.PI * 2); ctx.stroke();
 
           ctx.save();
-          ctx.shadowColor = "rgba(207,164,92,0.5)";
+          ctx.shadowColor = "rgba(0,229,255,0.5)";
           ctx.shadowBlur = 20;
-          ctx.strokeStyle = "rgba(207,164,92,0.55)";
+          ctx.strokeStyle = "rgba(0,229,255,0.55)";
           ctx.lineWidth = 3.5;
           ctx.beginPath(); ctx.arc(cxPos, ringY, ringR, 0, Math.PI * 2); ctx.stroke();
           ctx.restore();
 
-          ctx.strokeStyle = "rgba(207,164,92,0.15)";
+          ctx.strokeStyle = "rgba(0,229,255,0.15)";
           ctx.lineWidth = 1;
           ctx.beginPath(); ctx.arc(cxPos, ringY, ringR - 20, 0, Math.PI * 2); ctx.stroke();
 
-          ctx.strokeStyle = "rgba(207,164,92,0.08)";
+          ctx.strokeStyle = "rgba(0,229,255,0.08)";
           ctx.lineWidth = 1;
           ctx.beginPath(); ctx.arc(cxPos, ringY, ringR - 40, 0, Math.PI * 2); ctx.stroke();
 
@@ -1003,38 +1003,38 @@ export default function AdminInvites() {
             const y2 = ringY + Math.sin(angle) * (ringR + 15);
             const alpha = 0.2 + (i / segments) * 0.45;
             ctx.save();
-            ctx.shadowColor = `rgba(207,164,92,${alpha * 0.5})`;
+            ctx.shadowColor = `rgba(0,229,255,${alpha * 0.5})`;
             ctx.shadowBlur = 6;
-            ctx.strokeStyle = `rgba(207,164,92,${alpha})`;
+            ctx.strokeStyle = `rgba(0,229,255,${alpha})`;
             ctx.lineWidth = 2.5;
             ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
             ctx.restore();
           }
 
           const coreGlow = ctx.createRadialGradient(cxPos, ringY, 0, cxPos, ringY, 140);
-          coreGlow.addColorStop(0, "rgba(207,164,92,0.12)");
-          coreGlow.addColorStop(0.5, "rgba(207,164,92,0.04)");
-          coreGlow.addColorStop(1, "rgba(207,164,92,0)");
+          coreGlow.addColorStop(0, "rgba(0,229,255,0.12)");
+          coreGlow.addColorStop(0.5, "rgba(0,229,255,0.04)");
+          coreGlow.addColorStop(1, "rgba(0,229,255,0)");
           ctx.fillStyle = coreGlow;
           ctx.fillRect(cxPos - 140, ringY - 140, 280, 280);
 
           ctx.save();
-          ctx.shadowColor = "rgba(207,164,92,0.4)";
+          ctx.shadowColor = "rgba(0,229,255,0.4)";
           ctx.shadowBlur = 25;
           ctx.font = "bold 80px 'Orbitron', sans-serif";
-          ctx.fillStyle = "rgba(207,164,92,0.92)";
+          ctx.fillStyle = "rgba(0,229,255,0.92)";
           ctx.fillText("UW", cxPos, ringY + 28);
           ctx.restore();
 
           ctx.font = "15px 'Courier New', monospace";
-          ctx.fillStyle = "rgba(207,164,92,0.35)";
+          ctx.fillStyle = "rgba(0,229,255,0.35)";
           ctx.fillText("21-PHASE ENGINE", cxPos, ringY + 58);
 
           ctx.save();
-          ctx.shadowColor = "rgba(207,164,92,0.3)";
+          ctx.shadowColor = "rgba(0,229,255,0.3)";
           ctx.shadowBlur = 10;
           ctx.font = "bold 28px 'Orbitron', sans-serif";
-          ctx.fillStyle = "rgba(207,164,92,0.95)";
+          ctx.fillStyle = "rgba(0,229,255,0.95)";
           ctx.fillText("RESONANCE", cxPos, ringY + ringR + 55);
           ctx.restore();
 
@@ -1046,19 +1046,19 @@ export default function AdminInvites() {
           const feats = ["21-PHASE AI ANALYSIS", "VERIFIED OUTPUT", "MULTI-MODEL COMPARISON", "BEHAVIORAL INTELLIGENCE"];
           feats.forEach((feat, i) => {
             const fy = featStartY + i * 38;
-            ctx.fillStyle = "rgba(207,164,92,0.5)";
+            ctx.fillStyle = "rgba(0,229,255,0.5)";
             ctx.beginPath(); ctx.arc(cxPos - 260, fy - 5, 4, 0, Math.PI * 2); ctx.fill();
             ctx.font = "bold 20px 'Courier New', monospace";
-            ctx.fillStyle = "rgba(207,164,92,0.82)";
+            ctx.fillStyle = "rgba(0,229,255,0.82)";
             ctx.textAlign = "left";
             ctx.fillText(feat, cxPos - 240, fy);
             ctx.textAlign = "center";
           });
 
           const divGrad = ctx.createLinearGradient(cxPos - 320, 0, cxPos + 320, 0);
-          divGrad.addColorStop(0, "rgba(207,164,92,0)");
-          divGrad.addColorStop(0.5, "rgba(207,164,92,0.35)");
-          divGrad.addColorStop(1, "rgba(207,164,92,0)");
+          divGrad.addColorStop(0, "rgba(0,229,255,0)");
+          divGrad.addColorStop(0.5, "rgba(0,229,255,0.35)");
+          divGrad.addColorStop(1, "rgba(0,229,255,0)");
           ctx.strokeStyle = divGrad;
           ctx.lineWidth = 1;
           const divLineY = featStartY + feats.length * 38 + 15;
@@ -1070,10 +1070,10 @@ export default function AdminInvites() {
 
           const shareCodeY = divLineY + 105;
           ctx.save();
-          ctx.shadowColor = "rgba(207,164,92,0.35)";
+          ctx.shadowColor = "rgba(0,229,255,0.35)";
           ctx.shadowBlur = 15;
           ctx.font = "bold 56px 'Orbitron', 'Courier New', monospace";
-          ctx.fillStyle = "rgba(207,164,92,0.97)";
+          ctx.fillStyle = "rgba(0,229,255,0.97)";
           ctx.fillText(inviteCode.code, cxPos, shareCodeY);
           ctx.restore();
 
@@ -1083,7 +1083,7 @@ export default function AdminInvites() {
 
           const usesText = inviteCode.maxUses === 1 ? "SINGLE USE" : `${inviteCode.maxUses} USES`;
           ctx.font = "bold 22px 'Orbitron', sans-serif";
-          ctx.fillStyle = "rgba(207,164,92,0.95)";
+          ctx.fillStyle = "rgba(0,229,255,0.95)";
           ctx.fillText(usesText, cxPos, shareCodeY + 75);
 
           ctx.font = "15px 'Courier New', monospace";
@@ -1096,13 +1096,13 @@ export default function AdminInvites() {
           }
 
           ctx.font = "bold 20px 'Courier New', monospace";
-          ctx.fillStyle = "rgba(207,164,92,0.80)";
+          ctx.fillStyle = "rgba(0,229,255,0.80)";
           ctx.fillText("urbanwolfprotocol.com", cxPos, H - 80);
 
           const footGrad = ctx.createLinearGradient(cxPos - 350, 0, cxPos + 350, 0);
-          footGrad.addColorStop(0, "rgba(207,164,92,0)");
-          footGrad.addColorStop(0.5, "rgba(207,164,92,0.20)");
-          footGrad.addColorStop(1, "rgba(207,164,92,0)");
+          footGrad.addColorStop(0, "rgba(0,229,255,0)");
+          footGrad.addColorStop(0.5, "rgba(0,229,255,0.20)");
+          footGrad.addColorStop(1, "rgba(0,229,255,0)");
           ctx.strokeStyle = footGrad;
           ctx.beginPath(); ctx.moveTo(cxPos - 350, H - 55); ctx.lineTo(cxPos + 350, H - 55); ctx.stroke();
 
@@ -1267,29 +1267,29 @@ export default function AdminInvites() {
 
         <label className="flex items-center gap-2.5 cursor-pointer select-none" data-testid="toggle-requires-intake">
           <div
-            className={`relative w-9 h-5 rounded-full transition-colors ${requiresIntake ? "bg-[rgba(207,164,92,0.08)]" : "bg-white/10"}`}
+            className={`relative w-9 h-5 rounded-full transition-colors ${requiresIntake ? "bg-cyan-500/40" : "bg-white/10"}`}
             onClick={() => setRequiresIntake(!requiresIntake)}
           >
-            <div className={`absolute top-0.5 w-4 h-4 rounded-full transition-transform ${requiresIntake ? "translate-x-4 bg-[rgba(207,164,92,0.85)]" : "translate-x-0.5 bg-white/40"}`} />
+            <div className={`absolute top-0.5 w-4 h-4 rounded-full transition-transform ${requiresIntake ? "translate-x-4 bg-cyan-400" : "translate-x-0.5 bg-white/40"}`} />
           </div>
           <span className="text-xs font-mono text-white/65">Requires Intake</span>
-          {requiresIntake && <span className="text-[10px] font-mono text-[rgba(207,164,92,0.85)]/70">Calibration questionnaire</span>}
+          {requiresIntake && <span className="text-[10px] font-mono text-cyan-400/70">Calibration questionnaire</span>}
         </label>
 
         <label className="flex items-center gap-2.5 cursor-pointer select-none" data-testid="toggle-personalized">
           <div
-            className={`relative w-9 h-5 rounded-full transition-colors ${personalized ? "bg-[rgba(207,164,92,0.08)]" : "bg-white/10"}`}
+            className={`relative w-9 h-5 rounded-full transition-colors ${personalized ? "bg-cyan-500/40" : "bg-white/10"}`}
             onClick={() => { setPersonalized(!personalized); if (personalized) resetPersonalizedForm(); }}
           >
-            <div className={`absolute top-0.5 w-4 h-4 rounded-full transition-transform ${personalized ? "translate-x-4 bg-[rgba(207,164,92,0.85)]" : "translate-x-0.5 bg-white/40"}`} />
+            <div className={`absolute top-0.5 w-4 h-4 rounded-full transition-transform ${personalized ? "translate-x-4 bg-cyan-400" : "translate-x-0.5 bg-white/40"}`} />
           </div>
           <span className="text-xs font-mono text-white/65">Personalized Invite</span>
-          {personalized && <span className="text-[10px] font-mono text-[rgba(207,164,92,0.85)]/70">AI-generated pitch</span>}
+          {personalized && <span className="text-[10px] font-mono text-cyan-400/70">AI-generated pitch</span>}
         </label>
 
         {personalized && (
-          <div className="space-y-3 rounded-lg p-4" style={{ background: "rgba(207,164,92,0.03)", border: "1px solid rgba(207,164,92,0.12)" }} data-testid="panel-personalized-form">
-            <div className="text-xs font-mono text-[rgba(207,164,92,0.85)]/80 uppercase tracking-widest mb-1">Invitee Profile</div>
+          <div className="space-y-3 rounded-lg p-4" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.12)" }} data-testid="panel-personalized-form">
+            <div className="text-xs font-mono text-cyan-400/80 uppercase tracking-widest mb-1">Invitee Profile</div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label className="text-xs font-mono text-white/55">Name *</label>
@@ -1352,7 +1352,7 @@ export default function AdminInvites() {
                     onClick={() => setPPainPoints(prev => prev.includes(pp) ? prev.filter(p => p !== pp) : [...prev, pp])}
                     className={`px-2.5 py-1 rounded-full text-[11px] font-mono transition-colors ${
                       pPainPoints.includes(pp)
-                        ? "bg-[rgba(207,164,92,0.08)] text-[rgba(207,164,92,0.95)] border border-[rgba(207,164,92,0.25)]"
+                        ? "bg-cyan-500/25 text-cyan-300 border border-cyan-500/40"
                         : "bg-white/5 text-white/50 border border-white/10 hover:bg-white/8 hover:text-white/60"
                     }`}
                   >
@@ -1437,7 +1437,7 @@ export default function AdminInvites() {
               </Button>
             </div>
             <div className="text-[10px] font-mono text-white/40">
-              Preview URL (active after confirming): <span className="text-[rgba(207,164,92,0.85)]/40 select-all" data-testid="link-preview-url">/invite/preview/{pendingInviteCode.code}</span>
+              Preview URL (active after confirming): <span className="text-cyan-400/40 select-all" data-testid="link-preview-url">/invite/preview/{pendingInviteCode.code}</span>
             </div>
           </div>
         )}
@@ -1941,7 +1941,7 @@ export default function AdminInvites() {
                       <div
                         data-testid={`panel-sessions-${code.id}`}
                         className="border-b border-white/5 px-4 py-3"
-                        style={{ background: "rgba(207,164,92,0.02)", borderLeft: "2px solid rgba(207,164,92,0.15)" }}
+                        style={{ background: "rgba(0,229,255,0.02)", borderLeft: "2px solid rgba(0,229,255,0.15)" }}
                       >
                         {cache?.loading ? (
                           <div className="flex items-center gap-2 py-2">

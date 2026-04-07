@@ -83,7 +83,7 @@ export default function InsightsHub() {
             className="inline-flex h-auto p-1 gap-0.5 rounded-xl w-auto min-w-full md:min-w-0"
             style={{
               background: "rgba(255,255,255,0.03)",
-              border: "1px solid rgba(207,164,92,0.12)",
+              border: "1px solid rgba(0,229,255,0.12)",
             }}
           >
             {TABS.map(({ value, label, icon: Icon }) => (
@@ -91,7 +91,7 @@ export default function InsightsHub() {
                 key={value}
                 value={value}
                 data-testid={`tab-${value}`}
-                className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all data-[state=active]:bg-[rgba(207,164,92,0.12)] data-[state=active]:text-[rgba(207,164,92,0.95)] data-[state=active]:shadow-[0_0_12px_rgba(207,164,92,0.08)]"
+                className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all data-[state=active]:bg-[rgba(0,229,255,0.12)] data-[state=active]:text-[rgba(0,229,255,0.95)] data-[state=active]:shadow-[0_0_12px_rgba(0,229,255,0.08)]"
               >
                 <Icon className="w-4 h-4" />
                 {label}
@@ -154,7 +154,7 @@ function CertificatesPanel() {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-16" data-testid="certificates-loading">
-        <Loader2 className="w-6 h-6 animate-spin text-[rgba(207,164,92,0.85)]" />
+        <Loader2 className="w-6 h-6 animate-spin text-cyan-400" />
       </div>
     );
   }
@@ -168,7 +168,7 @@ function CertificatesPanel() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by session ID, hash, or question..."
-            className="w-full bg-[rgba(255,255,255,0.04)] border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[rgba(207,164,92,0.25)]"
+            className="w-full bg-[rgba(255,255,255,0.04)] border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500/40"
             data-testid="input-certificate-search"
           />
         </div>

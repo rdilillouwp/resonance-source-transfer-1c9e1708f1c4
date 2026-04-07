@@ -24,7 +24,7 @@ export default function AIDisclosurePage() {
 
         <h1
           className="text-3xl font-mono font-bold mb-2"
-          style={{ color: "rgba(207,164,92,0.9)" }}
+          style={{ color: "rgba(0,229,255,0.9)" }}
           data-testid="text-ai-disclosure-title"
         >
           AI & Data Disclosure
@@ -121,7 +121,7 @@ export default function AIDisclosurePage() {
               <li>Your specific inputs and individual results remain private to you.</li>
             </ul>
             <p className="mt-3">
-              For full details, see our <Link href="/privacy" className="underline" style={{ color: "rgba(207,164,92,0.85)" }} data-testid="link-privacy-from-disclosure">Privacy Policy</Link>.
+              For full details, see our <Link href="/privacy" className="underline" style={{ color: "rgba(0,229,255,0.85)" }} data-testid="link-privacy-from-disclosure">Privacy Policy</Link>.
             </p>
           </section>
 
@@ -135,7 +135,7 @@ export default function AIDisclosurePage() {
 
         <div className="mt-12 pt-6 border-t border-white/10">
           <p className="text-[11px] font-mono text-white/40 text-center">
-            See also: <Link href="/terms" className="underline" style={{ color: "rgba(207,164,92,0.65)" }} data-testid="link-terms-from-disclosure">Terms of Use</Link> · <Link href="/privacy" className="underline" style={{ color: "rgba(207,164,92,0.65)" }} data-testid="link-privacy-from-disclosure-2">Privacy Policy</Link>
+            See also: <Link href="/terms" className="underline" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="link-terms-from-disclosure">Terms of Use</Link> · <Link href="/privacy" className="underline" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="link-privacy-from-disclosure-2">Privacy Policy</Link>
           </p>
         </div>
 

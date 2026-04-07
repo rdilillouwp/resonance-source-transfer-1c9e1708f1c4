@@ -27,8 +27,8 @@ export function MultiModelComparisonView({
   return (
     <div className="space-y-4 animate-fade-up" data-testid="panel-multimodel-comparison">
       <div className="flex items-center gap-3 px-1">
-        <ArrowLeftRight className="w-4 h-4" style={{ color: "rgba(207,164,92,0.88)" }} />
-        <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.88)" }}>
+        <ArrowLeftRight className="w-4 h-4" style={{ color: "rgba(0,229,255,0.88)" }} />
+        <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>
           Multi-Model Comparison · {completedOrDoneCount}/{groupStatus.sessions.length} complete
         </span>
         {!allDone && (
@@ -83,12 +83,12 @@ export function MultiModelComparisonView({
                       </span>
                     )}
                     {isCompleted && (
-                      <span className="text-[12px] font-mono px-1.5 py-0.5 rounded" style={{ background: "rgba(207,164,92,0.1)", border: "1px solid rgba(207,164,92,0.38)", color: "rgba(207,164,92,0.7)" }}>
+                      <span className="text-[12px] font-mono px-1.5 py-0.5 rounded" style={{ background: "rgba(0,229,255,0.1)", border: "1px solid rgba(0,229,255,0.38)", color: "rgba(0,229,255,0.7)" }}>
                         DONE
                       </span>
                     )}
                     {isRunning && (
-                      <span className="text-[12px] font-mono px-1.5 py-0.5 rounded animate-pulse" style={{ background: "rgba(207,164,92,0.08)", border: "1px solid rgba(207,164,92,0.2)", color: "rgba(207,164,92,0.88)" }}>
+                      <span className="text-[12px] font-mono px-1.5 py-0.5 rounded animate-pulse" style={{ background: "rgba(0,229,255,0.08)", border: "1px solid rgba(0,229,255,0.2)", color: "rgba(0,229,255,0.88)" }}>
                         <Loader2 className="w-2 h-2 animate-spin inline mr-1" />{session.completedCount}/{session.routePhaseCount}
                       </span>
                     )}
@@ -107,9 +107,9 @@ export function MultiModelComparisonView({
                     </pre>
                   ) : isRunning ? (
                     <div className="flex flex-col items-center justify-center flex-1 gap-2">
-                      <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(207,164,92,0.90)" }} />
-                      <div className="w-full h-0.5 rounded-full overflow-hidden" style={{ background: "rgba(207,164,92,0.06)" }}>
-                        <div className="h-full rounded-full transition-all duration-700" style={{ width: `${Math.max(5, progress * 100)}%`, background: "rgba(207,164,92,0.92)" }} />
+                      <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(0,229,255,0.90)" }} />
+                      <div className="w-full h-0.5 rounded-full overflow-hidden" style={{ background: "rgba(0,229,255,0.06)" }}>
+                        <div className="h-full rounded-full transition-all duration-700" style={{ width: `${Math.max(5, progress * 100)}%`, background: "rgba(0,229,255,0.92)" }} />
                       </div>
                     </div>
                   ) : (
@@ -121,20 +121,20 @@ export function MultiModelComparisonView({
               <div className={`rounded-xl overflow-hidden flex flex-col border transition-all duration-500 ${
                 isFailed ? "border-red-500/10 bg-red-950/5" :
                 isHardlocked ? "border-red-500/15" :
-                isCompleted ? "border-[#00e5ff]/25 shadow-[0_0_20px_rgba(207,164,92,0.06)]" :
+                isCompleted ? "border-[#00e5ff]/25 shadow-[0_0_20px_rgba(0,229,255,0.06)]" :
                 "border-[#00e5ff]/10"
               }`} style={isCompleted ? { background: "rgba(26,18,0,0.15)" } : {}}>
                 <div className={`px-3 py-2 border-b flex items-center justify-between ${isHardlocked ? "border-red-500/10 bg-red-950/10" : "border-[#00e5ff]/8"}`}
-                  style={!isHardlocked ? { background: "rgba(207,164,92,0.03)" } : {}}>
+                  style={!isHardlocked ? { background: "rgba(0,229,255,0.03)" } : {}}>
                   <div className="flex items-center gap-2">
                     <Shield className="w-3 h-3" style={{ color: isHardlocked ? "#ef4444" : "#00e5ff" }} />
-                    <span className="text-[12px] font-mono font-bold" style={{ color: isHardlocked ? "rgba(239,68,68,0.7)" : "rgba(207,164,92,0.7)" }}>
+                    <span className="text-[12px] font-mono font-bold" style={{ color: isHardlocked ? "rgba(239,68,68,0.7)" : "rgba(0,229,255,0.7)" }}>
                       {getProviderLabel(session.provider)}
                     </span>
-                    <span className="text-sm" style={{ color: "rgba(207,164,92,0.92)" }}>Analysis</span>
+                    <span className="text-sm" style={{ color: "rgba(0,229,255,0.92)" }}>Analysis</span>
                   </div>
                   {session.protocolComplete && (
-                    <span className="text-sm px-1.5 py-0.5 rounded" style={{ background: "rgba(207,164,92,0.1)", border: "1px solid rgba(207,164,92,0.38)", color: "#00e5ff" }}>
+                    <span className="text-sm px-1.5 py-0.5 rounded" style={{ background: "rgba(0,229,255,0.1)", border: "1px solid rgba(0,229,255,0.38)", color: "#00e5ff" }}>
                       <CheckCircle2 className="w-2 h-2 inline mr-1" />Complete
                     </span>
                   )}
@@ -156,8 +156,8 @@ export function MultiModelComparisonView({
                     </div>
                   ) : isRunning ? (
                     <div className="flex flex-col items-center justify-center flex-1 gap-2">
-                      <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(207,164,92,0.90)" }} />
-                      <span className="text-[12px] font-mono" style={{ color: "rgba(207,164,92,0.92)" }}>
+                      <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(0,229,255,0.90)" }} />
+                      <span className="text-[12px] font-mono" style={{ color: "rgba(0,229,255,0.92)" }}>
                         Step {session.completedCount}/{session.routePhaseCount}
                       </span>
                     </div>
@@ -179,7 +179,7 @@ export function MultiModelComparisonView({
             onClick={onRequestSummary}
             disabled={summaryLoading}
             className="text-xs font-mono gap-2"
-            style={{ background: "rgba(207,164,92,0.15)", border: "1px solid rgba(207,164,92,0.3)", color: "#00e5ff" }}
+            style={{ background: "rgba(0,229,255,0.15)", border: "1px solid rgba(0,229,255,0.3)", color: "#00e5ff" }}
           >
             {summaryLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />}
             {summaryLoading ? "Generating Cross-Model Analysis..." : "Generate Cross-Model Analysis"}
@@ -188,10 +188,10 @@ export function MultiModelComparisonView({
       )}
 
       {crossModelSummary && (
-        <div className="glass-panel rounded-xl overflow-hidden border border-[#00e5ff]/15" data-testid="panel-cross-model-summary" style={{ background: "rgba(207,164,92,0.03)" }}>
-          <div className="px-4 py-2.5 border-b border-[#00e5ff]/10 flex items-center gap-2" style={{ background: "rgba(207,164,92,0.04)" }}>
+        <div className="glass-panel rounded-xl overflow-hidden border border-[#00e5ff]/15" data-testid="panel-cross-model-summary" style={{ background: "rgba(0,229,255,0.03)" }}>
+          <div className="px-4 py-2.5 border-b border-[#00e5ff]/10 flex items-center gap-2" style={{ background: "rgba(0,229,255,0.04)" }}>
             <Zap className="w-3.5 h-3.5" style={{ color: "#00e5ff" }} />
-            <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.7)" }}>Cross-Model Analysis</span>
+            <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.7)" }}>Cross-Model Analysis</span>
           </div>
           <div className="p-4 space-y-4">
             <div>
@@ -205,7 +205,7 @@ export function MultiModelComparisonView({
                 <ul className="space-y-1.5">
                   {crossModelSummary.keyDifferences.map((diff, i) => (
                     <li key={i} className="text-[12px] font-mono text-white/65 flex gap-2">
-                      <span style={{ color: "rgba(207,164,92,0.90)" }}>·</span>
+                      <span style={{ color: "rgba(0,229,255,0.90)" }}>·</span>
                       <span>{diff}</span>
                     </li>
                   ))}
@@ -240,9 +240,9 @@ export function MultiModelComparisonView({
             )}
 
             {crossModelSummary.bestModel && (
-              <div className="rounded-lg p-3 border" style={{ borderColor: "rgba(207,164,92,0.2)", background: "rgba(207,164,92,0.04)" }}>
-                <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(207,164,92,0.90)" }}>Recommended Model</div>
-                <div className="text-xs font-mono font-bold" style={{ color: "rgba(207,164,92,0.8)" }}>{getProviderLabel(crossModelSummary.bestModel.provider)}</div>
+              <div className="rounded-lg p-3 border" style={{ borderColor: "rgba(0,229,255,0.2)", background: "rgba(0,229,255,0.04)" }}>
+                <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(0,229,255,0.90)" }}>Recommended Model</div>
+                <div className="text-xs font-mono font-bold" style={{ color: "rgba(0,229,255,0.8)" }}>{getProviderLabel(crossModelSummary.bestModel.provider)}</div>
                 <div className="text-[12px] font-mono text-white/55 mt-1">{crossModelSummary.bestModel.reason}</div>
               </div>
             )}

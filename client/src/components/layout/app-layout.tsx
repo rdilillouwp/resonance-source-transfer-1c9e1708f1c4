@@ -161,10 +161,10 @@ export function AppSidebar() {
 
   return (
     <Sidebar variant="inset" className="border-r"
-      style={{ borderColor: "rgba(207,164,92,0.14)", background: "#060b0f" }}>
-      <SidebarHeader className="p-0 border-b" style={{ borderColor: "rgba(207,164,92,0.12)" }}>
+      style={{ borderColor: "rgba(0,229,255,0.14)", background: "#071014" }}>
+      <SidebarHeader className="p-0 border-b" style={{ borderColor: "rgba(0,229,255,0.12)" }}>
         <div className="flex flex-col items-center gap-2 px-4 py-4"
-          style={{ background: "linear-gradient(180deg, #0c1018 0%, #060b0f 100%)" }}>
+          style={{ background: "linear-gradient(180deg, #0c1018 0%, #071014 100%)" }}>
           <a
             href="/"
             className="relative shrink-0 cursor-pointer transition-opacity hover:opacity-80"
@@ -176,8 +176,8 @@ export function AppSidebar() {
               height: 56,
               borderRadius: "50%",
               overflow: "hidden",
-              border: "1.5px solid rgba(207,164,92,0.38)",
-              boxShadow: "0 0 16px rgba(207,164,92,0.14), inset 0 0 10px rgba(0,0,0,0.65)",
+              border: "1.5px solid rgba(0,229,255,0.38)",
+              boxShadow: "0 0 16px rgba(0,229,255,0.14), inset 0 0 10px rgba(0,0,0,0.65)",
               display: "block",
             }}>
             <img
@@ -199,33 +199,33 @@ export function AppSidebar() {
           </a>
           <div className="flex flex-col items-center min-w-0">
             <span className="font-orbitron text-xs font-bold tracking-[0.16em] leading-tight"
-              style={{ color: "rgba(207,164,92,0.96)", textShadow: "0 0 14px rgba(207,164,92,0.28)" }}>
-              CODEX
+              style={{ color: "rgba(0,229,255,0.96)", textShadow: "0 0 14px rgba(0,229,255,0.28)" }}>
+              URBAN WOLF
             </span>
             <span className="font-mono text-[10px] tracking-[0.22em] uppercase leading-tight mt-0.5"
-              style={{ color: "rgba(207,164,92,0.42)" }}>
-              DECISION ENGINE
+              style={{ color: "rgba(0,229,255,0.42)" }}>
+              PROTOCOL · RESONANCE
             </span>
           </div>
         </div>
         <div style={{
           height: "1px",
-          background: "linear-gradient(90deg, transparent 0%, rgba(207,164,92,0.18) 20%, rgba(207,164,92,0.32) 50%, rgba(207,164,92,0.18) 80%, transparent 100%)",
+          background: "linear-gradient(90deg, transparent 0%, rgba(0,229,255,0.18) 20%, rgba(0,229,255,0.32) 50%, rgba(0,229,255,0.18) 80%, transparent 100%)",
         }} />
       </SidebarHeader>
 
-      <SidebarContent style={{ background: "#060b0f" }}>
+      <SidebarContent style={{ background: "#071014" }}>
         {navGroups.map((group, gi) => (
           <SidebarGroup key={group.label}>
             {gi > 0 && (
               <div className="mx-4 mb-1" style={{
                 height: "1px",
-                background: "linear-gradient(90deg, transparent 0%, rgba(207,164,92,0.12) 30%, rgba(207,164,92,0.20) 50%, rgba(207,164,92,0.12) 70%, transparent 100%)",
+                background: "linear-gradient(90deg, transparent 0%, rgba(0,229,255,0.12) 30%, rgba(0,229,255,0.20) 50%, rgba(0,229,255,0.12) 70%, transparent 100%)",
               }} />
             )}
             <SidebarGroupLabel
               className={`font-mono px-4 ${gi === 0 ? "mt-4" : "mt-2"} mb-1`}
-              style={{ color: "rgba(207,164,92,0.35)", letterSpacing: "0.22em", fontSize: "12px", textTransform: "uppercase" }}>
+              style={{ color: "rgba(0,229,255,0.35)", letterSpacing: "0.22em", fontSize: "12px", textTransform: "uppercase" }}>
               {group.label}
             </SidebarGroupLabel>
             <SidebarGroupContent>
@@ -240,12 +240,12 @@ export function AppSidebar() {
                         <Link href={item.url}
                           className="flex items-center gap-3 py-2 px-3 transition-all relative"
                           style={{
-                            borderLeft: isActive ? "2px solid rgba(207,164,92,0.70)" : "2px solid transparent",
-                            background: isActive ? "linear-gradient(90deg, rgba(207,164,92,0.07) 0%, transparent 100%)" : "transparent",
-                            color: isActive ? "rgba(207,164,92,0.92)" : "rgba(229,233,240,0.60)",
+                            borderLeft: isActive ? "2px solid rgba(0,229,255,0.70)" : "2px solid transparent",
+                            background: isActive ? "linear-gradient(90deg, rgba(0,229,255,0.07) 0%, transparent 100%)" : "transparent",
+                            color: isActive ? "rgba(0,229,255,0.92)" : "rgba(229,233,240,0.60)",
                           }}>
                           <item.icon className="w-4 h-4 shrink-0 transition-colors"
-                            style={{ color: isActive ? "rgba(207,164,92,0.88)" : "rgba(207,164,92,0.40)" }} />
+                            style={{ color: isActive ? "rgba(0,229,255,0.88)" : "rgba(0,229,255,0.40)" }} />
                           <div className="flex flex-col min-w-0">
                             <span className="font-medium text-sm">{item.title}</span>
                             {item.subtitle && <span className="block text-xs font-mono text-white/55 leading-tight truncate">{item.subtitle}</span>}
@@ -255,8 +255,8 @@ export function AppSidebar() {
                               position: "absolute",
                               left: 0, top: 0, bottom: 0,
                               width: "2px",
-                              background: "rgba(207,164,92,0.70)",
-                              boxShadow: "0 0 8px rgba(207,164,92,0.50)",
+                              background: "rgba(0,229,255,0.70)",
+                              boxShadow: "0 0 8px rgba(0,229,255,0.50)",
                             }} />
                           )}
                         </Link>
@@ -270,17 +270,17 @@ export function AppSidebar() {
         ))}
       </SidebarContent>
 
-      <SidebarFooter className="p-3 border-t" style={{ borderColor: "rgba(207,164,92,0.10)", background: "#060b0f" }}>
+      <SidebarFooter className="p-3 border-t" style={{ borderColor: "rgba(0,229,255,0.10)", background: "#071014" }}>
         <div className="flex items-center justify-between px-1">
           <div className="font-mono tracking-[0.18em] text-xs"
-            style={{ color: "rgba(207,164,92,0.32)" }}>
+            style={{ color: "rgba(0,229,255,0.32)" }}>
             OPERATOR MODE
           </div>
           <div className="flex items-center gap-1">
             <Button
               variant="ghost"
               className="h-7 px-2 gap-1.5 text-xs font-mono tracking-wide uppercase"
-              style={{ color: "rgba(207,164,92,0.45)" }}
+              style={{ color: "rgba(0,229,255,0.45)" }}
               onClick={() => { window.location.href = "/"; }}
               title="Back to Site"
               data-testid="button-back-to-site"
@@ -292,7 +292,7 @@ export function AppSidebar() {
               variant="ghost"
               size="icon"
               className="h-7 w-7"
-              style={{ color: "rgba(207,164,92,0.48)" }}
+              style={{ color: "rgba(0,229,255,0.48)" }}
               onClick={handleAdminLogout}
               title="Sign out"
               data-testid="button-admin-logout"
@@ -331,15 +331,15 @@ function MobileBottomNav() {
           <div className="absolute bottom-14 left-0 right-0 rounded-t-xl p-3 space-y-1 overflow-y-auto"
             style={{
               background: "linear-gradient(180deg, #0e1420 0%, #080c12 100%)",
-              borderTop: "1px solid rgba(207,164,92,0.18)",
+              borderTop: "1px solid rgba(0,229,255,0.18)",
               maxHeight: "calc(100dvh - 4rem)",
             }}
             onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between px-3 pb-2">
-              <span className="font-mono text-xs tracking-[0.18em] uppercase" style={{ color: "rgba(207,164,92,0.45)" }}>
+              <span className="font-mono text-xs tracking-[0.18em] uppercase" style={{ color: "rgba(0,229,255,0.45)" }}>
                 MORE PAGES
               </span>
-              <button onClick={() => setMoreOpen(false)} className="p-1 rounded" style={{ color: "rgba(207,164,92,0.50)" }}>
+              <button onClick={() => setMoreOpen(false)} className="p-1 rounded" style={{ color: "rgba(0,229,255,0.50)" }}>
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -349,12 +349,12 @@ function MobileBottomNav() {
               className="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors"
               data-testid="mobile-more-back-to-site"
               style={{
-                color: "rgba(207,164,92,0.75)",
-                background: "rgba(207,164,92,0.06)",
-                borderBottom: "1px solid rgba(207,164,92,0.10)",
+                color: "rgba(0,229,255,0.75)",
+                background: "rgba(0,229,255,0.06)",
+                borderBottom: "1px solid rgba(0,229,255,0.10)",
                 marginBottom: "4px",
               }}>
-              <ArrowLeft className="w-4 h-4" style={{ color: "rgba(207,164,92,0.55)" }} />
+              <ArrowLeft className="w-4 h-4" style={{ color: "rgba(0,229,255,0.55)" }} />
               <span className="text-sm font-medium">Back to Site</span>
             </a>
             {moreNavItems.map(item => {
@@ -365,14 +365,14 @@ function MobileBottomNav() {
                   className="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors"
                   data-testid={`mobile-more-${item.title.toLowerCase().replace(/\s+/g, "-")}`}
                   style={{
-                    color: isActive ? "rgba(207,164,92,0.92)" : "rgba(229,233,240,0.65)",
-                    background: isActive ? "rgba(207,164,92,0.08)" : "transparent",
+                    color: isActive ? "rgba(0,229,255,0.92)" : "rgba(229,233,240,0.65)",
+                    background: isActive ? "rgba(0,229,255,0.08)" : "transparent",
                   }}>
-                  <item.icon className="w-4 h-4" style={{ color: isActive ? "rgba(207,164,92,0.80)" : "rgba(207,164,92,0.35)" }} />
+                  <item.icon className="w-4 h-4" style={{ color: isActive ? "rgba(0,229,255,0.80)" : "rgba(0,229,255,0.35)" }} />
                   <div className="flex flex-col min-w-0">
                     <span className="text-sm font-medium">{item.title}</span>
                     <span className="text-xs font-mono leading-tight mt-0.5"
-                      style={{ color: isActive ? "rgba(207,164,92,0.50)" : "rgba(229,233,240,0.28)" }}>
+                      style={{ color: isActive ? "rgba(0,229,255,0.50)" : "rgba(229,233,240,0.28)" }}>
                       {item.subtitle}
                     </span>
                   </div>
@@ -387,7 +387,7 @@ function MobileBottomNav() {
         aria-hidden={keyboardOpen || undefined}
         style={{
           background: "linear-gradient(180deg, #0c1018 0%, #080c12 100%)",
-          borderColor: "rgba(207,164,92,0.14)",
+          borderColor: "rgba(0,229,255,0.14)",
           boxShadow: "0 -2px 16px rgba(0,0,0,0.60)",
           ...(keyboardOpen ? { transform: "translateY(100%)" } : {}),
         }}>
@@ -398,13 +398,13 @@ function MobileBottomNav() {
               <Link key={item.url} href={item.url}
                 className="flex flex-col items-center justify-center gap-0 px-1.5 py-1 rounded-md transition-colors"
                 style={{
-                  color: isActive ? "rgba(207,164,92,0.92)" : "rgba(229,233,240,0.65)",
-                  background: isActive ? "rgba(207,164,92,0.06)" : "transparent",
+                  color: isActive ? "rgba(0,229,255,0.92)" : "rgba(229,233,240,0.65)",
+                  background: isActive ? "rgba(0,229,255,0.06)" : "transparent",
                 }}>
                 <item.icon className="w-3.5 h-3.5" />
                 <span className="text-[10px] sm:text-[12px] font-mono tracking-wide uppercase leading-tight mt-0.5 truncate max-w-[60px] sm:max-w-none text-center">{item.title}</span>
                 <span className="text-[9px] sm:text-xs font-mono leading-tight truncate max-w-[60px] sm:max-w-none text-center"
-                  style={{ color: isActive ? "rgba(207,164,92,0.45)" : "rgba(229,233,240,0.22)" }}>
+                  style={{ color: isActive ? "rgba(0,229,255,0.45)" : "rgba(229,233,240,0.22)" }}>
                   {item.subtitle}
                 </span>
               </Link>
@@ -415,8 +415,8 @@ function MobileBottomNav() {
             className="flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-md transition-colors"
             data-testid="button-mobile-more"
             style={{
-              color: moreOpen ? "rgba(207,164,92,0.92)" : "rgba(229,233,240,0.65)",
-              background: moreOpen ? "rgba(207,164,92,0.06)" : "transparent",
+              color: moreOpen ? "rgba(0,229,255,0.92)" : "rgba(229,233,240,0.65)",
+              background: moreOpen ? "rgba(0,229,255,0.06)" : "transparent",
             }}>
             <MoreHorizontal className="w-4 h-4" />
             <span className="text-xs font-mono tracking-wide uppercase">More</span>
@@ -482,25 +482,25 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           <div className="flex flex-col flex-1 w-full min-w-0">
             <header className="flex h-14 shrink-0 items-center gap-2 px-4 z-10"
               style={{
-                background: "linear-gradient(180deg, #0a0e14 0%, #060b0f 100%)",
-                borderBottom: "1px solid rgba(207,164,92,0.16)",
-                boxShadow: "0 1px 0 rgba(207,164,92,0.05), 0 2px 14px rgba(0,0,0,0.55)",
+                background: "linear-gradient(180deg, #0a0e14 0%, #071014 100%)",
+                borderBottom: "1px solid rgba(0,229,255,0.16)",
+                boxShadow: "0 1px 0 rgba(0,229,255,0.05), 0 2px 14px rgba(0,0,0,0.55)",
               }}>
               <SidebarTrigger className="hover-elevate active-elevate md:hidden"
-                style={{ color: "rgba(207,164,92,0.52)" }} />
+                style={{ color: "rgba(0,229,255,0.52)" }} />
               <div className="hidden md:flex items-center gap-1.5 ml-2" data-testid="breadcrumb-nav">
                 {breadcrumbs.map((crumb, i) => (
                   <div key={i} className="flex items-center gap-1.5">
-                    {i > 0 && <ChevronRight className="w-3 h-3" style={{ color: "rgba(207,164,92,0.25)" }} />}
+                    {i > 0 && <ChevronRight className="w-3 h-3" style={{ color: "rgba(0,229,255,0.25)" }} />}
                     {i < breadcrumbs.length - 1 ? (
                       <Link href={crumb.path}
                         className="font-mono text-xs tracking-[0.12em] uppercase transition-colors hover:underline"
-                        style={{ color: "rgba(207,164,92,0.45)" }}>
+                        style={{ color: "rgba(0,229,255,0.45)" }}>
                         {crumb.label}
                       </Link>
                     ) : (
                       <span className="font-mono text-xs tracking-[0.12em] uppercase"
-                        style={{ color: "rgba(207,164,92,0.75)" }}>
+                        style={{ color: "rgba(0,229,255,0.75)" }}>
                         {crumb.label}
                       </span>
                     )}
@@ -518,11 +518,11 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                       <span className="font-mono text-xs tracking-[0.18em] amber-ember">
                         SYSTEM ACTIVE
                       </span>
-                      <Info className="w-3 h-3" style={{ color: "rgba(207,164,92,0.30)" }} />
+                      <Info className="w-3 h-3" style={{ color: "rgba(0,229,255,0.30)" }} />
                     </div>
                   </TooltipTrigger>
-                  <TooltipContent side="bottom" className="max-w-[min(280px,90vw)] text-xs" style={{ background: "#1a1a2e", border: "1px solid rgba(207,164,92,0.20)", color: "rgba(229,233,240,0.85)" }}>
-                    <p className="font-medium mb-1" style={{ color: "rgba(207,164,92,0.90)" }}>All Checks Running</p>
+                  <TooltipContent side="bottom" className="max-w-[min(280px,90vw)] text-xs" style={{ background: "#1a1a2e", border: "1px solid rgba(0,229,255,0.20)", color: "rgba(229,233,240,0.85)" }}>
+                    <p className="font-medium mb-1" style={{ color: "rgba(0,229,255,0.90)" }}>All Checks Running</p>
                     <p style={{ color: "rgba(229,233,240,0.65)" }}>All quality checks are running at the highest level. Sessions are actively monitored and will be stopped automatically if rules are violated.</p>
                   </TooltipContent>
                 </Tooltip>

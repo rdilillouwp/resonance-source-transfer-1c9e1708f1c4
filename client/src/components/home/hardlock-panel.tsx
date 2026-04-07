@@ -1,98 +1,53 @@
-import { Lock } from "lucide-react";
+import { useState } from "react";
+import { Lock, AlertTriangle, ChevronUp, ChevronDown } from "lucide-react";
 
-export function HardlockPanel({
-  hardlockReason,
-  isAdmin,
-  phaseNumber,
-}: {
-  hardlockReason: string | null;
-  isAdmin?: boolean;
-  phaseNumber?: number | null;
-}) {
-  const reason = hardlockReason?.trim() ||
-    "The quality review determined that this content cannot be processed to completion. The analysis has concluded without output release.";
+export function HardlockPanel({ hardlockReason, isAdmin }: { hardlockReason: string | null; isAdmin?: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+
+  if (isAdmin) {
+    return (
+      <div className="glass-panel rounded-xl p-4 space-y-3 border-destructive/20 bg-red-950/10 animate-fade-up" data-testid="panel-hardlock">
+        <div className="flex items-start gap-3">
+          <Lock className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
+          <div className="flex-1 min-w-0">
+            <div className="text-sm font-bold text-destructive font-mono mb-1">Analysis Terminated: Output Withheld</div>
+            <div className="text-xs text-white/55 leading-relaxed">
+              {hardlockReason ?? "The quality review determined that this content cannot be processed to completion. The analysis has concluded without output release."}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div
-      className="rounded-xl overflow-hidden animate-fade-up"
-      style={{
-        background: "rgba(10,4,4,0.97)",
-        border: "2px solid rgba(220,38,38,0.55)",
-        boxShadow: "0 0 32px rgba(220,38,38,0.18), inset 0 0 40px rgba(220,38,38,0.04)",
-      }}
-      data-testid="panel-hardlock"
-    >
-      {/* ── Red header bar ── */}
-      <div
-        className="px-5 py-4 flex items-center gap-3"
-        style={{
-          background: "rgba(220,38,38,0.12)",
-          borderBottom: "1px solid rgba(220,38,38,0.30)",
-        }}
+    <div className="rounded-lg animate-fade-up" style={{ background: "rgba(239,68,68,0.03)", border: "1px solid rgba(239,68,68,0.10)" }} data-testid="panel-hardlock">
+      <button
+        data-testid="button-hardlock-expand"
+        onClick={() => setExpanded(v => !v)}
+        aria-label={expanded ? "Collapse protocol review details" : "Expand protocol review details"}
+        aria-expanded={expanded}
+        className="w-full flex items-center gap-2.5 px-3 py-2.5 text-left hover:opacity-80 transition-opacity"
       >
-        <Lock className="w-5 h-5 shrink-0" style={{ color: "#dc2626" }} />
-        <div className="flex-1 min-w-0">
-          <div
-            className="font-orbitron text-[13px] uppercase tracking-[0.20em] font-bold"
-            style={{ color: "#ef4444" }}
-            data-testid="text-hardlock-header"
-          >
-            SYSTEM HARDLOCKED
-          </div>
-        </div>
-        <div
-          className="font-mono text-[9px] uppercase tracking-widest px-2 py-0.5 rounded"
-          style={{ color: "rgba(220,38,38,0.70)", background: "rgba(220,38,38,0.12)", border: "1px solid rgba(220,38,38,0.25)" }}
-        >
-          TERMINAL
-        </div>
-      </div>
-
-      {/* ── Body ── */}
-      <div className="px-5 py-4 space-y-4">
-        {/* Reason text — shown in full, always */}
-        <div>
-          <div className="font-mono text-[9px] uppercase tracking-[0.18em] mb-2" style={{ color: "rgba(220,38,38,0.55)" }}>
-            HARDLOCK REASON
-          </div>
-          <p
-            className="font-mono text-[12px] leading-relaxed"
-            style={{ color: "rgba(229,233,240,0.80)" }}
-            data-testid="text-hardlock-reason"
-          >
-            {reason}
+        <AlertTriangle className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(239,68,68,0.5)" }} />
+        <span className="text-[12px] font-mono font-semibold flex-1" style={{ color: "rgba(239,68,68,0.65)" }}>
+          Protocol review did not complete
+        </span>
+        {expanded ? <ChevronUp className="w-3 h-3" style={{ color: "rgba(239,68,68,0.35)" }} /> : <ChevronDown className="w-3 h-3" style={{ color: "rgba(239,68,68,0.35)" }} />}
+      </button>
+      {expanded && (
+        <div className="px-3 pb-3 space-y-2 border-t" style={{ borderColor: "rgba(239,68,68,0.06)" }}>
+          <p className="text-[12px] text-white/55 leading-relaxed pt-2">
+            {hardlockReason ?? "The quality review could not certify this output. The standard AI response is shown above instead."}
+          </p>
+          <p className="text-[12px] text-white/55 leading-relaxed">
+            <span className="text-white/55 font-medium">What does this mean?</span> The multi-layer review could not clear this content for certified output. The response above comes directly from the AI model without multi-layer validation.
+          </p>
+          <p className="text-[12px] text-white/55 leading-relaxed">
+            <span className="text-white/55 font-medium">What to do next:</span> You may rephrase, reduce ambiguity, or narrow the scope of your request and try again.
           </p>
         </div>
-
-        {/* Output withheld line */}
-        <div
-          className="flex items-center gap-3 px-3 py-2.5 rounded"
-          style={{ background: "rgba(220,38,38,0.08)", border: "1px solid rgba(220,38,38,0.20)" }}
-          data-testid="text-hardlock-withheld"
-        >
-          <span className="font-mono text-[11px] font-bold" style={{ color: "#dc2626" }}>✕</span>
-          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider" style={{ color: "rgba(220,38,38,0.85)" }}>
-            OUTPUT WITHHELD
-            {phaseNumber != null ? ` — analysis terminated at phase ${phaseNumber}` : " — analysis terminated"}
-          </span>
-        </div>
-
-        {/* What this means */}
-        <div>
-          <div className="font-mono text-[9px] uppercase tracking-[0.18em] mb-2" style={{ color: "rgba(220,38,38,0.45)" }}>
-            WHAT THIS MEANS
-          </div>
-          {isAdmin ? (
-            <p className="font-mono text-[11px] leading-relaxed" style={{ color: "rgba(229,233,240,0.55)" }}>
-              The protocol's quality-gate has classified this content as un-releasable. All phase outputs have been retained in the session trace. Review the execution manifest above for the phase where the hardlock condition was triggered. No certified output has been committed to the delivery queue.
-            </p>
-          ) : (
-            <p className="font-mono text-[11px] leading-relaxed" style={{ color: "rgba(229,233,240,0.55)" }}>
-              The multi-layer review protocol could not certify this content for release. This is an irreversible decision — the analysis engine has terminated without producing output. You may rephrase, reduce ambiguity, or narrow the scope of your request and try again.
-            </p>
-          )}
-        </div>
-      </div>
+      )}
     </div>
   );
 }

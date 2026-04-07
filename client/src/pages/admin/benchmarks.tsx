@@ -123,7 +123,7 @@ interface AggregateData {
   metricAverages: Record<string, number>;
 }
 
-const CYAN = "rgba(207,164,92,";
+const CYAN = "rgba(0,229,255,";
 const CATEGORY_COLORS: Record<string, string> = {
   personal: "#a78bfa",
   legal: "#f59e0b",
@@ -223,7 +223,7 @@ function ProgressBar({ completed, total, failed }: { completed: number; total: n
           className="h-full rounded-full transition-all duration-500"
           style={{
             width: `${pct}%`,
-            background: `linear-gradient(90deg, rgba(207,164,92,0.6), rgba(34,197,94,0.6))`,
+            background: `linear-gradient(90deg, rgba(0,229,255,0.6), rgba(34,197,94,0.6))`,
           }}
         />
       </div>
@@ -1117,7 +1117,7 @@ export default function AdminBenchmarks() {
                                       {latestResult.singlePassOutput || "[No output]"}
                                     </pre>
                                   </div>
-                                  <div className="rounded-lg p-3 overflow-auto max-h-[400px]" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(207,164,92,0.1)" }}>
+                                  <div className="rounded-lg p-3 overflow-auto max-h-[400px]" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.1)" }}>
                                     <div className="text-xs font-mono text-green-400/70 mb-2 uppercase tracking-wider">
                                       RESONANCE Pipeline ({latestResult.pipelineModel || "GPT-4.1"})
                                     </div>
@@ -1258,10 +1258,10 @@ export default function AdminBenchmarks() {
                         onClick={() => setExpandedId(isExpanded ? null : c.id)}
                       >
                         {isExpanded ? <ChevronDown className="w-4 h-4 text-white/40 shrink-0" /> : <ChevronRight className="w-4 h-4 text-white/40 shrink-0" />}
-                        <CatIcon className="w-4 h-4 shrink-0" style={{ color: "rgba(207,164,92,0.5)" }} />
+                        <CatIcon className="w-4 h-4 shrink-0" style={{ color: "rgba(0,229,255,0.5)" }} />
                         <span className="text-xs font-mono text-white/75 truncate flex-1">{c.title}</span>
                         <div className="flex items-center gap-2 shrink-0">
-                          <Badge variant="outline" className="text-xs font-mono text-[rgba(207,164,92,0.85)]/60 border-[rgba(207,164,92,0.25)]">
+                          <Badge variant="outline" className="text-xs font-mono text-cyan-400/60 border-cyan-500/20">
                             {CATEGORY_LABELS[c.category] || c.category}
                           </Badge>
                           <CaseVerdictBadge verdict={c.verdict} />
@@ -1306,7 +1306,7 @@ export default function AdminBenchmarks() {
                             </div>
                           </div>
                           {c.sessionId && (
-                            <div className="text-xs font-mono text-[rgba(207,164,92,0.85)]/50">
+                            <div className="text-xs font-mono text-cyan-400/50">
                               Linked Session: #{c.sessionId}
                             </div>
                           )}
@@ -1419,7 +1419,7 @@ export default function AdminBenchmarks() {
                                 window.open(`/benchmarks?preview=${c.slug}`, "_blank");
                               }}
                               data-testid={`button-preview-${c.id}`}
-                              className="h-7 px-2 text-xs font-mono text-[rgba(207,164,92,0.85)]/50 hover:text-[rgba(207,164,92,0.85)]"
+                              className="h-7 px-2 text-xs font-mono text-cyan-400/50 hover:text-cyan-400"
                             >
                               <ExternalLink className="w-3 h-3 mr-1" />Preview
                             </Button>
@@ -1472,7 +1472,7 @@ function StatCard({ label, value, sub, color }: { label: string; value: string |
     green: "rgba(34,197,94,0.15)",
     red: "rgba(239,68,68,0.15)",
     amber: "rgba(245,158,11,0.15)",
-    cyan: "rgba(207,164,92,0.15)",
+    cyan: "rgba(0,229,255,0.15)",
     blue: "rgba(96,165,250,0.15)",
   };
   const textColors: Record<string, string> = {

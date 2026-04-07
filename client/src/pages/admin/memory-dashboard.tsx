@@ -52,7 +52,7 @@ export default function MemoryDashboard() {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {[
               { label: "Total Entries", value: stats.totalEntries, icon: Activity, color: "text-purple-400" },
-              { label: "Memory Profiles", value: stats.totalProfiles, icon: Users, color: "text-[rgba(207,164,92,0.85)]" },
+              { label: "Memory Profiles", value: stats.totalProfiles, icon: Users, color: "text-cyan-400" },
               { label: "Avg Impact Score", value: `${(stats.avgImpactScore * 100).toFixed(1)}%`, icon: TrendingUp, color: "text-green-400" },
               { label: "Active Users", value: stats.topUsers.length, icon: Brain, color: "text-amber-400" },
             ].map(({ label, value, icon: Icon, color }) => (

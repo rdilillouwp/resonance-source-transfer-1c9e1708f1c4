@@ -79,7 +79,7 @@ const CREDIT_TIERS = [
 
 function StatusBadge({ status }: { status: string }) {
   const config: Record<string, { color: string; bg: string; border: string; label: string; icon: typeof CheckCircle2 }> = {
-    completed: { color: "rgba(207,164,92,0.90)", bg: "rgba(207,164,92,0.12)", border: "rgba(207,164,92,0.3)", label: "COMPLETED", icon: CheckCircle2 },
+    completed: { color: "#00e5ff", bg: "rgba(0,229,255,0.12)", border: "rgba(0,229,255,0.3)", label: "COMPLETED", icon: CheckCircle2 },
     running: { color: "#fbbf24", bg: "rgba(251,191,36,0.12)", border: "rgba(251,191,36,0.3)", label: "RUNNING", icon: Loader2 },
     hardlocked: { color: "#ef4444", bg: "rgba(239,68,68,0.12)", border: "rgba(239,68,68,0.3)", label: "BLOCKED", icon: Lock },
     cancelled: { color: "#9ca3af", bg: "rgba(156,163,175,0.12)", border: "rgba(156,163,175,0.3)", label: "CANCELLED", icon: AlertCircle },
@@ -104,16 +104,16 @@ function SectionPanel({ title, icon: Icon, children }: { title: string; icon: ty
       className="rounded-xl overflow-hidden"
       style={{
         background: "rgba(6,9,16,0.85)",
-        border: "1px solid rgba(207,164,92,0.12)",
+        border: "1px solid rgba(0,229,255,0.12)",
         boxShadow: "0 0 20px rgba(0,0,0,0.3)",
       }}
     >
       <div
         className="px-5 py-3 flex items-center gap-2"
-        style={{ borderBottom: "1px solid rgba(207,164,92,0.12)", background: "rgba(207,164,92,0.03)" }}
+        style={{ borderBottom: "1px solid rgba(0,229,255,0.12)", background: "rgba(0,229,255,0.03)" }}
       >
-        <Icon className="w-4 h-4" style={{ color: "rgba(207,164,92,0.9)" }} />
-        <span className="text-xs font-mono uppercase tracking-widest font-semibold" style={{ color: "rgba(207,164,92,0.9)" }}>
+        <Icon className="w-4 h-4" style={{ color: "rgba(0,229,255,0.9)" }} />
+        <span className="text-xs font-mono uppercase tracking-widest font-semibold" style={{ color: "rgba(0,229,255,0.9)" }}>
           {title}
         </span>
       </div>
@@ -208,7 +208,7 @@ function AccountSection() {
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
             <div>
               <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Email</div>
-              <div className="text-sm font-mono" style={{ color: "rgba(207,164,92,0.9)" }} data-testid="text-account-email">{user.email}</div>
+              <div className="text-sm font-mono" style={{ color: "rgba(0,229,255,0.9)" }} data-testid="text-account-email">{user.email}</div>
             </div>
             <div>
               <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Name</div>
@@ -248,7 +248,7 @@ function AccountSection() {
               )}
             </div>
             {user.oauthProvider && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-mono px-2 py-0.5 rounded-full" style={{ background: "rgba(207,164,92,0.08)", border: "1px solid rgba(207,164,92,0.2)", color: "rgba(207,164,92,0.8)" }}>
+              <span className="inline-flex items-center gap-1 text-[11px] font-mono px-2 py-0.5 rounded-full" style={{ background: "rgba(0,229,255,0.08)", border: "1px solid rgba(0,229,255,0.2)", color: "rgba(0,229,255,0.8)" }}>
                 <Shield className="w-3 h-3" /> {user.oauthProvider.charAt(0).toUpperCase() + user.oauthProvider.slice(1)}
               </span>
             )}
@@ -369,7 +369,7 @@ function AccountSection() {
                   onClick={() => setup2FAMutation.mutate()}
                   disabled={setup2FAMutation.isPending}
                   className="font-mono text-xs"
-                  style={{ background: "rgba(207,164,92,0.15)", border: "1px solid rgba(207,164,92,0.3)", color: "rgba(207,164,92,0.90)" }}
+                  style={{ background: "rgba(0,229,255,0.15)", border: "1px solid rgba(0,229,255,0.3)", color: "#00e5ff" }}
                   data-testid="button-setup-2fa"
                 >
                   {setup2FAMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Shield className="w-3 h-3 mr-1" />}
@@ -386,7 +386,7 @@ function AccountSection() {
                     src={setup2FAMutation.data.qrCode}
                     alt="2FA QR Code"
                     className="rounded-lg"
-                    style={{ border: "1px solid rgba(207,164,92,0.2)" }}
+                    style={{ border: "1px solid rgba(0,229,255,0.2)" }}
                     data-testid="img-2fa-qr"
                   />
                 </div>
@@ -582,7 +582,7 @@ function CalibrationSection() {
               {profile.identityTier && (
                 <div>
                   <div className="text-[11px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Identity Tier</div>
-                  <div className="text-sm font-mono font-bold" style={{ color: "rgba(207,164,92,0.90)" }} data-testid="text-calibration-tier">{profile.identityTier}</div>
+                  <div className="text-sm font-mono font-bold" style={{ color: "#00e5ff" }} data-testid="text-calibration-tier">{profile.identityTier}</div>
                   <div className="text-[10px] font-mono mt-0.5" style={{ color: "rgba(255,255,255,0.35)" }}>{TIER_LABELS[profile.identityTier] || ""}</div>
                 </div>
               )}
@@ -609,7 +609,7 @@ function CalibrationSection() {
               size="sm"
               onClick={() => setShowIntake(true)}
               className="font-mono text-xs"
-              style={{ background: "rgba(207,164,92,0.10)", border: "1px solid rgba(207,164,92,0.25)", color: "rgba(207,164,92,0.90)" }}
+              style={{ background: "rgba(0,229,255,0.10)", border: "1px solid rgba(0,229,255,0.25)", color: "#00e5ff" }}
               data-testid="button-retake-calibration"
             >
               <Brain className="w-3 h-3 mr-1" /> Retake Assessment
@@ -624,7 +624,7 @@ function CalibrationSection() {
               size="sm"
               onClick={() => setShowIntake(true)}
               className="font-mono text-xs"
-              style={{ background: "rgba(207,164,92,0.90)", color: "#0b0f14" }}
+              style={{ background: "#00e5ff", color: "#0b0f14" }}
               data-testid="button-take-calibration"
             >
               <Brain className="w-3 h-3 mr-1" /> Take Assessment
@@ -708,21 +708,21 @@ function RewardsSection() {
                 className="flex items-center gap-3 px-4 py-3 rounded-lg"
                 style={{
                   background: item.completed ? "rgba(74,222,128,0.04)" : "rgba(255,255,255,0.02)",
-                  border: `1px solid ${item.completed ? "rgba(74,222,128,0.15)" : "rgba(207,164,92,0.08)"}`,
+                  border: `1px solid ${item.completed ? "rgba(74,222,128,0.15)" : "rgba(0,229,255,0.08)"}`,
                 }}
                 data-testid={`reward-item-${item.type}`}
               >
                 <div
                   className="w-8 h-8 rounded-md flex items-center justify-center shrink-0"
                   style={{
-                    background: item.completed ? "rgba(74,222,128,0.1)" : "rgba(207,164,92,0.06)",
-                    border: `1px solid ${item.completed ? "rgba(74,222,128,0.25)" : "rgba(207,164,92,0.15)"}`,
+                    background: item.completed ? "rgba(74,222,128,0.1)" : "rgba(0,229,255,0.06)",
+                    border: `1px solid ${item.completed ? "rgba(74,222,128,0.25)" : "rgba(0,229,255,0.15)"}`,
                   }}
                 >
                   {item.completed ? (
                     <CheckCircle2 className="w-4 h-4" style={{ color: "#4ade80" }} />
                   ) : (
-                    <Icon className="w-4 h-4" style={{ color: "rgba(207,164,92,0.7)" }} />
+                    <Icon className="w-4 h-4" style={{ color: "rgba(0,229,255,0.7)" }} />
                   )}
                 </div>
                 <div className="flex-1 min-w-0">
@@ -742,17 +742,17 @@ function RewardsSection() {
         </div>
 
         {rewards.referralLink && (
-          <div className="rounded-lg p-4" style={{ background: "rgba(207,164,92,0.03)", border: "1px solid rgba(207,164,92,0.12)" }}>
+          <div className="rounded-lg p-4" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.12)" }}>
             <div className="flex items-center gap-2 mb-2">
-              <Link className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.8)" }} />
-              <span className="text-xs font-mono uppercase tracking-widest font-semibold" style={{ color: "rgba(207,164,92,0.8)" }}>
+              <Link className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.8)" }} />
+              <span className="text-xs font-mono uppercase tracking-widest font-semibold" style={{ color: "rgba(0,229,255,0.8)" }}>
                 Your Referral Link
               </span>
             </div>
             <div className="flex items-center gap-2">
               <div
                 className="flex-1 text-[11px] font-mono px-3 py-2 rounded truncate"
-                style={{ background: "rgba(0,0,0,0.3)", border: "1px solid rgba(207,164,92,0.1)", color: "rgba(207,164,92,0.7)" }}
+                style={{ background: "rgba(0,0,0,0.3)", border: "1px solid rgba(0,229,255,0.1)", color: "rgba(0,229,255,0.7)" }}
                 data-testid="text-referral-link"
               >
                 {rewards.referralLink}
@@ -764,7 +764,7 @@ function RewardsSection() {
                   toast({ title: "Copied!", description: "Referral link copied to clipboard." });
                 }}
                 className="font-mono text-[11px] shrink-0"
-                style={{ background: "rgba(207,164,92,0.1)", border: "1px solid rgba(207,164,92,0.25)", color: "rgba(207,164,92,0.90)" }}
+                style={{ background: "rgba(0,229,255,0.1)", border: "1px solid rgba(0,229,255,0.25)", color: "#00e5ff" }}
                 data-testid="button-copy-referral"
               >
                 <Copy className="w-3 h-3 mr-1" />
@@ -857,26 +857,26 @@ function CalibrationAssessmentSection() {
         <div className="space-y-4">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {profile.identityTier && (
-              <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(207,164,92,0.05)", border: "1px solid rgba(207,164,92,0.15)" }}>
-                <div className="text-[10px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(207,164,92,0.7)" }}>Identity Tier</div>
-                <div className="text-sm font-mono font-bold" style={{ color: "rgba(207,164,92,0.90)" }} data-testid="text-calibration-tier">{profile.identityTier}</div>
+              <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(0,229,255,0.05)", border: "1px solid rgba(0,229,255,0.15)" }}>
+                <div className="text-[10px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(0,229,255,0.7)" }}>Identity Tier</div>
+                <div className="text-sm font-mono font-bold" style={{ color: "#00e5ff" }} data-testid="text-calibration-tier">{profile.identityTier}</div>
               </div>
             )}
             {profile.decisionStyle && (
-              <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(207,164,92,0.05)", border: "1px solid rgba(207,164,92,0.15)" }}>
-                <div className="text-[10px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(207,164,92,0.7)" }}>Decision Style</div>
+              <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(0,229,255,0.05)", border: "1px solid rgba(0,229,255,0.15)" }}>
+                <div className="text-[10px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(0,229,255,0.7)" }}>Decision Style</div>
                 <div className="text-sm font-mono font-bold" style={{ color: "rgba(229,233,240,0.85)" }} data-testid="text-calibration-style">{profile.decisionStyle}</div>
               </div>
             )}
             {profile.tonePrimary && (
-              <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(207,164,92,0.05)", border: "1px solid rgba(207,164,92,0.15)" }}>
-                <div className="text-[10px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(207,164,92,0.7)" }}>Tone Style</div>
+              <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(0,229,255,0.05)", border: "1px solid rgba(0,229,255,0.15)" }}>
+                <div className="text-[10px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(0,229,255,0.7)" }}>Tone Style</div>
                 <div className="text-sm font-mono font-bold" style={{ color: "rgba(229,233,240,0.85)" }} data-testid="text-calibration-tone">Style {profile.tonePrimary}</div>
               </div>
             )}
             {profile.contextPrimary && (
-              <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(207,164,92,0.05)", border: "1px solid rgba(207,164,92,0.15)" }}>
-                <div className="text-[10px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(207,164,92,0.7)" }}>Primary Context</div>
+              <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(0,229,255,0.05)", border: "1px solid rgba(0,229,255,0.15)" }}>
+                <div className="text-[10px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(0,229,255,0.7)" }}>Primary Context</div>
                 <div className="text-sm font-mono font-bold" style={{ color: "rgba(229,233,240,0.85)" }} data-testid="text-calibration-context">{profile.contextPrimary}</div>
               </div>
             )}
@@ -885,7 +885,7 @@ function CalibrationAssessmentSection() {
             onClick={() => setShowIntake(true)}
             size="sm"
             className="font-mono text-xs"
-            style={{ background: "rgba(207,164,92,0.10)", border: "1px solid rgba(207,164,92,0.25)", color: "rgba(207,164,92,0.90)" }}
+            style={{ background: "rgba(0,229,255,0.10)", border: "1px solid rgba(0,229,255,0.25)", color: "#00e5ff" }}
             data-testid="button-retake-calibration"
           >
             <Brain className="w-3 h-3 mr-1.5" />
@@ -901,7 +901,7 @@ function CalibrationAssessmentSection() {
             onClick={() => setShowIntake(true)}
             size="sm"
             className="font-mono text-xs"
-            style={{ background: "rgba(207,164,92,0.15)", border: "1px solid rgba(207,164,92,0.3)", color: "rgba(207,164,92,0.90)" }}
+            style={{ background: "rgba(0,229,255,0.15)", border: "1px solid rgba(0,229,255,0.3)", color: "#00e5ff" }}
             data-testid="button-take-calibration"
           >
             <Brain className="w-3 h-3 mr-1.5" />
@@ -970,7 +970,7 @@ export default function ProfilePage() {
   if (profileQuery.isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center" style={{ background: "#060910" }}>
-        <Loader2 className="w-8 h-8 animate-spin" style={{ color: "rgba(207,164,92,0.7)" }} />
+        <Loader2 className="w-8 h-8 animate-spin" style={{ color: "rgba(0,229,255,0.7)" }} />
       </div>
     );
   }
@@ -1019,16 +1019,16 @@ export default function ProfilePage() {
           <button
             onClick={() => setLocation("/")}
             className="flex items-center gap-1.5 text-xs font-mono transition-colors"
-            style={{ color: "rgba(207,164,92,0.7)" }}
+            style={{ color: "rgba(0,229,255,0.7)" }}
             data-testid="button-back-home-header"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             HOME
           </button>
-          <div className="h-4 w-px" style={{ background: "rgba(207,164,92,0.2)" }} />
+          <div className="h-4 w-px" style={{ background: "rgba(0,229,255,0.2)" }} />
           <div className="flex items-center gap-2">
-            <User className="w-4 h-4" style={{ color: "rgba(207,164,92,0.9)" }} />
-            <span className="text-sm font-mono font-bold uppercase tracking-wider" style={{ color: "rgba(207,164,92,0.9)" }} data-testid="text-profile-title">
+            <User className="w-4 h-4" style={{ color: "rgba(0,229,255,0.9)" }} />
+            <span className="text-sm font-mono font-bold uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.9)" }} data-testid="text-profile-title">
               My Profile
             </span>
           </div>
@@ -1051,7 +1051,7 @@ export default function ProfilePage() {
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
                   <div>
                     <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Code</div>
-                    <div className="text-sm font-mono font-bold" style={{ color: "rgba(207,164,92,0.9)" }} data-testid="text-invite-code">{profile.code}</div>
+                    <div className="text-sm font-mono font-bold" style={{ color: "rgba(0,229,255,0.9)" }} data-testid="text-invite-code">{profile.code}</div>
                   </div>
                   <div>
                     <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Label</div>
@@ -1080,12 +1080,12 @@ export default function ProfilePage() {
                 {!hasAccount && (
                   <div
                     className="mt-4 rounded-lg px-4 py-3 flex items-start gap-3"
-                    style={{ background: "rgba(207,164,92,0.05)", border: "1px solid rgba(207,164,92,0.18)" }}
+                    style={{ background: "rgba(0,229,255,0.05)", border: "1px solid rgba(0,229,255,0.18)" }}
                     data-testid="banner-create-account"
                   >
-                    <UserPlus className="w-5 h-5 shrink-0 mt-0.5" style={{ color: "rgba(207,164,92,0.8)" }} />
+                    <UserPlus className="w-5 h-5 shrink-0 mt-0.5" style={{ color: "rgba(0,229,255,0.8)" }} />
                     <div className="flex-1">
-                      <div className="text-xs font-mono font-bold mb-1" style={{ color: "rgba(207,164,92,0.9)" }}>Create a free account</div>
+                      <div className="text-xs font-mono font-bold mb-1" style={{ color: "rgba(0,229,255,0.9)" }}>Create a free account</div>
                       <div className="text-[11px] font-mono mb-2" style={{ color: "rgba(229,233,240,0.6)" }}>
                         Save your results, track sessions, and keep access beyond your code's expiration.
                       </div>
@@ -1093,7 +1093,7 @@ export default function ProfilePage() {
                         onClick={() => setLocation("/register")}
                         size="sm"
                         className="font-mono text-[11px] h-7 px-3"
-                        style={{ background: "rgba(207,164,92,0.15)", color: "rgba(207,164,92,0.90)", border: "1px solid rgba(207,164,92,0.3)" }}
+                        style={{ background: "rgba(0,229,255,0.15)", color: "#00e5ff", border: "1px solid rgba(0,229,255,0.3)" }}
                         data-testid="button-create-account-cta"
                       >
                         Create Account
@@ -1142,21 +1142,21 @@ export default function ProfilePage() {
                         className="w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-all text-left"
                         style={{
                           background: "rgba(255,255,255,0.02)",
-                          border: "1px solid rgba(207,164,92,0.08)",
+                          border: "1px solid rgba(0,229,255,0.08)",
                         }}
                         onMouseEnter={e => {
-                          e.currentTarget.style.background = "rgba(207,164,92,0.06)";
-                          e.currentTarget.style.borderColor = "rgba(207,164,92,0.2)";
+                          e.currentTarget.style.background = "rgba(0,229,255,0.06)";
+                          e.currentTarget.style.borderColor = "rgba(0,229,255,0.2)";
                         }}
                         onMouseLeave={e => {
                           e.currentTarget.style.background = "rgba(255,255,255,0.02)";
-                          e.currentTarget.style.borderColor = "rgba(207,164,92,0.08)";
+                          e.currentTarget.style.borderColor = "rgba(0,229,255,0.08)";
                         }}
                         data-testid={`button-session-${session.id}`}
                       >
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 mb-1">
-                            <span className="text-xs font-mono font-bold" style={{ color: "rgba(207,164,92,0.8)" }}>
+                            <span className="text-xs font-mono font-bold" style={{ color: "rgba(0,229,255,0.8)" }}>
                               #{session.id}
                             </span>
                             <StatusBadge status={session.status} />
@@ -1178,7 +1178,7 @@ export default function ProfilePage() {
                             )}
                           </div>
                         </div>
-                        <Eye className="w-4 h-4 shrink-0" style={{ color: "rgba(207,164,92,0.5)" }} />
+                        <Eye className="w-4 h-4 shrink-0" style={{ color: "rgba(0,229,255,0.5)" }} />
                       </button>
                     ))}
                   </div>
@@ -1245,7 +1245,7 @@ export default function ProfilePage() {
                     type="submit"
                     disabled={requestMutation.isPending || !requestForm.fullName || !requestForm.email || requestForm.reason.length < 10}
                     className="font-mono text-xs uppercase tracking-wider"
-                    style={{ background: "rgba(207,164,92,0.15)", border: "1px solid rgba(207,164,92,0.3)", color: "rgba(207,164,92,0.90)" }}
+                    style={{ background: "rgba(0,229,255,0.15)", border: "1px solid rgba(0,229,255,0.3)", color: "#00e5ff" }}
                     data-testid="button-submit-request"
                   >
                     {requestMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Send className="w-3 h-3 mr-1" />}
@@ -1266,12 +1266,12 @@ export default function ProfilePage() {
                         className="rounded-lg p-4 flex flex-col gap-2"
                         style={{
                           background: "rgba(255,255,255,0.02)",
-                          border: "1px solid rgba(207,164,92,0.1)",
+                          border: "1px solid rgba(0,229,255,0.1)",
                         }}
                         data-testid={`card-tier-${tier.slug}`}
                       >
                         <div className="flex items-center justify-between">
-                          <span className="text-xs font-mono font-bold uppercase" style={{ color: "rgba(207,164,92,0.9)" }}>
+                          <span className="text-xs font-mono font-bold uppercase" style={{ color: "rgba(0,229,255,0.9)" }}>
                             {tier.name}
                           </span>
                           <span className="text-xs font-mono font-bold" style={{ color: "#4ade80" }}>
@@ -1287,9 +1287,9 @@ export default function ProfilePage() {
                           disabled={purchaseMutation.isPending}
                           className="mt-1 font-mono text-[12px] uppercase tracking-wider h-8"
                           style={{
-                            background: purchasingTier === tier.slug ? "rgba(207,164,92,0.25)" : "rgba(207,164,92,0.1)",
-                            border: "1px solid rgba(207,164,92,0.25)",
-                            color: "rgba(207,164,92,0.90)",
+                            background: purchasingTier === tier.slug ? "rgba(0,229,255,0.25)" : "rgba(0,229,255,0.1)",
+                            border: "1px solid rgba(0,229,255,0.25)",
+                            color: "#00e5ff",
                           }}
                           data-testid={`button-buy-${tier.slug}`}
                         >

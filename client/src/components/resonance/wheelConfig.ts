@@ -2,8 +2,11 @@ import type { CategoryColor } from "./wheelTypes";
 
 export const CX = 240;
 export const CY = 240;
-export const SIGIL_RADIUS = 95;
+export const SIGIL_RADIUS = 72;
 
+export const OUTER_RING_R = 282;
+export const PHASE_RING_OUTER_R = 202;
+export const PHASE_RING_INNER_R = 150;
 export const INNER_CORE_R = 144;
 export const INNER_IRIS_R = 100;
 
@@ -50,8 +53,15 @@ export const CATEGORY_RING_COLORS: CategoryColor[] = [
   { color: "#a855f7", glow: "rgba(168,85,247,0.5)", dim: "rgba(168,85,247,0.15)" },
 ];
 
+export const VALIDATION_RING_COLOR = { color: "#f59e0b", glow: "rgba(245,158,11,0.5)" };
+
+export const RING_START_R = 212;
+export const RING_THICKNESS = 35;
+export const RING_GAP = 3;
+
 export const CORE_DECORATION_RADII = [86, 100, 114, 128];
 export const CORE_GRIDLINE_COUNT = 24;
+export const FINE_TICK_COUNT = 63;
 
 export const PHASE_DESCRIPTIONS: Record<number, string> = {
   1: "Catalogues raw surface elements without interpretation",

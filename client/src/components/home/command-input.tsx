@@ -311,7 +311,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
                 ? "border"
                 : "text-white/60 border border-white/8 hover:text-white/70 hover:border-white/15"
             }`}
-            style={executionMode === "analyze" ? { background: "rgba(207,164,92,0.12)", color: "rgba(207,164,92,0.95)", borderColor: "rgba(207,164,92,0.50)" } : undefined}
+            style={executionMode === "analyze" ? { background: "rgba(0,229,255,0.12)", color: "rgba(0,229,255,0.95)", borderColor: "rgba(0,229,255,0.50)" } : undefined}
           >
             <span className="flex items-center gap-1.5">
               <Microscope className="w-3.5 h-3.5" />
@@ -321,9 +321,9 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           </button>
         </div>
         {executionMode === "analyze" && !isRunning && (
-          <div className="mt-2 flex items-start gap-2 px-3 py-2 rounded-md" style={{ background: "rgba(207,164,92,0.04)", border: "1px solid rgba(207,164,92,0.15)" }} data-testid="analyze-entry-message">
-            <Microscope className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: "rgba(207,164,92,0.70)" }} />
-            <p className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(207,164,92,0.80)" }}>
+          <div className="mt-2 flex items-start gap-2 px-3 py-2 rounded-md" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.15)" }} data-testid="analyze-entry-message">
+            <Microscope className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: "rgba(0,229,255,0.70)" }} />
+            <p className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(0,229,255,0.80)" }}>
               You are entering deep analysis mode. The system will break your problem down and surface structural insights before delivering a final answer.
             </p>
           </div>
@@ -338,7 +338,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
                   data-testid="button-switch-to-analyze"
                   onClick={() => { setExecutionMode("analyze"); onDismissWarning(); }}
                   className="text-[11px] font-mono px-2 py-1 rounded border transition-colors"
-                  style={{ borderColor: "rgba(207,164,92,0.30)", color: "rgba(207,164,92,0.85)", background: "rgba(207,164,92,0.06)" }}
+                  style={{ borderColor: "rgba(0,229,255,0.30)", color: "rgba(0,229,255,0.85)", background: "rgba(0,229,255,0.06)" }}
                 >
                   Switch to ANALYZE
                 </button>
@@ -512,7 +512,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
         </Button>
       </div>
       {isRunning && (
-        <div className="px-3 sm:px-5 py-2 border-t border-white/[0.03] space-y-1" data-testid="phase-progress">
+        <div className="px-3 sm:px-5 py-2 border-t border-white/[0.03] space-y-1" data-testid="background-run-notice">
           <div className="flex items-center justify-center gap-2 text-[12px] font-mono" style={{ color: "rgba(74,222,128,0.65)" }}>
             <Shield className="w-3 h-3 shrink-0" />
             <span>Running server-side. You can safely close this tab and return later to view results.</span>

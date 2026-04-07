@@ -57,7 +57,7 @@ export default function AdminSettings({ embedded }: { embedded?: boolean } = {})
           </div>
         </div>
         <div className="p-5">
-          <a href="/profile" className="text-sm font-mono text-[rgba(207,164,92,0.85)] hover:underline" data-testid="link-profile-security">
+          <a href="/profile" className="text-sm font-mono text-cyan-400 hover:underline" data-testid="link-profile-security">
             Go to Profile to manage password and two-factor authentication &rarr;
           </a>
         </div>
@@ -87,10 +87,10 @@ export default function AdminSettings({ embedded }: { embedded?: boolean } = {})
               </div>
               <div>
                 <div className="flex items-center gap-1">
-                  <Droplets className="w-3 h-3 text-[rgba(207,164,92,0.85)]/60" />
+                  <Droplets className="w-3 h-3 text-cyan-400/60" />
                   <span className="text-xs font-mono text-white/55">Water usage</span>
                 </div>
-                <p className="text-lg font-mono font-bold text-[rgba(207,164,92,0.85)]/80">{currentWater.toFixed(2)} <span className="text-xs text-white/50 font-normal">L/1M tokens</span></p>
+                <p className="text-lg font-mono font-bold text-cyan-400/80">{currentWater.toFixed(2)} <span className="text-xs text-white/50 font-normal">L/1M tokens</span></p>
               </div>
             </div>
           </div>

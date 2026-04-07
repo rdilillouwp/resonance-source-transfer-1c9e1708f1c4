@@ -100,8 +100,8 @@ function AnimatedBackground() {
   return (
     <div className="fixed inset-0 pointer-events-none overflow-hidden" style={{ zIndex: 0 }}>
       <div className="absolute inset-0 neural-grid" />
-      <div className="absolute top-[-5%] left-[20%] w-[600px] h-[500px]" style={{ background: "radial-gradient(ellipse, rgba(207,164,92,0.04) 0%, transparent 70%)" }} />
-      <div className="absolute bottom-[10%] right-[10%] w-[500px] h-[400px]" style={{ background: "radial-gradient(ellipse, rgba(207,164,92,0.03) 0%, transparent 70%)" }} />
+      <div className="absolute top-[-5%] left-[20%] w-[600px] h-[500px]" style={{ background: "radial-gradient(ellipse, rgba(0,229,255,0.04) 0%, transparent 70%)" }} />
+      <div className="absolute bottom-[10%] right-[10%] w-[500px] h-[400px]" style={{ background: "radial-gradient(ellipse, rgba(0,229,255,0.03) 0%, transparent 70%)" }} />
     </div>
   );
 }
@@ -128,11 +128,11 @@ function BenchmarksSidebar() {
   };
 
   return (
-    <Sidebar style={{ background: "#040609", borderRight: "1px solid rgba(207,164,92,0.10)" }}>
+    <Sidebar style={{ background: "#060910", borderRight: "1px solid rgba(0,229,255,0.10)" }}>
       <SidebarHeader style={{
-        borderBottom: "1px solid rgba(207,164,92,0.15)",
+        borderBottom: "1px solid rgba(0,229,255,0.15)",
         padding: 0,
-        background: "linear-gradient(180deg, #0c1018 0%, #080c12 100%)",
+        background: "linear-gradient(180deg, #0a1018 0%, #070c14 100%)",
       }}>
         <button
           onClick={() => setLocation("/")}
@@ -144,12 +144,12 @@ function BenchmarksSidebar() {
           <div className="flex items-center gap-3 w-full">
             <div className="shrink-0 w-8 h-8 rounded-md flex items-center justify-center"
               style={{
-                background: "rgba(207,164,92,0.06)",
-                border: "1px solid rgba(207,164,92,0.15)",
-                boxShadow: "0 0 12px rgba(207,164,92,0.05)",
+                background: "rgba(0,229,255,0.06)",
+                border: "1px solid rgba(0,229,255,0.15)",
+                boxShadow: "0 0 12px rgba(0,229,255,0.05)",
               }}>
               <svg width="16" height="16" viewBox="0 0 22 22" fill="none">
-                <circle cx="11" cy="11" r="6" fill="rgba(7,10,16,0.90)" stroke="rgba(207,164,92,0.90)" strokeOpacity="0.4" strokeWidth="0.8" />
+                <circle cx="11" cy="11" r="6" fill="rgba(7,10,16,0.90)" stroke="#00e5ff" strokeOpacity="0.4" strokeWidth="0.8" />
                 {Array.from({ length: 8 }, (_, i) => {
                   const ba = (i / 8) * 2 * Math.PI;
                   const rh = 12 * (Math.PI / 180); const th = 8 * (Math.PI / 180);
@@ -158,30 +158,30 @@ function BenchmarksSidebar() {
                   const p2x = 11 + tR * Math.cos(ba - th), p2y = 11 + tR * Math.sin(ba - th);
                   const p3x = 11 + tR * Math.cos(ba + th), p3y = 11 + tR * Math.sin(ba + th);
                   const p4x = 11 + rR * Math.cos(ba + rh), p4y = 11 + rR * Math.sin(ba + rh);
-                  return <polygon key={i} points={`${p1x},${p1y} ${p2x},${p2y} ${p3x},${p3y} ${p4x},${p4y}`} fill="rgba(207,164,92,0.90)" fillOpacity="0.55" />;
+                  return <polygon key={i} points={`${p1x},${p1y} ${p2x},${p2y} ${p3x},${p3y} ${p4x},${p4y}`} fill="#00e5ff" fillOpacity="0.55" />;
                 })}
-                <circle cx="11" cy="11" r="2.5" fill="rgba(7,10,16,0.95)" stroke="rgba(207,164,92,0.90)" strokeOpacity="0.5" strokeWidth="0.7" />
+                <circle cx="11" cy="11" r="2.5" fill="rgba(7,10,16,0.95)" stroke="#00e5ff" strokeOpacity="0.5" strokeWidth="0.7" />
               </svg>
             </div>
             <div className="flex flex-col min-w-0">
-              <span data-testid="text-sidebar-branding" className="font-orbitron text-[13px] font-bold tracking-[0.14em] uppercase leading-tight" style={{ color: "rgba(207,164,92,0.90)" }}>
+              <span data-testid="text-sidebar-branding" className="font-orbitron text-[13px] font-bold tracking-[0.14em] uppercase leading-tight" style={{ color: "#00e5ff" }}>
                 RESONANCE
               </span>
-              <span className="text-[10px] font-mono tracking-[0.15em] uppercase mt-0.5" style={{ color: "rgba(207,164,92,0.45)" }}>
+              <span className="text-[10px] font-mono tracking-[0.15em] uppercase mt-0.5" style={{ color: "rgba(0,229,255,0.45)" }}>
                 AI Content Analysis
               </span>
             </div>
           </div>
           <div data-testid="status-sidebar-online" className="flex items-center gap-1.5 mt-3 ml-0.5">
-            <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "rgba(207,164,92,0.90)", boxShadow: "0 0 8px rgba(207,164,92,0.7)" }} />
-            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.2em]" style={{ color: "rgba(207,164,92,0.6)" }}>ONLINE</span>
+            <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "#00e5ff", boxShadow: "0 0 8px rgba(0,229,255,0.7)" }} />
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.2em]" style={{ color: "rgba(0,229,255,0.6)" }}>ONLINE</span>
           </div>
         </button>
       </SidebarHeader>
 
       <SidebarContent style={{ paddingTop: "12px" }}>
         <div className="mx-4 mb-2">
-          <span className="block text-[10px] font-mono font-medium tracking-[0.2em] uppercase" style={{ color: "rgba(207,164,92,0.4)" }}>
+          <span className="block text-[10px] font-mono font-medium tracking-[0.2em] uppercase" style={{ color: "rgba(0,229,255,0.4)" }}>
             NAVIGATION
           </span>
         </div>
@@ -201,9 +201,9 @@ function BenchmarksSidebar() {
                             data-testid={`nav-${item.key}`}
                             className="font-mono text-[11px] tracking-wider transition-all duration-250 rounded-sm my-0.5"
                             style={isActive ? {
-                              borderLeft: "2px solid rgba(207,164,92,0.90)",
-                              background: "linear-gradient(90deg, rgba(207,164,92,0.10) 0%, rgba(207,164,92,0.02) 100%)",
-                              color: "rgba(207,164,92,0.90)",
+                              borderLeft: "2px solid #00e5ff",
+                              background: "linear-gradient(90deg, rgba(0,229,255,0.10) 0%, rgba(0,229,255,0.02) 100%)",
+                              color: "#00e5ff",
                               paddingLeft: "10px",
                             } : {
                               borderLeft: "2px solid transparent",
@@ -211,11 +211,11 @@ function BenchmarksSidebar() {
                               paddingLeft: "10px",
                             }}
                           >
-                            <item.icon className="w-3.5 h-3.5 shrink-0" style={isActive ? { color: "rgba(207,164,92,0.90)" } : { color: "rgba(207,164,92,0.45)" }} />
+                            <item.icon className="w-3.5 h-3.5 shrink-0" style={isActive ? { color: "#00e5ff" } : { color: "rgba(0,229,255,0.45)" }} />
                             <span className="uppercase tracking-[0.1em] text-[11px] font-semibold">{item.label}</span>
                           </SidebarMenuButton>
                         </TooltipTrigger>
-                        <TooltipContent side="right" className="font-mono text-[11px] border-amber-800/20 bg-[#0a0e14] text-amber-200/65">
+                        <TooltipContent side="right" className="font-mono text-[11px] border-cyan-500/10 bg-[#0a0f18] text-cyan-200/60">
                           {item.tip}
                         </TooltipContent>
                       </Tooltip>
@@ -228,23 +228,23 @@ function BenchmarksSidebar() {
         </SidebarGroup>
       </SidebarContent>
 
-      <SidebarFooter style={{ borderTop: "1px solid rgba(207,164,92,0.10)", padding: "12px 14px 14px" }}>
+      <SidebarFooter style={{ borderTop: "1px solid rgba(0,229,255,0.10)", padding: "12px 14px 14px" }}>
         <div className="flex flex-col gap-1">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[10px] font-mono font-medium uppercase tracking-[0.2em]" style={{ color: "rgba(207,164,92,0.4)" }}>Status</span>
+            <span className="text-[10px] font-mono font-medium uppercase tracking-[0.2em]" style={{ color: "rgba(0,229,255,0.4)" }}>Status</span>
             <div className="flex items-center gap-1.5">
-              <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "rgba(207,164,92,0.90)", boxShadow: "0 0 6px rgba(207,164,92,0.7)" }} />
-              <span className="text-[10px] font-mono font-semibold" style={{ color: "rgba(207,164,92,0.7)" }}>Ready</span>
+              <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "#00e5ff", boxShadow: "0 0 6px rgba(0,229,255,0.7)" }} />
+              <span className="text-[10px] font-mono font-semibold" style={{ color: "rgba(0,229,255,0.7)" }}>Ready</span>
             </div>
           </div>
-          <div className="h-px" style={{ background: "rgba(207,164,92,0.08)" }} />
+          <div className="h-px" style={{ background: "rgba(0,229,255,0.08)" }} />
           <button
             data-testid="button-request-api-access"
             onClick={() => setLocation("/")}
-            className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-2.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(207,164,92,0.05)]"
-            style={{ color: "rgba(207,164,92,0.55)" }}
-            onMouseEnter={e => (e.currentTarget.style.color = "rgba(207,164,92,0.85)")}
-            onMouseLeave={e => (e.currentTarget.style.color = "rgba(207,164,92,0.55)")}
+            className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-2.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(0,229,255,0.05)]"
+            style={{ color: "rgba(0,229,255,0.55)" }}
+            onMouseEnter={e => (e.currentTarget.style.color = "rgba(0,229,255,0.85)")}
+            onMouseLeave={e => (e.currentTarget.style.color = "rgba(0,229,255,0.55)")}
           >
             <Terminal className="w-3 h-3" />
             <span>API Access</span>
@@ -252,24 +252,24 @@ function BenchmarksSidebar() {
           <button
             data-testid="link-admin-access"
             onClick={() => setLocation("/admin")}
-            className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-2.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(207,164,92,0.05)]"
-            style={{ color: "rgba(207,164,92,0.55)" }}
-            onMouseEnter={e => (e.currentTarget.style.color = "rgba(207,164,92,0.85)")}
-            onMouseLeave={e => (e.currentTarget.style.color = "rgba(207,164,92,0.55)")}
+            className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-2.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(0,229,255,0.05)]"
+            style={{ color: "rgba(0,229,255,0.55)" }}
+            onMouseEnter={e => (e.currentTarget.style.color = "rgba(0,229,255,0.85)")}
+            onMouseLeave={e => (e.currentTarget.style.color = "rgba(0,229,255,0.55)")}
           >
             <KeyRound className="w-3 h-3" />
             <span>Admin Access</span>
           </button>
           {isAuthenticated && (
             <>
-              <div className="h-px" style={{ background: "rgba(207,164,92,0.08)" }} />
+              <div className="h-px" style={{ background: "rgba(0,229,255,0.08)" }} />
               <button
                 data-testid="link-my-profile"
                 onClick={() => setLocation("/profile")}
-                className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-2.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(207,164,92,0.05)]"
-                style={{ color: "rgba(207,164,92,0.55)" }}
-                onMouseEnter={e => (e.currentTarget.style.color = "rgba(207,164,92,0.85)")}
-                onMouseLeave={e => (e.currentTarget.style.color = "rgba(207,164,92,0.55)")}
+                className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-2.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(0,229,255,0.05)]"
+                style={{ color: "rgba(0,229,255,0.55)" }}
+                onMouseEnter={e => (e.currentTarget.style.color = "rgba(0,229,255,0.85)")}
+                onMouseLeave={e => (e.currentTarget.style.color = "rgba(0,229,255,0.55)")}
               >
                 <History className="w-3 h-3" />
                 <span>Profile</span>
@@ -344,14 +344,14 @@ function EvidenceCard({ c, defaultExpanded = false }: { c: BenchmarkCasePublic; 
       data-testid={`evidence-card-${c.slug}`}
       className="rounded-lg overflow-hidden transition-all duration-300"
       style={{
-        background: "rgba(207,164,92,0.02)",
-        border: "1px solid rgba(207,164,92,0.10)",
+        background: "rgba(0,229,255,0.02)",
+        border: "1px solid rgba(0,229,255,0.10)",
       }}
     >
       <div className="p-4 space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-mono uppercase tracking-wider"
-            style={{ color: "rgba(207,164,92,0.90)", background: "rgba(207,164,92,0.08)", border: "1px solid rgba(207,164,92,0.15)" }}>
+            style={{ color: "#00e5ff", background: "rgba(0,229,255,0.08)", border: "1px solid rgba(0,229,255,0.15)" }}>
             <CatIcon className="w-3 h-3" />
             {catConfig.label}
           </span>
@@ -441,7 +441,7 @@ function EvidenceCard({ c, defaultExpanded = false }: { c: BenchmarkCasePublic; 
           data-testid={`button-expand-${c.slug}`}
           onClick={() => setExpanded(!expanded)}
           className="flex items-center gap-1 text-[11px] font-mono transition-colors"
-          style={{ color: "rgba(207,164,92,0.6)" }}
+          style={{ color: "rgba(0,229,255,0.6)" }}
         >
           {expanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
           {expanded ? "Collapse details" : "Expand full comparison"}
@@ -456,7 +456,7 @@ function MetricTooltip({ children, content }: { children: React.ReactNode; conte
     <TooltipProvider delayDuration={200}>
       <Tooltip>
         <TooltipTrigger asChild>{children}</TooltipTrigger>
-        <TooltipContent side="bottom" className="max-w-[280px] font-mono text-[11px] border-amber-800/20 bg-[#0a0e14] text-amber-200/65">
+        <TooltipContent side="bottom" className="max-w-[280px] font-mono text-[11px] border-cyan-500/10 bg-[#0a0f18] text-cyan-200/60">
           {content}
         </TooltipContent>
       </Tooltip>
@@ -510,8 +510,8 @@ function AggregatedMetrics({ cases }: { cases: BenchmarkCasePublic[] }) {
   return (
     <div data-testid="metrics-strip" className="space-y-3">
       <div className="flex items-center gap-2">
-        <BarChart3 className="w-4 h-4" style={{ color: "rgba(207,164,92,0.5)" }} />
-        <h2 className="font-orbitron text-sm font-bold tracking-wider uppercase" style={{ color: "rgba(207,164,92,0.8)" }}>
+        <BarChart3 className="w-4 h-4" style={{ color: "rgba(0,229,255,0.5)" }} />
+        <h2 className="font-orbitron text-sm font-bold tracking-wider uppercase" style={{ color: "rgba(0,229,255,0.8)" }}>
           Traceable Metrics
         </h2>
         <span className="text-[10px] font-mono" style={{ color: "rgba(229,233,240,0.35)" }}>
@@ -526,12 +526,12 @@ function AggregatedMetrics({ cases }: { cases: BenchmarkCasePublic[] }) {
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         {metrics.map(m => (
           <MetricTooltip key={m.label} content={m.tooltip}>
-            <div className="rounded-lg p-3 cursor-help" style={{ background: "rgba(207,164,92,0.03)", border: "1px solid rgba(207,164,92,0.10)" }}>
+            <div className="rounded-lg p-3 cursor-help" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.10)" }}>
               <div className="flex items-center gap-1 mb-1">
                 <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: "rgba(229,233,240,0.5)" }}>{m.label}</span>
                 <HelpCircle className="w-3 h-3" style={{ color: "rgba(229,233,240,0.25)" }} />
               </div>
-              <div className="font-orbitron text-xl font-bold" style={{ color: "rgba(207,164,92,0.90)" }}>{m.value}</div>
+              <div className="font-orbitron text-xl font-bold" style={{ color: "#00e5ff" }}>{m.value}</div>
               <div className="text-[10px] font-mono" style={{ color: "rgba(229,233,240,0.35)" }}>{m.sub}</div>
             </div>
           </MetricTooltip>
@@ -545,7 +545,7 @@ function FeaturedCase({ c }: { c: BenchmarkCasePublic }) {
   return (
     <div data-testid="featured-case" className="space-y-5">
       <div className="text-center space-y-3 pt-2">
-        <h1 className="font-orbitron text-xl md:text-2xl font-bold tracking-wider uppercase leading-tight" style={{ color: "rgba(207,164,92,0.90)" }} data-testid="text-hero-title">
+        <h1 className="font-orbitron text-xl md:text-2xl font-bold tracking-wider uppercase leading-tight" style={{ color: "#00e5ff" }} data-testid="text-hero-title">
           Standard AI gives an answer.
           <br />
           <span style={{ color: "rgba(229,233,240,0.85)" }}>RESONANCE stress-tests it before you trust it.</span>
@@ -577,8 +577,8 @@ function CategorySection({ category, cases }: { category: string; cases: Benchma
   return (
     <div data-testid={`category-section-${category}`} className="space-y-3">
       <div className="flex items-center gap-2">
-        <CatIcon className="w-4 h-4" style={{ color: "rgba(207,164,92,0.5)" }} />
-        <h2 className="font-orbitron text-sm font-bold tracking-wider uppercase" style={{ color: "rgba(207,164,92,0.8)" }}>
+        <CatIcon className="w-4 h-4" style={{ color: "rgba(0,229,255,0.5)" }} />
+        <h2 className="font-orbitron text-sm font-bold tracking-wider uppercase" style={{ color: "rgba(0,229,255,0.8)" }}>
           {config.label}
         </h2>
         <span className="text-[10px] font-mono" style={{ color: "rgba(229,233,240,0.35)" }}>
@@ -673,21 +673,21 @@ function MethodologySection() {
   return (
     <div data-testid="methodology-section" className="space-y-3">
       <div className="flex items-center gap-2">
-        <BookOpen className="w-4 h-4" style={{ color: "rgba(207,164,92,0.5)" }} />
-        <h2 className="font-orbitron text-sm font-bold tracking-wider uppercase" style={{ color: "rgba(207,164,92,0.8)" }}>
+        <BookOpen className="w-4 h-4" style={{ color: "rgba(0,229,255,0.5)" }} />
+        <h2 className="font-orbitron text-sm font-bold tracking-wider uppercase" style={{ color: "rgba(0,229,255,0.8)" }}>
           Methodology
         </h2>
       </div>
-      <div className="rounded-lg p-4 space-y-4" style={{ background: "rgba(207,164,92,0.02)", border: "1px solid rgba(207,164,92,0.08)" }}>
+      <div className="rounded-lg p-4 space-y-4" style={{ background: "rgba(0,229,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }}>
         <div className="space-y-2">
-          <h3 className="text-[11px] font-mono font-semibold uppercase tracking-wider" style={{ color: "rgba(207,164,92,0.6)" }}>Where Examples Come From</h3>
+          <h3 className="text-[11px] font-mono font-semibold uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.6)" }}>Where Examples Come From</h3>
           <p className="text-xs font-mono" style={{ color: "rgba(229,233,240,0.5)" }}>
             Benchmark cases are drawn from three sources: <strong style={{ color: "rgba(229,233,240,0.7)" }}>live sessions</strong> (real user inputs processed through both standard AI and RESONANCE), <strong style={{ color: "rgba(229,233,240,0.7)" }}>curated real cases</strong> (real-world scenarios adapted for evaluation), and <strong style={{ color: "rgba(229,233,240,0.7)" }}>controlled tests</strong> (deliberately constructed prompts designed to test specific failure modes). Each case is labeled with its source type.
           </p>
         </div>
 
         <div className="space-y-2">
-          <h3 className="text-[11px] font-mono font-semibold uppercase tracking-wider" style={{ color: "rgba(207,164,92,0.6)" }}>How Verdicts Are Decided</h3>
+          <h3 className="text-[11px] font-mono font-semibold uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.6)" }}>How Verdicts Are Decided</h3>
           <p className="text-xs font-mono" style={{ color: "rgba(229,233,240,0.5)" }}>
             Each case is evaluated by comparing the baseline and protocol outputs against specific criteria: Did the protocol catch something the baseline missed? Did it improve the structure, reliability, or safety of the output? Verdicts follow a strict rubric:
           </p>
@@ -705,14 +705,14 @@ function MethodologySection() {
         </div>
 
         <div className="space-y-2">
-          <h3 className="text-[11px] font-mono font-semibold uppercase tracking-wider" style={{ color: "rgba(207,164,92,0.6)" }}>What RESONANCE Does Not Do</h3>
+          <h3 className="text-[11px] font-mono font-semibold uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.6)" }}>What RESONANCE Does Not Do</h3>
           <p className="text-xs font-mono" style={{ color: "rgba(229,233,240,0.5)" }}>
             RESONANCE does not exceed the underlying model's factual knowledge. It cannot know facts that GPT-4 does not know. What it does is improve validation, structure, and reliability — catching contradictions, flagging unsupported certainty, identifying dominant constraints, and stopping when answering would be harmful. The improvement is in reasoning quality and safety, not in factual omniscience.
           </p>
         </div>
 
         <div className="space-y-2">
-          <h3 className="text-[11px] font-mono font-semibold uppercase tracking-wider" style={{ color: "rgba(207,164,92,0.6)" }}>Glossary</h3>
+          <h3 className="text-[11px] font-mono font-semibold uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.6)" }}>Glossary</h3>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="rounded p-2" style={{ background: "rgba(0,0,0,0.2)" }}>
               <span className="text-[10px] font-mono font-bold uppercase" style={{ color: "rgba(245,158,11,0.7)" }}>Hardlock</span>
@@ -752,10 +752,10 @@ function EmptyState() {
   return (
     <div className="flex flex-col items-center justify-center min-h-[50vh] text-center px-6" data-testid="benchmarks-empty-state">
       <div className="w-16 h-16 rounded-xl flex items-center justify-center mb-6"
-        style={{ background: "rgba(207,164,92,0.06)", border: "1px solid rgba(207,164,92,0.12)" }}>
-        <BarChart3 className="w-8 h-8" style={{ color: "rgba(207,164,92,0.4)" }} />
+        style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.12)" }}>
+        <BarChart3 className="w-8 h-8" style={{ color: "rgba(0,229,255,0.4)" }} />
       </div>
-      <h2 className="font-orbitron text-lg font-bold tracking-wider uppercase mb-3" style={{ color: "rgba(207,164,92,0.7)" }}>
+      <h2 className="font-orbitron text-lg font-bold tracking-wider uppercase mb-3" style={{ color: "rgba(0,229,255,0.7)" }}>
         Benchmark Evidence Loading
       </h2>
       <p className="text-sm font-mono max-w-md" style={{ color: "rgba(229,233,240,0.45)" }}>
@@ -847,12 +847,12 @@ export default function BenchmarksPage() {
 
         <SidebarInset className="flex flex-col flex-1 min-h-0 overflow-hidden relative z-10">
           <header className="flex items-center gap-3 px-4 pr-[6.5rem] sm:pr-4 py-2.5 shrink-0 backdrop-blur-sm"
-            style={{ background: "rgba(4,6,9,0.95)", borderBottom: "1px solid rgba(207,164,92,0.10)" }}>
-            <SidebarTrigger style={{ color: "rgba(207,164,92,0.3)" }} className="transition-colors" data-testid="button-sidebar-trigger" />
-            <div className="h-4 w-px" style={{ background: "rgba(207,164,92,0.12)" }} />
+            style={{ background: "rgba(8,11,16,0.90)", borderBottom: "1px solid rgba(0,229,255,0.10)" }}>
+            <SidebarTrigger style={{ color: "rgba(0,229,255,0.3)" }} className="transition-colors" data-testid="button-sidebar-trigger" />
+            <div className="h-4 w-px" style={{ background: "rgba(0,229,255,0.12)" }} />
             <div className="flex items-center gap-2">
-              <BarChart3 className="w-4 h-4" style={{ color: "rgba(207,164,92,0.5)" }} />
-              <span className="font-orbitron text-[12px] uppercase tracking-[0.2em] hidden sm:block" style={{ color: "rgba(207,164,92,0.95)" }}>
+              <BarChart3 className="w-4 h-4" style={{ color: "rgba(0,229,255,0.5)" }} />
+              <span className="font-orbitron text-[12px] uppercase tracking-[0.2em] hidden sm:block" style={{ color: "rgba(0,229,255,0.95)" }}>
                 Benchmark Proving Ground
               </span>
             </div>
@@ -862,7 +862,7 @@ export default function BenchmarksPage() {
             {previewSlug && <PreviewBanner slug={previewSlug} />}
             {isLoading && (
               <div className="flex items-center justify-center min-h-[50vh]" data-testid="benchmarks-loading">
-                <Loader2 className="w-8 h-8 animate-spin" style={{ color: "rgba(207,164,92,0.5)" }} />
+                <Loader2 className="w-8 h-8 animate-spin" style={{ color: "rgba(0,229,255,0.5)" }} />
               </div>
             )}
             {error && (
@@ -874,7 +874,7 @@ export default function BenchmarksPage() {
               <BenchmarksContent cases={displayCases} />
             ) : !isLoading && !error ? (
               <div className="flex flex-col items-center justify-center min-h-[50vh] text-center" data-testid="benchmarks-empty">
-                <BarChart3 className="w-10 h-10 mb-3" style={{ color: "rgba(207,164,92,0.2)" }} />
+                <BarChart3 className="w-10 h-10 mb-3" style={{ color: "rgba(0,229,255,0.2)" }} />
                 <p className="text-sm font-mono mb-1" style={{ color: "rgba(229,233,240,0.5)" }}>No benchmark cases published yet</p>
                 <p className="text-xs font-mono" style={{ color: "rgba(229,233,240,0.3)" }}>Check back soon — evidence cases are being reviewed and approved</p>
               </div>
