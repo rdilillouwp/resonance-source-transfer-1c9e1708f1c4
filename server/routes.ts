@@ -422,24 +422,35 @@ async function gatedAtomicFinalize(sessionId: number, routeLength: number): Prom
   }
 
   if (result.success) {
-    // Read persisted byte length for the db_write_result payload.
+    // Verify terminal state: "completed" with non-null synthesized output.
+    // If we cannot confirm this, force "failed" — never return success without proof.
     let persistedByteLength = 0;
+    let persistedSynth: string | null = null;
     try {
       const persistedSession = await storage.getSession(sessionId);
-      const persistedSynth = persistedSession?.synthesizedOutput;
+      persistedSynth = persistedSession?.synthesizedOutput ?? null;
       persistedByteLength = persistedSynth ? Buffer.byteLength(persistedSynth, "utf8") : 0;
+    } catch (postReadErr: unknown) {
+      const postReadErrMsg = postReadErr instanceof Error ? postReadErr.message : String(postReadErr);
+      console.error(`[FINALIZATION-GATE] Session ${sessionId}: Post-write read failed — cannot verify terminal state, forcing failed:`, postReadErrMsg);
+      await safeLog("finalization_db_write_result", { success: false, persistedByteLength: 0 });
+      await safeLog("finalization_checkpoint_failed", { stage: "post_write_read", reason: "db_write_failed", error: postReadErrMsg });
+      try {
+        await storage.updateSessionStatus(sessionId, "failed", routeLength);
+        await storage.updateSessionStandardError(sessionId, `db_write_failed: post-write read failed — ${postReadErrMsg}`);
+      } catch {}
+      return { success: false, reason: postReadErrMsg };
+    }
 
-      // Hard check: completed must have a non-null synthesized output.
-      if (!persistedSynth || persistedSynth.trim().length === 0) {
-        console.error(`[FINALIZATION-GATE] Session ${sessionId}: atomicFinalizeSession succeeded but synthesizedOutput absent — overriding to failed`);
-        await safeLog("finalization_db_write_result", { success: false, persistedByteLength: 0 });
-        await safeLog("finalization_checkpoint_failed", { stage: "db_write", reason: "synthesized_output_missing", error: "completed but synthesizedOutput absent after atomic write" });
+    if (!persistedSynth || persistedSynth.trim().length === 0) {
+      console.error(`[FINALIZATION-GATE] Session ${sessionId}: atomicFinalizeSession succeeded but synthesizedOutput absent — forcing failed`);
+      await safeLog("finalization_db_write_result", { success: false, persistedByteLength: 0 });
+      await safeLog("finalization_checkpoint_failed", { stage: "db_write", reason: "synthesized_output_missing", error: "completed but synthesizedOutput absent after atomic write" });
+      try {
         await storage.updateSessionStatus(sessionId, "failed", routeLength);
         await storage.updateSessionStandardError(sessionId, "synthesized_output_missing: completed but synthesizedOutput absent after atomic write");
-        return { success: false, reason: "synthesized_output_missing" };
-      }
-    } catch (postReadErr: unknown) {
-      console.warn(`[FINALIZATION-GATE] Session ${sessionId}: Post-write read failed (continuing):`, postReadErr);
+      } catch {}
+      return { success: false, reason: "synthesized_output_missing" };
     }
 
     await safeLog("finalization_db_write_result", { success: true, persistedByteLength });
@@ -450,7 +461,9 @@ async function gatedAtomicFinalize(sessionId: number, routeLength: number): Prom
         await applyFinalizationGate(sessionId);
         console.log(`[FINALIZATION-GATE] Session ${sessionId}: Gate applied post-transition — finalStatus=${gateResult.finalStatus}, outputStatus=${gateResult.outputStatus}`);
       } catch (applyErr: unknown) {
-        console.warn(`[FINALIZATION-GATE] Session ${sessionId}: applyFinalizationGate failed (non-fatal):`, applyErr);
+        const applyErrMsg = applyErr instanceof Error ? applyErr.message : String(applyErr);
+        console.warn(`[FINALIZATION-GATE] Session ${sessionId}: applyFinalizationGate failed (non-fatal to terminal state):`, applyErrMsg);
+        await safeLog("finalization_checkpoint_failed", { stage: "apply_gate", reason: "status_commit_failed", error: applyErrMsg });
       }
     }
 
@@ -462,7 +475,7 @@ async function gatedAtomicFinalize(sessionId: number, routeLength: number): Prom
   // Acceptable post-boundary states: "completed" with synthesized output, or "failed".
   // Anything else (including "finalizing", "in_progress") must be forced to "failed".
   const namedReason = deriveFinalizationFailureReason(result.reason);
-  await safeLog("finalization_db_write_result", { success: false, reason: result.reason ?? null });
+  await safeLog("finalization_db_write_result", { success: false, persistedByteLength: 0 });
   try {
     const postFailSession = await storage.getSession(sessionId);
     const postStatus = postFailSession?.status;
@@ -475,7 +488,9 @@ async function gatedAtomicFinalize(sessionId: number, routeLength: number): Prom
       await storage.updateSessionStandardError(sessionId, `${namedReason}: ${result.reason ?? "unknown"}`);
     }
   } catch (statusErr: unknown) {
-    console.error(`[FINALIZATION-GATE] Session ${sessionId}: Failed to enforce terminal invariant:`, statusErr);
+    const statusErrMsg = statusErr instanceof Error ? statusErr.message : String(statusErr);
+    console.error(`[FINALIZATION-GATE] Session ${sessionId}: Failed to enforce terminal invariant:`, statusErrMsg);
+    await safeLog("finalization_checkpoint_failed", { stage: "invariant_enforcement", reason: "status_commit_failed", error: statusErrMsg });
   }
 
   await safeLog("finalization_checkpoint_failed", { stage: "db_write", reason: namedReason, error: result.reason ?? null });
