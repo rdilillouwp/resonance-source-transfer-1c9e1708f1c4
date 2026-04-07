@@ -3279,7 +3279,7 @@ export async function registerRoutes(
     }
   })().catch(err => console.error("[SEQ] Unhandled error in startup recovery IIFE:", err));
 
-  startPoolHealthCheck(60000);
+  startPoolHealthCheck(30000);
   startPoolMetricsLogging(5 * 60 * 1000);
 
   // --- PERIODIC: re-run cleanup every 5 minutes for sessions orphaned after startup ---
