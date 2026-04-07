@@ -53,7 +53,9 @@ export default function PublicHome() {
     try {
       const params = new URLSearchParams(window.location.search);
       if (params.get("mode") === "analyze") return "execution";
-    } catch {}
+    } catch (err) {
+      console.warn("[home] Failed to parse URL search params on init:", err);
+    }
     return "runtime";
   });
 
@@ -73,7 +75,9 @@ export default function PublicHome() {
         setActiveSection("execution");
         window.history.replaceState({}, "", window.location.pathname);
       }
-    } catch {}
+    } catch (err) {
+      console.warn("[home] Failed to parse URL params on mount:", err);
+    }
   }, [homeToast]);
 
   const [input, setInput]         = useState("");
@@ -232,7 +236,9 @@ export default function PublicHome() {
             setAccessToken(data.token);
           }
         }
-      } catch {}
+      } catch (err) {
+        console.warn("[home] Auto session-token fetch failed:", err);
+      }
     })();
   }, [authLoading, isAccountAuthenticated, accessToken]);
 

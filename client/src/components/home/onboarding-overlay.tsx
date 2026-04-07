@@ -88,7 +88,9 @@ export function useOnboarding() {
   const dismiss = () => {
     try {
       localStorage.setItem(STORAGE_KEY, "true");
-    } catch {}
+    } catch (err) {
+      console.warn("[onboarding] Failed to persist dismiss state to localStorage:", err);
+    }
     setDismissed(true);
     setManuallyOpened(false);
   };

@@ -5,6 +5,10 @@ import { resolveServerApiKey } from "./providers/index";
 import { getSynthesisBudget, mapLegacyTier, type GovernorTier, type SynthesisBudget } from "./execution-governor";
 import { NON_DISCLOSURE_LAYER } from "./non-disclosure-layer";
 
+function errMsg(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
 export interface SynthesisInput {
   originalUserInput: string;
   phaseOutputs: Array<{ phaseId: string; output: string }>;
@@ -2640,8 +2644,8 @@ RULES:
     }
 
     return scan;
-  } catch (err: any) {
-    console.error(`[SCAN-LAYER] Generation failed: ${err?.message || err}`);
+  } catch (err: unknown) {
+    console.error(`[SCAN-LAYER] Generation failed: ${errMsg(err)}`);
     return "";
   }
 }
@@ -5508,8 +5512,8 @@ Output ONLY the restructured content in the required format above. No meta-comme
       console.log(`[HARD-OVERRIDE] Override output too short (${overrideResult.output?.length || 0} vs min ${Math.floor(depthBody.trim().length * 0.5)}) — preserving original`);
       return result;
     }
-  } catch (err: any) {
-    console.error(`[HARD-OVERRIDE] Override layer failed: ${err?.message || "unknown"} — preserving original output`);
+  } catch (err: unknown) {
+    console.error(`[HARD-OVERRIDE] Override layer failed: ${errMsg(err)} — preserving original output`);
     return result;
   }
 }
@@ -5613,11 +5617,11 @@ BEGIN.`;
       const failBlock = "\n\n════════════════════════════════════════\nDECISION STABILITY REPORT (Phase 2)\n════════════════════════════════════════\n\nPHASE STATUS: FAILED\nREASON: Stability analysis output was insufficient (below minimum threshold)\n";
       currentResult.synthesizedOutput += failBlock;
     }
-  } catch (err: any) {
-    console.error(`[DECISION-STACK] Phase 2 execution error: ${err?.message || "unknown"}`);
-    state.phaseGateLog.push(`phase2:ERROR:${err?.message || "unknown"}`);
+  } catch (err: unknown) {
+    console.error(`[DECISION-STACK] Phase 2 execution error: ${errMsg(err)}`);
+    state.phaseGateLog.push(`phase2:ERROR:${errMsg(err)}`);
 
-    const failBlock = "\n\n════════════════════════════════════════\nDECISION STABILITY REPORT (Phase 2)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 2 execution failed — " + (err?.message || "unknown error") + "\n";
+    const failBlock = "\n\n════════════════════════════════════════\nDECISION STABILITY REPORT (Phase 2)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 2 execution failed — " + errMsg(err) + "\n";
     currentResult.synthesizedOutput += failBlock;
   }
 
@@ -5706,11 +5710,11 @@ BEGIN.`;
       const failBlock = "\n\n════════════════════════════════════════\nADVERSARIAL PRESSURE SIMULATION (Phase 3)\n════════════════════════════════════════\n\nPHASE STATUS: FAILED\nREASON: Adversarial pressure output was insufficient\n";
       currentResult.synthesizedOutput += failBlock;
     }
-  } catch (err: any) {
-    console.error(`[DECISION-STACK] Phase 3 execution error: ${err?.message || "unknown"}`);
-    state.phaseGateLog.push(`phase3:ERROR:${err?.message || "unknown"}`);
+  } catch (err: unknown) {
+    console.error(`[DECISION-STACK] Phase 3 execution error: ${errMsg(err)}`);
+    state.phaseGateLog.push(`phase3:ERROR:${errMsg(err)}`);
 
-    const failBlock = "\n\n════════════════════════════════════════\nADVERSARIAL PRESSURE SIMULATION (Phase 3)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 3 execution failed — " + (err?.message || "unknown error") + "\n";
+    const failBlock = "\n\n════════════════════════════════════════\nADVERSARIAL PRESSURE SIMULATION (Phase 3)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 3 execution failed — " + errMsg(err) + "\n";
     currentResult.synthesizedOutput += failBlock;
   }
 
@@ -5791,11 +5795,11 @@ BEGIN.`;
       const failBlock = "\n\n════════════════════════════════════════\nDECISION COMMITMENT & ACTION BINDING (Phase 4)\n════════════════════════════════════════\n\nPHASE STATUS: FAILED\nREASON: Commitment binding output was insufficient\n";
       currentResult.synthesizedOutput += failBlock;
     }
-  } catch (err: any) {
-    console.error(`[DECISION-STACK] Phase 4 execution error: ${err?.message || "unknown"}`);
-    state.phaseGateLog.push(`phase4:ERROR:${err?.message || "unknown"}`);
+  } catch (err: unknown) {
+    console.error(`[DECISION-STACK] Phase 4 execution error: ${errMsg(err)}`);
+    state.phaseGateLog.push(`phase4:ERROR:${errMsg(err)}`);
 
-    const failBlock = "\n\n════════════════════════════════════════\nDECISION COMMITMENT & ACTION BINDING (Phase 4)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 4 execution failed — " + (err?.message || "unknown error") + "\n";
+    const failBlock = "\n\n════════════════════════════════════════\nDECISION COMMITMENT & ACTION BINDING (Phase 4)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 4 execution failed — " + errMsg(err) + "\n";
     currentResult.synthesizedOutput += failBlock;
   }
 
@@ -5878,11 +5882,11 @@ BEGIN.`;
       const failBlock = "\n\n════════════════════════════════════════\nDECISION MONITORING DASHBOARD (Phase 5)\n════════════════════════════════════════\n\nPHASE STATUS: FAILED\nREASON: Monitoring output was insufficient\n";
       currentResult.synthesizedOutput += failBlock;
     }
-  } catch (err: any) {
-    console.error(`[DECISION-STACK] Phase 5 execution error: ${err?.message || "unknown"}`);
-    state.phaseGateLog.push(`phase5:ERROR:${err?.message || "unknown"}`);
+  } catch (err: unknown) {
+    console.error(`[DECISION-STACK] Phase 5 execution error: ${errMsg(err)}`);
+    state.phaseGateLog.push(`phase5:ERROR:${errMsg(err)}`);
 
-    const failBlock = "\n\n════════════════════════════════════════\nDECISION MONITORING DASHBOARD (Phase 5)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 5 execution failed — " + (err?.message || "unknown error") + "\n";
+    const failBlock = "\n\n════════════════════════════════════════\nDECISION MONITORING DASHBOARD (Phase 5)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 5 execution failed — " + errMsg(err) + "\n";
     currentResult.synthesizedOutput += failBlock;
   }
 
@@ -5993,12 +5997,12 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     if (!firstCorruptedLayer) firstCorruptedLayer = "primary-synthesis";
     breachCascade.push(`step1: ${lastFailureReason}`);
     console.log(`[SYNTHESIS] Step 1/5: FAILED — ${lastFailureReason}`);
-  } catch (err: any) {
-    lastFailureReason = `Primary synthesis exception: ${err?.message || "unknown error"}`;
+  } catch (err: unknown) {
+    lastFailureReason = `Primary synthesis exception: ${errMsg(err)}`;
     errors.push(lastFailureReason);
     if (!firstCorruptedLayer) firstCorruptedLayer = "primary-synthesis";
     breachCascade.push(`step1: ${lastFailureReason}`);
-    console.error(`[SYNTHESIS] Step 1/5 FAILED:`, err?.message);
+    console.error(`[SYNTHESIS] Step 1/5 FAILED:`, errMsg(err));
   }
 
   if (attemptCount >= governorMaxAttempts) {
@@ -6069,11 +6073,11 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     errors.push(lastFailureReason);
     breachCascade.push(`step2: ${lastFailureReason}`);
     console.log(`[SYNTHESIS] Step 2/5: FAILED — ${lastFailureReason}`);
-  } catch (err: any) {
-    lastFailureReason = `Retry #1 exception: ${err?.message || "unknown error"}`;
+  } catch (err: unknown) {
+    lastFailureReason = `Retry #1 exception: ${errMsg(err)}`;
     errors.push(lastFailureReason);
     breachCascade.push(`step2: ${lastFailureReason}`);
-    console.error(`[SYNTHESIS] Step 2/5 FAILED:`, err?.message);
+    console.error(`[SYNTHESIS] Step 2/5 FAILED:`, errMsg(err));
   }
 
   if (attemptCount >= governorMaxAttempts) {
@@ -6116,11 +6120,11 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     errors.push(lastFailureReason);
     breachCascade.push(`step3: ${lastFailureReason}`);
     console.log(`[SYNTHESIS] Step 3/5: FAILED — ${lastFailureReason}`);
-  } catch (err: any) {
-    lastFailureReason = `Reduced synthesis exception: ${err?.message || "unknown error"}`;
+  } catch (err: unknown) {
+    lastFailureReason = `Reduced synthesis exception: ${errMsg(err)}`;
     errors.push(lastFailureReason);
     breachCascade.push(`step3: ${lastFailureReason}`);
-    console.error(`[SYNTHESIS] Step 3/5 FAILED:`, err?.message);
+    console.error(`[SYNTHESIS] Step 3/5 FAILED:`, errMsg(err));
   }
 
   if (attemptCount >= governorMaxAttempts) {
@@ -6163,11 +6167,11 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     errors.push(lastFailureReason);
     breachCascade.push(`step4: ${lastFailureReason}`);
     console.log(`[SYNTHESIS] Step 4/5: FAILED — ${lastFailureReason}`);
-  } catch (err: any) {
-    lastFailureReason = `Fallback synthesis exception: ${err?.message || "unknown error"}`;
+  } catch (err: unknown) {
+    lastFailureReason = `Fallback synthesis exception: ${errMsg(err)}`;
     errors.push(lastFailureReason);
     breachCascade.push(`step4: ${lastFailureReason}`);
-    console.error(`[SYNTHESIS] Step 4/5 FAILED:`, err?.message);
+    console.error(`[SYNTHESIS] Step 4/5 FAILED:`, errMsg(err));
   }
 
   if (attemptCount >= governorMaxAttempts) {
@@ -6210,10 +6214,10 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     errors.push(`Failsafe returned insufficient output (${failsafeDetail})`);
     breachCascade.push(`step5: Failsafe insufficient (${failsafeDetail})`);
     console.log(`[SYNTHESIS] Step 5/5: FAILED — failsafe returned insufficient output (${failsafeDetail})`);
-  } catch (err: any) {
-    errors.push(`Failsafe failed: ${err?.message || "unknown error"}`);
-    breachCascade.push(`step5: Failsafe exception: ${err?.message || "unknown error"}`);
-    console.error(`[SYNTHESIS] Step 5/5 FAILED:`, err?.message);
+  } catch (err: unknown) {
+    errors.push(`Failsafe failed: ${errMsg(err)}`);
+    breachCascade.push(`step5: Failsafe exception: ${errMsg(err)}`);
+    console.error(`[SYNTHESIS] Step 5/5 FAILED:`, errMsg(err));
   }
 
   console.log = origLog;

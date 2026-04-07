@@ -6482,29 +6482,51 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         ORDER BY created_at DESC LIMIT 5
       `);
 
-      interface IpSessionRow {
-        id: number; status: string; route_profile: string | null;
-        created_at: string; updated_at: string;
-        invite_code: string | null; invite_label: string | null;
-        total_retries: number; completed_phases: number;
-        prompt_tokens: number; completion_tokens: number;
-      }
-      interface IpIntelRow {
-        city: string | null; region: string | null; country: string | null;
-        country_code: string | null; isp: string | null; org: string | null;
-        is_vpn: boolean; is_proxy: boolean; is_hosting: boolean;
-        timezone: string | null;
-      }
-      interface IpBanRow {
-        offense_count: number; is_permanent: boolean;
-        banned_at: string; updated_at: string;
-      }
-      interface AccessRequestRow {
-        id: number; full_name: string | null; email: string | null;
-        company: string | null; status: string; created_at: string;
-      }
+      const IpSessionRowSchema = z.object({
+        id: z.coerce.number(),
+        status: z.string(),
+        route_profile: z.string().nullable(),
+        created_at: z.coerce.string(),
+        updated_at: z.coerce.string(),
+        invite_code: z.string().nullable(),
+        invite_label: z.string().nullable(),
+        total_retries: z.coerce.number(),
+        completed_phases: z.coerce.number(),
+        prompt_tokens: z.coerce.number(),
+        completion_tokens: z.coerce.number(),
+      });
+      const IpIntelRowSchema = z.object({
+        city: z.string().nullable(),
+        region: z.string().nullable(),
+        country: z.string().nullable(),
+        country_code: z.string().nullable(),
+        isp: z.string().nullable(),
+        org: z.string().nullable(),
+        is_vpn: z.coerce.boolean(),
+        is_proxy: z.coerce.boolean(),
+        is_hosting: z.coerce.boolean(),
+        timezone: z.string().nullable(),
+      });
+      const IpBanRowSchema = z.object({
+        offense_count: z.coerce.number(),
+        is_permanent: z.coerce.boolean(),
+        banned_at: z.coerce.string(),
+        updated_at: z.coerce.string(),
+      });
+      const AccessRequestRowSchema = z.object({
+        id: z.coerce.number(),
+        full_name: z.string().nullable(),
+        email: z.string().nullable(),
+        company: z.string().nullable(),
+        status: z.string(),
+        created_at: z.coerce.string(),
+      });
 
-      const sessionData = sessionRows.rows as unknown as IpSessionRow[];
+      const sessionParseResult = z.array(IpSessionRowSchema).safeParse(sessionRows.rows);
+      if (!sessionParseResult.success) {
+        console.warn(`[ip-detail] Session rows failed schema validation (${sessionParseResult.error.issues.length} issues)`);
+      }
+      const sessionData = sessionParseResult.success ? sessionParseResult.data : [];
       const accessCodes = [...new Set(sessionData.filter(r => r.invite_code).map(r => r.invite_code))];
       const accessLabels = [...new Set(sessionData.filter(r => r.invite_label).map(r => r.invite_label))];
 
@@ -6520,8 +6542,17 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       const outputRate = Number.isFinite(rawOutputRate) ? rawOutputRate : 10.00;
       const estimatedCostUsd = Math.round(((totalPromptTokens / 1_000_000) * inputRate + (totalCompletionTokens / 1_000_000) * outputRate) * 10000) / 10000;
 
-      const intel = ipIntelRow.rows[0] as unknown as IpIntelRow | undefined;
-      const ban = banRow.rows[0] as unknown as IpBanRow | undefined;
+      const intelParseResult = IpIntelRowSchema.safeParse(ipIntelRow.rows[0]);
+      if (ipIntelRow.rows[0] && !intelParseResult.success) {
+        console.warn(`[ip-detail] Intel row failed schema validation (${intelParseResult.error.issues.length} issues)`);
+      }
+      const intel = intelParseResult.success ? intelParseResult.data : undefined;
+
+      const banParseResult = IpBanRowSchema.safeParse(banRow.rows[0]);
+      if (banRow.rows[0] && !banParseResult.success) {
+        console.warn(`[ip-detail] Ban row failed schema validation (${banParseResult.error.issues.length} issues)`);
+      }
+      const ban = banParseResult.success ? banParseResult.data : undefined;
 
       res.json({
         ip,
@@ -6556,10 +6587,16 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
           offenseCount: ban.offense_count, isPermanent: ban.is_permanent,
           bannedAt: ban.banned_at, updatedAt: ban.updated_at,
         } : null,
-        accessRequests: (accessRequestRows.rows as unknown as AccessRequestRow[]).map(r => ({
-          id: r.id, fullName: r.full_name, email: r.email,
-          company: r.company, status: r.status, createdAt: r.created_at,
-        })),
+        accessRequests: (() => {
+          const arParseResult = z.array(AccessRequestRowSchema).safeParse(accessRequestRows.rows);
+          if (!arParseResult.success) {
+            console.warn(`[ip-detail] Access request rows failed schema validation (${arParseResult.error.issues.length} issues)`);
+          }
+          return (arParseResult.success ? arParseResult.data : []).map(r => ({
+            id: r.id, fullName: r.full_name, email: r.email,
+            company: r.company, status: r.status, createdAt: r.created_at,
+          }));
+        })(),
       });
     } catch (err: unknown) {
       logApiError(req, err);
