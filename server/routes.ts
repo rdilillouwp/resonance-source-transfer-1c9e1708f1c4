@@ -405,6 +405,23 @@ async function gatedAtomicFinalize(sessionId: number, routeLength: number): Prom
   await safeLog("finalization_atomic_finalize_entered", {});
   await safeLog("finalization_db_write_attempted", {});
 
+  // Helper: force session to "failed" terminal state. Throws if the status write cannot be committed.
+  const forceTerminalFailed = async (stage: string, namedReason: string, errorMsg: string): Promise<void> => {
+    try {
+      await storage.updateSessionStatus(sessionId, "failed", routeLength);
+    } catch (statusWriteErr: unknown) {
+      const statusWriteErrMsg = statusWriteErr instanceof Error ? statusWriteErr.message : String(statusWriteErr);
+      await safeLog("finalization_checkpoint_failed", { stage: "recovery", reason: "status_commit_failed", error: statusWriteErrMsg });
+      throw new Error(`[FINALIZATION-GATE] Session ${sessionId}: Cannot establish terminal state — ${stage} failed (${errorMsg}) and recovery status write also failed (${statusWriteErrMsg})`);
+    }
+    // Error message write is non-critical (status is committed); log failure but do not throw.
+    try {
+      await storage.updateSessionStandardError(sessionId, `${namedReason}: ${errorMsg}`);
+    } catch (errMsgErr: unknown) {
+      await safeLog("finalization_checkpoint_failed", { stage: "recovery", reason: "status_commit_failed", error: errMsgErr instanceof Error ? errMsgErr.message : String(errMsgErr) });
+    }
+  };
+
   let result: { success: boolean; reason?: string };
   try {
     result = await storage.atomicFinalizeSession(sessionId, routeLength);
@@ -412,16 +429,7 @@ async function gatedAtomicFinalize(sessionId: number, routeLength: number): Prom
     const writeErrMsg = writeErr instanceof Error ? writeErr.message : String(writeErr);
     console.error(`[FINALIZATION-GATE] Session ${sessionId}: atomicFinalizeSession threw:`, writeErrMsg);
     await safeLog("finalization_checkpoint_failed", { stage: "db_write", reason: "db_write_failed", error: writeErrMsg });
-    try {
-      await storage.updateSessionStatus(sessionId, "failed", routeLength);
-    } catch (recoverStatusErr: unknown) {
-      await safeLog("finalization_checkpoint_failed", { stage: "recovery", reason: "status_commit_failed", error: recoverStatusErr instanceof Error ? recoverStatusErr.message : String(recoverStatusErr) });
-    }
-    try {
-      await storage.updateSessionStandardError(sessionId, `db_write_failed: ${writeErrMsg}`);
-    } catch (recoverErrMsgErr: unknown) {
-      await safeLog("finalization_checkpoint_failed", { stage: "recovery", reason: "status_commit_failed", error: recoverErrMsgErr instanceof Error ? recoverErrMsgErr.message : String(recoverErrMsgErr) });
-    }
+    await forceTerminalFailed("db_write", "db_write_failed", writeErrMsg);
     return { success: false, reason: writeErrMsg };
   }
 
@@ -442,16 +450,7 @@ async function gatedAtomicFinalize(sessionId: number, routeLength: number): Prom
       console.error(`[FINALIZATION-GATE] Session ${sessionId}: Post-write read failed — cannot verify terminal state, forcing failed:`, postReadErrMsg);
       await safeLog("finalization_db_write_result", { success: false, persistedByteLength: 0 });
       await safeLog("finalization_checkpoint_failed", { stage: "post_write_read", reason: "db_write_failed", error: postReadErrMsg });
-      try {
-        await storage.updateSessionStatus(sessionId, "failed", routeLength);
-      } catch (recoverStatusErr: unknown) {
-        await safeLog("finalization_checkpoint_failed", { stage: "recovery", reason: "status_commit_failed", error: recoverStatusErr instanceof Error ? recoverStatusErr.message : String(recoverStatusErr) });
-      }
-      try {
-        await storage.updateSessionStandardError(sessionId, `db_write_failed: post-write read failed — ${postReadErrMsg}`);
-      } catch (recoverErrMsgErr: unknown) {
-        await safeLog("finalization_checkpoint_failed", { stage: "recovery", reason: "status_commit_failed", error: recoverErrMsgErr instanceof Error ? recoverErrMsgErr.message : String(recoverErrMsgErr) });
-      }
+      await forceTerminalFailed("post_write_read", "db_write_failed", `post-write read failed — ${postReadErrMsg}`);
       return { success: false, reason: postReadErrMsg };
     }
 
@@ -460,16 +459,7 @@ async function gatedAtomicFinalize(sessionId: number, routeLength: number): Prom
       console.error(`[FINALIZATION-GATE] Session ${sessionId}: atomicFinalizeSession succeeded but synthesizedOutput absent — forcing failed`);
       await safeLog("finalization_db_write_result", { success: false, persistedByteLength: 0 });
       await safeLog("finalization_checkpoint_failed", { stage: "db_write", reason: "synthesized_output_missing", error: "completed but synthesizedOutput absent after atomic write" });
-      try {
-        await storage.updateSessionStatus(sessionId, "failed", routeLength);
-      } catch (recoverStatusErr: unknown) {
-        await safeLog("finalization_checkpoint_failed", { stage: "recovery", reason: "status_commit_failed", error: recoverStatusErr instanceof Error ? recoverStatusErr.message : String(recoverStatusErr) });
-      }
-      try {
-        await storage.updateSessionStandardError(sessionId, "synthesized_output_missing: completed but synthesizedOutput absent after atomic write");
-      } catch (recoverErrMsgErr: unknown) {
-        await safeLog("finalization_checkpoint_failed", { stage: "recovery", reason: "status_commit_failed", error: recoverErrMsgErr instanceof Error ? recoverErrMsgErr.message : String(recoverErrMsgErr) });
-      }
+      await forceTerminalFailed("db_write", "synthesized_output_missing", "completed but synthesizedOutput absent after atomic write");
       return { success: false, reason: "synthesized_output_missing" };
     }
 
@@ -479,16 +469,7 @@ async function gatedAtomicFinalize(sessionId: number, routeLength: number): Prom
       console.error(`[FINALIZATION-GATE] Session ${sessionId}: ${anomalyMsg} — forcing failed`);
       await safeLog("finalization_db_write_result", { success: false, persistedByteLength });
       await safeLog("finalization_checkpoint_failed", { stage: "db_write", reason: "status_commit_failed", error: anomalyMsg });
-      try {
-        await storage.updateSessionStatus(sessionId, "failed", routeLength);
-      } catch (recoverStatusErr: unknown) {
-        await safeLog("finalization_checkpoint_failed", { stage: "recovery", reason: "status_commit_failed", error: recoverStatusErr instanceof Error ? recoverStatusErr.message : String(recoverStatusErr) });
-      }
-      try {
-        await storage.updateSessionStandardError(sessionId, `status_commit_failed: ${anomalyMsg}`);
-      } catch (recoverErrMsgErr: unknown) {
-        await safeLog("finalization_checkpoint_failed", { stage: "recovery", reason: "status_commit_failed", error: recoverErrMsgErr instanceof Error ? recoverErrMsgErr.message : String(recoverErrMsgErr) });
-      }
+      await forceTerminalFailed("db_write", "status_commit_failed", anomalyMsg);
       return { success: false, reason: "status_commit_failed" };
     }
 
@@ -513,6 +494,7 @@ async function gatedAtomicFinalize(sessionId: number, routeLength: number): Prom
   // atomicFinalizeSession returned !success — enforce hard terminal invariant.
   // Acceptable post-boundary states: "completed" with synthesized output, or "failed".
   // Anything else (including "finalizing", "in_progress") must be forced to "failed".
+  // If the invariant cannot be enforced (DB unavailable), throw so callers know terminal state is unconfirmed.
   const namedReason = deriveFinalizationFailureReason(result.reason);
   await safeLog("finalization_db_write_result", { success: false, persistedByteLength: 0 });
   try {
@@ -523,21 +505,23 @@ async function gatedAtomicFinalize(sessionId: number, routeLength: number): Prom
     const isAcceptableFailed = postStatus === "failed";
     if (!isAcceptableCompleted && !isAcceptableFailed) {
       console.error(`[FINALIZATION-GATE] Session ${sessionId}: Status '${postStatus}' is not a valid post-boundary terminal state — forcing failed (${namedReason})`);
-      try {
-        await storage.updateSessionStatus(sessionId, "failed", routeLength);
-      } catch (forceStatusErr: unknown) {
-        await safeLog("finalization_checkpoint_failed", { stage: "invariant_enforcement", reason: "status_commit_failed", error: forceStatusErr instanceof Error ? forceStatusErr.message : String(forceStatusErr) });
-      }
+      // forceTerminalFailed throws if the status write cannot be committed.
+      await forceTerminalFailed("invariant_enforcement", namedReason, result.reason ?? "unknown");
+    } else if (isAcceptableFailed && !postFailSession?.standardError) {
+      // Already in "failed" terminal state — persist named reason if not already set.
       try {
         await storage.updateSessionStandardError(sessionId, `${namedReason}: ${result.reason ?? "unknown"}`);
-      } catch (forceErrMsgErr: unknown) {
-        await safeLog("finalization_checkpoint_failed", { stage: "recovery", reason: "status_commit_failed", error: forceErrMsgErr instanceof Error ? forceErrMsgErr.message : String(forceErrMsgErr) });
+      } catch (errMsgErr: unknown) {
+        await safeLog("finalization_checkpoint_failed", { stage: "recovery", reason: "status_commit_failed", error: errMsgErr instanceof Error ? errMsgErr.message : String(errMsgErr) });
       }
     }
   } catch (statusErr: unknown) {
     const statusErrMsg = statusErr instanceof Error ? statusErr.message : String(statusErr);
     console.error(`[FINALIZATION-GATE] Session ${sessionId}: Failed to enforce terminal invariant:`, statusErrMsg);
     await safeLog("finalization_checkpoint_failed", { stage: "invariant_enforcement", reason: "status_commit_failed", error: statusErrMsg });
+    // Cannot confirm terminal state — re-throw if this is a terminal-state guarantee error,
+    // otherwise throw to prevent returning with unresolved state.
+    throw new Error(`[FINALIZATION-GATE] Session ${sessionId}: Cannot establish terminal state — invariant enforcement failed: ${statusErrMsg}`);
   }
 
   await safeLog("finalization_checkpoint_failed", { stage: "db_write", reason: namedReason, error: result.reason ?? null });
