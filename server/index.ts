@@ -187,6 +187,24 @@ app.use((req, res, next) => {
     console.warn("[EMAIL] WARNING: SMTP is NOT configured (SMTP_HOST, SMTP_USER, or SMTP_PASS missing). Completion emails will not be sent.");
   }
 
+  if (process.env.NODE_ENV === "production") {
+    const requiredProductionSecrets: { name: string; description: string }[] = [
+      { name: "PAYPAL_WEBHOOK_ID", description: "PayPal webhook signature verification — all incoming webhook events will be rejected without this" },
+    ];
+    let missingProductionSecrets = 0;
+    for (const secret of requiredProductionSecrets) {
+      if (!process.env[secret.name]) {
+        console.error(`[PRODUCTION-READINESS] Missing required secret: ${secret.name} — ${secret.description}`);
+        missingProductionSecrets++;
+      }
+    }
+    if (missingProductionSecrets > 0) {
+      console.error(`[PRODUCTION-READINESS] ${missingProductionSecrets} required secret(s) missing. Server will start but billing integrity may be compromised.`);
+    } else {
+      console.log("[PRODUCTION-READINESS] All required production secrets are configured.");
+    }
+  }
+
   await registerRoutes(httpServer, app);
 
   app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
