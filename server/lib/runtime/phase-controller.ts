@@ -743,8 +743,9 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
 
               gateResult = validateConstraintSelectionGate(synthProgressiveState, synthInevitableMode);
             }
-          } catch (retryErr: any) {
-            console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Retry failed:`, retryErr?.message);
+          } catch (retryErr: unknown) {
+            const retryErrMsg = retryErr instanceof Error ? retryErr.message : String(retryErr);
+            console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Retry failed:`, retryErrMsg);
           }
 
           if (!gateResult.valid) {
@@ -877,8 +878,9 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
           } else {
             console.log(`[LEAN-SYNTHESIS] Session ${sessionId}: ${leanMissing.length} fields still missing after generation — falling back to full synthesis`);
           }
-        } catch (leanErr: any) {
-          console.warn(`[LEAN-SYNTHESIS] Session ${sessionId}: Lean synthesis failed, falling back to full: ${leanErr?.message}`);
+        } catch (leanErr: unknown) {
+          const leanErrMsg = leanErr instanceof Error ? leanErr.message : String(leanErr);
+          console.warn(`[LEAN-SYNTHESIS] Session ${sessionId}: Lean synthesis failed, falling back to full: ${leanErrMsg}`);
         }
       }
     }
@@ -997,9 +999,10 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
                 }
                 }
               }
-            } catch (recompErr: any) {
-              console.warn(`[PRE-SYNTHESIS] Session ${sessionId}: Recomputation failed — proceeding with degraded constraints:`, recompErr?.message);
-              await logSessionEvent(sessionId, "pre_synthesis_recomputation_failed", { error: recompErr?.message, action: "proceeding_degraded" });
+            } catch (recompErr: unknown) {
+              const recompErrMsg = recompErr instanceof Error ? recompErr.message : String(recompErr);
+              console.warn(`[PRE-SYNTHESIS] Session ${sessionId}: Recomputation failed — proceeding with degraded constraints:`, recompErrMsg);
+              await logSessionEvent(sessionId, "pre_synthesis_recomputation_failed", { error: recompErrMsg, action: "proceeding_degraded" });
               const currentAIForRecomp = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
               await storage.updateSessionAdaptiveIntelligence(sessionId, {
                 degradedSubsystems: {
@@ -1007,7 +1010,7 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
                   preSynthesisEnforcement: {
                     degraded: true,
                     severity: "functional",
-                    reason: `Pre-synthesis recomputation failed: ${recompErr?.message?.slice(0, 300) || "unknown"}`,
+                    reason: `Pre-synthesis recomputation failed: ${recompErrMsg.slice(0, 300)}`,
                     timestamp: Date.now(),
                   },
                 },
@@ -1020,9 +1023,10 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
             ];
             console.log(`[SYNTHESIS] Session ${sessionId}: Pre-synthesis discard context injected (${preSynthResult.discardContext.length} chars)`);
           }
-        } catch (preSynthErr: any) {
-          console.error(`[PRE-SYNTHESIS] Session ${sessionId}: Pre-synthesis enforcement HARD FAIL:`, preSynthErr?.message);
-          await logSessionEvent(sessionId, "pre_synthesis_enforcement_exception_hard_fail", { error: preSynthErr?.message });
+        } catch (preSynthErr: unknown) {
+          const preSynthErrMsg = preSynthErr instanceof Error ? preSynthErr.message : String(preSynthErr);
+          console.error(`[PRE-SYNTHESIS] Session ${sessionId}: Pre-synthesis enforcement HARD FAIL:`, preSynthErrMsg);
+          await logSessionEvent(sessionId, "pre_synthesis_enforcement_exception_hard_fail", { error: preSynthErrMsg });
           await storage.updateSessionStatus(sessionId, "failed", -1);
           return { ecpeSummary: null };
         }
@@ -1232,8 +1236,9 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
               postPublicOutput,
               synthOriginalInput,
             );
-          } catch (recompErr: any) {
-            console.error(`[POST-SYNTHESIS] Session ${sessionId}: Constraint recomputation failed:`, recompErr?.message);
+          } catch (recompErr: unknown) {
+            const recompErrMsg = recompErr instanceof Error ? recompErr.message : String(recompErr);
+            console.error(`[POST-SYNTHESIS] Session ${sessionId}: Constraint recomputation failed:`, recompErrMsg);
             break;
           }
         }
@@ -1317,8 +1322,9 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
         });
 
         console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted (decision=${!!postValidationState.finalDecision}, risk=${!!postValidationState.primaryRisk}, validation=${fourStageResult.isValid ? "PASS" : "FAIL"}, deliveryStatus=${deliveryStatus}, attempts=${synthesisAttemptCount}, publicOutput=${postPublicOutput.length} chars, reconciliation=${reconciliationMode})`);
-      } catch (dsErr: any) {
-        console.error(`[DECISION-STATE] Session ${sessionId}: DecisionState extraction failed:`, dsErr?.message || dsErr);
+      } catch (dsErr: unknown) {
+        const dsErrMsg = dsErr instanceof Error ? dsErr.message : String(dsErr);
+        console.error(`[DECISION-STATE] Session ${sessionId}: DecisionState extraction failed:`, dsErrMsg);
       }
       }
     } else if (leanSynthesisUsed) {
@@ -1326,18 +1332,19 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
     } else {
       console.warn(`[SYNTHESIS] Session ${sessionId}: No phase outputs and no standard output available for synthesis`);
     }
-  } catch (synthErr: any) {
-    console.error(`[SYNTHESIS] All recovery steps failed for session ${sessionId}:`, synthErr);
+  } catch (synthErr: unknown) {
+    const synthErrMsg = synthErr instanceof Error ? synthErr.message : String(synthErr);
+    console.error(`[SYNTHESIS] All recovery steps failed for session ${sessionId}:`, synthErrMsg);
     await storage.createAuditLog({
       sessionId,
       action: "synthesis_all_steps_failed",
       details: {
-        error: (synthErr?.message || "Unknown synthesis failure").slice(0, 2000),
+        error: synthErrMsg.slice(0, 2000),
         inputPreview: (userInput || "").slice(0, 200),
         severity: "critical",
       },
     });
-    await storage.updateSessionStandardError(sessionId, `SYNTHESIS_FAILURE: All recovery steps failed — ${(synthErr?.message || "Unknown").slice(0, 500)}`).catch((e: unknown) => console.warn(`[SYNTH] updateSessionStandardError failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+    await storage.updateSessionStandardError(sessionId, `SYNTHESIS_FAILURE: All recovery steps failed — ${synthErrMsg.slice(0, 500)}`).catch((e: unknown) => console.warn(`[SYNTH] updateSessionStandardError failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
   }
 
   if (_synthPhaseExecId !== null) {
@@ -1674,8 +1681,9 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
             } else {
               console.log(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: verdict=pass (post-delivery metadata logged)`);
             }
-          } catch (eaErr: any) {
-            console.warn(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: Gate error (post-delivery, non-fatal) — ${eaErr?.message?.slice(0, 200)}`);
+          } catch (eaErr: unknown) {
+            const eaErrMsg = eaErr instanceof Error ? eaErr.message : String(eaErr);
+            console.warn(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: Gate error (post-delivery, non-fatal) — ${eaErrMsg.slice(0, 200)}`);
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
               evidenceAlignmentResult: {
                 verdict: "repairable",
@@ -1683,13 +1691,14 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
                 weakFields: [],
                 repairAttempted: false,
                 repairSucceeded: false,
-                reason: `Gate error (post-delivery): ${eaErr?.message?.slice(0, 100)}`,
+                reason: `Gate error (post-delivery): ${eaErrMsg.slice(0, 100)}`,
               },
             });
           }
         }
-      } catch (evidenceGateErr: any) {
-        console.error(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: Evidence gate outer error (post-delivery):`, evidenceGateErr);
+      } catch (evidenceGateErr: unknown) {
+        const evidenceGateErrMsg = evidenceGateErr instanceof Error ? evidenceGateErr.message : String(evidenceGateErr);
+        console.error(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: Evidence gate outer error (post-delivery):`, evidenceGateErrMsg);
       }
 
       // Terminal convergence (advisory post-delivery — cannot block or suppress delivered output)
@@ -1719,11 +1728,12 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
               certificateSkipCode = certResult.skipCode;
               console.warn(`[FINALIZE] Session ${sessionId}: Certificate generation skipped (category=${certificateSkipCategory}, code=${certificateSkipCode}): ${certificateSkipReason}`);
             }
-          } catch (certErr: any) {
-            certificateSkipReason = certErr?.message || "Certificate generation threw an error";
+          } catch (certErr: unknown) {
+            const certErrMsg = certErr instanceof Error ? certErr.message : String(certErr);
+            certificateSkipReason = certErrMsg || "Certificate generation threw an error";
             certificateSkipCategory = "structural";
             certificateSkipCode = "GENERATION_EXCEPTION";
-            console.error(`[FINALIZE] Session ${sessionId}: Certificate generation failed:`, certErr?.message);
+            console.error(`[FINALIZE] Session ${sessionId}: Certificate generation failed:`, certErrMsg);
           }
 
           const certOutcome = {
@@ -2855,9 +2865,10 @@ async function advanceSessionInner(
       } else {
         console.log(`[DETERMINISTIC-COGNITION] Session ${sessionId}: Bypassed (LOW complexity tier)`);
       }
-    } catch (cognitionErr: any) {
-      console.error(`[DETERMINISTIC-COGNITION] Session ${sessionId}: Pipeline failed:`, cognitionErr?.message || String(cognitionErr));
-      await logSessionEvent(sessionId, "deterministic_cognition_pipeline_error", { error: (cognitionErr?.message || String(cognitionErr)).slice(0, 500) }).catch(() => {});
+    } catch (cognitionErr: unknown) {
+      const cognitionErrMsg = cognitionErr instanceof Error ? cognitionErr.message : String(cognitionErr);
+      console.error(`[DETERMINISTIC-COGNITION] Session ${sessionId}: Pipeline failed:`, cognitionErrMsg);
+      await logSessionEvent(sessionId, "deterministic_cognition_pipeline_error", { error: cognitionErrMsg.slice(0, 500) }).catch(() => {});
     }
   }
 
@@ -2901,8 +2912,9 @@ async function advanceSessionInner(
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
         skipRecords: [...existingSkipRecords, skipRecord],
       });
-    } catch (skipRecErr: any) {
-      console.warn(`[GOVERNOR] Session ${sessionId}: Failed to persist skip record:`, skipRecErr?.message);
+    } catch (skipRecErr: unknown) {
+      const skipRecErrMsg = skipRecErr instanceof Error ? skipRecErr.message : String(skipRecErr);
+      console.warn(`[GOVERNOR] Session ${sessionId}: Failed to persist skip record:`, skipRecErrMsg);
     }
 
     await storage.createAuditLog({
@@ -3320,8 +3332,8 @@ async function advanceSessionInner(
           quarantinedClaims: ecreReport.quarantinedClaims,
           memoryBlockedClaims: ecreReport.memoryBlockedClaims,
         });
-      } catch (ecreErr: any) {
-        const ecreErrMsg: string = ecreErr?.message || String(ecreErr);
+      } catch (ecreErr: unknown) {
+        const ecreErrMsg = ecreErr instanceof Error ? ecreErr.message : String(ecreErr);
         await logSessionEvent(sessionId, "ecre_error", { error: ecreErrMsg, timedOut: ecreErrMsg === ECRE_TIMEOUT_MESSAGE });
       }
 
@@ -3564,8 +3576,9 @@ async function advanceSessionInner(
               console.warn(`[CORRUPTION-RECOVERY] Session ${sessionId} phase ${currentPhase.id}: Retry ${attempt + 1} still corrupted`);
             }
           }
-        } catch (retryErr: any) {
-          console.error(`[CORRUPTION-RECOVERY] Session ${sessionId} phase ${currentPhase.id}: Retry ${attempt + 1} failed:`, retryErr?.message || retryErr);
+        } catch (retryErr: unknown) {
+          const retryErrMsg = retryErr instanceof Error ? retryErr.message : String(retryErr);
+          console.error(`[CORRUPTION-RECOVERY] Session ${sessionId} phase ${currentPhase.id}: Retry ${attempt + 1} failed:`, retryErrMsg);
         }
       }
 
@@ -3587,8 +3600,9 @@ async function advanceSessionInner(
             await storage.updatePhaseExecution(corruptedExec.id, "failed", 0);
             console.log(`[CORRUPTION] Session ${sessionId}: Phase execution ${corruptedExec.id} status corrected from passed → failed`);
           }
-        } catch (fixErr: any) {
-          console.error(`[CORRUPTION] Failed to correct phase execution status:`, fixErr?.message || fixErr);
+        } catch (fixErr: unknown) {
+          const fixErrMsg = fixErr instanceof Error ? fixErr.message : String(fixErr);
+          console.error(`[CORRUPTION] Failed to correct phase execution status:`, fixErrMsg);
         }
 
         const CORE_PHASES = ["phase_1", "phase_2", "phase_3", "phase_4", "phase_5", "phase_6", "phase_7", "phase_8", "phase_9", "phase_10"];
@@ -3703,15 +3717,16 @@ async function advanceSessionInner(
           spineIntegrityResult: spineRecord,
           spineIntegrityHistory: [...spineHistory, spineRecord],
         });
-      } catch (spineErr: any) {
+      } catch (spineErr: unknown) {
+        const spineErrMsg = spineErr instanceof Error ? spineErr.message : String(spineErr);
         const phaseRequired = isRequiredPhase(currentPhase.id);
         if (phaseRequired) {
           phaseEnforcementFailed = true;
-          console.error(`[SPINE-INTEGRITY-GATE] Session ${sessionId} phase ${currentPhase.id}: Enforcement gate error on REQUIRED phase — BLOCKING — ${spineErr?.message?.slice(0, 200)}`);
+          console.error(`[SPINE-INTEGRITY-GATE] Session ${sessionId} phase ${currentPhase.id}: Enforcement gate error on REQUIRED phase — BLOCKING — ${spineErrMsg.slice(0, 200)}`);
           const failRecord = {
             passed: false,
             enforcement_verdict: "fail",
-            error: spineErr?.message?.slice(0, 200),
+            error: spineErrMsg.slice(0, 200),
             phaseId: currentPhase.id,
             timestamp: Date.now(),
           };
@@ -3725,7 +3740,7 @@ async function advanceSessionInner(
             });
           } catch (_) {}
         } else {
-          console.warn(`[SPINE-INTEGRITY] Session ${sessionId} phase ${currentPhase.id}: Integrity check error on optional phase (fail-open) — ${spineErr?.message?.slice(0, 200)}`);
+          console.warn(`[SPINE-INTEGRITY] Session ${sessionId} phase ${currentPhase.id}: Integrity check error on optional phase (fail-open) — ${spineErrMsg.slice(0, 200)}`);
         }
       }
     }
@@ -3788,8 +3803,9 @@ async function advanceSessionInner(
                 });
               }
             }
-          } catch (rerunErr: any) {
-            console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhase.id}: Phase rerun failed (fail-open) — ${rerunErr?.message?.slice(0, 150)}`);
+          } catch (rerunErr: unknown) {
+            const rerunErrMsg = rerunErr instanceof Error ? rerunErr.message : String(rerunErr);
+            console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhase.id}: Phase rerun failed (fail-open) — ${rerunErrMsg.slice(0, 150)}`);
           }
         }
 
@@ -3875,15 +3891,16 @@ async function advanceSessionInner(
             executionBlocked: true,
           });
         }
-      } catch (semErr: any) {
+      } catch (semErr: unknown) {
+        const semErrMsg = semErr instanceof Error ? semErr.message : String(semErr);
         const phaseRequired = isRequiredPhase(currentPhase.id);
         if (phaseRequired) {
           phaseEnforcementFailed = true;
-          console.error(`[SEMANTIC-VERIFY-GATE] Session ${sessionId} phase ${currentPhase.id}: Enforcement gate error on REQUIRED phase — BLOCKING — ${semErr?.message?.slice(0, 200)}`);
+          console.error(`[SEMANTIC-VERIFY-GATE] Session ${sessionId} phase ${currentPhase.id}: Enforcement gate error on REQUIRED phase — BLOCKING — ${semErrMsg.slice(0, 200)}`);
           const semFailRecord = {
             passed: false,
             enforcement_verdict: "fail",
-            error: semErr?.message?.slice(0, 200),
+            error: semErrMsg.slice(0, 200),
             phaseId: currentPhase.id,
             timestamp: Date.now(),
           };
@@ -3897,7 +3914,7 @@ async function advanceSessionInner(
             });
           } catch (_) {}
         } else {
-          console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhase.id}: Verification error on optional phase (fail-open) — ${semErr?.message?.slice(0, 200)}`);
+          console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhase.id}: Verification error on optional phase (fail-open) — ${semErrMsg.slice(0, 200)}`);
         }
       }
     }
@@ -3920,8 +3937,9 @@ async function advanceSessionInner(
       if (pdIsDecision) {
         try {
           await progressiveDecisionStateMerge(sessionId, currentPhase.id, result.output, userInput, session);
-        } catch (pdErr: any) {
-          console.error(`[PROGRESSIVE-DS] Session ${sessionId} phase ${currentPhase.id}: merge failed:`, pdErr?.message || pdErr);
+        } catch (pdErr: unknown) {
+          const pdErrMsg = pdErr instanceof Error ? pdErr.message : String(pdErr);
+          console.error(`[PROGRESSIVE-DS] Session ${sessionId} phase ${currentPhase.id}: merge failed:`, pdErrMsg);
         }
       }
     }
@@ -3979,8 +3997,9 @@ async function advanceSessionInner(
           console.log(`[TERMINAL-EXIT] Session ${sessionId}: Terminal conditions met but ${remainingCriticalIds.length} critical phase(s) remain: ${remainingCriticalIds.join(", ")}`);
         }
       }
-    } catch (termErr: any) {
-      console.error(`[TERMINAL-EXIT] Session ${sessionId}: Terminal exit check failed:`, termErr?.message || termErr);
+    } catch (termErr: unknown) {
+      const termErrMsg = termErr instanceof Error ? termErr.message : String(termErr);
+      console.error(`[TERMINAL-EXIT] Session ${sessionId}: Terminal exit check failed:`, termErrMsg);
     }
   }
 

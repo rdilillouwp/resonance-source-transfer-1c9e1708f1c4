@@ -763,8 +763,9 @@ export async function enforcePostSynthesisContract(
       };
       confidenceEvaluated = true;
     }
-  } catch (confErr: any) {
-    console.warn(`[POST-SYNTH-ENFORCE] Session ${current.sessionId}: Confidence evaluation failed: ${confErr?.message}`);
+  } catch (confErr: unknown) {
+    const confMsg = confErr instanceof Error ? confErr.message : String(confErr);
+    console.warn(`[POST-SYNTH-ENFORCE] Session ${current.sessionId}: Confidence evaluation failed: ${confMsg}`);
   }
 
   const postSynthMode = inevitableMode ?? createInactiveMode();

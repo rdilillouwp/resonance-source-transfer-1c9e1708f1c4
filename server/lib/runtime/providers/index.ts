@@ -124,12 +124,14 @@ export function getFailoverProviders(
   return ordered;
 }
 
-export function isRetryableProviderError(error: any): boolean {
-  const message = (error?.message || "").toLowerCase();
+export function isRetryableProviderError(error: unknown): boolean {
+  const message = (error instanceof Error ? error.message : "").toLowerCase();
 
   if (message.includes("rate limit") || message.includes("429")) return true;
 
-  const status = error?.status ?? error?.statusCode ?? error?.response?.status;
+  const e = (error !== null && typeof error === "object") ? error as Record<string, unknown> : {};
+  const statusRaw = e["status"] ?? e["statusCode"] ?? (e["response"] as Record<string, unknown> | undefined)?.["status"];
+  const status = typeof statusRaw === "number" ? statusRaw : undefined;
   if (typeof status === "number") {
     if (status === 429) return true;
     if (status >= 500 && status < 600) return true;
@@ -149,8 +151,9 @@ export function isRetryableProviderError(error: any): boolean {
     return true;
   }
 
-  if (error?.name === "AbortError") return true;
-  if (error?.code === "ECONNREFUSED" || error?.code === "ETIMEDOUT" || error?.code === "ENOTFOUND") return true;
+  if (typeof e["name"] === "string" && e["name"] === "AbortError") return true;
+  const code = typeof e["code"] === "string" ? e["code"] : undefined;
+  if (code === "ECONNREFUSED" || code === "ETIMEDOUT" || code === "ENOTFOUND") return true;
 
   return false;
 }

@@ -91,12 +91,13 @@ export async function runInterPhaseSemanticVerification(
           ...retryResult,
           verdict: retryResult.verdict === "major_failure" ? "major_failure" : "repairable",
         };
-      } catch (retryErr: any) {
-        console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhaseId}: Retry failed (fail-open to degraded) — ${retryErr?.message?.slice(0, 100)}`);
+      } catch (retryErr: unknown) {
+        const retryMsg = retryErr instanceof Error ? retryErr.message?.slice(0, 100) : String(retryErr).slice(0, 100);
+        console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhaseId}: Retry failed (fail-open to degraded) — ${retryMsg}`);
         return {
           ...firstResult,
           verdict: "repairable",
-          reason: `${firstResult.reason} (retry failed: ${retryErr?.message?.slice(0, 100)})`,
+          reason: `${firstResult.reason} (retry failed: ${retryMsg})`,
         };
       }
     }

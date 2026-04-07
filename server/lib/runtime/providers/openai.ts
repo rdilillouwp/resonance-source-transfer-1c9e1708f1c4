@@ -20,16 +20,28 @@ const REPLIT_COOLDOWN_MS = 45_000;
 const REPLIT_RETRY_ATTEMPTS = 3;
 const REPLIT_RETRY_BASE_DELAY_MS = 2000;
 
-function isRateLimitError(error: any): boolean {
-  const status = error?.status ?? error?.statusCode ?? error?.response?.status;
-  return status === 429;
+function getErrStatusCode(error: unknown): number | undefined {
+  if (error === null || typeof error !== "object") return undefined;
+  const e = error as Record<string, unknown>;
+  const s = e["status"] ?? e["statusCode"] ?? (e["response"] as Record<string, unknown> | undefined)?.["status"];
+  return typeof s === "number" ? s : undefined;
 }
 
-function isInfrastructureError(error: any): boolean {
-  const status = error?.status ?? error?.statusCode ?? error?.response?.status;
+function getErrCode(error: unknown): string | undefined {
+  if (error === null || typeof error !== "object") return undefined;
+  const c = (error as Record<string, unknown>)["code"];
+  return typeof c === "string" ? c : undefined;
+}
+
+function isRateLimitError(error: unknown): boolean {
+  return getErrStatusCode(error) === 429;
+}
+
+function isInfrastructureError(error: unknown): boolean {
+  const status = getErrStatusCode(error);
   if (status === 429) return true;
   if (typeof status === "number" && status >= 500 && status < 600) return true;
-  const message = (error?.message || "").toLowerCase();
+  const message = (error instanceof Error ? error.message : "").toLowerCase();
   if (
     message.includes("econnrefused") ||
     message.includes("etimedout") ||
@@ -38,7 +50,8 @@ function isInfrastructureError(error: any): boolean {
     message.includes("fetch failed") ||
     message.includes("network")
   ) return true;
-  if (error?.code === "ECONNREFUSED" || error?.code === "ETIMEDOUT" || error?.code === "ENOTFOUND") return true;
+  const code = getErrCode(error);
+  if (code === "ECONNREFUSED" || code === "ETIMEDOUT" || code === "ENOTFOUND") return true;
   return false;
 }
 
@@ -112,8 +125,8 @@ async function doCall(
   };
 }
 
-function isQuotaOrAuthError(error: any): boolean {
-  const status = error?.status ?? error?.statusCode ?? error?.response?.status;
+function isQuotaOrAuthError(error: unknown): boolean {
+  const status = getErrStatusCode(error);
   return status === 429 || status === 401;
 }
 

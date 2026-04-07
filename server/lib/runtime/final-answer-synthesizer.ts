@@ -1753,8 +1753,9 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`Synthesis timed out after ${timeoutMs}ms`)), timeoutMs)),
     ]);
     return result;
-  } catch (openaiErr: any) {
-    console.warn(`[SYNTHESIS-FALLBACK] OpenAI failed (${openaiErr?.message || openaiErr}), trying Anthropic`);
+  } catch (openaiErr: unknown) {
+    const openaiMsg = openaiErr instanceof Error ? openaiErr.message : String(openaiErr);
+    console.warn(`[SYNTHESIS-FALLBACK] OpenAI failed (${openaiMsg}), trying Anthropic`);
     const anthropicKey = resolveServerApiKey("anthropic");
     if (!anthropicKey) throw openaiErr;
     try {
@@ -1763,8 +1764,9 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
         new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`Anthropic synthesis timed out after ${timeoutMs}ms`)), timeoutMs)),
       ]);
       return result;
-    } catch (anthropicErr: any) {
-      console.error(`[SYNTHESIS-FALLBACK] Anthropic also failed: ${anthropicErr?.message || anthropicErr}`);
+    } catch (anthropicErr: unknown) {
+      const anthropicMsg = anthropicErr instanceof Error ? anthropicErr.message : String(anthropicErr);
+      console.error(`[SYNTHESIS-FALLBACK] Anthropic also failed: ${anthropicMsg}`);
       throw anthropicErr;
     }
   }
@@ -5918,8 +5920,9 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
   const { validateSynthesisInputGuard } = await import("../../lib/admin-access-control/validators");
   try {
     validateSynthesisInputGuard(input);
-  } catch (guardErr: any) {
-    console.error(`[SYNTHESIS] Input guard rejected synthesis input: ${guardErr.message}`);
+  } catch (guardErr: unknown) {
+    const guardMsg = guardErr instanceof Error ? guardErr.message : String(guardErr);
+    console.error(`[SYNTHESIS] Input guard rejected synthesis input: ${guardMsg}`);
     throw guardErr;
   }
 
