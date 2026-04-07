@@ -414,9 +414,13 @@ async function gatedAtomicFinalize(sessionId: number, routeLength: number): Prom
     await safeLog("finalization_checkpoint_failed", { stage: "db_write", reason: "db_write_failed", error: writeErrMsg });
     try {
       await storage.updateSessionStatus(sessionId, "failed", routeLength);
+    } catch (recoverStatusErr: unknown) {
+      await safeLog("finalization_checkpoint_failed", { stage: "recovery", reason: "status_commit_failed", error: recoverStatusErr instanceof Error ? recoverStatusErr.message : String(recoverStatusErr) });
+    }
+    try {
       await storage.updateSessionStandardError(sessionId, `db_write_failed: ${writeErrMsg}`);
-    } catch (recoverErr) {
-      console.error(`[FINALIZATION-GATE] Session ${sessionId}: recovery status write also failed:`, recoverErr);
+    } catch (recoverErrMsgErr: unknown) {
+      await safeLog("finalization_checkpoint_failed", { stage: "recovery", reason: "status_commit_failed", error: recoverErrMsgErr instanceof Error ? recoverErrMsgErr.message : String(recoverErrMsgErr) });
     }
     return { success: false, reason: writeErrMsg };
   }
@@ -445,7 +449,9 @@ async function gatedAtomicFinalize(sessionId: number, routeLength: number): Prom
       }
       try {
         await storage.updateSessionStandardError(sessionId, `db_write_failed: post-write read failed — ${postReadErrMsg}`);
-      } catch {}
+      } catch (recoverErrMsgErr: unknown) {
+        await safeLog("finalization_checkpoint_failed", { stage: "recovery", reason: "status_commit_failed", error: recoverErrMsgErr instanceof Error ? recoverErrMsgErr.message : String(recoverErrMsgErr) });
+      }
       return { success: false, reason: postReadErrMsg };
     }
 
@@ -461,7 +467,9 @@ async function gatedAtomicFinalize(sessionId: number, routeLength: number): Prom
       }
       try {
         await storage.updateSessionStandardError(sessionId, "synthesized_output_missing: completed but synthesizedOutput absent after atomic write");
-      } catch {}
+      } catch (recoverErrMsgErr: unknown) {
+        await safeLog("finalization_checkpoint_failed", { stage: "recovery", reason: "status_commit_failed", error: recoverErrMsgErr instanceof Error ? recoverErrMsgErr.message : String(recoverErrMsgErr) });
+      }
       return { success: false, reason: "synthesized_output_missing" };
     }
 
@@ -478,7 +486,9 @@ async function gatedAtomicFinalize(sessionId: number, routeLength: number): Prom
       }
       try {
         await storage.updateSessionStandardError(sessionId, `status_commit_failed: ${anomalyMsg}`);
-      } catch {}
+      } catch (recoverErrMsgErr: unknown) {
+        await safeLog("finalization_checkpoint_failed", { stage: "recovery", reason: "status_commit_failed", error: recoverErrMsgErr instanceof Error ? recoverErrMsgErr.message : String(recoverErrMsgErr) });
+      }
       return { success: false, reason: "status_commit_failed" };
     }
 
@@ -520,7 +530,9 @@ async function gatedAtomicFinalize(sessionId: number, routeLength: number): Prom
       }
       try {
         await storage.updateSessionStandardError(sessionId, `${namedReason}: ${result.reason ?? "unknown"}`);
-      } catch {}
+      } catch (forceErrMsgErr: unknown) {
+        await safeLog("finalization_checkpoint_failed", { stage: "recovery", reason: "status_commit_failed", error: forceErrMsgErr instanceof Error ? forceErrMsgErr.message : String(forceErrMsgErr) });
+      }
     }
   } catch (statusErr: unknown) {
     const statusErrMsg = statusErr instanceof Error ? statusErr.message : String(statusErr);
