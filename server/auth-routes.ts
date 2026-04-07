@@ -649,7 +649,7 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
 
     const sessionToken = getCookies(req).resonance_session;
     if (!sessionToken) {
-      return res.status(400).json({ message: "No active invite session to link." });
+      return res.status(200).json({ linked: false, reason: "no_active_invite_session" });
     }
 
     const userSession = await storage.getUserSessionByToken(sessionToken);
