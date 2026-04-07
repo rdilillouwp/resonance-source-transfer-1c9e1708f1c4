@@ -1380,7 +1380,7 @@ export default function PublicHome() {
                           </div>}
                         </div>
                       )}
-                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState === "idle" && preScanLoading ? "running" : runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail} disableMemory={disableMemory} setDisableMemory={setDisableMemory} executionMode={executionMode} setExecutionMode={setExecutionMode} complexityWarning={complexityWarning} onDismissWarning={() => setComplexityWarning(null)} />
+                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState === "idle" && preScanLoading ? "running" : runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail} disableMemory={disableMemory} setDisableMemory={setDisableMemory} complexityWarning={complexityWarning} onDismissWarning={() => setComplexityWarning(null)} />
                       {showPreScan && preScanQuestions.length > 0 && (
                         <div
                           data-testid="panel-pre-scan"

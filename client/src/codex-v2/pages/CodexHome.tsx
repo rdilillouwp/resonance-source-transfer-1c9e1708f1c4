@@ -1149,7 +1149,6 @@ export default function CodexHome() {
         analysisType={analysisType} setAnalysisType={setAnalysisType}
         notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail}
         disableMemory={disableMemory} setDisableMemory={setDisableMemory}
-        executionMode={executionMode} setExecutionMode={setExecutionMode}
         complexityWarning={complexityWarning} onDismissWarning={() => setComplexityWarning(null)}
       />
     </div>

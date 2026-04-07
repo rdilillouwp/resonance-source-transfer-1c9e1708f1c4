@@ -183,6 +183,7 @@ export function AnalysisInProgressPanel({
   isAdmin,
   sessionId,
   synthesizing,
+  synthesisPassed: _synthesisPassed,
   notifyEmail,
   onNotifyEmailChange,
 }: {
@@ -193,6 +194,7 @@ export function AnalysisInProgressPanel({
   isAdmin: boolean;
   sessionId?: number | null;
   synthesizing?: boolean;
+  synthesisPassed?: boolean;
   notifyEmail?: string;
   onNotifyEmailChange?: (email: string) => void;
 }) {

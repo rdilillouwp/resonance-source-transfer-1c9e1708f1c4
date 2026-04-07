@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Lock, AlertTriangle, ChevronUp, ChevronDown } from "lucide-react";
 
-export function HardlockPanel({ hardlockReason, isAdmin }: { hardlockReason: string | null; isAdmin?: boolean }) {
+export function HardlockPanel({ hardlockReason, isAdmin }: { hardlockReason: string | null; isAdmin?: boolean; phaseNumber?: number }) {
   const [expanded, setExpanded] = useState(false);
 
   if (isAdmin) {

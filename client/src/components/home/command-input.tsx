@@ -11,7 +11,7 @@ import { useRuntimeStats } from "@/hooks/use-runtime-stats";
 import { useToast } from "@/hooks/use-toast";
 import { type SelectedAnalysisType } from "@/lib/analysis-types";
 import {
-  type RunState, type ProviderName, type ExecutionMode,
+  type RunState, type ProviderName,
   CONTENT_TYPE_OPTIONS, ACCEPTED_FILE_TYPES, PROVIDER_LIST, INPUT_LIMIT,
   DEMO_PROMPTS, type DemoPrompt,
   CALIBRATION_PROMPTS, type CalibrationPrompt,

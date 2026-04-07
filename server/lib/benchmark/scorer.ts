@@ -13,8 +13,8 @@ export interface CognitiveLayerMetrics {
 
 export interface BenchmarkScoreResult {
   scored: true;
-  singlePassScore: number;
-  pipelineScore: number;
+  singlePassScore: number | null;
+  pipelineScore: number | null;
   contradictionCountSingle: number;
   contradictionCountPipeline: number;
   citationCountSingle: number;

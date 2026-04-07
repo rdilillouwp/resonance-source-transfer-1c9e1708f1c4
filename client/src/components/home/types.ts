@@ -282,6 +282,7 @@ export interface PublicStatus {
   outputStatus?: "delivered" | "withheld" | "missing" | "partial" | null;
   finalStatus?: "completed_successfully" | "completed_partial" | "completed_withheld" | "partial_failure" | "timed_out" | "failed" | null;
   failureReason?: string | null;
+  synthesisPassed?: boolean;
 }
 
 export interface ComparisonSessionResult {

@@ -582,6 +582,16 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
       retries: 0,
       externalConstraintRetries: 0,
       infrastructureRetries: 0,
+      executionMode: null,
+      stepHash: null,
+      stepHashTimestamp: null,
+      phaseInputHash: null,
+      phaseOutputHash: null,
+      proofVersion: 1,
+      semanticVerdict: null,
+      providerUsed: null,
+      executionUnitId: null,
+      coherenceScore: null,
     });
     _synthPhaseExecId = _synthExec.id;
     console.log(`[SYNTHESIS] Session ${sessionId}: Created _synthesis phase execution (id=${_synthPhaseExecId})`);
