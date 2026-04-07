@@ -277,11 +277,8 @@ export async function verifyPaypalConfiguration(): Promise<void> {
   if (process.env.PAYPAL_WEBHOOK_ID) {
     console.log("[paypal]   ✓ PAYPAL_WEBHOOK_ID configured");
   } else {
-    const msg = "[paypal]   ✗ PAYPAL_WEBHOOK_ID not set — all incoming webhook events will be rejected";
-    if (process.env.NODE_ENV === "production") {
-      console.error(msg);
-    } else {
-      console.warn(msg);
-    }
+    const isProduction = process.env.NODE_ENV === "production";
+    const logFn = isProduction ? console.error : console.warn;
+    logFn(`[paypal]   ✗ PAYPAL_WEBHOOK_ID not set — all incoming webhook events will be rejected`);
   }
 }

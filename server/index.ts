@@ -188,18 +188,22 @@ app.use((req, res, next) => {
   }
 
   if (process.env.NODE_ENV === "production") {
-    const requiredProductionSecrets: { name: string; description: string }[] = [
-      { name: "PAYPAL_WEBHOOK_ID", description: "PayPal webhook signature verification — all incoming webhook events will be rejected without this" },
+    const requiredProductionSecrets: { key: string; description: string }[] = [
+      {
+        key: "PAYPAL_WEBHOOK_ID",
+        description: "Required for PayPal webhook signature verification. Without it, all incoming PayPal webhook events are rejected and billing lifecycle updates will not be processed.",
+      },
     ];
-    let missingProductionSecrets = 0;
-    for (const secret of requiredProductionSecrets) {
-      if (!process.env[secret.name]) {
-        console.error(`[PRODUCTION-READINESS] Missing required secret: ${secret.name} — ${secret.description}`);
-        missingProductionSecrets++;
+    let missingCount = 0;
+    for (const { key, description } of requiredProductionSecrets) {
+      if (!process.env[key]) {
+        console.error(`[PRODUCTION-READINESS] MISSING required secret: ${key} — ${description}`);
+        missingCount++;
       }
     }
-    if (missingProductionSecrets > 0) {
-      console.error(`[PRODUCTION-READINESS] ${missingProductionSecrets} required secret(s) missing. Server will start but billing integrity may be compromised.`);
+    if (missingCount > 0) {
+      console.error(`[PRODUCTION-READINESS] ${missingCount} required production secret(s) are not configured. Refusing to start.`);
+      process.exit(1);
     } else {
       console.log("[PRODUCTION-READINESS] All required production secrets are configured.");
     }
