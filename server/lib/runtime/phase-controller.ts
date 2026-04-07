@@ -3768,17 +3768,76 @@ async function advanceSessionInner(
 
     if (currentPhaseIndex > 0) {
       try {
+        // ROOT-CAUSE NOTE (session 73 / phase_16 duplicate verify):
+        // `runInterPhaseSemanticVerification` was observed to be called twice
+        // for the same phase output ~90 seconds apart. The session lock
+        // (`storage.tryAcquireSessionLock`) is in-process only (an in-memory
+        // Set), so it does not protect against a second `advanceSession` call
+        // that arrives after a server restart or after the first call releases
+        // the lock at the end of its finally block. Under those conditions the
+        // entire phase-completion block — including this semantic verify path —
+        // runs again for the same phase output.
+        //
+        // Two-layer idempotency guard is in place:
+        // 1. DURABLE (DB-backed, cross-restart): checked below using phaseOutputHash
+        //    + semanticVerdict stored in the phaseExecutions row. If both match,
+        //    the result is reconstructed from the DB and no AI call is made.
+        // 2. IN-PROCESS (concurrent duplicates, same process): the Promise cache
+        //    inside `runInterPhaseSemanticVerification` (keyed by
+        //    sessionId + phaseId + SHA-256(fullOutput)) ensures concurrent calls
+        //    share one execution. See server/lib/runtime/semantic-verifier.ts.
+        //
+        // The second call to `runInterPhaseSemanticVerification` below (line
+        // retryVerification) uses `retryResult.output`, which is genuinely new
+        // content after a coherence-correction rerun, so it produces a
+        // different idempotency key and is always allowed through both layers.
         const { runInterPhaseSemanticVerification } = await import("./semantic-verifier");
         const priorOutputSummary = Object.values(priorOutputs).filter(v => typeof v === "string").join("\n---\n").slice(0, 4000);
         const totalPhasesInRoute = phases.length;
-        let semanticResult = await runInterPhaseSemanticVerification(
-          sessionId,
-          currentPhase.id,
-          result.output,
-          priorOutputSummary,
-          userInput,
-          totalPhasesInRoute,
-        );
+
+        // --- DURABLE IDEMPOTENCY PRE-CHECK ---
+        // Compute the full-output hash (same algorithm as proof/step-hash hashText).
+        const currentOutputHash = hashText(result.output);
+        const existingExecsForIdempotency = await storage.getPhaseExecutions(sessionId);
+        const existingExecForIdempotency = existingExecsForIdempotency.find(pe => pe.phaseId === currentPhase.id);
+        let semanticResult: import("./semantic-verifier").SemanticVerificationResult;
+        if (
+          existingExecForIdempotency?.semanticVerdict &&
+          existingExecForIdempotency?.phaseOutputHash === currentOutputHash
+        ) {
+          // Same output was already verified in a prior run (cross-restart duplicate).
+          // Reconstruct from DB fields and skip the AI call.
+          const cachedVerdict = existingExecForIdempotency.semanticVerdict as import("./semantic-verifier").SemanticVerdict;
+          semanticResult = {
+            coherenceScore: existingExecForIdempotency.coherenceScore ?? 10,
+            contradictionDetected: false,
+            unsupportedInference: false,
+            verdict: cachedVerdict,
+            reason: "Duplicate completion signal — result restored from prior verification run",
+          };
+          console.log(
+            `[SEMANTIC-VERIFY-SKIPPED-DUPLICATE] Session ${sessionId} phase ${currentPhase.id}: ` +
+            `durable idempotency guard activated — phaseOutputHash=${currentOutputHash.slice(0, 16)} already has ` +
+            `semanticVerdict=${cachedVerdict} stored in DB. Skipping re-verification.`,
+          );
+          await logSessionEvent(sessionId, "semantic_verify_skipped_duplicate", {
+            phaseId: currentPhase.id,
+            outputHash: currentOutputHash.slice(0, 16),
+            cachedVerdict,
+            cachedCoherence: existingExecForIdempotency.coherenceScore ?? 10,
+            reason: "duplicate_completion_signal_cross_restart",
+          });
+        } else {
+          // Not a durable duplicate — run verification normally (in-process cache also applies).
+          semanticResult = await runInterPhaseSemanticVerification(
+            sessionId,
+            currentPhase.id,
+            result.output,
+            priorOutputSummary,
+            userInput,
+            totalPhasesInRoute,
+          );
+        }
 
         if ((semanticResult.verdict === "repairable" || semanticResult.verdict === "major_failure") && result.output) {
           console.log(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhase.id}: verdict=${semanticResult.verdict} — triggering phase rerun with coherence context`);
@@ -3833,11 +3892,16 @@ async function advanceSessionInner(
         const phaseExecsForSemantic = await storage.getPhaseExecutions(sessionId);
         const currentPhaseExec = phaseExecsForSemantic.find(pe => pe.phaseId === currentPhase.id);
         if (currentPhaseExec) {
+          // Also persist the verified output hash so cross-restart durable idempotency
+          // check (above) can detect a duplicate completion on the same output.
+          const verifiedOutputHash = hashText(result.output);
           await storage.updatePhaseExecution(
             currentPhaseExec.id,
             currentPhaseExec.status,
             currentPhaseExec.retries,
-            undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+            undefined, undefined, undefined, undefined,
+            verifiedOutputHash,
+            undefined, undefined, undefined,
             semanticResult.coherenceScore,
             semanticResult.verdict,
           );

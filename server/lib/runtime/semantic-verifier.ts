@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import { callModel } from "./providers";
 
 export type SemanticVerdict = "pass" | "repairable" | "major_failure" | "skip";
@@ -29,6 +30,32 @@ Verdict rules:
 Return ONLY valid JSON:
 {"coherence_score": 0-10, "contradiction_detected": true/false, "unsupported_inference": true/false, "verdict": "pass"|"repairable"|"major_failure", "reason": "brief explanation", "failure_context": "what specifically failed (for retry context)"}`;
 
+/**
+ * In-process idempotency registry.
+ *
+ * Key: `${sessionId}:${phaseId}:${outputHash}`
+ * Value: a Promise resolving to SemanticVerificationResult.
+ *
+ * Storing the Promise (rather than the resolved value) makes the guard
+ * concurrency-safe: if two calls arrive simultaneously for the same key
+ * before either resolves, both await the same Promise and only one AI call
+ * is ever made.
+ *
+ * The output hash is computed over the full raw output so that a phase
+ * retry that produces genuinely different content — even past character
+ * 3 000 — yields a different key and triggers fresh verification.
+ */
+const _verificationCache = new Map<string, Promise<SemanticVerificationResult>>();
+
+/** Exported only for test-suite reset between tests. */
+export function _resetVerificationCacheForTesting(): void {
+  _verificationCache.clear();
+}
+
+function computeOutputHash(output: string): string {
+  return createHash("sha256").update(output).digest("hex");
+}
+
 export async function runInterPhaseSemanticVerification(
   sessionId: number,
   currentPhaseId: string,
@@ -57,6 +84,31 @@ export async function runInterPhaseSemanticVerification(
     };
   }
 
+  const outputHash = computeOutputHash(currentOutput);
+  const idempotencyKey = `${sessionId}:${currentPhaseId}:${outputHash}`;
+
+  const inflight = _verificationCache.get(idempotencyKey);
+  if (inflight) {
+    console.log(
+      `[SEMANTIC-VERIFY-SKIPPED-DUPLICATE] Session ${sessionId} phase ${currentPhaseId}: ` +
+      `duplicate completion signal detected — idempotency key already in-flight or processed ` +
+      `(outputHash=${outputHash}). Returning existing result without re-running verification.`,
+    );
+    return inflight;
+  }
+
+  const verificationPromise = _runVerification(sessionId, currentPhaseId, currentOutput, priorOutputsSummary, userInput);
+  _verificationCache.set(idempotencyKey, verificationPromise);
+  return verificationPromise;
+}
+
+async function _runVerification(
+  sessionId: number,
+  currentPhaseId: string,
+  currentOutput: string,
+  priorOutputsSummary: string,
+  userInput: string,
+): Promise<SemanticVerificationResult> {
   const truncatedPrior = priorOutputsSummary.slice(0, 4000);
   const truncatedCurrent = currentOutput.slice(0, 3000);
   const truncatedInput = userInput.slice(0, 1000);
