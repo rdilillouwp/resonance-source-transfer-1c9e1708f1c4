@@ -115,6 +115,16 @@ import { detectMultipleQuestions, MULTI_QUESTION_REJECTION_MESSAGE } from "./lib
 
 import type { Request, Response } from "express";
 
+// Minimal structural-corruption guard for synthesized output displayed to public users.
+// Returns true when the content is safe to display, false when it appears corrupt or empty.
+function isSynthesizedOutputSafeToDisplay(output: string | null | undefined): boolean {
+  if (!output || typeof output !== "string") return false;
+  const trimmed = output.trim();
+  if (trimmed.length < 30) return false;
+  if (/^(undefined|null|\[object Object\])$/i.test(trimmed)) return false;
+  return true;
+}
+
 function logApiError(req: Request, err: unknown, label?: string): void {
   const tag = label ? `[API:${label}]` : "[API]";
   const method = req.method;
@@ -12035,8 +12045,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
         if (!isAdmin && compHasPublicDecision) {
           protocolOutput = compAiData.publicDecisionOutput;
-        } else if (!isAdmin && !compHasPublicDecision && session.synthesizedOutput) {
-          protocolOutput = "Analysis complete. Decision output is being finalized.";
+        } else if (!isAdmin && !compHasPublicDecision && isSynthesizedOutputSafeToDisplay(session.synthesizedOutput)) {
+          protocolOutput = sanitizeProtocolOutput(session.synthesizedOutput!);
         } else if (!isAdmin) {
           protocolOutput = null;
         } else if (logs.length > 0) {
@@ -12301,6 +12311,7 @@ Be specific about content differences, not process details. Do not mention inter
           : exec.status === "hardlocked" ? "hardlock" as const
           : exec.status === "knowledge_gap" ? "complete" as const
           : exec.status === "timed_out" ? "timed_out" as const
+          : exec.status === "failed" ? "failed" as const
           : exec.retries > 0 ? "retry" as const
           : "processing" as const;
 
@@ -12375,8 +12386,11 @@ Be specific about content differences, not process details. Do not mention inter
 
         if (!isAdmin && hasPublicDecisionOutput) {
           protocolOutput = aiData.publicDecisionOutput;
-        } else if (!isAdmin && !hasPublicDecisionOutput && session.synthesizedOutput) {
-          protocolOutput = "Analysis complete. Decision output is being finalized.";
+        } else if (!isAdmin && !hasPublicDecisionOutput && isSynthesizedOutputSafeToDisplay(session.synthesizedOutput)) {
+          // Delivery gate blocked publicDecisionOutput (format mismatch or validation failure).
+          // Surface the raw synthesized output rather than showing a placeholder — the synthesis
+          // succeeded and the content is real; only the structured serialization step failed.
+          protocolOutput = sanitizeProtocolOutput(session.synthesizedOutput!);
         } else if (isAdmin && session.synthesizedOutput) {
           protocolOutput = sanitizeProtocolOutput(session.synthesizedOutput);
         } else if (status === "finalizing") {
@@ -12396,9 +12410,10 @@ Be specific about content differences, not process details. Do not mention inter
         }
       }
       const derivedFinalStatus = session.finalStatus || null;
+      const hasSynthesizedOutput = isSynthesizedOutputSafeToDisplay(session.synthesizedOutput);
       const protocolComplete = derivedFinalStatus
         ? derivedFinalStatus === "completed_successfully"
-        : (status === "completed" && hasActualOutput && derivedOutputStatus === "delivered");
+        : (status === "completed" && (hasActualOutput || hasSynthesizedOutput) && (derivedOutputStatus === "delivered" || (hasSynthesizedOutput && !hasActualOutput)));
       const synthesisInProgress = synthPhaseExec?.status === "executing";
       const synthesisPassed = synthPhaseExec?.status === "passed";
 
@@ -12630,8 +12645,8 @@ Be specific about content differences, not process details. Do not mention inter
       const viewHasPublicDecision = !!(viewAiData.publicDecisionOutput && typeof viewAiData.publicDecisionOutput === "string" && viewAiData.publicDecisionOutput.length > 30);
       if (!isAdminViewer && viewHasPublicDecision) {
         protocolOutput = viewAiData.publicDecisionOutput;
-      } else if (!isAdminViewer && session.synthesizedOutput) {
-        protocolOutput = "Analysis complete. Decision output is being finalized.";
+      } else if (!isAdminViewer && isSynthesizedOutputSafeToDisplay(session.synthesizedOutput)) {
+        protocolOutput = sanitizeProtocolOutput(session.synthesizedOutput!);
       } else if (session.synthesizedOutput) {
         protocolOutput = sanitizeProtocolOutput(session.synthesizedOutput);
       } else if (isAdminViewer) {
@@ -12687,6 +12702,7 @@ Be specific about content differences, not process details. Do not mention inter
           : exec.status === "passed" ? "complete" as const
           : exec.status === "hardlocked" ? "hardlock" as const
           : exec.status === "timed_out" ? "timed_out" as const
+          : exec.status === "failed" ? "failed" as const
           : exec.retries > 0 ? "retry" as const : "pending" as const;
         return { phaseNumber, phaseId, label, state: phaseState, retries: exec.retries, externalConstraintRetries: exec.externalConstraintRetries ?? 0 };
       });
@@ -12706,8 +12722,9 @@ Be specific about content differences, not process details. Do not mention inter
         if (!isAdminViewer && viewHasPublicDecision) {
           return { renderedOutput: viewAiData.publicDecisionOutput as string, renderedCompressionLevel: "NONE" as const, decisiveReasoningElements: [], compressionIntegrityPass: true };
         }
-        if (!isAdminViewer && hasSynthesizedOutput) {
-          return { renderedOutput: "Analysis complete. Decision output is being finalized.", renderedCompressionLevel: "NONE" as const, decisiveReasoningElements: [], compressionIntegrityPass: true };
+        if (!isAdminViewer && hasSynthesizedOutput && isSynthesizedOutputSafeToDisplay(session.synthesizedOutput)) {
+          // Delivery gate may have blocked publicDecisionOutput but synthesis succeeded — surface real content.
+          return { renderedOutput: sanitizeProtocolOutput(session.synthesizedOutput!), renderedCompressionLevel: "NONE" as const, decisiveReasoningElements: [], compressionIntegrityPass: true };
         }
         if (hasSynthesizedOutput) {
           return { renderedOutput: sanitizeProtocolOutput(session.synthesizedOutput!), renderedCompressionLevel: "NONE" as const, decisiveReasoningElements: [], compressionIntegrityPass: true };

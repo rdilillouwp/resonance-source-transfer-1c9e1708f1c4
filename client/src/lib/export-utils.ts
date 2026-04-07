@@ -96,11 +96,12 @@ export function buildExportTraceLines(
   status: string
 ): string[] {
   if (phaseTimeline.length > 0) {
-    return phaseTimeline.map((p) => {
+    return phaseTimeline.map((p, idx) => {
+      const stepNumber = idx + 1;
       const info = (PHASE_INFO as Record<string, { name: string; desc: string }>)[String(p.phaseNumber)];
       const phaseName = toAsciiSafe(info?.name || `Phase ${p.phaseNumber}`);
       const stateLabel = phaseStateToExportLabel(p.state, p.retries);
-      return `  ${String(p.phaseNumber).padStart(3, " ")}  ${phaseName.padEnd(30)}  ${stateLabel}`;
+      return `  ${String(stepNumber).padStart(3, " ")}  ${phaseName.padEnd(30)}  ${stateLabel}`;
     });
   }
   const isComplete = status === "completed";

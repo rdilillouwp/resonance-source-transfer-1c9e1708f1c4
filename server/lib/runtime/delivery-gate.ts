@@ -75,31 +75,75 @@ export interface DeliveryPayload {
 
 // Required public-facing fields that must be present in a decision session output.
 // Only the section header presence is checked — not semantic content.
+//
+// Patterns cover two serializer output formats:
+//   1. buildLockedPublicResponse (decision-serializers.ts): bare block headers without colons
+//      e.g. "Decision\n<text>", "Why this is the right call\n<text>", "Main risk\n<text>", "What to do next\n<text>"
+//   2. HARD_OVERRIDE_SYNTHESIS_LAYER (final-answer-synthesizer.ts): colon-suffix headers
+//      e.g. "DECISION:", "RATIONALE (CONDENSED CORE):", "PRIMARY FAILURE CONDITION:", "NEXT 3 ACTIONS:"
+//   3. Markdown heading variants used by some synthesis paths
 const REQUIRED_DECISION_FIELD_PATTERNS: Array<{ field: string; patterns: RegExp[] }> = [
   {
     field: "decision",
-    patterns: [/##\s*Decision/i, /\*\*Decision\*\*/i, /^Decision:/im],
+    patterns: [
+      /##\s*Decision/i,
+      /\*\*Decision\*\*/i,
+      /^Decision:/im,
+      /^DECISION:/im,
+      /^Decision\s*$/im,
+    ],
   },
   {
     field: "why",
-    patterns: [/##\s*Why/i, /\*\*Why\*\*/i, /^Why:/im],
+    patterns: [
+      /##\s*Why/i,
+      /\*\*Why\*\*/i,
+      /^Why:/im,
+      /^Why this is the right call\s*$/im,
+      /^RATIONALE/im,
+    ],
   },
   {
     field: "primaryRisk",
-    patterns: [/##\s*Risk/i, /\*\*Risk\*\*/i, /^Risk:/im, /^Primary Risk:/im],
+    patterns: [
+      /##\s*Risk/i,
+      /\*\*Risk\*\*/i,
+      /^Risk:/im,
+      /^Primary Risk:/im,
+      /^Main risk\s*$/im,
+      /^PRIMARY (RISK|FAILURE CONDITION):/im,
+    ],
   },
   {
     field: "nextAction",
-    patterns: [/##\s*Next\s*(Step|Action)/i, /\*\*Next\s*(Step|Action)\*\*/i, /^Next\s*(Step|Action):/im, /^Action:/im],
+    patterns: [
+      /##\s*Next\s*(Step|Action)/i,
+      /\*\*Next\s*(Step|Action)\*\*/i,
+      /^Next\s*(Step|Action):/im,
+      /^Action:/im,
+      /^What to do next\s*$/im,
+      /^NEXT 3 ACTIONS:/im,
+    ],
   },
+  {
+    field: "counterargument",
+    patterns: [
+      /##\s*(Strongest\s*)?Counterargument/i,
+      /\*\*(Strongest\s*)?Counterargument\*\*/i,
+      /^(STRONGEST\s+)?COUNTERARGUMENT:/im,
+      /^What would change the answer\s*$/im,
+    ],
+    optional: true,
+  } as { field: string; patterns: RegExp[]; optional?: boolean },
 ];
 
 function hasRequiredDecisionFields(publicOutput: string): { passed: boolean; missingFields: string[] } {
   const missingFields: string[] = [];
-  for (const { field, patterns } of REQUIRED_DECISION_FIELD_PATTERNS) {
-    const present = patterns.some(p => p.test(publicOutput));
+  for (const entry of REQUIRED_DECISION_FIELD_PATTERNS) {
+    if ((entry as { field: string; patterns: RegExp[]; optional?: boolean }).optional) continue;
+    const present = entry.patterns.some(p => p.test(publicOutput));
     if (!present) {
-      missingFields.push(field);
+      missingFields.push(entry.field);
     }
   }
   return { passed: missingFields.length === 0, missingFields };
