@@ -125,7 +125,7 @@ export interface IStorage {
 
   cleanupStaleSessions(): Promise<number>;
   cleanupStaleInviteCodes(): Promise<number>;
-  detectAndMarkInterruptedSessions(): Promise<Session[]>;
+  detectAndMarkInterruptedSessions(recencyCutoff?: Date): Promise<Session[]>;
   detectStuckSessions(inactivityMinutes?: number): Promise<Session[]>;
   findRecentInterruptedSession(userSessionId: number): Promise<Session | undefined>;
   findRecentInterruptedSessionByInviteCode(inviteCodeId: number): Promise<Session | undefined>;
@@ -1279,7 +1279,7 @@ export class DatabaseStorage implements IStorage {
     return deletedCount;
   }
 
-  async detectAndMarkInterruptedSessions(): Promise<Session[]> {
+  async detectAndMarkInterruptedSessions(recencyCutoff?: Date): Promise<Session[]> {
     const inProgressSessions = await db.select().from(sessions)
       .where(and(
         sql`status IN ('in_progress', 'running')`,
@@ -1288,6 +1288,12 @@ export class DatabaseStorage implements IStorage {
 
     const interrupted: Session[] = [];
     for (const s of inProgressSessions) {
+      // Recency guard: skip sessions with recent activity — they may belong to a process
+      // still draining. Only apply when a cutoff is supplied (startup sweep context).
+      if (recencyCutoff && s.updatedAt && s.updatedAt > recencyCutoff) {
+        continue;
+      }
+
       let hasProgress = s.currentPhaseIndex > 0;
 
       if (!hasProgress) {
@@ -1310,11 +1316,15 @@ export class DatabaseStorage implements IStorage {
       }
 
       if (hasProgress) {
+        // Conditional write: only transition if still in a live state.
+        // Idempotent under duplicate startup sweeps — returns nothing if already transitioned.
         const [updated] = await db.update(sessions)
           .set({ status: "interrupted", updatedAt: new Date() })
-          .where(eq(sessions.id, s.id))
+          .where(and(eq(sessions.id, s.id), sql`status IN ('in_progress', 'running')`))
           .returning();
-        interrupted.push(updated);
+        if (updated) {
+          interrupted.push(updated);
+        }
       }
     }
     return interrupted;

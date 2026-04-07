@@ -3159,8 +3159,73 @@ export async function registerRoutes(
     const sessionsToAutoResume: { session: Session; input: string; provider: string }[] = [];
     const refundedSessionIds = new Set<number>();
 
+    // Recency guard window: do not act on candidates whose last activity is within this
+    // window. A phase execution or session updated within the last 60 seconds may belong
+    // to a process that is still draining or has just exited.
+    const RECENCY_GUARD_MS = 60_000;
+    // Startup lock TTL: a prior sweep lock older than this is considered stale and may be
+    // overwritten. Must be longer than the time it takes to complete the sweep.
+    const LOCK_TTL_MS = 120_000;
+    const sweepStartedAt = new Date().toISOString();
+
+    // DB-backed startup lock — provides cross-process safety.
+    // Two processes starting within LOCK_TTL_MS of each other: only one can INSERT/UPDATE
+    // the lock row with the current timestamp. The loser sees a row whose updated_at is
+    // too recent and skips the destructive sweep entirely.
+    const lockKey = "startup_orphan_cleanup_lock";
+    const lockTtlCutoff = new Date(Date.now() - LOCK_TTL_MS);
     try {
-      const interrupted = await storage.detectAndMarkInterruptedSessions();
+      // Atomically acquire the lock: insert or update only when no recent lock exists.
+      // Uses raw SQL so we can express the conditional upsert in a single round trip.
+      const lockResult = await db.execute(sql`
+        INSERT INTO app_settings (key, value, updated_at)
+        VALUES (${lockKey}, ${sweepStartedAt}, NOW())
+        ON CONFLICT (key) DO UPDATE
+          SET value = ${sweepStartedAt}, updated_at = NOW()
+          WHERE app_settings.updated_at < ${lockTtlCutoff}
+        RETURNING updated_at
+      `);
+      if (!lockResult.rows || lockResult.rows.length === 0) {
+        // Lock row exists and is recent — another process already owns this sweep.
+        const [existingLock] = await db.execute(sql`
+          SELECT value, updated_at FROM app_settings WHERE key = ${lockKey}
+        `).then(r => r.rows as { value: string; updated_at: Date }[]);
+        const priorSweepStartedAt = existingLock?.value ?? "unknown";
+        console.warn(`[startup] Destructive orphan cleanup skipped — lock held by prior sweep started at ${priorSweepStartedAt} (within ${LOCK_TTL_MS / 1000}s TTL). Two-startup guard active.`);
+        console.log(JSON.stringify({
+          event: "startup_orphan_cleanup",
+          sweepStartedAt,
+          outcome: "skipped_lock_held",
+          priorSweepStartedAt,
+          phaseExecutions: { candidatesFound: 0, actedOn: 0, skippedRecent: 0, alreadyProcessed: 0 },
+          sessions: { candidatesFound: 0, actedOn: 0, skippedRecent: 0, alreadyProcessed: 0 },
+          recencyGuardMs: RECENCY_GUARD_MS,
+          lockTtlMs: LOCK_TTL_MS,
+        }));
+        return;
+      }
+    } catch (lockErr) {
+      // Lock acquisition failed (transient DB error or schema issue). Fail-closed:
+      // do not run destructive maintenance without confirmed exclusive ownership.
+      // Emit a structured event so operators can identify the skipped sweep.
+      console.error("[startup] Failed to acquire startup orphan cleanup lock — skipping destructive sweep (fail-closed):", lockErr);
+      console.log(JSON.stringify({
+        event: "startup_orphan_cleanup",
+        sweepStartedAt,
+        outcome: "skipped_lock_error",
+        error: String(lockErr),
+        phaseExecutions: { candidatesFound: 0, actedOn: 0, skippedRecent: 0, alreadyProcessed: 0 },
+        sessions: { candidatesFound: 0, actedOn: 0, skippedRecent: 0, alreadyProcessed: 0 },
+        recencyGuardMs: RECENCY_GUARD_MS,
+        lockTtlMs: LOCK_TTL_MS,
+      }));
+      return;
+    }
+
+    const recencyCutoff = new Date(Date.now() - RECENCY_GUARD_MS);
+
+    try {
+      const interrupted = await storage.detectAndMarkInterruptedSessions(recencyCutoff);
       if (interrupted.length > 0) {
         console.log(`[startup] Detected ${interrupted.length} restart-interrupted session(s).`);
         for (const s of interrupted) {
@@ -3209,22 +3274,43 @@ export async function registerRoutes(
       const alreadyProcessedIds = new Set(interrupted.map(s => s.id));
       const orphanedSessions = await db.select().from(sessions)
         .where(sql`status IN ('in_progress', 'running') AND route_profile NOT IN ('sequential_test', 'test_mode')`);
+
+      let sessionsActedOn = 0;
+      let sessionsSkippedRecent = 0;
+      let sessionsAlreadyProcessed = 0;
+
       for (const orphan of orphanedSessions) {
         if (alreadyProcessedIds.has(orphan.id)) {
           continue;
         }
 
-        // Synthesis rescue: session crashed during finalization but output already written
+        // Recency guard: skip sessions that were updated very recently — they may belong
+        // to a process that is still draining (hot restart within RECENCY_GUARD_MS window).
+        if (orphan.updatedAt && orphan.updatedAt > recencyCutoff) {
+          console.log(`[startup] Session ${orphan.id}: Skipped — recent activity at ${orphan.updatedAt.toISOString()} (within ${RECENCY_GUARD_MS / 1000}s recency guard)`);
+          sessionsSkippedRecent++;
+          continue;
+        }
+
+        // Synthesis rescue: session crashed during finalization but output already written.
+        // Use conditional write (WHERE status IN ...) — idempotent if already transitioned.
         if (orphan.synthesizedOutput) {
-          await db.update(sessions)
+          const rescued = await db.update(sessions)
             .set({ status: "completed_with_errors", updatedAt: new Date() })
-            .where(eq(sessions.id, orphan.id));
+            .where(and(eq(sessions.id, orphan.id), sql`status IN ('in_progress', 'running')`))
+            .returning({ id: sessions.id });
+          if (rescued.length === 0) {
+            console.log(`[startup] Session ${orphan.id}: Already processed by prior sweep (synthesis rescue skipped)`);
+            sessionsAlreadyProcessed++;
+            continue;
+          }
           console.log(`[startup] Session ${orphan.id}: Synthesis already complete — rescued as completed_with_errors`);
           await storage.createAuditLog({
             sessionId: orphan.id,
             action: "session_rescued_after_restart",
             details: { sessionId: orphan.id, reason: "synthesized_output present; marked completed_with_errors" },
           });
+          sessionsActedOn++;
           continue;
         }
 
@@ -3237,22 +3323,54 @@ export async function registerRoutes(
           const inputLog = logs.find(l => l.action === "session_input");
           if (inputLog?.prompt) {
             const provider = (orphan.provider as string) || "openai";
-            await db.update(sessions)
+            // Conditional write: only transition if still in a live state.
+            const transitioned = await db.update(sessions)
               .set({ status: "interrupted", updatedAt: new Date() })
-              .where(eq(sessions.id, orphan.id));
+              .where(and(eq(sessions.id, orphan.id), sql`status IN ('in_progress', 'running')`))
+              .returning({ id: sessions.id });
+            if (transitioned.length === 0) {
+              console.log(`[startup] Session ${orphan.id}: Already processed by prior sweep (auto-resume skipped)`);
+              sessionsAlreadyProcessed++;
+              continue;
+            }
             sessionsToAutoResume.push({ session: { ...orphan, status: "interrupted" }, input: inputLog.prompt, provider });
             console.log(`[startup] Session ${orphan.id}: Collected for auto-resume from phase ${orphan.currentPhaseIndex} (${execs.length} passed)`);
+            sessionsActedOn++;
             continue;
           } else {
             console.warn(`[startup] Session ${orphan.id}: Has progress but no recoverable input — falling back to interrupted + refund`);
-            await db.update(sessions)
+            const transitioned = await db.update(sessions)
               .set({ status: "interrupted", updatedAt: new Date() })
-              .where(eq(sessions.id, orphan.id));
+              .where(and(eq(sessions.id, orphan.id), sql`status IN ('in_progress', 'running')`))
+              .returning({ id: sessions.id });
+            if (transitioned.length === 0) {
+              console.log(`[startup] Session ${orphan.id}: Already processed by prior sweep (interrupt skipped)`);
+              sessionsAlreadyProcessed++;
+              continue;
+            }
           }
         } else {
-          await storage.markSessionFailedWithRetry(orphan.id, orphan.currentPhaseIndex, "Orphaned session from restart (no progress)");
+          // Conditional write: only mark failed if still in a live state.
+          // Restore failure metadata (outputStatus, finalStatus, failureReason) that
+          // markSessionFailedWithRetry would have written, so session records are complete.
+          const transitioned = await db.update(sessions)
+            .set({
+              status: "failed",
+              outputStatus: "failed",
+              finalStatus: "failed",
+              failureReason: "Orphaned session from restart (no progress)",
+              updatedAt: new Date(),
+            })
+            .where(and(eq(sessions.id, orphan.id), sql`status IN ('in_progress', 'running')`))
+            .returning({ id: sessions.id });
+          if (transitioned.length === 0) {
+            console.log(`[startup] Session ${orphan.id}: Already processed by prior sweep (fail skipped)`);
+            sessionsAlreadyProcessed++;
+            continue;
+          }
           console.log(`[startup] Session ${orphan.id}: No progress — marked failed`);
         }
+        // Only restore credits and audit log if we actually performed the state transition.
         if (!refundedSessionIds.has(orphan.id)) {
           await storage.restoreSessionCredits(orphan.id);
           refundedSessionIds.add(orphan.id);
@@ -3262,16 +3380,75 @@ export async function registerRoutes(
           action: "session_interrupted_by_restart",
           details: { sessionId: orphan.id, lastPhaseIndex: orphan.currentPhaseIndex, previousStatus: orphan.status, hadProgress: hasProgress },
         });
+        sessionsActedOn++;
       }
       if (orphanedSessions.length > 0) {
-        console.log(`[startup] Processed ${orphanedSessions.length} orphaned session(s) from restart.`);
+        console.log(`[startup] Processed ${orphanedSessions.length} orphaned session(s) from restart (acted: ${sessionsActedOn}, skipped-recent: ${sessionsSkippedRecent}, already-processed: ${sessionsAlreadyProcessed}).`);
       }
 
-      await db.execute(sql`
-        UPDATE phase_executions SET status = 'failed', updated_at = CURRENT_TIMESTAMP
+      // Phase execution orphan cleanup.
+      // The WHERE clause (status IN ('executing','retrying','running')) is naturally idempotent:
+      // a second sweep finds candidates already in 'failed' and matches zero rows.
+      // The recency guard additionally excludes executions with recent activity — evidence
+      // they may belong to a still-live or just-terminated process.
+      //
+      // Pre-flight counts: scan live-state rows and separately count recently-failed rows
+      // that were likely processed by a prior sweep in this boot window.
+      const [phaseCountRow] = await db.execute(sql`
+        SELECT
+          COUNT(*) AS total,
+          SUM(CASE WHEN updated_at > ${recencyCutoff} THEN 1 ELSE 0 END) AS recent_count,
+          SUM(CASE WHEN updated_at <= ${recencyCutoff} THEN 1 ELSE 0 END) AS stale_count
+        FROM phase_executions
         WHERE status IN ('executing', 'retrying', 'running')
-      `);
-      console.log(`[startup] Marked orphaned phase executions (executing/retrying/running) as failed.`);
+      `).then(r => r.rows as { total: string; recent_count: string; stale_count: string }[]);
+
+      // Count rows already in 'failed' that were updated within the lock TTL window.
+      // NOTE: this is a heuristic estimate, not exact prior-sweep cardinality — it may
+      // include failures from unrelated causes within the same time window. Use for
+      // observability/alerting only, not for correctness decisions.
+      const lockWindowCutoff = new Date(Date.now() - LOCK_TTL_MS);
+      const [phaseAlreadyRow] = await db.execute(sql`
+        SELECT COUNT(*) AS already_count
+        FROM phase_executions
+        WHERE status = 'failed' AND updated_at > ${lockWindowCutoff}
+      `).then(r => r.rows as { already_count: string }[]);
+
+      const phaseTotal = parseInt(phaseCountRow?.total ?? "0", 10);
+      const phaseRecent = parseInt(phaseCountRow?.recent_count ?? "0", 10);
+      const phaseStale = parseInt(phaseCountRow?.stale_count ?? "0", 10);
+      const phaseAlreadyProcessed = parseInt(phaseAlreadyRow?.already_count ?? "0", 10);
+
+      if (phaseStale > 0) {
+        await db.execute(sql`
+          UPDATE phase_executions SET status = 'failed', updated_at = CURRENT_TIMESTAMP
+          WHERE status IN ('executing', 'retrying', 'running')
+            AND updated_at <= ${recencyCutoff}
+        `);
+      }
+
+      // Structured audit event — required for postmortem visibility when a deploy
+      // coincides with session activity. Distinguishes acted/skipped-recent/already-processed.
+      console.log(JSON.stringify({
+        event: "startup_orphan_cleanup",
+        sweepStartedAt,
+        outcome: "completed",
+        phaseExecutions: {
+          candidatesFound: phaseTotal,
+          actedOn: phaseStale,
+          skippedRecent: phaseRecent,
+          alreadyProcessed: phaseAlreadyProcessed,
+        },
+        sessions: {
+          candidatesFound: orphanedSessions.length,
+          actedOn: sessionsActedOn,
+          skippedRecent: sessionsSkippedRecent,
+          alreadyProcessed: sessionsAlreadyProcessed,
+        },
+        recencyGuardMs: RECENCY_GUARD_MS,
+        lockTtlMs: LOCK_TTL_MS,
+      }));
+      console.log(`[startup] Marked ${phaseStale} orphaned phase execution(s) as failed (skipped-recent: ${phaseRecent}, already-processed: ${phaseAlreadyProcessed}).`);
 
       if (sessionsToAutoResume.length > 0) {
         console.log(`[startup] Auto-resuming ${sessionsToAutoResume.length} session(s) with progress...`);
