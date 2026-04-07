@@ -38,25 +38,39 @@ const CONTRADICTION_PATTERNS: RegExp[] = [
   /\bif\s+.*\s+then\s+not\s+.*\s+but\s+also\b/i,
 ];
 
-const AMBIGUITY_PATTERNS: RegExp[] = [
+// Intent ambiguity: the user's request itself is unclear or structurally under-determined.
+// These patterns indicate the USER is uncertain which interpretation should be applied.
+// Only these trigger FRDR.
+const INTENT_AMBIGUITY_PATTERNS: RegExp[] = [
   /\bcould\s+(?:mean|imply|suggest)\s+(?:either|multiple|different)\b/i,
   /\binterpreted?\s+(?:in\s+)?(?:multiple|different|various|several|two|many)\s+(?:ways?|senses?|meanings?)\b/i,
-  /\bambiguous\b/i,
-  /\bequivocal\b/i,
   /\bdouble[\s-]?meaning\b/i,
-  /\bwhich\s+interpretation\b/i,
+  /\bwhich\s+interpretation\s+(?:should|do|is|are|would)\b/i,
   /\bwhat\s+(?:does|do)\s+(?:you|we)\s+mean\s+(?:by|when)\b/i,
   /\bdepends\s+on\s+(?:how|what)\s+(?:you|we)\s+(?:define|interpret|mean)\b/i,
   /\bmultiple\s+valid\s+(?:interpretations?|readings?|meanings?)\b/i,
   /\bopen\s+to\s+interpretation\b/i,
-  /\bvague(?:ness)?\b/i,
 ];
+
+// Content-description ambiguity: the subject matter is described as ambiguous, vague, or
+// equivocal, but the user's request itself is unambiguous. FRDR does NOT trigger.
+const CONTENT_DESCRIPTION_PATTERNS: RegExp[] = [
+  /\bambiguous\b/i,
+  /\bvague(?:ness)?\b/i,
+  /\bequivocal\b/i,
+];
+
+export type AmbiguityCategory =
+  | "intent_ambiguity"
+  | "content_description_ambiguity"
+  | "none";
 
 export type AmbiguitySignalType =
   | "self_reference"
   | "paradox"
   | "contradiction"
-  | "ambiguity";
+  | "intent_ambiguity"
+  | "content_description_ambiguity";
 
 export interface AmbiguitySignal {
   type: AmbiguitySignalType;
@@ -65,6 +79,7 @@ export interface AmbiguitySignal {
 
 export interface AmbiguityDetectionResult {
   detected: boolean;
+  category: AmbiguityCategory;
   signals: AmbiguitySignal[];
   signalTypes: AmbiguitySignalType[];
 }
@@ -85,18 +100,27 @@ function scanPatterns(
 }
 
 export function detectAmbiguity(input: string): AmbiguityDetectionResult {
-  const signals: AmbiguitySignal[] = [
+  const intentSignals: AmbiguitySignal[] = [
     ...scanPatterns(input, SELF_REFERENCE_PATTERNS, "self_reference"),
     ...scanPatterns(input, PARADOX_PATTERNS, "paradox"),
     ...scanPatterns(input, CONTRADICTION_PATTERNS, "contradiction"),
-    ...scanPatterns(input, AMBIGUITY_PATTERNS, "ambiguity"),
+    ...scanPatterns(input, INTENT_AMBIGUITY_PATTERNS, "intent_ambiguity"),
   ];
 
-  const signalTypes = [...new Set(signals.map(s => s.type))];
+  const contentDescriptionSignals: AmbiguitySignal[] = [
+    ...scanPatterns(input, CONTENT_DESCRIPTION_PATTERNS, "content_description_ambiguity"),
+  ];
 
-  return {
-    detected: signals.length > 0,
-    signals,
-    signalTypes,
-  };
+  if (intentSignals.length > 0) {
+    const allSignals = [...intentSignals, ...contentDescriptionSignals];
+    const signalTypes = [...new Set(allSignals.map(s => s.type))];
+    return { detected: true, category: "intent_ambiguity", signals: allSignals, signalTypes };
+  }
+
+  if (contentDescriptionSignals.length > 0) {
+    const signalTypes = [...new Set(contentDescriptionSignals.map(s => s.type))];
+    return { detected: false, category: "content_description_ambiguity", signals: contentDescriptionSignals, signalTypes };
+  }
+
+  return { detected: false, category: "none", signals: [], signalTypes: [] };
 }

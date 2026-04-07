@@ -3265,26 +3265,54 @@ async function advanceSessionInner(
           completionSignal: failSignal,
         };
       }
-      let ecreReport: { totalConflictPairs: number; resolvedCount: number; unresolvedCount: number; quarantinedClaims: number; memoryBlockedClaims: number } | null = null;
+      type EcreReportShape = { totalConflictPairs: number; resolvedCount: number; unresolvedCount: number; quarantinedClaims: number; memoryBlockedClaims: number };
+      let ecreReport: EcreReportShape | null = null;
       const ECRE_TIMEOUT_MS = 60_000;
+      const ECRE_TIMEOUT_MESSAGE = `ECRE conflict detection timed out after ${ECRE_TIMEOUT_MS / 1000}s`;
+      const ECRE_ABORTED_MESSAGE = "ECRE aborted by signal";
+      type EcreState = "pending" | "timed_out" | "aborted" | "resolved";
       try {
         const { runConflictDetection } = await import("./ecre/conflict-engine");
         const ecreAbort = new AbortController();
-        if (signal) {
-          signal.addEventListener("abort", () => ecreAbort.abort(), { once: true });
-        }
-        let ecreTimer: ReturnType<typeof setTimeout> | null = null;
-        try {
-          ecreReport = await Promise.race([
-            runConflictDetection(sessionId, ecreAbort.signal),
-            new Promise<never>((_, reject) => {
-              ecreTimer = setTimeout(() => { ecreAbort.abort(); reject(new Error(`ECRE conflict detection timed out after ${ECRE_TIMEOUT_MS / 1000}s`)); }, ECRE_TIMEOUT_MS);
-              ecreAbort.signal.addEventListener("abort", () => { if (ecreTimer) clearTimeout(ecreTimer); reject(new Error("ECRE aborted by signal")); }, { once: true });
-            }),
-          ]);
-        } finally {
-          if (ecreTimer) clearTimeout(ecreTimer);
-        }
+        ecreReport = await new Promise<EcreReportShape>((resolve, reject) => {
+          let ecreState: EcreState = "pending";
+          let ecreTimer: ReturnType<typeof setTimeout> | null = null;
+
+          function terminate(
+            state: Exclude<EcreState, "pending">,
+            error?: Error,
+            result?: EcreReportShape
+          ): void {
+            if (ecreState !== "pending") return;
+            ecreState = state;
+            if (ecreTimer) { clearTimeout(ecreTimer); ecreTimer = null; }
+            if (state === "resolved") {
+              resolve(result!);
+            } else {
+              reject(error!);
+            }
+          }
+
+          if (signal) {
+            signal.addEventListener("abort", () => {
+              ecreAbort.abort();
+              terminate("aborted", new Error(ECRE_ABORTED_MESSAGE));
+            }, { once: true });
+          }
+
+          ecreTimer = setTimeout(() => {
+            terminate("timed_out", new Error(ECRE_TIMEOUT_MESSAGE));
+            ecreAbort.abort();
+          }, ECRE_TIMEOUT_MS);
+
+          runConflictDetection(sessionId, ecreAbort.signal).then(
+            (result: EcreReportShape) => terminate("resolved", undefined, result),
+            (err: unknown) => terminate(
+              "aborted",
+              err instanceof Error ? err : new Error(String(err))
+            )
+          );
+        });
         await logSessionEvent(sessionId, "ecre_phase_complete", {
           totalConflictPairs: ecreReport.totalConflictPairs,
           resolvedCount: ecreReport.resolvedCount,
@@ -3293,7 +3321,8 @@ async function advanceSessionInner(
           memoryBlockedClaims: ecreReport.memoryBlockedClaims,
         });
       } catch (ecreErr: any) {
-        await logSessionEvent(sessionId, "ecre_error", { error: ecreErr?.message || String(ecreErr), timedOut: ecreErr?.message?.includes("timed out") });
+        const ecreErrMsg: string = ecreErr?.message || String(ecreErr);
+        await logSessionEvent(sessionId, "ecre_error", { error: ecreErrMsg, timedOut: ecreErrMsg === ECRE_TIMEOUT_MESSAGE });
       }
 
       const ecreInfo = ecreReport

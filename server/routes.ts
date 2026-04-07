@@ -360,25 +360,122 @@ interface PhaseTimeoutResult {
   timedOut: true;
 }
 
+function deriveFinalizationFailureReason(reason: string | undefined): string {
+  if (!reason) return "db_write_failed";
+  if (reason.includes("synthesizedOutput") || reason.includes("NULL or empty")) return "synthesized_output_missing";
+  if (reason.includes("status is") || reason.includes("status may have changed")) return "status_commit_failed";
+  if (reason.includes("not found")) return "db_write_failed";
+  return "db_write_failed";
+}
+
 async function gatedAtomicFinalize(sessionId: number, routeLength: number): Promise<{ success: boolean; reason?: string }> {
+  await storage.createAuditLog({
+    sessionId,
+    action: "finalization_extraction_started",
+    details: { routeLength, timestamp: Date.now() },
+  }).catch((e: unknown) => console.warn(`[FINALIZATION] Session ${sessionId}: audit log write failed (extraction_started):`, (e instanceof Error ? e.message : String(e))));
+
+  let gateResult: { finalStatus: string; outputStatus: string } | undefined;
   try {
     const { computeFinalizationGate } = await import("./lib/runtime/finalization-gate");
-    const gateResult = await computeFinalizationGate(sessionId);
+    gateResult = await computeFinalizationGate(sessionId);
     console.log(`[FINALIZATION-GATE] Session ${sessionId}: Pre-finalize gate computed — finalStatus=${gateResult.finalStatus}, outputStatus=${gateResult.outputStatus}`);
+    await storage.createAuditLog({
+      sessionId,
+      action: "finalization_extraction_result",
+      details: { finalStatus: gateResult.finalStatus, outputStatus: gateResult.outputStatus, timestamp: Date.now() },
+    }).catch((e: unknown) => console.warn(`[FINALIZATION] Session ${sessionId}: audit log write failed (extraction_result):`, (e instanceof Error ? e.message : String(e))));
+  } catch (gateErr: unknown) {
+    const gateErrMsg = gateErr instanceof Error ? gateErr.message : String(gateErr);
+    console.warn(`[FINALIZATION-GATE] Session ${sessionId}: computeFinalizationGate failed (non-fatal):`, gateErrMsg);
+    await storage.createAuditLog({
+      sessionId,
+      action: "finalization_extraction_result",
+      details: { error: gateErrMsg, timestamp: Date.now() },
+    }).catch(() => {});
+  }
 
-    const result = await storage.atomicFinalizeSession(sessionId, routeLength);
-    if (result.success) {
-      const { applyFinalizationGate } = await import("./lib/runtime/finalization-gate");
-      await applyFinalizationGate(sessionId);
-      console.log(`[FINALIZATION-GATE] Session ${sessionId}: Gate applied post-transition — finalStatus=${gateResult.finalStatus}, outputStatus=${gateResult.outputStatus}`);
+  await storage.createAuditLog({
+    sessionId,
+    action: "finalization_atomic_finalize_entered",
+    details: { timestamp: Date.now() },
+  }).catch((e: unknown) => console.warn(`[FINALIZATION] Session ${sessionId}: audit log write failed (atomic_finalize_entered):`, (e instanceof Error ? e.message : String(e))));
+
+  let result: { success: boolean; reason?: string };
+  try {
+    await storage.createAuditLog({
+      sessionId,
+      action: "finalization_db_write_attempted",
+      details: { timestamp: Date.now() },
+    }).catch((e: unknown) => console.warn(`[FINALIZATION] Session ${sessionId}: audit log write failed (db_write_attempted):`, (e instanceof Error ? e.message : String(e))));
+
+    result = await storage.atomicFinalizeSession(sessionId, routeLength);
+
+    await storage.createAuditLog({
+      sessionId,
+      action: "finalization_db_write_result",
+      details: { success: result.success, reason: result.reason ?? null, timestamp: Date.now() },
+    }).catch((e: unknown) => console.warn(`[FINALIZATION] Session ${sessionId}: audit log write failed (db_write_result):`, (e instanceof Error ? e.message : String(e))));
+  } catch (writeErr: unknown) {
+    const writeErrMsg = writeErr instanceof Error ? writeErr.message : String(writeErr);
+    console.error(`[FINALIZATION-GATE] Session ${sessionId}: atomicFinalizeSession threw:`, writeErrMsg);
+    await storage.createAuditLog({
+      sessionId,
+      action: "finalization_checkpoint_failed",
+      details: { namedReason: "db_write_failed", error: writeErrMsg, timestamp: Date.now() },
+    }).catch(() => {});
+    try {
+      await storage.updateSessionStatus(sessionId, "failed", routeLength);
+      await storage.updateSessionStandardError(sessionId, `db_write_failed: ${writeErrMsg}`);
+    } catch (recoverErr) {
+      console.error(`[FINALIZATION-GATE] Session ${sessionId}: recovery status write also failed:`, recoverErr);
     }
-    return result;
-  } catch (fgErr: unknown) {
-    const fgMsg = fgErr instanceof Error ? fgErr.message : String(fgErr);
-    console.error(`[FINALIZATION-GATE] Session ${sessionId}: Failed during gated finalization:`, fgMsg);
-    const result = await storage.atomicFinalizeSession(sessionId, routeLength);
+    return { success: false, reason: writeErrMsg };
+  }
+
+  if (result.success) {
+    if (gateResult) {
+      try {
+        const { applyFinalizationGate } = await import("./lib/runtime/finalization-gate");
+        await applyFinalizationGate(sessionId);
+        console.log(`[FINALIZATION-GATE] Session ${sessionId}: Gate applied post-transition — finalStatus=${gateResult.finalStatus}, outputStatus=${gateResult.outputStatus}`);
+      } catch (applyErr: unknown) {
+        console.warn(`[FINALIZATION-GATE] Session ${sessionId}: applyFinalizationGate failed (non-fatal):`, applyErr);
+      }
+    }
+    await storage.createAuditLog({
+      sessionId,
+      action: "finalization_completed_status_written",
+      details: { sessionId, routeLength, timestamp: Date.now() },
+    }).catch((e: unknown) => console.warn(`[FINALIZATION] Session ${sessionId}: audit log write failed (completed_status_written):`, (e instanceof Error ? e.message : String(e))));
     return result;
   }
+
+  // Atomic finalize returned !success — enforce terminal invariant.
+  // atomicFinalizeSession already writes status="failed" when synthesizedOutput is missing,
+  // but other failure modes (race condition, concurrent write) leave the session in a
+  // non-terminal state. Re-read the session and force to failed if not already terminal.
+  const namedReason = deriveFinalizationFailureReason(result.reason);
+  try {
+    const postFailSession = await storage.getSession(sessionId);
+    const postStatus = postFailSession?.status;
+    const terminalStatuses = new Set(["completed", "failed", "completed_with_errors", "knowledge_gap", "hardlocked", "hardlocked_reviewable", "degraded"]);
+    if (!postStatus || !terminalStatuses.has(postStatus)) {
+      console.error(`[FINALIZATION-GATE] Session ${sessionId}: Non-terminal status '${postStatus}' after failed atomicFinalizeSession — forcing failed (${namedReason})`);
+      await storage.updateSessionStatus(sessionId, "failed", routeLength);
+      await storage.updateSessionStandardError(sessionId, `${namedReason}: ${result.reason ?? "unknown"}`);
+    }
+  } catch (statusErr: unknown) {
+    console.error(`[FINALIZATION-GATE] Session ${sessionId}: Failed to enforce terminal invariant:`, statusErr);
+  }
+
+  await storage.createAuditLog({
+    sessionId,
+    action: "finalization_checkpoint_failed",
+    details: { namedReason, reason: result.reason ?? null, timestamp: Date.now() },
+  }).catch((e: unknown) => console.warn(`[FINALIZATION] Session ${sessionId}: audit log write failed (checkpoint_failed):`, (e instanceof Error ? e.message : String(e))));
+
+  return result;
 }
 
 async function runSequentialLoop(
