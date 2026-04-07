@@ -88,7 +88,7 @@ export interface ExecutionBudget {
 export const TIER_BUDGETS: Record<GovernorTier, ExecutionBudget> = {
   LOW: { maxCalls: 8, maxTimeMs: 120_000 },
   MEDIUM: { maxCalls: 18, maxTimeMs: 300_000 },
-  HIGH: { maxCalls: 36, maxTimeMs: 600_000 },
+  HIGH: { maxCalls: 36, maxTimeMs: 1_800_000 },
 };
 
 export const EXPRESS_BUDGET_OVERRIDE: ExecutionBudget = { maxCalls: 8, maxTimeMs: 20_000 };
@@ -897,13 +897,22 @@ export function checkBudgetExceeded(
   callCount: number,
   elapsedMs: number,
   routeProfile?: string,
+  progress?: { completedPhases: number; totalPhases: number },
 ): { exceeded: boolean; reason: string | null } {
   const budget = (routeProfile === "express") ? EXPRESS_BUDGET_OVERRIDE : TIER_BUDGETS[tier];
   if (callCount > budget.maxCalls) {
     return { exceeded: true, reason: `Call budget exceeded: ${callCount}/${budget.maxCalls} calls for ${tier} tier` };
   }
-  if (elapsedMs > budget.maxTimeMs) {
-    return { exceeded: true, reason: `Time budget exceeded: ${elapsedMs}ms/${budget.maxTimeMs}ms for ${tier} tier` };
+  let timeCeilingMs = budget.maxTimeMs;
+  if (progress && progress.completedPhases >= 3 && routeProfile !== "express") {
+    const avgMsPerPhase = elapsedMs / progress.completedPhases;
+    const remainingPhases = Math.max(0, progress.totalPhases - progress.completedPhases);
+    const estimatedTotalMs = elapsedMs + avgMsPerPhase * remainingPhases;
+    timeCeilingMs = Math.max(estimatedTotalMs + 300_000, budget.maxTimeMs);
+  }
+  if (elapsedMs > timeCeilingMs) {
+    const label = progress && progress.completedPhases >= 3 && routeProfile !== "express" ? "ETA-based" : "fixed";
+    return { exceeded: true, reason: `Time budget exceeded: ${elapsedMs}ms/${timeCeilingMs}ms for ${tier} tier (${label})` };
   }
   return { exceeded: false, reason: null };
 }

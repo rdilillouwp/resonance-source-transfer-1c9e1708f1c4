@@ -922,7 +922,7 @@ async function runSequentialLoop(
 
       const budgetLoopAI = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
       const budgetDecisionExempt = !!budgetLoopAI.isDecisionSession;
-      const budgetCheck = checkBudgetExceeded(governorTier, governorModelCallCount, Date.now() - governorLoopStartMs, routeProfile);
+      const budgetCheck = checkBudgetExceeded(governorTier, governorModelCallCount, Date.now() - governorLoopStartMs, routeProfile, { completedPhases: completedPhaseIds.size, totalPhases: routePhases.length });
       if (budgetCheck.exceeded && !budgetDecisionExempt) {
         console.log(`[GOVERNOR] Session ${sessionId}: Execution budget exceeded — ${budgetCheck.reason}. Terminating execution loop.`);
         await storage.createAuditLog({
