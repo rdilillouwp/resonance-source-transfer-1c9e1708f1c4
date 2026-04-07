@@ -1,0 +1,211 @@
+These are both real issues. Of the two, 561 is more operationally dangerous because it can kill otherwise healthy runs and then corrupt state while they’re still executing.
+
+My input:
+
+561 — Fix DB Timeout and Stale Cleanup Race Condition
+
+This is a good task, but I would tighten the mental model.
+
+You do not just have a stale cleanup bug and a pool bug. You have a liveness ownership problem plus a connection-lifetime problem.
+
+What looks right
+
+Task 1 is directionally correct. If the in-memory session-tracker says a session is live, the watchdog should not tombstone it. That is the right first guard.
+
+Task 2 is absolutely the big one. Holding a DB connection open while waiting 60+ seconds for AI is exactly how a 30-connection pool dies under concurrency.
+
+Task 3 is reasonable, but only as a cushion. Retry-with-backoff is not the primary fix. Releasing connections before AI waits is.
+
+Task 4 is also smart. Heartbeat reliability matters, especially on degraded or enforcement-blocked paths.
+
+What I would tighten
+
+1. Make session-tracker authoritative only for “currently executing,” not for everything
+Be careful not to accidentally let the in-memory tracker become a source of truth it cannot safely be.
+
+It is good for:
+	•	“this process is actively executing this session right now”
+
+It is not good for:
+	•	durable ownership across restarts
+	•	crash recovery truth
+	•	distributed coordination, if more than one process can run jobs
+
+So task 1 is good if the scope is strictly:
+	•	watchdog running in the same process
+	•	session-tracker only suppresses stale cleanup for sessions currently being executed in that same memory space
+
+If there is any chance of multiple workers/processes, say that explicitly or you risk papering over a distributed race with a local flag.
+
+2. Add a “don’t write after terminal” guard in the execution path
+Right now your description says the still-running thread kept writing and caused repeated "failed → in_progress" errors.
+
+That means the background thread learned too late, or not at all, that the session was already terminal.
+
+So beyond stopping the watchdog race, I would add a hard rule:
+	•	before each write, re-check whether the session is terminal
+	•	if terminal, stop execution and emit one named audit reason like EXECUTION_ABORTED_SESSION_ALREADY_TERMINAL
+
+That way even if some race still happens, the writer dies cleanly instead of thrashing the DB and logs.
+
+This is important. Otherwise task 1 reduces the probability of the race, but task 2/3 won’t stop the bad aftermath if it ever happens again.
+
+3. Task 2 should explicitly ban transaction scope across AI waits
+“Release DB connections during AI calls” is good, but I would phrase it even more concretely:
+	•	no DB transaction or checked-out client may remain open across external provider awaits
+
+That includes:
+	•	OpenAI calls
+	•	retries
+	•	sleep/backoff windows
+	•	any long-running async wait
+
+Because sometimes engineers stop holding a raw client but still accidentally hold an open transaction boundary in a wrapper.
+
+4. Task 3 should classify pool exhaustion as retryable infrastructure pressure
+Good idea overall, but be precise:
+	•	retry only connection-acquisition timeouts / pool exhaustion
+	•	do not blindly retry all DB errors
+
+Otherwise somebody will retry query bugs, constraint failures, bad SQL, or serialization problems and make things worse.
+
+Also: capped exponential backoff is fine, but make sure the retry wrapper logs:
+	•	attempt number
+	•	delay
+	•	operation name
+	•	final exhaustion
+
+Without that, future pool pressure will still be hard to diagnose.
+
+5. Task 4 should maybe be elevated
+This one reads a little softer than it should. If touchLastPhaseCompleted is skipped on degraded paths, that is not just a threshold check. That is a heartbeat integrity issue.
+
+I would reframe task 4 as:
+	•	audit and guarantee heartbeat updates on all forward-progress paths, including degraded/enforcement-blocked paths that still advance execution
+
+That is stronger than “verify.”
+
+What I think is still missing from 561
+
+I would add one more implementation task:
+
+Add a named liveness audit trail
+For example:
+	•	watchdog skipped cleanup because session-tracker says live
+	•	watchdog marked stale because not live and threshold exceeded
+	•	executor stopped because session already terminal
+	•	pool exhaustion retry attempt 1/2/3
+
+That will make this far easier to trust in prod.
+
+Priority inside 561
+	1.	Release DB connections during AI waits
+	2.	Guard stale cleanup against live sessions
+	3.	Add terminal-write guard in executor
+	4.	Guarantee heartbeat updates on all progress paths
+	5.	Add retry/backoff for pool acquisition timeouts
+
+That is the real order I’d think in.
+
+⸻
+
+560 — Fix Spine Integrity Gate Grounding Failures
+
+This task is also pointed at a real issue. The diagnosis is good: the grounding gate is confusing abstraction with drift.
+
+What looks right
+
+The central insight is correct:
+	•	abstract reasoning phases will naturally use vocabulary not present in the user’s literal text
+	•	that is not the same thing as hallucinating or going off-topic
+
+Task 1 is the correct first move. Before changing logic, figure out why the existing bypass failed.
+
+Task 3 is especially good. Hard fail is too harsh for borderline overlap on required analytical phases.
+
+What I would tighten
+
+1. Be very careful with “pass regardless of overlap ratio”
+That sentence in task 2 is the only part I don’t fully trust.
+
+For non-evidence phases with a substantive spine, saying grounding should pass regardless of overlap ratio is probably too broad. That creates a loophole where a phase can go off the rails in polished language and still pass because it is “substantive.”
+
+The actual rule should be closer to:
+	•	analytical phases may pass with low lexical overlap if they show strong semantic continuity with the user’s problem
+	•	hard fail should require stronger evidence of disconnection than just vocabulary divergence
+
+Even if you cannot do deep semantic scoring here, you want the plan phrased around topic continuity, not “substantive text automatically wins.”
+
+Otherwise this may overcorrect.
+
+2. Separate “thin spine” from “abstract spine”
+Your task hints at this, but I would make it explicit. There are really three cases:
+	•	thin/useless spine
+	•	substantive but abstract spine
+	•	substantive and clearly unrelated spine
+
+The system should not treat cases 2 and 3 the same.
+
+That means the gate should probably consider:
+	•	phase type
+	•	spine substance/length
+	•	overlap
+	•	maybe whether the spine contains recognized domain-appropriate abstractions
+
+Not all low-overlap outputs are equal.
+
+3. Task 3 is good, but define degraded more concretely
+You say medium-overlap should degrade, not fail. Good. But I’d define when degraded is allowed:
+	•	substantive spine present
+	•	non-evidence phase
+	•	no contradiction with the user’s topic
+	•	low overlap but nonzero topical continuity indicators
+
+And reserve hard fail for:
+	•	zero overlap plus thin/empty spine
+	•	obviously unrelated domain shift
+	•	clearly hallucinated content
+
+That keeps degraded from becoming a lazy “let everything through” bucket.
+
+4. Add at least one true-failure regression case
+Your test fixture should not just prove the bypass works on abstract questions. It should also prove the gate still fails a truly unrelated spine.
+
+Otherwise you only test the widening, not the preserved protection.
+
+So I’d want:
+	•	one abstract analytical input that should pass or degrade
+	•	one truly off-topic spine that should hard fail
+
+My biggest caution on 560
+
+Do not let “analytical phases” become a magic exemption. The real fix is not “analysis gets a free pass.” The real fix is:
+	•	evidence phases need stricter grounding
+	•	analytical phases need grounding that tolerates abstraction without tolerating drift
+
+That distinction matters.
+
+⸻
+
+Overall read
+
+561 is the more urgent production hardening task. It can actively kill sessions and create cascading state corruption.
+
+560 is more about quality and over-enforcement, but it can still poison runs badly if required phases get blocked and degraded all the way down.
+
+If I were tightening these into implementation-ready tasks, my main edits would be:
+
+For 561:
+	•	add a write-side guard that stops execution if the session is already terminal
+	•	explicitly forbid holding a DB client or transaction across provider waits
+	•	treat pool timeout as a narrowly retryable error class
+	•	turn heartbeat verification into a heartbeat guarantee
+	•	add named liveness audit events
+
+For 560:
+	•	avoid “pass regardless of overlap ratio”
+	•	distinguish abstract-but-grounded from substantive-but-unrelated
+	•	define degraded more concretely
+	•	add a true-failure regression case alongside the abstract-pass case
+
+These are both good tasks. 561 just needs a little more protection against edge cases, and 560 needs to avoid overcorrecting into a loophole.

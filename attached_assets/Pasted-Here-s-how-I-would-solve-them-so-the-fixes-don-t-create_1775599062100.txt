@@ -1,0 +1,615 @@
+Here’s how I would solve them so the fixes don’t create new failures.
+
+The pattern is the same across all of them: do not “patch the symptom.” Redesign the decision boundary so only one component owns the truth, make repeated execution safe, and add a hard stop if the system ever drifts into an impossible state.
+
+⸻
+
+1. #560 — Spine integrity gate grounding failures
+
+What is actually broken
+
+The current grounding gate is using the wrong idea of “grounded.”
+
+Right now it is acting like:
+	•	user input uses words A, B, C
+	•	generated spine uses words X, Y, Z
+	•	overlap is low
+	•	therefore output is off-topic
+
+That logic works for literal extraction or factual recall phases. It fails badly for analytical phases, because good reasoning often abstracts upward from the user’s wording.
+
+So the true problem is not “low overlap.” The true problem is that the gate cannot distinguish:
+	•	abstract but grounded
+	•	thin and useless
+	•	substantive but wrong domain
+
+Those are three different things, but the gate is collapsing them into one failure bucket.
+
+The failure-proof way to solve it
+
+A. Split grounding into two questions instead of one
+
+Do not ask only:
+	•	“How much lexical overlap is there?”
+
+Ask two separate questions:
+	1.	Is the spine substantive?
+	2.	Is the spine still operating in the same problem domain as the user’s request?
+
+That immediately gives you a stronger model.
+
+Because then:
+	•	low overlap + strong domain alignment = likely okay
+	•	low overlap + weak substance = fail
+	•	low overlap + wrong domain = fail
+
+That is much safer than treating overlap as the whole truth.
+
+B. Create explicit grounding categories
+
+I would not let this return a vague boolean only. Internally it should classify into something like:
+	•	literal_overlap_grounded
+	•	substantive_abstract_grounded
+	•	thin_or_empty_spine
+	•	substantive_off_topic
+
+Then the verdict layer can map those categories to:
+	•	pass
+	•	degraded
+	•	fail
+
+That is important because the current system is probably losing information too early.
+
+C. Separate “substance” from “length”
+
+A long answer is not automatically substantive.
+
+A spine should only count as substantive if it has all three:
+	•	enough meaningful concepts/entities
+	•	more than one logical statement
+	•	non-filler structure
+
+That prevents a polished hallucination from getting a free pass.
+
+D. Add domain alignment instead of “substantive always passes”
+
+This is the weak point in most fixes.
+
+You do not want:
+	•	“if non-evidence phase and spine has 5 entities, pass regardless of overlap”
+
+That is dangerous. It lets wrong but articulate content through.
+
+You want:
+	•	“if non-evidence phase and spine is substantive and domain-aligned, then low overlap alone cannot hard-fail it”
+
+That is the safer rule.
+
+E. Change enforcement severity for borderline analytical cases
+
+Hard fail is too strong for many analytical outputs.
+
+I would define the behavior like this:
+	•	Pass
+	•	strong literal overlap, or
+	•	strong domain alignment with substantive analytical content
+	•	Degraded
+	•	substantive content
+	•	low/medium overlap
+	•	still domain-aligned
+	•	no hallucination indicators
+	•	Fail
+	•	thin/empty spine
+	•	clearly unrelated domain
+	•	obviously hallucinated or non-responsive output
+
+That keeps the gate protective without turning it into a run-killer.
+
+F. Make semantic verify and grounding gate agree on roles
+
+Right now you have one system saying:
+	•	“grounding=false, fail”
+
+and another saying:
+	•	“coherence=9/10, pass”
+
+That contradiction is telling you the systems are measuring different things but one of them is being treated as more authoritative than it should be.
+
+The solution is not to merge them. The solution is to define their jobs clearly:
+	•	semantic verify answers: “is this output coherent and internally valid?”
+	•	grounding gate answers: “is this output still about the user’s problem?”
+
+Then the enforcement policy should reflect that difference:
+	•	coherence pass + grounding degraded = warn, don’t block required phase
+	•	coherence pass + grounding fail only if output is clearly off-topic or empty
+
+That makes the two systems complementary instead of contradictory.
+
+Backstops that prevent new failures
+
+To make this fix safe, I would add:
+	•	one regression test where abstract reasoning with new vocabulary passes or degrades
+	•	one regression test where thin filler still fails
+	•	one regression test where a polished but unrelated spine still fails
+	•	one test proving evidence-heavy phases remain stricter than analytical phases
+
+That way the fix cannot quietly become a loophole.
+
+⸻
+
+2. #561 — DB timeout and stale cleanup race condition
+
+What is actually broken
+
+You have three failures layered together:
+	1.	watchdog killed a live session
+	2.	the executor kept writing after the session was already terminal
+	3.	DB connections were being held during long external waits, starving the pool
+
+That means the real issue is not just “cleanup raced execution” or “pool was too small.”
+
+It is a broader systems problem:
+	•	no single liveness authority
+	•	poor connection lifetime discipline
+	•	no write-side kill switch
+
+The failure-proof way to solve it
+
+A. Make liveness ownership explicit
+
+The watchdog must not guess whether a session is stale if the same process already knows it is actively executing it.
+
+So I would define:
+	•	the same-process session-tracker is authoritative only for:
+	•	“this process is currently executing this session”
+
+Not for:
+	•	cross-process truth
+	•	restart recovery
+	•	durable ownership
+
+Then the watchdog rule becomes:
+	•	before marking stale, restoring token, or terminalizing
+	•	check session-tracker
+	•	if session is live in this process, skip cleanup entirely
+
+That closes the direct race.
+
+B. Add a write-side terminal guard
+
+This is non-negotiable.
+
+Even if the watchdog race is fixed, some future bug could still terminalize the session. If the executor keeps writing afterward, you get state thrash and repeated blocked transitions again.
+
+So before every state-mutating write:
+	•	verify the session is not terminal
+	•	if terminal, stop execution immediately
+	•	emit one named reason like EXECUTION_ABORTED_SESSION_ALREADY_TERMINAL
+
+That means even if liveness detection fails somewhere else, the executor cannot keep corrupting state.
+
+This is the backstop that keeps one bug from becoming three bugs.
+
+C. Forbid holding clients or transactions across provider waits
+
+This is the main pool fix.
+
+The wrong pattern is:
+	•	acquire DB client
+	•	read state
+	•	await OpenAI for 60 seconds
+	•	write result
+	•	release
+
+That turns every slow phase into a hostage situation for the pool.
+
+The required pattern is:
+	•	acquire client
+	•	read what you need
+	•	commit/close any transaction
+	•	release client
+	•	await provider
+	•	acquire fresh client
+	•	write result
+	•	release
+
+And this must apply not only to the obvious provider call but also to:
+	•	retry sleeps
+	•	backoff sleeps
+	•	any external polling or wait
+
+The hard invariant should be:
+	•	no checked-out DB client survives an external wait
+	•	no open transaction survives an external wait
+
+That is how you stop pool starvation at the source.
+
+D. Retry narrowly on acquisition timeout only
+
+Retry-with-backoff is fine, but only for the exact class of error that means temporary infrastructure pressure.
+
+Retry only:
+	•	pool connection acquisition timeout
+
+Do not retry:
+	•	bad SQL
+	•	constraint failures
+	•	logic bugs
+	•	serialization failures
+	•	anything that is not likely to succeed on the next attempt
+
+Otherwise the retry layer becomes a bug amplifier.
+
+E. Guarantee heartbeat updates on every forward-progress path
+
+This is subtle but critical.
+
+If execution is still advancing, the watchdog must see progress even if:
+	•	the phase degraded
+	•	an enforcement gate logged a warning
+	•	a non-fatal block occurred but the run continued
+
+So heartbeat must mean:
+	•	“the executor moved forward”
+not
+	•	“the executor produced a perfect result”
+
+That prevents false staleness during degraded but still live runs.
+
+F. Make startup cleanup safe under duplicate cold starts
+
+This is adjacent but important.
+
+If startup maintenance can run twice during a bounce or hot restart, any destructive cleanup must be idempotent and ownership-aware.
+
+That means orphan cleanup must not just say:
+	•	“I don’t see an active request right now, so it’s orphaned”
+
+It must have stronger evidence before acting.
+
+Otherwise deploy-time bounces can create fake orphan cleanup on live work.
+
+Backstops that prevent new failures
+
+I would require:
+	•	audit events when watchdog skips cleanup because session is live
+	•	audit events when executor aborts because session is already terminal
+	•	retry logs for pool timeout attempts
+	•	a concurrency test with slow provider waits proving pool does not exhaust
+	•	a live-session test proving watchdog does not tombstone tracked sessions
+
+That gives you both runtime safety and postmortem visibility.
+
+⸻
+
+3. Route phase count inconsistency across endpoints
+
+What is actually broken
+
+You have two endpoints telling different stories about the same session because one is using stale route metadata and the other is using live adapted route metadata.
+
+That means the system has no single final truth for:
+	•	“how many phases did this session actually have?”
+
+The UI bug is just the visible symptom.
+
+The failure-proof way to solve it
+
+A. Persist a canonical final route count
+
+Once route adaptation changes the route, that final route phase count needs to become durable session metadata.
+
+Not reconstructed on the fly differently in different places.
+Not guessed from original plan in one endpoint and current status in another.
+
+There should be one persisted field or one canonical derivation path.
+
+B. Make both endpoints read the same source
+
+The history endpoint and status endpoint must not each calculate route counts independently.
+
+One source of truth.
+Two consumers.
+
+That removes the class of bug, not just the single mismatch.
+
+C. Freeze final route metadata when the route stabilizes
+
+If adaptation can add/remove phases during execution, then the system needs a clear moment when the route metadata is updated and becomes the current truth.
+
+Otherwise “original route” and “current route” drift forever.
+
+Backstops that prevent new failures
+	•	test an adapted route session where phase count changes mid-run
+	•	assert both endpoints return the same routePhaseCount
+	•	assert completed count can never exceed route phase count
+
+That last one is a good invariant check for the UI and backend alike.
+
+⸻
+
+4. Double cold-start / duplicate orphan cleanup
+
+What is actually broken
+
+The dangerous part is not that two startups happened. That can be normal in deployment environments.
+
+The dangerous part is that startup routines appear willing to do destructive cleanup twice without proving exclusive ownership or idempotency.
+
+So the real bug is:
+	•	startup maintenance is not safe under duplicate execution
+
+The failure-proof way to solve it
+
+A. Make startup maintenance idempotent
+
+If orphan cleanup runs twice, the second run should do no harm.
+
+That means:
+	•	repeated cleanup on the same target should not produce different outcomes
+	•	cleanup should verify current ownership before acting
+	•	cleanup should be safe if another instance already processed the same candidate
+
+B. Add a startup lock or lease for destructive maintenance
+
+Non-destructive checks can run multiple times.
+Destructive startup maintenance should not.
+
+So I would separate startup tasks into:
+	•	safe repeatable boot checks
+	•	exclusive cleanup tasks
+
+Then guard the exclusive tasks behind a lock, lease, or equivalent single-run protection.
+
+C. Do not classify work as orphaned based on weak evidence
+
+A process restart window is exactly when evidence is weakest.
+
+So orphan cleanup must require more than:
+	•	“this looks old”
+	•	“I didn’t see a current owner immediately”
+
+It should require durable evidence that no live process still owns the work.
+
+Backstops that prevent new failures
+	•	hot-restart test where startup runs twice
+	•	assert orphan cleanup does not touch a live or recently-owned session
+	•	assert repeated cleanup invocation is harmless
+
+⸻
+
+5. PayPal webhook verification disabled
+
+What is actually broken
+
+This is a trust-boundary failure.
+
+If billing-affecting webhook events are processed without cryptographic verification, then the system is accepting claims about payment state without proving they came from PayPal.
+
+That is a security problem, not just configuration drift.
+
+The failure-proof way to solve it
+
+A. Fail closed in production
+
+If production webhook verification config is missing, the system should not process billing-changing webhook events.
+
+Not warn.
+Not “temporarily continue.”
+Not log and proceed.
+
+Fail closed.
+
+B. Make verification success a required precondition
+
+Webhook processing should look like:
+	•	receive event
+	•	verify signature/authenticity
+	•	only then parse and apply business effects
+
+Not:
+	•	receive event
+	•	parse event
+	•	best-effort verify later
+
+The verification gate must sit before any state mutation.
+
+C. Make startup validation environment-sensitive
+
+In production:
+	•	missing webhook verification config should be startup-fatal or at least disable the webhook consumer entirely
+
+In local development:
+	•	it can warn or use mocks
+
+That keeps the system usable for dev without allowing insecure prod behavior.
+
+D. Treat all billing-state changes as protected operations
+
+Anything that can:
+	•	activate access
+	•	cancel access
+	•	mark payment complete
+	•	create dispute state
+
+must require verified webhook authenticity.
+
+Backstops that prevent new failures
+	•	test unverified webhook is rejected
+	•	test verified webhook is accepted
+	•	test production boot fails or disables webhook handling when verification config is missing
+
+This is the kind of issue where the backstop matters as much as the fix.
+
+⸻
+
+6. link-sessions 400 on every admin login
+
+What is actually broken
+
+The frontend is making a speculative call without checking whether there is anything to link.
+
+That is low severity, but it creates:
+	•	noisy logs
+	•	wasted round-trips
+	•	false error signal around auth
+
+The failure-proof way to solve it
+
+There are two safe approaches.
+
+Option A: Fix it in the frontend
+
+Only call link-sessions if invite-linking state actually exists.
+
+This is cleaner and avoids unnecessary traffic.
+
+Option B: Make the backend endpoint safely no-op
+
+If the frontend intentionally calls speculatively, then the backend should respond with a harmless no-op result instead of a 400 for “nothing to do.”
+
+That keeps logs clean and makes the API more tolerant.
+
+The better choice depends on whether speculative calling is part of the intended design.
+
+Backstops that prevent new failures
+	•	login flow test with no invite session
+	•	assert no visible error and no noisy failure logging
+	•	if frontend fix: assert no request is made
+	•	if backend fix: assert response is benign no-op
+
+⸻
+
+7. Semantic verify running twice on the same phase
+
+What is actually broken
+
+A verification step appears to be running more than once for the same phase output version.
+
+That means one of these is probably true:
+	•	duplicate call sites
+	•	retry path missing idempotency
+	•	completion hook firing twice
+	•	same output version not being uniquely tracked
+
+This matters because duplicate verification can be a symptom of a broader phase-completion re-entry problem.
+
+The failure-proof way to solve it
+
+A. Define what “same verification unit” means
+
+You need an idempotency key, probably based on:
+	•	session id
+	•	phase id
+	•	output version or checksum
+
+Then the rule becomes:
+	•	a given verification unit may be processed once
+
+B. Enforce idempotency at the verification boundary
+
+Before running semantic verify:
+	•	check whether this exact phase-output version has already been verified
+	•	if yes, skip duplicate execution
+
+This is much safer than trying to infer from timing or logs afterward.
+
+C. Audit all call paths into semantic verify
+
+Even with the idempotency guard, you still want to find the double caller.
+The guard prevents damage.
+The audit removes waste.
+
+That is the right order:
+	1.	stop duplicate effects
+	2.	then clean up duplicate causes
+
+Backstops that prevent new failures
+	•	test duplicate completion signal does not trigger second semantic verify for same output version
+	•	test a genuinely new output version does trigger a fresh verify
+
+That keeps idempotency from blocking legitimate re-runs.
+
+⸻
+
+The overall design pattern that prevents failures
+
+If I wanted to solve all of these without creating new ones, I would apply the same framework everywhere.
+
+1. Define a single authority
+
+Examples:
+	•	session-tracker for same-process active execution
+	•	canonical persisted route phase count
+	•	verification gate as the only place webhooks can become trusted
+	•	idempotency key as the only authority for “already verified”
+
+2. Define hard invariants
+
+Examples:
+	•	no DB client or transaction survives an external wait
+	•	no executor write occurs after terminal state
+	•	completed count cannot exceed route phase count
+	•	unverified billing webhook cannot change state
+	•	a phase-output version can only be semantically verified once
+
+3. Add a backstop
+
+Examples:
+	•	write-side terminal guard
+	•	idempotency check
+	•	fail-closed webhook behavior
+	•	degraded instead of hard fail for borderline grounded analytical output
+
+4. Add observability at the decision boundary
+
+Examples:
+	•	why grounding classified the spine the way it did
+	•	why watchdog skipped or acted
+	•	why a webhook was rejected
+	•	why semantic verify was skipped as duplicate
+
+5. Test both directions
+
+Not just:
+	•	“the bug is fixed”
+
+Also:
+	•	“the protection still works”
+	•	“the fix does not open a loophole”
+
+That is what makes a fix durable instead of just passing today’s case.
+
+⸻
+
+If I were implementing in order
+
+I would handle them in this order:
+	1.	PayPal webhook verification
+because it is a live trust-boundary/security issue
+	2.	#561 liveness + pool + terminal write guard
+because it can kill sessions and corrupt execution state
+	3.	#560 grounding gate
+because it is poisoning runs from phase_1 onward
+	4.	startup/orphan cleanup safety
+because deploy-time correctness issues can create hard-to-debug run corruption
+	5.	route phase count consistency
+because it damages correctness and UI trust
+	6.	semantic verify idempotency
+because duplicate work can hint at deeper completion-path issues
+	7.	link-sessions speculative 400
+because it is noise, not a core risk
+
+⸻
+
+The shortest honest summary
+
+To solve these without failures:
+	•	make one component own the truth
+	•	make invalid state transitions impossible
+	•	make repeated execution harmless
+	•	fail closed at trust boundaries
+	•	add a hard stop when the system detects it is already too late
+	•	test both the fix and the guardrail
+
+That is the difference between “it works on this incident” and “this class of incident is actually closed.”

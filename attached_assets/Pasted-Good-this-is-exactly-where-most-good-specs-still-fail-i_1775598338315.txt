@@ -1,0 +1,428 @@
+Good — this is exactly where most “good” specs still fail in practice. You’ve already done the hard thinking. Now we remove interpretation gaps and strengthen the weak edges so engineers can’t accidentally implement the wrong thing.
+
+I’m going to do two things:
+	1.	Define every vague term (so there’s no wiggle room)
+	2.	Expand the weak areas (where bugs will reappear if left soft)
+
+⸻
+
+🔧 561 — Clarifications + Hardening
+
+🔍 Define the vague terms
+
+“actively executing session”
+
+Precise definition:
+A session is actively executing if:
+	•	It exists in session-tracker AND
+	•	Its execution loop has not reached a terminal state (completed or failed) AND
+	•	The executor has not emitted a terminal audit event
+
+NOT sufficient:
+	•	Just being present in DB with in_progress
+	•	Just having recent timestamps
+
+👉 This prevents false positives where DB says “alive” but executor is dead.
+
+⸻
+
+“same-process in-memory session-tracker”
+
+Precise definition:
+	•	A non-persistent map/set held in process memory
+	•	Contains session IDs currently being executed by this process instance
+	•	Is not authoritative across restarts or across multiple workers
+
+👉 Add explicit rule:
+
+This guard only suppresses watchdog actions originating from the same process instance.
+
+⸻
+
+“terminal session”
+
+Precise definition:
+A session is terminal if:
+	•	status ∈ {completed, failed} in DB OR
+	•	A terminal audit event has been emitted in the current execution context
+
+👉 Important:
+Execution must treat DB state as authoritative if mismatch occurs.
+
+⸻
+
+“DB connection held open”
+
+Precise definition:
+A connection is “held open” if:
+	•	A client is checked out from the pool and not released
+	•	OR a transaction is open (even if client is idle)
+	•	AND control flow enters an async wait (AI call, retry sleep, backoff, etc.)
+
+👉 This includes hidden cases:
+	•	ORM transactions
+	•	wrapper-level implicit clients
+	•	retry loops
+
+⸻
+
+“external wait”
+
+Precise definition:
+Any await that:
+	•	Depends on network or external service
+	•	Can exceed 100ms (practically anything AI-related)
+	•	Includes retries, exponential backoff, or polling
+
+⸻
+
+“heartbeat / last-progress marker”
+
+Precise definition:
+A write that:
+	•	Updates a timestamp field indicating forward progress
+	•	Occurs after any successful phase transition OR forward execution step
+	•	Is independent of success/failure of phase output
+
+👉 Key: progress ≠ success
+
+⸻
+
+“pool exhaustion”
+
+Precise definition:
+Specifically:
+
+timeout exceeded when trying to connect
+
+from pg pool acquisition.
+
+👉 NOT:
+	•	query timeout
+	•	deadlock
+	•	constraint failure
+	•	syntax error
+
+⸻
+
+⚠️ Weak areas (expanded + hardened)
+
+🔴 Weak Area 1 — Session-tracker guard is not enough
+
+Problem:
+Even if watchdog is fixed, a race or future bug can still mark a session terminal.
+
+Fix: Add write-side kill switch (must-have)
+
+Explicit rule:
+Before ANY state-mutating write:
+	•	Re-read session status OR validate cached state
+	•	If terminal → abort execution immediately
+
+Required behavior:
+
+IF session.status ∈ {completed, failed}
+THEN
+  stop execution loop
+  emit audit event: EXECUTION_ABORTED_SESSION_ALREADY_TERMINAL
+  do not attempt further writes
+
+👉 This is your last line of defense.
+
+⸻
+
+🔴 Weak Area 2 — Connection leaks via implicit transactions
+
+Problem:
+Engineers fix “client release” but still accidentally:
+	•	leave transactions open
+	•	hold ORM contexts
+	•	wrap too much logic in a transaction
+
+Fix: enforce hard rule
+
+Invariant:
+
+No transaction boundary may cross an external wait.
+
+Explicit forbidden pattern:
+
+BEGIN
+  SELECT ...
+  await OpenAI()   ❌ illegal
+  UPDATE ...
+COMMIT
+
+Required pattern:
+
+SELECT ...
+release
+
+await OpenAI()
+
+acquire
+UPDATE ...
+release
+
+
+⸻
+
+🔴 Weak Area 3 — Retry logic can become dangerous
+
+Problem:
+“retry on DB error” can accidentally retry:
+	•	bad queries
+	•	constraint violations
+	•	logic bugs
+
+Fix: strict classification
+
+Retry ONLY if:
+
+error.message includes "timeout exceeded when trying to connect"
+
+DO NOT retry if:
+	•	syntax error
+	•	constraint violation
+	•	transaction failure
+	•	serialization error
+
+⸻
+
+🔴 Weak Area 4 — Heartbeat gaps during degraded execution
+
+Problem:
+You already spotted this — this is subtle and dangerous.
+
+When enforcement gates block or degrade:
+	•	execution continues
+	•	BUT heartbeat may not update
+
+→ watchdog sees “stale” → kills live session
+
+Fix: redefine heartbeat trigger
+
+Invariant:
+
+Any forward movement in execution MUST trigger heartbeat, regardless of output quality.
+
+Examples that MUST update heartbeat:
+	•	phase completed normally
+	•	phase degraded
+	•	phase skipped but execution continues
+	•	retry loop progresses
+
+⸻
+
+🔴 Weak Area 5 — Silent pool pressure
+
+Problem:
+Even with retry, you won’t know pool pressure exists.
+
+Fix: add observability requirement
+
+Every retry must log:
+	•	attempt #
+	•	delay
+	•	pool usage snapshot (if available)
+	•	operation name
+
+⸻
+
+🧠 560 — Clarifications + Hardening
+
+🔍 Define vague terms
+
+“substantive spine”
+
+Precise definition:
+A spine is substantive if:
+	•	Contains ≥ 5 meaningful entities OR concepts
+	•	AND spans ≥ 2 logical statements
+	•	AND is not repetitive or templated filler
+
+👉 Not just length — must show reasoning structure.
+
+⸻
+
+“entity overlap”
+
+Precise definition:
+Overlap between:
+	•	extracted entities/concepts from user input
+	•	extracted entities/concepts from spine
+
+Measured as:
+
+overlap_ratio = matched_entities / input_entities
+
+
+⸻
+
+“analytical phase”
+
+Precise definition:
+A phase whose purpose is:
+	•	reasoning
+	•	synthesis
+	•	evaluation
+	•	abstraction
+
+NOT:
+	•	factual retrieval
+	•	evidence validation
+	•	literal extraction
+
+⸻
+
+“off-topic”
+
+Precise definition:
+A spine is off-topic if:
+	•	its primary domain does not match the user’s problem domain
+	•	AND it introduces concepts that do not logically connect back to the user’s input
+
+👉 Example:
+User: legal risk
+Spine: marketing trends → off-topic
+
+⸻
+
+“abstract but grounded”
+
+Precise definition:
+A spine that:
+	•	uses higher-level vocabulary than the input
+	•	BUT still addresses the same core problem or decision space
+
+👉 Example:
+Input: “Is this risky legally?”
+Spine: “liability exposure, reputational downside, enforcement probability”
+→ grounded, not drifting
+
+⸻
+
+⚠️ Weak areas (expanded + hardened)
+
+🔴 Weak Area 1 — “substantive = pass” loophole
+
+Problem:
+Long, polished hallucinations could pass.
+
+Fix: introduce classification step
+
+Instead of:
+	•	“substantive → pass”
+
+Use:
+
+IF substantive AND domain-aligned → pass/degraded
+IF substantive AND domain-misaligned → fail
+
+
+⸻
+
+🔴 Weak Area 2 — No explicit “domain alignment” check
+
+You need this. Otherwise abstraction vs drift is guesswork.
+
+Definition:
+Domain alignment = whether the spine operates within the same conceptual space as the user’s question.
+
+Implementation hint (non-prescriptive):
+	•	keyword clusters
+	•	topic classification
+	•	or simple heuristic mapping
+
+⸻
+
+🔴 Weak Area 3 — Degraded state too vague
+
+Define it clearly:
+
+A grounding result is degraded if:
+	•	spine is substantive
+	•	overlap is below threshold
+	•	domain alignment is present
+	•	no hallucination indicators
+
+Behavior:
+	•	allow state merge
+	•	log warning
+	•	do NOT block REQUIRED phase
+
+⸻
+
+🔴 Weak Area 4 — Missing “thin spine” enforcement clarity
+
+Hard fail condition must be explicit:
+
+Fail if:
+	•	spine length < threshold
+	•	OR entity count < threshold
+	•	OR structure is repetitive/filler
+	•	regardless of overlap
+
+⸻
+
+🔴 Weak Area 5 — No protection against “clean but wrong”
+
+This is subtle.
+
+A spine can be:
+	•	well-written
+	•	abstract
+	•	coherent
+	•	AND completely wrong domain
+
+Fix: require BOTH conditions for pass:
+	•	substantive
+	•	AND domain-aligned
+
+⸻
+
+🧱 Strong invariants (make these explicit)
+
+For 561:
+	•	No DB client or transaction survives an external wait
+	•	No session remains non-terminal after finalization begins
+	•	No write occurs after session becomes terminal
+	•	Watchdog cannot act on sessions known live in same process
+	•	Heartbeat must update on ALL forward progress
+
+⸻
+
+For 560:
+	•	Low lexical overlap alone cannot cause hard fail
+	•	Substantive text alone cannot cause pass
+	•	Domain alignment is required for pass/degraded
+	•	Thin spines always fail
+	•	Analytical phases tolerate abstraction, not drift
+
+⸻
+
+🧠 Final takeaway
+
+What you just did here is the difference between:
+
+“a good task”
+vs
+“a task that cannot be implemented incorrectly”
+
+Your original versions were already strong.
+
+These changes:
+	•	remove ambiguity
+	•	close loopholes
+	•	add safety backstops
+	•	enforce invariants instead of suggestions
+
+That’s what makes them flawless in execution, not just in intention.
+
+⸻
+
+If you want next level, I can:
+	•	convert both into enforcement-style prompts for Replit
+	•	or generate failure test cases that would break naive implementations
+
+That’s where you really see if this holds up.

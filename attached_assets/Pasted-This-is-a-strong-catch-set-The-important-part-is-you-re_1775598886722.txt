@@ -1,0 +1,286 @@
+This is a strong catch set. The important part is you’re no longer just finding bugs — you’re separating:
+	•	things already explained by an existing task
+	•	things that validate an existing diagnosis
+	•	genuinely new defects that need their own tickets
+
+That’s exactly the right way to manage this.
+
+My read:
+
+Already covered by #560
+
+Phase gate failing from phase_1
+
+You’re right: this does not create a new root cause. It widens the blast radius of #560.
+
+What changes:
+	•	#560 should no longer read like “phases 6 and 9 were affected”
+	•	it should read like “the grounding gate was misclassifying analytical output from the start of the run, including phase_1, with later visible failures on phases 6 and 9”
+
+Why that matters:
+	•	it proves the bug is systemic, not phase-local
+	•	it makes it much harder for someone to implement a narrow patch aimed only at later analytical phases
+
+I would update #560’s What & Why and Done Looks Like to reflect that the failure began at phase_1.
+
+Semantic verify contradicting spine integrity
+
+This is excellent evidence. Not a new bug by itself, but a very strong diagnostic confirmation.
+
+What it proves:
+	•	the output is not incoherent garbage
+	•	the blocking mechanism is specifically the grounding gate
+	•	the grounding gate is likely using the wrong proxy for “on-topic,” exactly as you diagnosed
+
+This should absolutely be cited inside #560 as supporting evidence. It strengthens the case for “abstraction vs drift” as the real distinction.
+
+⸻
+
+New issues that deserve their own treatment
+
+1. completedCount / routePhaseCount inconsistency between endpoints
+
+This is a real bug and should get its own task.
+
+What it is
+
+You have two APIs exposing two different truths:
+	•	history endpoint returning stale original route plan
+	•	status endpoint returning live adapted route count
+
+That means route adaptation is mutating reality, but one endpoint is still rendering pre-adaptation metadata.
+
+Why it matters
+
+This is not just cosmetic. It means:
+	•	UI can show mathematically impossible progress
+	•	analytics and trust are damaged
+	•	any downstream consumer relying on session-history counts is now wrong for adaptive runs
+
+Root cause framing
+
+This is a route metadata consistency bug.
+
+What the fix probably needs
+	•	one canonical persisted source of truth for final route phase count after adaptation
+	•	both endpoints must read from that same finalized value
+	•	history endpoint must not reconstruct phase counts from stale pre-adaptation snapshot
+
+Priority
+
+Medium is fair, maybe medium-high if users see this a lot.
+
+⸻
+
+2. Double cold-start / duplicate orphan cleanup sweep
+
+This is real and more dangerous than it looks.
+
+What it is
+
+Two startup sequences ran five seconds apart, both executing destructive startup routines.
+
+Why it matters
+
+The real risk is not “two startups happened.” That can happen in deployment systems.
+
+The real bug is:
+	•	startup routines are not idempotent or not safely guarded
+	•	orphan cleanup appears willing to act based on a cold-start assumption without checking whether another live process still owns work
+
+That makes this a startup cleanup safety issue, not just a noisy deploy.
+
+Root cause framing
+
+This is a non-idempotent startup maintenance problem.
+
+What I would want in a task
+	•	orphan cleanup must be safe to run multiple times
+	•	orphan cleanup must not act on work still owned by a live process
+	•	startup maintenance should use a lock, lease, or stronger ownership check
+	•	hot restart should not classify active work from a replaced process as orphaned without durable evidence
+
+Priority
+
+Medium is reasonable, but I’d personally treat it as medium-high because it can corrupt live execution during deploy windows.
+
+⸻
+
+3. PAYPAL_WEBHOOK_ID not set
+
+This is the highest-severity new issue in your list.
+
+What it is
+
+Webhook authenticity verification is disabled.
+
+Why it matters
+
+That is a direct trust boundary failure. If webhook processing is actually proceeding without signature verification, then billing state may be forgeable.
+
+That is not a hygiene issue. That is a payment security issue.
+
+Root cause framing
+
+This is unauthenticated webhook acceptance.
+
+What I would want clarified immediately
+
+You need to know which of these is true:
+	•	requests are fully processed without verification
+	•	requests are accepted but limited
+	•	requests are ignored when verification is unavailable
+
+Only the first case is catastrophic, but your logs strongly suggest verification is disabled, which is bad enough already.
+
+What the task must require
+	•	fail closed when webhook verification is unavailable in production
+	•	do not process billing-affecting events unless signature verification succeeds
+	•	startup should emit loud error severity in production, not just a warning
+	•	add environment validation so production boot cannot silently run with webhook verification disabled
+
+Priority
+
+High is correct. Honestly this is the only one here I would treat as urgent-security.
+
+⸻
+
+4. link-sessions 400 on every admin login
+
+This is minor, but real.
+
+What it is
+
+Frontend is making a speculative call without checking preconditions.
+
+Why it matters
+
+Low severity, but it:
+	•	wastes a request
+	•	pollutes logs
+	•	makes it harder to spot real auth issues
+
+Root cause framing
+
+This is a frontend precondition check missing issue.
+
+Fix shape
+	•	only call if invite-linking state exists
+	•	or make backend return a no-op 204/200 for absent invite session if speculative calling is intentional
+
+Priority
+
+Low is right.
+
+⸻
+
+5. phase_16 semantic verify ran twice
+
+This is also real.
+
+What it is
+
+Duplicate verification happened without an obvious retry event.
+
+Why it matters
+
+Could be:
+	•	duplicate call sites
+	•	completion handler re-entry
+	•	retry path lacking idempotency
+	•	event emitted twice for same phase result
+
+Root cause framing
+
+This is an idempotency / duplicate invocation problem.
+
+Why it matters beyond waste
+
+If semantic verify is duplicated, other phase-finalization behaviors might also be duplicated under similar conditions. So this could be a symptom of a broader “phase completion not single-fired” issue.
+
+Priority
+
+Low-to-medium. Lower than the security and execution issues, but worth isolating.
+
+⸻
+
+How I would organize this cleanly
+
+Existing task updates
+
+#560
+	•	widen scope to say grounding failures began at phase_1, not only phases 6 and 9
+	•	include semantic-verify contradiction as supporting evidence in What & Why
+
+#561
+	•	no change from this new set, unless the double orphan cleanup gets folded partly into startup liveness protections
+
+⸻
+
+New task candidates
+
+New task A — Fix route phase count consistency across adaptive-session endpoints
+
+Scope:
+	•	canonicalize adapted route phase count
+	•	ensure history and status endpoints agree
+	•	prevent impossible UI values like 12 of 11
+
+Priority: Medium
+
+New task B — Make startup orphan cleanup safe under hot restart / duplicate startup
+
+Scope:
+	•	idempotent startup maintenance
+	•	live ownership checks before orphan cleanup
+	•	prevent duplicate sweeps from acting on active work
+
+Priority: Medium-high
+
+New task C — Enforce PayPal webhook signature verification in production
+
+Scope:
+	•	fail closed without webhook ID / verification config
+	•	reject unverified webhook events
+	•	treat missing verification config as production misconfiguration
+
+Priority: High
+
+New task D — Suppress speculative link-sessions request when no invite session exists
+
+Scope:
+	•	frontend precondition check or backend no-op response
+	•	remove recurring 400 noise
+
+Priority: Low
+
+New task E — Add idempotency guard to semantic verify per phase completion
+
+Scope:
+	•	ensure semantic verify can run once per phase output version
+	•	detect duplicate call paths or re-entry
+
+Priority: Low-medium
+
+⸻
+
+My priority order across all of this
+	1.	PayPal webhook verification disabled
+	2.	#561 session liveness / DB pool / race condition
+	3.	#560 grounding gate overblocking
+	4.	startup orphan cleanup safety
+	5.	route phase count consistency
+	6.	semantic verify duplicate run
+	7.	link-sessions login noise
+
+⸻
+
+Bottom line
+
+Your classification is right:
+	•	the phase_1 finding and semantic-verify contradiction strengthen #560
+	•	the other five are real new issues
+	•	the PayPal one is the most severe new item
+	•	the startup double-cleanup issue is more dangerous than it first appears because it is a correctness risk, not just deploy noise
+
+The clean next move is to turn the five new issues into separate tasks instead of diluting #560 and #561 with unrelated scope.
