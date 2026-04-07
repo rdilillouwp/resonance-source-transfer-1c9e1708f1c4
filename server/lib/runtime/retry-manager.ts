@@ -7,6 +7,7 @@ import type { ProviderName } from "./providers";
 import { hashPrompt } from "./validators";
 import { buildPhasePrompt, sanitizePriorOutput } from "./executors/phase-executor";
 import { FRDR_REQUIRED_HEADINGS } from "./frdr-prompt-injector";
+import { detectAmbiguity } from "./ambiguity-detector";
 import { buildShieldedPhasePrompt, sanitizeShieldedText } from "./shielded-prompts";
 import { mapShieldedResponse } from "./shielded-mapper";
 import { buildDeepShieldPrompt, assembleDeepShieldOutput, guardDeepShieldText } from "./deep-shield";
@@ -671,10 +672,13 @@ export async function executeWithRetry(
       if (frameMatch) {
         declaredFrame = frameMatch[1].trim().substring(0, 200);
       }
+      const frdrDetection = ctx.userInput ? detectAmbiguity(ctx.userInput) : null;
       logSessionEvent(ctx.sessionId, "frdr_outcome", {
         phaseId: phase.id,
         attempt,
         ambiguousInput: true,
+        ambiguityCategory: frdrDetection?.category ?? "intent_ambiguity",
+        ambiguitySignalTypes: frdrDetection?.signalTypes ?? [],
         validationPassed: frdrRule.passed,
         missingSections: frdrRule.evidence || null,
         declaredFrame,
