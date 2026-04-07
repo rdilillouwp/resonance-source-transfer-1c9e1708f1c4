@@ -12561,6 +12561,10 @@ Be specific about content differences, not process details. Do not mention inter
         autoCorrectionNote: wasAutoCorrected && !isAdmin ? "Input interpreted and structured automatically" : null,
         selfCorrectionReport: wasAutoCorrected && isAdmin ? selfCorrectionInfo : null,
         structureBlocks: getStructureBlocks(sessionId),
+        remainingPhaseIds: status === "running" ? (() => {
+          const completedIds = new Set(passedPhases.map(pe => pe.phaseId));
+          return sessionPhaseRoute.filter(id => !completedIds.has(id));
+        })() : [],
       };
 
       if (statusIsTerminal) {

@@ -68,13 +68,32 @@ export function CircularGauge({ score, label, size = 108 }: { score: number | nu
 
 export type EtaResult = number | "calculating" | "imminent" | null;
 
+const PHASE_WEIGHTS: Record<string, number> = {
+  phase_1: 1.6, phase_2: 1.4, phase_3: 1.4, phase_4: 1.3, phase_5: 1.3,
+  phase_9b: 1.5, phase_15b: 1.4,
+  phase_6: 1.0, phase_7: 1.0, phase_8: 1.0, phase_10: 1.0, phase_11: 1.0,
+  phase_12: 0.6, phase_13: 0.6, phase_14: 0.6, phase_16: 0.5, phase_17: 0.5,
+  phase_15: 0.5, phase_19: 0.7, phase_20: 0.7,
+  seo: 0.4, suppress: 0.4, validate: 0.4, compliance: 0.4,
+  hierarchy: 0.5, affiliate: 0.5, bundle: 0.4, platform: 0.5,
+  marketing: 0.6, decompose: 0.6, boundary: 0.4, forecast: 0.6,
+  variants: 0.6, sentiment: 0.7, verify: 0.5, placeholder: 0.4, construct: 0.6,
+};
+const PHASE_WEIGHT_DEFAULT = 1.0;
+
 function computeTraceVelocity(trace: ExecutionTraceSignal[]): number | null {
-  const completedEntries = trace.filter(
+  const entries = trace.filter(
     t => (t.status === "PASS" || t.status === "PARTIAL") && t.finished > t.started
   );
-  if (completedEntries.length === 0) return null;
-  const totalDurationMs = completedEntries.reduce((sum, t) => sum + (t.finished - t.started), 0);
-  return (totalDurationMs / 1000) / completedEntries.length;
+  if (entries.length === 0) return null;
+  let weightedSum = 0;
+  let weightTotal = 0;
+  entries.forEach((t, i) => {
+    const w = i + 1;
+    weightedSum += ((t.finished - t.started) / 1000) * w;
+    weightTotal += w;
+  });
+  return weightedSum / weightTotal;
 }
 
 export function useEta(
@@ -84,6 +103,7 @@ export function useEta(
   runState: RunState,
   executionTrace?: ExecutionTraceSignal[] | null,
   synthesizing?: boolean,
+  remainingPhaseIds?: string[],
 ): EtaResult {
   const etaRef = useRef<{ targetSecs: number; snapshotElapsed: number; lastCompleted: number } | null>(null);
   const synthStartRef = useRef<number | null>(null);
@@ -115,7 +135,7 @@ export function useEta(
     const remaining = routePhaseCount - completedCount;
     if (remaining <= 0) return null;
 
-    if (completedCount <= 0 || elapsedSeconds <= 0) {
+    if (completedCount < 3 || elapsedSeconds <= 0) {
       return "calculating";
     }
 
@@ -123,7 +143,23 @@ export function useEta(
     const traceVelocity = executionTrace ? computeTraceVelocity(executionTrace) : null;
     const baseEstimate = traceVelocity !== null ? traceVelocity : elapsedSeconds / completedCount;
     const avgSecsPerPhase = Math.max(baseEstimate, MIN_SECS_PER_PHASE);
-    const rawEta = Math.round(avgSecsPerPhase * remaining);
+
+    let rawEta: number;
+    if (remainingPhaseIds && remainingPhaseIds.length > 0 && executionTrace && executionTrace.length > 0) {
+      const completedEntries = executionTrace.filter(
+        t => t.status === "PASS" || t.status === "PARTIAL"
+      );
+      const avgCompletedWeight = completedEntries.length > 0
+        ? completedEntries.reduce((sum, t) => sum + (PHASE_WEIGHTS[t.phaseId] ?? PHASE_WEIGHT_DEFAULT), 0) / completedEntries.length
+        : PHASE_WEIGHT_DEFAULT;
+      const avgSecsPerWeightUnit = avgSecsPerPhase / Math.max(avgCompletedWeight, 0.1);
+      const totalRemainingWeight = remainingPhaseIds.reduce(
+        (sum, id) => sum + (PHASE_WEIGHTS[id] ?? PHASE_WEIGHT_DEFAULT), 0
+      );
+      rawEta = Math.round(avgSecsPerWeightUnit * totalRemainingWeight);
+    } else {
+      rawEta = Math.round(avgSecsPerPhase * remaining);
+    }
 
     if (!etaRef.current || etaRef.current.lastCompleted !== completedCount) {
       etaRef.current = { targetSecs: rawEta, snapshotElapsed: elapsedSeconds, lastCompleted: completedCount };
@@ -135,5 +171,5 @@ export function useEta(
       return "imminent";
     }
     return countdown;
-  }, [completedCount, elapsedSeconds, routePhaseCount, runState, executionTrace, synthesizing]);
+  }, [completedCount, elapsedSeconds, routePhaseCount, runState, executionTrace, synthesizing, remainingPhaseIds]);
 }

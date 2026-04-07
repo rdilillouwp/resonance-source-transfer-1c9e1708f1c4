@@ -115,6 +115,11 @@ const SESSION_STATUS_ALLOWED_KEYS = new Set([
   "synthesisInProgress",
   "estimatedCostUsd",
   "estimatedWaterMl",
+  "remainingPhaseIds",
+  "synthesisPassed",
+  "outputStatus",
+  "finalStatus",
+  "failureReason",
 ]);
 
 const OBJECTIVE_SCORES_ALLOWED_KEYS = new Set([

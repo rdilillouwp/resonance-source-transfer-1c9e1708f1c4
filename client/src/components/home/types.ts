@@ -283,6 +283,7 @@ export interface PublicStatus {
   finalStatus?: "completed_successfully" | "completed_partial" | "completed_withheld" | "partial_failure" | "timed_out" | "failed" | null;
   failureReason?: string | null;
   synthesisPassed?: boolean;
+  remainingPhaseIds?: string[];
 }
 
 export interface ComparisonSessionResult {

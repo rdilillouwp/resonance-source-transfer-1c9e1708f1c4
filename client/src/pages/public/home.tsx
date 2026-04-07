@@ -1140,7 +1140,8 @@ export default function PublicHome() {
   const synthesizing = !!(runState === "running" && synthSeenRef.current);
 
   const executionTrace = status?.executionTrace ?? null;
-  const etaSecs = useEta(completedCount, elapsedSeconds, mainRoutePhaseCount, runState, executionTrace, synthesizing);
+  const remainingPhaseIds = status?.remainingPhaseIds;
+  const etaSecs = useEta(completedCount, elapsedSeconds, mainRoutePhaseCount, runState, executionTrace, synthesizing, remainingPhaseIds);
 
   const smoothProgress = useMemo(() => {
     if (mainRoutePhaseCount <= 0) return 0;
