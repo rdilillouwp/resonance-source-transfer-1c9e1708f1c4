@@ -198,7 +198,12 @@ export function AnalysisSpine({
 
   const handleEmailChange = (val: string) => {
     onNotifyEmailChange?.(val);
-    saveNotifyEmail(val);
+  };
+
+  const handleEmailCommit = (val: string) => {
+    const trimmed = val.trim();
+    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return;
+    saveNotifyEmail(trimmed);
     setEmailSaved(true);
     setTimeout(() => setEmailSaved(false), 2000);
   };
@@ -458,6 +463,8 @@ export function AnalysisSpine({
                 placeholder="your@email.com"
                 value={notifyEmail ?? ""}
                 onChange={e => handleEmailChange(e.target.value)}
+                onBlur={e => handleEmailCommit(e.target.value)}
+                onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); handleEmailCommit((e.target as HTMLInputElement).value); } }}
                 className="w-full bg-transparent text-[11px] font-mono text-white/60 placeholder:text-white/20 outline-none rounded px-2 py-1"
                 style={{ border: "1px solid rgba(0,229,255,0.12)", background: "rgba(0,229,255,0.03)", fontSize: "16px" }}
               />

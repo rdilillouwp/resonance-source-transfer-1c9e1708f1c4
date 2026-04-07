@@ -220,23 +220,22 @@ export function AnalysisInProgressPanel({
   const isActiveRun = runState === "running";
   const hasValidEmail = !!(notifyEmail && notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()));
 
-  const saveNotifyEmail = (email: string) => {
-    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return;
+  const commitNotifyEmail = async (email: string) => {
     if (emailSaveTimeoutRef.current) clearTimeout(emailSaveTimeoutRef.current);
-    emailSaveTimeoutRef.current = setTimeout(async () => {
-      try {
-        const res = await fetch("/api/public/active-session/notify-email", {
-          method: "PATCH",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: email.trim() }),
-        });
-        if (res.ok) {
-          setEmailSaved(true);
-          setTimeout(() => setEmailSaved(false), 3000);
-        }
-      } catch {}
-    }, 800);
+    const trimmed = email.trim();
+    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return;
+    try {
+      const res = await fetch("/api/public/active-session/notify-email", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: trimmed }),
+      });
+      if (res.ok) {
+        setEmailSaved(true);
+        setTimeout(() => setEmailSaved(false), 3000);
+      }
+    } catch {}
   };
 
   useEffect(() => {
@@ -437,7 +436,9 @@ export function AnalysisInProgressPanel({
                 data-testid="input-notify-email-inline"
                 placeholder="your@email.com"
                 value={notifyEmail ?? ""}
-                onChange={e => { onNotifyEmailChange(e.target.value); saveNotifyEmail(e.target.value); }}
+                onChange={e => onNotifyEmailChange(e.target.value)}
+                onBlur={e => commitNotifyEmail(e.target.value)}
+                onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); commitNotifyEmail((e.target as HTMLInputElement).value); } }}
                 className="w-full bg-transparent text-[12px] font-mono text-white/70 placeholder:text-white/25 outline-none rounded px-2 py-1.5"
                 style={{ border: "1px solid rgba(0,229,255,0.15)", background: "rgba(0,229,255,0.03)", fontSize: "16px" }}
               />

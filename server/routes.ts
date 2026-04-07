@@ -7070,6 +7070,12 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       if (session.status !== "in_progress") {
         return res.status(400).json({ message: "Session is not in progress" });
       }
+
+      const stopIp = (req.headers["x-forwarded-for"] as string | undefined)?.split(",")[0]?.trim() ?? req.socket.remoteAddress ?? "unknown";
+      const stopUserAgent = req.headers["user-agent"] ?? "unknown";
+      const stopReferer = req.headers["referer"] ?? req.headers["referrer"] ?? "none";
+      console.log(`[STOP] Session ${sessionId} cancelled — ip=${stopIp} ua="${stopUserAgent}" referer="${stopReferer}" phase=${session.currentPhaseIndex} admin=${stopIsAdmin}`);
+
       await storage.updateSessionStatus(sessionId, "cancelled", session.currentPhaseIndex);
 
       if (stopToken) {
@@ -7080,13 +7086,26 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
           if (wasMarked && stopUserSession?.inviteCodeId) {
             await storage.decrementInviteCodeUseCount(stopUserSession.inviteCodeId).catch(err => console.error(`[SPINE] Failed to decrement invite code use count:`, err));
           }
+        } else {
+          const notifyEmail = session.notifyEmail ?? null;
+          if (notifyEmail) {
+            sendCompletionNotification(sessionId, "cancelled", notifyEmail).catch(e =>
+              console.error(`[STOP] Failed to send cancellation email for session ${sessionId}:`, e)
+            );
+          }
         }
       }
 
       await storage.createAuditLog({
         sessionId,
         action: "session_stopped",
-        details: { reason: "user_requested", stoppedAtPhase: session.currentPhaseIndex },
+        details: {
+          reason: "user_requested",
+          stoppedAtPhase: session.currentPhaseIndex,
+          ip: stopIp,
+          userAgent: stopUserAgent,
+          referer: stopReferer,
+        },
       });
       res.json({ ok: true });
     } catch (err: any) {

@@ -247,6 +247,7 @@ export async function sendCompletionNotification(
   const isSuccess = status === "completed";
   const isHardlock = status === "hardlocked" || status === "hardlocked_reviewable";
   const isKnowledgeGap = status === "knowledge_gap";
+  const isCancelled = status === "cancelled";
 
   let subject: string;
   let statusLabel: string;
@@ -261,6 +262,9 @@ export async function sendCompletionNotification(
   } else if (isKnowledgeGap) {
     subject = `RESONANCE session #${sessionId} ended: knowledge gap detected`;
     statusLabel = "KNOWLEDGE GAP";
+  } else if (isCancelled) {
+    subject = `RESONANCE session #${sessionId} was stopped`;
+    statusLabel = "STOPPED";
   } else {
     subject = `RESONANCE session #${sessionId} encountered an issue`;
     statusLabel = "ERROR";
@@ -293,6 +297,10 @@ export async function sendCompletionNotification(
     statusMessage = hasCertificate
       ? "Your session ended because the model does not have sufficient data on this subject. An execution record documenting the session is attached."
       : "Your session ended because the model does not have sufficient data on this subject.";
+  } else if (isCancelled) {
+    statusMessage = hasCertificate
+      ? "Your session was stopped before it completed. An execution record documenting the progress made is attached."
+      : "Your session was stopped before it completed. Any partial results are available on the session page.";
   } else {
     statusMessage = hasCertificate
       ? "Your session encountered an error during processing. An execution record documenting the session is attached."
