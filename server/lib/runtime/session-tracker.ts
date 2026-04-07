@@ -2,15 +2,31 @@ let activeSessionCount = 0;
 let isDraining = false;
 let drainResolve: (() => void) | null = null;
 
-export function incrementActiveSessions(): void {
+const activeSessionIds = new Set<number>();
+
+export function incrementActiveSessions(sessionId?: number): void {
   activeSessionCount++;
+  if (sessionId !== undefined) {
+    activeSessionIds.add(sessionId);
+  }
 }
 
-export function decrementActiveSessions(): void {
+export function decrementActiveSessions(sessionId?: number): void {
   activeSessionCount--;
+  if (sessionId !== undefined) {
+    activeSessionIds.delete(sessionId);
+  }
   if (isDraining && activeSessionCount <= 0 && drainResolve) {
     drainResolve();
   }
+}
+
+export function isSessionActive(sessionId: number): boolean {
+  return activeSessionIds.has(sessionId);
+}
+
+export function getActiveSessionIds(): ReadonlySet<number> {
+  return activeSessionIds;
 }
 
 export function getActiveSessionCount(): number {

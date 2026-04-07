@@ -48,7 +48,7 @@ import { isMetaInput, META_RESPONSE } from "./lib/runtime/meta-detector";
 import { runSelfCorrection, logSelfCorrectionEvent, type SelfCorrectionResult } from "./lib/runtime/self-correction-engine";
 import { runGoalValidation } from "./lib/runtime/goal-validation-engine";
 import { retrieveMemoryForSession, writePostRunMemory } from "./lib/runtime/adaptive-memory-engine";
-import { isDrainingMode } from "./lib/runtime/session-tracker";
+import { isDrainingMode, isSessionActive } from "./lib/runtime/session-tracker";
 import { createActiveModeFromAI, shouldSkipPreExecutionTransforms, shouldSkipRouteAdaptation, shouldSkipInvariantStructure, shouldEnforceForbiddenFamilies, buildAuditEntry as buildInevitableModeAudit } from "./lib/runtime/inevitable-decision-mode";
 import { isAtomicBypassCandidate, safeEvalArithmetic } from "./lib/arithmetic-bypass";
 import { isLowDepthCandidate } from "./lib/low-depth-classifier";
@@ -3471,6 +3471,10 @@ export async function registerRoutes(
       if (stuckSessions.length > 0) {
         console.warn(`[WATCHDOG] Detected ${stuckSessions.length} stuck session(s): ${stuckSessions.map(s => s.id).join(", ")}`);
         for (const s of stuckSessions) {
+          if (isSessionActive(s.id)) {
+            console.log(`[WATCHDOG] Skipping session ${s.id} — currently active in session-tracker`);
+            continue;
+          }
           const isLoopActive = activeSequentialLoops.has(s.id);
 
           const recentLogs = auditLogsBatch.get(s.id) || [];

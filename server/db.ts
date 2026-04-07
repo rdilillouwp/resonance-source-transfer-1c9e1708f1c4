@@ -40,6 +40,13 @@ const TRANSIENT_ERROR_PATTERNS = [
   "08006",
   "08001",
   "08003",
+  "timeout exceeded when trying to connect",
+  "TimeoutError",
+];
+
+const POOL_EXHAUSTION_PATTERNS = [
+  "timeout exceeded when trying to connect",
+  "TimeoutError",
 ];
 
 function isTransientError(err: unknown): boolean {
@@ -52,6 +59,11 @@ function isTransientError(err: unknown): boolean {
   );
 }
 
+function isPoolExhaustionError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  return POOL_EXHAUSTION_PATTERNS.some((pattern) => message.includes(pattern));
+}
+
 export async function retryQuery<T>(
   fn: () => Promise<T>,
   maxRetries: number = 3,
@@ -62,9 +74,13 @@ export async function retryQuery<T>(
       return await fn();
     } catch (err) {
       if (isTransientError(err) && attempt < maxRetries - 1) {
-        const delay = Math.min(500 * Math.pow(2, attempt), 4000);
+        const isPoolError = isPoolExhaustionError(err);
+        const delay = isPoolError
+          ? Math.min(1000 * Math.pow(2, attempt), 10000)
+          : Math.min(500 * Math.pow(2, attempt), 4000);
+        const errType = isPoolError ? "pool exhaustion" : "transient error";
         console.warn(
-          `[DB-RETRY] ${label} attempt ${attempt + 1}/${maxRetries} failed with transient error, retrying in ${delay}ms:`,
+          `[DB-RETRY] ${label} attempt ${attempt + 1}/${maxRetries} failed with ${errType}, retrying in ${delay}ms:`,
           err instanceof Error ? err.message : String(err)
         );
         await new Promise((resolve) => setTimeout(resolve, delay));

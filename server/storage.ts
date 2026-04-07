@@ -1221,7 +1221,17 @@ export class DatabaseStorage implements IStorage {
     for (const s of [...staleUserSessions, ...hardBoundSessions, ...staleTestSessions, ...staleSeqSessions]) {
       uniqueIds.add(s.id);
     }
-    const staleSessions = Array.from(uniqueIds).map(id => ({ id }));
+
+    const { isSessionActive } = await import("./lib/runtime/session-tracker");
+    const staleSessions = Array.from(uniqueIds)
+      .filter(id => {
+        if (isSessionActive(id)) {
+          console.log(`[stale-cleanup] Skipping session ${id} — currently active in session-tracker`);
+          return false;
+        }
+        return true;
+      })
+      .map(id => ({ id }));
 
     for (const { id } of staleSessions) {
       await this.markSessionFailedWithRetry(id, -1, "Session stuck — cleaned up by watchdog");

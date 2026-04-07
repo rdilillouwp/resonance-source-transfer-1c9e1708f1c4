@@ -2226,11 +2226,11 @@ export async function advanceSession(
       message: `Session ${sessionId} is already being executed by another process`,
     };
   }
-  incrementActiveSessions();
+  incrementActiveSessions(sessionId);
   try {
     return await advanceSessionInner(sessionId, protocol, userInput, provider, userApiKey, inputContentType, imageData, analysisType, signal, modelOverride);
   } finally {
-    decrementActiveSessions();
+    decrementActiveSessions(sessionId);
     await storage.releaseSessionLock(sessionId);
   }
 }
@@ -3922,9 +3922,11 @@ async function advanceSessionInner(
     if (phaseIsCorrupted) {
       console.warn(`[MERGE-PROTECTION] Session ${sessionId} phase ${currentPhase.id}: Corrupted phase — state merge BLOCKED`);
       await logSessionEvent(sessionId, "corrupted_merge_blocked", { phaseId: currentPhase.id });
+      storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[ENFORCEMENT-GATE] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
     } else if (phaseEnforcementFailed) {
       console.warn(`[ENFORCEMENT-GATE] Session ${sessionId} phase ${currentPhase.id}: Enforcement gate failed on REQUIRED phase — state merge BLOCKED, output degraded`);
       await logSessionEvent(sessionId, "enforcement_gate_merge_blocked", { phaseId: currentPhase.id });
+      storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[ENFORCEMENT-GATE] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
         enforcementGateFailures: [
           ...((((await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown>)?.enforcementGateFailures as string[]) || []),
