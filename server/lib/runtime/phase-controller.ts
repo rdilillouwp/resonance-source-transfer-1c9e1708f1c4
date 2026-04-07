@@ -3686,7 +3686,17 @@ async function advanceSessionInner(
         const spineIntegrity = validateSpineIntegrity(spineText, userInput, priorConclusions, enforceEntityGrounding);
         if (!spineIntegrity.passed) {
           const phaseRequired = isRequiredPhase(currentPhase.id);
-          if (phaseRequired) {
+          // A "degraded" verdict from the grounding soft-demote path means the spine is thin
+          // but has partial overlap on a non-evidence route — vocabulary divergence expected
+          // for abstract multi-domain questions (legal risk, reputational analysis, etc.).
+          // This case should NOT block state merge; only log an advisory warning.
+          // All other failures (hard "fail", or "degraded" from contradiction detection)
+          // must still block REQUIRED phases to preserve enforcement integrity.
+          const isGroundingSoftDemote =
+            spineIntegrity.enforcement_verdict === "degraded" &&
+            !spineIntegrity.contradictionDetected &&
+            !spineIntegrity.entityGroundingPassed;
+          if (phaseRequired && !isGroundingSoftDemote) {
             phaseEnforcementFailed = true;
             console.error(`[SPINE-INTEGRITY-GATE] Session ${sessionId} phase ${currentPhase.id}: ENFORCEMENT GATE BLOCKED — integrity=${spineIntegrity.enforcement_verdict}, grounding=${spineIntegrity.entityGroundingPassed}, contradiction=${spineIntegrity.contradictionDetected}`);
             await logSessionEvent(sessionId, "spine_enforcement_gate_triggered", {
@@ -3697,6 +3707,17 @@ async function advanceSessionInner(
               entityOverlapRatio: spineIntegrity.entityOverlapRatio,
               classification: "REQUIRED_ENFORCEMENT_PHASE",
               executionBlocked: true,
+            });
+          } else if (phaseRequired && isGroundingSoftDemote) {
+            console.warn(`[SPINE-INTEGRITY-GATE] Session ${sessionId} phase ${currentPhase.id}: grounding soft-demote on REQUIRED phase — advisory only, not blocking — overlap=${(spineIntegrity.entityOverlapRatio * 100).toFixed(1)}%`);
+            await logSessionEvent(sessionId, "spine_enforcement_gate_triggered", {
+              phaseId: currentPhase.id,
+              enforcement_verdict: spineIntegrity.enforcement_verdict,
+              entityGroundingPassed: spineIntegrity.entityGroundingPassed,
+              contradictionDetected: spineIntegrity.contradictionDetected,
+              entityOverlapRatio: spineIntegrity.entityOverlapRatio,
+              classification: "REQUIRED_ENFORCEMENT_PHASE",
+              executionBlocked: false,
             });
           } else {
             console.warn(`[SPINE-INTEGRITY] Session ${sessionId} phase ${currentPhase.id}: integrity=${spineIntegrity.enforcement_verdict} (optional phase — advisory only)`);

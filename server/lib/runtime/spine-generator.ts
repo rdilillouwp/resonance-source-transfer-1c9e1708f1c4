@@ -33,6 +33,13 @@ export interface SpineIntegrityResult {
 
 const SPINE_GROUNDING_ENFORCEMENT_THRESHOLD = 0.10;
 
+// Minimum spine entity count for an analytical phase to be considered substantive.
+// Lowered from 5 to 3 so that first-sentence-per-section fallback spines from abstract
+// multi-domain questions (legal risk, reputational analysis, market positioning) that
+// produce 3–4 distinct concept entities still activate the bypass. Values of 1–2 remain
+// "thin" and are treated as potentially hallucinated content.
+const SUBSTANTIVE_SPINE_MIN_ENTITIES = 3;
+
 export function validateSpineIntegrity(
   spineText: string,
   userInput: string,
@@ -58,14 +65,14 @@ export function validateSpineIntegrity(
   }
   
   const shortInputBypass = inputEntities.size <= 4;
-  // Reasoning/values phases (e.g. personal life-decision analysis) naturally use different
-  // vocabulary than the user input. If the spine itself is substantive (≥5 entities), the
-  // phase clearly produced real content — the vocabulary mismatch is expected, not a quality failure.
-  // Threshold is 5 (not higher) because Phase 1/Phase 3 first-sentence fallback spines
-  // produce only ~5-7 entities for standard analysis outputs.
+  // Reasoning/analytical phases (e.g. legal risk, reputational analysis, market positioning,
+  // life-decision analysis) naturally synthesize at a higher abstraction level than the user's
+  // literal words. If the spine is substantive (≥SUBSTANTIVE_SPINE_MIN_ENTITIES distinct
+  // concept entities), the phase clearly produced real content — vocabulary divergence is
+  // expected and correct, not a quality failure.
   // This bypass is DISABLED for evidence/factual phases (enforceEntityGrounding=true) because
   // those phases must reference user-domain entities and zero overlap is a genuine failure.
-  const spineIsSubstantive = !enforceEntityGrounding && spineEntities.size >= 5;
+  const spineIsSubstantive = !enforceEntityGrounding && spineEntities.size >= SUBSTANTIVE_SPINE_MIN_ENTITIES;
   const entityGroundingPassed = shortInputBypass || spineIsSubstantive || entityOverlapRatio >= SPINE_GROUNDING_ENFORCEMENT_THRESHOLD;
   if (!entityGroundingPassed) {
     trust_impact.push(`spine_entity_grounding_failed: overlap=${(entityOverlapRatio * 100).toFixed(1)}%`);
@@ -95,16 +102,41 @@ export function validateSpineIntegrity(
   }
   
   const passed = entityGroundingPassed && !contradictionDetected;
-  
+
+  // Whether the grounding failure is solely due to medium entity overlap on a non-evidence phase
+  // (not zero, not off-topic, not a contradiction). These cases should demote to "degraded"
+  // rather than "fail" to avoid blocking REQUIRED phases for expected vocabulary divergence.
+  // Requires: thin spine (below substantive threshold), some overlap (> 0), non-evidence route,
+  // and no contradiction — to prevent the soft-pass from masking genuine failures.
+  const groundingSoftDemote =
+    !entityGroundingPassed &&
+    !enforceEntityGrounding &&
+    !contradictionDetected &&
+    spineEntities.size > 0 &&
+    spineEntities.size < SUBSTANTIVE_SPINE_MIN_ENTITIES &&
+    entityOverlapRatio > 0;
+
+  if (groundingSoftDemote) {
+    trust_impact.push(`spine_grounding_soft_demote: overlap=${(entityOverlapRatio * 100).toFixed(1)}% (below threshold — thin spine, advisory only)`);
+  }
+
   let enforcement_verdict: "pass" | "degraded" | "fail";
   if (passed) {
     enforcement_verdict = "pass";
   } else if (entityGroundingPassed && contradictionDetected) {
+    // Grounding passed but spine contradicts a prior conclusion — enforcing degraded.
+    enforcement_verdict = "degraded";
+  } else if (groundingSoftDemote) {
+    // Thin spine (< SUBSTANTIVE_SPINE_MIN_ENTITIES) with partial overlap on a non-evidence route.
+    // Some topical connection exists; vocabulary divergence is expected. Demote to degraded so
+    // enforcement gate logs a warning but does not block state merge on a REQUIRED phase.
     enforcement_verdict = "degraded";
   } else {
+    // Hard fail: zero overlap, or evidence phase failing strict grounding, or any other case
+    // not covered by the soft-pass paths above.
     enforcement_verdict = "fail";
   }
-  
+
   return {
     passed,
     entityGroundingPassed,
