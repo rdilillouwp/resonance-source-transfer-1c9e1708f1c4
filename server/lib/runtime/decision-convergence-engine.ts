@@ -9,10 +9,16 @@
  *  - Scoring formula: score = (rev×0.30) + ((1-dr)×0.30) + (ctrl×0.20) + (feas×0.10) + (up×0.10)
  *  - Hard constraint override: if downside_risk≥0.85 AND control≤0.30,
  *    RELEASE_AS_IS goes to hardBlockedDecisions before scoring.
- *  - Sequential variance: +0.10 added to reversibility before scoring.
+ *  - Sequential variance: +0.10 added to reversibility BEFORE scoring;
+ *    rawScoreBeforeSequentialBonus stores winner's score WITHOUT the bonus.
+ *  - preNormalizationWinner: best by raw score ignoring hard blocks.
+ *  - postNormalizationWinner: best eligible (non-blocked) by normalized score.
+ *  - Divergence condition A: preNormalizationWinner ≠ postNormalizationWinner
+ *    (happens when the unconstrained top scorer is hard-blocked).
+ *  - Divergence condition B: classifyOutputToDecisionClass(output) ≠ postNormalizationWinner.
  *  - SHA-256 hash of synthesizedOutput is captured before engine runs and
  *    asserted unchanged after.
- *  - Any error → { status:"failed", reason } — never silent omission.
+ *  - Any catch → persist { status:"failed", reason } — never silent omission.
  */
 
 import { createHash } from "crypto";
@@ -124,10 +130,24 @@ function scoreClass(
   return { rawScore, effectiveReversibility: rev };
 }
 
-function pickWinner(scores: DecisionClassScore[]): DecisionClass {
+/**
+ * Pick the best decision class by raw score from all classes, ignoring hard blocks.
+ * This is the PRE-normalization winner — unconstrained mathematical top scorer.
+ */
+function pickPreNormalizationWinner(scores: DecisionClassScore[]): DecisionClass {
+  return [...scores].sort((a, b) => b.rawScore - a.rawScore)[0].decisionClass;
+}
+
+/**
+ * Pick the best eligible (non-blocked) decision class by normalized score.
+ * Falls back to the unblocked top by raw score if none are eligible.
+ */
+function pickPostNormalizationWinner(scores: DecisionClassScore[]): DecisionClass {
   const eligible = scores.filter(s => !s.hardBlocked);
-  if (eligible.length === 0) return scores.sort((a, b) => b.rawScore - a.rawScore)[0].decisionClass;
-  return eligible.sort((a, b) => b.rawScore - a.rawScore)[0].decisionClass;
+  if (eligible.length === 0) {
+    return [...scores].sort((a, b) => b.normalizedScore - a.normalizedScore)[0].decisionClass;
+  }
+  return [...eligible].sort((a, b) => b.normalizedScore - a.normalizedScore)[0].decisionClass;
 }
 
 function pickRejectionReason(winner: DecisionClassScore, loser: DecisionClassScore): TypedRejectionReason {
@@ -145,8 +165,7 @@ function buildJustification(
   rejected: DecisionClass | null,
   rejectionReason: TypedRejectionReason | null,
 ): string {
-  const top = topScores[0];
-  const dims: string[] = [];
+  const top = topScores.find(s => s.decisionClass === primary) || topScores[0];
   const contributions = [
     { name: "reversibility", score: top.reversibility },
     { name: "downside protection", score: 1 - top.downsideRisk },
@@ -155,7 +174,7 @@ function buildJustification(
     { name: "optionality", score: top.upsideOptional },
   ];
   contributions.sort((a, b) => b.score - a.score);
-  dims.push(contributions[0].name, contributions[1].name);
+  const dims = [contributions[0].name, contributions[1].name];
 
   const line1 = `${primary} selected.`;
   const line2 = `Dominant constraint: ${dominantConstraint}.`;
@@ -187,11 +206,13 @@ export async function runDecisionConvergenceEngine(params: {
     const feasibility     = resolveFeasibility(decisionState, aiRaw);
     const upsideOptional  = resolveUpsideOptional(decisionState, aiRaw);
 
+    // Hard block: RELEASE_AS_IS suppressed when risk is severe and control is low
     const hardBlockedDecisions: DecisionClass[] = [];
     if (downsideRisk >= 0.85 && control <= 0.30) {
       hardBlockedDecisions.push(DecisionClass.RELEASE_AS_IS);
     }
 
+    // Score all classes (sequential bonus applied to reversibility before scoring)
     const allScores: DecisionClassScore[] = Object.values(DecisionClass).map(dc => {
       const hardBlocked = hardBlockedDecisions.includes(dc);
       const { rawScore, effectiveReversibility } = scoreClass(dc, downsideRisk, control, feasibility, upsideOptional, sequentialMode);
@@ -209,34 +230,42 @@ export async function runDecisionConvergenceEngine(params: {
       };
     });
 
+    // Normalize: proportional share of total raw score
     const totalScore = allScores.reduce((sum, s) => sum + s.rawScore, 0);
     for (const s of allScores) {
       s.normalizedScore = totalScore > 0 ? s.rawScore / totalScore : 0;
     }
 
-    const preNormalizationWinner = pickWinner(allScores.map(s => ({ ...s, rawScore: s.rawScore })));
-    const postNormalizationWinner = pickWinner(allScores.map(s => ({ ...s, rawScore: s.normalizedScore })));
+    // Pre-normalization winner: unconstrained mathematical top scorer (ignores hard blocks)
+    const preNormalizationWinner = pickPreNormalizationWinner(allScores);
+    // Post-normalization winner: best eligible (non-blocked) class by normalized score
+    const postNormalizationWinner = pickPostNormalizationWinner(allScores);
 
     const primaryDecision = classifyOutputToDecisionClass(synthesizedOutput);
     const dominantConstraint = decisionState.dominantConstraint || decisionState.dominantConstraintCanonical || "unresolved";
 
+    // Divergence condition A: unconstrained winner ≠ constrained winner
+    // (occurs when the top-scoring class is hard-blocked)
     const divergenceReasons: string[] = [];
     if (preNormalizationWinner !== postNormalizationWinner) {
       divergenceReasons.push(`pre-normalization winner (${preNormalizationWinner}) ≠ post-normalization winner (${postNormalizationWinner})`);
     }
+    // Divergence condition B: AI classified output ≠ engine winner
     if (primaryDecision !== postNormalizationWinner) {
       divergenceReasons.push(`classifyDecisionType(synthesizedOutput)="${primaryDecision}" ≠ convergence winner="${postNormalizationWinner}"`);
     }
     const divergenceFlag = divergenceReasons.length > 0;
 
+    // Rejected alternative: second-best eligible class
     const sortedByNorm = [...allScores].sort((a, b) => b.normalizedScore - a.normalizedScore);
-    const topScore = sortedByNorm[0];
-    const secondScore = sortedByNorm.find(s => s.decisionClass !== topScore.decisionClass) || null;
+    const winnerScore = allScores.find(s => s.decisionClass === postNormalizationWinner)!;
+    const secondScore = sortedByNorm.find(s => !s.hardBlocked && s.decisionClass !== postNormalizationWinner) || null;
     const rejected = secondScore ? secondScore.decisionClass : null;
-    const rejectionReason = rejected && secondScore ? pickRejectionReason(topScore, secondScore) : null;
+    const rejectionReason = rejected && secondScore ? pickRejectionReason(winnerScore, secondScore) : null;
 
-    const justification = buildJustification(primaryDecision, dominantConstraint, sortedByNorm, rejected, rejectionReason);
+    const justification = buildJustification(postNormalizationWinner, dominantConstraint, sortedByNorm, rejected, rejectionReason);
 
+    // Integrity check: synthesizedOutput must not have mutated during execution
     const hashAfter = createHash("sha256").update(synthesizedOutput).digest("hex");
     if (hashAfter !== synthesizedOutputHash) {
       return {
@@ -261,6 +290,11 @@ export async function runDecisionConvergenceEngine(params: {
       };
     }
 
+    // rawScoreBeforeSequentialBonus: winner's score WITHOUT the sequential +0.10 bonus
+    const rawScoreBeforeSequentialBonus = sequentialMode
+      ? scoreClass(postNormalizationWinner, downsideRisk, control, feasibility, upsideOptional, false).rawScore
+      : null;
+
     return {
       status: "ok",
       synthesizedOutputHash,
@@ -276,9 +310,7 @@ export async function runDecisionConvergenceEngine(params: {
       justification,
       dominantConstraint,
       sequentialMode,
-      rawScoreBeforeSequentialBonus: sequentialMode
-        ? scoreClass(postNormalizationWinner, downsideRisk, control, feasibility, upsideOptional, false).rawScore
-        : null,
+      rawScoreBeforeSequentialBonus,
       classifyDecisionTypeMatch: primaryDecision === postNormalizationWinner,
       executedAtMs,
     };

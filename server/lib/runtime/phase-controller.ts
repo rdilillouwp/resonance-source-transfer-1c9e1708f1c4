@@ -1331,7 +1331,7 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
             synthesizedOutput: synthResult.synthesizedOutput,
             decisionState: postValidationState,
             aiRaw: convergenceAI,
-            sequentialMode: false,
+            sequentialMode: true,
           });
           await storage.updateSessionAdaptiveIntelligence(sessionId, { decisionConvergence: convergenceResult });
           if (convergenceResult.status === "ok") {
@@ -1342,6 +1342,9 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
         } catch (convErr: unknown) {
           const convErrMsg = convErr instanceof Error ? convErr.message : String(convErr);
           console.error(`[CONVERGENCE] Session ${sessionId}: Convergence engine threw:`, convErrMsg);
+          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            decisionConvergence: { status: "failed", reason: convErrMsg.slice(0, 500) },
+          }).catch(() => {});
         }
         // ── End Task #570 ──────────────────────────────────────────────────
 

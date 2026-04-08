@@ -1750,17 +1750,20 @@ async function runSequentialLoop(
                 synthesizedOutput: synthResult.synthesizedOutput,
                 decisionState: routePostState,
                 aiRaw: routeConvergenceAI,
-                sequentialMode: true,
+                sequentialMode: false,
               });
               await storage.updateSessionAdaptiveIntelligence(sessionId, { decisionConvergence: routeConvergenceResult });
               if (routeConvergenceResult.status === "ok") {
-                console.log(`[CONVERGENCE] Session ${sessionId} (sequential): winner=${routeConvergenceResult.postNormalizationWinner}, divergence=${routeConvergenceResult.divergenceFlag}${routeConvergenceResult.divergenceFlag ? ` (${routeConvergenceResult.divergenceReasons.join("; ")})` : ""}`);
+                console.log(`[CONVERGENCE] Session ${sessionId} (concurrent): winner=${routeConvergenceResult.postNormalizationWinner}, divergence=${routeConvergenceResult.divergenceFlag}${routeConvergenceResult.divergenceFlag ? ` (${routeConvergenceResult.divergenceReasons.join("; ")})` : ""}`);
               } else {
-                console.warn(`[CONVERGENCE] Session ${sessionId} (sequential): Engine failed — ${routeConvergenceResult.reason}`);
+                console.warn(`[CONVERGENCE] Session ${sessionId} (concurrent): Engine failed — ${routeConvergenceResult.reason}`);
               }
             } catch (convErr: unknown) {
               const convErrMsg = convErr instanceof Error ? convErr.message : String(convErr);
-              console.error(`[CONVERGENCE] Session ${sessionId} (sequential): threw:`, convErrMsg);
+              console.error(`[CONVERGENCE] Session ${sessionId} (concurrent): threw:`, convErrMsg);
+              await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                decisionConvergence: { status: "failed", reason: convErrMsg.slice(0, 500) },
+              }).catch(() => {});
             }
             // ── End Task #570 ──────────────────────────────────────────────────
 
@@ -2028,7 +2031,7 @@ async function runSequentialLoop(
                 synthesizedOutput: synthResult.synthesizedOutput,
                 decisionState: safetyPostState,
                 aiRaw: safetyConvergenceAI,
-                sequentialMode: true,
+                sequentialMode: false,
               });
               await storage.updateSessionAdaptiveIntelligence(sessionId, { decisionConvergence: safetyConvergenceResult });
               if (safetyConvergenceResult.status === "ok") {
@@ -2039,6 +2042,9 @@ async function runSequentialLoop(
             } catch (convErr: unknown) {
               const convErrMsg = convErr instanceof Error ? convErr.message : String(convErr);
               console.error(`[CONVERGENCE] Session ${sessionId} (safety-net): threw:`, convErrMsg);
+              await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                decisionConvergence: { status: "failed", reason: convErrMsg.slice(0, 500) },
+              }).catch(() => {});
             }
             // ── End Task #570 ─────────────────────────────────────────────────
 
