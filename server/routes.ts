@@ -13069,10 +13069,25 @@ Be specific about content differences, not process details. Do not mention inter
         };
       })() : undefined;
 
-      // Task #570: include convergence engine result for admin viewers only
-      const decisionConvergence = isAdminViewer
-        ? (aiData.decisionConvergence as Record<string, unknown> | undefined) ?? null
-        : undefined;
+      // Task #570: convergence engine result — full for admin, sanitized for completed public sessions
+      const rawDecisionConvergence = (aiData.decisionConvergence as Record<string, unknown> | undefined) ?? null;
+      let decisionConvergence: Record<string, unknown> | null | undefined;
+      if (isAdminViewer) {
+        // Admin gets the full payload including failure details
+        decisionConvergence = rawDecisionConvergence;
+      } else if (normalizedStatus === "completed" && rawDecisionConvergence && rawDecisionConvergence.status === "ok") {
+        // Public users see convergence summary for completed sessions only, failure details withheld
+        decisionConvergence = {
+          status: rawDecisionConvergence.status,
+          postNormalizationWinner: rawDecisionConvergence.postNormalizationWinner,
+          divergenceFlag: rawDecisionConvergence.divergenceFlag,
+          justification: rawDecisionConvergence.justification,
+          dominantConstraint: rawDecisionConvergence.dominantConstraint,
+          sequentialMode: rawDecisionConvergence.sequentialMode,
+        };
+      } else {
+        decisionConvergence = undefined;
+      }
 
       const responsePayload: Record<string, any> = {
         sessionId,

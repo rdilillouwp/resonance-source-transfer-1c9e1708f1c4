@@ -2063,8 +2063,9 @@ export default function SessionView() {
           </CollapsibleSection>
         )}
 
-        {effectiveData.isAdmin && !viewingAsUser && effectiveData.decisionConvergence && (() => {
+        {effectiveData.decisionConvergence && effectiveData.status === "completed" && (() => {
           const conv = effectiveData.decisionConvergence;
+          const isAdmin = effectiveData.isAdmin && !viewingAsUser;
           const failed = conv.status === "failed";
           const diverged = !failed && conv.divergenceFlag;
           const accentColor = failed ? "rgba(239,68,68,0.85)" : diverged ? "rgba(250,204,21,0.85)" : "rgba(34,197,94,0.85)";
@@ -2090,14 +2091,19 @@ export default function SessionView() {
                     <>
                       <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.35)" }}>winner:</span>
                       <span className="text-xs font-mono font-bold" style={{ color: "rgba(0,229,255,0.80)" }} data-testid="text-convergence-winner">{conv.postNormalizationWinner}</span>
-                      {conv.divergenceFlag && conv.divergenceReasons.length > 0 && (
+                      {diverged && conv.divergenceReasons && conv.divergenceReasons.length > 0 && isAdmin && (
                         <span className="text-[10px] font-mono" style={{ color: "rgba(250,204,21,0.65)" }} data-testid="text-convergence-divergence-reason">
                           {conv.divergenceReasons[0]}
                         </span>
                       )}
+                      {diverged && !isAdmin && (
+                        <span className="text-[10px] font-mono" style={{ color: "rgba(250,204,21,0.65)" }} data-testid="text-convergence-divergence-note">
+                          decision variance detected
+                        </span>
+                      )}
                     </>
                   )}
-                  {failed && conv.reason && (
+                  {failed && isAdmin && conv.reason && (
                     <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.40)" }}>{conv.reason}</span>
                   )}
                 </div>
