@@ -175,6 +175,55 @@ function SubheaderMessage({
   return <span>Step {Math.min(completedCount + 1, routePhaseCount)} of {routePhaseCount} — analyzing</span>;
 }
 
+const ETA_DELTA_THRESHOLD = 10;
+
+function fmtDelta(deltaSecs: number): string {
+  const abs = Math.abs(Math.round(deltaSecs));
+  const m = Math.floor(abs / 60);
+  const s = abs % 60;
+  const sign = deltaSecs > 0 ? "+" : "−";
+  if (m > 0 && s > 0) return `${sign}${m}m ${s}s`;
+  if (m > 0) return `${sign}${m}m`;
+  return `${sign}${s}s`;
+}
+
+function EtaDeltaIndicator({ deltaEvent }: { deltaEvent: { value: number; seq: number } | null }) {
+  const [visible, setVisible] = useState(false);
+  const [displayDelta, setDisplayDelta] = useState<number | null>(null);
+  const [mounted, setMounted] = useState(false);
+  const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (deltaEvent === null) {
+      if (fadeTimerRef.current) clearTimeout(fadeTimerRef.current);
+      setVisible(false);
+      return;
+    }
+    if (fadeTimerRef.current) clearTimeout(fadeTimerRef.current);
+    setDisplayDelta(deltaEvent.value);
+    setMounted(true);
+    setVisible(true);
+    fadeTimerRef.current = setTimeout(() => setVisible(false), 3000);
+    return () => { if (fadeTimerRef.current) clearTimeout(fadeTimerRef.current); };
+  }, [deltaEvent]);
+
+  if (!mounted || displayDelta === null) return null;
+
+  const isPositive = displayDelta > 0;
+  const color = isPositive ? "rgba(251,146,60,0.90)" : "rgba(74,222,128,0.90)";
+
+  return (
+    <span
+      className="text-[10px] font-mono font-bold ml-1.5 transition-opacity duration-700"
+      style={{ color, opacity: visible ? 1 : 0 }}
+      onTransitionEnd={() => { if (!visible) setMounted(false); }}
+      data-testid="text-eta-delta"
+    >
+      {fmtDelta(displayDelta)}
+    </span>
+  );
+}
+
 export function AnalysisInProgressPanel({
   runState,
   status,
@@ -202,6 +251,37 @@ export function AnalysisInProgressPanel({
   const [emailSaved, setEmailSaved] = useState(false);
   const feedRef = useRef<HTMLDivElement>(null);
   const emailSaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const prevNumericEtaRef = useRef<number | null>(null);
+  const isFirstEtaRef = useRef<boolean>(true);
+  const [etaDeltaEvent, setEtaDeltaEvent] = useState<{ value: number; seq: number } | null>(null);
+  const etaDeltaSeqRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (runState !== "running") {
+      prevNumericEtaRef.current = null;
+      isFirstEtaRef.current = true;
+      setEtaDeltaEvent(null);
+      return;
+    }
+    const numericEta = typeof etaSecs === "number" ? etaSecs : null;
+    if (numericEta === null) return;
+
+    if (isFirstEtaRef.current) {
+      isFirstEtaRef.current = false;
+      prevNumericEtaRef.current = numericEta;
+      return;
+    }
+
+    const prev = prevNumericEtaRef.current;
+    if (prev !== null) {
+      const diff = numericEta - prev;
+      if (Math.abs(diff) >= ETA_DELTA_THRESHOLD) {
+        setEtaDeltaEvent({ value: diff, seq: ++etaDeltaSeqRef.current });
+      }
+    }
+    prevNumericEtaRef.current = numericEta;
+  }, [etaSecs, runState]);
 
   const completedCount = status?.completedCount ?? 0;
   const routePhaseCount = status?.routePhaseCount ?? 1;
@@ -367,6 +447,9 @@ export function AnalysisInProgressPanel({
               <span className="text-[11px] font-mono" style={{ color: "rgba(0,229,255,0.70)" }} data-testid="text-eta-analysis">
                 {etaSecs === "calculating" ? "Calculating…" : etaSecs === "imminent" ? "Any moment…" : `~${fmtTime(etaSecs as number)}`}
               </span>
+              {typeof etaSecs === "number" && etaSecs > 0 && (
+                <EtaDeltaIndicator deltaEvent={etaDeltaEvent} />
+              )}
             </div>
           )}
         </div>
