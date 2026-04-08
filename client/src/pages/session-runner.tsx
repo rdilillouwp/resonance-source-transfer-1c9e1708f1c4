@@ -620,7 +620,7 @@ export default function SessionRunner() {
   }, [totalPhases]);
   const phaseNumber = (phaseId: string, fallbackIdx: number) => {
     const routeIdx = displayPhaseIds.indexOf(phaseId);
-    return String(routeIdx >= 0 ? routeIdx + 1 : fallbackIdx + 1);
+    return routeIdx >= 0 ? routeIdx + 1 : fallbackIdx + 1;
   };
   const phaseLabel = (phaseId: string) => PHASE_NAME_MAP[phaseId] ?? phaseId;
   const isSessionInProgress = session.status === "in_progress";
@@ -1385,7 +1385,7 @@ export default function SessionRunner() {
               completedCount={engineCompletedCount}
               size={cogSize}
             />
-            {engineRunState !== "idle" && engineRunState !== "error" && currentPhase && (
+            {engineRunState !== "idle" && currentPhase && (
               <div
                 className="text-center space-y-0.5 cursor-pointer select-none"
                 data-testid="active-phase-display"

@@ -136,7 +136,7 @@ const sessionEfSchema = z.object({
   approvalStatus: z.string(),
   emergenceConfidenceScore: z.number(),
   behaviorSummary: z.string(),
-  observedPhases: z.unknown(),
+  observedPhases: z.array(z.string()).optional(),
 });
 
 const inviteCodeInfoSchema = z.object({
@@ -164,7 +164,7 @@ const sessionContentSchema = z.object({
 
 const synthesizedReportSchema = z.object({
   sections: z.array(z.object({ title: z.string(), content: z.string() })),
-  metadata: z.record(z.unknown()),
+  metadata: z.object({ phaseCount: z.number().optional() }).catchall(z.unknown()),
 });
 
 const executiveSummarySchema = z.object({
@@ -481,7 +481,19 @@ export const api = {
         responses: {
           200: z.object({
             sessionId: z.number(),
-            events: z.array(z.record(z.unknown())),
+            events: z.array(z.object({
+              event: z.string(),
+              module_id: z.string().optional(),
+              module_type: z.string().optional(),
+              attempt: z.number().optional(),
+              phase_count: z.number().optional(),
+              retries: z.number().optional(),
+              ef_count: z.number().optional(),
+              prompt_tokens: z.number().optional(),
+              completion_tokens: z.number().optional(),
+              timestamp_ms: z.number().optional(),
+              validation_errors: z.array(z.string()).optional(),
+            })),
           }),
         },
       },
