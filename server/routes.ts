@@ -7062,9 +7062,11 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
           runTestMode(session.id, input, provider, protocolDef, resolvedApiKey),
           standardOutputPromise,
         ]);
+        const anyHardlocked = testModeResult.status === "fulfilled"
+          ? testModeResult.value.anyHardlocked
+          : false;
         if (testModeResult.status === "rejected") {
           console.error("[ADMIN TEST RUN] Execution error:", testModeResult.reason);
-          await storage.updateSessionStatus(session.id, "completed", phaseRoute.length).catch(statusErr => console.error(`[ADMIN TEST RUN] Failed to update session ${session.id} status:`, statusErr));
         }
         activeAdminTestRuns.delete(adminKey);
 
@@ -7258,6 +7260,12 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
             },
           }).catch(logErr => console.error(`[ADMIN TEST RUN] Failed to log synthesis failure for session ${session.id}:`, logErr));
         }
+
+        const executorFailed = testModeResult.status === "rejected";
+        const finalSessionStatus = anyHardlocked ? "hardlocked" : executorFailed ? "failed" : "completed";
+        await storage.updateSessionStatus(session.id, finalSessionStatus, phaseRoute.length)
+          .catch(statusErr => console.error(`[ADMIN TEST RUN] Final status update failed for session ${session.id}:`, statusErr));
+        console.log(`[ADMIN TEST RUN] Session ${session.id}: final status set to '${finalSessionStatus}' (anyHardlocked=${anyHardlocked}, executorFailed=${executorFailed})`);
       })().catch(err => console.error(`[ADMIN TEST RUN] Unhandled error in background IIFE for session ${session.id}:`, err));
 
       res.json({ runId: session.id, totalModules: phaseRoute.length, status: "running", routeProfile, routeComplexityTier, fullProtocolOverride: useFullProtocol });

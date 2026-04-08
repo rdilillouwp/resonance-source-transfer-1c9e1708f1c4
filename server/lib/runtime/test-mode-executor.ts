@@ -1,6 +1,5 @@
 import { executePhase } from "./executors/phase-executor";
 import type { ProtocolDefinition, PhaseExecutionContext } from "./types";
-import { storage } from "../../storage";
 
 export const testTimingStore = new Map<number, { testStartMs: number; testEndMs?: number }>();
 
@@ -12,7 +11,7 @@ export async function runTestMode(
   userApiKey?: string,
   inputContentType?: "interpretive" | "factual",
   imageData?: string
-): Promise<void> {
+): Promise<{ anyHardlocked: boolean }> {
   const phases = protocol.definition.phases;
   const testStartMs = Date.now();
 
@@ -40,7 +39,6 @@ export async function runTestMode(
   const anyHardlocked = results.some(
     r => r.status === "fulfilled" && r.value.status === "hardlocked"
   );
-  const finalStatus = anyHardlocked ? "hardlocked" : "completed";
 
-  await storage.updateSessionStatus(sessionId, finalStatus, phases.length);
+  return { anyHardlocked };
 }
