@@ -48,6 +48,7 @@ const DownloadsHub = lazy(() => adminChunk().then(m => ({ default: m.DownloadsHu
 const AdminBenchmarks = lazy(() => adminChunk().then(m => ({ default: m.AdminBenchmarks })));
 const OperationsDashboard = lazy(() => adminChunk().then(m => ({ default: m.OperationsDashboard })));
 const LiveEvaluation = lazy(() => adminChunk().then(m => ({ default: m.LiveEvaluation })));
+const HardeningDashboard = lazy(() => adminChunk().then(m => ({ default: m.HardeningDashboard })));
 
 function PageLoadingFallback() {
   return (
@@ -95,6 +96,7 @@ function AdminPanel() {
               <Route path="/benchmarks" component={AdminBenchmarks} />
               <Route path="/operations" component={OperationsDashboard} />
               <Route path="/evaluation" component={LiveEvaluation} />
+              <Route path="/hardening" component={HardeningDashboard} />
               <Route path="/invites">{() => <Redirect to="/requests#invites" />}</Route>
               <Route path="/usage">{() => <Redirect to="/billing#usage" />}</Route>
               <Route path="/test-run" component={TestRun} />

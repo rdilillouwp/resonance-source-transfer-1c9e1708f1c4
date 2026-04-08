@@ -83,6 +83,12 @@ function setCachedPhaseResult(hash: string, output: string): void {
 // once for the same session (e.g., race between routes / post-loop recovery path).
 const _postDeliveryIifeStarted = new Set<number>();
 
+// TASK #582: In-memory store for SLFL pre-run hardening context blocks, keyed by sessionId.
+// Written at phase-0 by the pre-run injector; read immediately when building the phase ctx
+// so phase-0 itself receives the rules without needing to reload the session from DB.
+// Entries are cleaned up after session finalization.
+const _slflContextBlockBySession = new Map<number, string>();
+
 export async function finalizeSession(sessionId: number, userInput: string): Promise<{ ecpeSummary: Record<string, unknown> | null; integrityBreached?: boolean }> {
   // ── TASK #521: DECOUPLED DELIVERY ARCHITECTURE ────────────────────────────
   // DELIVERY-CRITICAL (blocking):
@@ -1509,6 +1515,168 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
     }
   }
 
+  // ── TASK #582: ADES ENFORCEMENT ──────────────────────────────────────────
+  // Absolute Decision Enforcement System (ADES) — Layer 1.
+  // Intercepts output after synthesis and before delivery gate.
+  // Applies 7-point validity gate with 3-attempt hard-fail cap.
+  // Runs on ALL protocol sessions unconditionally.
+  // Decision sessions gate publicDecisionOutput (the delivered artifact).
+  // FAIL-CLOSED: ADES errors are treated as enforcement failures, not bypasses.
+  // ──────────────────────────────────────────────────────────────────────────
+  let adesResult: import("./absolute-decision-enforcer").AdesEnforcementResult | null = null;
+  {
+    const preAdesSession = await storage.getSession(sessionId);
+    const preAdesAI = (preAdesSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+    const isDecisionForAdes = preAdesAI.isDecisionSession === true;
+
+    const { runAdesEnforcement, classifyDecisionMode } = await import("./absolute-decision-enforcer");
+
+    const adesTargetOutput = preAdesSession?.synthesizedOutput || preAdesSession?.standardOutput || "";
+
+    // ADES runs unconditionally regardless of output length.
+    // Empty or missing output is passed through (no content to enforce against);
+    // the delivery gate's structural checks will block delivery if output is absent.
+    const decisionMode = classifyDecisionMode(adesTargetOutput, userInput || "");
+    console.log(`[ADES] Session ${sessionId}: mode=${decisionMode} isDecision=${isDecisionForAdes} outputLen=${adesTargetOutput.length} — running 7-point validity gate`);
+    await storage.updateSessionAdaptiveIntelligence(sessionId, { deliveryState: "validating_for_delivery" as DeliveryState });
+
+    let adesOutput: string = adesTargetOutput;
+    let enforcement: import("./absolute-decision-enforcer").AdesEnforcementResult;
+
+    try {
+      const result = await runAdesEnforcement(adesTargetOutput, userInput || "", sessionId);
+      adesOutput = result.output;
+      enforcement = result.enforcement;
+    } catch (adesErr) {
+      // FAIL-CLOSED: ADES runtime failure is an enforcement failure, not a bypass.
+      // Construct a hard-fail result and write the enforcement failure output.
+      const errMsg = adesErr instanceof Error ? adesErr.message : String(adesErr);
+      console.error(`[ADES] Session ${sessionId}: ADES runtime error — treating as enforcement failure (fail-closed): ${errMsg}`);
+      enforcement = {
+        passed: false,
+        hardFailCap: true,
+        attempts: 3,
+        validityChecks: [],
+        structuredOutput: null,
+        failedChecks: ["ADES_RUNTIME_ERROR"],
+        dominantConstraintVerified: false,
+        multiLayerParityPassed: false,
+        rejectionReason: `ADES runtime failure: ${errMsg}`,
+        decisionMode,
+      } as import("./absolute-decision-enforcer").AdesEnforcementResult;
+      adesOutput = [
+        "DECISION: Cannot be delivered — enforcement system failure",
+        "",
+        "Why this is the right call",
+        "The ADES enforcement system encountered a runtime error and could not complete the 7-point validity check. Per the enforcement protocol, any unvalidatable output is treated as a hard-fail rather than silently passed.",
+        "",
+        "Main risk",
+        `Enforcement error: ${errMsg.slice(0, 200)}`,
+        "",
+        "What to do next",
+        "Resubmit the decision scenario. If the error persists, it indicates an infrastructure issue that requires investigation.",
+      ].join("\n");
+    }
+
+    adesResult = { ...enforcement, decisionMode };
+
+    if (enforcement.passed && adesOutput !== adesTargetOutput) {
+      await storage.updateSessionSynthesizedOutput(sessionId, adesOutput);
+      console.log(`[ADES] Session ${sessionId}: Output repaired in ${enforcement.attempts} attempt(s)`);
+    } else if (!enforcement.passed && enforcement.hardFailCap) {
+      await storage.updateSessionSynthesizedOutput(sessionId, adesOutput);
+      console.error(`[ADES] Session ${sessionId}: Hard-fail cap after ${enforcement.attempts} attempts — hard-fail output persisted`);
+    } else if (enforcement.passed) {
+      console.log(`[ADES] Session ${sessionId}: Synthesized output passed all 7 validity checks in ${enforcement.attempts} attempt(s)`);
+    }
+
+    // For decision sessions: enforce ADES on publicDecisionOutput (the actual delivered artifact).
+    // On hard-fail, replace with a well-structured enforcement failure result that passes
+    // delivery-gate field checks (Decision/Why/Risk/Next sections present).
+    if (isDecisionForAdes) {
+      const currentPublicDecisionOutput = (preAdesAI.publicDecisionOutput as string) || "";
+      let publicEnforcement: import("./absolute-decision-enforcer").AdesEnforcementResult;
+      let adesPublicOutput: string = currentPublicDecisionOutput;
+
+      try {
+        const publicResult = await runAdesEnforcement(currentPublicDecisionOutput, userInput || "", sessionId);
+        adesPublicOutput = publicResult.output;
+        publicEnforcement = publicResult.enforcement;
+      } catch (pubAdesErr) {
+        const pubErrMsg = pubAdesErr instanceof Error ? pubAdesErr.message : String(pubAdesErr);
+        console.error(`[ADES] Session ${sessionId}: publicDecisionOutput ADES error — fail-closed: ${pubErrMsg}`);
+        publicEnforcement = {
+          passed: false,
+          hardFailCap: true,
+          attempts: 3,
+          validityChecks: [],
+          structuredOutput: null,
+          failedChecks: ["ADES_RUNTIME_ERROR"],
+          dominantConstraintVerified: false,
+          multiLayerParityPassed: false,
+          rejectionReason: `ADES runtime failure on publicDecisionOutput: ${pubErrMsg}`,
+          decisionMode,
+        } as import("./absolute-decision-enforcer").AdesEnforcementResult;
+      }
+
+      // Override adesResult if public enforcement is worse (authoritative for delivery)
+      if (!publicEnforcement.passed || publicEnforcement.hardFailCap) {
+        adesResult = { ...publicEnforcement, decisionMode };
+      }
+
+      if (publicEnforcement.passed && adesPublicOutput !== currentPublicDecisionOutput) {
+        await storage.updateSessionAdaptiveIntelligence(sessionId, { publicDecisionOutput: adesPublicOutput });
+        console.log(`[ADES] Session ${sessionId}: publicDecisionOutput repaired in ${publicEnforcement.attempts} attempt(s)`);
+      } else if (!publicEnforcement.passed && publicEnforcement.hardFailCap) {
+        const hardFailPublicOutput = [
+          "DECISION: Output cannot be delivered — enforcement failure",
+          "",
+          "Why this is the right call",
+          `This decision output failed ADES validity enforcement after ${publicEnforcement.attempts} attempt(s). Failed checks: ${publicEnforcement.failedChecks.join(", ") || "unknown"}.`,
+          "",
+          "Main risk",
+          "Delivering an output that failed enforcement would violate the decision integrity contract. The hard-fail result is the correct response.",
+          "",
+          "What to do next",
+          "Resubmit your decision scenario. If the problem persists, the input constraints may be contradictory or underspecified.",
+        ].join("\n");
+        await storage.updateSessionAdaptiveIntelligence(sessionId, { publicDecisionOutput: hardFailPublicOutput });
+        console.error(`[ADES] Session ${sessionId}: publicDecisionOutput hard-fail cap — structured hard-fail output written for delivery`);
+      } else if (publicEnforcement.passed) {
+        console.log(`[ADES] Session ${sessionId}: publicDecisionOutput passed all 7 checks in ${publicEnforcement.attempts} attempt(s)`);
+      }
+
+      await storage.createAuditLog({
+        sessionId,
+        action: "ades_enforcement_result_public",
+        details: {
+          passed: publicEnforcement.passed,
+          decisionMode,
+          attempts: publicEnforcement.attempts,
+          hardFailCap: publicEnforcement.hardFailCap,
+          failedChecks: publicEnforcement.failedChecks,
+          rejectionReason: publicEnforcement.rejectionReason,
+        },
+      });
+    }
+
+    await storage.createAuditLog({
+      sessionId,
+      action: "ades_enforcement_result",
+      details: {
+        passed: enforcement.passed,
+        decisionMode,
+        attempts: enforcement.attempts,
+        hardFailCap: enforcement.hardFailCap,
+        failedChecks: enforcement.failedChecks,
+        multiLayerParityPassed: enforcement.multiLayerParityPassed,
+        dominantConstraintVerified: enforcement.dominantConstraintVerified,
+        rejectionReason: enforcement.rejectionReason,
+        isDecisionSession: isDecisionForAdes,
+      },
+    });
+  }
+
   // ── TASK #521: DELIVERY GATE ──────────────────────────────────────────────
   // Run delivery gate immediately after synthesis + emergency contract.
   // Only structural failures (empty output, corrupt/missing fields) block delivery.
@@ -1553,6 +1721,33 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
       warnings: deliveryGateResult.warnings,
     });
     clearRunIntegrity(sessionId);
+
+    // TASK #582: SLFL must log EVERY run, including structural delivery failures.
+    // The ADES result (or synthetic pass) is already set; write the run log here.
+    try {
+      const { runPostRunHardening } = await import("./failure-hardening-engine");
+      const slflFallbackResult = adesResult ?? {
+        passed: false,
+        decisionMode: "STANDARD" as const,
+        attempts: 0,
+        hardFailCap: true,
+        validityChecks: [],
+        structuredOutput: null,
+        failedChecks: ["DELIVERY_GATE_STRUCTURAL_FAILURE"],
+        dominantConstraintVerified: false,
+        multiLayerParityPassed: false,
+        rejectionReason: deliveryGateResult.structuralFailureReason || "structural delivery failure",
+      } as import("./absolute-decision-enforcer").AdesEnforcementResult;
+      const slflFailSession = await storage.getSession(sessionId);
+      const slflFailAI = (slflFailSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const slflFailRuleTexts = (slflFailAI.hardeningRuleTexts as string[] | undefined) || [];
+      await runPostRunHardening(sessionId, userInput || "", slflFallbackResult, slflFailRuleTexts);
+    } catch (slflFailErr) {
+      console.error(`[SLFL] Session ${sessionId}: Post-structural-failure hardening log failed:`, slflFailErr instanceof Error ? slflFailErr.message : String(slflFailErr));
+    } finally {
+      _slflContextBlockBySession.delete(sessionId);
+    }
+
     return { ecpeSummary: null };
   }
 
@@ -1608,6 +1803,38 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
         deliveryState: "post_processing",
       });
+
+      // ── TASK #582: SLFL POST-DELIVERY HARDENING ──────────────────────────
+      // Runs after delivery gate passes and payload is frozen.
+      // SLFL logs every completed session. If ADES did not run (non-decision session),
+      // a synthetic passed-result is constructed so SLFL always records a log entry.
+      try {
+        const { runPostRunHardening } = await import("./failure-hardening-engine");
+        const slflAdesResult = adesResult ?? {
+          passed: true,
+          decisionMode: "STANDARD" as const,
+          attempts: 0,
+          hardFailCap: false,
+          validityChecks: [],
+          structuredOutput: null,
+          failedChecks: [],
+          dominantConstraintVerified: false,
+          multiLayerParityPassed: false,
+          rejectionReason: null,
+        };
+        // Read applied corrective rule texts from session AI for run log traceability
+        const slflSession = await storage.getSession(sessionId);
+        const slflAI = (slflSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+        const appliedRuleTexts = (slflAI.hardeningRuleTexts as string[] | undefined) || [];
+        await runPostRunHardening(sessionId, userInput || "", slflAdesResult, appliedRuleTexts);
+        console.log(`[SLFL] Session ${sessionId}: Post-delivery hardening complete (ades=${adesResult !== null})`);
+      } catch (slflErr) {
+        console.error(`[SLFL] Session ${sessionId}: Post-delivery hardening failed (non-blocking):`, slflErr instanceof Error ? slflErr.message : String(slflErr));
+      } finally {
+        // Clean up in-memory hardening context — session is done
+        _slflContextBlockBySession.delete(sessionId);
+      }
+      // ────────────────────────────────────────────────────────────────────
 
       // Route trace summary
       try {
@@ -2341,6 +2568,32 @@ async function advanceSessionInner(
     }
   } else if (session.currentPhaseIndex === 0 && shouldSkipGoalValidation(inevitableMode)) {
     console.log(`[phase-controller] Session ${sessionId}: Skipping phase-0 goal validation — inevitable decision mode active`);
+  }
+
+  // ── TASK #582: SLFL PRE-RUN INJECTION ─────────────────────────────────────
+  // Inject historical corrective rules before phase-0 execution.
+  // Only runs at phase index 0 to avoid redundant injection in subsequent phases.
+  // contextBlock is stored in-memory (_slflContextBlockBySession) so it is immediately
+  // available to ctx construction below without needing to re-fetch the session.
+  // ──────────────────────────────────────────────────────────────────────────
+  if (session.currentPhaseIndex === 0) {
+    try {
+      const { getPreRunHardeningContext } = await import("./failure-hardening-engine");
+      const { rulesApplied, contextBlock } = await getPreRunHardeningContext(userInput);
+      if (contextBlock && rulesApplied.length > 0) {
+        _slflContextBlockBySession.set(sessionId, contextBlock.slice(0, 2000));
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          hardeningContextInjected: true,
+          hardeningRulesApplied: rulesApplied.length,
+          hardeningContextBlock: contextBlock.slice(0, 2000),
+          // Store actual rule texts (truncated) so SLFL can populate correctionRulesApplied in the run log
+          hardeningRuleTexts: rulesApplied.map((r: string) => r.slice(0, 500)),
+        });
+        console.log(`[SLFL] Session ${sessionId}: Pre-run hardening injected ${rulesApplied.length} corrective rule(s)`);
+      }
+    } catch (slflPreRunErr) {
+      console.error(`[SLFL] Session ${sessionId}: Pre-run injection failed (non-blocking):`, slflPreRunErr instanceof Error ? slflPreRunErr.message : String(slflPreRunErr));
+    }
   }
 
   const allPhases = protocol.definition.phases;
@@ -3242,6 +3495,11 @@ async function advanceSessionInner(
     console.error(`[shielded-mode] Failed to write audit log for session ${sessionId}:`, err);
   }
 
+  // TASK #582: Read SLFL hardening context block from in-memory store (set at phase-0 by pre-run injector).
+  // Using in-memory Map ensures phase-0 itself gets the block without requiring a DB re-fetch
+  // of the session after the write (which would only be available from phase-1 onwards).
+  const hardeningCtxBlock = _slflContextBlockBySession.get(sessionId) || undefined;
+
   const ctx: PhaseExecutionContext = {
     sessionId,
     phaseDefinition: currentPhase,
@@ -3257,6 +3515,7 @@ async function advanceSessionInner(
     shielded,
     routeProfile: (session.routeProfile as string) || undefined,
     signal,
+    hardeningContextBlock: hardeningCtxBlock,
   };
 
   if (currentPhase.id === "phase_9b") {

@@ -63,6 +63,9 @@ benchmarks, benchmarkRuns, benchmarkResults,
   type Referral, type InsertReferral,
   outcomeFeedback,
   type OutcomeFeedback, type InsertOutcomeFeedback,
+  runHardeningLogs, hardeningMemoryEntries,
+  type RunHardeningLog, type InsertRunHardeningLog,
+  type HardeningMemoryEntry, type InsertHardeningMemoryEntry,
 } from "@shared/schema";
 import { eq, desc, asc, and, or, gte, gt, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -532,6 +535,17 @@ export interface IStorage {
   getOutcomeFeedbackByInviteCode(inviteCodeId: number): Promise<OutcomeFeedback[]>;
   getOutcomeAccuracyStats(accountId?: number, inviteCodeId?: number): Promise<{ total: number; spotOn: number; partiallyRight: number; missedTheMark: number; tooEarly: number; accuracyRate: number }>;
   getAggregateOutcomeStats(): Promise<{ total: number; spotOn: number; partiallyRight: number; missedTheMark: number; tooEarly: number; accuracyRate: number; uniqueUsers: number; recentFeedback: { id: number; sessionId: number; rating: string; note: string | null; createdAt: string }[] }>;
+
+  createRunHardeningLog(data: InsertRunHardeningLog): Promise<RunHardeningLog>;
+  getRunHardeningLogs(limit?: number): Promise<RunHardeningLog[]>;
+  getRunHardeningLogBySession(sessionId: number): Promise<RunHardeningLog | undefined>;
+
+  createHardeningMemoryEntry(data: InsertHardeningMemoryEntry): Promise<HardeningMemoryEntry>;
+  getHardeningMemoryEntryBySignature(failureCode: string, scenarioSignature: string): Promise<HardeningMemoryEntry | undefined>;
+  updateHardeningMemoryEntry(id: number, updates: Partial<HardeningMemoryEntry>): Promise<HardeningMemoryEntry>;
+  getActiveHardeningRules(): Promise<HardeningMemoryEntry[]>;
+  getHardeningMemoryEntries(limit?: number): Promise<HardeningMemoryEntry[]>;
+  getHardeningStats(): Promise<{ totalLogs: number; passRate: number; failureCodes: Record<string, number>; avgSeverity: number; activeRules: number; driftWarnings: number }>;
 }
 
 export type TransactionDB = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -4001,6 +4015,81 @@ export class DatabaseStorage implements IStorage {
     }));
 
     return { total: rows.length, spotOn, partiallyRight, missedTheMark, tooEarly, accuracyRate, uniqueUsers, recentFeedback };
+  }
+
+  async createRunHardeningLog(data: InsertRunHardeningLog): Promise<RunHardeningLog> {
+    const [row] = await db.insert(runHardeningLogs).values(data).returning();
+    return row;
+  }
+
+  async getRunHardeningLogs(limit = 100): Promise<RunHardeningLog[]> {
+    return await db.select().from(runHardeningLogs)
+      .orderBy(desc(runHardeningLogs.createdAt))
+      .limit(limit);
+  }
+
+  async getRunHardeningLogBySession(sessionId: number): Promise<RunHardeningLog | undefined> {
+    const [row] = await db.select().from(runHardeningLogs)
+      .where(eq(runHardeningLogs.sessionId, sessionId));
+    return row;
+  }
+
+  async createHardeningMemoryEntry(data: InsertHardeningMemoryEntry): Promise<HardeningMemoryEntry> {
+    const [row] = await db.insert(hardeningMemoryEntries).values(data).returning();
+    return row;
+  }
+
+  async getHardeningMemoryEntryBySignature(failureCode: string, scenarioSignature: string): Promise<HardeningMemoryEntry | undefined> {
+    const [row] = await db.select().from(hardeningMemoryEntries)
+      .where(and(
+        eq(hardeningMemoryEntries.failureCode, failureCode),
+        eq(hardeningMemoryEntries.scenarioSignature, scenarioSignature),
+      ));
+    return row;
+  }
+
+  async updateHardeningMemoryEntry(id: number, updates: Partial<HardeningMemoryEntry>): Promise<HardeningMemoryEntry> {
+    const { id: _id, createdAt: _ca, updatedAt: _ua, ...safeUpdates } = updates;
+    const [row] = await db.update(hardeningMemoryEntries)
+      .set({ ...safeUpdates, updatedAt: new Date() })
+      .where(eq(hardeningMemoryEntries.id, id))
+      .returning();
+    return row;
+  }
+
+  async getActiveHardeningRules(): Promise<HardeningMemoryEntry[]> {
+    return await db.select().from(hardeningMemoryEntries)
+      .where(eq(hardeningMemoryEntries.ruleActivated, true))
+      .orderBy(desc(hardeningMemoryEntries.recurrenceCount));
+  }
+
+  async getHardeningMemoryEntries(limit = 100): Promise<HardeningMemoryEntry[]> {
+    return await db.select().from(hardeningMemoryEntries)
+      .orderBy(desc(hardeningMemoryEntries.recurrenceCount))
+      .limit(limit);
+  }
+
+  async getHardeningStats(): Promise<{ totalLogs: number; passRate: number; failureCodes: Record<string, number>; avgSeverity: number; activeRules: number; driftWarnings: number }> {
+    const logs = await db.select().from(runHardeningLogs).orderBy(desc(runHardeningLogs.createdAt)).limit(500);
+    const totalLogs = logs.length;
+    const passed = logs.filter(l => l.passed).length;
+    const passRate = totalLogs > 0 ? Math.round((passed / totalLogs) * 100) : 100;
+
+    const failureCodes: Record<string, number> = {};
+    let severitySum = 0;
+    for (const log of logs) {
+      if (log.primaryFailureCode) {
+        failureCodes[log.primaryFailureCode] = (failureCodes[log.primaryFailureCode] || 0) + 1;
+      }
+      severitySum += log.severityScore;
+    }
+    const avgSeverity = totalLogs > 0 ? parseFloat((severitySum / totalLogs).toFixed(2)) : 0;
+
+    const memEntries = await db.select().from(hardeningMemoryEntries);
+    const activeRules = memEntries.filter(e => e.ruleActivated).length;
+    const driftWarnings = memEntries.filter(e => !!e.driftWarning).length;
+
+    return { totalLogs, passRate, failureCodes, avgSeverity, activeRules, driftWarnings };
   }
 }
 

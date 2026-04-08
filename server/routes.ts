@@ -18342,6 +18342,77 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
     }
   });
 
+  // ── TASK #582: ADES + SLFL Admin Routes ─────────────────────────────────
+  // Admin-only endpoints for viewing hardening logs, memory entries, and stats.
+  // All routes require admin token.
+  // ──────────────────────────────────────────────────────────────────────────
+
+  app.get("/api/admin/hardening/logs", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const limit = Math.min(parseInt((req.query.limit as string) || "100"), 500);
+      const logs = await storage.getRunHardeningLogs(limit);
+      res.json({ logs });
+    } catch (err) {
+      console.error("[HARDENING-ADMIN] Failed to fetch hardening logs:", err);
+      res.status(500).json({ error: "Failed to fetch hardening logs" });
+    }
+  });
+
+  app.get("/api/admin/hardening/memory", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const limit = Math.min(parseInt((req.query.limit as string) || "100"), 500);
+      const entries = await storage.getHardeningMemoryEntries(limit);
+      res.json({ entries });
+    } catch (err) {
+      console.error("[HARDENING-ADMIN] Failed to fetch memory entries:", err);
+      res.status(500).json({ error: "Failed to fetch memory entries" });
+    }
+  });
+
+  app.get("/api/admin/hardening/stats", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const stats = await storage.getHardeningStats();
+      res.json(stats);
+    } catch (err) {
+      console.error("[HARDENING-ADMIN] Failed to fetch hardening stats:", err);
+      res.status(500).json({ error: "Failed to fetch hardening stats" });
+    }
+  });
+
+  app.get("/api/admin/hardening/rules", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const rules = await storage.getActiveHardeningRules();
+      res.json({ rules });
+    } catch (err) {
+      console.error("[HARDENING-ADMIN] Failed to fetch active rules:", err);
+      res.status(500).json({ error: "Failed to fetch active rules" });
+    }
+  });
+
+  // TASK #582: Root-pattern escalation visibility (threshold D).
+  // Returns audit log entries with action = slfl_root_pattern_escalation, representing
+  // failure codes that have reached the highest recurrence threshold and been flagged for
+  // systemic review. These are distinct from threshold-C corrective rule activations.
+  app.get("/api/admin/hardening/escalations", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const limit = Math.min(parseInt((req.query.limit as string) || "100"), 500);
+      const allLogs = await storage.getAuditLogs(undefined);
+      const escalations = allLogs
+        .filter(l => l.action === "slfl_root_pattern_escalation")
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .slice(0, limit);
+      res.json({ escalations });
+    } catch (err) {
+      console.error("[HARDENING-ADMIN] Failed to fetch root-pattern escalations:", err);
+      res.status(500).json({ error: "Failed to fetch escalations" });
+    }
+  });
+
   registerV1Routes(app, requireAdminToken);
 
   app.use((err: Error, req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) => {

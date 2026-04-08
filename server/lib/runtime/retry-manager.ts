@@ -185,6 +185,18 @@ export async function executeWithRetry(
 
   const buildPromptFn = buildDeepShieldPrompt;
   let currentMessages = buildPromptFn(phase, ctx.userInput, ctx.priorOutputs, ctx.imageData, ctx.analysisType, ctx.routeProfile);
+
+  // TASK #582: Inject SLFL hardening context block into system message before first call.
+  // Rules are prepended before the existing system content so they take precedence.
+  if (ctx.hardeningContextBlock && ctx.hardeningContextBlock.length > 0) {
+    currentMessages = currentMessages.map(msg => {
+      if (msg.role === "system" && typeof msg.content === "string") {
+        return { ...msg, content: ctx.hardeningContextBlock! + "\n\n---\n\n" + msg.content };
+      }
+      return msg;
+    });
+  }
+
   let lastOutput = "";
   let lastValidation = null;
   let retries = 0;
@@ -290,6 +302,15 @@ export async function executeWithRetry(
           const rehydrated = await rehydrateFullCanonicalOutputs(ctx.sessionId, priorPhaseIds);
           if (Object.keys(rehydrated).length > 0) {
             currentMessages = buildPromptFn(phase, ctx.userInput, rehydrated, ctx.imageData, ctx.analysisType, ctx.routeProfile);
+            // TASK #582: Re-inject hardening context after rehydrated rebuild on retry
+            if (ctx.hardeningContextBlock && ctx.hardeningContextBlock.length > 0) {
+              currentMessages = currentMessages.map(msg => {
+                if (msg.role === "system" && typeof msg.content === "string") {
+                  return { ...msg, content: ctx.hardeningContextBlock! + "\n\n---\n\n" + msg.content };
+                }
+                return msg;
+              });
+            }
           }
         }
       }

@@ -69,9 +69,17 @@ export function buildPhasePrompt(
   imageData?: string,
   analysisType?: AnalysisTypeSelection,
   routeProfile?: string,
+  hardeningContextBlock?: string,
 ): ModelMessage[] {
   const ambiguityResult = detectAmbiguity(userInput);
-  const systemPrompt = buildSystemPrompt(phase, analysisType, ambiguityResult, userInput, routeProfile);
+  let systemPrompt = buildSystemPrompt(phase, analysisType, ambiguityResult, userInput, routeProfile);
+
+  // TASK #582: Inject SLFL hardening context block into system prompt when active rules exist.
+  // This is a live enforcement injection — not telemetry — and must appear before the main prompt body.
+  if (hardeningContextBlock && hardeningContextBlock.length > 0) {
+    systemPrompt = hardeningContextBlock + "\n\n---\n\n" + systemPrompt;
+  }
+
   const userText = buildUserPrompt(phase, userInput, priorOutputs, analysisType, ambiguityResult);
 
   const userContent: string | ContentBlock[] = imageData

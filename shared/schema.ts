@@ -1618,3 +1618,51 @@ export type RewardClaimed = typeof rewardsClaimed.$inferSelect;
 export type InsertRewardClaimed = z.infer<typeof insertRewardClaimedSchema>;
 export type Referral = typeof referrals.$inferSelect;
 export type InsertReferral = z.infer<typeof insertReferralSchema>;
+
+// ── SLFL: Self-Learning Failure Hardening System ──────────────────────────
+
+export const HARDENING_FAILURE_CODES = [
+  "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12",
+] as const;
+export type HardeningFailureCode = typeof HARDENING_FAILURE_CODES[number];
+
+export const runHardeningLogs = pgTable("run_hardening_logs", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id),
+  passed: boolean("passed").notNull(),
+  primaryFailureCode: text("primary_failure_code"),
+  secondaryCodes: text("secondary_codes").array().notNull().default(sql`'{}'::text[]`),
+  severityScore: integer("severity_score").notNull().default(1),
+  exactFailureTrigger: text("exact_failure_trigger"),
+  affectedOutputSegment: text("affected_output_segment"),
+  scenarioSignature: text("scenario_signature"),
+  adesAttempts: integer("ades_attempts").notNull().default(0),
+  hardFailCap: boolean("hard_fail_cap").notNull().default(false),
+  correctionRulesApplied: text("correction_rules_applied").array().notNull().default(sql`'{}'::text[]`),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const hardeningMemoryEntries = pgTable("hardening_memory_entries", {
+  id: serial("id").primaryKey(),
+  failureCode: text("failure_code").notNull(),
+  scenarioSignature: text("scenario_signature").notNull(),
+  normalizedInputText: text("normalized_input_text"),
+  recurrenceCount: integer("recurrence_count").notNull().default(1),
+  severityAverage: real("severity_average").notNull().default(1),
+  correctiveRule: text("corrective_rule"),
+  ruleActivated: boolean("rule_activated").notNull().default(false),
+  ruleActivatedAt: timestamp("rule_activated_at"),
+  lastSeenSessionId: integer("last_seen_session_id").references(() => sessions.id),
+  successReinforcements: integer("success_reinforcements").notNull().default(0),
+  driftWarning: text("drift_warning"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertRunHardeningLogSchema = createInsertSchema(runHardeningLogs).omit({ id: true, createdAt: true });
+export const insertHardeningMemoryEntrySchema = createInsertSchema(hardeningMemoryEntries).omit({ id: true, createdAt: true, updatedAt: true });
+
+export type RunHardeningLog = typeof runHardeningLogs.$inferSelect;
+export type InsertRunHardeningLog = z.infer<typeof insertRunHardeningLogSchema>;
+export type HardeningMemoryEntry = typeof hardeningMemoryEntries.$inferSelect;
+export type InsertHardeningMemoryEntry = z.infer<typeof insertHardeningMemoryEntrySchema>;

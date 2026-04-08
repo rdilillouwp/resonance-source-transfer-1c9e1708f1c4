@@ -55,6 +55,7 @@ export interface PhaseExecutionContext {
   shielded?: boolean;
   routeProfile?: string;
   signal?: AbortSignal;
+  hardeningContextBlock?: string;
 }
 
 export interface PhaseExecutionResult {
