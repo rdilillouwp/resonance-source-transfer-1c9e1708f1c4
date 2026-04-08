@@ -2758,10 +2758,21 @@ async function advanceSessionInner(
         // Hard timeout: if the full cognitive pipeline (hypothesis → adversarial →
         // consequence sim → knowledge confidence) does not complete within 25 seconds,
         // commit a fallback result and allow the session to advance without blocking.
-        // The original promise is permanently disqualified from writing state once the
-        // timeout winner has committed the fallback.
+        //
+        // Commit-token protocol (single-writer guarantee):
+        //   cognitiveWinner is claimed *synchronously* (no await between check and set).
+        //   JS is single-threaded so the check+set is effectively atomic — only the first
+        //   caller to claimCognitiveWrite wins and may write cognitiveModelingResult to DB.
+        //   cognitiveTimedOut=true is set simultaneously by the timeout winner to prevent
+        //   new intermediate writes from starting after the timeout has fired.
         const COGNITIVE_TIMEOUT_MS = 25_000;
         let cognitiveTimedOut = false;
+        let cognitiveWinner: "pipeline" | "timeout" | null = null;
+        const claimCognitiveWrite = (who: "pipeline" | "timeout"): boolean => {
+          if (cognitiveWinner !== null) return false;
+          cognitiveWinner = who;
+          return true;
+        };
 
         const cognitiveWork = (async () => {
         const cognitiveStartTs = Date.now();
@@ -3024,8 +3035,13 @@ async function advanceSessionInner(
 
         const fourLayerHardFailed = missingLayers.length > 0;
 
-        // Critical write: guarded so a late-arriving result cannot overwrite the timeout fallback.
-        if (!cognitiveTimedOut) {
+        // Synchronous commit-token claim. No await between check and set.
+        // JS single-threaded model guarantees this is atomic: if timeout already
+        // claimed ("timeout"), pipelineWon=false and ALL remaining writes are discarded.
+        // If pipeline claims first, the timeout's claimCognitiveWrite("timeout") returns false
+        // and the timeout branch is skipped entirely after the race resolves.
+        const pipelineWon = claimCognitiveWrite("pipeline");
+        if (pipelineWon) {
           await storage.updateSessionAdaptiveIntelligence(sessionId, {
             ...(fourLayerHardFailed ? {
               fourLayerRunFailed: true,
@@ -3047,10 +3063,6 @@ async function advanceSessionInner(
               executedAt: Date.now(),
             },
           });
-        }
-
-        // Audit log: also guarded — timeout path emits its own audit entry.
-        if (!cognitiveTimedOut) {
           await storage.createAuditLog({
             sessionId,
             action: cognitiveStatus === "failed" ? "cognitive_modeling_failed" : cognitiveStatus === "degraded" ? "cognitive_modeling_degraded" : "cognitive_modeling_completed",
@@ -3080,9 +3092,11 @@ async function advanceSessionInner(
               fourLayerHardFailed,
             },
           });
+          console.log(`[COGNITIVE] Session ${sessionId}: ${cognitiveRouting.cognitiveTier} tier ${cognitiveStatus} in ${cognitiveElapsedMs}ms — hypotheses=${hypothesisResult?.hypotheses.length ?? 0}, cardinality=${hypothesisResult?.cardinalityMet ?? "n/a"}, adversarial=${adversarialResult?.survivesChallenge ?? "n/a"}, certainty=${uncertaintyMap?.overallCertaintyScore ?? "n/a"}%${cognitiveBlockers.length > 0 ? `, blockers=${cognitiveBlockers.length}` : ""}${evidenceGroundingResult ? `, grounding=${evidenceGroundingResult.groundingGateResult.verdict}` : ""}${fourLayerHardFailed ? ", FOUR-LAYER-HARD-FAIL" : ""}`);
+        } else {
+          // Timeout already claimed the write slot — this result is permanently discarded.
+          console.log(`[COGNITIVE-DISCARDED] Session ${sessionId}: Pipeline result discarded — timeout committed fallback first (elapsed=${cognitiveElapsedMs}ms)`);
         }
-
-        console.log(`[COGNITIVE] Session ${sessionId}: ${cognitiveRouting.cognitiveTier} tier ${cognitiveStatus} in ${cognitiveElapsedMs}ms — hypotheses=${hypothesisResult?.hypotheses.length ?? 0}, cardinality=${hypothesisResult?.cardinalityMet ?? "n/a"}, adversarial=${adversarialResult?.survivesChallenge ?? "n/a"}, certainty=${uncertaintyMap?.overallCertaintyScore ?? "n/a"}%${cognitiveBlockers.length > 0 ? `, blockers=${cognitiveBlockers.length}` : ""}${evidenceGroundingResult ? `, grounding=${evidenceGroundingResult.groundingGateResult.verdict}` : ""}${fourLayerHardFailed ? ", FOUR-LAYER-HARD-FAIL" : ""}`);
         })(); // end cognitiveWork IIFE
 
         // Race the pipeline against the hard timeout.
@@ -3090,10 +3104,17 @@ async function advanceSessionInner(
         // below, and the IIFE's guarded writes are skipped when it eventually resolves.
         await Promise.race([
           cognitiveWork,
-          new Promise<void>(resolve => setTimeout(() => { cognitiveTimedOut = true; resolve(); }, COGNITIVE_TIMEOUT_MS)),
+          new Promise<void>(resolve => setTimeout(() => {
+            // Synchronously claim the write slot and mark timed-out — no await between check and set.
+            cognitiveTimedOut = true;
+            claimCognitiveWrite("timeout");
+            resolve();
+          }, COGNITIVE_TIMEOUT_MS)),
         ]);
 
-        if (cognitiveTimedOut) {
+        // cognitiveWinner is set by whichever side (pipeline or timeout) synchronously claimed
+        // the commit token first. The other side is permanently locked out of writing state.
+        if (cognitiveWinner === "timeout") {
           console.warn(`[COGNITIVE-TIMEOUT] Session ${sessionId}: Pipeline timed out after ${COGNITIVE_TIMEOUT_MS / 1000}s — committing fallback and advancing`);
           await storage.updateSessionAdaptiveIntelligence(sessionId, {
             cognitiveModelingResult: {

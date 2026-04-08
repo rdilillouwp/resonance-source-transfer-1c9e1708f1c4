@@ -15,108 +15,126 @@
 import { describe, it, expect } from "vitest";
 
 // ---------------------------------------------------------------------------
-// Test-C — cognitiveTimedOut guard prevents intermediate writes
+// Helpers: replicate the commit-token pattern from phase-controller.ts
 // ---------------------------------------------------------------------------
-describe("Task-584 Test-C: cognitiveTimedOut flag prevents intermediate writes", () => {
-  it("guarded write is skipped when cognitiveTimedOut is true", async () => {
-    let writeCount = 0;
-    const mockWrite = async () => {
-      writeCount++;
-    };
+function makeCommitToken() {
+  let cognitiveWinner: "pipeline" | "timeout" | null = null;
+  let cognitiveTimedOut = false;
 
-    const simulateGuardedWrite = async (cognitiveTimedOut: boolean) => {
-      if (!cognitiveTimedOut) {
-        await mockWrite();
-      }
-    };
+  const claimCognitiveWrite = (who: "pipeline" | "timeout"): boolean => {
+    if (cognitiveWinner !== null) return false;
+    cognitiveWinner = who;
+    return true;
+  };
 
-    // Write should proceed when not timed out
-    await simulateGuardedWrite(false);
-    expect(writeCount).toBe(1);
+  return { claimCognitiveWrite, get winner() { return cognitiveWinner; }, get timedOut() { return cognitiveTimedOut; }, setTimedOut() { cognitiveTimedOut = true; } };
+}
 
-    // Write must be skipped once timed out
-    await simulateGuardedWrite(true);
-    expect(writeCount).toBe(1);
-  });
-
-  it("multiple consecutive guarded writes all skip when cognitiveTimedOut is true", async () => {
-    const writtenKeys: string[] = [];
-
-    const simulatePipelineWrites = async (cognitiveTimedOut: boolean) => {
-      // knowledgeConfidence
-      if (!cognitiveTimedOut) writtenKeys.push("knowledgeConfidence");
-      // consequenceSimulation
-      if (!cognitiveTimedOut) writtenKeys.push("consequenceSimulation");
-      // epistemicGrounding
-      if (!cognitiveTimedOut) writtenKeys.push("epistemicGrounding");
-      // four_layer_enforcement_hard_fail audit
-      if (!cognitiveTimedOut) writtenKeys.push("four_layer_enforcement");
-    };
-
-    await simulatePipelineWrites(true);
-    expect(writtenKeys).toHaveLength(0);
-
-    await simulatePipelineWrites(false);
-    expect(writtenKeys).toEqual([
-      "knowledgeConfidence",
-      "consequenceSimulation",
-      "epistemicGrounding",
-      "four_layer_enforcement",
-    ]);
-  });
-
-  it("cognitiveTimedOut flag set to true by race loser does not re-enable writes", async () => {
-    let cognitiveTimedOut = false;
+// ---------------------------------------------------------------------------
+// Test-C — single-writer commit token prevents late-result overwrite
+// ---------------------------------------------------------------------------
+describe("Task-584 Test-C: single-writer commit token prevents late-result overwrite", () => {
+  it("timeout claims first → pipeline cannot claim → late write discarded", async () => {
+    const token = makeCommitToken();
     const committed: string[] = [];
 
-    // Simulate the timeout winner committing first
-    const timeoutWinner = () => {
-      cognitiveTimedOut = true;
-      committed.push("timeout_fallback");
-    };
+    // Timeout fires and claims write slot synchronously
+    token.setTimedOut();
+    const timeoutWon = token.claimCognitiveWrite("timeout");
+    expect(timeoutWon).toBe(true);
+    if (timeoutWon) committed.push("timeout_fallback");
 
-    // Simulate the slow pipeline arriving late (after timeout)
-    const lateWrite = async () => {
-      if (!cognitiveTimedOut) committed.push("late_cognitive_result");
-    };
-
-    timeoutWinner();
-    await lateWrite();
+    // Pipeline arrives late and tries to claim
+    const pipelineWon = token.claimCognitiveWrite("pipeline");
+    expect(pipelineWon).toBe(false);
+    if (pipelineWon) committed.push("pipeline_result");
 
     expect(committed).toEqual(["timeout_fallback"]);
-    expect(committed).not.toContain("late_cognitive_result");
+    expect(committed).not.toContain("pipeline_result");
+    expect(token.winner).toBe("timeout");
+  });
+
+  it("pipeline claims first → timeout cannot claim → fallback is not written", async () => {
+    const token = makeCommitToken();
+    const committed: string[] = [];
+
+    // Pipeline completes quickly and claims
+    const pipelineWon = token.claimCognitiveWrite("pipeline");
+    expect(pipelineWon).toBe(true);
+    if (pipelineWon) committed.push("pipeline_result");
+
+    // Timer fires later
+    token.setTimedOut();
+    const timeoutWon = token.claimCognitiveWrite("timeout");
+    expect(timeoutWon).toBe(false);
+    if (timeoutWon) committed.push("timeout_fallback");
+
+    expect(committed).toEqual(["pipeline_result"]);
+    expect(committed).not.toContain("timeout_fallback");
+    expect(token.winner).toBe("pipeline");
+  });
+
+  it("intermediate writes skip when cognitiveTimedOut=true (between-await checks)", async () => {
+    const token = makeCommitToken();
+    const written: string[] = [];
+
+    // Simulate: timeout fires, setting timedOut flag
+    token.setTimedOut();
+    token.claimCognitiveWrite("timeout");
+
+    // Simulate intermediate write guards (check BEFORE each await)
+    if (!token.timedOut) written.push("knowledgeConfidence");
+    if (!token.timedOut) written.push("consequenceSimulation");
+    if (!token.timedOut) written.push("epistemicGrounding");
+    if (!token.timedOut) written.push("four_layer_enforcement");
+
+    // Pipeline's final commit token check
+    const pipelineWon = token.claimCognitiveWrite("pipeline");
+    if (pipelineWon) written.push("cognitiveModelingResult");
+
+    expect(written).toHaveLength(0);
+  });
+
+  it("claimCognitiveWrite is idempotent — second call by same party fails", () => {
+    const token = makeCommitToken();
+    expect(token.claimCognitiveWrite("pipeline")).toBe(true);
+    expect(token.claimCognitiveWrite("pipeline")).toBe(false);
+    expect(token.winner).toBe("pipeline");
   });
 });
 
 // ---------------------------------------------------------------------------
-// Test-D — fast-path (bypass) does not affect timeout flag
+// Test-D — fast-path (bypass) does not affect commit token
 // ---------------------------------------------------------------------------
-describe("Task-584 Test-D: bypass path keeps cognitiveTimedOut stable", () => {
-  it("cognitiveTimedOut remains false when cognitive work is bypassed", () => {
-    let cognitiveTimedOut = false;
-    const bypass = true;
-
-    if (!bypass) {
-      // This block never runs; cognitiveTimedOut stays false
-      cognitiveTimedOut = true;
-    }
-
-    expect(cognitiveTimedOut).toBe(false);
-  });
-
-  it("bypass path can always write its fast-path result (no interference)", async () => {
+describe("Task-584 Test-D: bypass path is independent of commit token", () => {
+  it("bypass writes directly without token interaction", async () => {
+    const token = makeCommitToken();
     const committed: string[] = [];
-    const cognitiveTimedOut = false;
     const bypass = true;
 
     if (bypass) {
-      // Bypass results write directly without the timeout guard
+      // Bypass path: no timeout race, no token needed
       committed.push("bypass_cognitive_result");
-    } else if (!cognitiveTimedOut) {
-      committed.push("full_cognitive_result");
+    } else {
+      const won = token.claimCognitiveWrite("pipeline");
+      if (won) committed.push("full_cognitive_result");
     }
 
     expect(committed).toEqual(["bypass_cognitive_result"]);
+    // Token was never claimed — neutral state
+    expect(token.winner).toBeNull();
+  });
+
+  it("token stays unclaimed when bypass runs — does not interfere with subsequent phases", () => {
+    const token = makeCommitToken();
+    const bypass = true;
+
+    if (!bypass) {
+      token.claimCognitiveWrite("pipeline");
+    }
+
+    expect(token.winner).toBeNull();
+    expect(token.timedOut).toBe(false);
   });
 });
 
