@@ -8,7 +8,7 @@ import {
   Shield, CheckCircle2, Lock, Copy, Download, ChevronDown, ChevronRight,
   AlertCircle, Hash, Clock, Loader2, ExternalLink, MessageSquare, Brain,
   Zap, ArrowLeftRight, FileCheck, Award, Info, ThumbsUp, Microscope, Gauge,
-  Eye, EyeOff, ShieldCheck,
+  Eye, EyeOff, ShieldCheck, Target, AlertTriangle, XCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
@@ -2062,6 +2062,54 @@ export default function SessionView() {
             </div>
           </CollapsibleSection>
         )}
+
+        {effectiveData.isAdmin && !viewingAsUser && effectiveData.decisionConvergence && (() => {
+          const conv = effectiveData.decisionConvergence;
+          const failed = conv.status === "failed";
+          const diverged = !failed && conv.divergenceFlag;
+          const accentColor = failed ? "rgba(239,68,68,0.85)" : diverged ? "rgba(250,204,21,0.85)" : "rgba(34,197,94,0.85)";
+          const statusLabel = failed ? "ENGINE FAILED" : diverged ? "DIVERGENCE DETECTED" : "CONVERGED";
+          const StatusIcon = failed ? XCircle : diverged ? AlertTriangle : CheckCircle2;
+          return (
+            <div
+              className="rounded-xl overflow-hidden mb-6"
+              style={{ background: "rgba(0,0,0,0.18)", border: `1px solid ${accentColor.replace("0.85)", "0.20)")}` }}
+              data-testid="section-convergence-summary"
+            >
+              <div className="px-4 py-2.5 flex items-center gap-2" style={{ background: "rgba(0,0,0,0.15)" }}>
+                <Target className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.5)" }} />
+                <span className="font-orbitron text-xs tracking-[0.15em]" style={{ color: "rgba(0,229,255,0.6)" }}>Decision Convergence</span>
+              </div>
+              <div className="px-4 py-3">
+                <div className="flex flex-wrap items-center gap-3 mb-2">
+                  <div className="flex items-center gap-1.5">
+                    <StatusIcon className="w-3.5 h-3.5 shrink-0" style={{ color: accentColor }} />
+                    <span className="text-xs font-mono font-bold" style={{ color: accentColor }} data-testid="text-convergence-status">{statusLabel}</span>
+                  </div>
+                  {!failed && (
+                    <>
+                      <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.35)" }}>winner:</span>
+                      <span className="text-xs font-mono font-bold" style={{ color: "rgba(0,229,255,0.80)" }} data-testid="text-convergence-winner">{conv.postNormalizationWinner}</span>
+                      {conv.divergenceFlag && conv.divergenceReasons.length > 0 && (
+                        <span className="text-[10px] font-mono" style={{ color: "rgba(250,204,21,0.65)" }} data-testid="text-convergence-divergence-reason">
+                          {conv.divergenceReasons[0]}
+                        </span>
+                      )}
+                    </>
+                  )}
+                  {failed && conv.reason && (
+                    <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.40)" }}>{conv.reason}</span>
+                  )}
+                </div>
+                {!failed && conv.justification && (
+                  <div className="text-[11px] font-mono leading-relaxed" style={{ color: "rgba(255,255,255,0.55)" }} data-testid="text-convergence-justification">
+                    {conv.justification}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })()}
 
         {effectiveData.routeProfile && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }} data-testid="section-execution-profile">
