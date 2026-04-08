@@ -94,14 +94,76 @@ async function submitPrompt(page: Page, prompt: string): Promise<void> {
 }
 
 async function waitForCompletion(page: Page): Promise<void> {
-  // Wait for result-tabs to appear (session is active), then wait for actual output
-  await page.waitForSelector('[data-testid="result-tabs"]', {
-    timeout: SESSION_TIMEOUT_MS,
-  });
-  // Also wait for the actual output content to be rendered
-  await page.waitForSelector('[data-testid="output-text-content"]', {
-    timeout: SESSION_TIMEOUT_MS,
-  });
+  const POLL_INTERVAL_MS = 12_000;
+  const BUFFER_MS = 3 * 60 * 1000;
+  const MIN_CEILING_MS = SESSION_TIMEOUT_MS;
+  const HARD_DEADLINE_MS = Date.now() + MIN_CEILING_MS;
+
+  let ceilingMs = HARD_DEADLINE_MS;
+  let lastEtaSecs: number | null = null;
+
+  while (true) {
+    const now = Date.now();
+
+    if (now > ceilingMs) {
+      throw new Error(
+        `waitForCompletion: timed out after ${Math.round((now - (HARD_DEADLINE_MS - MIN_CEILING_MS)) / 1000)}s`
+      );
+    }
+
+    // Check for completion
+    const resultTabsVisible = await page.locator('[data-testid="result-tabs"]').isVisible().catch(() => false);
+    const outputVisible = await page.locator('[data-testid="output-text-content"]').isVisible().catch(() => false);
+    if (resultTabsVisible && outputVisible) {
+      console.log("[waitForCompletion] Session complete — result-tabs and output visible");
+      return;
+    }
+
+    // Fail fast on terminal error states (badge renders "Interrupted" for hardlocked states, "Error" for error states)
+    const badgeText = await page.locator('[data-testid="badge-status"]').textContent().catch(() => "");
+    if (badgeText) {
+      const trimmed = badgeText.trim();
+      if (trimmed === "Interrupted" || trimmed === "Error") {
+        throw new Error(`[waitForCompletion] Session reached terminal error state: "${trimmed}"`);
+      }
+    }
+
+    // Read ETA
+    const etaEl = page.locator('[data-testid="text-session-eta"]').first();
+    const etaVisible = await etaEl.isVisible().catch(() => false);
+    let etaSecs: number | null = null;
+    if (etaVisible) {
+      const raw = await etaEl.getAttribute("data-eta-seconds").catch(() => null);
+      if (raw !== null) {
+        const parsed = parseInt(raw, 10);
+        if (!isNaN(parsed) && parsed > 0) {
+          etaSecs = parsed;
+        }
+      }
+    }
+
+    // Read phase progress
+    const phaseEl = page.locator('[data-testid="text-session-phase-progress"]').first();
+    const phaseText = await phaseEl.textContent().catch(() => null);
+
+    // Log current state
+    const elapsedSoFar = Math.round((now - (HARD_DEADLINE_MS - MIN_CEILING_MS)) / 1000);
+    console.log(
+      `[waitForCompletion] elapsed=${elapsedSoFar}s | phase=${phaseText ?? "unknown"} | eta=${etaSecs !== null ? `${etaSecs}s` : "calculating"}`
+    );
+
+    // Adapt ceiling based on ETA
+    if (etaSecs !== null && etaSecs !== lastEtaSecs) {
+      const newCeiling = Date.now() + etaSecs * 1000 + BUFFER_MS;
+      if (newCeiling > ceilingMs) {
+        console.log(`[waitForCompletion] ETA updated to ${etaSecs}s — extending ceiling by ${Math.round((newCeiling - ceilingMs) / 1000)}s`);
+        ceilingMs = newCeiling;
+      }
+      lastEtaSecs = etaSecs;
+    }
+
+    await page.waitForTimeout(POLL_INTERVAL_MS);
+  }
 }
 
 async function getOutputText(page: Page): Promise<string> {

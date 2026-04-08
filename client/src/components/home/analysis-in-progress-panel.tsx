@@ -411,6 +411,8 @@ export function AnalysisInProgressPanel({
         </div>
       </div>
 
+      <span data-testid="text-session-phase-progress" style={{ display: "none" }} aria-hidden="true">{completedCount}/{routePhaseCount}</span>
+
       <div className="px-4 py-2.5" style={{ borderBottom: "1px solid rgba(0,229,255,0.06)" }}>
         <div className="flex items-center justify-between mb-1.5">
           <span className="text-[11px] font-mono uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.70)" }}>
@@ -444,7 +446,7 @@ export function AnalysisInProgressPanel({
           {runState === "running" && (etaSecs === "calculating" || etaSecs === "imminent" || (typeof etaSecs === "number" && etaSecs > 0)) && (
             <div className="flex items-center gap-1.5">
               <span className="text-[11px] font-mono uppercase" style={{ color: "rgba(0,229,255,0.50)" }}>ETA</span>
-              <span className="text-[11px] font-mono" style={{ color: "rgba(0,229,255,0.70)" }} data-testid="text-eta-analysis">
+              <span className="text-[11px] font-mono" style={{ color: "rgba(0,229,255,0.70)" }} data-testid="text-session-eta" data-eta-seconds={etaSecs === "calculating" ? -1 : etaSecs === "imminent" ? 0 : etaSecs as number}>
                 {etaSecs === "calculating" ? "Calculating…" : etaSecs === "imminent" ? "Any moment…" : `~${fmtTime(etaSecs as number)}`}
               </span>
               {typeof etaSecs === "number" && etaSecs > 0 && (

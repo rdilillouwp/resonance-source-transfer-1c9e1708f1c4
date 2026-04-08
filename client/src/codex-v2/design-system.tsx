@@ -303,7 +303,7 @@ export function CodexSessionStatus({ progressPct = 0, tiersComplete = 0, tiersTo
         <div className="flex-1 space-y-2">
           <div className="flex items-center justify-between">
             <span className="font-mono text-[9px] uppercase tracking-wider" style={{ color: "rgba(255,255,255,0.30)" }}>Tiers</span>
-            <span className="font-mono text-[11px] font-bold" style={{ color: `${GOLD}0.72)` }}>{tiersComplete}/{tiersTotal}</span>
+            <span className="font-mono text-[11px] font-bold" style={{ color: `${GOLD}0.72)` }} data-testid="text-session-phase-progress">{tiersComplete}/{tiersTotal}</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="font-mono text-[9px] uppercase tracking-wider" style={{ color: "rgba(255,255,255,0.30)" }}>Elapsed</span>
@@ -312,7 +312,7 @@ export function CodexSessionStatus({ progressPct = 0, tiersComplete = 0, tiersTo
           {etaSeconds !== null && (
             <div className="flex items-center justify-between">
               <span className="font-mono text-[9px] uppercase tracking-wider" style={{ color: "rgba(255,255,255,0.30)" }}>ETA</span>
-              <span className="font-mono text-[11px]" style={{ color: "rgba(255,255,255,0.38)" }}>~{fmtTime(Math.max(0, etaSeconds))}</span>
+              <span className="font-mono text-[11px]" style={{ color: "rgba(255,255,255,0.38)" }} data-testid="text-session-eta" data-eta-seconds={Math.max(0, etaSeconds)}>~{fmtTime(Math.max(0, etaSeconds))}</span>
             </div>
           )}
         </div>
