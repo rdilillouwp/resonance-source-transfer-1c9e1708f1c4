@@ -71,6 +71,16 @@ function detectUnsupportedConcreteEntities(spineText: string, userInput: string)
     if (!userInput.includes(m[1])) return true;
   }
 
+  // Named entities with organizational suffixes (e.g. "Boeing Corp.", "Tesla Inc.", "Acme LLC").
+  // These are specific proper-name markers that strongly indicate a fabricated reference when
+  // not mentioned in user input. Only flag the base name to avoid matching issues.
+  const orgSuffixRe = /\b([A-Z][a-zA-Z]{2,}(?:\s+[A-Z][a-zA-Z]{2,})?)\s+(?:Inc|LLC|Corp|Ltd|Co|GmbH|AG|PLC|SA)\.?\b/g;
+  const inputLower = userInput.toLowerCase();
+  while ((m = orgSuffixRe.exec(spineText)) !== null) {
+    const baseName = m[1].toLowerCase();
+    if (!inputLower.includes(baseName)) return true;
+  }
+
   return false;
 }
 

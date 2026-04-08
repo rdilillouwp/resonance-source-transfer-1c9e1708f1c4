@@ -2751,7 +2751,7 @@ async function advanceSessionInner(
         // Heartbeat: emitted before any provider call so the client sees activity immediately.
         logSessionEvent(sessionId, "cognitive_modeling_started", {
           phaseId: currentPhase.id,
-          substep: "pre_pipeline",
+          substep: "hypothesis_generation",
           governorTier: cognitiveRouting.cognitiveTier,
         }).catch(() => {});
 
@@ -2853,10 +2853,12 @@ async function advanceSessionInner(
         let knowledgeConfidence: KnowledgeConfidence | null = null;
         try {
           knowledgeConfidence = computeKnowledgeConfidence(problemModel, hypothesisResult, adversarialResult, uncertaintyMap);
-          await storage.updateSessionAdaptiveIntelligence(sessionId, {
-            knowledgeConfidence,
-          });
-          console.log(`[KNOWLEDGE-CONFIDENCE] Session ${sessionId}: certainty=${knowledgeConfidence.factual_certainty_level}, stability=${knowledgeConfidence.inference_stability}, completeness=${knowledgeConfidence.evidence_completeness}, pressure=${knowledgeConfidence.contradiction_pressure}, score=${knowledgeConfidence.composite_confidence_score}, certEligible=${knowledgeConfidence.certification_eligible}`);
+          if (!cognitiveTimedOut) {
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              knowledgeConfidence,
+            });
+            console.log(`[KNOWLEDGE-CONFIDENCE] Session ${sessionId}: certainty=${knowledgeConfidence.factual_certainty_level}, stability=${knowledgeConfidence.inference_stability}, completeness=${knowledgeConfidence.evidence_completeness}, pressure=${knowledgeConfidence.contradiction_pressure}, score=${knowledgeConfidence.composite_confidence_score}, certEligible=${knowledgeConfidence.certification_eligible}`);
+          }
         } catch (kcErr: unknown) {
           const kcErrMsg = kcErr instanceof Error ? kcErr.message : String(kcErr);
           console.error(`[KNOWLEDGE-CONFIDENCE] Session ${sessionId}: Failed — forcing degraded:`, kcErrMsg);
@@ -2875,10 +2877,12 @@ async function advanceSessionInner(
         if (hypothesisResult && hypothesisResult.hypotheses.length > 0) {
           try {
             consequenceSimulation = await generateConsequenceSimulation(userInput, problemModel, hypothesisResult, metaConclusionText);
-            await storage.updateSessionAdaptiveIntelligence(sessionId, {
-              consequenceSimulation,
-            });
-            console.log(`[CONSEQUENCE-SIM] Session ${sessionId}: status=${consequenceSimulation.status}, simulations=${consequenceSimulation.simulations.length}, blockers=${consequenceSimulation.blockers.length}${metaConclusionText ? ", meta-conclusion simulated" : ""}`);
+            if (!cognitiveTimedOut) {
+              await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                consequenceSimulation,
+              });
+              console.log(`[CONSEQUENCE-SIM] Session ${sessionId}: status=${consequenceSimulation.status}, simulations=${consequenceSimulation.simulations.length}, blockers=${consequenceSimulation.blockers.length}${metaConclusionText ? ", meta-conclusion simulated" : ""}`);
+            }
             if (consequenceSimulation.status === "failed") {
               cognitiveStatus = "degraded";
               cognitiveBlockers.push("Consequence simulation produced no simulations — layer failed");
@@ -2892,8 +2896,10 @@ async function advanceSessionInner(
         } else if (metaConclusionText) {
           try {
             consequenceSimulation = await generateConsequenceSimulation(userInput, problemModel, null, metaConclusionText);
-            await storage.updateSessionAdaptiveIntelligence(sessionId, { consequenceSimulation });
-            console.log(`[CONSEQUENCE-SIM] Session ${sessionId}: meta-conclusion only — status=${consequenceSimulation.status}`);
+            if (!cognitiveTimedOut) {
+              await storage.updateSessionAdaptiveIntelligence(sessionId, { consequenceSimulation });
+              console.log(`[CONSEQUENCE-SIM] Session ${sessionId}: meta-conclusion only — status=${consequenceSimulation.status}`);
+            }
           } catch (csErr: unknown) {
             const csErrMsg = csErr instanceof Error ? csErr.message : String(csErr);
             console.error(`[CONSEQUENCE-SIM] Session ${sessionId}: Meta-conclusion sim failed:`, csErrMsg);
@@ -2914,64 +2920,68 @@ async function advanceSessionInner(
             uncertaintyMap,
           );
 
-          await storage.updateSessionAdaptiveIntelligence(sessionId, {
-            epistemicGrounding: {
-              claimRegistry: evidenceGroundingResult.claimRegistry,
-              groundingCoverage: evidenceGroundingResult.groundingCoverage,
-              externalEvidenceRequirement: evidenceGroundingResult.externalEvidenceRequirement,
-              groundingGateResult: evidenceGroundingResult.groundingGateResult,
-              outputFramingGuidance: evidenceGroundingResult.outputFramingGuidance,
-              epistemicGroundingPassed: evidenceGroundingResult.epistemicGroundingPassed,
-            },
-          });
+          if (!cognitiveTimedOut) {
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              epistemicGrounding: {
+                claimRegistry: evidenceGroundingResult.claimRegistry,
+                groundingCoverage: evidenceGroundingResult.groundingCoverage,
+                externalEvidenceRequirement: evidenceGroundingResult.externalEvidenceRequirement,
+                groundingGateResult: evidenceGroundingResult.groundingGateResult,
+                outputFramingGuidance: evidenceGroundingResult.outputFramingGuidance,
+                epistemicGroundingPassed: evidenceGroundingResult.epistemicGroundingPassed,
+              },
+            });
 
-          await storage.createAuditLog({
-            sessionId,
-            action: evidenceGroundingResult.epistemicGroundingPassed ? "epistemic_grounding_passed" : "epistemic_grounding_failed",
-            details: {
-              verdict: evidenceGroundingResult.groundingGateResult.verdict,
-              passed: evidenceGroundingResult.epistemicGroundingPassed,
-              totalClaims: evidenceGroundingResult.groundingCoverage.total_decision_relevant_claims,
-              verifiedClaims: evidenceGroundingResult.groundingCoverage.verified_claims,
-              assumedClaims: evidenceGroundingResult.groundingCoverage.assumed_claims,
-              unknownClaims: evidenceGroundingResult.groundingCoverage.unknown_claims,
-              criticalVerified: evidenceGroundingResult.groundingCoverage.critical_verified_claims,
-              criticalUnverified: evidenceGroundingResult.groundingCoverage.critical_unverified_claims,
-              verificationFailures: evidenceGroundingResult.groundingCoverage.verification_failures,
-              coverageRatio: evidenceGroundingResult.groundingCoverage.grounding_coverage_ratio,
-              externalEvidenceRequired: evidenceGroundingResult.externalEvidenceRequirement.required,
-              promptClass: evidenceGroundingResult.externalEvidenceRequirement.prompt_class,
-              blockers: evidenceGroundingResult.groundingGateResult.blockers,
-              warnings: evidenceGroundingResult.groundingGateResult.warnings,
-              framingAdjustments: evidenceGroundingResult.groundingGateResult.framing_adjustments.length,
-            },
-          });
+            await storage.createAuditLog({
+              sessionId,
+              action: evidenceGroundingResult.epistemicGroundingPassed ? "epistemic_grounding_passed" : "epistemic_grounding_failed",
+              details: {
+                verdict: evidenceGroundingResult.groundingGateResult.verdict,
+                passed: evidenceGroundingResult.epistemicGroundingPassed,
+                totalClaims: evidenceGroundingResult.groundingCoverage.total_decision_relevant_claims,
+                verifiedClaims: evidenceGroundingResult.groundingCoverage.verified_claims,
+                assumedClaims: evidenceGroundingResult.groundingCoverage.assumed_claims,
+                unknownClaims: evidenceGroundingResult.groundingCoverage.unknown_claims,
+                criticalVerified: evidenceGroundingResult.groundingCoverage.critical_verified_claims,
+                criticalUnverified: evidenceGroundingResult.groundingCoverage.critical_unverified_claims,
+                verificationFailures: evidenceGroundingResult.groundingCoverage.verification_failures,
+                coverageRatio: evidenceGroundingResult.groundingCoverage.grounding_coverage_ratio,
+                externalEvidenceRequired: evidenceGroundingResult.externalEvidenceRequirement.required,
+                promptClass: evidenceGroundingResult.externalEvidenceRequirement.prompt_class,
+                blockers: evidenceGroundingResult.groundingGateResult.blockers,
+                warnings: evidenceGroundingResult.groundingGateResult.warnings,
+                framingAdjustments: evidenceGroundingResult.groundingGateResult.framing_adjustments.length,
+              },
+            });
 
-          console.log(`[EPISTEMIC-GROUNDING] Session ${sessionId}: verdict=${evidenceGroundingResult.groundingGateResult.verdict}, passed=${evidenceGroundingResult.epistemicGroundingPassed}, claims=${evidenceGroundingResult.groundingCoverage.total_decision_relevant_claims}, coverage=${evidenceGroundingResult.groundingCoverage.grounding_coverage_ratio}, blockers=${evidenceGroundingResult.groundingGateResult.blockers.length}, externalRequired=${evidenceGroundingResult.externalEvidenceRequirement.required}`);
+            console.log(`[EPISTEMIC-GROUNDING] Session ${sessionId}: verdict=${evidenceGroundingResult.groundingGateResult.verdict}, passed=${evidenceGroundingResult.epistemicGroundingPassed}, claims=${evidenceGroundingResult.groundingCoverage.total_decision_relevant_claims}, coverage=${evidenceGroundingResult.groundingCoverage.grounding_coverage_ratio}, blockers=${evidenceGroundingResult.groundingGateResult.blockers.length}, externalRequired=${evidenceGroundingResult.externalEvidenceRequirement.required}`);
+          }
         } catch (egErr: unknown) {
           const egErrMsg = egErr instanceof Error ? egErr.message : String(egErr);
           console.error(`[EPISTEMIC-GROUNDING] Session ${sessionId}: Evidence grounding failed — setting conservative state:`, egErrMsg);
-          await storage.updateSessionAdaptiveIntelligence(sessionId, {
-            epistemicGrounding: {
-              epistemicGroundingPassed: false,
-              groundingGateResult: {
-                verdict: "ungrounded",
-                passed: false,
-                certification_eligible: false,
-                degraded_required: true,
-                blockers: [`Evidence grounding computation failed: ${egErrMsg.slice(0, 200)}`],
-                warnings: [],
-                framing_adjustments: [],
-                evaluatedAt: Date.now(),
+          if (!cognitiveTimedOut) {
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              epistemicGrounding: {
+                epistemicGroundingPassed: false,
+                groundingGateResult: {
+                  verdict: "ungrounded",
+                  passed: false,
+                  certification_eligible: false,
+                  degraded_required: true,
+                  blockers: [`Evidence grounding computation failed: ${egErrMsg.slice(0, 200)}`],
+                  warnings: [],
+                  framing_adjustments: [],
+                  evaluatedAt: Date.now(),
+                },
+                error: egErrMsg.slice(0, 500),
               },
-              error: egErrMsg.slice(0, 500),
-            },
-          });
-          await storage.createAuditLog({
-            sessionId,
-            action: "epistemic_grounding_error",
-            details: { error: egErrMsg.slice(0, 500), conservativeState: true },
-          });
+            });
+            await storage.createAuditLog({
+              sessionId,
+              action: "epistemic_grounding_error",
+              details: { error: egErrMsg.slice(0, 500), conservativeState: true },
+            });
+          }
         }
 
         const cognitiveElapsedMs = Date.now() - cognitiveStartTs;
@@ -3003,11 +3013,13 @@ async function advanceSessionInner(
           const failMsg = `Four-layer enforcement HARD FAIL: missing/failed layers: ${missingLayers.join(", ")}`;
           cognitiveBlockers.push(failMsg);
           console.error(`[FOUR-LAYER-ENFORCEMENT] Session ${sessionId}: ${failMsg}`);
-          await storage.createAuditLog({
-            sessionId,
-            action: "four_layer_enforcement_hard_fail",
-            details: { missingLayers, blockerCount: cognitiveBlockers.length, runFailed: true },
-          });
+          if (!cognitiveTimedOut) {
+            await storage.createAuditLog({
+              sessionId,
+              action: "four_layer_enforcement_hard_fail",
+              details: { missingLayers, blockerCount: cognitiveBlockers.length, runFailed: true },
+            });
+          }
         }
 
         const fourLayerHardFailed = missingLayers.length > 0;
@@ -3186,6 +3198,10 @@ async function advanceSessionInner(
 
   if (currentPhaseIndex === 0 && !sessionAI.deterministicCognition) {
     try {
+      logSessionEvent(sessionId, "deterministic_cognition_started", {
+        sessionId,
+        governorTier,
+      }).catch(() => {});
       const cognitionResult = await runDeterministicCognitionPipeline(sessionId, userInput, governorTier);
       if (!cognitionResult.bypassed) {
         const integrityCheck = validateCognitionStateIntegrity(cognitionResult.state);
@@ -4077,6 +4093,7 @@ async function advanceSessionInner(
               entityOverlapRatio: spineIntegrity.entityOverlapRatio,
               classification: "REQUIRED_ENFORCEMENT_PHASE",
               mergeSkipped: true,
+              detailed_status: "MERGE_SKIPPED",
             });
           } else if (phaseRequired && isGroundingSoftDemote) {
             console.warn(`[SPINE-INTEGRITY-GATE] Session ${sessionId} phase ${currentPhase.id}: grounding soft-demote on REQUIRED phase — advisory only, not blocking — overlap=${(spineIntegrity.entityOverlapRatio * 100).toFixed(1)}%`);
@@ -4344,6 +4361,7 @@ async function advanceSessionInner(
             coherenceScore: semanticResult.coherenceScore,
             classification: "REQUIRED_ENFORCEMENT_PHASE",
             mergeSkipped: true,
+            detailed_status: "MERGE_SKIPPED",
           });
         }
       } catch (semErr: unknown) {
@@ -4380,7 +4398,7 @@ async function advanceSessionInner(
       storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[ENFORCEMENT-GATE] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
     } else if (phaseEnforcementFailed) {
       console.warn(`[ENFORCEMENT-GATE] Session ${sessionId} phase ${currentPhase.id}: Enforcement gate failed on REQUIRED phase — MERGE_SKIPPED, output degraded`);
-      await logSessionEvent(sessionId, "enforcement_gate_merge_blocked", { phaseId: currentPhase.id });
+      await logSessionEvent(sessionId, "enforcement_gate_merge_blocked", { phaseId: currentPhase.id, detailed_status: "MERGE_SKIPPED" });
       storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[ENFORCEMENT-GATE] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
         enforcementGateFailures: [

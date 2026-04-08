@@ -458,3 +458,75 @@ describe("Task-584 Test-D: spine with unsupported concrete entities → hard-fai
     expect(result.enforcement_verdict).toBe("pass");
   });
 });
+
+describe("Task-584 Test-E: named entity organizational suffix guard", () => {
+  // detectUnsupportedConcreteEntities fires when a thin spine includes an org-suffix pattern
+  // ("Tesla Inc.", "Boeing Corp.", etc.) that does not appear in the user input.
+  const INPUT_NO_COMPANY =
+    "Should I accept the acquisition offer from the private equity firm?";
+
+  it("thin spine introducing 'Tesla Inc.' not in user input → hard-fail", () => {
+    // "Tesla." → spineEntities: {tesla} = 1 entity → thin; "Tesla Inc." triggers org-suffix guard
+    const result = validateSpineIntegrity(
+      "Tesla Inc. indicated.",
+      INPUT_NO_COMPANY,
+      [],
+      false,
+      "abstract_reasoning",
+    );
+    expect(result.passed).toBe(false);
+    expect(result.enforcement_verdict).toBe("fail");
+  });
+
+  it("thin spine introducing 'Boeing Ltd.' not in user input → hard-fail", () => {
+    // "Boeing Ltd. indicated." → {boeing, indicated} = 2 entities ("ltd" = 3 chars, filtered)
+    // Thin spine + org suffix guard fires → hard-fail
+    const result = validateSpineIntegrity(
+      "Boeing Ltd. indicated.",
+      INPUT_NO_COMPANY,
+      [],
+      false,
+      "abstract_reasoning",
+    );
+    expect(result.passed).toBe(false);
+    expect(result.enforcement_verdict).toBe("fail");
+  });
+
+  it("substantive spine with org suffix (≥3 entities) bypasses grounding — no hard-fail", () => {
+    // "Boeing Corp. indicated." → {boeing, corp, indicated} = 3 entities → spineIsSubstantive
+    // spineIsSubstantive bypasses the grounding check entirely, so no hard-fail occurs.
+    const result = validateSpineIntegrity(
+      "Boeing Corp. indicated.",
+      INPUT_NO_COMPANY,
+      [],
+      false,
+      "abstract_reasoning",
+    );
+    expect(result.enforcement_verdict).toBe("pass");
+  });
+
+  it("thin spine with org suffix PRESENT in user input → soft-demote (not hard-fail)", () => {
+    // If the user explicitly mentions "Acme LLC", the guard should not fire.
+    const inputMentionsAcme = "Should I accept the offer from Acme LLC to acquire my startup?";
+    const result = validateSpineIntegrity(
+      "Acme LLC indicated.",
+      inputMentionsAcme,
+      [],
+      false,
+      "abstract_reasoning",
+    );
+    expect(result.enforcement_verdict).not.toBe("fail");
+  });
+
+  it("thin spine with no org suffix and no concrete markers → soft-demote to degraded", () => {
+    const result = validateSpineIntegrity(
+      "Concern identified.",
+      INPUT_NO_COMPANY,
+      [],
+      false,
+      "abstract_reasoning",
+    );
+    expect(result.passed).toBe(false);
+    expect(result.enforcement_verdict).toBe("degraded");
+  });
+});
