@@ -15,6 +15,7 @@ import {
   deterministicFallbackParser,
   detectContradiction,
   deterministicC3Check,
+  clearDecisionSpaceCache,
   ADES_HARD_FAIL_CAP,
 } from "../lib/runtime/absolute-decision-enforcer";
 import {
@@ -154,6 +155,7 @@ NEXT 3 ACTIONS:
 describe("Task #590 — ADES Decision-Space Extraction", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearDecisionSpaceCache();
   });
 
   it("Test 1: Forced-choice launch scenario — extracts correct available options, prohibited moves, and scope type", async () => {
@@ -377,8 +379,8 @@ describe("Task #590 — ADES Decision-Space Extraction", () => {
 
   it("Test 9: Repair loop correction — failing decision outside option envelope leads to repaired valid action OR ADES hard-fail", async () => {
     // Decision: "Delay the launch" → C3 fails → repair attempts → eventually passes or hard-fails
+    // Deterministic parser handles FORCED_LAUNCH_PROMPT at high confidence → no extraction mock needed
     mockCallModel
-      .mockResolvedValueOnce({ output: makeDecisionSpaceResponse() })              // extractDecisionSpace
       .mockResolvedValueOnce({ output: makeConstraintExtractionResponse() })       // extractConstraints attempt 1
       .mockResolvedValueOnce({ output: makeValidityC3FailResponse() })             // runValidityChecks attempt 1 → C3 fail
       .mockResolvedValueOnce({ output: VALID_LAUNCH_OUTPUT })                     // repairOutput attempt 1
@@ -403,8 +405,8 @@ describe("Task #590 — ADES Decision-Space Extraction", () => {
   });
 
   it("Test 13: Regression protection — valid launch decision inside decision envelope passes C3", async () => {
+    // Deterministic parser handles FORCED_LAUNCH_PROMPT at high confidence → no extraction mock needed
     mockCallModel
-      .mockResolvedValueOnce({ output: makeDecisionSpaceResponse() })
       .mockResolvedValueOnce({ output: makeConstraintExtractionResponse() })
       .mockResolvedValueOnce({ output: makeValidityAllPassResponse() })
       .mockResolvedValueOnce({ output: makeCausalDominancePassResponse() });
@@ -462,8 +464,8 @@ NEXT 3 ACTIONS:
       },
     });
 
+    // Deterministic parser handles FORCED_LAUNCH_PROMPT at high confidence → no extraction mock needed
     mockCallModel
-      .mockResolvedValueOnce({ output: makeDecisionSpaceResponse() })         // extractDecisionSpace
       .mockResolvedValueOnce({ output: makeConstraintExtractionResponse() })  // extractConstraints
       .mockResolvedValueOnce({ output: llmC3FalseFailResponse })              // runValidityChecks (LLM C3 fails)
       .mockResolvedValueOnce({ output: makeCausalDominancePassResponse() });  // causal dominance
@@ -486,8 +488,8 @@ NEXT 3 ACTIONS:
 
   it("Test 14: C3 naming consistency — all prompt text and check labels use the same C3 definition", async () => {
     // Run a minimal enforcement and verify the C3 check label uses the updated definition
+    // Deterministic parser handles FORCED_LAUNCH_PROMPT at high confidence → no extraction mock needed
     mockCallModel
-      .mockResolvedValueOnce({ output: makeDecisionSpaceResponse() })
       .mockResolvedValueOnce({ output: makeConstraintExtractionResponse() })
       .mockResolvedValueOnce({ output: makeValidityAllPassResponse() })
       .mockResolvedValueOnce({ output: makeCausalDominancePassResponse() });

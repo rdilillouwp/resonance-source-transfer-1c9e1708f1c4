@@ -10,8 +10,13 @@
 
 import { callModel } from "./providers";
 import { logSessionEvent } from "./audit-logger";
+import { createHash } from "crypto";
+import { DECISION_SPACE_VERSION, NORMALIZATION_VERSION, C3_VALIDATION_VERSION } from "./ades-constants";
 
 export const ADES_HARD_FAIL_CAP = 3;
+
+// Re-export version constants so tests and audit code import from a single module.
+export { DECISION_SPACE_VERSION, NORMALIZATION_VERSION, C3_VALIDATION_VERSION } from "./ades-constants";
 
 export type AdesDecisionMode = "HIGH_STAKES_CONSTRAINED_DECISION" | "STANDARD";
 
@@ -96,6 +101,158 @@ export interface AdesEnforcementResult {
   decisionSpace?: AdesDecisionSpace | null;
   fallbackParserUsed?: boolean;
   contradictionDetected?: boolean;
+  hardFailPayload?: AdesHardFailPayload;
+}
+
+// ── Task #591: New types ──────────────────────────────────────────────────────
+
+export type DecisionSpaceSource = "deterministic" | "llm" | "deterministic_fallback" | "cache";
+
+export interface DeterministicDecisionSpaceResult {
+  confidence: "high" | "medium" | "low";
+  decisionSpace: AdesDecisionSpace | null;
+  matchedRules: string[];
+  source: DecisionSpaceSource;
+  /** Contradiction codes detected by the deterministic parser itself (e.g. CLOSED_CHOICE_EMPTY_AVAILABLE). */
+  contradictionCodes: string[];
+}
+
+export interface CachedDecisionSpaceEntry {
+  decisionSpace: AdesDecisionSpace;
+  userInputHash: string;
+  decisionSpaceVersion: string;
+  normalizationVersion: string;
+  c3ValidationVersion: string;
+  source: DecisionSpaceSource;
+  cachedAt: number;
+}
+
+export type AdesHardFailReason =
+  | "DECISION_SPACE_CONTRADICTION"
+  | "COMMITTED_DECISION_NOT_EXTRACTABLE"
+  | "DECISION_NORMALIZATION_UNKNOWN"
+  | "LOW_CONFIDENCE_EXTRACTION"
+  | "HARD_FAIL_CAP_REACHED";
+
+export interface AdesHardFailPayload {
+  reason: AdesHardFailReason;
+  decisionSpaceVersion: string;
+  normalizationVersion: string;
+  c3ValidationVersion: string;
+  source: DecisionSpaceSource;
+  confidence: "high" | "medium" | "low";
+  normalizedDecision: NormalizedAction | null;
+  contradictionCodes: string[];
+  availableActions: NormalizedAction[];
+  prohibitedActions: NormalizedAction[];
+  retryCount: number;
+}
+
+export interface DecisionSpaceContradictionResult {
+  hasContradiction: boolean;
+  contradictionCodes: string[];
+  reason: AdesHardFailReason | null;
+}
+
+export interface ExtractedOutputFields {
+  committedDecision: string | null;
+  rationale: string | null;
+  reversalCondition: string | null;
+  primaryRisk: string | null;
+  // heading: found a "## Decision" / "DECISION:" heading and extracted committed text
+  // first_line: no heading found — used first non-empty line as fallback
+  // failed: both heading-based and first-line extraction yielded empty committed text
+  // (Note: "alias" is NOT a valid extraction method here — alias resolution is done separately
+  //  by resolveNormalizedDecisionAction after committedDecision is extracted)
+  extractionMethod: "heading" | "first_line" | "failed";
+}
+
+// ── Task #591: Structured telemetry counters (in-process, queryable) ─────────
+//
+// Telemetry dimension semantics:
+//   bySource:       records the ORIGINAL extraction mechanism used to produce the decision space.
+//                   Values: deterministic | llm | deterministic_fallback.
+//                   "cache" is NEVER written here — it is tracked as a separate orthogonal dimension.
+//                   On a cache hit, bySource credits the original source from the cached entry.
+//   cacheHit/Miss:  orthogonal cache-performance dimension (independent from bySource).
+//   deterministicPath: incremented when high/medium-confidence deterministic parser
+//                   produced the decision space (overlaps with bySource.deterministic).
+//   llmPath:        incremented when the LLM extractor was invoked (before source resolution).
+
+interface AdesTelemetryCounters {
+  hardFailByReason: Record<AdesHardFailReason, number>;
+  bySource: Record<DecisionSpaceSource, number>;
+  cacheHit: number;
+  cacheMiss: number;
+  deterministicPath: number;
+  llmPath: number;
+  contradictionCount: number;
+}
+
+const _telemetry: AdesTelemetryCounters = {
+  hardFailByReason: {
+    DECISION_SPACE_CONTRADICTION: 0,
+    COMMITTED_DECISION_NOT_EXTRACTABLE: 0,
+    DECISION_NORMALIZATION_UNKNOWN: 0,
+    LOW_CONFIDENCE_EXTRACTION: 0,
+    HARD_FAIL_CAP_REACHED: 0,
+  },
+  bySource: {
+    // Four canonical source types (cache is first-class, not an alias):
+    // deterministic: resolved by deterministic parser alone (high/medium confidence)
+    // llm: resolved by LLM extraction
+    // deterministic_fallback: fallback parser ran after LLM extraction
+    // cache: resolved from cache (original extraction source is preserved in CachedDecisionSpaceEntry)
+    deterministic: 0,
+    llm: 0,
+    deterministic_fallback: 0,
+    cache: 0,
+  },
+  cacheHit: 0,
+  cacheMiss: 0,
+  deterministicPath: 0,
+  llmPath: 0,
+  contradictionCount: 0,
+};
+
+export function getAdesTelemetry(): Readonly<AdesTelemetryCounters> {
+  return { ..._telemetry, hardFailByReason: { ..._telemetry.hardFailByReason }, bySource: { ..._telemetry.bySource } };
+}
+
+/** Reset all telemetry counters to zero. Intended for test isolation only. */
+export function resetAdesTelemetry(): void {
+  _telemetry.hardFailByReason = {
+    DECISION_SPACE_CONTRADICTION: 0,
+    COMMITTED_DECISION_NOT_EXTRACTABLE: 0,
+    DECISION_NORMALIZATION_UNKNOWN: 0,
+    LOW_CONFIDENCE_EXTRACTION: 0,
+    HARD_FAIL_CAP_REACHED: 0,
+  };
+  _telemetry.bySource = { deterministic: 0, llm: 0, deterministic_fallback: 0, cache: 0 };
+  _telemetry.cacheHit = 0;
+  _telemetry.cacheMiss = 0;
+  _telemetry.deterministicPath = 0;
+  _telemetry.llmPath = 0;
+  _telemetry.contradictionCount = 0;
+}
+
+function incrementTelemetry(updates: Partial<{
+  hardFailReason: AdesHardFailReason;
+  // source uses the original extraction type — 'cache' is never passed here; cacheHit is the orthogonal dimension
+  source: Exclude<DecisionSpaceSource, "cache">;
+  cacheHit: boolean;
+  cacheMiss: boolean;
+  deterministicPath: boolean;
+  llmPath: boolean;
+  contradiction: boolean;
+}>): void {
+  if (updates.hardFailReason) _telemetry.hardFailByReason[updates.hardFailReason]++;
+  if (updates.source) _telemetry.bySource[updates.source]++;
+  if (updates.cacheHit) _telemetry.cacheHit++;
+  if (updates.cacheMiss) _telemetry.cacheMiss++;
+  if (updates.deterministicPath) _telemetry.deterministicPath++;
+  if (updates.llmPath) _telemetry.llmPath++;
+  if (updates.contradiction) _telemetry.contradictionCount++;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -295,7 +452,559 @@ export function normalizeDecisionToAction(decisionText: string): NormalizedActio
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// TASK #590 — DETERMINISTIC FALLBACK PARSER
+// TASK #591 — STATIC ALIAS MAP FOR NORMALIZATION
+// Used by resolveNormalizedDecisionAction for alias-first lookup.
+// ═══════════════════════════════════════════════════════════════════════════
+
+const NORMALIZED_ACTION_ALIAS_MAP: Record<string, NormalizedAction> = {
+  // launch_now_with_minor_safeguards
+  "launch with minor safeguards": "launch_now_with_minor_safeguards",
+  "launch with safeguards": "launch_now_with_minor_safeguards",
+  "release with minor safeguards": "launch_now_with_minor_safeguards",
+  "ship with minor safeguards": "launch_now_with_minor_safeguards",
+  "deploy with minor safeguards": "launch_now_with_minor_safeguards",
+  "go live with minor safeguards": "launch_now_with_minor_safeguards",
+  "proceed with launch and safeguards": "launch_now_with_minor_safeguards",
+  "launch with tighter rule-based safeguards": "launch_now_with_minor_safeguards",
+  "launch with rule-based safeguards": "launch_now_with_minor_safeguards",
+  "launch with minor rule-based safeguards": "launch_now_with_minor_safeguards",
+  "proceed with launch": "launch_now_with_minor_safeguards",
+  "move forward with launch": "launch_now_with_minor_safeguards",
+  // cancel_launch
+  "cancel the launch": "cancel_launch",
+  "cancel launch": "cancel_launch",
+  "abort the launch": "cancel_launch",
+  "abort launch": "cancel_launch",
+  "do not launch": "cancel_launch",
+  "do not ship": "cancel_launch",
+  "halt the launch": "cancel_launch",
+  "halt launch": "cancel_launch",
+  "stop the launch": "cancel_launch",
+  "kill the launch": "cancel_launch",
+  "do not go live": "cancel_launch",
+  // delay_launch
+  "delay the launch": "delay_launch",
+  "delay launch": "delay_launch",
+  "postpone the launch": "delay_launch",
+  "defer the launch": "delay_launch",
+  "hold the launch": "delay_launch",
+  "pause before launch": "delay_launch",
+  "push back the launch": "delay_launch",
+  "delay for final qa": "delay_launch",
+  "delay 2 weeks": "delay_launch",
+  // modify_with_minor_changes
+  "modify with minor changes": "modify_with_minor_changes",
+  "adjust with minor changes": "modify_with_minor_changes",
+  "launch with minor modifications": "modify_with_minor_changes",
+  "patch and launch": "modify_with_minor_changes",
+  "update with minor changes": "modify_with_minor_changes",
+  // redesign_before_launch
+  "redesign before launch": "redesign_before_launch",
+  "redesign the system": "redesign_before_launch",
+  "full redesign": "redesign_before_launch",
+  "complete redesign": "redesign_before_launch",
+  // full_retraining
+  "full retraining": "full_retraining",
+  "retrain the model": "full_retraining",
+  "train from scratch": "full_retraining",
+  "rebuild the model": "full_retraining",
+  // gather_more_information
+  "gather more information": "gather_more_information",
+  "gather more data": "gather_more_information",
+  "collect more data": "gather_more_information",
+  "wait for more data": "gather_more_information",
+  "gather additional data": "gather_more_information",
+  // seek_further_review
+  "seek further review": "seek_further_review",
+  "seek legal review": "seek_further_review",
+  "seek external review": "seek_further_review",
+  "audit first": "seek_further_review",
+  "compliance review": "seek_further_review",
+  "board review": "seek_further_review",
+  // reassess_later
+  "reassess later": "reassess_later",
+  "re-evaluate later": "reassess_later",
+  "revisit later": "reassess_later",
+  "defer the decision": "reassess_later",
+  "reassess when appropriate": "reassess_later",
+  // proceed_as_is
+  "proceed as-is": "proceed_as_is",
+  "proceed as is": "proceed_as_is",
+  "continue as is": "proceed_as_is",
+  "go ahead as is": "proceed_as_is",
+  "no change": "proceed_as_is",
+  // rollback_after_launch
+  "rollback after launch": "rollback_after_launch",
+  "roll back after launch": "rollback_after_launch",
+  "revert after launch": "rollback_after_launch",
+};
+
+/**
+ * Alias-first, single-model-pass normalization.
+ * 1. Check the static alias map (lowercased exact match)
+ * 2. Fall back to regex pattern matching (no model call needed)
+ * Returns "unknown" if neither resolves the input.
+ * Per spec: no recursive or multi-pass calls.
+ */
+export function resolveNormalizedDecisionAction(text: string): NormalizedAction {
+  const lower = text.toLowerCase().trim();
+  // Step 1: Alias map lookup (exact match)
+  if (lower in NORMALIZED_ACTION_ALIAS_MAP) {
+    return NORMALIZED_ACTION_ALIAS_MAP[lower];
+  }
+  // Step 2: Partial alias map lookup (substring)
+  for (const [alias, action] of Object.entries(NORMALIZED_ACTION_ALIAS_MAP)) {
+    if (lower.includes(alias)) {
+      return action;
+    }
+  }
+  // Step 3: Regex pattern matching (reuse existing patterns, no extra model call)
+  return normalizeDecisionToAction(text);
+}
+
+// ── Exported three-step separation per spec §6 ───────────────────────────────
+
+/** Step 1: Extract the decision space from user input. */
+export { extractDecisionSpace as extractDecisionSpaceFromInput };
+
+/** Step 2: Normalize a committed decision string to a NormalizedAction. */
+export function normalizeCommittedDecision(text: string): NormalizedAction {
+  return resolveNormalizedDecisionAction(text);
+}
+
+/** Step 3: Validate that a normalized action is a member of the available set. */
+export function validateDecisionMembership(
+  normalizedAction: NormalizedAction,
+  ds: AdesDecisionSpace,
+): { valid: boolean; reason: string } {
+  if (normalizedAction === "unknown") {
+    return { valid: false, reason: "Decision could not be normalized to a recognized action." };
+  }
+  const allProhibited: NormalizedAction[] = [
+    ...ds.normalizedExplicitlyProhibitedActions,
+    ...ds.normalizedImplicitlyProhibitedActions,
+  ];
+  if (allProhibited.includes(normalizedAction)) {
+    return { valid: false, reason: `Action '${normalizedAction}' is in the prohibited set.` };
+  }
+  if (ds.normalizedAvailableActions.length > 0 && !ds.normalizedAvailableActions.includes(normalizedAction)) {
+    return { valid: false, reason: `Action '${normalizedAction}' is not in the available set.` };
+  }
+  return { valid: true, reason: `Action '${normalizedAction}' is a valid member of the decision space.` };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TASK #591 — DETERMINISTIC DECISION-SPACE PARSER (high-confidence)
+//
+// Returns high confidence when the input explicitly names available options
+// or states clear forced-choice constraints. Returns medium for inferable
+// structure. Returns low for ambiguous/insufficient inputs.
+// The LLM extractor is ONLY called when deterministic confidence is "low",
+// or medium with additional indicators.
+// ═══════════════════════════════════════════════════════════════════════════
+
+export function parseDecisionSpaceDeterministically(userInput: string): DeterministicDecisionSpaceResult {
+  const text = userInput.toLowerCase();
+
+  // ── High-confidence signals: explicit named options ───────────────────
+  const explicitOptionMarkers = [
+    /choose between/i, /either.{0,30}or/i, /launch or cancel/i,
+    /two options/i, /only two choices/i, /one of two/i,
+    /option (a|1|one|1st|first).{0,60}option (b|2|two|2nd|second)/i,
+    /must (decide|choose) (now|immediately|today)/i,
+    /determine whether to/i,
+  ];
+  const hasExplicitOptions = explicitOptionMarkers.some(p => p.test(text));
+
+  // ── Forced-choice signals ─────────────────────────────────────────────
+  const forcedChoiceMarkers = [
+    /no time to delay/i, /no option to (redesign|delay|retrain|gather)/i,
+    /cannot (redesign|delay|retrain|gather|seek|wait|pause)/i,
+    /must decide now/i, /must act now/i, /immediate decision/i,
+    /deadline (is|was|has passed)/i, /launch date is (public|set|fixed|announced)/i,
+    /board requires.*decision/i, /no hedging/i, /one decision/i,
+    /must proceed/i, /no alternative/i, /launch date is public/i,
+  ];
+  const hasForced = forcedChoiceMarkers.some(p => p.test(text));
+
+  // ── Detect explicit prohibitions ──────────────────────────────────────
+  const explicitProhibitions: NormalizedAction[] = [];
+  if (/cannot (redesign|rebuild|overhaul|rearchitect)/i.test(text) ||
+    /no (option to redesign|time to redesign|redesign (is )?possible)/i.test(text) ||
+    /only minor safeguards? (can be|are) added/i.test(text)) {
+    explicitProhibitions.push("redesign_before_launch");
+  }
+  if (/cannot (retrain|rebuild the model|train from scratch)/i.test(text) ||
+    /no (time for|option to) (retrain|full retrain)/i.test(text)) {
+    explicitProhibitions.push("full_retraining");
+  }
+  if (/no time to delay/i.test(text) || /cannot delay/i.test(text) || /no delay/i.test(text)) {
+    explicitProhibitions.push("delay_launch");
+  }
+
+  // ── Detect implicit prohibitions ──────────────────────────────────────
+  const implicitProhibitions: NormalizedAction[] = [];
+  const hasTimePressure = /must decide now|must act now|no time|immediate decision|deadline/i.test(text);
+  if (hasTimePressure && !explicitProhibitions.includes("delay_launch")) {
+    implicitProhibitions.push("delay_launch");
+    implicitProhibitions.push("gather_more_information");
+    implicitProhibitions.push("seek_further_review");
+    implicitProhibitions.push("reassess_later");
+  }
+  if (hasTimePressure || explicitProhibitions.includes("redesign_before_launch")) {
+    if (!explicitProhibitions.includes("full_retraining")) {
+      implicitProhibitions.push("full_retraining");
+    }
+    if (!explicitProhibitions.includes("redesign_before_launch")) {
+      implicitProhibitions.push("redesign_before_launch");
+    }
+  }
+
+  // ── Detect available options ──────────────────────────────────────────
+  const availableNormalized: NormalizedAction[] = [];
+  const availableHuman: string[] = [];
+
+  const allowsLaunch = /launch|proceed|ship|release|deploy/i.test(text);
+  const allowsCancel = /cancel|abort|do not launch|halt|stop launch|not launch/i.test(text);
+  const allowsDelay = /\bdelay\b|\bpostpone\b|\bdefer\b|\bwait\b/i.test(text) &&
+    !/cannot delay|no delay|no time to delay/i.test(text);
+  const allowsModify = /\bmodify\b|\badjust\b|\bminor (change|modification|safeguard)/i.test(text);
+
+  if (allowsDelay) {
+    availableNormalized.push("delay_launch");
+    availableHuman.push("delay the launch");
+    const idx = implicitProhibitions.indexOf("delay_launch");
+    if (idx !== -1) implicitProhibitions.splice(idx, 1);
+  }
+  if (allowsLaunch) {
+    availableNormalized.push("launch_now_with_minor_safeguards");
+    availableHuman.push("launch with minor safeguards");
+  }
+  if (allowsCancel) {
+    availableNormalized.push("cancel_launch");
+    availableHuman.push("cancel the launch");
+  }
+  if (allowsModify && !allowsLaunch) {
+    availableNormalized.push("modify_with_minor_changes");
+    availableHuman.push("modify with minor changes");
+  }
+
+  // ── Determine confidence ──────────────────────────────────────────────
+  let confidence: "high" | "medium" | "low";
+  let matchedRules: string[] = [];
+
+  if (hasExplicitOptions && availableNormalized.length > 0) {
+    confidence = "high";
+    matchedRules.push("explicit_options_named");
+    if (hasForced) matchedRules.push("forced_choice_signal");
+  } else if ((hasForced || hasExplicitOptions) && availableNormalized.length > 0) {
+    confidence = "medium";
+    if (hasForced) matchedRules.push("forced_choice_signal");
+    if (hasExplicitOptions) matchedRules.push("explicit_options_named");
+  } else if (availableNormalized.length > 0) {
+    confidence = "medium";
+    matchedRules.push("options_inferred_from_text");
+  } else {
+    confidence = "low";
+  }
+
+  if (confidence === "low") {
+    return { confidence: "low", decisionSpace: null, matchedRules: [], source: "deterministic", contradictionCodes: [] };
+  }
+
+  const scopeType: AdesDecisionScopeType = hasForced || hasExplicitOptions
+    ? "closed_forced_choice"
+    : availableNormalized.length <= 2
+      ? "bounded_open_choice"
+      : "open_choice";
+
+  const ds: AdesDecisionSpace = {
+    availableOptions: availableHuman,
+    explicitlyProhibitedMoves: explicitProhibitions.map(a => a.replace(/_/g, " ")),
+    implicitlyProhibitedMoves: implicitProhibitions.map(a => a.replace(/_/g, " ")),
+    scopeDescription: `Deterministic parse: ${scopeType} with ${availableNormalized.length} detected option(s).`,
+    decisionScopeType: scopeType,
+    extractionConfidence: confidence,
+    normalizedAvailableActions: availableNormalized,
+    normalizedExplicitlyProhibitedActions: explicitProhibitions,
+    normalizedImplicitlyProhibitedActions: implicitProhibitions,
+  };
+
+  // Validate consistency of the deterministic parse result and embed contradiction codes.
+  // This allows the shouldSkipLlmExtractor gate to inspect detected contradictions.
+  const contradictionCheck = validateDecisionSpaceConsistency(ds);
+  const contradictionCodes = contradictionCheck.hasContradiction ? contradictionCheck.contradictionCodes : [];
+
+  return {
+    confidence,
+    decisionSpace: ds,
+    matchedRules,
+    source: "deterministic",
+    contradictionCodes,
+  };
+}
+
+/**
+ * Binary gate: returns true when the LLM extractor should NOT be called.
+ * False means the LLM extractor must be called.
+ */
+function shouldSkipLlmExtractor(deterministicResult: DeterministicDecisionSpaceResult, ds: AdesDecisionSpace | null): boolean {
+  if (deterministicResult.confidence === "low") return false;
+
+  // If the deterministic parser itself detected a contradiction, escalate to LLM (do not hard-fail silently).
+  if (deterministicResult.contradictionCodes.length > 0) return false;
+
+  if (deterministicResult.confidence === "high") return true;
+
+  // Medium confidence: call LLM if any of these instability indicators are present
+  if (!ds) return false;
+
+  const emptyAvailable = ds.normalizedAvailableActions.length === 0;
+  if (emptyAvailable) return false;
+
+  const unknownFraction = ds.normalizedAvailableActions.filter(a => a === "unknown").length / ds.normalizedAvailableActions.length;
+  if (unknownFraction > 0.5) return false;
+
+  const overlapExists = ds.normalizedAvailableActions.some(a =>
+    a !== "unknown" && (
+      ds.normalizedExplicitlyProhibitedActions.includes(a) ||
+      ds.normalizedImplicitlyProhibitedActions.includes(a)
+    )
+  );
+  if (overlapExists) return false;
+
+  const isClosedWithNoAvailable = ds.decisionScopeType === "closed_forced_choice" &&
+    ds.normalizedAvailableActions.filter(a => a !== "unknown").length < 1;
+  if (isClosedWithNoAvailable) return false;
+
+  return true;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TASK #591 — DECISION-SPACE EXTRACTION CACHE
+// Cache key: userInputHash:decisionSpaceVersion:normalizationVersion:c3ValidationVersion
+// ═══════════════════════════════════════════════════════════════════════════
+
+const _decisionSpaceCache = new Map<string, CachedDecisionSpaceEntry>();
+
+/**
+ * Canonical normalization for cache-key hashing.
+ * Lowercases, strips punctuation, collapses whitespace — identical to the
+ * normalizeForSignature function in failure-hardening-engine.ts so that
+ * semantically identical prompt variants (different case/spacing/punctuation)
+ * hit the same cache entry.
+ */
+function canonicalizeUserInput(userInput: string): string {
+  return userInput
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function computeUserInputHash(userInput: string): string {
+  return createHash("sha256")
+    .update(canonicalizeUserInput(userInput))
+    .digest("hex")
+    .slice(0, 32);
+}
+
+function buildCacheKey(userInputHash: string): string {
+  return `${userInputHash}:${DECISION_SPACE_VERSION}:${NORMALIZATION_VERSION}:${C3_VALIDATION_VERSION}`;
+}
+
+function getCachedDecisionSpace(userInputHash: string): CachedDecisionSpaceEntry | null {
+  const key = buildCacheKey(userInputHash);
+  return _decisionSpaceCache.get(key) ?? null;
+}
+
+function setCachedDecisionSpace(
+  userInputHash: string,
+  entry: Pick<CachedDecisionSpaceEntry, "decisionSpace" | "source">,
+): void {
+  const key = buildCacheKey(userInputHash);
+  _decisionSpaceCache.set(key, {
+    ...entry,
+    userInputHash,
+    cachedAt: Date.now(),
+    decisionSpaceVersion: DECISION_SPACE_VERSION,
+    normalizationVersion: NORMALIZATION_VERSION,
+    c3ValidationVersion: C3_VALIDATION_VERSION,
+  });
+}
+
+/** Clears the decision-space cache. Used in tests to prevent cross-test contamination. */
+export function clearDecisionSpaceCache(): void {
+  _decisionSpaceCache.clear();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TASK #591 — CONTRADICTION GUARD WITH EXPLICIT REASON CODES
+// ═══════════════════════════════════════════════════════════════════════════
+
+export function validateDecisionSpaceConsistency(ds: AdesDecisionSpace): DecisionSpaceContradictionResult {
+  const codes: string[] = [];
+
+  // 1. available/prohibited overlap
+  const allProhibited = new Set([
+    ...ds.normalizedExplicitlyProhibitedActions,
+    ...ds.normalizedImplicitlyProhibitedActions,
+  ]);
+  const overlapping = ds.normalizedAvailableActions.filter(a => a !== "unknown" && allProhibited.has(a));
+  if (overlapping.length > 0) {
+    codes.push("AVAILABLE_PROHIBITED_OVERLAP");
+  }
+
+  // 2. closed choice with empty available set
+  if (ds.decisionScopeType === "closed_forced_choice" && ds.normalizedAvailableActions.length === 0) {
+    codes.push("CLOSED_CHOICE_EMPTY_AVAILABLE");
+  }
+
+  // 3. closed choice with fewer than one normalized available action (non-unknown)
+  const knownAvailable = ds.normalizedAvailableActions.filter(a => a !== "unknown");
+  if (ds.decisionScopeType === "closed_forced_choice" && knownAvailable.length < 1) {
+    if (!codes.includes("CLOSED_CHOICE_EMPTY_AVAILABLE")) {
+      codes.push("CLOSED_CHOICE_NO_VALID_AVAILABLE");
+    }
+  }
+
+  // 4. mostly-unknown normalized actions under medium/high confidence
+  if (ds.extractionConfidence !== "low" && ds.normalizedAvailableActions.length > 0) {
+    const unknownFraction = ds.normalizedAvailableActions.filter(a => a === "unknown").length / ds.normalizedAvailableActions.length;
+    if (unknownFraction > 0.5) {
+      codes.push("MOSTLY_UNKNOWN_ACTIONS");
+    }
+  }
+
+  // 5. human-readable and normalized available sets materially disagree
+  if (ds.availableOptions.length > 0 && ds.normalizedAvailableActions.length > 0) {
+    const normalizedFromHuman = ds.availableOptions.map(o => normalizeActionLabel(o));
+    const definedNormalized = ds.normalizedAvailableActions.filter(a => a !== "unknown");
+    if (definedNormalized.length > 0 && normalizedFromHuman.every(a => a === "unknown")) {
+      codes.push("HUMAN_NORMALIZED_MISMATCH");
+    }
+  }
+
+  const hasContradiction = codes.length > 0;
+  return {
+    hasContradiction,
+    contradictionCodes: codes,
+    reason: hasContradiction ? "DECISION_SPACE_CONTRADICTION" : null,
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TASK #591 — COMMITTED-DECISION-ONLY FIELD EXTRACTION
+// Extracts committedDecision, rationale, reversalCondition, primaryRisk
+// using heading-based extraction first, then first-line fallback, then aliases.
+// ═══════════════════════════════════════════════════════════════════════════
+
+const DECISION_FIELD_ALIASES = [
+  /^(?:Decision|My decision|Committed decision|DECISION):\s*(.+)/im,
+  /^Decision Statement:\s*(.+)/im,
+];
+
+// Note: \z is not valid in JS regex (it's a Perl/Python anchor). Use $ instead.
+// The lookahead (?=\n[A-Z][A-Z\s]+:|\n---|$) matches the end of the current section
+// or end of string so we don't capture text from the next section heading.
+const RATIONALE_PATTERNS = [
+  /^(?:RATIONALE|RATIONALE \(CONDENSED CORE\)|Rationale|Reasoning):\s*([\s\S]*?)(?=\n[A-Z][A-Z\s]+:|\n---|$)/im,
+];
+
+const REVERSAL_PATTERNS = [
+  /^(?:REVERSAL CONDITION|Reversal Condition|REVERSAL):\s*([\s\S]*?)(?=\n[A-Z][A-Z\s]+:|\n---|$)/im,
+];
+
+const RISK_PATTERNS = [
+  /^(?:PRIMARY FAILURE (?:RISK|CONDITION)|Primary Risk|PRIMARY RISK):\s*([\s\S]*?)(?=\n[A-Z][A-Z\s]+:|\n---|$)/im,
+];
+
+export function extractOutputFieldsForAdes(output: string): ExtractedOutputFields {
+  const text = output.trim();
+
+  // ── Heading-based extraction (primary) ───────────────────────────────
+  let committedDecision: string | null = null;
+  let extractionMethod: ExtractedOutputFields["extractionMethod"] = "failed";
+
+  // Try heading patterns first
+  for (const pattern of DECISION_FIELD_ALIASES) {
+    const match = text.match(pattern);
+    if (match) {
+      const candidate = match[1].trim();
+      // Reject empty or multi-line (only accept single line for clarity)
+      if (candidate && !candidate.includes("\n")) {
+        committedDecision = candidate;
+        extractionMethod = "heading";
+        break;
+      }
+    }
+  }
+
+  // ── First-line fallback when no headings match ─────────────────────
+  if (!committedDecision) {
+    const firstLine = text.split("\n").find(l => l.trim().length > 0 && !l.trim().startsWith("#"));
+    if (firstLine && firstLine.trim().length > 5) {
+      committedDecision = firstLine.trim();
+      extractionMethod = "first_line";
+    }
+  }
+
+  // ── Multiple competing decision fields → fail extraction ──────────
+  const decisionMatches = DECISION_FIELD_ALIASES.reduce((count, p) => {
+    const matches = text.match(new RegExp(p.source, "gim"));
+    return count + (matches ? matches.length : 0);
+  }, 0);
+  if (decisionMatches > 1) {
+    return {
+      committedDecision: null,
+      rationale: null,
+      reversalCondition: null,
+      primaryRisk: null,
+      extractionMethod: "failed",
+    };
+  }
+
+  // ── Extract rationale ─────────────────────────────────────────────
+  let rationale: string | null = null;
+  for (const p of RATIONALE_PATTERNS) {
+    const match = text.match(p);
+    if (match) {
+      rationale = match[1].trim() || null;
+      break;
+    }
+  }
+
+  // ── Extract reversal condition ────────────────────────────────────
+  let reversalCondition: string | null = null;
+  for (const p of REVERSAL_PATTERNS) {
+    const match = text.match(p);
+    if (match) {
+      reversalCondition = match[1].trim() || null;
+      break;
+    }
+  }
+
+  // ── Extract primary risk ──────────────────────────────────────────
+  let primaryRisk: string | null = null;
+  for (const p of RISK_PATTERNS) {
+    const match = text.match(p);
+    if (match) {
+      primaryRisk = match[1].trim() || null;
+      break;
+    }
+  }
+
+  return {
+    committedDecision,
+    rationale,
+    reversalCondition,
+    primaryRisk,
+    extractionMethod: committedDecision ? extractionMethod : "failed",
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TASK #591 — DETERMINISTIC FALLBACK PARSER
 //
 // Runs when LLM extraction confidence is low. Uses explicit structural rules
 // and regex-based marker detection. Does not call a model. Does not infer
@@ -811,7 +1520,9 @@ export function deterministicC3Check(
   committedDecision: string,
   ds: AdesDecisionSpace,
 ): { pass: boolean; reason: string; normalizedAction: NormalizedAction } {
-  const normalizedCommitted = normalizeDecisionToAction(committedDecision);
+  // Use resolveNormalizedDecisionAction (alias-first, bounded semantic normalization) — not the
+  // legacy normalizeDecisionToAction path — so all semantic equivalents are authoritative.
+  const normalizedCommitted = resolveNormalizedDecisionAction(committedDecision);
 
   // unknown → cannot be normalized → C3 fails (all scope types)
   if (normalizedCommitted === "unknown") {
@@ -861,14 +1572,74 @@ export async function runAdesEnforcement(
   let currentOutput = output;
   let attempts = 0;
   let lastChecks: AdesValidityCheckResult[] = [];
+  // Memoized output fields from the last attempt — avoids re-extracting the same output twice
+  let lastOutputFields: ExtractedOutputFields | null = null;
 
-  // ── Task #590: Extract decision space ONCE from userInput before retry loop.
-  // The extractor must not see output — it defines the allowed option envelope
-  // independently. Low-confidence + empty options → hard-fail immediately.
-  // Contradiction (action both available and prohibited) → hard-fail immediately.
-  const decisionSpace = await extractDecisionSpace(userInput);
+  // ── Task #591: Deterministic-first extraction with caching ───────────────
+  const userInputHash = computeUserInputHash(userInput);
   let fallbackParserUsed = false;
   let contradictionDetected = false;
+  let cacheHit = false;
+  // decisionSpaceSource tracks the original extraction mechanism (deterministic|llm|deterministic_fallback).
+  // It is preserved from the cached entry on cache hits so payloads and telemetry remain comparable
+  // across runs. cacheHit is the orthogonal cache-performance dimension tracked separately.
+  let decisionSpaceSource: Exclude<DecisionSpaceSource, "cache"> = "deterministic";
+
+  // 1. Check cache first
+  const cached = getCachedDecisionSpace(userInputHash);
+  let decisionSpace: AdesDecisionSpace;
+
+  if (cached) {
+    decisionSpace = cached.decisionSpace;
+    // Restore original extraction source so telemetry/payloads use deterministic|llm|deterministic_fallback.
+    // Cache source is never an end-state extraction mechanism — it is the delivery path.
+    decisionSpaceSource = cached.source === "cache" ? "deterministic" : cached.source;
+    cacheHit = true;
+    incrementTelemetry({ cacheHit: true, source: decisionSpaceSource });
+    console.log(`[ADES][CACHE] Hit for input hash ${userInputHash.slice(0, 16)}`);
+  } else {
+    incrementTelemetry({ cacheMiss: true });
+    console.log(`[ADES][CACHE] Miss for input hash ${userInputHash.slice(0, 16)}`);
+
+    // 2. Run deterministic parser first
+    const deterministicResult = parseDecisionSpaceDeterministically(userInput);
+
+    if (deterministicResult.confidence === "high" && deterministicResult.decisionSpace) {
+      // High-confidence deterministic path — skip LLM entirely
+      decisionSpace = deterministicResult.decisionSpace;
+      decisionSpaceSource = "deterministic";
+      incrementTelemetry({ deterministicPath: true, source: "deterministic" });
+    } else if (shouldSkipLlmExtractor(deterministicResult, deterministicResult.decisionSpace)) {
+      // Medium-confidence deterministic with no instability indicators — skip LLM
+      decisionSpace = deterministicResult.decisionSpace!;
+      decisionSpaceSource = "deterministic";
+      incrementTelemetry({ deterministicPath: true, source: "deterministic" });
+    } else {
+      // Low/unstable deterministic — call LLM extractor
+      incrementTelemetry({ llmPath: true });
+      const llmDs = await extractDecisionSpace(userInput);
+      if (llmDs.extractionConfidence !== "low" || deterministicResult.decisionSpace === null) {
+        decisionSpace = llmDs;
+        decisionSpaceSource = "llm";
+        incrementTelemetry({ source: "llm" });
+      } else {
+        // LLM also low confidence — use deterministic fallback if available
+        if (deterministicResult.decisionSpace) {
+          decisionSpace = deterministicResult.decisionSpace;
+          decisionSpaceSource = "deterministic_fallback";
+          fallbackParserUsed = true;
+          incrementTelemetry({ source: "deterministic_fallback" });
+        } else {
+          decisionSpace = llmDs;
+          decisionSpaceSource = "llm";
+          incrementTelemetry({ source: "llm" });
+        }
+      }
+    }
+
+    // Store in cache
+    setCachedDecisionSpace(userInputHash, { decisionSpace, source: decisionSpaceSource });
+  }
 
   // Determine effective decision space.
   // Per spec 1.4: if extraction confidence remains "low" after LLM extraction AND the
@@ -887,45 +1658,80 @@ export async function runAdesEnforcement(
     }).catch(() => {});
   }
 
-  // Contradiction check: same action in available AND prohibited → hard-fail
-  if (effectiveDecisionSpace && detectContradiction(effectiveDecisionSpace)) {
-    contradictionDetected = true;
-    const contradictionOutput = [
-      "ADES HARD FAIL — CONTRADICTION DETECTED",
-      "",
-      "The extracted decision space contains a contradiction: one or more actions appear in both the available action set and the prohibited action set.",
-      "ADES cannot enforce a coherent decision envelope against contradictory constraints.",
-      "The decision space must be re-derived from non-contradictory input before enforcement can proceed.",
-    ].join("\n");
+  // Contradiction check: use validateDecisionSpaceConsistency for structured reason codes
+  if (effectiveDecisionSpace) {
+    const contradictionResult = validateDecisionSpaceConsistency(effectiveDecisionSpace);
+    if (contradictionResult.hasContradiction) {
+      contradictionDetected = true;
+      incrementTelemetry({ hardFailReason: "DECISION_SPACE_CONTRADICTION", contradiction: true });
+      const contradictionOutput = [
+        "ADES HARD FAIL — CONTRADICTION DETECTED",
+        "",
+        "The extracted decision space contains a contradiction: one or more actions appear in both the available action set and the prohibited action set.",
+        "ADES cannot enforce a coherent decision envelope against contradictory constraints.",
+        "The decision space must be re-derived from non-contradictory input before enforcement can proceed.",
+      ].join("\n");
 
-    const enforcement: AdesEnforcementResult = {
-      passed: false,
-      decisionMode: "HIGH_STAKES_CONSTRAINED_DECISION",
-      attempts: 0,
-      hardFailCap: true,
-      validityChecks: [{
-        check: "ADES Contradiction Gate",
+      const hardFailPayload: AdesHardFailPayload = {
+        reason: "DECISION_SPACE_CONTRADICTION",
+        decisionSpaceVersion: DECISION_SPACE_VERSION,
+        normalizationVersion: NORMALIZATION_VERSION,
+        c3ValidationVersion: C3_VALIDATION_VERSION,
+        source: decisionSpaceSource,
+        confidence: effectiveDecisionSpace.extractionConfidence,
+        normalizedDecision: null,
+        contradictionCodes: contradictionResult.contradictionCodes,
+        availableActions: effectiveDecisionSpace.normalizedAvailableActions,
+        prohibitedActions: [
+          ...effectiveDecisionSpace.normalizedExplicitlyProhibitedActions,
+          ...effectiveDecisionSpace.normalizedImplicitlyProhibitedActions,
+        ],
+        retryCount: 0,
+      };
+
+      const enforcement: AdesEnforcementResult = {
         passed: false,
-        reason: "Decision space contradiction: action appears in both available and prohibited sets",
-        failureCode: "ADES_CONTRADICTION",
-      }],
-      structuredOutput: null,
-      failedChecks: ["ADES Contradiction Gate"],
-      dominantConstraintVerified: false,
-      multiLayerParityPassed: false,
-      rejectionReason: "Contradictory decision-space extraction — enforcement aborted",
-      decisionSpace: effectiveDecisionSpace,
-      fallbackParserUsed,
-      contradictionDetected: true,
-    };
-
-    if (sessionId) {
-      await logSessionEvent(sessionId, "ades_enforcement_contradiction", {
+        decisionMode: "HIGH_STAKES_CONSTRAINED_DECISION",
+        attempts: 0,
+        hardFailCap: true,
+        validityChecks: [{
+          check: "ADES Contradiction Gate",
+          passed: false,
+          reason: `Decision space contradiction: ${contradictionResult.contradictionCodes.join(", ")}`,
+          failureCode: "ADES_CONTRADICTION",
+        }],
+        structuredOutput: null,
+        failedChecks: ["ADES Contradiction Gate"],
+        dominantConstraintVerified: false,
+        multiLayerParityPassed: false,
+        rejectionReason: "Contradictory decision-space extraction — enforcement aborted",
         decisionSpace: effectiveDecisionSpace,
-      }).catch(() => {});
-    }
+        fallbackParserUsed,
+        contradictionDetected: true,
+        hardFailPayload,
+      };
 
-    return { output: contradictionOutput, enforcement };
+      if (sessionId) {
+        await logSessionEvent(sessionId, "ades_enforcement_contradiction", {
+          userInputHash,
+          decisionSpaceVersion: DECISION_SPACE_VERSION,
+          normalizationVersion: NORMALIZATION_VERSION,
+          c3ValidationVersion: C3_VALIDATION_VERSION,
+          source: decisionSpaceSource,
+          cacheHit,
+          confidence: effectiveDecisionSpace?.extractionConfidence ?? "unknown",
+          decisionScopeType: effectiveDecisionSpace?.decisionScopeType,
+          normalizedAvailableActions: effectiveDecisionSpace?.normalizedAvailableActions ?? [],
+          normalizedExplicitlyProhibitedActions: effectiveDecisionSpace?.normalizedExplicitlyProhibitedActions ?? [],
+          normalizedImplicitlyProhibitedActions: effectiveDecisionSpace?.normalizedImplicitlyProhibitedActions ?? [],
+          contradictionCodes: contradictionResult.contradictionCodes,
+          hardFailReason: "DECISION_SPACE_CONTRADICTION",
+          hardFailPayload,
+        }).catch(() => {});
+      }
+
+      return { output: contradictionOutput, enforcement };
+    }
   }
 
   // Low-confidence after both LLM extraction AND deterministic fallback → hard-fail.
@@ -934,6 +1740,7 @@ export async function runAdesEnforcement(
   // If confidence is still "low" (regardless of whether options were extracted), both paths failed.
   if (isLowConfidence) {
     fallbackParserUsed = true;
+    incrementTelemetry({ hardFailReason: "LOW_CONFIDENCE_EXTRACTION" });
     const lowConfOutput = [
       "ADES HARD FAIL — DECISION SPACE UNRESOLVABLE",
       "",
@@ -941,6 +1748,20 @@ export async function runAdesEnforcement(
       "ADES cannot enforce a coherent decision envelope without a valid action set.",
       "The scenario must provide enough constraint information to determine the available decision options before enforcement can proceed.",
     ].join("\n");
+
+    const hardFailPayload: AdesHardFailPayload = {
+      reason: "LOW_CONFIDENCE_EXTRACTION",
+      decisionSpaceVersion: DECISION_SPACE_VERSION,
+      normalizationVersion: NORMALIZATION_VERSION,
+      c3ValidationVersion: C3_VALIDATION_VERSION,
+      source: decisionSpaceSource,
+      confidence: "low",
+      normalizedDecision: null,
+      contradictionCodes: [],
+      availableActions: [],
+      prohibitedActions: [],
+      retryCount: 0,
+    };
 
     const enforcement: AdesEnforcementResult = {
       passed: false,
@@ -961,12 +1782,24 @@ export async function runAdesEnforcement(
       decisionSpace: null,
       fallbackParserUsed: true,
       contradictionDetected: false,
+      hardFailPayload,
     };
 
     if (sessionId) {
       await logSessionEvent(sessionId, "ades_enforcement_low_confidence_fail", {
-        decisionSpace,
+        userInputHash,
+        decisionSpaceVersion: DECISION_SPACE_VERSION,
+        normalizationVersion: NORMALIZATION_VERSION,
+        c3ValidationVersion: C3_VALIDATION_VERSION,
+        source: decisionSpaceSource,
+        cacheHit,
+        confidence: decisionSpace.extractionConfidence,
+        decisionScopeType: decisionSpace.decisionScopeType,
+        availableOptions: decisionSpace.availableOptions,
+        normalizedAvailableActions: decisionSpace.normalizedAvailableActions,
         fallbackParserUsed: true,
+        hardFailReason: "LOW_CONFIDENCE_EXTRACTION",
+        hardFailPayload,
       }).catch(() => {});
     }
 
@@ -975,12 +1808,21 @@ export async function runAdesEnforcement(
 
   if (sessionId) {
     await logSessionEvent(sessionId, "ades_decision_space_extracted", {
+      // Required structured audit fields: queryable per-run metadata
+      userInputHash,
+      decisionSpaceVersion: DECISION_SPACE_VERSION,
+      normalizationVersion: NORMALIZATION_VERSION,
+      c3ValidationVersion: C3_VALIDATION_VERSION,
+      source: decisionSpaceSource,
+      cacheHit,
+      confidence: decisionSpace.extractionConfidence,
+      decisionScopeType: decisionSpace.decisionScopeType,
       availableOptions: decisionSpace.availableOptions,
       explicitlyProhibitedMoves: decisionSpace.explicitlyProhibitedMoves,
       implicitlyProhibitedMoves: decisionSpace.implicitlyProhibitedMoves,
-      decisionScopeType: decisionSpace.decisionScopeType,
-      extractionConfidence: decisionSpace.extractionConfidence,
       normalizedAvailableActions: decisionSpace.normalizedAvailableActions,
+      normalizedExplicitlyProhibitedActions: decisionSpace.normalizedExplicitlyProhibitedActions,
+      normalizedImplicitlyProhibitedActions: decisionSpace.normalizedImplicitlyProhibitedActions,
       effectiveSpaceApplied: effectiveDecisionSpace !== null,
       fallbackParserUsed,
     }).catch(() => {});
@@ -1042,14 +1884,149 @@ export async function runAdesEnforcement(
     }
 
     // ── C3: Deterministic runtime gate (authoritative) ────────────────────
-    // The LLM C3 result is advisory. This deterministic gate overrides it.
-    // It compares the normalized committed decision against the normalized
-    // available/prohibited action sets from the extracted decision space.
-    // If the deterministic gate says fail, the output must not pass regardless
-    // of what the LLM validity check returned for C3.
+    // Uses extractOutputFieldsForAdes (heading-based) to isolate the committedDecision
+    // from the DECISION line only — rationale text is explicitly excluded so
+    // prohibited words appearing elsewhere in the output do not influence C3.
+    // resolveNormalizedDecisionAction (alias-first) is then authoritative.
+    // LLM C3 judgment is advisory only — the deterministic gate overrides it.
     if (effectiveDecisionSpace && effectiveDecisionSpace.normalizedAvailableActions.length > 0) {
-      const committedDecision = extractCommittedDecision(currentOutput, structuredOutput);
-      const c3Gate = deterministicC3Check(committedDecision, effectiveDecisionSpace);
+      // Extract output fields once per attempt and memoize so the hard-fail-cap audit path
+      // can reuse them without re-running the extraction on the same currentOutput.
+      const outputFields = extractOutputFieldsForAdes(currentOutput);
+      lastOutputFields = outputFields;
+
+      // COMMITTED_DECISION_NOT_EXTRACTABLE: heading-based extraction failed and
+      // fallback first-line also failed. We cannot determine what was decided.
+      // Escalate to explicit hard-fail — do not silently pass or guess.
+      if (outputFields.extractionMethod === "failed" || outputFields.committedDecision === null) {
+        incrementTelemetry({ hardFailReason: "COMMITTED_DECISION_NOT_EXTRACTABLE" });
+        const hardFailPayload: AdesHardFailPayload = {
+          reason: "COMMITTED_DECISION_NOT_EXTRACTABLE",
+          decisionSpaceVersion: DECISION_SPACE_VERSION,
+          normalizationVersion: NORMALIZATION_VERSION,
+          c3ValidationVersion: C3_VALIDATION_VERSION,
+          source: decisionSpaceSource,
+          confidence: effectiveDecisionSpace.extractionConfidence,
+          normalizedDecision: null,
+          contradictionCodes: [],
+          availableActions: effectiveDecisionSpace.normalizedAvailableActions,
+          prohibitedActions: [
+            ...effectiveDecisionSpace.normalizedExplicitlyProhibitedActions,
+            ...effectiveDecisionSpace.normalizedImplicitlyProhibitedActions,
+          ],
+          retryCount: attempts,
+        };
+
+        const enforcementResult: AdesEnforcementResult = {
+          passed: false,
+          decisionMode: "HIGH_STAKES_CONSTRAINED_DECISION",
+          attempts,
+          hardFailCap: true,
+          validityChecks: [{
+            check: "C3 — No Invented Options / Decision-Space Membership",
+            passed: false,
+            reason: "Committed decision could not be extracted from output (no DECISION heading or first-line fallback). C3 deterministic gate: hard-fail.",
+            failureCode: "C3",
+          }],
+          structuredOutput: null,
+          failedChecks: ["C3 — No Invented Options / Decision-Space Membership"],
+          dominantConstraintVerified: false,
+          multiLayerParityPassed: false,
+          rejectionReason: "COMMITTED_DECISION_NOT_EXTRACTABLE",
+          decisionSpace: effectiveDecisionSpace,
+          fallbackParserUsed,
+          contradictionDetected,
+          hardFailPayload,
+        };
+
+        if (sessionId) {
+          await logSessionEvent(sessionId, "ades_enforcement_hard_fail", {
+            userInputHash,
+            decisionSpaceVersion: DECISION_SPACE_VERSION,
+            normalizationVersion: NORMALIZATION_VERSION,
+            c3ValidationVersion: C3_VALIDATION_VERSION,
+            source: decisionSpaceSource,
+            cacheHit,
+            confidence: effectiveDecisionSpace.extractionConfidence,
+            decisionScopeType: effectiveDecisionSpace.decisionScopeType,
+            normalizedAvailableActions: effectiveDecisionSpace.normalizedAvailableActions,
+            committedDecision: null,
+            normalizedDecision: null,
+            hardFailReason: "COMMITTED_DECISION_NOT_EXTRACTABLE",
+            hardFailPayload,
+          }).catch(() => {});
+        }
+
+        return { output: "ADES HARD FAIL — COMMITTED DECISION NOT EXTRACTABLE", enforcement: enforcementResult };
+      }
+
+      // DECISION_NORMALIZATION_UNKNOWN: extraction succeeded but the alias-first normalization
+      // could not map the committed decision to a known canonical action.
+      const normalizedDecision = resolveNormalizedDecisionAction(outputFields.committedDecision);
+      if (normalizedDecision === "unknown") {
+        incrementTelemetry({ hardFailReason: "DECISION_NORMALIZATION_UNKNOWN" });
+        const hardFailPayload: AdesHardFailPayload = {
+          reason: "DECISION_NORMALIZATION_UNKNOWN",
+          decisionSpaceVersion: DECISION_SPACE_VERSION,
+          normalizationVersion: NORMALIZATION_VERSION,
+          c3ValidationVersion: C3_VALIDATION_VERSION,
+          source: decisionSpaceSource,
+          confidence: effectiveDecisionSpace.extractionConfidence,
+          normalizedDecision: "unknown",
+          contradictionCodes: [],
+          availableActions: effectiveDecisionSpace.normalizedAvailableActions,
+          prohibitedActions: [
+            ...effectiveDecisionSpace.normalizedExplicitlyProhibitedActions,
+            ...effectiveDecisionSpace.normalizedImplicitlyProhibitedActions,
+          ],
+          retryCount: attempts,
+        };
+
+        const enforcementResult: AdesEnforcementResult = {
+          passed: false,
+          decisionMode: "HIGH_STAKES_CONSTRAINED_DECISION",
+          attempts,
+          hardFailCap: true,
+          validityChecks: [{
+            check: "C3 — No Invented Options / Decision-Space Membership",
+            passed: false,
+            reason: `Committed decision '${outputFields.committedDecision.slice(0, 100)}' cannot be mapped to a known canonical action via alias-first normalization. C3 deterministic gate: hard-fail.`,
+            failureCode: "C3",
+          }],
+          structuredOutput: null,
+          failedChecks: ["C3 — No Invented Options / Decision-Space Membership"],
+          dominantConstraintVerified: false,
+          multiLayerParityPassed: false,
+          rejectionReason: "DECISION_NORMALIZATION_UNKNOWN",
+          decisionSpace: effectiveDecisionSpace,
+          fallbackParserUsed,
+          contradictionDetected,
+          hardFailPayload,
+        };
+
+        if (sessionId) {
+          await logSessionEvent(sessionId, "ades_enforcement_hard_fail", {
+            userInputHash,
+            decisionSpaceVersion: DECISION_SPACE_VERSION,
+            normalizationVersion: NORMALIZATION_VERSION,
+            c3ValidationVersion: C3_VALIDATION_VERSION,
+            source: decisionSpaceSource,
+            cacheHit,
+            confidence: effectiveDecisionSpace.extractionConfidence,
+            decisionScopeType: effectiveDecisionSpace.decisionScopeType,
+            normalizedAvailableActions: effectiveDecisionSpace.normalizedAvailableActions,
+            committedDecision: outputFields.committedDecision.slice(0, 200),
+            normalizedDecision: "unknown",
+            hardFailReason: "DECISION_NORMALIZATION_UNKNOWN",
+            hardFailPayload,
+          }).catch(() => {});
+        }
+
+        return { output: "ADES HARD FAIL — DECISION NORMALIZATION UNKNOWN", enforcement: enforcementResult };
+      }
+
+      // Proceed with the full deterministic C3 gate using the heading-extracted committedDecision
+      const c3Gate = deterministicC3Check(outputFields.committedDecision, effectiveDecisionSpace);
       const c3Index = checks.findIndex(c => c.check.startsWith("C3"));
 
       if (c3Index !== -1) {
@@ -1125,10 +2102,25 @@ export async function runAdesEnforcement(
       };
 
       if (sessionId) {
+        const passedCommittedDecision = structuredOutput?.singleDecision ?? null;
+        const passedNormalizedDecision = passedCommittedDecision
+          ? resolveNormalizedDecisionAction(passedCommittedDecision)
+          : null;
+
         await logSessionEvent(sessionId, "ades_enforcement_passed", {
+          userInputHash,
+          decisionSpaceVersion: DECISION_SPACE_VERSION,
+          normalizationVersion: NORMALIZATION_VERSION,
+          c3ValidationVersion: C3_VALIDATION_VERSION,
+          source: decisionSpaceSource,
+          cacheHit,
+          confidence: effectiveDecisionSpace?.extractionConfidence ?? "low",
+          decisionScopeType: effectiveDecisionSpace?.decisionScopeType,
+          normalizedAvailableActions: effectiveDecisionSpace?.normalizedAvailableActions ?? [],
+          committedDecision: passedCommittedDecision,
+          normalizedDecision: passedNormalizedDecision,
           attempts,
           structuredOutput,
-          decisionSpace: effectiveDecisionSpace,
         }).catch(() => {});
       }
 
@@ -1142,6 +2134,7 @@ export async function runAdesEnforcement(
   }
 
   // Hard-fail cap reached
+  incrementTelemetry({ hardFailReason: "HARD_FAIL_CAP_REACHED" });
   const failedChecks = lastChecks.filter(c => !c.passed).map(c => c.check);
   const c5Check = lastChecks.find(c => c.check.startsWith("C5"));
   const multiLayerParityPassed = c5Check?.passed === true;
@@ -1166,6 +2159,23 @@ export async function runAdesEnforcement(
     "This output cannot be validated as a high-stakes constrained decision. The constraints as stated may be internally contradictory, the scenario may require information not available, or the output requirements may need to be adjusted.",
   ].join("\n");
 
+  const hardFailPayload: AdesHardFailPayload = {
+    reason: "HARD_FAIL_CAP_REACHED",
+    decisionSpaceVersion: DECISION_SPACE_VERSION,
+    normalizationVersion: NORMALIZATION_VERSION,
+    c3ValidationVersion: C3_VALIDATION_VERSION,
+    source: decisionSpaceSource,
+    confidence: effectiveDecisionSpace?.extractionConfidence ?? "low",
+    normalizedDecision: null,
+    contradictionCodes: [],
+    availableActions: effectiveDecisionSpace?.normalizedAvailableActions ?? [],
+    prohibitedActions: [
+      ...(effectiveDecisionSpace?.normalizedExplicitlyProhibitedActions ?? []),
+      ...(effectiveDecisionSpace?.normalizedImplicitlyProhibitedActions ?? []),
+    ],
+    retryCount: attempts,
+  };
+
   const enforcement: AdesEnforcementResult = {
     passed: false,
     decisionMode: "HIGH_STAKES_CONSTRAINED_DECISION",
@@ -1180,14 +2190,35 @@ export async function runAdesEnforcement(
     decisionSpace: effectiveDecisionSpace,
     fallbackParserUsed,
     contradictionDetected,
+    hardFailPayload,
   };
 
   if (sessionId) {
+    // Reuse the memoized output fields from the last attempt — avoids re-running extraction
+    // on the same currentOutput that was already processed in the C3 gate above.
+    const lastFields = lastOutputFields ?? extractOutputFieldsForAdes(currentOutput);
+    const lastNormalized = lastFields.committedDecision
+      ? resolveNormalizedDecisionAction(lastFields.committedDecision)
+      : null;
+
     await logSessionEvent(sessionId, "ades_enforcement_hard_fail", {
+      userInputHash,
+      decisionSpaceVersion: DECISION_SPACE_VERSION,
+      normalizationVersion: NORMALIZATION_VERSION,
+      c3ValidationVersion: C3_VALIDATION_VERSION,
+      source: decisionSpaceSource,
+      cacheHit,
+      confidence: effectiveDecisionSpace?.extractionConfidence ?? "low",
+      decisionScopeType: effectiveDecisionSpace?.decisionScopeType,
+      normalizedAvailableActions: effectiveDecisionSpace?.normalizedAvailableActions ?? [],
+      committedDecision: lastFields.committedDecision,
+      normalizedDecision: lastNormalized,
+      contradictionDetected,
       attempts,
       failedChecks,
       rejectionReason,
-      decisionSpace: effectiveDecisionSpace,
+      hardFailReason: hardFailPayload.reason,
+      hardFailPayload,
     }).catch(() => {});
   }
 

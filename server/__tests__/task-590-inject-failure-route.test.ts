@@ -8,6 +8,7 @@
  *  R4: Source selection precedence (stored_session_input preferred)
  *  R5: Dedupe replay — same codes twice returns deduped = true records
  *  R6: Valid request with scenarioText succeeds and returns expected shape
+ *  R7: HTTP 207 partial-success when at least one code fails internally
  */
 
 import { vi, describe, it, expect, beforeAll, afterAll } from "vitest";
@@ -292,6 +293,60 @@ describe("R6 — Valid request returns expected response shape", () => {
           expect(typeof detail.code).toBe("string");
           expect(typeof detail.deduped).toBe("boolean");
         }
+      }
+    }
+  );
+});
+
+// ── R7: HTTP 207 partial-success contract ─────────────────────────────────────
+
+describe("R7 — HTTP 207 partial-success when at least one code fails internally", () => {
+  it.skipIf(SKIP_AUTHED)(
+    "returns 207 and marks the failed code with created=false/updated=false/deduped=false",
+    async () => {
+      const session = await makeSession();
+
+      // Spy on storage to throw when queried for failure code "F4",
+      // simulating a storage-layer failure for the second injected failure code.
+      const original = storage.getHardeningMemoryEntryBySignature.bind(storage);
+      const spy = vi.spyOn(storage, "getHardeningMemoryEntryBySignature").mockImplementation(
+        async (failureCode: string, signature: string) => {
+          if (failureCode === "F4") {
+            throw new Error("Simulated storage failure for partial-success test");
+          }
+          return original(failureCode, signature);
+        }
+      );
+
+      try {
+        const res = await adminAgent
+          .post("/api/admin/slfl/inject-failure")
+          .send({
+            sessionId: session.id,
+            outputText: "We decided to proceed.",
+            failureCodes: ["F1", "F4"],
+            scenarioText: "A scenario with two codes, one of which will fail internally.",
+          });
+
+        // Route must return 207 when at least one code has created=false, updated=false, deduped=false
+        expect(res.status).toBe(207);
+
+        // Response body must still include all codes
+        expect(Array.isArray(res.body.details)).toBe(true);
+        expect(res.body.details).toHaveLength(2);
+
+        // At least one detail record must have all three flags false (the failed code)
+        const failedRecord = res.body.details.find(
+          (d: any) => d.created === false && d.updated === false && d.deduped === false
+        );
+        expect(failedRecord).toBeDefined();
+        expect(failedRecord?.code).toBe("F4");
+
+        // The other code must be present in the response
+        const successRecord = res.body.details.find((d: any) => d.code === "F1");
+        expect(successRecord).toBeDefined();
+      } finally {
+        spy.mockRestore();
       }
     }
   );

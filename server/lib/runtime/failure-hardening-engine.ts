@@ -217,6 +217,20 @@ function computeInputSignature(userInput: string): string {
   return createHash("sha256").update(normalized).digest("hex").slice(0, 32);
 }
 
+/**
+ * Precompute the normalized input and output signatures once per request batch.
+ * Pass the result as `precomputed` to injectRetrospectiveFailure to avoid
+ * redundant normalizeForSignature calls across multiple failure codes.
+ */
+export function precomputeInjectionSignatures(
+  userInput: string,
+  output: string,
+): { normalizedInput: string; outputSig: string } {
+  const normalizedInput = normalizeForSignature(userInput);
+  const outputSig = normalizeForSignature(output).slice(0, 64);
+  return { normalizedInput, outputSig };
+}
+
 /** Normalize text for signature computation — strips punctuation, lowercases, collapses whitespace. */
 function normalizeForSignature(text: string): string {
   return text
@@ -541,6 +555,9 @@ export async function getPreRunHardeningContext(
  * pipeline — same severity scoring, recurrence tracking, and escalation logic
  * as live post-run failures. Idempotent: duplicate injections for the same
  * sessionId + failureCode + scenario/output signature are detected and skipped.
+ *
+ * Optionally accepts precomputed normalizedInput and outputSig strings so the
+ * route layer can normalize once per request and reuse across multiple codes.
  */
 export async function injectRetrospectiveFailure(
   userInput: string,
@@ -548,10 +565,14 @@ export async function injectRetrospectiveFailure(
   failureCode: FailureCode,
   triggerReason: string,
   sessionId?: number,
-): Promise<{ created: boolean; recurrenceCount: number; deduped: boolean }> {
-  const normalizedInput = normalizeForSignature(userInput);
-  const scenarioSignature = computeScenarioSignature(userInput, failureCode);
-  const outputSig = normalizeForSignature(output).slice(0, 64);
+  precomputed?: { normalizedInput: string; outputSig: string },
+): Promise<{ created: boolean; updated: boolean; recurrenceCount: number; deduped: boolean }> {
+  const normalizedInput = precomputed?.normalizedInput ?? normalizeForSignature(userInput);
+  const scenarioSignature = createHash("sha256")
+    .update(`${failureCode}:${normalizedInput}`)
+    .digest("hex")
+    .slice(0, 32);
+  const outputSig = precomputed?.outputSig ?? normalizeForSignature(output).slice(0, 64);
 
   if (sessionId) {
     try {
@@ -573,7 +594,7 @@ export async function injectRetrospectiveFailure(
             source: "retrospective_admin_injection",
           }).catch(() => {});
         }
-        return { created: false, recurrenceCount: existing?.recurrenceCount ?? 1, deduped: true };
+        return { created: false, updated: false, recurrenceCount: existing?.recurrenceCount ?? 1, deduped: true };
       }
     } catch (err) {
       console.error("[SLFL][RETRO] Idempotency check failed:", err);
@@ -615,7 +636,7 @@ export async function injectRetrospectiveFailure(
   }
 
   console.log(`[SLFL][RETRO] Injected ${failureCode} (sessionId=${sessionId ?? "none"}, created=${isFirstOccurrence}, recurrence=${recurrenceCount})`);
-  return { created: isFirstOccurrence, recurrenceCount, deduped: false };
+  return { created: isFirstOccurrence, updated: !isFirstOccurrence, recurrenceCount, deduped: false };
 }
 
 // ── Main post-run SLFL evaluator ─────────────────────────────────────────────
