@@ -28,7 +28,7 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { advanceSession } from "./lib/runtime/phase-controller";
 import { extractInvariantStructure, getStructureBlocks, lockAllBlocks, scheduleCleanup, setInteractionSignal, getInteractionSignal } from "./lib/runtime/structure-stream";
-import { runTestMode, testTimingStore } from "./lib/runtime/test-mode-executor";
+import { testTimingStore } from "./lib/runtime/test-mode-executor";
 const activeAdminTestRuns = new Set<string>();
 import { logSessionEvent, logTelemetryEvent } from "./lib/runtime/audit-logger";
 import { detectSimulatedMemory } from "./lib/runtime/simulated-memory-detector";
@@ -7041,7 +7041,10 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       });
 
       (async () => {
-        const standardOutputPromise = (async () => {
+        // Fire-and-forget sidecar: writes a plain-AI baseline to standardOutput for comparison
+        // purposes only. It manages its own errors and does NOT affect session correctness or
+        // the primary sequential execution path. Intentionally not awaited.
+        void (async () => {
           try {
             const callResult = await callModel({
               provider: "openai",
@@ -7058,214 +7061,15 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
           }
         })();
 
-        const [testModeResult] = await Promise.allSettled([
-          runTestMode(session.id, input, provider, protocolDef, resolvedApiKey),
-          standardOutputPromise,
-        ]);
-        const anyHardlocked = testModeResult.status === "fulfilled"
-          ? testModeResult.value.anyHardlocked
-          : false;
-        if (testModeResult.status === "rejected") {
-          console.error("[ADMIN TEST RUN] Execution error:", testModeResult.reason);
-        }
-        activeAdminTestRuns.delete(adminKey);
-
         try {
-          const testSession = await storage.getSession(session.id);
-          if (testSession && !testSession.synthesizedOutput) {
-            console.log(`[SYNTHESIS] Session ${session.id}: triggered from test_run_fallback (synthesizedOutput was null)`);
-            const { synthesizeWithContradictionDetection: synthesizeTest } = await import("./lib/runtime/final-answer-synthesizer");
-            const { getInteractionSignal } = await import("./lib/runtime/structure-stream");
-            const synthLogs = await storage.getAuditLogs(session.id);
-            const synthInputLog = synthLogs.find(l => l.action === "session_input");
-            const synthOriginalInput = synthInputLog?.prompt || input;
-            const synthPhaseOutputs = synthLogs
-              .filter(l => l.action === "phase_passed" && l.output)
-              .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-              .map(l => ({ phaseId: l.details?.phaseId || "unknown", output: l.output || "" }));
-            const synthStandard = testSession.standardOutput || "";
-            const synthPhaseRoute = testSession.phaseRoute || [];
-            const interactionSignal = getInteractionSignal(session.id);
-
-            if (synthPhaseOutputs.length > 0 || synthStandard.length > 0) {
-              console.log(`[ADMIN-SYNTHESIS] Session ${session.id}: Starting synthesis from ${synthPhaseOutputs.length} phase outputs...`);
-
-              let testPhaseOutputsForSynth = synthPhaseOutputs;
-              try {
-                const { runPreSynthesisEnforcementSequence } = await import("./lib/runtime/constraint-selection-engine");
-                const { extractDecisionStateFromSynthesis } = await import("./lib/runtime/decision-state");
-                const testAI = (testSession.adaptiveIntelligence as Record<string, unknown>) || {};
-                const testDecisionState = extractDecisionStateFromSynthesis(synthStandard, session.id, synthOriginalInput, routeProfile || "test_mode", synthPhaseOutputs.length, testAI.confidenceLevel as string | undefined, testAI);
-                if (testDecisionState.constraintSelection && testDecisionState.constraintSelection.candidates.length > 0) {
-                  const testMode = createActiveModeFromAI(testAI);
-                  const preSynthCheck = await runPreSynthesisEnforcementSequence(testDecisionState, synthOriginalInput, testMode);
-                  if (!preSynthCheck.passed) {
-                    console.error(`[PRE-SYNTHESIS-TEST] Session ${session.id}: Enforcement failed (mandatory): ${preSynthCheck.errors.join("; ")}`);
-                    throw new Error(`Pre-synthesis enforcement hard-fail in test path: ${preSynthCheck.errors.join("; ")}`);
-                  }
-                  if (preSynthCheck.discardContext) {
-                    testPhaseOutputsForSynth = [{ phaseId: "constraint_discard_enforcement", output: preSynthCheck.discardContext }, ...synthPhaseOutputs];
-                  }
-                }
-              } catch (preSynthErr: unknown) {
-                const errMsg = preSynthErr instanceof Error ? preSynthErr.message : String(preSynthErr);
-                console.error(`[PRE-SYNTHESIS-TEST] Session ${session.id}: Enforcement error (mandatory):`, errMsg);
-                throw preSynthErr;
-              }
-
-              const synthResult = await synthesizeTest({
-                originalUserInput: synthOriginalInput,
-                phaseOutputs: testPhaseOutputsForSynth,
-                standardOutput: synthStandard,
-                routeProfile: routeProfile || "test_mode",
-                integrityScore: 0,
-                totalRetries: 0,
-                completionStatus: testSession.status || "completed",
-                phaseCount: synthPhaseRoute.length,
-                interactionSignal,
-              });
-              await storage.updateSessionSynthesizedOutput(session.id, synthResult.synthesizedOutput);
-              if (synthResult.contradictionFlags && synthResult.contradictionFlags.length > 0) {
-                await storage.updateSessionAdaptiveIntelligence(session.id, { contradictionFlags: synthResult.contradictionFlags });
-              }
-              const testDecisionType = classifyDecisionType(synthResult.synthesizedOutput);
-              await storage.createAuditLog({
-                sessionId: session.id,
-                action: "synthesis_triggered",
-                details: {
-                  source: "test_run_fallback",
-                  outputLength: synthResult.synthesizedOutput.length,
-                  qualityPass: synthResult.qualityPass,
-                  synthesisModeUsed: synthResult.synthesisModeUsed,
-                  synthesisAttemptCount: synthResult.synthesisAttemptCount,
-                  governorDecisionType: testDecisionType,
-                },
-              });
-              console.log(`[SYNTHESIS] Session ${session.id}: Test-run fallback synthesis complete (${synthResult.synthesizedOutput.length} chars, mode=${synthResult.synthesisModeUsed}, decisionType=${testDecisionType})`);
-
-              try {
-                const { extractDecisionStateFromSynthesis, enforcePostSynthesisContract: enforceTest } = await import("./lib/runtime/decision-state");
-                const { serializePublicDecisionOutputStrict, LOCKED_FAILURE_RESPONSE: LOCKED_FAIL_TEST } = await import("./lib/runtime/decision-serializers");
-                const { runFourStageConstraintValidator: runTestFourStage, buildDominantConstraintLock: buildTestLock } = await import("./lib/runtime/constraint-synthesis-validator");
-
-                const currentAI = (testSession.adaptiveIntelligence as Record<string, any>) || {};
-                const testPostMode = createActiveModeFromAI(currentAI);
-                const confidenceLevel = (currentAI.confidenceLevel as string) || undefined;
-
-                const decisionState = extractDecisionStateFromSynthesis(
-                  synthResult.synthesizedOutput,
-                  session.id,
-                  synthOriginalInput,
-                  routeProfile || "test_mode",
-                  synthPhaseOutputs.length,
-                  confidenceLevel,
-                  currentAI
-                );
-
-                const { finalState, terminalResolution } = await enforceTest(decisionState, synthResult.synthesizedOutput, synthOriginalInput);
-                let testPostState = finalState;
-                let testStrictResult = serializePublicDecisionOutputStrict(testPostState, undefined, { decisionInevitable: testPostMode.active });
-                let testPublicOutput = testStrictResult.output || LOCKED_FAIL_TEST;
-
-                const testConstraintFailureCodes = new Set(["MISSING_DOMINANT_CONSTRAINT", "MULTIPLE_CONSTRAINTS", "MISSING_CONSTRAINT_FIELDS"]);
-                let testLockedConstraint = testPostState.constraintSelection
-                  ? buildTestLock(testPostState.constraintSelection.dominant, "test_mode", testPostState.constraintSelection.candidates || [])
-                  : null;
-                let testFourStageResult = await runTestFourStage(testLockedConstraint, testPostState, testPublicOutput, synthOriginalInput);
-
-                const MAX_GLOBAL_RECOMPUTES_TEST = 2;
-                let testRecomputeCount = 0;
-                while (!testFourStageResult.isValid && testFourStageResult.failures.some(f => testConstraintFailureCodes.has(f.code)) && testRecomputeCount < MAX_GLOBAL_RECOMPUTES_TEST) {
-                  testRecomputeCount++;
-                  try {
-                    const { runConstraintSelectionEngine: recomputeCSE } = await import("./lib/runtime/constraint-selection-engine");
-                    const recomputeResult = await recomputeCSE(session.id, testPostState, synthPhaseOutputs, synthOriginalInput);
-                    if (recomputeResult.constraintSelection.selectionTrace) {
-                      recomputeResult.constraintSelection.selectionTrace.globalRecomputeCount = testRecomputeCount;
-                    }
-                    testPostState = { ...testPostState, constraintSelection: recomputeResult.constraintSelection, dominantConstraint: recomputeResult.constraintSelection.dominant };
-                    testLockedConstraint = buildTestLock(recomputeResult.constraintSelection.dominant, "test_mode_regen", recomputeResult.constraintSelection.candidates || []);
-                    testStrictResult = serializePublicDecisionOutputStrict(testPostState, undefined, { decisionInevitable: testPostMode.active });
-                    testPublicOutput = testStrictResult.output || LOCKED_FAIL_TEST;
-                    testFourStageResult = await runTestFourStage(testLockedConstraint, testPostState, testPublicOutput, synthOriginalInput);
-                  } catch (e) { console.warn("[routes] Retry loop interrupted:", e); break; }
-                }
-
-                const testDeliveryStatus: "ready" | "degraded_validity" = testFourStageResult.isValid ? "ready" : "degraded_validity";
-                if (!testFourStageResult.isValid && testRecomputeCount >= MAX_GLOBAL_RECOMPUTES_TEST) {
-                  console.warn(`[ROUTES-TEST] Session ${session.id}: Four-stage validator recompute exhaustion (${MAX_GLOBAL_RECOMPUTES_TEST} attempts) — degraded_validity delivery`);
-                  await logSessionEvent(session.id, "post_synthesis_validator_exhaustion_fallback", {
-                    recomputeAttempts: testRecomputeCount,
-                    maxAttempts: MAX_GLOBAL_RECOMPUTES_TEST,
-                    failedCodes: testFourStageResult.failures.map(f => f.code),
-                    route: "test_mode",
-                  });
-                  await storage.updateSessionAdaptiveIntelligence(session.id, {
-                    decisionState: { ...testPostState, lockedDominantConstraint: testLockedConstraint, validationResult: testFourStageResult, deliveryStatus: testDeliveryStatus },
-                    publicDecisionOutput: testPublicOutput,
-                    terminalState: terminalResolution.terminalState,
-                    terminalStateResolution: terminalResolution,
-                    decisionValidation: {
-                      allPassed: testFourStageResult.isValid,
-                      deliveryStatus: testDeliveryStatus,
-                      failureCount: testFourStageResult.failures.length,
-                      failures: testFourStageResult.failures,
-                    },
-                  });
-                  await storage.updateSessionStatus(session.id, "completed_with_errors", -1);
-                }
-
-                const enforcedPublicOutput = terminalResolution.blocksOutput ? testPublicOutput : testPublicOutput;
-
-                await storage.updateSessionAdaptiveIntelligence(session.id, {
-                  decisionState: { ...testPostState, lockedDominantConstraint: testLockedConstraint, validationResult: testFourStageResult, deliveryStatus: testDeliveryStatus },
-                  publicDecisionOutput: enforcedPublicOutput,
-                  terminalState: terminalResolution.terminalState,
-                  terminalStateResolution: terminalResolution,
-                  decisionValidation: {
-                    allPassed: testFourStageResult.isValid,
-                    deliveryStatus: testDeliveryStatus,
-                    failureCount: testFourStageResult.failures.length,
-                    failures: testFourStageResult.failures,
-                  },
-                  completionTruth: {
-                    verdict: testStrictResult.serializerPassed ? "PASSED" : "FAILED",
-                    lockedBuilderUsed: testStrictResult.lockedBuilderUsed === true,
-                    serializerPassed: testStrictResult.serializerPassed === true,
-                    sharpeningFailed: testStrictResult.sharpeningFailed,
-                    sharpeningFallbackUsed: testStrictResult.sharpeningFallbackUsed,
-                    failureReason: testStrictResult.failureReason,
-                  },
-                  strictSerializerUsed: true,
-                  serializerPassed: testStrictResult.serializerPassed,
-                });
-
-                console.log(`[DECISION-STATE] Session ${session.id}: DecisionState extracted (decision=${!!testPostState.finalDecision}, risk=${!!testPostState.primaryRisk}, terminal=${terminalResolution.terminalState}, deliveryStatus=${testDeliveryStatus}, publicOutput=${testPublicOutput.length} chars, serializerPassed=${testStrictResult.serializerPassed})`);
-              } catch (dsErr: any) {
-                console.error(`[DECISION-STATE] Session ${session.id}: DecisionState extraction failed:`, dsErr?.message || dsErr);
-              }
-            }
-          } else if (testSession?.synthesizedOutput) {
-            console.log(`[SYNTHESIS] Session ${session.id}: synthesizedOutput already present (${testSession.synthesizedOutput.length} chars) — skipping test-run fallback`);
-          }
-        } catch (synthErr: any) {
-          console.error(`[SYNTHESIS] Session ${session.id}: Test-run fallback synthesis failed:`, synthErr?.message || synthErr);
-          await storage.createAuditLog({
-            sessionId: session.id,
-            action: "synthesis_triggered",
-            details: {
-              source: "test_run_fallback",
-              error: synthErr?.message || "Unknown synthesis failure",
-              status: "failed",
-            },
-          }).catch(logErr => console.error(`[ADMIN TEST RUN] Failed to log synthesis failure for session ${session.id}:`, logErr));
+          await runSequentialLoop(session.id, input, provider, resolvedApiKey, protocolDef, detectInputContentType(input));
+          console.log(`[ADMIN TEST RUN] Session ${session.id}: runSequentialLoop completed`);
+        } catch (err: any) {
+          console.error(`[ADMIN TEST RUN] runSequentialLoop error for session ${session.id}:`, err?.message || err);
+          await storage.updateSessionStatus(session.id, "failed").catch(() => {});
+        } finally {
+          activeAdminTestRuns.delete(adminKey);
         }
-
-        const executorFailed = testModeResult.status === "rejected";
-        const finalSessionStatus = anyHardlocked ? "hardlocked" : executorFailed ? "failed" : "completed";
-        await storage.updateSessionStatus(session.id, finalSessionStatus, phaseRoute.length)
-          .catch(statusErr => console.error(`[ADMIN TEST RUN] Final status update failed for session ${session.id}:`, statusErr));
-        console.log(`[ADMIN TEST RUN] Session ${session.id}: final status set to '${finalSessionStatus}' (anyHardlocked=${anyHardlocked}, executorFailed=${executorFailed})`);
       })().catch(err => console.error(`[ADMIN TEST RUN] Unhandled error in background IIFE for session ${session.id}:`, err));
 
       res.json({ runId: session.id, totalModules: phaseRoute.length, status: "running", routeProfile, routeComplexityTier, fullProtocolOverride: useFullProtocol });
