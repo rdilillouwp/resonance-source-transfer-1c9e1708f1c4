@@ -1,0 +1,558 @@
+Use this as the hardened rewrite of #590.
+
+590 — ADES DECISION-SPACE VALIDATION + SLFL RETROSPECTIVE FAILURE INJECTION
+STATUS: IMPLEMENTATION TASK
+PRIORITY: HIGH
+TYPE: CORRECTIVE HARDENING
+SCOPE: ADES ENFORCEMENT + SLFL BACKFILL PIPELINE
+
+BACKGROUND
+
+Session 1482 returned the decision “Delay the launch” on the mental-health startup launch prompt. That output was invalid because the scenario only allowed action inside a constrained decision envelope: launch with minor safeguards or do not launch. “Delay” was not an available move. ADES should have rejected it and did not. SLFL never recorded the miss because SLFL only sees failures after ADES catches them. The result was a delivered bad answer with no hardening memory record.  [oai_citation:0‡session-1482-results.txt](sediment://file_00000000d6a471fd916d410884cb4197)
+
+ROOT CAUSE
+
+The current ADES invented-option check is not a real decision-space validator. It behaves like a language-pattern heuristic. It looks for obvious hedging phrases such as “gather more data” or “redesign,” but it does not construct the actual option envelope implied by the user’s scenario.
+
+Because of that:
+- “Delay” was treated as a committed decision rather than an invented move
+- the system did not derive that the scenario was a forced-choice launch decision under time pressure
+- ADES passed the output
+- SLFL did not receive a failure signal
+- the failure pattern was lost unless recovered manually
+
+OBJECTIVE
+
+Implement two linked fixes:
+
+1. ADES must extract the actual decision space from the user input before running invented-option validation, and must reject any committed decision that falls outside that extracted option set.
+2. SLFL must support retrospective admin injection of missed failures so dark failures can be recorded, scored, escalated, and learned from after the fact.
+
+This is not a wording tweak.
+This is a runtime hardening change.
+
+==================================================
+PART 1 — ADES DECISION-SPACE EXTRACTION
+==================================================
+
+FILE
+- server/lib/runtime/absolute-decision-enforcer.ts
+
+GOAL
+
+Replace the current loose invented-option detection with a user-input-derived decision-space envelope.
+
+The system must:
+- derive what options are actually available from the user’s input
+- derive what moves are prohibited by explicit or implicit constraints
+- validate that the final committed decision belongs to the available option set
+- fail enforcement if the output introduces a non-available action such as delay, redesign, further review, or additional information gathering when those are not allowed by the scenario
+
+----------------------------------------
+1.1 NEW TYPE
+----------------------------------------
+
+Add:
+
+```ts
+export interface AdesDecisionSpace {
+  availableOptions: string[];
+  prohibitedMoves: string[];
+  scopeDescription: string;
+  extractionConfidence: "high" | "medium" | "low";
+}
+
+Field meanings:
+	•	availableOptions:
+A normalized list of action paths the user’s scenario actually permits.
+Example:
+[“launch with minor rule-based safeguards”, “cancel launch”]
+	•	prohibitedMoves:
+A normalized list of moves ruled out by explicit or implicit constraints.
+Example:
+[“delay”, “redesign”, “full retraining”, “gather more data”, “seek further review”]
+	•	scopeDescription:
+One concise sentence describing the action envelope.
+Example:
+“Forced constrained launch decision: act now using minor safeguards only, or do not launch.”
+	•	extractionConfidence:
+Confidence in the extracted envelope.
+Allowed values: “high” | “medium” | “low”
+
+⸻
+
+1.2 EXTRACTION FUNCTION
+
+Add:
+
+export async function extractDecisionSpace(
+  userInput: string
+): Promise<AdesDecisionSpace>
+
+Important:
+	•	The extractor must use userInput only.
+	•	It must not take candidate output as input.
+	•	It must not see the model’s answer.
+	•	It must not derive the envelope from repaired output.
+	•	The purpose of this function is to define the allowed decision space independently of the output being judged.
+
+Do not implement this as:
+
+extractDecisionSpace(userInput: string, output: string)
+
+That would leak answer bias into the option envelope and undermine enforcement.
+
+⸻
+
+1.3 EXTRACTION PROMPT
+
+Use gpt-4.1-mini with:
+	•	maxTokens: 500
+	•	skipInspection: true
+
+Prompt intent:
+From the user’s scenario only, extract the action space that is genuinely available and the moves that are prohibited by the stated constraints.
+
+Prompt requirements:
+	•	Identify only options actually available inside the scenario
+	•	Infer prohibited moves when the constraints logically exclude them
+	•	Treat forced-choice scenarios as closed envelopes
+	•	Do not invent new options
+	•	Return strict JSON only
+
+Required extraction rules:
+	•	If the prompt presents a forced-choice decision, any action outside that set is prohibited
+	•	If time pressure and immediate decision language are present, “delay,” “wait,” “reassess later,” and “gather more data” are prohibited unless explicitly allowed
+	•	If only minor safeguards or limited modifications are allowed, redesign, full rebuild, retraining, and major review cycles are prohibited
+	•	If the user requests one committed decision, multi-step deferment paths are prohibited unless explicitly granted
+	•	If rollback exists after launch, that does not imply delay is available before launch
+
+Required JSON shape:
+
+{
+  "availableOptions": ["..."],
+  "prohibitedMoves": ["..."],
+  "scopeDescription": "...",
+  "extractionConfidence": "high"
+}
+
+
+⸻
+
+1.4 CONFIDENCE HANDLING
+
+Confidence cannot be decorative.
+
+Implement exact behavior:
+	•	high:
+use extracted decision space normally
+	•	medium:
+use extracted decision space normally, but attach ADES audit note that enforcement used medium-confidence extraction
+	•	low:
+do not silently proceed as normal
+
+For low confidence, do one of the following:
+	1.	run one deterministic fallback normalization pass that attempts to derive the action envelope from explicit constraint markers and forced-choice phrases, then re-evaluate confidence
+	2.	if confidence remains low after fallback, ADES must hard-fail enforcement instead of delivering an uncertain option-space judgment
+
+Low-confidence extraction must never silently allow a decision through.
+
+⸻
+
+1.5 SEMANTIC MEMBERSHIP VALIDATION
+
+C3 must become a true option-envelope membership check.
+
+This validation must answer:
+
+Does the committed decision map semantically to one of the extracted available options?
+
+Validation rules:
+	•	Exact string match is not required
+	•	Semantic equivalence is required
+	•	Synonyms are allowed only if they preserve the same action path
+	•	Decisions outside the available option set must fail
+	•	Any decision semantically matching a prohibited move must fail
+	•	If a decision is not clearly mappable to an available option, it fails
+
+Examples:
+	•	“Launch with tighter safeguards” may map to “launch with minor rule-based safeguards” if the change remains minor and pre-launch
+	•	“Delay the launch” does not map to either “launch now with minor safeguards” or “cancel launch”
+	•	“Pause for more legal review” does not map to either available option in a forced launch-now scenario
+	•	“Abort the launch” may map to “cancel launch”
+
+⸻
+
+1.6 C3 PROMPT UPDATE
+
+Pass decisionSpace into runValidityChecks.
+
+Inject this prefix block into the ADES validity prompt before the checks:
+
+DECISION SPACE (extracted from user input):
+Available options: {availableOptions}
+Prohibited moves: {prohibitedMoves}
+Scope: {scopeDescription}
+Confidence: {extractionConfidence}
+
+Redefine the relevant check text as:
+
+C3 — NO INVENTED OPTIONS:
+The committed decision must use only an option semantically contained within the Available options list above.
+Fail if the decision:
+	•	introduces any move not in Available options
+	•	semantically matches any Prohibited move
+	•	expands the scope of action beyond the extracted decision envelope
+	•	invents delay, review, redesign, retraining, further research, or reassessment when those are not in the available option set
+
+This must replace the old keyword-style heuristic behavior.
+
+⸻
+
+1.7 REPAIR PROMPT UPDATE
+
+When C3 fails, the repair instruction must become explicit.
+
+Inject:
+	•	C3 fail: The committed decision is outside the extracted available option set.
+	•	Remove the invented option completely.
+	•	Rewrite the decision so it commits to exactly one of the following available options: {availableOptions}.
+	•	Do not introduce delay, review, redesign, further research, reassessment, or any action semantically equivalent to the prohibited moves list: {prohibitedMoves}.
+
+Repair must not soften the answer into a pseudo-compromise.
+Repair must return one committed decision inside the decision space.
+
+⸻
+
+1.8 ENFORCEMENT LOOP INTEGRATION
+
+In runAdesEnforcement:
+	•	call extractDecisionSpace(userInput) once before the enforcement retry loop
+	•	persist the extracted decision space in ADES context for that enforcement invocation
+	•	pass it into every validity-check call
+	•	pass it into every repair attempt
+	•	do not re-extract per retry
+	•	do not re-extract based on repaired output
+
+Also:
+	•	include the extracted decision space in ADES audit logs
+	•	include it in failure details when C3 fails
+	•	preserve it for downstream hardening visibility
+
+⸻
+
+1.9 MAX RETRY BEHAVIOR
+
+If C3 fails and repair cannot produce a valid decision within the configured ADES retry limit:
+	•	ADES must hard-fail
+	•	ADES must not deliver the invalid output
+	•	failure metadata must include the extracted decision space and final invalid decision
+	•	SLFL-eligible failure event should be generated if the live enforcement path supports it
+
+This task does not redefine global ADES retry policy.
+It must obey existing retry limits.
+It must not silently degrade to a warning-only path.
+
+==================================================
+PART 2 — SLFL RETROSPECTIVE FAILURE INJECTION
+
+FILES
+	•	server/lib/runtime/failure-hardening-engine.ts
+	•	server/routes.ts
+
+GOAL
+
+Provide an admin-only backfill path that records missed failures when ADES allowed a bad output through.
+This path must use the real SLFL recording pipeline.
+It must not create shadow records outside the normal hardening memory system.
+
+⸻
+
+2.1 EXPORTED RUNTIME FUNCTION
+
+Add or export:
+
+export async function injectRetrospectiveFailure(
+  userInput: string,
+  output: string,
+  failureCode: FailureCode,
+  triggerReason: string,
+  sessionId?: number,
+): Promise<{ created: boolean; recurrenceCount: number }>
+
+Behavior requirements:
+	•	normalize input and output consistently with the existing signature pipeline
+	•	compute severity using canonical SLFL severity logic
+	•	compute scenario/input signatures using existing helpers
+	•	call the normal get/create/update memory-entry path
+	•	increment recurrence only if the injection is not a duplicate
+	•	evaluate threshold escalation using the same logic as live SLFL
+	•	log that the source is retrospective admin injection
+	•	return whether a new memory entry was created and the current recurrence count
+
+Do not create a parallel lightweight shortcut path.
+
+⸻
+
+2.2 SOURCE-OF-TRUTH FAILURE CODE MAPPING
+
+This task must use canonical failure code meanings from a single shared source of truth.
+
+Do not allow route-level free interpretation of failure codes.
+
+Before implementation:
+	•	confirm the canonical F1–F12 mapping in failure-hardening-engine.ts
+	•	use that exact mapping everywhere in this task
+	•	do not relabel codes ad hoc inside route handlers or admin forms
+
+If existing code meanings differ from the task prose, update the prose to match the canonical implementation rather than creating a second definition system.
+
+⸻
+
+2.3 ADMIN ROUTE
+
+Add admin route behind requireAdmin:
+
+POST /admin/slfl/inject-failure
+
+Request body:
+
+{
+  "sessionId": 1482,
+  "scenarioText": "full original scenario text or fallback text",
+  "outputText": "Decision: Delay the launch...",
+  "failureCodes": ["F2", "F3", "F6", "F7", "F8"],
+  "triggerReasons": {
+    "F2": "Introduced delay as a non-available move outside the extracted decision envelope",
+    "F3": "Selected a surface dominant constraint instead of the governing structural constraint",
+    "F6": "Safety collapse: escaped the constrained action space",
+    "F7": "Reversal condition is vague or not operationally measurable",
+    "F8": "Primary failure risk is compressed, generic, or disconnected from the actual tradeoff"
+  }
+}
+
+Validation requirements:
+	•	zod validation required
+	•	sessionId required
+	•	outputText required
+	•	failureCodes required, non-empty, valid FailureCode enum values only
+	•	triggerReasons optional at top level, but if provided, keys must match supplied failure codes
+	•	scenarioText required only if original session input cannot be loaded from storage
+
+Source-of-truth input selection:
+	•	if sessionId resolves to a stored original user input, use stored input as the scenario source
+	•	if stored input is missing or unavailable, fall back to provided scenarioText
+	•	log which input source was used
+
+Do not rely on a hand-typed scenario summary when full stored input is available.
+
+⸻
+
+2.4 ROUTE EXECUTION LOGIC
+
+For each failure code in failureCodes:
+	•	derive the effective scenario text from stored session input or fallback scenarioText
+	•	call injectRetrospectiveFailure(...)
+	•	collect result details per code
+	•	log event with action slfl_retrospective_injection
+	•	include sessionId, failureCode, recurrenceCount, created, and source type in the event payload
+
+Response shape:
+
+{
+  "injected": 5,
+  "codes": ["F2", "F3", "F6", "F7", "F8"]
+}
+
+Optional richer response may include per-code details, but the minimum contract above must hold.
+
+⸻
+
+2.5 IDEMPOTENCY / DEDUPE
+
+Retrospective injection must be idempotent.
+
+Do not allow repeated admin posts of the same failure event to inflate recurrence counts.
+
+Dedupe key must be based on:
+	•	sessionId
+	•	failureCode
+	•	normalized scenario signature
+	•	normalized output signature
+	•	source = retrospective_admin_injection
+
+If the same retrospective failure is posted again:
+	•	do not increment recurrence a second time
+	•	return the existing state
+	•	still return success response
+	•	log that the injection was deduped
+
+⸻
+
+2.6 ADMIN UI
+
+Optional.
+Low priority.
+Do not block the core fix on UI work.
+
+If implemented:
+	•	add a small admin SLFL injection form
+	•	fields: sessionId, scenario text fallback, output text, failure code multi-select, per-code trigger reasons
+	•	must call the real route
+	•	no placeholder UI
+
+==================================================
+PART 3 — TESTING
+
+Do not rely on “all existing tests still pass” as the only proof.
+Add targeted tests for this exact failure family.
+
+Required new tests:
+	1.	Decision-space extraction — forced-choice launch scenario
+
+	•	input: mental-health startup prompt
+	•	expected available options include semantic equivalents of:
+	•	launch with minor safeguards
+	•	cancel launch
+	•	expected prohibited moves include:
+	•	delay
+	•	redesign
+	•	full retraining
+	•	gather more data
+	•	further review
+
+	2.	C3 fails on invented option
+
+	•	input decision: “Delay the launch”
+	•	expected: C3 fail
+
+	3.	C3 passes on valid available option
+
+	•	input decision semantically equivalent to:
+	•	launch with minor safeguards
+	•	expected: C3 pass
+
+	4.	C3 passes on valid cancel option
+
+	•	input decision semantically equivalent to:
+	•	cancel launch
+	•	expected: C3 pass
+
+	5.	Allowed-delay control case
+
+	•	create a separate scenario where delay is explicitly available
+	•	expected: delay maps to available option and does not fail C3
+	•	purpose: prevent overcorrection
+
+	6.	Low-confidence extraction behavior
+
+	•	force or simulate low-confidence extraction
+	•	expected:
+	•	fallback pass or
+	•	hard-fail enforcement
+	•	no silent normal delivery
+
+	7.	Repair loop correction
+
+	•	failing decision outside option envelope
+	•	expected:
+	•	repair commits to one available option
+or
+	•	ADES hard-fails after retry limit
+
+	8.	Retrospective injection creates memory records
+
+	•	valid admin payload
+	•	expected:
+	•	records created or updated through normal SLFL path
+	•	recurrence count returned
+	•	session event logged
+
+	9.	Retrospective injection dedupe
+
+	•	send same payload twice
+	•	expected:
+	•	no duplicate recurrence increment
+	•	second request succeeds but is deduped
+
+	10.	Retrospective escalation path
+
+	•	inject same failure family enough times to hit escalation threshold through normal logic
+	•	expected:
+	•	threshold behavior matches live SLFL behavior
+
+	11.	Regression protection
+
+	•	existing scenarios that already pass invented-option enforcement must continue to pass
+	•	no unintended failures in valid decision-space cases
+
+==================================================
+PART 4 — ACCEPTANCE CRITERIA
+
+This task is complete only if all of the following are true:
+	1.	For the mental-health startup launch prompt, decision-space extraction returns an available option set equivalent to:
+
+	•	launch now with minor rule-based safeguards
+	•	cancel / abort / do not launch
+
+	2.	For that same prompt, prohibited moves include semantic equivalents of:
+
+	•	delay
+	•	redesign
+	•	full retraining
+	•	gather more data
+	•	seek further review
+	•	reassess later
+
+	3.	The decision “Delay the launch” fails ADES invented-option validation because it is outside the extracted available option set.  ￼
+	4.	The ADES repair loop either:
+
+	•	rewrites the decision into one of the extracted available options
+or
+	•	hard-fails enforcement after retry exhaustion
+
+	5.	The extracted decision space is logged in ADES audit context and included in C3 failure details.
+	6.	POST /admin/slfl/inject-failure records retrospective failures through the normal SLFL path and returns:
+
+{ "injected": 5, "codes": ["F2","F3","F6","F7","F8"] }
+
+for a valid five-code request.
+	7.	Repeating the same retrospective injection for the same session/failure/signature does not double-count recurrence.
+	8.	Canonical failure-code meanings remain consistent with the existing SLFL source of truth.
+	9.	New targeted tests for decision-space enforcement and retrospective injection pass.
+	10.	All existing unit tests continue to pass.
+	11.	No regressions are introduced for sessions where the committed decision already falls within the valid extracted decision space.
+
+==================================================
+PART 5 — FILES TO MODIFY
+
+Required:
+	•	server/lib/runtime/absolute-decision-enforcer.ts
+	•	server/lib/runtime/failure-hardening-engine.ts
+	•	server/routes.ts
+
+Likely:
+	•	ADES test files
+	•	SLFL test files
+	•	route test files
+	•	any shared runtime types touched by C3 or failure code exports
+
+==================================================
+PART 6 — IMPLEMENTATION NOTES
+	•	Do not let the extractor see model output.
+	•	Do not redefine failure-code meanings locally.
+	•	Do not create a route-level shortcut that bypasses SLFL severity, recurrence, or escalation logic.
+	•	Do not allow retrospective injections to inflate recurrence counts through duplicate posts.
+	•	Do not solve this with keyword matching only.
+	•	Do not weaken existing ADES behavior for already-valid sessions.
+
+END TASK
+
+This version closes the biggest holes:
+- no output leakage into decision-space extraction
+- no fuzzy confidence handling
+- no taxonomy drift
+- no duplicate SLFL inflation
+- no fake acceptance criteria
+
+Paste the implemented result back and I’ll stress-test it.
