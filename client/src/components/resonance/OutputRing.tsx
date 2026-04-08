@@ -12,11 +12,12 @@ interface OutputRingProps {
   getState: (n: number) => PhaseState;
   phaseLabels: Record<number, string>;
   energyLevel: number;
+  pixelScale: number;
 }
 
 export function OutputRing({
   categories, categoryRingLayout, categoryCompletion,
-  cogRotation, runState, getState, phaseLabels, energyLevel,
+  cogRotation, runState, getState, phaseLabels, energyLevel, pixelScale,
 }: OutputRingProps) {
   return (
     <>
@@ -150,12 +151,12 @@ export function OutputRing({
                 <g style={{ transformBox: "fill-box", transformOrigin: "center" }} transform={`rotate(${-ringRotationDeg}, ${CX}, ${CY})`}>
                   <text x={lx} y={ly}
                     textAnchor="middle" dominantBaseline="middle"
-                    fontSize="5.5" fontFamily="'Orbitron', monospace"
+                    fontSize={Math.round(10 / pixelScale * 10) / 10} fontFamily="'Orbitron', monospace"
                     fontWeight="700"
                     fill={isActive ? catColor.color : cc?.ratio >= 1 ? catColor.color : "#8a9aaa"}
                     fillOpacity={isActive ? 0.95 : cc?.ratio >= 1 ? 0.80 : 0.55}
-                    letterSpacing="1.2"
-                    style={{ paintOrder: "stroke", stroke: "rgba(0,0,0,0.85)", strokeWidth: 2.5, filter: isActive ? `drop-shadow(0 0 2px ${catColor.glow})` : undefined }}
+                    letterSpacing={Math.round(1.5 / pixelScale * 10) / 10}
+                    style={{ paintOrder: "stroke", stroke: "rgba(0,0,0,0.85)", strokeWidth: Math.round(3 / pixelScale * 10) / 10, filter: isActive ? `drop-shadow(0 0 2px ${catColor.glow})` : undefined }}
                     data-testid={`category-ring-label-${cat.name.toLowerCase()}`}>
                     {cat.name} {cc ? `${cc.done}/${cc.total}` : ""}
                   </text>

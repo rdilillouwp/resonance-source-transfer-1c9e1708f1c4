@@ -128,6 +128,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
             getState={getState}
             phaseLabels={PHASE_LABELS}
             energyLevel={energyLevel}
+            pixelScale={size / viewBoxSize}
           />
         )}
 
