@@ -7118,7 +7118,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
           console.log(`[ADMIN TEST RUN] Session ${session.id}: runSequentialLoop completed`);
         } catch (err: any) {
           console.error(`[ADMIN TEST RUN] runSequentialLoop error for session ${session.id}:`, err?.message || err);
-          await storage.updateSessionStatus(session.id, "failed", 0).catch(() => {});
+          await storage.updateSessionStatus(session.id, "failed").catch(() => {});
         } finally {
           activeAdminTestRuns.delete(adminKey);
         }

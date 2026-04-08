@@ -101,7 +101,7 @@ export interface IStorage {
     inputAudit: { prompt: string; details: Record<string, unknown> },
     routeAudit: { details: Record<string, unknown> },
   ): Promise<Session>;
-  updateSessionStatus(id: number, status: string, phaseIndex: number, adminOverride?: boolean, expectedStatus?: string): Promise<Session>;
+  updateSessionStatus(id: number, status: string, phaseIndex?: number, adminOverride?: boolean, expectedStatus?: string): Promise<Session>;
   atomicFinalizeSession(id: number, phaseIndex: number, finalPhaseRoute?: string[]): Promise<{ success: boolean; session: Session; reason?: string }>;
   updateSessionPhaseRoute(id: number, phaseRoute: string[]): Promise<Session>;
   updateSessionRouteProfile(id: number, routeProfile: string): Promise<Session>;
@@ -748,7 +748,7 @@ export class DatabaseStorage implements IStorage {
     });
   }
 
-  async updateSessionStatus(id: number, status: string, phaseIndex: number, adminOverride: boolean = false, expectedStatus?: string): Promise<Session> {
+  async updateSessionStatus(id: number, status: string, phaseIndex?: number, adminOverride: boolean = false, expectedStatus?: string): Promise<Session> {
     return retryQuery(async () => {
       const terminalStates = new Set(["failed", "completed", "hardlocked", "hardlocked_reviewable", "knowledge_gap"]);
       const isTerminalTransition = terminalStates.has(status);
@@ -791,7 +791,12 @@ export class DatabaseStorage implements IStorage {
         }
       }
 
-      const setFields = { status, currentPhaseIndex: phaseIndex, updatedAt: new Date(), ...terminalFields };
+      const setFields = {
+        status,
+        updatedAt: new Date(),
+        ...(phaseIndex !== undefined ? { currentPhaseIndex: phaseIndex } : {}),
+        ...terminalFields,
+      };
 
       if (expectedStatus) {
         const [updated] = await db.update(sessions)
