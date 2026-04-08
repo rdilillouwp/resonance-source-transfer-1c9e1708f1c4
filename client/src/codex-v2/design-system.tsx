@@ -637,7 +637,7 @@ export function CodexMobileSidebar({ open, onClose, onLogout, isAdmin = false }:
 }
 
 // ─── CodexTopBar ──────────────────────────────────────────────────────────────
-export type RunBadgeStatus = "RUNNING" | "SYNTHESIZING" | "HARDLOCK" | "RETRYING" | "READY" | "COMPLETE" | "FAILED" | "KNOWLEDGE GAP";
+export type RunBadgeStatus = "RUNNING" | "SYNTHESIZING" | "HARDLOCK" | "RETRYING" | "READY" | "COMPLETE" | "FAILED" | "KNOWLEDGE GAP" | "RECONNECTING";
 
 function getStatusBadgeStyle(status: RunBadgeStatus): { color: string; bg: string; border: string } {
   switch (status) {
@@ -648,6 +648,7 @@ function getStatusBadgeStyle(status: RunBadgeStatus): { color: string; bg: strin
     case "COMPLETE": return { color: "#36d7b7", bg: "rgba(54,215,183,0.10)", border: "rgba(54,215,183,0.26)" };
     case "FAILED": return { color: "#dc2626", bg: "rgba(220,38,38,0.10)", border: "rgba(220,38,38,0.25)" };
     case "KNOWLEDGE GAP": return { color: "#f59e0b", bg: "rgba(245,158,11,0.10)", border: "rgba(245,158,11,0.25)" };
+    case "RECONNECTING": return { color: "rgba(0,229,255,0.85)", bg: "rgba(0,229,255,0.08)", border: "rgba(0,229,255,0.25)" };
     default: return { color: `${GOLD}0.55)`, bg: `${GOLD}0.05)`, border: `${GOLD}0.14)` };
   }
 }

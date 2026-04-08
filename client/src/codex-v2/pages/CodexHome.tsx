@@ -287,6 +287,8 @@ export default function CodexHome() {
   const [interactionSignal, setInteractionSignal] = useState<StructureInteractionSignal | null>(null);
   const [tickerMessages, setTickerMessages] = useState<string[]>([]);
   const [pollWarning, setPollWarning] = useState<string | null>(null);
+  const [resumingAnalysis, setResumingAnalysis] = useState(false);
+  const [sessionConfirmedGone, setSessionConfirmedGone] = useState(false);
 
   // ── Input state ──────────────────────────────────────────────────────────
   const [input, setInput] = useState("");
@@ -351,15 +353,27 @@ export default function CodexHome() {
   const comparisonPollFnRef = useRef<(() => void) | null>(null);
   const comparisonPollInFlightRef = useRef(false);
 
+  // ── Reconnect state ───────────────────────────────────────────────────────
+  const MAX_RECONNECT_ATTEMPTS = 10;
+  const RECONNECT_POLL_INTERVAL_MS = 5000;
+  const reconnectAttemptsRef = useRef(0);
+  const reconnectIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const reconnectSessionIdRef = useRef<number | null>(null);
+  const reconnectStartTimeRef = useRef<number | null>(null);
+  const pollingElapsedBeforeReconnectRef = useRef<number>(0);
+  const [reconnectAttempt, setReconnectAttempt] = useState(0);
+
   // ── Auth bridge ──────────────────────────────────────────────────────────
   const { isAuthenticated: isAccountAuthenticated, isLoading: authLoading } = useAuth();
   const authBypassAttempted = useRef(false);
 
   // ── Derived ──────────────────────────────────────────────────────────────
   const isRunActive = runState === "running" || runState === "completed" || runState === "completed_with_errors"
-    || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap" || runState === "failed";
+    || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap" || runState === "failed"
+    || runState === "reconnecting" || runState === "recovery-failed";
   const isFinished = runState === "completed" || runState === "completed_with_errors" || runState === "hardlocked"
-    || runState === "hardlocked_reviewable" || runState === "knowledge_gap" || runState === "failed" || runState === "error";
+    || runState === "hardlocked_reviewable" || runState === "knowledge_gap" || runState === "failed" || runState === "error"
+    || runState === "recovery-failed";
 
   const completedCount = status?.completedCount ?? 0;
   const mainRoutePhaseCount = status?.routePhaseCount ?? TOTAL_PHASES;
@@ -659,14 +673,94 @@ export default function CodexHome() {
     } catch { }
   }, [accessToken]);
 
+  // ── Reconnect helpers ─────────────────────────────────────────────────────
+  const stopReconnect = () => {
+    if (reconnectIntervalRef.current) {
+      clearInterval(reconnectIntervalRef.current);
+      reconnectIntervalRef.current = null;
+    }
+    reconnectAttemptsRef.current = 0;
+    setReconnectAttempt(0);
+    reconnectStartTimeRef.current = null;
+    pollingElapsedBeforeReconnectRef.current = 0;
+  };
+
+  const startReconnect = (sid: number) => {
+    stopReconnect();
+    reconnectSessionIdRef.current = sid;
+    reconnectAttemptsRef.current = 0;
+    setReconnectAttempt(0);
+    reconnectStartTimeRef.current = Date.now();
+    pollingElapsedBeforeReconnectRef.current = pollingStartTimeRef.current
+      ? Date.now() - pollingStartTimeRef.current
+      : 0;
+
+    const attempt = async () => {
+      reconnectAttemptsRef.current++;
+      setReconnectAttempt(reconnectAttemptsRef.current);
+
+      if (reconnectAttemptsRef.current > MAX_RECONNECT_ATTEMPTS) {
+        stopReconnect();
+        stopPolling();
+        setRunState("recovery-failed");
+        setError("Server could not be reached after multiple attempts. Your analysis may still be running server-side.");
+        return;
+      }
+
+      try {
+        const activeRes = await fetch("/api/public/active-session", { credentials: "include" });
+        if (activeRes.ok) {
+          const activeData = await activeRes.json();
+          const activeId = activeData.activeSession?.id ?? activeData.recentSession?.id ?? null;
+          if (activeId) {
+            // Stop the reconnect interval without clearing timing refs (so startPolling can restore budget)
+            if (reconnectIntervalRef.current) { clearInterval(reconnectIntervalRef.current); reconnectIntervalRef.current = null; }
+            reconnectAttemptsRef.current = 0;
+            setReconnectAttempt(0);
+            setPollWarning(null);
+            setRunState("running");
+            const resumeSid = activeId;
+            if (resumeSid !== reconnectSessionIdRef.current) {
+              setSessionId(resumeSid);
+            }
+            startPolling(resumeSid);
+            return;
+          }
+        }
+        const statusRes = await fetch(`/api/public/status/${sid}`, { credentials: "include" });
+        if (statusRes.ok) {
+          // Stop the reconnect interval without clearing timing refs
+          if (reconnectIntervalRef.current) { clearInterval(reconnectIntervalRef.current); reconnectIntervalRef.current = null; }
+          reconnectAttemptsRef.current = 0;
+          setReconnectAttempt(0);
+          setPollWarning(null);
+          setRunState("running");
+          startPolling(sid);
+        }
+      } catch {
+      }
+    };
+
+    attempt();
+    reconnectIntervalRef.current = setInterval(attempt, RECONNECT_POLL_INTERVAL_MS);
+  };
+
   const startPolling = (sid: number, token?: string) => {
     prevCompletedRef.current = 0;
     outputSeenRef.current = false;
-    pollingStartTimeRef.current = Date.now();
     consecutivePollErrorsRef.current = 0;
     setPollWarning(null);
-    setElapsedSeconds(0);
-    runStartRef.current = null;
+
+    // Restore timeout budget if resuming after a reconnect (pause semantics)
+    if (reconnectStartTimeRef.current !== null && pollingElapsedBeforeReconnectRef.current > 0) {
+      pollingStartTimeRef.current = Date.now() - pollingElapsedBeforeReconnectRef.current;
+      reconnectStartTimeRef.current = null;
+      pollingElapsedBeforeReconnectRef.current = 0;
+    } else {
+      pollingStartTimeRef.current = Date.now();
+      setElapsedSeconds(0);
+      runStartRef.current = null;
+    }
 
     // Start elapsed timer
     if (timerRef.current) clearInterval(timerRef.current);
@@ -684,7 +778,12 @@ export default function CodexHome() {
         if (!res.ok) {
           consecutivePollErrorsRef.current++;
           if (consecutivePollErrorsRef.current >= 3) {
-            setPollWarning("Having trouble reaching the server. Your analysis may still be running — we'll keep trying.");
+            stopPolling();
+            if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+            setRunState("reconnecting");
+            setPollWarning(null);
+            startReconnect(sid);
+            pollingStartTimeRef.current = null;
           }
           return;
         }
@@ -746,7 +845,12 @@ export default function CodexHome() {
       } catch {
         consecutivePollErrorsRef.current++;
         if (consecutivePollErrorsRef.current >= 3) {
-          setPollWarning("Having trouble reaching the server. Your analysis may still be running — we'll keep trying.");
+          stopPolling();
+          if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+          setRunState("reconnecting");
+          setPollWarning(null);
+          startReconnect(sid);
+          pollingStartTimeRef.current = null;
         }
       } finally { pollInFlightRef.current = false; }
     };
@@ -759,7 +863,7 @@ export default function CodexHome() {
   const resumeSessionRef = useRef<(() => Promise<void>) | null>(null);
   const checkAndResumeActiveSession = useCallback(async () => {
     if (!accessToken || pollRef.current) return;
-    if (runState === "running" || runState === "completed") return;
+    if (runState === "running" || runState === "completed" || runState === "reconnecting") return;
     try {
       const res = await fetch("/api/public/active-session", { credentials: "include" });
       if (!res.ok) return;
@@ -817,6 +921,7 @@ export default function CodexHome() {
       document.removeEventListener("visibilitychange", onVisChange);
       stopPolling();
       stopComparisonPolling();
+      if (reconnectIntervalRef.current) clearInterval(reconnectIntervalRef.current);
       if (timerRef.current) clearInterval(timerRef.current);
     };
   }, []);
@@ -998,7 +1103,8 @@ export default function CodexHome() {
   };
 
   const handleReset = () => {
-    stopPolling(); stopComparisonPolling();
+    stopPolling(); stopComparisonPolling(); stopReconnect();
+    setSessionConfirmedGone(false);
     setRunState("idle"); setStatus(null); setSessionId(null);
     setError(null); setInput(""); setNotifyEmail("");
     setReviewSubmitted(false); setShowFeedbackForm(false); setFeedbackDismissed(false);
@@ -1008,6 +1114,36 @@ export default function CodexHome() {
     setComparisonGroupId(null); setComparisonGroupStatus(null);
     setCrossModelSummary(null); setCrossModelSummaryLoading(false);
     if (isAdmin) setViewOnly(false);
+  };
+
+  const handleResumeAnalysis = async () => {
+    if (resumingAnalysis) return;
+    setResumingAnalysis(true);
+    setSessionConfirmedGone(false);
+    try {
+      const activeRes = await fetch("/api/public/active-session", { credentials: "include" });
+      if (!activeRes.ok) {
+        setError("Could not reach the server to check session status. Try again.");
+        return;
+      }
+      const activeData = await activeRes.json();
+      const active = activeData.activeSession ?? activeData.recentSession ?? null;
+      if (active) {
+        const sid = active.id;
+        setSessionId(sid);
+        setRunState("running");
+        setError(null);
+        if (active.notifyEmail) setNotifyEmail(active.notifyEmail);
+        startPolling(sid, accessToken ?? undefined);
+        return;
+      }
+      setSessionConfirmedGone(true);
+      setError("Your previous session is no longer available on the server. You can start a new analysis.");
+    } catch {
+      setError("Could not reach the server to check session status. Try again.");
+    } finally {
+      setResumingAnalysis(false);
+    }
   };
 
   const handleNewRun = async () => {
@@ -1072,6 +1208,8 @@ export default function CodexHome() {
     : runState === "knowledge_gap" ? "KNOWLEDGE GAP"
     : isCompleted ? "COMPLETE"
     : (runState === "failed" || runState === "error") ? "FAILED"
+    : runState === "reconnecting" ? "RECONNECTING"
+    : runState === "recovery-failed" ? "FAILED"
     : "READY";
 
   // ── Tier status list from phaseTimeline ──────────────────────────────────
@@ -1274,7 +1412,7 @@ export default function CodexHome() {
             )}
 
             {/* Completed: action button */}
-            {isFinished && (
+            {isFinished && !(runState === "recovery-failed" && !sessionConfirmedGone) && (
               <div className="mt-5 flex flex-col items-center gap-3 w-full max-w-xs">
                 <CodexButton
                   onClick={isAdmin ? handleReset : handleNewRun}
@@ -1634,7 +1772,45 @@ export default function CodexHome() {
                 <div className="text-sm font-bold text-red-400/80 mb-1">Execution Interrupted</div>
                 <div className="text-xs text-white/50 font-mono">{error}</div>
               </div>
-              <CodexButton onClick={handleReset} variant="ghost" size="sm" data-testid="button-try-again">Re-execute</CodexButton>
+              <div className="flex flex-col gap-2 shrink-0">
+                <CodexButton onClick={handleResumeAnalysis} disabled={resumingAnalysis} variant="ghost" size="sm" data-testid="button-try-again">
+                  {resumingAnalysis ? "Resuming…" : "Resume Analysis"}
+                </CodexButton>
+                {sessionConfirmedGone && (
+                  <CodexButton onClick={handleReset} variant="ghost" size="sm" data-testid="button-start-new-from-failed">
+                    Start New Analysis
+                  </CodexButton>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+        {runState === "recovery-failed" && (
+          <div className="p-4">
+            <div className="rounded-sm p-4 flex items-start gap-3" data-testid="panel-recovery-failed"
+              style={{ background: "rgba(220,38,38,0.06)", border: "1px solid rgba(220,38,38,0.22)" }}>
+              <AlertCircle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
+              <div className="flex-1">
+                <div className="text-sm font-bold text-red-400/80 mb-1">Connection Lost</div>
+                <div className="text-xs text-white/50 font-mono">{error}</div>
+                {sessionConfirmedGone && (
+                  <div className="text-xs text-white/40 font-mono mt-1" data-testid="text-session-gone">
+                    Session not found — you can start a fresh analysis.
+                  </div>
+                )}
+              </div>
+              <div className="flex flex-col gap-2 shrink-0">
+                {!sessionConfirmedGone && (
+                  <CodexButton onClick={handleResumeAnalysis} disabled={resumingAnalysis} variant="ghost" size="sm" data-testid="button-resume-analysis">
+                    {resumingAnalysis ? "Checking…" : "Resume Analysis"}
+                  </CodexButton>
+                )}
+                {sessionConfirmedGone && (
+                  <CodexButton onClick={handleReset} variant="ghost" size="sm" data-testid="button-start-new-analysis">
+                    Start New Analysis
+                  </CodexButton>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -1697,9 +1873,51 @@ export default function CodexHome() {
             )}
 
             {/* Processing view (cone + tier status) */}
-            {isRunActive && (runState === "running" || runState === "failed" || isFinished) && (
-              <div className="flex-1 flex flex-col min-h-0" data-testid="panel-circular-engine" id="resonance-wheel">
+            {isRunActive && (runState === "running" || runState === "failed" || runState === "reconnecting" || runState === "recovery-failed" || isFinished) && (
+              <div className="flex-1 flex flex-col min-h-0 relative" data-testid="panel-circular-engine" id="resonance-wheel">
                 {renderProcessingView()}
+                {runState === "reconnecting" && (
+                  <div
+                    className="absolute inset-0 z-20 flex flex-col items-center justify-center"
+                    style={{ background: "rgba(8,11,16,0.92)", backdropFilter: "blur(4px)" }}
+                    data-testid="panel-reconnecting"
+                  >
+                    <div className="flex flex-col items-center gap-5 max-w-sm w-full px-6">
+                      <div className="flex items-center gap-3">
+                        <Loader2 className="w-5 h-5 animate-spin" style={{ color: "rgba(0,229,255,0.80)" }} />
+                        <span
+                          className="font-orbitron text-[13px] uppercase tracking-[0.18em] font-semibold"
+                          style={{ color: "rgba(0,229,255,0.95)" }}
+                          data-testid="text-reconnecting-title"
+                        >
+                          Reconnecting
+                        </span>
+                      </div>
+                      <div
+                        className="text-[12px] font-mono text-center"
+                        style={{ color: "rgba(0,229,255,0.70)" }}
+                        data-testid="text-reconnecting-attempt"
+                      >
+                        Attempt {reconnectAttempt} of {MAX_RECONNECT_ATTEMPTS}
+                      </div>
+                      <div className="w-full h-1 rounded-full overflow-hidden" style={{ background: "rgba(0,229,255,0.06)" }}>
+                        <div
+                          className="h-full rounded-full transition-all duration-500 ease-out"
+                          style={{
+                            width: `${(reconnectAttempt / MAX_RECONNECT_ATTEMPTS) * 100}%`,
+                            background: "linear-gradient(90deg, rgba(0,229,255,0.50), rgba(0,229,255,0.90))",
+                          }}
+                        />
+                      </div>
+                      <div className="text-[11px] font-mono text-center" style={{ color: "rgba(229,233,240,0.45)" }}>
+                        Your analysis is preserved on the server and will resume automatically once the connection is restored.
+                      </div>
+                      <div className="text-[11px] font-mono text-center" style={{ color: "rgba(0,229,255,0.50)" }}>
+                        Elapsed: {elapsedSeconds > 0 ? `${Math.floor(elapsedSeconds / 60)}m ${elapsedSeconds % 60}s` : "--"}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
