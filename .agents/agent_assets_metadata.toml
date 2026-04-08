@@ -804,3 +804,9 @@ id = "me2VquHxXBsK7gWkEdQdD"
 uri = "file://resonance-admin-run-1464.pdf"
 type = "pdf"
 title = "Admin Run Report — Session #1464 (Concurrent Test-Run)"
+
+[[outputs]]
+id = "D7ybJRInX0jxj-3Klib41"
+uri = "file://RESONANCE_AUDIT.txt"
+type = "text"
+title = "RESONANCE Protocol — Proprietary Value & Dependency Audit"
