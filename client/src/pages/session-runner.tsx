@@ -6,6 +6,7 @@ import { useProtocol } from "@/hooks/use-protocols";
 import { useLogs } from "@/hooks/use-logs";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { adminFetch, queryClient, apiRequest } from "@/lib/queryClient";
+import { api, buildUrl, type AdminSequentialRunResponse, type AdminSequentialRunTelemetryResponse, type AdminInvitesResponse, type AdminSessionSynthesizedReportResponse, type AdminSessionExecutiveSummaryResponse, type AdminSessionRuntimeLayersResponse, type AdminSessionContentResponse } from "@shared/routes";
 import { startBehavioralTracking, stopBehavioralTracking } from "@/lib/behavioral-tracker";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -172,10 +173,10 @@ function SectionHeader({ icon: Icon, title, description, iconColor }: { icon: Re
 }
 
 function SynthesizedReportSection({ sessionId }: { sessionId: number }) {
-  const { data } = useQuery<{ sections: Array<{ title: string; content: string }>; metadata: Record<string, any> }>({
-    queryKey: ["/api/admin/sessions", sessionId, "synthesized-report"],
+  const { data } = useQuery<AdminSessionSynthesizedReportResponse>({
+    queryKey: [api.admin.sessions.synthesizedReport.path, sessionId],
     queryFn: async () => {
-      const res = await adminFetch(`/api/admin/sessions/${sessionId}/synthesized-report`);
+      const res = await adminFetch(buildUrl(api.admin.sessions.synthesizedReport.path, { id: sessionId }));
       if (!res.ok) return { sections: [], metadata: {} };
       return res.json();
     },
@@ -223,10 +224,10 @@ export default function SessionRunner() {
   const { data: protocol, isLoading: isProtocolLoading } = useProtocol(session?.protocolId || 0);
   const { data: logs, isLoading: isLogsLoading } = useLogs(sessionId);
   const { data: phaseExecutions } = usePhaseExecutions(sessionId);
-  const { data: telemetryData, isLoading: isTelemetryLoading } = useQuery<{ sessionId: number; events: TelemetryEvent[] }>({
-    queryKey: ["/api/admin/sequential-run", sessionId, "telemetry"],
+  const { data: telemetryData, isLoading: isTelemetryLoading } = useQuery<AdminSequentialRunTelemetryResponse>({
+    queryKey: [api.admin.sequentialRun.telemetry.path, sessionId],
     queryFn: async () => {
-      const r = await adminFetch(`/api/admin/sequential-run/${sessionId}/telemetry`);
+      const r = await adminFetch(buildUrl(api.admin.sequentialRun.telemetry.path, { id: sessionId }));
       if (!r.ok) return { sessionId, events: [] };
       return r.json();
     },
@@ -234,27 +235,17 @@ export default function SessionRunner() {
     refetchInterval: session?.status === "completed" || session?.status === "completed_with_errors" || session?.status === "failed" ? false : 6000,
   });
 
-  const { data: sequentialRunData } = useQuery<{ emergentFunctions: EmergentFunction[] }>({
-    queryKey: ["/api/admin/sequential-run", sessionId],
-    queryFn: () => adminFetch(`/api/admin/sequential-run/${sessionId}`).then(r => r.ok ? r.json() : { emergentFunctions: [] }),
+  const { data: sequentialRunData } = useQuery<AdminSequentialRunResponse>({
+    queryKey: [api.admin.sequentialRun.get.path, sessionId],
+    queryFn: () => adminFetch(buildUrl(api.admin.sequentialRun.get.path, { id: sessionId })).then(r => r.ok ? r.json() : { emergentFunctions: [] }),
     enabled: !!sessionId,
     refetchInterval: session?.status === "completed" || session?.status === "completed_with_errors" || session?.status === "failed" ? false : 6000,
   });
 
-  const { data: execSummary, isLoading: isExecSummaryLoading } = useQuery<{
-    id: number;
-    sessionId: number;
-    riskLevel: string;
-    keyFindings: string[];
-    emergentFlags: string[];
-    executionTimeMs: number | null;
-    modelUsed: string | null;
-    summaryText: string;
-    recommendations?: string[];
-  }>({
-    queryKey: ["/api/admin/sessions", sessionId, "executive-summary"],
+  const { data: execSummary, isLoading: isExecSummaryLoading } = useQuery<AdminSessionExecutiveSummaryResponse>({
+    queryKey: [api.admin.sessions.executiveSummary.path, sessionId],
     queryFn: async () => {
-      const res = await adminFetch(`/api/admin/sessions/${sessionId}/executive-summary`);
+      const res = await adminFetch(buildUrl(api.admin.sessions.executiveSummary.path, { id: sessionId }));
       if (!res.ok) throw new Error("Failed to load executive summary");
       return res.json();
     },
@@ -296,10 +287,10 @@ export default function SessionRunner() {
     blocks: RuntimeLayerBlock[];
   };
 
-  const { data: runtimeLayers, isLoading: isLayersLoading } = useQuery<RuntimeLayerSummary>({
-    queryKey: ["/api/admin/sessions", sessionId, "runtime-layers"],
+  const { data: runtimeLayers, isLoading: isLayersLoading } = useQuery<AdminSessionRuntimeLayersResponse>({
+    queryKey: [api.admin.sessions.runtimeLayers.path, sessionId],
     queryFn: async () => {
-      const r = await adminFetch(`/api/admin/sessions/${sessionId}/runtime-layers`);
+      const r = await adminFetch(buildUrl(api.admin.sessions.runtimeLayers.path, { id: sessionId }));
       if (!r.ok) throw new Error("Failed to load runtime layers");
       return r.json();
     },
@@ -307,21 +298,10 @@ export default function SessionRunner() {
     refetchInterval: session?.status === "completed" || session?.status === "completed_with_errors" || session?.status === "failed" ? false : 6000,
   });
 
-  const { data: sessionContent } = useQuery<{
-    userInput: string | null;
-    finalOutput: string | null;
-    standardOutput: string | null;
-    compressionAudit?: {
-      displayMode: string;
-      renderedCompressionLevel: string;
-      decisiveReasoningElements: Array<{ type: string; content: string; weight: number }>;
-      compressionIntegrityPass: boolean;
-      compressedSectionsDiff: string[];
-    };
-  }>({
-    queryKey: ["/api/admin/sessions", sessionId, "content"],
+  const { data: sessionContent } = useQuery<AdminSessionContentResponse>({
+    queryKey: [api.admin.sessions.content.path, sessionId],
     queryFn: async () => {
-      const res = await adminFetch(`/api/admin/sessions/${sessionId}/content`);
+      const res = await adminFetch(buildUrl(api.admin.sessions.content.path, { id: sessionId }));
       if (!res.ok) return { userInput: null, finalOutput: null, standardOutput: null };
       return res.json();
     },
@@ -464,7 +444,7 @@ export default function SessionRunner() {
   const isAutoRunning = autoRunStatus?.loopActive === true;
 
   const { data: inviteCodeData } = useQuery<InviteCodeInfo | null>({
-    queryKey: ["/api/admin/invites", session?.inviteCodeId],
+    queryKey: [api.admin.invites.list.path, session?.inviteCodeId],
     queryFn: async () => {
       if (!session?.inviteCodeId) return null;
       const res = await adminFetch("/api/admin/invites");
@@ -545,7 +525,7 @@ export default function SessionRunner() {
       if (res.ok) {
         toast({ title: "Session purged", description: `Run #${sessionId} has been permanently deleted.` });
         queryClient.invalidateQueries({ queryKey: ["/api/sessions"] });
-        queryClient.invalidateQueries({ queryKey: ["/api/admin/sessions/failure-reasons"] });
+        queryClient.invalidateQueries({ queryKey: [api.admin.sessions.failureReasons.path] });
       } else {
         toast({ title: "Purge failed", description: data.message, variant: "destructive" });
       }

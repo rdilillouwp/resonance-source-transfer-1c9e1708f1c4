@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useState } from "react";
 import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
+import { api, type AdminSymbolIntelligenceResponse } from "@shared/routes";
 
 type SymbolFrequencyItem = {
   symbol: string;
@@ -90,8 +91,8 @@ export default function SymbolIntelligence() {
   const SYMBOL_ROW_LIMIT = 20;
   const CREATOR_LIMIT = 6;
 
-  const { data, isLoading, error } = useQuery<SymbolIntelligenceData>({
-    queryKey: ["/api/admin/symbol-intelligence"],
+  const { data, isLoading, error } = useQuery<AdminSymbolIntelligenceResponse>({
+    queryKey: [api.admin.symbolIntelligence.get.path],
     staleTime: 60_000,
   });
 

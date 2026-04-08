@@ -2,6 +2,7 @@ import { WolfPageHeader } from "@/components/wolf-page-header";
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, adminFetch } from "@/lib/queryClient";
+import { api, buildUrl } from "@shared/routes";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -45,9 +46,9 @@ function OrgDetailPanel({ orgId, onClose }: { orgId: number; onClose: () => void
     events: any[];
     ledger: any[];
   }>({
-    queryKey: ["/api/admin/billing/orgs", orgId],
+    queryKey: [api.admin.billing.orgs.get.path, orgId],
     queryFn: async () => {
-      const res = await adminFetch(`/api/admin/billing/orgs/${orgId}`);
+      const res = await adminFetch(buildUrl(api.admin.billing.orgs.get.path, { id: orgId }));
       if (!res.ok) throw new Error("Failed");
       return res.json();
     },
@@ -177,9 +178,9 @@ export default function BillingOrgs() {
   const [contactEmail, setContactEmail] = useState("");
 
   const { data: orgs = [], isLoading, error } = useQuery<Org[]>({
-    queryKey: ["/api/admin/billing/orgs"],
+    queryKey: [api.admin.billing.orgs.list.path],
     queryFn: async () => {
-      const res = await adminFetch("/api/admin/billing/orgs");
+      const res = await adminFetch(api.admin.billing.orgs.list.path);
       if (!res.ok) throw new Error("Failed");
       return res.json();
     },
@@ -199,7 +200,7 @@ export default function BillingOrgs() {
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/billing/orgs"] });
+      queryClient.invalidateQueries({ queryKey: [api.admin.billing.orgs.list.path] });
       setName(""); setSlug(""); setPlanName("free"); setContactEmail("");
       setShowCreate(false);
       toast({ title: "Organization created" });

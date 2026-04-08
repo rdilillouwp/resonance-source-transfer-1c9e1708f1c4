@@ -2,6 +2,7 @@ import { WolfPageHeader } from "@/components/wolf-page-header";
 import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, adminFetch } from "@/lib/queryClient";
+import { api } from "@shared/routes";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -79,7 +80,7 @@ function PlanEditor({ plan, onClose }: { plan?: Plan; onClose: () => void }) {
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/billing/subscription-plans"] });
+      queryClient.invalidateQueries({ queryKey: [api.admin.billing.subscriptionPlans.list.path] });
       toast({ title: isEdit ? "Plan updated" : "Plan created" });
       onClose();
     },
@@ -307,7 +308,7 @@ function SubscribeOrgForm({ plans, onClose }: { plans: Plan[]; onClose: () => vo
     onSuccess: (data: Record<string, unknown>) => {
       if (data?.redirecting) return;
       toast({ title: "Subscription activated", description: `Org ${orgId} subscribed to ${planSlug}` });
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/billing/org-subscriptions"] });
+      queryClient.invalidateQueries({ queryKey: [api.admin.billing.orgSubscriptions.list.path] });
       onClose();
     },
     onError: (err: Error) => {
@@ -408,7 +409,7 @@ export default function BillingPlans() {
         const captureData = await captureRes.json();
         if (captureData.success) {
           toast({ title: "Subscription activated", description: `Org ${pending.orgId} subscribed to ${pending.planSlug}` });
-          queryClient.invalidateQueries({ queryKey: ["/api/admin/billing/org-subscriptions"] });
+          queryClient.invalidateQueries({ queryKey: [api.admin.billing.orgSubscriptions.list.path] });
         } else {
           toast({ title: "Payment failed", description: captureData.message || "Could not complete payment.", variant: "destructive" });
         }
@@ -423,18 +424,18 @@ export default function BillingPlans() {
   }, [toast]);
 
   const { data: plans = [], isLoading, error } = useQuery<Plan[]>({
-    queryKey: ["/api/admin/billing/subscription-plans"],
+    queryKey: [api.admin.billing.subscriptionPlans.list.path],
     queryFn: async () => {
-      const res = await adminFetch("/api/admin/billing/subscription-plans");
+      const res = await adminFetch(api.admin.billing.subscriptionPlans.list.path);
       if (!res.ok) throw new Error("Failed");
       return res.json();
     },
   });
 
   const { data: orgSubscriptions = [] } = useQuery<OrgSubscription[]>({
-    queryKey: ["/api/admin/billing/org-subscriptions"],
+    queryKey: [api.admin.billing.orgSubscriptions.list.path],
     queryFn: async () => {
-      const res = await adminFetch("/api/admin/billing/org-subscriptions");
+      const res = await adminFetch(api.admin.billing.orgSubscriptions.list.path);
       if (!res.ok) throw new Error("Failed");
       return res.json();
     },

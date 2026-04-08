@@ -2,6 +2,7 @@ import { WolfPageHeader } from "@/components/wolf-page-header";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { adminFetch } from "@/lib/queryClient";
+import { api, buildUrl } from "@shared/routes";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, BarChart3, CreditCard, Building2, TrendingUp, Clock } from "lucide-react";
@@ -48,27 +49,27 @@ export default function BillingUsage() {
   const [selectedOrgId, setSelectedOrgId] = useState<number | null>(null);
 
   const { data: orgs = [], isLoading: orgsLoading } = useQuery<Org[]>({
-    queryKey: ["/api/admin/billing/orgs"],
+    queryKey: [api.admin.billing.orgs.list.path],
     queryFn: async () => {
-      const res = await adminFetch("/api/admin/billing/orgs");
+      const res = await adminFetch(api.admin.billing.orgs.list.path);
       if (!res.ok) throw new Error("Failed");
       return res.json();
     },
   });
 
   const { data: events = [], isLoading: eventsLoading } = useQuery<BillingEvent[]>({
-    queryKey: ["/api/admin/billing/events"],
+    queryKey: [api.admin.billing.events.list.path],
     queryFn: async () => {
-      const res = await adminFetch("/api/admin/billing/events");
+      const res = await adminFetch(api.admin.billing.events.list.path);
       if (!res.ok) throw new Error("Failed");
       return res.json();
     },
   });
 
   const { data: orgDetail } = useQuery<{ org: Org; keys: any[]; events: BillingEvent[]; ledger: any[] }>({
-    queryKey: ["/api/admin/billing/orgs", selectedOrgId],
+    queryKey: [api.admin.billing.orgs.get.path, selectedOrgId],
     queryFn: async () => {
-      const res = await adminFetch(`/api/admin/billing/orgs/${selectedOrgId}`);
+      const res = await adminFetch(buildUrl(api.admin.billing.orgs.get.path, { id: selectedOrgId! }));
       if (!res.ok) throw new Error("Failed");
       return res.json();
     },

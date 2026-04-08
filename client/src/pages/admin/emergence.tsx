@@ -34,6 +34,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { EmergentFunction, EmergentStressRun } from "@shared/schema";
+import { api, type AdminEmergenceStatsResponse, type AdminEmergenceDiagnosticsResponse } from "@shared/routes";
 
 interface ConfidenceBreakdown {
   symbolicStability: number;
@@ -366,7 +367,7 @@ function PerspectiveDiagnosticsTab() {
     perspectivePool: PerspectivePoolEntry[];
     totalAnalyses: number;
   }>({
-    queryKey: ["/api/admin/perspective-diagnostics"],
+    queryKey: [api.admin.perspectiveDiagnostics.get.path],
   });
 
   const [expandedSession, setExpandedSession] = useState<number | null>(null);
@@ -551,19 +552,19 @@ export default function EmergenceControl() {
   const [selectedBranches, setSelectedBranches] = useState<string[]>(BRANCH_DEFS.map(b => b.id));
 
   const { data: functions = [], isLoading: isLoadingFunctions } = useQuery<EmergentFunction[]>({
-    queryKey: ["/api/admin/emergence/functions"],
+    queryKey: [api.admin.emergence.functions.path],
   });
 
-  const { data: stats } = useQuery<EmergenceStats>({
-    queryKey: ["/api/admin/emergence/stats"],
+  const { data: stats } = useQuery<AdminEmergenceStatsResponse>({
+    queryKey: [api.admin.emergence.stats.path],
   });
 
-  const { data: diagnostics } = useQuery<EmergenceDiagnostics>({
-    queryKey: ["/api/admin/emergence/diagnostics"],
+  const { data: diagnostics } = useQuery<AdminEmergenceDiagnosticsResponse>({
+    queryKey: [api.admin.emergence.diagnostics.path],
   });
 
   const { data: latestStressRun, refetch: refetchStress } = useQuery<{ runId: string | null; status?: string } & Partial<EmergentStressRun>>({
-    queryKey: ["/api/admin/emergence/stress-test/latest"],
+    queryKey: [api.admin.emergence.stressTestLatest.path],
     refetchInterval: (query) => (query.state.data?.status === "running" ? 2000 : false),
   });
 
@@ -585,8 +586,8 @@ export default function EmergenceControl() {
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/emergence/functions"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/emergence/stats"] });
+      queryClient.invalidateQueries({ queryKey: [api.admin.emergence.functions.path] });
+      queryClient.invalidateQueries({ queryKey: [api.admin.emergence.stats.path] });
       toast({ title: "Promoted", description: "Emergent function advanced to next status." });
     },
     onError: (err: Error) => {
@@ -600,8 +601,8 @@ export default function EmergenceControl() {
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/emergence/functions"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/emergence/stats"] });
+      queryClient.invalidateQueries({ queryKey: [api.admin.emergence.functions.path] });
+      queryClient.invalidateQueries({ queryKey: [api.admin.emergence.stats.path] });
       toast({ title: "Status updated" });
     },
   });
@@ -615,7 +616,7 @@ export default function EmergenceControl() {
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/emergence/stress-test/latest"] });
+      queryClient.invalidateQueries({ queryKey: [api.admin.emergence.stressTestLatest.path] });
       toast({ title: "Stress test launched", description: "Running in background..." });
     },
     onError: (err: Error) => {
@@ -629,7 +630,7 @@ export default function EmergenceControl() {
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/emergence/stress-test/latest"] });
+      queryClient.invalidateQueries({ queryKey: [api.admin.emergence.stressTestLatest.path] });
       toast({ title: "Stop signal sent" });
     },
   });
@@ -1740,7 +1741,7 @@ export default function EmergenceControl() {
                   )}
                   <p className="text-xs text-white/50">{branchResults.length} scenarios tested, {latestStressRun?.efCount ?? 0} patterns found</p>
                 </div>
-                <Button variant="outline" size="sm" className="h-7 text-xs border-white/10" onClick={() => { setStressInput(""); queryClient.setQueryData(["/api/admin/emergence/stress-test/latest"], { runId: null }); }} data-testid="button-stress-run-again">
+                <Button variant="outline" size="sm" className="h-7 text-xs border-white/10" onClick={() => { setStressInput(""); queryClient.setQueryData([api.admin.emergence.stressTestLatest.path], { runId: null }); }} data-testid="button-stress-run-again">
                   Run Again
                 </Button>
               </div>

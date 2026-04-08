@@ -6,6 +6,7 @@ import type { ProtocolDefinition } from "@shared/schema";
 import { useProtocols } from "@/hooks/use-protocols";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { adminFetch, apiRequest, queryClient } from "@/lib/queryClient";
+import { api, type AdminIpIntelBatchResponse, type AdminSessionsStuckResponse } from "@shared/routes";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -100,10 +101,10 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
     return Array.from(new Set(filteredSessions.map(s => s.clientIp).filter((ip): ip is string => !!ip))).join(",");
   }, [filteredSessions]);
 
-  const { data: ipIntelMap } = useQuery<IpIntelBatch>({
-    queryKey: ["/api/admin/intelligence/batch", uniqueIps],
+  const { data: ipIntelMap } = useQuery<AdminIpIntelBatchResponse>({
+    queryKey: [api.admin.intelligence.batch.path, uniqueIps],
     queryFn: () => uniqueIps
-      ? adminFetch(`/api/admin/intelligence/batch?ips=${encodeURIComponent(uniqueIps)}`).then(r => r.json())
+      ? adminFetch(`${api.admin.intelligence.batch.path}?ips=${encodeURIComponent(uniqueIps)}`).then(r => r.json())
       : Promise.resolve({}),
     enabled: !!uniqueIps,
     staleTime: 60000,
@@ -114,15 +115,15 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
   }, [filteredSessions]);
 
   const { data: failureReasons } = useQuery<Record<string, string>>({
-    queryKey: ["/api/admin/sessions/failure-reasons"],
-    queryFn: () => adminFetch("/api/admin/sessions/failure-reasons").then(r => r.json()),
+    queryKey: [api.admin.sessions.failureReasons.path],
+    queryFn: () => adminFetch(api.admin.sessions.failureReasons.path).then(r => r.json()),
     enabled: hasFailedSessions,
     staleTime: 30000,
   });
 
-  const { data: stuckData } = useQuery<{ stuck: { id: number }[]; count: number }>({
-    queryKey: ["/api/admin/sessions/stuck"],
-    queryFn: () => adminFetch("/api/admin/sessions/stuck").then(r => r.json()),
+  const { data: stuckData } = useQuery<AdminSessionsStuckResponse>({
+    queryKey: [api.admin.sessions.stuck.path],
+    queryFn: () => adminFetch(api.admin.sessions.stuck.path).then(r => r.json()),
     refetchInterval: 30000,
     staleTime: 15000,
   });
@@ -140,7 +141,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
     onSuccess: (_, sessionId) => {
       toast({ title: "Session resumed", description: `Session #${sessionId} has been force-resumed.` });
       queryClient.invalidateQueries({ queryKey: ["/api/sessions"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/sessions/stuck"] });
+      queryClient.invalidateQueries({ queryKey: [api.admin.sessions.stuck.path] });
     },
     onError: (err: Error) => {
       toast({ title: "Resume failed", description: err.message, variant: "destructive" });
@@ -156,7 +157,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
     onSuccess: (_, sessionId) => {
       toast({ title: "Session failed", description: `Session #${sessionId} has been marked as failed.` });
       queryClient.invalidateQueries({ queryKey: ["/api/sessions"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/sessions/stuck"] });
+      queryClient.invalidateQueries({ queryKey: [api.admin.sessions.stuck.path] });
     },
     onError: (err: Error) => {
       toast({ title: "Force fail error", description: err.message, variant: "destructive" });
@@ -176,8 +177,8 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
       setPurgeTarget(null);
       setPurgeBanIp(false);
       queryClient.invalidateQueries({ queryKey: ["/api/sessions"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/sessions/failure-reasons"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/ip-bans"] });
+      queryClient.invalidateQueries({ queryKey: [api.admin.sessions.failureReasons.path] });
+      queryClient.invalidateQueries({ queryKey: [api.admin.bans.list.path] });
     },
     onError: (err: Error) => {
       toast({ title: "Purge failed", description: err.message, variant: "destructive" });

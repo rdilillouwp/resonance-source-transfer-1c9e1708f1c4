@@ -2,6 +2,7 @@ import { WolfPageHeader } from "@/components/wolf-page-header";
 import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, adminFetch } from "@/lib/queryClient";
+import { api } from "@shared/routes";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -46,9 +47,9 @@ export default function BillingPricing() {
   const [overrides, setOverrides] = useState<Record<string, TierOverride>>({});
 
   const { data: costData, isLoading: costsLoading, error: costsError } = useQuery<{ tierCosts: TierCost[]; inputRate: number; outputRate: number }>({
-    queryKey: ["/api/admin/billing/tier-costs"],
+    queryKey: [api.admin.billing.tierCosts.get.path],
     queryFn: async () => {
-      const res = await adminFetch("/api/admin/billing/tier-costs");
+      const res = await adminFetch(api.admin.billing.tierCosts.get.path);
       if (!res.ok) throw new Error("Failed");
       return res.json();
     },
@@ -56,9 +57,9 @@ export default function BillingPricing() {
   });
 
   const { data: savedTiers = [], isLoading: tiersLoading } = useQuery<ProtocolTier[]>({
-    queryKey: ["/api/admin/billing/tiers"],
+    queryKey: [api.admin.billing.tiers.list.path],
     queryFn: async () => {
-      const res = await adminFetch("/api/admin/billing/tiers");
+      const res = await adminFetch(api.admin.billing.tiers.list.path);
       if (!res.ok) throw new Error("Failed");
       return res.json();
     },
@@ -75,7 +76,7 @@ export default function BillingPricing() {
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/billing/tiers"] });
+      queryClient.invalidateQueries({ queryKey: [api.admin.billing.tiers.list.path] });
       toast({ title: "Tier pricing saved" });
     },
     onError: (err: Error) => toast({ title: "Error", description: err.message, variant: "destructive" }),

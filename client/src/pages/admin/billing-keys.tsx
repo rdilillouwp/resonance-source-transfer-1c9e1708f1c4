@@ -2,6 +2,7 @@ import { WolfPageHeader } from "@/components/wolf-page-header";
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, adminFetch } from "@/lib/queryClient";
+import { api } from "@shared/routes";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -46,18 +47,18 @@ export default function BillingKeys() {
   const [copied, setCopied] = useState(false);
 
   const { data: orgs = [] } = useQuery<Org[]>({
-    queryKey: ["/api/admin/billing/orgs"],
+    queryKey: [api.admin.billing.orgs.list.path],
     queryFn: async () => {
-      const res = await adminFetch("/api/admin/billing/orgs");
+      const res = await adminFetch(api.admin.billing.orgs.list.path);
       if (!res.ok) throw new Error("Failed");
       return res.json();
     },
   });
 
   const { data: keys = [], isLoading, error } = useQuery<ApiKey[]>({
-    queryKey: ["/api/admin/billing/keys"],
+    queryKey: [api.admin.billing.keys.list.path],
     queryFn: async () => {
-      const res = await adminFetch("/api/admin/billing/keys");
+      const res = await adminFetch(api.admin.billing.keys.list.path);
       if (!res.ok) throw new Error("Failed");
       return res.json();
     },
@@ -77,7 +78,7 @@ export default function BillingKeys() {
       return res.json();
     },
     onSuccess: (data: { key: ApiKey; plaintext: string }) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/billing/keys"] });
+      queryClient.invalidateQueries({ queryKey: [api.admin.billing.keys.list.path] });
       setNewKeyPlaintext(data.plaintext);
       setLabel("");
       toast({ title: "API key created" });
@@ -92,7 +93,7 @@ export default function BillingKeys() {
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/billing/keys"] });
+      queryClient.invalidateQueries({ queryKey: [api.admin.billing.keys.list.path] });
       toast({ title: "Key revoked" });
     },
     onError: () => toast({ title: "Error", description: "Failed to revoke key", variant: "destructive" }),
