@@ -283,15 +283,6 @@ export default function PublicHome() {
   const [phaseDetailOpen, setPhaseDetailOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [completedWithWarning, setCompletedWithWarning] = useState(false);
-  const [thumbPos, setThumbPos] = useState<{ x: number; y: number } | null>(() => {
-    try {
-      const saved = sessionStorage.getItem("resonance_thumb_pos");
-      if (saved) return JSON.parse(saved);
-    } catch { /* ignore */ }
-    return null;
-  });
-  const [thumbDragging, setThumbDragging] = useState(false);
-  const thumbDragStart = useRef<{ px: number; py: number; ox: number; oy: number } | null>(null);
   const pollingStartTimeRef = useRef<number | null>(null);
   const [preScanQuestions, setPreScanQuestions] = useState<Array<{ id: string; question: string; category: string }>>([]);
   const [preScanAnswers, setPreScanAnswers] = useState<Record<string, string>>({});
@@ -304,31 +295,6 @@ export default function PublicHome() {
       setShowInviteGateModal(true);
     }
   }, [accessToken]);
-
-  useEffect(() => {
-    const COG_BOTTOM_SAFE = 80;
-    const clampThumb = () => {
-      setThumbPos(prev => {
-        if (!prev) return prev;
-        const cogSz = window.innerWidth >= 340 ? 110 : 96;
-        const maxX = window.innerWidth - cogSz - 4;
-        const maxY = window.innerHeight - cogSz - COG_BOTTOM_SAFE;
-        if (prev.x > maxX || prev.y > maxY || prev.x < 4 || prev.y < 4) {
-          const clamped = { x: Math.max(4, Math.min(maxX, prev.x)), y: Math.max(4, Math.min(maxY, prev.y)) };
-          try { sessionStorage.setItem("resonance_thumb_pos", JSON.stringify(clamped)); } catch { /* ignore */ }
-          return clamped;
-        }
-        return prev;
-      });
-    };
-    clampThumb();
-    window.addEventListener("resize", clampThumb);
-    window.addEventListener("orientationchange", clampThumb);
-    return () => {
-      window.removeEventListener("resize", clampThumb);
-      window.removeEventListener("orientationchange", clampThumb);
-    };
-  }, []);
 
   const focusCommandInput = useCallback(() => {
     if (!accessToken) {
@@ -1426,30 +1392,10 @@ export default function PublicHome() {
   }, [completedCount, runState, status?.phaseTimeline, mainRoutePhaseCount]);
 
   const inlineEngineRef = useRef<HTMLDivElement>(null);
-  const [engineOutOfView, setEngineOutOfView] = useState(false);
-
-  useEffect(() => {
-    const el = inlineEngineRef.current;
-    if (!el) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => setEngineOutOfView(!entry.isIntersecting),
-      { threshold: 0.15 },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [isRunActive, runState, activeSection]);
-
-  const showFloatingClock = runState === "running" && engineOutOfView && activeSection === "execution";
 
   const scrollToInlineEngine = useCallback(() => {
     inlineEngineRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, []);
-
-  const fmtTimeThumb = (s: number) => {
-    if (!Number.isFinite(s) || s < 0) return "--:--";
-    const r = Math.round(s);
-    return `${String(Math.floor(r / 60)).padStart(2, "0")}:${String(r % 60).padStart(2, "0")}`;
-  };
 
   return (
     <SidebarProvider style={{ "--sidebar-width": "13rem" } as CSSProperties}>
@@ -2221,132 +2167,6 @@ export default function PublicHome() {
       />
 
 
-      {isRunActive && (() => {
-        const cogSz = execEngineSize >= 340 ? 110 : 96;
-        const COG_BOTTOM_SAFE = 80;
-        const defaultX = typeof window !== "undefined" ? window.innerWidth - cogSz - 24 : 260;
-        const defaultY = typeof window !== "undefined" ? window.innerHeight - cogSz - COG_BOTTOM_SAFE - 60 : 400;
-        const pos = thumbPos ?? { x: defaultX, y: defaultY };
-        return (
-          <div
-            data-testid="button-floating-engine-thumb"
-            style={{
-              position: "fixed",
-              left: pos.x,
-              top: pos.y,
-              zIndex: 50,
-              touchAction: "none",
-              userSelect: "none",
-              cursor: thumbDragging ? "grabbing" : "grab",
-              animation: thumbPos ? undefined : "thumbFadeIn 0.35s ease forwards",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-            }}
-            onPointerDown={(e) => {
-              e.preventDefault();
-              e.currentTarget.setPointerCapture(e.pointerId);
-              thumbDragStart.current = { px: e.clientX, py: e.clientY, ox: pos.x, oy: pos.y };
-              setThumbDragging(true);
-            }}
-            onPointerMove={(e) => {
-              if (!thumbDragging || !thumbDragStart.current) return;
-              const dx = e.clientX - thumbDragStart.current.px;
-              const dy = e.clientY - thumbDragStart.current.py;
-              const newX = Math.max(4, Math.min(window.innerWidth - cogSz - 4, thumbDragStart.current.ox + dx));
-              const newY = Math.max(4, Math.min(window.innerHeight - cogSz - COG_BOTTOM_SAFE, thumbDragStart.current.oy + dy));
-              setThumbPos({ x: newX, y: newY });
-            }}
-            onPointerUp={(e) => {
-              e.currentTarget.releasePointerCapture(e.pointerId);
-              const dragStart = thumbDragStart.current;
-              const wasDrag = dragStart &&
-                (Math.abs(e.clientX - dragStart.px) > 4 || Math.abs(e.clientY - dragStart.py) > 4);
-              thumbDragStart.current = null;
-              setThumbDragging(false);
-              if (!wasDrag) {
-                setPhaseDetailOpen(true);
-              } else if (dragStart) {
-                const dx = e.clientX - dragStart.px;
-                const dy = e.clientY - dragStart.py;
-                const finalX = Math.max(4, Math.min(window.innerWidth - cogSz - 4, dragStart.ox + dx));
-                const finalY = Math.max(4, Math.min(window.innerHeight - cogSz - COG_BOTTOM_SAFE, dragStart.oy + dy));
-                try { sessionStorage.setItem("resonance_thumb_pos", JSON.stringify({ x: finalX, y: finalY })); } catch { /* ignore */ }
-              }
-            }}
-            onPointerCancel={() => { thumbDragStart.current = null; setThumbDragging(false); }}
-            aria-label="Open engine phase details"
-            title="Drag to reposition · Click to view phases"
-            role="button"
-          >
-            <div
-              style={{
-                width: cogSz,
-                height: cogSz,
-                borderRadius: "50%",
-                background: "radial-gradient(circle at 50% 50%, rgba(0,229,255,0.05) 0%, rgba(8,11,16,0.92) 70%)",
-                backdropFilter: "blur(18px)",
-                WebkitBackdropFilter: "blur(18px)",
-                border: "1px solid rgba(0,229,255,0.18)",
-                boxShadow: "0 0 12px rgba(0,229,255,0.12), 0 4px 20px rgba(0,0,0,0.55)",
-                overflow: "hidden",
-                position: "relative",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <CircularProtocolEngine
-                phaseTimeline={enginePhaseTimeline}
-                runState={runState}
-                completedCount={completedCount}
-                size={cogSz}
-                synthesizing={synthesizing}
-              />
-            </div>
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                gap: 1,
-                pointerEvents: "none",
-                width: "100%",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: 3 }}>
-                <span className="text-[9px] font-mono font-bold tracking-wider" data-testid="text-thumb-phase"
-                  style={{ color: "rgba(0,229,255,0.92)", textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}>
-                  {synthesizing ? "Synthesizing" : `Step ${status?.currentPhaseIndex != null ? status.currentPhaseIndex + 1 : completedCount}/${mainRoutePhaseCount}`}
-                </span>
-                <span className="text-[9px] font-mono" style={{ color: "rgba(0,229,255,0.40)" }}>·</span>
-                <span className="text-[9px] font-mono tabular-nums"
-                  style={{ color: "rgba(0,229,255,0.78)", textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}>
-                  {elapsedSeconds > 0 ? fmtTimeThumb(elapsedSeconds) : "--:--"}
-                </span>
-              </div>
-              {etaSecs === "calculating" && (
-                <span className="text-[8px] font-mono tabular-nums" data-testid="text-floating-thumb-eta"
-                  style={{ color: "rgba(0,229,255,0.55)", textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}>
-                  Calculating…
-                </span>
-              )}
-              {etaSecs === "imminent" && (
-                <span className="text-[8px] font-mono tabular-nums" data-testid="text-floating-thumb-eta"
-                  style={{ color: "rgba(0,229,255,0.55)", textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}>
-                  Any moment…
-                </span>
-              )}
-              {typeof etaSecs === "number" && etaSecs > 5 && (
-                <span className="text-[8px] font-mono tabular-nums" data-testid="text-floating-thumb-eta"
-                  style={{ color: "rgba(0,229,255,0.55)", textShadow: "0 1px 4px rgba(0,0,0,0.9)" }}>
-                  ~{fmtTimeThumb(Math.round(etaSecs))} left
-                </span>
-              )}
-            </div>
-          </div>
-        );
-      })()}
     </SidebarProvider>
   );
 }
