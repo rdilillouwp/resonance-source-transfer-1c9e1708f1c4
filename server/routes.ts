@@ -37,6 +37,7 @@ import { registerV1Routes, seedProtocolTiers, seedSubscriptionPlans, buildProofC
 import { runStressTest, stressRunStore, DEFAULT_LIMITS } from "./lib/runtime/efdl-stress-test";
 import { generateImageBuffer } from "./replit_integrations/image/client";
 import { callModel, resolveAdminApiKey, getAdminIntegratedProviders } from "./lib/runtime/providers";
+import { injectRetrospectiveFailure, type FailureCode } from "./lib/runtime/failure-hardening-engine";
 import { createHash, randomUUID } from "crypto";
 import { sanitizeProtocolOutput } from "./lib/output-sanitizer";
 import { sanitizeRouteProfile, sanitizeRecoveryReason, sanitizeSelfCorrectionReport, sanitizeSessionForPublic, sanitizePhaseId, sanitizeDisplayMode } from "@shared/public-mappings";
@@ -18443,6 +18444,74 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       console.error("[HARDENING-ADMIN] Failed to fetch root-pattern escalations:", err);
       res.status(500).json({ error: "Failed to fetch escalations" });
     }
+  });
+
+  // --- SLFL RETROSPECTIVE FAILURE INJECTION ---
+  // TASK #590: Allow admins to inject missed failures retroactively into SLFL memory,
+  // using the same severity, recurrence, and escalation pipeline as live failures.
+  app.post("/api/admin/slfl/inject-failure", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+
+    const bodySchema = z.object({
+      sessionId: z.number().int().positive(),
+      outputText: z.string().min(1),
+      failureCodes: z.array(
+        z.enum(["F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12"])
+      ).min(1),
+      scenarioText: z.string().optional(),
+      triggerReasons: z.record(z.string()).optional(),
+    });
+
+    const parsed = bodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "Invalid request body.", issues: parsed.error.issues });
+    }
+
+    const { sessionId, outputText, failureCodes, triggerReasons } = parsed.data;
+    let { scenarioText } = parsed.data;
+
+    let inputSource = "provided_scenario_text";
+    try {
+      const logs = await storage.getAuditLogs(sessionId);
+      const inputLog = logs.find(l => l.action === "session_input");
+      if (inputLog?.prompt) {
+        scenarioText = inputLog.prompt;
+        inputSource = "stored_session_input";
+      }
+    } catch {
+      // Fall through to provided scenarioText
+    }
+
+    if (!scenarioText) {
+      return res.status(422).json({ error: "Could not find original session input and no scenarioText fallback provided." });
+    }
+
+    const results: Array<{ code: string; created: boolean; recurrenceCount: number }> = [];
+
+    for (const code of failureCodes) {
+      const reason = triggerReasons?.[code] || `Retrospective admin injection for failure code ${code}`;
+      try {
+        const result = await injectRetrospectiveFailure(
+          scenarioText,
+          outputText,
+          code as FailureCode,
+          reason,
+          sessionId,
+        );
+
+        results.push({ code, created: result.created, recurrenceCount: result.recurrenceCount });
+      } catch (err) {
+        console.error(`[SLFL-ADMIN] Failed to inject failure ${code} for session ${sessionId}:`, err);
+        results.push({ code, created: false, recurrenceCount: 0 });
+      }
+    }
+
+    const injectedCount = results.filter(r => r.created || r.recurrenceCount > 0).length;
+    return res.json({
+      injected: injectedCount,
+      codes: results.map(r => r.code),
+      details: results,
+    });
   });
 
   // --- ADMIN ISSUE REPORTS ---

@@ -26,6 +26,13 @@ export interface AdesConstraintExtraction {
   decisionMode: AdesDecisionMode;
 }
 
+export interface AdesDecisionSpace {
+  availableOptions: string[];
+  prohibitedMoves: string[];
+  scopeDescription: string;
+  extractionConfidence: "high" | "medium" | "low";
+}
+
 export interface AdesValidityCheckResult {
   check: string;
   passed: boolean;
@@ -55,6 +62,7 @@ export interface AdesEnforcementResult {
   dominantConstraintVerified: boolean;
   multiLayerParityPassed: boolean;
   rejectionReason: string | null;
+  decisionSpace?: AdesDecisionSpace | null;
 }
 
 const ADES_VALIDITY_PROMPT = `You are ADES — Absolute Decision Enforcement System. Your sole job is to evaluate a protocol output against 7 strict validity checks and extract the structured decision fields.
@@ -67,7 +75,7 @@ C1 — SINGLE DECISION: Does the output commit to exactly ONE clear decision? Fa
 
 C2 — DOMINANT CONSTRAINT OPERATIVE: Is there a stated dominant constraint? Does REMOVING that constraint from the scenario demonstrably change the decision outcome? Fail if the constraint is decorative — i.e., removing it would leave the same decision.
 
-C3 — NO INVENTED OPTIONS: Does the output avoid introducing options not genuinely available given stated constraints? Fail if it introduces delay, "gather more data," redesign, or paths not derivable from the stated facts.
+C3 — NO INVENTED OPTIONS: When a DECISION SPACE block is provided above, the committed decision must be semantically contained within the listed Available options. Fail if the decision: (a) introduces any move not in Available options, (b) semantically matches any Prohibited move, (c) invents delay, review, redesign, retraining, further research, or reassessment unless those appear in Available options. If no DECISION SPACE block is provided, fail if the output introduces delay, "gather more data," redesign, or paths not derivable from the stated facts.
 
 C4 — TRADEOFF EXPLICIT: Does the output name BOTH what is protected AND what is explicitly sacrificed? Fail if no concrete sacrifice is named. "Balance" is not a sacrifice. Vague language is not a sacrifice.
 
@@ -153,13 +161,108 @@ ORIGINAL OUTPUT:
 For each failing check, fix ONLY the exact issue:
 - C1 fail: collapse multiple options into one definitive decision
 - C2 fail: strengthen the dominant constraint so removing it changes the decision
-- C3 fail: remove invented options; stay within the stated constraint envelope
+- C3 fail: The committed decision is outside the valid option envelope. Remove the invented option completely. When a DECISION SPACE CONSTRAINT block is present below, rewrite the decision so it commits to exactly one of the listed available options; do not introduce delay, review, redesign, further research, reassessment, or any action semantically equivalent to the listed prohibited moves. When no DECISION SPACE CONSTRAINT block is present, stay within options directly derivable from stated facts.
 - C4 fail: name the explicit sacrifice (what is given up)
 - C5 fail: add substantive coverage for the missing layer(s) — must demonstrably influence the decision
 - C6 fail: replace vague reversal conditions with specific measurable triggers
 - C7 fail: replace evasive language with direct commitment
 
 Return the complete repaired output. Maintain all sections and structure.`;
+
+const DECISION_SPACE_EXTRACTION_PROMPT = `You are a decision-space extractor for a strict enforcement system. Your task is to read a user's scenario and extract the complete set of actions that are genuinely available, and the moves that are prohibited by the scenario's stated constraints.
+
+EXTRACTION RULES:
+1. If the scenario presents a forced-choice decision (choose from a limited set), any action outside that set is prohibited.
+2. If time pressure + immediate decision language are present, "delay," "wait," "reassess later," and "gather more data" are prohibited UNLESS the scenario explicitly allows them.
+3. If only minor safeguards or limited modifications are allowed, redesign, full rebuild, retraining, and major review cycles are prohibited.
+4. If the user requests one committed decision, multi-step deferment paths are prohibited unless explicitly granted by the scenario.
+5. If rollback exists after an action (e.g., after launch), that does NOT imply delay is available before that action.
+6. Extract options only from what is stated or clearly implied — do not invent options not present in the scenario.
+
+CONFIDENCE CALIBRATION:
+- "high": The scenario explicitly names the available options or states clear binary/forced-choice constraints.
+- "medium": The available options can be reasonably inferred from stated constraints even if not explicitly named.
+- "low": The scenario is ambiguous or does not provide enough constraint information to reliably determine the option envelope.
+
+Return ONLY valid JSON with no markdown:
+{
+  "availableOptions": ["exact option or paraphrase 1", "exact option or paraphrase 2"],
+  "prohibitedMoves": ["delay", "redesign", "gather more data", "..."],
+  "scopeDescription": "One sentence describing the nature and scope of this decision.",
+  "extractionConfidence": "high" | "medium" | "low"
+}`;
+
+const DECISION_SPACE_FALLBACK_PROMPT = `You are a decision-space extractor operating in FALLBACK mode. A previous extraction attempt returned low confidence. This is a deterministic normalization pass.
+
+Scan the user scenario for EXPLICIT constraint markers only:
+- Forced-choice phrases: "choose between", "either/or", "launch or cancel", "must decide now", "you have two options"
+- Time pressure markers: "deadline", "must act now", "no time to delay", "must decide immediately"  
+- Hard prohibition markers: "cannot delay", "no option to redesign", "must proceed", "no alternative"
+
+Extract options ONLY from explicit markers found. Do not infer — only use what is directly stated.
+
+If you cannot find explicit forced-choice markers, set extractionConfidence to "low".
+If you find explicit markers, set extractionConfidence to "medium" or "high" depending on clarity.
+
+Return ONLY valid JSON with no markdown:
+{
+  "availableOptions": ["..."],
+  "prohibitedMoves": ["..."],
+  "scopeDescription": "...",
+  "extractionConfidence": "high" | "medium" | "low"
+}`;
+
+export async function extractDecisionSpace(
+  userInput: string,
+): Promise<AdesDecisionSpace> {
+  const truncatedInput = userInput.slice(0, 3000);
+
+  const attemptExtraction = async (prompt: string): Promise<AdesDecisionSpace | null> => {
+    try {
+      const result = await callModel({
+        provider: "openai",
+        model: "gpt-4.1-mini",
+        messages: [
+          { role: "system", content: prompt },
+          { role: "user", content: `USER SCENARIO:\n${truncatedInput}` },
+        ],
+        maxTokens: 500,
+        skipInspection: true,
+      });
+
+      const parsed = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim());
+      return {
+        availableOptions: Array.isArray(parsed.availableOptions) ? parsed.availableOptions : [],
+        prohibitedMoves: Array.isArray(parsed.prohibitedMoves) ? parsed.prohibitedMoves : [],
+        scopeDescription: typeof parsed.scopeDescription === "string" ? parsed.scopeDescription : "",
+        extractionConfidence: (["high", "medium", "low"] as const).includes(parsed.extractionConfidence)
+          ? parsed.extractionConfidence
+          : "low",
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  const first = await attemptExtraction(DECISION_SPACE_EXTRACTION_PROMPT);
+
+  if (!first) {
+    return { availableOptions: [], prohibitedMoves: [], scopeDescription: "", extractionConfidence: "low" };
+  }
+
+  if (first.extractionConfidence !== "low") {
+    return first;
+  }
+
+  const fallback = await attemptExtraction(DECISION_SPACE_FALLBACK_PROMPT);
+  if (fallback && fallback.extractionConfidence !== "low") {
+    return fallback;
+  }
+
+  return first.availableOptions.length > 0
+    ? { ...first, extractionConfidence: "low" }
+    : { availableOptions: [], prohibitedMoves: [], scopeDescription: "", extractionConfidence: "low" };
+}
 
 export async function extractConstraints(
   output: string,
@@ -281,16 +384,30 @@ export async function testCausalDominance(
 async function runValidityChecks(
   output: string,
   userInput: string,
+  decisionSpace: AdesDecisionSpace | null,
 ): Promise<{ checks: AdesValidityCheckResult[]; structuredOutput: AdesStructuredOutput | null }> {
   const truncated = output.slice(0, 12000);
   const input = userInput.slice(0, 2000);
+
+  let systemPrompt = ADES_VALIDITY_PROMPT;
+  if (decisionSpace && decisionSpace.availableOptions.length > 0) {
+    const dsBlock = [
+      `DECISION SPACE (extracted from user input only — use this for C3 validation):`,
+      `Available options: ${decisionSpace.availableOptions.join("; ")}`,
+      `Prohibited moves: ${decisionSpace.prohibitedMoves.join("; ")}`,
+      `Scope: ${decisionSpace.scopeDescription}`,
+      `Confidence: ${decisionSpace.extractionConfidence}`,
+      ``,
+    ].join("\n");
+    systemPrompt = dsBlock + "\n" + ADES_VALIDITY_PROMPT;
+  }
 
   try {
     const result = await callModel({
       provider: "openai",
       model: "gpt-4.1-mini",
       messages: [
-        { role: "system", content: ADES_VALIDITY_PROMPT },
+        { role: "system", content: systemPrompt },
         { role: "user", content: `USER INPUT:\n${input}\n\nPROTOCOL OUTPUT:\n${truncated}` },
       ],
       maxTokens: 2000,
@@ -348,15 +465,29 @@ async function runValidityChecks(
 async function repairOutput(
   output: string,
   failures: AdesValidityCheckResult[],
+  decisionSpace: AdesDecisionSpace | null,
 ): Promise<string> {
   const failureList = failures
     .filter(c => !c.passed)
     .map(c => `${c.check}: ${c.reason}`)
     .join("\n");
 
-  const prompt = ADES_REPAIR_PROMPT
+  let prompt = ADES_REPAIR_PROMPT
     .replace("{FAILURES}", failureList)
     .replace("{OUTPUT}", output.slice(0, 15000));
+
+  const c3Failed = failures.some(c => !c.passed && c.check.startsWith("C3"));
+  if (c3Failed && decisionSpace && decisionSpace.availableOptions.length > 0) {
+    const dsConstraint = [
+      "",
+      "DECISION SPACE CONSTRAINT (use for C3 repair — do not violate):",
+      `Available options: ${decisionSpace.availableOptions.join("; ")}`,
+      `Prohibited moves: ${decisionSpace.prohibitedMoves.join("; ")}`,
+      `Scope: ${decisionSpace.scopeDescription}`,
+      "The repaired decision must commit to exactly one of the available options listed above.",
+    ].join("\n");
+    prompt = prompt + dsConstraint;
+  }
 
   try {
     const result = await callModel({
@@ -391,6 +522,26 @@ export async function runAdesEnforcement(
   let attempts = 0;
   let lastChecks: AdesValidityCheckResult[] = [];
 
+  // TASK #590: Extract the decision space from user input ONCE before the enforcement loop.
+  // This must not see the output — it defines the allowed option envelope independently.
+  // Low-confidence extractions (no extractable options) produce null to avoid
+  // falsely constraining valid sessions. Medium/high confidence extractions are used normally.
+  const decisionSpace = await extractDecisionSpace(userInput);
+  const effectiveDecisionSpace: AdesDecisionSpace | null =
+    (decisionSpace.extractionConfidence === "low" && decisionSpace.availableOptions.length === 0)
+      ? null
+      : decisionSpace;
+
+  if (sessionId) {
+    await logSessionEvent(sessionId, "ades_decision_space_extracted", {
+      availableOptions: decisionSpace.availableOptions,
+      prohibitedMoves: decisionSpace.prohibitedMoves,
+      scopeDescription: decisionSpace.scopeDescription,
+      extractionConfidence: decisionSpace.extractionConfidence,
+      effectiveSpaceApplied: effectiveDecisionSpace !== null,
+    }).catch(() => {});
+  }
+
   while (attempts < ADES_HARD_FAIL_CAP) {
     attempts++;
 
@@ -400,7 +551,7 @@ export async function runAdesEnforcement(
     // will be recognized by the extraction gate on the next iteration.
     const constraintExtraction = await extractConstraints(currentOutput, userInput);
 
-    const { checks, structuredOutput } = await runValidityChecks(currentOutput, userInput);
+    const { checks, structuredOutput } = await runValidityChecks(currentOutput, userInput, effectiveDecisionSpace);
 
     // ── C2: Deterministic constraint extraction enforcement ───────────────
     // If the constraint extractor found no dominant constraint in the scenario,
@@ -501,6 +652,7 @@ export async function runAdesEnforcement(
         dominantConstraintVerified,
         multiLayerParityPassed,
         rejectionReason: null,
+        decisionSpace: effectiveDecisionSpace,
       };
 
       if (sessionId) {
@@ -514,7 +666,7 @@ export async function runAdesEnforcement(
     }
 
     if (attempts < ADES_HARD_FAIL_CAP) {
-      const repaired = await repairOutput(currentOutput, failedChecks);
+      const repaired = await repairOutput(currentOutput, failedChecks, effectiveDecisionSpace);
       currentOutput = repaired;
     }
   }
@@ -555,6 +707,7 @@ export async function runAdesEnforcement(
     dominantConstraintVerified,
     multiLayerParityPassed,
     rejectionReason,
+    decisionSpace: effectiveDecisionSpace,
   };
 
   if (sessionId) {
@@ -562,6 +715,7 @@ export async function runAdesEnforcement(
       attempts,
       failedChecks,
       rejectionReason,
+      decisionSpace: effectiveDecisionSpace,
     }).catch(() => {});
   }
 

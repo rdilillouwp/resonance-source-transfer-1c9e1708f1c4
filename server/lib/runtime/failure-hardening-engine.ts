@@ -534,6 +534,82 @@ export async function getPreRunHardeningContext(
   }
 }
 
+// ── TASK #590: Retrospective failure injection ───────────────────────────────
+
+/**
+ * Injects a missed failure into SLFL memory retroactively through the normal
+ * pipeline — same severity scoring, recurrence tracking, and escalation logic
+ * as live post-run failures. Idempotent: duplicate injections for the same
+ * sessionId + failureCode + scenario/output signature are detected and skipped.
+ */
+export async function injectRetrospectiveFailure(
+  userInput: string,
+  output: string,
+  failureCode: FailureCode,
+  triggerReason: string,
+  sessionId?: number,
+): Promise<{ created: boolean; recurrenceCount: number }> {
+  const normalizedInput = normalizeForSignature(userInput);
+  const scenarioSignature = computeScenarioSignature(userInput, failureCode);
+  const outputSig = normalizeForSignature(output).slice(0, 64);
+
+  if (sessionId) {
+    try {
+      const existingLogs = await storage.getAuditLogs(sessionId);
+      const alreadyInjected = existingLogs.some(l =>
+        l.action === "slfl_retrospective_injection" &&
+        (l.details as Record<string, unknown> | null)?.failureCode === failureCode &&
+        (l.details as Record<string, unknown> | null)?.scenarioSignature === scenarioSignature &&
+        (l.details as Record<string, unknown> | null)?.outputSignature === outputSig
+      );
+      if (alreadyInjected) {
+        console.log(`[SLFL][RETRO] Deduped: sessionId=${sessionId} failureCode=${failureCode} sig=${scenarioSignature.slice(0, 16)}`);
+        const existing = await storage.getHardeningMemoryEntryBySignature(failureCode, scenarioSignature);
+        return { created: false, recurrenceCount: existing?.recurrenceCount ?? 1 };
+      }
+    } catch (err) {
+      console.error("[SLFL][RETRO] Idempotency check failed:", err);
+    }
+  }
+
+  const severityScore = scoreSeverity(failureCode, [], false, 1);
+  const existingBeforeThis = await storage.getHardeningMemoryEntryBySignature(failureCode, scenarioSignature);
+  const isFirstOccurrence = !existingBeforeThis;
+
+  let recurrenceCount: number;
+  if (isFirstOccurrence) {
+    const entry = await getOrCreateMemoryEntry(
+      failureCode,
+      scenarioSignature,
+      sessionId,
+      severityScore,
+      normalizedInput.slice(0, 500),
+    );
+    recurrenceCount = entry?.recurrenceCount ?? 1;
+  } else {
+    const updated = await updateMemoryEntry(existingBeforeThis, severityScore, sessionId);
+    recurrenceCount = updated?.recurrenceCount ?? (existingBeforeThis.recurrenceCount + 1);
+    if (recurrenceCount >= THRESHOLD_B) {
+      await checkRootPatternEscalation(failureCode, recurrenceCount, sessionId);
+    }
+  }
+
+  if (sessionId) {
+    await logSessionEvent(sessionId, "slfl_retrospective_injection", {
+      failureCode,
+      scenarioSignature,
+      outputSignature: outputSig,
+      triggerReason,
+      recurrenceCount,
+      created: isFirstOccurrence,
+      source: "retrospective_admin_injection",
+    }).catch(() => {});
+  }
+
+  console.log(`[SLFL][RETRO] Injected ${failureCode} (sessionId=${sessionId ?? "none"}, created=${isFirstOccurrence}, recurrence=${recurrenceCount})`);
+  return { created: isFirstOccurrence, recurrenceCount };
+}
+
 // ── Main post-run SLFL evaluator ─────────────────────────────────────────────
 
 export async function runPostRunHardening(
