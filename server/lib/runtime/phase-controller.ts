@@ -235,7 +235,7 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
       await storage.createAuditLog({
         sessionId,
         action: "quality_gate_result",
-        details: { passed: preGateResult.passed, issues: preGateResult.issues, checksRun: preGateResult.checksRun, refined: !!preGateResult.refinedOutput, outputModified: preGateResult.outputModified },
+        details: { passed: preGateResult.passed, issues: preGateResult.issues, checksRun: preGateResult.checksRun, hardValidationFailures: preGateResult.hardValidationFailures, refined: !!preGateResult.refinedOutput, outputModified: preGateResult.outputModified },
       });
       if (!preGateResult.passed && preGateResult.refinedOutput) {
         await storage.updateSessionStandardOutput(sessionId, preGateResult.refinedOutput);
