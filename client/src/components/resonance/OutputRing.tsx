@@ -28,8 +28,8 @@ export function OutputRing({
         const phases = cat.phases;
         const segGap = 0.04;
         const segmentAngle = (2 * Math.PI) / phases.length;
-        const ringSpeed = 0.12 + catIdx * 0.03;
-        const ringDirection = catIdx % 2 === 0 ? 1 : -1;
+        const ringSpeed = 0.03 + catIdx * 0.005;
+        const ringDirection = 1;
         const ringRotationDeg = cogRotation * ringSpeed * ringDirection;
 
         return (
