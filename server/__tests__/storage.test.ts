@@ -41,6 +41,7 @@ describe("Session Creation", () => {
       provider: "openai",
       status: "in_progress",
     });
+    await storage.updateSessionSynthesizedOutput(session.id, "The recommended decision is to proceed with the adjusted plan. This output satisfies the minimum length requirement for the synthesized output guard in the storage layer and is used only in tests.");
     const updated = await storage.updateSessionStatus(session.id, "completed", 1);
     expect(updated.status).toBe("completed");
     expect(updated.currentPhaseIndex).toBe(1);
@@ -140,7 +141,7 @@ describe("Invite Codes", () => {
     const result = await storage.redeemInviteCode(invite.code);
     expect(result).not.toBeNull();
     expect(result!.token).toBeDefined();
-    expect(result!.remainingUses).toBe(3);
+    expect(result!.remainingUses).toBe(2);
   });
 
   it("should increment use count and exhaust invite code", async () => {

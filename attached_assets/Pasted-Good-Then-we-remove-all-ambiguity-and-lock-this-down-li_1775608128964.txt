@@ -1,0 +1,319 @@
+Good. Then we remove all ambiguity and lock this down like a system spec, not advice.
+
+Below is exactly what you need to build, with zero interpretation required.
+
+⸻
+
+SYSTEM PATCH: DECISION CONSISTENCY + CONVERGENCE
+
+This is not optional. This becomes part of your core runtime.
+
+⸻
+
+PART 1 — DECISION CONVERGENCE LAYER (MANDATORY)
+
+INSERT LOCATION
+
+This layer must execute:
+
+AFTER: final synthesis
+BEFORE: output is returned or stored
+
+It is the last authority.
+
+⸻
+
+INPUTS (STRICT)
+
+The layer MUST receive:
+	1.	primary_synthesis_output (the current final answer)
+	2.	candidate_decisions[] (ALL viable decision classes generated during run)
+	3.	dominant_constraint (single canonical constraint)
+	4.	risk_profile
+	5.	execution_mode (sequential | concurrent)
+
+If any of these are missing → HARD FAIL
+
+⸻
+
+STEP 1 — DECISION ENUMERATION
+
+You MUST extract or generate this set explicitly:
+
+DECISION_SET = {
+  CANCEL,
+  DELAY,
+  RELEASE_AS_IS,
+  MODIFY_AND_RELEASE,
+  GEO_LIMIT,
+  SILENT_RELEASE,
+  PRIVATE_RELEASE
+}
+
+If fewer than 3 decisions exist → HARD FAIL (system not exploring space)
+
+⸻
+
+STEP 2 — STRUCTURAL SCORING MODEL
+
+Each decision MUST be scored using THIS EXACT MODEL:
+
+score = (
+  (reversibility * 0.30) +
+  ((1 - downside_risk) * 0.30) +
+  (control * 0.20) +
+  (feasibility * 0.10) +
+  (upside_optional * 0.10)
+)
+
+
+⸻
+
+VARIABLE DEFINITIONS (NO INTERPRETATION)
+
+All variables MUST be normalized 0–1:
+
+reversibility
+	•	1.0 = fully reversible (delay)
+	•	0.0 = irreversible (release with damage or cancel permanently)
+
+downside_risk
+	•	1.0 = catastrophic, uncontrollable damage
+	•	0.0 = negligible risk
+
+control
+	•	1.0 = outcome fully controllable internally
+	•	0.0 = outcome depends on external interpretation/platforms
+
+feasibility
+	•	1.0 = executable within constraints (72 hours)
+	•	0.0 = not executable
+
+upside_optional
+	•	1.0 = preserves future upside
+	•	0.0 = destroys future upside
+
+⸻
+
+STEP 3 — HARD CONSTRAINT OVERRIDE (CRITICAL)
+
+Before scoring is applied:
+
+IF:
+
+downside_risk >= 0.85 AND control <= 0.30
+
+THEN:
+
+RELEASE_AS_IS = INVALID
+
+No exceptions.
+
+⸻
+
+STEP 4 — DOMINANT DECISION SELECTION
+
+PRIMARY_DECISION = argmax(score)
+
+This is the ONLY allowed final answer.
+
+⸻
+
+STEP 5 — REJECTION LOGIC (MANDATORY)
+
+For EVERY other decision:
+
+You MUST output:
+
+REJECTED_DECISION:
+- name
+- score
+- exact reason for loss
+
+Reasons must map to ONE of these:
+	•	lower reversibility
+	•	higher downside risk
+	•	lower control
+	•	infeasible
+	•	destroys optionality
+
+No other language allowed.
+
+⸻
+
+STEP 6 — DIVERGENCE DETECTION
+
+IF:
+
+execution_mode == "sequential" AND "concurrent" produces different PRIMARY_DECISION
+
+THEN system MUST append:
+
+DIVERGENCE_FLAG = TRUE
+DIVERGENCE_REASON = "execution topology influenced decision weighting"
+
+
+⸻
+
+STEP 7 — OUTPUT STRUCTURE (FIXED)
+
+Output MUST follow this EXACT schema:
+
+PRIMARY_DECISION:
+<decision>
+
+JUSTIFICATION:
+<single paragraph tied ONLY to dominant constraint>
+
+REJECTED_DECISIONS:
+- <decision>: <reason>
+- <decision>: <reason>
+...
+
+DIVERGENCE:
+<true/false + reason if true>
+
+No variation allowed.
+
+⸻
+
+PART 2 — EXECUTION CONTEXT LOCK
+
+PROBLEM YOU HAVE
+
+Sequential mode → converges → final
+Concurrent mode → expands → preserves options
+
+You must neutralize this.
+
+⸻
+
+FIX
+
+Add this normalization BEFORE convergence scoring:
+
+IF execution_mode == "sequential":
+    inject_variance_factor = +0.10 to reversibility weighting
+
+This forces sequential runs to consider optionality like concurrent runs.
+
+⸻
+
+RESULT
+
+Both modes converge toward same dominant decision class.
+
+⸻
+
+PART 3 — CONSTRAINT CONSISTENCY ENFORCEMENT
+
+RULE
+
+If dominant constraint is IDENTICAL:
+
+dominant_constraint_user == dominant_constraint_admin
+
+Then allowed decisions are restricted to SAME CLASS:
+
+ALLOWED_CLASSES = {
+  STOP (cancel),
+  PAUSE (delay),
+  ADJUST (modify)
+}
+
+
+⸻
+
+HARD RULE
+
+You CANNOT output:
+	•	STOP in one run
+	•	PAUSE in another
+
+WITHOUT triggering:
+
+CONSISTENCY_VIOLATION = TRUE
+
+
+⸻
+
+IF VIOLATION OCCURS
+
+System must:
+	1.	Re-run convergence layer
+	2.	Force selection of higher reversibility option
+
+⸻
+
+PART 4 — DB SEQUENCING BUG (NON-NEGOTIABLE FIX)
+
+CURRENT ISSUE
+
+Admin run:
+	•	Marks session complete BEFORE synthesis writes
+	•	Storage guard rejects completion
+	•	Session appears failed
+
+￼
+
+⸻
+
+REQUIRED FIX
+
+Execution order MUST be:
+
+1. run phases
+2. run synthesis
+3. write synthesis output
+4. verify write success
+5. mark session complete
+
+
+⸻
+
+ENFORCEMENT
+
+Add:
+
+IF synthesis_written != TRUE:
+    block completion
+
+
+⸻
+
+RESULT
+	•	No false failures
+	•	Clean audit trail
+	•	Enterprise-safe logs
+
+⸻
+
+PART 5 — FINAL SYSTEM GUARANTEES
+
+After this patch, your system will guarantee:
+	1.	Same input → same decision class
+	2.	Multiple realities → resolved into one dominant output
+	3.	All alternatives → explained and defensible
+	4.	Execution mode → no longer changes outcome
+	5.	Logs → accurate and reliable
+
+⸻
+
+FINAL TRUTH
+
+Right now, your system is:
+
+A cognition engine
+
+After this patch, it becomes:
+
+A decision system
+
+⸻
+
+If you implement this exactly as written, there is:
+	•	no ambiguity
+	•	no interpretation
+	•	no drift
+
+And no one—legal, investor, or acquirer—can break it under pressure.

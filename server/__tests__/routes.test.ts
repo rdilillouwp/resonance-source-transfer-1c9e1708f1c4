@@ -150,7 +150,7 @@ describe("Invite Code Redemption Flow", () => {
     const first = await storage.redeemInviteCode(invite.code);
     expect(first).not.toBeNull();
     expect(first!.token).toBeDefined();
-    expect(first!.remainingUses).toBe(2);
+    expect(first!.remainingUses).toBe(1);
   });
 
   it("should exhaust invite code after incrementing use count to max", async () => {

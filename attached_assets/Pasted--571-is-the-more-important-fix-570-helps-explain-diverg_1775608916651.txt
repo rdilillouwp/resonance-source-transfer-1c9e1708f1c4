@@ -1,0 +1,146 @@
+#571 is the more important fix.
+
+#570 helps explain divergence after the fact.
+#571 fixes the actual cause of divergence before it happens.
+
+That is the clean truth.
+
+What #571 gets exactly right
+
+It correctly identifies that the split is not mainly “different intelligence,” but different runtime conditions.
+
+Your own audit says the admin path hardcodes priorOutputs: {} and fires all phases concurrently with Promise.allSettled, while the user path builds accumulated prior outputs and runs progressively. That is not a cosmetic difference. That is a different thinking environment. If one path lets Phase 16 build on Phase 5 and the other does not, they are not meaningfully equivalent even if they call the same executePhase function. That makes Root Cause 1 the dominant issue. The plan is right about that.
+
+It is also right that serializer divergence matters. If admin uses a strict serializer with no fallback and user uses a serializer with fallback, then even identical underlying decision state can surface differently. That is a real wrapper-level divergence, and your plan correctly marks it as conditional rather than primary.
+
+It is also right to fix governor tier omission, missing analytics, and the DB sequencing race. Those are not the deepest cause of “Cancel” versus “Delay,” but they absolutely contaminate comparability and trust.
+
+Priority order
+
+If you want no ambiguity, the implementation order should be:
+	1.	Fix 1 — eliminate admin phase isolation
+	2.	Fix 2 — align serializer behavior
+	3.	Fix 5 — fix DB sequencing race
+	4.	Fix 3 — pass governorTier
+	5.	Fix 4 — add analytics parity
+
+That order matters.
+
+Why:
+	•	Fix 1 changes the actual reasoning substrate.
+	•	Fix 2 changes how the reasoning is surfaced.
+	•	Fix 5 makes the result trustworthy in storage.
+	•	Fixes 3 and 4 improve parity and polish.
+
+The single biggest thing to be careful about
+
+Do not preserve concurrent admin execution for the real comparison path.
+
+Your audit already proved concurrency is not a harmless speed optimization here. It destroys cross-phase accumulation. So if admin test-run is supposed to be a truth-testing mirror of the user path, concurrent execution has to go for that path.
+
+If you still want concurrency later, it should live as a separate benchmark or stress mode, not as the “same run but admin” path.
+
+Where I would tighten #571
+
+There are four places I would make stricter before implementation.
+
+1. Do not say “OR” on Fix 1 without locking the chosen option
+
+Right now Fix 1 says either:
+	•	rewrite runTestMode to execute sequentially with accumulated prior outputs, or
+	•	replace runTestMode with runSequentialLoop
+
+That is too open-ended.
+
+You need to choose one.
+
+The safer choice is:
+	•	use the same sequential orchestration path as user runs
+
+Reason:
+every custom admin reimplementation is another place drift can return.
+
+So the instruction should be:
+	•	Admin comparison runs must use the same orchestration primitive as user runs.
+	•	Any admin-only setup must be added around that shared path, not instead of it.
+
+2. Serializer alignment must include identical input shape
+
+Not just same serializer function.
+
+Your plan says pass userInput, which is correct. But lock this down further:
+	•	same serializer
+	•	same options object shape
+	•	same decision-state preparation
+	•	same fallback behavior
+
+Otherwise you can still get subtle drift from upstream shape differences.
+
+3. The DB race fix should explicitly define the completion contract
+
+Do not just “move activeAdminTestRuns.delete.”
+
+Define the required state order exactly:
+	1.	synthesis complete
+	2.	synthesized output written
+	3.	public decision output written
+	4.	adaptive intelligence written
+	5.	only then may session status become completed
+	6.	only then may admin run be removed from active map
+
+That needs to be explicit or someone will half-fix it.
+
+4. Add a parity test as a done-condition
+
+This should not ship without a test that proves it.
+
+You need one fixture input run through:
+	•	user path
+	•	admin comparison path
+
+And the test should assert:
+	•	same dominant constraint
+	•	same decision class
+	•	same serializer used
+	•	same governor tier present
+	•	same completion ordering guarantees
+
+Not necessarily byte-identical prose, but same decision class and same reasoning frame.
+
+How #571 and #570 should relate
+
+They should not compete.
+
+They should be sequenced.
+
+First do #571
+
+That removes artificial divergence caused by wrapper mismatch.
+
+Then do #570
+
+That gives you a final authoritative convergence layer for auditability and defense.
+
+That is the right architecture:
+	•	#571 = fix the pipeline so both paths think under the same conditions
+	•	#570 = ensure final decision class is explicitly selected, scored, and explained
+
+If you do #570 without #571, you are putting a referee on top of a crooked field.
+If you do #571 without #570, you reduce divergence but still lack explicit decision arbitration.
+
+You want both. But #571 comes first.
+
+My blunt read
+
+This plan is strong.
+It is much closer to root-cause surgery than most of the other fixes you’ve shown.
+And yes, it is more important than the convergence engine as a first move.
+
+Because right now the biggest lie in the system is:
+“admin and user are the same.”
+
+Your audit shows they are not.
+
+#571 is the patch that makes that statement true again.
+
+If you want, I can turn #571 into a zero-ambiguity implementation spec in the same style as the one I gave you earlier.

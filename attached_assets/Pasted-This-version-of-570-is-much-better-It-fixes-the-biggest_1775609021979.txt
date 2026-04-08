@@ -1,0 +1,201 @@
+This version of #570 is much better.
+
+It fixes the biggest flaw in the earlier version: it no longer turns the convergence layer into a second thinker. Now it is correctly defined as a constrained referee over already-established state.
+
+That is the right design.
+
+Here is the honest read.
+
+What is now correct
+
+The strongest improvement is this line of thinking:
+	•	no fresh AI reasoning
+	•	deterministic scoring from stored state
+	•	only a constrained classification fallback if a dimension is missing
+
+That is exactly how this should work. It keeps convergence from becoming another hidden synthesis layer.
+
+The second major improvement is the release-path guard. That matters a lot. If the dominant constraint is materially the same, the engine should not suddenly “discover” that release is fine. Restricting it to resolving mainly between stop/pause classes unless stored control and downside-risk fields explicitly justify otherwise is the right safety rail.
+
+The third major improvement is dual score storage. Raw and normalized scores, plus whether normalization changed the outcome, is the difference between an auditable system and a black box. That should stay exactly as written.
+
+The fourth major improvement is your divergence definition. This is much sharper than before. You are no longer using “divergence” as a vague feeling. You are defining it as one of two concrete things:
+	•	normalization changed the winner, or
+	•	synthesized verdict class does not match convergence class
+
+That is clean.
+
+The fifth major improvement is the failure contract. Setting convergenceResult to a failed object instead of silently omitting it is absolutely the correct behavior.
+
+What still needs tightening
+
+There are still a few places I would harden further so there is truly no room for interpretation.
+
+1. Lock the exact decision classes centrally
+
+Right now you say “7 classes,” but the text names more than that in different places. You need one canonical enum and it must be shared across:
+	•	decision classifier
+	•	convergence engine
+	•	UI rendering
+	•	any serializer mapping
+
+It should be declared once and reused everywhere.
+
+For example:
+	•	CANCEL
+	•	DELAY
+	•	MODIFY_AND_RELEASE
+	•	RELEASE_AS_IS
+	•	GEO_LIMIT
+	•	SILENT_RELEASE
+	•	PRIVATE_RELEASE
+
+And then freeze it. No aliases like “PAUSE” in one place and “DELAY” in another unless one maps explicitly to the other.
+
+2. Define exactly where each score dimension comes from
+
+This is the biggest remaining ambiguity.
+
+You say the engine reads from:
+	•	synthesizedOutput
+	•	dominantConstraint
+	•	constraintSelection
+	•	decisionState.primaryRisk
+	•	adaptiveIntelligence control/feasibility signals
+
+That is directionally right, but implementation still has room to drift because “control/feasibility signals” is not yet a fixed field map.
+
+You should specify exact field precedence for each dimension.
+
+Example:
+	•	downside_risk:
+	1.	decisionState.primaryRisk.severity
+	2.	adaptiveIntelligence.riskProfile.downsideRisk
+	3.	constrained classifier fallback
+	•	control:
+	1.	adaptiveIntelligence.controlSignal
+	2.	decisionState.controlAssessment
+	3.	constrained classifier fallback
+	•	feasibility:
+	1.	adaptiveIntelligence.feasibilitySignal
+	2.	decisionState.executionFeasibility
+	3.	constrained classifier fallback
+	•	reversibility:
+	1.	deterministic lookup by decision class
+	2.	never AI-derived unless absolutely unavoidable
+	•	upside_optional:
+	1.	deterministic lookup from decision class plus existing optionality fields
+	2.	fallback only if stored state truly lacks an optionality indicator
+
+Without that precedence map, engineers can still improvise.
+
+3. Justification must be deterministic, not generated prose
+
+You wrote:
+“justification — one paragraph tied only to the dominant constraint (not free prose)”
+
+That is good, but I would tighten it further.
+
+The justification should be template-built, not synthesized.
+
+For example:
+	•	sentence 1: primary decision and dominant constraint
+	•	sentence 2: the top two score drivers
+	•	sentence 3: why nearest alternative lost
+
+That way the engine remains a referee. If you let it “write a paragraph,” even if constrained, people will eventually stretch that into another generation point.
+
+4. Typed rejection reasons need tie-breaking rules
+
+Right now rejected decisions get one of five typed reasons:
+	•	lower reversibility
+	•	higher downside risk
+	•	lower control
+	•	infeasible
+	•	destroys optionality
+
+Good, but what if more than one applies?
+
+You need a deterministic selection order for reasons.
+
+Example:
+	1.	infeasible
+	2.	higher downside risk
+	3.	lower control
+	4.	destroys optionality
+	5.	lower reversibility
+
+Or whatever order you want, but it must be fixed so the same scores always produce the same reason label.
+
+5. Evidence notes should be field-derived, not composed loosely
+
+You require evidence fields per dimension, which is excellent. But say explicitly that they must be:
+	•	copied from stored source fields, or
+	•	rendered through a fixed template using stored values
+
+Not improvised.
+
+Otherwise “evidence note” becomes another tiny prose generator.
+
+6. Add a no-overwrite enforcement test
+
+You say synthesizedOutput is never touched. Good. Make that a testable invariant:
+	•	capture synthesizedOutput hash before convergence
+	•	run convergence
+	•	assert synthesizedOutput hash unchanged
+
+That turns a design rule into an enforceable guarantee.
+
+Relationship to #571
+
+This still should not come before #571.
+
+That remains important.
+
+Reason:
+#570 gives you a referee
+#571 fixes the crooked playing field
+
+If admin and user still run under different execution wrappers, the convergence engine may hide some differences, but it will not solve the root divergence in upstream state quality.
+
+So the right sequence is still:
+	1.	#571 first
+	2.	#570 second
+
+That gives you:
+	•	same reasoning conditions upstream
+	•	explicit decision arbitration downstream
+
+That is the strong architecture.
+
+My recommended additions to “Done looks like”
+
+I would add these:
+	•	convergenceResult.sourceFieldsUsed array listing exactly which stored fields were used for scoring each dimension
+	•	preNormalizationWinner and postNormalizationWinner
+	•	synthesizedVerdictClass
+	•	classificationFallbackUsed: boolean
+	•	classificationFallbackFields: string[]
+
+Those fields will save you later when you are debugging why a result landed where it did.
+
+Bottom line
+
+This version is good.
+Much better than the earlier convergence-engine draft.
+It is now philosophically correct.
+
+It treats convergence as:
+	•	deterministic
+	•	auditable
+	•	non-generative
+	•	non-destructive
+
+That is what you want.
+
+The only thing left is to remove the last implementation ambiguity around:
+	•	exact field precedence
+	•	deterministic justification construction
+	•	deterministic rejection-reason selection
+
+Once those are locked, this becomes strong enough to implement.
