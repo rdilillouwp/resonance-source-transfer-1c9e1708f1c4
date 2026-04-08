@@ -459,9 +459,11 @@ describe("Task-584 Test-D: spine with unsupported concrete entities → hard-fai
   });
 });
 
-describe("Task-584 Test-E: named entity organizational suffix guard", () => {
-  // detectUnsupportedConcreteEntities fires when a thin spine includes an org-suffix pattern
-  // ("Tesla Inc.", "Boeing Corp.", etc.) that does not appear in the user input.
+describe("Task-584 Test-E: named entity guard — org-suffix and multi-word proper nouns", () => {
+  // detectUnsupportedConcreteEntities fires for:
+  //   (a) org-suffix patterns: "Tesla Inc.", "Boeing Corp.", etc.
+  //   (b) multi-word capitalized sequences (5+ chars each) not in user input and not in analysis allowlist.
+  // Input has 6 entities so shortInputBypass (≤4 entities) does not apply.
   const INPUT_NO_COMPANY =
     "Should I accept the acquisition offer from the private equity firm?";
 
@@ -528,5 +530,46 @@ describe("Task-584 Test-E: named entity organizational suffix guard", () => {
     );
     expect(result.passed).toBe(false);
     expect(result.enforcement_verdict).toBe("degraded");
+  });
+
+  it("thin spine with multi-word proper noun (Tesla Motors) not in input → hard-fail", () => {
+    // spineEntities: {tesla, motors} = 2 → thin; multiCapRe fires on "Tesla Motors"
+    // "tesla motors" not in ANALYSIS_PHRASE_ALLOWLIST and not in input → hard-fail
+    const result = validateSpineIntegrity(
+      "Tesla Motors.",
+      INPUT_NO_COMPANY,
+      [],
+      false,
+      "abstract_reasoning",
+    );
+    expect(result.passed).toBe(false);
+    expect(result.enforcement_verdict).toBe("fail");
+  });
+
+  it("thin spine with allowlisted multi-word analysis phrase (Adversarial Challenge) → soft-demote not hard-fail", () => {
+    // "Adversarial Challenge" IS in ANALYSIS_PHRASE_ALLOWLIST → multiCapRe does not flag it
+    // Result: soft-demote to degraded (grounding failed but no concrete fabrication detected)
+    const result = validateSpineIntegrity(
+      "Adversarial Challenge.",
+      INPUT_NO_COMPANY,
+      [],
+      false,
+      "abstract_reasoning",
+    );
+    expect(result.enforcement_verdict).not.toBe("fail");
+    expect(result.enforcement_verdict).toBe("degraded");
+  });
+
+  it("thin spine with multi-word name present in user input → not hard-fail", () => {
+    // If "tesla motors" appears in user input, multiCapRe should not flag it
+    const inputMentionsTesla = "Should I accept Tesla Motors offer or the private equity firm offer?";
+    const result = validateSpineIntegrity(
+      "Tesla Motors.",
+      inputMentionsTesla,
+      [],
+      false,
+      "abstract_reasoning",
+    );
+    expect(result.enforcement_verdict).not.toBe("fail");
   });
 });

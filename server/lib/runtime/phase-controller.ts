@@ -5,6 +5,14 @@ import { computeCanonicalStepHash, hashText, CURRENT_PROOF_VERSION } from "./pro
 import type { ProtocolDefinition, PhaseExecutionContext, PhaseExecutionResult, PhaseCompletionSignal, PhaseCompletionStatus, AnalysisTypeSelection } from "./types";
 import { PACKAGING_PHASE_IDS } from "./types";
 import { logSessionEvent, logRuntimeSpine } from "./audit-logger";
+import {
+  buildSpineEnforcementFailPayload,
+  buildSpineEnforcementSoftDemotePayload,
+  buildSemanticEnforcementFailPayload,
+  buildFinalEnforcementBlockPayload,
+  buildCognitiveHeartbeatPayload,
+  buildDeterministicCognitionHeartbeatPayload,
+} from "./enforcement-event-builders";
 import { extractSpineFromOutput, formatSpineForContext, validateSpineIntegrity, type RuntimeSpine, type PhaseGroundingMode } from "./spine-generator";
 import { checkInterPhaseCoherence } from "./semantic-coherence-checker";
 import { getPhaseClassification, isRequiredPhase, type PhaseSkipRecord, type PhaseSkipReason } from "./phase-classification";
@@ -19,6 +27,7 @@ import { getMemoryContext } from "../memory-gate";
 import { createHash } from "crypto";
 import { createInitialDecisionState, mergeStateDelta, extractStateDeltaFromPhaseOutput, DecisionTerminalState, type DecisionState, type StateTransitionRecord } from "./decision-state";
 import { runDeterministicCognitionPipeline, validateCognitionStateIntegrity } from "./deterministic-cognition";
+import { createCognitiveCommitToken } from "./cognitive-commit-token";
 import { detectPhaseCorruption, buildCorruptionRetryContext, createRunIntegrity, validateTerminalTruth, MAX_CORRUPTION_RECOVERY_ATTEMPTS, type RunIntegrity } from "./corruption-detector";
 import { isEnhancingPhase } from "./sufficiency-gate";
 import type { DeliveryState } from "./delivery-gate";
@@ -2749,11 +2758,9 @@ async function advanceSessionInner(
 
       if (!bypassCheck.bypass) {
         // Heartbeat: emitted before any provider call so the client sees activity immediately.
-        logSessionEvent(sessionId, "cognitive_modeling_started", {
-          phaseId: currentPhase.id,
-          substep: "hypothesis_generation",
-          governorTier: cognitiveRouting.cognitiveTier,
-        }).catch(() => {});
+        logSessionEvent(sessionId, "cognitive_modeling_started",
+          buildCognitiveHeartbeatPayload(currentPhase.id, cognitiveRouting.cognitiveTier))
+          .catch(() => {});
 
         // Hard timeout: if the full cognitive pipeline (hypothesis → adversarial →
         // consequence sim → knowledge confidence) does not complete within 25 seconds,
@@ -2766,13 +2773,10 @@ async function advanceSessionInner(
         //   cognitiveTimedOut=true is set simultaneously by the timeout winner to prevent
         //   new intermediate writes from starting after the timeout has fired.
         const COGNITIVE_TIMEOUT_MS = 25_000;
-        let cognitiveTimedOut = false;
-        let cognitiveWinner: "pipeline" | "timeout" | null = null;
-        const claimCognitiveWrite = (who: "pipeline" | "timeout"): boolean => {
-          if (cognitiveWinner !== null) return false;
-          cognitiveWinner = who;
-          return true;
-        };
+        const cogToken = createCognitiveCommitToken();
+        // Legacy shorthand kept for the intermediate write guards below.
+        // cogToken.timedOut is set synchronously by the timeout winner before any await.
+        const isCognitiveTimedOut = () => cogToken.timedOut;
 
         const cognitiveWork = (async () => {
         const cognitiveStartTs = Date.now();
@@ -2864,7 +2868,7 @@ async function advanceSessionInner(
         let knowledgeConfidence: KnowledgeConfidence | null = null;
         try {
           knowledgeConfidence = computeKnowledgeConfidence(problemModel, hypothesisResult, adversarialResult, uncertaintyMap);
-          if (!cognitiveTimedOut) {
+          if (!isCognitiveTimedOut()) {
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
               knowledgeConfidence,
             });
@@ -2888,7 +2892,7 @@ async function advanceSessionInner(
         if (hypothesisResult && hypothesisResult.hypotheses.length > 0) {
           try {
             consequenceSimulation = await generateConsequenceSimulation(userInput, problemModel, hypothesisResult, metaConclusionText);
-            if (!cognitiveTimedOut) {
+            if (!isCognitiveTimedOut()) {
               await storage.updateSessionAdaptiveIntelligence(sessionId, {
                 consequenceSimulation,
               });
@@ -2907,7 +2911,7 @@ async function advanceSessionInner(
         } else if (metaConclusionText) {
           try {
             consequenceSimulation = await generateConsequenceSimulation(userInput, problemModel, null, metaConclusionText);
-            if (!cognitiveTimedOut) {
+            if (!isCognitiveTimedOut()) {
               await storage.updateSessionAdaptiveIntelligence(sessionId, { consequenceSimulation });
               console.log(`[CONSEQUENCE-SIM] Session ${sessionId}: meta-conclusion only — status=${consequenceSimulation.status}`);
             }
@@ -2931,7 +2935,7 @@ async function advanceSessionInner(
             uncertaintyMap,
           );
 
-          if (!cognitiveTimedOut) {
+          if (!isCognitiveTimedOut()) {
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
               epistemicGrounding: {
                 claimRegistry: evidenceGroundingResult.claimRegistry,
@@ -2970,7 +2974,7 @@ async function advanceSessionInner(
         } catch (egErr: unknown) {
           const egErrMsg = egErr instanceof Error ? egErr.message : String(egErr);
           console.error(`[EPISTEMIC-GROUNDING] Session ${sessionId}: Evidence grounding failed — setting conservative state:`, egErrMsg);
-          if (!cognitiveTimedOut) {
+          if (!isCognitiveTimedOut()) {
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
               epistemicGrounding: {
                 epistemicGroundingPassed: false,
@@ -3024,7 +3028,7 @@ async function advanceSessionInner(
           const failMsg = `Four-layer enforcement HARD FAIL: missing/failed layers: ${missingLayers.join(", ")}`;
           cognitiveBlockers.push(failMsg);
           console.error(`[FOUR-LAYER-ENFORCEMENT] Session ${sessionId}: ${failMsg}`);
-          if (!cognitiveTimedOut) {
+          if (!isCognitiveTimedOut()) {
             await storage.createAuditLog({
               sessionId,
               action: "four_layer_enforcement_hard_fail",
@@ -3040,7 +3044,7 @@ async function advanceSessionInner(
         // claimed ("timeout"), pipelineWon=false and ALL remaining writes are discarded.
         // If pipeline claims first, the timeout's claimCognitiveWrite("timeout") returns false
         // and the timeout branch is skipped entirely after the race resolves.
-        const pipelineWon = claimCognitiveWrite("pipeline");
+        const pipelineWon = cogToken.claim("pipeline");
         if (pipelineWon) {
           await storage.updateSessionAdaptiveIntelligence(sessionId, {
             ...(fourLayerHardFailed ? {
@@ -3106,15 +3110,15 @@ async function advanceSessionInner(
           cognitiveWork,
           new Promise<void>(resolve => setTimeout(() => {
             // Synchronously claim the write slot and mark timed-out — no await between check and set.
-            cognitiveTimedOut = true;
-            claimCognitiveWrite("timeout");
+            cogToken.markTimedOut();
+            cogToken.claim("timeout");
             resolve();
           }, COGNITIVE_TIMEOUT_MS)),
         ]);
 
         // cognitiveWinner is set by whichever side (pipeline or timeout) synchronously claimed
         // the commit token first. The other side is permanently locked out of writing state.
-        if (cognitiveWinner === "timeout") {
+        if (cogToken.winner === "timeout") {
           console.warn(`[COGNITIVE-TIMEOUT] Session ${sessionId}: Pipeline timed out after ${COGNITIVE_TIMEOUT_MS / 1000}s — committing fallback and advancing`);
           await storage.updateSessionAdaptiveIntelligence(sessionId, {
             cognitiveModelingResult: {
@@ -3219,10 +3223,9 @@ async function advanceSessionInner(
 
   if (currentPhaseIndex === 0 && !sessionAI.deterministicCognition) {
     try {
-      logSessionEvent(sessionId, "deterministic_cognition_started", {
-        sessionId,
-        governorTier,
-      }).catch(() => {});
+      logSessionEvent(sessionId, "deterministic_cognition_started",
+        buildDeterministicCognitionHeartbeatPayload(sessionId, governorTier))
+        .catch(() => {});
       const cognitionResult = await runDeterministicCognitionPipeline(sessionId, userInput, governorTier);
       if (!cognitionResult.bypassed) {
         const integrityCheck = validateCognitionStateIntegrity(cognitionResult.state);
@@ -4106,27 +4109,12 @@ async function advanceSessionInner(
           if (phaseRequired && !isGroundingSoftDemote) {
             phaseEnforcementFailed = true;
             console.error(`[SPINE-INTEGRITY-GATE] Session ${sessionId} phase ${currentPhase.id}: MERGE_SKIPPED — integrity=${spineIntegrity.enforcement_verdict}, grounding=${spineIntegrity.entityGroundingPassed}, contradiction=${spineIntegrity.contradictionDetected}`);
-            await logSessionEvent(sessionId, "spine_enforcement_gate_triggered", {
-              phaseId: currentPhase.id,
-              enforcement_verdict: spineIntegrity.enforcement_verdict,
-              entityGroundingPassed: spineIntegrity.entityGroundingPassed,
-              contradictionDetected: spineIntegrity.contradictionDetected,
-              entityOverlapRatio: spineIntegrity.entityOverlapRatio,
-              classification: "REQUIRED_ENFORCEMENT_PHASE",
-              mergeSkipped: true,
-              detailed_status: "MERGE_SKIPPED",
-            });
+            await logSessionEvent(sessionId, "spine_enforcement_gate_triggered",
+              buildSpineEnforcementFailPayload(currentPhase.id, spineIntegrity));
           } else if (phaseRequired && isGroundingSoftDemote) {
             console.warn(`[SPINE-INTEGRITY-GATE] Session ${sessionId} phase ${currentPhase.id}: grounding soft-demote on REQUIRED phase — advisory only, not blocking — overlap=${(spineIntegrity.entityOverlapRatio * 100).toFixed(1)}%`);
-            await logSessionEvent(sessionId, "spine_enforcement_gate_triggered", {
-              phaseId: currentPhase.id,
-              enforcement_verdict: spineIntegrity.enforcement_verdict,
-              entityGroundingPassed: spineIntegrity.entityGroundingPassed,
-              contradictionDetected: spineIntegrity.contradictionDetected,
-              entityOverlapRatio: spineIntegrity.entityOverlapRatio,
-              classification: "REQUIRED_ENFORCEMENT_PHASE",
-              executionBlocked: false,
-            });
+            await logSessionEvent(sessionId, "spine_enforcement_gate_triggered",
+              buildSpineEnforcementSoftDemotePayload(currentPhase.id, spineIntegrity));
           } else {
             console.warn(`[SPINE-INTEGRITY] Session ${sessionId} phase ${currentPhase.id}: integrity=${spineIntegrity.enforcement_verdict} (optional phase — advisory only)`);
           }
@@ -4376,14 +4364,8 @@ async function advanceSessionInner(
         if (enforcementVerdict === "fail" && isRequiredPhase(currentPhase.id)) {
           phaseEnforcementFailed = true;
           console.error(`[SEMANTIC-VERIFY-GATE] Session ${sessionId} phase ${currentPhase.id}: MERGE_SKIPPED — verdict=${semanticResult.verdict}, coherence=${semanticResult.coherenceScore}/10. Required phase semantic validation did not pass.`);
-          await logSessionEvent(sessionId, "semantic_enforcement_gate_failed", {
-            phaseId: currentPhase.id,
-            verdict: semanticResult.verdict,
-            coherenceScore: semanticResult.coherenceScore,
-            classification: "REQUIRED_ENFORCEMENT_PHASE",
-            mergeSkipped: true,
-            detailed_status: "MERGE_SKIPPED",
-          });
+          await logSessionEvent(sessionId, "semantic_enforcement_gate_failed",
+            buildSemanticEnforcementFailPayload(currentPhase.id, semanticResult.verdict, semanticResult.coherenceScore));
         }
       } catch (semErr: unknown) {
         const semErrMsg = semErr instanceof Error ? semErr.message : String(semErr);
@@ -4419,7 +4401,8 @@ async function advanceSessionInner(
       storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[ENFORCEMENT-GATE] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
     } else if (phaseEnforcementFailed) {
       console.warn(`[ENFORCEMENT-GATE] Session ${sessionId} phase ${currentPhase.id}: Enforcement gate failed on REQUIRED phase — MERGE_SKIPPED, output degraded`);
-      await logSessionEvent(sessionId, "enforcement_gate_merge_blocked", { phaseId: currentPhase.id, detailed_status: "MERGE_SKIPPED" });
+      await logSessionEvent(sessionId, "enforcement_gate_merge_blocked",
+        buildFinalEnforcementBlockPayload(currentPhase.id));
       storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[ENFORCEMENT-GATE] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
         enforcementGateFailures: [

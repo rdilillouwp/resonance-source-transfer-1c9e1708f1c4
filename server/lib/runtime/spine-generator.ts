@@ -72,13 +72,52 @@ function detectUnsupportedConcreteEntities(spineText: string, userInput: string)
   }
 
   // Named entities with organizational suffixes (e.g. "Boeing Corp.", "Tesla Inc.", "Acme LLC").
-  // These are specific proper-name markers that strongly indicate a fabricated reference when
-  // not mentioned in user input. Only flag the base name to avoid matching issues.
   const orgSuffixRe = /\b([A-Z][a-zA-Z]{2,}(?:\s+[A-Z][a-zA-Z]{2,})?)\s+(?:Inc|LLC|Corp|Ltd|Co|GmbH|AG|PLC|SA)\.?\b/g;
   const inputLower = userInput.toLowerCase();
   while ((m = orgSuffixRe.exec(spineText)) !== null) {
     const baseName = m[1].toLowerCase();
     if (!inputLower.includes(baseName)) return true;
+  }
+
+  // Multi-word proper noun sequences: 2+ consecutive capitalized words (5+ chars each)
+  // not present in user input. Common in fabricated named entities (people, orgs, places).
+  // An allowlist of known RESONANCE analysis phrase pairs prevents false positives.
+  const ANALYSIS_PHRASE_ALLOWLIST = new Set([
+    "adversarial challenge", "adversarial pressure", "adversarial risk",
+    "knowledge confidence", "knowledge gap", "knowledge base",
+    "epistemic grounding", "epistemic uncertainty", "epistemic failure",
+    "consequence simulation", "consequence mapping",
+    "cognitive modeling", "cognitive failure", "cognitive load",
+    "uncertainty mapping", "uncertainty threshold",
+    "constraint hierarchy", "constraint violation",
+    "decision convergence", "decision space", "decision reversal", "decision matrix",
+    "structural integrity", "structural failure",
+    "trust impact", "trust erosion",
+    "evidence grounding", "evidence completeness", "evidence coverage",
+    "semantic verification", "semantic coherence",
+    "spine integrity", "phase output", "phase execution",
+    "four layer", "layer enforcement",
+    "composite confidence", "factual certainty",
+    "inference stability", "inference failure",
+    "contradiction pressure", "contradiction detected",
+    "certification eligible", "certification failure",
+    "adaptive intelligence", "adaptive routing",
+    "temporal pressure", "temporal constraint",
+    "regulatory risk", "regulatory constraint",
+    "reputational risk", "reputational damage",
+    "operational risk", "operational failure",
+    "financial pressure", "financial risk",
+    "strategic pressure", "strategic risk",
+    "hypothesis generation", "hypothesis testing",
+    "mitigation pathway", "mitigation strategy",
+    "probability distribution", "probability threshold",
+    "sensitivity analysis", "resilience threshold",
+  ]);
+
+  const multiCapRe = /\b([A-Z][a-zA-Z]{4,}(?:\s+[A-Z][a-zA-Z]{4,})+)\b/g;
+  while ((m = multiCapRe.exec(spineText)) !== null) {
+    const seq = m[0].toLowerCase();
+    if (!ANALYSIS_PHRASE_ALLOWLIST.has(seq) && !inputLower.includes(seq)) return true;
   }
 
   return false;

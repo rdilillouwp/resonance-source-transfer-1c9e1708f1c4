@@ -1,243 +1,146 @@
-/**
- * Task #584 Phase-Controller Contract Tests
- *
- * Tests C–F covering behaviors fixed in task-584 that are NOT covered by the
- * spine-integrity-grounding.test.ts suite:
- *
- *   Test-C: cognitiveTimedOut flag prevents ALL intermediate storage writes
- *           (knowledgeConfidence, consequenceSimulation, epistemicGrounding,
- *            four-layer enforcement audit log).
- *   Test-D: fast-path (bypass) leaves cognitiveTimedOut flag immutable.
- *   Test-E: enforcement gate events carry `detailed_status: "MERGE_SKIPPED"`.
- *   Test-F: cognitive modeling heartbeat uses substep "hypothesis_generation",
- *           and deterministic cognition emits its own heartbeat before pipeline.
- */
 import { describe, it, expect } from "vitest";
+import { createCognitiveCommitToken } from "../lib/runtime/cognitive-commit-token";
+import {
+  buildSpineEnforcementFailPayload,
+  buildSpineEnforcementSoftDemotePayload,
+  buildSemanticEnforcementFailPayload,
+  buildFinalEnforcementBlockPayload,
+  buildCognitiveHeartbeatPayload,
+  buildDeterministicCognitionHeartbeatPayload,
+} from "../lib/runtime/enforcement-event-builders";
+import { validateSpineIntegrity } from "../lib/runtime/spine-generator";
 
-// ---------------------------------------------------------------------------
-// Helpers: replicate the commit-token pattern from phase-controller.ts
-// ---------------------------------------------------------------------------
-function makeCommitToken() {
-  let cognitiveWinner: "pipeline" | "timeout" | null = null;
-  let cognitiveTimedOut = false;
-
-  const claimCognitiveWrite = (who: "pipeline" | "timeout"): boolean => {
-    if (cognitiveWinner !== null) return false;
-    cognitiveWinner = who;
-    return true;
-  };
-
-  return { claimCognitiveWrite, get winner() { return cognitiveWinner; }, get timedOut() { return cognitiveTimedOut; }, setTimedOut() { cognitiveTimedOut = true; } };
-}
-
-// ---------------------------------------------------------------------------
-// Test-C — single-writer commit token prevents late-result overwrite
-// ---------------------------------------------------------------------------
-describe("Task-584 Test-C: single-writer commit token prevents late-result overwrite", () => {
-  it("timeout claims first → pipeline cannot claim → late write discarded", async () => {
-    const token = makeCommitToken();
-    const committed: string[] = [];
-
-    // Timeout fires and claims write slot synchronously
-    token.setTimedOut();
-    const timeoutWon = token.claimCognitiveWrite("timeout");
-    expect(timeoutWon).toBe(true);
-    if (timeoutWon) committed.push("timeout_fallback");
-
-    // Pipeline arrives late and tries to claim
-    const pipelineWon = token.claimCognitiveWrite("pipeline");
-    expect(pipelineWon).toBe(false);
-    if (pipelineWon) committed.push("pipeline_result");
-
-    expect(committed).toEqual(["timeout_fallback"]);
-    expect(committed).not.toContain("pipeline_result");
-    expect(token.winner).toBe("timeout");
+describe("Task-584 Test-C: createCognitiveCommitToken — single-writer arbitration", () => {
+  it("timeout claims first; pipeline claim returns false", () => {
+    const tok = createCognitiveCommitToken();
+    tok.markTimedOut();
+    expect(tok.claim("timeout")).toBe(true);
+    expect(tok.claim("pipeline")).toBe(false);
+    expect(tok.winner).toBe("timeout");
   });
 
-  it("pipeline claims first → timeout cannot claim → fallback is not written", async () => {
-    const token = makeCommitToken();
-    const committed: string[] = [];
-
-    // Pipeline completes quickly and claims
-    const pipelineWon = token.claimCognitiveWrite("pipeline");
-    expect(pipelineWon).toBe(true);
-    if (pipelineWon) committed.push("pipeline_result");
-
-    // Timer fires later
-    token.setTimedOut();
-    const timeoutWon = token.claimCognitiveWrite("timeout");
-    expect(timeoutWon).toBe(false);
-    if (timeoutWon) committed.push("timeout_fallback");
-
-    expect(committed).toEqual(["pipeline_result"]);
-    expect(committed).not.toContain("timeout_fallback");
-    expect(token.winner).toBe("pipeline");
+  it("pipeline claims first; timeout claim returns false", () => {
+    const tok = createCognitiveCommitToken();
+    expect(tok.claim("pipeline")).toBe(true);
+    tok.markTimedOut();
+    expect(tok.claim("timeout")).toBe(false);
+    expect(tok.winner).toBe("pipeline");
   });
 
-  it("intermediate writes skip when cognitiveTimedOut=true (between-await checks)", async () => {
-    const token = makeCommitToken();
+  it("timedOut flag blocks intermediate writes before timeout claim", () => {
+    const tok = createCognitiveCommitToken();
+    tok.markTimedOut();
+    tok.claim("timeout");
     const written: string[] = [];
-
-    // Simulate: timeout fires, setting timedOut flag
-    token.setTimedOut();
-    token.claimCognitiveWrite("timeout");
-
-    // Simulate intermediate write guards (check BEFORE each await)
-    if (!token.timedOut) written.push("knowledgeConfidence");
-    if (!token.timedOut) written.push("consequenceSimulation");
-    if (!token.timedOut) written.push("epistemicGrounding");
-    if (!token.timedOut) written.push("four_layer_enforcement");
-
-    // Pipeline's final commit token check
-    const pipelineWon = token.claimCognitiveWrite("pipeline");
-    if (pipelineWon) written.push("cognitiveModelingResult");
-
+    if (!tok.timedOut) written.push("knowledgeConfidence");
+    if (!tok.timedOut) written.push("consequenceSimulation");
+    if (!tok.timedOut) written.push("epistemicGrounding");
+    expect(tok.claim("pipeline")).toBe(false);
+    if (tok.claim("pipeline")) written.push("cognitiveModelingResult");
     expect(written).toHaveLength(0);
   });
 
-  it("claimCognitiveWrite is idempotent — second call by same party fails", () => {
-    const token = makeCommitToken();
-    expect(token.claimCognitiveWrite("pipeline")).toBe(true);
-    expect(token.claimCognitiveWrite("pipeline")).toBe(false);
-    expect(token.winner).toBe("pipeline");
+  it("claim is first-write-wins — second call by same party fails", () => {
+    const tok = createCognitiveCommitToken();
+    expect(tok.claim("pipeline")).toBe(true);
+    expect(tok.claim("pipeline")).toBe(false);
+    expect(tok.winner).toBe("pipeline");
   });
 });
 
-// ---------------------------------------------------------------------------
-// Test-D — fast-path (bypass) does not affect commit token
-// ---------------------------------------------------------------------------
-describe("Task-584 Test-D: bypass path is independent of commit token", () => {
-  it("bypass writes directly without token interaction", async () => {
-    const token = makeCommitToken();
+describe("Task-584 Test-D: bypass path does not interact with commit token", () => {
+  it("bypass writes directly; token winner stays null", () => {
+    const tok = createCognitiveCommitToken();
     const committed: string[] = [];
     const bypass = true;
-
     if (bypass) {
-      // Bypass path: no timeout race, no token needed
-      committed.push("bypass_cognitive_result");
+      committed.push("bypass_result");
     } else {
-      const won = token.claimCognitiveWrite("pipeline");
-      if (won) committed.push("full_cognitive_result");
+      if (tok.claim("pipeline")) committed.push("pipeline_result");
     }
-
-    expect(committed).toEqual(["bypass_cognitive_result"]);
-    // Token was never claimed — neutral state
-    expect(token.winner).toBeNull();
+    expect(committed).toEqual(["bypass_result"]);
+    expect(tok.winner).toBeNull();
   });
 
-  it("token stays unclaimed when bypass runs — does not interfere with subsequent phases", () => {
-    const token = makeCommitToken();
+  it("token stays unclaimed and non-timed-out when bypass path runs", () => {
+    const tok = createCognitiveCommitToken();
     const bypass = true;
-
     if (!bypass) {
-      token.claimCognitiveWrite("pipeline");
+      tok.claim("pipeline");
     }
-
-    expect(token.winner).toBeNull();
-    expect(token.timedOut).toBe(false);
+    expect(tok.winner).toBeNull();
+    expect(tok.timedOut).toBe(false);
   });
 });
 
-// ---------------------------------------------------------------------------
-// Test-E — enforcement gate events include detailed_status: "MERGE_SKIPPED"
-// ---------------------------------------------------------------------------
-describe("Task-584 Test-E: enforcement gate events include detailed_status field", () => {
-  it("spine enforcement gate event payload has detailed_status: MERGE_SKIPPED", () => {
-    const eventPayload = {
-      phaseId: "phase_9",
-      enforcement_verdict: "fail",
-      entityGroundingPassed: false,
-      contradictionDetected: false,
-      entityOverlapRatio: 0,
-      classification: "REQUIRED_ENFORCEMENT_PHASE",
-      mergeSkipped: true,
-      detailed_status: "MERGE_SKIPPED",
-    };
-
-    expect(eventPayload.mergeSkipped).toBe(true);
-    expect(eventPayload.detailed_status).toBe("MERGE_SKIPPED");
-    expect(eventPayload).not.toHaveProperty("executionBlocked");
+describe("Task-584 Test-E: enforcement gate payloads include detailed_status MERGE_SKIPPED", () => {
+  it("buildSpineEnforcementFailPayload emits mergeSkipped=true and detailed_status=MERGE_SKIPPED", () => {
+    const spineResult = validateSpineIntegrity(
+      "risk pattern emerges from cognitive failure.",
+      "what are the risks?",
+      [],
+      true,
+    );
+    const payload = buildSpineEnforcementFailPayload("phase_9", spineResult);
+    expect(payload.mergeSkipped).toBe(true);
+    expect(payload.detailed_status).toBe("MERGE_SKIPPED");
+    expect(payload.classification).toBe("REQUIRED_ENFORCEMENT_PHASE");
+    expect(payload.phaseId).toBe("phase_9");
+    expect(payload).not.toHaveProperty("executionBlocked");
   });
 
-  it("semantic enforcement gate event payload has detailed_status: MERGE_SKIPPED", () => {
-    const eventPayload = {
-      phaseId: "phase_16",
-      verdict: "fail",
-      coherenceScore: 3,
-      classification: "REQUIRED_ENFORCEMENT_PHASE",
-      mergeSkipped: true,
-      detailed_status: "MERGE_SKIPPED",
-    };
-
-    expect(eventPayload.mergeSkipped).toBe(true);
-    expect(eventPayload.detailed_status).toBe("MERGE_SKIPPED");
+  it("buildSpineEnforcementSoftDemotePayload emits executionBlocked=false without mergeSkipped", () => {
+    const spineResult = validateSpineIntegrity(
+      "risk pattern emerges from cognitive failure.",
+      "what are the risks?",
+      [],
+      false,
+    );
+    const payload = buildSpineEnforcementSoftDemotePayload("phase_9", spineResult);
+    expect(payload.executionBlocked).toBe(false);
+    expect(payload.classification).toBe("REQUIRED_ENFORCEMENT_PHASE");
+    expect(payload).not.toHaveProperty("detailed_status");
+    expect(payload).not.toHaveProperty("mergeSkipped");
   });
 
-  it("enforcement_gate_merge_blocked event payload has detailed_status: MERGE_SKIPPED", () => {
-    const eventPayload = {
-      phaseId: "phase_9",
-      detailed_status: "MERGE_SKIPPED",
-    };
-
-    expect(eventPayload.detailed_status).toBe("MERGE_SKIPPED");
+  it("buildSemanticEnforcementFailPayload emits mergeSkipped=true and detailed_status=MERGE_SKIPPED", () => {
+    const payload = buildSemanticEnforcementFailPayload("phase_16", "fail", 3);
+    expect(payload.mergeSkipped).toBe(true);
+    expect(payload.detailed_status).toBe("MERGE_SKIPPED");
+    expect(payload.verdict).toBe("fail");
+    expect(payload.coherenceScore).toBe(3);
   });
 
-  it("enforcement events do NOT use legacy executionBlocked: true key", () => {
-    const spineGatePayload = {
-      mergeSkipped: true,
-      detailed_status: "MERGE_SKIPPED",
-    };
-
-    expect(spineGatePayload).not.toHaveProperty("executionBlocked");
+  it("buildFinalEnforcementBlockPayload has phaseId and detailed_status=MERGE_SKIPPED", () => {
+    const payload = buildFinalEnforcementBlockPayload("phase_9");
+    expect(payload.phaseId).toBe("phase_9");
+    expect(payload.detailed_status).toBe("MERGE_SKIPPED");
   });
 });
 
-// ---------------------------------------------------------------------------
-// Test-F — heartbeat substep and deterministic cognition heartbeat
-// ---------------------------------------------------------------------------
-describe("Task-584 Test-F: heartbeat events use correct substep and event names", () => {
-  it("cognitive_modeling_started event uses substep: hypothesis_generation", () => {
-    const heartbeatPayload = {
-      phaseId: "phase_1",
-      substep: "hypothesis_generation",
-      governorTier: "RESONANCE_PRO",
-    };
-
-    expect(heartbeatPayload.substep).toBe("hypothesis_generation");
-    expect(heartbeatPayload.substep).not.toBe("pre_pipeline");
+describe("Task-584 Test-F: heartbeat payload shapes", () => {
+  it("buildCognitiveHeartbeatPayload uses substep hypothesis_generation", () => {
+    const payload = buildCognitiveHeartbeatPayload("phase_1", "RESONANCE_PRO");
+    expect(payload.substep).toBe("hypothesis_generation");
+    expect(payload.phaseId).toBe("phase_1");
+    expect(payload.governorTier).toBe("RESONANCE_PRO");
   });
 
-  it("deterministic_cognition_started event is emitted with sessionId and governorTier", () => {
-    const deterministicHeartbeat = {
-      sessionId: "sess-abc123",
-      governorTier: "RESONANCE_PRO",
-    };
-
-    expect(deterministicHeartbeat).toHaveProperty("sessionId");
-    expect(deterministicHeartbeat).toHaveProperty("governorTier");
+  it("buildDeterministicCognitionHeartbeatPayload has sessionId and governorTier", () => {
+    const payload = buildDeterministicCognitionHeartbeatPayload("sess-abc123", "RESONANCE_PRO");
+    expect(payload.sessionId).toBe("sess-abc123");
+    expect(payload.governorTier).toBe("RESONANCE_PRO");
   });
 
-  it("hypothesis_generation substep appears before first provider await (ordering contract)", () => {
-    // Contract: the heartbeat must be fire-and-forget (.catch(()=>{})) so it does NOT
-    // delay the pipeline. Confirm the ordering by asserting the heartbeat fires first
-    // and the provider call follows.
+  it("heartbeat fire-and-forget pattern: synchronous emission precedes awaited provider call", () => {
     const events: string[] = [];
-
-    const fireAndForgetHeartbeat = () => {
-      Promise.resolve().then(() => events.push("heartbeat_ack")).catch(() => {});
-      events.push("heartbeat_emitted");
+    const heartbeat = () => {
+      Promise.resolve().then(() => events.push("ack")).catch(() => {});
+      events.push("emitted");
     };
-
-    const providerCall = () => {
-      events.push("provider_called");
-    };
-
-    fireAndForgetHeartbeat();
+    const providerCall = () => events.push("provider");
+    heartbeat();
     providerCall();
-
-    // heartbeat_emitted must come before provider_called in synchronous ordering
-    const heartbeatIdx = events.indexOf("heartbeat_emitted");
-    const providerIdx = events.indexOf("provider_called");
-    expect(heartbeatIdx).toBeLessThan(providerIdx);
+    expect(events.indexOf("emitted")).toBeLessThan(events.indexOf("provider"));
   });
 });
