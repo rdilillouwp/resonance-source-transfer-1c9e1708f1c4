@@ -18486,7 +18486,15 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       return res.status(422).json({ error: "Could not find original session input and no scenarioText fallback provided." });
     }
 
-    const results: Array<{ code: string; created: boolean; recurrenceCount: number }> = [];
+    // Validate that all triggerReasons keys belong to failureCodes (spec 2.3)
+    if (triggerReasons) {
+      const invalidKeys = Object.keys(triggerReasons).filter(k => !failureCodes.includes(k as FailureCode));
+      if (invalidKeys.length > 0) {
+        return res.status(400).json({ error: `triggerReasons contains keys not in failureCodes: ${invalidKeys.join(", ")}` });
+      }
+    }
+
+    const results: Array<{ code: string; created: boolean; recurrenceCount: number; deduped: boolean }> = [];
 
     for (const code of failureCodes) {
       const reason = triggerReasons?.[code] || `Retrospective admin injection for failure code ${code}`;
@@ -18499,10 +18507,10 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
           sessionId,
         );
 
-        results.push({ code, created: result.created, recurrenceCount: result.recurrenceCount });
+        results.push({ code, created: result.created, recurrenceCount: result.recurrenceCount, deduped: result.deduped });
       } catch (err) {
         console.error(`[SLFL-ADMIN] Failed to inject failure ${code} for session ${sessionId}:`, err);
-        results.push({ code, created: false, recurrenceCount: 0 });
+        results.push({ code, created: false, recurrenceCount: 0, deduped: false });
       }
     }
 

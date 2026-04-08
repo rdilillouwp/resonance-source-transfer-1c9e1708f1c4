@@ -548,7 +548,7 @@ export async function injectRetrospectiveFailure(
   failureCode: FailureCode,
   triggerReason: string,
   sessionId?: number,
-): Promise<{ created: boolean; recurrenceCount: number }> {
+): Promise<{ created: boolean; recurrenceCount: number; deduped: boolean }> {
   const normalizedInput = normalizeForSignature(userInput);
   const scenarioSignature = computeScenarioSignature(userInput, failureCode);
   const outputSig = normalizeForSignature(output).slice(0, 64);
@@ -565,7 +565,15 @@ export async function injectRetrospectiveFailure(
       if (alreadyInjected) {
         console.log(`[SLFL][RETRO] Deduped: sessionId=${sessionId} failureCode=${failureCode} sig=${scenarioSignature.slice(0, 16)}`);
         const existing = await storage.getHardeningMemoryEntryBySignature(failureCode, scenarioSignature);
-        return { created: false, recurrenceCount: existing?.recurrenceCount ?? 1 };
+        if (sessionId) {
+          await logSessionEvent(sessionId, "slfl_retrospective_injection_deduped", {
+            failureCode,
+            scenarioSignature,
+            outputSignature: outputSig,
+            source: "retrospective_admin_injection",
+          }).catch(() => {});
+        }
+        return { created: false, recurrenceCount: existing?.recurrenceCount ?? 1, deduped: true };
       }
     } catch (err) {
       console.error("[SLFL][RETRO] Idempotency check failed:", err);
@@ -607,7 +615,7 @@ export async function injectRetrospectiveFailure(
   }
 
   console.log(`[SLFL][RETRO] Injected ${failureCode} (sessionId=${sessionId ?? "none"}, created=${isFirstOccurrence}, recurrence=${recurrenceCount})`);
-  return { created: isFirstOccurrence, recurrenceCount };
+  return { created: isFirstOccurrence, recurrenceCount, deduped: false };
 }
 
 // ── Main post-run SLFL evaluator ─────────────────────────────────────────────
