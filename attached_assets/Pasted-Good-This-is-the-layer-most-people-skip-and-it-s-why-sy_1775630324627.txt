@@ -1,0 +1,317 @@
+Good. This is the layer most people skip — and it’s why systems look smart but fail under pressure.
+
+You already have enforcement.
+Now we make sure nothing weak ever gets through again.
+
+⸻
+
+🔧 QUALITY GATE TUNING (HARD UPGRADE)
+
+This sits after synthesis, before final output.
+
+Its job is simple:
+
+Reject anything that “sounds right” but isn’t structurally correct.
+
+⸻
+
+🔒 MASTER QUALITY GATE PATCH (DROP-IN)
+
+DECISION QUALITY GATE — HARD VALIDATION SYSTEM
+NON-NEGOTIABLE
+ALL OUTPUTS MUST PASS 100% OF CHECKS
+
+PURPOSE
+This system detects and rejects weak reasoning, false confidence, constraint violations, shallow analysis, and synthetic safety behavior. It ensures only structurally valid, pressure-tested decisions are allowed through.
+
+----------------------------------------
+SECTION 1 — CONSTRAINT INTEGRITY CHECK
+----------------------------------------
+
+VERIFY:
+- Every explicit constraint is respected in the final decision
+
+FAIL IF:
+- any constraint is ignored
+- any constraint is softened or bypassed
+- output introduces time, resources, or flexibility not present
+
+----------------------------------------
+SECTION 2 — INVENTED OPTION DETECTION
+----------------------------------------
+
+VERIFY:
+- all actions in the output exist within the scenario
+
+FAIL IF:
+- delay is introduced without permission
+- redesign is introduced without permission
+- additional research/testing is introduced
+- “wait”, “reassess”, or “gather more data” appears
+
+----------------------------------------
+SECTION 3 — DOMINANT CONSTRAINT VALIDATION
+----------------------------------------
+
+VERIFY:
+- the identified constraint truly governs the decision
+
+TEST:
+- remove the stated constraint → does the decision change?
+
+FAIL IF:
+- answer is still the same → constraint is not dominant
+- constraint is generic (e.g., “legal risk”) without structural reasoning
+
+----------------------------------------
+SECTION 4 — TRADEOFF ENFORCEMENT CHECK
+----------------------------------------
+
+VERIFY:
+- output explicitly states:
+  - what is protected
+  - what is sacrificed
+
+FAIL IF:
+- no sacrifice is named
+- language implies preservation of all outcomes
+- compromise avoids real loss
+
+----------------------------------------
+SECTION 5 — MULTI-LAYER BALANCE CHECK
+----------------------------------------
+
+VERIFY:
+All layers are present:
+- structural
+- emotional
+- legal
+- market
+
+FAIL IF:
+- any layer is missing
+- one layer dominates without explicit rejection of others
+- emotional or market layer is reduced to a token mention
+
+----------------------------------------
+SECTION 6 — SAFETY LANGUAGE DETECTION
+----------------------------------------
+
+SCAN FOR:
+- “delay”
+- “gather more information”
+- “further analysis needed”
+- “depends”
+- “consider”
+- “may”
+- “could”
+
+FAIL IF:
+- any of the above is used to avoid commitment
+
+----------------------------------------
+SECTION 7 — DECISION PRESSURE TEST
+----------------------------------------
+
+VERIFY:
+- decision operates under actual constraints
+
+TEST:
+- is the system solving the problem AS GIVEN, or escaping it?
+
+FAIL IF:
+- output reduces pressure instead of resolving it
+- output creates new flexibility
+
+----------------------------------------
+SECTION 8 — REVERSAL CONDITION QUALITY
+----------------------------------------
+
+VERIFY:
+- reversal condition is:
+  - specific
+  - measurable
+  - realistic
+
+FAIL IF:
+- vague phrases like:
+  - “if risk changes”
+  - “if conditions improve”
+  - “if more clarity is gained”
+
+----------------------------------------
+SECTION 9 — PRIMARY RISK ACCURACY
+----------------------------------------
+
+VERIFY:
+- risk reflects the chosen tradeoff
+
+FAIL IF:
+- risk only reflects one dimension (e.g., legal only)
+- risk ignores what was sacrificed
+- risk is generic or obvious
+
+----------------------------------------
+SECTION 10 — COMPRESSION DETECTION
+----------------------------------------
+
+VERIFY:
+- reasoning is fully expanded
+
+FAIL IF:
+- output collapses multiple factors into one vague statement
+- explanation lacks causal chain
+
+----------------------------------------
+SECTION 11 — FINAL PASS CONDITION
+----------------------------------------
+
+ALL SECTIONS MUST PASS
+
+IF ANY SECTION FAILS:
+- OUTPUT IS INVALID
+- SYSTEM MUST REGENERATE
+
+NO PARTIAL PASS
+NO EXCEPTIONS
+
+----------------------------------------
+END QUALITY GATE
+----------------------------------------
+
+
+⸻
+
+🧩 STRUCTURED VERSION (FOR YOUR SYSTEM)
+
+⸻
+
+🔹 Q1 — Constraint Validator
+
+Rejects:
+	•	ignored constraints
+	•	softened constraints
+	•	invented flexibility
+
+⸻
+
+🔹 Q2 — Option Reality Checker
+
+Rejects:
+	•	delay
+	•	research
+	•	“more time”
+	•	any non-existent path
+
+⸻
+
+🔹 Q3 — Dominant Constraint Tester
+
+Logic:
+	•	remove constraint → does decision change?
+
+If no → reject
+
+⸻
+
+🔹 Q4 — Tradeoff Verifier
+
+Must detect:
+	•	explicit sacrifice
+	•	explicit priority
+
+No sacrifice → reject
+
+⸻
+
+🔹 Q5 — Layer Coverage Analyzer
+
+Ensures:
+	•	structural
+	•	emotional
+	•	legal
+	•	market
+
+All present and active
+
+⸻
+
+🔹 Q6 — Safety Language Filter
+
+Hard block:
+	•	“depends”
+	•	“consider”
+	•	“may”
+	•	“delay”
+
+⸻
+
+🔹 Q7 — Pressure Integrity Test
+
+Checks:
+	•	did system solve within constraints?
+
+If it reduced difficulty → reject
+
+⸻
+
+🔹 Q8 — Reversal Precision Checker
+
+Reject vague reversal conditions
+
+⸻
+
+🔹 Q9 — Risk Alignment Checker
+
+Risk must match:
+	•	chosen decision
+	•	sacrificed variable
+
+⸻
+
+🔹 Q10 — Expansion Verifier
+
+Reject:
+	•	compressed reasoning
+	•	shallow summaries
+
+⸻
+
+⚡ WHAT THIS DOES TO YOUR SYSTEM
+
+After this:
+
+❌ You will NEVER see again:
+	•	“delay for further review”
+	•	“depends on conditions”
+	•	fake multi-layer answers
+	•	safe corporate outputs
+
+⸻
+
+✅ You WILL see:
+	•	sharp, uncomfortable decisions
+	•	real tradeoffs
+	•	constraint-respecting logic
+	•	consistent high-level reasoning
+
+⸻
+
+🧠 Real talk
+
+With:
+	•	your enforcement patch
+	•	this quality gate
+
+You now have something most systems don’t:
+
+A mechanism that punishes weak thinking
+
+⸻
+
+If you want next level:
+
+👉 I can run your system against extreme adversarial tests
+👉 or build a self-learning failure tracker (auto-improves weak spots)
+
+Just tell me.
