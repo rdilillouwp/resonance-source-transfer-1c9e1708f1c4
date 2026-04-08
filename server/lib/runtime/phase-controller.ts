@@ -2869,7 +2869,9 @@ async function advanceSessionInner(
         let knowledgeConfidence: KnowledgeConfidence | null = null;
         try {
           knowledgeConfidence = computeKnowledgeConfidence(problemModel, hypothesisResult, adversarialResult, uncertaintyMap);
-          console.log(`[KNOWLEDGE-CONFIDENCE] Session ${sessionId}: certainty=${knowledgeConfidence.factual_certainty_level}, stability=${knowledgeConfidence.inference_stability}, completeness=${knowledgeConfidence.evidence_completeness}, pressure=${knowledgeConfidence.contradiction_pressure}, score=${knowledgeConfidence.composite_confidence_score}, certEligible=${knowledgeConfidence.certification_eligible}`);
+          if (!cogToken.timedOut) {
+            console.log(`[KNOWLEDGE-CONFIDENCE] Session ${sessionId}: certainty=${knowledgeConfidence.factual_certainty_level}, stability=${knowledgeConfidence.inference_stability}, completeness=${knowledgeConfidence.evidence_completeness}, pressure=${knowledgeConfidence.contradiction_pressure}, score=${knowledgeConfidence.composite_confidence_score}, certEligible=${knowledgeConfidence.certification_eligible}`);
+          }
         } catch (kcErr: unknown) {
           const kcErrMsg = kcErr instanceof Error ? kcErr.message : String(kcErr);
           console.error(`[KNOWLEDGE-CONFIDENCE] Session ${sessionId}: Failed — forcing degraded:`, kcErrMsg);
@@ -2888,7 +2890,9 @@ async function advanceSessionInner(
         if (hypothesisResult && hypothesisResult.hypotheses.length > 0) {
           try {
             consequenceSimulation = await generateConsequenceSimulation(userInput, problemModel, hypothesisResult, metaConclusionText);
-            console.log(`[CONSEQUENCE-SIM] Session ${sessionId}: status=${consequenceSimulation.status}, simulations=${consequenceSimulation.simulations.length}, blockers=${consequenceSimulation.blockers.length}${metaConclusionText ? ", meta-conclusion simulated" : ""}`);
+            if (!cogToken.timedOut) {
+              console.log(`[CONSEQUENCE-SIM] Session ${sessionId}: status=${consequenceSimulation.status}, simulations=${consequenceSimulation.simulations.length}, blockers=${consequenceSimulation.blockers.length}${metaConclusionText ? ", meta-conclusion simulated" : ""}`);
+            }
             if (consequenceSimulation.status === "failed") {
               cognitiveStatus = "degraded";
               cognitiveBlockers.push("Consequence simulation produced no simulations — layer failed");
@@ -2902,7 +2906,9 @@ async function advanceSessionInner(
         } else if (metaConclusionText) {
           try {
             consequenceSimulation = await generateConsequenceSimulation(userInput, problemModel, null, metaConclusionText);
-            console.log(`[CONSEQUENCE-SIM] Session ${sessionId}: meta-conclusion only — status=${consequenceSimulation.status}`);
+            if (!cogToken.timedOut) {
+              console.log(`[CONSEQUENCE-SIM] Session ${sessionId}: meta-conclusion only — status=${consequenceSimulation.status}`);
+            }
           } catch (csErr: unknown) {
             const csErrMsg = csErr instanceof Error ? csErr.message : String(csErr);
             console.error(`[CONSEQUENCE-SIM] Session ${sessionId}: Meta-conclusion sim failed:`, csErrMsg);
@@ -2956,7 +2962,9 @@ async function advanceSessionInner(
             warnings: evidenceGroundingResult.groundingGateResult.warnings,
             framingAdjustments: evidenceGroundingResult.groundingGateResult.framing_adjustments.length,
           };
-          console.log(`[EPISTEMIC-GROUNDING] Session ${sessionId}: verdict=${evidenceGroundingResult.groundingGateResult.verdict}, passed=${evidenceGroundingResult.epistemicGroundingPassed}, claims=${evidenceGroundingResult.groundingCoverage.total_decision_relevant_claims}, coverage=${evidenceGroundingResult.groundingCoverage.grounding_coverage_ratio}, blockers=${evidenceGroundingResult.groundingGateResult.blockers.length}, externalRequired=${evidenceGroundingResult.externalEvidenceRequirement.required}`);
+          if (!cogToken.timedOut) {
+            console.log(`[EPISTEMIC-GROUNDING] Session ${sessionId}: verdict=${evidenceGroundingResult.groundingGateResult.verdict}, passed=${evidenceGroundingResult.epistemicGroundingPassed}, claims=${evidenceGroundingResult.groundingCoverage.total_decision_relevant_claims}, coverage=${evidenceGroundingResult.groundingCoverage.grounding_coverage_ratio}, blockers=${evidenceGroundingResult.groundingGateResult.blockers.length}, externalRequired=${evidenceGroundingResult.externalEvidenceRequirement.required}`);
+          }
         } catch (egErr: unknown) {
           const egErrMsg = egErr instanceof Error ? egErr.message : String(egErr);
           console.error(`[EPISTEMIC-GROUNDING] Session ${sessionId}: Evidence grounding failed — buffering conservative state for commit:`, egErrMsg);
@@ -3118,7 +3126,7 @@ async function advanceSessionInner(
         // cognitiveWinner is set by whichever side (pipeline or timeout) synchronously claimed
         // the commit token first. The other side is permanently locked out of writing state.
         if (cogToken.winner === "timeout") {
-          console.warn(`[COGNITIVE-TIMEOUT] Session ${sessionId}: Pipeline timed out after ${COGNITIVE_TIMEOUT_MS / 1000}s — committing fallback and advancing`);
+          console.warn(`[COGNITIVE-TIMEOUT] Session ${sessionId}: Pipeline timed out after ${COGNITIVE_TIMEOUT_MS / 1000}s — proceeding with fallback`);
           await storage.updateSessionAdaptiveIntelligence(sessionId, {
             cognitiveModelingResult: {
               cognitiveTier: cognitiveRouting.cognitiveTier,
