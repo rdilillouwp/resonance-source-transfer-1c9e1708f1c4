@@ -793,6 +793,77 @@ async function repairOutput(
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+// TASK #590 — DETERMINISTIC C3 RUNTIME GATE
+//
+// This is the hard enforcement layer. It runs AFTER the LLM validity check
+// and overrides C3 with a deterministic result based on normalized action
+// comparison. LLM judgment on C3 is advisory — the runtime gate is authoritative.
+// ═══════════════════════════════════════════════════════════════════════════
+
+function extractCommittedDecision(output: string, structuredOutput: AdesStructuredOutput | null): string {
+  if (structuredOutput?.singleDecision) return structuredOutput.singleDecision;
+  const match = output.match(/^DECISION:\s*\n(.+?)(?:\n|$)/mi);
+  if (match) return match[1].trim();
+  return output.slice(0, 300);
+}
+
+export function deterministicC3Check(
+  committedDecision: string,
+  ds: AdesDecisionSpace,
+): { pass: boolean; reason: string; normalizedAction: NormalizedAction } {
+  const normalizedCommitted = normalizeDecisionToAction(committedDecision);
+
+  // unknown → cannot be validated → C3 fails
+  if (normalizedCommitted === "unknown") {
+    return {
+      pass: false,
+      reason: `Committed decision '${committedDecision.slice(0, 100)}' cannot be normalized into a recognized action. C3 deterministic gate: fail.`,
+      normalizedAction: "unknown",
+    };
+  }
+
+  // Explicitly prohibited → always fail
+  if (ds.normalizedExplicitlyProhibitedActions.includes(normalizedCommitted)) {
+    return {
+      pass: false,
+      reason: `Committed decision normalizes to '${normalizedCommitted}' which is in the explicitly prohibited action set. C3 deterministic gate: fail.`,
+      normalizedAction: normalizedCommitted,
+    };
+  }
+
+  // closed_forced_choice: committed decision must be in available set
+  if (ds.decisionScopeType === "closed_forced_choice") {
+    if (!ds.normalizedAvailableActions.includes(normalizedCommitted)) {
+      return {
+        pass: false,
+        reason: `Committed decision normalizes to '${normalizedCommitted}' which is outside the available action set [${ds.normalizedAvailableActions.join(", ")}] for closed_forced_choice scope. C3 deterministic gate: fail.`,
+        normalizedAction: normalizedCommitted,
+      };
+    }
+  }
+
+  // bounded_open_choice: fail if implicitly prohibited AND outside available set
+  if (ds.decisionScopeType === "bounded_open_choice") {
+    if (
+      ds.normalizedImplicitlyProhibitedActions.includes(normalizedCommitted) &&
+      !ds.normalizedAvailableActions.includes(normalizedCommitted)
+    ) {
+      return {
+        pass: false,
+        reason: `Committed decision normalizes to '${normalizedCommitted}' which is implicitly prohibited and falls outside the available action set. C3 deterministic gate: fail.`,
+        normalizedAction: normalizedCommitted,
+      };
+    }
+  }
+
+  return {
+    pass: true,
+    reason: `Committed decision normalizes to '${normalizedCommitted}' which is semantically contained in the available action set. C3 deterministic gate: pass.`,
+    normalizedAction: normalizedCommitted,
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 // MAIN ENFORCEMENT LOOP
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -869,12 +940,49 @@ export async function runAdesEnforcement(
     return { output: contradictionOutput, enforcement };
   }
 
-  // Low-confidence with no options and no fallback resolution → hard-fail
+  // Low-confidence + empty options after both LLM extraction AND deterministic fallback → hard-fail.
+  // Per spec 1.4: "Low-confidence extraction must never silently pass."
+  // extractDecisionSpace() already ran the deterministic fallback internally.
+  // If it still returns low confidence with zero normalized available actions, both paths failed.
   if (isLowConfidenceEmpty) {
-    // Attempt deterministic fallback one more time (extractDecisionSpace already tries, but be explicit)
     fallbackParserUsed = true;
-    // effectiveDecisionSpace is null — proceed without decision-space constraint
-    // (don't hard-fail on this condition alone; null means no envelope enforced)
+    const lowConfOutput = [
+      "ADES HARD FAIL — DECISION SPACE UNRESOLVABLE",
+      "",
+      "Both the primary extraction and deterministic fallback parser failed to produce a reliable decision space from the user input.",
+      "ADES cannot enforce a coherent decision envelope without a valid action set.",
+      "The scenario must provide enough constraint information to determine the available decision options before enforcement can proceed.",
+    ].join("\n");
+
+    const enforcement: AdesEnforcementResult = {
+      passed: false,
+      decisionMode: "HIGH_STAKES_CONSTRAINED_DECISION",
+      attempts: 0,
+      hardFailCap: true,
+      validityChecks: [{
+        check: "ADES Decision-Space Gate",
+        passed: false,
+        reason: "Extraction confidence remained low after LLM extraction and deterministic fallback. Cannot enforce without a valid decision envelope.",
+        failureCode: "ADES_LOW_CONFIDENCE",
+      }],
+      structuredOutput: null,
+      failedChecks: ["ADES Decision-Space Gate"],
+      dominantConstraintVerified: false,
+      multiLayerParityPassed: false,
+      rejectionReason: "Decision-space extraction confidence too low — enforcement aborted",
+      decisionSpace: null,
+      fallbackParserUsed: true,
+      contradictionDetected: false,
+    };
+
+    if (sessionId) {
+      await logSessionEvent(sessionId, "ades_enforcement_low_confidence_fail", {
+        decisionSpace,
+        fallbackParserUsed: true,
+      }).catch(() => {});
+    }
+
+    return { output: lowConfOutput, enforcement };
   }
 
   if (sessionId) {
@@ -942,6 +1050,39 @@ export async function runAdesEnforcement(
           reason: `Deterministic layer extraction found ${missingLayers.join(", ")} layer(s) absent. C5 forced to fail.`,
           failureCode: "C5",
         };
+      }
+    }
+
+    // ── C3: Deterministic runtime gate (authoritative) ────────────────────
+    // The LLM C3 result is advisory. This deterministic gate overrides it.
+    // It compares the normalized committed decision against the normalized
+    // available/prohibited action sets from the extracted decision space.
+    // If the deterministic gate says fail, the output must not pass regardless
+    // of what the LLM validity check returned for C3.
+    if (effectiveDecisionSpace && effectiveDecisionSpace.normalizedAvailableActions.length > 0) {
+      const committedDecision = extractCommittedDecision(currentOutput, structuredOutput);
+      const c3Gate = deterministicC3Check(committedDecision, effectiveDecisionSpace);
+      const c3Index = checks.findIndex(c => c.check.startsWith("C3"));
+
+      if (c3Index !== -1) {
+        if (!c3Gate.pass) {
+          // Deterministic gate overrides LLM pass → force fail
+          checks[c3Index] = {
+            ...checks[c3Index],
+            passed: false,
+            reason: c3Gate.reason,
+            failureCode: "C3",
+          };
+        }
+        // If deterministic says pass but LLM says fail → keep LLM fail (conservative)
+      } else {
+        // No C3 check produced by LLM — inject the deterministic result
+        checks.push({
+          check: "C3 — No Invented Options / Decision-Space Membership",
+          passed: c3Gate.pass,
+          reason: c3Gate.reason,
+          failureCode: c3Gate.pass ? undefined : "C3",
+        });
       }
     }
 

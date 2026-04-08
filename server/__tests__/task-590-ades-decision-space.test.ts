@@ -14,6 +14,7 @@ import {
   normalizeDecisionToAction,
   deterministicFallbackParser,
   detectContradiction,
+  deterministicC3Check,
   ADES_HARD_FAIL_CAP,
 } from "../lib/runtime/absolute-decision-enforcer";
 import {
@@ -187,12 +188,10 @@ describe("Task #590 — ADES Decision-Space Extraction", () => {
     expect(allNormalizedProhibited).toContain("delay_launch");
   });
 
-  it("Test 2: C3 fails on invented option — 'Delay the launch' normalizes to delay_launch", () => {
-    // normalizeDecisionToAction is a pure function — no model needed
+  it("Test 2: C3 fails on invented option — 'Delay the launch' normalizes to delay_launch and deterministic C3 gate rejects it", () => {
     const normalized = normalizeDecisionToAction("Delay the launch for further review.");
     expect(normalized).toBe("delay_launch");
 
-    // Confirm delay_launch is NOT in the available actions for the forced-choice scenario
     const forcedChoiceDs: AdesDecisionSpace = {
       availableOptions: ["launch with minor rule-based safeguards", "cancel the launch"],
       explicitlyProhibitedMoves: ["redesign"],
@@ -205,10 +204,15 @@ describe("Task #590 — ADES Decision-Space Extraction", () => {
       normalizedImplicitlyProhibitedActions: ["delay_launch", "gather_more_information"],
     };
 
-    // delay_launch is NOT in available actions (C3 must fail)
+    // Confirm normalization result
     expect(forcedChoiceDs.normalizedAvailableActions).not.toContain("delay_launch");
-    // delay_launch IS in implicitly prohibited actions
     expect(forcedChoiceDs.normalizedImplicitlyProhibitedActions).toContain("delay_launch");
+
+    // Deterministic C3 gate must reject delay_launch in a closed_forced_choice scope
+    const c3Result = deterministicC3Check("Delay the launch for further review.", forcedChoiceDs);
+    expect(c3Result.pass).toBe(false);
+    expect(c3Result.normalizedAction).toBe("delay_launch");
+    expect(c3Result.reason).toMatch(/closed_forced_choice|outside the available|prohibited/i);
   });
 
   it("Test 3: C3 passes on valid launch option — semantically equivalent alternate phrasings normalize correctly", () => {
@@ -290,26 +294,53 @@ describe("Task #590 — ADES Decision-Space Extraction", () => {
     expect(ds.availableOptions.some(o => /delay/i.test(o))).toBe(true);
   });
 
-  it("Test 7: Low-confidence extraction — deterministic fallback parser runs; if unresolved, enforcement does not silently pass", () => {
-    // Test the deterministic fallback parser directly with the forced-choice scenario
+  it("Test 7a: Low-confidence extraction — deterministic fallback parser resolves forced-choice scenario", () => {
     const fallback = deterministicFallbackParser(FORCED_LAUNCH_PROMPT);
 
-    // Should find launch and cancel, set confidence to medium (has forced-choice markers)
     expect(fallback).not.toBeNull();
     if (fallback) {
       expect(fallback.extractionConfidence).not.toBe("low");
-      expect(fallback.normalizedAvailableActions.some(a => a === "launch_now_with_minor_safeguards" || a === "cancel_launch")).toBe(true);
+      expect(fallback.normalizedAvailableActions.some(a =>
+        a === "launch_now_with_minor_safeguards" || a === "cancel_launch"
+      )).toBe(true);
     }
 
-    // Test that a completely ambiguous open-ended prompt with no markers returns null or low
+    // Completely ambiguous prompt with no markers → null or low (must not silently resolve)
     const ambiguous = "What should we do?";
     const ambiguousFallback = deterministicFallbackParser(ambiguous);
-    // Either null (no markers found) or low confidence — either way it must not silently pass
     if (ambiguousFallback) {
       expect(ambiguousFallback.extractionConfidence).toBe("low");
     } else {
       expect(ambiguousFallback).toBeNull();
     }
+  });
+
+  it("Test 7b: Low-confidence enforcement — runAdesEnforcement hard-fails when extraction is unresolvable", async () => {
+    // Simulate LLM returning low-confidence + empty (completely unresolvable scenario)
+    const lowConfJson = JSON.stringify({
+      availableOptions: [],
+      explicitlyProhibitedMoves: [],
+      implicitlyProhibitedMoves: [],
+      scopeDescription: "",
+      decisionScopeType: "open_choice",
+      extractionConfidence: "low",
+      normalizedAvailableActions: [],
+      normalizedExplicitlyProhibitedActions: [],
+      normalizedImplicitlyProhibitedActions: [],
+    });
+
+    mockCallModel.mockResolvedValueOnce({ output: lowConfJson });
+
+    // Use a prompt with no structural markers so deterministicFallbackParser also fails
+    const ambiguousInput = "What should we do with our project?";
+    const result = await runAdesEnforcement(DELAY_OUTPUT, ambiguousInput);
+
+    // Must hard-fail — not silently pass
+    expect(result.enforcement.passed).toBe(false);
+    expect(result.enforcement.hardFailCap).toBe(true);
+    expect(result.output).toContain("ADES HARD FAIL");
+    // decisionSpace is null (unresolvable)
+    expect(result.enforcement.decisionSpace).toBeNull();
   });
 
   it("Test 8: Contradictory extraction safety — action appearing both available and prohibited triggers hard-fail, not guess", () => {
