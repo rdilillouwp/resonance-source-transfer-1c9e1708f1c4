@@ -309,6 +309,7 @@ export default function CodexHome() {
 
   // ── Result / view state ──────────────────────────────────────────────────
   const [resultTab, setResultTab] = useState<ResultTab>("results");
+  const [resultsSubTab, setResultsSubTab] = useState<"first_pass" | "deep_analysis">("first_pass");
   const [outputMode] = useState<"standard" | "system">("standard");
   const [phaseDetailOpen, setPhaseDetailOpen] = useState(false);
   const [analysisPanelLocked, setAnalysisPanelLocked] = useState(false);
@@ -567,7 +568,7 @@ export default function CodexHome() {
         clientKeys[p] = k;
       }
     }
-    setRunState("running"); setStatus(null); setError(null); setResultTab("results");
+    setRunState("running"); setStatus(null); setError(null); setResultTab("results"); setResultsSubTab("first_pass");
     stopPolling(); stopComparisonPolling();
     setTickerMessages([]); setCrossModelSummary(null); setComparisonGroupStatus(null);
     const effectiveContentType = contentType === "auto" ? undefined : contentType;
@@ -857,7 +858,7 @@ export default function CodexHome() {
   // ── executeRun ───────────────────────────────────────────────────────────
   const executeRun = async (enrichedInput?: string) => {
     const finalInput = enrichedInput || input.trim();
-    setRunState("running"); setStatus(null); setError(null); setResultTab("results");
+    setRunState("running"); setStatus(null); setError(null); setResultTab("results"); setResultsSubTab("first_pass");
     stopPolling(); setTickerMessages([]); setBypassResult(null); setComplexityWarning(null);
     setInteractionSignal(null); setCompletedWithWarning(false); pollingStartTimeRef.current = null;
     const effectiveContentType = contentType === "auto" ? undefined : contentType;
@@ -1098,6 +1099,14 @@ export default function CodexHome() {
   // ── Render ───────────────────────────────────────────────────────────────
   const renderIdlePanel = () => (
     <div className="space-y-4 max-w-2xl mx-auto">
+      <div className="text-center space-y-1 pb-1">
+        <h2 className="font-orbitron text-base font-bold tracking-wider" style={{ color: "rgba(229,233,240,0.75)" }} data-testid="text-idle-heading">
+          Run a Structured Analysis
+        </h2>
+        <p className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.35)" }}>
+          Structured output · Phase tracking · Partial recovery if interrupted
+        </p>
+      </div>
       <ProviderPanel
         selectedProvider={provider}
         onSelectProvider={setProvider}
@@ -1143,6 +1152,15 @@ export default function CodexHome() {
           )}
         </div>
       )}
+      <button
+        data-testid="button-example-prompt"
+        onClick={() => setInput("Should I take this job offer?")}
+        className="w-full text-left px-3 py-2 rounded-sm transition-colors"
+        style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.06)" }}
+      >
+        <span className="text-[10px] font-mono uppercase tracking-widest block mb-0.5" style={{ color: "rgba(229,233,240,0.30)" }}>Try an example</span>
+        <span className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.55)" }}>"Should I take this job offer?"</span>
+      </button>
       <CommandInput
         input={input} setInput={setInput}
         onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun}
@@ -1407,10 +1425,8 @@ export default function CodexHome() {
 
       {/* Result tabs */}
       {isRunActive && (() => {
-        const hasDiffContent = isFinished && !!status?.standardOutput && !!status?.protocolOutput;
         const tabs: { key: ResultTab; label: string }[] = [
           { key: "results", label: "Results" },
-          ...(hasDiffContent ? [{ key: "analysis" as ResultTab, label: "Analysis" }] : []),
           ...(isFinished && isAdmin ? [{ key: "certification" as ResultTab, label: "Certification" }] : []),
           { key: "actions", label: "Actions" },
         ];
@@ -1446,6 +1462,36 @@ export default function CodexHome() {
         );
       })()}
 
+      {/* Secondary sub-tabs: First Pass | Deep Analysis (inside Results, only when comparison data exists) */}
+      {isRunActive && resultTab === "results" && isFinished && !!status?.standardOutput && !!status?.protocolOutput && (
+        <div className="flex items-stretch overflow-x-auto scrollbar-hide rounded-sm mb-2"
+          style={{ background: "rgba(0,0,0,0.20)", border: `1px solid rgba(255,255,255,0.05)` }}
+          data-testid="results-sub-tabs"
+        >
+          {(["first_pass", "deep_analysis"] as const).map((key, idx) => {
+            const label = key === "first_pass" ? "First Pass" : "Deep Analysis";
+            const isActive = resultsSubTab === key;
+            return (
+              <button
+                key={key}
+                data-testid={`sub-tab-${key}`}
+                onClick={() => setResultsSubTab(key)}
+                className="flex-1 min-w-0 px-4 py-2 text-[10px] font-mono font-bold tracking-wider uppercase cursor-pointer"
+                style={{
+                  background: isActive ? "rgba(255,255,255,0.04)" : "transparent",
+                  color: isActive ? "rgba(229,233,240,0.75)" : "rgba(255,255,255,0.28)",
+                  borderBottom: isActive ? "2px solid rgba(255,255,255,0.25)" : "2px solid transparent",
+                  borderRight: idx === 0 ? "1px solid rgba(255,255,255,0.05)" : "none",
+                  transition: "background 0.2s, color 0.2s",
+                }}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Output */}
       <div className="relative" data-testid="output-area-content">
         {analysisPanelLocked && isFinished && (
@@ -1468,7 +1514,7 @@ export default function CodexHome() {
           elapsedSeconds={elapsedSeconds}
           sessionId={sessionId}
           isAdmin={isAdmin}
-          activeTab={isFinished ? resultTab : undefined}
+          activeTab={isFinished ? (resultTab === "results" && resultsSubTab === "deep_analysis" ? "analysis" : resultTab) : undefined}
           etaSecs={etaSecs}
           onInteractionSignal={handleInteractionSignal}
           interactionSignal={interactionSignal}
@@ -1585,10 +1631,10 @@ export default function CodexHome() {
               style={{ background: "rgba(220,38,38,0.06)", border: "1px solid rgba(220,38,38,0.22)" }}>
               <AlertCircle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
               <div className="flex-1">
-                <div className="text-sm font-bold text-red-400/80 mb-1">Analysis Failed</div>
+                <div className="text-sm font-bold text-red-400/80 mb-1">Execution Interrupted</div>
                 <div className="text-xs text-white/50 font-mono">{error}</div>
               </div>
-              <CodexButton onClick={handleReset} variant="ghost" size="sm" data-testid="button-try-again">Try Again</CodexButton>
+              <CodexButton onClick={handleReset} variant="ghost" size="sm" data-testid="button-try-again">Re-execute</CodexButton>
             </div>
           </div>
         )}
@@ -1613,7 +1659,7 @@ export default function CodexHome() {
               ))}
               <div className="flex gap-3 pt-2">
                 <CodexButton onClick={handlePreScanSubmit} variant="primary" size="sm" data-testid="button-pre-scan-submit">
-                  Submit & Analyze
+                  Execute Analysis
                 </CodexButton>
                 <CodexButton onClick={handlePreScanSkip} variant="ghost" size="sm" data-testid="button-pre-scan-skip">
                   Skip

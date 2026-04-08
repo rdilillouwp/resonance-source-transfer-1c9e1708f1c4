@@ -313,7 +313,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
       <div className="m-3 sm:m-4 rounded-lg input-glow-box" style={{ background: "rgba(74,222,128,0.08)", border: "1px solid rgba(74,222,128,0.30)", boxShadow: "0 0 15px rgba(74,222,128,0.12), 0 0 30px rgba(74,222,128,0.06), inset 0 1px 0 rgba(74,222,128,0.10), inset 0 2px 8px rgba(0, 0, 0, 0.25)" }}>
         <Textarea
           data-testid="input-subject"
-          placeholder="Your text here."
+          placeholder="e.g. 'Should I take this job offer?' or paste any text to analyze"
           value={input}
           autoComplete="off"
           onChange={e => {
@@ -417,8 +417,8 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           className="font-orbitron tracking-widest text-sm min-w-[120px] sm:min-w-[160px] min-h-[44px] shrink-0"
           style={{ background: "rgba(74,222,128,0.95)", color: "#0b0f14", boxShadow: isRunning ? "none" : "0 0 20px rgba(74,222,128,0.38)" }}>
           {isRunning
-            ? <><Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" />ANALYZING...</>
-            : <><Zap className="w-3.5 h-3.5 mr-2" />ANALYZE</>}
+            ? <><Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" />EXECUTING...</>
+            : <><Zap className="w-3.5 h-3.5 mr-2" />EXECUTE ANALYSIS</>}
         </Button>
       </div>
       {isRunning && (

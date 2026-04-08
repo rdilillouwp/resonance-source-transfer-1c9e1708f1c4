@@ -10,12 +10,41 @@ export const PHASE_RING_INNER_R = 150;
 export const INNER_CORE_R = 144;
 export const INNER_IRIS_R = 100;
 
+export const FRONT_FACING_PHASE_LABELS: Record<number, string> = {
+  1: "Observe", 2: "Parse", 3: "Map Tone", 4: "Risk Check",
+  5: "Validate", 6: "Align", 7: "Compose", 8: "Adapt",
+  9: "Forecast", 10: "Audit", 11: "Present", 12: "Match",
+  13: "Package", 14: "Embed", 15: "Audience", 16: "Variants",
+  17: "Bundle", 18: "Final Check",
+};
+
+export const PHASE_INTERNAL_SUBTEXT: Record<number, string> = {
+  1: "Phase I — Raw Signal Cataloguing",
+  2: "Phase II — Signal Decomposition",
+  3: "Phase III — Sentiment & Tone Mapping",
+  4: "Phase IV — Compliance & Risk Evaluation",
+  5: "Phase V — Multi-Layer Validation Scan",
+  6: "Phase VI — Pattern Alignment & Hierarchy",
+  7: "Phase VII — Artifact Construction",
+  8: "Phase VIII — Platform Adaptation",
+  9: "Phase IX — Outcome Trajectory Projection",
+  10: "Phase X — Cross-Reference Verification",
+  11: "Phase XI — Affiliate & Link Integrity",
+  12: "Phase XII — Bundle Coherence Check",
+  13: "Phase XIII — Marketing Language Analysis",
+  14: "Phase XIV — Dynamic Injection Capacity",
+  15: "Phase XV — Psychographic Target Modeling",
+  16: "Phase XVI — Variant Generation",
+  17: "Phase XVII — Bundle Assembly",
+  18: "Phase XVIII — Final Integration Check",
+};
+
 export const DEFAULT_PHASE_LABELS: Record<number, string> = {
-  1: "CATALOGUE", 2: "DECOMPOSE", 3: "SENTIMENT", 4: "COMPLIANCE",
-  5: "VALIDATE", 6: "HIERARCHY", 7: "CONSTRUCT", 8: "PLATFORM",
-  9: "FORECAST", 10: "VERIFY", 11: "AFFILIATE", 12: "BUNDLE",
-  13: "MARKETING", 14: "PLACEHOLDER", 15: "SEO", 16: "SUPPRESS",
-  17: "BOUNDARY", 18: "VARIANTS", 19: "INTEGRITY", 20: "DISTRIBUTE",
+  1: "OBSERVE", 2: "PARSE", 3: "MAP TONE", 4: "RISK CHECK",
+  5: "VALIDATE", 6: "ALIGN", 7: "COMPOSE", 8: "ADAPT",
+  9: "FORECAST", 10: "AUDIT", 11: "PRESENT", 12: "MATCH",
+  13: "PACKAGE", 14: "EMBED", 15: "AUDIENCE", 16: "VARIANTS",
+  17: "BUNDLE", 18: "FINAL CHECK", 19: "INTEGRITY", 20: "DISTRIBUTE",
   21: "FINAL", 22: "QUALITY", 23: "ASSEMBLE", 24: "BIND",
   25: "BOUNDARY", 26: "DELIVER", 27: "CATALOGUE", 28: "DECOMPOSE",
   29: "SENTIMENT", 30: "CAUSAL", 31: "HIERARCHY", 32: "ALIGNMENT",

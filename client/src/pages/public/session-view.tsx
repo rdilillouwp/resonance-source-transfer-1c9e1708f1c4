@@ -2077,6 +2077,7 @@ export default function SessionView() {
               protocol={parseDepthPreview(effectiveData.protocolOutput).cleanOutput}
               sessionId={effectiveData.sessionId}
               isPublic={true}
+              provider={effectiveData.provider}
             />
           </CollapsibleSection>
         )}
@@ -2092,10 +2093,10 @@ export default function SessionView() {
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.015)", border: "1px solid rgba(255,255,255,0.06)" }}>
             <div className="px-4 py-2.5 flex flex-col gap-0.5" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
               <div className="flex items-center gap-2">
-                <span className="text-sm font-bold text-white/35">Standard AI Response</span>
+                <span className="text-sm font-bold text-white/35">Baseline Model Output</span>
                 <span className="text-[11px] text-white/20 border border-white/8 px-1.5 py-0.5 rounded">Baseline</span>
               </div>
-              <span className="text-[10px] font-mono text-white/20">What a standard AI returns instantly — shown here so you can see the difference.</span>
+              <span className="text-[10px] font-mono text-white/20">Reference output from standard AI model. Shown for comparison against protocol-processed output.</span>
             </div>
             <div className="p-4">
               <PlainAIOutput text={effectiveData.standardOutput} testId="text-baseline-output" />

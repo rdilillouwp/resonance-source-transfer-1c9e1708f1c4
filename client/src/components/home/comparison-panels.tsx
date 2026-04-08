@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
-import { Shield, Lock, Loader2, CheckCircle2, AlertTriangle, ImageIcon, FileText, RefreshCw, ChevronRight, ScrollText, X, Microscope, Gauge } from "lucide-react";
+import { Shield, Lock, Loader2, CheckCircle2, AlertTriangle, ImageIcon, FileText, RefreshCw, ChevronRight, ChevronDown, ScrollText, X, Microscope, Gauge } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { DiffPanel } from "@/components/diff-panel";
@@ -135,6 +135,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
   const [showIpModal, setShowIpModal] = useState(false);
   const [ipDocument, setIpDocument] = useState<string | null>(null);
   const [mobileTab, setMobileTab] = useState<"baseline" | "protocol">("baseline");
+  const [baselineExpanded, setBaselineExpanded] = useState(false);
 
   const generateVisualMutation = useMutation({
     mutationFn: async (force: boolean = false) => {
@@ -204,70 +205,81 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
         boxShadow: runState === "running" ? "0 0 20px rgba(0,229,255,0.04)" : "none",
       }}
       data-testid="panel-standard-ai">
-      <div className="px-3 py-2 border-b flex flex-col gap-0.5 shrink-0"
-        style={{ borderColor: runState === "running" ? "rgba(0,229,255,0.10)" : "rgba(255,255,255,0.04)", background: "rgba(0,0,0,0.15)" }}>
+      <div className="px-3 py-2 border-b flex flex-col gap-0.5 shrink-0 cursor-pointer"
+        style={{ borderColor: runState === "running" ? "rgba(0,229,255,0.10)" : "rgba(255,255,255,0.04)", background: "rgba(0,0,0,0.15)" }}
+        onClick={() => setBaselineExpanded(v => !v)}
+        data-testid="toggle-baseline-panel">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${runState === "running" ? "animate-pulse" : ""}`}
               style={{ background: runState === "running" ? "rgba(0,229,255,0.88)" : "rgba(255,255,255,0.15)" }} />
-            <span className="text-sm font-semibold tracking-wide" style={{ color: runState === "running" ? "rgba(0,229,255,0.90)" : "rgba(255,255,255,0.50)" }}>Standard AI Response</span>
+            <span className="text-sm font-semibold tracking-wide" style={{ color: runState === "running" ? "rgba(0,229,255,0.90)" : "rgba(255,255,255,0.50)" }}>Baseline Model Output</span>
           </div>
-          {runState === "running" ? (
-            <span className="inline-flex items-center gap-1 text-[12px] font-mono px-1.5 py-0.5 rounded"
-              style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.92)" }}>
-              {revealedStandardOutput ? "READY" : <><Loader2 className="w-2 h-2 animate-spin" />Rendering response…</>}
+          <div className="flex items-center gap-2">
+            {runState === "running" ? (
+              <span className="inline-flex items-center gap-1 text-[12px] font-mono px-1.5 py-0.5 rounded"
+                style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.92)" }}>
+                {revealedStandardOutput ? "READY" : <><Loader2 className="w-2 h-2 animate-spin" />Rendering response…</>}
+              </span>
+            ) : (
+              <span className="text-[12px] font-mono px-1.5 py-0.5 rounded" style={{ color: "rgba(255,255,255,0.18)", border: "1px solid rgba(255,255,255,0.06)" }}>BASELINE</span>
+            )}
+            <span className="text-[11px] font-mono px-1.5 py-0.5 rounded flex items-center gap-1" style={{ color: "rgba(255,255,255,0.30)", border: "1px solid rgba(255,255,255,0.06)" }}>
+              {baselineExpanded ? <><ChevronDown className="w-3 h-3" />Collapse</> : <><ChevronRight className="w-3 h-3" />Expand</>}
             </span>
-          ) : (
-            <span className="text-[12px] font-mono px-1.5 py-0.5 rounded" style={{ color: "rgba(255,255,255,0.18)", border: "1px solid rgba(255,255,255,0.06)" }}>BASELINE</span>
-          )}
+          </div>
         </div>
         <span className="text-[10px] font-mono leading-tight pl-3.5" style={{ color: "rgba(255,255,255,0.30)" }}>
-          {isTerminal ? "What a standard AI returns — shown here so you can compare." : "This standard AI answer appears early so you can compare it to the final result."}
+          Reference output from standard AI model.
         </span>
       </div>
-        <div className="flex-1 p-3 min-h-[120px] flex flex-col overflow-auto" style={{ maxHeight: "600px" }}>
-          {status?.standardError && !status?.standardOutput ? (
-            <div className="flex items-center gap-2 text-xs text-white/55 m-auto font-mono">
-              <span className="opacity-60">{status.standardError}</span>
-            </div>
-          ) : status?.standardLoading ? (
-            <div className="flex items-center gap-2 text-[12px] text-white/55 m-auto font-mono">
-              <Loader2 className="w-3 h-3 animate-spin" />Generating...
-            </div>
-          ) : revealedStandardOutput ? (
-            <>
-              <pre className="text-[12px] font-mono text-white/70 whitespace-pre-wrap break-words leading-relaxed flex-1">
-                {revealedStandardOutput}
-              </pre>
-            </>
-          ) : runState === "running" ? (
-            <div className="flex flex-col items-center justify-center flex-1 gap-2">
-              <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(0,229,255,0.95)" }} />
-              <span className="text-[12px] font-mono" style={{ color: "rgba(0,229,255,0.88)" }}>
-                {completedCount < 1 ? "Generating..." : "Processing..."}
-              </span>
-              <div className="w-full h-0.5 rounded-full overflow-hidden" style={{ background: "rgba(0,229,255,0.06)" }}>
-                <div className="h-full rounded-full transition-all duration-700"
-                  style={{ width: `${Math.max(5, smoothProgress * 100)}%`, background: "rgba(0,229,255,0.88)" }} />
+      {baselineExpanded && (
+        <>
+          <div className="flex-1 p-3 min-h-[120px] flex flex-col overflow-auto" style={{ maxHeight: "600px" }}>
+            {status?.standardError && !status?.standardOutput ? (
+              <div className="flex items-center gap-2 text-xs text-white/55 m-auto font-mono">
+                <span className="opacity-60">{status.standardError}</span>
               </div>
-            </div>
-          ) : isTerminal ? (
-            <div className="flex items-center justify-center flex-1 text-[12px] font-mono text-white/50">
-              Standard AI output was not available for this session.
-            </div>
-          ) : (
-            <div className="flex items-center justify-center flex-1 text-[12px] font-mono text-white/55">Awaiting input...</div>
-          )}
-        </div>
-        <div className="px-3 pb-2.5 flex items-center gap-2">
-          {[["Speed", "Fast"], ["Structure", "None"], ["Validation", "None"]].map(([l, v]) => (
-            <div key={l} className="flex-1 py-1 rounded text-center" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.04)" }}>
-              <div className="text-[12px] font-mono text-white/55 uppercase tracking-wider">{l}</div>
-              <div className="text-[12px] font-mono text-white/60 font-semibold">{v}</div>
-            </div>
-          ))}
-        </div>
-      </div>
+            ) : status?.standardLoading ? (
+              <div className="flex items-center gap-2 text-[12px] text-white/55 m-auto font-mono">
+                <Loader2 className="w-3 h-3 animate-spin" />Generating...
+              </div>
+            ) : revealedStandardOutput ? (
+              <>
+                <pre className="text-[12px] font-mono text-white/70 whitespace-pre-wrap break-words leading-relaxed flex-1">
+                  {revealedStandardOutput}
+                </pre>
+              </>
+            ) : runState === "running" ? (
+              <div className="flex flex-col items-center justify-center flex-1 gap-2">
+                <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(0,229,255,0.95)" }} />
+                <span className="text-[12px] font-mono" style={{ color: "rgba(0,229,255,0.88)" }}>
+                  {completedCount < 1 ? "Generating..." : "Processing..."}
+                </span>
+                <div className="w-full h-0.5 rounded-full overflow-hidden" style={{ background: "rgba(0,229,255,0.06)" }}>
+                  <div className="h-full rounded-full transition-all duration-700"
+                    style={{ width: `${Math.max(5, smoothProgress * 100)}%`, background: "rgba(0,229,255,0.88)" }} />
+                </div>
+              </div>
+            ) : isTerminal ? (
+              <div className="flex items-center justify-center flex-1 text-[12px] font-mono text-white/50">
+                Baseline output was not available for this session.
+              </div>
+            ) : (
+              <div className="flex items-center justify-center flex-1 text-[12px] font-mono text-white/55">Awaiting input...</div>
+            )}
+          </div>
+          <div className="px-3 pb-2.5 flex items-center gap-2">
+            {[["Speed", "Fast"], ["Structure", "None"], ["Validation", "None"]].map(([l, v]) => (
+              <div key={l} className="flex-1 py-1 rounded text-center" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.04)" }}>
+                <div className="text-[12px] font-mono text-white/55 uppercase tracking-wider">{l}</div>
+                <div className="text-[12px] font-mono text-white/60 font-semibold">{v}</div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
   );
 
   const protocolPanel = (

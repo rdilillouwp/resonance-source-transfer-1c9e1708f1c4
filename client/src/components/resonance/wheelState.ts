@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import type { RunState, PhaseState, PhaseTimelineEntry, CategoryDef, CategoryCompletion, CategoryRingLayout } from "./wheelTypes";
-import { DEFAULT_PHASE_LABELS, OUTER_RING_R, CX, CY } from "./wheelConfig";
+import { DEFAULT_PHASE_LABELS, FRONT_FACING_PHASE_LABELS, OUTER_RING_R, CX, CY } from "./wheelConfig";
 import { getPhaseAngle, buildDynamicCategories, buildCategoryRings, buildDataFlowParticles } from "./wheelMath";
 
 export function useWheelState(phaseTimeline: PhaseTimelineEntry[], runState: RunState, completedCount: number) {
@@ -15,7 +15,7 @@ export function useWheelState(phaseTimeline: PhaseTimelineEntry[], runState: Run
     const timelineMap = new Map(phaseTimeline.map(p => [p.phaseNumber, p]));
     activePhaseNums.forEach((num) => {
       const entry = timelineMap.get(num);
-      labels[num] = entry?.label || DEFAULT_PHASE_LABELS[num] || `P${num}`;
+      labels[num] = FRONT_FACING_PHASE_LABELS[num] || DEFAULT_PHASE_LABELS[num] || entry?.label || `P${num}`;
     });
     return labels;
   }, [activePhaseNums, phaseTimeline]);

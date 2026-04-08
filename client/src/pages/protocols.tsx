@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Loader2, Shield, ChevronDown, ChevronRight, Lock } from "lucide-react";
 import { format } from "date-fns";
+import { FRONT_FACING_PHASE_LABELS, PHASE_INTERNAL_SUBTEXT } from "@/components/resonance/wheelConfig";
 
 const ROMAN_NUMERALS = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX","XXI","XXII","XXIII","XXIV"];
 
@@ -25,8 +26,13 @@ function PhaseCard({ phase, index }: { phase: any; index: number }) {
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
                 <span className="font-medium text-sm truncate">{phase.name}</span>
+                {FRONT_FACING_PHASE_LABELS[index + 1] && (
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded shrink-0" style={{ background: "rgba(0,229,255,0.08)", color: "rgba(0,229,255,0.55)", border: "1px solid rgba(0,229,255,0.15)" }}>
+                    {FRONT_FACING_PHASE_LABELS[index + 1]}
+                  </span>
+                )}
               </div>
-              <p className="text-xs text-muted-foreground/70 truncate mt-0.5">{phase.description?.slice(0, 80)}...</p>
+              <p className="text-xs text-muted-foreground/70 truncate mt-0.5">{PHASE_INTERNAL_SUBTEXT[index + 1] ?? phase.description?.slice(0, 80)}</p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <span className="text-xs font-mono text-muted-foreground">R:{phase.retryLimit}</span>
@@ -152,10 +158,16 @@ function ProtocolDetail({ protocolId }: { protocolId: number }) {
 
       {/* Phases */}
       <div className="space-y-2">
-        <h2 className="text-sm font-mono uppercase text-muted-foreground tracking-wider px-1">Analysis Steps</h2>
+        <div className="flex items-center justify-between px-1 mb-2">
+          <h2 className="text-sm font-mono uppercase text-muted-foreground tracking-wider">Execution Map</h2>
+          <span className="text-[10px] font-mono text-muted-foreground/40">{phases.length} phases</span>
+        </div>
         {phases.map((phase: any, idx: number) => (
           <PhaseCard key={phase.id} phase={phase} index={idx} />
         ))}
+        <p className="text-[10px] font-mono text-muted-foreground/30 text-center tracking-wide pt-2">
+          Multi-phase execution with checkpoint recovery active
+        </p>
       </div>
     </div>
   );

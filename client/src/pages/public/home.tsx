@@ -1510,10 +1510,10 @@ export default function PublicHome() {
                     <div className="glass-panel rounded-xl p-4 flex items-start gap-3 border-red-500/20" data-testid="panel-analysis-failed">
                       <AlertCircle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
                       <div>
-                        <div className="text-sm font-bold text-red-400/80 mb-1">Analysis Failed</div>
+                        <div className="text-sm font-bold text-red-400/80 mb-1">Execution Interrupted</div>
                         <div className="text-xs text-white/55 font-mono">{error}</div>
                       </div>
-                      <Button onClick={handleReset} variant="outline" size="sm" className="ml-auto shrink-0 text-xs border-white/10" data-testid="button-try-again">Try Again</Button>
+                      <Button onClick={handleReset} variant="outline" size="sm" className="ml-auto shrink-0 text-xs border-white/10" data-testid="button-try-again">Re-execute</Button>
                     </div>
                   )}
 

@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef } from "react";
 import type { CircularProtocolEngineProps } from "./wheelTypes";
-import { CX, CY } from "./wheelConfig";
+import { CX, CY, PHASE_INTERNAL_SUBTEXT, FRONT_FACING_PHASE_LABELS } from "./wheelConfig";
 import { useWheelState, useAnimationState } from "./wheelState";
 import { WheelDefs } from "./WheelDefs";
 import { AtmosphereLayer, OuterSmokeEffect, PulseGradient, EnergyRing } from "./StateHalo";
@@ -37,10 +37,12 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
   const { pulseI } = CenterCore({ runState, scale, sigilPulse, torquePulse, heartbeat, energyLevel });
 
   const statusLabel = runState === "idle" || runState === "error" ? "READY"
-    : runState === "running" ? (synthesizing ? "SYNTHESIZING" : "ANALYZING")
-    : runState === "failed" ? "FAILED"
+    : runState === "running" ? (synthesizing ? "SYNTHESIZING" : "EXECUTING")
+    : runState === "failed" ? "INTERRUPTED"
     : runState === "completed_with_errors" ? "COMPLETE"
-    : runState === "completed" ? "COMPLETE" : "NEEDS REVIEW";
+    : runState === "completed" ? "COMPLETE"
+    : runState === "hardlocked" || runState === "hardlocked_reviewable" ? "BREACH"
+    : "INTERRUPTED";
 
   const statusColor = runState === "completed" || runState === "completed_with_errors" ? "#00b8d4"
     : runState === "running" ? "#00e5ff"
@@ -78,7 +80,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
       const midR = RING_START_R + RING_THICKNESS / 2;
       const px = ((CX + midR * Math.cos(ma)) / 480) * size;
       const py = ((CY + midR * Math.sin(ma)) / 480) * size;
-      setTooltipInfo({ visible: true, x: px, y: py - 20, label: `${label}: ${stateLabel}`, description: `Step ${num} of ${TOTAL}` });
+      setTooltipInfo({ visible: true, x: px, y: py - 20, label: `${FRONT_FACING_PHASE_LABELS[num] ?? label}: ${stateLabel}`, description: PHASE_INTERNAL_SUBTEXT[num] ?? `Step ${num} of ${TOTAL}` });
       setTimeout(() => setTooltipInfo(prev => ({ ...prev, visible: false })), 3000);
     } else if (e.key === "Escape") {
       setTooltipInfo(prev => ({ ...prev, visible: false }));
@@ -265,7 +267,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
               onClick={() => {
                 const label = PHASE_LABELS[num] ?? `Phase ${num}`;
                 const stateLabel = state === "complete" ? "Complete" : state === "processing" ? "Processing" : state === "retry" ? "Retrying" : state === "hardlock" ? "Blocked" : state === "skipped" ? "Skipped" : "Pending";
-                setTooltipInfo({ visible: true, x: midPx.x, y: midPx.y - 20, label: `${label}: ${stateLabel}`, description: `Step ${num} of ${TOTAL}` });
+                setTooltipInfo({ visible: true, x: midPx.x, y: midPx.y - 20, label: `${FRONT_FACING_PHASE_LABELS[num] ?? label}: ${stateLabel}`, description: PHASE_INTERNAL_SUBTEXT[num] ?? `Step ${num} of ${TOTAL}` });
                 setTimeout(() => setTooltipInfo(prev => ({ ...prev, visible: false })), 3000);
               }}
               style={{

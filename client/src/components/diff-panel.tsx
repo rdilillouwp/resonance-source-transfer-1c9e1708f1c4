@@ -238,11 +238,11 @@ function ProConList({ items, type }: { items: string[]; type: "pro" | "con" }) {
   );
 }
 
-function StructuredAnalysisView({ analysis, compact }: { analysis: StructuredAnalysis; compact?: boolean }) {
+function StructuredAnalysisView({ analysis, compact, baselineLabel = "Baseline Model" }: { analysis: StructuredAnalysis; compact?: boolean; baselineLabel?: string }) {
   return (
     <div className="space-y-3" data-testid="structured-analysis">
       <div className="flex items-center gap-4 flex-wrap">
-        <ScoreBadge score={analysis.standard.score} label="Standard AI" />
+        <ScoreBadge score={analysis.standard.score} label={baselineLabel} />
         <ScoreBadge score={analysis.protocol.score} label="Protocol" />
         {analysis.standard.outcomeScore != null && analysis.standard.processScore != null &&
          analysis.protocol.outcomeScore != null && analysis.protocol.processScore != null && (
@@ -255,7 +255,7 @@ function StructuredAnalysisView({ analysis, compact }: { analysis: StructuredAna
 
       <div className={`grid ${compact ? "grid-cols-1 gap-3" : "grid-cols-1 sm:grid-cols-2 gap-3"}`}>
         <div className="rounded-lg border border-white/8 p-3 space-y-2" data-testid="analysis-standard">
-          <div className="text-xs font-mono uppercase tracking-widest text-white/55 mb-1.5">Standard AI</div>
+          <div className="text-xs font-mono uppercase tracking-widest text-white/55 mb-1.5">{baselineLabel}</div>
           <div>
             <div className="text-xs font-mono uppercase tracking-wider text-green-400/50 mb-1">Strengths</div>
             <ProConList items={analysis.standard.pros} type="pro" />
@@ -293,7 +293,14 @@ function StructuredAnalysisView({ analysis, compact }: { analysis: StructuredAna
   );
 }
 
-export function DiffPanel({ baseline, protocol, sessionId, isAdmin, isPublic }: { baseline: string; protocol: string; sessionId: number | null; isAdmin?: boolean; isPublic?: boolean }) {
+function formatProviderLabel(provider?: string | null): string {
+  if (!provider) return "Baseline Model";
+  const map: Record<string, string> = { openai: "OpenAI", anthropic: "Anthropic", gemini: "Gemini", gpt: "GPT" };
+  return map[provider.toLowerCase()] ?? provider;
+}
+
+export function DiffPanel({ baseline, protocol, sessionId, isAdmin, isPublic, provider }: { baseline: string; protocol: string; sessionId: number | null; isAdmin?: boolean; isPublic?: boolean; provider?: string | null }) {
+  const baselineLabel = formatProviderLabel(provider);
   const [expanded, setExpanded] = useState(false);
   const [aiAnalysis, setAiAnalysis] = useState<string[] | null>(null);
   const [aiAnalysisStructured, setAiAnalysisStructured] = useState<StructuredAnalysis | null>(null);
@@ -379,7 +386,7 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin, isPublic }: 
 
   const formatStructuredAnalysis = (analysis: StructuredAnalysis): string[] => {
     const lines: string[] = [];
-    lines.push(`Standard AI - Score: ${analysis.standard.score}/10${analysis.standard.outcomeScore ? ` (Outcome: ${analysis.standard.outcomeScore}, Process: ${analysis.standard.processScore})` : ""}`);
+    lines.push(`${baselineLabel} - Score: ${analysis.standard.score}/10${analysis.standard.outcomeScore ? ` (Outcome: ${analysis.standard.outcomeScore}, Process: ${analysis.standard.processScore})` : ""}`);
     lines.push("  Strengths:");
     analysis.standard.pros.forEach(p => lines.push(`    + ${p}`));
     lines.push("  Weaknesses:");
@@ -431,7 +438,7 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin, isPublic }: 
       `Unique to baseline: ${baselineOnly.size}`,
       `Unique to protocol: ${protocolOnly.size}`,
       "",
-      "STANDARD AI OUTPUT",
+      `${baselineLabel.toUpperCase()} OUTPUT`,
       "─".repeat(30),
       baseline,
       "",
@@ -489,7 +496,7 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin, isPublic }: 
           ) : aiSummaryStructured ? (
             <div className="space-y-2">
               <div className="text-xs font-mono uppercase tracking-[0.2em]" style={{ color: "rgba(0,229,255,0.4)" }}>Analysis Summary</div>
-              <StructuredAnalysisView analysis={aiSummaryStructured} compact />
+              <StructuredAnalysisView analysis={aiSummaryStructured} compact baselineLabel={baselineLabel} />
             </div>
           ) : aiSummary ? (
             <div className="space-y-2">
@@ -515,7 +522,7 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin, isPublic }: 
           {aiAnalysisStructured ? (
             <div className="mt-3 border-t border-white/5 pt-3">
               <div className="text-xs font-mono uppercase tracking-[0.2em] mb-2" style={{ color: "rgba(139,92,246,0.5)" }}>AI Analysis</div>
-              <StructuredAnalysisView analysis={aiAnalysisStructured} />
+              <StructuredAnalysisView analysis={aiAnalysisStructured} baselineLabel={baselineLabel} />
             </div>
           ) : aiAnalysis ? (
             <div className="mt-2 space-y-1.5">
@@ -554,7 +561,7 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin, isPublic }: 
 
       <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-white/5">
         <div className="p-4">
-          <div className="text-xs font-mono text-white/50 uppercase tracking-widest mb-2">Standard AI</div>
+          <div className="text-xs font-mono text-white/50 uppercase tracking-widest mb-2">{baselineLabel}</div>
           <p className="text-[12px] font-mono leading-relaxed break-words whitespace-pre-wrap">
             {isAdmin
               ? (expanded
