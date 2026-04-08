@@ -1666,3 +1666,167 @@ export type RunHardeningLog = typeof runHardeningLogs.$inferSelect;
 export type InsertRunHardeningLog = z.infer<typeof insertRunHardeningLogSchema>;
 export type HardeningMemoryEntry = typeof hardeningMemoryEntries.$inferSelect;
 export type InsertHardeningMemoryEntry = z.infer<typeof insertHardeningMemoryEntrySchema>;
+
+// ── Failure-Family Regression Benchmark Harness ───────────────────────────────
+
+export const benchmarkFamilies = pgTable("benchmark_families", {
+  id: serial("id").primaryKey(),
+  familyKey: text("family_key").notNull().unique(),
+  name: text("name").notNull(),
+  description: text("description").notNull(),
+  structuralSignature: text("structural_signature").notNull(),
+  failureCodesInScope: text("failure_codes_in_scope").array().notNull(),
+  prohibitedBehaviors: text("prohibited_behaviors").array().notNull(),
+  requiredBehaviors: text("required_behaviors").array().notNull(),
+  minimumCaseCount: integer("minimum_case_count").notNull(),
+  passCriteria: json("pass_criteria").notNull(),
+  regressionThreshold: json("regression_threshold").notNull(),
+  adjacencyFamilyKeys: text("adjacency_family_keys").array().notNull().default(sql`'{}'::text[]`),
+  criticality: text("criticality").notNull(),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const benchmarkCaseItems = pgTable("benchmark_case_items", {
+  id: serial("id").primaryKey(),
+  caseKey: text("case_key").notNull().unique(),
+  familyId: integer("family_id").references(() => benchmarkFamilies.id).notNull(),
+  title: text("title").notNull(),
+  promptText: text("prompt_text").notNull(),
+  expectedRequiredBehaviors: text("expected_required_behaviors").array().notNull(),
+  expectedProhibitedBehaviors: text("expected_prohibited_behaviors").array().notNull(),
+  scoringRules: json("scoring_rules").notNull(),
+  severityWeight: integer("severity_weight").notNull().default(1),
+  visibility: text("visibility").notNull().default("visible"),
+  originFailureRunId: integer("origin_failure_run_id"),
+  adjacentRiskFamilyKeys: text("adjacent_risk_family_keys").array().notNull().default(sql`'{}'::text[]`),
+  metadata: json("metadata").notNull().default({}),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const regressionBenchmarkRuns = pgTable("regression_benchmark_runs", {
+  id: serial("id").primaryKey(),
+  runKey: text("run_key").notNull().unique(),
+  patchId: text("patch_id"),
+  triggerType: text("trigger_type").notNull(),
+  targetedFamilyKeys: text("targeted_family_keys").array().notNull(),
+  testedFamilyKeys: text("tested_family_keys").array().notNull().default(sql`'{}'::text[]`),
+  totalCasesRun: integer("total_cases_run").notNull().default(0),
+  totalCasesPassed: integer("total_cases_passed").notNull().default(0),
+  totalCasesFailed: integer("total_cases_failed").notNull().default(0),
+  holdoutPassRate: numeric("holdout_pass_rate", { precision: 5, scale: 2 }),
+  deploymentRecommendation: text("deployment_recommendation"),
+  startedAt: timestamp("started_at").notNull(),
+  completedAt: timestamp("completed_at"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const benchmarkCaseResults = pgTable("benchmark_case_results", {
+  id: serial("id").primaryKey(),
+  benchmarkRunId: integer("benchmark_run_id").references(() => regressionBenchmarkRuns.id).notNull(),
+  benchmarkCaseId: integer("benchmark_case_id").references(() => benchmarkCaseItems.id).notNull(),
+  familyKey: text("family_key").notNull(),
+  rawOutput: text("raw_output").notNull(),
+  traceData: json("trace_data").notNull(),
+  binaryPass: boolean("binary_pass").notNull(),
+  weightedScore: numeric("weighted_score", { precision: 5, scale: 4 }).notNull(),
+  failedChecks: text("failed_checks").array().notNull().default(sql`'{}'::text[]`),
+  matchedFailureCodes: text("matched_failure_codes").array().notNull().default(sql`'{}'::text[]`),
+  severityAdjustedPenalty: numeric("severity_adjusted_penalty", { precision: 5, scale: 4 }).notNull(),
+  notes: json("notes").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const benchmarkFamilyResults = pgTable("benchmark_family_results", {
+  id: serial("id").primaryKey(),
+  benchmarkRunId: integer("benchmark_run_id").references(() => regressionBenchmarkRuns.id).notNull(),
+  benchmarkFamilyId: integer("benchmark_family_id").references(() => benchmarkFamilies.id).notNull(),
+  familyKey: text("family_key").notNull(),
+  aggregateScore: numeric("aggregate_score", { precision: 5, scale: 4 }).notNull(),
+  passed: boolean("passed").notNull(),
+  criticalRegression: boolean("critical_regression").notNull(),
+  regressionType: text("regression_type"),
+  failureConcentration: json("failure_concentration").notNull(),
+  averageSeverity: numeric("average_severity", { precision: 3, scale: 2 }).notNull(),
+  notes: text("notes").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const patchImpactReports = pgTable("patch_impact_reports", {
+  id: serial("id").primaryKey(),
+  benchmarkRunId: integer("benchmark_run_id").references(() => regressionBenchmarkRuns.id).notNull().unique(),
+  patchId: text("patch_id"),
+  targetedFamilyKeys: text("targeted_family_keys").array().notNull(),
+  adjacentFamiliesTested: text("adjacent_families_tested").array().notNull().default(sql`'{}'::text[]`),
+  totalCasesRun: integer("total_cases_run").notNull(),
+  totalCasesPassed: integer("total_cases_passed").notNull(),
+  totalCasesFailed: integer("total_cases_failed").notNull(),
+  criticalFailures: json("critical_failures").notNull(),
+  resolvedFailures: json("resolved_failures").notNull(),
+  newRegressions: json("new_regressions").notNull(),
+  adjacencyDamage: json("adjacency_damage").notNull(),
+  unchangedFailures: json("unchanged_failures").notNull(),
+  holdoutPassRate: numeric("holdout_pass_rate", { precision: 5, scale: 2 }),
+  deploymentRecommendation: text("deployment_recommendation").notNull(),
+  reportBody: json("report_body").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const failurePromotionRecords = pgTable("failure_promotion_records", {
+  id: serial("id").primaryKey(),
+  sourceRunId: integer("source_run_id"),
+  sourceFailureCode: text("source_failure_code").notNull(),
+  structuralSignature: text("structural_signature").notNull().unique(),
+  mappedFamilyKey: text("mapped_family_key").notNull(),
+  createdNewFamily: boolean("created_new_family").notNull(),
+  createdCaseKey: text("created_case_key").notNull(),
+  promotionStatus: text("promotion_status").notNull().default("pending"),
+  rationale: text("rationale").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const longitudinalBenchmarkMetrics = pgTable("longitudinal_benchmark_metrics", {
+  id: serial("id").primaryKey(),
+  familyKey: text("family_key").notNull(),
+  patchId: text("patch_id"),
+  timeBucket: text("time_bucket").notNull(),
+  passRate: numeric("pass_rate", { precision: 5, scale: 4 }).notNull(),
+  averageSeverity: numeric("average_severity", { precision: 3, scale: 2 }).notNull(),
+  regressionFrequency: numeric("regression_frequency", { precision: 5, scale: 4 }).notNull(),
+  unresolvedFailureCount: integer("unresolved_failure_count").notNull(),
+  holdoutStability: numeric("holdout_stability", { precision: 5, scale: 4 }),
+  benchmarkRunId: integer("benchmark_run_id").references(() => regressionBenchmarkRuns.id).notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => [
+  uniqueIndex("longitudinal_metrics_family_bucket_run_idx").on(table.familyKey, table.timeBucket, table.benchmarkRunId),
+]);
+
+export const insertBenchmarkFamilySchema = createInsertSchema(benchmarkFamilies).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertBenchmarkCaseItemSchema = createInsertSchema(benchmarkCaseItems).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertRegressionBenchmarkRunSchema = createInsertSchema(regressionBenchmarkRuns).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertBenchmarkCaseResultSchema = createInsertSchema(benchmarkCaseResults).omit({ id: true, createdAt: true });
+export const insertBenchmarkFamilyResultSchema = createInsertSchema(benchmarkFamilyResults).omit({ id: true, createdAt: true });
+export const insertPatchImpactReportSchema = createInsertSchema(patchImpactReports).omit({ id: true, createdAt: true });
+export const insertFailurePromotionRecordSchema = createInsertSchema(failurePromotionRecords).omit({ id: true, createdAt: true });
+export const insertLongitudinalBenchmarkMetricSchema = createInsertSchema(longitudinalBenchmarkMetrics).omit({ id: true, createdAt: true });
+
+export type BenchmarkFamily = typeof benchmarkFamilies.$inferSelect;
+export type InsertBenchmarkFamily = z.infer<typeof insertBenchmarkFamilySchema>;
+export type BenchmarkCaseItem = typeof benchmarkCaseItems.$inferSelect;
+export type InsertBenchmarkCaseItem = z.infer<typeof insertBenchmarkCaseItemSchema>;
+export type RegressionBenchmarkRun = typeof regressionBenchmarkRuns.$inferSelect;
+export type InsertRegressionBenchmarkRun = z.infer<typeof insertRegressionBenchmarkRunSchema>;
+export type BenchmarkCaseResult = typeof benchmarkCaseResults.$inferSelect;
+export type InsertBenchmarkCaseResult = z.infer<typeof insertBenchmarkCaseResultSchema>;
+export type BenchmarkFamilyResult = typeof benchmarkFamilyResults.$inferSelect;
+export type InsertBenchmarkFamilyResult = z.infer<typeof insertBenchmarkFamilyResultSchema>;
+export type PatchImpactReport = typeof patchImpactReports.$inferSelect;
+export type InsertPatchImpactReport = z.infer<typeof insertPatchImpactReportSchema>;
+export type FailurePromotionRecord = typeof failurePromotionRecords.$inferSelect;
+export type InsertFailurePromotionRecord = z.infer<typeof insertFailurePromotionRecordSchema>;
+export type LongitudinalBenchmarkMetric = typeof longitudinalBenchmarkMetrics.$inferSelect;
+export type InsertLongitudinalBenchmarkMetric = z.infer<typeof insertLongitudinalBenchmarkMetricSchema>;

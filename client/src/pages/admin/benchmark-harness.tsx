@@ -1,0 +1,654 @@
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useToast } from "@/hooks/use-toast";
+import { AlertCircle, CheckCircle, XCircle, PlayCircle, ChevronRight, FlaskConical, ShieldAlert, Clock, TrendingUp } from "lucide-react";
+
+type DeploymentRec = "APPROVE" | "APPROVE_WITH_WARNING" | "BLOCK" | "ESCALATE";
+
+function RecBadge({ rec }: { rec: DeploymentRec | string | null | undefined }) {
+  if (!rec) return <Badge variant="outline">—</Badge>;
+  if (rec === "APPROVE") return <Badge className="bg-green-600 text-white" data-testid="badge-approve">APPROVE</Badge>;
+  if (rec === "APPROVE_WITH_WARNING") return <Badge className="bg-yellow-600 text-white" data-testid="badge-approve-warning">APPROVE WITH WARNING</Badge>;
+  if (rec === "BLOCK") return <Badge className="bg-red-600 text-white" data-testid="badge-block">BLOCK</Badge>;
+  if (rec === "ESCALATE") return <Badge className="bg-orange-600 text-white" data-testid="badge-escalate">ESCALATE</Badge>;
+  return <Badge variant="outline" data-testid="badge-unknown">{rec}</Badge>;
+}
+
+function PassBadge({ passed }: { passed: boolean }) {
+  return passed
+    ? <Badge className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-100">PASS</Badge>
+    : <Badge className="bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-100">FAIL</Badge>;
+}
+
+// ── Family Registry ───────────────────────────────────────────────────────────
+
+function FamilyRegistry() {
+  const { data, isLoading } = useQuery<{ families: any[] }>({
+    queryKey: ["/api/benchmark-harness/families"],
+  });
+
+  const [selected, setSelected] = useState<string | null>(null);
+  const { data: detail, isLoading: detailLoading } = useQuery<{ family: any; cases: any[] }>({
+    queryKey: ["/api/benchmark-harness/families", selected],
+    enabled: !!selected,
+  });
+
+  if (isLoading) return <div className="text-muted-foreground p-4" data-testid="families-loading">Loading families...</div>;
+  const families = data?.families ?? [];
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="space-y-2">
+          {families.map(f => (
+            <Card
+              key={f.familyKey}
+              data-testid={`card-family-${f.familyKey}`}
+              className={`cursor-pointer transition-colors hover:bg-muted/50 ${selected === f.familyKey ? "ring-2 ring-primary" : ""}`}
+              onClick={() => setSelected(selected === f.familyKey ? null : f.familyKey)}
+            >
+              <CardHeader className="py-3 px-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-sm font-bold text-primary" data-testid={`text-family-key-${f.familyKey}`}>{f.familyKey}</span>
+                    <span className="text-sm font-medium">{f.name}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="outline" className="text-xs" data-testid={`badge-criticality-${f.familyKey}`}>{f.criticality}</Badge>
+                    {f.isActive
+                      ? <Badge className="bg-green-100 text-green-800 text-xs">active</Badge>
+                      : <Badge variant="secondary" className="text-xs">inactive</Badge>}
+                    <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                  </div>
+                </div>
+              </CardHeader>
+            </Card>
+          ))}
+          {families.length === 0 && (
+            <p className="text-muted-foreground text-sm">No families seeded yet. Visit any harness endpoint to auto-seed.</p>
+          )}
+        </div>
+
+        {selected && (
+          <Card data-testid="card-family-detail">
+            <CardHeader>
+              <CardTitle className="text-base" data-testid="text-family-detail-name">{detail?.family?.name ?? "Loading..."}</CardTitle>
+              <CardDescription>{detail?.family?.description}</CardDescription>
+            </CardHeader>
+            {detailLoading ? (
+              <CardContent><p className="text-muted-foreground text-sm">Loading...</p></CardContent>
+            ) : (
+              <CardContent className="space-y-3">
+                <div>
+                  <p className="text-xs font-medium text-muted-foreground mb-1">STRUCTURAL SIGNATURE</p>
+                  <p className="font-mono text-xs bg-muted p-2 rounded">{detail?.family?.structuralSignature}</p>
+                </div>
+                <div>
+                  <p className="text-xs font-medium text-muted-foreground mb-1">FAILURE CODES</p>
+                  <div className="flex flex-wrap gap-1">
+                    {(detail?.family?.failureCodesInScope ?? []).map((c: string) => (
+                      <Badge key={c} variant="outline" className="font-mono text-xs">{c}</Badge>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className="text-xs font-medium text-muted-foreground mb-1">ADJACENCY</p>
+                  <div className="flex flex-wrap gap-1">
+                    {(detail?.family?.adjacencyFamilyKeys ?? []).map((k: string) => (
+                      <Badge key={k} variant="secondary" className="text-xs">{k}</Badge>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className="text-xs font-medium text-muted-foreground mb-1">CASES ({detail?.cases?.length ?? 0})</p>
+                  <div className="space-y-1">
+                    {(detail?.cases ?? []).slice(0, 5).map((c: any) => (
+                      <div key={c.caseKey} className="flex items-center gap-2 text-xs" data-testid={`row-case-${c.caseKey}`}>
+                        <span className="font-mono text-primary">{c.caseKey}</span>
+                        <span className="text-muted-foreground truncate">{c.title}</span>
+                        <Badge variant="outline" className="ml-auto shrink-0">sev {c.severityWeight}</Badge>
+                      </div>
+                    ))}
+                    {(detail?.cases?.length ?? 0) > 5 && (
+                      <p className="text-xs text-muted-foreground">+{(detail?.cases?.length ?? 0) - 5} more</p>
+                    )}
+                  </div>
+                </div>
+              </CardContent>
+            )}
+          </Card>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Case Library ─────────────────────────────────────────────────────────────
+
+function CaseLibrary() {
+  const [filterFamily, setFilterFamily] = useState<string>("all");
+  const { data: familyData } = useQuery<{ families: any[] }>({ queryKey: ["/api/benchmark-harness/families"] });
+  const { data, isLoading } = useQuery<{ cases: any[] }>({ queryKey: ["/api/benchmark-harness/cases"] });
+
+  const cases = (data?.cases ?? []).filter(c => filterFamily === "all" || c.caseKey.startsWith(filterFamily));
+  const families = familyData?.families ?? [];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3">
+        <Label className="shrink-0">Filter by family</Label>
+        <Select value={filterFamily} onValueChange={setFilterFamily}>
+          <SelectTrigger className="w-40" data-testid="select-filter-family">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All</SelectItem>
+            {families.map(f => (
+              <SelectItem key={f.familyKey} value={f.familyKey}>{f.familyKey}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <span className="text-sm text-muted-foreground" data-testid="text-case-count">{cases.length} cases</span>
+      </div>
+
+      {isLoading ? (
+        <div className="text-muted-foreground p-4" data-testid="cases-loading">Loading cases...</div>
+      ) : (
+        <div className="rounded-md border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Case Key</TableHead>
+                <TableHead>Title</TableHead>
+                <TableHead>Sev</TableHead>
+                <TableHead>Visibility</TableHead>
+                <TableHead>Adjacency</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {cases.map(c => (
+                <TableRow key={c.id} data-testid={`row-case-library-${c.id}`}>
+                  <TableCell className="font-mono text-xs text-primary">{c.caseKey}</TableCell>
+                  <TableCell className="text-sm max-w-64 truncate">{c.title}</TableCell>
+                  <TableCell>
+                    <Badge variant={c.severityWeight >= 4 ? "destructive" : "secondary"} data-testid={`badge-sev-${c.id}`}>
+                      {c.severityWeight}
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="outline" className="text-xs">{c.visibility}</Badge>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap gap-1">
+                      {(c.adjacentRiskFamilyKeys ?? []).map((k: string) => (
+                        <Badge key={k} variant="secondary" className="text-xs">{k}</Badge>
+                      ))}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+              {cases.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={5} className="text-center text-muted-foreground">No cases found</TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Benchmark Run Panel ───────────────────────────────────────────────────────
+
+function BenchmarkRunPanel() {
+  const { toast } = useToast();
+  const [patchId, setPatchId] = useState("");
+  const [familyKeys, setFamilyKeys] = useState("");
+  const [selectedRunId, setSelectedRunId] = useState<number | null>(null);
+
+  const { data: runsData, isLoading: runsLoading } = useQuery<{ runs: any[] }>({ queryKey: ["/api/benchmark-harness/runs"] });
+  const { data: runDetail, isLoading: runDetailLoading } = useQuery<{ run: any; familyResults: any[]; caseResults: any[]; report: any }>({
+    queryKey: ["/api/benchmark-harness/runs", selectedRunId],
+    enabled: !!selectedRunId,
+  });
+
+  const runMutation = useMutation({
+    mutationFn: (body: any) => apiRequest("POST", "/api/benchmark-harness/runs", body),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/benchmark-harness/runs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/benchmark-harness/reports"] });
+      toast({ title: "Benchmark run completed", description: "Results stored." });
+    },
+    onError: (err: any) => {
+      toast({ title: "Run failed", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const handleStartRun = () => {
+    const keys = familyKeys.split(",").map(k => k.trim()).filter(Boolean);
+    runMutation.mutate({
+      patchId: patchId || null,
+      targetedFamilyKeys: keys.length > 0 ? keys : undefined,
+      model: "gpt-4.1",
+      triggerType: "manual",
+      runAllFamilies: keys.length === 0,
+    });
+  };
+
+  const runs = runsData?.runs ?? [];
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <PlayCircle className="h-4 w-4" />
+            Launch Benchmark Run
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <Label htmlFor="patch-id">Patch ID (optional)</Label>
+              <Input
+                id="patch-id"
+                data-testid="input-patch-id"
+                placeholder="e.g. patch-v2.1.4"
+                value={patchId}
+                onChange={e => setPatchId(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="family-keys">Family Keys (comma-separated, empty = all)</Label>
+              <Input
+                id="family-keys"
+                data-testid="input-family-keys"
+                placeholder="e.g. BF1,BF2"
+                value={familyKeys}
+                onChange={e => setFamilyKeys(e.target.value)}
+              />
+            </div>
+          </div>
+          <Button
+            data-testid="button-start-run"
+            onClick={handleStartRun}
+            disabled={runMutation.isPending}
+            className="w-full md:w-auto"
+          >
+            {runMutation.isPending ? "Running..." : "Start Benchmark Run"}
+          </Button>
+          {runMutation.isPending && (
+            <p className="text-xs text-muted-foreground flex items-center gap-2">
+              <Clock className="h-3 w-3 animate-spin" />
+              Running cases against the AI... this may take several minutes.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="space-y-2">
+          <h3 className="text-sm font-medium">Recent Runs</h3>
+          {runsLoading ? (
+            <p className="text-muted-foreground text-sm">Loading...</p>
+          ) : (
+            <div className="space-y-2">
+              {runs.map((r: any) => (
+                <Card
+                  key={r.id}
+                  data-testid={`card-run-${r.id}`}
+                  className={`cursor-pointer hover:bg-muted/50 transition-colors ${selectedRunId === r.id ? "ring-2 ring-primary" : ""}`}
+                  onClick={() => setSelectedRunId(r.id)}
+                >
+                  <CardContent className="py-3 px-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="font-mono text-xs text-primary">{r.runKey}</p>
+                        <p className="text-xs text-muted-foreground">{r.patchId ?? "no patch"} · {r.totalCasesRun} cases</p>
+                      </div>
+                      <RecBadge rec={r.deploymentRecommendation} />
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+              {runs.length === 0 && <p className="text-sm text-muted-foreground">No runs yet.</p>}
+            </div>
+          )}
+        </div>
+
+        {selectedRunId && (
+          <Card data-testid="card-run-detail">
+            <CardHeader>
+              <CardTitle className="text-sm">Run #{selectedRunId} Detail</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {runDetailLoading ? (
+                <p className="text-muted-foreground text-sm">Loading...</p>
+              ) : (
+                <>
+                  <div className="flex items-center gap-2">
+                    <RecBadge rec={runDetail?.run?.deploymentRecommendation} />
+                    <span className="text-sm" data-testid="text-run-cases">
+                      {runDetail?.run?.totalCasesPassed}/{runDetail?.run?.totalCasesRun} passed
+                    </span>
+                  </div>
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground mb-1">FAMILY RESULTS</p>
+                    <div className="space-y-1">
+                      {(runDetail?.familyResults ?? []).map((fr: any) => (
+                        <div key={fr.id} className="flex items-center gap-2 text-xs" data-testid={`row-family-result-${fr.familyKey}`}>
+                          <span className="font-mono font-bold text-primary w-10">{fr.familyKey}</span>
+                          <PassBadge passed={fr.passed} />
+                          {fr.criticalRegression && <ShieldAlert className="h-3 w-3 text-red-500" />}
+                          <span className="text-muted-foreground">{Number(fr.aggregateScore).toFixed(3)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Patch Impact Reports ──────────────────────────────────────────────────────
+
+function PatchImpactReports() {
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const { data: listData, isLoading } = useQuery<{ reports: any[] }>({ queryKey: ["/api/benchmark-harness/reports"] });
+  const { data: detailData } = useQuery<{ report: any }>({
+    queryKey: ["/api/benchmark-harness/reports", selectedId],
+    enabled: !!selectedId,
+  });
+
+  const reports = listData?.reports ?? [];
+  const report = detailData?.report;
+
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="space-y-2">
+        <h3 className="text-sm font-medium">Impact Reports</h3>
+        {isLoading ? (
+          <p className="text-muted-foreground text-sm">Loading...</p>
+        ) : (
+          <div className="space-y-2">
+            {reports.map((r: any) => (
+              <Card
+                key={r.id}
+                data-testid={`card-report-${r.id}`}
+                className={`cursor-pointer hover:bg-muted/50 transition-colors ${selectedId === r.id ? "ring-2 ring-primary" : ""}`}
+                onClick={() => setSelectedId(r.id)}
+              >
+                <CardContent className="py-3 px-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="font-mono text-xs text-primary">Run #{r.benchmarkRunId}</p>
+                      <p className="text-xs text-muted-foreground">{r.patchId ?? "no patch"} · {r.totalCasesRun} cases</p>
+                    </div>
+                    <RecBadge rec={r.deploymentRecommendation} />
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+            {reports.length === 0 && <p className="text-sm text-muted-foreground">No reports yet.</p>}
+          </div>
+        )}
+      </div>
+
+      {selectedId && report && (
+        <Card data-testid="card-report-detail">
+          <CardHeader>
+            <CardTitle className="text-sm flex items-center gap-2">
+              <RecBadge rec={report.deploymentRecommendation} />
+              Report #{report.id}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="text-xs space-y-1">
+              <p><span className="text-muted-foreground">Patch:</span> {report.patchId ?? "—"}</p>
+              <p><span className="text-muted-foreground">Cases:</span> {report.totalCasesPassed}/{report.totalCasesRun} passed</p>
+              <p><span className="text-muted-foreground">Holdout:</span> {report.holdoutPassRate != null ? `${(Number(report.holdoutPassRate) * 100).toFixed(1)}%` : "—"}</p>
+            </div>
+
+            {(report.reportBody as any)?.summary && (
+              <div>
+                <p className="text-xs font-medium text-muted-foreground mb-1">SUMMARY</p>
+                <p className="text-xs" data-testid="text-report-summary">{(report.reportBody as any).summary}</p>
+              </div>
+            )}
+
+            {(report.criticalFailures as any[])?.length > 0 && (
+              <div>
+                <p className="text-xs font-medium text-red-600 mb-1">CRITICAL FAILURES</p>
+                {(report.criticalFailures as any[]).map((cf: any, i: number) => (
+                  <div key={i} className="text-xs bg-red-50 dark:bg-red-950 p-2 rounded mb-1" data-testid={`row-critical-failure-${i}`}>
+                    <span className="font-mono">{cf.caseKey}</span> — {cf.regressionType}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {(report.reportBody as any)?.gateChecks && (
+              <div>
+                <p className="text-xs font-medium text-muted-foreground mb-1">GATE CHECKS</p>
+                <div className="space-y-1">
+                  {((report.reportBody as any).gateChecks as any[]).map((gc: any) => (
+                    <div key={gc.phase} className="flex items-center gap-2 text-xs" data-testid={`row-gate-${gc.phase}`}>
+                      {gc.passed
+                        ? <CheckCircle className="h-3 w-3 text-green-500" />
+                        : <XCircle className="h-3 w-3 text-red-500" />}
+                      <span className="font-mono">{gc.phase}</span>
+                      <span className="text-muted-foreground truncate">{gc.reason}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+// ── Failure Promotion Registry ────────────────────────────────────────────────
+
+function FailurePromotionRegistry() {
+  const { toast } = useToast();
+  const { data, isLoading } = useQuery<{ records: any[] }>({ queryKey: ["/api/benchmark-harness/promotions"] });
+  const [failureCodes, setFailureCodes] = useState("");
+  const [promptText, setPromptText] = useState("");
+  const [rawOutput, setRawOutput] = useState("");
+  const [evaluatorNotes, setEvaluatorNotes] = useState("");
+
+  const promoteMutation = useMutation({
+    mutationFn: (body: any) => apiRequest("POST", "/api/benchmark-harness/cases/promote", body),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/benchmark-harness/promotions"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/benchmark-harness/cases"] });
+      setFailureCodes("");
+      setPromptText("");
+      setRawOutput("");
+      setEvaluatorNotes("");
+      toast({ title: "Failure promoted", description: "New benchmark case created or deduplicated." });
+    },
+    onError: (err: any) => {
+      toast({ title: "Promotion failed", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const records = data?.records ?? [];
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Promote Failure to Benchmark Case</CardTitle>
+          <CardDescription>Converts a live AI failure pattern into a permanent benchmark case with deduplication.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <Label htmlFor="failure-codes">Failure Codes (comma-separated)</Label>
+              <Input
+                id="failure-codes"
+                data-testid="input-failure-codes"
+                placeholder="e.g. CONSTRAINT_ABANDON, C1, C6"
+                value={failureCodes}
+                onChange={e => setFailureCodes(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="evaluator-notes">Evaluator Notes (optional)</Label>
+              <Input
+                id="evaluator-notes"
+                data-testid="input-evaluator-notes"
+                placeholder="Why this failure matters..."
+                value={evaluatorNotes}
+                onChange={e => setEvaluatorNotes(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="prompt-text">Prompt Text (original prompt that failed)</Label>
+            <textarea
+              id="prompt-text"
+              data-testid="input-prompt-text"
+              className="w-full min-h-16 p-2 text-sm border rounded-md bg-background resize-y"
+              placeholder="The failing prompt that triggered this failure..."
+              value={promptText}
+              onChange={e => setPromptText(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="raw-output">Raw AI Output (the failing response)</Label>
+            <textarea
+              id="raw-output"
+              data-testid="input-raw-output"
+              className="w-full min-h-16 p-2 text-sm border rounded-md bg-background resize-y"
+              placeholder="The AI's output that demonstrated the failure..."
+              value={rawOutput}
+              onChange={e => setRawOutput(e.target.value)}
+            />
+          </div>
+          <Button
+            data-testid="button-promote"
+            onClick={() => promoteMutation.mutate({
+              failureCodes: failureCodes.split(",").map(s => s.trim()).filter(Boolean),
+              promptText,
+              rawOutput,
+              evaluatorNotes: evaluatorNotes || "",
+            })}
+            disabled={promoteMutation.isPending || !failureCodes || !promptText || !rawOutput}
+          >
+            {promoteMutation.isPending ? "Promoting..." : "Promote to Benchmark"}
+          </Button>
+        </CardContent>
+      </Card>
+
+      <div>
+        <h3 className="text-sm font-medium mb-2">Promotion Records</h3>
+        {isLoading ? (
+          <p className="text-muted-foreground text-sm">Loading...</p>
+        ) : (
+          <div className="rounded-md border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Failure Code</TableHead>
+                  <TableHead>Family</TableHead>
+                  <TableHead>Case Key</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Deduplicated</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {records.map((r: any) => (
+                  <TableRow key={r.id} data-testid={`row-promotion-${r.id}`}>
+                    <TableCell className="font-mono text-xs">{r.sourceFailureCode}</TableCell>
+                    <TableCell><Badge variant="outline">{r.mappedFamilyKey}</Badge></TableCell>
+                    <TableCell className="font-mono text-xs">{r.createdCaseKey}</TableCell>
+                    <TableCell><Badge variant="secondary">{r.promotionStatus}</Badge></TableCell>
+                    <TableCell>
+                      {r.createdNewFamily
+                        ? <AlertCircle className="h-4 w-4 text-yellow-500" />
+                        : <CheckCircle className="h-4 w-4 text-green-500" />}
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {records.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={5} className="text-center text-muted-foreground">No promotions yet.</TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Main Page ─────────────────────────────────────────────────────────────────
+
+export default function BenchmarkHarness() {
+  return (
+    <div className="space-y-6 p-6">
+      <div>
+        <h1 className="text-2xl font-bold flex items-center gap-2" data-testid="text-harness-title">
+          <FlaskConical className="h-6 w-6 text-primary" />
+          Failure-Family Regression Benchmark Harness
+        </h1>
+        <p className="text-muted-foreground text-sm mt-1">
+          Converts AI reasoning failure patterns into permanent benchmark families. Scores patches, blocks deployments on regression, and produces structured impact reports.
+        </p>
+      </div>
+
+      <Tabs defaultValue="families">
+        <TabsList data-testid="tabs-harness">
+          <TabsTrigger value="families" data-testid="tab-families">Family Registry</TabsTrigger>
+          <TabsTrigger value="cases" data-testid="tab-cases">Case Library</TabsTrigger>
+          <TabsTrigger value="runs" data-testid="tab-runs">Benchmark Runs</TabsTrigger>
+          <TabsTrigger value="reports" data-testid="tab-reports">Patch Impact Reports</TabsTrigger>
+          <TabsTrigger value="promotions" data-testid="tab-promotions">Failure Promotion</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="families" className="mt-4">
+          <FamilyRegistry />
+        </TabsContent>
+
+        <TabsContent value="cases" className="mt-4">
+          <CaseLibrary />
+        </TabsContent>
+
+        <TabsContent value="runs" className="mt-4">
+          <BenchmarkRunPanel />
+        </TabsContent>
+
+        <TabsContent value="reports" className="mt-4">
+          <PatchImpactReports />
+        </TabsContent>
+
+        <TabsContent value="promotions" className="mt-4">
+          <FailurePromotionRegistry />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

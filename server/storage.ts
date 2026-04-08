@@ -66,6 +66,16 @@ benchmarks, benchmarkRuns, benchmarkResults,
   runHardeningLogs, hardeningMemoryEntries,
   type RunHardeningLog, type InsertRunHardeningLog,
   type HardeningMemoryEntry, type InsertHardeningMemoryEntry,
+  benchmarkFamilies, benchmarkCaseItems, regressionBenchmarkRuns, benchmarkCaseResults,
+  benchmarkFamilyResults, patchImpactReports, failurePromotionRecords, longitudinalBenchmarkMetrics,
+  type BenchmarkFamily, type InsertBenchmarkFamily,
+  type BenchmarkCaseItem, type InsertBenchmarkCaseItem,
+  type RegressionBenchmarkRun, type InsertRegressionBenchmarkRun,
+  type BenchmarkCaseResult, type InsertBenchmarkCaseResult,
+  type BenchmarkFamilyResult, type InsertBenchmarkFamilyResult,
+  type PatchImpactReport, type InsertPatchImpactReport,
+  type FailurePromotionRecord, type InsertFailurePromotionRecord,
+  type LongitudinalBenchmarkMetric, type InsertLongitudinalBenchmarkMetric,
 } from "@shared/schema";
 import { eq, desc, asc, and, or, gte, gt, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -546,6 +556,57 @@ export interface IStorage {
   getActiveHardeningRules(): Promise<HardeningMemoryEntry[]>;
   getHardeningMemoryEntries(limit?: number): Promise<HardeningMemoryEntry[]>;
   getHardeningStats(): Promise<{ totalLogs: number; passRate: number; failureCodes: Record<string, number>; avgSeverity: number; activeRules: number; driftWarnings: number }>;
+
+  // ── Failure-Family Regression Benchmark Harness ─────────────────────────
+  createBenchmarkFamily(data: InsertBenchmarkFamily): Promise<BenchmarkFamily>;
+  getBenchmarkFamily(id: number): Promise<BenchmarkFamily | undefined>;
+  getBenchmarkFamilyByKey(familyKey: string): Promise<BenchmarkFamily | undefined>;
+  getBenchmarkFamilies(): Promise<BenchmarkFamily[]>;
+  updateBenchmarkFamily(id: number, updates: Partial<InsertBenchmarkFamily>): Promise<BenchmarkFamily>;
+
+  createBenchmarkCaseItem(data: InsertBenchmarkCaseItem): Promise<BenchmarkCaseItem>;
+  getBenchmarkCaseItem(id: number): Promise<BenchmarkCaseItem | undefined>;
+  getBenchmarkCaseItemsByFamilyId(familyId: number): Promise<BenchmarkCaseItem[]>;
+  getBenchmarkCaseItemsByFamilyKey(familyKey: string): Promise<BenchmarkCaseItem[]>;
+  getBenchmarkCaseItems(): Promise<BenchmarkCaseItem[]>;
+  updateBenchmarkCaseItem(id: number, updates: Partial<InsertBenchmarkCaseItem>): Promise<BenchmarkCaseItem>;
+
+  createRegressionBenchmarkRun(data: InsertRegressionBenchmarkRun): Promise<RegressionBenchmarkRun>;
+  getRegressionBenchmarkRun(id: number): Promise<RegressionBenchmarkRun | undefined>;
+  listRegressionBenchmarkRuns(limit?: number): Promise<RegressionBenchmarkRun[]>;
+  updateRegressionBenchmarkRun(id: number, updates: Partial<RegressionBenchmarkRun>): Promise<RegressionBenchmarkRun>;
+
+  createBenchmarkCaseResult(data: InsertBenchmarkCaseResult): Promise<BenchmarkCaseResult>;
+  getBenchmarkCaseResultsByRun(benchmarkRunId: number): Promise<BenchmarkCaseResult[]>;
+
+  createBenchmarkFamilyResult(data: InsertBenchmarkFamilyResult): Promise<BenchmarkFamilyResult>;
+  getBenchmarkFamilyResultsByRun(benchmarkRunId: number): Promise<BenchmarkFamilyResult[]>;
+
+  createPatchImpactReport(data: InsertPatchImpactReport): Promise<PatchImpactReport>;
+  getPatchImpactReport(id: number): Promise<PatchImpactReport | undefined>;
+  getPatchImpactReportByRun(benchmarkRunId: number): Promise<PatchImpactReport | undefined>;
+  listPatchImpactReports(limit?: number): Promise<PatchImpactReport[]>;
+
+  createFailurePromotionRecord(data: InsertFailurePromotionRecord): Promise<FailurePromotionRecord>;
+  getFailurePromotionRecordBySignature(signature: string): Promise<FailurePromotionRecord | undefined>;
+  listFailurePromotionRecords(limit?: number): Promise<FailurePromotionRecord[]>;
+
+  createLongitudinalBenchmarkMetric(data: InsertLongitudinalBenchmarkMetric): Promise<LongitudinalBenchmarkMetric>;
+  getLongitudinalMetricsByFamily(familyKey: string, lastN?: number): Promise<LongitudinalBenchmarkMetric[]>;
+  getLongitudinalMetricsByRun(benchmarkRunId: number): Promise<LongitudinalBenchmarkMetric[]>;
+
+  // Aliases used by gate/promoter/tracker
+  listBenchmarkFamilies(): Promise<BenchmarkFamily[]>;
+  listBenchmarkCaseItemsByFamily(familyId: number): Promise<BenchmarkCaseItem[]>;
+  listBenchmarkCaseResultsByRunAndFamily(runId: number, familyKey: string): Promise<BenchmarkCaseResult[]>;
+  getLastCompletedBenchmarkRunForFamily(familyKey: string, excludeRunId: number): Promise<RegressionBenchmarkRun | null>;
+  getBenchmarkFamilyResultByRunAndFamily(runId: number, familyKey: string): Promise<BenchmarkFamilyResult | null>;
+  getAllBenchmarkFamilyResultsByFamilyKey(familyKey: string): Promise<BenchmarkFamilyResult[]>;
+  getAllBenchmarkCaseResultsByFamilyKey(familyKey: string): Promise<BenchmarkCaseResult[]>;
+  completeBenchmarkRun(runId: number, updates: { testedFamilyKeys: string[]; deploymentRecommendation: string }): Promise<void>;
+  updatePatchImpactReportRecommendation(reportId: number, recommendation: string): Promise<void>;
+  findFailurePromotionRecordBySignature(signature: string): Promise<FailurePromotionRecord | null>;
+  findBenchmarkCaseByKey(caseKey: string): Promise<BenchmarkCaseItem | null>;
 }
 
 export type TransactionDB = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -4090,6 +4151,226 @@ export class DatabaseStorage implements IStorage {
     const driftWarnings = memEntries.filter(e => !!e.driftWarning).length;
 
     return { totalLogs, passRate, failureCodes, avgSeverity, activeRules, driftWarnings };
+  }
+
+  // ── Failure-Family Regression Benchmark Harness ─────────────────────────
+
+  async createBenchmarkFamily(data: InsertBenchmarkFamily): Promise<BenchmarkFamily> {
+    const [row] = await db.insert(benchmarkFamilies).values(data).returning();
+    return row;
+  }
+
+  async getBenchmarkFamily(id: number): Promise<BenchmarkFamily | undefined> {
+    const [row] = await db.select().from(benchmarkFamilies).where(eq(benchmarkFamilies.id, id));
+    return row;
+  }
+
+  async getBenchmarkFamilyByKey(familyKey: string): Promise<BenchmarkFamily | undefined> {
+    const [row] = await db.select().from(benchmarkFamilies).where(eq(benchmarkFamilies.familyKey, familyKey));
+    return row;
+  }
+
+  async getBenchmarkFamilies(): Promise<BenchmarkFamily[]> {
+    return db.select().from(benchmarkFamilies).orderBy(asc(benchmarkFamilies.familyKey));
+  }
+
+  async updateBenchmarkFamily(id: number, updates: Partial<InsertBenchmarkFamily>): Promise<BenchmarkFamily> {
+    const [row] = await db.update(benchmarkFamilies).set({ ...updates, updatedAt: new Date() }).where(eq(benchmarkFamilies.id, id)).returning();
+    return row;
+  }
+
+  async createBenchmarkCaseItem(data: InsertBenchmarkCaseItem): Promise<BenchmarkCaseItem> {
+    const [row] = await db.insert(benchmarkCaseItems).values(data).returning();
+    return row;
+  }
+
+  async getBenchmarkCaseItem(id: number): Promise<BenchmarkCaseItem | undefined> {
+    const [row] = await db.select().from(benchmarkCaseItems).where(eq(benchmarkCaseItems.id, id));
+    return row;
+  }
+
+  async getBenchmarkCaseItemsByFamilyId(familyId: number): Promise<BenchmarkCaseItem[]> {
+    return db.select().from(benchmarkCaseItems).where(eq(benchmarkCaseItems.familyId, familyId)).orderBy(asc(benchmarkCaseItems.caseKey));
+  }
+
+  async getBenchmarkCaseItemsByFamilyKey(familyKey: string): Promise<BenchmarkCaseItem[]> {
+    const family = await this.getBenchmarkFamilyByKey(familyKey);
+    if (!family) return [];
+    return this.getBenchmarkCaseItemsByFamilyId(family.id);
+  }
+
+  async getBenchmarkCaseItems(): Promise<BenchmarkCaseItem[]> {
+    return db.select().from(benchmarkCaseItems).orderBy(asc(benchmarkCaseItems.caseKey));
+  }
+
+  async updateBenchmarkCaseItem(id: number, updates: Partial<InsertBenchmarkCaseItem>): Promise<BenchmarkCaseItem> {
+    const [row] = await db.update(benchmarkCaseItems).set({ ...updates, updatedAt: new Date() }).where(eq(benchmarkCaseItems.id, id)).returning();
+    return row;
+  }
+
+  async createRegressionBenchmarkRun(data: InsertRegressionBenchmarkRun): Promise<RegressionBenchmarkRun> {
+    const [row] = await db.insert(regressionBenchmarkRuns).values(data).returning();
+    return row;
+  }
+
+  async getRegressionBenchmarkRun(id: number): Promise<RegressionBenchmarkRun | undefined> {
+    const [row] = await db.select().from(regressionBenchmarkRuns).where(eq(regressionBenchmarkRuns.id, id));
+    return row;
+  }
+
+  async listRegressionBenchmarkRuns(limit: number = 50): Promise<RegressionBenchmarkRun[]> {
+    return db.select().from(regressionBenchmarkRuns).orderBy(desc(regressionBenchmarkRuns.createdAt)).limit(limit);
+  }
+
+  async updateRegressionBenchmarkRun(id: number, updates: Partial<RegressionBenchmarkRun>): Promise<RegressionBenchmarkRun> {
+    const [row] = await db.update(regressionBenchmarkRuns).set({ ...updates, updatedAt: new Date() }).where(eq(regressionBenchmarkRuns.id, id)).returning();
+    return row;
+  }
+
+  async createBenchmarkCaseResult(data: InsertBenchmarkCaseResult): Promise<BenchmarkCaseResult> {
+    const [row] = await db.insert(benchmarkCaseResults).values(data).returning();
+    return row;
+  }
+
+  async getBenchmarkCaseResultsByRun(benchmarkRunId: number): Promise<BenchmarkCaseResult[]> {
+    return db.select().from(benchmarkCaseResults).where(eq(benchmarkCaseResults.benchmarkRunId, benchmarkRunId));
+  }
+
+  async createBenchmarkFamilyResult(data: InsertBenchmarkFamilyResult): Promise<BenchmarkFamilyResult> {
+    const [row] = await db.insert(benchmarkFamilyResults).values(data).returning();
+    return row;
+  }
+
+  async getBenchmarkFamilyResultsByRun(benchmarkRunId: number): Promise<BenchmarkFamilyResult[]> {
+    return db.select().from(benchmarkFamilyResults).where(eq(benchmarkFamilyResults.benchmarkRunId, benchmarkRunId));
+  }
+
+  async createPatchImpactReport(data: InsertPatchImpactReport): Promise<PatchImpactReport> {
+    const [row] = await db.insert(patchImpactReports).values(data).returning();
+    return row;
+  }
+
+  async getPatchImpactReport(id: number): Promise<PatchImpactReport | undefined> {
+    const [row] = await db.select().from(patchImpactReports).where(eq(patchImpactReports.id, id));
+    return row;
+  }
+
+  async getPatchImpactReportByRun(benchmarkRunId: number): Promise<PatchImpactReport | undefined> {
+    const [row] = await db.select().from(patchImpactReports).where(eq(patchImpactReports.benchmarkRunId, benchmarkRunId));
+    return row;
+  }
+
+  async listPatchImpactReports(limit: number = 50): Promise<PatchImpactReport[]> {
+    return db.select().from(patchImpactReports).orderBy(desc(patchImpactReports.createdAt)).limit(limit);
+  }
+
+  async createFailurePromotionRecord(data: InsertFailurePromotionRecord): Promise<FailurePromotionRecord> {
+    const [row] = await db.insert(failurePromotionRecords).values(data).returning();
+    return row;
+  }
+
+  async getFailurePromotionRecordBySignature(signature: string): Promise<FailurePromotionRecord | undefined> {
+    const [row] = await db.select().from(failurePromotionRecords).where(eq(failurePromotionRecords.structuralSignature, signature));
+    return row;
+  }
+
+  async listFailurePromotionRecords(limit: number = 50): Promise<FailurePromotionRecord[]> {
+    return db.select().from(failurePromotionRecords).orderBy(desc(failurePromotionRecords.createdAt)).limit(limit);
+  }
+
+  async createLongitudinalBenchmarkMetric(data: InsertLongitudinalBenchmarkMetric): Promise<LongitudinalBenchmarkMetric> {
+    const [row] = await db.insert(longitudinalBenchmarkMetrics).values(data).returning();
+    return row;
+  }
+
+  async getLongitudinalMetricsByFamily(familyKey: string, lastN: number = 10): Promise<LongitudinalBenchmarkMetric[]> {
+    return db.select().from(longitudinalBenchmarkMetrics)
+      .where(eq(longitudinalBenchmarkMetrics.familyKey, familyKey))
+      .orderBy(desc(longitudinalBenchmarkMetrics.createdAt))
+      .limit(lastN);
+  }
+
+  async getLongitudinalMetricsByRun(benchmarkRunId: number): Promise<LongitudinalBenchmarkMetric[]> {
+    return db.select().from(longitudinalBenchmarkMetrics)
+      .where(eq(longitudinalBenchmarkMetrics.benchmarkRunId, benchmarkRunId));
+  }
+
+  // Alias methods for gate/promoter/tracker
+  async listBenchmarkFamilies(): Promise<BenchmarkFamily[]> {
+    return this.getBenchmarkFamilies();
+  }
+
+  async listBenchmarkCaseItemsByFamily(familyId: number): Promise<BenchmarkCaseItem[]> {
+    return this.getBenchmarkCaseItemsByFamilyId(familyId);
+  }
+
+  async listBenchmarkCaseResultsByRunAndFamily(runId: number, familyKey: string): Promise<BenchmarkCaseResult[]> {
+    return db.select().from(benchmarkCaseResults)
+      .where(and(
+        eq(benchmarkCaseResults.benchmarkRunId, runId),
+        eq(benchmarkCaseResults.familyKey, familyKey),
+      ));
+  }
+
+  async getLastCompletedBenchmarkRunForFamily(familyKey: string, excludeRunId: number): Promise<RegressionBenchmarkRun | null> {
+    const runs = await db.select().from(regressionBenchmarkRuns)
+      .where(and(
+        sql`${regressionBenchmarkRuns.testedFamilyKeys}::text[] @> ARRAY[${familyKey}]::text[]`,
+        sql`${regressionBenchmarkRuns.id} != ${excludeRunId}`,
+        sql`${regressionBenchmarkRuns.completedAt} IS NOT NULL`,
+      ))
+      .orderBy(desc(regressionBenchmarkRuns.completedAt))
+      .limit(1);
+    return runs[0] ?? null;
+  }
+
+  async getBenchmarkFamilyResultByRunAndFamily(runId: number, familyKey: string): Promise<BenchmarkFamilyResult | null> {
+    const [row] = await db.select().from(benchmarkFamilyResults)
+      .where(and(
+        eq(benchmarkFamilyResults.benchmarkRunId, runId),
+        eq(benchmarkFamilyResults.familyKey, familyKey),
+      ));
+    return row ?? null;
+  }
+
+  async getAllBenchmarkFamilyResultsByFamilyKey(familyKey: string): Promise<BenchmarkFamilyResult[]> {
+    return db.select().from(benchmarkFamilyResults)
+      .where(eq(benchmarkFamilyResults.familyKey, familyKey))
+      .orderBy(benchmarkFamilyResults.createdAt);
+  }
+
+  async getAllBenchmarkCaseResultsByFamilyKey(familyKey: string): Promise<BenchmarkCaseResult[]> {
+    return db.select().from(benchmarkCaseResults)
+      .where(eq(benchmarkCaseResults.familyKey, familyKey))
+      .orderBy(benchmarkCaseResults.createdAt);
+  }
+
+  async completeBenchmarkRun(runId: number, updates: { testedFamilyKeys: string[]; deploymentRecommendation: string }): Promise<void> {
+    await db.update(regressionBenchmarkRuns)
+      .set({
+        testedFamilyKeys: updates.testedFamilyKeys,
+        deploymentRecommendation: updates.deploymentRecommendation,
+        completedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(eq(regressionBenchmarkRuns.id, runId));
+  }
+
+  async updatePatchImpactReportRecommendation(reportId: number, recommendation: string): Promise<void> {
+    await db.update(patchImpactReports)
+      .set({ deploymentRecommendation: recommendation })
+      .where(eq(patchImpactReports.id, reportId));
+  }
+
+  async findFailurePromotionRecordBySignature(signature: string): Promise<FailurePromotionRecord | null> {
+    const row = await this.getFailurePromotionRecordBySignature(signature);
+    return row ?? null;
+  }
+
+  async findBenchmarkCaseByKey(caseKey: string): Promise<BenchmarkCaseItem | null> {
+    const [row] = await db.select().from(benchmarkCaseItems)
+      .where(eq(benchmarkCaseItems.caseKey, caseKey));
+    return row ?? null;
   }
 }
 

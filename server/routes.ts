@@ -18415,6 +18415,144 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
 
   registerV1Routes(app, requireAdminToken);
 
+  // ── Failure-Family Regression Benchmark Harness ─────────────────────────
+
+  app.get("/api/benchmark-harness/families", requireAdminToken, async (_req, res) => {
+    try {
+      const { ensureBenchmarkDataSeeded } = await import("./lib/benchmark/benchmark-service");
+      await ensureBenchmarkDataSeeded();
+      const families = await storage.getBenchmarkFamilies();
+      res.json({ families });
+    } catch (err: any) {
+      console.error("[benchmark-harness] GET /families error:", err);
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.get("/api/benchmark-harness/families/:key", requireAdminToken, async (req, res) => {
+    try {
+      const family = await storage.getBenchmarkFamilyByKey(req.params.key);
+      if (!family) return res.status(404).json({ error: "Family not found" });
+      const cases = await storage.getBenchmarkCaseItemsByFamilyId(family.id);
+      res.json({ family, cases });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.get("/api/benchmark-harness/cases", requireAdminToken, async (_req, res) => {
+    try {
+      const cases = await storage.getBenchmarkCaseItems();
+      res.json({ cases });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post("/api/benchmark-harness/cases/promote", requireAdminToken, async (req, res) => {
+    try {
+      const { failureCodes, promptText, rawOutput, evaluatorNotes, sourceRunId } = req.body;
+      if ((!failureCodes || failureCodes.length === 0) || !promptText || !rawOutput) {
+        return res.status(400).json({ error: "failureCodes, promptText, and rawOutput are required" });
+      }
+      const { promoteFailure } = await import("./lib/benchmark/failure-promoter");
+      const result = await promoteFailure({
+        failureCodes: Array.isArray(failureCodes) ? failureCodes : [failureCodes],
+        promptText,
+        rawOutput,
+        evaluatorNotes: evaluatorNotes ?? "",
+        sourceRunId: sourceRunId ?? null,
+      });
+      res.json({ result });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.get("/api/benchmark-harness/runs", requireAdminToken, async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 20;
+      const runs = await storage.listRegressionBenchmarkRuns(limit);
+      res.json({ runs });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.get("/api/benchmark-harness/runs/:id", requireAdminToken, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const run = await storage.getRegressionBenchmarkRun(id);
+      if (!run) return res.status(404).json({ error: "Run not found" });
+      const familyResults = await storage.getBenchmarkFamilyResultsByRun(id);
+      const caseResults = await storage.getBenchmarkCaseResultsByRun(id);
+      const report = await storage.getPatchImpactReportByRun(id);
+      res.json({ run, familyResults, caseResults, report });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post("/api/benchmark-harness/runs", requireAdminToken, async (req, res) => {
+    try {
+      const { patchId, targetedFamilyKeys, model, triggerType, runAllFamilies } = req.body;
+      const { runBenchmarkHarness } = await import("./lib/benchmark/benchmark-service");
+      const result = await runBenchmarkHarness({
+        patchId,
+        targetedFamilyKeys,
+        model,
+        triggerType: triggerType ?? "manual",
+        runAllFamilies: runAllFamilies ?? false,
+      });
+      res.json({ result });
+    } catch (err: any) {
+      console.error("[benchmark-harness] POST /runs error:", err);
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.get("/api/benchmark-harness/reports", requireAdminToken, async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 20;
+      const reports = await storage.listPatchImpactReports(limit);
+      res.json({ reports });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.get("/api/benchmark-harness/reports/:id", requireAdminToken, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const report = await storage.getPatchImpactReport(id);
+      if (!report) return res.status(404).json({ error: "Report not found" });
+      res.json({ report });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.get("/api/benchmark-harness/promotions", requireAdminToken, async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 50;
+      const records = await storage.listFailurePromotionRecords(limit);
+      res.json({ records });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.get("/api/benchmark-harness/longitudinal/:familyKey", requireAdminToken, async (req, res) => {
+    try {
+      const { familyKey } = req.params;
+      const lastN = parseInt(req.query.lastN as string) || 10;
+      const metrics = await storage.getLongitudinalMetricsByFamily(familyKey, lastN);
+      res.json({ metrics });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
   app.use((err: Error, req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) => {
     publicErrorNormalization(err, req, res, next);
   });

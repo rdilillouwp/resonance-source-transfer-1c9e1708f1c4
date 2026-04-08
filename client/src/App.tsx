@@ -49,6 +49,7 @@ const AdminBenchmarks = lazy(() => adminChunk().then(m => ({ default: m.AdminBen
 const OperationsDashboard = lazy(() => adminChunk().then(m => ({ default: m.OperationsDashboard })));
 const LiveEvaluation = lazy(() => adminChunk().then(m => ({ default: m.LiveEvaluation })));
 const HardeningDashboard = lazy(() => adminChunk().then(m => ({ default: m.HardeningDashboard })));
+const BenchmarkHarness = lazy(() => adminChunk().then(m => ({ default: m.BenchmarkHarness })));
 
 function PageLoadingFallback() {
   return (
@@ -97,6 +98,7 @@ function AdminPanel() {
               <Route path="/operations" component={OperationsDashboard} />
               <Route path="/evaluation" component={LiveEvaluation} />
               <Route path="/hardening" component={HardeningDashboard} />
+              <Route path="/benchmark-harness" component={BenchmarkHarness} />
               <Route path="/invites">{() => <Redirect to="/requests#invites" />}</Route>
               <Route path="/usage">{() => <Redirect to="/billing#usage" />}</Route>
               <Route path="/test-run" component={TestRun} />

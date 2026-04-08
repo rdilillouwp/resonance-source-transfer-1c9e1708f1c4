@@ -103,3 +103,4 @@ The application features distinct Public User Interface and Admin Control Panel 
 - **Database**: PostgreSQL
 - **AI Providers**: OpenAI GPT, Anthropic Claude, Google Gemini
 - **IP Geolocation**: ip-api.com
+    - **Failure-Family Regression Benchmark Harness (Task #583)**: Converts AI reasoning failure patterns into permanent benchmark families. Scores patches against regression suites, blocks deployments on regression, and produces structured patch impact reports. Sits above ADES + SLFL hardening engine. Features: 10 canonical failure families (BF1-BF10), 40+ case items, structural C1-C10 scoring engine, adjacency/holdout runner, pre-deploy gate, failure promotion pipeline with SHA-256 deduplication, longitudinal metrics tracker, patch impact report generator, and 5-tab admin panel at /admin/benchmark-harness.

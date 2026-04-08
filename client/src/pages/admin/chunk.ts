@@ -19,3 +19,4 @@ export { default as AdminBenchmarks } from "./benchmarks";
 export { default as OperationsDashboard } from "./operations-dashboard";
 export { default as LiveEvaluation } from "./evaluation";
 export { default as HardeningDashboard } from "./hardening";
+export { default as BenchmarkHarness } from "./benchmark-harness";
