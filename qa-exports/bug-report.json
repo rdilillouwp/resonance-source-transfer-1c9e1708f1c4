@@ -1,0 +1,123 @@
+{
+  "report_metadata": {
+    "title": "User Mode QA Bug Report — Mental Health Prompt",
+    "generated_at": "2026-04-08T21:55:00.000Z",
+    "updated_at": "2026-04-08T22:00:00.000Z",
+    "qa_session_id": 1482,
+    "qa_run_type": "User Mode QA",
+    "tester": "Automated QA Agent",
+    "invite_code_used": "[REDACTED]",
+    "invite_label": "QA-UserTest"
+  },
+  "test_summary": {
+    "invite_code_created": true,
+    "invite_code_redeemed": true,
+    "prompt_submitted": true,
+    "analysis_completed": true,
+    "session_status": "completed",
+    "integrity_score": 94,
+    "validation_result": "Validated — Deep Analysis (Auto-Corrected)",
+    "phases_executed": 18,
+    "total_phase_slots": 36,
+    "phases_skipped_by_route": 18,
+    "total_retries": 1,
+    "phase_count_note": "The protocol allocates up to 36 phase slots. 18 ran to completion (PASS) and 18 were skipped by the routing engine. The 'phases_executed' count reflects only PASS phases."
+  },
+  "bugs": [
+    {
+      "id": "BUG-001",
+      "title": "Home page does not indicate invite requirement upfront for unauthenticated users",
+      "severity": "minor",
+      "category": "UX",
+      "status": "fixed",
+      "fix_applied": "Added 'Invite code required — click above to enter your code' hint text below the START ANALYZING button in the RuntimeOverviewSection hero area. The hint only shows for unauthenticated users. The RuntimeOverviewSection now accepts an isAuthenticated prop passed from home.tsx.",
+      "description": "When an unauthenticated user navigates to the home page (/), the main landing section showed a 'START ANALYZING' button with no indication that an invite code is required. The invite gate only appeared as a modal after clicking, which could confuse first-time visitors who don't know they need an invite code.",
+      "reproduction_steps": [
+        "Open a new browser with no cookies",
+        "Navigate to the home page (/)",
+        "Observe the hero section showing START ANALYZING with no invite requirement hint"
+      ],
+      "expected": "The hero area should give unauthenticated users a clear indication that an invite code is required.",
+      "actual_before_fix": "No invite code hint; full hero shown with START ANALYZING button and no context for new users",
+      "actual_after_fix": "Subtle hint text appears below the CTA: 'Invite code required — click above to enter your code'"
+    },
+    {
+      "id": "BUG-002",
+      "title": "Session view page shows generic error for unauthenticated access without guidance",
+      "severity": "minor",
+      "category": "UX",
+      "status": "fixed",
+      "fix_applied": "Added a secondary hint paragraph to the session-not-available error state: 'If this is your session, return to the home page and enter your invite code to restore access.' The fix intentionally does not confirm whether the session ID exists (preserves security behavior).",
+      "description": "When navigating directly to /session/:id/view without authentication, the page showed 'Session Not Available' with 'Session not found' message. This provided no guidance on how to access the session.",
+      "reproduction_steps": [
+        "Open browser with no authentication cookies",
+        "Navigate to /session/1482/view",
+        "Observe the 'Session Not Available' / 'Session not found' message"
+      ],
+      "expected": "Error state should include guidance on how to restore access via invite code.",
+      "actual_before_fix": "Shows generic 'Session Not Available' error with only a 'Return Home' link and no guidance",
+      "actual_after_fix": "Shows additional hint: 'If this is your session, return to the home page and enter your invite code to restore access.'",
+      "security_note": "Fix intentionally does not confirm session existence — uses generic language preserving security."
+    },
+    {
+      "id": "BUG-003",
+      "title": "Copy-to-clipboard in admin invite codes shows icon change but no toast notification",
+      "severity": "minor",
+      "category": "UI",
+      "status": "fixed",
+      "fix_applied": "Added toast notification to CopyButton component in client/src/pages/admin/invites.tsx. Now shows 'Copied' toast with description 'Invite code copied to clipboard.' after successful clipboard write.",
+      "description": "In the admin invite codes management panel, clicking the copy button for an invite code changed the icon to a checkmark (green) briefly but did not show a toast notification. Other copy buttons in the admin panel (e.g., access requests) do show a toast with 'Copied'.",
+      "reproduction_steps": [
+        "Log in as admin",
+        "Navigate to /admin (Invite Codes section)",
+        "Click the copy icon next to any invite code"
+      ],
+      "expected": "A toast notification should appear with 'Copied' message",
+      "actual_before_fix": "Only visual icon change; no toast notification",
+      "actual_after_fix": "Toast notification appears with 'Copied' title and 'Invite code copied to clipboard.' description"
+    },
+    {
+      "id": "BUG-004",
+      "title": "React ref warning in SidebarMenuButton component",
+      "severity": "minor",
+      "category": "Code Quality",
+      "status": "fixed",
+      "fix_applied": "Converted SidebarMenuButton from a plain function component to React.forwardRef in client/src/components/ui/sidebar.tsx. The component now properly forwards refs to the underlying button/Slot element, eliminating the console warning that occurred when SidebarMenuButton was used inside TooltipTrigger asChild.",
+      "description": "The SidebarMenuButton component was not using React.forwardRef, causing React console warnings when it was used as a ref target inside TooltipTrigger asChild. This is a development-time warning that indicates improper ref forwarding.",
+      "reproduction_steps": [
+        "Open browser developer tools console",
+        "Navigate to any page with the sidebar",
+        "Check for React warnings about refs in SidebarMenuButton"
+      ],
+      "expected": "No React ref warnings in console",
+      "actual_before_fix": "React console warnings about SidebarMenuButton refs when used inside TooltipTrigger asChild",
+      "actual_after_fix": "No React ref warnings; SidebarMenuButton properly forwards refs via React.forwardRef"
+    },
+    {
+      "id": "BUG-005",
+      "title": "Server process crashes during long-running analysis sessions causing EADDRINUSE on restart",
+      "severity": "major",
+      "category": "Infrastructure",
+      "status": "fixed",
+      "fix_applied": "Four targeted fixes applied to server/index.ts, server/db.ts, and server/lib/runtime/phase-controller.ts:\n1. SHUTDOWN TIMING: The hard-exit timer now starts immediately on SIGTERM (22s budget), not after the 120s drain completes. This ensures the process exits well before Replit workflow manager sends SIGKILL (30s timeout), allowing clean port release.\n2. CONNECTION DRAINING: Added active HTTP connection tracking (Set<Socket>). On shutdown, all connections are force-destroyed before httpServer.close() so the port is released immediately instead of waiting for keep-alive connections to time out.\n3. UNCAUGHT EXCEPTION HANDLER: Added process.on('uncaughtException') that logs the error and exits with code 1 after 500ms, triggering the startup recovery sweep to handle any interrupted sessions.\n4. MEMORY LEAK FIX: The _postDeliveryIifeStarted Set in phase-controller.ts was never cleaned up, accumulating session IDs indefinitely. Added .finally() cleanup to remove each session ID after post-delivery processing completes.\n5. DB POOL TUNING: Reduced max connections from 30 to 20, added min:2 to keep warm connections, increased idleTimeoutMillis from 10s to 60s to reduce connection churn during long multi-phase runs where phases take 30-60s each.",
+      "description": "During the QA run, the server process crashed multiple times while an 18-phase (active) analysis was in progress, leading to EADDRINUSE errors when the workflow manager tried to restart it. Root cause analysis revealed: (1) SIGTERM-to-SIGKILL timing mismatch — the shutdown handler waited up to 120s to drain sessions before the hard-exit timer started, so Replit's 30s SIGKILL budget was exceeded; (2) HTTP keep-alive connections prevented clean port release after httpServer.close(); (3) no uncaughtException handler meant synchronous crashes were unhandled; (4) _postDeliveryIifeStarted Set accumulated session IDs without cleanup; (5) DB pool connections were churning rapidly (10s idle timeout) between long LLM phases.",
+      "reproduction_steps": [
+        "Submit a complex prompt requiring many active phases (e.g., the mental health startup decision prompt)",
+        "Restart the workflow mid-analysis (or let it auto-restart due to file changes)",
+        "Observe: server now exits cleanly within 22s of SIGTERM, port is released, new instance starts without EADDRINUSE"
+      ],
+      "expected": "Server exits cleanly within Replit's 30s SIGTERM window, port is released, no EADDRINUSE on restart",
+      "actual_before_fix": "Server waited up to 125s to exit (120s drain + 5s failsafe after drain), leading to SIGKILL from workflow manager, leaving port in TIME_WAIT and causing EADDRINUSE on next start",
+      "actual_after_fix": "Server exits within 22s of SIGTERM via hard-exit timer, connections are destroyed for clean port release, no EADDRINUSE on next start"
+    }
+  ],
+  "bugs_fixed": ["BUG-001", "BUG-002", "BUG-003", "BUG-004", "BUG-005"],
+  "bugs_flagged_for_repair": [],
+  "summary": {
+    "total_bugs": 5,
+    "minor_bugs": 4,
+    "major_bugs": 1,
+    "fixed": 5,
+    "flagged_for_repair": 0
+  }
+}

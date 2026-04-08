@@ -1817,6 +1817,9 @@ export default function SessionView() {
           <p className="text-sm text-white/30">
             {(error as Error)?.message || "This session could not be found or is not yet complete."}
           </p>
+          <p className="text-xs text-white/20 max-w-xs">
+            If this is your session, return to the home page and enter your invite code to restore access.
+          </p>
           <a href="/" className="text-sm px-4 py-2 rounded-lg" style={{ color: "#00e5ff", border: "1px solid rgba(0,229,255,0.3)" }}>
             Return Home
           </a>

@@ -5,12 +5,31 @@ import { createServer } from "http";
 import { randomBytes } from "crypto";
 import cookieParser from "cookie-parser";
 import { isEmailConfigured } from "./lib/email-service";
+import type { Socket } from "net";
 
 const app = express();
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
 app.use(cookieParser());
 const httpServer = createServer(app);
+
+// Track active connections so we can force-destroy them during shutdown,
+// ensuring the port is released before process.exit().
+const activeConnections = new Set<Socket>();
+httpServer.on("connection", (socket: Socket) => {
+  activeConnections.add(socket);
+  socket.once("close", () => activeConnections.delete(socket));
+});
+
+function destroyActiveConnections(): void {
+  if (activeConnections.size > 0) {
+    console.log(`[SHUTDOWN] Destroying ${activeConnections.size} active connection(s) to release port.`);
+    for (const socket of activeConnections) {
+      socket.destroy();
+    }
+    activeConnections.clear();
+  }
+}
 
 declare module "http" {
   interface IncomingMessage {
@@ -384,33 +403,55 @@ app.use((req, res, next) => {
   }, 5 * 60_000);
   rateLimitCleanupInterval.unref();
 
+  let isShuttingDown = false;
   const shutdown = async (signal: string) => {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
     console.log(`[SHUTDOWN] Received ${signal} at ${new Date().toISOString()}`);
+
+    // Hard-exit timer starts IMMEDIATELY on signal receipt.
+    // Replit workflow manager sends SIGKILL after ~30s; we must exit before that
+    // to allow clean port release. 22s gives us 8s of margin.
+    const HARD_EXIT_MS = signal === "SIGINT" ? 5000 : 22000;
+    const hardTimer = setTimeout(() => {
+      console.log(`[SHUTDOWN] Hard exit after ${HARD_EXIT_MS / 1000}s — destroying connections and exiting.`);
+      destroyActiveConnections();
+      process.exit(0);
+    }, HARD_EXIT_MS);
+    hardTimer.unref();
+
     const { waitForActiveSessions, getActiveSessionCount, setDrainingMode } = await import("./lib/runtime/session-tracker");
     setDrainingMode();
     console.log(`[SHUTDOWN] Draining mode activated. No new sessions will be accepted.`);
 
     const activeCount = getActiveSessionCount();
+    // Drain timeout is 15s so the remaining cleanup steps still fit inside HARD_EXIT_MS.
+    const DRAIN_TIMEOUT_MS = 15000;
     if (activeCount > 0) {
-      console.log(`[SHUTDOWN] ${activeCount} active session(s) detected. Waiting up to 120s for completion...`);
-      const drained = await waitForActiveSessions(120000);
+      console.log(`[SHUTDOWN] ${activeCount} active session(s) detected. Waiting up to ${DRAIN_TIMEOUT_MS / 1000}s for completion...`);
+      const drained = await waitForActiveSessions(DRAIN_TIMEOUT_MS);
       if (drained) {
         console.log(`[SHUTDOWN] All sessions completed gracefully.`);
       } else {
-        console.log(`[SHUTDOWN] Drain timeout reached. ${getActiveSessionCount()} session(s) will be interrupted.`);
+        console.log(`[SHUTDOWN] Drain timeout reached. ${getActiveSessionCount()} session(s) will be interrupted and recovered on next startup.`);
       }
     } else {
       console.log(`[SHUTDOWN] No active sessions. Clean shutdown.`);
     }
 
+    // Destroy all active connections so httpServer.close() completes immediately.
+    destroyActiveConnections();
+
+    clearTimeout(hardTimer);
     httpServer.close(() => {
       console.log(`[SHUTDOWN] HTTP server closed. Exiting.`);
       process.exit(0);
     });
+    // Secondary failsafe: if httpServer.close() callback never fires, exit after 3s.
     setTimeout(() => {
-      console.log(`[SHUTDOWN] Forced exit after 5s failsafe.`);
+      console.log(`[SHUTDOWN] httpServer.close() timeout — forcing exit.`);
       process.exit(0);
-    }, 5000).unref();
+    }, 3000).unref();
   };
   process.on("SIGTERM", () => shutdown("SIGTERM"));
   process.on("SIGINT", () => shutdown("SIGINT"));
@@ -418,4 +459,12 @@ app.use((req, res, next) => {
 
 process.on("unhandledRejection", (reason, promise) => {
   console.error("[FATAL] Unhandled promise rejection at:", promise, "reason:", reason);
+  // Do not re-throw — unhandled rejections are logged but do not crash the server.
+});
+
+process.on("uncaughtException", (err) => {
+  console.error("[FATAL] Uncaught exception — server may be in an inconsistent state:", err);
+  // Give the process a moment to flush logs, then exit.
+  // Active sessions will be recovered on next startup via orphan sweep.
+  setTimeout(() => process.exit(1), 500).unref();
 });

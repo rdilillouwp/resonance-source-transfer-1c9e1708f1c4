@@ -35,10 +35,12 @@ interface InviteSession {
 
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
+  const { toast } = useToast();
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
+      toast({ title: "Copied", description: "Invite code copied to clipboard." });
       setTimeout(() => setCopied(false), 1500);
     } catch {
       /* clipboard not available */

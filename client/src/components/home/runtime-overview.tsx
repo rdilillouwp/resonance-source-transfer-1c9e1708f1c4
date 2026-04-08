@@ -14,7 +14,7 @@ const IDLE_PHASE_TIMELINE = Array.from({ length: 36 }, (_, i) => ({
   externalConstraintRetries: 0,
 }));
 
-export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => void }) {
+export function RuntimeOverviewSection({ onGoToExecution, isAuthenticated }: { onGoToExecution: () => void; isAuthenticated?: boolean }) {
   const { tierTimes } = useRuntimeStats();
   const idleEngineSize = useMemo(() => {
     const w = typeof window !== "undefined" ? window.innerWidth : 1024;
@@ -43,20 +43,27 @@ export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: (
             <p className="text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>
               Built for people who need depth, not surface-level summaries.
             </p>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
-              <Button
-                onClick={onGoToExecution}
-                data-testid="button-begin-execution-hero"
-                className="font-orbitron tracking-[0.2em] text-[12px] px-7 sm:px-10 font-bold h-10 sm:h-11 transition-all duration-200 hover:scale-[1.03]"
-                style={{
-                  background: "linear-gradient(135deg, #00e5ff 0%, #e5c070 50%, #00e5ff 100%)",
-                  color: "#0b0f14",
-                  boxShadow: "0 0 28px rgba(0,229,255,0.88), 0 0 56px rgba(0,229,255,0.12), inset 0 1px 0 rgba(255,255,255,0.20)",
-                  border: "1px solid rgba(102,240,255,0.50)",
-                }}>
-                <Zap className="w-4 h-4 mr-2" />START ANALYZING
-              </Button>
-              <ExamplePreviewButton />
+            <div className="flex flex-col items-center gap-2 pt-1">
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+                <Button
+                  onClick={onGoToExecution}
+                  data-testid="button-begin-execution-hero"
+                  className="font-orbitron tracking-[0.2em] text-[12px] px-7 sm:px-10 font-bold h-10 sm:h-11 transition-all duration-200 hover:scale-[1.03]"
+                  style={{
+                    background: "linear-gradient(135deg, #00e5ff 0%, #e5c070 50%, #00e5ff 100%)",
+                    color: "#0b0f14",
+                    boxShadow: "0 0 28px rgba(0,229,255,0.88), 0 0 56px rgba(0,229,255,0.12), inset 0 1px 0 rgba(255,255,255,0.20)",
+                    border: "1px solid rgba(102,240,255,0.50)",
+                  }}>
+                  <Zap className="w-4 h-4 mr-2" />START ANALYZING
+                </Button>
+                <ExamplePreviewButton />
+              </div>
+              {!isAuthenticated && (
+                <p className="text-[11px] font-mono" style={{ color: "rgba(0,229,255,0.45)" }} data-testid="text-invite-required-hint">
+                  Invite code required — click above to enter your code
+                </p>
+              )}
             </div>
           </div>
 

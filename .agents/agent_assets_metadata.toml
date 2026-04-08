@@ -810,3 +810,15 @@ id = "D7ybJRInX0jxj-3Klib41"
 uri = "file://RESONANCE_AUDIT.txt"
 type = "text"
 title = "RESONANCE Protocol — Proprietary Value & Dependency Audit"
+
+[[outputs]]
+id = "WbQJmW_YmiF9BtDXWmy-i"
+uri = "file://qa-exports/session-1482-results.txt"
+type = "text"
+title = "User Mode QA — Session Results (Mental Health Prompt)"
+
+[[outputs]]
+id = "frIH7XED_Sn7sEezaUmod"
+uri = "file://qa-exports/bug-report.json"
+type = "unspecified"
+title = "User Mode QA — Bug Report"

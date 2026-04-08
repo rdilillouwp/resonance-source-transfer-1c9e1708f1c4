@@ -2014,7 +2014,7 @@ export default function PublicHome() {
 
               {/* RUNTIME */}
               {activeSection === "runtime" && (
-                <RuntimeOverviewSection onGoToExecution={() => {
+                <RuntimeOverviewSection isAuthenticated={!!accessToken} onGoToExecution={() => {
                   if (!accessToken) {
                     setShowInviteGateModal(true);
                   } else {

@@ -2112,6 +2112,9 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
     }
   })().catch((bgFatalErr: unknown) => {
     console.error(`[TASK521-DELIVERY] Session ${sessionId}: Background IIFE fatal error:`, bgFatalErr instanceof Error ? bgFatalErr.message : String(bgFatalErr));
+  }).finally(() => {
+    // Remove from idempotency guard — session post-processing is complete.
+    _postDeliveryIifeStarted.delete(sessionId);
   });
 
   return { ecpeSummary };
