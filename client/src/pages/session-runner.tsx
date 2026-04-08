@@ -312,12 +312,12 @@ export default function SessionRunner() {
   const { toast } = useToast();
   const [cogSize, setCogSize] = useState(() => {
     const w = typeof window !== "undefined" ? window.innerWidth : 1024;
-    return w < 640 ? 360 : w < 1024 ? 400 : 420;
+    return w < 640 ? 420 : w < 1024 ? 520 : 580;
   });
   useEffect(() => {
     const onResize = () => {
       const w = window.innerWidth;
-      setCogSize(w < 640 ? 360 : w < 1024 ? 400 : 420);
+      setCogSize(w < 640 ? 420 : w < 1024 ? 520 : 580);
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
