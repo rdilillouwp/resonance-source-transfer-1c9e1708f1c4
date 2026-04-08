@@ -22,7 +22,7 @@ export function AuthorityRing({
         const segAngle = (2 * Math.PI) / segments;
         const rotation = (-cogRotation * 0.2) % 360;
         return (
-          <g style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${rotation}deg)` }}>
+          <g style={{ transformBox: "fill-box", transformOrigin: "center" }} transform={`rotate(${rotation}, ${CX}, ${CY})`}>
             {Array.from({ length: segments }, (_, i) => {
               const a1 = -Math.PI / 2 + i * segAngle + 0.02;
               const a2 = -Math.PI / 2 + (i + 1) * segAngle - 0.02;
@@ -35,7 +35,7 @@ export function AuthorityRing({
                   strokeWidth={active ? 2.5 : 1}
                   strokeOpacity={active ? validationIntensity * 0.7 : validationIntensity * 0.25}
                   className={active ? "validation-ring-pulse" : ""}
-                  filter={active ? "url(#validationGlow)" : undefined} />
+                  style={active ? { filter: `drop-shadow(0 0 4px ${VALIDATION_RING_COLOR.glow ?? VALIDATION_RING_COLOR.color})` } : undefined} />
               );
             })}
           </g>
@@ -47,8 +47,7 @@ export function AuthorityRing({
         const segments = 8;
         const segAngle = (2 * Math.PI) / segments;
         return (
-          <g className={hardlockSeize ? "cog-seized engine-desync-flicker" : retryStutter ? "cog-retry-stutter" : ""}
-            style={{ transformOrigin: `${CX}px ${CY}px` }}>
+          <g className={hardlockSeize ? "cog-seized engine-desync-flicker" : retryStutter ? "cog-retry-stutter" : ""}>
             {Array.from({ length: segments }, (_, i) => {
               const a1 = -Math.PI / 2 + i * segAngle + 0.03;
               const a2 = -Math.PI / 2 + (i + 1) * segAngle - 0.03;
@@ -60,7 +59,7 @@ export function AuthorityRing({
                   stroke={hardlockSeize ? "#8B0000" : retryStutter ? VALIDATION_RING_COLOR.color : "#00e5ff"}
                   strokeWidth={active ? 2 : 1}
                   strokeOpacity={active ? 0.6 : 0.2}
-                  filter={active ? "url(#subtleGlow)" : undefined} />
+                  style={active ? { filter: hardlockSeize ? "drop-shadow(0 0 4px rgba(139,0,0,0.6))" : retryStutter ? "drop-shadow(0 0 4px rgba(245,158,11,0.6))" : "drop-shadow(0 0 4px rgba(0,229,255,0.6))" } : undefined} />
               );
             })}
           </g>

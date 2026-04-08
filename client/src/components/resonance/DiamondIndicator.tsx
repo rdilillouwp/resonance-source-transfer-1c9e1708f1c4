@@ -15,5 +15,5 @@ export function DiamondIndicator({ cx, cy, size, fill, fillOpacity, stroke, stro
   const d = `M ${cx} ${cy - size} L ${cx + size * 0.7} ${cy} L ${cx} ${cy + size} L ${cx - size * 0.7} ${cy} Z`;
   return <path d={d} fill={fill} fillOpacity={fillOpacity}
     stroke={stroke} strokeOpacity={strokeOpacity} strokeWidth={strokeWidth}
-    filter={filter} className={className} />;
+    style={filter ? { filter } : undefined} className={className} />;
 }

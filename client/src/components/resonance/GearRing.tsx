@@ -11,7 +11,7 @@ interface GearRingProps {
 export function GearRing({ runState, cogRotation, energyLevel, dataFlowParticles }: GearRingProps) {
   const particleCount = Math.floor(3 + energyLevel * 9);
 
-  if (runState !== "running" || energyLevel <= 0.05) return null;
+  if (runState !== "running" || energyLevel < 0) return null;
 
   return (
     <g>
@@ -24,7 +24,7 @@ export function GearRing({ runState, cogRotation, energyLevel, dataFlowParticles
         return (
           <circle key={`dfp-${i}`} cx={px} cy={py} r={p.size}
             fill="#00e5ff" fillOpacity={0.15 + energyLevel * 0.25}
-            filter="url(#subtleGlow)" />
+            style={{ filter: "drop-shadow(0 0 2px rgba(0,229,255,0.7))" }} />
         );
       })}
     </g>

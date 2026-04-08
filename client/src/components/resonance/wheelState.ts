@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import type { RunState, PhaseState, PhaseTimelineEntry, CategoryDef, CategoryCompletion, CategoryRingLayout } from "./wheelTypes";
-import { DEFAULT_PHASE_LABELS, OUTER_RING_R } from "./wheelConfig";
+import { DEFAULT_PHASE_LABELS, OUTER_RING_R, CX, CY } from "./wheelConfig";
 import { getPhaseAngle, buildDynamicCategories, buildCategoryRings, buildDataFlowParticles } from "./wheelMath";
 
 export function useWheelState(phaseTimeline: PhaseTimelineEntry[], runState: RunState, completedCount: number) {
@@ -184,11 +184,11 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
           wheelRotationRef.current = target;
         }
         const wDeg = wheelRotationRef.current * 180 / Math.PI;
-        if (wheelGroup1Ref.current) wheelGroup1Ref.current.style.transform = `rotate(${wDeg}deg)`;
-        if (wheelGroup2Ref.current) wheelGroup2Ref.current.style.transform = `rotate(${wDeg}deg)`;
+        if (wheelGroup1Ref.current) wheelGroup1Ref.current.setAttribute("transform", `rotate(${wDeg}, ${CX}, ${CY})`);
+        if (wheelGroup2Ref.current) wheelGroup2Ref.current.setAttribute("transform", `rotate(${wDeg}, ${CX}, ${CY})`);
 
         frameCountRef.current++;
-        if (frameCountRef.current % 10 === 0) {
+        if (frameCountRef.current % 2 === 0) {
           if (!cancelled) {
             setCogRotation(cogAngleRef.current);
             setHeartbeat(heartbeatRef.current);

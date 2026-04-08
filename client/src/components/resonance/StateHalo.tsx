@@ -8,7 +8,7 @@ export function AtmosphereLayer({ runState, outerMostR }: { runState: RunState; 
       <ellipse cx={CX - 50} cy={CY - 60} rx={130} ry={110}
         fill={runState === "running" ? "#00e5ff" : "#8B7355"}
         fillOpacity={runState === "running" ? 0.012 : 0.005}
-        filter="url(#atmosphereBloom)" />
+        style={{ filter: "blur(8px)" }} />
     </>
   );
 }
@@ -22,7 +22,7 @@ export function OuterSmokeEffect({ runState, outerMostR }: { runState: RunState;
     <circle cx={CX} cy={CY} r={smokeR}
       fill="none" stroke="#00e5ff" strokeWidth="6"
       strokeOpacity={smokeOpacity}
-      filter="url(#smokeBlur)" />
+      style={{ filter: "blur(12px)" }} />
   );
 }
 
@@ -39,7 +39,7 @@ export function PulseGradient({ runState, pulseI }: { runState: RunState; pulseI
       <circle cx={CX} cy={CY} r={pulseRadius}
         fill="none" stroke="#00e5ff" strokeWidth={isRunning ? 0.8 : 0.3}
         strokeOpacity={intensity * (isRunning ? 0.04 : 0.015)}
-        filter="url(#pulseRipple)" />
+        style={{ filter: "drop-shadow(0 0 4px rgba(0,229,255,0.5))" }} />
     </>
   );
 }

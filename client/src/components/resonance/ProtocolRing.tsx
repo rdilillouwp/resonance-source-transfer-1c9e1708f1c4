@@ -79,7 +79,7 @@ export function ProtocolRingSegments({
           <g key={`ph${num}`}>
             {segOp > 0 && (
               <path d={segPath} fill={segColor} fillOpacity={segOp}
-                filter={isActive || isIgniting ? "url(#amberGlow)" : isError ? "url(#crimsonBleed)" : undefined}
+                style={(isActive || isIgniting) ? { filter: "drop-shadow(0 0 4px rgba(0,229,255,0.6))" } : isError ? { filter: "drop-shadow(0 0 5px rgba(139,0,0,0.6))" } : undefined}
                 className={isActive ? "cog-active-segment" : ""} />
             )}
 
@@ -92,11 +92,11 @@ export function ProtocolRingSegments({
                 <path
                   d={`M ${CX + oR * Math.cos(sa1)} ${CY + oR * Math.sin(sa1)} A ${oR} ${oR} 0 0 1 ${CX + oR * Math.cos(sa2)} ${CY + oR * Math.sin(sa2)}`}
                   fill="none" stroke="#00e5ff"
-                  filter="url(#deepAmberGlow)" className="cog-active-arc" />
+                  style={{ filter: "drop-shadow(0 0 6px rgba(0,229,255,0.8))" }} className="cog-active-arc" />
                 <path
                   d={`M ${CX + iR * Math.cos(sa1)} ${CY + iR * Math.sin(sa1)} A ${iR} ${iR} 0 0 1 ${CX + iR * Math.cos(sa2)} ${CY + iR * Math.sin(sa2)}`}
                   fill="none" stroke="#00e5ff" strokeWidth="1.5" strokeOpacity="0.1"
-                  filter="url(#subtleGlow)" className="cog-active-arc-inner" />
+                  style={{ filter: "drop-shadow(0 0 2px rgba(0,229,255,0.5))" }} className="cog-active-arc-inner" />
               </>
             )}
 
@@ -105,7 +105,7 @@ export function ProtocolRingSegments({
                 <path
                   d={`M ${CX + oR * Math.cos(sa1)} ${CY + oR * Math.sin(sa1)} A ${oR} ${oR} 0 0 1 ${CX + oR * Math.cos(sa2)} ${CY + oR * Math.sin(sa2)}`}
                   fill="none" stroke="#8B0000" strokeWidth="3" strokeOpacity="0.6"
-                  filter="url(#intenseCrimson)"
+                  style={{ filter: "drop-shadow(0 0 8px rgba(139,0,0,0.8))" }}
                   className={hardlockSeize ? "engine-desync-flicker" : ""} />
                 <line
                   x1={CX + oR * Math.cos(midA - 0.04)} y1={CY + oR * Math.sin(midA - 0.04)}
@@ -135,7 +135,7 @@ export function ProtocolRingSegments({
               <>
                 <DiamondIndicator cx={ix} cy={iy} size={5.5}
                   fill="#00e5ff" fillOpacity={0.85}
-                  filter="url(#deepAmberGlow)" className="cog-active-indicator" />
+                  filter="drop-shadow(0 0 6px rgba(0,229,255,0.9))" className="cog-active-indicator" />
                 <DiamondIndicator cx={ix} cy={iy} size={2.5}
                   fill="#fff" fillOpacity={0.95} />
               </>
@@ -143,12 +143,12 @@ export function ProtocolRingSegments({
             {isError && (
               <DiamondIndicator cx={ix} cy={iy} size={5}
                 fill="#8B0000" fillOpacity={0.8}
-                filter="url(#intenseCrimson)" />
+                filter="drop-shadow(0 0 8px rgba(139,0,0,0.9))" />
             )}
             {isIgniting && (
               <DiamondIndicator cx={ix} cy={iy} size={8}
                 fill="#00e5ff" fillOpacity={0.5}
-                filter="url(#deepAmberGlow)" className="cog-ignite-flash" />
+                filter="drop-shadow(0 0 6px rgba(0,229,255,0.9))" className="cog-ignite-flash" />
             )}
 
             {(() => {
@@ -234,7 +234,8 @@ export function ProgressArc({ completedCount, total, runState }: { completedCoun
       fill="none"
       stroke={runState === "completed" ? "#00b8d4" : "#00e5ff"}
       strokeOpacity={runState === "completed" ? 0.45 : 0.3}
-      strokeWidth="2" strokeLinecap="round" filter="url(#subtleGlow)" />
+      strokeWidth="2" strokeLinecap="round"
+      style={{ filter: runState === "completed" ? "drop-shadow(0 0 2px rgba(0,184,212,0.7))" : "drop-shadow(0 0 2px rgba(0,229,255,0.7))" }} />
   );
 }
 
@@ -256,7 +257,7 @@ export function FixedArrowIndicator({ runState }: { runState: RunState }) {
   const arrowRightY = handTipY - arrowSize * 0.5 * Math.sin(arrowPerp) + arrowSize * Math.sin(arrowBack);
 
   return (
-    <g filter="url(#handGlow)">
+    <g style={{ filter: "drop-shadow(0 0 3px rgba(0,229,255,0.6))" }}>
       <line x1={handBaseX} y1={handBaseY} x2={handTipX} y2={handTipY}
         stroke={runState === "running" ? "#00e5ff" : runState === "completed" ? "#00b8d4" : "#8B7355"}
         strokeWidth="1.5"

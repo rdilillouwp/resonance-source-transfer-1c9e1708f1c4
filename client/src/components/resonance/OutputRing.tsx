@@ -33,7 +33,7 @@ export function OutputRing({
         const ringRotationDeg = cogRotation * ringSpeed * ringDirection;
 
         return (
-          <g key={`catring-${catIdx}`} style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${ringRotationDeg}deg)` }}>
+          <g key={`catring-${catIdx}`} style={{ transformBox: "fill-box", transformOrigin: "center" }} transform={`rotate(${ringRotationDeg}, ${CX}, ${CY})`}>
             <circle cx={CX} cy={CY} r={ring.outerR}
               fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth={0.5} />
             <circle cx={CX} cy={CY} r={ring.innerR}
@@ -41,7 +41,7 @@ export function OutputRing({
             <circle cx={CX} cy={CY} r={ring.midR}
               fill="none" stroke={catColor.color}
               strokeWidth={ring.outerR - ring.innerR}
-              strokeOpacity={0.03} />
+              strokeOpacity={0.14} />
 
             {phases.map((phaseNum, pi) => {
               const sa1 = -Math.PI / 2 + pi * segmentAngle + segGap;
@@ -59,7 +59,7 @@ export function OutputRing({
               const isError = state === "hardlock";
 
               let fillColor = catColor.color;
-              let fillOp = 0.08;
+              let fillOp = 0.20;
               if (isComplete) { fillOp = runState === "running" ? 0.55 + energyLevel * 0.2 : 0.38; }
               else if (isProcessing) { fillOp = 0.4 + energyLevel * 0.15; }
               else if (isRetry) { fillColor = VALIDATION_RING_COLOR.color; fillOp = 0.4; }
@@ -125,7 +125,7 @@ export function OutputRing({
                       cx={CX + (ring.innerR + 4) * Math.cos(midA)}
                       cy={CY + (ring.innerR + 4) * Math.sin(midA)}
                       size={3.5} fill="#00e5ff" fillOpacity={0.85}
-                      filter="url(#amberGlow)" className="cog-active-indicator" />
+                      filter="drop-shadow(0 0 4px rgba(0,229,255,0.9))" className="cog-active-indicator" />
                   )}
 
                   {isError && (
@@ -133,7 +133,7 @@ export function OutputRing({
                       cx={CX + (ring.innerR + 4) * Math.cos(midA)}
                       cy={CY + (ring.innerR + 4) * Math.sin(midA)}
                       size={3} fill="#8B0000" fillOpacity={0.7}
-                      filter="url(#intenseCrimson)" />
+                      filter="drop-shadow(0 0 8px rgba(139,0,0,0.9))" />
                   )}
                 </g>
               );
@@ -147,7 +147,7 @@ export function OutputRing({
               const ly = CY + labelDist * Math.sin(labelAngle);
               const isActive = cc?.active && runState === "running";
               return (
-                <g style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${-ringRotationDeg}deg)` }}>
+                <g style={{ transformBox: "fill-box", transformOrigin: "center" }} transform={`rotate(${-ringRotationDeg}, ${CX}, ${CY})`}>
                   <text x={lx} y={ly}
                     textAnchor="middle" dominantBaseline="middle"
                     fontSize="5.5" fontFamily="'Orbitron', monospace"
@@ -155,8 +155,7 @@ export function OutputRing({
                     fill={isActive ? catColor.color : cc?.ratio >= 1 ? catColor.color : "#8a9aaa"}
                     fillOpacity={isActive ? 0.95 : cc?.ratio >= 1 ? 0.80 : 0.55}
                     letterSpacing="1.2"
-                    filter={isActive ? "url(#subtleGlow)" : undefined}
-                    style={{ paintOrder: "stroke", stroke: "rgba(0,0,0,0.85)", strokeWidth: 2.5 }}
+                    style={{ paintOrder: "stroke", stroke: "rgba(0,0,0,0.85)", strokeWidth: 2.5, filter: isActive ? `drop-shadow(0 0 2px ${catColor.glow})` : undefined }}
                     data-testid={`category-ring-label-${cat.name.toLowerCase()}`}>
                     {cat.name} {cc ? `${cc.done}/${cc.total}` : ""}
                   </text>
@@ -175,7 +174,7 @@ export function OutputRing({
                   fill="none" stroke={catColor.color}
                   strokeOpacity={cc.ratio >= 1 ? 0.6 : 0.35}
                   strokeWidth="1.5" strokeLinecap="round"
-                  filter="url(#subtleGlow)" />
+                  style={{ filter: `drop-shadow(0 0 2px ${catColor.glow})` }} />
               );
             })()}
           </g>

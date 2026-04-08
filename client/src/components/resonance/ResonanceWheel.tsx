@@ -50,8 +50,6 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
   const containerClass = runState === "idle" || runState === "error" || runState === "failed" ? "engine-idle-breathe"
     : runState === "hardlocked" ? "cog-hardlock-glow" : "";
 
-  const wheelRotationDeg = wheelRotation * 180 / Math.PI;
-
   const viewBoxPadding = Math.max(55, (outerMostR - 240) + 30);
   const viewBoxSize = 480 + viewBoxPadding * 2;
 
@@ -162,7 +160,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
         {!isThumbnail && <ProtocolRingBorders />}
 
         {!isThumbnail && (
-          <g ref={wheelGroup1Ref} style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${wheelRotationDeg}deg)`, willChange: "transform" }}>
+          <g ref={wheelGroup1Ref}>
             <PhaseTickMarks />
             <ProtocolRingSegments
               runState={runState}
@@ -194,7 +192,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
         <EnergyRing runState={runState} pulseI={pulseI} torquePulse={torquePulse} />
 
         {!isThumbnail && (
-          <g ref={wheelGroup2Ref} style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${wheelRotationDeg}deg)`, willChange: "transform" }}>
+          <g ref={wheelGroup2Ref}>
             <ProtocolRingOverlay
               activePhaseNum={activePhaseNum}
               midAngle={midAngle}
