@@ -2774,9 +2774,10 @@ async function advanceSessionInner(
         //   new intermediate writes from starting after the timeout has fired.
         const COGNITIVE_TIMEOUT_MS = 25_000;
         const cogToken = createCognitiveCommitToken();
-        // Legacy shorthand kept for the intermediate write guards below.
-        // cogToken.timedOut is set synchronously by the timeout winner before any await.
-        const isCognitiveTimedOut = () => cogToken.timedOut;
+        // Single-commit protocol: ALL cognitive artifacts are buffered in local variables
+        // and written to DB in exactly one call inside if(pipelineWon). This guarantees
+        // zero DB writes when timeout wins — the pipeline IIFE runs to its natural end but
+        // cogToken.claim("pipeline") returns false so the commit block is never entered.
 
         const cognitiveWork = (async () => {
         const cognitiveStartTs = Date.now();
@@ -2868,13 +2869,7 @@ async function advanceSessionInner(
         let knowledgeConfidence: KnowledgeConfidence | null = null;
         try {
           knowledgeConfidence = computeKnowledgeConfidence(problemModel, hypothesisResult, adversarialResult, uncertaintyMap);
-          if (!isCognitiveTimedOut()) {
-            await storage.updateSessionAdaptiveIntelligence(sessionId, {
-              knowledgeConfidence,
-            });
-            if (cogToken.timedOut) return;
-            console.log(`[KNOWLEDGE-CONFIDENCE] Session ${sessionId}: certainty=${knowledgeConfidence.factual_certainty_level}, stability=${knowledgeConfidence.inference_stability}, completeness=${knowledgeConfidence.evidence_completeness}, pressure=${knowledgeConfidence.contradiction_pressure}, score=${knowledgeConfidence.composite_confidence_score}, certEligible=${knowledgeConfidence.certification_eligible}`);
-          }
+          console.log(`[KNOWLEDGE-CONFIDENCE] Session ${sessionId}: certainty=${knowledgeConfidence.factual_certainty_level}, stability=${knowledgeConfidence.inference_stability}, completeness=${knowledgeConfidence.evidence_completeness}, pressure=${knowledgeConfidence.contradiction_pressure}, score=${knowledgeConfidence.composite_confidence_score}, certEligible=${knowledgeConfidence.certification_eligible}`);
         } catch (kcErr: unknown) {
           const kcErrMsg = kcErr instanceof Error ? kcErr.message : String(kcErr);
           console.error(`[KNOWLEDGE-CONFIDENCE] Session ${sessionId}: Failed — forcing degraded:`, kcErrMsg);
@@ -2893,13 +2888,7 @@ async function advanceSessionInner(
         if (hypothesisResult && hypothesisResult.hypotheses.length > 0) {
           try {
             consequenceSimulation = await generateConsequenceSimulation(userInput, problemModel, hypothesisResult, metaConclusionText);
-            if (!isCognitiveTimedOut()) {
-              await storage.updateSessionAdaptiveIntelligence(sessionId, {
-                consequenceSimulation,
-              });
-              if (cogToken.timedOut) return;
-              console.log(`[CONSEQUENCE-SIM] Session ${sessionId}: status=${consequenceSimulation.status}, simulations=${consequenceSimulation.simulations.length}, blockers=${consequenceSimulation.blockers.length}${metaConclusionText ? ", meta-conclusion simulated" : ""}`);
-            }
+            console.log(`[CONSEQUENCE-SIM] Session ${sessionId}: status=${consequenceSimulation.status}, simulations=${consequenceSimulation.simulations.length}, blockers=${consequenceSimulation.blockers.length}${metaConclusionText ? ", meta-conclusion simulated" : ""}`);
             if (consequenceSimulation.status === "failed") {
               cognitiveStatus = "degraded";
               cognitiveBlockers.push("Consequence simulation produced no simulations — layer failed");
@@ -2913,11 +2902,7 @@ async function advanceSessionInner(
         } else if (metaConclusionText) {
           try {
             consequenceSimulation = await generateConsequenceSimulation(userInput, problemModel, null, metaConclusionText);
-            if (!isCognitiveTimedOut()) {
-              await storage.updateSessionAdaptiveIntelligence(sessionId, { consequenceSimulation });
-              if (cogToken.timedOut) return;
-              console.log(`[CONSEQUENCE-SIM] Session ${sessionId}: meta-conclusion only — status=${consequenceSimulation.status}`);
-            }
+            console.log(`[CONSEQUENCE-SIM] Session ${sessionId}: meta-conclusion only — status=${consequenceSimulation.status}`);
           } catch (csErr: unknown) {
             const csErrMsg = csErr instanceof Error ? csErr.message : String(csErr);
             console.error(`[CONSEQUENCE-SIM] Session ${sessionId}: Meta-conclusion sim failed:`, csErrMsg);
@@ -2928,6 +2913,13 @@ async function advanceSessionInner(
           cognitiveBlockers.push("Consequence simulation skipped: no hypotheses or meta-conclusion available");
         }
 
+        // epistemicGroundingState and epistemicGroundingAuditAction are buffered in memory.
+        // They are written to DB only inside if(pipelineWon) — no intermediate writes.
+        let epistemicGroundingState: Record<string, unknown> | null = null;
+        type EpistemicAuditAction = "epistemic_grounding_passed" | "epistemic_grounding_failed" | "epistemic_grounding_error";
+        let epistemicGroundingAuditAction: EpistemicAuditAction | null = null;
+        let epistemicGroundingAuditDetails: Record<string, unknown> | null = null;
+
         let evidenceGroundingResult: ReturnType<typeof runFullEvidenceGrounding> | null = null;
         try {
           evidenceGroundingResult = runFullEvidenceGrounding(
@@ -2937,70 +2929,54 @@ async function advanceSessionInner(
             adversarialResult,
             uncertaintyMap,
           );
-
-          if (!isCognitiveTimedOut()) {
-            await storage.updateSessionAdaptiveIntelligence(sessionId, {
-              epistemicGrounding: {
-                claimRegistry: evidenceGroundingResult.claimRegistry,
-                groundingCoverage: evidenceGroundingResult.groundingCoverage,
-                externalEvidenceRequirement: evidenceGroundingResult.externalEvidenceRequirement,
-                groundingGateResult: evidenceGroundingResult.groundingGateResult,
-                outputFramingGuidance: evidenceGroundingResult.outputFramingGuidance,
-                epistemicGroundingPassed: evidenceGroundingResult.epistemicGroundingPassed,
-              },
-            });
-
-            if (cogToken.timedOut) return;
-            await storage.createAuditLog({
-              sessionId,
-              action: evidenceGroundingResult.epistemicGroundingPassed ? "epistemic_grounding_passed" : "epistemic_grounding_failed",
-              details: {
-                verdict: evidenceGroundingResult.groundingGateResult.verdict,
-                passed: evidenceGroundingResult.epistemicGroundingPassed,
-                totalClaims: evidenceGroundingResult.groundingCoverage.total_decision_relevant_claims,
-                verifiedClaims: evidenceGroundingResult.groundingCoverage.verified_claims,
-                assumedClaims: evidenceGroundingResult.groundingCoverage.assumed_claims,
-                unknownClaims: evidenceGroundingResult.groundingCoverage.unknown_claims,
-                criticalVerified: evidenceGroundingResult.groundingCoverage.critical_verified_claims,
-                criticalUnverified: evidenceGroundingResult.groundingCoverage.critical_unverified_claims,
-                verificationFailures: evidenceGroundingResult.groundingCoverage.verification_failures,
-                coverageRatio: evidenceGroundingResult.groundingCoverage.grounding_coverage_ratio,
-                externalEvidenceRequired: evidenceGroundingResult.externalEvidenceRequirement.required,
-                promptClass: evidenceGroundingResult.externalEvidenceRequirement.prompt_class,
-                blockers: evidenceGroundingResult.groundingGateResult.blockers,
-                warnings: evidenceGroundingResult.groundingGateResult.warnings,
-                framingAdjustments: evidenceGroundingResult.groundingGateResult.framing_adjustments.length,
-              },
-            });
-            if (cogToken.timedOut) return;
-            console.log(`[EPISTEMIC-GROUNDING] Session ${sessionId}: verdict=${evidenceGroundingResult.groundingGateResult.verdict}, passed=${evidenceGroundingResult.epistemicGroundingPassed}, claims=${evidenceGroundingResult.groundingCoverage.total_decision_relevant_claims}, coverage=${evidenceGroundingResult.groundingCoverage.grounding_coverage_ratio}, blockers=${evidenceGroundingResult.groundingGateResult.blockers.length}, externalRequired=${evidenceGroundingResult.externalEvidenceRequirement.required}`);
-          }
+          // Buffer in memory — written to DB atomically in if(pipelineWon)
+          epistemicGroundingState = {
+            claimRegistry: evidenceGroundingResult.claimRegistry,
+            groundingCoverage: evidenceGroundingResult.groundingCoverage,
+            externalEvidenceRequirement: evidenceGroundingResult.externalEvidenceRequirement,
+            groundingGateResult: evidenceGroundingResult.groundingGateResult,
+            outputFramingGuidance: evidenceGroundingResult.outputFramingGuidance,
+            epistemicGroundingPassed: evidenceGroundingResult.epistemicGroundingPassed,
+          };
+          epistemicGroundingAuditAction = evidenceGroundingResult.epistemicGroundingPassed ? "epistemic_grounding_passed" : "epistemic_grounding_failed";
+          epistemicGroundingAuditDetails = {
+            verdict: evidenceGroundingResult.groundingGateResult.verdict,
+            passed: evidenceGroundingResult.epistemicGroundingPassed,
+            totalClaims: evidenceGroundingResult.groundingCoverage.total_decision_relevant_claims,
+            verifiedClaims: evidenceGroundingResult.groundingCoverage.verified_claims,
+            assumedClaims: evidenceGroundingResult.groundingCoverage.assumed_claims,
+            unknownClaims: evidenceGroundingResult.groundingCoverage.unknown_claims,
+            criticalVerified: evidenceGroundingResult.groundingCoverage.critical_verified_claims,
+            criticalUnverified: evidenceGroundingResult.groundingCoverage.critical_unverified_claims,
+            verificationFailures: evidenceGroundingResult.groundingCoverage.verification_failures,
+            coverageRatio: evidenceGroundingResult.groundingCoverage.grounding_coverage_ratio,
+            externalEvidenceRequired: evidenceGroundingResult.externalEvidenceRequirement.required,
+            promptClass: evidenceGroundingResult.externalEvidenceRequirement.prompt_class,
+            blockers: evidenceGroundingResult.groundingGateResult.blockers,
+            warnings: evidenceGroundingResult.groundingGateResult.warnings,
+            framingAdjustments: evidenceGroundingResult.groundingGateResult.framing_adjustments.length,
+          };
+          console.log(`[EPISTEMIC-GROUNDING] Session ${sessionId}: verdict=${evidenceGroundingResult.groundingGateResult.verdict}, passed=${evidenceGroundingResult.epistemicGroundingPassed}, claims=${evidenceGroundingResult.groundingCoverage.total_decision_relevant_claims}, coverage=${evidenceGroundingResult.groundingCoverage.grounding_coverage_ratio}, blockers=${evidenceGroundingResult.groundingGateResult.blockers.length}, externalRequired=${evidenceGroundingResult.externalEvidenceRequirement.required}`);
         } catch (egErr: unknown) {
           const egErrMsg = egErr instanceof Error ? egErr.message : String(egErr);
-          console.error(`[EPISTEMIC-GROUNDING] Session ${sessionId}: Evidence grounding failed — setting conservative state:`, egErrMsg);
-          if (!isCognitiveTimedOut()) {
-            await storage.updateSessionAdaptiveIntelligence(sessionId, {
-              epistemicGrounding: {
-                epistemicGroundingPassed: false,
-                groundingGateResult: {
-                  verdict: "ungrounded",
-                  passed: false,
-                  certification_eligible: false,
-                  degraded_required: true,
-                  blockers: [`Evidence grounding computation failed: ${egErrMsg.slice(0, 200)}`],
-                  warnings: [],
-                  framing_adjustments: [],
-                  evaluatedAt: Date.now(),
-                },
-                error: egErrMsg.slice(0, 500),
-              },
-            });
-            await storage.createAuditLog({
-              sessionId,
-              action: "epistemic_grounding_error",
-              details: { error: egErrMsg.slice(0, 500), conservativeState: true },
-            });
-          }
+          console.error(`[EPISTEMIC-GROUNDING] Session ${sessionId}: Evidence grounding failed — buffering conservative state for commit:`, egErrMsg);
+          // Buffer error state in memory — written only if pipelineWon
+          epistemicGroundingState = {
+            epistemicGroundingPassed: false,
+            groundingGateResult: {
+              verdict: "ungrounded",
+              passed: false,
+              certification_eligible: false,
+              degraded_required: true,
+              blockers: [`Evidence grounding computation failed: ${egErrMsg.slice(0, 200)}`],
+              warnings: [],
+              framing_adjustments: [],
+              evaluatedAt: Date.now(),
+            },
+            error: egErrMsg.slice(0, 500),
+          };
+          epistemicGroundingAuditAction = "epistemic_grounding_error";
+          epistemicGroundingAuditDetails = { error: egErrMsg.slice(0, 500), conservativeState: true };
         }
 
         const cognitiveElapsedMs = Date.now() - cognitiveStartTs;
@@ -3032,23 +3008,17 @@ async function advanceSessionInner(
           const failMsg = `Four-layer enforcement HARD FAIL: missing/failed layers: ${missingLayers.join(", ")}`;
           cognitiveBlockers.push(failMsg);
           console.error(`[FOUR-LAYER-ENFORCEMENT] Session ${sessionId}: ${failMsg}`);
-          if (!isCognitiveTimedOut()) {
-            await storage.createAuditLog({
-              sessionId,
-              action: "four_layer_enforcement_hard_fail",
-              details: { missingLayers, blockerCount: cognitiveBlockers.length, runFailed: true },
-            });
-            if (cogToken.timedOut) return;
-          }
+          // Four-layer audit log is buffered — written only inside if(pipelineWon)
         }
 
         const fourLayerHardFailed = missingLayers.length > 0;
 
-        // Synchronous commit-token claim. No await between check and set.
-        // JS single-threaded model guarantees this is atomic: if timeout already
-        // claimed ("timeout"), pipelineWon=false and ALL remaining writes are discarded.
-        // If pipeline claims first, the timeout's claimCognitiveWrite("timeout") returns false
-        // and the timeout branch is skipped entirely after the race resolves.
+        // Synchronous commit-token claim — no await between check and set.
+        // This is the single arbitration point: only one of (pipeline, timeout) wins.
+        // If timeout already claimed, pipelineWon=false and no writes happen.
+        // If pipeline claims first, the timeout fallback block is skipped.
+        // ALL buffered artifacts (knowledgeConfidence, consequenceSimulation,
+        // epistemicGrounding) are written here atomically — no partial state possible.
         const pipelineWon = cogToken.claim("pipeline");
         if (pipelineWon) {
           await storage.updateSessionAdaptiveIntelligence(sessionId, {
@@ -3057,6 +3027,10 @@ async function advanceSessionInner(
               fourLayerFailedLayers: missingLayers,
               fourLayerFailReason: cognitiveBlockers[cognitiveBlockers.length - 1],
             } : {}),
+            // Buffered in-memory artifacts written atomically with cognitiveModelingResult
+            ...(knowledgeConfidence ? { knowledgeConfidence } : {}),
+            ...(consequenceSimulation ? { consequenceSimulation } : {}),
+            ...(epistemicGroundingState ? { epistemicGrounding: epistemicGroundingState } : {}),
             cognitiveModelingResult: {
               cognitiveTier: cognitiveRouting.cognitiveTier,
               routingReason: cognitiveRouting.reason,
@@ -3101,16 +3075,36 @@ async function advanceSessionInner(
               fourLayerHardFailed,
             },
           });
+          // Epistemic grounding audit log — buffered and now written (success, fail, or error)
+          if (epistemicGroundingAuditAction && epistemicGroundingAuditDetails) {
+            await storage.createAuditLog({
+              sessionId,
+              action: epistemicGroundingAuditAction,
+              details: epistemicGroundingAuditDetails,
+            });
+          }
+          // Four-layer enforcement audit log — only written if pipeline won
+          if (fourLayerHardFailed) {
+            await storage.createAuditLog({
+              sessionId,
+              action: "four_layer_enforcement_hard_fail",
+              details: { missingLayers, blockerCount: cognitiveBlockers.length, runFailed: true },
+            });
+          }
           console.log(`[COGNITIVE] Session ${sessionId}: ${cognitiveRouting.cognitiveTier} tier ${cognitiveStatus} in ${cognitiveElapsedMs}ms — hypotheses=${hypothesisResult?.hypotheses.length ?? 0}, cardinality=${hypothesisResult?.cardinalityMet ?? "n/a"}, adversarial=${adversarialResult?.survivesChallenge ?? "n/a"}, certainty=${uncertaintyMap?.overallCertaintyScore ?? "n/a"}%${cognitiveBlockers.length > 0 ? `, blockers=${cognitiveBlockers.length}` : ""}${evidenceGroundingResult ? `, grounding=${evidenceGroundingResult.groundingGateResult.verdict}` : ""}${fourLayerHardFailed ? ", FOUR-LAYER-HARD-FAIL" : ""}`);
         } else {
-          // Timeout already claimed the write slot — this result is permanently discarded.
+          // Timeout already claimed the write slot — pipeline result is permanently discarded.
+          // No DB writes happen: all artifacts were buffered in memory and the if(pipelineWon)
+          // block was never entered. The timeout fallback was committed by the timeout branch.
           console.log(`[COGNITIVE-DISCARDED] Session ${sessionId}: Pipeline result discarded — timeout committed fallback first (elapsed=${cognitiveElapsedMs}ms)`);
         }
         })(); // end cognitiveWork IIFE
 
         // Race the pipeline against the hard timeout.
-        // If the timer wins, cognitiveTimedOut=true is already set, the fallback is committed
-        // below, and the IIFE's guarded writes are skipped when it eventually resolves.
+        // Single-commit guarantee: only the winner of cogToken.claim() may write to DB.
+        // If timeout wins: cogToken.winner="timeout", pipeline IIFE runs to completion but
+        // cogToken.claim("pipeline") returns false and the commit block is never entered.
+        // If pipeline wins: cogToken.claim("timeout") returns false, timeout block is skipped.
         await Promise.race([
           cognitiveWork,
           new Promise<void>(resolve => setTimeout(() => {
