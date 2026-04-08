@@ -2540,7 +2540,14 @@ async function advanceSessionInner(
           try {
             adversarialResult = await runAdversarialChallenge(userInput, problemModel, hypothesisResult);
 
-            if (adversarialResult.multiAngleResult?.forbids_single_selection) {
+            if (adversarialResult.multiAngleResult?.error) {
+              hypothesisResult = {
+                ...hypothesisResult,
+                selectedLeading: "",
+                selectionLogic: `Single hypothesis selection BLOCKED — Layer 4 adversarial execution failed: ${adversarialResult.multiAngleResult.error}`,
+              };
+              cognitiveBlockers.push(`Layer 4 adversarial hard-fail blocks single hypothesis selection — ${adversarialResult.multiAngleResult.error}`);
+            } else if (adversarialResult.multiAngleResult?.forbids_single_selection) {
               hypothesisResult = {
                 ...hypothesisResult,
                 selectedLeading: "",
@@ -2716,6 +2723,8 @@ async function advanceSessionInner(
         }
         if (!adversarialResult || !adversarialResult.multiAngleResult) {
           missingLayers.push("Layer 4 (Adversarial Hard Mode)");
+        } else if (adversarialResult.multiAngleResult.error) {
+          missingLayers.push(`Layer 4 (Adversarial Hard Mode — execution error: ${adversarialResult.multiAngleResult.error.slice(0, 150)})`);
         } else if (!adversarialResult.multiAngleResult.all_attack_types_present) {
           cognitiveBlockers.push(`Layer 4 adversarial incomplete — missing attack types: ${adversarialResult.multiAngleResult.missing_attack_types.join(", ")}. All four attack angles required.`);
         }

@@ -20,6 +20,7 @@ export interface MultiAngleAdversarialResult {
   missing_attack_types: MultiAngleAttackType[];
   all_attack_types_present: boolean;
   executedAt: number;
+  error?: string;
 }
 
 export interface AdversarialChallengeResult {
@@ -269,7 +270,18 @@ export async function runAdversarialChallenge(
       challengeImpactedDownstream = true;
     }
   } catch (maErr: unknown) {
-    console.warn("[adversarial-challenge] Multi-angle attacks failed:", maErr instanceof Error ? maErr.message : String(maErr));
+    const maErrMsg = maErr instanceof Error ? maErr.message : String(maErr);
+    console.error("[adversarial-challenge] Multi-angle attacks failed:", maErrMsg);
+    const ALL_REQUIRED_TYPES_ERR: MultiAngleAttackType[] = ["contradiction_injection", "hidden_variable_attack", "incentive_misalignment", "data_integrity_attack"];
+    multiAngleResult = {
+      attacks: [],
+      unresolved_credible_count: 0,
+      forbids_single_selection: false,
+      missing_attack_types: ALL_REQUIRED_TYPES_ERR,
+      all_attack_types_present: false,
+      executedAt: Date.now(),
+      error: `Layer 4 execution failed: ${maErrMsg.slice(0, 300)}`,
+    };
   }
 
   return {
@@ -593,6 +605,9 @@ export function formatAdversarialResultForContext(result: AdversarialChallengeRe
     if (!result.multiAngleResult.all_attack_types_present) {
       lines.push(`  ⚠ MISSING ATTACK TYPES: ${result.multiAngleResult.missing_attack_types.join(", ")}`);
     }
+  } else if (result.multiAngleResult && result.multiAngleResult.error) {
+    lines.push(`  [ERROR — Layer 4 adversarial execution failed: ${result.multiAngleResult.error}]`);
+    lines.push("  ⚠ ALL FOUR ATTACK TYPES MISSING: contradiction_injection, hidden_variable_attack, incentive_misalignment, data_integrity_attack");
   } else if (result.multiAngleResult && result.multiAngleResult.attacks.length === 0) {
     lines.push("  [DEGRADED — Multi-angle attack generation produced no attacks. Adversarial hard mode incomplete.]");
     lines.push("  ⚠ ALL FOUR ATTACK TYPES MISSING: contradiction_injection, hidden_variable_attack, incentive_misalignment, data_integrity_attack");
