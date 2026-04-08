@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { BarChart3, Trophy, Minus, Loader2, AlertTriangle, Zap, Info } from "lucide-react";
+import { BarChart3, Trophy, Minus, Loader2, AlertTriangle, Zap, Info, Download } from "lucide-react";
 import { useState } from "react";
+import { exportScorecardPdf } from "@/lib/exportScorecardPdf";
+import { useToast } from "@/hooks/use-toast";
 
 type VerdictClass = "PROTOCOL_WIN" | "BASELINE_WIN" | "TIE_OUTCOME_PROTOCOL_WIN_PROCESS" | "TRUE_TIE" | "INCONCLUSIVE";
 
@@ -222,6 +224,19 @@ function VerdictSummary({ scores, vc }: { scores: ObjectiveScoreResult; vc: { su
 }
 
 export function ObjectiveScorecard({ sessionId, isPublic }: { sessionId: number | null; isPublic?: boolean }) {
+  const [exporting, setExporting] = useState(false);
+  const { toast } = useToast();
+
+  function handleExportPdf(scores: ObjectiveScoreResult) {
+    setExporting(true);
+    try {
+      exportScorecardPdf(scores, sessionId);
+    } catch {
+      toast({ title: "Export failed", description: "Could not generate the PDF. Please try again.", variant: "destructive" });
+    } finally {
+      setExporting(false);
+    }
+  }
   const endpoint = isPublic
     ? `/api/public/session/${sessionId}/objective-scores`
     : `/api/sessions/${sessionId}/objective-scores`;
@@ -286,11 +301,28 @@ export function ObjectiveScorecard({ sessionId, isPublic }: { sessionId: number 
             <BarChart3 className="w-3.5 h-3.5 text-white/55" />
             <span className="text-xs font-mono font-bold text-white/75 uppercase tracking-widest">Objective Scorecard</span>
           </div>
-          <div className="flex items-center gap-1.5 text-xs font-mono px-2 py-1 rounded"
-            style={{ color: vc.color, background: `${vc.color}11`, border: `1px solid ${vc.color}33` }}
-            data-testid="verdict-badge">
-            <VerdictIcon type={vc.icon} />
-            <span className="font-bold">{vc.label}</span>
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-mono px-2 py-1 rounded"
+              style={{ color: vc.color, background: `${vc.color}11`, border: `1px solid ${vc.color}33` }}
+              data-testid="verdict-badge">
+              <VerdictIcon type={vc.icon} />
+              <span className="font-bold">{vc.label}</span>
+            </div>
+            <button
+              onClick={() => handleExportPdf(scores)}
+              disabled={exporting}
+              className="flex items-center gap-1 text-[10px] font-mono px-2 py-1 rounded transition-colors"
+              style={{
+                color: "rgba(0,229,255,0.7)",
+                background: "rgba(0,229,255,0.05)",
+                border: "1px solid rgba(0,229,255,0.2)",
+                cursor: exporting ? "wait" : "pointer",
+              }}
+              data-testid="button-export-scorecard-pdf"
+            >
+              <Download className="w-3 h-3" />
+              <span>{exporting ? "Exporting…" : "Export PDF"}</span>
+            </button>
           </div>
         </div>
       </div>
