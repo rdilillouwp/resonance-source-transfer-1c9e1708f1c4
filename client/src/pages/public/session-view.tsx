@@ -113,6 +113,32 @@ interface PublicSessionViewData {
   adminRawOutput?: string | null;
   decisionStateAudit?: DecisionStateAudit | null;
   certificationTier?: string | null;
+  decisionConvergence?: {
+    status: "ok" | "failed";
+    reason?: string;
+    synthesizedOutputHash: string;
+    primaryDecision: string;
+    preNormalizationWinner: string;
+    postNormalizationWinner: string;
+    rejectedAlternative: string | null;
+    rejectionReason: string | null;
+    hardBlockedDecisions: string[];
+    divergenceFlag: boolean;
+    divergenceReasons: string[];
+    justification: string;
+    dominantConstraint: string;
+    sequentialMode: boolean;
+    classifyDecisionTypeMatch: boolean;
+    rawScoreBeforeSequentialBonus: number | null;
+    allScores: Array<{
+      decisionClass: string;
+      reversibility: number;
+      rawScore: number;
+      normalizedScore: number;
+      hardBlocked: boolean;
+    }>;
+    executedAtMs: number;
+  } | null;
 }
 
 interface ParsedBlock {

@@ -2,7 +2,7 @@ import { useState } from "react";
 import {
   FileText, BarChart3, GitBranch, Activity, RefreshCw, AlertOctagon,
   Inbox, Shield, Map, ChevronDown, ChevronRight, Eye,
-  CheckCircle2, XCircle, AlertTriangle,
+  CheckCircle2, XCircle, AlertTriangle, Target,
 } from "lucide-react";
 import { PHASE_INFO } from "@shared/constants";
 
@@ -91,6 +91,32 @@ export interface AdminSessionData {
   outputStatus?: "delivered" | "withheld" | "missing" | "partial" | null;
   failureReason?: string | null;
   decisionStateAudit?: DecisionStateAudit | null;
+  decisionConvergence?: {
+    status: "ok" | "failed";
+    reason?: string;
+    synthesizedOutputHash: string;
+    primaryDecision: string;
+    preNormalizationWinner: string;
+    postNormalizationWinner: string;
+    rejectedAlternative: string | null;
+    rejectionReason: string | null;
+    hardBlockedDecisions: string[];
+    divergenceFlag: boolean;
+    divergenceReasons: string[];
+    justification: string;
+    dominantConstraint: string;
+    sequentialMode: boolean;
+    classifyDecisionTypeMatch: boolean;
+    rawScoreBeforeSequentialBonus: number | null;
+    allScores: Array<{
+      decisionClass: string;
+      reversibility: number;
+      rawScore: number;
+      normalizedScore: number;
+      hardBlocked: boolean;
+    }>;
+    executedAtMs: number;
+  } | null;
 }
 
 interface AdminReportPanelProps {
@@ -857,6 +883,165 @@ function Section9SignalMap({ data }: { data: AdminSessionData }) {
   );
 }
 
+function Section10ConvergenceEngine({ data }: { data: AdminSessionData }) {
+  const conv = data.decisionConvergence;
+  if (!conv) return null;
+
+  const failed = conv.status === "failed";
+  const diverged = !failed && conv.divergenceFlag;
+  const winner = conv.postNormalizationWinner;
+  const primary = conv.primaryDecision;
+  const sortedScores = [...(conv.allScores ?? [])].sort((a, b) => b.normalizedScore - a.normalizedScore);
+
+  const accentColor = failed
+    ? "rgba(239,68,68,0.85)"
+    : diverged
+    ? "rgba(250,204,21,0.85)"
+    : "rgba(34,197,94,0.85)";
+
+  const statusLabel = failed ? "ENGINE FAILED" : diverged ? "DIVERGENCE DETECTED" : "CONVERGED";
+  const StatusIcon = failed ? XCircle : diverged ? AlertTriangle : CheckCircle2;
+
+  return (
+    <AdminSection
+      icon={Target}
+      title="Decision Convergence Engine"
+      subtitle="Deterministic post-synthesis scoring across all decision classes"
+      testId="admin-section-10-convergence"
+    >
+      <div
+        className="flex items-center gap-3 mb-4 rounded-lg px-3 py-2.5"
+        style={{
+          background: failed ? "rgba(239,68,68,0.05)" : diverged ? "rgba(250,204,21,0.05)" : "rgba(34,197,94,0.05)",
+          border: `1px solid ${accentColor.replace("0.85)", "0.20)")}`,
+        }}
+      >
+        <StatusIcon className="w-4 h-4 shrink-0" style={{ color: accentColor }} />
+        <span className="text-sm font-mono font-bold" style={{ color: accentColor }}>{statusLabel}</span>
+        {failed && conv.reason && (
+          <span className="text-[11px] font-mono ml-2" style={{ color: "rgba(255,255,255,0.45)" }}>{conv.reason}</span>
+        )}
+      </div>
+
+      {!failed && (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
+            <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(0,0,0,0.20)", border: "1px solid rgba(255,255,255,0.06)" }}>
+              <div className="text-[10px] uppercase tracking-widest mb-0.5" style={{ color: "rgba(255,255,255,0.35)" }}>Convergence Winner</div>
+              <div className="text-base font-bold font-mono" style={{ color: "rgba(0,229,255,0.90)" }}>{winner}</div>
+            </div>
+            <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(0,0,0,0.20)", border: "1px solid rgba(255,255,255,0.06)" }}>
+              <div className="text-[10px] uppercase tracking-widest mb-0.5" style={{ color: "rgba(255,255,255,0.35)" }}>Classified Output</div>
+              <div className="text-base font-bold font-mono" style={{ color: primary === winner ? "rgba(34,197,94,0.85)" : "rgba(250,204,21,0.85)" }}>
+                {primary}
+                {primary !== winner && <span className="text-[10px] ml-1 text-yellow-400/60">≠ winner</span>}
+              </div>
+            </div>
+            <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(0,0,0,0.20)", border: "1px solid rgba(255,255,255,0.06)" }}>
+              <div className="text-[10px] uppercase tracking-widest mb-0.5" style={{ color: "rgba(255,255,255,0.35)" }}>Mode</div>
+              <div className="text-base font-bold font-mono" style={{ color: "rgba(255,255,255,0.65)" }}>
+                {conv.sequentialMode ? "Sequential" : "Concurrent"}
+              </div>
+            </div>
+          </div>
+
+          {conv.preNormalizationWinner !== conv.postNormalizationWinner && (
+            <div
+              className="mb-4 rounded-lg px-3 py-2 text-[11px] font-mono"
+              style={{ background: "rgba(250,204,21,0.06)", border: "1px solid rgba(250,204,21,0.15)", color: "rgba(250,204,21,0.80)" }}
+              data-testid="convergence-pre-post-divergence"
+            >
+              Pre-normalization winner: <strong>{conv.preNormalizationWinner}</strong> → Post-normalization winner: <strong>{conv.postNormalizationWinner}</strong>
+            </div>
+          )}
+
+          {conv.divergenceFlag && conv.divergenceReasons.length > 0 && (
+            <div className="mb-4 space-y-1">
+              <div className="text-[10px] uppercase tracking-widest font-medium mb-1" style={{ color: "rgba(250,204,21,0.45)" }}>Divergence Reasons</div>
+              {conv.divergenceReasons.map((r, i) => (
+                <div key={i} className="text-[11px] font-mono pl-2" style={{ color: "rgba(250,204,21,0.70)" }}>• {r}</div>
+              ))}
+            </div>
+          )}
+
+          {conv.justification && (
+            <div
+              className="mb-4 rounded-lg px-3 py-2.5"
+              style={{ background: "rgba(0,0,0,0.20)", border: "1px solid rgba(255,255,255,0.06)" }}
+              data-testid="convergence-justification"
+            >
+              <div className="text-[10px] uppercase tracking-widest mb-1.5" style={{ color: "rgba(0,229,255,0.40)" }}>Justification</div>
+              <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(255,255,255,0.70)" }}>{conv.justification}</div>
+            </div>
+          )}
+
+          {sortedScores.length > 0 && (
+            <div className="mb-4">
+              <div className="text-[10px] uppercase tracking-widest font-medium mb-2" style={{ color: "rgba(0,229,255,0.40)" }}>Score Breakdown</div>
+              <div className="space-y-1.5">
+                {sortedScores.map((s, i) => {
+                  const pct = Math.round(s.normalizedScore * 100);
+                  const isWinner = s.decisionClass === winner;
+                  return (
+                    <div
+                      key={s.decisionClass}
+                      className="flex items-center gap-3 rounded-lg px-2.5 py-1.5"
+                      data-testid={`convergence-score-${s.decisionClass}`}
+                      style={{
+                        background: isWinner ? "rgba(34,197,94,0.05)" : s.hardBlocked ? "rgba(239,68,68,0.04)" : "rgba(0,0,0,0.15)",
+                        border: `1px solid ${isWinner ? "rgba(34,197,94,0.18)" : s.hardBlocked ? "rgba(239,68,68,0.15)" : "rgba(255,255,255,0.04)"}`,
+                        opacity: s.hardBlocked ? 0.55 : 1,
+                      }}
+                    >
+                      <span className="text-[10px] font-mono text-white/30 w-4 shrink-0">{i + 1}</span>
+                      <span className="text-[11px] font-mono w-28 shrink-0" style={{ color: isWinner ? "rgba(34,197,94,0.85)" : "rgba(255,255,255,0.60)" }}>
+                        {s.decisionClass}
+                        {s.hardBlocked && <span className="text-red-400 ml-1 text-[9px]">BLOCKED</span>}
+                      </span>
+                      <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.06)" }}>
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{
+                            width: `${pct}%`,
+                            background: isWinner ? "rgba(34,197,94,0.70)" : "rgba(0,229,255,0.35)",
+                          }}
+                        />
+                      </div>
+                      <span className="text-[11px] font-mono w-10 text-right shrink-0" style={{ color: "rgba(255,255,255,0.50)" }}>
+                        {pct}%
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {conv.hardBlockedDecisions.length > 0 && (
+            <div className="mb-3">
+              <div className="text-[10px] uppercase tracking-widest font-medium mb-1" style={{ color: "rgba(239,68,68,0.45)" }}>Hard-Blocked Decisions</div>
+              <div className="text-[11px] font-mono" style={{ color: "rgba(239,68,68,0.70)" }}>
+                {conv.hardBlockedDecisions.join(", ")} — downside_risk≥0.85 AND control≤0.30
+              </div>
+            </div>
+          )}
+
+          {conv.rejectedAlternative && conv.rejectionReason && (
+            <AdminField
+              label="Rejected Alternative"
+              value={`${conv.rejectedAlternative} — ${conv.rejectionReason.replace(/_/g, " ")}`}
+            />
+          )}
+
+          {conv.synthesizedOutputHash && (
+            <AdminField label="Output Hash (SHA-256)" value={conv.synthesizedOutputHash.slice(0, 32) + "…"} />
+          )}
+        </>
+      )}
+    </AdminSection>
+  );
+}
+
 export function AdminReportPanel({ data, onViewAsUser }: AdminReportPanelProps) {
   const phaseTimeline = data.phaseTimeline ?? [];
 
@@ -906,6 +1091,7 @@ export function AdminReportPanel({ data, onViewAsUser }: AdminReportPanelProps) 
         <Section7InputSufficiency data={data} />
         <Section8Certification data={data} />
         <Section9SignalMap data={data} />
+        <Section10ConvergenceEngine data={data} />
       </div>
     </div>
   );

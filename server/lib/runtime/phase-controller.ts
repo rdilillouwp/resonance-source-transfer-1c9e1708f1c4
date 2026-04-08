@@ -1322,6 +1322,29 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
         });
 
         console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted (decision=${!!postValidationState.finalDecision}, risk=${!!postValidationState.primaryRisk}, validation=${fourStageResult.isValid ? "PASS" : "FAIL"}, deliveryStatus=${deliveryStatus}, attempts=${synthesisAttemptCount}, publicOutput=${postPublicOutput.length} chars, reconciliation=${reconciliationMode})`);
+
+        // ── Task #570: Decision Convergence Engine ─────────────────────────
+        try {
+          const { runDecisionConvergenceEngine } = await import("./decision-convergence-engine");
+          const convergenceAI = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
+          const convergenceResult = await runDecisionConvergenceEngine({
+            synthesizedOutput: synthResult.synthesizedOutput,
+            decisionState: postValidationState,
+            aiRaw: convergenceAI,
+            sequentialMode: false,
+          });
+          await storage.updateSessionAdaptiveIntelligence(sessionId, { decisionConvergence: convergenceResult });
+          if (convergenceResult.status === "ok") {
+            console.log(`[CONVERGENCE] Session ${sessionId}: Engine complete — winner=${convergenceResult.postNormalizationWinner}, divergence=${convergenceResult.divergenceFlag}${convergenceResult.divergenceFlag ? ` (${convergenceResult.divergenceReasons.join("; ")})` : ""}`);
+          } else {
+            console.warn(`[CONVERGENCE] Session ${sessionId}: Engine failed — ${convergenceResult.reason}`);
+          }
+        } catch (convErr: unknown) {
+          const convErrMsg = convErr instanceof Error ? convErr.message : String(convErr);
+          console.error(`[CONVERGENCE] Session ${sessionId}: Convergence engine threw:`, convErrMsg);
+        }
+        // ── End Task #570 ──────────────────────────────────────────────────
+
       } catch (dsErr: unknown) {
         const dsErrMsg = dsErr instanceof Error ? dsErr.message : String(dsErr);
         console.error(`[DECISION-STATE] Session ${sessionId}: DecisionState extraction failed:`, dsErrMsg);

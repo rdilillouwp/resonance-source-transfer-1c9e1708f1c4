@@ -1742,6 +1742,28 @@ async function runSequentialLoop(
 
             console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted (decision=${!!routePostState.finalDecision}, risk=${!!routePostState.primaryRisk}, terminal=${terminalResolution.terminalState}, deliveryStatus=${routeDeliveryStatus}, publicOutput=${routePublicOutput.length} chars, serializerPassed=${routeStrictResult.serializerPassed})`);
 
+            // ── Task #570: Decision Convergence Engine (admin sequential path) ──
+            try {
+              const { runDecisionConvergenceEngine } = await import("./lib/runtime/decision-convergence-engine");
+              const routeConvergenceAI = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
+              const routeConvergenceResult = await runDecisionConvergenceEngine({
+                synthesizedOutput: synthResult.synthesizedOutput,
+                decisionState: routePostState,
+                aiRaw: routeConvergenceAI,
+                sequentialMode: true,
+              });
+              await storage.updateSessionAdaptiveIntelligence(sessionId, { decisionConvergence: routeConvergenceResult });
+              if (routeConvergenceResult.status === "ok") {
+                console.log(`[CONVERGENCE] Session ${sessionId} (sequential): winner=${routeConvergenceResult.postNormalizationWinner}, divergence=${routeConvergenceResult.divergenceFlag}${routeConvergenceResult.divergenceFlag ? ` (${routeConvergenceResult.divergenceReasons.join("; ")})` : ""}`);
+              } else {
+                console.warn(`[CONVERGENCE] Session ${sessionId} (sequential): Engine failed — ${routeConvergenceResult.reason}`);
+              }
+            } catch (convErr: unknown) {
+              const convErrMsg = convErr instanceof Error ? convErr.message : String(convErr);
+              console.error(`[CONVERGENCE] Session ${sessionId} (sequential): threw:`, convErrMsg);
+            }
+            // ── End Task #570 ──────────────────────────────────────────────────
+
             if (validatorExhaustionTriggered) {
               try {
                 await storage.updateSessionStatus(sessionId, "completed_with_errors", -1);
@@ -1997,6 +2019,29 @@ async function runSequentialLoop(
             });
 
             console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted via safety net (decision=${!!safetyPostState.finalDecision}, risk=${!!safetyPostState.primaryRisk}, terminal=${terminalResolution.terminalState}, deliveryStatus=${safetyDeliveryStatus}, publicOutput=${safetyPublicOutput.length} chars, serializerPassed=${safetyStrictResult.serializerPassed})`);
+
+            // ── Task #570: Decision Convergence Engine (safety-net path) ──────
+            try {
+              const { runDecisionConvergenceEngine: runSafetyConvergence } = await import("./lib/runtime/decision-convergence-engine");
+              const safetyConvergenceAI = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
+              const safetyConvergenceResult = await runSafetyConvergence({
+                synthesizedOutput: synthResult.synthesizedOutput,
+                decisionState: safetyPostState,
+                aiRaw: safetyConvergenceAI,
+                sequentialMode: true,
+              });
+              await storage.updateSessionAdaptiveIntelligence(sessionId, { decisionConvergence: safetyConvergenceResult });
+              if (safetyConvergenceResult.status === "ok") {
+                console.log(`[CONVERGENCE] Session ${sessionId} (safety-net): winner=${safetyConvergenceResult.postNormalizationWinner}, divergence=${safetyConvergenceResult.divergenceFlag}`);
+              } else {
+                console.warn(`[CONVERGENCE] Session ${sessionId} (safety-net): Engine failed — ${safetyConvergenceResult.reason}`);
+              }
+            } catch (convErr: unknown) {
+              const convErrMsg = convErr instanceof Error ? convErr.message : String(convErr);
+              console.error(`[CONVERGENCE] Session ${sessionId} (safety-net): threw:`, convErrMsg);
+            }
+            // ── End Task #570 ─────────────────────────────────────────────────
+
           } catch (dsErr: any) {
             console.error(`[DECISION-STATE] Session ${sessionId}: DecisionState extraction failed in safety net:`, dsErr?.message || dsErr);
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
@@ -13018,6 +13063,11 @@ Be specific about content differences, not process details. Do not mention inter
         };
       })() : undefined;
 
+      // Task #570: include convergence engine result for admin viewers only
+      const decisionConvergence = isAdminViewer
+        ? (aiData.decisionConvergence as Record<string, unknown> | undefined) ?? null
+        : undefined;
+
       const responsePayload: Record<string, any> = {
         sessionId,
         status: session.status,
@@ -13051,6 +13101,7 @@ Be specific about content differences, not process details. Do not mention inter
         failureReason: session.failureReason || null,
         trustSignals,
         ...(decisionStateAudit ? { decisionStateAudit } : {}),
+        ...(decisionConvergence !== undefined ? { decisionConvergence } : {}),
         selfCorrectionReport: publicWasAutoCorrected && isAdminViewer ? (() => {
           const pubInferredType = publicScDetails?.inferred_task_type ?? null;
           const pubOriginalType = session.analysisType as { categoryId?: string; typeId?: string } | null;
