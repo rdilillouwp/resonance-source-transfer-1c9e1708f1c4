@@ -1,0 +1,156 @@
+You are performing a proprietary-value and dependency audit of this software system. Do not hype. Do not summarize vaguely. Prove everything with code evidence.
+
+Objective:
+Determine:
+1. What parts of this software are unique/proprietary and not simply standard AI model behavior
+2. What parts of the final output quality are created by this software versus by the underlying AI providers
+3. What parts of the system would still provide value if the underlying model were replaced
+4. What parts are commodity / standard / easily reproducible
+
+You must base the answer on actual code and runtime structure, not impressions.
+
+STEP 1 — INVENTORY THE SYSTEM LAYERS
+Identify the major layers of the software and group code into these buckets:
+
+A. Proprietary orchestration / control logic
+B. Proprietary analysis / decision logic
+C. Output shaping / serialization / enforcement
+D. Commodity provider wrapper code
+E. Commodity UI / CRUD / persistence code
+F. Standard model calls with minimal added value
+
+For each bucket:
+- list exact files
+- list core functions/classes
+- explain what they actually do
+
+---
+
+STEP 2 — IDENTIFY WHERE THE SOFTWARE ADDS VALUE BEFORE, DURING, AND AFTER MODEL CALLS
+
+For each major runtime stage, identify whether value is created by:
+- the software
+- the underlying AI model
+- both
+
+Stages to evaluate:
+1. Input routing / mode selection
+2. Phase orchestration
+3. Cross-phase memory / prior-output accumulation
+4. Constraint selection
+5. Risk/decision-state construction
+6. Synthesis
+7. Post-synthesis correction / contract enforcement
+8. Public output serialization
+9. Any convergence / arbitration logic
+10. Auditability / traceability / storage
+
+For each stage, output:
+- responsible files/functions
+- whether value is primarily software, primarily model, or mixed
+- why
+
+---
+
+STEP 3 — MODEL DEPENDENCY TEST
+Determine what would happen if the underlying provider were swapped but the software remained.
+
+Specifically assess:
+- what behavior would remain because of software structure
+- what behavior would vary because it depends on model reasoning
+- which outputs are constrained by software regardless of model
+- which outputs are mostly raw model capability
+
+Answer using actual code evidence:
+- prompt layers
+- phase scaffolding
+- contract enforcement
+- serializers
+- post-processing
+- convergence
+- storage/audit logic
+
+---
+
+STEP 4 — UNIQUENESS / REPRODUCIBILITY ASSESSMENT
+For each major subsystem, classify it as one of:
+
+1. Highly proprietary / difficult to replicate without this codebase
+2. Moderately differentiated / reproducible with effort
+3. Commodity / standard engineering pattern
+4. Thin wrapper over model capability
+
+For each classification:
+- name the subsystem
+- show the code evidence
+- explain why it belongs in that tier
+
+Do not flatter. Do not understate. Be exact.
+
+---
+
+STEP 5 — “IF THE MODEL GOT SMARTER TOMORROW” TEST
+Assume the underlying model improves significantly.
+
+Identify:
+- which parts of this software would still matter
+- which parts would become less valuable
+- which parts remain defensible because they are system behavior, not raw intelligence
+- which parts are mostly replaced by stronger base models
+
+Back every answer with concrete code references.
+
+---
+
+STEP 6 — “IF A COMPETITOR HAD GPT/CLAUDE/GEMINI BUT NOT THIS CODEBASE” TEST
+Assess what they could and could not replicate quickly.
+
+Separate into:
+- easy to copy in days
+- possible to copy in weeks/months
+- hard to copy without seeing this implementation
+- impossible to infer fully from output alone
+
+For each, cite exact code structures that create the barrier.
+
+---
+
+STEP 7 — CONTRIBUTION ESTIMATE
+Give a grounded estimate, with explanation, of output value contribution in this format:
+
+- Underlying model contribution: X%
+- Software system contribution: Y%
+
+Then break Y% down into:
+- orchestration
+- enforcement
+- decision logic
+- serialization
+- auditability
+- UI/productization
+
+Important:
+This is not a marketing estimate. It must be justified from code structure and runtime behavior.
+
+---
+
+STEP 8 — FINAL DELIVERABLE FORMAT
+
+Return exactly these sections:
+
+1. System Layer Inventory
+2. Where the Software Adds Value
+3. What Depends on the Model vs the Software
+4. Proprietary / Unique Subsystems
+5. Commodity / Standard Subsystems
+6. What Survives a Model Swap
+7. What a Competitor Could Easily Copy
+8. Grounded Contribution Estimate
+9. Bottom-Line Assessment of What Is Truly Defensible
+
+Rules:
+- No speculation without code evidence
+- No generic praise
+- No vague claims like “highly advanced” without proof
+- Every major conclusion must cite files/functions
+- Be honest if a subsystem is mostly just a wrapper around provider intelligence

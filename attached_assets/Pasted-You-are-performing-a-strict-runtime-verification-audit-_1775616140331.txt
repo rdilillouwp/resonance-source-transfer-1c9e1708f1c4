@@ -1,0 +1,103 @@
+You are performing a strict runtime verification audit. Do not summarize. Do not assume. Show proof.
+
+Objective:
+Determine whether a standard user session (no admin mode, no BYOK, no comparison features) makes more than one external AI provider API call during a single run.
+
+Scope:
+- Normal user path only
+- No admin/test/benchmark paths
+- No BYOK providers
+- No comparison panels
+
+Instructions:
+
+STEP 1 — ENTRY POINT
+Locate the exact route/function used for a standard user session run (the main public run route).
+Show:
+- file path
+- function name
+- full code
+
+---
+
+STEP 2 — TRACE EXECUTION FLOW
+From that entry point, trace the full execution path until the session is marked complete.
+
+List EVERY function in order that is called, including:
+- phase execution
+- synthesis
+- serialization
+- DB writes
+
+---
+
+STEP 3 — PROVIDER CALL DETECTION
+Search the entire traced path for ANY external provider calls.
+
+This includes:
+- OpenAI
+- Anthropic
+- Gemini
+- any provider client in server/lib/runtime/providers or similar
+
+For EACH provider call found:
+- show exact file path
+- show exact function
+- show exact line where the API call happens
+- show what data is sent (input payload)
+
+---
+
+STEP 4 — COUNT CALLS
+Answer clearly:
+
+How many external AI API calls are made during ONE standard session run?
+
+List them in order:
+1. call name + location
+2. call name + location
+...
+
+---
+
+STEP 5 — VERIFY INPUT CONTENT
+For EACH API call, explicitly confirm:
+
+Does this call send ONLY:
+- raw user input
+
+OR does it send ANY of:
+- synthesizedOutput
+- decisionState
+- adaptiveIntelligence
+- phase outputs
+- protocol-derived data
+
+If any protocol-derived data is sent, show exact code.
+
+---
+
+STEP 6 — SIDE EFFECT CHECK
+Confirm whether ANY additional provider calls occur:
+- after synthesis
+- after session completion
+- in fire-and-forget async blocks
+
+---
+
+STEP 7 — FINAL ANSWER (NO HEDGING)
+
+State one of the following with proof:
+
+A) "Standard user run makes exactly ONE external provider call"
+B) "Standard user run makes MULTIPLE external provider calls"
+
+Then explain exactly where and why.
+
+---
+
+Rules:
+- No assumptions
+- No “likely”
+- No summaries without code evidence
+- Every claim must reference actual code
