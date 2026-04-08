@@ -79,6 +79,63 @@ function detectUnsupportedConcreteEntities(spineText: string, userInput: string)
     if (!inputLower.includes(baseName)) return true;
   }
 
+  // Single proper nouns introduced mid-sentence or at sentence starts, not in user input.
+  // Checked using lookbehind (mid-sentence) and sentence-boundary anchors (sentence starts).
+  // An allowlist of RESONANCE protocol and formal-English analytical vocabulary prevents
+  // false positives on words like "Adversarial", "Epistemic", "Cognitive", etc.
+  const ANALYSIS_WORD_ALLOWLIST = new Set([
+    // RESONANCE Protocol technical terms
+    "adversarial", "cognitive", "epistemic", "structural", "grounding", "constraint",
+    "trajectory", "hypothesis", "simulation", "consequence", "uncertainty", "certification",
+    "convergence", "hierarchy", "stability", "pressure", "verification", "mitigation",
+    "probability", "sensitivity", "resilience", "volatility", "reversibility",
+    "survivability", "intelligence", "adaptability", "credibility", "coherence",
+    "completeness", "coverage", "integrity", "inference", "composite", "certainty",
+    "deterministic", "probabilistic", "behavioral", "contextual", "systemic",
+    // Risk and domain vocabulary
+    "financial", "regulatory", "reputational", "operational", "strategic", "temporal",
+    "technical", "political", "social", "environmental", "organizational",
+    "institutional", "psychological", "cultural", "competitive", "contractual", "fiduciary",
+    // Analysis and formal-English vocabulary
+    "analysis", "assessment", "evaluation", "conclusion", "framework", "strategy",
+    "approach", "mechanism", "principle", "category", "consideration", "condition",
+    "position", "direction", "tension", "conflict", "alignment", "pattern", "factor",
+    "domain", "target", "impact", "decision", "evidence", "criteria", "threshold",
+    "boundary", "variable", "outcome", "insight", "observation", "perspective",
+    "limitation", "assumption", "dependency", "vulnerability", "exposure", "capability",
+    "capacity", "awareness", "commitment", "compliance",
+    // Common analysis nouns (5+ chars) that may be capitalized at sentence starts
+    "concern", "challenge", "failure", "problem", "barrier", "obstacle", "signal",
+    "finding", "system", "scenario", "pathway", "source", "context", "structure",
+    "solution", "objective", "alternative", "option", "choice", "crisis", "burden",
+    "threat", "scope", "issue", "force", "phase", "layer", "model", "basis",
+    // Quality and severity descriptors
+    "critical", "essential", "fundamental", "significant", "substantial", "moderate",
+    "minimal", "severe", "extreme", "imminent", "persistent", "chronic", "primary",
+    "secondary", "tertiary", "elevated", "sustained", "constrained", "misaligned",
+    "compromised", "adaptive", "causal", "irreversible", "reversible",
+    "identified", "indicated", "confirmed", "unconfirmed", "detected", "reveals",
+    "emerges", "persists", "remains", "exists", "appears", "suggests", "indicates",
+    // Common formal-English words that may be capitalized in analytical prose
+    "specific", "particular", "general", "overall", "current", "existing", "potential",
+    "possible", "expected", "actual", "effective", "relevant", "appropriate", "sufficient",
+    "necessary", "insufficient", "inadequate", "excessive", "optimal", "viable",
+    "feasible", "practical", "successful", "dominant", "underlying", "converging",
+    "limited", "reduced", "increased", "heightened", "mitigated", "resolved",
+  ]);
+
+  const midSentenceCapRe2 = /(?<=[a-z])\s+([A-Z][a-zA-Z]{4,})\b/g;
+  while ((m = midSentenceCapRe2.exec(spineText)) !== null) {
+    const word = m[1].toLowerCase();
+    if (!ANALYSIS_WORD_ALLOWLIST.has(word) && !inputLower.includes(word)) return true;
+  }
+
+  const sentenceStartCapRe = /(?:^|[.!?]\s+)([A-Z][a-zA-Z]{4,})\b/g;
+  while ((m = sentenceStartCapRe.exec(spineText)) !== null) {
+    const word = m[1].toLowerCase();
+    if (!ANALYSIS_WORD_ALLOWLIST.has(word) && !inputLower.includes(word)) return true;
+  }
+
   // Multi-word proper noun sequences: 2+ consecutive capitalized words (5+ chars each)
   // not present in user input. Common in fabricated named entities (people, orgs, places).
   // An allowlist of known RESONANCE analysis phrase pairs prevents false positives.

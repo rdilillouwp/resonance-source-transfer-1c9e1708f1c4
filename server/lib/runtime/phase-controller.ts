@@ -2872,6 +2872,7 @@ async function advanceSessionInner(
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
               knowledgeConfidence,
             });
+            if (cogToken.timedOut) return;
             console.log(`[KNOWLEDGE-CONFIDENCE] Session ${sessionId}: certainty=${knowledgeConfidence.factual_certainty_level}, stability=${knowledgeConfidence.inference_stability}, completeness=${knowledgeConfidence.evidence_completeness}, pressure=${knowledgeConfidence.contradiction_pressure}, score=${knowledgeConfidence.composite_confidence_score}, certEligible=${knowledgeConfidence.certification_eligible}`);
           }
         } catch (kcErr: unknown) {
@@ -2896,6 +2897,7 @@ async function advanceSessionInner(
               await storage.updateSessionAdaptiveIntelligence(sessionId, {
                 consequenceSimulation,
               });
+              if (cogToken.timedOut) return;
               console.log(`[CONSEQUENCE-SIM] Session ${sessionId}: status=${consequenceSimulation.status}, simulations=${consequenceSimulation.simulations.length}, blockers=${consequenceSimulation.blockers.length}${metaConclusionText ? ", meta-conclusion simulated" : ""}`);
             }
             if (consequenceSimulation.status === "failed") {
@@ -2913,6 +2915,7 @@ async function advanceSessionInner(
             consequenceSimulation = await generateConsequenceSimulation(userInput, problemModel, null, metaConclusionText);
             if (!isCognitiveTimedOut()) {
               await storage.updateSessionAdaptiveIntelligence(sessionId, { consequenceSimulation });
+              if (cogToken.timedOut) return;
               console.log(`[CONSEQUENCE-SIM] Session ${sessionId}: meta-conclusion only — status=${consequenceSimulation.status}`);
             }
           } catch (csErr: unknown) {
@@ -2947,6 +2950,7 @@ async function advanceSessionInner(
               },
             });
 
+            if (cogToken.timedOut) return;
             await storage.createAuditLog({
               sessionId,
               action: evidenceGroundingResult.epistemicGroundingPassed ? "epistemic_grounding_passed" : "epistemic_grounding_failed",
@@ -2968,7 +2972,7 @@ async function advanceSessionInner(
                 framingAdjustments: evidenceGroundingResult.groundingGateResult.framing_adjustments.length,
               },
             });
-
+            if (cogToken.timedOut) return;
             console.log(`[EPISTEMIC-GROUNDING] Session ${sessionId}: verdict=${evidenceGroundingResult.groundingGateResult.verdict}, passed=${evidenceGroundingResult.epistemicGroundingPassed}, claims=${evidenceGroundingResult.groundingCoverage.total_decision_relevant_claims}, coverage=${evidenceGroundingResult.groundingCoverage.grounding_coverage_ratio}, blockers=${evidenceGroundingResult.groundingGateResult.blockers.length}, externalRequired=${evidenceGroundingResult.externalEvidenceRequirement.required}`);
           }
         } catch (egErr: unknown) {
@@ -3034,6 +3038,7 @@ async function advanceSessionInner(
               action: "four_layer_enforcement_hard_fail",
               details: { missingLayers, blockerCount: cognitiveBlockers.length, runFailed: true },
             });
+            if (cogToken.timedOut) return;
           }
         }
 

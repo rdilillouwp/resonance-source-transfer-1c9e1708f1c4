@@ -46,6 +46,39 @@ describe("Task-584 Test-C: createCognitiveCommitToken — single-writer arbitrat
     expect(tok.claim("pipeline")).toBe(false);
     expect(tok.winner).toBe("pipeline");
   });
+
+  it("post-await timedOut check exits IIFE before subsequent writes when timeout fires mid-write", async () => {
+    const tok = createCognitiveCommitToken();
+    const written: string[] = [];
+
+    async function simulateCognitiveIife() {
+      const write = async (name: string) => {
+        await Promise.resolve();
+        written.push(name);
+      };
+      if (!tok.timedOut) {
+        await write("knowledgeConfidence");
+        if (tok.timedOut) return;
+        await write("consequenceSimulation");
+        if (tok.timedOut) return;
+        await write("epistemicGrounding");
+        if (tok.timedOut) return;
+      }
+      const won = tok.claim("pipeline");
+      if (won) written.push("cognitiveModelingResult");
+    }
+
+    const iife = simulateCognitiveIife();
+    await Promise.resolve();
+    tok.markTimedOut();
+    tok.claim("timeout");
+    await iife;
+
+    expect(written).toContain("knowledgeConfidence");
+    expect(written).not.toContain("consequenceSimulation");
+    expect(written).not.toContain("cognitiveModelingResult");
+    expect(tok.winner).toBe("timeout");
+  });
 });
 
 describe("Task-584 Test-D: bypass path does not interact with commit token", () => {
@@ -73,8 +106,8 @@ describe("Task-584 Test-D: bypass path does not interact with commit token", () 
   });
 });
 
-describe("Task-584 Test-E: enforcement gate payloads include detailed_status MERGE_SKIPPED", () => {
-  it("buildSpineEnforcementFailPayload emits mergeSkipped=true and detailed_status=MERGE_SKIPPED", () => {
+describe("Task-584 Test-E: enforcement gate payloads have machine-readable detailed_status", () => {
+  it("buildSpineEnforcementFailPayload: mergeSkipped=true, detailed_status=MERGE_SKIPPED, no executionBlocked", () => {
     const spineResult = validateSpineIntegrity(
       "risk pattern emerges from cognitive failure.",
       "what are the risks?",
@@ -89,7 +122,7 @@ describe("Task-584 Test-E: enforcement gate payloads include detailed_status MER
     expect(payload).not.toHaveProperty("executionBlocked");
   });
 
-  it("buildSpineEnforcementSoftDemotePayload emits executionBlocked=false without mergeSkipped", () => {
+  it("buildSpineEnforcementSoftDemotePayload: executionBlocked=false, detailed_status=DEGRADED, no mergeSkipped", () => {
     const spineResult = validateSpineIntegrity(
       "risk pattern emerges from cognitive failure.",
       "what are the risks?",
@@ -98,12 +131,12 @@ describe("Task-584 Test-E: enforcement gate payloads include detailed_status MER
     );
     const payload = buildSpineEnforcementSoftDemotePayload("phase_9", spineResult);
     expect(payload.executionBlocked).toBe(false);
+    expect(payload.detailed_status).toBe("DEGRADED");
     expect(payload.classification).toBe("REQUIRED_ENFORCEMENT_PHASE");
-    expect(payload).not.toHaveProperty("detailed_status");
     expect(payload).not.toHaveProperty("mergeSkipped");
   });
 
-  it("buildSemanticEnforcementFailPayload emits mergeSkipped=true and detailed_status=MERGE_SKIPPED", () => {
+  it("buildSemanticEnforcementFailPayload: mergeSkipped=true, detailed_status=MERGE_SKIPPED", () => {
     const payload = buildSemanticEnforcementFailPayload("phase_16", "fail", 3);
     expect(payload.mergeSkipped).toBe(true);
     expect(payload.detailed_status).toBe("MERGE_SKIPPED");
@@ -111,7 +144,7 @@ describe("Task-584 Test-E: enforcement gate payloads include detailed_status MER
     expect(payload.coherenceScore).toBe(3);
   });
 
-  it("buildFinalEnforcementBlockPayload has phaseId and detailed_status=MERGE_SKIPPED", () => {
+  it("buildFinalEnforcementBlockPayload: phaseId and detailed_status=MERGE_SKIPPED", () => {
     const payload = buildFinalEnforcementBlockPayload("phase_9");
     expect(payload.phaseId).toBe("phase_9");
     expect(payload.detailed_status).toBe("MERGE_SKIPPED");

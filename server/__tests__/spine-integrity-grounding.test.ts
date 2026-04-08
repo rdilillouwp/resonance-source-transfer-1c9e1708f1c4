@@ -561,7 +561,6 @@ describe("Task-584 Test-E: named entity guard — org-suffix and multi-word prop
   });
 
   it("thin spine with multi-word name present in user input → not hard-fail", () => {
-    // If "tesla motors" appears in user input, multiCapRe should not flag it
     const inputMentionsTesla = "Should I accept Tesla Motors offer or the private equity firm offer?";
     const result = validateSpineIntegrity(
       "Tesla Motors.",
@@ -571,5 +570,48 @@ describe("Task-584 Test-E: named entity guard — org-suffix and multi-word prop
       "abstract_reasoning",
     );
     expect(result.enforcement_verdict).not.toBe("fail");
+  });
+
+  it("thin spine: single proper noun at sentence start not in input → hard-fail", () => {
+    // "Boeing concerns." → {boeing, concerns} = 2 entities → thin (< 3, not substantive)
+    // sentenceStartCapRe fires on "Boeing" (6 chars); "boeing" not in ANALYSIS_WORD_ALLOWLIST → hard-fail
+    const result = validateSpineIntegrity(
+      "Boeing concerns.",
+      INPUT_NO_COMPANY,
+      [],
+      false,
+      "abstract_reasoning",
+    );
+    expect(result.passed).toBe(false);
+    expect(result.enforcement_verdict).toBe("fail");
+  });
+
+  it("thin spine: RESONANCE analysis term at sentence start → soft-demote, not hard-fail", () => {
+    // "Adversarial instability." → {adversarial, instability} = 2 entities → thin
+    // sentenceStartCapRe fires on "Adversarial" (11 chars); "adversarial" IS in ANALYSIS_WORD_ALLOWLIST → allowed
+    // No concretes, no contradiction → groundingSoftDemote = true → degraded, not fail
+    const result = validateSpineIntegrity(
+      "Adversarial instability.",
+      INPUT_NO_COMPANY,
+      [],
+      false,
+      "abstract_reasoning",
+    );
+    expect(result.enforcement_verdict).not.toBe("fail");
+    expect(result.enforcement_verdict).toBe("degraded");
+  });
+
+  it("thin spine: single proper noun mid-sentence not in input → hard-fail", () => {
+    // "risk from Boeing." → {risk, boeing} = 2 entities → thin
+    // midSentenceCapRe fires: "Boeing" follows "from" (m=lowercase); "boeing" not in allowlist → hard-fail
+    const result = validateSpineIntegrity(
+      "risk from Boeing.",
+      INPUT_NO_COMPANY,
+      [],
+      false,
+      "abstract_reasoning",
+    );
+    expect(result.passed).toBe(false);
+    expect(result.enforcement_verdict).toBe("fail");
   });
 });

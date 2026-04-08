@@ -19,6 +19,7 @@ export interface SpineEnforcementSoftDemotePayload {
   entityOverlapRatio: number;
   classification: "REQUIRED_ENFORCEMENT_PHASE";
   executionBlocked: false;
+  detailed_status: "DEGRADED";
 }
 
 export interface SemanticEnforcementFailPayload {
@@ -74,6 +75,7 @@ export function buildSpineEnforcementSoftDemotePayload(
     entityOverlapRatio: spineResult.entityOverlapRatio,
     classification: "REQUIRED_ENFORCEMENT_PHASE",
     executionBlocked: false,
+    detailed_status: "DEGRADED",
   };
 }
 
