@@ -22,7 +22,7 @@ import { HardlockPanel } from "@/components/home/hardlock-panel";
 import { AttestationSummary } from "@/components/shared/attestation-summary";
 import { ExecutionTracePanel } from "@/components/home/execution-panels";
 import { AnalysisInProgressPanel } from "@/components/home/analysis-in-progress-panel";
-import { useEta } from "@/components/home/shared-ui";
+import { useEta, computePollingDeadlineMs } from "@/components/home/shared-ui";
 import { useAuth } from "@/lib/auth";
 import {
   type RunState, type ResultTab, type ProviderName, type ExecutionMode,
@@ -346,6 +346,8 @@ export default function CodexHome() {
   const prevCompletedRef = useRef(0);
   const outputSeenRef = useRef(false);
   const pollingStartTimeRef = useRef<number | null>(null);
+  const pollingDeadlineRef = useRef<number>(0);
+  const pollingDeadlineHasEtaRef = useRef<boolean>(false);
   const pollInFlightRef = useRef(false);
   const consecutivePollErrorsRef = useRef(0);
   const runSubmitGuardRef = useRef(false);
@@ -375,8 +377,8 @@ export default function CodexHome() {
     || runState === "hardlocked_reviewable" || runState === "knowledge_gap" || runState === "failed" || runState === "error"
     || runState === "recovery-failed";
 
-  const completedCount = status?.completedCount ?? 0;
-  const mainRoutePhaseCount = status?.routePhaseCount ?? TOTAL_PHASES;
+  const completedCount = status?.effectiveCompletedCount ?? status?.completedCount ?? 0;
+  const mainRoutePhaseCount = status?.effectiveTotalPhases ?? status?.routePhaseCount ?? TOTAL_PHASES;
 
   const synthSeenRef = useRef(false);
   if (runState !== "running") synthSeenRef.current = false;
@@ -390,7 +392,6 @@ export default function CodexHome() {
   const smoothProgress = useMemo(() => {
     if (mainRoutePhaseCount <= 0) return 0;
     if (runState !== "running") return completedCount / mainRoutePhaseCount;
-    if (synthesizing) return 0.95;
     return Math.min((completedCount + 0.5) / mainRoutePhaseCount, 1);
   }, [completedCount, mainRoutePhaseCount, runState, synthesizing]);
 
@@ -818,15 +819,24 @@ export default function CodexHome() {
         }
 
         if (pollingStartTimeRef.current && !isTerminal) {
-          const elapsed = Date.now() - pollingStartTimeRef.current;
-          if (elapsed > 10 * 60 * 1000) {
+          if (pollingDeadlineRef.current === 0 || !pollingDeadlineHasEtaRef.current) {
+            const { deadlineMs, hasEta } = computePollingDeadlineMs({
+              serverStartedAt: data.serverStartedAt,
+              executionTrace: data.executionTrace,
+              routePhaseCount: data.effectiveTotalPhases ?? data.routePhaseCount,
+              completedCount: data.effectiveCompletedCount ?? data.completedCount,
+            });
+            if (pollingDeadlineRef.current === 0 || hasEta) {
+              pollingDeadlineRef.current = deadlineMs;
+              pollingDeadlineHasEtaRef.current = hasEta;
+            }
+          }
+          if (Date.now() > pollingDeadlineRef.current) {
             stopPolling();
             pollingStartTimeRef.current = null;
+            pollingDeadlineRef.current = 0;
+            pollingDeadlineHasEtaRef.current = false;
             if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
-            setRunState("failed");
-            setError("Analysis timed out. The server may be experiencing high load. Please try again later.");
-            refreshTokenInfo();
-            return;
           }
         }
 
@@ -965,7 +975,7 @@ export default function CodexHome() {
     const finalInput = enrichedInput || input.trim();
     setRunState("running"); setStatus(null); setError(null); setResultTab("results"); setResultsSubTab("first_pass");
     stopPolling(); setTickerMessages([]); setBypassResult(null); setComplexityWarning(null);
-    setInteractionSignal(null); setCompletedWithWarning(false); pollingStartTimeRef.current = null;
+    setInteractionSignal(null); setCompletedWithWarning(false); pollingStartTimeRef.current = null; pollingDeadlineRef.current = 0; pollingDeadlineHasEtaRef.current = false;
     const effectiveContentType = contentType === "auto" ? undefined : contentType;
     setLastRunContext({ input: finalInput, provider, inputContentType: effectiveContentType });
     try {
@@ -1110,7 +1120,7 @@ export default function CodexHome() {
     setReviewSubmitted(false); setShowFeedbackForm(false); setFeedbackDismissed(false);
     setBypassResult(null); setExecutionMode("analyze"); setComplexityWarning(null);
     setInteractionSignal(null); setCompletedWithWarning(false);
-    pollingStartTimeRef.current = null; outputSeenRef.current = false;
+    pollingStartTimeRef.current = null; pollingDeadlineRef.current = 0; pollingDeadlineHasEtaRef.current = false; outputSeenRef.current = false;
     setComparisonGroupId(null); setComparisonGroupStatus(null);
     setCrossModelSummary(null); setCrossModelSummaryLoading(false);
     if (isAdmin) setViewOnly(false);
@@ -1670,8 +1680,8 @@ export default function CodexHome() {
           integrityScore={status.integrityScore}
           certificationTier={status.certificationTier}
           qualityGatePassed={status.qualityGatePassed}
-          completedCount={status.completedCount}
-          routePhaseCount={status.routePhaseCount}
+          completedCount={status.effectiveCompletedCount ?? status.completedCount}
+          routePhaseCount={status.effectiveTotalPhases ?? status.routePhaseCount}
           totalRetries={status.totalRetries}
           status={status.status}
           mode={isAdmin ? "Admin" : "Standard"}

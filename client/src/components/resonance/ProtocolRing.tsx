@@ -219,23 +219,33 @@ export function ProtocolRingOverlay({
   );
 }
 
-export function ProgressArc({ completedCount, total, runState }: { completedCount: number; total: number; runState: RunState }) {
+export function ProgressArc({ completedCount, total, runState, synthesizing }: { completedCount: number; total: number; runState: RunState; synthesizing?: boolean }) {
   if (completedCount <= 0) return null;
   const r = PHASE_RING_OUTER_R + 3;
   const startA = -Math.PI / 2;
-  const progressFraction = runState === "running"
+  const progressFraction = synthesizing
+    ? 1
+    : runState === "running"
     ? Math.min((completedCount + 0.5) / total, 1)
     : completedCount / total;
   const endA = startA + progressFraction * 2 * Math.PI;
   const large = progressFraction > 0.5 ? 1 : 0;
+  const strokeColor = synthesizing ? "#cfa45c" : runState === "completed" ? "#00b8d4" : "#00e5ff";
+  const strokeOp = synthesizing ? 0.70 : runState === "completed" ? 0.45 : 0.3;
+  const filterVal = synthesizing
+    ? "drop-shadow(0 0 4px rgba(207,164,92,0.85))"
+    : runState === "completed"
+    ? "drop-shadow(0 0 2px rgba(0,184,212,0.7))"
+    : "drop-shadow(0 0 2px rgba(0,229,255,0.7))";
   return (
     <path
       d={`M ${CX + r * Math.cos(startA)} ${CY + r * Math.sin(startA)} A ${r} ${r} 0 ${large} 1 ${CX + r * Math.cos(endA)} ${CY + r * Math.sin(endA)}`}
       fill="none"
-      stroke={runState === "completed" ? "#00b8d4" : "#00e5ff"}
-      strokeOpacity={runState === "completed" ? 0.45 : 0.3}
-      strokeWidth="2" strokeLinecap="round"
-      style={{ filter: runState === "completed" ? "drop-shadow(0 0 2px rgba(0,184,212,0.7))" : "drop-shadow(0 0 2px rgba(0,229,255,0.7))" }} />
+      stroke={strokeColor}
+      strokeOpacity={strokeOp}
+      strokeWidth={synthesizing ? 3 : 2}
+      strokeLinecap="round"
+      style={{ filter: filterVal }} />
   );
 }
 

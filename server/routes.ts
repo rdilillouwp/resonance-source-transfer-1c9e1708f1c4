@@ -12867,6 +12867,8 @@ Be specific about content differences, not process details. Do not mention inter
         completedCount: completedCount,
         currentPhaseIndex: currentPhase,
         routePhaseCount: totalPhases,
+        effectiveCompletedCount,
+        effectiveTotalPhases,
         totalRetries,
         externalConstraintRetries: totalExternalConstraintRetries,
         contentRetries: Math.max(0, totalRetries - totalExternalConstraintRetries),

@@ -19,8 +19,7 @@ import {
   TOTAL_PHASES, PROVIDER_LIST,
 } from "@/components/home/types";
 import { getDeviceInfo } from "@/components/home/types";
-import { AnimatedBackground } from "@/components/home/shared-ui";
-import { useEta } from "@/components/home/shared-ui";
+import { AnimatedBackground, useEta, computePollingDeadlineMs } from "@/components/home/shared-ui";
 import { EngineTelemetryStrip } from "@/components/home/telemetry";
 import { AnalysisInProgressPanel } from "@/components/home/analysis-in-progress-panel";
 import { HardlockPanel } from "@/components/home/hardlock-panel";
@@ -284,6 +283,8 @@ export default function PublicHome() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [completedWithWarning, setCompletedWithWarning] = useState(false);
   const pollingStartTimeRef = useRef<number | null>(null);
+  const pollingDeadlineRef = useRef<number>(0);
+  const pollingDeadlineHasEtaRef = useRef<boolean>(false);
   const [preScanQuestions, setPreScanQuestions] = useState<Array<{ id: string; question: string; category: string }>>([]);
   const [preScanAnswers, setPreScanAnswers] = useState<Record<string, string>>({});
   const [preScanLoading, setPreScanLoading] = useState(false);
@@ -807,16 +808,24 @@ export default function PublicHome() {
         }
 
         if (pollingStartTimeRef.current && !isTerminal) {
-          const elapsed = Date.now() - pollingStartTimeRef.current;
-          const POLLING_TIMEOUT_MS = 10 * 60 * 1000;
-          if (elapsed > POLLING_TIMEOUT_MS) {
+          if (pollingDeadlineRef.current === 0 || !pollingDeadlineHasEtaRef.current) {
+            const { deadlineMs, hasEta } = computePollingDeadlineMs({
+              serverStartedAt: data.serverStartedAt,
+              executionTrace: data.executionTrace,
+              routePhaseCount: data.effectiveTotalPhases ?? data.routePhaseCount,
+              completedCount: data.effectiveCompletedCount ?? data.completedCount,
+            });
+            if (pollingDeadlineRef.current === 0 || hasEta) {
+              pollingDeadlineRef.current = deadlineMs;
+              pollingDeadlineHasEtaRef.current = hasEta;
+            }
+          }
+          if (Date.now() > pollingDeadlineRef.current) {
             stopPolling();
             pollingStartTimeRef.current = null;
+            pollingDeadlineRef.current = 0;
+            pollingDeadlineHasEtaRef.current = false;
             if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
-            setRunState("failed");
-            setError("Analysis timed out. The server may be experiencing high load. Please try again later.");
-            refreshTokenInfo();
-            return;
           }
         }
 
@@ -882,6 +891,8 @@ export default function PublicHome() {
     setInteractionSignal(null);
     setCompletedWithWarning(false);
     pollingStartTimeRef.current = null;
+    pollingDeadlineRef.current = 0;
+    pollingDeadlineHasEtaRef.current = false;
     const effectiveContentType = contentType === "auto" ? undefined : contentType;
     setLastRunContext({ input: finalInput, provider, userApiKey, inputContentType: effectiveContentType });
     try {
@@ -1111,6 +1122,8 @@ export default function PublicHome() {
     setInteractionSignal(null);
     setCompletedWithWarning(false);
     pollingStartTimeRef.current = null;
+    pollingDeadlineRef.current = 0;
+    pollingDeadlineHasEtaRef.current = false;
     outputSeenRef.current = false;
     setComparisonGroupId(null); setComparisonGroupStatus(null);
     setCrossModelSummary(null); setCrossModelSummaryLoading(false);
@@ -1327,8 +1340,9 @@ export default function PublicHome() {
       }
     };
   }, [runState, isFinished]);
-  const completedCount = status?.completedCount ?? 0;
-  const mainRoutePhaseCount = status?.routePhaseCount ?? TOTAL_PHASES;
+  const completedCount = status?.effectiveCompletedCount ?? status?.completedCount ?? 0;
+  const mainRoutePhaseCount = status?.effectiveTotalPhases ?? status?.routePhaseCount ?? TOTAL_PHASES;
+
   const synthSeenRef = useRef(false);
   if (runState !== "running") synthSeenRef.current = false;
   if (runState === "running" && status?.synthesisInProgress) synthSeenRef.current = true;
@@ -1340,10 +1354,9 @@ export default function PublicHome() {
 
   const smoothProgress = useMemo(() => {
     if (mainRoutePhaseCount <= 0) return 0;
-    if (runState !== "running") return completedCount / mainRoutePhaseCount;
-    if (synthesizing) return 0.95;
+    if (runState !== "running") return Math.min(completedCount / mainRoutePhaseCount, 1);
     return Math.min((completedCount + 0.5) / mainRoutePhaseCount, 1);
-  }, [completedCount, mainRoutePhaseCount, runState, synthesizing]);
+  }, [completedCount, mainRoutePhaseCount, runState]);
 
   const [execEngineSize, setExecEngineSize] = useState(() => {
     const w = typeof window !== "undefined" ? window.innerWidth : 1024;
@@ -1732,7 +1745,7 @@ export default function PublicHome() {
                           <EngineTelemetryStrip
                             runState={runState}
                             completedCount={completedCount}
-                            totalPhases={status?.routePhaseCount ?? TOTAL_PHASES}
+                            totalPhases={status?.effectiveTotalPhases ?? status?.routePhaseCount ?? TOTAL_PHASES}
                             elapsedSeconds={elapsedSeconds}
                             provider={provider}
                             stopping={stopping}
@@ -1905,8 +1918,8 @@ export default function PublicHome() {
                             integrityScore={status.integrityScore}
                             certificationTier={status.certificationTier}
                             qualityGatePassed={status.qualityGatePassed}
-                            completedCount={status.completedCount}
-                            routePhaseCount={status.routePhaseCount}
+                            completedCount={status.effectiveCompletedCount ?? status.completedCount}
+                            routePhaseCount={status.effectiveTotalPhases ?? status.routePhaseCount}
                             totalRetries={status.totalRetries}
                             status={status.status}
                             mode={isAdmin ? "Admin" : "Standard"}

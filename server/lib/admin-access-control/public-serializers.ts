@@ -101,6 +101,8 @@ const SESSION_STATUS_ALLOWED_KEYS = new Set([
   "priorSessionId",
   "trustSignals",
   "completedCount",
+  "effectiveCompletedCount",
+  "effectiveTotalPhases",
   "totalRetries",
   "contentRetries",
   "executionTrace",

@@ -283,8 +283,8 @@ export function AnalysisInProgressPanel({
     prevNumericEtaRef.current = numericEta;
   }, [etaSecs, runState]);
 
-  const completedCount = status?.completedCount ?? 0;
-  const routePhaseCount = status?.routePhaseCount ?? 1;
+  const completedCount = status?.effectiveCompletedCount ?? status?.completedCount ?? 0;
+  const routePhaseCount = status?.effectiveTotalPhases ?? status?.routePhaseCount ?? 1;
   const totalRetries = status?.totalRetries ?? 0;
   const synthesisInProgress = synthesizing ?? !!status?.synthesisInProgress;
   const phaseTimeline = status?.phaseTimeline ?? [];

@@ -184,7 +184,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
           </g>
         )}
 
-        {!isThumbnail && <ProgressArc completedCount={completedCount} total={TOTAL} runState={runState} />}
+        {!isThumbnail && <ProgressArc completedCount={synthesizing ? TOTAL + 1 : completedCount} total={synthesizing ? TOTAL + 1 : TOTAL} runState={runState} synthesizing={synthesizing} />}
 
         {!isThumbnail && <FixedArrowIndicator runState={runState} />}
 

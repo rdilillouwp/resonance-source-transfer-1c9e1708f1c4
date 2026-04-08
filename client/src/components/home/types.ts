@@ -267,6 +267,8 @@ export interface PublicStatus {
   completedCount: number;
   currentPhaseIndex?: number;
   routePhaseCount: number;
+  effectiveCompletedCount?: number;
+  effectiveTotalPhases?: number;
   totalRetries?: number;
   externalConstraintRetries?: number;
   contentRetries?: number;

@@ -3,6 +3,76 @@ import { HelpCircle } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { type RunState, type ExecutionTraceSignal, DEFAULT_SECS_PER_PHASE } from "./types";
 
+const FALLBACK_SESSION_CEILING_MS = 25 * 60 * 1000;
+const POLLING_BUFFER_MS = 5 * 60 * 1000;
+
+/**
+ * Derives estimated remaining duration (ms) from server-provided
+ * executionTrace data. Returns null when trace is insufficient.
+ * Computes: weighted avg ms/phase × remaining phase count.
+ */
+export function deriveEstimatedRemainingMs(
+  executionTrace: ExecutionTraceSignal[] | null | undefined,
+  routePhaseCount: number,
+  completedCount: number,
+): number | null {
+  if (!executionTrace || executionTrace.length === 0 || routePhaseCount <= 0) return null;
+  const timed = executionTrace.filter(
+    t => (t.status === "PASS" || t.status === "PARTIAL") &&
+         typeof t.started === "number" && typeof t.finished === "number" &&
+         (t.finished as number) > (t.started as number)
+  );
+  if (timed.length === 0) return null;
+  let wSum = 0, wTotal = 0;
+  timed.forEach((t, i) => {
+    const w = i + 1;
+    wSum += ((t.finished as number) - (t.started as number)) * w;
+    wTotal += w;
+  });
+  const avgMs = wSum / wTotal;
+  const remaining = Math.max(routePhaseCount - completedCount, 0);
+  return remaining > 0 ? Math.round(avgMs * remaining) : 0;
+}
+
+/**
+ * Computes a polling deadline timestamp (ms since epoch).
+ *
+ * Hierarchy:
+ *   1. Primary: Date.now() + estimatedRemainingMs + 5-min buffer.
+ *      estimatedRemainingMs is derived from server-provided executionTrace
+ *      (remaining phases × weighted avg ms/phase) — a client-side derivation
+ *      using server data already in the status payload.
+ *   2. Fallback: serverStartedAt + 25-min when trace data is insufficient.
+ *
+ * Caller pattern for adaptive behavior: call each poll but only update the
+ * stored deadline when derivedEstimate is non-null (i.e., upgrade from
+ * fallback to ETA-based ceiling as soon as trace data arrives). Once set
+ * to an ETA-based value, never extend it further.
+ */
+export function computePollingDeadlineMs(params: {
+  serverStartedAt?: number | null;
+  executionTrace?: ExecutionTraceSignal[] | null;
+  routePhaseCount?: number;
+  completedCount?: number;
+}): { deadlineMs: number; hasEta: boolean } {
+  const { serverStartedAt, executionTrace, routePhaseCount, completedCount } = params;
+  const estimatedRemainingMs = deriveEstimatedRemainingMs(
+    executionTrace,
+    routePhaseCount ?? 0,
+    completedCount ?? 0,
+  );
+
+  if (estimatedRemainingMs !== null) {
+    return { deadlineMs: Date.now() + estimatedRemainingMs + POLLING_BUFFER_MS, hasEta: true };
+  }
+
+  const startMs = typeof serverStartedAt === "number" && serverStartedAt > 0
+    ? serverStartedAt
+    : Date.now();
+  return { deadlineMs: startMs + FALLBACK_SESSION_CEILING_MS, hasEta: false };
+}
+
+
 export function HelpIcon({ text, side = "bottom", testId }: { text: string; side?: "top" | "bottom" | "left" | "right"; testId?: string }) {
   return (
     <Popover>
@@ -135,6 +205,7 @@ export function useEta(
     const remaining = routePhaseCount - completedCount;
     if (remaining <= 0) return null;
 
+    // Fallback: ETA from executionTrace timing data or elapsed/completed ratio.
     if (completedCount < 3 || elapsedSeconds <= 0) {
       return "calculating";
     }
