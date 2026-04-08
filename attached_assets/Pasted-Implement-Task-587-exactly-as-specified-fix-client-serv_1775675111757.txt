@@ -1,0 +1,211 @@
+Implement Task #587 exactly as specified: fix client/server alignment gaps for timeout handling, phase count, ETA display, and synthesis visibility. Do not redesign the UI. Do not change routing logic. Do not change server-side ETA computation. Do not rename product concepts. Do not introduce new behavior beyond what is explicitly required. This is a frontend/client alignment patch only.
+
+OBJECTIVE
+
+The client currently makes outdated independent assumptions that are no longer valid:
+1. It hard-times out polling after exactly 10 minutes.
+2. It assumes every run has 36 phases.
+3. It computes ETA using a hardcoded 15-seconds-per-phase model.
+4. It does not visibly represent the synthesis step as an intentional ring-closing phase.
+
+The server is already the source of truth for these values. The client must stop inventing its own values when the server provides them.
+
+MANDATORY OUTCOME
+
+After this patch:
+- Sessions longer than 10 minutes must not show “Execution Interrupted” unless the server actually failed the session.
+- Client polling timeout must be adaptive, based on server ETA plus a 5-minute buffer.
+- If no server ETA exists, client must use a 25-minute fallback polling ceiling.
+- “Step X of Y” and all progress math must use the actual route phase count from the server, not 36.
+- ETA displayed to the user must prefer the server-provided estimated duration or remaining-time value instead of the client’s 15-sec-per-phase guess.
+- Synthesis must be visibly represented as a distinct ring-closing state when the active phase is `_synthesis`.
+- Both public UI and Codex V2 UI must be updated anywhere these assumptions appear.
+
+STRICT SCOPE
+
+This task is ONLY about client/server alignment.
+Do not do any of the following:
+- Do not modify server-side ETA logic.
+- Do not redesign the resonance ring layout.
+- Do not change how many phases the protocol contains.
+- Do not change routing behavior.
+- Do not change phase names or wheel copy because of opinion.
+- Do not add speculative UI flourishes unrelated to synthesis visibility.
+- Do not create a parallel client-side interpretation layer.
+- Do not leave old fallback constants active in places where server truth is available.
+
+SERVER AS SOURCE OF TRUTH
+
+When the server status response includes route-aware phase count, ETA, effective totals, or active synthesis status, the client must treat those values as authoritative.
+Client-side fallback logic is allowed only when the server does not provide the needed field.
+
+IMPLEMENTATION RULES
+
+1. POLLING TIMEOUT FIX
+
+Replace all hardcoded polling cutoff logic that ends client tracking after exactly:
+10 * 60 * 1000
+
+New required behavior:
+- Derive polling ceiling from server ETA if available.
+- Polling ceiling = server ETA + 5 minutes.
+- If server ETA is not available, use 25 minutes.
+- This is a client patience ceiling only. It must not fabricate a failure if the server has not failed the session.
+- “Execution Interrupted” or equivalent interrupted-state messaging must only appear when the backend actually returns a failure/interruption state, not because the client gave up at 10 minutes.
+- Make this consistent across both:
+  - client/src/pages/public/home.tsx
+  - client/src/codex-v2/pages/CodexHome.tsx
+
+Implementation detail:
+- If the status payload includes remaining duration, estimated remaining duration, estimated total duration, or equivalent ETA field, normalize it to milliseconds and compute:
+  clientPollingCutoffMs = etaMs + 5 * 60 * 1000
+- If multiple ETA-like fields exist, prefer the most direct server-computed estimate of remaining time for the active session.
+- If only total estimated duration exists and remaining time does not, use the best available server estimate rather than reverting immediately to the old hardcoded phase-based model.
+- If no ETA fields exist at all, fallback to:
+  25 * 60 * 1000
+
+Non-negotiable:
+- Remove any logic path where exactly 10 minutes automatically produces a client-side interrupted state.
+
+2. PHASE COUNT / PROGRESS MATH FIX
+
+The client must stop assuming TOTAL_PHASES = 36 for all runs.
+
+New required behavior:
+- Use routePhaseCount from the server status response as the source of truth for total route phases.
+- Update all affected progress math:
+  - progress bars
+  - ring progression
+  - “Step X of Y”
+  - percentage completion
+  - any derived completed/remaining phase calculations
+- Wherever the client currently references TOTAL_PHASES, hardcoded 36, or logic equivalent to a fixed full-run phase count, replace it with the route-aware server value when present.
+- Client fallback may only be used when routePhaseCount is absent.
+
+Important:
+- Do not “blend” 36 with server values.
+- Do not preserve legacy math in hidden helper functions.
+- Do not keep separate totals for display and ring logic unless there is a clear technical necessity and both are derived from the same server truth.
+
+3. ETA DISPLAY FIX
+
+The client must stop presenting the hardcoded 15-sec-per-phase estimate as the main displayed ETA when the server already provides a real estimate.
+
+New required behavior:
+- Prefer ETA from the server’s status response.
+- Display server-computed estimate to the user when present.
+- Only use the client-side estimate as a fallback when the server does not provide ETA.
+- If there is an existing constant like:
+  DEFAULT_SECS_PER_PHASE = 15
+  it may remain only as fallback logic, not as the primary displayed computation when server ETA exists.
+
+Required behavior hierarchy:
+1. Use server-provided ETA / estimated duration / remaining duration.
+2. If unavailable, use client fallback estimate.
+3. If neither can be computed, display an appropriate unknown/loading state rather than fake precision.
+
+Critical rule:
+- The UI must not visually imply that ETA is derived from the client when the server already computed it.
+
+4. SYNTHESIS VISIBILITY FIX
+
+The synthesis phase must stop being invisible or treated as a silent hidden +1.
+
+When the active phase is `_synthesis`:
+- The UI must show a distinct visible state labeled SYNTHESIZING.
+- This state must feel like the intentional closing moment of the protocol.
+- The ring must visibly reflect synthesis as an active finalizing phase rather than silently jumping counts.
+- The server already includes synthesis in:
+  - effectiveCompletedCount
+  - effectiveTotalPhases
+  The client must honor that visually.
+
+Acceptable synthesis indicators:
+- center label changes to SYNTHESIZING
+- ring completion arc visibly closes or pulses
+- color transition indicating final assembly
+- final-state animation that clearly marks “assembling result now”
+
+Unacceptable behavior:
+- Synthesis happening invisibly while the UI looks done already
+- A hidden internal increment with no visible user-facing moment
+- Showing generic “in progress” instead of a distinct synthesis phase when `_synthesis` is active
+
+Constraint:
+- Do not redesign the whole wheel.
+- Add only the minimal visual/state logic necessary to make synthesis intentional and obvious.
+
+FILES TO UPDATE
+
+At minimum audit and update the logic in these files wherever relevant:
+- client/src/pages/public/home.tsx
+- client/src/codex-v2/pages/CodexHome.tsx
+- client/src/components/home/types.ts
+- client/src/components/home/analysis-in-progress-panel.tsx
+- client/src/components/resonance/ResonanceWheel.tsx
+- client/src/components/resonance/wheelConfig.ts
+- any shared helpers/constants/hooks used by both home.tsx and CodexHome.tsx for:
+  - polling timeout
+  - progress math
+  - ETA display
+  - active phase labeling
+- reference server status contract in:
+  - server/routes.ts
+  only to confirm field names and current payload shape; do not change server behavior unless an absolutely minimal type export is required for client correctness
+
+IMPLEMENTATION QUALITY BAR
+
+Do not patch this in a fragmented way. Centralize logic where appropriate so both public and Codex V2 surfaces derive behavior from the same shared interpretation of server status.
+If shared helpers do not exist, create them carefully.
+Do not duplicate slightly different logic in two pages if a shared utility can eliminate drift.
+
+TYPE SAFETY REQUIREMENTS
+
+- Update TypeScript types to reflect the server status fields being consumed.
+- Ensure routePhaseCount, ETA-related fields, effectiveCompletedCount, effectiveTotalPhases, and active phase identifiers are typed consistently.
+- Remove or deprecate any stale assumptions in frontend types that imply fixed phase counts or hardcoded ETA semantics.
+
+TEST / VALIDATION REQUIREMENTS
+
+Validate all of the following:
+
+A. LONG SESSION DOES NOT FALSE-INTERRUPT
+- Simulate or observe a session exceeding 10 minutes.
+- Confirm the UI does not show “Execution Interrupted” solely because 10 minutes elapsed.
+- Confirm the UI continues polling up to:
+  server ETA + 5 min
+  or 25 min fallback.
+
+B. DYNAMIC PHASE COUNT DISPLAYS CORRECTLY
+- Test at least:
+  - a short/express route
+  - a standard route
+  - a route where total is not 36
+- Confirm “Step X of Y,” progress %, and ring math reflect server routePhaseCount.
+
+C. SERVER ETA IS DISPLAYED
+- Confirm a run with server ETA does not display a client-only 15-sec-per-phase estimate as primary.
+- Confirm fallback still works if ETA is absent.
+
+D. SYNTHESIS IS VISIBLY DISTINCT
+- Force or observe `_synthesis` active.
+- Confirm the UI shows SYNTHESIZING clearly.
+- Confirm the ring visibly indicates a closing/finalization moment.
+
+E. BOTH UIS MATCH
+- Confirm behavior is consistent in:
+  - public home.tsx
+  - CodexHome.tsx
+
+DELIVERABLE FORMAT
+
+Return:
+1. Exact files changed
+2. Concise summary of what was changed in each file
+3. Any extracted shared helpers/utilities
+4. Confirmation of which old hardcoded assumptions were removed
+5. Validation notes proving the four requirements above now hold
+
+FINAL INSTRUCTION
+
+Be surgical. Do not widen scope. Do not reinterpret the task into a redesign. Do not preserve legacy client assumptions in hidden branches. The fix is complete only when the client fully defers to server truth for timeout ceiling, route phase count, ETA display, and synthesis-state visibility, with clean fallbacks only where the server provides no value.
