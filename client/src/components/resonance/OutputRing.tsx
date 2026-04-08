@@ -150,16 +150,23 @@ export function OutputRing({
                   <circle cx={CX} cy={CY} r={arcR}
                     fill="none" stroke={catColor.color} strokeOpacity={0.08} strokeWidth="2.5" />
                   {cc && cc.done > 0 && (() => {
+                    if (isComplete) {
+                      return (
+                        <circle cx={CX} cy={CY} r={arcR}
+                          fill="none" stroke={catColor.color}
+                          strokeOpacity={0.85} strokeWidth="3"
+                          style={{ filter: `drop-shadow(0 0 4px ${catColor.glow})` }} />
+                      );
+                    }
                     const endA = startA + cc.ratio * 2 * Math.PI;
                     const large = cc.ratio > 0.5 ? 1 : 0;
                     return (
                       <path
                         d={`M ${CX + arcR * Math.cos(startA)} ${CY + arcR * Math.sin(startA)} A ${arcR} ${arcR} 0 ${large} 1 ${CX + arcR * Math.cos(endA)} ${CY + arcR * Math.sin(endA)}`}
                         fill="none" stroke={catColor.color}
-                        strokeOpacity={isComplete ? 0.85 : isActive ? 0.65 : 0.40}
-                        strokeWidth={isComplete ? "3" : "2"}
-                        strokeLinecap="round"
-                        style={{ filter: `drop-shadow(0 0 ${isComplete ? 4 : 2}px ${catColor.glow})` }} />
+                        strokeOpacity={isActive ? 0.65 : 0.40}
+                        strokeWidth="2" strokeLinecap="round"
+                        style={{ filter: `drop-shadow(0 0 2px ${catColor.glow})` }} />
                     );
                   })()}
                 </>
