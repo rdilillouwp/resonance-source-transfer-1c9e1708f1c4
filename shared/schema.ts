@@ -1805,6 +1805,23 @@ export const longitudinalBenchmarkMetrics = pgTable("longitudinal_benchmark_metr
   uniqueIndex("longitudinal_metrics_family_bucket_run_idx").on(table.familyKey, table.timeBucket, table.benchmarkRunId),
 ]);
 
+export const userReports = pgTable("user_reports", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id),
+  inviteCode: text("invite_code"),
+  category: text("category").notNull(),
+  description: text("description"),
+  sessionStatus: text("session_status"),
+  phaseIndex: integer("phase_index"),
+  lastError: text("last_error"),
+  pageUrl: text("page_url"),
+  priority: text("priority").notNull().default("normal"),
+  status: text("status").notNull().default("open"),
+  adminNote: text("admin_note"),
+  resolvedAt: timestamp("resolved_at"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
 export const insertBenchmarkFamilySchema = createInsertSchema(benchmarkFamilies).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertBenchmarkCaseItemSchema = createInsertSchema(benchmarkCaseItems).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertRegressionBenchmarkRunSchema = createInsertSchema(regressionBenchmarkRuns).omit({ id: true, createdAt: true, updatedAt: true });
@@ -1830,3 +1847,7 @@ export type FailurePromotionRecord = typeof failurePromotionRecords.$inferSelect
 export type InsertFailurePromotionRecord = z.infer<typeof insertFailurePromotionRecordSchema>;
 export type LongitudinalBenchmarkMetric = typeof longitudinalBenchmarkMetrics.$inferSelect;
 export type InsertLongitudinalBenchmarkMetric = z.infer<typeof insertLongitudinalBenchmarkMetricSchema>;
+
+export const insertUserReportSchema = createInsertSchema(userReports).omit({ id: true, createdAt: true });
+export type UserReport = typeof userReports.$inferSelect;
+export type InsertUserReport = z.infer<typeof insertUserReportSchema>;

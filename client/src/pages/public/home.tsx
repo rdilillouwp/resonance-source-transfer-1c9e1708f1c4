@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/sidebar";
 import {
   Loader2, CheckCircle2, AlertCircle, RefreshCw,
-  FileText, ChevronDown, CheckCheck, Square, MessageSquare, Key, Trash2,
+  FileText, ChevronDown, CheckCheck, Square, MessageSquare, Key, Trash2, Flag,
 } from "lucide-react";
 import type { SelectedAnalysisType } from "@/lib/analysis-types";
 
@@ -233,6 +233,11 @@ export default function PublicHome() {
   const [analysisType, setAnalysisType] = useState<SelectedAnalysisType | null>(null);
   const [byokKeys, setByokKeys]   = useState<Record<string, string>>({});
   const [byokComparisonProvider, setByokComparisonProvider] = useState<"anthropic" | "gemini" | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportStep, setReportStep] = useState<1 | 2>(1);
+  const [reportCategory, setReportCategory] = useState("");
+  const [reportDescription, setReportDescription] = useState("");
+  const [reportSubmitting, setReportSubmitting] = useState(false);
   const [byokComparisonKeys, setByokComparisonKeys] = useState<{ anthropic?: string; gemini?: string }>({});
   const [lastRunContext, setLastRunContext] = useState<{ input: string; provider: ProviderName; userApiKey?: string; inputContentType?: string } | null>(null);
   const [multiSelectMode, setMultiSelectMode] = useState(false);
@@ -1094,6 +1099,39 @@ export default function PublicHome() {
     }
   };
 
+  const handleOpenReport = () => {
+    setReportStep(1);
+    setReportCategory("");
+    setReportDescription("");
+    setReportOpen(true);
+  };
+
+  const handleSubmitReport = async () => {
+    if (!reportCategory) return;
+    setReportSubmitting(true);
+    try {
+      await fetch("/api/public/report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sessionId: sessionId ?? undefined,
+          category: reportCategory,
+          description: reportDescription.trim() || undefined,
+          sessionStatus: runState,
+          phaseIndex: status?.currentPhaseIndex ?? undefined,
+          lastError: error ?? undefined,
+          pageUrl: window.location.pathname,
+        }),
+      });
+      setReportOpen(false);
+      toast({ title: "Report received", description: "We'll look into this." });
+    } catch {
+      toast({ title: "Couldn't send report", description: "Please try again.", variant: "destructive" });
+    } finally {
+      setReportSubmitting(false);
+    }
+  };
+
   const handleReset = () => {
     stopPolling(); stopComparisonPolling();
     setRunState("idle"); setStatus(null); setSessionId(null);
@@ -1699,9 +1737,16 @@ export default function PublicHome() {
                   {runState === "failed" && (
                     <div className="glass-panel rounded-xl p-4 flex items-start gap-3 border-red-500/20" data-testid="panel-analysis-failed">
                       <AlertCircle className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
-                      <div>
+                      <div className="flex-1 min-w-0">
                         <div className="text-sm font-bold text-red-400/80 mb-1">Execution Interrupted</div>
                         <div className="text-xs text-white/55 font-mono">{error}</div>
+                        <button
+                          className="mt-2 text-xs text-white/30 hover:text-white/60 underline underline-offset-2 transition-colors flex items-center gap-1"
+                          onClick={handleOpenReport}
+                          data-testid="button-report-issue"
+                        >
+                          <Flag className="w-3 h-3" /> Report this issue
+                        </button>
                       </div>
                       <Button onClick={handleReset} variant="outline" size="sm" className="ml-auto shrink-0 text-xs border-white/10" data-testid="button-try-again">Re-execute</Button>
                     </div>
@@ -2083,6 +2128,88 @@ export default function PublicHome() {
       </Dialog>
 
       <ApiAccessRequestDialog open={apiAccessDialogOpen} onOpenChange={setApiAccessDialogOpen} />
+
+      <Dialog open={reportOpen} onOpenChange={open => { if (!reportSubmitting) setReportOpen(open); }}>
+        <DialogContent className="bg-black/95 border-white/10 text-white max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-sm font-bold text-white/90 flex items-center gap-2">
+              <Flag className="w-4 h-4 text-red-400" /> Report an Issue
+            </DialogTitle>
+            <DialogDescription className="text-xs text-white/50">
+              {reportStep === 1 ? "What happened?" : "Any extra details? (optional)"}
+            </DialogDescription>
+          </DialogHeader>
+          {reportStep === 1 ? (
+            <div className="space-y-2 py-1">
+              {[
+                { value: "stuck", label: "Analysis got stuck or failed" },
+                { value: "wrong_result", label: "Result doesn't seem right" },
+                { value: "too_slow", label: "Took too long / timed out" },
+                { value: "visual_bug", label: "Something looked broken visually" },
+                { value: "other", label: "Other" },
+              ].map(opt => (
+                <button
+                  key={opt.value}
+                  onClick={() => setReportCategory(opt.value)}
+                  className={`w-full text-left px-3 py-2.5 rounded-lg border text-xs transition-colors ${reportCategory === opt.value ? "border-red-500/50 bg-red-500/10 text-red-300" : "border-white/10 hover:border-white/20 text-white/70 hover:text-white/90"}`}
+                  data-testid={`button-report-category-${opt.value}`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="py-1">
+              <textarea
+                className="w-full h-24 text-xs bg-white/5 border border-white/10 rounded-lg p-3 text-white/80 placeholder:text-white/30 resize-none focus:outline-none focus:border-white/20"
+                placeholder="Describe what happened… (optional)"
+                value={reportDescription}
+                onChange={e => setReportDescription(e.target.value)}
+                maxLength={2000}
+                data-testid="textarea-report-description"
+              />
+            </div>
+          )}
+          <DialogFooter className="gap-2 sm:gap-2">
+            {reportStep === 2 && (
+              <button
+                onClick={() => setReportStep(1)}
+                className="text-xs text-white/40 hover:text-white/70 transition-colors"
+                data-testid="button-report-back"
+              >
+                Back
+              </button>
+            )}
+            <button
+              onClick={() => setReportOpen(false)}
+              className="text-xs text-white/40 hover:text-white/70 transition-colors"
+              data-testid="button-report-cancel"
+            >
+              Cancel
+            </button>
+            {reportStep === 1 ? (
+              <button
+                onClick={() => reportCategory && setReportStep(2)}
+                disabled={!reportCategory}
+                className="px-4 py-1.5 rounded-md text-xs bg-red-500/20 border border-red-500/30 text-red-300 hover:bg-red-500/30 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                data-testid="button-report-next"
+              >
+                Next
+              </button>
+            ) : (
+              <button
+                onClick={handleSubmitReport}
+                disabled={reportSubmitting}
+                className="px-4 py-1.5 rounded-md text-xs bg-red-500/20 border border-red-500/30 text-red-300 hover:bg-red-500/30 disabled:opacity-40 transition-colors flex items-center gap-1.5"
+                data-testid="button-report-submit"
+              >
+                {reportSubmitting && <Loader2 className="w-3 h-3 animate-spin" />}
+                Submit Report
+              </button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <KeyboardShortcutsSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 

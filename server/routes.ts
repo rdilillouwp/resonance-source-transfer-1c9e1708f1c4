@@ -9490,6 +9490,36 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
     }
   });
 
+  // --- USER ISSUE REPORTS ---
+  app.post("/api/public/report", async (req, res) => {
+    try {
+      const clientIp = (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() || req.socket.remoteAddress || "unknown";
+      const rateKey = `user_report:${clientIp}`;
+      const rateCheck = await storage.checkAndIncrementRateLimit(rateKey, 5, 60 * 60 * 1000);
+      if (!rateCheck.allowed) {
+        return res.status(429).json({ error: "Too many reports submitted. Please wait before submitting another." });
+      }
+      const schema = z.object({
+        sessionId: z.number().int().positive().optional().nullable(),
+        inviteCode: z.string().max(100).optional().nullable(),
+        category: z.enum(["stuck", "wrong_result", "too_slow", "visual_bug", "other"]),
+        description: z.string().max(2000).optional().nullable(),
+        sessionStatus: z.string().max(100).optional().nullable(),
+        phaseIndex: z.number().int().min(0).optional().nullable(),
+        lastError: z.string().max(1000).optional().nullable(),
+        pageUrl: z.string().max(500).optional().nullable(),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ error: "Invalid report data." });
+      const priority = (parsed.data.sessionStatus === "failed" || parsed.data.sessionStatus === "hardlocked") ? "high" : "normal";
+      const report = await storage.createUserReport({ ...parsed.data, priority });
+      return res.status(201).json({ id: report.id });
+    } catch (err: any) {
+      console.error("[REPORT] POST /api/public/report error:", err);
+      return res.status(500).json({ error: "Internal server error." });
+    }
+  });
+
   // --- PUBLIC REQUEST MORE USES ---
   app.post("/api/public/request-uses", async (req, res) => {
     try {
@@ -18410,6 +18440,54 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
     } catch (err) {
       console.error("[HARDENING-ADMIN] Failed to fetch root-pattern escalations:", err);
       res.status(500).json({ error: "Failed to fetch escalations" });
+    }
+  });
+
+  // --- ADMIN ISSUE REPORTS ---
+  app.get("/api/admin/reports/count", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const counts = await storage.countUserReportsByStatus();
+      return res.json(counts);
+    } catch (err: any) {
+      console.error("[REPORTS] GET /api/admin/reports/count error:", err);
+      return res.status(500).json({ error: "Internal server error." });
+    }
+  });
+
+  app.get("/api/admin/reports", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const status = typeof req.query.status === "string" && req.query.status !== "all" ? req.query.status : undefined;
+      const category = typeof req.query.category === "string" && req.query.category !== "all" ? req.query.category : undefined;
+      const limit = Math.min(parseInt((req.query.limit as string) || "50", 10), 200);
+      const offset = parseInt((req.query.offset as string) || "0", 10);
+      const result = await storage.listUserReports({ status, category, limit, offset });
+      return res.json(result);
+    } catch (err: any) {
+      console.error("[REPORTS] GET /api/admin/reports error:", err);
+      return res.status(500).json({ error: "Internal server error." });
+    }
+  });
+
+  app.patch("/api/admin/reports/:id", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid report ID." });
+      const schema = z.object({
+        status: z.enum(["open", "investigating", "resolved", "dismissed"]).optional(),
+        adminNote: z.string().max(5000).optional(),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ error: "Invalid data." });
+      const updateData: Record<string, unknown> = { ...parsed.data };
+      if (parsed.data.status === "resolved") updateData.resolvedAt = new Date();
+      const updated = await storage.updateUserReport(id, parsed.data);
+      return res.json(updated);
+    } catch (err: any) {
+      console.error("[REPORTS] PATCH /api/admin/reports/:id error:", err);
+      return res.status(500).json({ error: "Internal server error." });
     }
   });
 

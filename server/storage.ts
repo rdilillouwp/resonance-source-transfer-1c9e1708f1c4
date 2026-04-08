@@ -76,6 +76,8 @@ benchmarks, benchmarkRuns, benchmarkResults,
   type PatchImpactReport, type InsertPatchImpactReport,
   type FailurePromotionRecord, type InsertFailurePromotionRecord,
   type LongitudinalBenchmarkMetric, type InsertLongitudinalBenchmarkMetric,
+  userReports,
+  type UserReport, type InsertUserReport,
 } from "@shared/schema";
 import { eq, desc, asc, and, or, gte, gt, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -120,6 +122,12 @@ export interface IStorage {
 
   submitFeedback(data: InsertFeedback): Promise<Feedback>;
   listFeedback(): Promise<Feedback[]>;
+
+  createUserReport(data: InsertUserReport): Promise<UserReport>;
+  listUserReports(filters?: { status?: string; category?: string; limit?: number; offset?: number }): Promise<{ reports: UserReport[]; total: number }>;
+  getUserReport(id: number): Promise<UserReport | undefined>;
+  updateUserReport(id: number, data: Partial<Pick<UserReport, "status" | "adminNote" | "resolvedAt">>): Promise<UserReport>;
+  countUserReportsByStatus(): Promise<{ open: number; investigating: number; resolved: number; dismissed: number }>;
 
   countRecentSessionsByIp(ip: string, windowMinutes: number): Promise<number>;
   countRecentHardlocksByIp(ip: string, windowMinutes: number): Promise<number>;
@@ -1205,6 +1213,46 @@ export class DatabaseStorage implements IStorage {
 
   async listFeedback(): Promise<Feedback[]> {
     return await db.select().from(feedback).orderBy(desc(feedback.createdAt));
+  }
+
+  async createUserReport(data: InsertUserReport): Promise<UserReport> {
+    const [row] = await db.insert(userReports).values(data).returning();
+    return row;
+  }
+
+  async listUserReports(filters: { status?: string; category?: string; limit?: number; offset?: number } = {}): Promise<{ reports: UserReport[]; total: number }> {
+    const conditions: ReturnType<typeof eq>[] = [];
+    if (filters.status) conditions.push(eq(userReports.status, filters.status));
+    if (filters.category) conditions.push(eq(userReports.category, filters.category));
+    const lim = filters.limit ?? 50;
+    const off = filters.offset ?? 0;
+    const where = conditions.length > 0 ? and(...conditions) : undefined;
+    const [reports, totalResult] = await Promise.all([
+      db.select().from(userReports).where(where).orderBy(desc(userReports.createdAt)).limit(lim).offset(off),
+      db.select({ cnt: sql<number>`count(*)` }).from(userReports).where(where),
+    ]);
+    return { reports, total: Number(totalResult[0]?.cnt ?? 0) };
+  }
+
+  async getUserReport(id: number): Promise<UserReport | undefined> {
+    const [row] = await db.select().from(userReports).where(eq(userReports.id, id));
+    return row;
+  }
+
+  async updateUserReport(id: number, data: Partial<Pick<UserReport, "status" | "adminNote" | "resolvedAt">>): Promise<UserReport> {
+    const updateData: Record<string, unknown> = { ...data };
+    if (data.status === "resolved" && !data.resolvedAt) {
+      updateData.resolvedAt = new Date();
+    }
+    const [row] = await db.update(userReports).set(updateData).where(eq(userReports.id, id)).returning();
+    return row;
+  }
+
+  async countUserReportsByStatus(): Promise<{ open: number; investigating: number; resolved: number; dismissed: number }> {
+    const rows = await db.select({ status: userReports.status, cnt: sql<number>`count(*)` }).from(userReports).groupBy(userReports.status);
+    const m: Record<string, number> = {};
+    for (const r of rows) m[r.status] = Number(r.cnt);
+    return { open: m.open ?? 0, investigating: m.investigating ?? 0, resolved: m.resolved ?? 0, dismissed: m.dismissed ?? 0 };
   }
 
   async countRecentSessionsByIp(ip: string, windowMinutes: number): Promise<number> {

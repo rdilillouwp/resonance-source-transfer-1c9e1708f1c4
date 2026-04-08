@@ -1,7 +1,7 @@
 import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { Link, useLocation } from "wouter";
 import { useState, useEffect, useRef } from "react";
-import { Activity, Terminal, LogOut, Settings, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, CreditCard, Inbox, Info, Brain, Download, Trophy, Gauge, FlaskConical } from "lucide-react";
+import { Activity, Terminal, LogOut, Settings, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, CreditCard, Inbox, Info, Brain, Download, Trophy, Gauge, FlaskConical, Flag } from "lucide-react";
 import { AdminSearch } from "@/components/admin-search";
 import {
   Sidebar,
@@ -64,6 +64,7 @@ const navGroups: NavGroup[] = [
     label: "ADMIN",
     items: [
       { title: "People & Access", subtitle: "Who has access and who's requesting it", url: "/requests", icon: Inbox },
+      { title: "Issue Reports", subtitle: "User-submitted issues and investigation queue", url: "/reports", icon: Flag },
       { title: "Billing", subtitle: "Credits, API keys, and costs", url: "/billing", icon: CreditCard },
       { title: "Settings", subtitle: "Configuration, run rules, and protection", url: "/settings", icon: Settings },
     ],
