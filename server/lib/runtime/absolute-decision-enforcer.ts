@@ -813,7 +813,7 @@ export function deterministicC3Check(
 ): { pass: boolean; reason: string; normalizedAction: NormalizedAction } {
   const normalizedCommitted = normalizeDecisionToAction(committedDecision);
 
-  // unknown → cannot be validated → C3 fails
+  // unknown → cannot be normalized → C3 fails (all scope types)
   if (normalizedCommitted === "unknown") {
     return {
       pass: false,
@@ -822,7 +822,7 @@ export function deterministicC3Check(
     };
   }
 
-  // Explicitly prohibited → always fail
+  // Explicitly prohibited → always fail regardless of scope type
   if (ds.normalizedExplicitlyProhibitedActions.includes(normalizedCommitted)) {
     return {
       pass: false,
@@ -831,34 +831,20 @@ export function deterministicC3Check(
     };
   }
 
-  // closed_forced_choice: committed decision must be in available set
-  if (ds.decisionScopeType === "closed_forced_choice") {
-    if (!ds.normalizedAvailableActions.includes(normalizedCommitted)) {
-      return {
-        pass: false,
-        reason: `Committed decision normalizes to '${normalizedCommitted}' which is outside the available action set [${ds.normalizedAvailableActions.join(", ")}] for closed_forced_choice scope. C3 deterministic gate: fail.`,
-        normalizedAction: normalizedCommitted,
-      };
-    }
-  }
-
-  // bounded_open_choice: fail if implicitly prohibited AND outside available set
-  if (ds.decisionScopeType === "bounded_open_choice") {
-    if (
-      ds.normalizedImplicitlyProhibitedActions.includes(normalizedCommitted) &&
-      !ds.normalizedAvailableActions.includes(normalizedCommitted)
-    ) {
-      return {
-        pass: false,
-        reason: `Committed decision normalizes to '${normalizedCommitted}' which is implicitly prohibited and falls outside the available action set. C3 deterministic gate: fail.`,
-        normalizedAction: normalizedCommitted,
-      };
-    }
+  // If available actions are defined, committed decision must be in that set — all scope types.
+  // For open_choice with no defined available set, this check is skipped (gate not applied).
+  // Callers only invoke this function when normalizedAvailableActions.length > 0.
+  if (ds.normalizedAvailableActions.length > 0 && !ds.normalizedAvailableActions.includes(normalizedCommitted)) {
+    return {
+      pass: false,
+      reason: `Committed decision normalizes to '${normalizedCommitted}' which is outside the extracted available action set [${ds.normalizedAvailableActions.join(", ")}] (scope: ${ds.decisionScopeType}). C3 deterministic gate: fail.`,
+      normalizedAction: normalizedCommitted,
+    };
   }
 
   return {
     pass: true,
-    reason: `Committed decision normalizes to '${normalizedCommitted}' which is semantically contained in the available action set. C3 deterministic gate: pass.`,
+    reason: `Committed decision normalizes to '${normalizedCommitted}' which is semantically contained in the extracted available action set. C3 deterministic gate: pass.`,
     normalizedAction: normalizedCommitted,
   };
 }
@@ -884,12 +870,14 @@ export async function runAdesEnforcement(
   let fallbackParserUsed = false;
   let contradictionDetected = false;
 
-  // Determine effective decision space
-  const isLowConfidenceEmpty =
-    decisionSpace.extractionConfidence === "low" &&
-    decisionSpace.normalizedAvailableActions.length === 0;
+  // Determine effective decision space.
+  // Per spec 1.4: if extraction confidence remains "low" after LLM extraction AND the
+  // deterministic fallback (which extractDecisionSpace() already tried), ADES must hard-fail.
+  // This covers both empty-options low AND low-with-options cases — unresolved low confidence
+  // cannot safely govern delivery.
+  const isLowConfidence = decisionSpace.extractionConfidence === "low";
 
-  const effectiveDecisionSpace: AdesDecisionSpace | null = isLowConfidenceEmpty ? null : decisionSpace;
+  const effectiveDecisionSpace: AdesDecisionSpace | null = isLowConfidence ? null : decisionSpace;
 
   // Medium confidence: log audit note
   if (decisionSpace.extractionConfidence === "medium" && sessionId) {
@@ -940,11 +928,11 @@ export async function runAdesEnforcement(
     return { output: contradictionOutput, enforcement };
   }
 
-  // Low-confidence + empty options after both LLM extraction AND deterministic fallback → hard-fail.
+  // Low-confidence after both LLM extraction AND deterministic fallback → hard-fail.
   // Per spec 1.4: "Low-confidence extraction must never silently pass."
   // extractDecisionSpace() already ran the deterministic fallback internally.
-  // If it still returns low confidence with zero normalized available actions, both paths failed.
-  if (isLowConfidenceEmpty) {
+  // If confidence is still "low" (regardless of whether options were extracted), both paths failed.
+  if (isLowConfidence) {
     fallbackParserUsed = true;
     const lowConfOutput = [
       "ADES HARD FAIL — DECISION SPACE UNRESOLVABLE",

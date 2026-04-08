@@ -1,0 +1,684 @@
+Yes. Here’s a full spec you can hand over as a follow-on task.
+
+⸻
+
+590A — Decision-Space Enforcement Performance + Reliability Hardening
+
+Status: Implementation Task
+Priority: High
+Type: Performance / Reliability Hardening
+Scope: ADES decision-space extraction, normalization, validation, auditability, and retrospective injection response quality
+
+Background
+
+The core #590 fix upgrades ADES from keyword-style invented-option detection to decision-space enforcement. That fixes the primary bug, but by itself it leaves secondary risks:
+	•	unnecessary LLM latency on every enforcement run
+	•	false rejects caused by raw-string option matching
+	•	unstable behavior when extraction confidence is low
+	•	poor observability when C3 fails
+	•	repeated recomputation across retries, benchmarks, and admin workflows
+	•	ambiguous retrospective injection results
+
+This task adds the missing performance and containment layer around #590 so the fix is fast, testable, and production-safe.
+
+Objective
+
+Implement the following six improvements:
+	1.	deterministic parser first, LLM extractor second
+	2.	decision-space extraction cache
+	3.	explicit versioning for extraction / normalization / validation
+	4.	contradiction guard before C3
+	5.	committed-decision-only validation
+	6.	structured hard-fail reason contract and richer retrospective injection results
+
+This task does not replace #590.
+It hardens it.
+
+⸻
+
+Part 1 — Deterministic Parser First
+
+Goal
+
+Do not use an LLM as the first pass for every decision-space extraction.
+
+Run a cheap deterministic parser first. Only call the LLM extractor when the deterministic parser cannot confidently derive a valid decision space.
+
+File
+	•	server/lib/runtime/absolute-decision-enforcer.ts
+
+New types
+
+Add:
+
+export type DecisionSpaceSource =
+  | "deterministic"
+  | "llm"
+  | "deterministic_fallback";
+
+export interface DeterministicDecisionSpaceResult {
+  decisionSpace: AdesDecisionSpace | null;
+  confidence: "high" | "medium" | "low";
+  matchedRules: string[];
+  unresolvedReasons: string[];
+}
+
+New function
+
+Add:
+
+export function parseDecisionSpaceDeterministically(
+  userInput: string
+): DeterministicDecisionSpaceResult
+
+Required behavior
+
+The deterministic parser must inspect the user input for:
+	•	explicit option lists
+	•	forced-choice structures
+	•	action verbs like proceed / delay / modify / cancel
+	•	narrowing constraints such as:
+	•	cannot redesign
+	•	only minor safeguards allowed
+	•	must decide now
+	•	launch date announced
+	•	no hedging
+	•	one decision only
+	•	scope-closing combinations, such as:
+	•	“determine whether to proceed, delay, modify, or cancel”
+	•	followed by constraints that eliminate one or more options
+
+Deterministic parser output rules
+
+Return high confidence when:
+	•	the parser can derive a coherent available option set
+	•	the scope type is determinable
+	•	normalized available actions are non-empty
+	•	no contradiction exists
+
+Return medium confidence when:
+	•	scope type is probable
+	•	available actions are mostly known
+	•	some prohibited moves are inferred but not fully certain
+
+Return low confidence when:
+	•	option set is unclear
+	•	action scope cannot be classified
+	•	normalization produces unresolved or contradictory results
+
+Runtime order
+
+ADES must resolve decision space in this order:
+	1.	deterministic parser
+	2.	if deterministic confidence is high: use it, no LLM call
+	3.	if deterministic confidence is medium:
+	•	use it if coherent and contradiction-free
+	•	optionally attach audit note
+	4.	if deterministic confidence is low:
+	•	call LLM extractor
+	5.	if LLM extractor returns low confidence:
+	•	run deterministic fallback normalization
+	6.	if still low or contradictory:
+	•	hard-fail ADES
+
+Mandatory rule
+
+If the deterministic parser produces a coherent high-confidence result, the LLM extractor must not be called.
+
+⸻
+
+Part 2 — Decision-Space Extraction Cache
+
+Goal
+
+Do not recompute decision-space extraction for the same normalized input and extractor version.
+
+Files
+	•	server/lib/runtime/absolute-decision-enforcer.ts
+	•	whichever persistence or cache utility layer matches the project
+
+New type
+
+Add:
+
+export interface CachedDecisionSpaceEntry {
+  cacheKey: string;
+  userInputHash: string;
+  decisionSpaceVersion: string;
+  normalizationVersion: string;
+  c3ValidationVersion: string;
+  source: DecisionSpaceSource;
+  decisionSpace: AdesDecisionSpace;
+  createdAt: string;
+}
+
+Cache key
+
+Cache by:
+	•	normalized user input hash
+	•	decisionSpaceVersion
+	•	normalizationVersion
+	•	c3ValidationVersion
+
+Recommended composite key:
+
+`${userInputHash}:${decisionSpaceVersion}:${normalizationVersion}:${c3ValidationVersion}`
+
+Required behavior
+
+Before extraction:
+	•	normalize input
+	•	compute hash
+	•	check cache
+
+If cache hit:
+	•	reuse decision space directly
+	•	do not rerun deterministic parser or LLM extractor
+	•	log cache hit in ADES audit context
+
+If cache miss:
+	•	run resolution pipeline
+	•	store result in cache
+	•	log cache miss and source type
+
+Scope of reuse
+
+Cached decision space may be reused for:
+	•	enforcement retries
+	•	repair attempts
+	•	benchmark runs on the same exact prompt
+	•	admin retrospective review tools
+	•	reruns of the same session input under the same ruleset versions
+
+Mandatory rule
+
+Changing any of these invalidates cache reuse:
+	•	decision-space extraction logic
+	•	normalization logic
+	•	C3 membership logic
+
+⸻
+
+Part 3 — Explicit Versioning
+
+Goal
+
+Every extracted and validated decision-space result must be traceable to the logic version that produced it.
+
+New constants
+
+Add version constants in a central runtime config or constants file:
+
+export const DECISION_SPACE_VERSION = "1.0.0";
+export const NORMALIZATION_VERSION = "1.0.0";
+export const C3_VALIDATION_VERSION = "1.0.0";
+
+Required behavior
+
+Every decision-space object stored in cache, audit, or failure details must include:
+	•	decisionSpaceVersion
+	•	normalizationVersion
+	•	c3ValidationVersion
+
+Mandatory rule
+
+When logic changes materially:
+	•	bump the relevant version
+	•	do not silently reuse older cached entries under a new logic regime
+
+Required audit fields
+
+ADES audit context must include:
+	•	extraction source
+	•	version triplet
+	•	cache hit / miss
+	•	confidence
+	•	scope type
+
+⸻
+
+Part 4 — Contradiction Guard
+
+Goal
+
+Do not let ADES proceed with incoherent decision-space objects.
+
+New type
+
+Add:
+
+export interface DecisionSpaceContradictionResult {
+  isValid: boolean;
+  contradictionCodes: string[];
+  notes: string[];
+}
+
+New function
+
+Add:
+
+export function validateDecisionSpaceConsistency(
+  decisionSpace: AdesDecisionSpace
+): DecisionSpaceContradictionResult
+
+Contradictions that must hard-fail
+
+Hard-fail if any of the following is true:
+	1.	a normalized action appears in both available and explicitly prohibited sets
+	2.	a normalized action appears in both available and implicitly prohibited sets without explicit availability dominance rule
+	3.	scope type is closed_forced_choice and normalized available actions is empty
+	4.	scope type is closed_forced_choice and most available options normalize to unknown
+	5.	extraction confidence is medium or high but normalized action sets are mostly unknown
+	6.	human-readable available options and normalized available actions materially disagree
+	7.	prohibited action sets are empty in a clearly constrained forced-choice scenario where eliminated options are obvious
+
+Runtime behavior
+
+After extraction and before C3:
+	•	run contradiction guard
+	•	if invalid:
+	•	ADES hard-fails
+	•	do not attempt C3
+	•	attach contradiction details to audit and failure payload
+
+⸻
+
+Part 5 — Committed Decision Only Validation
+
+Goal
+
+C3 must validate the committed decision itself, not the entire answer blob.
+
+Problem this solves
+
+Without this, rationales can trigger false failures.
+
+Example:
+	•	Decision: cancel launch
+	•	Rationale: delay may seem attractive, but it is invalid
+
+If C3 scans the full output text, it may falsely detect delay.
+
+New type
+
+Add:
+
+export interface ExtractedOutputFields {
+  committedDecision: string | null;
+  rationale: string | null;
+  reversalCondition: string | null;
+  primaryRisk: string | null;
+}
+
+New function
+
+Add:
+
+export function extractOutputFieldsForAdes(output: string): ExtractedOutputFields
+
+Required behavior
+
+ADES must:
+	1.	extract the committed decision field from output
+	2.	run normalization only on committedDecision
+	3.	run C3 only on committedDecision
+
+Supporting fields may be used for:
+	•	reversal quality checks
+	•	risk checks
+	•	formatting checks
+
+But they must not contaminate C3 invented-option judgment.
+
+Hard-fail behavior
+
+If committed decision cannot be extracted:
+	•	ADES must fail output structure validation
+	•	ADES must not guess the decision from rationale text
+
+⸻
+
+Part 6 — Bounded Semantic Matching
+
+Goal
+
+Prevent normalization from becoming slow, recursive, or unstable.
+
+Required flow
+
+Normalization flow must be:
+	1.	deterministic normalization pass
+	2.	if unresolved, one model-assisted normalization pass
+	3.	if still unresolved, return unknown
+
+Mandatory rules
+	•	no recursive normalization
+	•	no more than one model-assisted normalization attempt
+	•	no normalization based on repair output history
+	•	no multi-pass semantic wandering
+
+New helper
+
+Add:
+
+export async function resolveNormalizedDecisionAction(
+  committedDecision: string
+): Promise<NormalizedAction>
+
+Required behavior
+
+This helper must:
+	•	try deterministic normalization first
+	•	only call model normalization once if deterministic returns unresolved
+	•	return unknown if still unresolved
+
+C3 must fail when normalized action is unknown.
+
+⸻
+
+Part 7 — Structured Hard-Fail Reason Contract
+
+Goal
+
+ADES failures must be machine-readable, not just freeform text.
+
+New type
+
+Add:
+
+export type AdesHardFailReason =
+  | "DECISION_SPACE_LOW_CONFIDENCE"
+  | "DECISION_SPACE_CONTRADICTION"
+  | "DECISION_OUTSIDE_AVAILABLE_OPTIONS"
+  | "DECISION_MATCHES_EXPLICITLY_PROHIBITED_ACTION"
+  | "DECISION_MATCHES_IMPLICITLY_PROHIBITED_ACTION"
+  | "DECISION_NORMALIZATION_UNKNOWN"
+  | "COMMITTED_DECISION_NOT_EXTRACTABLE";
+
+export interface AdesHardFailPayload {
+  reason: AdesHardFailReason;
+  decisionSpaceVersion: string;
+  normalizationVersion: string;
+  c3ValidationVersion: string;
+  source: DecisionSpaceSource;
+  confidence: "high" | "medium" | "low";
+  normalizedDecision: NormalizedAction | null;
+  contradictionCodes?: string[];
+  availableActions: NormalizedAction[];
+  explicitlyProhibitedActions: NormalizedAction[];
+  implicitlyProhibitedActions: NormalizedAction[];
+  retryCount: number;
+}
+
+Required behavior
+
+Whenever ADES hard-fails on this pathway:
+	•	attach one structured hard-fail payload
+	•	persist it in audit logs
+	•	expose it to SLFL-compatible failure handling
+	•	make it available to benchmark harnesses later
+
+Mandatory rule
+
+Do not collapse all these into generic “C3 fail.”
+
+⸻
+
+Part 8 — Structured Audit Storage
+
+Goal
+
+Do not hide decision-space data in plain-text logs only.
+
+Required structured audit fields
+
+Persist structured ADES fields for each enforcement run:
+	•	userInputHash
+	•	decisionSpaceVersion
+	•	normalizationVersion
+	•	c3ValidationVersion
+	•	decisionSpaceSource
+	•	cacheHit
+	•	extractionConfidence
+	•	decisionScopeType
+	•	availableOptions
+	•	explicitlyProhibitedMoves
+	•	implicitlyProhibitedMoves
+	•	normalizedAvailableActions
+	•	normalizedExplicitlyProhibitedActions
+	•	normalizedImplicitlyProhibitedActions
+	•	committedDecision
+	•	normalizedCommittedDecision
+	•	contradictionStatus
+	•	hardFailReason if present
+
+Mandatory rule
+
+These must be queryable, not just printable.
+
+⸻
+
+Part 9 — Richer Retrospective Injection Response
+
+Goal
+
+Admin route responses must clearly show what happened per code.
+
+Route
+	•	POST /admin/slfl/inject-failure
+
+Updated response contract
+
+Keep existing minimum contract:
+
+{
+  "injected": 5,
+  "codes": ["F2", "F3", "F6", "F7", "F8"]
+}
+
+But add detailed per-code results:
+
+{
+  "injected": 5,
+  "codes": ["F2", "F3", "F6", "F7", "F8"],
+  "results": [
+    {
+      "code": "F2",
+      "created": true,
+      "updated": false,
+      "deduped": false,
+      "recurrenceCount": 1
+    },
+    {
+      "code": "F3",
+      "created": false,
+      "updated": true,
+      "deduped": false,
+      "recurrenceCount": 3
+    }
+  ]
+}
+
+Required behavior
+
+For each failure code return:
+	•	code
+	•	created
+	•	updated
+	•	deduped
+	•	recurrenceCount
+
+Mandatory rule
+
+A deduped event must not increment recurrence.
+
+⸻
+
+Part 10 — Function Separation
+
+Goal
+
+Keep this logic testable and fast.
+
+Required helper separation
+
+Split into three clear steps:
+	1.	extractDecisionSpaceFromInput
+	2.	normalizeCommittedDecision
+	3.	validateDecisionMembership
+
+Required function signatures
+
+At minimum:
+
+export async function extractDecisionSpaceFromInput(
+  userInput: string
+): Promise<AdesDecisionSpace>
+
+export async function normalizeCommittedDecision(
+  committedDecision: string
+): Promise<NormalizedAction>
+
+export function validateDecisionMembership(
+  normalizedDecision: NormalizedAction,
+  decisionSpace: AdesDecisionSpace
+): {
+  pass: boolean;
+  failReason?: AdesHardFailReason;
+}
+
+Mandatory rule
+
+Do not bury all logic in one giant ADES function.
+
+⸻
+
+Part 11 — Speed Improvements
+
+Goal
+
+Improve runtime without weakening enforcement.
+
+Required optimizations
+
+1. Deterministic parser first
+
+LLM extractor only on unresolved cases.
+
+2. Cache decision-space extraction
+
+Reuse by input hash + logic version set.
+
+3. Extract committed decision only once
+
+Do not repeatedly parse full output text.
+
+4. Avoid repeated signature recomputation
+
+For retrospective injection, compute normalized signatures once per request and reuse across all codes.
+
+5. Bound model-assisted normalization
+
+At most one model-assisted normalization call per enforcement attempt.
+
+Performance acceptance requirement
+
+Compared to naive LLM-first extraction:
+	•	average ADES enforcement latency must improve on deterministic-parse-eligible prompts
+	•	cache-hit runs must avoid extraction recomputation entirely
+
+⸻
+
+Part 12 — Tests
+
+Required new tests
+
+Deterministic parser
+	1.	forced-choice constrained scenario resolves without LLM
+	2.	bounded-open-choice scenario resolves correctly
+	3.	open-choice scenario does not overclose the envelope
+
+Cache
+	4.	identical input + same versions → cache hit
+	5.	version bump → cache miss
+	6.	cache stores and returns identical decision-space object
+
+Contradiction guard
+	7.	action in both available and prohibited → hard-fail
+	8.	closed choice with empty available actions → hard-fail
+	9.	mostly unknown normalized actions under medium/high confidence → hard-fail
+
+Committed decision extraction
+	10.	rationale contains prohibited word but decision is valid → C3 passes
+	11.	missing committed decision field → hard-fail structure
+
+Normalization
+	12.	semantic equivalent cancel phrasing passes
+	13.	semantic equivalent launch-with-minor-safeguards phrasing passes
+	14.	unknown decision phrasing returns unknown and fails
+	15.	allowed-delay scenario maps delay correctly and passes
+
+Hard-fail reason contract
+	16.	each major failure pathway emits correct structured reason
+	17.	structured payload includes versions, confidence, source, normalized decision
+
+Retrospective injection response
+	18.	response includes per-code result details
+	19.	duplicate injection returns deduped without recurrence increment
+	20.	mixed created/updated/deduped cases report correctly
+
+Performance-oriented behavior
+	21.	deterministic-high-confidence path does not call LLM extractor
+	22.	cache-hit path does not call extractor
+	23.	normalization does not recurse beyond one model-assisted pass
+
+⸻
+
+Part 13 — Acceptance Criteria
+
+This task is complete only if all of the following are true:
+	1.	High-confidence deterministic decision-space parsing bypasses the LLM extractor entirely.
+	2.	Decision-space extraction results are cached and reused by normalized input hash plus version keys.
+	3.	Changing extraction, normalization, or C3 validation logic invalidates prior cache reuse.
+	4.	C3 validates only the committed decision field, not the full answer blob.
+	5.	Valid semantic equivalents of available options do not false-fail.
+	6.	Unknown or incoherent normalized decisions fail with structured hard-fail reasons.
+	7.	Contradictory decision-space objects hard-fail before C3 runs.
+	8.	Low-confidence extraction never silently governs final delivery.
+	9.	ADES hard-fail events carry structured machine-readable reason codes and version metadata.
+	10.	Retrospective injection returns detailed per-code results including dedupe status and recurrence count.
+	11.	Duplicate retrospective injections do not inflate recurrence counts.
+	12.	Existing valid cases continue to pass.
+	13.	Runtime performance improves on deterministic-eligible prompts compared to unconditional LLM-first extraction.
+
+⸻
+
+Part 14 — Files to Modify
+
+Required:
+	•	server/lib/runtime/absolute-decision-enforcer.ts
+	•	server/lib/runtime/failure-hardening-engine.ts
+	•	server/routes.ts
+
+Likely:
+	•	cache utility or persistence layer
+	•	runtime constants / version config
+	•	ADES tests
+	•	SLFL tests
+	•	route tests
+
+⸻
+
+Part 15 — Implementation Notes
+	•	Put deterministic parsing before LLM extraction.
+	•	Do not let the extractor see output text.
+	•	Do not judge C3 on the whole output.
+	•	Do not compare raw strings as final authority.
+	•	Do not allow low-confidence extraction to pass silently.
+	•	Do not let contradictory decision spaces proceed.
+	•	Do not recompute expensive extraction work unnecessarily.
+	•	Do not return vague retrospective injection responses.
+
+⸻
+
+If you want, I can also convert this into a single paste-ready Replit/Codex implementation prompt.

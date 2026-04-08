@@ -18486,6 +18486,13 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       return res.status(422).json({ error: "Could not find original session input and no scenarioText fallback provided." });
     }
 
+    // Log which input source was used (spec 2.3: log source used)
+    await logSessionEvent(sessionId, "slfl_retrospective_injection_source", {
+      inputSource,
+      failureCodes,
+      scenarioTextLength: scenarioText.length,
+    }).catch(() => {});
+
     // Validate that all triggerReasons keys belong to failureCodes (spec 2.3)
     if (triggerReasons) {
       const invalidKeys = Object.keys(triggerReasons).filter(k => !failureCodes.includes(k as FailureCode));
