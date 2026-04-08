@@ -1053,6 +1053,7 @@ export async function runAdesEnforcement(
       const c3Index = checks.findIndex(c => c.check.startsWith("C3"));
 
       if (c3Index !== -1) {
+        const llmC3Passed = checks[c3Index].passed;
         if (!c3Gate.pass) {
           // Deterministic gate overrides LLM pass → force fail
           checks[c3Index] = {
@@ -1061,8 +1062,17 @@ export async function runAdesEnforcement(
             reason: c3Gate.reason,
             failureCode: "C3",
           };
+        } else if (!llmC3Passed) {
+          // Deterministic gate overrides LLM fail → force pass (deterministic is authoritative).
+          // Record an advisory note so the LLM discrepancy is not silently lost.
+          checks[c3Index] = {
+            ...checks[c3Index],
+            passed: true,
+            reason: `${c3Gate.reason} [ADVISORY: LLM C3 returned fail — overridden by deterministic gate. LLM reason: ${checks[c3Index].reason}]`,
+            failureCode: undefined,
+          };
         }
-        // If deterministic says pass but LLM says fail → keep LLM fail (conservative)
+        // If both agree (both pass or both fail), keep the result unchanged.
       } else {
         // No C3 check produced by LLM — inject the deterministic result
         checks.push({

@@ -1,0 +1,200 @@
+This is strong. Much stronger than the earlier version.
+
+My honest read: 591 is now in good implementation shape. It covers the main speed, reliability, and observability gaps I was worried about. You’ve turned “fix the bug” into “fix the bug without creating a new class of bugs.”
+
+That said, I’d still tighten a few things before you hand it over.
+
+What’s good
+
+The big wins are all there:
+	•	deterministic parser before LLM
+	•	versioned cache key
+	•	contradiction guard before C3
+	•	committed-decision-only validation
+	•	bounded normalization
+	•	structured hard-fail payload
+	•	structured audit storage
+	•	richer retrospective injection response
+	•	targeted test suite
+
+That is the right architecture.
+
+What I would still improve
+
+1. Define “medium and incoherent” exactly
+
+You wrote:
+
+call the LLM extractor only when deterministic confidence is low (or medium and incoherent)
+
+That phrase is still a little soft. You want a binary gate, not interpretation.
+
+Add exact incoherence triggers, such as:
+	•	normalizedAvailableActions is empty
+	•	more than 50% of extracted available options normalize to unknown
+	•	any normalized action appears in both available and prohibited sets
+	•	scope type is closed_forced_choice but fewer than 1 available normalized action exists
+	•	deterministic parser returns medium confidence plus any contradiction code
+
+Without that, engineers may implement different thresholds.
+
+2. Be explicit about cache storage scope
+
+You say “implement a cache,” but not whether it is:
+	•	in-memory only
+	•	process-local
+	•	distributed
+	•	persistent across deploys
+
+That matters for both speed claims and correctness.
+
+I’d add:
+	•	in-request reuse is required
+	•	cross-request reuse is required if the runtime already has a shared cache layer
+	•	cache entries must be considered non-authoritative and safely discardable
+	•	version bumps invalidate reuse without requiring destructive cleanup
+
+If you do not want to lock the storage layer, say that clearly. Right now “cache” is underspecified.
+
+3. Define the latency metric
+
+You wrote:
+
+Average ADES enforcement latency improves on deterministic-parse-eligible prompts
+
+Good target, but still not measurable enough.
+
+Add a concrete acceptance rule like:
+	•	benchmark N deterministic-eligible prompts before and after
+	•	median and average latency must both improve
+	•	deterministic-high-confidence runs must make zero extractor model calls
+	•	cache-hit runs must make zero extraction calls and zero normalization model calls unless committed decision normalization is unresolved
+
+That turns “improves” into something testable.
+
+4. Lock where the version constants live
+
+You said “central runtime constants file.” Good, but I’d make that concrete.
+
+Specify:
+	•	one shared constants module
+	•	imported by ADES, cache logic, audit logic, and tests
+	•	never duplicated in test fixtures or route-level code
+
+Otherwise version drift shows up fast.
+
+5. Contradiction guard should return hard-fail reason mapping
+
+You already have contradiction detection, but make the mapping explicit.
+
+For example:
+	•	available/prohibited overlap → DECISION_SPACE_CONTRADICTION
+	•	closed choice with empty available set → DECISION_SPACE_CONTRADICTION
+	•	committed decision not extractable → COMMITTED_DECISION_NOT_EXTRACTABLE
+	•	normalization unknown → DECISION_NORMALIZATION_UNKNOWN
+
+That way every contradiction path maps cleanly into the hard-fail contract.
+
+6. Clarify output field extraction format assumptions
+
+You say:
+
+parse the output text for committedDecision, rationale, reversalCondition, and primaryRisk fields
+
+Good, but what if the output is:
+	•	labeled differently
+	•	partially structured
+	•	missing headings
+	•	in bullet form
+
+You should define accepted extraction patterns:
+	•	heading-based extraction
+	•	first-line decision extraction fallback
+	•	exact field aliases allowed
+	•	failure condition when multiple competing decision fields appear
+
+Otherwise extractOutputFieldsForAdes becomes another fuzzy parser.
+
+7. Add one explicit no-side-effects rule for route batching
+
+You wrote:
+
+Compute normalized signatures once per request and reuse across all codes.
+
+Good. Add:
+	•	if one code injection fails, remaining codes must still process unless the whole request is structurally invalid
+	•	return partial per-code results if mixed success is allowed
+	•	otherwise explicitly say the route is all-or-nothing
+
+Right now that behavior is not defined.
+
+8. Make the test count less important than the behavior
+
+“All 23 new tests pass” is fine, but the number itself is not what matters.
+
+I’d keep the count, but anchor it to coverage categories:
+	•	deterministic parser coverage
+	•	cache behavior coverage
+	•	contradiction guard coverage
+	•	field extraction coverage
+	•	normalization coverage
+	•	hard-fail payload coverage
+	•	route dedupe coverage
+	•	no-LLM-call performance assertions
+
+That way nobody games the count with shallow tests.
+
+Small speed suggestions
+
+These are worth adding if you want a little more performance without changing the architecture.
+
+Precompute normalized action sets once
+
+When decision space is extracted, store:
+	•	normalizedAvailableActions
+	•	normalizedExplicitlyProhibitedActions
+	•	normalizedImplicitlyProhibitedActions
+
+Then never recompute those inside retries.
+
+Do not model-normalize if committedDecision exactly matches a known deterministic alias
+
+Build a static alias map first. Only model-normalize when alias lookup fails.
+
+Memoize extractOutputFieldsForAdes inside a single enforcement run
+
+You only need to parse the output structure once per candidate output.
+
+One thing that is still slightly missing
+
+I would add a tiny explicit section called:
+
+Failure telemetry hooks
+
+Specify that each hard-fail path increments structured counters for:
+	•	reason code
+	•	source type
+	•	cache hit vs miss
+	•	deterministic vs llm path
+	•	contradiction count
+
+That will help you see whether the new system is:
+	•	fast because deterministic parser is working
+	•	unstable because contradictions are rising
+	•	overfailing because normalization is weak
+
+Bottom line
+
+591 is good.
+It is no longer “conceptually right but dangerous.”
+It is now “implementation-ready with a few final precision gaps.”
+
+If I were tightening it before shipping to engineering, I would add:
+	•	exact incoherence criteria
+	•	cache scope definition
+	•	concrete latency acceptance metric
+	•	explicit output-field extraction rules
+	•	explicit route partial-failure behavior
+	•	telemetry hook requirements
+
+Those are the only meaningful gaps I still see.

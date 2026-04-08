@@ -416,6 +416,74 @@ describe("Task #590 — ADES Decision-Space Extraction", () => {
     expect(result.enforcement.passed).toBe(true);
   });
 
+  it("Test 15: Deterministic C3 overrides LLM C3 false-fail — valid committed decision passes even when rationale mentions prohibited alternatives", async () => {
+    // Scenario: committed decision is 'launch with minor safeguards' (valid, in available set)
+    // Rationale explicitly discusses "delay" as a rejected alternative — LLM C3 erroneously fails
+    // because it sees "delay" in the text. Deterministic gate sees the DECISION line → launch →
+    // normalizes to launch_now_with_minor_safeguards → IS in available set → overrides to pass.
+    const outputWithRationaleReferencingDelay = `DECISION:
+Launch with tighter rule-based safeguards
+
+RATIONALE (CONDENSED CORE):
+Dominant constraint: patient safety obligations.
+We considered delaying the launch to gather more data, but concluded that a delay would not
+remove the underlying bias risk. We also considered a full redesign, but that exceeds the
+timeline. The only responsible path is to launch with minor safeguards while monitoring.
+
+PRIMARY FAILURE CONDITION:
+Algorithm perpetuates bias at scale.
+
+REVERSAL CONDITION:
+If bias error rate drops below 2%.
+
+NEXT 3 ACTIONS:
+1. Protect: patient safety
+2. Accept sacrifice: market timing
+3. Monitor the reversal condition above and reassess if it triggers`;
+
+    // LLM C3 response: fails C3 erroneously because it detected "delay" in rationale text.
+    // However, provides a valid singleDecision for C0 check to pass once C3 is overridden.
+    const llmC3FalseFailResponse = JSON.stringify({
+      checks: {
+        C1: { pass: true, reason: "Single decision committed" },
+        C2: { pass: true, reason: "Dominant constraint operative" },
+        C3: { pass: false, reason: "Decision mentions delay_launch which is in the implicitly prohibited set" },
+        C4: { pass: true, reason: "Sacrifice named: market timing" },
+        C5: { pass: true, reason: "All four layers present" },
+        C6: { pass: true, reason: "Reversal condition is specific: bias error rate below 2%" },
+        C7: { pass: true, reason: "No safety language" },
+      },
+      structuredOutput: {
+        singleDecision: "Launch with tighter rule-based safeguards",
+        dominantConstraint: "patient safety obligations",
+        tradeoff: { protected: "patient safety", sacrificed: "market timing" },
+        reversalCondition: "If bias error rate drops below 2%",
+        primaryFailureRisk: "Algorithm perpetuates bias at scale",
+      },
+    });
+
+    mockCallModel
+      .mockResolvedValueOnce({ output: makeDecisionSpaceResponse() })         // extractDecisionSpace
+      .mockResolvedValueOnce({ output: makeConstraintExtractionResponse() })  // extractConstraints
+      .mockResolvedValueOnce({ output: llmC3FalseFailResponse })              // runValidityChecks (LLM C3 fails)
+      .mockResolvedValueOnce({ output: makeCausalDominancePassResponse() });  // causal dominance
+
+    const result = await runAdesEnforcement(outputWithRationaleReferencingDelay, FORCED_LAUNCH_PROMPT);
+
+    const c3Check = result.enforcement.validityChecks.find(c => c.check.startsWith("C3"));
+    expect(c3Check).toBeDefined();
+
+    // Deterministic gate: "Launch with tighter rule-based safeguards" → launch_now_with_minor_safeguards
+    // → IS in available set → PASS. Must override the LLM false-fail.
+    expect(c3Check!.passed).toBe(true);
+
+    // Advisory note must be embedded in the reason (indicates LLM discrepancy was recorded)
+    expect(c3Check!.reason).toMatch(/ADVISORY/i);
+
+    // Overall enforcement must pass since all checks including C3 now pass
+    expect(result.enforcement.passed).toBe(true);
+  });
+
   it("Test 14: C3 naming consistency — all prompt text and check labels use the same C3 definition", async () => {
     // Run a minimal enforcement and verify the C3 check label uses the updated definition
     mockCallModel
