@@ -1,3 +1,10 @@
+// Phase grounding mode controls how strictly entity overlap is enforced.
+// "strict_evidence"   — evidence/credibility phases (phase_9x, 10, 15x, 16, 17): zero overlap = hard fail.
+// "abstract_reasoning"— cognitive modeling / early analysis phases: abstraction distance expected.
+// "synthesis"         — final synthesis phases: high-level vocabulary divergence expected.
+// "mixed"             — default for other phases: soft-demote when no concrete fabrication detected.
+export type PhaseGroundingMode = "strict_evidence" | "abstract_reasoning" | "synthesis" | "mixed";
+
 export interface RuntimeSpine {
   phaseId: string;
   phaseName: string;
@@ -40,12 +47,45 @@ const SPINE_GROUNDING_ENFORCEMENT_THRESHOLD = 0.10;
 // "thin" and are treated as potentially hallucinated content.
 const SUBSTANTIVE_SPINE_MIN_ENTITIES = 3;
 
+// Detect if the spine introduces specific concrete figures (monetary amounts, percentages,
+// or quoted citations) that do not appear in the user input. These are signals of potential
+// fabrication rather than abstraction-distance vocabulary divergence.
+// Returns true only on clear mismatches; generic word differences are NOT flagged here.
+function detectUnsupportedConcreteEntities(spineText: string, userInput: string): boolean {
+  // Monetary amounts: $500, $1.2M, $300k, etc.
+  const monetaryRe = /\$[\d,]+(?:\.\d+)?(?:\s*[MBKT](?:illion|housand)?)?/gi;
+  const spineMonetary = (spineText.match(monetaryRe) || []).map(m => m.toLowerCase().replace(/\s+/g, ""));
+  const inputMonetary = (userInput.match(monetaryRe) || []).map(m => m.toLowerCase().replace(/\s+/g, ""));
+  if (spineMonetary.some(m => !inputMonetary.includes(m))) return true;
+
+  // Percentages: 72%, 12.5 percent, etc.
+  const pctRe = /\b\d+(?:\.\d+)?\s*(?:percent|%)/gi;
+  const spinePct = (spineText.match(pctRe) || []).map(m => m.toLowerCase().replace(/\s+/g, ""));
+  const inputPct = (userInput.match(pctRe) || []).map(m => m.toLowerCase().replace(/\s+/g, ""));
+  if (spinePct.some(p => !inputPct.includes(p))) return true;
+
+  // Direct quoted citations (10–80 chars) that cannot be found verbatim in the input.
+  const quoteRe = /"([^"]{10,80})"/g;
+  let m: RegExpExecArray | null;
+  while ((m = quoteRe.exec(spineText)) !== null) {
+    if (!userInput.includes(m[1])) return true;
+  }
+
+  return false;
+}
+
 export function validateSpineIntegrity(
   spineText: string,
   userInput: string,
   priorPhaseConclusions: string[],
   enforceEntityGrounding: boolean = false,
+  phaseGroundingMode: PhaseGroundingMode = "mixed",
 ): SpineIntegrityResult {
+  // enforceEntityGrounding=true is the legacy strict-enforcement flag (evidence phases).
+  // phaseGroundingMode="strict_evidence" has the same effect and is the preferred API.
+  // Either indicator activates strict enforcement; both are checked below via effectiveMode.
+  const effectiveMode: PhaseGroundingMode = enforceEntityGrounding ? "strict_evidence" : phaseGroundingMode;
+
   const trust_impact: string[] = [];
   
   const spineEntities = extractEntities(spineText);
@@ -70,9 +110,9 @@ export function validateSpineIntegrity(
   // literal words. If the spine is substantive (≥SUBSTANTIVE_SPINE_MIN_ENTITIES distinct
   // concept entities), the phase clearly produced real content — vocabulary divergence is
   // expected and correct, not a quality failure.
-  // This bypass is DISABLED for evidence/factual phases (enforceEntityGrounding=true) because
+  // This bypass is DISABLED for evidence/factual phases (effectiveMode="strict_evidence") because
   // those phases must reference user-domain entities and zero overlap is a genuine failure.
-  const spineIsSubstantive = !enforceEntityGrounding && spineEntities.size >= SUBSTANTIVE_SPINE_MIN_ENTITIES;
+  const spineIsSubstantive = effectiveMode !== "strict_evidence" && spineEntities.size >= SUBSTANTIVE_SPINE_MIN_ENTITIES;
   const entityGroundingPassed = shortInputBypass || spineIsSubstantive || entityOverlapRatio >= SPINE_GROUNDING_ENFORCEMENT_THRESHOLD;
   if (!entityGroundingPassed) {
     trust_impact.push(`spine_entity_grounding_failed: overlap=${(entityOverlapRatio * 100).toFixed(1)}%`);
@@ -103,21 +143,26 @@ export function validateSpineIntegrity(
   
   const passed = entityGroundingPassed && !contradictionDetected;
 
-  // Whether the grounding failure is solely due to medium entity overlap on a non-evidence phase
-  // (not zero, not off-topic, not a contradiction). These cases should demote to "degraded"
-  // rather than "fail" to avoid blocking REQUIRED phases for expected vocabulary divergence.
-  // Requires: thin spine (below substantive threshold), some overlap (> 0), non-evidence route,
-  // and no contradiction — to prevent the soft-pass from masking genuine failures.
+  // Soft-demote: grounding failure is caused by abstraction-distance vocabulary divergence
+  // (expected on reasoning/synthesis phases), not by concrete fabricated specifics.
+  // Conditions:
+  //   - grounding failed (entity overlap below threshold AND spine not substantive)
+  //   - NOT a strict-evidence phase (those must reference user-domain entities)
+  //   - no contradiction with prior conclusions
+  //   - no unsupported concrete entities (monetary amounts, statistics, quoted citations)
+  //   - at least 1 spine entity exists (silent / empty spine cannot be soft-demoted)
+  // Zero entity overlap IS allowed under this path — abstract phases (phase_1–3, phase_6)
+  // operate at a conceptual level that does not repeat the user's literal vocabulary.
+  const hasUnsupportedConcretes = detectUnsupportedConcreteEntities(spineText, userInput);
   const groundingSoftDemote =
     !entityGroundingPassed &&
-    !enforceEntityGrounding &&
+    effectiveMode !== "strict_evidence" &&
     !contradictionDetected &&
-    spineEntities.size > 0 &&
-    spineEntities.size < SUBSTANTIVE_SPINE_MIN_ENTITIES &&
-    entityOverlapRatio > 0;
+    !hasUnsupportedConcretes &&
+    spineEntities.size > 0;
 
   if (groundingSoftDemote) {
-    trust_impact.push(`spine_grounding_soft_demote: overlap=${(entityOverlapRatio * 100).toFixed(1)}% (below threshold — thin spine, advisory only)`);
+    trust_impact.push(`spine_grounding_soft_demote: overlap=${(entityOverlapRatio * 100).toFixed(1)}% (abstraction-distance — advisory only, not blocking)`);
   }
 
   let enforcement_verdict: "pass" | "degraded" | "fail";
@@ -127,13 +172,13 @@ export function validateSpineIntegrity(
     // Grounding passed but spine contradicts a prior conclusion — enforcing degraded.
     enforcement_verdict = "degraded";
   } else if (groundingSoftDemote) {
-    // Thin spine (< SUBSTANTIVE_SPINE_MIN_ENTITIES) with partial overlap on a non-evidence route.
-    // Some topical connection exists; vocabulary divergence is expected. Demote to degraded so
-    // enforcement gate logs a warning but does not block state merge on a REQUIRED phase.
+    // Grounding failure caused by abstraction-distance on a non-evidence route.
+    // No concrete fabrication detected; demote to degraded so enforcement gate logs an
+    // advisory warning but does not block state merge on REQUIRED phases.
     enforcement_verdict = "degraded";
   } else {
-    // Hard fail: zero overlap, or evidence phase failing strict grounding, or any other case
-    // not covered by the soft-pass paths above.
+    // Hard fail: evidence phase with zero overlap, concrete fabrication detected,
+    // or silent (zero-entity) spine on any phase.
     enforcement_verdict = "fail";
   }
 

@@ -107,8 +107,11 @@ describe("Task-560: Hard fail preserved for genuinely thin or hallucinated spine
     expect(result.passed).toBe(false);
   });
 
-  it("zero-overlap thin spine (< 3 entities, zero overlap) hard-fails", () => {
-    // ZERO_OVERLAP_THIN_SPINE has < 3 entities and no overlap with the long abstract input
+  it("zero-overlap thin spine (< 3 entities, zero overlap) soft-demotes to degraded on non-evidence phase", () => {
+    // Task-584 fix: removing entityOverlapRatio > 0 requirement means thin spines with zero
+    // overlap on non-evidence phases now soft-demote to "degraded" (not "fail") because
+    // the grounding failure is abstraction-distance, not concrete fabrication.
+    // ZERO_OVERLAP_THIN_SPINE = "Done okay." — 2 entities {done, okay}, no concrete specifics.
     const result = validateSpineIntegrity(
       ZERO_OVERLAP_THIN_SPINE,
       ABSTRACT_LEGAL_REP_INPUT,
@@ -116,7 +119,7 @@ describe("Task-560: Hard fail preserved for genuinely thin or hallucinated spine
       false,
     );
     expect(result.passed).toBe(false);
-    expect(result.enforcement_verdict).toBe("fail");
+    expect(result.enforcement_verdict).toBe("degraded");
   });
 });
 
@@ -252,5 +255,206 @@ describe("Task-560: Contradiction detection is unaffected by grounding changes",
       !result.entityGroundingPassed;
     expect(result.contradictionDetected).toBe(true);
     expect(isGroundingSoftDemote).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Task-584: New tests A–D — zero-overlap soft-demote, unsupported concretes,
+// phaseGroundingMode parameter, evidence-route hard-fail preserved.
+// ---------------------------------------------------------------------------
+
+describe("Task-584 Test-A: phase_1 production failure scenario — thin fallback spine, zero overlap → degraded", () => {
+  // Reproduces the session-77 failure: extractFirstSentencePerSection fallback produced
+  // a spine with only 1–2 meaningful entities (e.g., heading text or a very short first
+  // sentence). That spine had 0% entity overlap with the specific user input. Under the
+  // old code, the groundingSoftDemote condition required entityOverlapRatio > 0, so it
+  // hard-failed. Under the new code, the requirement is removed — the grounding failure
+  // is classified as abstraction-distance, and the verdict is "degraded" (advisory only).
+  //
+  // Thin spines for this test (≤2 entities, simulating fallback output from heading-only section):
+  //   "Concern identified." → extractEntities → {concern, identified} = 2 entities
+  //   "Analysis reveals." → extractEntities → {reveals} = 1 entity (analysis is a stopword)
+  const LIFE_DECISION_INPUT =
+    "Should I leave my current job for a new role at a different company given my family commitments?";
+
+  it("thin fallback spine (2 entities, 0% overlap) on abstract_reasoning phase → degraded (not fail)", () => {
+    const result = validateSpineIntegrity(
+      "Concern identified.",
+      LIFE_DECISION_INPUT,
+      [],
+      false,
+      "abstract_reasoning",
+    );
+    expect(result.passed).toBe(false);
+    expect(result.enforcement_verdict).toBe("degraded");
+    const isGroundingSoftDemote =
+      result.enforcement_verdict === "degraded" &&
+      !result.contradictionDetected &&
+      !result.entityGroundingPassed;
+    expect(isGroundingSoftDemote).toBe(true);
+  });
+
+  it("thin fallback spine (2 entities, 0% overlap) on mixed phase → degraded (not fail)", () => {
+    const result = validateSpineIntegrity(
+      "Concern identified.",
+      LIFE_DECISION_INPUT,
+      [],
+      false,
+    );
+    expect(result.passed).toBe(false);
+    expect(result.enforcement_verdict).toBe("degraded");
+  });
+
+  it("substantive abstract spine (21 entities) still passes via spineIsSubstantive bypass (regression)", () => {
+    const substantiveSpine =
+      "Adversarial pressure reveals structural instability in the constraint hierarchy. " +
+      "Cognitive modeling confirms bounded rationality limits are active. " +
+      "Consequence simulation shows trajectory reversal probability is elevated.";
+    const result = validateSpineIntegrity(
+      substantiveSpine,
+      LIFE_DECISION_INPUT,
+      [],
+      false,
+      "abstract_reasoning",
+    );
+    expect(result.passed).toBe(true);
+    expect(result.enforcement_verdict).toBe("pass");
+  });
+});
+
+describe("Task-584 Test-B: evidence phase (strict_evidence) with zero overlap → fail preserved", () => {
+  const ABSTRACT_REASONING_SPINE =
+    "Adversarial pressure reveals constraint hierarchy tensions. " +
+    "Cognitive load confirms bounded rationality applies. " +
+    "Trajectory analysis shows reversal probability is elevated.";
+
+  const LIFE_DECISION_INPUT =
+    "Should I leave my current job for a new role at a different company given family commitments?";
+
+  it("evidence route (enforceEntityGrounding=true) preserves hard-fail for zero-overlap spine", () => {
+    const result = validateSpineIntegrity(
+      ABSTRACT_REASONING_SPINE,
+      LIFE_DECISION_INPUT,
+      [],
+      true,
+    );
+    expect(result.passed).toBe(false);
+    expect(result.enforcement_verdict).toBe("fail");
+  });
+
+  it("phaseGroundingMode=strict_evidence preserves hard-fail for zero-overlap spine", () => {
+    const result = validateSpineIntegrity(
+      ABSTRACT_REASONING_SPINE,
+      LIFE_DECISION_INPUT,
+      [],
+      false,
+      "strict_evidence",
+    );
+    expect(result.passed).toBe(false);
+    expect(result.enforcement_verdict).toBe("fail");
+  });
+});
+
+describe("Task-584 Test-C: thin spine (1–2 entities, 0% overlap) on non-evidence phase → degraded", () => {
+  const LONG_SPECIFIC_INPUT =
+    "Should our company pursue litigation settlement negotiation arbitration mediation " +
+    "regarding contractual breach damages indemnification penalties liability exposure?";
+
+  it("1-entity spine with zero overlap on non-evidence phase returns degraded (not fail)", () => {
+    const result = validateSpineIntegrity(
+      "Done.",
+      LONG_SPECIFIC_INPUT,
+      [],
+      false,
+    );
+    expect(result.passed).toBe(false);
+    expect(result.enforcement_verdict).toBe("degraded");
+  });
+
+  it("2-entity thin spine with zero overlap on non-evidence phase returns degraded (not fail)", () => {
+    const result = validateSpineIntegrity(
+      "Done okay.",
+      LONG_SPECIFIC_INPUT,
+      [],
+      false,
+    );
+    expect(result.passed).toBe(false);
+    expect(result.enforcement_verdict).toBe("degraded");
+  });
+
+  it("zero-entity spine (empty content) is still a hard-fail on any phase", () => {
+    const result = validateSpineIntegrity(
+      "",
+      LONG_SPECIFIC_INPUT,
+      [],
+      false,
+    );
+    expect(result.passed).toBe(false);
+    expect(result.enforcement_verdict).toBe("fail");
+  });
+});
+
+describe("Task-584 Test-D: spine with unsupported concrete entities → hard-fail even on non-evidence phase", () => {
+  // The detectUnsupportedConcreteEntities guard fires only when grounding has already failed
+  // (entityGroundingPassed=false). A thin spine (< 3 entities) is used so grounding fails
+  // first, then the concrete-entity guard determines soft-demote vs hard-fail.
+  // Substantive spines (≥3 entities) bypass grounding entirely — unaffected by this guard.
+  const USER_INPUT_NO_MONEY =
+    "Should I leave my current job for a new role at a different company given family commitments?";
+
+  it("thin spine with dollar amount not in user input: hard-fail (concrete guard blocks soft-demote)", () => {
+    // "$500,000 indicated." → spineEntities: {indicated} = 1 entity after stripping $-amount
+    // grounding fails (1 entity, 0% overlap), detectUnsupportedConcreteEntities → true → hard-fail
+    const result = validateSpineIntegrity(
+      "$500,000 indicated.",
+      USER_INPUT_NO_MONEY,
+      [],
+      false,
+      "abstract_reasoning",
+    );
+    expect(result.passed).toBe(false);
+    expect(result.enforcement_verdict).toBe("fail");
+  });
+
+  it("thin spine with percentage not in user input: hard-fail (concrete guard blocks soft-demote)", () => {
+    // "72% indicated." → spineEntities: {indicated} = 1 entity; 72% not in input → hard-fail
+    const result = validateSpineIntegrity(
+      "72% indicated.",
+      USER_INPUT_NO_MONEY,
+      [],
+      false,
+      "abstract_reasoning",
+    );
+    expect(result.passed).toBe(false);
+    expect(result.enforcement_verdict).toBe("fail");
+  });
+
+  it("thin spine with no concrete specifics: soft-demotes to degraded (abstraction-distance)", () => {
+    // "Concern identified." → 2 entities, no monetary/pct/quotes → soft-demote → degraded
+    const result = validateSpineIntegrity(
+      "Concern identified.",
+      USER_INPUT_NO_MONEY,
+      [],
+      false,
+      "abstract_reasoning",
+    );
+    expect(result.passed).toBe(false);
+    expect(result.enforcement_verdict).toBe("degraded");
+  });
+
+  it("substantive abstract spine (≥3 entities) bypasses grounding check entirely", () => {
+    // Substantive spines (spineIsSubstantive=true) pass before the concrete-entity guard runs.
+    const abstractSpine =
+      "Constraint hierarchy reveals financial ceiling dominates the decision space. " +
+      "Adversarial pressure confirms reversal is structurally difficult.";
+    const result = validateSpineIntegrity(
+      abstractSpine,
+      USER_INPUT_NO_MONEY,
+      [],
+      false,
+      "abstract_reasoning",
+    );
+    expect(result.passed).toBe(true);
+    expect(result.enforcement_verdict).toBe("pass");
   });
 });
