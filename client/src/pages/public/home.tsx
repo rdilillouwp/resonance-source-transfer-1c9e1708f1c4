@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/sidebar";
 import {
   Loader2, CheckCircle2, AlertCircle, RefreshCw,
-  FileText, ChevronDown, CheckCheck, Square, MessageSquare,
+  FileText, ChevronDown, CheckCheck, Square, MessageSquare, Key, Trash2,
 } from "lucide-react";
 import type { SelectedAnalysisType } from "@/lib/analysis-types";
 
@@ -46,6 +46,148 @@ import { PublicMobileBottomNav } from "@/components/home/public-mobile-nav";
 import { SystemStatusBar } from "@/components/home/status-bar";
 import { KeyboardShortcutsSheet } from "@/components/home/keyboard-shortcuts-sheet";
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
+
+function ByokComparisonPanel({
+  byokComparisonProvider,
+  byokComparisonKeys,
+  onSelectProvider,
+  onSaveKey,
+  onClearKey,
+}: {
+  byokComparisonProvider: "anthropic" | "gemini" | null;
+  byokComparisonKeys: { anthropic?: string; gemini?: string };
+  onSelectProvider: (p: "anthropic" | "gemini" | null) => void;
+  onSaveKey: (p: "anthropic" | "gemini", key: string) => void;
+  onClearKey: (p: "anthropic" | "gemini") => void;
+}) {
+  const [editTarget, setEditTarget] = useState<"anthropic" | "gemini" | null>(null);
+  const [keyInput, setKeyInput] = useState("");
+
+  const providers: { id: "anthropic" | "gemini"; label: string; placeholder: string }[] = [
+    { id: "anthropic", label: "Claude", placeholder: "sk-ant-..." },
+    { id: "gemini", label: "Gemini", placeholder: "AIzaSy..." },
+  ];
+
+  const handleSelect = (p: "anthropic" | "gemini") => {
+    if (!byokComparisonKeys[p]) {
+      setEditTarget(p);
+      setKeyInput("");
+      return;
+    }
+    onSelectProvider(byokComparisonProvider === p ? null : p);
+  };
+
+  const handleSave = () => {
+    if (!editTarget || !keyInput.trim()) return;
+    onSaveKey(editTarget, keyInput.trim());
+    onSelectProvider(editTarget);
+    setEditTarget(null);
+    setKeyInput("");
+  };
+
+  const handleClear = (p: "anthropic" | "gemini", e: React.MouseEvent) => {
+    e.stopPropagation();
+    onClearKey(p);
+    if (editTarget === p) setEditTarget(null);
+  };
+
+  return (
+    <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.08)" }} data-testid="panel-byok-comparison">
+      <div className="px-3 sm:px-4 py-1.5 sm:py-2 border-b flex items-center gap-2" style={{ borderColor: "rgba(0,229,255,0.06)", background: "rgba(0,229,255,0.01)" }}>
+        <Key className="w-3 h-3 shrink-0" style={{ color: "rgba(0,229,255,0.55)" }} />
+        <span className="text-xs uppercase tracking-widest text-white/45 truncate">3-Way Compare</span>
+        <span className="text-[10px] text-white/30 ml-1">Add a 2nd AI for raw comparison</span>
+        <span className="ml-auto text-[10px] font-mono shrink-0" style={{ color: "rgba(0,229,255,0.40)" }}>uses 2 credits</span>
+      </div>
+      <div className="p-2.5 flex gap-2">
+        {providers.map(p => {
+          const hasKey = !!byokComparisonKeys[p.id];
+          const isSelected = byokComparisonProvider === p.id;
+          return (
+            <button
+              key={p.id}
+              data-testid={`button-byok-compare-${p.id}`}
+              onClick={() => handleSelect(p.id)}
+              className={`flex-1 text-left rounded-lg border p-2.5 transition-all duration-200 ${
+                isSelected
+                  ? "border-cyan-400/30 shadow-[0_0_8px_rgba(0,229,255,0.08)]"
+                  : "border-white/8 bg-white/[0.02] hover:border-white/15 hover:bg-white/[0.04]"
+              }`}
+              style={isSelected ? { background: "rgba(0,229,255,0.04)" } : {}}
+            >
+              <div className="flex items-center justify-between gap-1 mb-0.5">
+                <span className="text-xs font-medium text-white/70">{p.label}</span>
+                {hasKey && (
+                  <button
+                    data-testid={`button-clear-byok-key-${p.id}`}
+                    onClick={(e) => handleClear(p.id, e)}
+                    className="text-white/40 hover:text-red-400/70 transition-colors"
+                  >
+                    <Trash2 className="w-2.5 h-2.5" />
+                  </button>
+                )}
+              </div>
+              {hasKey ? (
+                <div className="flex items-center gap-1 text-[10px]" style={{ color: isSelected ? "rgba(0,229,255,0.70)" : "rgba(0,229,255,0.45)" }}>
+                  <Key className="w-2 h-2" />
+                  {isSelected ? "Active" : "Key saved"}
+                </div>
+              ) : (
+                <div className="text-[10px] text-white/35">Add key</div>
+              )}
+            </button>
+          );
+        })}
+        {byokComparisonProvider && (
+          <button
+            data-testid="button-byok-compare-clear"
+            onClick={() => onSelectProvider(null)}
+            className="flex items-center text-[10px] text-white/35 hover:text-white/50 px-2 transition-colors"
+          >
+            Off
+          </button>
+        )}
+      </div>
+      {editTarget && (
+        <div className="px-3 pb-3 border-t border-white/5 pt-3">
+          <div className="text-xs mb-1.5 flex items-center gap-1.5" style={{ color: "rgba(229,233,240,0.60)" }}>
+            <Key className="w-2.5 h-2.5" style={{ color: "rgba(0,229,255,0.55)" }} />
+            {editTarget === "anthropic" ? "Anthropic API Key" : "Google Gemini API Key"}
+          </div>
+          <div className="text-[10px] text-white/40 mb-2">Used only for this comparison call. Never stored on our servers.</div>
+          <div className="flex gap-2">
+            <input
+              data-testid={`input-byok-key-${editTarget}`}
+              type="password"
+              placeholder={providers.find(p => p.id === editTarget)?.placeholder ?? ""}
+              value={keyInput}
+              onChange={e => setKeyInput(e.target.value)}
+              onKeyDown={e => { if (e.key === "Enter") handleSave(); }}
+              className="flex-1 rounded-md px-2.5 py-1 text-xs font-mono text-white/70 placeholder:text-white/40 focus:outline-none"
+              style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(0,229,255,0.12)", fontSize: "16px" }}
+            />
+            <button
+              data-testid={`button-save-byok-key-${editTarget}`}
+              onClick={handleSave}
+              disabled={!keyInput.trim()}
+              className="shrink-0 text-xs font-mono px-3 py-1 rounded transition-all disabled:opacity-40"
+              style={{ background: "rgba(0,229,255,0.12)", color: "rgba(0,229,255,0.85)", border: "1px solid rgba(0,229,255,0.15)" }}
+            >
+              Save
+            </button>
+            <button
+              data-testid="button-cancel-byok-key"
+              onClick={() => setEditTarget(null)}
+              className="shrink-0 text-xs font-mono px-3 py-1 rounded border border-white/10 text-white/45 hover:text-white/60 transition-colors"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function PublicHome() {
   const { toast: homeToast } = useToast();
@@ -90,6 +232,8 @@ export default function PublicHome() {
   const [imageData, setImageData] = useState<string | null>(null);
   const [analysisType, setAnalysisType] = useState<SelectedAnalysisType | null>(null);
   const [byokKeys, setByokKeys]   = useState<Record<string, string>>({});
+  const [byokComparisonProvider, setByokComparisonProvider] = useState<"anthropic" | "gemini" | null>(null);
+  const [byokComparisonKeys, setByokComparisonKeys] = useState<{ anthropic?: string; gemini?: string }>({});
   const [lastRunContext, setLastRunContext] = useState<{ input: string; provider: ProviderName; userApiKey?: string; inputContentType?: string } | null>(null);
   const [multiSelectMode, setMultiSelectMode] = useState(false);
   const [selectedProviders, setSelectedProviders] = useState<ProviderName[]>(["openai"]);
@@ -252,6 +396,14 @@ export default function PublicHome() {
       }
     }
     setByokKeys(loaded);
+
+    try {
+      const raw = localStorage.getItem("resonance_byok_keys");
+      if (raw) {
+        const parsed = JSON.parse(raw) as { anthropic?: string; gemini?: string };
+        setByokComparisonKeys(parsed);
+      }
+    } catch { }
   }, []);
 
   useEffect(() => {
@@ -319,6 +471,24 @@ export default function PublicHome() {
     setByokKeys(prev => { const n = { ...prev }; delete n[p]; return n; });
   };
 
+  const handleSaveByokComparisonKey = (provider: "anthropic" | "gemini", key: string) => {
+    setByokComparisonKeys(prev => {
+      const next = { ...prev, [provider]: key };
+      try { localStorage.setItem("resonance_byok_keys", JSON.stringify(next)); } catch { }
+      return next;
+    });
+  };
+
+  const handleClearByokComparisonKey = (provider: "anthropic" | "gemini") => {
+    setByokComparisonKeys(prev => {
+      const next = { ...prev };
+      delete next[provider];
+      try { localStorage.setItem("resonance_byok_keys", JSON.stringify(next)); } catch { }
+      return next;
+    });
+    if (byokComparisonProvider === provider) setByokComparisonProvider(null);
+  };
+
   const handleToggleProvider = (p: ProviderName) => {
     setSelectedProviders(prev => {
       if (prev.includes(p)) {
@@ -367,10 +537,12 @@ export default function PublicHome() {
 
   const prepareRunIfNeeded = async (): Promise<boolean> => {
     try {
+      const byokActive = !!(byokComparisonProvider && byokComparisonKeys[byokComparisonProvider]);
       const res = await fetch("/api/public/prepare-new-run", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(byokActive ? { byokEnabled: true } : {}),
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
@@ -379,6 +551,7 @@ export default function PublicHome() {
           return false;
         }
         if (body.viewOnly && !isAdminRef.current) setViewOnly(true);
+        if (body.message) setError(body.message);
         return false;
       }
       return true;
@@ -755,6 +928,9 @@ export default function PublicHome() {
           ...(notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) ? { notifyEmail: notifyEmail.trim() } : {}),
           ...(disableMemory ? { disableMemory: true } : {}),
           ...(executionMode ? { executionMode } : {}),
+          ...(byokComparisonProvider && byokComparisonKeys[byokComparisonProvider]
+            ? { byokProvider: byokComparisonProvider, byokApiKey: byokComparisonKeys[byokComparisonProvider] }
+            : {}),
           deviceInfo: getDeviceInfo(),
         }),
       });
@@ -796,6 +972,9 @@ export default function PublicHome() {
               ...(notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) ? { notifyEmail: notifyEmail.trim() } : {}),
               ...(disableMemory ? { disableMemory: true } : {}),
               ...(executionMode ? { executionMode } : {}),
+              ...(byokComparisonProvider && byokComparisonKeys[byokComparisonProvider]
+                ? { byokProvider: byokComparisonProvider, byokApiKey: byokComparisonKeys[byokComparisonProvider] }
+                : {}),
               deviceInfo: getDeviceInfo(),
             }),
           });
@@ -939,10 +1118,12 @@ export default function PublicHome() {
     try {
       stopPolling();
       stopComparisonPolling();
+      const byokActive = !!(byokComparisonProvider && byokComparisonKeys[byokComparisonProvider]);
       const prepRes = await fetch("/api/public/prepare-new-run", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(byokActive ? { byokEnabled: true } : {}),
       });
       if (!prepRes.ok) {
         const body = await prepRes.json().catch(() => ({}));
@@ -1339,6 +1520,15 @@ export default function PublicHome() {
                         onSetMultiSelectMode={setMultiSelectMode}
                         adminIntegratedProviders={adminIntegratedProviders}
                       />
+                      {!isAdmin && !multiSelectMode && (
+                        <ByokComparisonPanel
+                          byokComparisonProvider={byokComparisonProvider}
+                          byokComparisonKeys={byokComparisonKeys}
+                          onSelectProvider={setByokComparisonProvider}
+                          onSaveKey={handleSaveByokComparisonKey}
+                          onClearKey={handleClearByokComparisonKey}
+                        />
+                      )}
                       {priorSessions.length > 0 && priorSessions.some(s => s.prompt) && (
                         <div className="space-y-1.5">
                           {priorSessions.some(s => s.prompt) && <div data-testid="prompt-recall-selector" className="relative">

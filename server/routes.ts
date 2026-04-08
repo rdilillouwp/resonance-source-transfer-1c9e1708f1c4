@@ -10718,7 +10718,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
     try {
       if (!(await requireSessionToken(req, res))) return;
       const token = getSessionToken(req) as string;
-      const result = await storage.prepareNewRun(token);
+      const byokEnabled = req.body?.byokEnabled === true;
+      const requiredUses = byokEnabled ? 2 : 1;
+      const result = await storage.prepareNewRun(token, requiredUses);
       if (!result.ok) {
         const status = result.viewOnly ? 403 : result.reason?.includes("in progress") ? 409 : 403;
         return res.status(status).json({ message: result.reason, ...(result.viewOnly ? { viewOnly: true } : {}) });
@@ -10768,7 +10770,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       if (!(await requireSessionToken(req, res))) return;
 
-      const { input, provider = "openai", userApiKey, inputContentType: userContentType, imageData, analysisType: rawAnalysisType, deviceInfo: rawDeviceInfo, executionMode: rawExecutionMode, interactionSignal: rawInteractionSignal } = req.body;
+      const { input, provider = "openai", userApiKey, inputContentType: userContentType, imageData, analysisType: rawAnalysisType, deviceInfo: rawDeviceInfo, executionMode: rawExecutionMode, interactionSignal: rawInteractionSignal, byokProvider: rawByokProvider, byokApiKey: rawByokApiKey } = req.body;
 
       const executionModeUser: "express" | "analyze" | null =
         rawExecutionMode === "express" ? "express" :
@@ -11506,6 +11508,41 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           storage.updateSessionStandardError(session.id, "Standard AI response unavailable.").catch(err2 => console.error(`[standard-output] Failed to save error for session ${session.id}:`, err2));
         }
       })().catch(err => console.error(`[PUBLIC RUN] Unhandled error in standard output IIFE for session ${session.id}:`, err));
+
+      const byokProvider = (rawByokProvider === "anthropic" || rawByokProvider === "gemini") ? rawByokProvider : null;
+      const byokApiKey = typeof rawByokApiKey === "string" ? rawByokApiKey.trim() : null;
+      const isEligibleForByok =
+        !isAdminSession &&
+        byokProvider !== null &&
+        byokApiKey !== null &&
+        byokApiKey.length > 0;
+
+      if (isEligibleForByok) {
+        const byokSessionId = session.id;
+        const byokInput = input;
+        storage.updateSessionAdaptiveIntelligence(byokSessionId, {
+          byokBaseline: {
+            status: "pending",
+            provider: byokProvider as "anthropic" | "gemini",
+            rawText: null,
+            error: null,
+            createdAt: new Date().toISOString(),
+          },
+        }).catch(err => console.error(`[byok-sidecar] Failed to seed pending baseline for session ${byokSessionId}:`, err));
+        void (async () => {
+          try {
+            const { triggerByokBaselineSidecar } = await import("./lib/runtime/byok-sidecar");
+            await triggerByokBaselineSidecar({
+              sessionId: byokSessionId,
+              provider: byokProvider as "anthropic" | "gemini",
+              apiKey: byokApiKey as string,
+              userInput: byokInput,
+            });
+          } catch (err: any) {
+            console.error(`[byok-sidecar] Failed for session ${byokSessionId}:`, err?.message || err);
+          }
+        })();
+      }
 
       let notifyEmail: string | null = null;
       const reqNotifyEmail = typeof req.body.notifyEmail === "string" ? req.body.notifyEmail.trim() : null;
@@ -13089,6 +13126,10 @@ Be specific about content differences, not process details. Do not mention inter
         decisionConvergence = undefined;
       }
 
+      const byokBaseline = (!isAdminViewer && aiData.byokBaseline && typeof aiData.byokBaseline === "object")
+        ? aiData.byokBaseline
+        : undefined;
+
       const responsePayload: Record<string, any> = {
         sessionId,
         status: session.status,
@@ -13123,6 +13164,7 @@ Be specific about content differences, not process details. Do not mention inter
         trustSignals,
         ...(decisionStateAudit ? { decisionStateAudit } : {}),
         ...(decisionConvergence !== undefined ? { decisionConvergence } : {}),
+        ...(byokBaseline !== undefined ? { byokBaseline } : {}),
         selfCorrectionReport: publicWasAutoCorrected && isAdminViewer ? (() => {
           const pubInferredType = publicScDetails?.inferred_task_type ?? null;
           const pubOriginalType = session.analysisType as { categoryId?: string; typeId?: string } | null;

@@ -145,7 +145,7 @@ export interface IStorage {
   unmarkSessionTokenUsed(token: string): Promise<void>;
   tryUnmarkSessionTokenUsed(token: string): Promise<boolean>;
   hasActiveSessionForToken(token: string): Promise<boolean>;
-  prepareNewRun(token: string): Promise<{ ok: boolean; reason?: string; viewOnly?: boolean }>;
+  prepareNewRun(token: string, requiredUses?: number): Promise<{ ok: boolean; reason?: string; viewOnly?: boolean }>;
   incrementInviteCodeUseCount(inviteCodeId: number): Promise<boolean>;
   decrementInviteCodeUseCount(inviteCodeId: number): Promise<boolean>;
   updateInviteCodeMaxUses(id: number, maxUses: number): Promise<InviteCode | null>;
@@ -1552,7 +1552,7 @@ export class DatabaseStorage implements IStorage {
     return activeSessions.length > 0;
   }
 
-  async prepareNewRun(token: string): Promise<{ ok: boolean; reason?: string; viewOnly?: boolean }> {
+  async prepareNewRun(token: string, requiredUses: number = 1): Promise<{ ok: boolean; reason?: string; viewOnly?: boolean }> {
     return await db.transaction(async (tx) => {
       const [userSession] = await tx.select().from(userSessions)
         .where(eq(userSessions.sessionToken, token));
@@ -1576,8 +1576,16 @@ export class DatabaseStorage implements IStorage {
       const [invite] = await tx.select().from(inviteCodes)
         .where(eq(inviteCodes.id, userSession.inviteCodeId));
       if (!invite) return { ok: false, reason: "Invite code not found." };
-      if (invite.maxUses - invite.useCount <= 0) {
+      const remaining = invite.maxUses - invite.useCount;
+      if (remaining <= 0) {
         return { ok: false, reason: "No remaining uses on this invite code.", viewOnly: true };
+      }
+      if (remaining < requiredUses) {
+        return {
+          ok: false,
+          reason: `You need ${requiredUses} uses to run with 3-way comparison, but only ${remaining} remain on your invite code. Disable the comparison or obtain a new invite code.`,
+          viewOnly: remaining === 0,
+        };
       }
 
       await tx.update(userSessions)

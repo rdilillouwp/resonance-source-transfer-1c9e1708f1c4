@@ -1,3 +1,11 @@
+export type ByokBaseline = {
+  status: "ok" | "failed" | "pending";
+  provider: "anthropic" | "gemini";
+  rawText: string | null;
+  error: string | null;
+  createdAt: string;
+};
+
 export const TOTAL_PHASES = 36;
 export const DEFAULT_SECS_PER_PHASE = 15;
 

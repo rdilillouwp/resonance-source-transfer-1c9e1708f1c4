@@ -139,6 +139,13 @@ interface PublicSessionViewData {
     }>;
     executedAtMs: number;
   } | null;
+  byokBaseline?: {
+    status: "ok" | "failed";
+    provider: "anthropic" | "gemini";
+    rawText: string | null;
+    error: string | null;
+    createdAt: string;
+  } | null;
 }
 
 interface ParsedBlock {
@@ -2158,6 +2165,7 @@ export default function SessionView() {
               sessionId={effectiveData.sessionId}
               isPublic={true}
               provider={effectiveData.provider}
+              byokBaseline={effectiveData.byokBaseline ?? undefined}
             />
           </CollapsibleSection>
         )}

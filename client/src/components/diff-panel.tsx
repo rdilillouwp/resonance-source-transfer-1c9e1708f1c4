@@ -1,7 +1,8 @@
 import { useState, useMemo, useEffect } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { ArrowLeftRight, ChevronDown, ChevronUp, Database, Star, Loader2, ThumbsUp, ThumbsDown } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, ChevronUp, Database, Star, Loader2, ThumbsUp, ThumbsDown, AlertTriangle } from "lucide-react";
 import { ObjectiveScorecard } from "./objective-scorecard";
+import type { ByokBaseline } from "@/components/home/types";
 
 interface StructuredAnalysis {
   standard: { pros: string[]; cons: string[]; score: number; outcomeScore?: number; processScore?: number };
@@ -299,7 +300,7 @@ function formatProviderLabel(provider?: string | null): string {
   return map[provider.toLowerCase()] ?? provider;
 }
 
-export function DiffPanel({ baseline, protocol, sessionId, isAdmin, isPublic, provider }: { baseline: string; protocol: string; sessionId: number | null; isAdmin?: boolean; isPublic?: boolean; provider?: string | null }) {
+export function DiffPanel({ baseline, protocol, sessionId, isAdmin, isPublic, provider, byokBaseline }: { baseline: string; protocol: string; sessionId: number | null; isAdmin?: boolean; isPublic?: boolean; provider?: string | null; byokBaseline?: ByokBaseline }) {
   const baselineLabel = formatProviderLabel(provider);
   const [expanded, setExpanded] = useState(false);
   const [aiAnalysis, setAiAnalysis] = useState<string[] | null>(null);
@@ -559,30 +560,76 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin, isPublic, pr
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-white/5">
-        <div className="p-4">
-          <div className="text-xs font-mono text-white/50 uppercase tracking-widest mb-2">{baselineLabel}</div>
-          <p className="text-[12px] font-mono leading-relaxed break-words whitespace-pre-wrap">
-            {isAdmin
-              ? (expanded
-                  ? renderHighlighted(baseline, baselineOnly, "bg-red-900/30 text-red-300/80")
-                  : renderHighlighted(truncate(baseline), baselineOnly, "bg-red-900/30 text-red-300/80"))
-              : renderPlainText(expanded ? baseline : truncate(baseline))}
-          </p>
+      {byokBaseline ? (
+        <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-white/5" data-testid="panel-three-column">
+          <div className="p-4" data-testid="panel-raw-openai">
+            <div className="text-xs font-mono text-white/50 uppercase tracking-widest mb-2">Raw OpenAI Response</div>
+            <p className="text-[12px] font-mono leading-relaxed break-words whitespace-pre-wrap">
+              {isAdmin
+                ? renderHighlighted(expanded ? baseline : truncate(baseline), baselineOnly, "bg-red-900/30 text-red-300/80")
+                : renderPlainText(expanded ? baseline : truncate(baseline))}
+            </p>
+          </div>
+          <div className="p-4" data-testid="panel-byok-baseline">
+            <div className="text-xs font-mono text-white/50 uppercase tracking-widest mb-2">
+              {byokBaseline.provider === "anthropic" ? "Raw Claude Response" : "Raw Gemini Response"}
+            </div>
+            {byokBaseline.status === "pending" ? (
+              <div className="flex items-center gap-1.5 text-xs font-mono text-white/40" data-testid="byok-pending-state">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                <span>Awaiting provider response…</span>
+              </div>
+            ) : byokBaseline.status === "ok" && byokBaseline.rawText ? (
+              <pre className="text-[12px] font-mono leading-relaxed break-words whitespace-pre-wrap text-white/60">
+                {expanded ? byokBaseline.rawText : truncate(byokBaseline.rawText)}
+              </pre>
+            ) : (
+              <div className="flex flex-col gap-1.5" data-testid="byok-error-state">
+                <div className="flex items-center gap-1.5 text-xs font-mono" style={{ color: "rgba(239,68,68,0.65)" }}>
+                  <AlertTriangle className="w-3 h-3 shrink-0" />
+                  <span>Provider unavailable</span>
+                </div>
+                {byokBaseline.error && (
+                  <div className="text-[11px] font-mono text-white/40">{byokBaseline.error}</div>
+                )}
+              </div>
+            )}
+          </div>
+          <div className="p-4" data-testid="panel-resonance-protocol">
+            <div className="text-xs font-mono text-white/50 uppercase tracking-widest mb-2">RESONANCE Protocol Output</div>
+            <p className="text-[12px] font-mono leading-relaxed break-words whitespace-pre-wrap">
+              {isAdmin
+                ? renderHighlighted(expanded ? protocol : truncate(protocol), protocolOnly, "bg-blue-900/30 text-blue-300/80")
+                : renderPlainText(expanded ? protocol : truncate(protocol))}
+            </p>
+          </div>
         </div>
-        <div className="p-4">
-          <div className="text-xs font-mono text-white/50 uppercase tracking-widest mb-2">Resonance Protocol</div>
-          <p className="text-[12px] font-mono leading-relaxed break-words whitespace-pre-wrap">
-            {isAdmin
-              ? (expanded
-                  ? renderHighlighted(protocol, protocolOnly, "bg-blue-900/30 text-blue-300/80")
-                  : renderHighlighted(truncate(protocol), protocolOnly, "bg-blue-900/30 text-blue-300/80"))
-              : renderPlainText(expanded ? protocol : truncate(protocol))}
-          </p>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-white/5">
+          <div className="p-4">
+            <div className="text-xs font-mono text-white/50 uppercase tracking-widest mb-2">{baselineLabel}</div>
+            <p className="text-[12px] font-mono leading-relaxed break-words whitespace-pre-wrap">
+              {isAdmin
+                ? (expanded
+                    ? renderHighlighted(baseline, baselineOnly, "bg-red-900/30 text-red-300/80")
+                    : renderHighlighted(truncate(baseline), baselineOnly, "bg-red-900/30 text-red-300/80"))
+                : renderPlainText(expanded ? baseline : truncate(baseline))}
+            </p>
+          </div>
+          <div className="p-4">
+            <div className="text-xs font-mono text-white/50 uppercase tracking-widest mb-2">Resonance Protocol</div>
+            <p className="text-[12px] font-mono leading-relaxed break-words whitespace-pre-wrap">
+              {isAdmin
+                ? (expanded
+                    ? renderHighlighted(protocol, protocolOnly, "bg-blue-900/30 text-blue-300/80")
+                    : renderHighlighted(truncate(protocol), protocolOnly, "bg-blue-900/30 text-blue-300/80"))
+                : renderPlainText(expanded ? protocol : truncate(protocol))}
+            </p>
+          </div>
         </div>
-      </div>
+      )}
 
-      {(baselineCount > PREVIEW_WORDS || protocolCount > PREVIEW_WORDS) && (
+      {(baselineCount > PREVIEW_WORDS || protocolCount > PREVIEW_WORDS || (byokBaseline?.status === "ok" && byokBaseline.rawText && byokBaseline.rawText.split(/\s+/).length > PREVIEW_WORDS)) && (
         <button
           onClick={() => setExpanded(!expanded)}
           className="w-full py-2 border-t border-white/5 text-xs font-mono text-white/55 hover:text-white/55 transition-colors flex items-center justify-center gap-1"
