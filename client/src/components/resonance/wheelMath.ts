@@ -1,7 +1,7 @@
 import type { CategoryDef, CategoryRingLayout, DataFlowParticle } from "./wheelTypes";
 import {
-  PHASE_CATEGORY_MAP, PHASE_ID_CATEGORY_MAP, CATEGORY_ORDER, RING_START_R, RING_THICKNESS, RING_GAP,
-  CX, CY, PHASE_RING_OUTER_R,
+  PHASE_CATEGORY_MAP, PHASE_ID_CATEGORY_MAP, CATEGORY_ORDER, RING_START_R, RING_GAP,
+  CX, CY, PHASE_RING_OUTER_R, MAX_RING_OUTER_R, MIN_RING_THICKNESS,
 } from "./wheelConfig";
 
 export function getPhaseAngle(index: number, total: number): number {
@@ -42,13 +42,19 @@ export function buildDynamicCategories(activePhaseNums: number[], labels: Record
 }
 
 export function buildCategoryRings(categoryCount: number): CategoryRingLayout[] {
+  if (categoryCount === 0) return [];
+  const availableSpace = MAX_RING_OUTER_R - RING_START_R;
+  const gap = Math.max(3, Math.floor(RING_GAP * 0.4));
+  const totalGap = (categoryCount - 1) * gap;
+  const thickness = Math.max(MIN_RING_THICKNESS, Math.floor((availableSpace - totalGap) / categoryCount));
+  const actualGap = categoryCount > 1 ? Math.floor((availableSpace - thickness * categoryCount) / (categoryCount - 1)) : 0;
   const rings: CategoryRingLayout[] = [];
   for (let i = 0; i < categoryCount; i++) {
-    const innerR = RING_START_R + i * (RING_THICKNESS + RING_GAP);
+    const innerR = RING_START_R + i * (thickness + actualGap);
     rings.push({
       innerR,
-      outerR: innerR + RING_THICKNESS,
-      midR: innerR + RING_THICKNESS / 2,
+      outerR: innerR + thickness,
+      midR: innerR + thickness / 2,
     });
   }
   return rings;

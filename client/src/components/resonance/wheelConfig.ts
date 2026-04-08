@@ -87,6 +87,8 @@ export const VALIDATION_RING_COLOR = { color: "#f59e0b", glow: "rgba(245,158,11,
 export const RING_START_R = 212;
 export const RING_THICKNESS = 35;
 export const RING_GAP = 10;
+export const MAX_RING_OUTER_R = 315;
+export const MIN_RING_THICKNESS = 14;
 
 export const CORE_DECORATION_RADII = [86, 100, 114, 128];
 export const CORE_GRIDLINE_COUNT = 24;

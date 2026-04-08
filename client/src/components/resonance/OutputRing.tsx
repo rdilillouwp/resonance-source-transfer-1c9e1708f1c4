@@ -141,41 +141,28 @@ export function OutputRing({
             })}
 
             {(() => {
-              const totalCats = categories.length || 1;
-              const labelAngle = -Math.PI / 2 + catIdx * (2 * Math.PI / totalCats);
-              const labelDist = ring.outerR + 5;
-              const lx = CX + labelDist * Math.cos(labelAngle);
-              const ly = CY + labelDist * Math.sin(labelAngle);
+              const arcR = ring.outerR + 2;
+              const startA = -Math.PI / 2;
+              const isComplete = (cc?.ratio ?? 0) >= 1;
               const isActive = cc?.active && runState === "running";
               return (
-                <g style={{ transformBox: "fill-box", transformOrigin: "center" }} transform={`rotate(${-ringRotationDeg}, ${CX}, ${CY})`}>
-                  <text x={lx} y={ly}
-                    textAnchor="middle" dominantBaseline="middle"
-                    fontSize={Math.round(10 / pixelScale * 10) / 10} fontFamily="'Orbitron', monospace"
-                    fontWeight="700"
-                    fill={isActive ? catColor.color : cc?.ratio >= 1 ? catColor.color : "#8a9aaa"}
-                    fillOpacity={isActive ? 0.95 : cc?.ratio >= 1 ? 0.80 : 0.55}
-                    letterSpacing={Math.round(1.5 / pixelScale * 10) / 10}
-                    style={{ paintOrder: "stroke", stroke: "rgba(0,0,0,0.85)", strokeWidth: Math.round(3 / pixelScale * 10) / 10, filter: isActive ? `drop-shadow(0 0 2px ${catColor.glow})` : undefined }}
-                    data-testid={`category-ring-label-${cat.name.toLowerCase()}`}>
-                    {cat.name} {cc ? `${cc.done}/${cc.total}` : ""}
-                  </text>
-                </g>
-              );
-            })()}
-
-            {cc && cc.done > 0 && (() => {
-              const arcR = ring.outerR + 1;
-              const startA = -Math.PI / 2;
-              const endA = startA + cc.ratio * 2 * Math.PI;
-              const large = cc.ratio > 0.5 ? 1 : 0;
-              return (
-                <path
-                  d={`M ${CX + arcR * Math.cos(startA)} ${CY + arcR * Math.sin(startA)} A ${arcR} ${arcR} 0 ${large} 1 ${CX + arcR * Math.cos(endA)} ${CY + arcR * Math.sin(endA)}`}
-                  fill="none" stroke={catColor.color}
-                  strokeOpacity={cc.ratio >= 1 ? 0.6 : 0.35}
-                  strokeWidth="1.5" strokeLinecap="round"
-                  style={{ filter: `drop-shadow(0 0 2px ${catColor.glow})` }} />
+                <>
+                  <circle cx={CX} cy={CY} r={arcR}
+                    fill="none" stroke={catColor.color} strokeOpacity={0.08} strokeWidth="2.5" />
+                  {cc && cc.done > 0 && (() => {
+                    const endA = startA + cc.ratio * 2 * Math.PI;
+                    const large = cc.ratio > 0.5 ? 1 : 0;
+                    return (
+                      <path
+                        d={`M ${CX + arcR * Math.cos(startA)} ${CY + arcR * Math.sin(startA)} A ${arcR} ${arcR} 0 ${large} 1 ${CX + arcR * Math.cos(endA)} ${CY + arcR * Math.sin(endA)}`}
+                        fill="none" stroke={catColor.color}
+                        strokeOpacity={isComplete ? 0.85 : isActive ? 0.65 : 0.40}
+                        strokeWidth={isComplete ? "3" : "2"}
+                        strokeLinecap="round"
+                        style={{ filter: `drop-shadow(0 0 ${isComplete ? 4 : 2}px ${catColor.glow})` }} />
+                    );
+                  })()}
+                </>
               );
             })()}
           </g>
