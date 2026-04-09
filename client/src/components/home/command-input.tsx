@@ -6,7 +6,6 @@ import {
   Loader2, Zap, Shield, FileText, Terminal, Clock,
   Upload, XCircle, Mail, ChevronDown, ChevronRight,
   Gauge, Microscope, AlertTriangle, Lightbulb, Sparkles,
-  Target, Layers,
 } from "lucide-react";
 import { useRuntimeStats } from "@/hooks/use-runtime-stats";
 import { useToast } from "@/hooks/use-toast";
@@ -20,9 +19,7 @@ import {
 import { HelpIcon } from "./shared-ui";
 import { AnalysisTypeSelector } from "./analysis-type-selector";
 
-export type RunMode = "focused" | "full_protocol";
-
-export function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, viewOnly, isAdmin, analysisType, setAnalysisType, notifyEmail, setNotifyEmail, disableMemory, setDisableMemory, complexityWarning, onDismissWarning, runMode, setRunMode, inviteRunMode, creditBalance }: {
+export function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, viewOnly, isAdmin, analysisType, setAnalysisType, notifyEmail, setNotifyEmail, disableMemory, setDisableMemory, complexityWarning, onDismissWarning, creditBalance }: {
   input: string; setInput: (v: string) => void;
   onRun: () => void; runState: RunState;
   selectedProvider: ProviderName;
@@ -40,9 +37,6 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
   setDisableMemory?: (v: boolean) => void;
   complexityWarning: string | null;
   onDismissWarning: () => void;
-  runMode: RunMode;
-  setRunMode: (v: RunMode) => void;
-  inviteRunMode?: string | null;
   creditBalance?: number | null;
 }) {
   const isRunning = runState === "running";
@@ -263,41 +257,13 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           </Popover>
         </div>
       )}
-      <div className="px-3 sm:px-5 py-2.5 border-b border-white/5 flex items-center gap-2 sm:gap-3 flex-wrap">
-        <span className="text-sm font-semibold uppercase tracking-wider shrink-0" style={{ color: "rgba(74,222,128,0.65)" }}>Run Mode</span>
-        <HelpIcon testId="help-run-mode" text="Focused uses 2 credits for a targeted, efficient analysis. Full Protocol uses 6 credits for a comprehensive multi-layer examination." />
-        <div className="flex items-center gap-1.5" data-testid="toggle-run-mode">
-          <button
-            data-testid="run-mode-focused"
-            onClick={() => !isRunning && (!inviteRunMode || inviteRunMode === "focused") && setRunMode("focused")}
-            disabled={isRunning || (inviteRunMode !== null && inviteRunMode !== undefined && inviteRunMode !== "focused")}
-            aria-pressed={runMode === "focused"}
-            className={`flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded text-[12px] font-mono tracking-wide transition-all border ${runMode === "focused" ? "border" : "text-white/60 border border-white/10 hover:text-white/75 hover:border-white/20"} disabled:opacity-40 disabled:cursor-not-allowed`}
-            style={runMode === "focused" ? { background: "rgba(74,222,128,0.15)", color: "rgba(74,222,128,0.95)", borderColor: "rgba(74,222,128,0.88)" } : undefined}
-          >
-            <Target className="w-3 h-3" />
-            Focused
-            <span className="ml-1 text-[10px] font-mono opacity-70">2 cr</span>
-          </button>
-          <button
-            data-testid="run-mode-full-protocol"
-            onClick={() => !isRunning && (!inviteRunMode || inviteRunMode === "full_protocol") && setRunMode("full_protocol")}
-            disabled={isRunning || (inviteRunMode !== null && inviteRunMode !== undefined && inviteRunMode !== "full_protocol")}
-            aria-pressed={runMode === "full_protocol"}
-            className={`flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded text-[12px] font-mono tracking-wide transition-all border ${runMode === "full_protocol" ? "border" : "text-white/60 border border-white/10 hover:text-white/75 hover:border-white/20"} disabled:opacity-40 disabled:cursor-not-allowed`}
-            style={runMode === "full_protocol" ? { background: "rgba(0,229,255,0.12)", color: "rgba(0,229,255,0.95)", borderColor: "rgba(0,229,255,0.70)" } : undefined}
-          >
-            <Layers className="w-3 h-3" />
-            Full Protocol
-            <span className="ml-1 text-[10px] font-mono opacity-70">6 cr</span>
-          </button>
-        </div>
-        {creditBalance !== null && creditBalance !== undefined && (
+      {creditBalance !== null && creditBalance !== undefined && (
+        <div className="px-3 sm:px-5 py-2 border-b border-white/5 flex items-center">
           <span className="text-[11px] font-mono ml-auto" style={{ color: "rgba(229,233,240,0.45)" }} data-testid="text-credit-balance">
             Balance: <span className="font-semibold" style={{ color: "rgba(74,222,128,0.80)" }}>{creditBalance} cr</span>
           </span>
-        )}
-      </div>
+        </div>
+      )}
       <div className="px-3 sm:px-5 py-2.5 border-b border-white/5 flex items-center gap-2 sm:gap-3 min-w-0">
         <span className="text-sm font-semibold uppercase tracking-wider shrink-0" style={{ color: "rgba(74,222,128,0.65)" }}>Focus Area</span>
         <HelpIcon testId="help-analysis" text="Choose a specific focus area for targeted analysis depth, or leave on Auto for general analysis. Deeper modes take longer but uncover more." />

@@ -168,7 +168,7 @@ export interface IStorage {
   unmarkSessionTokenUsed(token: string): Promise<void>;
   tryUnmarkSessionTokenUsed(token: string): Promise<boolean>;
   hasActiveSessionForToken(token: string): Promise<boolean>;
-  prepareNewRun(token: string, requiredUses?: number, runMode?: string): Promise<{ ok: boolean; reason?: string; viewOnly?: boolean; creditBalance?: number; creditCost?: number }>;
+  prepareNewRun(token: string, requiredUses?: number): Promise<{ ok: boolean; reason?: string; viewOnly?: boolean; creditBalance?: number; creditCost?: number }>;
 
   listCreditPacks(): Promise<import("@shared/schema").CreditPack[]>;
   getCreditPack(id: number): Promise<import("@shared/schema").CreditPack | undefined>;
@@ -178,7 +178,7 @@ export interface IStorage {
   deductInviteCodeCredits(inviteCodeId: number, creditCost: number): Promise<boolean>;
   decrementInviteCodeUseCount(inviteCodeId: number): Promise<boolean>;
   restoreInviteCodeCredits(inviteCodeId: number, creditCost: number): Promise<void>;
-  restoreRunCredits(inviteCodeId: number, sessionRunMode: string | null): Promise<void>;
+  restoreRunCredits(inviteCodeId: number): Promise<void>;
   updateInviteCodeMaxUses(id: number, maxUses: number): Promise<InviteCode | null>;
   deleteInviteCode(id: number): Promise<void>;
 
@@ -1668,12 +1668,11 @@ export class DatabaseStorage implements IStorage {
       .where(eq(inviteCodes.id, inviteCodeId));
   }
 
-  async restoreRunCredits(inviteCodeId: number, sessionRunMode: string | null): Promise<void> {
+  async restoreRunCredits(inviteCodeId: number): Promise<void> {
     const [invite] = await db.select({ creditGrant: inviteCodes.creditGrant }).from(inviteCodes).where(eq(inviteCodes.id, inviteCodeId));
     if (!invite) return;
     if ((invite.creditGrant ?? 0) > 0) {
-      const creditCost = sessionRunMode === "full_protocol" ? 6 : 2;
-      await this.restoreInviteCodeCredits(inviteCodeId, creditCost);
+      await this.restoreInviteCodeCredits(inviteCodeId, 1);
     } else {
       await this.decrementInviteCodeUseCount(inviteCodeId);
     }
@@ -1731,7 +1730,7 @@ export class DatabaseStorage implements IStorage {
     return activeSessions.length > 0;
   }
 
-  async prepareNewRun(token: string, requiredUses: number = 1, runMode?: string): Promise<{ ok: boolean; reason?: string; viewOnly?: boolean; creditBalance?: number; creditCost?: number }> {
+  async prepareNewRun(token: string, requiredUses: number = 1): Promise<{ ok: boolean; reason?: string; viewOnly?: boolean; creditBalance?: number; creditCost?: number }> {
     return await db.transaction(async (tx) => {
       const [userSession] = await tx.select().from(userSessions)
         .where(eq(userSessions.sessionToken, token));
@@ -1756,17 +1755,12 @@ export class DatabaseStorage implements IStorage {
         .where(eq(inviteCodes.id, userSession.inviteCodeId));
       if (!invite) return { ok: false, reason: "Invite code not found." };
 
-      const resolvedRunMode = runMode || "focused";
-      const creditCost = resolvedRunMode === "full_protocol" ? 6 : 2;
-
+      const creditCost = 1;
       const remaining = invite.maxUses - invite.useCount;
 
       if (invite.creditGrant > 0) {
         if (remaining < creditCost) {
           return { ok: false, reason: "Not enough credits remaining on this invite code.", viewOnly: remaining === 0 };
-        }
-        if (invite.runMode && invite.runMode !== resolvedRunMode) {
-          return { ok: false, reason: `This invite code only unlocks the "${invite.runMode === "focused" ? "Focused" : "Full Protocol"}" mode.` };
         }
         const requiredCredits = requiredUses * creditCost;
         if (remaining < requiredCredits) {
@@ -1784,9 +1778,6 @@ export class DatabaseStorage implements IStorage {
 
       if (remaining <= 0) {
         return { ok: false, reason: "No remaining uses on this invite code.", viewOnly: true };
-      }
-      if (invite.runMode && invite.runMode !== resolvedRunMode) {
-        return { ok: false, reason: `This invite code only unlocks the "${invite.runMode === "focused" ? "Focused" : "Full Protocol"}" mode.` };
       }
       if (remaining < requiredUses) {
         return {

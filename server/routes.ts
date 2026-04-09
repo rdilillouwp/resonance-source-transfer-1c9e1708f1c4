@@ -3925,7 +3925,7 @@ export async function registerRoutes(
                 await storage.tryUnmarkSessionTokenUsed(userSess.sessionToken).catch(() => {});
               }
               if (userSess?.inviteCodeId) {
-                await storage.restoreRunCredits(userSess.inviteCodeId, s.runMode).catch(() => {});
+                await storage.restoreRunCredits(userSess.inviteCodeId).catch(() => {});
               }
             }
           }
@@ -3957,7 +3957,7 @@ export async function registerRoutes(
                   await storage.tryUnmarkSessionTokenUsed(userSess.sessionToken).catch(() => {});
                 }
                 if (userSess?.inviteCodeId) {
-                  await storage.restoreRunCredits(userSess.inviteCodeId, s.runMode).catch(() => {});
+                  await storage.restoreRunCredits(userSess.inviteCodeId).catch(() => {});
                 }
               }
             }
@@ -4907,11 +4907,10 @@ export async function registerRoutes(
   app.post("/api/admin/invites", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;
-      const { label, maxUses, customCode, adaptiveCalibrationEnabled, runMode, creditGrant } = req.body;
+      const { label, maxUses, customCode, adaptiveCalibrationEnabled, creditGrant } = req.body;
       const uses = typeof maxUses === "number" && maxUses >= 1 ? maxUses : 1;
       const calibrationEnabled = typeof adaptiveCalibrationEnabled === "boolean" ? adaptiveCalibrationEnabled : true;
       const trimmedCustom = typeof customCode === "string" ? customCode.trim().toUpperCase() : undefined;
-      const resolvedRunMode: string | null = (runMode === "focused" || runMode === "full_protocol") ? runMode : null;
       const resolvedCreditGrant: number = typeof creditGrant === "number" && creditGrant >= 0 ? creditGrant : 0;
       if (trimmedCustom !== undefined) {
         if (trimmedCustom.length === 0) {
@@ -4924,8 +4923,8 @@ export async function registerRoutes(
           return res.status(400).json({ message: "Custom code can only contain letters, numbers, hyphens, and underscores." });
         }
       }
-      const code = await storage.createInviteCode(label || undefined, uses, trimmedCustom || undefined, calibrationEnabled, resolvedRunMode, resolvedCreditGrant);
-      await storage.createAuditLog({ sessionId: null, action: "admin_invite_created", details: { code: code.code, label: code.label, maxUses: code.maxUses, custom: !!trimmedCustom, adaptiveCalibrationEnabled: calibrationEnabled, runMode: resolvedRunMode, creditGrant: resolvedCreditGrant, timestamp: new Date().toISOString() } });
+      const code = await storage.createInviteCode(label || undefined, uses, trimmedCustom || undefined, calibrationEnabled, null, resolvedCreditGrant);
+      await storage.createAuditLog({ sessionId: null, action: "admin_invite_created", details: { code: code.code, label: code.label, maxUses: code.maxUses, custom: !!trimmedCustom, adaptiveCalibrationEnabled: calibrationEnabled, creditGrant: resolvedCreditGrant, timestamp: new Date().toISOString() } });
       res.status(201).json(code);
     } catch (err: any) {
       if (err.message?.includes("duplicate key") || err.message?.includes("unique constraint") || err.code === "23505") {
@@ -4940,16 +4939,15 @@ export async function registerRoutes(
     try {
       if (!(await requireAdminToken(req, res))) return;
       const id = Number(req.params.id);
-      const { maxUses, runMode, creditGrant } = req.body;
+      const { maxUses, creditGrant } = req.body;
 
       let updated: InviteCode | null = null;
 
-      if (runMode !== undefined || creditGrant !== undefined) {
-        const validRunMode: string | null = (runMode === "focused" || runMode === "full_protocol") ? runMode : null;
+      if (creditGrant !== undefined) {
         const resolvedCreditGrant: number = typeof creditGrant === "number" && creditGrant >= 0 ? Math.floor(creditGrant) : 0;
-        updated = await storage.updateInviteCodeRunMode(id, validRunMode, resolvedCreditGrant);
+        updated = await storage.updateInviteCodeRunMode(id, null, resolvedCreditGrant);
         if (!updated) return res.status(404).json({ message: "Invite code not found" });
-        await storage.createAuditLog({ sessionId: null, action: "admin_invite_run_mode_updated", details: { inviteId: id, runMode: validRunMode, creditGrant: resolvedCreditGrant, timestamp: new Date().toISOString() } });
+        await storage.createAuditLog({ sessionId: null, action: "admin_invite_updated", details: { inviteId: id, creditGrant: resolvedCreditGrant, timestamp: new Date().toISOString() } });
       }
 
       if (maxUses !== undefined) {
@@ -7338,7 +7336,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         if (!anyPassed) {
           const wasMarked = await storage.tryUnmarkSessionTokenUsed(stopToken).catch(err => { console.error(`[SPINE] Failed to unmark session token:`, err); return false; });
           if (wasMarked && stopUserSession?.inviteCodeId) {
-            await storage.restoreRunCredits(stopUserSession.inviteCodeId, session.runMode).catch(err => console.error(`[SPINE] Failed to restore invite code credits:`, err));
+            await storage.restoreRunCredits(stopUserSession.inviteCodeId).catch(err => console.error(`[SPINE] Failed to restore invite code credits:`, err));
           }
         } else {
           const notifyEmail = session.notifyEmail ?? null;
@@ -10674,7 +10672,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       // frontend feature flags). No backend access gate depends on this value.
       const isAdmin = userSession?.isAdmin === true;
       let expiresAt: string | null = null;
-      let inviteRunMode: string | null = null;
       let creditBalance: number | null = null;
       let creditGrant: number = 0;
       if (userSession) {
@@ -10691,7 +10688,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             if (invite.expiresAt) {
               expiresAt = invite.expiresAt.toISOString();
             }
-            inviteRunMode = invite.runMode ?? null;
             creditGrant = invite.creditGrant ?? 0;
             remainingUses = invite.maxUses - invite.useCount;
             if (creditGrant > 0) {
@@ -10708,7 +10704,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         useCount,
         maxUses,
         expiresAt,
-        runMode: inviteRunMode,
         creditBalance,
         creditGrant,
         ...(isAdmin ? { adminIntegratedProviders: getAdminIntegratedProviders() } : {}),
@@ -10777,8 +10772,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
     try {
       if (!(await requireSessionToken(req, res))) return;
       const token = getSessionToken(req) as string;
-      const runMode = typeof req.body?.runMode === "string" && (req.body.runMode === "focused" || req.body.runMode === "full_protocol") ? req.body.runMode : "focused";
-      const result = await storage.prepareNewRun(token, 1, runMode);
+      const result = await storage.prepareNewRun(token, 1);
       if (!result.ok) {
         const status = result.viewOnly ? 403 : result.reason?.includes("in progress") ? 409 : 403;
         return res.status(status).json({ message: result.reason, ...(result.viewOnly ? { viewOnly: true } : {}) });
@@ -10828,9 +10822,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       if (!(await requireSessionToken(req, res))) return;
 
-      const { input, provider = "openai", userApiKey, inputContentType: userContentType, imageData, analysisType: rawAnalysisType, deviceInfo: rawDeviceInfo, executionMode: rawExecutionMode, interactionSignal: rawInteractionSignal, byokProvider: rawByokProvider, byokApiKey: rawByokApiKey, runMode: rawRunMode } = req.body;
-
-      const runMode: "focused" | "full_protocol" = rawRunMode === "full_protocol" ? "full_protocol" : "focused";
+      const { input, provider = "openai", userApiKey, inputContentType: userContentType, imageData, analysisType: rawAnalysisType, deviceInfo: rawDeviceInfo, executionMode: rawExecutionMode, interactionSignal: rawInteractionSignal, byokProvider: rawByokProvider, byokApiKey: rawByokApiKey } = req.body;
 
       const executionModeUser: "express" | "analyze" | null =
         rawExecutionMode === "express" ? "express" :
@@ -11025,19 +11017,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }
       }
 
-      const runCreditCost = runMode === "full_protocol" ? 6 : 2;
-
       if (runToken && !isAdminSession) {
         let runInvite = runUserSession?.inviteCodeId
           ? await storage.getInviteCodeById(runUserSession.inviteCodeId)
           : null;
-
-        if (runInvite?.runMode && runInvite.runMode !== runMode) {
-          return res.status(403).json({
-            message: `This invite code only unlocks the "${runInvite.runMode === "focused" ? "Focused" : "Full Protocol"}" mode.`,
-            viewOnly: false,
-          });
-        }
 
         const claimed = await storage.tryMarkSessionTokenUsed(runToken);
         if (!claimed) {
@@ -11049,7 +11032,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         if (runUserSession?.inviteCodeId) {
           const isCreditGrant = (runInvite?.creditGrant ?? 0) > 0;
           const deducted = isCreditGrant
-            ? await storage.deductInviteCodeCredits(runUserSession.inviteCodeId, runCreditCost)
+            ? await storage.deductInviteCodeCredits(runUserSession.inviteCodeId, 1)
             : await storage.incrementInviteCodeUseCount(runUserSession.inviteCodeId);
           if (!deducted) {
             await storage.unmarkSessionTokenUsed(runToken);
@@ -11096,7 +11079,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         if (runToken && !isAdminSession) {
           await storage.tryUnmarkSessionTokenUsed(runToken).catch(() => {});
           if (runUserSession?.inviteCodeId) {
-            await storage.restoreRunCredits(runUserSession.inviteCodeId, runMode).catch(() => {});
+            await storage.restoreRunCredits(runUserSession.inviteCodeId).catch(() => {});
           }
         }
         return res.status(500).json({ message: "Routing failed. Please try again." });
@@ -11116,7 +11099,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             deviceInfo,
             executionMode: isAdminSession ? "admin" : "user",
             accountId: authAccount?.id ?? null,
-            runMode: isAdminSession ? null : runMode,
+            runMode: null,
           },
           {
             prompt: input,
@@ -11150,7 +11133,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         if (runToken && !isAdminSession) {
           await storage.tryUnmarkSessionTokenUsed(runToken).catch(() => {});
           if (runUserSession?.inviteCodeId) {
-            await storage.restoreRunCredits(runUserSession.inviteCodeId, runMode).catch(() => {});
+            await storage.restoreRunCredits(runUserSession.inviteCodeId).catch(() => {});
           }
         }
         return res.status(500).json({ message: "Failed to initialize session. Please try again." });
@@ -11359,7 +11342,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             const wasUnmarked = await storage.tryUnmarkSessionTokenUsed(runToken).catch(err => { console.error(`[SC] Failed to unmark session token:`, err); return false; });
             let inviteDecremented = false;
             if (wasUnmarked && runUserSession?.inviteCodeId) {
-              await storage.restoreRunCredits(runUserSession.inviteCodeId, runMode).catch(err => { console.error(`[SC] Failed to restore invite code credits:`, err); });
+              await storage.restoreRunCredits(runUserSession.inviteCodeId).catch(err => { console.error(`[SC] Failed to restore invite code credits:`, err); });
               inviteDecremented = true;
             }
             if (wasUnmarked) {
@@ -11652,7 +11635,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           if (!anyPassed) {
             const wasMarked = await storage.tryUnmarkSessionTokenUsed(runToken!).catch(err => { console.error(`[SPINE] Failed to unmark session token:`, err); return false; });
             if (wasMarked && runUserSession?.inviteCodeId) {
-              await storage.restoreRunCredits(runUserSession.inviteCodeId, runMode).catch(err => console.error(`[SPINE] Failed to restore invite code credits:`, err));
+              await storage.restoreRunCredits(runUserSession.inviteCodeId).catch(err => console.error(`[SPINE] Failed to restore invite code credits:`, err));
             }
             console.log(`[PUBLIC RUN] Restored quota on zero-success run, session ${session.id}`);
           }
@@ -11884,7 +11867,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               if (runToken && !isAdminSession) {
                 await storage.tryUnmarkSessionTokenUsed(runToken).catch(() => {});
                 if (runUserSession?.inviteCodeId) {
-                  await storage.restoreRunCredits(runUserSession.inviteCodeId, runMode).catch(() => {});
+                  await storage.restoreRunCredits(runUserSession.inviteCodeId).catch(() => {});
                 }
               }
             }
@@ -11971,10 +11954,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       }
       if (!(await requireSessionToken(req, res))) return;
 
-      const { input, providers: requestedProviders, byokKeys: clientByokKeys = {}, inputContentType: userContentType, imageData, analysisType: rawCompAnalysisType, deviceInfo: rawCompDeviceInfo, runMode: rawCompRunMode } = req.body;
-
-      const compRunMode: "focused" | "full_protocol" = rawCompRunMode === "full_protocol" ? "full_protocol" : "focused";
-      const compRunCreditCost = compRunMode === "full_protocol" ? 6 : 2;
+      const { input, providers: requestedProviders, byokKeys: clientByokKeys = {}, inputContentType: userContentType, imageData, analysisType: rawCompAnalysisType, deviceInfo: rawCompDeviceInfo } = req.body;
 
       const analysisType = rawCompAnalysisType && typeof rawCompAnalysisType === "object"
         && typeof rawCompAnalysisType.categoryId === "string" && typeof rawCompAnalysisType.typeId === "string"
@@ -12062,16 +12042,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       }
 
       if (runToken && !isAdminSession) {
-        if (runUserSession?.inviteCodeId) {
-          const compInvite = await storage.getInviteCodeById(runUserSession.inviteCodeId);
-          if (compInvite?.runMode && compInvite.runMode !== compRunMode) {
-            return res.status(403).json({
-              message: `This invite code only unlocks the "${compInvite.runMode === "focused" ? "Focused" : "Full Protocol"}" mode.`,
-              viewOnly: false,
-            });
-          }
-        }
-
         const claimed = await storage.tryMarkSessionTokenUsed(runToken);
         if (!claimed) {
           return res.status(403).json({
@@ -12083,7 +12053,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           const compInviteForDeduct = await storage.getInviteCodeById(runUserSession.inviteCodeId);
           const compIsCreditGrant = (compInviteForDeduct?.creditGrant ?? 0) > 0;
           const deducted = compIsCreditGrant
-            ? await storage.deductInviteCodeCredits(runUserSession.inviteCodeId, compRunCreditCost)
+            ? await storage.deductInviteCodeCredits(runUserSession.inviteCodeId, 1)
             : await storage.incrementInviteCodeUseCount(runUserSession.inviteCodeId);
           if (!deducted) {
             await storage.unmarkSessionTokenUsed(runToken);
@@ -12140,7 +12110,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           executionMode: isAdminSession ? "admin" : "user",
           displayMode: compInitialDisplayMode,
           accountId: compAuthAccount?.id ?? null,
-          runMode: isAdminSession ? null : compRunMode,
+          runMode: null,
         });
         sessionIds.push(session.id);
 
@@ -12177,7 +12147,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             const wasUnmarked = await storage.tryUnmarkSessionTokenUsed(runToken).catch(err => { console.error(`[SC] Failed to unmark session token:`, err); return false; });
             let inviteDecremented = false;
             if (wasUnmarked && runUserSession?.inviteCodeId) {
-              await storage.restoreRunCredits(runUserSession.inviteCodeId, compRunMode).catch(err => { console.error(`[SC] Failed to restore invite code credits:`, err); });
+              await storage.restoreRunCredits(runUserSession.inviteCodeId).catch(err => { console.error(`[SC] Failed to restore invite code credits:`, err); });
               inviteDecremented = true;
             }
             if (wasUnmarked) {
@@ -12288,7 +12258,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             if (!groupHasAnyPassed) {
               const wasMarked = await storage.tryUnmarkSessionTokenUsed(runToken!).catch(err => { console.error(`[SPINE] Failed to unmark session token:`, err); return false; });
               if (wasMarked && runUserSession?.inviteCodeId) {
-                await storage.restoreRunCredits(runUserSession.inviteCodeId, compRunMode).catch(err => console.error(`[SPINE] Failed to restore invite code credits:`, err));
+                await storage.restoreRunCredits(runUserSession.inviteCodeId).catch(err => console.error(`[SPINE] Failed to restore invite code credits:`, err));
               }
               console.log(`[COMPARISON RUN] Restored quota on zero-execution group failure, group ${comparisonGroupId}`);
             }

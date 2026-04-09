@@ -28,7 +28,7 @@ import { ComparisonPanels } from "@/components/home/comparison-panels";
 import { PhaseExecutionTimeline, ExecutionProofPanel, ExecutionTracePanel } from "@/components/home/execution-panels";
 import { RawPhaseOutputs, SystemModeArtifacts } from "@/components/home/system-mode";
 import { ProviderPanel } from "@/components/home/provider-panel";
-import { CommandInput, type RunMode } from "@/components/home/command-input";
+import { CommandInput } from "@/components/home/command-input";
 import { RuntimeOverviewSection } from "@/components/home/runtime-overview";
 import { PublicSidebar, NAV_ITEMS } from "@/components/home/public-sidebar";
 import { ReviewGate } from "@/components/home/review-gate";
@@ -274,8 +274,6 @@ export default function PublicHome() {
   const [notifyEmail, setNotifyEmail] = useState("");
   const [disableMemory, setDisableMemory] = useState(false);
   const [executionMode, setExecutionMode] = useState<ExecutionMode | null>("analyze");
-  const [runMode, setRunMode] = useState<RunMode>("focused");
-  const [inviteRunMode, setInviteRunMode] = useState<string | null>(null);
   const [creditBalance, setCreditBalance] = useState<number | null>(null);
   const [complexityWarning, setComplexityWarning] = useState<string | null>(null);
   const [interactionSignal, setInteractionSignal] = useState<StructureInteractionSignal | null>(null);
@@ -415,10 +413,6 @@ export default function PublicHome() {
           if (data.useCount !== undefined && data.useCount !== null) setUseCount(data.useCount);
           if (data.maxUses !== undefined && data.maxUses !== null) setMaxUses(data.maxUses);
           if (data.expiresAt) setCodeExpiresAt(data.expiresAt);
-          if (data.runMode) {
-            setInviteRunMode(data.runMode);
-            setRunMode(data.runMode === "full_protocol" ? "full_protocol" : "focused");
-          }
           if (data.creditBalance !== null && data.creditBalance !== undefined) {
             setCreditBalance(data.creditBalance);
           }
@@ -524,7 +518,7 @@ export default function PublicHome() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...(byokActive ? { byokEnabled: true } : {}), runMode }),
+        body: JSON.stringify({ ...(byokActive ? { byokEnabled: true } : {}) }),
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
@@ -917,7 +911,6 @@ export default function PublicHome() {
         body: JSON.stringify({
           input: finalInput,
           provider,
-          runMode,
           ...(userApiKey ? { userApiKey } : {}),
           ...(effectiveContentType ? { inputContentType: effectiveContentType } : {}),
           ...(imageData ? { imageData } : {}),
@@ -962,7 +955,6 @@ export default function PublicHome() {
             body: JSON.stringify({
               input: finalInput,
               provider,
-              runMode,
               ...(userApiKey ? { userApiKey } : {}),
               ...(effectiveContentType ? { inputContentType: effectiveContentType } : {}),
               ...(imageData ? { imageData } : {}),
@@ -1156,7 +1148,7 @@ export default function PublicHome() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...(byokActive ? { byokEnabled: true } : {}), runMode }),
+        body: JSON.stringify({ ...(byokActive ? { byokEnabled: true } : {}) }),
       });
       if (!prepRes.ok) {
         const body = await prepRes.json().catch(() => ({}));
@@ -1598,7 +1590,7 @@ export default function PublicHome() {
                           </div>}
                         </div>
                       )}
-                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState === "idle" && preScanLoading ? "running" : runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail} disableMemory={disableMemory} setDisableMemory={setDisableMemory} complexityWarning={complexityWarning} onDismissWarning={() => setComplexityWarning(null)} runMode={runMode} setRunMode={setRunMode} inviteRunMode={inviteRunMode} creditBalance={creditBalance} />
+                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState === "idle" && preScanLoading ? "running" : runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail} disableMemory={disableMemory} setDisableMemory={setDisableMemory} complexityWarning={complexityWarning} onDismissWarning={() => setComplexityWarning(null)} creditBalance={creditBalance} />
                       {showPreScan && preScanQuestions.length > 0 && (
                         <div
                           data-testid="panel-pre-scan"
