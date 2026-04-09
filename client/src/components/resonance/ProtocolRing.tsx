@@ -156,8 +156,8 @@ export function ProtocolRingSegments({
               const lx = CX + labelR * Math.cos(midA);
               const ly = CY + labelR * Math.sin(midA);
               const counterRotDeg = (-wheelRotation * 180) / Math.PI;
-              const labelColor = isActive ? "#00e5ff" : isComplete ? "#00b8d4" : isError ? "#8B0000" : "#8B7355";
-              const labelOpacity = isActive ? 0.85 : isComplete ? 0.6 : isError ? 0.7 : 0.25;
+              const labelColor = isActive ? "#00e5ff" : isComplete ? "#e0f7fa" : isError ? "#8B0000" : "#8B7355";
+              const labelOpacity = isActive ? 0.85 : isComplete ? 0.95 : isError ? 0.7 : 0.25;
               return (
                 <text
                   x={lx} y={ly}

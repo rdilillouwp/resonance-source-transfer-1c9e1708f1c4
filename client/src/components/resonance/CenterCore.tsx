@@ -122,6 +122,7 @@ export function CenterCoreHTML({ runState, scale, sigilPulse, torquePulse, heart
         transform: sigilPulse ? "scale(1.04)" : torquePulse ? "scale(0.97)" : "scale(1)",
         transition: "transform 0.15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s ease-in-out, border-color 0.3s ease-in-out",
         cursor: onCenterClick ? "pointer" : undefined,
+        touchAction: "none",
       }}
       onClick={onCenterClick}
       onKeyDown={onCenterClick ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onCenterClick(); } } : undefined}
