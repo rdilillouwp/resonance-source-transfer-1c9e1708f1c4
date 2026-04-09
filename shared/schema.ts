@@ -76,6 +76,7 @@ export const sessions = pgTable("sessions", {
   resonanceRating: real("resonance_rating"),
   objectiveScores: json("objective_scores").$type<ObjectiveScoresData>(),
   executionMode: text("execution_mode").notNull().default("user"),
+  runMode: text("run_mode"),
   executionPath: text("execution_path"),
   notifyEmail: text("notify_email"),
   displayMode: text("display_mode").default("STANDARD"),
@@ -157,6 +158,8 @@ export const inviteCodes = pgTable("invite_codes", {
   useCount: integer("use_count").notNull().default(0),
   adaptiveCalibrationEnabled: boolean("adaptive_calibration_enabled").notNull().default(true),
   referralSlug: text("referral_slug").unique(),
+  runMode: text("run_mode"),
+  creditGrant: integer("credit_grant").notNull().default(0),
   createdAt: timestamp("created_at").defaultNow(),
   expiresAt: timestamp("expires_at").$defaultFn(() => new Date(Date.now() + 5 * 24 * 60 * 60 * 1000)),
 });
@@ -352,7 +355,20 @@ export const protocolTiers = pgTable("protocol_tiers", {
   name: text("name").notNull(),
   phaseRange: text("phase_range").notNull(),
   creditCost: integer("credit_cost").notNull(),
+  description: text("description"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const creditPacks = pgTable("credit_packs", {
+  id: serial("id").primaryKey(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  credits: integer("credits").notNull(),
+  priceCents: integer("price_cents").notNull(),
+  isActive: boolean("is_active").notNull().default(true),
+  displayOrder: integer("display_order").notNull().default(0),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
 export const billingEvents = pgTable("billing_events", {
@@ -379,6 +395,9 @@ export const insertBillingApiKeySchema = createInsertSchema(billingApiKeys).omit
 export const insertProtocolTierSchema = createInsertSchema(protocolTiers).omit({ id: true, createdAt: true });
 export const insertBillingEventSchema = createInsertSchema(billingEvents).omit({ id: true, createdAt: true });
 export const insertCreditsLedgerSchema = createInsertSchema(creditsLedger).omit({ id: true, createdAt: true });
+export const insertCreditPackSchema = createInsertSchema(creditPacks).omit({ id: true, createdAt: true, updatedAt: true });
+export type CreditPack = typeof creditPacks.$inferSelect;
+export type InsertCreditPack = z.infer<typeof insertCreditPackSchema>;
 
 export const insertIpIntelligenceSchema = createInsertSchema(ipIntelligence).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertUserProfileSchema = createInsertSchema(userProfiles).omit({ id: true, createdAt: true, updatedAt: true });

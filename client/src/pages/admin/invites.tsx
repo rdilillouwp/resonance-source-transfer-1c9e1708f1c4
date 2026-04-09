@@ -22,6 +22,8 @@ interface InviteCode {
   expiresAt: string | null;
   isExpired?: boolean;
   isFullyUsed?: boolean;
+  runMode?: string | null;
+  creditGrant?: number;
 }
 
 interface InviteSession {
@@ -677,6 +679,8 @@ export default function AdminInvites() {
   const [maxUses, setMaxUses] = useState("");
   const [customCode, setCustomCode] = useState("");
   const [recipientEmail, setRecipientEmail] = useState("");
+  const [inviteRunMode, setInviteRunMode] = useState<"" | "focused" | "full_protocol">("");
+  const [creditGrant, setCreditGrant] = useState("");
   const [templateCode, setTemplateCode] = useState<{ code: string; maxUses: number; expiresAt: string | null } | null>(null);
   const [templateRecipient, setTemplateRecipient] = useState("");
   const [graphicCode, setGraphicCode] = useState<{ code: string; label: string | null; maxUses: number; expiresAt: string | null } | null>(null);
@@ -723,6 +727,9 @@ export default function AdminInvites() {
       if (isNaN(parsedMaxUses) || parsedMaxUses < 1) throw new Error("Max uses must be at least 1");
       const body: Record<string, unknown> = { label: label.trim() || undefined, maxUses: parsedMaxUses, adaptiveCalibrationEnabled: requiresIntake };
       if (customCode.trim()) body.customCode = customCode.trim();
+      if (inviteRunMode) body.runMode = inviteRunMode;
+      const parsedCreditGrant = parseInt(creditGrant, 10);
+      if (!isNaN(parsedCreditGrant) && parsedCreditGrant > 0) body.creditGrant = parsedCreditGrant;
       const res = await adminFetch("/api/admin/invites", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -746,6 +753,8 @@ export default function AdminInvites() {
         setMaxUses("");
         setCustomCode("");
         setRecipientEmail("");
+        setInviteRunMode("");
+        setCreditGrant("");
         toast({ title: "Code generated", description: `Code: ${code.code}` });
       }
     },
@@ -1253,6 +1262,34 @@ export default function AdminInvites() {
             className={`w-full ${inputClass}`}
           />
         </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <label className="text-xs font-mono text-white/55">Run Mode <span className="text-white/55">(optional – leave blank to allow both)</span></label>
+            <select
+              data-testid="select-invite-run-mode"
+              value={inviteRunMode}
+              onChange={e => setInviteRunMode(e.target.value as "" | "focused" | "full_protocol")}
+              className={`w-full ${inputClass}`}
+            >
+              <option value="">Both modes allowed</option>
+              <option value="focused">Focused only (2 cr)</option>
+              <option value="full_protocol">Full Protocol only (6 cr)</option>
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-mono text-white/55">Credit Grant <span className="text-white/55">(0 = use-count based)</span></label>
+            <input
+              data-testid="input-invite-credit-grant"
+              type="number"
+              min={0}
+              placeholder="e.g. 10, 30, 100"
+              value={creditGrant}
+              onChange={e => setCreditGrant(e.target.value)}
+              className={`w-full ${inputClass}`}
+              style={{ fontSize: "16px" }}
+            />
+          </div>
+        </div>
         {!personalized && (
           <div className="space-y-1.5">
             <label className="text-xs font-mono text-white/55">Recipient <span className="text-white/55">(optional, name or email for the invite template)</span></label>
@@ -1566,8 +1603,20 @@ export default function AdminInvites() {
                             <CopyButton text={code.code} />
                           </span>
                         </div>
-                        <div className="text-xs font-mono text-white/50 truncate">
-                          {code.label || <span className="text-white/55 italic">No label</span>}
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-mono text-white/50 truncate">
+                            {code.label || <span className="text-white/55 italic">No label</span>}
+                          </span>
+                          {code.runMode && (
+                            <Badge variant="outline" className={`h-3.5 px-1 text-[9px] font-mono shrink-0 ${code.runMode === "full_protocol" ? "text-cyan-400/70 border-cyan-500/20" : "text-green-400/70 border-green-500/20"}`}>
+                              {code.runMode === "full_protocol" ? "FULL" : "FOCUSED"}
+                            </Badge>
+                          )}
+                          {code.creditGrant && code.creditGrant > 0 ? (
+                            <Badge variant="outline" className="h-3.5 px-1 text-[9px] font-mono shrink-0 text-amber-400/70 border-amber-500/20">
+                              {code.creditGrant}cr
+                            </Badge>
+                          ) : null}
                         </div>
                         <div className="space-y-1 min-w-[100px]" onClick={(e) => e.stopPropagation()}>
                           <div className="flex items-center justify-between gap-2 text-xs font-mono">

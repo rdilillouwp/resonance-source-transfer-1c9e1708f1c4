@@ -1,13 +1,10 @@
 import { WolfPageHeader } from "@/components/wolf-page-header";
 import { useState, useMemo } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
-import { queryClient, adminFetch } from "@/lib/queryClient";
+import { useQuery } from "@tanstack/react-query";
+import { adminFetch } from "@/lib/queryClient";
 import { api } from "@shared/routes";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Loader2, DollarSign, TrendingUp, Zap, Save } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
+import { Loader2, DollarSign, TrendingUp, Zap, Target, Layers } from "lucide-react";
 
 type TierCost = {
   tier: string;
@@ -26,25 +23,11 @@ type ProtocolTier = {
   name: string;
   phaseRange: string;
   creditCost: number;
+  description?: string;
 };
-
-type TierOverride = {
-  creditCost: string;
-};
-
-const DEFAULT_TIERS: { tierName: string; phaseRange: string; description: string }[] = [
-  { tierName: "intake", phaseRange: "1-5", description: "Initial content intake and preprocessing" },
-  { tierName: "analysis", phaseRange: "6-10", description: "Deep analysis and pattern recognition" },
-  { tierName: "synthesis", phaseRange: "11-16", description: "Synthesis and cross-referencing" },
-  { tierName: "output", phaseRange: "17-21", description: "Final output generation and formatting" },
-];
-
-const inputCls = "bg-white/[0.04] border border-white/10 rounded-md px-3 py-2 text-sm font-mono text-white/70 placeholder:text-white/50 focus:outline-none focus:border-amber-500/30 transition-colors w-full";
 
 export default function BillingPricing() {
-  const { toast } = useToast();
   const [markupPct, setMarkupPct] = useState(30);
-  const [overrides, setOverrides] = useState<Record<string, TierOverride>>({});
 
   const { data: costData, isLoading: costsLoading, error: costsError } = useQuery<{ tierCosts: TierCost[]; inputRate: number; outputRate: number }>({
     queryKey: [api.admin.billing.tierCosts.get.path],
@@ -65,33 +48,14 @@ export default function BillingPricing() {
     },
   });
 
-  const saveTierMutation = useMutation({
-    mutationFn: async (data: { slug: string; name: string; phaseRange: string; creditCost: string }) => {
-      const res = await adminFetch("/api/admin/billing/tiers", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
-      if (!res.ok) throw new Error("Failed to save tier");
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [api.admin.billing.tiers.list.path] });
-      toast({ title: "Tier pricing saved" });
-    },
-    onError: (err: Error) => toast({ title: "Error", description: err.message, variant: "destructive" }),
-  });
-
   const tierCostMap = useMemo(() => {
     const map = new Map<string, TierCost>();
     costData?.tierCosts.forEach(tc => map.set(tc.tier, tc));
     return map;
   }, [costData]);
 
-  const savedTierMap = useMemo(() => {
-    const map = new Map<string, ProtocolTier>();
-    savedTiers.forEach(t => map.set(t.slug, t));
-    return map;
+  const activeModes = useMemo(() => {
+    return savedTiers.filter(t => t.slug === "focused" || t.slug === "full_protocol");
   }, [savedTiers]);
 
   const isLoading = costsLoading || tiersLoading;
@@ -100,37 +64,36 @@ export default function BillingPricing() {
     return Math.round(avgCost * (1 + markupPct / 100) * 10000) / 10000;
   }
 
-  function getOverride(tierName: string): TierOverride {
-    if (overrides[tierName]) return overrides[tierName];
-    const saved = savedTierMap.get(tierName);
-    if (saved) return { creditCost: String(saved.creditCost) };
-    return { creditCost: "1" };
-  }
-
-  function updateOverride(tierName: string, field: keyof TierOverride, value: string) {
-    setOverrides(prev => ({
-      ...prev,
-      [tierName]: { ...getOverride(tierName), [field]: value },
-    }));
-  }
-
-  function handleSaveTier(dt: typeof DEFAULT_TIERS[0]) {
-    const ov = getOverride(dt.tierName);
-    saveTierMutation.mutate({
-      slug: dt.tierName,
-      name: dt.tierName,
-      phaseRange: dt.phaseRange,
-      creditCost: ov.creditCost,
-    });
-  }
-
-  function handleSaveAll() {
-    DEFAULT_TIERS.forEach(dt => handleSaveTier(dt));
-  }
+  const modeConfig = [
+    { slug: "focused", label: "Focused Mode", color: "green", icon: Target, creditCost: 2, phaseRange: "1-12", description: "Targeted, efficient analysis" },
+    { slug: "full_protocol", label: "Full Protocol Mode", color: "cyan", icon: Layers, creditCost: 6, phaseRange: "1-24", description: "Comprehensive multi-layer examination" },
+  ];
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
-      <WolfPageHeader title="Pricing" subtitle="Cost analysis per protocol tier with configurable markup" icon={DollarSign} />
+      <WolfPageHeader title="Pricing" subtitle="Cost analysis per run mode with configurable markup" icon={DollarSign} />
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {modeConfig.map(mode => {
+          const Icon = mode.icon;
+          const savedTier = activeModes.find(t => t.slug === mode.slug);
+          return (
+            <Card key={mode.slug} className={`glass-panel bg-gradient-to-br from-${mode.color}-500/10 to-transparent`} data-testid={`card-mode-${mode.slug}`}>
+              <CardContent className="p-4">
+                <div className="flex items-center gap-2 mb-2">
+                  <Icon className={`w-4 h-4 text-${mode.color}-400/70`} />
+                  <span className="text-xs font-mono text-white/55 uppercase tracking-wider">{mode.label}</span>
+                </div>
+                <p className={`text-2xl font-mono font-bold text-${mode.color}-400`}>
+                  {savedTier?.creditCost ?? mode.creditCost} <span className="text-base text-white/50 font-normal">credits</span>
+                </p>
+                <p className="text-xs font-mono text-white/40 mt-1">{savedTier?.description ?? mode.description}</p>
+                <p className="text-xs font-mono text-white/30 mt-1">Phases {savedTier?.phaseRange ?? mode.phaseRange}</p>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
 
       {isLoading ? (
         <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-accent" data-testid="loader-pricing" /></div>
@@ -174,47 +137,28 @@ export default function BillingPricing() {
             </div>
           )}
 
-          <Card className="glass-panel overflow-hidden" data-testid="table-tier-costs">
-            <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-white/50" />
-                <span className="text-sm font-mono text-white/75">Cost Breakdown by Protocol Tier</span>
-              </div>
-              <Button
-                size="sm"
-                className="font-mono text-xs gap-1.5"
-                onClick={handleSaveAll}
-                disabled={saveTierMutation.isPending}
-                data-testid="button-save-all-tiers"
-              >
-                {saveTierMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
-                Save All
-              </Button>
+          <Card className="glass-panel overflow-hidden" data-testid="table-mode-costs">
+            <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-white/50" />
+              <span className="text-sm font-mono text-white/75">Cost Breakdown by Run Mode</span>
             </div>
 
             <div className="divide-y divide-white/5">
-              {DEFAULT_TIERS.map(dt => {
-                const cost = tierCostMap.get(dt.tierName);
-                const ov = getOverride(dt.tierName);
-                const savedTier = savedTierMap.get(dt.tierName);
+              {modeConfig.map(mode => {
+                const cost = tierCostMap.get(mode.slug);
                 const suggested = cost ? getSuggestedPrice(cost.avgCostPerParse) : 0;
 
                 return (
-                  <div key={dt.tierName} className="p-4 hover:bg-white/[0.02] transition-colors" data-testid={`tier-row-${dt.tierName}`}>
+                  <div key={mode.slug} className="p-4 hover:bg-white/[0.02] transition-colors" data-testid={`mode-row-${mode.slug}`}>
                     <div className="flex items-start justify-between gap-4 flex-wrap">
                       <div className="flex-1 min-w-[200px]">
                         <div className="flex items-center gap-2 mb-1">
-                          <span className="font-mono text-sm font-bold text-white/80 uppercase">{dt.tierName}</span>
-                          <Badge variant="outline" className="h-4 px-1.5 text-xs font-mono text-white/55 border-white/10">
-                            Phases {dt.phaseRange}
-                          </Badge>
-                          {savedTier && (
-                            <Badge variant="outline" className="h-4 px-1.5 text-xs font-mono text-green-400/60 border-green-500/20 bg-green-950/20">
-                              SAVED
-                            </Badge>
-                          )}
+                          <span className="font-mono text-sm font-bold text-white/80 uppercase">{mode.label}</span>
+                          <span className={`text-xs font-mono px-1.5 py-0.5 rounded border ${mode.color === "green" ? "text-green-400/60 border-green-500/20 bg-green-950/20" : "text-cyan-400/60 border-cyan-500/20 bg-cyan-950/20"}`}>
+                            {mode.creditCost}cr
+                          </span>
                         </div>
-                        <p className="text-xs font-mono text-white/55">{dt.description}</p>
+                        <p className="text-xs font-mono text-white/55">{mode.description}</p>
 
                         {cost ? (
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
@@ -236,39 +180,14 @@ export default function BillingPricing() {
                             </div>
                           </div>
                         ) : (
-                          <p className="text-xs font-mono text-white/55 mt-2">No execution data available yet.</p>
+                          <p className="text-xs font-mono text-white/55 mt-2">No execution data available yet for this mode.</p>
                         )}
 
                         {cost && suggested > 0 && (
                           <div className="mt-2 text-xs font-mono text-amber-400/50">
-                            Suggested price at {markupPct}% markup: <span className="text-amber-400/80">${suggested.toFixed(4)}</span>
+                            Suggested price at {markupPct}% markup: <span className="text-amber-400/80">${suggested.toFixed(4)}</span> per run
                           </div>
                         )}
-                      </div>
-
-                      <div className="flex items-end gap-3 shrink-0">
-                        <div className="space-y-1">
-                          <label className="text-xs font-mono text-white/55 uppercase">Credit Cost</label>
-                          <input
-                            data-testid={`input-tier-credits-${dt.tierName}`}
-                            type="number"
-                            step="1"
-                            min="0"
-                            value={ov.creditCost}
-                            onChange={e => updateOverride(dt.tierName, "creditCost", e.target.value)}
-                            className={`${inputCls} w-24`}
-                          />
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="font-mono text-xs h-9"
-                          onClick={() => handleSaveTier(dt)}
-                          disabled={saveTierMutation.isPending}
-                          data-testid={`button-save-tier-${dt.tierName}`}
-                        >
-                          <Save className="w-3 h-3" />
-                        </Button>
                       </div>
                     </div>
                   </div>
@@ -304,7 +223,7 @@ export default function BillingPricing() {
                     </p>
                   </div>
                   <div>
-                    <span className="text-xs font-mono text-white/50 uppercase">Avg Cost All Tiers</span>
+                    <span className="text-xs font-mono text-white/50 uppercase">Avg Cost All Modes</span>
                     <p className="text-sm font-mono font-bold text-green-400/80">
                       ${(costData.tierCosts.reduce((s, t) => s + t.avgCostPerParse, 0) / Math.max(costData.tierCosts.length, 1)).toFixed(4)}
                     </p>
@@ -315,7 +234,7 @@ export default function BillingPricing() {
           )}
 
           <p className="text-xs font-mono text-white/55 text-center pb-4">
-            Cost data based on audit logs and configured model rates. Adjust markup slider and override prices as needed.
+            Cost data based on audit logs and configured model rates. Adjust markup slider to calculate suggested pricing per mode.
           </p>
         </>
       )}

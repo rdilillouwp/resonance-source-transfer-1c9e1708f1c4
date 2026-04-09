@@ -6,7 +6,7 @@ import { api } from "@shared/routes";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { Loader2, Package, Plus, Save, X, Pencil, UserPlus, CreditCard, Shield } from "lucide-react";
+import { Loader2, Package, Plus, Save, X, Pencil, UserPlus, CreditCard, Shield, Coins, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 type Plan = {
@@ -363,6 +363,181 @@ function SubscribeOrgForm({ plans, onClose }: { plans: Plan[]; onClose: () => vo
   );
 }
 
+type CreditPack = {
+  id: number;
+  slug: string;
+  name: string;
+  credits: number;
+  priceCents: number;
+  isActive: boolean;
+  displayOrder: number;
+};
+
+function CreditPacksSection() {
+  const { toast } = useToast();
+  const [showForm, setShowForm] = useState(false);
+  const [newSlug, setNewSlug] = useState("");
+  const [newName, setNewName] = useState("");
+  const [newCredits, setNewCredits] = useState("");
+  const [newPrice, setNewPrice] = useState("");
+  const [newActive, setNewActive] = useState(true);
+
+  const { data: packs = [], isLoading } = useQuery<CreditPack[]>({
+    queryKey: ["/api/admin/billing/credit-packs"],
+    queryFn: async () => {
+      const res = await adminFetch("/api/admin/billing/credit-packs");
+      if (!res.ok) throw new Error("Failed");
+      return res.json();
+    },
+  });
+
+  const createMutation = useMutation({
+    mutationFn: async () => {
+      const priceFloat = parseFloat(newPrice.trim());
+      if (isNaN(priceFloat) || priceFloat <= 0) throw new Error("Price must be a positive number (e.g. 19.00)");
+      const res = await adminFetch("/api/admin/billing/credit-packs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          slug: newSlug.trim(),
+          name: newName.trim(),
+          credits: parseInt(newCredits),
+          priceCents: Math.round(priceFloat * 100),
+          isActive: newActive,
+          displayOrder: packs.length,
+        }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({ message: "Failed" }));
+        throw new Error(d.message);
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/billing/credit-packs"] });
+      toast({ title: "Credit pack created" });
+      setShowForm(false);
+      setNewSlug(""); setNewName(""); setNewCredits(""); setNewPrice("");
+    },
+    onError: (err: Error) => toast({ title: "Error", description: err.message, variant: "destructive" }),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      const res = await adminFetch(`/api/admin/billing/credit-packs/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Failed");
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/billing/credit-packs"] });
+      toast({ title: "Credit pack removed" });
+    },
+    onError: (err: Error) => toast({ title: "Error", description: err.message, variant: "destructive" }),
+  });
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Coins className="w-4 h-4 text-amber-400/60" />
+          <span className="text-xs font-mono text-white/55 uppercase tracking-widest">Credit Packs ({packs.length})</span>
+        </div>
+        <Button size="sm" className="font-mono text-xs gap-1.5" onClick={() => setShowForm(!showForm)} data-testid="button-new-credit-pack">
+          <Plus className="w-3.5 h-3.5" /> New Pack
+        </Button>
+      </div>
+
+      {showForm && (
+        <Card className="glass-panel" style={{ border: "1px solid rgba(251,191,36,0.15)" }} data-testid="form-credit-pack">
+          <CardContent className="p-5 space-y-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-xs font-mono text-white/55">Slug</label>
+                <input data-testid="input-pack-slug" value={newSlug} onChange={e => setNewSlug(e.target.value)} placeholder="starter" className={inputCls} />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-mono text-white/55">Name</label>
+                <input data-testid="input-pack-name" value={newName} onChange={e => setNewName(e.target.value)} placeholder="Starter" className={inputCls} />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-mono text-white/55">Credits</label>
+                <input data-testid="input-pack-credits" type="number" value={newCredits} onChange={e => setNewCredits(e.target.value)} placeholder="10" className={inputCls} />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-mono text-white/55">Price ($)</label>
+                <input data-testid="input-pack-price" value={newPrice} onChange={e => setNewPrice(e.target.value)} placeholder="19.00" className={inputCls} />
+              </div>
+            </div>
+            <div className="flex items-center justify-between">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" checked={newActive} onChange={e => setNewActive(e.target.checked)} className="accent-amber-500" data-testid="checkbox-pack-active" />
+                <span className="text-xs font-mono text-white/55">Active</span>
+              </label>
+              <div className="flex items-center gap-2">
+                <Button size="sm" variant="ghost" onClick={() => setShowForm(false)} className="font-mono text-xs"><X className="w-3 h-3" /></Button>
+                <Button size="sm" onClick={() => createMutation.mutate()} disabled={createMutation.isPending || !newSlug || !newName || !newCredits || !newPrice} className="font-mono text-xs gap-1.5" data-testid="button-save-credit-pack">
+                  {createMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                  Create Pack
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {isLoading ? (
+        <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin text-amber-400" /></div>
+      ) : packs.length === 0 ? (
+        <Card className="glass-panel">
+          <CardContent className="p-6 text-center">
+            <Coins className="w-6 h-6 text-white/10 mx-auto mb-2" />
+            <p className="text-sm font-mono text-white/50">No credit packs yet.</p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-2">
+          {packs.map(pack => (
+            <Card key={pack.id} className="glass-panel" style={{ border: "1px solid rgba(251,191,36,0.08)" }} data-testid={`card-credit-pack-${pack.slug}`}>
+              <CardContent className="p-4">
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3 flex-1 min-w-0">
+                    <Coins className="w-4 h-4 text-amber-400/60 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono text-sm font-bold text-white/80">{pack.name}</span>
+                        <Badge variant="outline" className="h-4 px-1.5 text-xs font-mono text-white/50 border-white/10">{pack.slug}</Badge>
+                        <Badge variant="outline" className={`h-4 px-1.5 text-xs font-mono ${pack.isActive ? "text-green-400 border-green-500/25" : "text-red-400 border-red-500/25"}`}>
+                          {pack.isActive ? "ACTIVE" : "INACTIVE"}
+                        </Badge>
+                      </div>
+                      <div className="flex items-center gap-3 mt-1 text-xs font-mono text-white/55">
+                        <span className="text-amber-400 font-bold">{pack.credits} credits</span>
+                        <span>·</span>
+                        <span className="text-green-400/80">${(pack.priceCents / 100).toFixed(2)}</span>
+                        <span>·</span>
+                        <span className="text-white/40">${(pack.priceCents / 100 / pack.credits).toFixed(2)}/cr</span>
+                      </div>
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="font-mono text-xs text-red-400/60 hover:text-red-400 hover:bg-red-500/10"
+                    onClick={() => deleteMutation.mutate(pack.id)}
+                    disabled={deleteMutation.isPending}
+                    data-testid={`button-delete-pack-${pack.slug}`}
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function BillingPlans() {
   const [showEditor, setShowEditor] = useState(false);
   const [editingPlan, setEditingPlan] = useState<Plan | undefined>(undefined);
@@ -470,7 +645,12 @@ export default function BillingPlans() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
-      <WolfPageHeader title="Subscription Plans" subtitle="Configure Spark, Arc, and Resonance plan parameters" icon={Package} />
+      <WolfPageHeader title="Legacy Subscription Plans" subtitle="Retained for reference only — credit packs are the active billing model" icon={Package} />
+      <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3" data-testid="banner-legacy-plans">
+        <p className="text-sm font-mono text-amber-400/90">
+          <span className="font-bold">Deprecated:</span> Subscription plan management has been replaced by credit packs. This page is retained for data reference only. New users should purchase credit packs from the Pricing &amp; Credits tab.
+        </p>
+      </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="glass-panel bg-gradient-to-br from-violet-500/10 to-transparent" data-testid="stat-total-plans">
@@ -662,6 +842,10 @@ export default function BillingPlans() {
           ))}
         </div>
       )}
+
+      <div className="border-t border-white/5 pt-8">
+        <CreditPacksSection />
+      </div>
     </div>
   );
 }

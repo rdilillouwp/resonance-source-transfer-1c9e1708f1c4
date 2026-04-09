@@ -14,8 +14,8 @@ const TABS = [
   { value: "orgs", label: "Organizations", icon: Building2, description: "Companies and teams that have access to the API" },
   { value: "keys", label: "API Keys", icon: KeyRound, description: "Active API keys and their usage status" },
   { value: "usage", label: "Usage & Billing", icon: BarChart3, description: "Token consumption and cost tracking by organization" },
-  { value: "pricing", label: "Pricing", icon: Tags, description: "Set per-token pricing for input and output" },
-  { value: "plans", label: "Plans", icon: Package, description: "Subscription tiers and their included features" },
+  { value: "pricing", label: "Pricing & Credits", icon: Tags, description: "Credit packs, run-mode pricing, and token cost configuration" },
+  { value: "plans", label: "Legacy Plans", icon: Package, description: "Legacy subscription plan configuration (deprecated — credit packs replace this)" },
 ] as const;
 
 type TabValue = (typeof TABS)[number]["value"];

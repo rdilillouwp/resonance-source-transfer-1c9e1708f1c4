@@ -4,6 +4,7 @@ import {
   protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, adminAuthAttempts, emergentFunctions, emergentStressRuns, 
   organizations, apiKeys, apiProtocolTiers, entitlements, apiCreditsLedger, parseRuns, parsePhaseEvents, apiBillingEvents, apiAccessRequests, paypalCustomers, paypalWebhookEvents,
   billingOrganizations, billingApiKeys, protocolTiers, billingEvents, creditsLedger,
+  creditPacks,
   personalizedInvites,
   type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset, type OutputBundleRecord, type InsertOutputBundle, type AdminAuthAttempt, type EmergentFunction, type InsertEmergentFunction, type EmergentStressRun, type InsertEmergentStressRun, 
   type Organization, type InsertOrganization, type ApiKey, type InsertApiKey, type ApiProtocolTier, type InsertApiProtocolTier, type Entitlement, type InsertEntitlement, type ApiCreditsLedgerEntry, type InsertApiCreditsLedger, type ParseRun, type InsertParseRun, type ParsePhaseEvent, type InsertParsePhaseEvent, type ApiBillingEvent, type InsertApiBillingEvent, type ApiAccessRequest, type InsertApiAccessRequest, type PaypalCustomer, type InsertPaypalCustomer, type PaypalWebhookEvent, type InsertPaypalWebhookEvent,
@@ -156,8 +157,9 @@ export interface IStorage {
   getSessionByVerificationId(verificationId: string): Promise<Session | undefined>;
   setSessionVerificationId(sessionId: number, verificationId: string): Promise<void>;
 
-  createInviteCode(label?: string, maxUses?: number, customCode?: string, adaptiveCalibrationEnabled?: boolean): Promise<InviteCode>;
+  createInviteCode(label?: string, maxUses?: number, customCode?: string, adaptiveCalibrationEnabled?: boolean, runMode?: string | null, creditGrant?: number): Promise<InviteCode>;
   listInviteCodes(): Promise<InviteCode[]>;
+  updateInviteCodeRunMode(id: number, runMode: string | null, creditGrant: number): Promise<InviteCode | null>;
   redeemInviteCode(code: string): Promise<{ token: string; remainingUses: number; expired?: boolean; fullyUsed?: boolean } | null>;
   validateSessionToken(token: string): Promise<boolean>;
   invalidateSessionToken(token: string): Promise<void>;
@@ -166,9 +168,17 @@ export interface IStorage {
   unmarkSessionTokenUsed(token: string): Promise<void>;
   tryUnmarkSessionTokenUsed(token: string): Promise<boolean>;
   hasActiveSessionForToken(token: string): Promise<boolean>;
-  prepareNewRun(token: string, requiredUses?: number): Promise<{ ok: boolean; reason?: string; viewOnly?: boolean }>;
+  prepareNewRun(token: string, requiredUses?: number, runMode?: string): Promise<{ ok: boolean; reason?: string; viewOnly?: boolean; creditBalance?: number; creditCost?: number }>;
+
+  listCreditPacks(): Promise<import("@shared/schema").CreditPack[]>;
+  getCreditPack(id: number): Promise<import("@shared/schema").CreditPack | undefined>;
+  upsertCreditPack(data: import("@shared/schema").InsertCreditPack): Promise<import("@shared/schema").CreditPack>;
+  deleteCreditPack(id: number): Promise<void>;
   incrementInviteCodeUseCount(inviteCodeId: number): Promise<boolean>;
+  deductInviteCodeCredits(inviteCodeId: number, creditCost: number): Promise<boolean>;
   decrementInviteCodeUseCount(inviteCodeId: number): Promise<boolean>;
+  restoreInviteCodeCredits(inviteCodeId: number, creditCost: number): Promise<void>;
+  restoreRunCredits(inviteCodeId: number, sessionRunMode: string | null): Promise<void>;
   updateInviteCodeMaxUses(id: number, maxUses: number): Promise<InviteCode | null>;
   deleteInviteCode(id: number): Promise<void>;
 
@@ -325,6 +335,7 @@ export interface IStorage {
 
   listProtocolTiers(): Promise<ProtocolTier[]>;
   upsertProtocolTier(data: { slug: string; name: string; phaseRange: string; creditCost: number }): Promise<ProtocolTier>;
+  deleteProtocolTiersBySlugs(slugs: string[]): Promise<void>;
 
   listBillingEvents(orgId?: number, limit?: number): Promise<BillingEvent[]>;
   createBillingEvent(data: InsertBillingEvent): Promise<BillingEvent>;
@@ -1302,15 +1313,27 @@ export class DatabaseStorage implements IStorage {
     await db.delete(ipBans).where(eq(ipBans.ip, ip));
   }
 
-  async createInviteCode(label?: string, maxUses: number = 1, customCode?: string, adaptiveCalibrationEnabled: boolean = true): Promise<InviteCode> {
+  async createInviteCode(label?: string, maxUses: number = 1, customCode?: string, adaptiveCalibrationEnabled: boolean = true, runMode?: string | null, creditGrant: number = 0): Promise<InviteCode> {
     const code = customCode?.trim() || generateCode();
     const expiresAt = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
-    const [created] = await db.insert(inviteCodes).values({ code, label: label || null, maxUses, expiresAt, adaptiveCalibrationEnabled }).returning();
+    const resolvedMaxUses = creditGrant > 0 ? creditGrant : maxUses;
+    const [created] = await db.insert(inviteCodes).values({ code, label: label || null, maxUses: resolvedMaxUses, expiresAt, adaptiveCalibrationEnabled, runMode: runMode ?? null, creditGrant }).returning();
     return created;
   }
 
   async listInviteCodes(): Promise<InviteCode[]> {
     return await db.select().from(inviteCodes).orderBy(desc(inviteCodes.createdAt));
+  }
+
+  async updateInviteCodeRunMode(id: number, runMode: string | null, creditGrant: number): Promise<InviteCode | null> {
+    const [existing] = await db.select().from(inviteCodes).where(eq(inviteCodes.id, id));
+    if (!existing) return null;
+    const newMaxUses = creditGrant > 0 ? creditGrant : existing.maxUses;
+    const [updated] = await db.update(inviteCodes)
+      .set({ runMode, creditGrant, maxUses: newMaxUses })
+      .where(eq(inviteCodes.id, id))
+      .returning();
+    return updated ?? null;
   }
 
   async getSetting(key: string): Promise<string | null> {
@@ -1628,6 +1651,34 @@ export class DatabaseStorage implements IStorage {
     return result.length > 0;
   }
 
+  async deductInviteCodeCredits(inviteCodeId: number, creditCost: number): Promise<boolean> {
+    const result = await db.update(inviteCodes)
+      .set({ useCount: sql`${inviteCodes.useCount} + ${creditCost}` })
+      .where(and(
+        eq(inviteCodes.id, inviteCodeId),
+        sql`${inviteCodes.useCount} + ${creditCost} <= ${inviteCodes.maxUses}`
+      ))
+      .returning({ id: inviteCodes.id });
+    return result.length > 0;
+  }
+
+  async restoreInviteCodeCredits(inviteCodeId: number, creditCost: number): Promise<void> {
+    await db.update(inviteCodes)
+      .set({ useCount: sql`GREATEST(${inviteCodes.useCount} - ${creditCost}, 0)` })
+      .where(eq(inviteCodes.id, inviteCodeId));
+  }
+
+  async restoreRunCredits(inviteCodeId: number, sessionRunMode: string | null): Promise<void> {
+    const [invite] = await db.select({ creditGrant: inviteCodes.creditGrant }).from(inviteCodes).where(eq(inviteCodes.id, inviteCodeId));
+    if (!invite) return;
+    if ((invite.creditGrant ?? 0) > 0) {
+      const creditCost = sessionRunMode === "full_protocol" ? 6 : 2;
+      await this.restoreInviteCodeCredits(inviteCodeId, creditCost);
+    } else {
+      await this.decrementInviteCodeUseCount(inviteCodeId);
+    }
+  }
+
   async validateSessionToken(token: string): Promise<boolean> {
     const [row] = await db.select({ id: userSessions.id })
       .from(userSessions)
@@ -1680,7 +1731,7 @@ export class DatabaseStorage implements IStorage {
     return activeSessions.length > 0;
   }
 
-  async prepareNewRun(token: string, requiredUses: number = 1): Promise<{ ok: boolean; reason?: string; viewOnly?: boolean }> {
+  async prepareNewRun(token: string, requiredUses: number = 1, runMode?: string): Promise<{ ok: boolean; reason?: string; viewOnly?: boolean; creditBalance?: number; creditCost?: number }> {
     return await db.transaction(async (tx) => {
       const [userSession] = await tx.select().from(userSessions)
         .where(eq(userSessions.sessionToken, token));
@@ -1704,9 +1755,38 @@ export class DatabaseStorage implements IStorage {
       const [invite] = await tx.select().from(inviteCodes)
         .where(eq(inviteCodes.id, userSession.inviteCodeId));
       if (!invite) return { ok: false, reason: "Invite code not found." };
+
+      const resolvedRunMode = runMode || "focused";
+      const creditCost = resolvedRunMode === "full_protocol" ? 6 : 2;
+
       const remaining = invite.maxUses - invite.useCount;
+
+      if (invite.creditGrant > 0) {
+        if (remaining < creditCost) {
+          return { ok: false, reason: "Not enough credits remaining on this invite code.", viewOnly: remaining === 0 };
+        }
+        if (invite.runMode && invite.runMode !== resolvedRunMode) {
+          return { ok: false, reason: `This invite code only unlocks the "${invite.runMode === "focused" ? "Focused" : "Full Protocol"}" mode.` };
+        }
+        const requiredCredits = requiredUses * creditCost;
+        if (remaining < requiredCredits) {
+          return {
+            ok: false,
+            reason: `You need ${requiredCredits} credits for this run (${requiredUses} comparison runs × ${creditCost}cr), but only ${remaining} credits remain.`,
+            viewOnly: remaining < creditCost,
+          };
+        }
+        await tx.update(userSessions)
+          .set({ hasRun: false })
+          .where(eq(userSessions.sessionToken, token));
+        return { ok: true, creditBalance: remaining, creditCost };
+      }
+
       if (remaining <= 0) {
         return { ok: false, reason: "No remaining uses on this invite code.", viewOnly: true };
+      }
+      if (invite.runMode && invite.runMode !== resolvedRunMode) {
+        return { ok: false, reason: `This invite code only unlocks the "${invite.runMode === "focused" ? "Focused" : "Full Protocol"}" mode.` };
       }
       if (remaining < requiredUses) {
         return {
@@ -1719,7 +1799,7 @@ export class DatabaseStorage implements IStorage {
       await tx.update(userSessions)
         .set({ hasRun: false })
         .where(eq(userSessions.sessionToken, token));
-      return { ok: true };
+      return { ok: true, creditBalance: remaining, creditCost };
     });
   }
 
@@ -2353,12 +2433,18 @@ export class DatabaseStorage implements IStorage {
     return row;
   }
 
-  async upsertProtocolTier(data: { slug: string; name: string; phaseRange: string; creditCost: number }): Promise<ProtocolTier> {
+  async upsertProtocolTier(data: { slug: string; name: string; phaseRange: string; creditCost: number; description?: string }): Promise<ProtocolTier> {
     const [row] = await db.insert(protocolTiers)
       .values(data)
-      .onConflictDoUpdate({ target: protocolTiers.slug, set: { name: data.name, phaseRange: data.phaseRange, creditCost: data.creditCost } })
+      .onConflictDoUpdate({ target: protocolTiers.slug, set: { name: data.name, phaseRange: data.phaseRange, creditCost: data.creditCost, description: data.description ?? null } })
       .returning();
     return row;
+  }
+
+  async deleteProtocolTiersBySlugs(slugs: string[]): Promise<void> {
+    if (slugs.length === 0) return;
+    await db.delete(protocolTiers)
+      .where(sql`${protocolTiers.slug} = ANY(ARRAY[${sql.join(slugs.map(s => sql`${s}`), sql`, `)}])`);
   }
 
   async createEntitlement(data: InsertEntitlement): Promise<Entitlement> {
@@ -2697,6 +2783,27 @@ export class DatabaseStorage implements IStorage {
 
   async listProtocolTiers(): Promise<ProtocolTier[]> {
     return await db.select().from(protocolTiers).orderBy(asc(protocolTiers.id));
+  }
+
+  async listCreditPacks(): Promise<import("@shared/schema").CreditPack[]> {
+    return await db.select().from(creditPacks).orderBy(asc(creditPacks.displayOrder));
+  }
+
+  async getCreditPack(id: number): Promise<import("@shared/schema").CreditPack | undefined> {
+    const [row] = await db.select().from(creditPacks).where(eq(creditPacks.id, id));
+    return row;
+  }
+
+  async upsertCreditPack(data: import("@shared/schema").InsertCreditPack): Promise<import("@shared/schema").CreditPack> {
+    const [row] = await db.insert(creditPacks)
+      .values(data)
+      .onConflictDoUpdate({ target: creditPacks.slug, set: { ...data, updatedAt: sql`CURRENT_TIMESTAMP` } })
+      .returning();
+    return row;
+  }
+
+  async deleteCreditPack(id: number): Promise<void> {
+    await db.delete(creditPacks).where(eq(creditPacks.id, id));
   }
 
   async createBillingEvent(data: InsertBillingEvent): Promise<BillingEvent> {

@@ -141,16 +141,28 @@ async function apiKeyAuth(req: Request, res: Response, next: NextFunction) {
 }
 
 export async function seedProtocolTiers(): Promise<void> {
+  const legacySlugs = ["lite", "standard", "full", "verification"];
+  await storage.deleteProtocolTiersBySlugs(legacySlugs);
   const tiers = [
-    { slug: "lite", name: "Lite", phaseRange: "1-5", creditCost: 1 },
-    { slug: "standard", name: "Standard", phaseRange: "1-12", creditCost: 3 },
-    { slug: "full", name: "Full", phaseRange: "1-21", creditCost: 5 },
-    { slug: "verification", name: "Verification", phaseRange: "1-21+verify", creditCost: 8 },
+    { slug: "focused", name: "Focused", phaseRange: "1-12", creditCost: 2, description: "Best for targeted questions and focused decisions. Fast, clear, and direct." },
+    { slug: "full_protocol", name: "Full Protocol", phaseRange: "1-24", creditCost: 6, description: "Best for complex, high-stakes decisions. Deep multi-phase analysis." },
   ];
   for (const tier of tiers) {
-    await storage.upsertProtocolTier(tier);
+    await storage.upsertProtocolTier(tier as Parameters<typeof storage.upsertProtocolTier>[0]);
   }
   console.log("[BILLING] Protocol tiers seeded/updated.");
+}
+
+export async function seedCreditPacks(): Promise<void> {
+  const packs = [
+    { slug: "starter", name: "Starter", credits: 10, priceCents: 1900, isActive: true, displayOrder: 1 },
+    { slug: "standard", name: "Standard", credits: 30, priceCents: 4900, isActive: true, displayOrder: 2 },
+    { slug: "pro", name: "Pro", credits: 100, priceCents: 12900, isActive: true, displayOrder: 3 },
+  ];
+  for (const pack of packs) {
+    await storage.upsertCreditPack(pack);
+  }
+  console.log("[BILLING] Credit packs seeded/updated.");
 }
 
 export async function seedSubscriptionPlans(): Promise<void> {

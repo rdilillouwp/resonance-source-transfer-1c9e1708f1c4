@@ -15,7 +15,7 @@ import {
 
 import { CodexGyroCone } from "@/components/resonance/CodexGyroCone";
 import { ProtocolManifest } from "@/components/home/protocol-manifest";
-import { CommandInput } from "@/components/home/command-input";
+import { CommandInput, type RunMode } from "@/components/home/command-input";
 import { ProviderPanel } from "@/components/home/provider-panel";
 import { ComparisonPanels } from "@/components/home/comparison-panels";
 import { HardlockPanel } from "@/components/home/hardlock-panel";
@@ -272,6 +272,9 @@ export default function CodexHome() {
   const [codeExpiresAt, setCodeExpiresAt] = useState<string | null>(null);
   const [adminIntegratedProviders, setAdminIntegratedProviders] = useState<string[]>([]);
   const [viewOnly, setViewOnly] = useState(false);
+  const [runMode, setRunMode] = useState<RunMode>("focused");
+  const [inviteRunMode, setInviteRunMode] = useState<string | null>(null);
+  const [creditBalance, setCreditBalance] = useState<number | null>(null);
 
   // ── Run state ────────────────────────────────────────────────────────────
   const [runState, setRunState] = useState<RunState>("idle");
@@ -507,6 +510,13 @@ export default function CodexHome() {
           if (data.useCount != null) setUseCount(data.useCount);
           if (data.maxUses != null) setMaxUses(data.maxUses);
           if (data.expiresAt) setCodeExpiresAt(data.expiresAt);
+          if (data.runMode) {
+            setInviteRunMode(data.runMode);
+            setRunMode(data.runMode === "full_protocol" ? "full_protocol" : "focused");
+          }
+          if (data.creditBalance !== null && data.creditBalance !== undefined) {
+            setCreditBalance(data.creditBalance);
+          }
         }
       } catch { }
     })();
@@ -598,6 +608,7 @@ export default function CodexHome() {
           ...(analysisType ? { analysisType } : {}),
           ...(notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) ? { notifyEmail: notifyEmail.trim() } : {}),
           ...(disableMemory ? { disableMemory: true } : {}),
+          runMode,
         }),
       });
       if (res.status === 401) {
@@ -618,6 +629,7 @@ export default function CodexHome() {
               ...(analysisType ? { analysisType } : {}),
               ...(notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) ? { notifyEmail: notifyEmail.trim() } : {}),
               ...(disableMemory ? { disableMemory: true } : {}),
+              runMode,
             }),
           });
           if (!retryRes.ok) { setRunState("idle"); return; }
@@ -992,6 +1004,7 @@ export default function CodexHome() {
           ...(notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) ? { notifyEmail: notifyEmail.trim() } : {}),
           ...(disableMemory ? { disableMemory: true } : {}),
           ...(executionMode ? { executionMode } : {}),
+          runMode,
           deviceInfo: getDeviceInfo(),
         }),
       });
@@ -1021,6 +1034,7 @@ export default function CodexHome() {
               ...(notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) ? { notifyEmail: notifyEmail.trim() } : {}),
               ...(disableMemory ? { disableMemory: true } : {}),
               ...(executionMode ? { executionMode } : {}),
+              runMode,
               deviceInfo: getDeviceInfo(),
             }),
           });
@@ -1319,6 +1333,7 @@ export default function CodexHome() {
         notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail}
         disableMemory={disableMemory} setDisableMemory={setDisableMemory}
         complexityWarning={complexityWarning} onDismissWarning={() => setComplexityWarning(null)}
+        runMode={runMode} setRunMode={setRunMode} inviteRunMode={inviteRunMode} creditBalance={creditBalance}
       />
     </div>
   );
