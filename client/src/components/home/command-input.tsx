@@ -259,8 +259,8 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
       )}
       {creditBalance !== null && creditBalance !== undefined && (
         <div className="px-3 sm:px-5 py-2 border-b border-white/5 flex items-center">
-          <span className="text-[11px] font-mono ml-auto" style={{ color: "rgba(229,233,240,0.45)" }} data-testid="text-credit-balance">
-            Balance: <span className="font-semibold" style={{ color: "rgba(74,222,128,0.80)" }}>{creditBalance} cr</span>
+          <span className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.45)" }} data-testid="text-credit-balance">
+            Runs remaining: <span className="font-semibold" style={{ color: "rgba(74,222,128,0.80)" }}>{creditBalance}</span>
           </span>
         </div>
       )}

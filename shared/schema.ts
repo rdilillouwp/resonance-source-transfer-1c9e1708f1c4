@@ -1306,6 +1306,7 @@ export const accounts = pgTable("accounts", {
   totpEnabled: boolean("totp_enabled").notNull().default(false),
   recoveryCodes: json("recovery_codes").$type<string[]>(),
   inviteCodeId: integer("invite_code_id").references(() => inviteCodes.id),
+  runBalance: integer("run_balance").notNull().default(0),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });

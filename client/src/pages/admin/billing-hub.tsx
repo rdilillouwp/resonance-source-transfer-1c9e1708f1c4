@@ -9,11 +9,13 @@ import BillingKeys from "@/pages/admin/billing-keys";
 import BillingUsage from "@/pages/admin/billing-usage";
 import BillingPricing from "@/pages/admin/billing-pricing";
 import BillingPlans from "@/pages/admin/billing-plans";
+import BillingRunPacks from "@/pages/admin/billing-run-packs";
 
 const TABS = [
   { value: "orgs", label: "Organizations", icon: Building2, description: "Companies and teams that have access to the API" },
   { value: "keys", label: "API Keys", icon: KeyRound, description: "Active API keys and their usage status" },
   { value: "usage", label: "Usage & Billing", icon: BarChart3, description: "Token consumption and cost tracking by organization" },
+  { value: "run-packs", label: "Run Packs", icon: Package, description: "Manage run packs available for purchase — each pack adds run credits to user account balances" },
   { value: "pricing", label: "Pricing & Credits", icon: Tags, description: "Credit packs, run-mode pricing, and token cost configuration" },
   { value: "plans", label: "Legacy Plans", icon: Package, description: "Legacy subscription plan configuration (deprecated — credit packs replace this)" },
 ] as const;
@@ -24,6 +26,7 @@ const TAB_HASH_MAP: Record<string, TabValue> = {
   orgs: "orgs",
   keys: "keys",
   usage: "usage",
+  "run-packs": "run-packs",
   pricing: "pricing",
   plans: "plans",
 };
@@ -101,6 +104,9 @@ export default function BillingHub() {
           </TabsContent>
           <TabsContent value="usage" className="mt-4">
             <BillingUsage />
+          </TabsContent>
+          <TabsContent value="run-packs" className="mt-4">
+            <BillingRunPacks />
           </TabsContent>
           <TabsContent value="pricing" className="mt-4">
             <BillingPricing />

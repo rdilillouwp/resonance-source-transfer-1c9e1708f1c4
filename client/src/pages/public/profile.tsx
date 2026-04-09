@@ -11,7 +11,7 @@ import { SessionTimestamps } from "@/components/session-timestamps";
 import {
   User, ArrowLeft, Clock, CheckCircle2, Lock, AlertCircle,
   Loader2, Send, ShoppingCart, Eye, CreditCard, Package, Brain,
-  Shield, Mail, KeyRound, LogOut, XCircle, Gift, Copy, Link, Star, UserPlus, Target,
+  Shield, Mail, KeyRound, LogOut, XCircle, Gift, Copy, Link, Star, UserPlus, Target, Zap,
 } from "lucide-react";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { LegalFooterLinks } from "@/components/legal-footer";
@@ -791,6 +791,139 @@ interface CalibrationProfileResponse {
   } | null;
 }
 
+interface CreditPack {
+  id: number;
+  slug: string;
+  name: string;
+  credits: number;
+  priceCents: number;
+  isActive: boolean;
+  displayOrder: number;
+}
+
+function RunsSection() {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const [purchasingSlug, setPurchasingSlug] = useState<string | null>(null);
+
+  const balanceQuery = useQuery<{ balance: number }>({
+    queryKey: ["/api/public/account/balance"],
+    enabled: !!user,
+  });
+
+  const packsQuery = useQuery<CreditPack[]>({
+    queryKey: ["/api/public/credit-packs"],
+    enabled: !!user,
+  });
+
+  const purchaseMutation = useMutation({
+    mutationFn: async (slug: string) => {
+      setPurchasingSlug(slug);
+      const createRes = await apiRequest("POST", "/api/public/purchase-credits/create-order", { tier: slug });
+      const orderData = await createRes.json();
+      const captureRes = await apiRequest("POST", "/api/public/purchase-credits/capture-order", { orderId: orderData.orderId });
+      return captureRes.json();
+    },
+    onSuccess: (data) => {
+      toast({ title: "Purchase Complete", description: `${data.credits} run${data.credits !== 1 ? "s" : ""} added to your balance.` });
+      queryClient.invalidateQueries({ queryKey: ["/api/public/account/balance"] });
+      setPurchasingSlug(null);
+    },
+    onError: () => {
+      toast({ title: "Purchase Failed", description: "Could not complete purchase. Please try again.", variant: "destructive" });
+      setPurchasingSlug(null);
+    },
+  });
+
+  if (!user) return null;
+
+  const packs = (packsQuery.data ?? []).filter(p => p.isActive);
+  const balance = balanceQuery.data?.balance ?? 0;
+  const paypalConfigured = packs.length > 0;
+
+  return (
+    <SectionPanel title="Runs" icon={Zap}>
+      <div className="flex items-center gap-3 mb-4">
+        <div className="flex-1">
+          <div className="text-[11px] font-mono uppercase tracking-widest mb-0.5" style={{ color: "rgba(255,255,255,0.4)" }}>
+            Available Runs
+          </div>
+          {balanceQuery.isLoading ? (
+            <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(74,222,128,0.6)" }} />
+          ) : (
+            <div className="text-2xl font-mono font-bold" style={{ color: balance > 0 ? "#4ade80" : "#ef4444" }} data-testid="text-run-balance">
+              {balance}
+            </div>
+          )}
+        </div>
+        {balance === 0 && (
+          <div
+            className="rounded px-3 py-1.5 text-[11px] font-mono"
+            style={{ background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.25)", color: "rgba(239,68,68,0.8)" }}
+          >
+            No runs remaining
+          </div>
+        )}
+      </div>
+
+      {paypalConfigured && (
+        <>
+          <p className="text-xs font-mono mb-4" style={{ color: "rgba(255,255,255,0.4)" }}>
+            Each run costs 1 credit regardless of complexity. Purchase a pack to add runs to your account.
+          </p>
+          {packsQuery.isLoading ? (
+            <div className="flex items-center gap-2 text-xs font-mono" style={{ color: "rgba(255,255,255,0.4)" }}>
+              <Loader2 className="w-3 h-3 animate-spin" /> Loading packs...
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {packs.sort((a, b) => a.displayOrder - b.displayOrder).map((pack) => (
+                <div
+                  key={pack.slug}
+                  className="rounded-lg p-4 flex flex-col gap-2"
+                  style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(74,222,128,0.12)" }}
+                  data-testid={`card-pack-${pack.slug}`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-mono font-bold uppercase" style={{ color: "rgba(74,222,128,0.9)" }}>
+                      {pack.name}
+                    </span>
+                    <span className="text-xs font-mono font-bold" style={{ color: "#4ade80" }}>
+                      ${(pack.priceCents / 100).toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[12px] font-mono" style={{ color: "rgba(255,255,255,0.4)" }}>
+                    <Package className="w-3 h-3" />
+                    {pack.credits} run{pack.credits !== 1 ? "s" : ""}
+                  </div>
+                  <Button
+                    onClick={() => purchaseMutation.mutate(pack.slug)}
+                    disabled={purchaseMutation.isPending}
+                    className="mt-1 font-mono text-[12px] uppercase tracking-wider h-8"
+                    style={{
+                      background: purchasingSlug === pack.slug ? "rgba(74,222,128,0.25)" : "rgba(74,222,128,0.1)",
+                      border: "1px solid rgba(74,222,128,0.25)",
+                      color: "#4ade80",
+                    }}
+                    data-testid={`button-buy-pack-${pack.slug}`}
+                  >
+                    {purchasingSlug === pack.slug && purchaseMutation.isPending ? (
+                      <Loader2 className="w-3 h-3 animate-spin mr-1" />
+                    ) : (
+                      <ShoppingCart className="w-3 h-3 mr-1" />
+                    )}
+                    Purchase
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </SectionPanel>
+  );
+}
+
 function CalibrationAssessmentSection() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -1036,6 +1169,8 @@ export default function ProfilePage() {
 
         <div className="grid gap-6">
           {hasAccount && <AccountSection />}
+
+          {hasAccount && <RunsSection />}
 
           {hasAccount && <CalibrationAssessmentSection />}
 

@@ -173,12 +173,16 @@ export interface IStorage {
   listCreditPacks(): Promise<import("@shared/schema").CreditPack[]>;
   getCreditPack(id: number): Promise<import("@shared/schema").CreditPack | undefined>;
   upsertCreditPack(data: import("@shared/schema").InsertCreditPack): Promise<import("@shared/schema").CreditPack>;
+  updateCreditPack(id: number, data: Partial<import("@shared/schema").InsertCreditPack>): Promise<import("@shared/schema").CreditPack>;
   deleteCreditPack(id: number): Promise<void>;
   incrementInviteCodeUseCount(inviteCodeId: number): Promise<boolean>;
   deductInviteCodeCredits(inviteCodeId: number, creditCost: number): Promise<boolean>;
   decrementInviteCodeUseCount(inviteCodeId: number): Promise<boolean>;
   restoreInviteCodeCredits(inviteCodeId: number, creditCost: number): Promise<void>;
-  restoreRunCredits(inviteCodeId: number): Promise<void>;
+  restoreRunCredits(inviteCodeId: number, sessionRunMode?: string | null): Promise<void>;
+  getAccountRunBalance(accountId: number): Promise<number>;
+  addAccountRunBalance(accountId: number, runs: number): Promise<void>;
+  deductAccountRun(accountId: number): Promise<boolean>;
   updateInviteCodeMaxUses(id: number, maxUses: number): Promise<InviteCode | null>;
   deleteInviteCode(id: number): Promise<void>;
 
@@ -1668,7 +1672,7 @@ export class DatabaseStorage implements IStorage {
       .where(eq(inviteCodes.id, inviteCodeId));
   }
 
-  async restoreRunCredits(inviteCodeId: number): Promise<void> {
+  async restoreRunCredits(inviteCodeId: number, _sessionRunMode?: string | null): Promise<void> {
     const [invite] = await db.select({ creditGrant: inviteCodes.creditGrant }).from(inviteCodes).where(eq(inviteCodes.id, inviteCodeId));
     if (!invite) return;
     if ((invite.creditGrant ?? 0) > 0) {
@@ -1676,6 +1680,25 @@ export class DatabaseStorage implements IStorage {
     } else {
       await this.decrementInviteCodeUseCount(inviteCodeId);
     }
+  }
+
+  async getAccountRunBalance(accountId: number): Promise<number> {
+    const [acct] = await db.select({ runBalance: accounts.runBalance }).from(accounts).where(eq(accounts.id, accountId));
+    return acct?.runBalance ?? 0;
+  }
+
+  async addAccountRunBalance(accountId: number, runs: number): Promise<void> {
+    await db.update(accounts)
+      .set({ runBalance: sql`${accounts.runBalance} + ${runs}`, updatedAt: sql`CURRENT_TIMESTAMP` })
+      .where(eq(accounts.id, accountId));
+  }
+
+  async deductAccountRun(accountId: number): Promise<boolean> {
+    const result = await db.update(accounts)
+      .set({ runBalance: sql`${accounts.runBalance} - 1`, updatedAt: sql`CURRENT_TIMESTAMP` })
+      .where(and(eq(accounts.id, accountId), gt(accounts.runBalance, 0)))
+      .returning({ id: accounts.id });
+    return result.length > 0;
   }
 
   async validateSessionToken(token: string): Promise<boolean> {
@@ -1730,7 +1753,7 @@ export class DatabaseStorage implements IStorage {
     return activeSessions.length > 0;
   }
 
-  async prepareNewRun(token: string, requiredUses: number = 1): Promise<{ ok: boolean; reason?: string; viewOnly?: boolean; creditBalance?: number; creditCost?: number }> {
+  async prepareNewRun(token: string, requiredUses: number = 1, _runMode?: string): Promise<{ ok: boolean; reason?: string; viewOnly?: boolean; creditBalance?: number; creditCost?: number }> {
     return await db.transaction(async (tx) => {
       const [userSession] = await tx.select().from(userSessions)
         .where(eq(userSessions.sessionToken, token));
@@ -1751,6 +1774,19 @@ export class DatabaseStorage implements IStorage {
         return { ok: false, reason: "A run is still in progress for this session." };
       }
 
+      if (userSession.accountId) {
+        const [acct] = await tx.select({ runBalance: accounts.runBalance }).from(accounts)
+          .where(eq(accounts.id, userSession.accountId));
+        if (!acct) return { ok: false, reason: "Account not found." };
+        if (acct.runBalance <= 0) {
+          return { ok: false, reason: "No runs remaining. Purchase a run pack to continue.", viewOnly: true };
+        }
+        await tx.update(userSessions)
+          .set({ hasRun: false })
+          .where(eq(userSessions.sessionToken, token));
+        return { ok: true, creditBalance: acct.runBalance, creditCost: 1 };
+      }
+
       const [invite] = await tx.select().from(inviteCodes)
         .where(eq(inviteCodes.id, userSession.inviteCodeId));
       if (!invite) return { ok: false, reason: "Invite code not found." };
@@ -1766,7 +1802,7 @@ export class DatabaseStorage implements IStorage {
         if (remaining < requiredCredits) {
           return {
             ok: false,
-            reason: `You need ${requiredCredits} credits for this run (${requiredUses} comparison runs × ${creditCost}cr), but only ${remaining} credits remain.`,
+            reason: `You need ${requiredCredits} uses for this run (${requiredUses} comparison runs), but only ${remaining} credits remain.`,
             viewOnly: remaining < creditCost,
           };
         }
@@ -1782,7 +1818,7 @@ export class DatabaseStorage implements IStorage {
       if (remaining < requiredUses) {
         return {
           ok: false,
-          reason: `You need ${requiredUses} uses to run with 3-way comparison, but only ${remaining} remain on your invite code. Disable the comparison or obtain a new invite code.`,
+          reason: `You need ${requiredUses} uses to run with comparison, but only ${remaining} remain on your invite code. Disable the comparison or obtain a new invite code.`,
           viewOnly: remaining === 0,
         };
       }
@@ -2789,6 +2825,14 @@ export class DatabaseStorage implements IStorage {
     const [row] = await db.insert(creditPacks)
       .values(data)
       .onConflictDoUpdate({ target: creditPacks.slug, set: { ...data, updatedAt: sql`CURRENT_TIMESTAMP` } })
+      .returning();
+    return row;
+  }
+
+  async updateCreditPack(id: number, data: Partial<import("@shared/schema").InsertCreditPack>): Promise<import("@shared/schema").CreditPack> {
+    const [row] = await db.update(creditPacks)
+      .set({ ...data, updatedAt: sql`CURRENT_TIMESTAMP` })
+      .where(eq(creditPacks.id, id))
       .returning();
     return row;
   }
