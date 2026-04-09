@@ -822,3 +822,9 @@ id = "frIH7XED_Sn7sEezaUmod"
 uri = "file://qa-exports/bug-report.json"
 type = "unspecified"
 title = "QA Bug Report (Task #588)"
+
+[[outputs]]
+id = "4o44WpRr8EgSgUHaY17fJ"
+uri = "file://.local/exports/resonance-design-blueprint.md"
+type = "text"
+title = "RESONANCE PROTOCOL — Complete Design Blueprint"
