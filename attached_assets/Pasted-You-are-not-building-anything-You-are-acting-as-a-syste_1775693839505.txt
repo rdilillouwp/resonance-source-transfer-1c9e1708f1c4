@@ -1,0 +1,144 @@
+You are not building anything.
+
+You are acting as a system auditor and UI mapper.
+
+Your job is to extract and output a COMPLETE, STRUCTURED breakdown of this application so a separate design system can be built from it.
+
+DO NOT summarize.
+DO NOT explain.
+DO NOT give opinions.
+DO NOT write code.
+DO NOT optimize anything.
+
+ONLY extract and organize.
+
+OUTPUT MUST BE EXTREMELY DETAILED.
+
+----------------------------------------
+
+SECTION 1 — GLOBAL APP STRUCTURE
+
+List all top-level routes/screens in the application.
+
+For each screen include:
+- route name
+- purpose
+- primary user goal on that screen
+- key data shown
+- key actions available
+
+----------------------------------------
+
+SECTION 2 — SCREEN BREAKDOWN
+
+For EACH screen, provide:
+
+1. Layout structure (top → bottom, left → right)
+2. All visible sections/panels
+3. What each section contains
+4. What data populates it
+5. What user actions exist
+
+Example format:
+
+SCREEN: [Name]
+
+LAYOUT:
+- Header
+- Left panel
+- Main content
+- Right panel
+- Footer (if any)
+
+SECTIONS:
+- Section name
+  - purpose
+  - data displayed
+  - actions
+
+----------------------------------------
+
+SECTION 3 — COMPONENT INVENTORY
+
+List EVERY UI component used in the app.
+
+For each component:
+- component name
+- where it is used
+- what props/data it receives
+- what it renders
+- what actions it supports
+
+----------------------------------------
+
+SECTION 4 — DATA MODEL (UI RELEVANT ONLY)
+
+List all data objects that affect UI.
+
+For each:
+- name
+- fields
+- what screens use it
+- what components use it
+
+----------------------------------------
+
+SECTION 5 — USER FLOWS
+
+List all major flows:
+
+- starting a session
+- live processing
+- viewing results
+- browsing history
+- viewing analytics
+- etc.
+
+For each flow:
+- entry point
+- steps/screens
+- key transitions
+- key states (loading, success, error)
+
+----------------------------------------
+
+SECTION 6 — STATES
+
+List all system states that affect UI:
+
+- loading
+- processing
+- success
+- failure
+- retry
+- empty
+- partial data
+- etc.
+
+For each:
+- where it appears
+- what changes visually
+- what user can do
+
+----------------------------------------
+
+SECTION 7 — CURRENT PROBLEMS (if detectable)
+
+Only include obvious structural or UX issues:
+- duplicated sections
+- unclear hierarchy
+- overloaded screens
+- inconsistent components
+
+No suggestions — just observations.
+
+----------------------------------------
+
+OUTPUT FORMAT:
+Clean, structured, readable.
+No fluff.
+No code.
+No commentary.
+No design suggestions.
+
+This will be used to design a full UI system externally.
