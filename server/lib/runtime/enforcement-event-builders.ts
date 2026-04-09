@@ -1,6 +1,7 @@
 import type { SpineIntegrityResult } from "./spine-generator";
 
 export interface SpineEnforcementFailPayload {
+  [key: string]: unknown;
   phaseId: string;
   enforcement_verdict: string;
   entityGroundingPassed: boolean;
@@ -12,6 +13,7 @@ export interface SpineEnforcementFailPayload {
 }
 
 export interface SpineEnforcementSoftDemotePayload {
+  [key: string]: unknown;
   phaseId: string;
   enforcement_verdict: string;
   entityGroundingPassed: boolean;
@@ -23,6 +25,7 @@ export interface SpineEnforcementSoftDemotePayload {
 }
 
 export interface SemanticEnforcementFailPayload {
+  [key: string]: unknown;
   phaseId: string;
   verdict: string;
   coherenceScore: number;
@@ -32,18 +35,21 @@ export interface SemanticEnforcementFailPayload {
 }
 
 export interface FinalEnforcementBlockPayload {
+  [key: string]: unknown;
   phaseId: string;
   detailed_status: "MERGE_SKIPPED";
 }
 
 export interface CognitiveHeartbeatPayload {
+  [key: string]: unknown;
   phaseId: string;
   substep: "hypothesis_generation";
   governorTier: string;
 }
 
 export interface DeterministicCognitionHeartbeatPayload {
-  sessionId: string;
+  [key: string]: unknown;
+  sessionId: number;
   governorTier: string;
 }
 
@@ -108,7 +114,7 @@ export function buildCognitiveHeartbeatPayload(
 }
 
 export function buildDeterministicCognitionHeartbeatPayload(
-  sessionId: string,
+  sessionId: number,
   governorTier: string,
 ): DeterministicCognitionHeartbeatPayload {
   return { sessionId, governorTier };

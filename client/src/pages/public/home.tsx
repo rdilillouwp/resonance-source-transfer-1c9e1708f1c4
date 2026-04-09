@@ -1101,9 +1101,9 @@ export default function PublicHome() {
         }),
       });
       setReportOpen(false);
-      toast({ title: "Report received", description: "We'll look into this." });
+      homeToast({ title: "Report received", description: "We'll look into this." });
     } catch {
-      toast({ title: "Couldn't send report", description: "Please try again.", variant: "destructive" });
+      homeToast({ title: "Couldn't send report", description: "Please try again.", variant: "destructive" });
     } finally {
       setReportSubmitting(false);
     }

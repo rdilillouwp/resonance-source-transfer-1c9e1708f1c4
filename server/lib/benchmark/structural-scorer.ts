@@ -47,8 +47,8 @@ export interface ScoringContext {
 }
 
 function resolveWeight(checkId: string, custom: Partial<CheckWeights>): number {
-  const customWeights = custom as Record<string, number | undefined>;
-  const defaultWeights = DEFAULT_CHECK_WEIGHTS as Record<string, number | undefined>;
+  const customWeights = custom as unknown as Record<string, number | undefined>;
+  const defaultWeights = DEFAULT_CHECK_WEIGHTS as unknown as Record<string, number | undefined>;
   return customWeights[checkId] ?? defaultWeights[checkId] ?? 0;
 }
 

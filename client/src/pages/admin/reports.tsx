@@ -334,7 +334,7 @@ export default function AdminReports() {
       <WolfPageHeader
         title="Issue Reports"
         subtitle="User-submitted reports and investigation queue"
-        icon={<Flag className="w-5 h-5 text-red-400" />}
+        icon={Flag}
       />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
