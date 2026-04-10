@@ -250,7 +250,10 @@ export function computeReportState(
   );
 
   let releaseStatus: ReleaseStatus;
-  if (isDeliveryFailure) {
+  if (runStatus !== "completed" && runStatus !== "hardlocked") {
+    // Non-terminal runs: output is not available for release regardless of any other signals
+    releaseStatus = "withheld";
+  } else if (isDeliveryFailure) {
     releaseStatus = "withheld";
   } else if (answerQuality === "fail") {
     // quality fail + delivery success → advisory_only (do NOT rely on output without expert review)
