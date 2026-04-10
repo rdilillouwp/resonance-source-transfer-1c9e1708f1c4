@@ -1,8 +1,18 @@
+/**
+ * AlignmentResult: internal verdict from the decision-alignment gate.
+ * NOTE: `alignmentVerdict` describes alignment quality ("certified"=pass, "degraded"=partial, "failed"=fail).
+ * This is distinct from the delivery outputStatus vocabulary in report-state.ts ("delivered"/"withheld"/etc).
+ * Do NOT conflate these — this is an internal alignment quality classification, not a session delivery state.
+ * @deprecated Use alignmentVerdict instead of outputStatus for new code.
+ */
+export type AlignmentVerdict = "certified" | "degraded" | "failed";
+
 export interface AlignmentResult {
   aligned: boolean;
   alignmentScore: number;
   unsupportedClaims: string[];
-  outputStatus: "certified" | "degraded" | "failed";
+  /** Internal alignment quality verdict. NOT the same as session outputStatus delivery vocabulary. */
+  outputStatus: AlignmentVerdict;
 }
 
 export function evaluateDecisionAlignment(
