@@ -11087,6 +11087,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       };
       // Task #601: Hoist govResult domainFamily so it is accessible after the routing branch
       let _govDomainFamilyCapture: string | null = null;
+      let _govPendingAuditEvents: Array<{ action: string; details: Record<string, unknown> }> = [];
 
       let complexityWarning: string | null = null;
 
@@ -11106,6 +11107,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       } else if (executionModeUser === "express") {
         const govResult = governorDetectRoute(input, inputContentType, analysisType, null, "LOW");
         _govDomainFamilyCapture = govResult.domainFamily ?? null;
+        if (govResult.pendingAuditEvents) _govPendingAuditEvents = govResult.pendingAuditEvents;
         detected = {
           ...govResult.detectionResult,
           profile: "express",
@@ -11121,6 +11123,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       } else if (executionModeUser === "analyze") {
         const govResult = governorDetectRoute(input, inputContentType, analysisType, null, "HIGH");
         _govDomainFamilyCapture = govResult.domainFamily ?? null;
+        if (govResult.pendingAuditEvents) _govPendingAuditEvents = govResult.pendingAuditEvents;
         detected = govResult.detectionResult;
         detected.rationale.push("User selected ANALYZE mode — enforced full analysis pipeline via Governor");
         if (govResult.preSkipRecords) initialPreSkipRecords = govResult.preSkipRecords;
@@ -11132,6 +11135,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       } else {
         const govResult = governorDetectRoute(input, inputContentType, analysisType);
         _govDomainFamilyCapture = govResult.domainFamily ?? null;
+        if (govResult.pendingAuditEvents) _govPendingAuditEvents = govResult.pendingAuditEvents;
         detected = govResult.detectionResult;
         if (govResult.preSkipRecords) initialPreSkipRecords = govResult.preSkipRecords;
         if (govResult.adjustments.length > 0) {
@@ -11168,10 +11172,15 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           phaseRoute = reEnforcement.enforcedPhaseIds;
         }
       }
-      // Task #601: ethics domain takes precedence over generic "decision" profile
+      // Task #601: ethics domain takes precedence over generic "decision" profile.
+      // Apply locked ethics phase graph to prevent contamination from tier/adaptive routing.
       if (govDomainFamily === "decision_ethics_tradeoff") {
         routeProfile = "decision_ethics_tradeoff" as typeof routeProfile;
         routeRationale.push("[DOMAIN] Ethics/tradeoff domain confirmed — routeProfile set to decision_ethics_tradeoff");
+        const { selectEthicsPhaseGraph: getEthicsGraph } = await import("./lib/runtime/deep-shield");
+        const ethicsGraph = getEthicsGraph();
+        phaseRoute = ethicsGraph;
+        routeRationale.push(`[DOMAIN] Ethics phase graph locked: ${ethicsGraph.join(", ")} (${ethicsGraph.length} slots, contamination-suppressed)`);
       }
 
       if (runUserSession && !isAdminSession) {
@@ -11373,6 +11382,16 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             routeCompatibility: "suppressed",
           },
         }).catch(err => console.error(`[CONTAMINATION-PREFLIGHT] Failed to write audit for session ${session.id}:`, err));
+      }
+
+      // Task #601: Emit deferred governor audit events now that session ID is known
+      // (e.g., route_family_low_confidence queued during governorDetectRoute before session existed)
+      if (_govPendingAuditEvents.length > 0) {
+        for (const evt of _govPendingAuditEvents) {
+          logSessionEvent(session.id, evt.action, evt.details).catch(err =>
+            console.error(`[GOVERNOR] Failed to emit deferred audit event ${evt.action} for session ${session.id}:`, err)
+          );
+        }
       }
 
       const userDisplayPreference = runUserSession?.displayModePreference ?? null;
@@ -12581,6 +12600,22 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                         action: "route_adaptation",
                         details: { trigger: currentPhaseId, added: govAdapt.adaptation.added, removed: govAdapt.adaptation.removed, reasons: govAdapt.adaptation.reasons, newRouteLength: liveRoute.length, governorAuthority: govAdapt.authority },
                       });
+                      // Task #601: emit route_contamination_summary for comparison session govAdaptRoute site
+                      const compContaminationBlocked = govAdapt.adaptation.reasons.filter((r: string) => r.includes("[CONTAMINATION-BLOCKED]"));
+                      if (compContaminationBlocked.length > 0) {
+                        storage.createAuditLog({
+                          sessionId: currentSid,
+                          action: "route_contamination_summary",
+                          details: {
+                            trigger: currentPhaseId,
+                            blockedCount: compContaminationBlocked.length,
+                            blockedReasons: compContaminationBlocked,
+                            domainFamily: govDomainFamily,
+                            routeCompatibility: "suppressed",
+                            sessionType: "comparison",
+                          },
+                        }).catch(() => {});
+                      }
                     } else {
                       console.log(`[GOVERNOR] Session ${currentSid}: Comp route adaptation REJECTED — ${govAdapt.reason}`);
                       await storage.createAuditLog({

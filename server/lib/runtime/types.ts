@@ -76,6 +76,10 @@ export interface PhaseExecutionResult {
   promptTokens: number;
   completionTokens: number;
   _corruptionSkipped?: boolean;
+  /** Task #601: per-phase route relevance trace — mirrors PhaseSkipRecord fields for executed phases */
+  routeCompatibility?: "allowed" | "optional" | "suppressed";
+  selectionReason?: string;
+  suppressionReason?: string;
 }
 
 export interface HardlockEvent {

@@ -4617,6 +4617,38 @@ async function advanceSessionInner(
     }
   }
 
+  // Task #601: Stamp per-phase route trace on execution result.
+  // For executed phases: "suppressed" means a hard-excluded phase somehow reached execution (guard),
+  // "allowed" means it was explicitly permitted for this domain family,
+  // "optional" means it ran but falls outside the strict allowedPhaseCategories.
+  if (ctxDomainFamily) {
+    const isHardExcludedOnResult = DOMAIN_HARD_EXCLUSIONS[ctxDomainFamily]?.includes(currentPhase.id) ?? false;
+    if (isHardExcludedOnResult) {
+      // Should not happen — hard-excluded phases are blocked before this point.
+      // Guard: stamp as suppressed to signal audit anomaly.
+      result.routeCompatibility = "suppressed";
+      result.suppressionReason = `GUARD: Phase ${currentPhase.id} is a hard exclusion for domain family '${ctxDomainFamily}' but was executed — contamination guard should have blocked this`;
+    } else {
+      // Phase is allowed by domain family — mark as "allowed" with selection reason.
+      // For ethics domain, mark phases in the locked graph as "allowed" and others as "optional".
+      if (ctxDomainFamily === "decision_ethics_tradeoff") {
+        const { ETHICS_PHASE_GRAPH } = await import("./deep-shield");
+        const ethicsGraph = ETHICS_PHASE_GRAPH as readonly string[];
+        if (ethicsGraph.includes(currentPhase.id)) {
+          result.routeCompatibility = "allowed";
+          result.selectionReason = `Phase ${currentPhase.id} is in the locked ethics phase graph for domain '${ctxDomainFamily}'`;
+        } else {
+          result.routeCompatibility = "optional";
+          result.selectionReason = `Phase ${currentPhase.id} ran outside the locked ethics graph — may indicate adaptive routing injection`;
+        }
+      } else {
+        // All non-excluded phases for other families are "allowed"
+        result.routeCompatibility = "allowed";
+        result.selectionReason = `Phase ${currentPhase.id} permitted for domain family '${ctxDomainFamily}'`;
+      }
+    }
+  }
+
   const finishTs = Date.now();
   const isHardlocked = result.status === "hardlocked";
   const isKnowledgeGap = result.status === "knowledge_gap";

@@ -671,6 +671,46 @@ Verify that all six sections are present and substantive before closing. Flag an
 Do not reorder or merge sections. Do not hedge the recommendation.`,
 };
 
+/**
+ * ETHICS_PHASE_GRAPH: The locked 10-slot phase graph for decision_ethics_tradeoff sessions.
+ * This is a deterministic replacement to the legacy route — when the ethics domain is confirmed,
+ * the route is locked to exactly these phases in this order, preventing contamination from
+ * symbolic-commerce, packaging, or tier-based phases.
+ *
+ * Slot-to-role mapping:
+ *   phase_1  → Element catalogue (all ethical actors, constraints, obligations)
+ *   phase_2  → Functional pattern analysis (structural roles of each element)
+ *   phase_3  → Value vector mapping (moral frameworks identification)
+ *   phase_4  → Constraint hierarchy (hard vs soft moral constraints)
+ *   phase_5  → Ethical position analysis (viable moral positions)
+ *   phase_6  → Adversarial stress testing (challenge each position)
+ *   phase_9  → Epistemic grounding (evidence claims in the scenario)
+ *   phase_9b → Uncertainty mapping (normative + empirical gaps)
+ *   phase_23 → Structural truth extraction (persistent moral facts)
+ *   phase_24 → Ethics delivery package (6-section answer contract)
+ */
+export const ETHICS_PHASE_GRAPH: readonly string[] = [
+  "phase_1",
+  "phase_2",
+  "phase_3",
+  "phase_4",
+  "phase_5",
+  "phase_6",
+  "phase_9",
+  "phase_9b",
+  "phase_23",
+  "phase_24",
+] as const;
+
+/**
+ * selectEthicsPhaseGraph: Returns the locked ethics phase graph.
+ * Called in route construction when domain family is confirmed as decision_ethics_tradeoff.
+ * Guarantees no contamination phases enter the route regardless of tier or adaptive routing.
+ */
+export function selectEthicsPhaseGraph(): string[] {
+  return [...ETHICS_PHASE_GRAPH];
+}
+
 // Task #601: Domain Route Families — these are the 5 canonical families for the RESONANCE routing system.
 // Each family drives a distinct phase configuration, system prompt, and contamination suppression profile.
 export type DomainRouteFamily =
@@ -703,6 +743,10 @@ const SYMBOLIC_CREATIVE_SIGNALS: RegExp[] = [
   /\b(bundle|deliverable|output\s+package|priority\s+weights)\b/i,
   /\b(audience\s+(segmentation|targeting|reach|engagement))\b/i,
   /\b(creative\s+(direction|brief|strategy|output|work))\b/i,
+  // E-commerce listing signals: Etsy/marketplace listing optimization is symbolic-commerce
+  /\b(etsy|listing|shop|handmade|artisan|craft\s+(store|shop|seller))\b/i,
+  /\b(product\s+(listing|title|description|tag|photo)|marketplace\s+(listing|seo|optimization))\b/i,
+  /\b(grief[\s-]?coded|emotional\s+resonance|sentiment\s+(analysis|tagging)|tone\s+(of\s+voice|calibration))\b/i,
 ];
 
 const ETHICS_TRADEOFF_SIGNALS: RegExp[] = [
@@ -1115,7 +1159,17 @@ export function validateEthicsAnswerContract(output: string): EthicsContractVali
     // Section present but somehow wasn't found via indexOf — skip sufficiency check
   }
 
-  // Sufficiency gate 2: >=1 concrete uncertainty must be named in UNCERTAINTIES section
+  // List-item counter: counts bullet (•, -, *, >) or numbered (1. 2. etc.) items in a section
+  const countListItems = (sectionText: string): number => {
+    const bulletPattern = /^[ \t]*[•\-\*>][ \t]+\S/gm;
+    const numberedPattern = /^[ \t]*\d+[\.\)][ \t]+\S/gm;
+    const bulletMatches = (sectionText.match(bulletPattern) || []).length;
+    const numberedMatches = (sectionText.match(numberedPattern) || []).length;
+    return bulletMatches + numberedMatches;
+  };
+
+  // Sufficiency gate 2: >=1 concrete uncertainty must be named in UNCERTAINTIES section,
+  // AND the section must contain at least 1 enumerated (list) item.
   const uncertaintiesIdx = normalizedOutput.indexOf("UNCERTAINTIES");
   if (uncertaintiesIdx !== -1) {
     const uncertaintiesSection = output.slice(uncertaintiesIdx, uncertaintiesIdx + 1000);
@@ -1123,9 +1177,14 @@ export function validateEthicsAnswerContract(output: string): EthicsContractVali
     if (!hasUncertainty) {
       qualityFlags.push("missing_uncertainty_content: UNCERTAINTIES section lacks concrete uncertainty signals");
     }
+    const uncertaintyListCount = countListItems(uncertaintiesSection);
+    if (uncertaintyListCount < 1) {
+      qualityFlags.push(`missing_uncertainty_items: UNCERTAINTIES section has no enumerated items (bullet/numbered list required, found ${uncertaintyListCount})`);
+    }
   }
 
-  // Sufficiency gate 3: >=1 named moral assumption in MORAL ASSUMPTIONS section
+  // Sufficiency gate 3: >=1 named moral assumption in MORAL ASSUMPTIONS section,
+  // AND the section must contain at least 1 enumerated (list) item.
   const assumptionsIdx = normalizedOutput.indexOf("MORAL ASSUMPTIONS");
   if (assumptionsIdx !== -1) {
     const assumptionsSection = output.slice(assumptionsIdx, assumptionsIdx + 1000);
@@ -1133,15 +1192,24 @@ export function validateEthicsAnswerContract(output: string): EthicsContractVali
     if (!hasAssumption) {
       qualityFlags.push("missing_assumption_content: MORAL ASSUMPTIONS section lacks explicit assumption signals");
     }
+    const assumptionListCount = countListItems(assumptionsSection);
+    if (assumptionListCount < 1) {
+      qualityFlags.push(`missing_assumption_items: MORAL ASSUMPTIONS section has no enumerated items (bullet/numbered list required, found ${assumptionListCount})`);
+    }
   }
 
-  // Sufficiency gate 4: >=1 explicit reversal condition in REVERSAL CONDITIONS section
+  // Sufficiency gate 4: >=1 explicit reversal condition in REVERSAL CONDITIONS section,
+  // AND the section must contain at least 1 enumerated (list) item naming a concrete reversal condition.
   const reversalIdx = normalizedOutput.indexOf("REVERSAL CONDITIONS");
   if (reversalIdx !== -1) {
     const reversalSection = output.slice(reversalIdx, reversalIdx + 1000);
     const hasReversal = ETHICS_REVERSAL_SIGNALS.some(rx => rx.test(reversalSection));
     if (!hasReversal) {
       qualityFlags.push("missing_reversal_content: REVERSAL CONDITIONS section lacks explicit reversal signals");
+    }
+    const reversalListCount = countListItems(reversalSection);
+    if (reversalListCount < 1) {
+      qualityFlags.push(`missing_reversal_items: REVERSAL CONDITIONS section has no enumerated items (bullet/numbered list required, found ${reversalListCount})`);
     }
   }
 

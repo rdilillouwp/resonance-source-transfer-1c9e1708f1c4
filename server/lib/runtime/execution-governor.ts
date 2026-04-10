@@ -1,6 +1,6 @@
 import type { DecisionState } from "./decision-state";
 import { evaluateSufficiency, evaluateTerminalExit, isPsychEligibleInput, isEnhancingPhase } from "./sufficiency-gate";
-import { logTelemetryEvent, logSessionEvent } from "./audit-logger";
+import { logSessionEvent, logTelemetryEvent } from "./audit-logger";
 import { classifyDecisionInput, enforceDecisionRoute, applyDecisionRouteAuthority, validateDecisionRouteAuthority, isAllowedForDecision, type DecisionClassification, type RouteAuthoritySource, DECISION_CORE_PHASES } from "./decision-route-authority";
 import { isRequiredPhase, getPhaseClassification } from "./phase-classification";
 import { classifyDomainRoute, DOMAIN_HARD_EXCLUSIONS } from "./deep-shield";
@@ -564,6 +564,11 @@ export function applyPreflightToTier(
   return classifiedTier;
 }
 
+export interface PendingAuditEvent {
+  action: string;
+  details: Record<string, unknown>;
+}
+
 export interface GovernorRouteSelection {
   phaseIds: string[];
   tier: GovernorTier;
@@ -575,6 +580,8 @@ export interface GovernorRouteSelection {
   routeProfile: string | null;
   domainFamily: string | null;
   preSkipRecords: Array<{ phaseId: string; classification: string; reason: string; trustImpact: string }>;
+  /** Deferred audit events — caller must emit these once a session ID is available */
+  pendingAuditEvents?: PendingAuditEvent[];
 }
 
 export function governorDetectRoute(
@@ -673,12 +680,45 @@ export function governorDetectRoute(
   const domainClassification = classifyDomainRoute(input, analysisType?.categoryId, analysisType?.typeId);
   const domainFamily = domainClassification.family; // may be null (low confidence)
 
-  // Log low-confidence domain classification per spec
+  // Deferred audit events (emitted by caller once session ID is known)
+  const pendingAuditEvents: PendingAuditEvent[] = [];
+
+  // Log low-confidence domain classification and queue a deferred audit event for route_family_low_confidence
   if (domainFamily === null) {
-    console.log(`[DOMAIN-CLASSIFIER] route_family_low_confidence: no family assigned (confidence=${domainClassification.confidence}, numeric=${domainClassification.confidenceNumeric.toFixed(3)}, signals=${domainClassification.signalsMatched.join(",") || "none"}, version=${domainClassification.classifierVersion})`);
+    const lowConfMsg = `route_family_low_confidence: no family assigned (confidence=${domainClassification.confidence}, numeric=${domainClassification.confidenceNumeric.toFixed(3)}, signals=${domainClassification.signalsMatched.join(",") || "none"}, version=${domainClassification.classifierVersion})`;
+    console.log(`[DOMAIN-CLASSIFIER] ${lowConfMsg}`);
+    // Deferred: caller must emit once sessionId is available (see pendingAuditEvents)
+    pendingAuditEvents.push({
+      action: "route_family_low_confidence",
+      details: {
+        confidence: domainClassification.confidence,
+        confidenceNumeric: domainClassification.confidenceNumeric,
+        signalsMatched: domainClassification.signalsMatched,
+        classifierVersion: domainClassification.classifierVersion,
+        phase: "pre_session",
+      },
+    });
     adjustments.push(`Domain classifier: low_confidence — no family assigned (signals: ${domainClassification.signalsMatched.join(", ") || "none"})`);
   } else {
     adjustments.push(`Domain classifier: family=${domainFamily}, confidence=${domainClassification.confidence} (${domainClassification.confidenceNumeric.toFixed(3)}), signals=${domainClassification.signalsMatched.join(",") || "none"}, version=${domainClassification.classifierVersion}`);
+  }
+
+  // Task #601: Strict preflight scan — compare planned phase IDs against active family hard-exclusions.
+  // This is a comprehensive check (unlike heuristic tier-based preflight) that logs each blocked phase.
+  if (domainFamily && _domainHardExclusions[domainFamily]) {
+    const hardExcludeSet = new Set(_domainHardExclusions[domainFamily]);
+    const strictPreflightBlocked: string[] = [];
+    for (const phaseId of finalPhaseIds) {
+      if (hardExcludeSet.has(phaseId)) {
+        strictPreflightBlocked.push(phaseId);
+        adjustments.push(`[STRICT-PREFLIGHT] route_contamination_preflight: phase ${phaseId} blocked for domain=${domainFamily}`);
+      }
+    }
+    if (strictPreflightBlocked.length > 0) {
+      // Remove hard-excluded phases from route immediately at detection time
+      finalPhaseIds = finalPhaseIds.filter(id => !hardExcludeSet.has(id));
+      adjustments.push(`[DOMAIN-LOCK] Strict preflight removed ${strictPreflightBlocked.length} hard-excluded phases: ${strictPreflightBlocked.join(", ")}`);
+    }
   }
 
   let finalRouteProfile: string | null;
@@ -702,6 +742,7 @@ export function governorDetectRoute(
     routeProfile: finalRouteProfile,
     domainFamily,
     preSkipRecords,
+    pendingAuditEvents: pendingAuditEvents.length > 0 ? pendingAuditEvents : undefined,
   };
 }
 
