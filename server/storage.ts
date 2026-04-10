@@ -799,7 +799,8 @@ export class DatabaseStorage implements IStorage {
             status = "failed";
           } else {
             terminalFields = {
-              outputStatus: currentForCheck.outputStatus || "certified",
+              // Task #602: canonical outputStatus vocabulary is "delivered" (not "certified")
+              outputStatus: currentForCheck.outputStatus || "delivered",
               finalStatus: currentForCheck.finalStatus || "certified",
               failureReason: currentForCheck.failureReason || null,
             };
@@ -915,18 +916,19 @@ export class DatabaseStorage implements IStorage {
 
     // Write status update atomically with the final phaseRoute so sessions.phaseRoute
     // is always the canonical source for routePhaseCount after finalization.
+    // Task #602: outputStatus vocabulary is "delivered" (not "certified"); finalStatus keeps "certified"
     const [updated] = await db.update(sessions)
       .set(finalPhaseRoute && finalPhaseRoute.length > 0 ? {
         status: "completed",
         currentPhaseIndex: phaseIndex,
-        outputStatus: "certified",
+        outputStatus: "delivered",
         finalStatus: "certified",
         phaseRoute: finalPhaseRoute,
         updatedAt: new Date(),
       } : {
         status: "completed",
         currentPhaseIndex: phaseIndex,
-        outputStatus: "certified",
+        outputStatus: "delivered",
         finalStatus: "certified",
         updatedAt: new Date(),
       })

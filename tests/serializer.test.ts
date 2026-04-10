@@ -763,3 +763,48 @@ describe("Task #602: getRouteAwareCertificationLabel quality-aware labels", () =
     expect(getRouteAwareCertificationLabel("comprehensive", "completed", false, 30)).toMatch(/NEEDS REVIEW/i);
   });
 });
+
+// Task #602: Legacy session backward-compat integration tests
+// Tests that sessions with outputStatus="certified" (old DB rows) are correctly
+// normalized at serialization time and never escape as raw "certified" in payloads.
+describe("Task #602: legacy outputStatus=certified backward-compat", () => {
+  test("normalizeOutputStatus: certified → delivered (core compat adapter)", () => {
+    expect(normalizeOutputStatus("certified")).toBe("delivered");
+  });
+
+  test("computeReportState with legacy outputStatus=certified: can become released when quality passes", () => {
+    // Old session row: outputStatus="certified", quality passes → should release
+    const rs = computeReportState("completed", "certified", "certified", 90, { qualityGate: { passed: true } });
+    expect(rs.releaseStatus).toBe("released");
+    expect(rs.certificationStatus).toBe("certified");
+  });
+
+  test("computeReportState with legacy outputStatus=certified: advisory_only when quality fails", () => {
+    // Old session row: outputStatus="certified" but quality fails → advisory_only
+    const rs = computeReportState("completed", "certified", "certified", 90, { qualityGate: { passed: false } });
+    expect(rs.releaseStatus).toBe("advisory_only");
+    expect(rs.certificationStatus).toBe("uncertified");
+  });
+
+  test("no Validated label for legacy session with quality fail", () => {
+    // Even if a legacy session has integrityScore=95 and outputStatus=certified,
+    // if quality fails it must not display Validated
+    const label = getRouteAwareCertificationLabel("comprehensive", "completed", false, 95, "fail");
+    expect(label).not.toMatch(/Validated/i);
+  });
+
+  test("completed_with_errors legacy status maps to runStatus=completed", () => {
+    const rs = computeReportState("completed_with_errors", "certified", "delivered", 85, { qualityGate: { passed: true } });
+    expect(rs.runStatus).toBe("completed");
+  });
+
+  test("finalizing legacy status maps to runStatus=running (in-flight display)", () => {
+    const rs = computeReportState("finalizing", null, null, 0, null);
+    expect(rs.runStatus).toBe("running");
+  });
+
+  test("in_progress legacy status maps to runStatus=running", () => {
+    const rs = computeReportState("in_progress", null, null, 0, null);
+    expect(rs.runStatus).toBe("running");
+  });
+});
