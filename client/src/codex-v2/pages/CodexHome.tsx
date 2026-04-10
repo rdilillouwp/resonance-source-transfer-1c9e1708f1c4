@@ -296,6 +296,7 @@ export default function CodexHome() {
   const [provider, setProvider] = useState<ProviderName>("openai");
   const [contentType, setContentType] = useState<"auto" | "interpretive" | "factual">("auto");
   const [imageData, setImageData] = useState<string | null>(null);
+  const [pdfExtractedText, setPdfExtractedText] = useState<string | null>(null);
   const [notifyEmail, setNotifyEmail] = useState("");
   const [disableMemory, setDisableMemory] = useState(false);
   const [executionMode, setExecutionMode] = useState<ExecutionMode | null>("analyze");
@@ -577,7 +578,7 @@ export default function CodexHome() {
   };
 
   const handleRunComparison = async () => {
-    if (!input.trim() && !imageData) return;
+    if (!input.trim() && !imageData && !pdfExtractedText) return;
     if (selectedProviders.length < 2) return;
     const clientKeys: Record<string, string> = {};
     for (const p of selectedProviders) {
@@ -591,12 +592,17 @@ export default function CodexHome() {
     stopPolling(); stopComparisonPolling();
     setTickerMessages([]); setCrossModelSummary(null); setComparisonGroupStatus(null);
     const effectiveContentType = contentType === "auto" ? undefined : contentType;
+    const compBaseInput = input.trim();
+    const compInput = pdfExtractedText
+      ? compBaseInput ? `${compBaseInput}\n\n---\n${pdfExtractedText}` : pdfExtractedText
+      : compBaseInput;
+    setPdfExtractedText(null);
     try {
       const res = await fetch("/api/public/run-comparison", {
         method: "POST", credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          input: input.trim(), providers: selectedProviders, byokKeys: clientKeys,
+          input: compInput, providers: selectedProviders, byokKeys: clientKeys,
           ...(effectiveContentType ? { inputContentType: effectiveContentType } : {}),
           ...(imageData ? { imageData } : {}),
           ...(analysisType ? { analysisType } : {}),
@@ -616,7 +622,7 @@ export default function CodexHome() {
           const retryRes = await fetch("/api/public/run-comparison", {
             method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              input: input.trim(), providers: selectedProviders, byokKeys: clientKeys,
+              input: compInput, providers: selectedProviders, byokKeys: clientKeys,
               ...(effectiveContentType ? { inputContentType: effectiveContentType } : {}),
               ...(imageData ? { imageData } : {}),
               ...(analysisType ? { analysisType } : {}),
@@ -976,7 +982,11 @@ export default function CodexHome() {
 
   // ── executeRun ───────────────────────────────────────────────────────────
   const executeRun = async (enrichedInput?: string) => {
-    const finalInput = enrichedInput || input.trim();
+    const baseInput = enrichedInput || input.trim();
+    const finalInput = pdfExtractedText
+      ? baseInput ? `${baseInput}\n\n---\n${pdfExtractedText}` : pdfExtractedText
+      : baseInput;
+    setPdfExtractedText(null);
     setRunState("running"); setStatus(null); setError(null); setResultTab("results"); setResultsSubTab("first_pass");
     stopPolling(); setTickerMessages([]); setBypassResult(null); setComplexityWarning(null);
     setInteractionSignal(null); setCompletedWithWarning(false); pollingStartTimeRef.current = null; pollingDeadlineRef.current = 0; pollingDeadlineHasEtaRef.current = false;
@@ -1058,7 +1068,7 @@ export default function CodexHome() {
   };
 
   const handleRun = async () => {
-    if (!input.trim() && !imageData) return;
+    if (!input.trim() && !imageData && !pdfExtractedText) return;
     if (runState === "running") return;
     if (runSubmitGuardRef.current) return;
     runSubmitGuardRef.current = true;
@@ -1172,7 +1182,7 @@ export default function CodexHome() {
         return;
       }
       setViewOnly(false); setRunState("idle"); setSessionId(null); setStatus(null);
-      setError(null); setInput(""); setNotifyEmail(""); setImageData(null);
+      setError(null); setInput(""); setNotifyEmail(""); setImageData(null); setPdfExtractedText(null);
       setReviewSubmitted(false); setShowFeedbackForm(false); setFeedbackDismissed(false);
       setBypassResult(null); setExecutionMode("analyze"); setComplexityWarning(null);
       setInteractionSignal(null); outputSeenRef.current = false;
@@ -1289,7 +1299,7 @@ export default function CodexHome() {
               <div className="max-h-[240px] overflow-y-auto">
                 {priorSessions.filter(s => s.prompt).map(s => (
                   <button key={s.id} data-testid={`recall-prompt-${s.id}`}
-                    onClick={() => { setInput(s.prompt); setImageData(null); setShowPromptRecall(false); }}
+                    onClick={() => { setInput(s.prompt); setImageData(null); setPdfExtractedText(null); setShowPromptRecall(false); }}
                     className="flex items-start gap-3 w-full px-3 py-2.5 text-left hover:bg-white/[0.04] border-b"
                     style={{ borderColor: "rgba(255,255,255,0.04)" }}>
                     <div className="w-1.5 h-1.5 rounded-full shrink-0 mt-1.5" style={{ background: `${GOLD}0.55)` }} />
@@ -1318,7 +1328,7 @@ export default function CodexHome() {
         onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun}
         runState={runState === "idle" && preScanLoading ? "running" : runState}
         selectedProvider={provider} contentType={contentType} setContentType={setContentType}
-        imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin}
+        imageData={imageData} setImageData={setImageData} pdfExtractedText={pdfExtractedText} setPdfExtractedText={setPdfExtractedText} viewOnly={viewOnly} isAdmin={isAdmin}
         analysisType={analysisType} setAnalysisType={setAnalysisType}
         notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail}
         disableMemory={disableMemory} setDisableMemory={setDisableMemory}
