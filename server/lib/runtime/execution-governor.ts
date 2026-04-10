@@ -745,8 +745,8 @@ export function governorAdaptRoute(
       const isHardExcluded = hardExcluded.has(signal.phase);
       if (!completedPhaseIds.has(signal.phase) && !currentRoute.includes(signal.phase) && !adaptation.added.includes(signal.phase)) {
         if (isHardExcluded) {
-          // Task #601: contamination_runtime_block — log and suppress
-          console.warn(`[DOMAIN-CONTAMINATION] Runtime block: phase ${signal.phase} excluded for domain=${domainFamily} (signal: ${signal.reason})`);
+          // Task #601: route_contamination_blocked — adaptive routing is suppressed for hard-excluded phases
+          console.warn(`[DOMAIN-CONTAMINATION] route_contamination_blocked: phase ${signal.phase} excluded for domain=${domainFamily} (signal: ${signal.reason})`);
           adaptation.reasons.push(`[CONTAMINATION-BLOCKED] ${signal.phase} suppressed: domain=${domainFamily} hard-exclusion`);
         } else {
           adaptation.added.push(signal.phase);
@@ -772,10 +772,11 @@ export function governorAdaptRoute(
     });
   }
 
-  // Task #601: Post-run contamination summary — emit summary audit of all blocked contamination phases
+  // Task #601: Post-run contamination summary (route_contamination_summary) —
+  // emit a summary log of all blocked contamination phases after adaptation run.
   const blockedByDomain = adaptation.reasons.filter(r => r.includes("[CONTAMINATION-BLOCKED]"));
   if (blockedByDomain.length > 0) {
-    console.log(`[GOVERNOR] contamination_route_summary: domain=${domainFamily} blocked ${blockedByDomain.length} phase(s) from adaptive routing — ${blockedByDomain.join(" | ")}`);
+    console.log(`[GOVERNOR] route_contamination_summary: domain=${domainFamily} blocked ${blockedByDomain.length} phase(s) from adaptive routing — ${blockedByDomain.join(" | ")}`);
   }
 
   if (adaptation.added.length === 0 && adaptation.removed.length === 0) {

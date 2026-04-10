@@ -11341,6 +11341,26 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         })();
       }
 
+      // Task #601: Emit route_contamination_preflight audit event when Stage-1 preflight blocked phases.
+      // These are phases that would have been tier-activated but were suppressed due to non-symbolic domain.
+      const preflightBlockLines = routeRationale.filter(r => r.includes("CONTAMINATION_PREFLIGHT_BLOCKED") || r.includes("[CONTAMINATION] Stage-1 preflight blocked"));
+      if (preflightBlockLines.length > 0) {
+        const blockedPhaseIds = routeRationale
+          .filter(r => r.includes("CONTAMINATION_PREFLIGHT_BLOCKED"))
+          .map(r => r.split(" ")[0]);
+        storage.createAuditLog({
+          sessionId: session.id,
+          action: "route_contamination_preflight",
+          details: {
+            blockedPhases: blockedPhaseIds,
+            domainFamily: govDomainFamily,
+            blocksTierActivation: !!govDomainFamily,
+            rationale: preflightBlockLines,
+            routeCompatibility: "suppressed",
+          },
+        }).catch(err => console.error(`[CONTAMINATION-PREFLIGHT] Failed to write audit for session ${session.id}:`, err));
+      }
+
       const userDisplayPreference = runUserSession?.displayModePreference ?? null;
       const sessionDisplayMode = detectDisplayMode(
         userDisplayPreference,

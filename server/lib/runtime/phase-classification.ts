@@ -21,7 +21,7 @@ export interface PhaseSkipRecord {
   reason: PhaseSkipReason;
   trustImpact: string;
   /** Task #601: per-phase route relevance trace */
-  routeCompatibility?: "compatible" | "excluded" | "unknown";
+  routeCompatibility?: "allowed" | "optional" | "suppressed";
   selectionReason?: string;
   suppressionReason?: string;
 }

@@ -765,10 +765,10 @@ export const DOMAIN_HARD_EXCLUSIONS: Record<string, string[]> = {
   diagnostic_software_architecture: ["phase_7", "phase_12", "phase_15b", "phase_18", "phase_17", "phase_19", "phase_20", "phase_21", "phase_22"],
 };
 
-// LOW_CONFIDENCE_THRESHOLD: minimum number of matched signals (absolute count) in the winning family.
-// A score of 1 = low-confidence, 2+ = medium, 3+ = high.
-// Confidence ratio is computed as best.score / best family's signal list length, not the global pool.
-const MIN_SIGNAL_MATCH_COUNT = 1;
+// MIN_SIGNAL_MATCH_COUNT: minimum number of matched signals required to assign a non-null family.
+// Score of 0 or 1 = low-confidence, returns null family.
+// Score of 2 = medium, 3+ = high. This prevents single-word pattern hits from routing real inputs.
+const MIN_SIGNAL_MATCH_COUNT = 2;
 
 export function classifyDomainRoute(input: string, categoryId?: string, typeId?: string): DomainClassification {
   const signalsMatched: string[] = [];
@@ -847,12 +847,13 @@ export function classifyDomainRoute(input: string, categoryId?: string, typeId?:
     }
   }
 
-  // Low confidence path: no family assigned when no signals match at all
-  if (totalMatched === 0) {
+  // Low confidence path: no family assigned when best score < MIN_SIGNAL_MATCH_COUNT (2).
+  // A single matching regex is not sufficient to route deterministically.
+  if (best.score < MIN_SIGNAL_MATCH_COUNT) {
     return {
       family: null,
       confidence: "low",
-      confidenceNumeric: 0,
+      confidenceNumeric: best.score > 0 ? best.score / Math.max(FAMILY_SIGNAL_COUNTS[best.family], 1) : 0,
       signalsMatched: signalsMatched.length ? signalsMatched : ["no_domain_signals"],
       blocksTierActivation: false,
       classifierVersion: DOMAIN_CLASSIFIER_VERSION,
@@ -861,14 +862,12 @@ export function classifyDomainRoute(input: string, categoryId?: string, typeId?:
 
   // Tie-breaking: ethics beats symbolic at equal scores (safety-first)
   let winner = best;
-  if (ethicsScore > 0 && ethicsScore === symbolicScore && ethicsScore >= 2) {
+  if (ethicsScore >= MIN_SIGNAL_MATCH_COUNT && ethicsScore === symbolicScore) {
     winner = scores.find(s => s.family === "decision_ethics_tradeoff")!;
     signalsMatched.push("ethics_tie_break");
   }
 
-  const winnerConfidenceNumeric = winner.score > 0
-    ? Math.min(winner.score / Math.max(FAMILY_SIGNAL_COUNTS[winner.family], 1), 1.0)
-    : perFamilyConfidenceNumeric;
+  const winnerConfidenceNumeric = Math.min(winner.score / Math.max(FAMILY_SIGNAL_COUNTS[winner.family], 1), 1.0);
 
   const confidenceLabel: "high" | "medium" | "low" =
     winner.score >= 3 ? "high" : winner.score >= 2 ? "medium" : "low";
@@ -982,6 +981,33 @@ export interface EthicsContractValidationResult {
   qualityFlags: string[];
 }
 
+// Ethics sufficiency signals: concrete extraction markers
+const ETHICS_FRAMEWORK_SIGNALS: RegExp[] = [
+  /\b(utilitarian(ism)?|consequentiali(sm|st))\b/i,
+  /\b(deontolog(y|ical|ism)?|kantian|categorical\s+imperative)\b/i,
+  /\b(virtue\s+ethics|aristotelian|character[\s-]based)\b/i,
+  /\b(care\s+ethics|relational\s+ethics|feminist\s+ethics)\b/i,
+  /\b(contractualism|rawlsian|veil\s+of\s+ignorance|social\s+contract)\b/i,
+  /\b(rights[\s-]based|deontological\s+rights|natural\s+rights)\b/i,
+];
+
+const ETHICS_UNCERTAINTY_SIGNALS: RegExp[] = [
+  /\b(uncertain|uncertainty|unclear|ambiguous|disputed|contested)\b/i,
+  /\b(not\s+known|open\s+question|unresolved|debate(d)?|empirically\s+contested)\b/i,
+  /\b(may|might|could\s+be|possibly|it\s+is\s+possible\s+that)\b/i,
+];
+
+const ETHICS_MORAL_ASSUMPTION_SIGNALS: RegExp[] = [
+  /\b(assum(e|ing|ption)|premise|presuppos(e|ing|ition)|take\s+for\s+granted)\b/i,
+  /\b(on\s+the\s+assumption|if\s+we\s+accept|given\s+that\s+.*\s+matters)\b/i,
+];
+
+const ETHICS_REVERSAL_SIGNALS: RegExp[] = [
+  /\b(reversal|reverse|change.*mind|different\s+conclusion|would\s+not\s+apply)\b/i,
+  /\b(if\s+.*\s+(were|was|is)\s+(different|false|incorrect)|exception(s)?|unless)\b/i,
+  /\b(this\s+conclusion\s+(fails|changes|would\s+not\s+hold)|reversal\s+condition)\b/i,
+];
+
 export function validateEthicsAnswerContract(output: string): EthicsContractValidationResult {
   const normalizedOutput = output.toUpperCase();
 
@@ -1013,7 +1039,7 @@ export function validateEthicsAnswerContract(output: string): EthicsContractVali
     }
   }
 
-  // Quality anti-collapse checks
+  // Quality anti-collapse checks (anti-false-finality)
   if (/\bIT DEPENDS\b/.test(normalizedOutput) && !/\bDEPENDS ON\s+(WHAT|HOW|WHETHER)/i.test(output)) {
     qualityFlags.push("hedged_recommendation: 'it depends' without specification");
   }
@@ -1024,6 +1050,14 @@ export function validateEthicsAnswerContract(output: string): EthicsContractVali
     if (recommendationSection.trim().length < 80) {
       qualityFlags.push("thin_recommendation: section content below minimum length");
     }
+    // Anti-false-finality: recommendation without invocation of a procedure
+    if (sectionsPresent.includes("DECISION PROCEDURE") && recommendationSection.trim().length > 80) {
+      const procedureIdx = normalizedOutput.indexOf("DECISION PROCEDURE");
+      const procedureSection = procedureIdx !== -1 ? output.slice(procedureIdx, procedureIdx + 800) : "";
+      if (procedureSection.trim().length < 120) {
+        qualityFlags.push("recommendation_without_procedure: recommendation present but decision procedure is collapsed");
+      }
+    }
   }
 
   const decisionProcedureIdx = normalizedOutput.indexOf("DECISION PROCEDURE");
@@ -1031,6 +1065,48 @@ export function validateEthicsAnswerContract(output: string): EthicsContractVali
     const procedureSection = output.slice(decisionProcedureIdx, decisionProcedureIdx + 800);
     if (procedureSection.trim().length < 120) {
       qualityFlags.push("collapsed_procedure: decision procedure section appears collapsed");
+    }
+  }
+
+  // Sufficiency gate 1: >=2 competing ethical frameworks must be named in COMPETING PRINCIPLES
+  const competingIdx = normalizedOutput.indexOf("COMPETING PRINCIPLES");
+  if (competingIdx !== -1) {
+    const competingSection = output.slice(competingIdx, competingIdx + 1500);
+    const frameworksNamed = ETHICS_FRAMEWORK_SIGNALS.filter(rx => rx.test(competingSection)).length;
+    if (frameworksNamed < 2) {
+      qualityFlags.push(`insufficient_frameworks: only ${frameworksNamed} named ethical framework(s) in COMPETING PRINCIPLES (need >=2)`);
+    }
+  } else if (sectionsPresent.includes("COMPETING PRINCIPLES")) {
+    // Section present but somehow wasn't found via indexOf — skip sufficiency check
+  }
+
+  // Sufficiency gate 2: >=1 concrete uncertainty must be named in UNCERTAINTIES section
+  const uncertaintiesIdx = normalizedOutput.indexOf("UNCERTAINTIES");
+  if (uncertaintiesIdx !== -1) {
+    const uncertaintiesSection = output.slice(uncertaintiesIdx, uncertaintiesIdx + 1000);
+    const hasUncertainty = ETHICS_UNCERTAINTY_SIGNALS.some(rx => rx.test(uncertaintiesSection));
+    if (!hasUncertainty) {
+      qualityFlags.push("missing_uncertainty_content: UNCERTAINTIES section lacks concrete uncertainty signals");
+    }
+  }
+
+  // Sufficiency gate 3: >=1 named moral assumption in MORAL ASSUMPTIONS section
+  const assumptionsIdx = normalizedOutput.indexOf("MORAL ASSUMPTIONS");
+  if (assumptionsIdx !== -1) {
+    const assumptionsSection = output.slice(assumptionsIdx, assumptionsIdx + 1000);
+    const hasAssumption = ETHICS_MORAL_ASSUMPTION_SIGNALS.some(rx => rx.test(assumptionsSection));
+    if (!hasAssumption) {
+      qualityFlags.push("missing_assumption_content: MORAL ASSUMPTIONS section lacks explicit assumption signals");
+    }
+  }
+
+  // Sufficiency gate 4: >=1 explicit reversal condition in REVERSAL CONDITIONS section
+  const reversalIdx = normalizedOutput.indexOf("REVERSAL CONDITIONS");
+  if (reversalIdx !== -1) {
+    const reversalSection = output.slice(reversalIdx, reversalIdx + 1000);
+    const hasReversal = ETHICS_REVERSAL_SIGNALS.some(rx => rx.test(reversalSection));
+    if (!hasReversal) {
+      qualityFlags.push("missing_reversal_content: REVERSAL CONDITIONS section lacks explicit reversal signals");
     }
   }
 

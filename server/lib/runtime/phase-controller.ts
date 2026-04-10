@@ -3712,15 +3712,15 @@ async function advanceSessionInner(
   };
 
   // Task #601: Runtime hard block — if this phase is in the domain's hard exclusion list,
-  // skip it immediately and emit a contamination_runtime_block audit event with route trace.
+  // skip it immediately and emit a route_contamination_blocked audit event with route trace.
   if (ctxDomainFamily && DOMAIN_HARD_EXCLUSIONS[ctxDomainFamily]?.includes(currentPhase.id)) {
     const suppressionReason = `[DOMAIN-CONTAMINATION] Phase ${currentPhase.id} is a hard exclusion for domain family '${ctxDomainFamily}' — runtime block applied`;
     console.log(`[phase-controller] ${suppressionReason}`);
-    logSessionEvent(sessionId, "contamination_runtime_block", {
+    logSessionEvent(sessionId, "route_contamination_blocked", {
       phaseId: currentPhase.id,
       domainFamily: ctxDomainFamily,
       suppressionReason,
-      routeCompatibility: "excluded",
+      routeCompatibility: "suppressed",
     }).catch(() => {});
     // Write a phase-skip record with domain_hard_exclusion reason + route relevance fields
     const classificationForExcluded = getPhaseClassification(currentPhase.id);
@@ -3729,7 +3729,7 @@ async function advanceSessionInner(
       classification: classificationForExcluded,
       reason: "domain_hard_exclusion",
       trustImpact: "domain_contamination_suppressed",
-      routeCompatibility: "excluded",
+      routeCompatibility: "suppressed",
       selectionReason: undefined,
       suppressionReason,
     };
