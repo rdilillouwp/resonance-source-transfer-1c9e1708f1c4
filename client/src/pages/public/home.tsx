@@ -562,6 +562,7 @@ export default function PublicHome() {
     const compInput = pdfExtractedText
       ? compBaseInput ? `${compBaseInput}\n\n---\n${pdfExtractedText}` : pdfExtractedText
       : compBaseInput;
+    setPdfExtractedText(null);
 
     try {
       const res = await fetch("/api/public/run-comparison", {
@@ -894,6 +895,7 @@ export default function PublicHome() {
     const finalInput = pdfExtractedText
       ? baseInput ? `${baseInput}\n\n---\n${pdfExtractedText}` : pdfExtractedText
       : baseInput;
+    setPdfExtractedText(null);
     const pInfo = PROVIDER_LIST.find(p => p.id === provider);
     const isProviderIntegrated = pInfo?.integrated || adminIntegratedProviders.includes(provider);
     const userApiKey = !isProviderIntegrated
@@ -1580,7 +1582,7 @@ export default function PublicHome() {
                                     <button
                                       key={s.id}
                                       data-testid={`recall-prompt-${s.id}`}
-                                      onClick={() => { setInput(s.prompt); setImageData(null); setShowPromptRecall(false); }}
+                                      onClick={() => { setInput(s.prompt); setImageData(null); setPdfExtractedText(null); setShowPromptRecall(false); }}
                                       className="flex items-start gap-3 w-full px-3 py-2.5 text-left transition-all hover:bg-white/[0.04] border-b"
                                       style={{ borderColor: "rgba(255,255,255,0.04)" }}
                                     >

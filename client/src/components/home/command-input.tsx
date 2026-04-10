@@ -106,6 +106,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
         const dataUrl = (ev.target?.result as string) ?? "";
         setImageData(dataUrl);
         setInput("");
+        setPdfExtractedText(null);
         setUploadedFileName(file.name);
       };
       reader.readAsDataURL(file);
@@ -162,6 +163,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
         const text = (ev.target?.result as string) ?? "";
         setInput(isAdmin ? text : text.slice(0, INPUT_LIMIT));
         setImageData(null);
+        setPdfExtractedText(null);
         setUploadedFileName(file.name);
       };
       reader.readAsText(file);
