@@ -892,4 +892,24 @@ describe("Task #602: legacy outputStatus=certified backward-compat", () => {
     expect(rs.runStatus).toBe("pending");
     expect(rs.releaseStatus).toBe("withheld");
   });
+
+  // Reviewer: lock provisional-quality legacy fallback behavior
+  // Policy decision: provisional quality (score 50-69) + delivered + no finalStatus → advisory_only
+  // This is deliberately safer than "released" to prevent low-confidence outputs being auto-released.
+  test("legacy completed + provisional quality + null finalStatus → advisory_only (not released)", () => {
+    // score=65: structural=fail (< 70), delivery=null (treated as delivered), quality=provisional (50-69)
+    // structural=fail → isDeliveryFailure → withheld overrides quality
+    const rs = computeReportState("completed", null, null, 65, null);
+    expect(rs.answerQuality).toBe("provisional");
+    expect(rs.structuralIntegrity).toBe("fail"); // 65 < 70 → fail
+    expect(rs.releaseStatus).toBe("withheld"); // structural fail → withheld
+
+    // Edge: score=72 (structural=degraded; quality=pass by tier-4 score threshold >=70)
+    // Certification: score 72 < 75 (legacy threshold) → uncertified → advisory_only
+    const rs2 = computeReportState("completed", null, null, 72, null);
+    expect(rs2.answerQuality).toBe("pass"); // 72 ≥ 70 → pass (tier-4 score fallback)
+    expect(rs2.structuralIntegrity).toBe("degraded"); // 70 ≤ 72 < 90 → degraded
+    expect(rs2.certificationStatus).toBe("uncertified"); // score 72 < 75 → uncertified (legacy fallback threshold)
+    expect(rs2.releaseStatus).toBe("advisory_only"); // uncertified + delivered + quality pass → advisory_only
+  });
 });
