@@ -146,6 +146,15 @@ export function CertificationBadge({
   );
 }
 
+// Task #602: five separated report state fields (must match ReportStateFields in report-state.ts)
+export interface ReportState {
+  runStatus: "completed" | "running" | "failed" | "hardlocked" | "pending";
+  structuralIntegrity: "pass" | "degraded" | "fail";
+  answerQuality: "pass" | "provisional" | "fail";
+  certificationStatus: "certified" | "uncertified";
+  releaseStatus: "released" | "advisory_only" | "withheld";
+}
+
 interface CertificationSealData {
   status: "completed" | "hardlocked" | "knowledge_gap" | string;
   integrityScore: number;
@@ -161,6 +170,8 @@ interface CertificationSealData {
   };
   outputStatus?: "delivered" | "withheld" | "missing" | "partial" | null;
   failureReason?: string | null;
+  reportState?: ReportState | null;
+  reportSummary?: string | null;
 }
 
 export function CertificationSeal({
@@ -172,14 +183,28 @@ export function CertificationSeal({
 }) {
   const isCompleted = data.status === "completed";
   const isKnowledgeGap = data.status === "knowledge_gap";
-  const hasOutput = data.outputStatus === "delivered" || !data.outputStatus;
+
+  // Task #602: prefer five-field report state when available
+  const rs = data.reportState;
+  const hasOutput = rs
+    ? (rs.releaseStatus === "released" || rs.releaseStatus === "advisory_only")
+    : (data.outputStatus === "delivered" || !data.outputStatus);
   const score = data.integrityScore ?? 0;
-  const qualityGatePassed = data.trustSignals?.qualityGatePassed ?? (score >= 70);
-  const isCertified = isCompleted && qualityGatePassed && hasOutput;
-  const isOutputWithheld = isCompleted && data.outputStatus === "withheld";
-  const isOutputPartial = isCompleted && data.outputStatus === "partial";
-  const isOutputMissing = isCompleted && data.outputStatus === "missing";
-  const isCompletedNeedsReview = isCompleted && !isCertified && !isOutputWithheld && !isOutputMissing && !isOutputPartial;
+  const qualityGatePassed = rs
+    ? (rs.answerQuality === "pass")
+    : (data.trustSignals?.qualityGatePassed ?? (score >= 70));
+  const isCertified = rs
+    ? (rs.certificationStatus === "certified" && rs.releaseStatus === "released")
+    : (isCompleted && qualityGatePassed && hasOutput);
+  const isOutputWithheld = rs
+    ? (rs.releaseStatus === "withheld")
+    : (isCompleted && data.outputStatus === "withheld");
+  const isOutputPartial = isCompleted && !rs && data.outputStatus === "partial";
+  const isOutputMissing = rs
+    ? (rs.runStatus === "failed" || rs.runStatus === "pending")
+    : (isCompleted && data.outputStatus === "missing");
+  const isAdvisoryOnly = rs?.releaseStatus === "advisory_only";
+  const isCompletedNeedsReview = isCompleted && !isCertified && !isOutputWithheld && !isOutputMissing && !isOutputPartial && !isAdvisoryOnly;
   const confidenceLevel = data.trustSignals?.confidenceLevel;
 
   const bgColor = isCertified
@@ -214,6 +239,8 @@ export function CertificationSeal({
     : "hsl(var(--destructive))";
   const titleText = isCertified
     ? "Validated Analysis"
+    : isAdvisoryOnly
+    ? "Advisory Only"
     : isOutputWithheld || isOutputMissing || isOutputPartial || isKnowledgeGap
     ? "Pending Review"
     : isCompletedNeedsReview
@@ -221,7 +248,9 @@ export function CertificationSeal({
     : "Review Recommended";
 
   const subtitleText = isCertified
-    ? "Strong result — safe to act"
+    ? (data.reportSummary || "Strong result — safe to act")
+    : isAdvisoryOnly
+    ? "Quality gate failed — do not rely on this output without expert review"
     : isOutputWithheld
     ? "Some output was withheld; review may be needed before acting"
     : isOutputMissing || isOutputPartial || isKnowledgeGap

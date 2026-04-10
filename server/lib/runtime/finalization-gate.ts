@@ -13,7 +13,8 @@ import {
 import { validateEthicsAnswerContract } from "./deep-shield";
 import type { AuditLog } from "../../../shared/schema";
 
-export type OutputStatus = "certified" | "degraded" | "failed" | "hardlocked";
+// Task #602: "delivered" is the correct delivery-state vocab; "certified" kept for compat with old DB rows.
+export type OutputStatus = "delivered" | "certified" | "degraded" | "failed" | "hardlocked";
 export type FinalStatus =
   | "certified"
   | "degraded"
@@ -459,7 +460,11 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
       }
       failureReason = reasons.join("; ");
     } else {
-      outputStatus = "certified";
+      // Task #602: fix outputStatus vocabulary bug — "certified" belongs to certificationStatus,
+      // not to the delivery state. "delivered" means the answer was produced and rendered.
+      // Backward-compat: downstream consumers that previously checked outputStatus === "certified"
+      // must treat "delivered" identically — use normalizeOutputStatus() adapter below.
+      outputStatus = "delivered";
       finalStatus = "certified";
     }
   } else if (hasSynthesizedOutput && completedPhases > 0) {
@@ -539,13 +544,14 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
         `Writing metadata only (coverage, trust, cert reasons).`
       );
       result.finalStatus = "certified";
-      result.outputStatus = "certified";
+      result.outputStatus = "delivered";
       result.failureReason = null;
     }
   }
 
   const SEVERITY_ORDER: Record<string, number> = {
-    "certified": 0,
+    "certified": 0,   // legacy stored value — treated as delivery success
+    "delivered": 0,   // Task #602: new canonical delivery state
     "degraded": 1,
     "hardlocked": 2,
     "failed": 3,
@@ -578,7 +584,7 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
     });
   }
 
-  if (shouldAllowUpgrade && result.outputStatus === "certified" && session?.status === "completed_with_errors") {
+  if (shouldAllowUpgrade && (result.outputStatus === "delivered" || result.outputStatus === "certified") && session?.status === "completed_with_errors") {
     await storage.updateSessionStatus(sessionId, "completed", session.currentPhaseIndex ?? 0);
     console.log(`[FINALIZATION-GATE] Session ${sessionId}: Session status upgraded from completed_with_errors to completed (output is ${result.outputStatus})`);
   }

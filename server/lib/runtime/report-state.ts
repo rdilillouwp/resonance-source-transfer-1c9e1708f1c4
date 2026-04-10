@@ -1,0 +1,305 @@
+/**
+ * Task #602: Report State Model + Truth Rules
+ *
+ * Three strictly separate concepts:
+ *
+ * 1. deliveryState — Was an answer produced and rendered?
+ *    Values: "delivered" | "withheld" | "missing" | "partial" | "failed_structural"
+ *    Source: session.outputStatus (after normalizeOutputStatus() backward-compat adapter)
+ *    Note: "certified" stored in legacy sessions is treated as "delivered" by the adapter.
+ *
+ * 2. answerQuality — Did the output pass the route-specific quality gate?
+ *    Values: "pass" | "provisional" | "fail"
+ *    Source: adaptiveIntelligence.qualityGate.passed → route QG → integrityScore fallback
+ *
+ * 3. certificationStatus — Is the output approved under certification rules?
+ *    Values: "certified" | "uncertified"
+ *    Source: derived from deliveryState + answerQuality + session status
+ *
+ * The five report fields exposed on the session status response:
+ *    runStatus          — was the engine execution completed?
+ *    structuralIntegrity — did the output pass structural/finalization checks?
+ *    answerQuality       — did the output pass the route-specific quality gate?
+ *    certificationStatus — is the output certified?
+ *    releaseStatus       — is the output safe to act on?
+ *
+ * Backward-compatibility fallback derivation rules:
+ *    runStatus:          always derivable from session.status
+ *    structuralIntegrity: integrityScore >= 90 → pass, >= 70 → degraded, else fail
+ *    answerQuality:      ai.qualityGate.passed first → route QG → integrityScore >= 70
+ *    certificationStatus: current getCertificationTier logic + truth rules
+ *    releaseStatus:      released for completed unless answerQuality=fail; withheld if delivery failed
+ */
+
+/** The delivery state: was an answer produced and rendered? */
+export type DeliveryState =
+  | "delivered"
+  | "withheld"
+  | "missing"
+  | "partial"
+  | "failed_structural";
+
+/** Answer quality: did the output pass the route-specific quality gate? */
+export type AnswerQuality = "pass" | "provisional" | "fail";
+
+/** Certification status: is the output approved under certification rules? */
+export type CertificationStatus = "certified" | "uncertified";
+
+/** Run status: did the engine execution finish? */
+export type RunStatus = "completed" | "running" | "failed" | "hardlocked" | "pending";
+
+/** Release status: is the output safe to act on? */
+export type ReleaseStatus = "released" | "withheld" | "advisory_only";
+
+/** The five separated report fields exposed in every session status response */
+export interface ReportStateFields {
+  runStatus: RunStatus;
+  structuralIntegrity: "pass" | "degraded" | "fail";
+  answerQuality: AnswerQuality;
+  certificationStatus: CertificationStatus;
+  releaseStatus: ReleaseStatus;
+}
+
+/**
+ * Backward-compat adapter: normalize outputStatus from DB.
+ * Old sessions stored with outputStatus = "certified" must be treated as "delivered".
+ * This is the single centralized read-path adapter — not scattered across individual checks.
+ */
+export function normalizeOutputStatus(
+  rawOutputStatus: string | null | undefined,
+): DeliveryState | null {
+  if (!rawOutputStatus) return null;
+  if (rawOutputStatus === "certified") return "delivered";
+  if (
+    rawOutputStatus === "delivered" ||
+    rawOutputStatus === "withheld" ||
+    rawOutputStatus === "missing" ||
+    rawOutputStatus === "partial" ||
+    rawOutputStatus === "failed_structural"
+  ) {
+    return rawOutputStatus as DeliveryState;
+  }
+  if (rawOutputStatus === "degraded") return "partial";
+  if (rawOutputStatus === "failed") return "failed_structural";
+  return "missing";
+}
+
+/**
+ * Derive the three-tier answerQuality from available session data.
+ * Priority: adaptiveIntelligence.qualityGate.passed → route QG result → integrityScore fallback.
+ */
+export function deriveAnswerQuality(
+  adaptiveIntelligence: Record<string, unknown> | null | undefined,
+  integrityScore: number,
+): AnswerQuality {
+  const ai = adaptiveIntelligence || {};
+
+  // Tier 1: route-specific quality gate stored explicitly
+  const qg = ai.qualityGate as Record<string, unknown> | undefined;
+  if (qg && typeof qg.passed === "boolean") {
+    return qg.passed ? "pass" : "fail";
+  }
+
+  // Tier 2: check ethics contract validation result
+  const ethicsContract = ai.ethicsContractValidation as Record<string, unknown> | undefined;
+  if (ethicsContract && typeof ethicsContract.valid === "boolean") {
+    if (!ethicsContract.valid) return "fail";
+  }
+
+  // Tier 3: legacy qualityGatePassed field
+  if (typeof ai.qualityGatePassed === "boolean") {
+    if (!ai.qualityGatePassed) return "provisional";
+    return "pass";
+  }
+
+  // Tier 4: integrityScore fallback for old sessions
+  if (integrityScore >= 70) return "pass";
+  if (integrityScore >= 50) return "provisional";
+  return "fail";
+}
+
+/**
+ * Compute the five separated report state fields.
+ * Enforces cross-field truth rules before returning (enforceReportTruth).
+ *
+ * @param sessionStatus  - raw session.status from DB
+ * @param finalStatus    - raw session.finalStatus from DB (may be null for old sessions)
+ * @param outputStatus   - raw session.outputStatus from DB (may be "certified" for old sessions)
+ * @param integrityScore - computed integrity score (0–100)
+ * @param adaptiveIntelligence - session adaptiveIntelligence JSON
+ */
+export function computeReportState(
+  sessionStatus: string,
+  finalStatus: string | null | undefined,
+  outputStatus: string | null | undefined,
+  integrityScore: number,
+  adaptiveIntelligence: Record<string, unknown> | null | undefined,
+): ReportStateFields {
+  // ── runStatus ─────────────────────────────────────────────────────────────
+  let runStatus: RunStatus;
+  if (sessionStatus === "completed" || sessionStatus === "hardlocked_reviewable" || sessionStatus === "knowledge_gap") {
+    runStatus = "completed";
+  } else if (sessionStatus === "hardlocked") {
+    runStatus = "hardlocked";
+  } else if (sessionStatus === "failed") {
+    runStatus = "failed";
+  } else if (sessionStatus === "running") {
+    runStatus = "running";
+  } else {
+    runStatus = "pending";
+  }
+
+  // ── structuralIntegrity ────────────────────────────────────────────────────
+  // Derived from finalStatus when present, else falls back to integrityScore thresholds.
+  let structuralIntegrity: "pass" | "degraded" | "fail";
+  const effectiveFinalStatus = finalStatus || sessionStatus;
+  if (effectiveFinalStatus === "certified" || effectiveFinalStatus === "completed") {
+    structuralIntegrity = "pass";
+  } else if (effectiveFinalStatus === "degraded") {
+    structuralIntegrity = "degraded";
+  } else if (effectiveFinalStatus === "failed" || effectiveFinalStatus === "hardlocked") {
+    structuralIntegrity = "fail";
+  } else {
+    // Fallback for old sessions without finalStatus
+    if (integrityScore >= 90) structuralIntegrity = "pass";
+    else if (integrityScore >= 70) structuralIntegrity = "degraded";
+    else structuralIntegrity = "fail";
+  }
+
+  // ── answerQuality ─────────────────────────────────────────────────────────
+  const answerQuality = deriveAnswerQuality(adaptiveIntelligence, integrityScore);
+
+  // ── deliveryState (internal — used to derive certificationStatus + releaseStatus) ─────
+  const deliveryState = normalizeOutputStatus(outputStatus);
+
+  // ── certificationStatus ───────────────────────────────────────────────────
+  // Certified only when: session completed, delivery succeeded, quality passed, structure intact
+  let certificationStatus: CertificationStatus;
+  const isDelivered = deliveryState === "delivered" || deliveryState === null;
+  if (
+    runStatus === "completed" &&
+    isDelivered &&
+    answerQuality === "pass" &&
+    structuralIntegrity === "pass"
+  ) {
+    certificationStatus = "certified";
+  } else {
+    certificationStatus = "uncertified";
+  }
+
+  // ── releaseStatus ─────────────────────────────────────────────────────────
+  let releaseStatus: ReleaseStatus;
+  if (deliveryState === "failed_structural" || deliveryState === "missing" || structuralIntegrity === "fail") {
+    releaseStatus = "withheld";
+  } else if (answerQuality === "fail") {
+    releaseStatus = "advisory_only";
+  } else if (certificationStatus === "certified") {
+    releaseStatus = "released";
+  } else {
+    releaseStatus = "advisory_only";
+  }
+
+  const fields: ReportStateFields = {
+    runStatus,
+    structuralIntegrity,
+    answerQuality,
+    certificationStatus,
+    releaseStatus,
+  };
+
+  return enforceReportTruth(fields);
+}
+
+/**
+ * enforceReportTruth: cross-field truth rules applied at serialization time.
+ *
+ * Rules (cannot be overridden by caller):
+ *   (a) if answerQuality = fail  → certificationStatus = uncertified
+ *   (b) if answerQuality = fail  → releaseStatus = advisory_only
+ *       (unless delivery failed, in which case withheld)
+ *   (c) if structuralIntegrity = fail → releaseStatus = withheld
+ *   (d) runStatus = completed is allowed regardless of quality
+ *   (e) [used in verdict label] if answerQuality = fail, verdictLabel must not contain "VALIDATED"
+ *       (enforced in deriveVerdictLabel below, not here)
+ */
+export function enforceReportTruth(fields: ReportStateFields): ReportStateFields {
+  let { runStatus, structuralIntegrity, answerQuality, certificationStatus, releaseStatus } = fields;
+
+  // Rule (a): fail quality → always uncertified
+  if (answerQuality === "fail") {
+    certificationStatus = "uncertified";
+  }
+
+  // Rule (c): structural failure → withheld (overrides everything)
+  if (structuralIntegrity === "fail") {
+    releaseStatus = "withheld";
+  } else if (answerQuality === "fail") {
+    // Rule (b): fail quality → advisory_only (unless already withheld)
+    if (releaseStatus !== "withheld") {
+      releaseStatus = "advisory_only";
+    }
+  }
+
+  return { runStatus, structuralIntegrity, answerQuality, certificationStatus, releaseStatus };
+}
+
+/**
+ * deriveVerdictLabel: returns a human-readable verdict string consistent with report state.
+ * Rule (e): "VALIDATED" must not appear when answerQuality is failing.
+ */
+export function deriveVerdictLabel(
+  reportState: ReportStateFields,
+  existingVerdictLabel: string | null | undefined,
+): string {
+  const { runStatus, answerQuality, structuralIntegrity, certificationStatus } = reportState;
+
+  // If answerQuality failed — override any "VALIDATED" label
+  if (answerQuality === "fail") {
+    if (structuralIntegrity === "fail" || runStatus === "failed") {
+      return "STRUCTURAL FAILURE — QUALITY GATE NOT MET";
+    }
+    return "STRUCTURALLY COMPLETE — QUALITY GATE FAILED";
+  }
+
+  if (answerQuality === "provisional") {
+    return "PROVISIONAL — QUALITY GATE PARTIAL";
+  }
+
+  // Quality passed — use existing label but ensure "VALIDATED" reads correctly
+  if (certificationStatus === "certified" && existingVerdictLabel) {
+    // Strip the "AUTO-CORRECTED" qualifier if the existing label reads "VALIDATED — AUTO-CORRECTED"
+    // That is a legitimate label — leave it as-is
+    return existingVerdictLabel;
+  }
+
+  if (certificationStatus === "certified") {
+    return "VALIDATED — DEEP ANALYSIS";
+  }
+
+  return existingVerdictLabel || "ANALYSIS COMPLETE";
+}
+
+/**
+ * Convenience: derive a short human-readable summary sentence for the report.
+ * Used in the "Session #81 scenario" requirement.
+ */
+export function deriveReportSummary(fields: ReportStateFields): string {
+  const { runStatus, structuralIntegrity, answerQuality, certificationStatus, releaseStatus } = fields;
+
+  if (runStatus !== "completed" && runStatus !== "hardlocked") {
+    return "Run did not complete.";
+  }
+  if (structuralIntegrity === "fail") {
+    return "Execution failed structural integrity check.";
+  }
+  if (answerQuality === "fail") {
+    return "Structurally complete, quality insufficient.";
+  }
+  if (answerQuality === "provisional") {
+    return "Structurally complete, quality provisional — review recommended.";
+  }
+  if (certificationStatus === "certified" && releaseStatus === "released") {
+    return "Certified — safe to act.";
+  }
+  return "Analysis complete — review before acting.";
+}

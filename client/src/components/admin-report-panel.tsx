@@ -90,6 +90,15 @@ export interface AdminSessionData {
   trustSignals?: TrustSignals;
   outputStatus?: "delivered" | "withheld" | "missing" | "partial" | null;
   failureReason?: string | null;
+  // Task #602: five separated report state fields
+  reportState?: {
+    runStatus: "complete" | "partial" | "blocked" | "in_progress";
+    structuralIntegrity: "intact" | "degraded" | "failed";
+    answerQuality: "pass" | "fail" | "unknown";
+    certificationStatus: "certified" | "uncertified";
+    releaseStatus: "released" | "advisory_only" | "withheld";
+  } | null;
+  reportSummary?: string | null;
   decisionStateAudit?: DecisionStateAudit | null;
   decisionConvergence?: {
     status: "ok" | "failed";
@@ -131,10 +140,14 @@ function AdminField({
   label,
   value,
   mono = true,
+  valueColor,
+  testId,
 }: {
   label: string;
   value: React.ReactNode;
   mono?: boolean;
+  valueColor?: string;
+  testId?: string;
 }) {
   if (value === null || value === undefined || value === "") return null;
   return (
@@ -144,7 +157,8 @@ function AdminField({
       </span>
       <div
         className={`text-sm ${mono ? "font-mono" : ""} leading-relaxed`}
-        style={{ color: "rgba(255,255,255,0.78)" }}
+        style={{ color: valueColor || "rgba(255,255,255,0.78)" }}
+        data-testid={testId}
       >
         {value}
       </div>
@@ -751,6 +765,23 @@ function Section8Certification({ data }: { data: AdminSessionData }) {
   const completedCount = data.completedCount ?? 0;
   const routePhaseCount = data.routePhaseCount ?? 0;
 
+  // Task #602: five separated report state fields
+  const rs = data.reportState;
+  const structuralColor = rs?.structuralIntegrity === "pass" ? "rgba(0,229,255,0.85)"
+    : rs?.structuralIntegrity === "degraded" ? "rgba(255,191,0,0.85)"
+    : rs?.structuralIntegrity === "fail" ? "hsl(var(--destructive))"
+    : "rgba(255,255,255,0.5)";
+  const qualityColor = rs?.answerQuality === "pass" ? "rgba(34,197,94,0.90)"
+    : rs?.answerQuality === "fail" ? "rgba(239,68,68,0.85)"
+    : "rgba(255,255,255,0.5)";
+  const certColor = rs?.certificationStatus === "certified" ? "rgba(0,229,255,0.85)"
+    : rs?.certificationStatus === "uncertified" ? "rgba(239,68,68,0.85)"
+    : "rgba(255,255,255,0.5)";
+  const deliveryColor = rs?.releaseStatus === "released" ? "rgba(0,229,255,0.85)"
+    : rs?.releaseStatus === "advisory_only" ? "rgba(255,191,0,0.85)"
+    : rs?.releaseStatus === "withheld" ? "rgba(239,68,68,0.85)"
+    : "rgba(255,255,255,0.5)";
+
   return (
     <AdminSection icon={Shield} title="System Validation / Certification" subtitle="Full certification data and quality gate results" testId="admin-section-8-certification">
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
@@ -769,6 +800,28 @@ function Section8Certification({ data }: { data: AdminSessionData }) {
           </div>
         )}
       </div>
+
+      {/* Task #602: five-field report state breakdown */}
+      {rs && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+          <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }}>
+            <div className="text-[10px] uppercase tracking-widest mb-0.5" style={{ color: "rgba(255,255,255,0.35)" }}>Run Status</div>
+            <div className="text-sm font-bold font-mono capitalize" style={{ color: "rgba(0,229,255,0.75)" }} data-testid="admin-run-status">{rs.runStatus.replace("_", " ")}</div>
+          </div>
+          <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }}>
+            <div className="text-[10px] uppercase tracking-widest mb-0.5" style={{ color: "rgba(255,255,255,0.35)" }}>Structural Integrity</div>
+            <div className="text-sm font-bold font-mono capitalize" style={{ color: structuralColor }} data-testid="admin-structural-integrity">{rs.structuralIntegrity === "pass" ? "Intact" : rs.structuralIntegrity === "fail" ? "Failed" : rs.structuralIntegrity}</div>
+          </div>
+          <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }}>
+            <div className="text-[10px] uppercase tracking-widest mb-0.5" style={{ color: "rgba(255,255,255,0.35)" }}>Answer Quality</div>
+            <div className="text-sm font-bold font-mono uppercase" style={{ color: qualityColor }} data-testid="admin-answer-quality">{rs.answerQuality}</div>
+          </div>
+          <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }}>
+            <div className="text-[10px] uppercase tracking-widest mb-0.5" style={{ color: "rgba(255,255,255,0.35)" }}>Certification Status</div>
+            <div className="text-sm font-bold font-mono capitalize" style={{ color: certColor }} data-testid="admin-certification-status">{rs.certificationStatus}</div>
+          </div>
+        </div>
+      )}
 
       <div
         className="mb-4 rounded-lg p-3"
@@ -805,6 +858,8 @@ function Section8Certification({ data }: { data: AdminSessionData }) {
         {proof?.validationResult && <AdminField label="Validation Result" value={proof.validationResult} />}
         {data.routeProfile && <AdminField label="Route Profile" value={data.routeProfile} />}
         {certTier && <AdminField label="Certification Tier" value={certTier} />}
+        {rs && <AdminField label="Answer Delivery" value={rs.releaseStatus.replace("_", " ")} valueColor={deliveryColor} testId="admin-answer-delivery" />}
+        {data.reportSummary && <AdminField label="Report Verdict" value={data.reportSummary} />}
       </div>
     </AdminSection>
   );

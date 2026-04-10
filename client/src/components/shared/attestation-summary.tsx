@@ -1,4 +1,5 @@
 import { CheckCircle, AlertTriangle, Fingerprint } from "lucide-react";
+import type { ReportState } from "./session-result-components";
 
 interface AttestationSummaryProps {
   runId?: string;
@@ -11,6 +12,9 @@ interface AttestationSummaryProps {
   totalRetries?: number;
   status?: string;
   mode?: string;
+  // Task #602: five separated report state fields
+  reportState?: ReportState | null;
+  reportSummary?: string | null;
 }
 
 export function AttestationSummary({
@@ -24,13 +28,17 @@ export function AttestationSummary({
   totalRetries,
   status,
   mode,
+  reportState,
+  reportSummary,
 }: AttestationSummaryProps) {
   const isComplete = status === "completed";
   const isHardlocked = status === "hardlocked" || status === "hardlocked_reviewable";
 
   const sufficiencyPassed = isComplete && (completedCount ?? 0) >= (routePhaseCount ?? 1);
   const contradictionFree = isComplete && (totalRetries ?? 0) <= 2;
-  const uncertaintyLow = qualityGatePassed !== undefined ? qualityGatePassed : (integrityScore ?? 0) >= 80;
+  const uncertaintyLow = reportState
+    ? (reportState.answerQuality === "pass")
+    : (qualityGatePassed !== undefined ? qualityGatePassed : (integrityScore ?? 0) >= 80);
   const integrityLocked = isComplete || isHardlocked;
 
   const checks = [
@@ -49,6 +57,30 @@ export function AttestationSummary({
     : certificationTier === "silver" ? "Silver"
     : certificationTier === "certified" ? "Certified"
     : certificationTier || "Pending";
+
+  // Task #602: derive report state display values
+  const rsStructural = reportState?.structuralIntegrity;
+  const rsQuality = reportState?.answerQuality;
+  const rsCert = reportState?.certificationStatus;
+  const rsRelease = reportState?.releaseStatus;
+
+  const structuralColor = rsStructural === "pass" ? "rgba(0,229,255,0.7)"
+    : rsStructural === "degraded" ? "rgba(255,191,0,0.8)"
+    : rsStructural === "fail" ? "hsl(var(--destructive))"
+    : "rgba(255,255,255,0.4)";
+
+  const qualityColor = rsQuality === "pass" ? "rgba(0,229,255,0.7)"
+    : rsQuality === "fail" ? "hsl(var(--destructive))"
+    : "rgba(255,255,255,0.4)";
+
+  const certColor = rsCert === "certified" ? "rgba(0,229,255,0.7)"
+    : rsCert === "uncertified" ? "rgba(255,191,0,0.8)"
+    : "rgba(255,255,255,0.4)";
+
+  const releaseColor = rsRelease === "released" ? "rgba(0,229,255,0.7)"
+    : rsRelease === "advisory_only" ? "rgba(255,191,0,0.8)"
+    : rsRelease === "withheld" ? "hsl(var(--destructive))"
+    : "rgba(255,255,255,0.4)";
 
   return (
     <div className="rounded-xl overflow-hidden" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.10)" }} data-testid="attestation-summary">
@@ -81,6 +113,31 @@ export function AttestationSummary({
             <div className="text-xs font-mono font-bold" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="text-attestation-depth">{completedCount ?? 0}/{routePhaseCount ?? 0} steps</div>
           </div>
         </div>
+
+        {/* Task #602: five-field report state rows */}
+        {reportState && (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2" style={{ borderTop: "1px solid rgba(0,229,255,0.06)" }}>
+            <div className="space-y-0.5">
+              <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Structural</div>
+              <div className="text-xs font-mono font-bold capitalize" style={{ color: structuralColor }} data-testid="text-attestation-structural">{rsStructural === "pass" ? "Intact" : rsStructural === "fail" ? "Failed" : rsStructural || "—"}</div>
+            </div>
+            <div className="space-y-0.5">
+              <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Answer Quality</div>
+              <div className="text-xs font-mono font-bold capitalize" style={{ color: qualityColor }} data-testid="text-attestation-quality">{rsQuality || "—"}</div>
+            </div>
+            <div className="space-y-0.5">
+              <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Certification</div>
+              <div className="text-xs font-mono font-bold capitalize" style={{ color: certColor }} data-testid="text-attestation-certification">{rsCert || "—"}</div>
+            </div>
+            <div className="space-y-0.5">
+              <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Answer Delivery</div>
+              <div className="text-xs font-mono font-bold capitalize" style={{ color: releaseColor }} data-testid="text-attestation-delivery">{rsRelease?.replace("_", " ") || "—"}</div>
+            </div>
+          </div>
+        )}
+        {reportSummary && (
+          <div className="text-[11px] font-mono" style={{ color: "rgba(255,255,255,0.45)" }} data-testid="text-attestation-summary-verdict">{reportSummary}</div>
+        )}
 
         <div className="grid grid-cols-2 gap-2" data-testid="attestation-checks">
           {checks.map(c => (
