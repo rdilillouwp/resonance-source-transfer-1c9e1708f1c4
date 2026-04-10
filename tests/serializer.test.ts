@@ -856,4 +856,25 @@ describe("Task #602: legacy outputStatus=certified backward-compat", () => {
     expect(rs.releaseStatus).toBe("advisory_only"); // fail quality + delivery ok → advisory_only
     expect(rs.certificationStatus).toBe("uncertified"); // truth rule: fail → uncertified
   });
+
+  // Reviewer follow-up: running (non-terminal) session pending semantics
+  test("running session → runStatus=running, releaseStatus=withheld (not yet available)", () => {
+    // Mid-execution session: status=running, no output yet
+    const rs = computeReportState("running", null, null, 0, null);
+    expect(rs.runStatus).toBe("running");
+    expect(rs.releaseStatus).toBe("withheld"); // no output yet → withheld
+    expect(rs.certificationStatus).toBe("uncertified"); // not certified until complete
+  });
+
+  test("finalizing session → runStatus=running (transitional, not yet released)", () => {
+    const rs = computeReportState("finalizing", null, null, 0, null);
+    expect(rs.runStatus).toBe("running");
+    expect(rs.releaseStatus).toBe("withheld"); // output not yet written
+  });
+
+  test("pending session → runStatus=pending, releaseStatus=withheld", () => {
+    const rs = computeReportState("pending", null, null, 0, null);
+    expect(rs.runStatus).toBe("pending");
+    expect(rs.releaseStatus).toBe("withheld");
+  });
 });
