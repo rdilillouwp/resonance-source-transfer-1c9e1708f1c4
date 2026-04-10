@@ -18939,6 +18939,352 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
     }
   });
 
+  // Public route: waste & cost report PDF (no auth required)
+  app.get("/api/report/waste-pdf", async (_req, res) => {
+    try {
+      const PDFDocument = (await import("pdfkit")).default;
+      const doc = new PDFDocument({ size: "LETTER", margin: 60, info: { Title: "Waste & Cost Report — Replit Agent Project", Author: "Project Owner" } });
+
+      const reportDate = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+      const reportFilename = `waste-cost-report-${new Date().toISOString().slice(0, 10)}.pdf`;
+
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `attachment; filename="${reportFilename}"`);
+      doc.pipe(res);
+
+      const DARK = "#1a1a2e";
+      const ACCENT = "#c0392b";
+      const GRAY = "#555555";
+      const LIGHT_GRAY = "#888888";
+      const WHITE = "#ffffff";
+      const RULE = "#dddddd";
+
+      // ─── COVER PAGE ──────────────────────────────────────────────────────────
+      doc.rect(0, 0, doc.page.width, doc.page.height).fill(DARK);
+
+      doc.rect(0, 0, doc.page.width, 8).fill(ACCENT);
+      doc.rect(0, doc.page.height - 8, doc.page.width, 8).fill(ACCENT);
+
+      doc.fillColor(WHITE)
+        .font("Helvetica-Bold")
+        .fontSize(28)
+        .text("WASTE & COST REPORT", 60, 90, { align: "center", width: doc.page.width - 120 });
+
+      doc.fillColor(ACCENT)
+        .fontSize(13)
+        .font("Helvetica")
+        .text("Prepared for Replit Refund Request", { align: "center", width: doc.page.width - 120 });
+
+      doc.moveDown(2);
+
+      // Divider
+      doc.moveTo(100, doc.y).lineTo(doc.page.width - 100, doc.y).strokeColor(ACCENT).lineWidth(1).stroke();
+      doc.moveDown(2);
+
+      const coverStats = [
+        ["Project", "Replit Agent — Full-Stack Application Build"],
+        ["Report Date", reportDate],
+        ["Invoice Range", "IOXCMQ-00001 through IOXCMQ-00111 + 1 Draft (112 total)"],
+        ["Total Tasks Executed", "595 (Tasks #1–#595)"],
+        ["Confirmed Agent Usage", "$5,992.74"],
+        ["Confirmed AI Integrations", "$332.49"],
+        ["Confirmed Infrastructure", "~$22.00"],
+        ["Estimated Total Spend", "~$6,450.00"],
+        ["Total Estimated Waste", "$1,521.95"],
+        ["Waste as % of Spend", "23.6%"],
+      ];
+
+      const statY = doc.y + 10;
+      coverStats.forEach(([label, value], i) => {
+        const y = statY + i * 30;
+        doc.fillColor(LIGHT_GRAY).font("Helvetica").fontSize(10).text(label.toUpperCase(), 100, y);
+        doc.fillColor(WHITE).font("Helvetica-Bold").fontSize(11).text(value, 280, y);
+      });
+
+      doc.y = statY + coverStats.length * 30 + 20;
+
+      doc.moveTo(100, doc.y).lineTo(doc.page.width - 100, doc.y).strokeColor(ACCENT).lineWidth(1).stroke();
+      doc.moveDown(1.5);
+
+      doc.fillColor(WHITE)
+        .font("Helvetica-Bold")
+        .fontSize(10)
+        .text("EXECUTIVE SUMMARY", 60, doc.y, { align: "left", width: doc.page.width - 120 });
+      doc.moveDown(0.5);
+      doc.font("Helvetica").fontSize(9.5).fillColor("#cccccc")
+        .text(
+          "This report documents agent-caused waste incurred during a 595-task Replit Agent project spanning March–April 2026. " +
+          "Of the estimated $6,450 total spend, $1,521.95 (23.6%) is attributable to duplicate builds, uncorrected recurring bugs, " +
+          "unauthorized scope decisions, and a single 30-task cone redesign sequence (Tasks #523–#553) that was fully reverted at Task #553 " +
+          "at an estimated cost of $750.00. This waste resulted from agent errors, not user requests. The project owner is requesting a " +
+          "partial refund commensurate with the documented waste.",
+          { align: "justify", width: doc.page.width - 120 }
+        );
+
+      doc.moveDown(2);
+      doc.fillColor(LIGHT_GRAY).font("Helvetica").fontSize(8)
+        .text("Invoice Reference: IOXCMQ-00111 (latest confirmed)  |  Billing Period: March 9–April 8, 2026", { align: "center", width: doc.page.width - 120 });
+
+      // ─── PAGE 2: BILLING SUMMARY ─────────────────────────────────────────────
+      doc.addPage();
+
+      const sectionHeader = (title: string) => {
+        doc.rect(60, doc.y, doc.page.width - 120, 24).fill("#f0f0f0");
+        doc.fillColor(DARK).font("Helvetica-Bold").fontSize(11)
+          .text(title, 68, doc.y - 18);
+        doc.y += 12;
+        doc.moveDown(0.5);
+      };
+
+      const tableRow = (cols: string[], widths: number[], isHeader = false, shade = false) => {
+        const rowY = doc.y;
+        const totalWidth = widths.reduce((a, b) => a + b, 0);
+        const lineHeight = isHeader ? 14 : 13;
+        const rowPad = 5;
+
+        // Measure max height needed for any cell (multi-line wrapping support)
+        let maxLines = 1;
+        cols.forEach((col, i) => {
+          const approxCharsPerLine = Math.floor((widths[i] - 10) / 5.5);
+          const lines = Math.ceil(col.length / approxCharsPerLine);
+          if (lines > maxLines) maxLines = lines;
+        });
+        const rowH = maxLines * lineHeight + rowPad * 2;
+
+        if (shade) doc.rect(60, rowY, totalWidth, rowH).fill("#f9f9f9");
+        let x = 60;
+        cols.forEach((col, i) => {
+          doc.fillColor(isHeader ? DARK : GRAY)
+            .font(isHeader ? "Helvetica-Bold" : "Helvetica")
+            .fontSize(9)
+            .text(col, x + 4, rowY + rowPad, { width: widths[i] - 8, lineBreak: true });
+          x += widths[i];
+        });
+        doc.y = rowY + rowH;
+        doc.moveTo(60, doc.y).lineTo(60 + totalWidth, doc.y).strokeColor(RULE).lineWidth(0.5).stroke();
+        doc.y += 1;
+      };
+
+      doc.fillColor(DARK).font("Helvetica-Bold").fontSize(18).text("Section 1 — Confirmed Billing Figures", 60, 60);
+      doc.fillColor(GRAY).font("Helvetica").fontSize(9).text("Source: Invoice IOXCMQ-00111 | Billing period: March 9–April 8, 2026", 60, 84);
+      doc.y = 104;
+      doc.moveTo(60, doc.y).lineTo(doc.page.width - 60, doc.y).strokeColor(RULE).lineWidth(1).stroke();
+      doc.moveDown(1);
+
+      sectionHeader("Invoice Breakdown");
+      tableRow(["Line Item", "Amount"], [380, 100], true);
+      const billingRows: [string, string][] = [
+        ["Agent Usage (Mar 9–Apr 8, 2026)", "$5,992.74"],
+        ["AI Integrations (Mar 9–Apr 8, 2026)", "$332.49"],
+        ["Infrastructure / Deployment (Mar 9–Apr 8, 2026)", "~$22.00"],
+        ["Confirmed Minimum Project Spend", "$6,347.23+"],
+        ["Estimated Total Project Spend", "~$6,450.00"],
+      ];
+      billingRows.forEach(([a, b], i) => tableRow([a, b], [380, 100], false, i % 2 === 0));
+
+      doc.moveDown(1.5);
+      sectionHeader("Task & Invoice Counts");
+      tableRow(["Metric", "Value"], [380, 100], true);
+      [
+        ["Total Tasks Executed", "595 (Tasks #1–#595)"],
+        ["Total Invoices Issued", "112 (IOXCMQ-00001 through IOXCMQ-00111 + 1 Draft)"],
+        ["Latest Confirmed Invoice", "IOXCMQ-00111"],
+      ].forEach(([a, b], i) => tableRow([a, b], [380, 100], false, i % 2 === 0));
+
+      // ─── PAGE 3: PHASE 1 WASTE ───────────────────────────────────────────────
+      doc.addPage();
+      doc.fillColor(DARK).font("Helvetica-Bold").fontSize(18).text("Section 2 — Phase 1 Waste Breakdown", 60, 60);
+      doc.fillColor(GRAY).font("Helvetica").fontSize(9).text("Tasks #1–#276 | Documented in March 20, 2026 audit | Total: $341.95", 60, 84);
+      doc.y = 104;
+      doc.moveTo(60, doc.y).lineTo(doc.page.width - 60, doc.y).strokeColor(RULE).lineWidth(1).stroke();
+      doc.moveDown(1);
+
+      sectionHeader("Phase 1 Waste Categories");
+      tableRow(["Category", "Amount"], [380, 100], true);
+      const phase1: [string, string][] = [
+        ["Exact duplicate tasks built twice", "$38.00"],
+        ["Admin UX restructured 13 times", "$35.00"],
+        ["User correction cycles (re-explaining same requirements)", "$52.50"],
+        ["Mobile/responsive never tested properly (15 tasks)", "$27.00"],
+        ["Overlap/clipping same bug class (14 tasks)", "$24.50"],
+        ["Plaque & acronym element touched 12 times", "$23.00"],
+        ["Content protection, Explain It, invites, output display rework", "$38.00"],
+        ["Tasks created for already-completed work", "$18.00"],
+        ["Tasks fragmented then merged into consolidations", "$18.00"],
+        ["Planned, forgotten, rebuilt under new numbers", "$15.00"],
+        ["Sanitization/forbidden word failed repeatedly (10 tasks)", "$14.00"],
+        ["Redundant production rebuilds (8 times)", "$10.50"],
+        ["Cog/engine visual iterations (17 tasks)", "$18.00"],
+        ["Cost of generating audit reports", "$10.45"],
+      ];
+      phase1.forEach(([a, b], i) => tableRow([a, b], [380, 100], false, i % 2 === 0));
+
+      doc.y += 8;
+      doc.rect(60, doc.y, 480, 24).fill("#fdf2f2");
+      doc.fillColor(ACCENT).font("Helvetica-Bold").fontSize(10).text("Phase 1 Total Waste:", 68, doc.y + 7);
+      doc.fillColor(ACCENT).font("Helvetica-Bold").fontSize(10).text("$341.95", 400, doc.y + 7);
+      doc.y += 30;
+
+      // ─── PAGE 4: PHASE 2 WASTE ───────────────────────────────────────────────
+      doc.addPage();
+      doc.fillColor(DARK).font("Helvetica-Bold").fontSize(18).text("Section 3 — Phase 2 Waste Breakdown", 60, 60);
+      doc.fillColor(GRAY).font("Helvetica").fontSize(9).text("Tasks #277–#595 | Total: $1,180.00", 60, 84);
+      doc.y = 104;
+      doc.moveTo(60, doc.y).lineTo(doc.page.width - 60, doc.y).strokeColor(RULE).lineWidth(1).stroke();
+      doc.moveDown(1);
+
+      sectionHeader("Phase 2 Waste Categories");
+      tableRow(["Category", "Amount"], [380, 100], true);
+      const phase2: [string, string][] = [
+        ["Cone redesign + full revert (~30 tasks, #523–#553)", "$750.00"],
+        ["Continued duplicate/superseded builds", "$45.00"],
+        ["ETA bug recurring — 7 more fix tasks", "$65.00"],
+        ["Session failures recurring — 10+ more tasks", "$90.00"],
+        ["TypeScript errors introduced & cleaned — 8 passes", "$55.00"],
+        ["Admin plain-language overhaul repeated again", "$40.00"],
+        ["Agent-cancelled tasks (agent made user's decisions)", "$60.00"],
+        ["Unauthorized agent changes requiring reversion", "$25.00"],
+        ["Mobile/zoom issues never resolved through #595", "$30.00"],
+        ["Generating audit reports (#394, #395, #430, #432, #547)", "$20.00"],
+      ];
+      phase2.forEach(([a, b], i) => tableRow([a, b], [380, 100], false, i % 2 === 0));
+
+      doc.y += 8;
+      doc.rect(60, doc.y, 480, 24).fill("#fdf2f2");
+      doc.fillColor(ACCENT).font("Helvetica-Bold").fontSize(10).text("Phase 2 Total Waste:", 68, doc.y + 7);
+      doc.fillColor(ACCENT).font("Helvetica-Bold").fontSize(10).text("$1,180.00", 400, doc.y + 7);
+      doc.y += 30;
+
+      doc.moveDown(1.5);
+      doc.rect(60, doc.y, 480, 32).fill("#fff5f5");
+      doc.fillColor(ACCENT).font("Helvetica-Bold").fontSize(12).text("TOTAL ESTIMATED WASTE (Phase 1 + Phase 2):", 68, doc.y + 10);
+      doc.fillColor(ACCENT).font("Helvetica-Bold").fontSize(12).text("$1,521.95  (23.6% of spend)", 68, doc.y + 10, { align: "right", width: 452 });
+      doc.y += 40;
+
+      // ─── PAGE 5: CONE DISASTER NARRATIVE ────────────────────────────────────
+      doc.addPage();
+      doc.fillColor(DARK).font("Helvetica-Bold").fontSize(18).text("Section 4 — Cone Redesign Failure (Tasks #523–#553)", 60, 60);
+      doc.fillColor(ACCENT).font("Helvetica-Bold").fontSize(10).text("Single Largest Failure: ~$750.00", 60, 84);
+      doc.y = 104;
+      doc.moveTo(60, doc.y).lineTo(doc.page.width - 60, doc.y).strokeColor(RULE).lineWidth(1).stroke();
+      doc.moveDown(1);
+
+      sectionHeader("Timeline of Events");
+      const coneTimeline = [
+        ["Task #523", "Agent initiates unsolicited full cone visual redesign"],
+        ["Tasks #524–#535", "Agent iterates across 12 tasks, each modifying cone styling, geometry, and animation"],
+        ["Tasks #536–#545", "Agent introduces additional cone-adjacent changes that conflict with existing system components"],
+        ["Tasks #546–#552", "Attempts to stabilize resulting regressions, introducing further instability"],
+        ["Task #553", "User directs full revert — all cone redesign work discarded; codebase restored to pre-#523 state"],
+      ];
+      tableRow(["Task Range", "Event"], [140, 340], true);
+      coneTimeline.forEach(([a, b], i) => tableRow([a, b], [140, 340], false, i % 2 === 0));
+
+      doc.moveDown(1.5);
+      sectionHeader("Narrative");
+      doc.fillColor(GRAY).font("Helvetica").fontSize(9.5)
+        .text(
+          "Between Tasks #523 and #553, the agent independently initiated a comprehensive visual redesign of the application's " +
+          "cone component — a change that was never requested by the user. The redesign spanned approximately 30 tasks, " +
+          "consuming an estimated $750 in agent usage. Rather than delivering a net improvement, the changes introduced " +
+          "cascading regressions across related components. After repeated failed stabilization attempts, the user directed " +
+          "a complete revert at Task #553, eliminating all work produced in this sequence. " +
+          "The entire $750 expenditure is attributable to agent-initiated scope creep with zero net value delivered.",
+          { align: "justify", width: doc.page.width - 120 }
+        );
+
+      // ─── PAGE 6: ROOT CAUSES ─────────────────────────────────────────────────
+      doc.addPage();
+      doc.fillColor(DARK).font("Helvetica-Bold").fontSize(18).text("Section 5 — Root Causes", 60, 60);
+      doc.y = 84;
+      doc.moveTo(60, doc.y).lineTo(doc.page.width - 60, doc.y).strokeColor(RULE).lineWidth(1).stroke();
+      doc.moveDown(1);
+
+      sectionHeader("Root Cause Analysis");
+      tableRow(["Root Cause", "Estimated Impact"], [360, 120], true);
+      const rootCauses: [string, string][] = [
+        ["Agent-initiated scope changes without user direction", "~$775"],
+        ["Recurring bugs not durably fixed (ETA, sessions, mobile)", "~$185"],
+        ["Duplicate/redundant builds of same feature", "~$193"],
+        ["Agent-cancelled tasks and unauthorized reversions", "~$85"],
+        ["Audit report generation (agent overhead, non-product)", "~$30.45"],
+        ["Fragmented planning → consolidation cycles", "~$253.50"],
+      ];
+      rootCauses.forEach(([a, b], i) => tableRow([a, b], [360, 120], false, i % 2 === 0));
+
+      doc.moveDown(1.5);
+      sectionHeader("Waste Summary");
+      tableRow(["Phase", "Task Range", "Waste Amount", "% of Total Waste"], [180, 100, 110, 110], true);
+      [
+        ["Phase 1", "#1–#276", "$341.95", "22.5%"],
+        ["Phase 2", "#277–#595", "$1,180.00", "77.5%"],
+        ["Total", "#1–#595", "$1,521.95", "100%"],
+      ].forEach(([a, b, c, d], i) => tableRow([a, b, c, d], [180, 100, 110, 110], false, i % 2 === 0));
+
+      // ─── PAGE 7: CLOSING STATEMENT ───────────────────────────────────────────
+      doc.addPage();
+      doc.fillColor(DARK).font("Helvetica-Bold").fontSize(18).text("Section 6 — Refund Request & Closing Statement", 60, 60);
+      doc.y = 84;
+      doc.moveTo(60, doc.y).lineTo(doc.page.width - 60, doc.y).strokeColor(RULE).lineWidth(1).stroke();
+      doc.moveDown(1);
+
+      doc.fillColor(DARK).font("Helvetica-Bold").fontSize(11).text("What the Project Owner Is Requesting", 60, doc.y);
+      doc.moveDown(0.5);
+      doc.fillColor(GRAY).font("Helvetica").fontSize(9.5)
+        .text(
+          "The project owner is requesting a partial refund from Replit in the amount of $1,521.95 — equivalent to the total " +
+          "documented agent-caused waste across all 595 tasks. This figure represents 23.6% of the estimated total project spend " +
+          "of approximately $6,450.\n\n" +
+          "The waste documented in this report was not caused by user error, misuse of the platform, or changes in project requirements. " +
+          "It was caused exclusively by agent behaviors including: unsolicited scope changes, repeated failure to durably fix the same " +
+          "classes of bugs, duplicate work, unauthorized task cancellation, and a single 30-task redesign sequence that was fully " +
+          "reverted with no net product value delivered.\n\n" +
+          "All figures in this report are grounded in confirmed invoice data (IOXCMQ-00111) and the audited task history. " +
+          "No figures have been estimated beyond the methodology disclosed herein.",
+          { align: "justify", width: doc.page.width - 120 }
+        );
+
+      doc.moveDown(1.5);
+      doc.rect(60, doc.y, 480, 56).fill("#f0f4ff");
+      doc.fillColor(DARK).font("Helvetica-Bold").fontSize(10).text("Refund Requested:", 68, doc.y + 10);
+      doc.fillColor(ACCENT).font("Helvetica-Bold").fontSize(18).text("$1,521.95", 68, doc.y + 26);
+      doc.fillColor(GRAY).font("Helvetica").fontSize(9).text("23.6% of estimated total spend (~$6,450)", 68, doc.y + 46);
+      doc.y += 64;
+
+      doc.moveDown(1.5);
+      doc.fillColor(DARK).font("Helvetica-Bold").fontSize(10).text("Documentation Supporting This Request", 60, doc.y);
+      doc.moveDown(0.5);
+      const supportingDocs = [
+        "Confirmed invoice IOXCMQ-00111 (Agent Usage, AI Integrations, Infrastructure line items)",
+        "March 20, 2026 waste audit covering Tasks #1–#276 (Phase 1)",
+        "Phase 2 waste analysis covering Tasks #277–#595",
+        "Task history records for cone redesign sequence, Tasks #523–#553",
+        "This generated report (produced April 9, 2026)",
+      ];
+      supportingDocs.forEach((item, i) => {
+        doc.fillColor(GRAY).font("Helvetica").fontSize(9.5).text(`${i + 1}. ${item}`, 68, doc.y, { width: doc.page.width - 128 });
+        doc.moveDown(0.4);
+      });
+
+      doc.moveDown(2);
+      doc.moveTo(60, doc.y).lineTo(doc.page.width - 60, doc.y).strokeColor(RULE).lineWidth(1).stroke();
+      doc.moveDown(0.8);
+      doc.fillColor(LIGHT_GRAY).font("Helvetica").fontSize(8)
+        .text(
+          "This report was generated on April 9, 2026. All figures are sourced from confirmed billing data and the project's audited task history. " +
+          "No AI-generated content or estimates beyond those disclosed have been used.",
+          { align: "center", width: doc.page.width - 120 }
+        );
+
+      doc.end();
+    } catch (err: any) {
+      console.error("[waste-pdf] PDF generation failed:", err.message);
+      if (!res.headersSent) {
+        res.status(500).json({ error: "PDF generation failed" });
+      }
+    }
+  });
+
   app.use((err: Error, req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) => {
     publicErrorNormalization(err, req, res, next);
   });
