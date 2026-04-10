@@ -340,6 +340,7 @@ export function getRouteAwareCertificationLabel(
   status: "completed" | "hardlocked" | string,
   autoCorrected: boolean,
   integrityScore?: number,
+  answerQuality?: "pass" | "provisional" | "fail",
 ): string {
   if (status === "hardlocked") return "NEEDS REVIEW";
   if (status !== "completed") return "IN PROGRESS";
@@ -347,8 +348,13 @@ export function getRouteAwareCertificationLabel(
   const depthLabel = PUBLIC_ROUTE_LABELS[tier] || "Analysis";
   const score = integrityScore ?? 100;
 
+  // Truth rule: "Validated" must not appear when answer quality fails
+  if (answerQuality === "fail") return `NEEDS REVIEW - ${depthLabel}`;
+
   if (score < 50) return `NEEDS REVIEW - ${depthLabel}`;
   if (score < 75) return `PROVISIONAL - ${depthLabel}`;
+  // Quality provisional → cap at PROVISIONAL even if score is high
+  if (answerQuality === "provisional") return `PROVISIONAL - ${depthLabel}`;
   if (autoCorrected) return `Validated — ${depthLabel} (Auto-Corrected)`;
   return `Validated — ${depthLabel}`;
 }

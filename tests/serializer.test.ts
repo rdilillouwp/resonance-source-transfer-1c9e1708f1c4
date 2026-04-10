@@ -723,3 +723,43 @@ describe("Task #602: report-state truth rules", () => {
     expect(deriveAnswerQuality(null, 40)).toBe("fail");
   });
 });
+
+// Task #602: getRouteAwareCertificationLabel truth-rule regression tests
+import { getRouteAwareCertificationLabel } from "../server/lib/route-governance";
+
+describe("Task #602: getRouteAwareCertificationLabel quality-aware labels", () => {
+  test("answerQuality=fail must never produce Validated label regardless of integrityScore", () => {
+    const label = getRouteAwareCertificationLabel("comprehensive", "completed", false, 95, "fail");
+    expect(label).not.toMatch(/Validated/i);
+    expect(label).toMatch(/NEEDS REVIEW/i);
+  });
+
+  test("answerQuality=fail + autoCorrected still blocked — no Validated label", () => {
+    const label = getRouteAwareCertificationLabel("comprehensive", "completed", true, 95, "fail");
+    expect(label).not.toMatch(/Validated/i);
+  });
+
+  test("answerQuality=provisional caps at PROVISIONAL even with high score", () => {
+    const label = getRouteAwareCertificationLabel("comprehensive", "completed", false, 95, "provisional");
+    expect(label).not.toMatch(/Validated/i);
+    expect(label).toMatch(/PROVISIONAL/i);
+  });
+
+  test("answerQuality=pass + high score → Validated label is permitted", () => {
+    const label = getRouteAwareCertificationLabel("comprehensive", "completed", false, 92, "pass");
+    expect(label).toMatch(/Validated/i);
+  });
+
+  test("answerQuality=pass + autoCorrected → Validated Auto-Corrected label", () => {
+    const label = getRouteAwareCertificationLabel("comprehensive", "completed", true, 92, "pass");
+    expect(label).toMatch(/Validated/i);
+    expect(label).toMatch(/Auto-Corrected/i);
+  });
+
+  test("no answerQuality param (legacy call) still uses integrityScore logic", () => {
+    // Legacy callers that do not pass answerQuality should still get correct labels
+    expect(getRouteAwareCertificationLabel("comprehensive", "completed", false, 92)).toMatch(/Validated/i);
+    expect(getRouteAwareCertificationLabel("comprehensive", "completed", false, 60)).toMatch(/PROVISIONAL/i);
+    expect(getRouteAwareCertificationLabel("comprehensive", "completed", false, 30)).toMatch(/NEEDS REVIEW/i);
+  });
+});

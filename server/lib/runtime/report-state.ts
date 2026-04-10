@@ -136,16 +136,29 @@ export function computeReportState(
   adaptiveIntelligence: Record<string, unknown> | null | undefined,
 ): ReportStateFields {
   // ── runStatus ─────────────────────────────────────────────────────────────
+  // Maps DB session.status values to the canonical five RunStatus values.
+  // Includes all live terminal states and backward-compat legacy statuses.
   let runStatus: RunStatus;
-  if (sessionStatus === "completed" || sessionStatus === "hardlocked_reviewable" || sessionStatus === "knowledge_gap") {
+  if (
+    sessionStatus === "completed" ||
+    sessionStatus === "completed_with_errors" ||   // legacy: partial completion that upgraded or was kept
+    sessionStatus === "hardlocked_reviewable" ||   // hard-locked but analyst can review output
+    sessionStatus === "knowledge_gap" ||           // decision deferred but run finished
+    sessionStatus === "degraded"                   // completed but with structural degradation
+  ) {
     runStatus = "completed";
   } else if (sessionStatus === "hardlocked") {
     runStatus = "hardlocked";
   } else if (sessionStatus === "failed") {
     runStatus = "failed";
-  } else if (sessionStatus === "running") {
+  } else if (
+    sessionStatus === "running" ||
+    sessionStatus === "in_progress" ||             // legacy alias for running
+    sessionStatus === "finalizing"                 // transitioning to completed; treat as running for display
+  ) {
     runStatus = "running";
   } else {
+    // "pending", unknown, or any future transitional state not yet mapped
     runStatus = "pending";
   }
 

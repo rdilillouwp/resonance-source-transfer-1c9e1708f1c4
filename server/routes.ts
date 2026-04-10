@@ -223,7 +223,8 @@ function buildProof(
   autoCorrected: boolean = false,
   tier?: ComplexityTier,
   phaseExecutionData?: Array<{ phaseId: string; updatedAt: Date; status: string; stepHash?: string | null; stepHashTimestamp?: string | null; phaseInputHash?: string | null; phaseOutputHash?: string | null; proofVersion?: number | null; providerUsed?: string | null }>,
-  sessionVersions?: { protocolVersion?: string; executionVersion?: string }
+  sessionVersions?: { protocolVersion?: string; executionVersion?: string },
+  answerQuality?: "pass" | "provisional" | "fail"
 ) {
   const integrityScore = computeIntegrityScore(status, totalRetries, completedPhases.length, routePhaseCount, externalConstraintRetries, tier);
   const inputHash = createHash("sha256").update(input || "").digest("hex").slice(0, 16);
@@ -233,10 +234,12 @@ function buildProof(
 
   let validationResult: string;
   if (tier && (status === "completed" || status === "hardlocked")) {
-    validationResult = getRouteAwareCertificationLabel(tier, status, autoCorrected, integrityScore);
+    // Pass answerQuality to prevent "Validated" labels when quality fails at source
+    validationResult = getRouteAwareCertificationLabel(tier, status, autoCorrected, integrityScore, answerQuality);
   } else if (allRouteCompleted) {
-    if (integrityScore < 50) validationResult = "NEEDS REVIEW";
-    else if (integrityScore < 75) validationResult = autoCorrected ? "PROVISIONAL - AUTO-CORRECTED" : "PROVISIONAL";
+    // Truth rule: "Validated" must not appear when quality fails
+    if (answerQuality === "fail" || integrityScore < 50) validationResult = "NEEDS REVIEW";
+    else if (answerQuality === "provisional" || integrityScore < 75) validationResult = autoCorrected ? "PROVISIONAL - AUTO-CORRECTED" : "PROVISIONAL";
     else validationResult = autoCorrected ? "Validated Analysis - AUTO-CORRECTED" : "Validated Analysis";
   } else {
     validationResult = "BLOCKED";
@@ -13240,7 +13243,8 @@ Be specific about content differences, not process details. Do not mention inter
       const routeSelectionTier = (routeSelectionLog?.details as Record<string, unknown> | null)?.complexityTier as ComplexityTier | undefined;
       const sessionTier: ComplexityTier = routeSelectionTier || inferTierFromPhaseCount(sessionPhaseRoute.length);
       const integrityScore = computeIntegrityScore(proofStatus, totalRetries, completedCount, totalPhases, totalExternalConstraintRetries, sessionTier, totalInfrastructureRetries);
-      const proof = buildProof(sessionId, session.provider, proofStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, totalPhases, wasAutoCorrected, sessionTier, regularPhaseExecutions);
+      const proofAnswerQuality = deriveAnswerQuality(aiDataForCompletion, integrityScore);
+      const proof = buildProof(sessionId, session.provider, proofStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, totalPhases, wasAutoCorrected, sessionTier, regularPhaseExecutions, undefined, proofAnswerQuality);
 
       // Build sanitized hardlock reason if hardlocked
       let hardlockReason: string | null = null;
@@ -13485,7 +13489,8 @@ Be specific about content differences, not process details. Do not mention inter
       const routeSelectionDetails = routeSelectionLog?.details as Record<string, unknown> | null;
       const publicSessionTier: ComplexityTier = (routeSelectionDetails?.complexityTier as ComplexityTier) || inferTierFromPhaseCount(sessionPhaseRoute.length);
       const integrityScore = computeIntegrityScore(normalizedStatus, totalRetries, Math.min(completedPhases.length, routePhaseCount), routePhaseCount, totalExternalConstraintRetries, publicSessionTier, totalInfrastructureRetries);
-      const proof = buildProof(sessionId, session.provider, normalizedStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount, publicWasAutoCorrected, publicSessionTier, phaseExecutions);
+      const viewAnswerQuality = deriveAnswerQuality(viewAiData, integrityScore);
+      const proof = buildProof(sessionId, session.provider, normalizedStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount, publicWasAutoCorrected, publicSessionTier, phaseExecutions, undefined, viewAnswerQuality);
       const phaseExecMap = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
       const isPsychRoute = sessionPhaseRoute.some(id => id.startsWith("psych_"));
       const isSubRoute = sessionRouteProfile !== "full" || isPsychRoute;
@@ -14361,7 +14366,10 @@ Rules:
       const tier: ComplexityTier = (routeSelectionDetails?.complexityTier as ComplexityTier) || inferTierFromPhaseCount(routePhaseCount);
 
       const normalizedStatus = (session.status === "hardlocked_reviewable" ? "hardlocked" : session.status) as "completed" | "hardlocked";
-      const proof = buildProof(sessionId, session.provider, normalizedStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount, wasAutoCorrected, tier, phaseExecutions);
+      const proofIntegrityScore = computeIntegrityScore(normalizedStatus, totalRetries, completedPhases.length, routePhaseCount, totalExternalConstraintRetries, tier);
+      const proofPayloadAI = (session.adaptiveIntelligence as Record<string, unknown>) || null;
+      const proofPayloadQuality = deriveAnswerQuality(proofPayloadAI, proofIntegrityScore);
+      const proof = buildProof(sessionId, session.provider, normalizedStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount, wasAutoCorrected, tier, phaseExecutions, undefined, proofPayloadQuality);
 
       const { inputHash, executionHash, provider: _p, ...safeProof } = proof;
 
