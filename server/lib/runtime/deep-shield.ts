@@ -571,74 +571,73 @@ CONSTRAINTS:
 - Every section listed in the task must be produced in full. Do not collapse sections together.
 
 ANSWER CONTRACT — all six sections must appear in order, each with a clear heading:
-1. CONSTRAINT MAP — identify all hard constraints (non-negotiable obligations), soft constraints (contextual pressures), and value conflicts
-2. STAKEHOLDER IMPACT — for each party affected: what they stand to gain, lose, and what their interest weighting is
-3. DOMINANT TRADEOFF — identify the irreducible core tension; state what cannot be simultaneously satisfied and why
-4. OPTION ANALYSIS — evaluate each viable path against the constraints, with projected consequences for each
-5. DECISION PROCEDURE — lay out the step-by-step reasoning chain that leads from constraints to a defensible decision
-6. VERDICT — state the decision directly, with the primary justification and what is accepted as a cost
+1. DECISION PROCEDURE — lay out the step-by-step reasoning chain that leads from the constraints to a defensible decision; include every logical step
+2. COMPETING PRINCIPLES — identify each moral principle or obligation that is active and in tension; name what each demands and why they conflict
+3. UNCERTAINTIES — enumerate all unresolved empirical or normative uncertainties that could change the conclusion; note the direction of each uncertainty's impact
+4. MORAL ASSUMPTIONS — state the foundational ethical assumptions being made; distinguish assumptions that are widely shared from those that are contested
+5. RECOMMENDATION — state the decision directly and unconditionally; identify the dominant constraint that drives it and name the cost being accepted
+6. REVERSAL CONDITIONS — specify the precise conditions under which the recommendation should be reversed; be concrete and testable
 
 Prohibitions:
 - Do not produce content-analysis output, marketing analysis, platform risk, or audience segmentation
 - Do not collapse the verdict into a single sentence without the procedure
-- Do not hedge the verdict with "it depends" without also specifying depends on what and how`;
+- Do not hedge the recommendation with "it depends" without specifying depends on what and how
+- Do not reorder or merge sections`;
 
 const ETHICS_TRADEOFF_PROMPTS: Record<string, string> = {
-  phase_1: `Catalogue all elements of the decision scenario.
+  phase_1: `Catalogue all elements of the ethical decision scenario.
 
-For each distinct element (actor, constraint, obligation, risk, value, consequence), describe what is present without interpretation. Do not assign weight or priority yet.
+For each distinct element (actor, constraint, obligation, risk, value, consequence), describe what is observably present without interpretation. Do not assign weight or priority yet.
 
-Cover: who is involved and what role they play, what obligations or duties are claimed, what resources or harms are at stake, what time constraints or urgency signals exist, what the stated goal is.
+Cover: who is involved and what role they play, what obligations or duties are claimed, what resources or harms are at stake, what time constraints or urgency signals exist, and what the stated goal is.
 
 Every distinct element gets its own entry. Do not group or summarize.
 
-Do not interpret meaning or assess priorities yet. Describe what is observably present.`,
+Do not interpret meaning or assess priorities. Describe what is observably present.`,
 
-  phase_2: `Identify the functional patterns in the scenario.
+  phase_2: `Identify the functional patterns in the ethical scenario.
 
 Using the element catalogue from the prior step:
 
 For each element, what role does it play in the decision structure — not what it literally is, but what function it serves (constraint, value, risk, lever, obligation)?
 
-Identify cross-element patterns: where do multiple elements reinforce the same pressure? Where do they pull in opposite directions?
+Identify cross-element patterns: where do multiple elements reinforce the same ethical pressure? Where do they pull in opposite directions?
 
-Note any elements that could function differently depending on how a key assumption is resolved.
+Note any elements that could function differently depending on how a key moral assumption is resolved.
 
 Do not assign priorities. Stay structural.`,
 
-  phase_3: `Map the value vectors and ethical frameworks active in this scenario.
+  phase_3: `Map the ethical value vectors and moral frameworks active in this scenario.
 
-Assign a label to each major value or obligation present. Use precise compound descriptors — not single words. For example: "duty-of-care under resource scarcity" or "autonomy-constrained-by-systemic-obligation."
+Assign a precise compound label to each major value or obligation present. For example: "duty-of-care under resource scarcity" or "autonomy-constrained-by-systemic-obligation."
 
 For each label, explain in one line why it fits.
 
-Then identify the overall ethical architecture: what framework or set of frameworks is actually in tension here (utilitarian tradeoff, deontological duty, care ethics, justice-as-fairness, etc.)? Name the active tension and explain how it operates.
+Identify the overall ethical architecture: which moral frameworks are in tension here (utilitarian tradeoff, deontological duty, care ethics, justice-as-fairness, contractarianism)? Name the active tension and explain how it operates.
 
 Where do values that seem aligned actually conflict under pressure?`,
 
   phase_4: `Reconstruct the constraint hierarchy.
 
-Using the value map and element analysis from prior steps:
-
-What are the hard constraints — obligations, rules, or conditions that cannot be violated without destroying the integrity of the decision? List each with the evidence that makes it non-negotiable.
+What are the hard moral constraints — obligations, rules, or conditions that cannot be violated without destroying the integrity of the decision? List each with the evidence that makes it non-negotiable.
 
 What are the soft constraints — contextual pressures that matter but that could be overridden under sufficient justification? List each with its weight and what would override it.
 
-Identify where the hard and soft constraints conflict with each other. For each conflict: name the two competing constraints, identify which one dominates under which conditions, and state what makes that dominance defensible.`,
+Identify where the hard and soft constraints conflict. For each conflict: name the two competing constraints, identify which dominates under which conditions, and state what makes that dominance morally defensible.`,
 
-  phase_5: `Identify the distinct decision perspectives active in this scenario.
+  phase_5: `Identify the distinct ethical positions active in this scenario.
 
-How many coherent positions exist? For each one: name it, cite which elements and constraints anchor it, and describe the logical path it follows.
+How many coherent moral positions exist? For each: name it, cite which constraints and values anchor it, and describe the logical path it follows.
 
 Write a synthesis of how these positions interact — where they share premises, where they diverge, and what assumption drives each divergence.
 
 Which position is most explicitly stated? Which is implicit but structurally supported? Which cannot be held without accepting a cost that the others avoid?`,
 
-  phase_6: `Perform adversarial stress testing on each decision path.
+  phase_6: `Perform adversarial stress testing on each ethical decision path.
 
-For each viable position identified:
-- What is its strongest version — what does it look like when defended by its best advocate?
-- What is its weakest point — what evidence or counterargument would most damage it?
+For each viable moral position:
+- What is its strongest formulation?
+- What is its weakest point — what counterargument would most damage it?
 - What does it require the decision-maker to ignore or discount?
 - What happens in the worst-case scenario if this path is taken?
 
@@ -648,48 +647,53 @@ Identify which position survives the most adversarial pressure while remaining i
 
   phase_23: `Extract the persistent structural truths that survive regardless of which path is chosen.
 
-After the full constraint and adversarial analysis:
-
-What is true about the situation regardless of the decision? These are not conclusions — they are fixed structural facts that remain valid across all options.
+What is true about the moral situation regardless of the decision? These are fixed structural facts that remain valid across all options.
 
 For each: state what it is, where it comes from in the prior analysis, and why it cannot be dissolved by any decision path.
 
 Construct the minimal representation of what remains certain about this scenario.
 
-Do not convert these into recommendations. Do not reframe them as validation of any particular choice.`,
+Do not convert these into recommendations.`,
 
-  phase_24: `Assemble the final structured decision package.
+  phase_24: `Assemble the final structured ethics decision package using the required six-section format.
 
-Compile all analysis from all prior steps. Organize by section: constraint map, stakeholder impacts, dominant tradeoff, option analysis, decision procedure, and verdict.
+Compile all analysis from all prior steps. The output MUST contain all six sections in this exact order, each with its heading:
 
-The VERDICT must:
-- State the decision directly (not conditionally)
-- Identify the dominant constraint that drives it
-- Name the cost being accepted
-- Name what is being ruled out and why
+1. DECISION PROCEDURE — the step-by-step reasoning chain from constraints to a defensible decision; every logical step must be shown
+2. COMPETING PRINCIPLES — each moral principle or obligation that is active and in tension; what each demands and why they conflict
+3. UNCERTAINTIES — all unresolved empirical or normative uncertainties that could change the conclusion; note the direction of each uncertainty's impact
+4. MORAL ASSUMPTIONS — the foundational ethical assumptions being made; distinguish widely shared from contested assumptions
+5. RECOMMENDATION — the decision stated directly and unconditionally; identify the dominant constraint that drives it and name the cost being accepted
+6. REVERSAL CONDITIONS — the precise, concrete, testable conditions under which this recommendation should be reversed
 
-The DECISION PROCEDURE must show the step-by-step reasoning chain from constraints to verdict, not just the conclusion.
+Verify that all six sections are present and substantive before closing. Flag any section that is missing or collapsed.
 
-Verify that all six required sections are present and substantive. Flag any section that is missing or collapsed.
-
-Confirm the session can be closed: all structural threads addressed, no open questions without explicit acknowledgment.`,
+Do not reorder or merge sections. Do not hedge the recommendation.`,
 };
 
+// Task #601: Domain Route Families — these are the 5 canonical families for the RESONANCE routing system.
+// Each family drives a distinct phase configuration, system prompt, and contamination suppression profile.
 export type DomainRouteFamily =
-  | "commerce_media"
-  | "ethics_tradeoff"
-  | "factual_inquiry"
-  | "psychological"
-  | "general_decision";
+  | "symbolic_creative_platform"    // music, media, content creation, audience, brand
+  | "decision_ethics_tradeoff"      // moral dilemmas, tradeoffs, obligations, value conflicts
+  | "diagnostic_software_architecture" // debugging, architecture, code review, system design
+  | "research_analysis_evidence"    // research, evidence evaluation, literature, fact-checking
+  | "personal_advisory_reflection"; // personal decisions, relationships, self-reflection, life choices
+
+export const DOMAIN_CLASSIFIER_VERSION = "1.0.0";
 
 export interface DomainClassification {
-  family: DomainRouteFamily;
+  family: DomainRouteFamily | null; // null = low confidence, no family assigned
   confidence: "high" | "medium" | "low";
-  signals: string[];
+  confidenceNumeric: number; // 0.0–1.0
+  signalsMatched: string[];
   blocksTierActivation: boolean;
+  classifierVersion: string;
 }
 
-const COMMERCE_MEDIA_SIGNALS: RegExp[] = [
+// --- Signal sets per family ---
+
+const SYMBOLIC_CREATIVE_SIGNALS: RegExp[] = [
   /\b(song|lyric|album|artist|playlist|track|music\s*video|discography)\b/i,
   /\b(marketing|campaign|brand|copy(writing)?|content\s+creation|creative\s+brief)\b/i,
   /\b(seo|metadata|keywords?|search\s+engine|ranking)\b/i,
@@ -697,6 +701,8 @@ const COMMERCE_MEDIA_SIGNALS: RegExp[] = [
   /\b(platform\s+risk|suppression|content\s+moderat|community\s+guideline)\b/i,
   /\b(distribution|syndication|cross[\s-]?platform|multi[\s-]?channel)\b/i,
   /\b(bundle|deliverable|output\s+package|priority\s+weights)\b/i,
+  /\b(audience\s+(segmentation|targeting|reach|engagement))\b/i,
+  /\b(creative\s+(direction|brief|strategy|output|work))\b/i,
 ];
 
 const ETHICS_TRADEOFF_SIGNALS: RegExp[] = [
@@ -712,75 +718,150 @@ const ETHICS_TRADEOFF_SIGNALS: RegExp[] = [
   /\b(greater\s+good|maximize\s+(welfare|utility|lives?)|minimize\s+(harm|suffering|death))\b/i,
 ];
 
-const FACTUAL_INQUIRY_SIGNALS: RegExp[] = [
-  /^(what|who|when|where|how\s+(much|many|old|far|long|tall|does))\s+(is|are|was|were|did|does|do)\b/i,
-  /^(define|definition\s+of|what\s+does\s+.{0,30}\s+mean)\b/i,
-  /^(capital|population|currency|president|ceo|founder|author|inventor)\s+of\s+/i,
-  /^(calculate|compute|solve|convert|translate)\s+\d/i,
-  /^\d[\d\s+\-*/().^%]*[=?]?\s*$/,
+const DIAGNOSTIC_SOFTWARE_SIGNALS: RegExp[] = [
+  /\b(debug|debugging|stack\s+trace|error\s+log|exception|crash|segfault)\b/i,
+  /\b(architecture|system\s+design|service\s+mesh|microservice|monolith)\b/i,
+  /\b(code\s+review|refactor|technical\s+debt|legacy\s+code|migration\s+plan)\b/i,
+  /\b(database\s+(schema|design|migration|index|query|optimization))\b/i,
+  /\b(api\s+(design|versioning|contract|gateway)|rest|graphql|grpc)\b/i,
+  /\b(performance\s+(bottleneck|profile|tuning|optimization))\b/i,
+  /\b(infrastructure|ci\/cd|devops|kubernetes|docker|terraform)\b/i,
 ];
 
-const PSYCHOLOGICAL_SIGNALS: RegExp[] = [
-  /\b(psychological\s+profile|psych\s+analysis|personality\s+profil)\b/i,
-  /\b(attachment\s+(style|pattern|wound)|trauma\s+pattern|defense\s+mechanism)\b/i,
-  /\b(identity\s+(conflict|crisis|fragmentation)|self[\s-]?concept\s+fracture)\b/i,
-  /\b(songs?\s+(reveal|show|say\s+about)|playlist\s+analysis|music\s+psych)\b/i,
+const RESEARCH_ANALYSIS_SIGNALS: RegExp[] = [
+  /\b(research|study|studies|literature\s+review|meta[\s-]?analysis|systematic\s+review)\b/i,
+  /\b(evidence[\s-]?based|peer[\s-]?reviewed|clinical\s+trial|randomized\s+controlled)\b/i,
+  /\b(hypothesis|methodology|statistical(ly)?|data\s+analysis|sample\s+size)\b/i,
+  /\b(source(s)?|citation|reference|bibliography|fact[\s-]?check)\b/i,
+  /\b(according\s+to|studies\s+show|research\s+(shows?|suggests?|finds?))\b/i,
+  /\b(primary\s+source|secondary\s+source|empirical\s+evidence|causal\s+(claim|inference))\b/i,
 ];
+
+const PERSONAL_ADVISORY_SIGNALS: RegExp[] = [
+  /\b(relationship|partner|spouse|boyfriend|girlfriend|marriage|divorce)\b/i,
+  /\b(career\s+(change|decision|path|choice)|job\s+(offer|decision|change))\b/i,
+  /\b(should\s+i\s+(do|take|leave|quit|move|stay|accept|reject))\b/i,
+  /\b(life\s+(decision|choice|path)|personal\s+(goal|plan|growth))\b/i,
+  /\b(self[\s-]?reflection|self[\s-]?improvement|self[\s-]?awareness)\b/i,
+  /\b(mental\s+health|anxiety|depression|stress|burnout|well[\s-]?being)\b/i,
+  /\b(family\s+(situation|conflict|decision|dynamics)|parenting|children)\b/i,
+];
+
+// Per-family: phase IDs that must be blocked when domain does NOT match
+// These are the contamination phases that tier-based routing incorrectly activates
+export const DOMAIN_HARD_EXCLUSIONS: Record<string, string[]> = {
+  decision_ethics_tradeoff: ["phase_7", "phase_12", "phase_15", "phase_15b", "phase_16"],
+  research_analysis_evidence: ["phase_7", "phase_12", "phase_15b"],
+  personal_advisory_reflection: ["phase_7", "phase_12", "phase_15b"],
+  diagnostic_software_architecture: ["phase_7", "phase_12", "phase_15b"],
+};
+
+// LOW_CONFIDENCE_THRESHOLD: below this score ratio, return null family
+const LOW_CONFIDENCE_THRESHOLD = 0.15;
 
 export function classifyDomainRoute(input: string, categoryId?: string, typeId?: string): DomainClassification {
-  const signals: string[] = [];
+  const signalsMatched: string[] = [];
 
-  if (FACTUAL_INQUIRY_SIGNALS.some(rx => rx.test(input.trim()))) {
-    const wordCount = input.trim().split(/\s+/).filter(Boolean).length;
-    if (wordCount <= 15) {
-      return { family: "factual_inquiry", confidence: "high", signals: ["factual_pattern"], blocksTierActivation: true };
-    }
+  // TypeId fast-path for known symbolic/creative types
+  if (typeId === "music-psych" || typeId === "song-psych" || typeId === "lyric-emotional" ||
+      typeId === "audience-targeting" || typeId === "persuasion-strategy") {
+    return {
+      family: "symbolic_creative_platform",
+      confidence: "high",
+      confidenceNumeric: 0.95,
+      signalsMatched: ["typeId=" + typeId],
+      blocksTierActivation: false,
+      classifierVersion: DOMAIN_CLASSIFIER_VERSION,
+    };
   }
 
-  const psychScore = PSYCHOLOGICAL_SIGNALS.filter(rx => rx.test(input)).length;
-  const commerceScore = COMMERCE_MEDIA_SIGNALS.filter(rx => rx.test(input)).length;
+  const symbolicScore = SYMBOLIC_CREATIVE_SIGNALS.filter(rx => rx.test(input)).length;
   const ethicsScore = ETHICS_TRADEOFF_SIGNALS.filter(rx => rx.test(input)).length;
+  const diagnosticScore = DIAGNOSTIC_SOFTWARE_SIGNALS.filter(rx => rx.test(input)).length;
+  const researchScore = RESEARCH_ANALYSIS_SIGNALS.filter(rx => rx.test(input)).length;
+  const personalScore = PERSONAL_ADVISORY_SIGNALS.filter(rx => rx.test(input)).length;
 
-  if (typeId === "music-psych" || typeId === "song-psych" || typeId === "lyric-emotional") {
-    return { family: "commerce_media", confidence: "high", signals: ["typeId=" + typeId], blocksTierActivation: false };
-  }
+  const totalSignals = SYMBOLIC_CREATIVE_SIGNALS.length + ETHICS_TRADEOFF_SIGNALS.length +
+    DIAGNOSTIC_SOFTWARE_SIGNALS.length + RESEARCH_ANALYSIS_SIGNALS.length + PERSONAL_ADVISORY_SIGNALS.length;
 
-  if (categoryId === "psychology" || categoryId === "self-reflection" || categoryId === "relationships") {
-    if (psychScore >= 1 && commerceScore === 0) {
-      return { family: "psychological", confidence: "high", signals: ["category=" + categoryId, "psych_signal"], blocksTierActivation: true };
+  // Build a map for ranking
+  const scores: Array<{ family: DomainRouteFamily; score: number; blocksTier: boolean }> = [
+    { family: "symbolic_creative_platform", score: symbolicScore, blocksTier: false },
+    { family: "decision_ethics_tradeoff", score: ethicsScore, blocksTier: true },
+    { family: "diagnostic_software_architecture", score: diagnosticScore, blocksTier: true },
+    { family: "research_analysis_evidence", score: researchScore, blocksTier: true },
+    { family: "personal_advisory_reflection", score: personalScore, blocksTier: true },
+  ];
+
+  scores.forEach(s => {
+    if (s.score > 0) signalsMatched.push(`${s.family}=${s.score}`);
+  });
+
+  const best = scores.reduce((a, b) => a.score >= b.score ? a : b);
+  const totalMatched = scores.reduce((sum, s) => sum + s.score, 0);
+  const confidenceNumeric = totalSignals > 0 ? best.score / totalSignals : 0;
+
+  // Category-based boost
+  if (categoryId) {
+    if (["creativity", "patterns", "advanced"].includes(categoryId)) {
+      // These categories contaminate tier routing — block tier unless symbolic signals present
+      if (symbolicScore === 0) {
+        signalsMatched.push("category_blocks_tier=" + categoryId);
+        // If no clear winner, return null (low confidence) to block tier activation
+        if (best.score < 2 || confidenceNumeric < LOW_CONFIDENCE_THRESHOLD) {
+          return {
+            family: null,
+            confidence: "low",
+            confidenceNumeric: 0,
+            signalsMatched,
+            blocksTierActivation: true,
+            classifierVersion: DOMAIN_CLASSIFIER_VERSION,
+          };
+        }
+      }
+    }
+    if (["psychology", "self-reflection", "relationships"].includes(categoryId)) {
+      signalsMatched.push("category_personal=" + categoryId);
     }
   }
 
-  if (ethicsScore >= 2) {
-    signals.push(`ethics_signals=${ethicsScore}`);
-    return { family: "ethics_tradeoff", confidence: ethicsScore >= 3 ? "high" : "medium", signals, blocksTierActivation: true };
+  // Low confidence path: no family assigned, tier activation blocked
+  if (totalMatched === 0 || confidenceNumeric < LOW_CONFIDENCE_THRESHOLD) {
+    return {
+      family: null,
+      confidence: "low",
+      confidenceNumeric: 0,
+      signalsMatched: signalsMatched.length ? signalsMatched : ["no_domain_signals"],
+      blocksTierActivation: false,
+      classifierVersion: DOMAIN_CLASSIFIER_VERSION,
+    };
   }
 
-  if (commerceScore >= 2) {
-    signals.push(`commerce_signals=${commerceScore}`);
-    return { family: "commerce_media", confidence: "high", signals, blocksTierActivation: false };
+  // Tie-breaking: ethics beats symbolic at equal scores (safety-first)
+  let winner = best;
+  if (ethicsScore > 0 && ethicsScore === symbolicScore && ethicsScore >= 2) {
+    winner = scores.find(s => s.family === "decision_ethics_tradeoff")!;
+    signalsMatched.push("ethics_tie_break");
   }
 
-  if (ethicsScore === 1) {
-    signals.push("weak_ethics_signal");
-    return { family: "general_decision", confidence: "low", signals, blocksTierActivation: true };
-  }
+  const confidenceLabel: "high" | "medium" | "low" =
+    winner.score >= 3 ? "high" : winner.score >= 2 ? "medium" : "low";
 
-  if (categoryId && ["creativity", "patterns", "advanced", "logic", "investigation", "research"].includes(categoryId)) {
-    if (commerceScore === 0 && ethicsScore === 0) {
-      signals.push("category_non_commerce_no_signals");
-      return { family: "general_decision", confidence: "medium", signals, blocksTierActivation: true };
-    }
-  }
-
-  return { family: "general_decision", confidence: "low", signals: ["no_domain_signals"], blocksTierActivation: false };
+  return {
+    family: winner.family,
+    confidence: confidenceLabel,
+    confidenceNumeric: Math.min(winner.score / Math.max(totalSignals, 1), 1.0),
+    signalsMatched,
+    blocksTierActivation: winner.blocksTier,
+    classifierVersion: DOMAIN_CLASSIFIER_VERSION,
+  };
 }
 
-function getPromptForDomain(phaseId: string, domainFamily: DomainRouteFamily | undefined, userInput: string): string | undefined {
-  if (domainFamily === "ethics_tradeoff") {
+function getPromptForDomain(phaseId: string, domainFamily: DomainRouteFamily | null | undefined, userInput: string): string | undefined {
+  if (domainFamily === "decision_ethics_tradeoff") {
     return ETHICS_TRADEOFF_PROMPTS[phaseId];
   }
-  if (domainFamily === "commerce_media" || inputHasMusicSignals(userInput)) {
+  if (domainFamily === "symbolic_creative_platform" || inputHasMusicSignals(userInput)) {
     return DEEP_PROMPTS[phaseId];
   }
   return GENERIC_PROMPTS[phaseId] ?? DEEP_PROMPTS[phaseId];
@@ -793,10 +874,10 @@ export function buildDeepShieldPrompt(
   imageData?: string,
   _analysisType?: AnalysisTypeSelection,
   routeProfile?: string,
-  domainFamily?: DomainRouteFamily,
+  domainFamily?: DomainRouteFamily | null,
 ): ModelMessage[] {
   const isDecisionOverride = routeProfile === "decision_override";
-  const isEthicsTradeoff = routeProfile === "decision_ethics_tradeoff" || domainFamily === "ethics_tradeoff";
+  const isEthicsTradeoff = routeProfile === "decision_ethics_tradeoff" || domainFamily === "decision_ethics_tradeoff";
   const prompt = isEthicsTradeoff
     ? (ETHICS_TRADEOFF_PROMPTS[phase.id] ?? getPromptForPhase(phase.id, userInput))
     : getPromptForDomain(phase.id, domainFamily, userInput);
@@ -847,6 +928,89 @@ export function buildDeepShieldPrompt(
     { role: "system", content: guardedSystem },
     { role: "user", content: userContent },
   ];
+}
+
+// --- Ethics Answer Contract Validator ---
+// Required section order for decision_ethics_tradeoff route:
+// 1. DECISION PROCEDURE
+// 2. COMPETING PRINCIPLES
+// 3. UNCERTAINTIES
+// 4. MORAL ASSUMPTIONS
+// 5. RECOMMENDATION
+// 6. REVERSAL CONDITIONS
+
+const ETHICS_CONTRACT_SECTIONS = [
+  "DECISION PROCEDURE",
+  "COMPETING PRINCIPLES",
+  "UNCERTAINTIES",
+  "MORAL ASSUMPTIONS",
+  "RECOMMENDATION",
+  "REVERSAL CONDITIONS",
+] as const;
+
+export interface EthicsContractValidationResult {
+  valid: boolean;
+  sectionsPresent: string[];
+  sectionsMissing: string[];
+  orderViolations: string[];
+  qualityFlags: string[];
+}
+
+export function validateEthicsAnswerContract(output: string): EthicsContractValidationResult {
+  const normalizedOutput = output.toUpperCase();
+
+  const sectionsPresent: string[] = [];
+  const sectionsMissing: string[] = [];
+  const orderViolations: string[] = [];
+  const qualityFlags: string[] = [];
+
+  // Check section presence
+  for (const section of ETHICS_CONTRACT_SECTIONS) {
+    const pattern = new RegExp(`\\b${section.replace(/\s+/g, "\\s+")}\\b`);
+    if (pattern.test(normalizedOutput)) {
+      sectionsPresent.push(section);
+    } else {
+      sectionsMissing.push(section);
+    }
+  }
+
+  // Check order: each section must appear after the previous one
+  let lastIdx = -1;
+  for (const section of ETHICS_CONTRACT_SECTIONS) {
+    const pattern = new RegExp(`\\b${section.replace(/\s+/g, "\\s+")}\\b`);
+    const match = normalizedOutput.search(pattern);
+    if (match !== -1) {
+      if (match < lastIdx) {
+        orderViolations.push(`Section "${section}" appears out of order`);
+      }
+      lastIdx = match;
+    }
+  }
+
+  // Quality anti-collapse checks
+  if (/\bIT DEPENDS\b/.test(normalizedOutput) && !/\bDEPENDS ON\s+(WHAT|HOW|WHETHER)/i.test(output)) {
+    qualityFlags.push("hedged_recommendation: 'it depends' without specification");
+  }
+
+  const recommendationIdx = normalizedOutput.indexOf("RECOMMENDATION");
+  if (recommendationIdx !== -1) {
+    const recommendationSection = output.slice(recommendationIdx, recommendationIdx + 500);
+    if (recommendationSection.trim().length < 80) {
+      qualityFlags.push("thin_recommendation: section content below minimum length");
+    }
+  }
+
+  const decisionProcedureIdx = normalizedOutput.indexOf("DECISION PROCEDURE");
+  if (decisionProcedureIdx !== -1) {
+    const procedureSection = output.slice(decisionProcedureIdx, decisionProcedureIdx + 800);
+    if (procedureSection.trim().length < 120) {
+      qualityFlags.push("collapsed_procedure: decision procedure section appears collapsed");
+    }
+  }
+
+  const valid = sectionsMissing.length === 0 && orderViolations.length === 0 && qualityFlags.length === 0;
+
+  return { valid, sectionsPresent, sectionsMissing, orderViolations, qualityFlags };
 }
 
 

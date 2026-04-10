@@ -1097,7 +1097,7 @@ async function runSequentialLoop(
 
       if (phaseResult.success && phaseResult.result?.output && currentPhaseId) {
         const loopAIAdapt = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
-        const govAdapt = governorAdaptRoute(governorTier, currentPhaseId, phaseResult.result.output, routePhases, completedPhaseIds, undefined, { originalInput: input, isDecisionSession: !!loopAIAdapt.isDecisionSession });
+        const govAdapt = governorAdaptRoute(governorTier, currentPhaseId, phaseResult.result.output, routePhases, completedPhaseIds, undefined, { originalInput: input, isDecisionSession: !!loopAIAdapt.isDecisionSession, domainFamily: (loopAIAdapt.routeFamily as string | null) ?? null });
         if (govAdapt.preSkipRecords && govAdapt.preSkipRecords.length > 0) {
           try {
             const skipAI = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
@@ -2696,12 +2696,20 @@ const EXPRESS_ROUTE = ["phase_1", ...EXPRESS_CLOSING];
 const STANDARD_CLOSING = ["phase_23", "phase_24"];
 
 // Domain classification for route contamination prevention (Task #601).
+// Stage 1 (Preflight): Called inside _legacyDetectPhaseRoute before PHASE_RELEVANCE tier loop.
 // Returns true when tier-based PHASE_RELEVANCE activation should be suppressed.
-// This prevents commerce/media phases from activating on ethics/reasoning prompts
-// due to getTierForCategory mapping logic/creativity/patterns → "creative" tier.
+// This prevents commerce/media phases (7, 12, 15, 15b, 16) from activating on
+// non-commerce domains due to getTierForCategory mapping creativity/patterns/advanced → "creative".
+//
+// The full 5-family domain classifier runs later in governorDetectRoute (Stage 2).
+// Stage 3 (post-run contamination summary) is logged in governorAdaptRoute.
 function shouldBlockTierActivationForInput(input: string, categoryId: string, typeId: string): boolean {
-  // Explicit commerce/media signals — allow tier activation
-  const COMMERCE_SIGNALS = [
+  // Symbolic/creative typeIds — allow tier activation
+  const SYMBOLIC_TYPE_IDS = new Set(["music-psych", "song-psych", "lyric-emotional", "audience-targeting", "persuasion-strategy"]);
+  if (SYMBOLIC_TYPE_IDS.has(typeId)) return false;
+
+  // Symbolic/creative content signals — allow tier activation
+  const SYMBOLIC_SIGNALS = [
     /\b(song|lyric|album|artist|playlist|track)\b/i,
     /\b(marketing|campaign|brand|copy(writing)?)\b/i,
     /\b(seo|metadata|keywords?|search\s+engine)\b/i,
@@ -2709,19 +2717,19 @@ function shouldBlockTierActivationForInput(input: string, categoryId: string, ty
     /\b(platform\s+risk|suppression|content\s+moderat)\b/i,
     /\b(bundle|deliverable|output\s+package)\b/i,
     /\b(distribution|syndication|cross[\s-]?platform)\b/i,
+    /\b(audience\s+(segmentation|targeting|reach))\b/i,
   ];
-  const hasCommerceSignal = COMMERCE_SIGNALS.some(rx => rx.test(input));
-  if (hasCommerceSignal) return false;
+  const hasSymbolicSignal = SYMBOLIC_SIGNALS.some(rx => rx.test(input));
+  if (hasSymbolicSignal) return false;
 
-  // Explicit commerce typeIds — allow tier activation
-  const COMMERCE_TYPE_IDS = new Set(["music-psych", "song-psych", "lyric-emotional", "audience-targeting", "persuasion-strategy"]);
-  if (COMMERCE_TYPE_IDS.has(typeId)) return false;
-
-  // Categories that map to "creative" tier — block tier activation unless commerce signals present
+  // Contamination categories: map to "creative" tier but are not symbolic/creative domains
   const TIER_CONTAMINATION_CATEGORIES = new Set(["creativity", "patterns", "advanced"]);
-  if (TIER_CONTAMINATION_CATEGORIES.has(categoryId)) return true;
+  if (TIER_CONTAMINATION_CATEGORIES.has(categoryId)) {
+    // Only block if there are no symbolic signals (checked above — we already returned if symbolic)
+    return true;
+  }
 
-  // Ethics/reasoning signals — block tier activation
+  // Ethics/tradeoff signals — block tier activation (these are decision_ethics_tradeoff domain)
   const ETHICS_SIGNALS = [
     /\b(ethical|ethics|moral(ity)?|morals?|virtue|duty|obligation)\b/i,
     /\b(triage|allocation|scarce\s+resource|ration(ing)?)\b/i,
@@ -2733,6 +2741,24 @@ function shouldBlockTierActivationForInput(input: string, categoryId: string, ty
   ];
   const hasEthicsSignal = ETHICS_SIGNALS.some(rx => rx.test(input));
   if (hasEthicsSignal) return true;
+
+  // Research/analysis signals — block tier activation (research_analysis_evidence domain)
+  const RESEARCH_SIGNALS = [
+    /\b(research|study|studies|meta[\s-]?analysis|systematic\s+review)\b/i,
+    /\b(evidence[\s-]?based|peer[\s-]?reviewed|clinical\s+trial)\b/i,
+    /\b(hypothesis|methodology|statistical(ly)?|data\s+analysis)\b/i,
+  ];
+  const hasResearchSignal = RESEARCH_SIGNALS.some(rx => rx.test(input));
+  if (hasResearchSignal) return true;
+
+  // Diagnostic/software signals — block tier activation (diagnostic_software_architecture domain)
+  const DIAGNOSTIC_SIGNALS = [
+    /\b(debug|debugging|stack\s+trace|error\s+log|exception)\b/i,
+    /\b(architecture|system\s+design|microservice)\b/i,
+    /\b(code\s+review|refactor|technical\s+debt)\b/i,
+  ];
+  const hasDiagnosticSignal = DIAGNOSTIC_SIGNALS.some(rx => rx.test(input));
+  if (hasDiagnosticSignal) return true;
 
   return false;
 }
@@ -2808,8 +2834,12 @@ export function _legacyDetectPhaseRoute(input: string, inputContentType: "interp
     rationale.push("Full closing sequence activated: 19-24");
   }
 
+  // Track contamination preflight events (Stage 1 of three-stage contamination control)
+  const contaminationPreflightBlocks: string[] = [];
+
   for (const [phaseId, criteria] of Object.entries(PHASE_RELEVANCE)) {
     let reason = "";
+    let contaminationBlocked = false;
 
     if (criteria.typeIds.length > 0 && criteria.typeIds.includes(typeId)) {
       reason = `typeId=${typeId}`;
@@ -2819,19 +2849,32 @@ export function _legacyDetectPhaseRoute(input: string, inputContentType: "interp
       reason = "content signal match";
     } else if (!blockTierActivation) {
       // Task #601: Tier-based activation is only allowed when domain classifier
-      // confirms a commerce/media domain. For ethics, reasoning, factual, or
-      // unknown domains, tier-based activation is suppressed to prevent
+      // confirms a symbolic/creative domain. For ethics, reasoning, research, diagnostic,
+      // or unknown domains, tier-based activation is suppressed to prevent
       // commerce phases (7, 12, 15, 15b, 16) contaminating non-commerce routes.
       const tierForCategory = getTierForCategory(categoryId);
       if (criteria.tiers.includes(tierForCategory)) {
         reason = `tier=${tierForCategory}`;
+      }
+    } else {
+      // Check if this would have been tier-activated but was blocked — log contamination preflight event
+      const tierForCategory = getTierForCategory(categoryId);
+      if (criteria.tiers.includes(tierForCategory)) {
+        contaminationBlocked = true;
+        contaminationPreflightBlocks.push(phaseId);
       }
     }
 
     if (reason) {
       activated.add(phaseId);
       rationale.push(`${phaseId} activated: ${reason}`);
+    } else if (contaminationBlocked) {
+      rationale.push(`${phaseId} CONTAMINATION_PREFLIGHT_BLOCKED: tier activation suppressed (category=${categoryId || "none"}, domain=non-symbolic)`);
     }
+  }
+
+  if (contaminationPreflightBlocks.length > 0) {
+    rationale.push(`[CONTAMINATION] Stage-1 preflight blocked ${contaminationPreflightBlocks.length} phases: ${contaminationPreflightBlocks.join(", ")}`);
   }
 
   if (needsPsych) {
@@ -11111,7 +11154,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }
       }
       // Task #601: ethics domain takes precedence over generic "decision" profile
-      if (govDomainFamily === "ethics_tradeoff") {
+      if (govDomainFamily === "decision_ethics_tradeoff") {
         routeProfile = "decision_ethics_tradeoff" as typeof routeProfile;
         routeRationale.push("[DOMAIN] Ethics/tradeoff domain confirmed — routeProfile set to decision_ethics_tradeoff");
       }
@@ -11276,6 +11319,26 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         storage.updateSessionAdaptiveIntelligence(session.id, {
           skipRecords: initialPreSkipRecords,
         }).catch(err => console.error(`[SKIP-RECORDS] Failed to persist initial pre-skip records for session ${session.id}:`, err));
+      }
+
+      // Task #601: Persist domain classification audit metadata to adaptiveIntelligence (no new DB columns).
+      // Fields: routeFamily, routeFamilySignalsMatched, routeFamilyClassifierVersion, routeFamilyConfidence
+      if (_govDomainFamilyCapture !== null || govDomainFamily !== null) {
+        (async () => {
+          try {
+            const { classifyDomainRoute: classifyDomain, DOMAIN_CLASSIFIER_VERSION: classifierVer } = await import("./lib/runtime/deep-shield");
+            const domainAudit = classifyDomain(input, analysisType?.categoryId, analysisType?.typeId);
+            await storage.updateSessionAdaptiveIntelligence(session.id, {
+              routeFamily: domainAudit.family,
+              routeFamilySignalsMatched: domainAudit.signalsMatched,
+              routeFamilyClassifierVersion: domainAudit.classifierVersion,
+              routeFamilyConfidence: domainAudit.confidence,
+              routeFamilyConfidenceNumeric: domainAudit.confidenceNumeric,
+            });
+          } catch (err) {
+            console.error(`[DOMAIN-AUDIT] Failed to persist domain classification for session ${session.id}:`, err);
+          }
+        })();
       }
 
       const userDisplayPreference = runUserSession?.displayModePreference ?? null;
@@ -11843,7 +11906,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                 }
               }
               if (!shouldSkipRouteAdaptation(sessionInevitableMode)) {
-                const govAdapt = governorAdaptRoute(governorSessionTier, currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: (detected.routeMutationLog as RouteMutationLog | null)?.lowDepthEntry === true, originalInput: input });
+                const govAdapt = governorAdaptRoute(governorSessionTier, currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: (detected.routeMutationLog as RouteMutationLog | null)?.lowDepthEntry === true, originalInput: input, isDecisionSession, domainFamily: govDomainFamily });
                 if (govAdapt.preSkipRecords && govAdapt.preSkipRecords.length > 0) {
                   try {
                     const pskSess = await storage.getSession(session.id);
@@ -12169,6 +12232,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       let phaseRoute = detected.phaseIds;
       const compRouteRationale = detected.rationale;
       const governorSessionTier = govCompResult.tier;
+      // Task #601: capture domainFamily for comparison session contamination control
+      const govDomainFamily = govCompResult.domainFamily ?? null;
 
       const { applyDecisionRouteAuthorityToSession: applyDRAComp, buildDecisionAIMetadata: buildDRAMetaComp, logRouteAuthorityEvent: logDRAComp } = await import("./lib/runtime/decision-route-authority");
       const compProtocolPhases = (protocol.definition as Record<string, unknown> | null)?.phases as Array<{ id: string; phaseFamily?: string }> ?? [];
@@ -12447,7 +12512,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                   } catch (structErr) {
                     console.error(`[structure-stream] Extraction failed for comp session ${currentSid}:`, structErr);
                   }
-                  const govAdapt = governorAdaptRoute(governorSessionTier, currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: (detected.routeMutationLog as RouteMutationLog | null)?.lowDepthEntry === true, originalInput: compEnrichedInput });
+                  const govAdapt = governorAdaptRoute(governorSessionTier, currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: (detected.routeMutationLog as RouteMutationLog | null)?.lowDepthEntry === true, originalInput: compEnrichedInput, isDecisionSession: compIsDecisionSession, domainFamily: govDomainFamily });
                   if (govAdapt.preSkipRecords && govAdapt.preSkipRecords.length > 0) {
                     try {
                       const pskCS = await storage.getSession(currentSid);

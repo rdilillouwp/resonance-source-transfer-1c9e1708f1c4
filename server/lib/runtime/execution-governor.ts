@@ -3,7 +3,10 @@ import { evaluateSufficiency, evaluateTerminalExit, isPsychEligibleInput, isEnha
 import { logTelemetryEvent, logSessionEvent } from "./audit-logger";
 import { classifyDecisionInput, enforceDecisionRoute, applyDecisionRouteAuthority, validateDecisionRouteAuthority, isAllowedForDecision, type DecisionClassification, type RouteAuthoritySource, DECISION_CORE_PHASES } from "./decision-route-authority";
 import { isRequiredPhase, getPhaseClassification } from "./phase-classification";
-import { classifyDomainRoute } from "./deep-shield";
+import { classifyDomainRoute, DOMAIN_HARD_EXCLUSIONS } from "./deep-shield";
+
+// Local copy for sync access in governorAdaptRoute
+const _domainHardExclusions: Record<string, string[]> = DOMAIN_HARD_EXCLUSIONS;
 
 export interface RouteAdaptation {
   added: string[];
@@ -666,17 +669,26 @@ export function governorDetectRoute(
     }
   }
 
-  // Task #601: Classify domain for ethics/tradeoff routing and set routeProfile accordingly
+  // Task #601: Classify domain for routing, contamination prevention, and ethics pipeline activation.
   const domainClassification = classifyDomainRoute(input, analysisType?.categoryId, analysisType?.typeId);
-  const domainFamily = domainClassification.family;
+  const domainFamily = domainClassification.family; // may be null (low confidence)
+
+  // Log low-confidence domain classification per spec
+  if (domainFamily === null) {
+    console.log(`[DOMAIN-CLASSIFIER] route_family_low_confidence: no family assigned (confidence=${domainClassification.confidence}, numeric=${domainClassification.confidenceNumeric.toFixed(3)}, signals=${domainClassification.signalsMatched.join(",") || "none"}, version=${domainClassification.classifierVersion})`);
+    adjustments.push(`Domain classifier: low_confidence — no family assigned (signals: ${domainClassification.signalsMatched.join(", ") || "none"})`);
+  } else {
+    adjustments.push(`Domain classifier: family=${domainFamily}, confidence=${domainClassification.confidence} (${domainClassification.confidenceNumeric.toFixed(3)}), signals=${domainClassification.signalsMatched.join(",") || "none"}, version=${domainClassification.classifierVersion}`);
+  }
+
   let finalRouteProfile: string | null;
   if (isDecisionSession) {
-    finalRouteProfile = domainFamily === "ethics_tradeoff" ? "decision_ethics_tradeoff" : "decision";
+    finalRouteProfile = domainFamily === "decision_ethics_tradeoff" ? "decision_ethics_tradeoff" : "decision";
   } else {
-    finalRouteProfile = domainFamily === "ethics_tradeoff" ? "decision_ethics_tradeoff" : null;
+    finalRouteProfile = domainFamily === "decision_ethics_tradeoff" ? "decision_ethics_tradeoff" : null;
   }
-  if (domainFamily === "ethics_tradeoff") {
-    adjustments.push(`Domain classifier: ethics/tradeoff domain detected (confidence=${domainClassification.confidence}) — routeProfile=decision_ethics_tradeoff`);
+  if (domainFamily === "decision_ethics_tradeoff") {
+    adjustments.push(`Ethics domain confirmed (confidence=${domainClassification.confidence}) — routeProfile=decision_ethics_tradeoff`);
   }
 
   return {
@@ -700,7 +712,7 @@ export function governorAdaptRoute(
   currentRoute: string[],
   completedPhaseIds: Set<string>,
   initialTier?: ComplexityTier,
-  options?: { lowDepthEntry?: boolean; originalInput?: string; isDecisionSession?: boolean },
+  options?: { lowDepthEntry?: boolean; originalInput?: string; isDecisionSession?: boolean; domainFamily?: string | null },
 ): { adaptation: RouteAdaptation; approved: boolean; newRoute: string[] | null; reason: string; authority: "governor"; preSkipRecords: Array<{ phaseId: string; classification: string; reason: string; trustImpact: string }> } {
   if (!_legacyAdapt || !_legacyApply) {
     throw new Error("[GOVERNOR] Legacy route delegates not registered — call registerLegacyRouteDelegates first");
@@ -710,6 +722,9 @@ export function governorAdaptRoute(
 
   // --- TASK T002: Adaptive Routing Enhancement ---
   // Extend route dynamically based on signals in spineOutput
+  // Task #601: Route lock — domain-family hard exclusions prevent contamination phases from being added
+  // by adaptive routing for non-matching domains.
+  const domainFamily = options?.domainFamily ?? null;
   const lowerSpine = spineOutput.toLowerCase();
   const adaptiveSignals = [
     { pattern: /\b(contradiction|conflict|discrepancy)\b/i, phase: "phase_15", reason: "Potential contradiction detected in analysis" },
@@ -717,12 +732,27 @@ export function governorAdaptRoute(
     { pattern: /\b(weak grounding|unsupported|insufficient evidence)\b/i, phase: "phase_9b", reason: "Weak grounding or evidence gap detected" }
   ];
 
+  // Task #601: Build domain-specific hard exclusion set
+  const hardExcluded = new Set<string>();
+  if (domainFamily && _domainHardExclusions[domainFamily]) {
+    for (const phaseId of _domainHardExclusions[domainFamily]) {
+      hardExcluded.add(phaseId);
+    }
+  }
+
   for (const signal of adaptiveSignals) {
     if (signal.pattern.test(lowerSpine)) {
+      const isHardExcluded = hardExcluded.has(signal.phase);
       if (!completedPhaseIds.has(signal.phase) && !currentRoute.includes(signal.phase) && !adaptation.added.includes(signal.phase)) {
-        adaptation.added.push(signal.phase);
-        adaptation.reasons.push(`Adaptive: ${signal.reason}`);
-        console.log(`[GOVERNOR] Adaptive route extension: adding ${signal.phase} due to signal "${signal.reason}"`);
+        if (isHardExcluded) {
+          // Task #601: contamination_runtime_block — log and suppress
+          console.warn(`[DOMAIN-CONTAMINATION] Runtime block: phase ${signal.phase} excluded for domain=${domainFamily} (signal: ${signal.reason})`);
+          adaptation.reasons.push(`[CONTAMINATION-BLOCKED] ${signal.phase} suppressed: domain=${domainFamily} hard-exclusion`);
+        } else {
+          adaptation.added.push(signal.phase);
+          adaptation.reasons.push(`Adaptive: ${signal.reason}`);
+          console.log(`[GOVERNOR] Adaptive route extension: adding ${signal.phase} due to signal "${signal.reason}"`);
+        }
       }
     }
   }
@@ -730,6 +760,10 @@ export function governorAdaptRoute(
 
   if (options?.isDecisionSession) {
     adaptation.added = adaptation.added.filter((phaseId: string) => {
+      if (hardExcluded.has(phaseId)) {
+        console.warn(`[DOMAIN-CONTAMINATION] Runtime block (decision): phase ${phaseId} hard-excluded for domain=${domainFamily}`);
+        return false;
+      }
       if (!isAllowedForDecision(phaseId)) {
         console.warn(`[DECISION-ROUTE-AUTHORITY] Blocking adaptation: phase ${phaseId} not allowed for decision session`);
         return false;

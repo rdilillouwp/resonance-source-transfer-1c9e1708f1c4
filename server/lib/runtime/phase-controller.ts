@@ -3687,9 +3687,9 @@ async function advanceSessionInner(
   const hardeningCtxBlock = _slflContextBlockBySession.get(sessionId) || undefined;
 
   // Task #601: Derive domainFamily from stored routeProfile for deep-shield dispatch.
-  // "decision_ethics_tradeoff" routeProfile → ethics_tradeoff domain.
+  // "decision_ethics_tradeoff" routeProfile → "decision_ethics_tradeoff" family (canonical 5-family model).
   const sessionRouteProfileStr = (session.routeProfile as string) || undefined;
-  const ctxDomainFamily = sessionRouteProfileStr === "decision_ethics_tradeoff" ? "ethics_tradeoff" : undefined;
+  const ctxDomainFamily = sessionRouteProfileStr === "decision_ethics_tradeoff" ? "decision_ethics_tradeoff" as const : undefined;
 
   const ctx: PhaseExecutionContext = {
     sessionId,
