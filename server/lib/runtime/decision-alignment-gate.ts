@@ -1,9 +1,8 @@
 /**
  * AlignmentResult: internal verdict from the decision-alignment gate.
- * NOTE: `alignmentVerdict` describes alignment quality ("certified"=pass, "degraded"=partial, "failed"=fail).
- * This is distinct from the delivery outputStatus vocabulary in report-state.ts ("delivered"/"withheld"/etc).
+ * `alignmentVerdict` describes alignment quality: "certified"=pass, "degraded"=partial, "failed"=fail.
+ * This is entirely distinct from the delivery outputStatus vocabulary in report-state.ts.
  * Do NOT conflate these — this is an internal alignment quality classification, not a session delivery state.
- * @deprecated Use alignmentVerdict instead of outputStatus for new code.
  */
 export type AlignmentVerdict = "certified" | "degraded" | "failed";
 
@@ -12,7 +11,7 @@ export interface AlignmentResult {
   alignmentScore: number;
   unsupportedClaims: string[];
   /** Internal alignment quality verdict. NOT the same as session outputStatus delivery vocabulary. */
-  outputStatus: AlignmentVerdict;
+  alignmentVerdict: AlignmentVerdict;
 }
 
 export function evaluateDecisionAlignment(
@@ -22,16 +21,16 @@ export function evaluateDecisionAlignment(
   routeType: string
 ): AlignmentResult {
   if (routeType !== "decision") {
-    return { aligned: true, alignmentScore: 1.0, unsupportedClaims: [], outputStatus: "certified" };
+    return { aligned: true, alignmentScore: 1.0, unsupportedClaims: [], alignmentVerdict: "certified" };
   }
 
   if (phaseOutputs.length === 0 || !finalOutput) {
-    return { aligned: true, alignmentScore: 1.0, unsupportedClaims: [], outputStatus: "certified" };
+    return { aligned: true, alignmentScore: 1.0, unsupportedClaims: [], alignmentVerdict: "certified" };
   }
 
   const decisions = extractDecisionClaims(finalOutput);
   if (decisions.length === 0) {
-    return { aligned: true, alignmentScore: 1.0, unsupportedClaims: [], outputStatus: "certified" };
+    return { aligned: true, alignmentScore: 1.0, unsupportedClaims: [], alignmentVerdict: "certified" };
   }
 
   const evidenceCorpus = phaseOutputs.join("\n").toLowerCase();
@@ -56,18 +55,18 @@ export function evaluateDecisionAlignment(
     ? 1 - (unsupportedClaims.length / decisions.length)
     : 1.0;
 
-  let outputStatus: AlignmentResult["outputStatus"] = "certified";
+  let alignmentVerdict: AlignmentVerdict = "certified";
   if (alignmentScore < 0.5) {
-    outputStatus = "failed";
+    alignmentVerdict = "failed";
   } else if (alignmentScore < 0.8) {
-    outputStatus = "degraded";
+    alignmentVerdict = "degraded";
   }
 
   return {
     aligned: unsupportedClaims.length === 0,
     alignmentScore,
     unsupportedClaims,
-    outputStatus,
+    alignmentVerdict,
   };
 }
 

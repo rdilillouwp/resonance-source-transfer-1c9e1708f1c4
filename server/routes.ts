@@ -1453,7 +1453,7 @@ async function runSequentialLoop(
               "decision"
             );
             if (!alignResult.aligned) {
-              console.warn(`[ALIGNMENT-GATE] Session ${sessionId}: ${alignResult.unsupportedClaims.length} unsupported claims, score=${alignResult.alignmentScore.toFixed(2)}, status=${alignResult.outputStatus}`);
+              console.warn(`[ALIGNMENT-GATE] Session ${sessionId}: ${alignResult.unsupportedClaims.length} unsupported claims, score=${alignResult.alignmentScore.toFixed(2)}, verdict=${alignResult.alignmentVerdict}`);
               await storage.createAuditLog({
                 sessionId,
                 action: "decision_alignment_check",
@@ -1461,14 +1461,14 @@ async function runSequentialLoop(
                   aligned: alignResult.aligned,
                   score: alignResult.alignmentScore,
                   unsupportedClaims: alignResult.unsupportedClaims,
-                  outputStatus: alignResult.outputStatus,
+                  alignmentVerdict: alignResult.alignmentVerdict,
                 },
               });
-              if (alignResult.outputStatus === "degraded" || alignResult.outputStatus === "failed") {
+              if (alignResult.alignmentVerdict === "degraded" || alignResult.alignmentVerdict === "failed") {
                 await storage.updateSessionFinalizationStatus(
                   sessionId,
-                  alignResult.outputStatus === "failed" ? "alignment_failure" : "completed_degraded",
-                  alignResult.outputStatus,
+                  alignResult.alignmentVerdict === "failed" ? "alignment_failure" : "completed_degraded",
+                  alignResult.alignmentVerdict,
                   `Decision alignment score: ${alignResult.alignmentScore.toFixed(2)}. ${alignResult.unsupportedClaims.length} unsupported claims.`
                 );
               }

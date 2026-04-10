@@ -936,6 +936,23 @@ describe("Task #602: legacy outputStatus=certified backward-compat", () => {
 
   // Lock release behavior for structural-fail + quality pass (withheld overrides quality)
   // and uncertified + quality pass (released per spec)
+
+  // Integration test: delivered + quality-fail scenario (distinct delivery vs quality fields)
+  test("delivered + quality-fail: delivery succeeds but quality gate fails → advisory_only (not released or withheld)", () => {
+    // Session delivered output but quality gate explicitly failed
+    // This tests the distinct delivery/quality fields: delivery=pass, quality=fail → advisory_only
+    const rs = computeReportState("completed", "certified", "delivered", 90, { qualityGate: { passed: false } });
+    expect(rs.runStatus).toBe("completed");
+    // delivery succeeded → NOT withheld from delivery failure
+    expect(rs.structuralIntegrity).toBe("pass"); // finalStatus="certified" → pass
+    // quality gate explicitly failed
+    expect(rs.answerQuality).toBe("fail"); // qualityGate.passed=false → fail
+    // truth rule: fail quality → uncertified regardless of delivery
+    expect(rs.certificationStatus).toBe("uncertified");
+    // quality fail + delivery success → advisory_only (not withheld, not released)
+    expect(rs.releaseStatus).toBe("advisory_only");
+  });
+
   test("legacy completed + quality pass + structural fail (score<70) → withheld (not released)", () => {
     // score=65: structural=fail (< 70), delivery=null (treated as delivered), quality=provisional (50-69)
     // structural=fail → isDeliveryFailure → withheld overrides quality

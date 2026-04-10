@@ -289,7 +289,7 @@ export interface PublicStatus {
   serverCompletedAt?: number | null;
   structureBlocks?: StructureBlock[];
   complexityWarning?: string | null;
-  outputStatus?: "delivered" | "withheld" | "missing" | "partial" | null;
+  outputStatus?: "delivered" | "withheld" | "missing" | "partial" | "failed_structural" | null;
   finalStatus?: "completed_successfully" | "completed_partial" | "completed_withheld" | "partial_failure" | "timed_out" | "failed" | null;
   failureReason?: string | null;
   synthesisPassed?: boolean;
@@ -318,7 +318,7 @@ export interface ComparisonSessionResult {
   protocolComplete: boolean;
   hardlockReason: string | null;
   knowledgeGapDetected?: boolean;
-  outputStatus?: "delivered" | "withheld" | "missing" | "partial" | null;
+  outputStatus?: "delivered" | "withheld" | "missing" | "partial" | "failed_structural" | null;
   failureReason?: string | null;
 }
 

@@ -88,7 +88,7 @@ export interface AdminSessionData {
   displayMode?: string;
   renderedCompressionLevel?: string;
   trustSignals?: TrustSignals;
-  outputStatus?: "delivered" | "withheld" | "missing" | "partial" | null;
+  outputStatus?: "delivered" | "withheld" | "missing" | "partial" | "failed_structural" | null;
   failureReason?: string | null;
   // Task #602: five separated report state fields (must match ReportStateFields in report-state.ts)
   reportState?: {
