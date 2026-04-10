@@ -142,8 +142,8 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           setUploadedFileName(file.name);
         }
       } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : "";
-        const isPasswordProtected = msg.toLowerCase().includes("password") || msg.toLowerCase().includes("encrypted");
+        const isPasswordProtected =
+          err !== null && typeof err === "object" && (err as { name?: string }).name === "PasswordException";
         toast({
           title: isPasswordProtected ? "PDF is password-protected" : "Could not read PDF",
           description: isPasswordProtected
