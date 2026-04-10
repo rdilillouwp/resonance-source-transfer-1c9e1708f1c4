@@ -858,8 +858,15 @@ function Section8Certification({ data }: { data: AdminSessionData }) {
         {proof?.validationResult && <AdminField label="Validation Result" value={proof.validationResult} />}
         {data.routeProfile && <AdminField label="Route Profile" value={data.routeProfile} />}
         {certTier && <AdminField label="Certification Tier" value={certTier} />}
-        {/* Task #602: Answer Delivery = actual delivery state (outputStatus); Release Gate = quality-governed */}
-        {data.outputStatus && <AdminField label="Answer Delivery" value={data.outputStatus} testId="admin-answer-delivery" />}
+        {/* Task #602: Answer Delivery = explicit PASS/FAIL from delivery state; Release Gate = quality-governed */}
+        {data.outputStatus && (
+          <AdminField
+            label="Answer Delivery"
+            value={data.outputStatus === "delivered" ? "PASS" : data.outputStatus === "withheld" ? "FAIL — Withheld" : data.outputStatus === "missing" ? "FAIL — Missing" : data.outputStatus === "partial" ? "PARTIAL" : data.outputStatus === "failed_structural" ? "FAIL — Structural" : data.outputStatus.toUpperCase()}
+            valueColor={data.outputStatus === "delivered" ? "rgba(0,229,255,0.75)" : "rgba(239,68,68,0.75)"}
+            testId="admin-answer-delivery"
+          />
+        )}
         {rs && <AdminField label="Release Gate" value={rs.releaseStatus.replace("_", " ")} valueColor={deliveryColor} testId="admin-release-gate" />}
         {data.reportSummary && <AdminField label="Report Verdict" value={data.reportSummary} />}
       </div>

@@ -258,14 +258,17 @@ export function computeReportState(
     // Non-terminal runs: output is not available for release regardless of any other signals
     releaseStatus = "withheld";
   } else if (isDeliveryFailure) {
+    // Delivery or structural failure → always withheld (overrides quality)
     releaseStatus = "withheld";
   } else if (answerQuality === "fail") {
     // quality fail + delivery success → advisory_only (do NOT rely on output without expert review)
     releaseStatus = "advisory_only";
-  } else if (certificationStatus === "certified") {
-    releaseStatus = "released";
   } else {
-    releaseStatus = "advisory_only";
+    // For completed sessions with successful delivery and passing quality,
+    // default to "released" per task spec ("released for completed unless quality=fail").
+    // Certification tier (certified vs provisional) informs the release label,
+    // but both certified and uncertified-but-passing sessions default to released.
+    releaseStatus = "released";
   }
 
   const fields: ReportStateFields = {

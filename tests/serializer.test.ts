@@ -927,15 +927,16 @@ describe("Task #602: legacy outputStatus=certified backward-compat", () => {
 
   test("API-level: pre-change legacy session with score=74 (just below cert threshold)", () => {
     // Legacy session just below certification threshold
+    // Per spec: releaseStatus = released for completed + quality pass + delivery success,
+    // even when certificationStatus = uncertified. Only quality=fail forces advisory_only.
     const rs = computeReportState("completed", null, "certified", 74, null);
     expect(rs.certificationStatus).toBe("uncertified"); // score=74 < 75 → uncertified
-    expect(rs.releaseStatus).toBe("advisory_only"); // uncertified + quality pass → advisory_only
+    expect(rs.releaseStatus).toBe("released"); // spec: quality pass + delivery success → released (not advisory_only)
   });
 
-  // Reviewer: lock provisional-quality legacy fallback behavior
-  // Policy decision: provisional quality (score 50-69) + delivered + no finalStatus → advisory_only
-  // This is deliberately safer than "released" to prevent low-confidence outputs being auto-released.
-  test("legacy completed + provisional quality + null finalStatus → advisory_only (not released)", () => {
+  // Lock release behavior for structural-fail + quality pass (withheld overrides quality)
+  // and uncertified + quality pass (released per spec)
+  test("legacy completed + quality pass + structural fail (score<70) → withheld (not released)", () => {
     // score=65: structural=fail (< 70), delivery=null (treated as delivered), quality=provisional (50-69)
     // structural=fail → isDeliveryFailure → withheld overrides quality
     const rs = computeReportState("completed", null, null, 65, null);
@@ -944,11 +945,12 @@ describe("Task #602: legacy outputStatus=certified backward-compat", () => {
     expect(rs.releaseStatus).toBe("withheld"); // structural fail → withheld
 
     // Edge: score=72 (structural=degraded; quality=pass by tier-4 score threshold >=70)
-    // Certification: score 72 < 75 (legacy threshold) → uncertified → advisory_only
+    // Certification: score 72 < 75 (legacy threshold) → uncertified
+    // Release: spec says quality pass + delivery success → released (regardless of cert tier)
     const rs2 = computeReportState("completed", null, null, 72, null);
     expect(rs2.answerQuality).toBe("pass"); // 72 ≥ 70 → pass (tier-4 score fallback)
     expect(rs2.structuralIntegrity).toBe("degraded"); // 70 ≤ 72 < 90 → degraded
     expect(rs2.certificationStatus).toBe("uncertified"); // score 72 < 75 → uncertified (legacy fallback threshold)
-    expect(rs2.releaseStatus).toBe("advisory_only"); // uncertified + delivered + quality pass → advisory_only
+    expect(rs2.releaseStatus).toBe("released"); // spec: quality pass + delivery success → released
   });
 });
