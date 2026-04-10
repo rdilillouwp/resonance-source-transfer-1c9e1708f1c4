@@ -1128,6 +1128,21 @@ async function runSequentialLoop(
                 governorApproval: govAdapt.reason,
               },
             });
+            // Task #601: emit route_contamination_summary audit event if any phases were blocked
+            const contaminationBlockedReasons = govAdapt.adaptation.reasons.filter((r: string) => r.includes("[CONTAMINATION-BLOCKED]"));
+            if (contaminationBlockedReasons.length > 0) {
+              storage.createAuditLog({
+                sessionId,
+                action: "route_contamination_summary",
+                details: {
+                  trigger: currentPhaseId,
+                  blockedCount: contaminationBlockedReasons.length,
+                  blockedReasons: contaminationBlockedReasons,
+                  domainFamily: (loopAIAdapt.routeFamily as string | null) ?? null,
+                  routeCompatibility: "suppressed",
+                },
+              }).catch(() => {});
+            }
           } else {
             console.log(`[GOVERNOR] Session ${sessionId}: Route adaptation REJECTED — ${govAdapt.reason}`);
             await storage.createAuditLog({
@@ -11323,23 +11338,22 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       // Task #601: Persist domain classification audit metadata to adaptiveIntelligence (no new DB columns).
       // Fields: routeFamily, routeFamilySignalsMatched, routeFamilyClassifierVersion, routeFamilyConfidence
-      if (_govDomainFamilyCapture !== null || govDomainFamily !== null) {
-        (async () => {
-          try {
-            const { classifyDomainRoute: classifyDomain, DOMAIN_CLASSIFIER_VERSION: classifierVer } = await import("./lib/runtime/deep-shield");
-            const domainAudit = classifyDomain(input, analysisType?.categoryId, analysisType?.typeId);
-            await storage.updateSessionAdaptiveIntelligence(session.id, {
-              routeFamily: domainAudit.family,
-              routeFamilySignalsMatched: domainAudit.signalsMatched,
-              routeFamilyClassifierVersion: domainAudit.classifierVersion,
-              routeFamilyConfidence: domainAudit.confidence,
-              routeFamilyConfidenceNumeric: domainAudit.confidenceNumeric,
-            });
-          } catch (err) {
-            console.error(`[DOMAIN-AUDIT] Failed to persist domain classification for session ${session.id}:`, err);
-          }
-        })();
-      }
+      // NOTE: Always runs — even for null family (low-confidence path), we persist all classifier fields.
+      (async () => {
+        try {
+          const { classifyDomainRoute: classifyDomain } = await import("./lib/runtime/deep-shield");
+          const domainAudit = classifyDomain(input, analysisType?.categoryId, analysisType?.typeId);
+          await storage.updateSessionAdaptiveIntelligence(session.id, {
+            routeFamily: domainAudit.family,        // null when low-confidence
+            routeFamilySignalsMatched: domainAudit.signalsMatched,
+            routeFamilyClassifierVersion: domainAudit.classifierVersion,
+            routeFamilyConfidence: domainAudit.confidence,
+            routeFamilyConfidenceNumeric: domainAudit.confidenceNumeric,
+          });
+        } catch (err) {
+          console.error(`[DOMAIN-AUDIT] Failed to persist domain classification for session ${session.id}:`, err);
+        }
+      })();
 
       // Task #601: Emit route_contamination_preflight audit event when Stage-1 preflight blocked phases.
       // These are phases that would have been tier-activated but were suppressed due to non-symbolic domain.
@@ -11949,6 +11963,21 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                       action: "route_adaptation",
                       details: { trigger: currentPhaseId, added: govAdapt.adaptation.added, removed: govAdapt.adaptation.removed, reasons: govAdapt.adaptation.reasons, newRouteLength: liveRoute.length, newRoute: liveRoute, governorAuthority: govAdapt.authority },
                     });
+                    // Task #601: emit route_contamination_summary audit event for session-level tracking
+                    const mainContaminationBlocked = govAdapt.adaptation.reasons.filter((r: string) => r.includes("[CONTAMINATION-BLOCKED]"));
+                    if (mainContaminationBlocked.length > 0) {
+                      storage.createAuditLog({
+                        sessionId: session.id,
+                        action: "route_contamination_summary",
+                        details: {
+                          trigger: currentPhaseId,
+                          blockedCount: mainContaminationBlocked.length,
+                          blockedReasons: mainContaminationBlocked,
+                          domainFamily: govDomainFamily,
+                          routeCompatibility: "suppressed",
+                        },
+                      }).catch(() => {});
+                    }
                   } else {
                     console.log(`[GOVERNOR] Session ${session.id}: Route adaptation REJECTED — ${govAdapt.reason}`);
                     await storage.createAuditLog({

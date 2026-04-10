@@ -3687,10 +3687,18 @@ async function advanceSessionInner(
   // of the session after the write (which would only be available from phase-1 onwards).
   const hardeningCtxBlock = _slflContextBlockBySession.get(sessionId) || undefined;
 
-  // Task #601: Derive domainFamily from stored routeProfile for deep-shield dispatch.
-  // "decision_ethics_tradeoff" routeProfile → "decision_ethics_tradeoff" family (canonical 5-family model).
+  // Task #601: Derive domainFamily from session AI metadata (5-family canonical model).
+  // routeProfile stores "decision_ethics_tradeoff" for ethics sessions, but for other families
+  // we must look in adaptiveIntelligence.routeFamily (persisted at session creation time).
+  // Ethics route: routeProfile wins (stored on session record directly).
+  // Other families: use adaptiveIntelligence.routeFamily if set.
   const sessionRouteProfileStr = (session.routeProfile as string) || undefined;
-  const ctxDomainFamily = sessionRouteProfileStr === "decision_ethics_tradeoff" ? "decision_ethics_tradeoff" as const : undefined;
+  const sessionAIForDomain = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+  const ctxDomainFamily: string | undefined = sessionRouteProfileStr === "decision_ethics_tradeoff"
+    ? "decision_ethics_tradeoff"
+    : (typeof sessionAIForDomain.routeFamily === "string" && sessionAIForDomain.routeFamily.length > 0)
+      ? sessionAIForDomain.routeFamily
+      : undefined;
 
   const ctx: PhaseExecutionContext = {
     sessionId,

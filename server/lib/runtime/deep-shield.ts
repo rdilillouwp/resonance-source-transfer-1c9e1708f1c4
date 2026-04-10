@@ -752,18 +752,53 @@ const PERSONAL_ADVISORY_SIGNALS: RegExp[] = [
 // Ethics route has its own phase_23 (structural limit) and phase_24 (ethics delivery package).
 export const PACKAGING_PHASE_SUPPRESSED_FOR_ETHICS = ["phase_17", "phase_18", "phase_19", "phase_20", "phase_21", "phase_22"];
 
+/**
+ * ROUTE_FAMILIES: canonical per-family configuration object.
+ * Defines the allowed phases (explicit pass-list) and hard-excluded phases for each domain family.
+ * Hard exclusions are phases that MUST NOT execute for this family — tier-based routing or
+ * adaptive routing may attempt to add them, but they are blocked at all three stages.
+ */
+export const ROUTE_FAMILIES: Record<DomainRouteFamily, {
+  label: string;
+  allowedPhaseCategories: string[];
+  hardExcludedPhaseIds: string[];
+}> = {
+  symbolic_creative_platform: {
+    label: "Symbolic Creative Platform",
+    allowedPhaseCategories: ["universal", "creative", "packaging", "psych"],
+    hardExcludedPhaseIds: [],  // Symbolic allows all phases including packaging
+  },
+  decision_ethics_tradeoff: {
+    label: "Decision Ethics / Moral Tradeoff",
+    allowedPhaseCategories: ["universal", "ethics", "decision"],
+    hardExcludedPhaseIds: [
+      "phase_7", "phase_12", "phase_15", "phase_15b", "phase_16",
+      ...PACKAGING_PHASE_SUPPRESSED_FOR_ETHICS,
+    ],
+  },
+  diagnostic_software_architecture: {
+    label: "Diagnostic / Software Architecture",
+    allowedPhaseCategories: ["universal", "analysis", "research"],
+    hardExcludedPhaseIds: ["phase_7", "phase_12", "phase_15b", "phase_18", "phase_17", "phase_19", "phase_20", "phase_21", "phase_22"],
+  },
+  research_analysis_evidence: {
+    label: "Research / Analysis / Evidence",
+    allowedPhaseCategories: ["universal", "analysis", "research"],
+    hardExcludedPhaseIds: ["phase_7", "phase_12", "phase_15b", "phase_18", "phase_17", "phase_19", "phase_20", "phase_21", "phase_22"],
+  },
+  personal_advisory_reflection: {
+    label: "Personal Advisory / Self-Reflection",
+    allowedPhaseCategories: ["universal", "advisory", "psych"],
+    hardExcludedPhaseIds: ["phase_7", "phase_12", "phase_15b", "phase_18", "phase_17", "phase_19", "phase_20", "phase_21", "phase_22"],
+  },
+};
+
 // Per-family: phase IDs that must be blocked when domain does NOT match.
 // These are the contamination phases that tier-based routing incorrectly activates.
 // Ethics hard exclusions include generic packaging phases (phase_17–22) + specific contamination phases.
-export const DOMAIN_HARD_EXCLUSIONS: Record<string, string[]> = {
-  decision_ethics_tradeoff: [
-    "phase_7", "phase_12", "phase_15", "phase_15b", "phase_16", "phase_18",
-    ...PACKAGING_PHASE_SUPPRESSED_FOR_ETHICS,
-  ],
-  research_analysis_evidence: ["phase_7", "phase_12", "phase_15b", "phase_18", "phase_17", "phase_19", "phase_20", "phase_21", "phase_22"],
-  personal_advisory_reflection: ["phase_7", "phase_12", "phase_15b", "phase_18", "phase_17", "phase_19", "phase_20", "phase_21", "phase_22"],
-  diagnostic_software_architecture: ["phase_7", "phase_12", "phase_15b", "phase_18", "phase_17", "phase_19", "phase_20", "phase_21", "phase_22"],
-};
+export const DOMAIN_HARD_EXCLUSIONS: Record<string, string[]> = Object.fromEntries(
+  Object.entries(ROUTE_FAMILIES).map(([family, config]) => [family, config.hardExcludedPhaseIds])
+);
 
 // MIN_SIGNAL_MATCH_COUNT: minimum number of matched signals required to assign a non-null family.
 // Score of 0 or 1 = low-confidence, returns null family.
