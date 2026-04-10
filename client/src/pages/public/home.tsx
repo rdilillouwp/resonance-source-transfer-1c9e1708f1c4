@@ -1431,7 +1431,7 @@ export default function PublicHome() {
   const inlineEngineRef = useRef<HTMLDivElement>(null);
 
   const scrollToInlineEngine = useCallback(() => {
-    inlineEngineRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    inlineEngineRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, []);
 
   return (

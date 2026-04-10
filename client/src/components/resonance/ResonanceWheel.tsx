@@ -105,13 +105,13 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
   return (
     <div
       className={`relative flex items-center justify-center select-none ${containerClass}`}
-      style={{ width: size, height: size, overflow: "clip", cursor: onCenterClick ? "pointer" : undefined, touchAction: "none" }}
+      style={{ width: size, height: size, overflow: "hidden", cursor: onCenterClick ? "pointer" : undefined, touchAction: "pan-y" }}
       onClick={handleWheelClick}
       data-testid="protocol-engine"
       aria-label={`Resonance analysis engine. Status: ${statusLabel}. ${completedCount} of ${TOTAL} steps completed.`}
     >
       <svg width={size} height={size} viewBox={`${-viewBoxPadding} ${-viewBoxPadding} ${viewBoxSize} ${viewBoxSize}`} xmlns="http://www.w3.org/2000/svg"
-        style={{ position: "absolute", inset: 0, overflow: "visible", touchAction: "none" }}
+        style={{ position: "absolute", inset: 0, overflow: "visible", touchAction: "pan-y" }}
         aria-hidden="true">
 
         <WheelDefs runState={runState} />
