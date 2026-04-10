@@ -163,17 +163,26 @@ export function computeReportState(
   }
 
   // ── structuralIntegrity ────────────────────────────────────────────────────
-  // Derived from finalStatus when present, else falls back to integrityScore thresholds.
+  // Derived from finalStatus when present; otherwise falls back to integrityScore thresholds.
+  //
+  // IMPORTANT: Only finalStatus carries structural verdict semantics. sessionStatus ("completed",
+  // "running", etc.) describes execution state, NOT structural quality. Do NOT fall back to
+  // sessionStatus here — that would unconditionally mark all "completed" sessions as pass,
+  // bypassing the score-based threshold and inflating trust for legacy sessions.
   let structuralIntegrity: "pass" | "degraded" | "fail";
-  const effectiveFinalStatus = finalStatus || sessionStatus;
-  if (effectiveFinalStatus === "certified" || effectiveFinalStatus === "completed") {
+  if (finalStatus === "certified" || finalStatus === "completed_successfully") {
+    // Explicitly certified by the finalization gate
     structuralIntegrity = "pass";
-  } else if (effectiveFinalStatus === "degraded") {
+  } else if (finalStatus === "degraded") {
+    // Finalization gate determined output was structurally degraded
     structuralIntegrity = "degraded";
-  } else if (effectiveFinalStatus === "failed" || effectiveFinalStatus === "hardlocked") {
+  } else if (finalStatus === "failed" || finalStatus === "hardlocked") {
+    // Finalization gate determined structural failure
     structuralIntegrity = "fail";
   } else {
-    // Fallback for old sessions without finalStatus
+    // No finalStatus present (legacy sessions) or unknown final verdict:
+    // use integrityScore thresholds as the structural integrity proxy.
+    // Thresholds: >=90 pass, >=70 degraded, else fail
     if (integrityScore >= 90) structuralIntegrity = "pass";
     else if (integrityScore >= 70) structuralIntegrity = "degraded";
     else structuralIntegrity = "fail";

@@ -833,28 +833,42 @@ describe("Task #602: legacy outputStatus=certified backward-compat", () => {
   });
 
   // Reviewer follow-up: legacy completed session with null output metadata fallback behavior
-  test("legacy completed session with null outputStatus and no AI data uses score fallback", () => {
-    // Old sparse session: completed, no outputStatus, no AI quality signal, decent score
+  test("legacy completed session with null finalStatus and no AI data uses score fallback", () => {
+    // Old sparse session: status=completed, no finalStatus, no AI quality signal.
+    // When finalStatus is absent, structuralIntegrity derives from integrityScore (threshold: >=90 pass, >=70 degraded, else fail).
     const rs = computeReportState("completed", null, null, 85, null);
     expect(rs.runStatus).toBe("completed");
-    expect(rs.answerQuality).toBe("pass"); // score=85 >= 70 → pass
-    expect(rs.releaseStatus).toBe("released"); // quality pass → released
+    // score=85: 70≤85<90 → structuralIntegrity=degraded, not certified → advisory_only
+    expect(rs.structuralIntegrity).toBe("degraded");
+    expect(rs.answerQuality).toBe("pass"); // score=85 >= 70 (tier-4 fallback) → pass
+    expect(rs.certificationStatus).toBe("uncertified"); // not certified when structure is degraded
+    expect(rs.releaseStatus).toBe("advisory_only"); // advisory_only (not released) since uncertified
   });
 
-  test("legacy completed session with null outputStatus and low score → advisory_only", () => {
-    // Sparse legacy session: no output metadata, low score
+  test("legacy completed session with null finalStatus and low score → structuralIntegrity=fail", () => {
+    // Sparse legacy session: score=55 → structuralIntegrity=fail → withheld
     const rs = computeReportState("completed", null, null, 55, null);
     expect(rs.runStatus).toBe("completed");
-    expect(rs.answerQuality).toBe("provisional"); // 50≤score<70 → provisional
-    expect(rs.releaseStatus).toBe("advisory_only"); // provisional quality → advisory_only
+    expect(rs.structuralIntegrity).toBe("fail"); // score<70 → fail
+    expect(rs.releaseStatus).toBe("withheld"); // structural fail → withheld (overrides quality)
+    expect(rs.certificationStatus).toBe("uncertified");
   });
 
-  test("legacy completed session with null outputStatus and very low score → fail quality", () => {
-    // Sparse legacy session with very low score
+  test("legacy completed session with null finalStatus and very low score → fail quality + withheld", () => {
+    // Sparse legacy session: score=30 → structural=fail, quality=fail
     const rs = computeReportState("completed", null, null, 30, null);
-    expect(rs.answerQuality).toBe("fail");
-    expect(rs.releaseStatus).toBe("advisory_only"); // fail quality + delivery ok → advisory_only
+    expect(rs.structuralIntegrity).toBe("fail"); // score<70
+    expect(rs.answerQuality).toBe("fail"); // score<50 (tier-4 fallback) → fail
+    expect(rs.releaseStatus).toBe("withheld"); // structural fail → withheld
     expect(rs.certificationStatus).toBe("uncertified"); // truth rule: fail → uncertified
+  });
+
+  test("legacy completed session with high score (>=90) and null finalStatus → structuralIntegrity=pass", () => {
+    // Only score >= 90 gets structuralIntegrity=pass when no finalStatus present
+    const rs = computeReportState("completed", null, null, 92, { qualityGate: { passed: true } });
+    expect(rs.structuralIntegrity).toBe("pass");
+    expect(rs.certificationStatus).toBe("certified");
+    expect(rs.releaseStatus).toBe("released");
   });
 
   // Reviewer follow-up: running (non-terminal) session pending semantics
