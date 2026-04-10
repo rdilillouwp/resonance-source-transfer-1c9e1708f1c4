@@ -11094,6 +11094,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       // Task #601: Hoist govResult domainFamily so it is accessible after the routing branch
       let _govDomainFamilyCapture: string | null = null;
       let _govDomainFamilyConfidence: "high" | "medium" | "low" | null = null;
+      let _govDomainFamilyConfidenceNumeric: number | null = null;
       let _govDomainFamilySignalsMatched: number | null = null;
       let _govDomainFamilyClassifierVersion: string | null = null;
       let _govPendingAuditEvents: Array<{ action: string; details: Record<string, unknown> }> = [];
@@ -11117,6 +11118,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         const govResult = governorDetectRoute(input, inputContentType, analysisType, null, "LOW");
         _govDomainFamilyCapture = govResult.domainFamily ?? null;
         _govDomainFamilyConfidence = govResult.domainFamilyConfidence;
+        _govDomainFamilyConfidenceNumeric = govResult.domainFamilyConfidenceNumeric;
         _govDomainFamilySignalsMatched = govResult.domainFamilySignalsMatched;
         _govDomainFamilyClassifierVersion = govResult.domainFamilyClassifierVersion;
         if (govResult.pendingAuditEvents) _govPendingAuditEvents = govResult.pendingAuditEvents;
@@ -11136,6 +11138,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         const govResult = governorDetectRoute(input, inputContentType, analysisType, null, "HIGH");
         _govDomainFamilyCapture = govResult.domainFamily ?? null;
         _govDomainFamilyConfidence = govResult.domainFamilyConfidence;
+        _govDomainFamilyConfidenceNumeric = govResult.domainFamilyConfidenceNumeric;
         _govDomainFamilySignalsMatched = govResult.domainFamilySignalsMatched;
         _govDomainFamilyClassifierVersion = govResult.domainFamilyClassifierVersion;
         if (govResult.pendingAuditEvents) _govPendingAuditEvents = govResult.pendingAuditEvents;
@@ -11151,6 +11154,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         const govResult = governorDetectRoute(input, inputContentType, analysisType);
         _govDomainFamilyCapture = govResult.domainFamily ?? null;
         _govDomainFamilyConfidence = govResult.domainFamilyConfidence;
+        _govDomainFamilyConfidenceNumeric = govResult.domainFamilyConfidenceNumeric;
         _govDomainFamilySignalsMatched = govResult.domainFamilySignalsMatched;
         _govDomainFamilyClassifierVersion = govResult.domainFamilyClassifierVersion;
         if (govResult.pendingAuditEvents) _govPendingAuditEvents = govResult.pendingAuditEvents;
@@ -11362,7 +11366,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         storage.updateSessionRouteFamily(
           session.id,
           _govDomainFamilyCapture,
-          null, // confidenceNumeric not stored in DB column (text confidence stored below)
+          _govDomainFamilyConfidenceNumeric,
           _govDomainFamilySignalsMatched,
           _govDomainFamilyClassifierVersion,
         ).catch(err => console.error(`[ROUTE-FAMILY] Failed to persist route family for session ${session.id}:`, err));
@@ -12344,6 +12348,17 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         if (compDRA.routeProfile) routeProfile = compDRA.routeProfile as typeof routeProfile;
       }
 
+      // Task #601: apply ethics domain lock in comparison session path — mirrors main run path.
+      // Must run after DRA so ethics profile overrides any generic "decision" profile.
+      if (govDomainFamily === "decision_ethics_tradeoff") {
+        routeProfile = "decision_ethics_tradeoff" as typeof routeProfile;
+        compRouteRationale.push("[DOMAIN] Ethics/tradeoff domain confirmed — routeProfile set to decision_ethics_tradeoff");
+        const { selectEthicsPhaseGraph: getEthicsGraphComp } = await import("./lib/runtime/deep-shield");
+        const ethicsGraphComp = getEthicsGraphComp();
+        phaseRoute = ethicsGraphComp;
+        compRouteRationale.push(`[DOMAIN] Ethics phase graph locked: ${ethicsGraphComp.join(", ")} (${ethicsGraphComp.length} slots, contamination-suppressed)`);
+      }
+
       if (runToken && !isAdminSession) {
         if (runUserSession?.accountId) {
           const claimed = await storage.tryMarkSessionTokenUsed(runToken);
@@ -12441,6 +12456,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         logDRAComp(session.id, compDRA.decisionRouteAuth).catch(err =>
           console.error(`[DECISION-ROUTE-AUTHORITY] Failed to log for comparison session ${session.id}:`, err)
         );
+        // Task #601: persist domain route family to schema-backed session fields for comparison sessions
+        storage.updateSessionRouteFamily(
+          session.id,
+          govDomainFamily,
+          govCompResult.domainFamilyConfidenceNumeric,
+          govCompResult.domainFamilySignalsMatched,
+          govCompResult.domainFamilyClassifierVersion,
+        ).catch(err => console.error(`[ROUTE-FAMILY] Failed to persist route family for comparison session ${session.id}:`, err));
 
         await storage.createAuditLog({
           sessionId: session.id,
