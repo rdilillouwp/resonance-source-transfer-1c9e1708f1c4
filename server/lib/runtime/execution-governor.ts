@@ -705,6 +705,7 @@ export function governorDetectRoute(
 
   // Task #601: Strict preflight scan — compare planned phase IDs against active family hard-exclusions.
   // This is a comprehensive check (unlike heuristic tier-based preflight) that logs each blocked phase.
+  // Emits deferred per-phase route_contamination_preflight audit events for each blocked phase.
   if (domainFamily && _domainHardExclusions[domainFamily]) {
     const hardExcludeSet = new Set(_domainHardExclusions[domainFamily]);
     const strictPreflightBlocked: string[] = [];
@@ -712,12 +713,36 @@ export function governorDetectRoute(
       if (hardExcludeSet.has(phaseId)) {
         strictPreflightBlocked.push(phaseId);
         adjustments.push(`[STRICT-PREFLIGHT] route_contamination_preflight: phase ${phaseId} blocked for domain=${domainFamily}`);
+        // Queue per-phase preflight audit event (emitted once sessionId is known by caller)
+        pendingAuditEvents.push({
+          action: "route_contamination_preflight",
+          details: {
+            phaseId,
+            domainFamily,
+            reason: `Phase ${phaseId} is in hard-exclusion list for domain family '${domainFamily}'`,
+            stage: "strict_preflight",
+            routeCompatibility: "suppressed",
+          },
+        });
       }
     }
     if (strictPreflightBlocked.length > 0) {
       // Remove hard-excluded phases from route immediately at detection time
       finalPhaseIds = finalPhaseIds.filter(id => !hardExcludeSet.has(id));
       adjustments.push(`[DOMAIN-LOCK] Strict preflight removed ${strictPreflightBlocked.length} hard-excluded phases: ${strictPreflightBlocked.join(", ")}`);
+      // Queue end-of-preflight summary event (per-run contamination counts)
+      pendingAuditEvents.push({
+        action: "route_contamination_summary",
+        details: {
+          stage: "preflight",
+          domainFamily,
+          blockedPhases: strictPreflightBlocked,
+          blockedCount: strictPreflightBlocked.length,
+          leakedCount: 0, // preflight: no phases leaked — all removed from route
+          attemptedContaminationCount: strictPreflightBlocked.length,
+          routeCompatibility: "suppressed",
+        },
+      });
     }
   }
 

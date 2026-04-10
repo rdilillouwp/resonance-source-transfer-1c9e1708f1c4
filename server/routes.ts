@@ -2724,6 +2724,8 @@ function shouldBlockTierActivationForInput(input: string, categoryId: string, ty
   if (SYMBOLIC_TYPE_IDS.has(typeId)) return false;
 
   // Symbolic/creative content signals — allow tier activation
+  // IMPORTANT: Keep these in sync with SYMBOLIC_CREATIVE_SIGNALS in deep-shield.ts (classifyDomainRoute).
+  // When adding signals to the domain classifier, add matching patterns here to preserve non-regression.
   const SYMBOLIC_SIGNALS = [
     /\b(song|lyric|album|artist|playlist|track)\b/i,
     /\b(marketing|campaign|brand|copy(writing)?)\b/i,
@@ -2733,6 +2735,10 @@ function shouldBlockTierActivationForInput(input: string, categoryId: string, ty
     /\b(bundle|deliverable|output\s+package)\b/i,
     /\b(distribution|syndication|cross[\s-]?platform)\b/i,
     /\b(audience\s+(segmentation|targeting|reach))\b/i,
+    // Task #601: Etsy/listing/marketplace signals — must not suppress tier activation for symbolic-commerce
+    /\b(etsy|listing|shop|handmade|artisan|craft\s+(store|shop|seller))\b/i,
+    /\b(product\s+(listing|title|description|tag|photo)|marketplace\s+(listing|seo|optimization))\b/i,
+    /\b(grief[\s-]?coded|emotional\s+resonance|sentiment\s+(analysis|tagging)|tone\s+(of\s+voice|calibration))\b/i,
   ];
   const hasSymbolicSignal = SYMBOLIC_SIGNALS.some(rx => rx.test(input));
   if (hasSymbolicSignal) return false;

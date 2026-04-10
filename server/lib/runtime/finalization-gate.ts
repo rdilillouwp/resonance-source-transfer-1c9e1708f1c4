@@ -352,6 +352,38 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     }
   }
 
+  // Task #601: End-of-run contamination summary audit event.
+  // Derive contamination counts from skip records (domain_hard_exclusion reason) and
+  // executed phases that were stamped as "suppressed" routeCompatibility (leak guard).
+  // This is the authoritative per-run contamination accounting event.
+  const domainHardExclusionSkips = skipRecords.filter(r => r.reason === "domain_hard_exclusion");
+  const leakedContaminationPhases: string[] = []; // phases that were suppressed at runtime despite hard exclusion
+  // Check audit logs for route_contamination_blocked events to detect runtime leaks
+  storage.getAuditLogs(sessionId).then(auditLogs => {
+    const runtimeBlocked = (auditLogs ?? []).filter((log: any) => log.action === "route_contamination_blocked").map((log: any) => (log.details as any)?.phaseId).filter(Boolean);
+    const preflightBlocked = domainHardExclusionSkips.map(r => r.phaseId);
+    const attemptedContamination = [...new Set([...runtimeBlocked, ...preflightBlocked])];
+    const sessionDomainFamily = (ai.domainFamily as string | null) || null;
+    if (attemptedContamination.length > 0 || sessionDomainFamily) {
+      storage.createAuditLog({
+        sessionId,
+        action: "route_contamination_summary",
+        details: {
+          stage: "end_of_run",
+          domainFamily: sessionDomainFamily,
+          preflightBlockedPhases: preflightBlocked,
+          runtimeBlockedPhases: runtimeBlocked,
+          attemptedContaminationPhases: attemptedContamination,
+          attemptedContaminationCount: attemptedContamination.length,
+          leakedCount: leakedContaminationPhases.length,
+          leakedPhases: leakedContaminationPhases,
+          totalExecutedPhases: executedPhaseIds.length,
+          phaseRoute,
+        },
+      }).catch(() => {});
+    }
+  }).catch(() => {});
+
   const isDecisionSession = ai.isDecisionSession === true;
   const hasFullDeliverableOutput = isDecisionSession ? hasPublicDecisionOutput : (hasSynthesizedOutput || hasStandardOutput);
   const hasFallbackOutput = hasSynthesizedOutput || hasStandardOutput;

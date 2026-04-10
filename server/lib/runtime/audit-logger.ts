@@ -76,6 +76,10 @@ export async function logPhaseExecution(
       promptTokens: result.promptTokens,
       completionTokens: result.completionTokens,
       hardlockReason: result.hardlockReason,
+      // Task #601: per-phase route relevance trace (persisted into canonical audit entry)
+      routeCompatibility: result.routeCompatibility,
+      selectionReason: result.selectionReason,
+      suppressionReason: result.suppressionReason,
       failureLocation: {
         file: "server/lib/runtime/executors/phase-executor.ts",
         function: "executePhase",
