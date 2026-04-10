@@ -21,7 +21,7 @@ import {
 import { HelpIcon } from "./shared-ui";
 import { AnalysisTypeSelector } from "./analysis-type-selector";
 
-export function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, viewOnly, isAdmin, analysisType, setAnalysisType, notifyEmail, setNotifyEmail, disableMemory, setDisableMemory, complexityWarning, onDismissWarning, creditBalance }: {
+export function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, pdfExtractedText, setPdfExtractedText, viewOnly, isAdmin, analysisType, setAnalysisType, notifyEmail, setNotifyEmail, disableMemory, setDisableMemory, complexityWarning, onDismissWarning, creditBalance }: {
   input: string; setInput: (v: string) => void;
   onRun: () => void; runState: RunState;
   selectedProvider: ProviderName;
@@ -29,6 +29,8 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
   setContentType: (v: "auto" | "interpretive" | "factual") => void;
   imageData: string | null;
   setImageData: (v: string | null) => void;
+  pdfExtractedText: string | null;
+  setPdfExtractedText: (v: string | null) => void;
   viewOnly?: boolean;
   isAdmin?: boolean;
   analysisType: SelectedAnalysisType | null;
@@ -137,7 +139,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
               description: "PDF content was trimmed to 10,000 characters — the maximum input length.",
             });
           }
-          setInput(trimmed);
+          setPdfExtractedText(trimmed);
           setImageData(null);
           setUploadedFileName(file.name);
         }
@@ -169,12 +171,14 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
   function clearUpload() {
     setInput("");
     setImageData(null);
+    setPdfExtractedText(null);
     setUploadedFileName(null);
   }
 
   function handleDemoSelect(demo: DemoPrompt) {
     setInput(demo.prompt);
     setImageData(null);
+    setPdfExtractedText(null);
     setUploadedFileName(null);
     if (demo.contentTypeHint) {
       setContentType(demo.contentTypeHint);
@@ -184,6 +188,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
   function handleCalibrationPromptSelect(cp: CalibrationPrompt) {
     setInput(cp.prompt);
     setImageData(null);
+    setPdfExtractedText(null);
     setUploadedFileName(null);
     if (cp.contentTypeHint) {
       setContentType(cp.contentTypeHint);
@@ -476,7 +481,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
         <Button
           data-testid="button-run-protocol"
           onClick={viewOnly ? undefined : onRun}
-          disabled={viewOnly || (!input.trim() && !imageData) || isRunning || pdfParsing || (!isAdmin && input.length > INPUT_LIMIT)}
+          disabled={viewOnly || (!input.trim() && !imageData && !pdfExtractedText) || isRunning || pdfParsing || (!isAdmin && input.length > INPUT_LIMIT)}
           size="sm"
           className="font-orbitron tracking-widest text-sm min-w-[120px] sm:min-w-[160px] min-h-[44px] shrink-0"
           style={{ background: "rgba(74,222,128,0.95)", color: "#0b0f14", boxShadow: isRunning ? "none" : "0 0 20px rgba(74,222,128,0.38)" }}>

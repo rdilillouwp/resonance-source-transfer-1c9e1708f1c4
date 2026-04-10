@@ -229,6 +229,7 @@ export default function PublicHome() {
   const [provider, setProvider]   = useState<ProviderName>("openai");
   const [contentType, setContentType] = useState<"auto" | "interpretive" | "factual">("auto");
   const [imageData, setImageData] = useState<string | null>(null);
+  const [pdfExtractedText, setPdfExtractedText] = useState<string | null>(null);
   const [analysisType, setAnalysisType] = useState<SelectedAnalysisType | null>(null);
   const [byokKeys, setByokKeys]   = useState<Record<string, string>>({});
   const [byokComparisonProvider, setByokComparisonProvider] = useState<"anthropic" | "gemini" | null>(null);
@@ -541,7 +542,7 @@ export default function PublicHome() {
   };
 
   const handleRunComparison = async () => {
-    if (!input.trim() && !imageData) return;
+    if (!input.trim() && !imageData && !pdfExtractedText) return;
     if (selectedProviders.length < 2) return;
 
     const clientKeys: Record<string, string> = {};
@@ -557,6 +558,10 @@ export default function PublicHome() {
     setTickerMessages([]); setCrossModelSummary(null); setComparisonGroupStatus(null);
     setActiveSection("execution");
     const effectiveContentType = contentType === "auto" ? undefined : contentType;
+    const compBaseInput = input.trim();
+    const compInput = pdfExtractedText
+      ? compBaseInput ? `${compBaseInput}\n\n---\n${pdfExtractedText}` : pdfExtractedText
+      : compBaseInput;
 
     try {
       const res = await fetch("/api/public/run-comparison", {
@@ -564,7 +569,7 @@ export default function PublicHome() {
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          input: input.trim(),
+          input: compInput,
           providers: selectedProviders,
           byokKeys: clientKeys,
           ...(effectiveContentType ? { inputContentType: effectiveContentType } : {}),
@@ -593,7 +598,7 @@ export default function PublicHome() {
             credentials: "include",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              input: input.trim(),
+              input: compInput,
               providers: selectedProviders,
               byokKeys: clientKeys,
               ...(effectiveContentType ? { inputContentType: effectiveContentType } : {}),
@@ -885,7 +890,10 @@ export default function PublicHome() {
   const runSubmitGuardRef = useRef(false);
 
   const executeRun = async (enrichedInput?: string) => {
-    const finalInput = enrichedInput || input.trim();
+    const baseInput = enrichedInput || input.trim();
+    const finalInput = pdfExtractedText
+      ? baseInput ? `${baseInput}\n\n---\n${pdfExtractedText}` : pdfExtractedText
+      : baseInput;
     const pInfo = PROVIDER_LIST.find(p => p.id === provider);
     const isProviderIntegrated = pInfo?.integrated || adminIntegratedProviders.includes(provider);
     const userApiKey = !isProviderIntegrated
@@ -1011,7 +1019,7 @@ export default function PublicHome() {
   };
 
   const handleRun = async () => {
-    if (!input.trim() && !imageData) return;
+    if (!input.trim() && !imageData && !pdfExtractedText) return;
     if (runState === "running") return;
     if (runSubmitGuardRef.current) return;
     runSubmitGuardRef.current = true;
@@ -1175,6 +1183,7 @@ export default function PublicHome() {
       setInput("");
       setNotifyEmail("");
       setImageData(null);
+      setPdfExtractedText(null);
       setReviewSubmitted(false);
       setShowFeedbackForm(false);
       setFeedbackDismissed(false);
@@ -1233,6 +1242,7 @@ export default function PublicHome() {
     setUserCode(adminFlag ? "ADMIN" : code);
     setInput(prefillPrompt || "");
     setImageData(null);
+    setPdfExtractedText(null);
     if (!adminFlag) {
       setOriginalCode(code);
       try { localStorage.setItem("resonance_original_code", code); } catch { }
@@ -1590,7 +1600,7 @@ export default function PublicHome() {
                           </div>}
                         </div>
                       )}
-                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState === "idle" && preScanLoading ? "running" : runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail} disableMemory={disableMemory} setDisableMemory={setDisableMemory} complexityWarning={complexityWarning} onDismissWarning={() => setComplexityWarning(null)} creditBalance={creditBalance} />
+                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState === "idle" && preScanLoading ? "running" : runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} pdfExtractedText={pdfExtractedText} setPdfExtractedText={setPdfExtractedText} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail} disableMemory={disableMemory} setDisableMemory={setDisableMemory} complexityWarning={complexityWarning} onDismissWarning={() => setComplexityWarning(null)} creditBalance={creditBalance} />
                       {showPreScan && preScanQuestions.length > 0 && (
                         <div
                           data-testid="panel-pre-scan"
