@@ -653,7 +653,7 @@ describe("AI output fuzzing", () => {
 });
 
 // Task #602: Report State Truth-Rule Regression Tests
-import { computeReportState, deriveAnswerQuality, normalizeOutputStatus } from "../server/lib/runtime/report-state";
+import { computeReportState, deriveAnswerQuality, deriveVerdictLabel, normalizeOutputStatus } from "../server/lib/runtime/report-state";
 
 describe("Task #602: report-state truth rules", () => {
   test("normalizeOutputStatus: certified → delivered", () => {
@@ -721,6 +721,30 @@ describe("Task #602: report-state truth rules", () => {
     expect(deriveAnswerQuality(null, 80)).toBe("pass");
     expect(deriveAnswerQuality(null, 60)).toBe("provisional");
     expect(deriveAnswerQuality(null, 40)).toBe("fail");
+  });
+
+  // API-level regression: deriveVerdictLabel must not produce "Validated" when quality=fail
+  test("deriveVerdictLabel: answerQuality=fail never produces Validated label", () => {
+    const reportState = computeReportState("completed", "certified", "delivered", 90, { qualityGate: { passed: false } });
+    expect(reportState.answerQuality).toBe("fail");
+    const label = deriveVerdictLabel(reportState, "Validated Analysis");
+    expect(label).not.toMatch(/Validated/i);
+    expect(label).toMatch(/QUALITY GATE/i);
+  });
+
+  test("deriveVerdictLabel: answerQuality=pass + certified → Validated label preserved", () => {
+    const reportState = computeReportState("completed", "certified", "delivered", 92, { qualityGate: { passed: true } });
+    expect(reportState.answerQuality).toBe("pass");
+    const label = deriveVerdictLabel(reportState, "Validated — Comprehensive Analysis");
+    expect(label).toMatch(/Validated/i);
+  });
+
+  test("deriveVerdictLabel: answerQuality=provisional → PROVISIONAL label", () => {
+    const reportState = computeReportState("completed", "certified", "delivered", 60, null);
+    expect(reportState.answerQuality).toBe("provisional");
+    const label = deriveVerdictLabel(reportState, "Validated Analysis");
+    expect(label).not.toMatch(/Validated/i);
+    expect(label).toMatch(/PROVISIONAL/i);
   });
 });
 
