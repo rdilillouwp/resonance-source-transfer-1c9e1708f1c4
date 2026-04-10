@@ -893,6 +893,45 @@ describe("Task #602: legacy outputStatus=certified backward-compat", () => {
     expect(rs.releaseStatus).toBe("withheld");
   });
 
+  // API-level integration test: pre-change legacy session payload shape
+  // Simulates a session row as it would exist before Task #602 (outputStatus="certified",
+  // no finalStatus, no adaptiveIntelligence) and verifies that reportState is correct.
+  test("API-level: pre-change legacy session (outputStatus=certified, no finalStatus) → normalized correctly", () => {
+    // Pre-change DB row: session.outputStatus="certified", session.finalStatus=null, no AI data
+    // This simulates what the status endpoint would compute for an old session.
+    const legacyOutputStatus = "certified"; // old write path
+    const legacyFinalStatus = null;         // no finalization gate verdict
+    const legacyIntegrityScore = 90;        // high-integrity old session
+    const legacyAI = null;                  // no quality gate AI data
+
+    const rs = computeReportState("completed", legacyFinalStatus, legacyOutputStatus, legacyIntegrityScore, legacyAI);
+
+    // Key assertions: certified must be normalized to delivered internally
+    // so the session does NOT appear as a delivery failure
+    expect(rs.runStatus).toBe("completed");
+    expect(rs.structuralIntegrity).toBe("pass"); // score=90 ≥ 90 → pass (no finalStatus, score fallback)
+    expect(rs.answerQuality).toBe("pass"); // score=90 ≥ 70 → pass (tier-4)
+    expect(rs.certificationStatus).toBe("certified"); // score=90 ≥ 75 + quality pass → certified
+    expect(rs.releaseStatus).toBe("released"); // certified → released
+
+    // The raw "certified" outputStatus must NOT produce a delivery-failure withheld result
+    // (normalizeOutputStatus("certified") → "delivered" → not a delivery failure)
+  });
+
+  test("API-level: pre-change legacy session with score=70 (edge of provisional threshold)", () => {
+    // Legacy session just at the certification threshold edge
+    const rs = computeReportState("completed", null, "certified", 75, null);
+    expect(rs.certificationStatus).toBe("certified"); // score=75 ≥ 75 → certified (legacy path)
+    expect(rs.releaseStatus).toBe("released");
+  });
+
+  test("API-level: pre-change legacy session with score=74 (just below cert threshold)", () => {
+    // Legacy session just below certification threshold
+    const rs = computeReportState("completed", null, "certified", 74, null);
+    expect(rs.certificationStatus).toBe("uncertified"); // score=74 < 75 → uncertified
+    expect(rs.releaseStatus).toBe("advisory_only"); // uncertified + quality pass → advisory_only
+  });
+
   // Reviewer: lock provisional-quality legacy fallback behavior
   // Policy decision: provisional quality (score 50-69) + delivered + no finalStatus → advisory_only
   // This is deliberately safer than "released" to prevent low-confidence outputs being auto-released.

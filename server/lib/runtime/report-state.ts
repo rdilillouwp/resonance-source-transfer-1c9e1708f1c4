@@ -64,6 +64,10 @@ export interface ReportStateFields {
  * Backward-compat adapter: normalize outputStatus from DB.
  * Old sessions stored with outputStatus = "certified" must be treated as "delivered".
  * This is the single centralized read-path adapter — not scattered across individual checks.
+ *
+ * DEVELOPER NOTE: ALL reads of `session.outputStatus` from DB must pass through this function.
+ * Do NOT do direct comparisons like `session.outputStatus === "certified"` without normalizing first.
+ * Canonical delivery vocabulary: "delivered" | "withheld" | "missing" | "partial" | "failed_structural"
  */
 export function normalizeOutputStatus(
   rawOutputStatus: string | null | undefined,
