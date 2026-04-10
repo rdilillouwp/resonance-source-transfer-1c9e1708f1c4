@@ -113,7 +113,7 @@ import { verifyWebhookSignature, isPaypalConfigured, verifyPaypalConfiguration, 
 import { registerAuthRoutes, getAuthenticatedAccount, requireAdminAccount, checkIsAdmin, deleteAuthSession } from "./auth-routes";
 import { serializeBundleForPublic, serializeSessionViewForPublic, serializeSessionStatusForPublic, serializeObjectiveScoresForPublic, serializeReportForPublic, serializeProofPayloadForPublic, serializeComparativeAnalysisForPublic, serializeAiSummaryForPublic } from "./lib/admin-access-control/public-serializers";
 import { detectMultipleQuestions, MULTI_QUESTION_REJECTION_MESSAGE } from "./lib/system-boundary";
-import { computeReportState, deriveVerdictLabel, deriveReportSummary, normalizeOutputStatus } from "./lib/runtime/report-state";
+import { computeReportState, deriveAnswerQuality, deriveVerdictLabel, deriveReportSummary, normalizeOutputStatus } from "./lib/runtime/report-state";
 
 import type { Request, Response } from "express";
 
@@ -13817,8 +13817,7 @@ Be specific about content differences, not process details. Do not mention inter
       const integrityScore = Math.max(0, baseScore - retryPenalty);
       // Task #602: use same three-tier QG logic as session status endpoint
       const matchedAi = (matchedSession.adaptiveIntelligence as Record<string, unknown> | null) || null;
-      const { deriveAnswerQuality: deriveQualityForCert } = await import("./lib/runtime/report-state");
-      const certAnswerQuality = deriveQualityForCert(matchedAi, integrityScore);
+      const certAnswerQuality = deriveAnswerQuality(matchedAi, integrityScore);
       const qualityGatePassed = certAnswerQuality === "pass";
 
       // Apply report truth rules: quality fail → uncertified
