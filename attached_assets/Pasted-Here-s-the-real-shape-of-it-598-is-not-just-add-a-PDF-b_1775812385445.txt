@@ -1,0 +1,671 @@
+Here’s the real shape of it:
+
+#598 is not “just add a PDF button.”
+It is a run-lifecycle fix. The export problem only gets solved cleanly if the run state, synthesis phase, and final result payload are all made consistent first. Your PDF is failing because the system likely treats some of the most important data as scattered UI-only fragments instead of one authoritative full run report object.
+
+Your uploaded protocol master reinforces that the system is supposed to preserve structural completeness, traceability, and no silent collapse, which matches exactly why this task matters.  ￼
+
+What has to happen
+
+There are really 3 connected layers here:
+
+1. Runtime behavior
+
+You need to stop ADES contradictions from becoming the final visible output.
+
+Right now the failure mode is probably:
+	•	runtime completes core reasoning
+	•	ADES detects contradiction
+	•	ADES throws or returns error payload
+	•	UI renders that payload as if it were the result
+
+That is wrong for your product.
+
+The fix is:
+	•	detect contradiction
+	•	determine whether it is a true invalid contradiction or a valid multi-scenario analytical query
+	•	if it is valid multi-scenario, preserve synthesis and reframe output into scenario tracks
+	•	never let raw ADES failure text become protocolOutput
+
+So the rule should be:
+
+ADES may govern structure, but it may not replace a successfully generated analysis with an enforcement error blob unless the run is truly unrecoverable.
+
+⸻
+
+2. Progress / synthesis / ring state
+
+Your UI is lying to the user right now.
+
+If synthesis happens after the run is already shown as complete, then:
+	•	progress is false
+	•	phase count is false
+	•	activity list is false
+	•	wheel motion becomes incoherent because it has no meaningful active state to attach to
+
+So synthesis has to become an actual numbered terminal phase, not invisible cleanup.
+
+That one change fixes:
+	•	premature 100%
+	•	missing “Synthesizing final answer”
+	•	generic “working” labels
+	•	wheel instability during unmodeled states
+
+⸻
+
+3. Export architecture
+
+The PDF should not scrape random UI sections.
+
+It needs one canonical object, something like:
+
+type FullRunReport = {
+  sessionId: string;
+  createdAt: string;
+  analysisType?: string;
+  model?: string;
+  runtimeVersion?: string;
+  durationMs?: number;
+
+  sessionMetadata: {
+    prompt?: string;
+    userInput?: string;
+    route?: string;
+    executionMode?: string;
+    status?: string;
+  };
+
+  protocolOutput: {
+    answer?: string;
+    why?: string;
+    mainRisk?: string;
+    confidence?: string;
+    whatToDoNext?: string;
+    additionalSections?: Array<{ label: string; content: string }>;
+    scenarioTracks?: Array<{
+      label: string;
+      answer?: string;
+      why?: string;
+      mainRisk?: string;
+      confidence?: string;
+      whatToDoNext?: string;
+    }>;
+  };
+
+  comparison?: {
+    baselineSummary?: string;
+    deltaTable?: Array<Record<string, string | number | null>>;
+  };
+
+  scorecard?: {
+    verdict?: string;
+    compositeScore?: number;
+    dimensions?: Array<{
+      label: string;
+      score?: number;
+      baseline?: number;
+      delta?: number;
+    }>;
+    decisiveFactors?: string[];
+  };
+
+  executionTrace?: Array<{
+    step: number;
+    phaseKey: string;
+    label: string;
+    startedAt?: string;
+    completedAt?: string;
+    durationMs?: number;
+    status: "pending" | "running" | "completed" | "failed" | "degraded";
+    notes?: string;
+  }>;
+};
+
+That object should be the source for:
+	•	results panel
+	•	txt export
+	•	full PDF export
+
+Not 3 separate interpretations.
+
+⸻
+
+The safest implementation approach
+
+Task 1 — ADES contradiction recovery
+
+In server/lib/runtime/absolute-decision-enforcer.ts:
+
+Add a contradiction classification layer before hard fail.
+
+Desired logic
+
+When validateDecisionSpaceConsistency(...) finds conflict:
+	1.	inspect original user prompt + extracted decision object
+	2.	detect whether the user is actually asking for:
+	•	alternatives
+	•	scenario comparison
+	•	“if X then what / if not X then what”
+	•	walk away vs restructure
+	•	stay vs leave
+	3.	if yes:
+	•	mark result as scenario_split_required
+	•	do not return hard-fail final output
+	•	pass signal downstream so synthesis formats as two-track answer
+	4.	only hard-fail when contradiction is internally incoherent and not a valid scenario request
+
+Add something like
+
+export type DecisionConsistencyResult =
+  | { ok: true }
+  | {
+      ok: false;
+      recoverable: boolean;
+      reason: string;
+      mode?: "scenario_split";
+      conflictingOptions?: string[];
+    };
+
+Then:
+
+if (!consistency.ok) {
+  if (consistency.recoverable && consistency.mode === "scenario_split") {
+    return {
+      enforcementVerdict: "recoverable_conflict",
+      scenarioSplitRequired: true,
+      conflictingOptions: consistency.conflictingOptions ?? [],
+    };
+  }
+
+  return {
+    enforcementVerdict: "hard_fail",
+    reason: consistency.reason,
+  };
+}
+
+Important
+
+Do not set the user-facing protocolOutput to the ADES payload.
+
+Instead, the runtime should carry:
+
+adesRecovery?: {
+  scenarioSplitRequired: true;
+  conflictingOptions: string[];
+}
+
+Then synthesis consumes that.
+
+⸻
+
+Task 2 — Move synthesis into numbered phases
+
+In server/lib/runtime/phase-controller.ts and maybe phase-executor.ts:
+
+Right now you likely have:
+	•	protocol phases run
+	•	progress reaches N/N
+	•	then synthesizeFinalAnswer(...)
+
+That must change to:
+	•	append a synthetic final phase to the timeline:
+	•	key: synthesis_final
+	•	label: Synthesizing Final Answer
+	•	total phase count includes this phase
+	•	only mark 100% after this phase completes
+
+Pattern
+
+const executionPhases = [
+  ...baseProtocolPhases,
+  {
+    key: "synthesis_final",
+    label: "Synthesizing Final Answer",
+    kind: "synthesis",
+  },
+];
+
+Then the main runner treats it like any other phase.
+
+When phase key is synthesis_final, it calls:
+
+await synthesizeFinalAnswer(...)
+
+Result
+
+Now:
+	•	step counter is honest
+	•	progress bar is honest
+	•	activity feed can bind to a real phase
+	•	wheel can bind to a real non-buggy terminal state
+
+⸻
+
+Task 3 — Activity feed labels
+
+In client/src/components/home/analysis-in-progress-panel.tsx:
+
+You want explicit activity items, not inferred vague labels.
+
+Use a derived list like:
+
+const activitySteps = [
+  "Initializing session",
+  "Analyzing input",
+  "Running protocol phases",
+  "Validating consistency",
+  "Synthesizing final answer",
+  "Finalizing report",
+];
+
+But better: derive from real runtime status.
+
+Recommended state shape
+
+type RunUiState =
+  | "initializing"
+  | "analyzing"
+  | "retrying"
+  | "validating"
+  | "adjusting"
+  | "synthesizing"
+  | "finalizing"
+  | "completed"
+  | "failed";
+
+Then map it to visible labels:
+
+const statusLabelMap = {
+  initializing: "Initializing",
+  analyzing: "Analyzing",
+  retrying: "Retrying",
+  validating: "Validating",
+  adjusting: "Adjusting",
+  synthesizing: "Synthesizing final answer",
+  finalizing: "Finalizing report",
+  completed: "Complete",
+  failed: "Run failed",
+};
+
+And the subheader during main loop should explicitly prefer:
+
+if (uiState === "analyzing" && activePhaseLabel) {
+  return `Analyzing — ${activePhaseLabel}`;
+}
+
+not generic “Working” or fallback text.
+
+⸻
+
+Task 4 — Wheel stability
+
+In client/src/components/resonance/wheelState.ts:
+
+This is probably caused by recomputing target rotation during states that have no valid phase segment.
+
+Fix rule
+
+For non-phase states:
+	•	do not compute new target segment
+	•	freeze last meaningful segment angle
+	•	optionally add small continuous idle drift
+
+State model
+
+const NON_PHASE_STATES = new Set([
+  "retrying",
+  "validating",
+  "adjusting",
+  "consistency_check",
+  "synthesizing",
+]);
+
+Then:
+
+if (NON_PHASE_STATES.has(runUiState)) {
+  return {
+    targetRotation: lastStableRotation,
+    idleRotationSpeed: IDLE_SPEED,
+    lockSegment: true,
+  };
+}
+
+Important
+
+Keep a lastStableRotationRef updated only when a real phase segment is active.
+
+Bad behavior comes from this pattern:
+	•	status changes
+	•	wheel tries to map unknown state to segment index
+	•	segment index defaults or recalculates
+	•	easing overshoots
+	•	ring swings
+
+You want:
+	•	phase states = segment driven
+	•	non-phase states = hold + drift
+
+⸻
+
+Task 5 — More visual activity
+
+This is the least dangerous part, but do it after state cleanup.
+
+Add 3 specific effects
+
+A. Active segment pulse/glow
+In ProtocolRing.tsx or ResonanceWheel.tsx:
+	•	active phase segment gets pulsing opacity / shadow / scale
+	•	subtle, not neon chaos
+
+const isActive = segment.key === activePhaseKey;
+
+const glowStrength = isActive
+  ? 0.65 + Math.sin(time * 0.006) * 0.2
+  : 0.18;
+
+B. Outer arc completion surge
+When a phase moves from completed count k to k+1:
+	•	trigger a short flash state for 250–450ms
+	•	animate arc thickness / opacity slightly up then back down
+
+C. Stronger inter-phase burst
+When active phase changes:
+	•	short temporary speed multiplier on cog rotation
+	•	bump sigilPulse
+
+if (prevPhaseKey !== nextPhaseKey) {
+  burstUntil = now + 320;
+  sigilPulse = 1;
+}
+
+Then decay.
+
+Warning
+
+Do not stack all animations on continuous springs.
+That’s how you get jitter. Keep some of them timer-based and deterministic.
+
+⸻
+
+The export fix, specifically
+
+What your PDF must include
+
+Exactly what the ticket says:
+	1.	session header + metadata
+	2.	full protocol output, section by section
+	3.	baseline comparison, if present
+	4.	objective scorecard with deltas
+	5.	execution trace table
+
+And dark theme.
+
+⸻
+
+Best file structure
+
+New file
+
+client/src/lib/exportFullRunPdf.ts
+
+Reuse
+	•	exportScorecardPdf.ts for scorecard rendering logic
+	•	export-utils.ts for formatting helpers
+	•	comparison-panels.tsx only as a reference, not as a dependency
+	•	shared/public-mappings.ts for section labels if already centralized
+
+⸻
+
+Install deps
+
+If not already installed:
+
+npm install jspdf jspdf-autotable
+
+
+⸻
+
+Strong recommendation
+
+Before generating the PDF, build a normalized input:
+
+export function buildFullRunReport(session: SessionResult): FullRunReport
+
+That function should live in a shared client utility, maybe:
+client/src/lib/buildFullRunReport.ts
+
+This is the most important export decision in the whole task.
+
+Because the PDF generator should not know your messy app state.
+It should only know FullRunReport.
+
+⸻
+
+Paste-ready implementation prompt for Replit
+
+Use this exactly:
+
+Implement Task #598 - Run Experience Overhaul with special focus on correctness, no regressions, and clean state modeling.
+
+GOALS
+1. ADES contradictions must never become the final user-facing protocol output if the run is analytically recoverable.
+2. Synthesis must become the final numbered phase in progress tracking so progress reaches 100% only when synthesis is complete.
+3. The activity feed must explicitly show named states including “Analyzing” and “Synthesizing final answer”.
+4. The resonance ring must remain stable during non-phase states by holding its last valid phase position and applying only slow idle drift.
+5. Visual phase progress should feel more alive: active segment pulse/glow, stronger transition burst, and outer arc completion surge.
+6. Export must generate a single comprehensive dark-themed PDF named resonance-fullrun-[SessionID].pdf and retain the existing txt export.
+
+FILES TO UPDATE
+- server/lib/runtime/absolute-decision-enforcer.ts
+- server/lib/runtime/phase-controller.ts
+- server/lib/runtime/executors/phase-executor.ts
+- client/src/components/home/analysis-in-progress-panel.tsx
+- client/src/components/resonance/wheelState.ts
+- client/src/components/resonance/wheelMath.ts
+- client/src/components/resonance/ResonanceWheel.tsx
+- client/src/components/resonance/ProtocolRing.tsx
+- client/src/lib/exportScorecardPdf.ts
+- client/src/lib/export-utils.ts
+- client/src/components/home/comparison-panels.tsx
+- shared/public-mappings.ts
+
+REQUIREMENTS
+
+A. ADES CONTRADICTION RECOVERY
+- Update decision-space consistency handling so contradictions are classified as either:
+  1) unrecoverable internal contradiction, or
+  2) recoverable multi-scenario analytical input.
+- If the contradiction reflects a valid multi-scenario query (example: “walk away” vs “restructure”), do NOT hard-fail the run.
+- Instead, carry forward a structured recovery signal such as scenarioSplitRequired and synthesize the final answer into clearly labeled scenario tracks.
+- The raw ADES error payload must never be the final protocolOutput shown to the user.
+- Preserve the completed analysis and convert it into:
+  - Scenario A: [label]
+  - Scenario B: [label]
+  with full reasoning under each where possible.
+- Only unrecoverable contradictions should block final delivery.
+
+B. SYNTHESIS AS FINAL NUMBERED PHASE
+- Move synthesizeFinalAnswer into the phase timeline as the final phase.
+- Add a final phase entry such as:
+  key: "synthesis_final"
+  label: "Synthesizing Final Answer"
+- Total phase count must include this synthesis phase.
+- The UI must not display 100% complete, final step count, or equivalent completed state until synthesis has actually finished.
+
+C. ACTIVITY FEED / STATUS LABELS
+- In AnalysisInProgressPanel, add “Synthesizing final answer” as an explicit activity list item.
+- During normal protocol execution, the main subheader/status should read “Analyzing” plus current phase context when available.
+- During synthesis, it should clearly read “Synthesizing final answer”.
+- These must be real checklist/activity states, not just badge text changes.
+
+D. RING STABILITY
+- In wheelState.ts, define non-phase states such as retrying, validating, adjusting, consistency_check, and synthesizing.
+- During these non-phase states:
+  - do not compute a new target protocol segment
+  - hold the last known valid phase rotation
+  - apply only slow idle drift/rotation
+  - increase damping to avoid oscillation
+- Maintain a lastStableRotation that only updates when a real active protocol phase is selected.
+
+E. VISUAL ACTIVITY ENHANCEMENTS
+- Active protocol segment should pulse/glow while running.
+- Outer progress arc should visibly surge/flash on phase completion.
+- Inter-phase transitions should briefly increase rotational energy and sigil pulse.
+- Keep animation stable and deterministic; avoid jitter caused by repeatedly recalculating target positions for non-phase states.
+
+F. COMPREHENSIVE FULL PDF EXPORT
+- Create client/src/lib/exportFullRunPdf.ts
+- Use jsPDF + jspdf-autotable
+- Output filename: resonance-fullrun-[SessionID].pdf
+- Use a dark-themed layout consistent with the product.
+- Include all of:
+  1. Session header and run metadata
+  2. Full protocol output section-by-section
+  3. Baseline comparison summary and delta table if comparison data exists
+  4. Objective scorecard with verdict, composite scores, decisive factors, and delta metrics
+  5. Execution trace table
+- Retain the existing txt export as a secondary option
+- Add/build an “Export Full Report” control in the results panel
+
+G. NORMALIZED EXPORT DATA MODEL
+- Introduce a normalized FullRunReport builder function so the PDF exporter consumes a single canonical structured object rather than scraping UI fragments.
+- This object should include:
+  - session metadata
+  - protocol output sections
+  - scenario tracks if present
+  - comparison data if present
+  - scorecard data
+  - execution trace rows
+- Reuse existing scorecard logic where possible, but centralize report shaping before PDF rendering.
+
+H. QUALITY BAR
+- No placeholder implementations
+- No fake success states
+- No breaking of current txt export
+- No progress bar claiming completion before work is done
+- No user-facing ADES error blob replacing a finished analysis
+- Keep changes surgical and production-safe
+
+DELIVERABLES
+1. Full implementation
+2. Brief changelog by file
+3. Any new types/interfaces created
+4. Notes on edge cases handled
+
+
+⸻
+
+The most likely places Replit will mess this up
+
+1. It will “fix” ADES by suppressing contradictions entirely
+
+That is wrong.
+
+You do not want contradiction detection removed.
+You want recoverable contradiction routing.
+
+⸻
+
+2. It will keep synthesis outside the numbered timeline and fake the UI
+
+That is also wrong.
+
+The runtime and the UI must agree on what phase the run is in.
+
+⸻
+
+3. It will generate the PDF from visible UI text
+
+That will be brittle garbage.
+
+You need a report builder, then export from that.
+
+⸻
+
+4. It will make the wheel prettier but not more stable
+
+That usually means animations layered on top of a bad state model.
+
+State fix first. Motion second.
+
+⸻
+
+My recommendation on order
+
+Have it implement in this order:
+	1.	absolute-decision-enforcer.ts
+	2.	phase-controller.ts / phase-executor.ts
+	3.	analysis-in-progress-panel.tsx
+	4.	wheelState.ts
+	5.	ring visual effects
+	6.	buildFullRunReport.ts
+	7.	exportFullRunPdf.ts
+	8.	wire results panel button
+
+That order matters because export depends on correct final-state data.
+
+⸻
+
+The simplest acceptance test set
+
+Use these after the patch:
+
+Test 1 — Scenario contradiction recovery
+
+Input like:
+	•	“Should we walk away from the deal, and if not, what exact restructure would make it viable?”
+
+Expected:
+	•	no ADES failure blob
+	•	final output contains Scenario A / Scenario B
+	•	synthesis completes normally
+	•	export includes both scenario tracks
+
+Test 2 — Honest progress
+
+Run a normal session.
+
+Expected:
+	•	no 100% before synthesis finishes
+	•	final numbered phase is “Synthesizing Final Answer”
+
+Test 3 — Activity feed
+
+Expected:
+	•	“Analyzing” appears during main run
+	•	“Synthesizing final answer” appears as explicit activity state
+
+Test 4 — Wheel stability
+
+Force retry/validation/consistency-check states.
+
+Expected:
+	•	wheel does not snap across segments
+	•	holds last segment and gently drifts
+
+Test 5 — Full export
+
+Expected PDF contains:
+	•	metadata
+	•	all output sections
+	•	comparison if present
+	•	scorecard
+	•	execution trace
+	•	correct filename
+
+⸻
+
+Bottom line
+
+The export problem is not separate from the run problem.
+To make resonance-fullrun-[SessionID].pdf work correctly, you need:
+	•	recoverable ADES routing
+	•	synthesis as real phase
+	•	explicit UI state names
+	•	stable wheel state machine
+	•	one canonical FullRunReport
+
+That is the clean version.
+
+If you want, next I can turn this into an even tighter owner-grade build spec with file-by-file pseudo-code so you can check Replit’s output line by line.
