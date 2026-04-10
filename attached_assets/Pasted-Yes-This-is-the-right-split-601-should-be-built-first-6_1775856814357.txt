@@ -1,0 +1,212 @@
+Yes. This is the right split.
+
+#601 should be built first. #602 should remain dependent on #601.
+That sequencing is correct because #602 needs a trustworthy answerQuality source, and #601 is what creates it.
+
+Overall judgment
+
+This is a strong, implementation-grade plan. It is not vague, and it targets the actual failure exposed by Session #81:
+	•	wrong route shape for the prompt
+	•	wrong phase graph for the domain
+	•	answer collapsed into verdict form
+	•	quality gate not task-fit
+	•	report trust contradictions layered on top of that
+
+That diagnosis matches the run evidence. The triage prompt got a short recommendation paragraph, while the trace still ran symbolic-commerce phases like Tag Reporting, Affiliate Prompts, Bundle Construction, Suppression Risk, and Use-Case Variants.  ￼  ￼
+
+What is especially good in #601
+
+The strongest decisions in #601 are:
+	•	route family classification before phase graph construction
+	•	immutable route lock
+	•	hard-exclusion rules
+	•	dedicated ethics phase graph
+	•	required six-section answer contract
+	•	task-fit quality gate
+	•	anti-collapse synthesis rule
+	•	route-relevance audit fields
+	•	run-level contamination event
+
+That is the right level of correction. It fixes the architecture, not just the wording.
+
+What is especially good in #602
+
+The strongest decisions in #602 are:
+	•	separating runStatus, structuralIntegrity, answerQuality, certificationStatus, and releaseStatus
+	•	enforcing truth rules at serialization time
+	•	fixing the “certified” vs “delivered” vocabulary bug
+	•	unifying the quality-gate source
+	•	splitting UI presentation of completion vs quality vs certification
+
+That directly addresses the contradictory Session #81 report, which currently mixes completed, failed, certified, validated, and provisional in the same run.  ￼  ￼
+
+⸻
+
+My approval status
+
+#601
+
+Approved with minor strengthening edits.
+
+#602
+
+Approved with one important implementation caution.
+
+⸻
+
+Recommended refinements before build
+
+1. Add a fallback route family behavior in #601
+
+Right now you define five route families, which is good. But you should explicitly specify what happens when the classifier is uncertain.
+
+Add this:
+	•	if no family crosses deterministic threshold, default to the existing safest general-purpose route
+	•	log route_family_low_confidence
+	•	do not silently fall into symbolic-commerce
+
+Why this matters: otherwise edge cases may still leak into the wrong family.
+
+2. Make route-family classification auditable
+
+In addition to storing routeFamily, also store:
+	•	routeFamilySignalsMatched
+	•	routeFamilyClassifierVersion
+	•	routeFamilyConfidence if you want a simple deterministic score
+
+That will make debugging much easier when a prompt routes wrong.
+
+3. Clarify whether the ethics phase graph is new phases or remapped slots
+
+Your wording allows either:
+	•	remapping existing phase slots
+	•	or a new dedicated phase prompt set
+
+That flexibility is good, but I would make the decision explicit in the implementation brief:
+
+Prefer remapped existing phase slots with new shielded prompt instructions unless a dedicated ethics prompt set is clearly cleaner. Do not expand ADES schema.
+
+That prevents unnecessary structural churn.
+
+4. Strengthen the quality gate in #601 with section-order enforcement
+
+You already require six sections in order. Good.
+Make the validator check both:
+	•	presence
+	•	order
+
+Otherwise the synthesizer could technically include all six headings but scramble them.
+
+5. Add a “shallow compliance” failure mode
+
+The ethics route should fail not only when sections are absent, but also when they are present in name only.
+
+For example:
+	•	“Uncertainties: there are uncertainties”
+	•	“Moral Assumptions: it depends on values”
+
+So add a minimum content sufficiency check per required section:
+	•	at least one concrete uncertainty
+	•	at least one explicit moral assumption
+	•	at least one reversal condition
+	•	at least two competing principles or frameworks
+
+6. Tighten contamination detection timing
+
+You wrote that contamination detection runs at the start of each phase execution. Good.
+
+Also add:
+	•	a pre-run phase graph audit
+	•	a runtime guard before each phase
+	•	a post-run contamination summary
+
+That gives you three chances to catch route leakage.
+
+7. Preserve backward compatibility in #602
+
+This is the important caution.
+
+You correctly say the five new report fields can be computed at response serialization time rather than requiring DB columns. That is the right move.
+
+But make this explicit:
+	•	old sessions without routeFamily
+	•	old sessions without route-specific QG data
+	•	old sessions with outputStatus = certified
+
+must still render safely through fallback derivation rules.
+
+Otherwise older reports will break or look inconsistent after rollout.
+
+8. Keep “delivery” and “certification” fully separate in code, not just UI
+
+In #602 you fix the wording bug by changing outputStatus from "certified" to "delivered". Good.
+
+I would explicitly define three separate concepts in code:
+	•	deliveryState = was an answer produced/rendered
+	•	answerQuality = did it pass the route-specific gate
+	•	certificationStatus = is it approved/trustworthy under certification rules
+
+That avoids this same confusion coming back later under different names.
+
+9. Add acceptance tests for symbolic-commerce non-regression
+
+You mention existing symbolic-commerce routes must remain unchanged. Good.
+
+I would promote that from a bullet to a formal acceptance requirement:
+	•	grief-coded Etsy listing still runs full symbolic-commerce graph
+	•	routeFamily = symbolic_creative_platform
+	•	no ethics-route headings appear
+	•	tag generation and suppression logic still work
+
+That ensures #601 does not accidentally flatten your original product power.
+
+⸻
+
+One thing I would reword
+
+In #601, this bullet:
+
+“replace the adaptive phase set with a 10-step graph oriented toward ethical reasoning”
+
+I would slightly tighten it to:
+
+“replace the downstream adaptive phase set for this family with an ethics-specific graph while preserving shared runtime mechanics, ADES structure, and phase-controller contracts.”
+
+That makes it clearer you are changing the content and relevance of the graph, not blowing up the runtime architecture.
+
+⸻
+
+Hidden strength of this plan
+
+What makes this plan good is that it does not try to solve everything inside one mega-task.
+	•	#601 fixes thinking shape
+	•	#602 fixes truthful reporting of what happened
+
+That separation is clean and correct.
+
+If you tried to do #602 first, you would just make the UI more honest about a still-broken cognition path.
+If you do #601 first, then #602 can accurately expose the better state model built on top of the corrected route logic.
+
+⸻
+
+My final recommendation
+
+I would move forward with these two tasks exactly in this order:
+
+1. Build #601 first
+2. Build #602 immediately after
+
+And I would add only these explicit refinements before handing them off:
+	•	uncertain-route fallback
+	•	classifier audit metadata
+	•	section-order + section-sufficiency checks
+	•	three-stage contamination detection
+	•	backward-compatible report derivation
+	•	formal symbolic-commerce non-regression tests
+
+Final verdict
+
+Approved.
+This is the right architecture correction, the right dependency order, and the right scope split for what Session #81 exposed.  ￼  ￼  ￼
+
+If you want, I’ll turn both into a tightened final task spec with my refinements merged in so it is ready to paste directly into your build workflow.
