@@ -7,6 +7,8 @@ import {
   Upload, XCircle, Mail, ChevronDown, ChevronRight,
   Gauge, Microscope, AlertTriangle, Lightbulb, Sparkles,
 } from "lucide-react";
+import * as pdfjsLib from "pdfjs-dist";
+pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
 import { useRuntimeStats } from "@/hooks/use-runtime-stats";
 import { useToast } from "@/hooks/use-toast";
 import { type SelectedAnalysisType } from "@/lib/analysis-types";
@@ -68,6 +70,10 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
   }, []);
 
   const isImageFile = (file: File) => file.type.startsWith("image/");
+  const isPdfFile = (file: File) =>
+    file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+
+  const [pdfParsing, setPdfParsing] = useState(false);
 
   function handleSetAnalysisType(v: SelectedAnalysisType | null) {
     setAnalysisType(v);
@@ -77,7 +83,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
   const MAX_FILE_SIZE_MB = 10;
   const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
 
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > MAX_FILE_SIZE_BYTES) {
@@ -89,8 +95,11 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
       e.target.value = "";
       return;
     }
-    const reader = new FileReader();
+
+    e.target.value = "";
+
     if (isImageFile(file)) {
+      const reader = new FileReader();
       reader.onload = (ev) => {
         const dataUrl = (ev.target?.result as string) ?? "";
         setImageData(dataUrl);
@@ -98,7 +107,55 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
         setUploadedFileName(file.name);
       };
       reader.readAsDataURL(file);
+    } else if (isPdfFile(file)) {
+      setPdfParsing(true);
+      try {
+        const arrayBuffer = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        const pages: string[] = [];
+        for (let i = 1; i <= pdf.numPages; i++) {
+          const page = await pdf.getPage(i);
+          const content = await page.getTextContent();
+          pages.push(
+            content.items
+              .map((item) => ("str" in item ? (item as { str: string }).str : ""))
+              .join(" ")
+          );
+        }
+        const fullText = pages.join("\n\n").trim();
+        if (!fullText) {
+          toast({
+            title: "PDF has no extractable text",
+            description: "This PDF appears to contain only images or scanned content. Please paste the text manually instead.",
+            variant: "destructive",
+          });
+        } else {
+          const trimmed = isAdmin ? fullText : fullText.slice(0, INPUT_LIMIT);
+          if (!isAdmin && fullText.length > INPUT_LIMIT) {
+            toast({
+              title: "PDF content trimmed",
+              description: "PDF content was trimmed to 10,000 characters — the maximum input length.",
+            });
+          }
+          setInput(trimmed);
+          setImageData(null);
+          setUploadedFileName(file.name);
+        }
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "";
+        const isPasswordProtected = msg.toLowerCase().includes("password") || msg.toLowerCase().includes("encrypted");
+        toast({
+          title: isPasswordProtected ? "PDF is password-protected" : "Could not read PDF",
+          description: isPasswordProtected
+            ? "This PDF is password-protected and cannot be read. Please remove the password and try again."
+            : "An error occurred while reading the PDF. Please try a different file.",
+          variant: "destructive",
+        });
+      } finally {
+        setPdfParsing(false);
+      }
     } else {
+      const reader = new FileReader();
       reader.onload = (ev) => {
         const text = (ev.target?.result as string) ?? "";
         setInput(isAdmin ? text : text.slice(0, INPUT_LIMIT));
@@ -107,7 +164,6 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
       };
       reader.readAsText(file);
     }
-    e.target.value = "";
   }
 
   function clearUpload() {
@@ -285,15 +341,15 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
         />
         <button
           data-testid="button-upload-file"
-          onClick={() => !isRunning && fileInputRef.current?.click()}
-          disabled={isRunning}
+          onClick={() => !isRunning && !pdfParsing && fileInputRef.current?.click()}
+          disabled={isRunning || pdfParsing}
           aria-label="Upload a file for analysis"
           className="flex items-center gap-1.5 px-3 py-2 rounded text-[12px] font-mono tracking-wide border border-white/10 text-white/60 hover:text-white/80 hover:border-white/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
         >
-          <Upload className="w-3 h-3" />
-          Upload File
+          {pdfParsing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}
+          {pdfParsing ? "Reading PDF…" : "Upload File"}
         </button>
-        <HelpIcon testId="help-upload" text="Upload text files (.txt, .md, .csv, .json) or images (.jpg, .png, .webp, .gif) for analysis. You can also paste content directly." />
+        <HelpIcon testId="help-upload" text="Upload text files (.txt, .md, .csv, .json, .pdf) or images (.jpg, .png, .webp, .gif) for analysis. You can also paste content directly." />
         {uploadedFileName ? (
           <div className="flex items-center gap-2 text-[12px] font-mono min-w-0" style={{ color: "rgba(74,222,128,0.88)" }}>
             {imageData ? (
@@ -314,7 +370,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           </div>
         ) : (
           <span className="text-[12px] font-mono text-white/60">
-            Text (.txt .md .csv .json) or image (.jpg .png .webp .gif)
+            Text (.txt .md .csv .json .pdf) or image (.jpg .png .webp .gif)
           </span>
         )}
       </div>
@@ -420,7 +476,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
         <Button
           data-testid="button-run-protocol"
           onClick={viewOnly ? undefined : onRun}
-          disabled={viewOnly || (!input.trim() && !imageData) || isRunning || (!isAdmin && input.length > INPUT_LIMIT)}
+          disabled={viewOnly || (!input.trim() && !imageData) || isRunning || pdfParsing || (!isAdmin && input.length > INPUT_LIMIT)}
           size="sm"
           className="font-orbitron tracking-widest text-sm min-w-[120px] sm:min-w-[160px] min-h-[44px] shrink-0"
           style={{ background: "rgba(74,222,128,0.95)", color: "#0b0f14", boxShadow: isRunning ? "none" : "0 0 20px rgba(74,222,128,0.38)" }}>

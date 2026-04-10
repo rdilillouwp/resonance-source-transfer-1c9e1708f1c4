@@ -334,7 +334,7 @@ export const CONTENT_TYPE_OPTIONS: { value: "auto" | "interpretive" | "factual";
 ];
 
 export const IMAGE_EXTS = [".jpg", ".jpeg", ".png", ".gif", ".webp"];
-export const TEXT_EXTS = [".txt", ".md", ".csv", ".json"];
+export const TEXT_EXTS = [".txt", ".md", ".csv", ".json", ".pdf"];
 export const IMAGE_ACCEPT = IMAGE_EXTS.join(",");
 export const TEXT_ACCEPT = TEXT_EXTS.join(",");
 export const ALL_ACCEPT = `${TEXT_ACCEPT},${IMAGE_ACCEPT}`;
