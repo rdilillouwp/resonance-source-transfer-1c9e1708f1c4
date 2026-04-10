@@ -188,10 +188,26 @@ export function computeReportState(
   }
 
   // ── releaseStatus ─────────────────────────────────────────────────────────
+  // A "delivery failure" is any state where the answer was not fully produced:
+  //   failed_structural — execution crashed during output production
+  //   missing           — completed session but no output was written
+  //   withheld          — output was explicitly withheld by the gate
+  //   partial           — output was produced but incomplete
+  // Rule: delivery failure → withheld (overrides quality gate direction)
+  // Rule: quality fail + delivery success → advisory_only
+  const isDeliveryFailure = (
+    deliveryState === "failed_structural" ||
+    deliveryState === "missing" ||
+    deliveryState === "withheld" ||
+    deliveryState === "partial" ||
+    structuralIntegrity === "fail"
+  );
+
   let releaseStatus: ReleaseStatus;
-  if (deliveryState === "failed_structural" || deliveryState === "missing" || structuralIntegrity === "fail") {
+  if (isDeliveryFailure) {
     releaseStatus = "withheld";
   } else if (answerQuality === "fail") {
+    // quality fail + delivery success → advisory_only (do NOT rely on output without expert review)
     releaseStatus = "advisory_only";
   } else if (certificationStatus === "certified") {
     releaseStatus = "released";

@@ -116,7 +116,17 @@ export function AttestationSummary({
 
         {/* Task #602: five-field report state rows */}
         {reportState && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2" style={{ borderTop: "1px solid rgba(0,229,255,0.06)" }}>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-2" style={{ borderTop: "1px solid rgba(0,229,255,0.06)" }}>
+            <div className="space-y-0.5">
+              <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Run Status</div>
+              <div
+                className="text-xs font-mono font-bold capitalize"
+                style={{ color: reportState.runStatus === "completed" ? "rgba(0,229,255,0.7)" : reportState.runStatus === "hardlocked" ? "rgba(255,191,0,0.8)" : "rgba(239,68,68,0.8)" }}
+                data-testid="text-attestation-run-status"
+              >
+                {reportState.runStatus}
+              </div>
+            </div>
             <div className="space-y-0.5">
               <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Structural</div>
               <div className="text-xs font-mono font-bold capitalize" style={{ color: structuralColor }} data-testid="text-attestation-structural">{rsStructural === "pass" ? "Intact" : rsStructural === "fail" ? "Failed" : rsStructural || "—"}</div>

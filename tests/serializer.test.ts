@@ -651,3 +651,75 @@ describe("AI output fuzzing", () => {
     }
   });
 });
+
+// Task #602: Report State Truth-Rule Regression Tests
+import { computeReportState, deriveAnswerQuality, normalizeOutputStatus } from "../server/lib/runtime/report-state";
+
+describe("Task #602: report-state truth rules", () => {
+  test("normalizeOutputStatus: certified → delivered", () => {
+    expect(normalizeOutputStatus("certified")).toBe("delivered");
+  });
+  test("normalizeOutputStatus: delivered → delivered", () => {
+    expect(normalizeOutputStatus("delivered")).toBe("delivered");
+  });
+  test("normalizeOutputStatus: null → null", () => {
+    expect(normalizeOutputStatus(null)).toBe(null);
+  });
+  test("normalizeOutputStatus: withheld → withheld", () => {
+    expect(normalizeOutputStatus("withheld")).toBe("withheld");
+  });
+
+  test("withheld delivery + quality fail → releaseStatus: withheld (not advisory_only)", () => {
+    // outputStatus = "withheld" means gate explicitly withheld output;
+    // quality also failed; truth rule: delivery failure takes precedence → withheld
+    const rs = computeReportState("completed", "certified", "withheld", 80, { qualityGate: { passed: false } });
+    expect(rs.releaseStatus).toBe("withheld");
+    expect(rs.certificationStatus).toBe("uncertified");
+    expect(rs.answerQuality).toBe("fail");
+  });
+
+  test("partial delivery + quality fail → releaseStatus: withheld", () => {
+    const rs = computeReportState("completed", "certified", "partial", 75, null);
+    expect(rs.releaseStatus).toBe("withheld");
+  });
+
+  test("delivered + quality fail → releaseStatus: advisory_only", () => {
+    const rs = computeReportState("completed", "certified", "delivered", 80, { qualityGate: { passed: false } });
+    expect(rs.releaseStatus).toBe("advisory_only");
+    expect(rs.certificationStatus).toBe("uncertified");
+  });
+
+  test("delivered + quality pass → releaseStatus: released, certificationStatus: certified", () => {
+    const rs = computeReportState("completed", "certified", "delivered", 90, { qualityGate: { passed: true } });
+    expect(rs.releaseStatus).toBe("released");
+    expect(rs.certificationStatus).toBe("certified");
+    expect(rs.answerQuality).toBe("pass");
+  });
+
+  test("legacy outputStatus=certified treated as delivered → can become released when quality passes", () => {
+    const rs = computeReportState("completed", "certified", "certified", 90, { qualityGate: { passed: true } });
+    expect(rs.releaseStatus).toBe("released");
+  });
+
+  test("hardlocked session → runStatus: hardlocked, releaseStatus: withheld", () => {
+    const rs = computeReportState("hardlocked", null, null, 0, null);
+    expect(rs.runStatus).toBe("hardlocked");
+    expect(rs.releaseStatus).toBe("withheld");
+  });
+
+  test("missing output → releaseStatus: withheld regardless of quality", () => {
+    const rs = computeReportState("completed", "certified", "missing", 90, { qualityGate: { passed: true } });
+    expect(rs.releaseStatus).toBe("withheld");
+  });
+
+  test("deriveAnswerQuality uses qualityGate.passed when present", () => {
+    expect(deriveAnswerQuality({ qualityGate: { passed: true } }, 30)).toBe("pass");
+    expect(deriveAnswerQuality({ qualityGate: { passed: false } }, 90)).toBe("fail");
+  });
+
+  test("deriveAnswerQuality falls back to integrityScore when no AI signal", () => {
+    expect(deriveAnswerQuality(null, 80)).toBe("pass");
+    expect(deriveAnswerQuality(null, 60)).toBe("provisional");
+    expect(deriveAnswerQuality(null, 40)).toBe("fail");
+  });
+});
