@@ -11095,7 +11095,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       let _govDomainFamilyCapture: string | null = null;
       let _govDomainFamilyConfidence: "high" | "medium" | "low" | null = null;
       let _govDomainFamilyConfidenceNumeric: number | null = null;
-      let _govDomainFamilySignalsMatched: number | null = null;
+      let _govDomainFamilySignalsMatched: string[] | null = null;
       let _govDomainFamilyClassifierVersion: string | null = null;
       let _govPendingAuditEvents: Array<{ action: string; details: Record<string, unknown> }> = [];
 
@@ -11367,7 +11367,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           session.id,
           _govDomainFamilyCapture,
           _govDomainFamilyConfidenceNumeric,
-          _govDomainFamilySignalsMatched,
+          _govDomainFamilySignalsMatched ? _govDomainFamilySignalsMatched.join(",") : null,
           _govDomainFamilyClassifierVersion,
         ).catch(err => console.error(`[ROUTE-FAMILY] Failed to persist route family for session ${session.id}:`, err));
       }
@@ -12461,7 +12461,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           session.id,
           govDomainFamily,
           govCompResult.domainFamilyConfidenceNumeric,
-          govCompResult.domainFamilySignalsMatched,
+          govCompResult.domainFamilySignalsMatched ? govCompResult.domainFamilySignalsMatched.join(",") : null,
           govCompResult.domainFamilyClassifierVersion,
         ).catch(err => console.error(`[ROUTE-FAMILY] Failed to persist route family for comparison session ${session.id}:`, err));
 

@@ -582,7 +582,7 @@ export interface GovernorRouteSelection {
   /** Task #601: domain family classifier fields for schema-backed session record persistence */
   domainFamilyConfidence: "high" | "medium" | "low" | null;
   domainFamilyConfidenceNumeric: number | null;
-  domainFamilySignalsMatched: number | null;
+  domainFamilySignalsMatched: string[] | null;
   domainFamilyClassifierVersion: string | null;
   preSkipRecords: Array<{ phaseId: string; classification: string; reason: string; trustImpact: string }>;
   /** Deferred audit events — caller must emit these once a session ID is available */
@@ -773,7 +773,7 @@ export function governorDetectRoute(
     domainFamily,
     domainFamilyConfidence: domainClassification.confidence,
     domainFamilyConfidenceNumeric: domainClassification.confidenceNumeric,
-    domainFamilySignalsMatched: domainClassification.signalsMatched.length,
+    domainFamilySignalsMatched: domainClassification.signalsMatched,
     domainFamilyClassifierVersion: domainClassification.classifierVersion,
     preSkipRecords,
     pendingAuditEvents: pendingAuditEvents.length > 0 ? pendingAuditEvents : undefined,

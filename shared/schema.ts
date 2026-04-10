@@ -89,7 +89,7 @@ export const sessions = pgTable("sessions", {
   // Task #601: domain routing metadata — explicit schema-backed fields for admin/report queries
   routeFamily: text("route_family"),
   routeFamilyConfidence: real("route_family_confidence"),
-  routeFamilySignalsMatched: integer("route_family_signals_matched"),
+  routeFamilySignalsMatched: text("route_family_signals_matched"),
   routeFamilyClassifierVersion: text("route_family_classifier_version"),
   synthesizedOutput: text("synthesized_output"),
   verificationId: text("verification_id"),
