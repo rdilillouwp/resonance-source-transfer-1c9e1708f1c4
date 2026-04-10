@@ -12848,11 +12848,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           protocolOutput: compressedProtocolOutput,
           protocolComplete: session.finalStatus
             ? session.finalStatus === "completed_successfully"
-            : (status === "completed" && compHasActualOutput && (session.outputStatus || "delivered") === "delivered"),
+            : (status === "completed" && compHasActualOutput && (normalizeOutputStatus(session.outputStatus) || "delivered") === "delivered"),
           hardlockReason,
           displayMode: compGroupEffectiveMode,
           renderedCompressionLevel: compGroupCompressionLevel,
-          outputStatus: session.outputStatus || (status === "completed" && compHasActualOutput ? "delivered" : status === "completed" ? "missing" : null),
+          outputStatus: normalizeOutputStatus(session.outputStatus) || (status === "completed" && compHasActualOutput ? "delivered" : status === "completed" ? "missing" : null),
           failureReason: session.failureReason || null,
         };
       }));
@@ -13097,7 +13097,8 @@ Be specific about content differences, not process details. Do not mention inter
       const aiDataForCompletion = (session.adaptiveIntelligence as Record<string, any>) || {};
       const hasPublicDecisionOutput = !!(aiDataForCompletion.publicDecisionOutput && typeof aiDataForCompletion.publicDecisionOutput === "string" && (aiDataForCompletion.publicDecisionOutput as string).length > 30);
       const hasActualOutput = hasPublicDecisionOutput;
-      const derivedOutputStatus = session.outputStatus || (status === "completed" && hasActualOutput ? "delivered" : status === "completed" ? "missing" : null);
+      // Task #602: normalize outputStatus at read time — "certified" (legacy DB value) → "delivered"
+      const derivedOutputStatus = normalizeOutputStatus(session.outputStatus) || (status === "completed" && hasActualOutput ? "delivered" : status === "completed" ? "missing" : null);
 
       // Derive behavioral timeline stages (high-level view)
       type StageState = "pending" | "processing" | "complete" | "retry" | "hardlock";
@@ -13541,10 +13542,22 @@ Be specific about content differences, not process details. Do not mention inter
       const sessionFinalTier = inferTierFromPhaseCount(sessionPhaseRoute.length);
       const routeDepthLabel = getPublicRouteLabel(sessionFinalTier);
 
-      const publicProof = isAdminViewer ? proof : (() => {
-        const { inputHash, executionHash, provider: _p, ...safeProof } = proof;
-        return safeProof;
-      })();
+      // Task #602: compute viewReportState before publicProof so verdict label is truth-rule enforced
+      const viewNormalizedOutputStatus = normalizeOutputStatus(session.outputStatus) || (normalizedStatus === "completed" && !!(compressionResult.renderedOutput || session.standardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null);
+      const viewReportState = computeReportState(
+        session.status,
+        session.finalStatus || null,
+        viewNormalizedOutputStatus,
+        integrityScore,
+        (session.adaptiveIntelligence as Record<string, unknown> | null) || null,
+      );
+
+      const publicProof = isAdminViewer
+        ? { ...proof, validationResult: deriveVerdictLabel(viewReportState, proof.validationResult) }
+        : (() => {
+            const { inputHash, executionHash, provider: _p, ...safeProof } = proof;
+            return { ...safeProof, validationResult: deriveVerdictLabel(viewReportState, safeProof.validationResult) };
+          })();
 
       const publicPhaseTimeline = isAdminViewer ? phaseTimeline : phaseTimeline.map((entry: any, idx: number) => ({
         ...entry,
@@ -13638,26 +13651,13 @@ Be specific about content differences, not process details. Do not mention inter
         ...(session.priorSessionId ? { priorSessionId: session.priorSessionId } : {}),
         autoCorrected: publicWasAutoCorrected,
         autoCorrectionNote: publicWasAutoCorrected ? "Input interpreted and structured automatically" : null,
-        outputStatus: session.outputStatus || (normalizedStatus === "completed" && (protocolOutput || compressedStandardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null),
+        // Task #602: normalize outputStatus at read time — "certified" (legacy DB value) → "delivered"
+        outputStatus: normalizeOutputStatus(session.outputStatus) || (normalizedStatus === "completed" && (protocolOutput || compressedStandardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null),
         failureReason: session.failureReason || null,
         trustSignals,
-        // Task #602: five separated report state fields with truth rules enforced
-        ...(() => {
-          const viewOutputStatus = session.outputStatus || (normalizedStatus === "completed" && (protocolOutput || compressedStandardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null);
-          const viewFinalStatus = session.finalStatus || null;
-          const viewAi = (session.adaptiveIntelligence as Record<string, unknown> | null) || null;
-          const reportState = computeReportState(
-            session.status,
-            viewFinalStatus,
-            viewOutputStatus,
-            integrityScore,
-            viewAi,
-          );
-          return {
-            reportState,
-            reportSummary: deriveReportSummary(reportState),
-          };
-        })(),
+        // Task #602: five separated report state fields with truth rules enforced (pre-computed above)
+        reportState: viewReportState,
+        reportSummary: deriveReportSummary(viewReportState),
         ...(decisionStateAudit ? { decisionStateAudit } : {}),
         ...(decisionConvergence !== undefined ? { decisionConvergence } : {}),
         ...(byokBaseline !== undefined ? { byokBaseline } : {}),

@@ -130,7 +130,7 @@ export function AttestationSummary({
               <div className="text-xs font-mono font-bold capitalize" style={{ color: certColor }} data-testid="text-attestation-certification">{rsCert || "—"}</div>
             </div>
             <div className="space-y-0.5">
-              <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Answer Delivery</div>
+              <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Release Gate</div>
               <div className="text-xs font-mono font-bold capitalize" style={{ color: releaseColor }} data-testid="text-attestation-delivery">{rsRelease?.replace("_", " ") || "—"}</div>
             </div>
           </div>

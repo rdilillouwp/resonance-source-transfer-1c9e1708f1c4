@@ -294,6 +294,15 @@ export interface PublicStatus {
   failureReason?: string | null;
   synthesisPassed?: boolean;
   remainingPhaseIds?: string[];
+  // Task #602: five separated report state fields (matches ReportStateFields in report-state.ts)
+  reportState?: {
+    runStatus: "completed" | "running" | "failed" | "hardlocked" | "pending";
+    structuralIntegrity: "pass" | "degraded" | "fail";
+    answerQuality: "pass" | "provisional" | "fail";
+    certificationStatus: "certified" | "uncertified";
+    releaseStatus: "released" | "advisory_only" | "withheld";
+  } | null;
+  reportSummary?: string | null;
 }
 
 export interface ComparisonSessionResult {

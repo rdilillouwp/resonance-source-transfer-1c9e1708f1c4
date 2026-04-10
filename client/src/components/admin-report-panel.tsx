@@ -858,7 +858,9 @@ function Section8Certification({ data }: { data: AdminSessionData }) {
         {proof?.validationResult && <AdminField label="Validation Result" value={proof.validationResult} />}
         {data.routeProfile && <AdminField label="Route Profile" value={data.routeProfile} />}
         {certTier && <AdminField label="Certification Tier" value={certTier} />}
-        {rs && <AdminField label="Answer Delivery" value={rs.releaseStatus.replace("_", " ")} valueColor={deliveryColor} testId="admin-answer-delivery" />}
+        {/* Task #602: Answer Delivery = actual delivery state (outputStatus); Release Gate = quality-governed */}
+        {data.outputStatus && <AdminField label="Answer Delivery" value={data.outputStatus} testId="admin-answer-delivery" />}
+        {rs && <AdminField label="Release Gate" value={rs.releaseStatus.replace("_", " ")} valueColor={deliveryColor} testId="admin-release-gate" />}
         {data.reportSummary && <AdminField label="Report Verdict" value={data.reportSummary} />}
       </div>
     </AdminSection>
