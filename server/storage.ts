@@ -106,6 +106,7 @@ export interface IStorage {
   atomicFinalizeSession(id: number, phaseIndex: number, finalPhaseRoute?: string[]): Promise<{ success: boolean; session: Session; reason?: string }>;
   updateSessionPhaseRoute(id: number, phaseRoute: string[]): Promise<Session>;
   updateSessionRouteProfile(id: number, routeProfile: string): Promise<Session>;
+  updateSessionRouteFamily(id: number, routeFamily: string | null, confidence: number | null, signalsMatched: number | null, classifierVersion: string | null): Promise<void>;
   updateSessionNotifyEmail(id: number, email: string): Promise<Session>;
   touchSessionHeartbeat(id: number): Promise<void>;
   touchLastPhaseCompleted(id: number): Promise<void>;
@@ -957,6 +958,12 @@ export class DatabaseStorage implements IStorage {
       .where(eq(sessions.id, id))
       .returning();
     return updated;
+  }
+
+  async updateSessionRouteFamily(id: number, routeFamily: string | null, confidence: number | null, signalsMatched: number | null, classifierVersion: string | null): Promise<void> {
+    await db.update(sessions)
+      .set({ routeFamily, routeFamilyConfidence: confidence, routeFamilySignalsMatched: signalsMatched, routeFamilyClassifierVersion: classifierVersion, updatedAt: new Date() })
+      .where(eq(sessions.id, id));
   }
 
   async updateSessionNotifyEmail(id: number, email: string): Promise<Session> {

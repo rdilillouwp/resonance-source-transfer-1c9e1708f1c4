@@ -579,6 +579,11 @@ export interface GovernorRouteSelection {
   isDecisionSession: boolean;
   routeProfile: string | null;
   domainFamily: string | null;
+  /** Task #601: domain family classifier fields for schema-backed session record persistence */
+  domainFamilyConfidence: "high" | "medium" | "low" | null;
+  domainFamilyConfidenceNumeric: number | null;
+  domainFamilySignalsMatched: number | null;
+  domainFamilyClassifierVersion: string | null;
   preSkipRecords: Array<{ phaseId: string; classification: string; reason: string; trustImpact: string }>;
   /** Deferred audit events — caller must emit these once a session ID is available */
   pendingAuditEvents?: PendingAuditEvent[];
@@ -766,6 +771,10 @@ export function governorDetectRoute(
     isDecisionSession,
     routeProfile: finalRouteProfile,
     domainFamily,
+    domainFamilyConfidence: domainClassification.confidence,
+    domainFamilyConfidenceNumeric: domainClassification.confidenceNumeric,
+    domainFamilySignalsMatched: domainClassification.signalsMatched.length,
+    domainFamilyClassifierVersion: domainClassification.classifierVersion,
     preSkipRecords,
     pendingAuditEvents: pendingAuditEvents.length > 0 ? pendingAuditEvents : undefined,
   };
@@ -926,6 +935,10 @@ export function governorValidateRoute(
     isDecisionSession: decisionClass.isDecision,
     routeProfile: decisionClass.isDecision ? "decision" : null,
     domainFamily: null,
+    domainFamilyConfidence: null,
+    domainFamilyConfidenceNumeric: null,
+    domainFamilySignalsMatched: null,
+    domainFamilyClassifierVersion: null,
     preSkipRecords: adaptPreSkipRecords,
   };
 }

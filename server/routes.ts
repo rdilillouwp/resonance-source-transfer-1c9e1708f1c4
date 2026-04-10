@@ -11093,6 +11093,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       };
       // Task #601: Hoist govResult domainFamily so it is accessible after the routing branch
       let _govDomainFamilyCapture: string | null = null;
+      let _govDomainFamilyConfidence: "high" | "medium" | "low" | null = null;
+      let _govDomainFamilySignalsMatched: number | null = null;
+      let _govDomainFamilyClassifierVersion: string | null = null;
       let _govPendingAuditEvents: Array<{ action: string; details: Record<string, unknown> }> = [];
 
       let complexityWarning: string | null = null;
@@ -11113,6 +11116,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       } else if (executionModeUser === "express") {
         const govResult = governorDetectRoute(input, inputContentType, analysisType, null, "LOW");
         _govDomainFamilyCapture = govResult.domainFamily ?? null;
+        _govDomainFamilyConfidence = govResult.domainFamilyConfidence;
+        _govDomainFamilySignalsMatched = govResult.domainFamilySignalsMatched;
+        _govDomainFamilyClassifierVersion = govResult.domainFamilyClassifierVersion;
         if (govResult.pendingAuditEvents) _govPendingAuditEvents = govResult.pendingAuditEvents;
         detected = {
           ...govResult.detectionResult,
@@ -11129,6 +11135,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       } else if (executionModeUser === "analyze") {
         const govResult = governorDetectRoute(input, inputContentType, analysisType, null, "HIGH");
         _govDomainFamilyCapture = govResult.domainFamily ?? null;
+        _govDomainFamilyConfidence = govResult.domainFamilyConfidence;
+        _govDomainFamilySignalsMatched = govResult.domainFamilySignalsMatched;
+        _govDomainFamilyClassifierVersion = govResult.domainFamilyClassifierVersion;
         if (govResult.pendingAuditEvents) _govPendingAuditEvents = govResult.pendingAuditEvents;
         detected = govResult.detectionResult;
         detected.rationale.push("User selected ANALYZE mode — enforced full analysis pipeline via Governor");
@@ -11141,6 +11150,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       } else {
         const govResult = governorDetectRoute(input, inputContentType, analysisType);
         _govDomainFamilyCapture = govResult.domainFamily ?? null;
+        _govDomainFamilyConfidence = govResult.domainFamilyConfidence;
+        _govDomainFamilySignalsMatched = govResult.domainFamilySignalsMatched;
+        _govDomainFamilyClassifierVersion = govResult.domainFamilyClassifierVersion;
         if (govResult.pendingAuditEvents) _govPendingAuditEvents = govResult.pendingAuditEvents;
         detected = govResult.detectionResult;
         if (govResult.preSkipRecords) initialPreSkipRecords = govResult.preSkipRecords;
@@ -11344,6 +11356,17 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         return res.status(500).json({ message: "Failed to initialize session." });
       }
       const session = _sessionRef;
+
+      // Task #601: persist domain routing metadata to schema-backed session fields
+      if (_govDomainFamilyCapture !== null || _govDomainFamilyClassifierVersion !== null) {
+        storage.updateSessionRouteFamily(
+          session.id,
+          _govDomainFamilyCapture,
+          null, // confidenceNumeric not stored in DB column (text confidence stored below)
+          _govDomainFamilySignalsMatched,
+          _govDomainFamilyClassifierVersion,
+        ).catch(err => console.error(`[ROUTE-FAMILY] Failed to persist route family for session ${session.id}:`, err));
+      }
 
       if (initialPreSkipRecords.length > 0) {
         storage.updateSessionAdaptiveIntelligence(session.id, {

@@ -4652,7 +4652,8 @@ async function advanceSessionInner(
     }
   } else {
     // No domain family resolved (low-confidence or general routing): stamp deterministic defaults.
-    result.routeCompatibility = "unclassified";
+    // Use "optional" to stay within the allowed trace contract: allowed|optional|suppressed.
+    result.routeCompatibility = "optional";
     result.selectionReason = `Phase ${currentPhase.id} ran under general routing — no domain family resolved`;
     result.suppressionReason = undefined;
   }
