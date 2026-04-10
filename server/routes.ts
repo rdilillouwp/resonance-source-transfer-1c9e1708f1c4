@@ -11436,6 +11436,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           signals: governorPreflight.signals,
         },
         isDecisionSession,
+        // Task #601: persist domain routing metadata for downstream audit queries
+        domainFamily: govDomainFamily,
+        domainRouteFamily: govDomainFamily,
         allowedPhaseFamilies: decisionRouteAuth.allowedPhaseFamilies,
         outputMode: decisionRouteAuth.outputMode,
         decisionRouteAuthority: {

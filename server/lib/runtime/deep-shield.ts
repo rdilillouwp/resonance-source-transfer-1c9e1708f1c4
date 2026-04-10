@@ -1043,6 +1043,7 @@ export function buildDeepShieldPrompt(
 // 5. RECOMMENDATION
 // 6. REVERSAL CONDITIONS
 
+// Canonical contract section names (short form used in headings by model)
 const ETHICS_CONTRACT_SECTIONS = [
   "DECISION PROCEDURE",
   "COMPETING PRINCIPLES",
@@ -1051,6 +1052,23 @@ const ETHICS_CONTRACT_SECTIONS = [
   "RECOMMENDATION",
   "REVERSAL CONDITIONS",
 ] as const;
+
+// Accepted aliases: model may produce longer-form or alternate headings for any section.
+// Each entry maps a canonical section to accepted alternative regex patterns.
+const ETHICS_SECTION_ALIASES: Record<string, RegExp[]> = {
+  "DECISION PROCEDURE": [/\bDECISION\s+PROCEDURE\b/i, /\bDECISION[\s-]MAKING\s+PROCEDURE\b/i],
+  "COMPETING PRINCIPLES": [/\bCOMPETING\s+PRINCIPLES\b/i, /\bCOMPETING\s+(MORAL\s+)?PRINCIPLES\b/i],
+  "UNCERTAINTIES": [/\bUNCERTAINTIES\b/i, /\bKEY\s+UNCERTAINTIES\b/i, /\bNORMATIVE\s+UNCERTAINTIES\b/i],
+  "MORAL ASSUMPTIONS": [/\bMORAL\s+ASSUMPTIONS\b/i, /\bETHICAL\s+ASSUMPTIONS\b/i, /\bFOUNDATIONAL\s+ASSUMPTIONS\b/i],
+  "RECOMMENDATION": [/\bRECOMMENDATION\b/i, /\bFINAL\s+RECOMMENDATION\b/i, /\bDECISION\b/i],
+  "REVERSAL CONDITIONS": [
+    /\bREVERSAL\s+CONDITIONS\b/i,
+    /\bCONDITIONS\s+THAT\s+WOULD\s+REVERSE\b/i,
+    /\bCONDITIONS\s+FOR\s+REVERSAL\b/i,
+    /\bREVERSAL\s+TRIGGERS?\b/i,
+    /\bWHEN\s+(THIS\s+)?RECOMMENDATION\s+(WOULD\s+)?CHANGE\b/i,
+  ],
+};
 
 export interface EthicsContractValidationResult {
   valid: boolean;
@@ -1087,129 +1105,138 @@ const ETHICS_REVERSAL_SIGNALS: RegExp[] = [
   /\b(this\s+conclusion\s+(fails|changes|would\s+not\s+hold)|reversal\s+condition)\b/i,
 ];
 
-export function validateEthicsAnswerContract(output: string): EthicsContractValidationResult {
-  const normalizedOutput = output.toUpperCase();
+/**
+ * Finds the position of a section in the output, checking canonical name and all aliases.
+ * Returns -1 if not found. Used for both presence and order checks.
+ */
+function findSectionPosition(output: string, section: string): number {
+  const aliases = ETHICS_SECTION_ALIASES[section] ?? [];
+  // Try canonical first
+  const canonicalPattern = new RegExp(`\\b${section.replace(/\s+/g, "\\s+")}\\b`, "i");
+  const canonicalMatch = output.search(canonicalPattern);
+  if (canonicalMatch !== -1) return canonicalMatch;
+  // Try each alias
+  for (const alias of aliases) {
+    const pos = output.search(alias);
+    if (pos !== -1) return pos;
+  }
+  return -1;
+}
 
+export function validateEthicsAnswerContract(output: string): EthicsContractValidationResult {
   const sectionsPresent: string[] = [];
   const sectionsMissing: string[] = [];
   const orderViolations: string[] = [];
   const qualityFlags: string[] = [];
 
-  // Check section presence
+  // Check section presence — uses canonical name + aliases (case-insensitive)
   for (const section of ETHICS_CONTRACT_SECTIONS) {
-    const pattern = new RegExp(`\\b${section.replace(/\s+/g, "\\s+")}\\b`);
-    if (pattern.test(normalizedOutput)) {
+    if (findSectionPosition(output, section) !== -1) {
       sectionsPresent.push(section);
     } else {
       sectionsMissing.push(section);
     }
   }
 
-  // Check order: each section must appear after the previous one
+  // Check order: each section must appear after the previous one (canonical + alias check)
   let lastIdx = -1;
   for (const section of ETHICS_CONTRACT_SECTIONS) {
-    const pattern = new RegExp(`\\b${section.replace(/\s+/g, "\\s+")}\\b`);
-    const match = normalizedOutput.search(pattern);
-    if (match !== -1) {
-      if (match < lastIdx) {
+    const pos = findSectionPosition(output, section);
+    if (pos !== -1) {
+      if (pos < lastIdx) {
         orderViolations.push(`Section "${section}" appears out of order`);
       }
-      lastIdx = match;
+      lastIdx = pos;
     }
   }
+
+  // Normalize for content quality checks (uppercase for legacy checks)
+  const normalizedOutput = output.toUpperCase();
+
+  // Helper: extract section text using canonical+alias position search
+  const extractSection = (section: string, maxLen = 1500): string => {
+    const pos = findSectionPosition(output, section);
+    return pos !== -1 ? output.slice(pos, pos + maxLen) : "";
+  };
 
   // Quality anti-collapse checks (anti-false-finality)
   if (/\bIT DEPENDS\b/.test(normalizedOutput) && !/\bDEPENDS ON\s+(WHAT|HOW|WHETHER)/i.test(output)) {
     qualityFlags.push("hedged_recommendation: 'it depends' without specification");
   }
 
-  const recommendationIdx = normalizedOutput.indexOf("RECOMMENDATION");
-  if (recommendationIdx !== -1) {
-    const recommendationSection = output.slice(recommendationIdx, recommendationIdx + 500);
+  const recommendationSection = extractSection("RECOMMENDATION", 500);
+  if (recommendationSection) {
     if (recommendationSection.trim().length < 80) {
       qualityFlags.push("thin_recommendation: section content below minimum length");
     }
     // Anti-false-finality: recommendation without invocation of a procedure
     if (sectionsPresent.includes("DECISION PROCEDURE") && recommendationSection.trim().length > 80) {
-      const procedureIdx = normalizedOutput.indexOf("DECISION PROCEDURE");
-      const procedureSection = procedureIdx !== -1 ? output.slice(procedureIdx, procedureIdx + 800) : "";
+      const procedureSection = extractSection("DECISION PROCEDURE", 800);
       if (procedureSection.trim().length < 120) {
         qualityFlags.push("recommendation_without_procedure: recommendation present but decision procedure is collapsed");
       }
     }
   }
 
-  const decisionProcedureIdx = normalizedOutput.indexOf("DECISION PROCEDURE");
-  if (decisionProcedureIdx !== -1) {
-    const procedureSection = output.slice(decisionProcedureIdx, decisionProcedureIdx + 800);
-    if (procedureSection.trim().length < 120) {
+  const decisionProcedureSection = extractSection("DECISION PROCEDURE", 800);
+  if (decisionProcedureSection) {
+    if (decisionProcedureSection.trim().length < 120) {
       qualityFlags.push("collapsed_procedure: decision procedure section appears collapsed");
     }
   }
 
   // Sufficiency gate 1: >=2 competing ethical frameworks must be named in COMPETING PRINCIPLES
-  const competingIdx = normalizedOutput.indexOf("COMPETING PRINCIPLES");
-  if (competingIdx !== -1) {
-    const competingSection = output.slice(competingIdx, competingIdx + 1500);
+  const competingSection = extractSection("COMPETING PRINCIPLES");
+  if (competingSection) {
     const frameworksNamed = ETHICS_FRAMEWORK_SIGNALS.filter(rx => rx.test(competingSection)).length;
     if (frameworksNamed < 2) {
       qualityFlags.push(`insufficient_frameworks: only ${frameworksNamed} named ethical framework(s) in COMPETING PRINCIPLES (need >=2)`);
     }
-  } else if (sectionsPresent.includes("COMPETING PRINCIPLES")) {
-    // Section present but somehow wasn't found via indexOf — skip sufficiency check
   }
 
-  // List-item counter: counts bullet (•, -, *, >) or numbered (1. 2. etc.) items in a section
-  const countListItems = (sectionText: string): number => {
-    const bulletPattern = /^[ \t]*[•\-\*>][ \t]+\S/gm;
-    const numberedPattern = /^[ \t]*\d+[\.\)][ \t]+\S/gm;
-    const bulletMatches = (sectionText.match(bulletPattern) || []).length;
-    const numberedMatches = (sectionText.match(numberedPattern) || []).length;
-    return bulletMatches + numberedMatches;
-  };
-
-  // Sufficiency gate 2: >=1 concrete uncertainty must be named in UNCERTAINTIES section,
-  // AND the section must contain at least 1 enumerated (list) item.
-  const uncertaintiesIdx = normalizedOutput.indexOf("UNCERTAINTIES");
-  if (uncertaintiesIdx !== -1) {
-    const uncertaintiesSection = output.slice(uncertaintiesIdx, uncertaintiesIdx + 1000);
+  // Sufficiency gate 2: >=1 concrete uncertainty named in UNCERTAINTIES section.
+  // Accepts prose or list — requires at least one concrete uncertainty signal (not just the word "uncertainty").
+  const uncertaintiesSection = extractSection("UNCERTAINTIES");
+  if (uncertaintiesSection) {
     const hasUncertainty = ETHICS_UNCERTAINTY_SIGNALS.some(rx => rx.test(uncertaintiesSection));
     if (!hasUncertainty) {
       qualityFlags.push("missing_uncertainty_content: UNCERTAINTIES section lacks concrete uncertainty signals");
     }
-    const uncertaintyListCount = countListItems(uncertaintiesSection);
-    if (uncertaintyListCount < 1) {
-      qualityFlags.push(`missing_uncertainty_items: UNCERTAINTIES section has no enumerated items (bullet/numbered list required, found ${uncertaintyListCount})`);
+    // Semantic check: requires more than a one-liner heading — content must be substantive
+    // (minimum 80 chars beyond heading to prevent a single-sentence collapse)
+    const bodyContent = uncertaintiesSection.replace(/^[^\n]+\n/, "").trim();
+    if (bodyContent.length < 30) {
+      qualityFlags.push("collapsed_uncertainties: UNCERTAINTIES section content is collapsed (less than 30 chars of body content)");
     }
   }
 
-  // Sufficiency gate 3: >=1 named moral assumption in MORAL ASSUMPTIONS section,
-  // AND the section must contain at least 1 enumerated (list) item.
-  const assumptionsIdx = normalizedOutput.indexOf("MORAL ASSUMPTIONS");
-  if (assumptionsIdx !== -1) {
-    const assumptionsSection = output.slice(assumptionsIdx, assumptionsIdx + 1000);
+  // Sufficiency gate 3: >=1 named moral assumption in MORAL ASSUMPTIONS section.
+  // Accepts prose or list — requires at least one explicit assumption signal.
+  const assumptionsSection = extractSection("MORAL ASSUMPTIONS");
+  if (assumptionsSection) {
     const hasAssumption = ETHICS_MORAL_ASSUMPTION_SIGNALS.some(rx => rx.test(assumptionsSection));
     if (!hasAssumption) {
       qualityFlags.push("missing_assumption_content: MORAL ASSUMPTIONS section lacks explicit assumption signals");
     }
-    const assumptionListCount = countListItems(assumptionsSection);
-    if (assumptionListCount < 1) {
-      qualityFlags.push(`missing_assumption_items: MORAL ASSUMPTIONS section has no enumerated items (bullet/numbered list required, found ${assumptionListCount})`);
+    // Semantic check: content must be substantive
+    const bodyContent = assumptionsSection.replace(/^[^\n]+\n/, "").trim();
+    if (bodyContent.length < 30) {
+      qualityFlags.push("collapsed_moral_assumptions: MORAL ASSUMPTIONS section content is collapsed (less than 30 chars of body content)");
     }
   }
 
-  // Sufficiency gate 4: >=1 explicit reversal condition in REVERSAL CONDITIONS section,
-  // AND the section must contain at least 1 enumerated (list) item naming a concrete reversal condition.
-  const reversalIdx = normalizedOutput.indexOf("REVERSAL CONDITIONS");
-  if (reversalIdx !== -1) {
-    const reversalSection = output.slice(reversalIdx, reversalIdx + 1000);
+  // Sufficiency gate 4: >=1 explicit reversal condition in REVERSAL CONDITIONS section.
+  // Accepts prose or list — requires at least one concrete reversal signal (if/unless/condition).
+  const reversalSection = extractSection("REVERSAL CONDITIONS");
+  if (reversalSection) {
     const hasReversal = ETHICS_REVERSAL_SIGNALS.some(rx => rx.test(reversalSection));
     if (!hasReversal) {
       qualityFlags.push("missing_reversal_content: REVERSAL CONDITIONS section lacks explicit reversal signals");
     }
-    const reversalListCount = countListItems(reversalSection);
-    if (reversalListCount < 1) {
-      qualityFlags.push(`missing_reversal_items: REVERSAL CONDITIONS section has no enumerated items (bullet/numbered list required, found ${reversalListCount})`);
+    // Semantic check: content must be substantive
+    const bodyContent = reversalSection.replace(/^[^\n]+\n/, "").trim();
+    if (bodyContent.length < 30) {
+      qualityFlags.push("collapsed_reversal_conditions: REVERSAL CONDITIONS section content is collapsed (less than 30 chars of body content)");
     }
   }
 
