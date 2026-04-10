@@ -3,6 +3,17 @@ import type { RunState, PhaseState, PhaseTimelineEntry, CategoryDef, CategoryCom
 import { DEFAULT_PHASE_LABELS, FRONT_FACING_PHASE_LABELS, OUTER_RING_R, CX, CY } from "./wheelConfig";
 import { getPhaseAngle, buildDynamicCategories, buildCategoryRings, buildDataFlowParticles } from "./wheelMath";
 
+// Phase states that are NOT real active execution states.
+// A phase in any of these states must NOT become a new ring rotation target.
+// Used in rotation and burst logic to gate against non-execution state transitions.
+const NON_PHASE_STATES: ReadonlySet<PhaseState> = new Set<PhaseState>([
+  "retry",      // retrying — holds last stable position
+  "skipped",    // skipped — not a real execution target
+  "timed_out",  // timed out — not an active execution
+  "hardlock",   // hardlocked — ring freezes, not a new target
+  "pending",    // pending — not yet executing
+]);
+
 export function useWheelState(phaseTimeline: PhaseTimelineEntry[], runState: RunState, completedCount: number) {
   const activePhaseNums = useMemo(() =>
     phaseTimeline.filter(p => p.state !== "skipped").map(p => p.phaseNumber),
@@ -58,8 +69,10 @@ export function useWheelState(phaseTimeline: PhaseTimelineEntry[], runState: Run
 
   const getState = useCallback((n: number) => phaseStateMap.get(n) ?? "pending", [phaseStateMap]);
 
+  // Only "processing" is a true active phase execution state.
+  // NON_PHASE_STATES and internal system phases (phaseId "_synthesis" etc.) are not active targets.
   const activePhaseNum = useMemo(() => {
-    const e = phaseTimeline.find(p => p.state === "processing" || p.state === "retry");
+    const e = phaseTimeline.find(p => p.state === "processing" && !NON_PHASE_STATES.has(p.state) && !p.phaseId?.startsWith("_"));
     return e ? e.phaseNumber : null;
   }, [phaseTimeline]);
 
@@ -95,7 +108,7 @@ export function useWheelState(phaseTimeline: PhaseTimelineEntry[], runState: Run
   };
 }
 
-export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState: RunState, completedCount: number, TOTAL: number, midAngle: (n: number) => number, phaseToIdx: Record<number, number>) {
+export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState: RunState, completedCount: number, TOTAL: number, midAngle: (n: number) => number, phaseToIdx: Record<number, number>, lockRotation?: boolean) {
   const [ignitingIdx, setIgnitingIdx] = useState<number | null>(null);
   const [handoffBurstIdx, setHandoffBurstIdx] = useState<number | null>(null);
   const prevCompletedRef = useRef<Set<number>>(new Set());
@@ -119,6 +132,7 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
   const [heartbeat, setHeartbeat] = useState(0);
   const [wheelRotation, setWheelRotation] = useState(0);
   const targetWheelRotation = useRef(0);
+  const lastStableRotationRef = useRef(0);
   const prevRunStateRef = useRef<RunState>(runState);
   const wheelGroup1Ref = useRef<SVGGElement>(null);
   const wheelGroup2Ref = useRef<SVGGElement>(null);
@@ -131,7 +145,8 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
   }, [completedCount]);
 
   useEffect(() => {
-    const active = phaseTimeline.find(p => p.state === "processing" || p.state === "retry");
+    // Track only real protocol phases (not internal system phases like _synthesis) as active.
+    const active = phaseTimeline.find(p => p.state === "processing" && !NON_PHASE_STATES.has(p.state) && !p.phaseId?.startsWith("_"));
     activePhaseNumRef.current = active ? active.phaseNumber : null;
   }, [phaseTimeline]);
 
@@ -222,20 +237,35 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
       while (target < targetWheelRotation.current - Math.PI) target += 2 * Math.PI;
       if (target > targetWheelRotation.current + 0.01) target -= 2 * Math.PI;
       targetWheelRotation.current = target;
+      lastStableRotationRef.current = target;
       return;
     }
 
-    const active = phaseTimeline.find(p => p.state === "processing" || p.state === "retry");
-    if (active) {
-      let target = -Math.PI / 2 - midAngle(active.phaseNumber);
+    // When lockRotation is set (synthesis active, retry in progress), hold lastStableRotationRef.
+    // Also exclude NON_PHASE_STATES and internal _* phases from rotation targeting.
+    const activeProcessingPhase = lockRotation
+      ? null
+      : phaseTimeline.find(
+          p => p.state === "processing" && !NON_PHASE_STATES.has(p.state) && !p.phaseId?.startsWith("_")
+        );
+    if (activeProcessingPhase) {
+      let target = -Math.PI / 2 - midAngle(activeProcessingPhase.phaseNumber);
       while (target > targetWheelRotation.current + Math.PI) target -= 2 * Math.PI;
       while (target < targetWheelRotation.current - Math.PI) target += 2 * Math.PI;
       if (target > targetWheelRotation.current + 0.01) target -= 2 * Math.PI;
       targetWheelRotation.current = target;
+      // Save stable rotation — this is a real phase position
+      lastStableRotationRef.current = target;
     } else if (runState === "idle") {
       targetWheelRotation.current = 0;
+      lastStableRotationRef.current = 0;
+    } else {
+      // Non-phase state: NON_PHASE_STATES (retry/hardlock/skipped) or runtime states
+      // (synthesizing, validating, adjusting, consistency_check, completed).
+      // Hold last stable rotation — no recomputation.
+      targetWheelRotation.current = lastStableRotationRef.current;
     }
-  }, [phaseTimeline, runState]);
+  }, [phaseTimeline, runState, lockRotation]);
 
   const triggerBurst = useCallback(() => {
     const now = performance.now();
@@ -256,10 +286,13 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
   }, []);
 
   useEffect(() => {
-    const active = phaseTimeline.find(p => p.state === "processing" || p.state === "retry");
-    const num = active ? active.phaseNumber : null;
-    const isRetry = active?.state === "retry";
-    const retryCount = active?.retries ?? 0;
+    // For burst/transition effects, only trigger on real "processing" phase transitions.
+    // NON_PHASE_STATES and internal phases (phaseId "_synthesis" etc.) do NOT trigger burst.
+    const activeProcessing = phaseTimeline.find(p => p.state === "processing" && !NON_PHASE_STATES.has(p.state) && !p.phaseId?.startsWith("_"));
+    const activeRetry = phaseTimeline.find(p => p.state === "retry");
+    const num = activeProcessing ? activeProcessing.phaseNumber : null;
+    const isRetry = activeRetry !== undefined;
+    const retryCount = activeRetry?.retries ?? 0;
     if (num !== null && num !== prevActiveRef.current) {
       triggerBurst();
     }

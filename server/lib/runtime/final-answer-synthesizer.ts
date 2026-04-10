@@ -6244,3 +6244,60 @@ export async function synthesizeWithContradictionDetection(input: SynthesisInput
 
   return result;
 }
+
+// synthesizeRecoveryScenario generates a complete, real Scenario B decision analysis via LLM.
+// Called by the ADES recovery path when a recoverable contradiction is detected between two options.
+// This produces genuine synthesized reasoning for the alternative scenario — not a placeholder.
+export async function synthesizeRecoveryScenario(params: {
+  originalUserInput: string;
+  scenarioAOutput: string;
+  scenarioAOption: string;
+  scenarioBOption: string;
+  timeoutMs?: number;
+}): Promise<string> {
+  const { originalUserInput, scenarioAOutput, scenarioAOption, scenarioBOption, timeoutMs = 90_000 } = params;
+
+  const systemPrompt = [
+    "You are a decision synthesis engine. You receive a user's decision question, a full analysis for one scenario (Scenario A), and must generate a complete, standalone decision analysis for an alternative scenario (Scenario B).",
+    "",
+    "Your output must follow the exact same structural format as Scenario A (Decision, Why This Is the Right Call, Main Risk, What To Do Next). Be specific to the alternative option. Do not reference Scenario A in your output — this is a standalone analysis.",
+    "",
+    "Write as if producing the primary recommendation for this scenario. Be direct, concrete, and decisive.",
+  ].join("\n");
+
+  const prompt = [
+    `USER QUESTION: ${originalUserInput}`,
+    "",
+    `SCENARIO A OPTION (already analyzed): ${scenarioAOption}`,
+    `SCENARIO B OPTION (generate analysis for this): ${scenarioBOption}`,
+    "",
+    "SCENARIO A OUTPUT (for context on what has already been covered):",
+    scenarioAOutput.slice(0, 2000),
+    "",
+    `Now write a complete decision analysis for: ${scenarioBOption}`,
+    "",
+    "Use this exact structure:",
+    "Decision",
+    "[State the decision clearly for this path]",
+    "",
+    "Why This Is the Right Call",
+    "[Explain the reasoning specific to this option]",
+    "",
+    "Main Risk",
+    "[State the primary risk for this path]",
+    "",
+    "What To Do Next",
+    "[Concrete immediate action for this path]",
+  ].join("\n");
+
+  try {
+    const result = await callSynthesis(prompt, systemPrompt, 2000, timeoutMs);
+    const text = result.output?.trim();
+    if (!text) return `[Scenario B synthesis for "${scenarioBOption}" did not produce output — resubmit to retry]`;
+    return text;
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`[RECOVERY-SCENARIO-B] Synthesis failed for "${scenarioBOption}": ${msg}`);
+    return `[Scenario B synthesis for "${scenarioBOption}" failed: ${msg}. Resubmit to retry.]`;
+  }
+}

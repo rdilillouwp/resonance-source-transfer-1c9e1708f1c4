@@ -26,13 +26,17 @@ interface ProtocolRingSegmentsProps {
   wheelRotation: number;
   hardlockSeize: boolean;
   energyLevel: number;
+  // Task #598: heartbeat for smooth active-segment opacity pulse (0–1 cycling value)
+  heartbeat?: number;
 }
 
 export function ProtocolRingSegments({
   runState, total, activePhaseNums, getState,
   ignitingIdx, handoffBurstIdx, wheelRotation,
-  hardlockSeize, energyLevel,
+  hardlockSeize, energyLevel, heartbeat = 0,
 }: ProtocolRingSegmentsProps) {
+  // Task #598: pulse active segment opacity using heartbeat (0–1 cycling)
+  const pulseFactor = 0.65 + Math.sin(heartbeat * 2 * Math.PI) * 0.2;
   return (
     <>
       {Array.from({ length: total }, (_, i) => {
@@ -60,11 +64,12 @@ export function ProtocolRingSegments({
         const oR = PHASE_RING_OUTER_R - 1, iR = PHASE_RING_INNER_R + 1;
 
         let segColor = "transparent", segOp = 0;
-        if (isActive) { segColor = "#00e5ff"; segOp = 0.15; }
-        if (isRetry) { segColor = "#F97316"; segOp = 0.12; }
+        // Task #598: active segment pulses with heartbeat; retry pulses with slight phase offset
+        if (isActive) { segColor = "#00e5ff"; segOp = 0.13 * pulseFactor; }
+        if (isRetry) { segColor = "#F97316"; segOp = 0.10 * pulseFactor; }
         if (isComplete) { segColor = "#00b8d4"; segOp = 0.05; }
         if (isError) { segColor = "#8B0000"; segOp = 0.14; }
-        if (isIgniting) { segColor = "#00e5ff"; segOp = 0.22; }
+        if (isIgniting) { segColor = "#00e5ff"; segOp = 0.22 * pulseFactor; }
         if (handNearThisPhase && runState === "running" && !isActive && !isComplete && !isError) {
           segColor = "#00e5ff"; segOp = 0.04;
         }
@@ -89,13 +94,17 @@ export function ProtocolRingSegments({
 
             {isActive && (
               <>
+                {/* Task #598: Arc surge — outer arc stroke width and opacity pulse with heartbeat */}
                 <path
                   d={`M ${CX + oR * Math.cos(sa1)} ${CY + oR * Math.sin(sa1)} A ${oR} ${oR} 0 0 1 ${CX + oR * Math.cos(sa2)} ${CY + oR * Math.sin(sa2)}`}
                   fill="none" stroke="#00e5ff"
-                  style={{ filter: "drop-shadow(0 0 6px rgba(0,229,255,0.8))" }} className="cog-active-arc" />
+                  strokeWidth={1.5 + pulseFactor * 0.8}
+                  strokeOpacity={0.55 + pulseFactor * 0.30}
+                  style={{ filter: `drop-shadow(0 0 ${4 + pulseFactor * 4}px rgba(0,229,255,${0.5 + pulseFactor * 0.4}))` }}
+                  className="cog-active-arc" />
                 <path
                   d={`M ${CX + iR * Math.cos(sa1)} ${CY + iR * Math.sin(sa1)} A ${iR} ${iR} 0 0 1 ${CX + iR * Math.cos(sa2)} ${CY + iR * Math.sin(sa2)}`}
-                  fill="none" stroke="#00e5ff" strokeWidth="1.5" strokeOpacity="0.1"
+                  fill="none" stroke="#00e5ff" strokeWidth="1.5" strokeOpacity={0.06 + pulseFactor * 0.08}
                   style={{ filter: "drop-shadow(0 0 2px rgba(0,229,255,0.5))" }} className="cog-active-arc-inner" />
               </>
             )}
@@ -223,11 +232,11 @@ export function ProgressArc({ completedCount, total, runState, synthesizing }: {
   if (completedCount <= 0) return null;
   const r = PHASE_RING_OUTER_R + 3;
   const startA = -Math.PI / 2;
-  const progressFraction = synthesizing
-    ? 1
-    : runState === "running"
-    ? Math.min((completedCount + 0.5) / total, 1)
-    : completedCount / total;
+  // Use server-authoritative completedCount/total directly (effectiveTotalPhases includes synthesis as real phase N+1).
+  // Do NOT force progressFraction=1 during synthesis — that would show 100% before synthesis completes.
+  const progressFraction = runState === "running"
+    ? Math.min((completedCount + 0.5) / Math.max(total, 1), 1)
+    : Math.min(completedCount / Math.max(total, 1), 1);
   const endA = startA + progressFraction * 2 * Math.PI;
   const large = progressFraction > 0.5 ? 1 : 0;
   const strokeColor = synthesizing ? "#cfa45c" : runState === "completed" ? "#00b8d4" : "#00e5ff";

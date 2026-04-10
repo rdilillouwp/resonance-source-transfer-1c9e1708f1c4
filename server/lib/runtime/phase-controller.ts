@@ -610,12 +610,19 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
     });
     _synthPhaseExecId = _synthExec.id;
     console.log(`[SYNTHESIS] Session ${sessionId}: Created _synthesis phase execution (id=${_synthPhaseExecId})`);
+    try {
+      const routeSession = await storage.getSession(sessionId);
+      const existingRoute: string[] = routeSession?.phaseRoute ?? [];
+      if (!existingRoute.includes("_synthesis")) {
+        await storage.updateSessionPhaseRoute(sessionId, [...existingRoute, "_synthesis"]);
+      }
+    } catch (routeErr: unknown) {
+      console.warn(`[SYNTHESIS] Session ${sessionId}: Failed to append _synthesis to phaseRoute:`, routeErr instanceof Error ? routeErr.message : String(routeErr));
+    }
   } catch (synthExecCreateErr: unknown) {
     console.warn(`[SYNTHESIS] Session ${sessionId}: Failed to create _synthesis phase exec:`, synthExecCreateErr instanceof Error ? synthExecCreateErr.message : String(synthExecCreateErr));
   }
 
-  // Task #521: Emit "synthesizing" state immediately before synthesis begins.
-  // This is the second authoritative delivery lifecycle state.
   await storage.updateSessionAdaptiveIntelligence(sessionId, { deliveryState: "synthesizing" as DeliveryState });
 
   try {
@@ -1589,12 +1596,71 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
 
     adesResult = { ...enforcement, decisionMode };
 
-    if (enforcement.passed && adesOutput !== adesTargetOutput) {
+    if (enforcement.adesRecovery) {
+      const recovery = enforcement.adesRecovery;
+      const conflictingOptions = recovery.conflictingOptions ?? [];
+      console.log(`[ADES] Session ${sessionId}: Recoverable contradiction — mode=${recovery.mode} conflictingOptions=${conflictingOptions.join(" vs ")}`);
+      try {
+        const currentSynthOutput = (await storage.getSession(sessionId))?.synthesizedOutput ?? adesOutput;
+        const hasScenarioHeaders = /^##?\s*scenario\s+[ab]:?\s*/im.test(currentSynthOutput);
+        if (!hasScenarioHeaders && conflictingOptions.length >= 1) {
+          const optionA = conflictingOptions[0] ?? "Option A";
+          const optionB = conflictingOptions[1] ?? "Option B";
+          const { synthesizeRecoveryScenario } = await import("./final-answer-synthesizer");
+          const scenarioBContent = await synthesizeRecoveryScenario({
+            originalUserInput: userInput || "",
+            scenarioAOutput: currentSynthOutput.trim(),
+            scenarioAOption: optionA,
+            scenarioBOption: optionB,
+          });
+          const reshapedOutput = [
+            `## Scenario A: ${optionA}`,
+            "",
+            currentSynthOutput.trim(),
+            "",
+            `## Scenario B: ${optionB}`,
+            "",
+            scenarioBContent,
+          ].join("\n");
+          await storage.updateSessionSynthesizedOutput(sessionId, reshapedOutput);
+          await storage.updateSessionAdaptiveIntelligence(sessionId, { publicDecisionOutput: reshapedOutput });
+          console.log(`[ADES] Session ${sessionId}: Scenario A/B generated (conflictingOptions: ${conflictingOptions.join(", ")})`);
+        }
+
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          adesRecovery: {
+            mode: recovery.mode,
+            scenarioSplitRequired: recovery.scenarioSplitRequired,
+            conflictingOptions,
+            detectedAt: new Date().toISOString(),
+          },
+        });
+        await storage.createAuditLog({
+          sessionId,
+          action: "ades_recovery_routed",
+          details: {
+            mode: recovery.mode,
+            conflictingOptions,
+            scenarioSplitRequired: recovery.scenarioSplitRequired,
+            outputReshaped: !hasScenarioHeaders && conflictingOptions.length >= 1,
+          },
+        });
+      } catch (recoveryErr) {
+        console.warn(`[ADES] Session ${sessionId}: Failed to persist adesRecovery metadata:`, recoveryErr instanceof Error ? recoveryErr.message : String(recoveryErr));
+      }
+    }
+
+    if (enforcement.passed && !enforcement.adesRecovery && adesOutput !== adesTargetOutput) {
       await storage.updateSessionSynthesizedOutput(sessionId, adesOutput);
       console.log(`[ADES] Session ${sessionId}: Output repaired in ${enforcement.attempts} attempt(s)`);
-    } else if (!enforcement.passed && enforcement.hardFailCap) {
+    } else if (!enforcement.passed && enforcement.hardFailCap && !enforcement.adesRecovery) {
+      // Only persist hard-fail blob when there is no recoverable recovery signal.
+      // When adesRecovery is set, the scenario-split output was already written above
+      // and must not be overwritten by the enforcement failure text.
       await storage.updateSessionSynthesizedOutput(sessionId, adesOutput);
       console.error(`[ADES] Session ${sessionId}: Hard-fail cap after ${enforcement.attempts} attempts — hard-fail output persisted`);
+    } else if (!enforcement.passed && enforcement.hardFailCap && enforcement.adesRecovery) {
+      console.log(`[ADES] Session ${sessionId}: Hard-fail cap with adesRecovery set — skipping hard-fail blob write; scenario-split output retained`);
     } else if (enforcement.passed) {
       console.log(`[ADES] Session ${sessionId}: Synthesized output passed all 7 validity checks in ${enforcement.attempts} attempt(s)`);
     }
@@ -1636,7 +1702,7 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
       if (publicEnforcement.passed && adesPublicOutput !== currentPublicDecisionOutput) {
         await storage.updateSessionAdaptiveIntelligence(sessionId, { publicDecisionOutput: adesPublicOutput });
         console.log(`[ADES] Session ${sessionId}: publicDecisionOutput repaired in ${publicEnforcement.attempts} attempt(s)`);
-      } else if (!publicEnforcement.passed && publicEnforcement.hardFailCap) {
+      } else if (!publicEnforcement.passed && publicEnforcement.hardFailCap && !publicEnforcement.adesRecovery) {
         const hardFailPublicOutput = [
           "DECISION: Output cannot be delivered — enforcement failure",
           "",
@@ -1651,6 +1717,8 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
         ].join("\n");
         await storage.updateSessionAdaptiveIntelligence(sessionId, { publicDecisionOutput: hardFailPublicOutput });
         console.error(`[ADES] Session ${sessionId}: publicDecisionOutput hard-fail cap — structured hard-fail output written for delivery`);
+      } else if (!publicEnforcement.passed && publicEnforcement.hardFailCap && publicEnforcement.adesRecovery) {
+        console.log(`[ADES] Session ${sessionId}: publicDecisionOutput hard-fail with adesRecovery — scenario-split output retained`);
       } else if (publicEnforcement.passed) {
         console.log(`[ADES] Session ${sessionId}: publicDecisionOutput passed all 7 checks in ${publicEnforcement.attempts} attempt(s)`);
       }

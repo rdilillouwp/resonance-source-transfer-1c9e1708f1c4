@@ -5,7 +5,9 @@ import { Shield, Lock, Loader2, CheckCircle2, AlertTriangle, ImageIcon, FileText
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { DiffPanel } from "@/components/diff-panel";
-import { buildProtocolOutputSections, buildExportTraceLines, triggerTextDownload, toAsciiSafe } from "@/lib/export-utils";
+import { triggerTextDownload } from "@/lib/export-utils";
+import { buildFullRunReport, buildTxtFromReport } from "@/lib/buildFullRunReport";
+import { exportFullRunPdf } from "@/lib/exportFullRunPdf";
 import { PhaseBreakdownSection } from "./phase-components";
 import { StructureStreamPanel } from "./live-structure-stream";
 import type { PublicStatus, RunState, PhaseTimelineEntry, ResultTab, StructureInteractionSignal } from "./types";
@@ -631,71 +633,25 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
 
 
       {showSection("actions") && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && sessionId && (
-        <div className="flex gap-2" data-testid="results-actions">
+        <div className="flex flex-col gap-2" data-testid="results-actions">
+          <button
+            data-testid="button-export-full-report-pdf"
+            onClick={() => {
+              const report = buildFullRunReport({ sessionId, userInput, status, runState });
+              exportFullRunPdf(report);
+            }}
+            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-mono transition-all duration-200 hover:opacity-80"
+            style={{ background: "rgba(0,229,255,0.10)", border: "1px solid rgba(0,229,255,0.25)", color: "rgba(0,229,255,1)" }}
+          >
+            <FileText className="w-3.5 h-3.5" /> Export Full Report
+          </button>
+          <div className="flex gap-2">
           <button
             data-testid="button-export-report"
             onClick={() => {
+              const report = buildFullRunReport({ sessionId, userInput, status, runState });
+              const doc = buildTxtFromReport(report);
               const proof = status?.proof;
-              const timestamp = new Date().toISOString();
-              const execStatus = runState === "completed" && (status?.outputStatus === "delivered" || !status?.outputStatus) ? "COMPLETE"
-                : runState === "completed" && status?.outputStatus === "withheld" ? "WITHHELD"
-                : runState === "completed" && status?.outputStatus === "partial" ? "PARTIAL"
-                : runState === "completed" ? "COMPLETE"
-                : "BLOCKED";
-
-              const reportLines: string[] = [
-                "=================================================================",
-                "RESONANCE - ANALYSIS REPORT",
-                "=================================================================",
-                "",
-                "=== SESSION HEADER ===",
-                "",
-                `Session ID:        ${sessionId}`,
-                `Timestamp:         ${timestamp}`,
-                `Status:            ${execStatus}`,
-                ...(proof?.runId ? [`Run ID:            ${proof.runId}`] : []),
-                ...(proof?.protocolVersion ? [`Version:           ${proof.protocolVersion}`] : []),
-                ...(status?.provider ? [`Provider:          ${status.provider}`] : []),
-                `Completion:        ${status?.integrityScore != null ? `${status.integrityScore}%` : "Pending"}`,
-                `Steps:             ${status?.completedCount ?? "?"}/${status?.routePhaseCount ?? "?"}`,
-                `Quality Gate:      ${runState === "completed" ? "PASS" : "INCOMPLETE"}`,
-                "",
-              ];
-
-              reportLines.push("=== USER INPUT ===");
-              reportLines.push("");
-              if (userInput && userInput.trim()) {
-                reportLines.push(toAsciiSafe(userInput.trim()));
-              } else {
-                reportLines.push("[No input recorded]");
-              }
-              reportLines.push("");
-
-              reportLines.push("=== PROTOCOL OUTPUT ===");
-              reportLines.push("");
-              const cleanOut = parseDepthPreview(status?.protocolOutput).cleanOutput;
-              if (cleanOut) {
-                reportLines.push(...buildProtocolOutputSections(cleanOut));
-              } else {
-                reportLines.push("[Output not available or withheld]");
-              }
-              reportLines.push("");
-
-              reportLines.push("=== EXECUTION TRACE ===");
-              reportLines.push("");
-              reportLines.push(...buildExportTraceLines(
-                (status?.phaseTimeline as PhaseTimelineEntry[] | undefined) ?? [],
-                runState === "completed" ? "completed" : "incomplete"
-              ));
-              reportLines.push("");
-
-              reportLines.push("=================================================================");
-              reportLines.push("Generated by RESONANCE Protocol Runtime Engine");
-              reportLines.push("This system is engineered for structured, high-confidence");
-              reportLines.push("analysis with built-in validation layers.");
-              reportLines.push("=================================================================");
-
-              const doc = reportLines.join("\n");
               triggerTextDownload(doc, `resonance-report-${proof?.runId || sessionId}.txt`);
             }}
             className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-mono transition-all duration-200 hover:opacity-80"
@@ -711,6 +667,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           >
             <ScrollText className="w-3.5 h-3.5" /> View Full Session
           </a>
+          </div>
         </div>
       )}
 

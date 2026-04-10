@@ -29,6 +29,7 @@ export interface CircularProtocolEngineProps {
   size?: number;
   onCenterClick?: () => void;
   synthesizing?: boolean;
+  lockRotation?: boolean;
   elapsedSeconds?: number;
   etaSecs?: number | "calculating" | "imminent" | null;
   onTiersChange?: (tiers: ConeTier[]) => void;

@@ -12742,13 +12742,19 @@ Be specific about content differences, not process details. Do not mention inter
       const sessionPhaseRoute: string[] = hasExplicitRoute ? session.phaseRoute! : ALL_PHASE_IDS;
       const sessionRouteProfile = session.routeProfile || (hasExplicitRoute ? "full" : "derived");
       const executedPhaseCount = passedPhases.length;
-      const totalPhases = sessionPhaseRoute.length;
+      // Exclude internal system phases (e.g. _synthesis) from regular protocol phase count.
+      // _synthesis is appended to phaseRoute when synthesis begins in phase-controller.ts.
+      const protocolPhaseRoute = sessionPhaseRoute.filter(id => !id.startsWith("_"));
+      const totalPhases = protocolPhaseRoute.length;
       const completedCount = Math.min(completedPhases.length, totalPhases);
       if (passedPhases.length > totalPhases) {
         console.error(`[STATUS-ENDPOINT] Invariant violation: session ${sessionId} has ${passedPhases.length} passed phases but canonical routePhaseCount=${totalPhases} — phaseRoute is stale`);
       }
 
-      const effectiveTotalPhases = synthPhaseExec ? totalPhases + 1 : totalPhases;
+      // Synthesis is always the terminal phase (N+1). _synthesis is appended to phaseRoute
+      // in phase-controller.ts when synthesis begins; the +1 override covers the brief window
+      // before that write lands so completedCount never prematurely reaches totalPhases.
+      const effectiveTotalPhases = totalPhases > 0 ? totalPhases + 1 : totalPhases;
       const effectiveCompletedCount = synthPhaseExec?.status === "passed" ? completedCount + 1 : completedCount;
 
       let status: "running" | "completed" | "completed_with_errors" | "finalizing" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" | "cancelled" | "failed" = "running";
@@ -12762,15 +12768,16 @@ Be specific about content differences, not process details. Do not mention inter
       else if (session.status === "failed") status = "failed";
 
       const phaseExecMap = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
-      const isPsychRoute = sessionPhaseRoute.some(id => id.startsWith("psych_"));
+      const isPsychRoute = protocolPhaseRoute.some(id => id.startsWith("psych_"));
       const isSubRoute = sessionRouteProfile !== "full" || isPsychRoute;
       const isTerminalSession = ["completed", "completed_with_errors", "finalizing", "hardlocked", "hardlocked_reviewable", "knowledge_gap", "cancelled", "failed"].includes(session.status);
-      const executedPhaseIds = new Set(phaseExecutions.map(pe => pe.phaseId));
+      // Only regular protocol phase IDs in executed set (no internal _* phases)
+      const executedPhaseIds = new Set(regularPhaseExecutions.map(pe => pe.phaseId));
       const effectiveTimelineIds = isTerminalSession && executedPhaseIds.size > 0
-        ? sessionPhaseRoute.filter(id => executedPhaseIds.has(id))
-        : (isSubRoute ? sessionPhaseRoute : ALL_PHASE_IDS);
+        ? protocolPhaseRoute.filter(id => executedPhaseIds.has(id))
+        : (isSubRoute ? protocolPhaseRoute : ALL_PHASE_IDS);
       const phaseTimeline = effectiveTimelineIds.map((phaseId) => {
-        const inRoute = sessionPhaseRoute.includes(phaseId);
+        const inRoute = protocolPhaseRoute.includes(phaseId);
         const exec = phaseExecMap.get(phaseId);
         const canonicalOrdinal = ALL_PHASE_IDS.indexOf(phaseId) + 1;
         const phaseNumber = canonicalOrdinal > 0 ? canonicalOrdinal : 0;
@@ -12781,7 +12788,7 @@ Be specific about content differences, not process details. Do not mention inter
         }
 
         if (!exec) {
-          const routeIdx = sessionPhaseRoute.indexOf(phaseId);
+          const routeIdx = protocolPhaseRoute.indexOf(phaseId);
           const isNext = routeIdx === currentPhase;
           return {
             phaseNumber,
@@ -12804,6 +12811,20 @@ Be specific about content differences, not process details. Do not mention inter
 
         return { phaseNumber, phaseId, label, state: phaseState, retries: exec.retries, externalConstraintRetries: exec.externalConstraintRetries ?? 0 };
       });
+
+      if (synthPhaseExec) {
+        const synthState = synthPhaseExec.status === "passed" ? "complete" as const
+          : synthPhaseExec.status === "executing" ? "processing" as const
+          : "pending" as const;
+        phaseTimeline.push({
+          phaseNumber: totalPhases + 1,
+          phaseId: "_synthesis",
+          label: "Synthesizing Final Answer",
+          state: synthState,
+          retries: synthPhaseExec.retries ?? 0,
+          externalConstraintRetries: 0,
+        });
+      }
 
       // Derive output status before timeline so it can be referenced safely
       const aiDataForCompletion = (session.adaptiveIntelligence as Record<string, any>) || {};

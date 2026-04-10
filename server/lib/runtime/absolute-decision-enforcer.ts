@@ -87,6 +87,13 @@ export interface AdesStructuredOutput {
   primaryFailureRisk: string;
 }
 
+export interface AdesRecoverySignal {
+  recoverableConflict: true;
+  scenarioSplitRequired: boolean;
+  conflictingOptions: string[];
+  mode: "scenario_split";
+}
+
 export interface AdesEnforcementResult {
   passed: boolean;
   decisionMode: AdesDecisionMode;
@@ -102,6 +109,7 @@ export interface AdesEnforcementResult {
   fallbackParserUsed?: boolean;
   contradictionDetected?: boolean;
   hardFailPayload?: AdesHardFailPayload;
+  adesRecovery?: AdesRecoverySignal;
 }
 
 // ── Task #591: New types ──────────────────────────────────────────────────────
@@ -1502,6 +1510,66 @@ async function repairOutput(
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+// TASK #598 — ADES CONTRADICTION RECOVERY ROUTING
+//
+// Detects if a contradictory decision space is recoverable (multi-scenario
+// analysis like "walk away vs restructure") vs unrecoverable (internally
+// incoherent input). Only AVAILABLE_PROHIBITED_OVERLAP is recoverable —
+// all other contradiction codes indicate structural input problems.
+// ═══════════════════════════════════════════════════════════════════════════
+
+const MULTI_SCENARIO_PATTERNS: RegExp[] = [
+  /\bwalk\s+away\b.*\brestructur/i,
+  /\brestructur.*\bwalk\s+away\b/i,
+  /\bstay\b.*\bor\b.*\bleave\b/i,
+  /\bleave\b.*\bor\b.*\bstay\b/i,
+  /\bif\s+(?:not\s+)?(?:we|i|you)\b.*\bwhat\b/i,
+  /\bscenario\s+[a-z]?\b/i,
+  /\boption\s+[12abAB]\b/i,
+  /\balternative(?:ly)?\b.*\bif\b/i,
+  /\bif\s+(?:yes|no)\b.*\b(?:then|what|how)\b/i,
+  /\b(?:compare|weigh|evaluate)\b.*\b(?:vs\.?|versus|against|or)\b/i,
+  /\b(?:either|whether)\b.*\bor\b.*\b(?:and if not|if not|otherwise)\b/i,
+  /\bwhat (?:if|would happen if)\b.*\band\s+(?:what )?if\s+(?:not|we don.t|it doesn.t)\b/i,
+];
+
+const UNRECOVERABLE_CONTRADICTION_CODES = new Set([
+  "CLOSED_CHOICE_EMPTY_AVAILABLE",
+  "CLOSED_CHOICE_NO_VALID_AVAILABLE",
+  "MOSTLY_UNKNOWN_ACTIONS",
+]);
+
+function detectRecoverableContradiction(
+  userInput: string,
+  contradictionCodes: string[],
+  decisionSpace: AdesDecisionSpace,
+): { recoverable: boolean; conflictingOptions: string[] } {
+  // Unrecoverable contradiction codes — never attempt recovery
+  const hasUnrecoverable = contradictionCodes.some(c => UNRECOVERABLE_CONTRADICTION_CODES.has(c));
+  if (hasUnrecoverable) return { recoverable: false, conflictingOptions: [] };
+
+  // Only AVAILABLE_PROHIBITED_OVERLAP can be a recoverable multi-scenario contradiction
+  const hasOverlap = contradictionCodes.includes("AVAILABLE_PROHIBITED_OVERLAP");
+  if (!hasOverlap) return { recoverable: false, conflictingOptions: [] };
+
+  // Check user input for multi-scenario patterns
+  const isMultiScenario = MULTI_SCENARIO_PATTERNS.some(p => p.test(userInput));
+  if (!isMultiScenario) return { recoverable: false, conflictingOptions: [] };
+
+  // Collect the conflicting option labels from the decision space
+  const allProhibited = new Set([
+    ...decisionSpace.normalizedExplicitlyProhibitedActions,
+    ...decisionSpace.normalizedImplicitlyProhibitedActions,
+  ]);
+  const conflicting = decisionSpace.availableOptions.filter((_opt, i) => {
+    const norm = decisionSpace.normalizedAvailableActions[i];
+    return norm && norm !== "unknown" && allProhibited.has(norm);
+  });
+
+  return { recoverable: true, conflictingOptions: conflicting };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 // TASK #590 — DETERMINISTIC C3 RUNTIME GATE
 //
 // This is the hard enforcement layer. It runs AFTER the LLM validity check
@@ -1574,6 +1642,8 @@ export async function runAdesEnforcement(
   let lastChecks: AdesValidityCheckResult[] = [];
   // Memoized output fields from the last attempt — avoids re-extracting the same output twice
   let lastOutputFields: ExtractedOutputFields | null = null;
+  // Task #598: recovery signal for recoverable contradictions — attached to enforcement result
+  let pendingAdesRecovery: AdesRecoverySignal | undefined;
 
   // ── Task #591: Deterministic-first extraction with caching ───────────────
   const userInputHash = computeUserInputHash(userInput);
@@ -1662,75 +1732,112 @@ export async function runAdesEnforcement(
   if (effectiveDecisionSpace) {
     const contradictionResult = validateDecisionSpaceConsistency(effectiveDecisionSpace);
     if (contradictionResult.hasContradiction) {
-      contradictionDetected = true;
-      incrementTelemetry({ hardFailReason: "DECISION_SPACE_CONTRADICTION", contradiction: true });
-      const contradictionOutput = [
-        "ADES HARD FAIL — CONTRADICTION DETECTED",
-        "",
-        "The extracted decision space contains a contradiction: one or more actions appear in both the available action set and the prohibited action set.",
-        "ADES cannot enforce a coherent decision envelope against contradictory constraints.",
-        "The decision space must be re-derived from non-contradictory input before enforcement can proceed.",
-      ].join("\n");
+      // Task #598: classify contradiction before deciding hard-fail vs recovery routing
+      const recoveryCheck = detectRecoverableContradiction(
+        userInput,
+        contradictionResult.contradictionCodes,
+        effectiveDecisionSpace,
+      );
 
-      const hardFailPayload: AdesHardFailPayload = {
-        reason: "DECISION_SPACE_CONTRADICTION",
-        decisionSpaceVersion: DECISION_SPACE_VERSION,
-        normalizationVersion: NORMALIZATION_VERSION,
-        c3ValidationVersion: C3_VALIDATION_VERSION,
-        source: decisionSpaceSource,
-        confidence: effectiveDecisionSpace.extractionConfidence,
-        normalizedDecision: null,
-        contradictionCodes: contradictionResult.contradictionCodes,
-        availableActions: effectiveDecisionSpace.normalizedAvailableActions,
-        prohibitedActions: [
-          ...effectiveDecisionSpace.normalizedExplicitlyProhibitedActions,
-          ...effectiveDecisionSpace.normalizedImplicitlyProhibitedActions,
-        ],
-        retryCount: 0,
-      };
+      if (recoveryCheck.recoverable) {
+        // Recoverable contradiction: multi-scenario input (walk away vs restructure, etc.)
+        // Do NOT hard-fail. Pass through with adesRecovery signal attached.
+        // Synthesis will consume this signal and format output as Scenario A / Scenario B.
+        const recoverySignal: AdesRecoverySignal = {
+          recoverableConflict: true,
+          scenarioSplitRequired: true,
+          conflictingOptions: recoveryCheck.conflictingOptions,
+          mode: "scenario_split",
+        };
+        incrementTelemetry({ contradiction: true });
+        console.log(`[ADES] Session ${sessionId}: Recoverable contradiction detected — scenario_split routing active. Options: [${recoveryCheck.conflictingOptions.join(", ")}]`);
 
-      const enforcement: AdesEnforcementResult = {
-        passed: false,
-        decisionMode: "HIGH_STAKES_CONSTRAINED_DECISION",
-        attempts: 0,
-        hardFailCap: true,
-        validityChecks: [{
-          check: "ADES Contradiction Gate",
-          passed: false,
-          reason: `Decision space contradiction: ${contradictionResult.contradictionCodes.join(", ")}`,
-          failureCode: "ADES_CONTRADICTION",
-        }],
-        structuredOutput: null,
-        failedChecks: ["ADES Contradiction Gate"],
-        dominantConstraintVerified: false,
-        multiLayerParityPassed: false,
-        rejectionReason: "Contradictory decision-space extraction — enforcement aborted",
-        decisionSpace: effectiveDecisionSpace,
-        fallbackParserUsed,
-        contradictionDetected: true,
-        hardFailPayload,
-      };
+        if (sessionId) {
+          await logSessionEvent(sessionId, "ades_contradiction_recoverable", {
+            userInputHash,
+            source: decisionSpaceSource,
+            contradictionCodes: contradictionResult.contradictionCodes,
+            conflictingOptions: recoveryCheck.conflictingOptions,
+            recovery: "scenario_split",
+          }).catch(() => {});
+        }
 
-      if (sessionId) {
-        await logSessionEvent(sessionId, "ades_enforcement_contradiction", {
-          userInputHash,
+        // Continue to main enforcement loop with adesRecovery attached.
+        // Pass through to the while loop — output is validated normally.
+        // The recovery signal is returned with the enforcement result to guide synthesis.
+        pendingAdesRecovery = recoverySignal;
+      } else {
+        // Unrecoverable: hard-fail as before
+        contradictionDetected = true;
+        incrementTelemetry({ hardFailReason: "DECISION_SPACE_CONTRADICTION", contradiction: true });
+        const contradictionOutput = [
+          "ADES HARD FAIL — CONTRADICTION DETECTED",
+          "",
+          "The extracted decision space contains a contradiction: one or more actions appear in both the available action set and the prohibited action set.",
+          "ADES cannot enforce a coherent decision envelope against contradictory constraints.",
+          "The decision space must be re-derived from non-contradictory input before enforcement can proceed.",
+        ].join("\n");
+
+        const hardFailPayload: AdesHardFailPayload = {
+          reason: "DECISION_SPACE_CONTRADICTION",
           decisionSpaceVersion: DECISION_SPACE_VERSION,
           normalizationVersion: NORMALIZATION_VERSION,
           c3ValidationVersion: C3_VALIDATION_VERSION,
           source: decisionSpaceSource,
-          cacheHit,
-          confidence: effectiveDecisionSpace?.extractionConfidence ?? "unknown",
-          decisionScopeType: effectiveDecisionSpace?.decisionScopeType,
-          normalizedAvailableActions: effectiveDecisionSpace?.normalizedAvailableActions ?? [],
-          normalizedExplicitlyProhibitedActions: effectiveDecisionSpace?.normalizedExplicitlyProhibitedActions ?? [],
-          normalizedImplicitlyProhibitedActions: effectiveDecisionSpace?.normalizedImplicitlyProhibitedActions ?? [],
+          confidence: effectiveDecisionSpace.extractionConfidence,
+          normalizedDecision: null,
           contradictionCodes: contradictionResult.contradictionCodes,
-          hardFailReason: "DECISION_SPACE_CONTRADICTION",
-          hardFailPayload,
-        }).catch(() => {});
-      }
+          availableActions: effectiveDecisionSpace.normalizedAvailableActions,
+          prohibitedActions: [
+            ...effectiveDecisionSpace.normalizedExplicitlyProhibitedActions,
+            ...effectiveDecisionSpace.normalizedImplicitlyProhibitedActions,
+          ],
+          retryCount: 0,
+        };
 
-      return { output: contradictionOutput, enforcement };
+        const enforcement: AdesEnforcementResult = {
+          passed: false,
+          decisionMode: "HIGH_STAKES_CONSTRAINED_DECISION",
+          attempts: 0,
+          hardFailCap: true,
+          validityChecks: [{
+            check: "ADES Contradiction Gate",
+            passed: false,
+            reason: `Decision space contradiction: ${contradictionResult.contradictionCodes.join(", ")}`,
+            failureCode: "ADES_CONTRADICTION",
+          }],
+          structuredOutput: null,
+          failedChecks: ["ADES Contradiction Gate"],
+          dominantConstraintVerified: false,
+          multiLayerParityPassed: false,
+          rejectionReason: "Contradictory decision-space extraction — enforcement aborted",
+          decisionSpace: effectiveDecisionSpace,
+          fallbackParserUsed,
+          contradictionDetected: true,
+          hardFailPayload,
+        };
+
+        if (sessionId) {
+          await logSessionEvent(sessionId, "ades_enforcement_contradiction", {
+            userInputHash,
+            decisionSpaceVersion: DECISION_SPACE_VERSION,
+            normalizationVersion: NORMALIZATION_VERSION,
+            c3ValidationVersion: C3_VALIDATION_VERSION,
+            source: decisionSpaceSource,
+            cacheHit,
+            confidence: effectiveDecisionSpace?.extractionConfidence ?? "unknown",
+            decisionScopeType: effectiveDecisionSpace?.decisionScopeType,
+            normalizedAvailableActions: effectiveDecisionSpace?.normalizedAvailableActions ?? [],
+            normalizedExplicitlyProhibitedActions: effectiveDecisionSpace?.normalizedExplicitlyProhibitedActions ?? [],
+            normalizedImplicitlyProhibitedActions: effectiveDecisionSpace?.normalizedImplicitlyProhibitedActions ?? [],
+            contradictionCodes: contradictionResult.contradictionCodes,
+            hardFailReason: "DECISION_SPACE_CONTRADICTION",
+            hardFailPayload,
+          }).catch(() => {});
+        }
+
+        return { output: contradictionOutput, enforcement };
+      }
     }
   }
 
@@ -2099,6 +2206,7 @@ export async function runAdesEnforcement(
         decisionSpace: effectiveDecisionSpace,
         fallbackParserUsed,
         contradictionDetected,
+        ...(pendingAdesRecovery ? { adesRecovery: pendingAdesRecovery } : {}),
       };
 
       if (sessionId) {
@@ -2191,6 +2299,7 @@ export async function runAdesEnforcement(
     fallbackParserUsed,
     contradictionDetected,
     hardFailPayload,
+    ...(pendingAdesRecovery ? { adesRecovery: pendingAdesRecovery } : {}),
   };
 
   if (sessionId) {

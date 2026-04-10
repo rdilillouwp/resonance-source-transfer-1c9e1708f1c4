@@ -1,0 +1,204 @@
+This is much better. It is now scoped like an actual engineering ticket instead of a vague UI request, and it correctly treats export as downstream of runtime truth.
+
+A few things you got exactly right:
+	•	You made the coupling explicit: ADES recovery, honest progress, wheel state, and export architecture are one lifecycle problem, not separate polish tasks.
+	•	You prevented the lazy failure mode where someone “fixes export” by scraping UI.
+	•	You prevented the fake fix where someone hides ADES contradictions instead of adding recoverable routing.
+	•	You forced implementation order, which matters here.
+	•	You defined acceptance tests that are behavioral, not just code-shape based.
+
+It also matches the structural-completeness principle in your protocol document: preserve the real output, preserve traceability, and do not let fallback/error behavior silently replace the intended result.  ￼
+
+Here’s what I would tighten before you hand it off.
+
+What still needs sharpening
+
+1. Define where adesRecovery lives
+
+Right now you say “carry an adesRecovery object into synthesis,” which is correct, but Replit could implement that sloppily.
+
+Add this:
+
+type AdesRecovery =
+  | {
+      scenarioSplitRequired: true;
+      conflictingOptions: string[];
+      mode: "scenario_split";
+      reason: string;
+    }
+  | undefined;
+
+And explicitly require it to be attached to the run context or phase execution context, not buried in ad hoc locals.
+
+Example line to add:
+
+The adesRecovery object must be persisted on the phase execution context / run state object that is passed into synthesis, so the recovery signal survives retries, validation, and UI polling.
+
+That one sentence prevents a lot of garbage implementation.
+
+⸻
+
+2. Lock down what “Scenario A / Scenario B” means
+
+Right now they could implement a weak version that only renames headings.
+
+You want to require that each scenario track contains a full decision block, not just a paragraph.
+
+Add this:
+
+When scenario_split_required is active, synthesis must emit complete per-scenario sections, each including its own answer, why, main risk, confidence, and what-to-do-next content where available. This is not a cosmetic heading split.
+
+That matters.
+
+⸻
+
+3. Prevent duplicate synthesis
+
+Once synthesis becomes a numbered phase, there’s a common failure mode:
+	•	synthesis runs inside the phase timeline
+	•	old post-completion synthesis still runs too
+
+Add this explicitly:
+
+Remove or disable any legacy post-completion synthesis path so synthesizeFinalAnswer(...) executes exactly once per completed run lifecycle.
+
+That is a very important guardrail.
+
+⸻
+
+4. Define progress math
+
+You describe the outcome, but not the formula.
+
+Add this:
+
+Progress percentage must be derived from completed numbered phases divided by total numbered phases, where total numbered phases includes synthesis_final.
+
+That makes it much harder for someone to fake the UI.
+
+⸻
+
+5. Specify that non-phase wheel states are not allowed to mutate segment index
+
+You imply it, but I would say it harder:
+
+During NON_PHASE_STATES, the wheel may animate drift only; it may not derive or infer a new active segment index.
+
+That sentence kills the exact bug class you’re trying to eliminate.
+
+⸻
+
+6. Protect the canonical report from becoming export-only
+
+This is subtle but important.
+
+You said the report builder should be the source for results panel, txt export, and PDF export. Good. But someone might still create it just for PDF and leave other surfaces on old fragmented logic.
+
+Add this:
+
+buildFullRunReport(...) is the canonical read model for completed runs and must be used by all full-run export surfaces and any results-panel sections that currently reconstruct the same data independently.
+
+That helps force architectural cleanup instead of a sidecar exporter.
+
+⸻
+
+7. Define missing-data behavior in the PDF
+
+You mention optional comparison data, but not how absent sections should behave.
+
+Add this:
+
+If optional sections are absent (comparison, scorecard dimensions, decisive factors, execution notes), omit the section cleanly rather than rendering placeholder text or empty tables.
+
+That avoids ugly PDFs.
+
+⸻
+
+One thing I would add to acceptance tests
+
+You need one regression test for unrecoverable contradiction so they don’t weaken ADES.
+
+Add:
+
+Test 6 — True contradiction still hard-fails
+
+Input with a genuinely incoherent committed decision object that is not a multi-scenario analytical request.
+
+Expected:
+	•	contradiction is still blocked
+	•	no scenario split fallback
+	•	ADES enforcement remains active
+	•	recoverable routing is not used for invalid internal inconsistency
+
+That protects the enforcement layer from being neutered.
+
+⸻
+
+I’d also add one export-specific acceptance test
+
+Test 7 — Canonical report parity
+
+Build FullRunReport from a completed session and verify:
+	•	results panel sections match the report content
+	•	txt export content is derived from the same report
+	•	PDF sections match the same report data
+	•	no surface contains sections omitted from the canonical report or vice versa
+
+That catches architectural drift.
+
+⸻
+
+Tightened version you can paste as the final ticket
+
+Add these clauses into your ticket
+
+Under A. ADES Contradiction Recovery
+
+The `adesRecovery` object must be attached to the run context / phase execution context so the recovery signal persists through retries, validation, polling, and synthesis. It must not be stored only in local function scope.
+
+When `scenario_split_required` is active, synthesis must emit complete per-scenario sections, each with its own answer, why, main risk, confidence, and what-to-do-next content where available. This is not a cosmetic heading split.
+
+Recoverable routing must not weaken contradiction detection. Unrecoverable contradictions still hard-fail exactly as before.
+
+Under B. Synthesis as Final Numbered Phase
+
+Remove or disable any legacy post-completion synthesis path so `synthesizeFinalAnswer(...)` executes exactly once per completed run lifecycle.
+
+Progress percentage must be computed from completed numbered phases divided by total numbered phases, and total numbered phases must include `synthesis_final`.
+
+Under D. Ring Stability During Non-Phase States
+
+During NON_PHASE_STATES, the wheel may animate idle drift only; it may not derive, infer, or recalculate a new active protocol segment index.
+
+Under F. Canonical Report Builder
+
+`buildFullRunReport(...)` is the canonical read model for completed runs and must be used by all full-run export surfaces and any results-panel sections that currently reconstruct the same data independently.
+
+Under G. Comprehensive Full PDF Export
+
+If optional data is absent, omit the section cleanly. Do not render placeholder text, empty tables, or misleading headers.
+
+Under Acceptance Tests
+
+Test 6 — True contradiction still hard-fails:
+A genuinely incoherent contradiction with no valid scenario framing must still be blocked by ADES. Recoverable routing must not be used.
+
+Test 7 — Canonical report parity:
+Results panel, txt export, and PDF export must all be derived from the same FullRunReport object and contain matching section content.
+
+
+⸻
+
+Bottom line
+
+Yes — this is now strong enough to hand off.
+
+What makes it good is that it does not ask for surface polish. It asks for:
+	•	runtime correctness
+	•	truthful progress semantics
+	•	stable state-driven animation
+	•	canonical report architecture
+
+That is the right way to fix Session 80.
+
+The only thing I’d do before sending it is add the seven hardening clauses above so they can’t satisfy the ticket with a half-real implementation.

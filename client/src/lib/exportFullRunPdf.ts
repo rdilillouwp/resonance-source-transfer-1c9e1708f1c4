@@ -1,0 +1,628 @@
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
+import type { FullRunReport, FullRunReportScorecardFactor } from "./buildFullRunReport";
+
+// ── Dark theme palette (matches exportScorecardPdf.ts) ───────────────────────
+const C = {
+  BG:         [10, 12, 18]   as [number,number,number],
+  PANEL:      [18, 22, 32]   as [number,number,number],
+  PANEL_ALT:  [22, 27, 40]   as [number,number,number],
+  BORDER:     [35, 40, 55]   as [number,number,number],
+  WHITE:      [230, 235, 240] as [number,number,number],
+  TEXT_MUTED: [120, 130, 150] as [number,number,number],
+  TEXT_DIM:   [70, 80, 100]  as [number,number,number],
+  CYAN:       [0, 200, 220]  as [number,number,number],
+  CYAN_DIM:   [0, 140, 160]  as [number,number,number],
+  RED:        [220, 60, 60]  as [number,number,number],
+  GREEN:      [74, 200, 130] as [number,number,number],
+  YELLOW:     [210, 165, 30] as [number,number,number],
+};
+
+const PAGE_W = 210;
+const PAGE_H = 297;
+const MARGIN = 14;
+const CONTENT_W = PAGE_W - MARGIN * 2;
+const LINE_H = 5.5;
+
+function rgb(c: [number,number,number]) { return { r: c[0], g: c[1], b: c[2] }; }
+
+function setFill(doc: jsPDF, c: [number,number,number]) {
+  doc.setFillColor(c[0], c[1], c[2]);
+}
+function setDraw(doc: jsPDF, c: [number,number,number]) {
+  doc.setDrawColor(c[0], c[1], c[2]);
+}
+function setTextColor(doc: jsPDF, c: [number,number,number]) {
+  doc.setTextColor(c[0], c[1], c[2]);
+}
+
+function pageBackground(doc: jsPDF) {
+  setFill(doc, C.BG);
+  doc.rect(0, 0, PAGE_W, PAGE_H, "F");
+}
+
+function rule(doc: jsPDF, y: number, color: [number,number,number] = C.BORDER) {
+  setDraw(doc, color);
+  doc.setLineWidth(0.2);
+  doc.line(MARGIN, y, PAGE_W - MARGIN, y);
+}
+
+function sectionLabel(doc: jsPDF, text: string, y: number): number {
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(7.5);
+  setTextColor(doc, C.CYAN);
+  doc.text(text.toUpperCase(), MARGIN, y);
+  return y + 4.5;
+}
+
+function bodyText(doc: jsPDF, text: string, y: number, maxWidth = CONTENT_W, lineH = LINE_H): number {
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  setTextColor(doc, C.WHITE);
+  const lines = doc.splitTextToSize(text, maxWidth);
+  doc.text(lines, MARGIN, y);
+  return y + lines.length * lineH;
+}
+
+function mutedText(doc: jsPDF, text: string, y: number, maxWidth = CONTENT_W): number {
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.5);
+  setTextColor(doc, C.TEXT_MUTED);
+  const lines = doc.splitTextToSize(text, maxWidth);
+  doc.text(lines, MARGIN, y);
+  return y + lines.length * LINE_H;
+}
+
+// Renders full text content across pages without clipping.
+// Bold/italic/font settings are applied by caller before calling this function.
+function renderFullText(
+  doc: jsPDF,
+  text: string,
+  startY: number,
+  options: { indent?: number; maxWidth?: number; lineH?: number; textColor?: [number,number,number] } = {},
+): number {
+  const { indent = 0, maxWidth = CONTENT_W - 4, lineH = LINE_H, textColor = C.WHITE } = options;
+  setTextColor(doc, textColor);
+  const lines: string[] = doc.splitTextToSize(text, maxWidth);
+  let y = startY;
+  const LINES_PER_PAGE = Math.floor((PAGE_H - 30) / lineH);
+  for (let i = 0; i < lines.length; i += LINES_PER_PAGE) {
+    if (i > 0) {
+      doc.addPage();
+      pageBackground(doc);
+      addFooter(doc);
+      y = MARGIN + 4;
+    }
+    const chunk = lines.slice(i, i + LINES_PER_PAGE);
+    doc.text(chunk, MARGIN + indent, y);
+    y += chunk.length * lineH;
+  }
+  return y;
+}
+
+function panel(doc: jsPDF, y: number, h: number, color: [number,number,number] = C.PANEL): void {
+  setFill(doc, color);
+  setDraw(doc, C.BORDER);
+  doc.setLineWidth(0.3);
+  doc.roundedRect(MARGIN, y - 1, CONTENT_W, h + 3, 1.5, 1.5, "FD");
+}
+
+function checkPageBreak(doc: jsPDF, y: number, needed = 20): number {
+  if (y + needed > PAGE_H - 18) {
+    doc.addPage();
+    pageBackground(doc);
+    addFooter(doc);
+    return 16;
+  }
+  return y;
+}
+
+function addFooter(doc: jsPDF) {
+  const pageCount = doc.getNumberOfPages();
+  const currentPage = doc.getCurrentPageInfo().pageNumber;
+  setTextColor(doc, C.TEXT_DIM);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7);
+  doc.text(`Resonance — Full Run Report  |  Page ${currentPage} of ${pageCount}`, MARGIN, PAGE_H - 6);
+  doc.text("CONFIDENTIAL — FOR INTENDED RECIPIENT ONLY", PAGE_W - MARGIN, PAGE_H - 6, { align: "right" });
+}
+
+// Update footer text on all pages with correct total page count.
+// Does NOT repaint page backgrounds (backgrounds are drawn before content via
+// pageBackground() or willDrawPage hooks — repainting here would wipe content).
+function updateAllFooters(doc: jsPDF) {
+  const total = doc.getNumberOfPages();
+  for (let i = 1; i <= total; i++) {
+    doc.setPage(i);
+    addFooter(doc);
+  }
+}
+
+function formatDate(isoStr: string): string {
+  try { return new Date(isoStr).toLocaleString("en-US", { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); }
+  catch { return isoStr; }
+}
+
+function formatDuration(ms: number | null): string {
+  if (ms === null) return "—";
+  if (ms < 1000) return `${ms}ms`;
+  if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
+  return `${Math.floor(ms / 60000)}m ${Math.round((ms % 60000) / 1000)}s`;
+}
+
+function scoreColor(score: number | null): [number,number,number] {
+  if (score === null) return C.TEXT_MUTED;
+  if (score >= 85) return C.GREEN;
+  if (score >= 70) return C.CYAN;
+  if (score >= 50) return C.YELLOW;
+  return C.RED;
+}
+
+export function exportFullRunPdf(report: FullRunReport): void {
+  const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+  doc.setPage(1);
+  pageBackground(doc);
+
+  let y = MARGIN;
+
+  // ── Hero Header ─────────────────────────────────────────────────────────────
+  setFill(doc, C.PANEL);
+  setDraw(doc, C.BORDER);
+  doc.setLineWidth(0.3);
+  doc.roundedRect(MARGIN, y, CONTENT_W, 28, 2, 2, "FD");
+
+  // Cyan accent strip
+  setFill(doc, C.CYAN);
+  doc.rect(MARGIN, y, 2, 28, "F");
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(15);
+  setTextColor(doc, C.CYAN);
+  doc.text("RESONANCE", MARGIN + 7, y + 9);
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  setTextColor(doc, C.TEXT_MUTED);
+  doc.text("Full Run Report", MARGIN + 7, y + 15);
+
+  // Session ID / type badges
+  const sessionTag = report.sessionId ? `Session #${report.sessionId}` : "Session Report";
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8);
+  setTextColor(doc, C.WHITE);
+  doc.text(sessionTag, PAGE_W - MARGIN, y + 9, { align: "right" });
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7.5);
+  setTextColor(doc, C.TEXT_MUTED);
+  doc.text(report.analysisType, PAGE_W - MARGIN, y + 15, { align: "right" });
+  doc.text(formatDate(report.createdAt), PAGE_W - MARGIN, y + 21, { align: "right" });
+
+  y += 33;
+
+  // ── Session Metadata grid ────────────────────────────────────────────────────
+  y = sectionLabel(doc, "Session Overview", y);
+
+  const metaCells: [string, string, [number,number,number]][] = [
+    ["STATUS", report.sessionMetadata.status.toUpperCase(), report.sessionMetadata.status === "completed" ? C.GREEN : C.YELLOW],
+    ["DURATION", formatDuration(report.durationMs), C.CYAN],
+    ["INTEGRITY SCORE", report.sessionMetadata.integrityScore !== null ? `${report.sessionMetadata.integrityScore}/100` : "—", scoreColor(report.sessionMetadata.integrityScore)],
+    ["QUALITY GATE", report.sessionMetadata.qualityGatePassed === null ? "—" : report.sessionMetadata.qualityGatePassed ? "PASSED" : "FAILED", report.sessionMetadata.qualityGatePassed ? C.GREEN : C.RED],
+    ["RETRIES", String(report.sessionMetadata.totalRetries), C.TEXT_MUTED],
+    ["MODEL", report.model, C.TEXT_MUTED],
+    ["OUTPUT STATUS", report.sessionMetadata.outputStatus ?? "—", C.TEXT_MUTED],
+    ["RUNTIME", report.runtimeVersion, C.TEXT_MUTED],
+  ];
+
+  const cellW = CONTENT_W / 4;
+  const cellH = 11;
+  for (let i = 0; i < metaCells.length; i++) {
+    const col = i % 4;
+    const row = Math.floor(i / 4);
+    const cx = MARGIN + col * cellW;
+    const cy = y + row * (cellH + 2);
+
+    setFill(doc, C.PANEL);
+    setDraw(doc, C.BORDER);
+    doc.setLineWidth(0.2);
+    doc.roundedRect(cx, cy, cellW - 1, cellH, 1, 1, "FD");
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(6.5);
+    setTextColor(doc, C.TEXT_DIM);
+    doc.text(metaCells[i][0], cx + 2, cy + 3.5);
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9);
+    setTextColor(doc, metaCells[i][2]);
+    doc.text(metaCells[i][1], cx + 2, cy + 8.5);
+  }
+
+  y += Math.ceil(metaCells.length / 4) * (cellH + 2) + 5;
+
+  // ── User Prompt ──────────────────────────────────────────────────────────────
+  if (report.sessionMetadata.prompt) {
+    y = checkPageBreak(doc, y, 30);
+    y = sectionLabel(doc, "User Question / Situation", y);
+    const promptLines = doc.splitTextToSize(report.sessionMetadata.prompt, CONTENT_W - 6);
+    const ph = Math.min(promptLines.length * LINE_H + 6, 50);
+    panel(doc, y, ph, C.PANEL_ALT);
+    doc.setFont("helvetica", "italic");
+    doc.setFontSize(9);
+    setTextColor(doc, [200, 205, 215]);
+    const clipped = doc.splitTextToSize(report.sessionMetadata.prompt, CONTENT_W - 8);
+    const maxLines = Math.min(clipped.length, 8);
+    doc.text(clipped.slice(0, maxLines), MARGIN + 4, y + 3.5);
+    y += ph + 6;
+  }
+
+  // ── Protocol Output ──────────────────────────────────────────────────────────
+  const proto = report.protocolOutput;
+
+  // Handle scenario tracks (Scenario A / Scenario B)
+  if (proto.scenarioTracks.length > 0) {
+    y = checkPageBreak(doc, y, 35);
+    y = sectionLabel(doc, "Protocol Output — Scenario Tracks", y);
+    for (const track of proto.scenarioTracks) {
+      y = checkPageBreak(doc, y, 25);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9);
+      setTextColor(doc, C.CYAN);
+      doc.text(track.label, MARGIN, y);
+      y += 5;
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8.5);
+      // Render full track content — no clipping
+      y = renderFullText(doc, track.content, y, { indent: 2 });
+      y += 5;
+    }
+  } else {
+    // Standard protocol sections
+    const standardSections: Array<{ label: string; value: string | null; color: [number,number,number]; emphasized: boolean }> = [
+      { label: "Decision / Answer", value: proto.answer, color: C.CYAN, emphasized: true },
+      { label: "Why This Is the Right Call", value: proto.why, color: C.WHITE, emphasized: false },
+      { label: "Main Risk", value: proto.mainRisk, color: C.YELLOW, emphasized: false },
+      { label: "Confidence / Trust Signal", value: proto.confidence, color: C.GREEN, emphasized: false },
+      { label: "What To Do Next", value: proto.whatToDoNext, color: C.WHITE, emphasized: false },
+    ];
+
+    for (const sec of standardSections) {
+      if (!sec.value) continue;
+      y = checkPageBreak(doc, y, 20);
+      y = sectionLabel(doc, sec.label, y);
+      doc.setFont("helvetica", sec.emphasized ? "bold" : "normal");
+      doc.setFontSize(sec.emphasized ? 10 : 8.5);
+      // Render full section content — no line count clipping
+      y = renderFullText(doc, sec.value, y, { indent: 2, textColor: sec.color });
+      y += 5;
+    }
+
+    // Additional sections — full content rendered
+    for (const sec of proto.additionalSections) {
+      if (!sec.content) continue;
+      y = checkPageBreak(doc, y, 20);
+      y = sectionLabel(doc, sec.label, y);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8.5);
+      y = renderFullText(doc, sec.content, y, { indent: 2 });
+      y += 5;
+    }
+
+    // Fallback: if no structured sections parsed but rawOutput exists, render it in full.
+    // This guarantees full protocol output is always present in the PDF.
+    const hasAnyStructuredContent = proto.answer || proto.why || proto.mainRisk ||
+      proto.confidence || proto.whatToDoNext || proto.additionalSections.length > 0;
+    if (!hasAnyStructuredContent && proto.rawOutput) {
+      y = checkPageBreak(doc, y, 20);
+      y = sectionLabel(doc, "Protocol Output", y);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8.5);
+      y = renderFullText(doc, proto.rawOutput, y, { indent: 2 });
+      y += 5;
+    }
+  }
+
+  // ── Baseline vs Protocol Comparison ─────────────────────────────────────────
+  const cmp = report.comparison;
+  if (cmp.delta.length > 0 || cmp.baselineOutput) {
+    y = checkPageBreak(doc, y, 30);
+    doc.addPage();
+    pageBackground(doc);
+    addFooter(doc);
+    y = MARGIN + 2;
+    y = sectionLabel(doc, "Baseline vs Protocol Comparison", y);
+
+    if (cmp.delta.length > 0) {
+      y += 2;
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8);
+      setTextColor(doc, C.CYAN_DIM);
+      doc.text("KEY DIFFERENCES", MARGIN, y);
+      y += 5;
+      for (const d of cmp.delta) {
+        y = checkPageBreak(doc, y, 8);
+        setFill(doc, C.PANEL);
+        doc.roundedRect(MARGIN, y - 1, CONTENT_W, 7, 1, 1, "F");
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8.5);
+        setTextColor(doc, C.WHITE);
+        const dLines = doc.splitTextToSize(`• ${d}`, CONTENT_W - 6);
+        doc.text(dLines, MARGIN + 3, y + 4);
+        y += Math.max(dLines.length * LINE_H, 7) + 2;
+      }
+      y += 3;
+    }
+
+    if (cmp.deltaTable && cmp.deltaTable.length > 0) {
+      y = checkPageBreak(doc, y, 25);
+      y += 2;
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8);
+      setTextColor(doc, C.CYAN_DIM);
+      doc.text("DIMENSION TABLE", MARGIN, y);
+      y += 4;
+      autoTable(doc, {
+        startY: y,
+        head: [["Dimension", "Baseline", "Protocol"]],
+        body: cmp.deltaTable.map(r => [r.dimension, r.baseline, r.protocol]),
+        theme: "plain",
+        styles: { fontSize: 8, cellPadding: 2, textColor: [200, 205, 215], fillColor: C.PANEL, lineColor: C.BORDER, lineWidth: 0.2, font: "helvetica" },
+        headStyles: { textColor: C.CYAN, fillColor: [14, 18, 28], fontSize: 7, fontStyle: "bold" },
+        alternateRowStyles: { fillColor: C.PANEL_ALT },
+        columnStyles: { 0: { cellWidth: 60 }, 1: { cellWidth: 55 }, 2: { cellWidth: 55 } },
+        willDrawPage: () => { pageBackground(doc); addFooter(doc); },
+        didDrawPage: (data) => { if (data.cursor) y = data.cursor.y; },
+      });
+      y += 5;
+    }
+
+    if (cmp.baselineSummary) {
+      y = checkPageBreak(doc, y, 20);
+      y = sectionLabel(doc, "Baseline Summary", y);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8.5);
+      y = renderFullText(doc, cmp.baselineSummary, y, { textColor: C.TEXT_MUTED, indent: 2 });
+      y += 4;
+    }
+
+    if (cmp.baselineOutput) {
+      y = checkPageBreak(doc, y, 20);
+      y = sectionLabel(doc, "Baseline Full Output (Standard Model)", y);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8.5);
+      y = renderFullText(doc, cmp.baselineOutput, y, { textColor: C.TEXT_MUTED, indent: 2 });
+      y += 5;
+    }
+  }
+
+  // ── Objective Scorecard ──────────────────────────────────────────────────────
+  const sc = report.scorecard;
+  {
+    y = checkPageBreak(doc, y, 40);
+    y = sectionLabel(doc, "Objective Scorecard", y);
+    y += 2;
+
+    // Verdict banner (if available)
+    if (sc.verdict) {
+      const verdictColor = sc.verdict === "BLOCKED" ? C.RED : sc.verdict === "Validated Analysis" || sc.verdict === "CERTIFIED" ? C.GREEN : C.CYAN;
+      setFill(doc, C.PANEL_ALT);
+      setDraw(doc, verdictColor);
+      doc.setLineWidth(0.4);
+      doc.roundedRect(MARGIN, y, CONTENT_W, 8, 1, 1, "FD");
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8);
+      setTextColor(doc, verdictColor);
+      doc.text(`VERDICT: ${sc.verdict.toUpperCase()}`, MARGIN + 4, y + 5.5);
+      if (sc.compositeScore !== null) {
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(7.5);
+        setTextColor(doc, C.TEXT_MUTED);
+        doc.text(`Composite Score: ${sc.compositeScore}/100`, PAGE_W - MARGIN - 4, y + 5.5, { align: "right" });
+      }
+      y += 12;
+    }
+
+    // Score badges row
+    const scoreBadges: Array<{ label: string; value: string; color: [number,number,number] }> = [];
+    if (sc.integrityScore !== null) scoreBadges.push({ label: "INTEGRITY", value: `${sc.integrityScore}/100`, color: scoreColor(sc.integrityScore) });
+    if (sc.compositeScore !== null) scoreBadges.push({ label: "COMPOSITE", value: `${sc.compositeScore}/100`, color: scoreColor(sc.compositeScore) });
+    if (sc.qualityGatePassed !== null) scoreBadges.push({ label: "QUALITY GATE", value: sc.qualityGatePassed ? "PASS" : "FAIL", color: sc.qualityGatePassed ? C.GREEN : C.RED });
+    if (sc.certificationTier) scoreBadges.push({ label: "TIER", value: sc.certificationTier.toUpperCase(), color: C.CYAN });
+    scoreBadges.push({ label: "RETRIES", value: String(sc.totalRetries), color: sc.totalRetries === 0 ? C.GREEN : C.YELLOW });
+
+    const badgeW = CONTENT_W / Math.max(scoreBadges.length, 1);
+    for (let i = 0; i < scoreBadges.length; i++) {
+      const bx = MARGIN + i * badgeW;
+      setFill(doc, C.PANEL);
+      setDraw(doc, C.BORDER);
+      doc.setLineWidth(0.2);
+      doc.roundedRect(bx, y, badgeW - 2, 13, 1, 1, "FD");
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(6.5);
+      setTextColor(doc, C.TEXT_DIM);
+      doc.text(scoreBadges[i].label, bx + 3, y + 4);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      setTextColor(doc, scoreBadges[i].color);
+      doc.text(scoreBadges[i].value, bx + 3, y + 11);
+    }
+    y += 17;
+
+    // Decisive factors table
+    if (sc.decisiveFactors.length > 0) {
+      const ratingColor = (f: FullRunReportScorecardFactor): [number,number,number] => {
+        if (f.rating === "pass") return C.GREEN;
+        if (f.rating === "partial") return C.YELLOW;
+        if (f.rating === "fail") return C.RED;
+        return C.TEXT_MUTED;
+      };
+
+      autoTable(doc, {
+        startY: y,
+        head: [["Factor", "Rating", "Notes"]],
+        body: sc.decisiveFactors.map(f => [f.name, f.rating.toUpperCase(), f.notes]),
+        theme: "plain",
+        styles: {
+          fontSize: 8,
+          cellPadding: 2.5,
+          textColor: [200, 205, 215],
+          fillColor: C.PANEL,
+          lineColor: C.BORDER,
+          lineWidth: 0.2,
+          font: "helvetica",
+        },
+        headStyles: {
+          textColor: C.CYAN,
+          fillColor: [14, 18, 28],
+          fontSize: 7,
+          fontStyle: "bold",
+        },
+        columnStyles: {
+          0: { cellWidth: 50 },
+          1: { cellWidth: 25, halign: "center" },
+          2: { cellWidth: CONTENT_W - 75 },
+        },
+        didParseCell: (data) => {
+          if (data.section === "body" && data.column.index === 1) {
+            const factor = sc.decisiveFactors[data.row.index];
+            if (factor) data.cell.styles.textColor = ratingColor(factor);
+          }
+        },
+        willDrawPage: () => {
+          pageBackground(doc);
+          addFooter(doc);
+        },
+        didDrawPage: (data) => {
+          if (data.cursor) y = data.cursor.y;
+        },
+      });
+      y += 5;
+    }
+
+    // Dimensions table
+    if (sc.dimensions && sc.dimensions.length > 0) {
+      y = checkPageBreak(doc, y, 25);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8);
+      setTextColor(doc, C.CYAN_DIM);
+      doc.text("PERFORMANCE DIMENSIONS", MARGIN, y);
+      y += 4;
+      autoTable(doc, {
+        startY: y,
+        head: [["Dimension", "Score"]],
+        body: sc.dimensions.map(d => [d.name, String(d.score)]),
+        theme: "plain",
+        styles: { fontSize: 8, cellPadding: 2, textColor: [200, 205, 215], fillColor: C.PANEL, lineColor: C.BORDER, lineWidth: 0.2, font: "helvetica" },
+        headStyles: { textColor: C.CYAN, fillColor: [14, 18, 28], fontSize: 7, fontStyle: "bold" },
+        alternateRowStyles: { fillColor: C.PANEL_ALT },
+        columnStyles: { 0: { cellWidth: 100 }, 1: { cellWidth: 40, halign: "center" } },
+        didParseCell: (data) => {
+          if (data.section === "body" && data.column.index === 1) {
+            const dimScore = Number(data.cell.text);
+            if (!isNaN(dimScore)) data.cell.styles.textColor = scoreColor(dimScore);
+          }
+        },
+        willDrawPage: () => { pageBackground(doc); addFooter(doc); },
+        didDrawPage: (data) => { if (data.cursor) y = data.cursor.y; },
+      });
+      y += 8;
+    }
+  }
+
+  // ── Execution Trace Table ────────────────────────────────────────────────────
+  let traceTableFinalY: number = y;
+  if (report.executionTrace.length > 0) {
+    doc.addPage();
+    // willDrawPage fires before cells on each page — paint background & label there.
+    // margin.top reserves space for the label on the first page only.
+    const TRACE_HEADER_H = 16;
+
+    autoTable(doc, {
+      startY: MARGIN + TRACE_HEADER_H,
+      head: [["#", "Label", "Status", "Retries", "Started", "Duration"]],
+      body: report.executionTrace.map(e => {
+        const startLabel = e.startedAt ? new Date(e.startedAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "—";
+        const durLabel = e.durationMs !== null ? formatDuration(e.durationMs) : "—";
+        return [String(e.step), e.label, e.status.toUpperCase(), String(e.retries), startLabel, durLabel];
+      }),
+      theme: "plain",
+      styles: {
+        fontSize: 7.5,
+        cellPadding: 2,
+        textColor: [200, 205, 215],
+        fillColor: C.PANEL,
+        lineColor: C.BORDER,
+        lineWidth: 0.2,
+        font: "helvetica",
+      },
+      headStyles: {
+        textColor: C.CYAN,
+        fillColor: [14, 18, 28],
+        fontSize: 7,
+        fontStyle: "bold",
+      },
+      alternateRowStyles: {
+        fillColor: C.PANEL_ALT,
+      },
+      columnStyles: {
+        0: { cellWidth: 10, halign: "center" },
+        1: { cellWidth: 70 },
+        2: { cellWidth: 26 },
+        3: { cellWidth: 14, halign: "center" },
+        4: { cellWidth: 32 },
+        5: { cellWidth: 30 },
+      },
+      didParseCell: (data) => {
+        if (data.section === "body" && data.column.index === 2) {
+          const val = String(data.cell.text);
+          if (val === "COMPLETE") data.cell.styles.textColor = C.GREEN;
+          else if (val === "HARDLOCK" || val === "TIMED_OUT") data.cell.styles.textColor = C.RED;
+          else if (val === "RETRY") data.cell.styles.textColor = C.YELLOW;
+          else if (val === "PROCESSING") data.cell.styles.textColor = C.CYAN;
+        }
+      },
+      willDrawPage: (data) => {
+        pageBackground(doc);
+        addFooter(doc);
+        // Draw section label at top of every page in the trace table
+        const labelY = (data.pageNumber === 1 ? MARGIN : MARGIN) + 7;
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(7.5);
+        setTextColor(doc, C.CYAN);
+        doc.text("EXECUTION TRACE", MARGIN, labelY);
+        rule(doc, labelY + 3);
+      },
+      // Track final Y position without using non-typed extension fields
+      didDrawPage: (data) => {
+        if (data.cursor) traceTableFinalY = data.cursor.y;
+      },
+    });
+  }
+
+  // ── Audit & Integrity ────────────────────────────────────────────────────────
+  if (report.sessionMetadata.runId || report.sessionMetadata.executionHash) {
+    const auditPage = doc.getNumberOfPages();
+    doc.setPage(auditPage);
+    let ay = traceTableFinalY + 10;
+    ay = checkPageBreak(doc, ay, 25);
+    ay = sectionLabel(doc, "Audit & Integrity", ay);
+    if (report.sessionMetadata.runId) {
+      doc.setFont("courier", "normal");
+      doc.setFontSize(7.5);
+      setTextColor(doc, C.TEXT_MUTED);
+      doc.text(`Run ID:           ${report.sessionMetadata.runId}`, MARGIN, ay);
+      ay += 5;
+    }
+    if (report.sessionMetadata.executionHash) {
+      doc.setFont("courier", "normal");
+      doc.setFontSize(7.5);
+      setTextColor(doc, C.TEXT_MUTED);
+      doc.text(`Execution Hash:   ${report.sessionMetadata.executionHash}`, MARGIN, ay);
+    }
+  }
+
+  // ── Finalize: update all footer page-count text (background already drawn per-page) ──
+  updateAllFooters(doc);
+
+  const sessionStr = report.sessionId ? String(report.sessionId) : "unknown";
+  doc.save(`resonance-fullrun-${sessionStr}.pdf`);
+}

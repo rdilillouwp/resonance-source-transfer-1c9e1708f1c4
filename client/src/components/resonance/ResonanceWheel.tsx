@@ -15,7 +15,7 @@ import { WheelTooltip } from "./WheelTooltip";
 import { getPhaseAngle } from "./wheelMath";
 import { RING_START_R, RING_THICKNESS } from "./wheelConfig";
 
-export default function ResonanceWheel({ phaseTimeline, runState, completedCount, size = 480, onCenterClick, synthesizing }: CircularProtocolEngineProps) {
+export default function ResonanceWheel({ phaseTimeline, runState, completedCount, size = 480, onCenterClick, synthesizing, lockRotation }: CircularProtocolEngineProps) {
   const scale = size / 480;
   const isThumbnail = size <= 110;
 
@@ -32,7 +32,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
     retryStutter, hardlockSeize, sigilPulse,
     heartbeat, wheelRotation, wheelGroup1Ref, wheelGroup2Ref,
     validationIntensity, transitionBurst,
-  } = useAnimationState(phaseTimeline, runState, completedCount, TOTAL, midAngle, phaseToIdx);
+  } = useAnimationState(phaseTimeline, runState, completedCount, TOTAL, midAngle, phaseToIdx, lockRotation);
 
   const { pulseI } = CenterCore({ runState, scale, sigilPulse, torquePulse, heartbeat, energyLevel });
 
@@ -108,7 +108,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
       style={{ width: size, height: size, overflow: "clip", cursor: onCenterClick ? "pointer" : undefined, touchAction: "none" }}
       onClick={handleWheelClick}
       data-testid="protocol-engine"
-      aria-label={`Resonance analysis engine. Status: ${statusLabel}. ${synthesizing ? `${TOTAL + 1} of ${TOTAL + 1}` : `${completedCount} of ${TOTAL}`} steps completed.`}
+      aria-label={`Resonance analysis engine. Status: ${statusLabel}. ${completedCount} of ${TOTAL} steps completed.`}
     >
       <svg width={size} height={size} viewBox={`${-viewBoxPadding} ${-viewBoxPadding} ${viewBoxSize} ${viewBoxSize}`} xmlns="http://www.w3.org/2000/svg"
         style={{ position: "absolute", inset: 0, overflow: "visible", touchAction: "none" }}
@@ -175,6 +175,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
               wheelRotation={wheelRotation}
               hardlockSeize={hardlockSeize}
               energyLevel={energyLevel}
+              heartbeat={heartbeat}
             />
             <ActiveRadialTicks
               activePhaseNum={activePhaseNum}
@@ -184,7 +185,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
           </g>
         )}
 
-        {!isThumbnail && <ProgressArc completedCount={synthesizing ? TOTAL + 1 : completedCount} total={synthesizing ? TOTAL + 1 : TOTAL} runState={runState} synthesizing={synthesizing} />}
+        {!isThumbnail && <ProgressArc completedCount={completedCount} total={TOTAL} runState={runState} synthesizing={synthesizing} />}
 
         {!isThumbnail && <FixedArrowIndicator runState={runState} />}
 
@@ -208,8 +209,8 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
 
         <CountRing
           runState={runState}
-          completedCount={synthesizing ? TOTAL + 1 : completedCount}
-          total={synthesizing ? TOTAL + 1 : TOTAL}
+          completedCount={completedCount}
+          total={TOTAL}
           statusLabel={statusLabel}
           statusColor={statusColor}
         />
@@ -292,7 +293,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
 
       {/* Live status region outside SVG for screen readers */}
       <div role="status" aria-live="polite" className="sr-only">
-        {synthesizing ? `Step ${TOTAL + 1} of ${TOTAL + 1}` : `Step ${runState === "running" ? Math.min(completedCount + 1, TOTAL) : completedCount} of ${TOTAL}`}. Status: {statusLabel}.
+        {`Step ${runState === "running" ? Math.min(completedCount + 1, TOTAL) : completedCount} of ${TOTAL}`}. Status: {statusLabel}.
       </div>
 
       <CenterCoreHTML

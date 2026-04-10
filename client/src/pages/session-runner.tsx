@@ -691,6 +691,20 @@ export default function SessionRunner() {
     return "idle" as const;
   }, [isComplete, isCompletedWithWarning, isFailed, isLocked, isKnowledgeGap, session.status]);
 
+  // Lock ring rotation during non-phase runtime states: synthesizing, retrying/adjusting, validating.
+  // "validating" = processing phase exists, ≥70% complete, and no historical retries (mirrors deriveRunUiState).
+  // Ring only retargets freely during plain protocol execution (analyzing state, <70% or has retries).
+  const lockRotation = useMemo(() => {
+    if (engineRunState !== "running") return false;
+    const synthesisActive = phaseExecutions?.some(pe => pe.phaseId === "_synthesis" && pe.status === "executing") ?? false;
+    if (synthesisActive) return true;
+    if (phaseTimeline.some(p => p.state === "retry")) return true;
+    const totalRetries = phaseTimeline.reduce((s, p) => s + p.retries, 0);
+    const hasProcessing = phaseTimeline.some(p => p.state === "processing");
+    const pct = engineCompletedCount / Math.max(totalPhases, 1);
+    return hasProcessing && pct >= 0.7 && totalRetries === 0;
+  }, [engineRunState, phaseExecutions, phaseTimeline, engineCompletedCount, totalPhases]);
+
   const sessionStartTime = useMemo(() => new Date(session.createdAt).getTime(), [session.createdAt]);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   useEffect(() => {
@@ -1384,6 +1398,7 @@ export default function SessionRunner() {
               runState={engineRunState}
               completedCount={engineCompletedCount}
               size={cogSize}
+              lockRotation={lockRotation}
             />
             {engineRunState !== "idle" && currentPhase && (
               <div

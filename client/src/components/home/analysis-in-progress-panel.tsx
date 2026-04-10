@@ -4,13 +4,62 @@ import type { RunState, PublicStatus, ExecutionTraceSignal, PhaseTimelineEntry }
 import { DEFAULT_SECS_PER_PHASE } from "./types";
 import type { EtaResult } from "./shared-ui";
 
-type StatusBadge = "Running" | "Validating" | "Adjusting" | "Finalizing" | "Complete" | "Interrupted" | "Error";
+// Canonical RunUiState — explicit state machine for all UI labels and activity feed.
+// Each state is deterministically derived from server-authoritative runtime signals,
+// not from heuristic thresholds. All badge labels, subheader copy, and feed entries
+// are driven exclusively from this type.
+type RunUiState =
+  | "initializing"   // run started, no phases completed yet
+  | "analyzing"      // active protocol phase executing (processing state)
+  | "retrying"       // a phase is in retry state
+  | "validating"     // ≥70% phases complete, final validation window
+  | "adjusting"      // retry detected early-to-mid run (consistency correction)
+  | "synthesizing"   // synthesis phase is active
+  | "finalizing"     // synthesis phase passed, completing
+  | "completed"      // run completed with delivered output
+  | "failed";        // hardlocked, error, or withheld output
+
+type StatusBadge = "Running" | "Validating" | "Adjusting" | "Synthesizing" | "Finalizing" | "Complete" | "Interrupted" | "Error";
 
 interface ActivityEntry {
   id: number;
   label: string;
   state: "completed" | "active" | "pending";
 }
+
+// Canonical mapping: RunUiState → StatusBadge label shown in UI
+const RUN_UI_STATE_BADGE: Record<RunUiState, StatusBadge> = {
+  initializing: "Running",
+  analyzing:    "Running",
+  retrying:     "Adjusting",
+  validating:   "Validating",
+  adjusting:    "Adjusting",
+  synthesizing: "Synthesizing",
+  finalizing:   "Finalizing",
+  completed:    "Complete",
+  failed:       "Interrupted",
+};
+
+// Canonical mapping: RunUiState → subheader message
+const RUN_UI_STATE_SUBHEADER: Record<RunUiState, string> = {
+  initializing: "Initializing analysis",
+  analyzing:    "Analyzing", // appended with phase label below
+  retrying:     "Rechecking output accuracy",
+  validating:   "Running final validation checks",
+  adjusting:    "Rechecking output accuracy",
+  synthesizing: "Synthesizing final answer",
+  finalizing:   "Completing final synthesis",
+  completed:    "All checks passed — results ready",
+  failed:       "Analysis ended — output not available",
+};
+
+// Canonical mapping: RunUiState → activity feed active entry label
+const RUN_UI_STATE_ACTIVITY_LABEL: Partial<Record<RunUiState, string>> = {
+  retrying:     "Adjusting response for consistency",
+  adjusting:    "Adjusting response for consistency",
+  synthesizing: "Synthesizing final answer",
+  finalizing:   "Finalizing output",
+};
 
 const SAFE_STEPS = [
   "Understanding input",
@@ -25,40 +74,71 @@ const SAFE_STEPS = [
   "Preparing results",
 ];
 
-function deriveStatusBadge(
+// Derive canonical RunUiState from server-authoritative runtime signals.
+// This is the single source of truth for all UI state labels.
+function deriveRunUiState(
   runState: RunState,
   completedCount: number,
   routePhaseCount: number,
   totalRetries: number,
   synthesisInProgress: boolean,
+  phaseTimeline: PhaseTimelineEntry[],
   outputStatus?: "delivered" | "withheld" | "missing" | "partial" | null,
-): StatusBadge {
+): RunUiState {
+  // Terminal states
   if (runState === "completed") {
-    if (outputStatus === "withheld" || outputStatus === "missing" || outputStatus === "partial") return "Interrupted";
-    return "Complete";
+    if (outputStatus === "withheld" || outputStatus === "missing" || outputStatus === "partial") return "failed";
+    return "completed";
   }
-  if (runState === "hardlocked" || runState === "hardlocked_reviewable") return "Interrupted";
-  if (runState === "error" || runState === "knowledge_gap") return "Error";
-  if (synthesisInProgress) return "Finalizing";
-  if (totalRetries > 0 && completedCount < routePhaseCount * 0.85) return "Adjusting";
+  if (runState === "hardlocked" || runState === "hardlocked_reviewable") return "failed";
+  if (runState === "error" || runState === "knowledge_gap") return "failed";
+  if (runState === "failed" || runState === "recovery-failed") return "failed";
+
+  // Synthesis phase active
+  if (synthesisInProgress) return "synthesizing";
+
+  // Synthesis passed but session not yet marked completed — brief finalizing window
+  const synthEntry = phaseTimeline.find(p => p.phaseId === "_synthesis");
+  if (synthEntry?.state === "complete") return "finalizing";
+
+  // Check explicit phase states from timeline
+  const hasActiveRetry = phaseTimeline.some(p => p.state === "retry");
+  const hasProcessing = phaseTimeline.some(p => p.state === "processing");
+
+  if (hasActiveRetry) {
+    // Retry detected: distinguish early-mid (adjusting) vs late (retrying)
+    const pct = completedCount / Math.max(routePhaseCount, 1);
+    return pct < 0.85 ? "adjusting" : "retrying";
+  }
+  if (hasProcessing) {
+    // A real phase is processing — check if we're in the validation window
+    const pct = completedCount / Math.max(routePhaseCount, 1);
+    if (pct >= 0.7 && totalRetries === 0) return "validating";
+    if (completedCount === 0) return "initializing";
+    return "analyzing";
+  }
+
+  // No explicit phase state — fall back to count-based signals
+  if (completedCount === 0) return "initializing";
   const pct = completedCount / Math.max(routePhaseCount, 1);
-  if (pct >= 0.7) return "Validating";
-  return "Running";
+  if (pct >= 0.7 && totalRetries === 0) return "validating";
+  if (totalRetries > 0) return "adjusting";
+  return "analyzing";
 }
 
+function deriveStatusBadge(uiState: RunUiState): StatusBadge {
+  return RUN_UI_STATE_BADGE[uiState];
+}
+
+// Drive activity feed entries from canonical RunUiState — no heuristic badge checks.
 function deriveActivityFeed(
   completedCount: number,
   routePhaseCount: number,
-  totalRetries: number,
-  synthesisInProgress: boolean,
-  runState: RunState,
+  uiState: RunUiState,
   phaseTimeline: PhaseTimelineEntry[],
 ): ActivityEntry[] {
   const totalSteps = Math.max(Math.min(routePhaseCount, SAFE_STEPS.length), 1);
   const stepsPerSafe = Math.max(routePhaseCount / totalSteps, 1);
-
-  const hasActiveRetry = phaseTimeline.some(p => p.state === "retry" || (p.state === "processing" && p.retries > 0));
-  const hasHardlock = phaseTimeline.some(p => p.state === "hardlock");
   const processingPhase = phaseTimeline.find(p => p.state === "processing");
 
   const entries: ActivityEntry[] = [];
@@ -78,34 +158,24 @@ function deriveActivityFeed(
     entries.push({ id: ++idCounter, label: SAFE_STEPS[i], state });
   }
 
-  if ((hasActiveRetry || totalRetries > 0) && runState === "running") {
+  // Inject state-specific activity entries driven by RunUiState — not heuristics.
+  const stateActivityLabel = RUN_UI_STATE_ACTIVITY_LABEL[uiState];
+  if (stateActivityLabel && (uiState === "adjusting" || uiState === "retrying")) {
     const adjustIdx = entries.findIndex(e => e.state === "active");
     if (adjustIdx >= 0) {
-      entries.splice(adjustIdx + 1, 0, {
-        id: ++idCounter,
-        label: "Adjusting response for consistency",
-        state: "active",
-      });
+      entries.splice(adjustIdx + 1, 0, { id: ++idCounter, label: stateActivityLabel, state: "active" });
+    } else {
+      entries.push({ id: ++idCounter, label: stateActivityLabel, state: "active" });
     }
+  } else if (stateActivityLabel && (uiState === "synthesizing" || uiState === "finalizing")) {
+    entries.push({ id: ++idCounter, label: stateActivityLabel, state: "active" });
   }
 
-  if (synthesisInProgress) {
-    entries.push({
-      id: ++idCounter,
-      label: "Finalizing and preparing output",
-      state: "active",
-    });
+  if (uiState === "failed") {
+    entries.push({ id: ++idCounter, label: "Analysis interrupted — output not available", state: "active" });
   }
 
-  if (hasHardlock && runState !== "completed") {
-    entries.push({
-      id: ++idCounter,
-      label: "Analysis interrupted — retrying",
-      state: "active",
-    });
-  }
-
-  if (runState === "completed") {
+  if (uiState === "completed") {
     entries.push({ id: ++idCounter, label: "Analysis complete", state: "completed" });
   }
 
@@ -114,25 +184,27 @@ function deriveActivityFeed(
 
 function badgeColor(badge: StatusBadge): string {
   switch (badge) {
-    case "Running": return "rgba(0,229,255,0.90)";
-    case "Validating": return "rgba(102,240,255,0.90)";
-    case "Adjusting": return "rgba(251,191,36,0.90)";
-    case "Finalizing": return "rgba(0,229,255,0.95)";
-    case "Complete": return "rgba(74,222,128,0.95)";
-    case "Interrupted": return "rgba(255,92,92,0.90)";
-    case "Error": return "rgba(255,92,92,0.90)";
+    case "Running":      return "rgba(0,229,255,0.90)";
+    case "Validating":   return "rgba(102,240,255,0.90)";
+    case "Adjusting":    return "rgba(251,191,36,0.90)";
+    case "Synthesizing": return "rgba(139,92,246,0.90)";
+    case "Finalizing":   return "rgba(0,229,255,0.95)";
+    case "Complete":     return "rgba(74,222,128,0.95)";
+    case "Interrupted":  return "rgba(255,92,92,0.90)";
+    case "Error":        return "rgba(255,92,92,0.90)";
   }
 }
 
 function badgeBg(badge: StatusBadge): string {
   switch (badge) {
-    case "Running": return "rgba(0,229,255,0.08)";
-    case "Validating": return "rgba(102,240,255,0.08)";
-    case "Adjusting": return "rgba(251,191,36,0.08)";
-    case "Finalizing": return "rgba(0,229,255,0.10)";
-    case "Complete": return "rgba(74,222,128,0.10)";
-    case "Interrupted": return "rgba(255,92,92,0.10)";
-    case "Error": return "rgba(255,92,92,0.10)";
+    case "Running":      return "rgba(0,229,255,0.08)";
+    case "Validating":   return "rgba(102,240,255,0.08)";
+    case "Adjusting":    return "rgba(251,191,36,0.08)";
+    case "Synthesizing": return "rgba(139,92,246,0.10)";
+    case "Finalizing":   return "rgba(0,229,255,0.10)";
+    case "Complete":     return "rgba(74,222,128,0.10)";
+    case "Interrupted":  return "rgba(255,92,92,0.10)";
+    case "Error":        return "rgba(255,92,92,0.10)";
   }
 }
 
@@ -144,35 +216,29 @@ function fmtTime(secs: number): string {
   return m > 0 ? `${m}m ${s.toString().padStart(2, "0")}s` : `${s}s`;
 }
 
+// SubheaderMessage is driven entirely by RunUiState — no heuristic badge checks.
 function SubheaderMessage({
-  badge,
-  elapsedSeconds,
-  etaSecs,
+  uiState,
   completedCount,
   routePhaseCount,
+  activePhaseLabel,
 }: {
-  badge: StatusBadge;
-  elapsedSeconds: number;
-  etaSecs: EtaResult;
+  uiState: RunUiState;
   completedCount: number;
   routePhaseCount: number;
+  activePhaseLabel?: string | null;
 }) {
-  const numericEta = typeof etaSecs === "number" ? etaSecs : null;
-  const expectedTotalSecs = numericEta !== null ? numericEta + elapsedSeconds : null;
-  const initialEstimate = routePhaseCount * DEFAULT_SECS_PER_PHASE;
-  const isSlow = (expectedTotalSecs !== null && completedCount > 0 &&
-    completedCount < routePhaseCount * 0.85 &&
-    expectedTotalSecs > initialEstimate * 1.5) ||
-    (completedCount === 0 && elapsedSeconds > initialEstimate);
+  const baseMessage = RUN_UI_STATE_SUBHEADER[uiState];
 
-  if (badge === "Complete") return <span>All checks passed — results ready</span>;
-  if (badge === "Interrupted") return <span>Analysis ended — output not available</span>;
-  if (badge === "Error") return <span>Unable to complete analysis</span>;
-  if (badge === "Finalizing") return <span>Assembling final results</span>;
-  if (badge === "Validating") return <span>Running final validation checks</span>;
-  if (badge === "Adjusting") return <span>Rechecking output accuracy</span>;
-  if (isSlow) return <span>Running additional verification passes</span>;
-  return <span>Step {Math.min(completedCount + 1, routePhaseCount)} of {routePhaseCount} — analyzing</span>;
+  // For "analyzing" state, append the active phase label when available.
+  if (uiState === "analyzing" && activePhaseLabel) {
+    return <span>{baseMessage} — {activePhaseLabel}</span>;
+  }
+  if (uiState === "analyzing") {
+    return <span>Step {Math.min(completedCount + 1, routePhaseCount)} of {routePhaseCount} — {baseMessage.toLowerCase()}</span>;
+  }
+
+  return <span>{baseMessage}</span>;
 }
 
 const ETA_DELTA_THRESHOLD = 10;
@@ -284,17 +350,26 @@ export function AnalysisInProgressPanel({
   }, [etaSecs, runState]);
 
   const completedCount = status?.effectiveCompletedCount ?? status?.completedCount ?? 0;
+  // Task #598: effectiveTotalPhases already includes synthesis as phase N+1 (server-side).
+  // Use it directly — no UI-side adjustment needed.
   const routePhaseCount = status?.effectiveTotalPhases ?? status?.routePhaseCount ?? 1;
   const totalRetries = status?.totalRetries ?? 0;
   const synthesisInProgress = synthesizing ?? !!status?.synthesisInProgress;
   const phaseTimeline = status?.phaseTimeline ?? [];
   const executionTrace = status?.executionTrace ?? null;
 
+  // Task #598: Derive active phase label for subheader — "Analyzing — [phaseName]"
+  // Only "processing" state provides the active phase label (retry holds stable, not new phase).
+  const activePhaseLabel = phaseTimeline.find(p => p.state === "processing")?.label ?? null;
+
   const outputStatus = status?.outputStatus;
-  const badge = useMemo(
-    () => deriveStatusBadge(runState, completedCount, routePhaseCount, totalRetries, synthesisInProgress, outputStatus),
-    [runState, completedCount, routePhaseCount, totalRetries, synthesisInProgress, outputStatus],
+
+  // Canonical RunUiState — single source of truth for all UI labels, badge, and feed.
+  const uiState = useMemo(
+    () => deriveRunUiState(runState, completedCount, routePhaseCount, totalRetries, synthesisInProgress, phaseTimeline, outputStatus),
+    [runState, completedCount, routePhaseCount, totalRetries, synthesisInProgress, phaseTimeline, outputStatus],
   );
+  const badge = useMemo(() => deriveStatusBadge(uiState), [uiState]);
 
   const isTerminalFailure = runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "error" || runState === "knowledge_gap";
   const isActiveRun = runState === "running";
@@ -332,8 +407,8 @@ export function AnalysisInProgressPanel({
   }, [completedCount, routePhaseCount, runState]);
 
   const activityFeed = useMemo(
-    () => deriveActivityFeed(completedCount, routePhaseCount, totalRetries, synthesisInProgress, runState, phaseTimeline),
-    [completedCount, routePhaseCount, totalRetries, synthesisInProgress, runState, phaseTimeline],
+    () => deriveActivityFeed(completedCount, routePhaseCount, uiState, phaseTimeline),
+    [completedCount, routePhaseCount, uiState, phaseTimeline],
   );
 
   useEffect(() => {
@@ -407,7 +482,7 @@ export function AnalysisInProgressPanel({
 
       <div className="px-4 py-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.06)" }}>
         <div className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.60)" }} data-testid="text-subheader">
-          <SubheaderMessage badge={badge} elapsedSeconds={elapsedSeconds} etaSecs={etaSecs} completedCount={completedCount} routePhaseCount={routePhaseCount} />
+          <SubheaderMessage uiState={uiState} completedCount={completedCount} routePhaseCount={routePhaseCount} activePhaseLabel={activePhaseLabel} />
         </div>
       </div>
 
