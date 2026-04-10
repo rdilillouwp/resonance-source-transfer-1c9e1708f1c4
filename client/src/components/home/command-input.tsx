@@ -80,7 +80,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
     if (v) setContentType(v.contentType);
   }
 
-  const MAX_FILE_SIZE_MB = 10;
+  const MAX_FILE_SIZE_MB = 50;
   const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
