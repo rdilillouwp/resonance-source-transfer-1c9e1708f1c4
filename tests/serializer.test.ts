@@ -831,4 +831,29 @@ describe("Task #602: legacy outputStatus=certified backward-compat", () => {
     const rs = computeReportState("in_progress", null, null, 0, null);
     expect(rs.runStatus).toBe("running");
   });
+
+  // Reviewer follow-up: legacy completed session with null output metadata fallback behavior
+  test("legacy completed session with null outputStatus and no AI data uses score fallback", () => {
+    // Old sparse session: completed, no outputStatus, no AI quality signal, decent score
+    const rs = computeReportState("completed", null, null, 85, null);
+    expect(rs.runStatus).toBe("completed");
+    expect(rs.answerQuality).toBe("pass"); // score=85 >= 70 → pass
+    expect(rs.releaseStatus).toBe("released"); // quality pass → released
+  });
+
+  test("legacy completed session with null outputStatus and low score → advisory_only", () => {
+    // Sparse legacy session: no output metadata, low score
+    const rs = computeReportState("completed", null, null, 55, null);
+    expect(rs.runStatus).toBe("completed");
+    expect(rs.answerQuality).toBe("provisional"); // 50≤score<70 → provisional
+    expect(rs.releaseStatus).toBe("advisory_only"); // provisional quality → advisory_only
+  });
+
+  test("legacy completed session with null outputStatus and very low score → fail quality", () => {
+    // Sparse legacy session with very low score
+    const rs = computeReportState("completed", null, null, 30, null);
+    expect(rs.answerQuality).toBe("fail");
+    expect(rs.releaseStatus).toBe("advisory_only"); // fail quality + delivery ok → advisory_only
+    expect(rs.certificationStatus).toBe("uncertified"); // truth rule: fail → uncertified
+  });
 });
