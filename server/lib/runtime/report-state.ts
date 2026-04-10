@@ -195,18 +195,42 @@ export function computeReportState(
   const deliveryState = normalizeOutputStatus(outputStatus);
 
   // ── certificationStatus ───────────────────────────────────────────────────
-  // Certified only when: session completed, delivery succeeded, quality passed, structure intact
+  // Certification requires: completed run, successful delivery, passing quality, and non-failed structure.
+  //
+  // Backward-compat fallback: When finalStatus is absent (legacy sessions), certificationStatus
+  // follows getCertificationTier() behavior: integrityScore >= 75 + quality not failing → certified.
+  // This preserves prior certification decisions for old sessions that had no structural verdict field.
+  // Only apply the strict `structuralIntegrity === "pass"` gate when finalStatus is explicitly set,
+  // meaning the finalization gate has run and produced a definitive structural verdict.
   let certificationStatus: CertificationStatus;
   const isDelivered = deliveryState === "delivered" || deliveryState === null;
-  if (
-    runStatus === "completed" &&
-    isDelivered &&
-    answerQuality === "pass" &&
-    structuralIntegrity === "pass"
-  ) {
-    certificationStatus = "certified";
+  const hasFinalVerdict = finalStatus !== null && finalStatus !== undefined;
+
+  if (!hasFinalVerdict) {
+    // Legacy session: no finalization-gate structural verdict; use getCertificationTier()-compatible logic
+    // getCertificationTier: score >= 75 + quality not failed → certified
+    if (
+      runStatus === "completed" &&
+      isDelivered &&
+      answerQuality === "pass" &&
+      integrityScore >= 75
+    ) {
+      certificationStatus = "certified";
+    } else {
+      certificationStatus = "uncertified";
+    }
   } else {
-    certificationStatus = "uncertified";
+    // Modern session: finalization gate ran and produced finalStatus. Apply strict structural gate.
+    if (
+      runStatus === "completed" &&
+      isDelivered &&
+      answerQuality === "pass" &&
+      structuralIntegrity === "pass"
+    ) {
+      certificationStatus = "certified";
+    } else {
+      certificationStatus = "uncertified";
+    }
   }
 
   // ── releaseStatus ─────────────────────────────────────────────────────────
