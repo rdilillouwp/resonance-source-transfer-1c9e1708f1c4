@@ -77,7 +77,7 @@ export interface PhaseExecutionResult {
   completionTokens: number;
   _corruptionSkipped?: boolean;
   /** Task #601: per-phase route relevance trace — mirrors PhaseSkipRecord fields for executed phases */
-  routeCompatibility?: "allowed" | "optional" | "suppressed";
+  routeCompatibility?: "allowed" | "optional" | "suppressed" | "unclassified";
   selectionReason?: string;
   suppressionReason?: string;
 }

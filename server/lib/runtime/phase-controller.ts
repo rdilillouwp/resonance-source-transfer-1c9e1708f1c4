@@ -4617,10 +4617,11 @@ async function advanceSessionInner(
     }
   }
 
-  // Task #601: Stamp per-phase route trace on execution result.
+  // Task #601: Stamp per-phase route trace on execution result (all paths, including null-family runs).
   // For executed phases: "suppressed" means a hard-excluded phase somehow reached execution (guard),
   // "allowed" means it was explicitly permitted for this domain family,
   // "optional" means it ran but falls outside the strict allowedPhaseCategories.
+  // "unclassified" means no domain family was resolved — low-confidence or general routing.
   if (ctxDomainFamily) {
     const isHardExcludedOnResult = DOMAIN_HARD_EXCLUSIONS[ctxDomainFamily]?.includes(currentPhase.id) ?? false;
     if (isHardExcludedOnResult) {
@@ -4628,6 +4629,7 @@ async function advanceSessionInner(
       // Guard: stamp as suppressed to signal audit anomaly.
       result.routeCompatibility = "suppressed";
       result.suppressionReason = `GUARD: Phase ${currentPhase.id} is a hard exclusion for domain family '${ctxDomainFamily}' but was executed — contamination guard should have blocked this`;
+      result.selectionReason = undefined;
     } else {
       // Phase is allowed by domain family — mark as "allowed" with selection reason.
       // For ethics domain, mark phases in the locked graph as "allowed" and others as "optional".
@@ -4646,7 +4648,13 @@ async function advanceSessionInner(
         result.routeCompatibility = "allowed";
         result.selectionReason = `Phase ${currentPhase.id} permitted for domain family '${ctxDomainFamily}'`;
       }
+      result.suppressionReason = undefined;
     }
+  } else {
+    // No domain family resolved (low-confidence or general routing): stamp deterministic defaults.
+    result.routeCompatibility = "unclassified";
+    result.selectionReason = `Phase ${currentPhase.id} ran under general routing — no domain family resolved`;
+    result.suppressionReason = undefined;
   }
 
   const finishTs = Date.now();

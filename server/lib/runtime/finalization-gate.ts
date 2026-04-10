@@ -11,6 +11,7 @@ import {
   isRequiredPhase,
 } from "./phase-classification";
 import { validateEthicsAnswerContract } from "./deep-shield";
+import type { AuditLog } from "../../../shared/schema";
 
 export type OutputStatus = "certified" | "degraded" | "failed" | "hardlocked";
 export type FinalStatus =
@@ -359,8 +360,11 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
   const domainHardExclusionSkips = skipRecords.filter(r => r.reason === "domain_hard_exclusion");
   const leakedContaminationPhases: string[] = []; // phases that were suppressed at runtime despite hard exclusion
   // Check audit logs for route_contamination_blocked events to detect runtime leaks
-  storage.getAuditLogs(sessionId).then(auditLogs => {
-    const runtimeBlocked = (auditLogs ?? []).filter((log: any) => log.action === "route_contamination_blocked").map((log: any) => (log.details as any)?.phaseId).filter(Boolean);
+  storage.getAuditLogs(sessionId).then((auditLogs: AuditLog[]) => {
+    const runtimeBlocked = auditLogs
+      .filter((log: AuditLog) => log.action === "route_contamination_blocked")
+      .map((log: AuditLog) => log.details?.phaseId)
+      .filter((phaseId): phaseId is string => typeof phaseId === "string" && phaseId.length > 0);
     const preflightBlocked = domainHardExclusionSkips.map(r => r.phaseId);
     const attemptedContamination = [...new Set([...runtimeBlocked, ...preflightBlocked])];
     const sessionDomainFamily = (ai.domainFamily as string | null) || null;
