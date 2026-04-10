@@ -747,17 +747,28 @@ const PERSONAL_ADVISORY_SIGNALS: RegExp[] = [
   /\b(family\s+(situation|conflict|decision|dynamics)|parenting|children)\b/i,
 ];
 
-// Per-family: phase IDs that must be blocked when domain does NOT match
-// These are the contamination phases that tier-based routing incorrectly activates
+// Packaging phases that are symbolic-platform-specific; suppress for non-symbolic domains
+// phase_17–phase_22 are distribution/packaging phases that don't apply to ethics/research/advisory.
+// Ethics route has its own phase_23 (structural limit) and phase_24 (ethics delivery package).
+export const PACKAGING_PHASE_SUPPRESSED_FOR_ETHICS = ["phase_17", "phase_18", "phase_19", "phase_20", "phase_21", "phase_22"];
+
+// Per-family: phase IDs that must be blocked when domain does NOT match.
+// These are the contamination phases that tier-based routing incorrectly activates.
+// Ethics hard exclusions include generic packaging phases (phase_17–22) + specific contamination phases.
 export const DOMAIN_HARD_EXCLUSIONS: Record<string, string[]> = {
-  decision_ethics_tradeoff: ["phase_7", "phase_12", "phase_15", "phase_15b", "phase_16"],
-  research_analysis_evidence: ["phase_7", "phase_12", "phase_15b"],
-  personal_advisory_reflection: ["phase_7", "phase_12", "phase_15b"],
-  diagnostic_software_architecture: ["phase_7", "phase_12", "phase_15b"],
+  decision_ethics_tradeoff: [
+    "phase_7", "phase_12", "phase_15", "phase_15b", "phase_16", "phase_18",
+    ...PACKAGING_PHASE_SUPPRESSED_FOR_ETHICS,
+  ],
+  research_analysis_evidence: ["phase_7", "phase_12", "phase_15b", "phase_18", "phase_17", "phase_19", "phase_20", "phase_21", "phase_22"],
+  personal_advisory_reflection: ["phase_7", "phase_12", "phase_15b", "phase_18", "phase_17", "phase_19", "phase_20", "phase_21", "phase_22"],
+  diagnostic_software_architecture: ["phase_7", "phase_12", "phase_15b", "phase_18", "phase_17", "phase_19", "phase_20", "phase_21", "phase_22"],
 };
 
-// LOW_CONFIDENCE_THRESHOLD: below this score ratio, return null family
-const LOW_CONFIDENCE_THRESHOLD = 0.15;
+// LOW_CONFIDENCE_THRESHOLD: minimum number of matched signals (absolute count) in the winning family.
+// A score of 1 = low-confidence, 2+ = medium, 3+ = high.
+// Confidence ratio is computed as best.score / best family's signal list length, not the global pool.
+const MIN_SIGNAL_MATCH_COUNT = 1;
 
 export function classifyDomainRoute(input: string, categoryId?: string, typeId?: string): DomainClassification {
   const signalsMatched: string[] = [];
@@ -781,8 +792,14 @@ export function classifyDomainRoute(input: string, categoryId?: string, typeId?:
   const researchScore = RESEARCH_ANALYSIS_SIGNALS.filter(rx => rx.test(input)).length;
   const personalScore = PERSONAL_ADVISORY_SIGNALS.filter(rx => rx.test(input)).length;
 
-  const totalSignals = SYMBOLIC_CREATIVE_SIGNALS.length + ETHICS_TRADEOFF_SIGNALS.length +
-    DIAGNOSTIC_SOFTWARE_SIGNALS.length + RESEARCH_ANALYSIS_SIGNALS.length + PERSONAL_ADVISORY_SIGNALS.length;
+  // Per-family signal counts — used for confidence ratio denominator (not the global regex pool)
+  const FAMILY_SIGNAL_COUNTS: Record<DomainRouteFamily, number> = {
+    symbolic_creative_platform: SYMBOLIC_CREATIVE_SIGNALS.length,
+    decision_ethics_tradeoff: ETHICS_TRADEOFF_SIGNALS.length,
+    diagnostic_software_architecture: DIAGNOSTIC_SOFTWARE_SIGNALS.length,
+    research_analysis_evidence: RESEARCH_ANALYSIS_SIGNALS.length,
+    personal_advisory_reflection: PERSONAL_ADVISORY_SIGNALS.length,
+  };
 
   // Build a map for ranking
   const scores: Array<{ family: DomainRouteFamily; score: number; blocksTier: boolean }> = [
@@ -799,7 +816,12 @@ export function classifyDomainRoute(input: string, categoryId?: string, typeId?:
 
   const best = scores.reduce((a, b) => a.score >= b.score ? a : b);
   const totalMatched = scores.reduce((sum, s) => sum + s.score, 0);
-  const confidenceNumeric = totalSignals > 0 ? best.score / totalSignals : 0;
+
+  // Confidence ratio uses per-family signal count as denominator (not global regex pool),
+  // so that 1 match in a 10-signal family yields 0.10, 2 matches = 0.20 etc.
+  const perFamilyConfidenceNumeric = best.score > 0
+    ? best.score / Math.max(FAMILY_SIGNAL_COUNTS[best.family], 1)
+    : 0;
 
   // Category-based boost
   if (categoryId) {
@@ -808,7 +830,7 @@ export function classifyDomainRoute(input: string, categoryId?: string, typeId?:
       if (symbolicScore === 0) {
         signalsMatched.push("category_blocks_tier=" + categoryId);
         // If no clear winner, return null (low confidence) to block tier activation
-        if (best.score < 2 || confidenceNumeric < LOW_CONFIDENCE_THRESHOLD) {
+        if (best.score < MIN_SIGNAL_MATCH_COUNT) {
           return {
             family: null,
             confidence: "low",
@@ -825,8 +847,8 @@ export function classifyDomainRoute(input: string, categoryId?: string, typeId?:
     }
   }
 
-  // Low confidence path: no family assigned, tier activation blocked
-  if (totalMatched === 0 || confidenceNumeric < LOW_CONFIDENCE_THRESHOLD) {
+  // Low confidence path: no family assigned when no signals match at all
+  if (totalMatched === 0) {
     return {
       family: null,
       confidence: "low",
@@ -844,13 +866,17 @@ export function classifyDomainRoute(input: string, categoryId?: string, typeId?:
     signalsMatched.push("ethics_tie_break");
   }
 
+  const winnerConfidenceNumeric = winner.score > 0
+    ? Math.min(winner.score / Math.max(FAMILY_SIGNAL_COUNTS[winner.family], 1), 1.0)
+    : perFamilyConfidenceNumeric;
+
   const confidenceLabel: "high" | "medium" | "low" =
     winner.score >= 3 ? "high" : winner.score >= 2 ? "medium" : "low";
 
   return {
     family: winner.family,
     confidence: confidenceLabel,
-    confidenceNumeric: Math.min(winner.score / Math.max(totalSignals, 1), 1.0),
+    confidenceNumeric: winnerConfidenceNumeric,
     signalsMatched,
     blocksTierActivation: winner.blocksTier,
     classifierVersion: DOMAIN_CLASSIFIER_VERSION,

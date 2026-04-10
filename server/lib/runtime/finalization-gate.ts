@@ -10,6 +10,7 @@ import {
   shouldForceDegraded,
   isRequiredPhase,
 } from "./phase-classification";
+import { validateEthicsAnswerContract } from "./deep-shield";
 
 export type OutputStatus = "certified" | "degraded" | "failed" | "hardlocked";
 export type FinalStatus =
@@ -323,6 +324,31 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
       certForbidden.reasons.push(`Missing required output sections: ${sectionValidation.missingSections.join(", ")}`);
       forceDegraded.force = true;
       forceDegraded.reasons.push(`Four-layer output section validation failed: missing ${sectionValidation.missingSections.join(", ")}`);
+    }
+  }
+
+  // Task #601: Ethics answer contract enforcement — runs only for decision_ethics_tradeoff sessions.
+  // Validates 6-section order + quality flags. Failure blocks certification, forces degraded.
+  const sessionRouteProfile = session.routeProfile as string | undefined;
+  const isEthicsRoute = sessionRouteProfile === "decision_ethics_tradeoff";
+  if (isEthicsRoute && finalOutputText.length > 50) {
+    const ethicsContract = validateEthicsAnswerContract(finalOutputText);
+    if (!ethicsContract.valid) {
+      const reasonParts: string[] = [];
+      if (ethicsContract.sectionsMissing.length > 0) {
+        reasonParts.push(`missing sections: ${ethicsContract.sectionsMissing.join(", ")}`);
+      }
+      if (ethicsContract.orderViolations.length > 0) {
+        reasonParts.push(`order violations: ${ethicsContract.orderViolations.join("; ")}`);
+      }
+      if (ethicsContract.qualityFlags.length > 0) {
+        reasonParts.push(`quality flags: ${ethicsContract.qualityFlags.join(", ")}`);
+      }
+      const ethicsFailReason = `Ethics answer contract failed — ${reasonParts.join(" | ")}`;
+      certForbidden.forbidden = true;
+      certForbidden.reasons.push(ethicsFailReason);
+      forceDegraded.force = true;
+      forceDegraded.reasons.push(ethicsFailReason);
     }
   }
 

@@ -772,6 +772,12 @@ export function governorAdaptRoute(
     });
   }
 
+  // Task #601: Post-run contamination summary — emit summary audit of all blocked contamination phases
+  const blockedByDomain = adaptation.reasons.filter(r => r.includes("[CONTAMINATION-BLOCKED]"));
+  if (blockedByDomain.length > 0) {
+    console.log(`[GOVERNOR] contamination_route_summary: domain=${domainFamily} blocked ${blockedByDomain.length} phase(s) from adaptive routing — ${blockedByDomain.join(" | ")}`);
+  }
+
   if (adaptation.added.length === 0 && adaptation.removed.length === 0) {
     return { adaptation, approved: true, newRoute: null, reason: "No route changes proposed", authority: "governor", preSkipRecords: [] };
   }

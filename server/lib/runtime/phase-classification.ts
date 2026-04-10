@@ -12,13 +12,18 @@ export type PhaseSkipReason =
   | "already_satisfied_by_prior_phase"
   | "low_cognitive_load_route"
   | "psych_not_eligible"
-  | "enforcement_gate_failed";
+  | "enforcement_gate_failed"
+  | "domain_hard_exclusion";
 
 export interface PhaseSkipRecord {
   phaseId: string;
   classification: PhaseClassification;
   reason: PhaseSkipReason;
   trustImpact: string;
+  /** Task #601: per-phase route relevance trace */
+  routeCompatibility?: "compatible" | "excluded" | "unknown";
+  selectionReason?: string;
+  suppressionReason?: string;
 }
 
 export interface ExecutionCoverage {

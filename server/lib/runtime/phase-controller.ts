@@ -4,6 +4,7 @@ import { getPreviousStepHash } from "./executors/phase-executor";
 import { computeCanonicalStepHash, hashText, CURRENT_PROOF_VERSION } from "./proof/step-hash";
 import type { ProtocolDefinition, PhaseExecutionContext, PhaseExecutionResult, PhaseCompletionSignal, PhaseCompletionStatus, AnalysisTypeSelection } from "./types";
 import { PACKAGING_PHASE_IDS } from "./types";
+import { DOMAIN_HARD_EXCLUSIONS } from "./deep-shield";
 import { logSessionEvent, logRuntimeSpine } from "./audit-logger";
 import {
   buildSpineEnforcementFailPayload,
@@ -3709,6 +3710,48 @@ async function advanceSessionInner(
     signal,
     hardeningContextBlock: hardeningCtxBlock,
   };
+
+  // Task #601: Runtime hard block — if this phase is in the domain's hard exclusion list,
+  // skip it immediately and emit a contamination_runtime_block audit event with route trace.
+  if (ctxDomainFamily && DOMAIN_HARD_EXCLUSIONS[ctxDomainFamily]?.includes(currentPhase.id)) {
+    const suppressionReason = `[DOMAIN-CONTAMINATION] Phase ${currentPhase.id} is a hard exclusion for domain family '${ctxDomainFamily}' — runtime block applied`;
+    console.log(`[phase-controller] ${suppressionReason}`);
+    logSessionEvent(sessionId, "contamination_runtime_block", {
+      phaseId: currentPhase.id,
+      domainFamily: ctxDomainFamily,
+      suppressionReason,
+      routeCompatibility: "excluded",
+    }).catch(() => {});
+    // Write a phase-skip record with domain_hard_exclusion reason + route relevance fields
+    const classificationForExcluded = getPhaseClassification(currentPhase.id);
+    const skipRecordForExclusion: PhaseSkipRecord = {
+      phaseId: currentPhase.id,
+      classification: classificationForExcluded,
+      reason: "domain_hard_exclusion",
+      trustImpact: "domain_contamination_suppressed",
+      routeCompatibility: "excluded",
+      selectionReason: undefined,
+      suppressionReason,
+    };
+    // Persist skip record (best-effort, uses updateSessionAdaptiveIntelligence)
+    try {
+      const skipSessionForDomain = await storage.getSession(sessionId);
+      const skipAIForDomain = (skipSessionForDomain?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const existingSkipRecords = (skipAIForDomain.skipRecords as PhaseSkipRecord[]) || [];
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        skipRecords: [...existingSkipRecords, skipRecordForExclusion],
+      });
+    } catch (_e) { /* non-fatal */ }
+    await storage.updateSessionStatus(sessionId, "in_progress", currentPhaseIndex + 1);
+    return {
+      success: true,
+      hardlocked: false,
+      sessionComplete: false,
+      nextPhaseIndex: currentPhaseIndex + 1,
+      message: `Phase ${currentPhase.id} skipped — domain hard exclusion for '${ctxDomainFamily}'`,
+      governorSkipped: true,
+    };
+  }
 
   if (currentPhase.id === "phase_9b") {
     const phaseExec = await storage.createPhaseExecution({
