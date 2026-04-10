@@ -3686,6 +3686,11 @@ async function advanceSessionInner(
   // of the session after the write (which would only be available from phase-1 onwards).
   const hardeningCtxBlock = _slflContextBlockBySession.get(sessionId) || undefined;
 
+  // Task #601: Derive domainFamily from stored routeProfile for deep-shield dispatch.
+  // "decision_ethics_tradeoff" routeProfile → ethics_tradeoff domain.
+  const sessionRouteProfileStr = (session.routeProfile as string) || undefined;
+  const ctxDomainFamily = sessionRouteProfileStr === "decision_ethics_tradeoff" ? "ethics_tradeoff" : undefined;
+
   const ctx: PhaseExecutionContext = {
     sessionId,
     phaseDefinition: currentPhase,
@@ -3699,7 +3704,8 @@ async function advanceSessionInner(
     imageData,
     analysisType,
     shielded,
-    routeProfile: (session.routeProfile as string) || undefined,
+    routeProfile: sessionRouteProfileStr,
+    domainFamily: ctxDomainFamily,
     signal,
     hardeningContextBlock: hardeningCtxBlock,
   };

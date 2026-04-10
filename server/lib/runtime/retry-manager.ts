@@ -184,7 +184,7 @@ export async function executeWithRetry(
   const retryStrategy = phase.retryStrategy ?? "rehydrate_then_repair";
 
   const buildPromptFn = buildDeepShieldPrompt;
-  let currentMessages = buildPromptFn(phase, ctx.userInput, ctx.priorOutputs, ctx.imageData, ctx.analysisType, ctx.routeProfile);
+  let currentMessages = buildPromptFn(phase, ctx.userInput, ctx.priorOutputs, ctx.imageData, ctx.analysisType, ctx.routeProfile, ctx.domainFamily as import("./deep-shield").DomainRouteFamily | undefined);
 
   // TASK #582: Inject SLFL hardening context block into system message before first call.
   // Rules are prepended before the existing system content so they take precedence.
@@ -301,7 +301,7 @@ export async function executeWithRetry(
         if (priorPhaseIds.length > 0) {
           const rehydrated = await rehydrateFullCanonicalOutputs(ctx.sessionId, priorPhaseIds);
           if (Object.keys(rehydrated).length > 0) {
-            currentMessages = buildPromptFn(phase, ctx.userInput, rehydrated, ctx.imageData, ctx.analysisType, ctx.routeProfile);
+            currentMessages = buildPromptFn(phase, ctx.userInput, rehydrated, ctx.imageData, ctx.analysisType, ctx.routeProfile, ctx.domainFamily as import("./deep-shield").DomainRouteFamily | undefined);
             // TASK #582: Re-inject hardening context after rehydrated rebuild on retry
             if (ctx.hardeningContextBlock && ctx.hardeningContextBlock.length > 0) {
               currentMessages = currentMessages.map(msg => {

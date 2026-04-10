@@ -2695,6 +2695,48 @@ const EXPRESS_CLOSING = ["phase_24"];
 const EXPRESS_ROUTE = ["phase_1", ...EXPRESS_CLOSING];
 const STANDARD_CLOSING = ["phase_23", "phase_24"];
 
+// Domain classification for route contamination prevention (Task #601).
+// Returns true when tier-based PHASE_RELEVANCE activation should be suppressed.
+// This prevents commerce/media phases from activating on ethics/reasoning prompts
+// due to getTierForCategory mapping logic/creativity/patterns → "creative" tier.
+function shouldBlockTierActivationForInput(input: string, categoryId: string, typeId: string): boolean {
+  // Explicit commerce/media signals — allow tier activation
+  const COMMERCE_SIGNALS = [
+    /\b(song|lyric|album|artist|playlist|track)\b/i,
+    /\b(marketing|campaign|brand|copy(writing)?)\b/i,
+    /\b(seo|metadata|keywords?|search\s+engine)\b/i,
+    /\b(affiliate|monetiz|sponsored|ad\s+copy)\b/i,
+    /\b(platform\s+risk|suppression|content\s+moderat)\b/i,
+    /\b(bundle|deliverable|output\s+package)\b/i,
+    /\b(distribution|syndication|cross[\s-]?platform)\b/i,
+  ];
+  const hasCommerceSignal = COMMERCE_SIGNALS.some(rx => rx.test(input));
+  if (hasCommerceSignal) return false;
+
+  // Explicit commerce typeIds — allow tier activation
+  const COMMERCE_TYPE_IDS = new Set(["music-psych", "song-psych", "lyric-emotional", "audience-targeting", "persuasion-strategy"]);
+  if (COMMERCE_TYPE_IDS.has(typeId)) return false;
+
+  // Categories that map to "creative" tier — block tier activation unless commerce signals present
+  const TIER_CONTAMINATION_CATEGORIES = new Set(["creativity", "patterns", "advanced"]);
+  if (TIER_CONTAMINATION_CATEGORIES.has(categoryId)) return true;
+
+  // Ethics/reasoning signals — block tier activation
+  const ETHICS_SIGNALS = [
+    /\b(ethical|ethics|moral(ity)?|morals?|virtue|duty|obligation)\b/i,
+    /\b(triage|allocation|scarce\s+resource|ration(ing)?)\b/i,
+    /\b(dilemma|trolley|lesser\s+evil|sacrific(e|ing))\b/i,
+    /\b(justice|fairness|utilitarian|deontolog|consequentiali)\b/i,
+    /\b(should\s+we\s+(allow|permit|prevent|intervene|sacrifice))\b/i,
+    /\b(is\s+it\s+(wrong|right|ethical|justified)\s+to)\b/i,
+    /\b(greater\s+good|maximize\s+(welfare|utility|lives?)|minimize\s+(harm|suffering))\b/i,
+  ];
+  const hasEthicsSignal = ETHICS_SIGNALS.some(rx => rx.test(input));
+  if (hasEthicsSignal) return true;
+
+  return false;
+}
+
 export function _legacyDetectPhaseRoute(input: string, inputContentType: "interpretive" | "factual", analysisType?: { categoryId: string; typeId: string } | null, goalClassification?: string | null): {
   profile: "full" | "creative" | "analysis" | "psych" | "express";
   phaseIds: string[];
@@ -2706,6 +2748,10 @@ export function _legacyDetectPhaseRoute(input: string, inputContentType: "interp
   const rationale: string[] = [];
   const categoryId = analysisType?.categoryId ?? "";
   const typeId = analysisType?.typeId ?? "";
+  const blockTierActivation = shouldBlockTierActivationForInput(input, categoryId, typeId);
+  if (blockTierActivation) {
+    rationale.push(`Domain classifier: tier-based phase activation BLOCKED (category=${categoryId || "none"}, input domain is non-commerce)`);
+  }
 
   if (typeId === "auto-full" || categoryId === "full-protocol") {
     rationale.push("Full protocol explicitly selected");
@@ -2771,7 +2817,11 @@ export function _legacyDetectPhaseRoute(input: string, inputContentType: "interp
       reason = `category=${categoryId}`;
     } else if (criteria.signals.some(rx => rx.test(input))) {
       reason = "content signal match";
-    } else {
+    } else if (!blockTierActivation) {
+      // Task #601: Tier-based activation is only allowed when domain classifier
+      // confirms a commerce/media domain. For ethics, reasoning, factual, or
+      // unknown domains, tier-based activation is suppressed to prevent
+      // commerce phases (7, 12, 15, 15b, 16) contaminating non-commerce routes.
       const tierForCategory = getTierForCategory(categoryId);
       if (criteria.tiers.includes(tierForCategory)) {
         reason = `tier=${tierForCategory}`;
@@ -10977,6 +11027,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         routeDepthLabel: string;
         [key: string]: unknown;
       };
+      // Task #601: Hoist govResult domainFamily so it is accessible after the routing branch
+      let _govDomainFamilyCapture: string | null = null;
 
       let complexityWarning: string | null = null;
 
@@ -10995,6 +11047,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         };
       } else if (executionModeUser === "express") {
         const govResult = governorDetectRoute(input, inputContentType, analysisType, null, "LOW");
+        _govDomainFamilyCapture = govResult.domainFamily ?? null;
         detected = {
           ...govResult.detectionResult,
           profile: "express",
@@ -11009,6 +11062,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }
       } else if (executionModeUser === "analyze") {
         const govResult = governorDetectRoute(input, inputContentType, analysisType, null, "HIGH");
+        _govDomainFamilyCapture = govResult.domainFamily ?? null;
         detected = govResult.detectionResult;
         detected.rationale.push("User selected ANALYZE mode — enforced full analysis pipeline via Governor");
         if (govResult.preSkipRecords) initialPreSkipRecords = govResult.preSkipRecords;
@@ -11019,6 +11073,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }
       } else {
         const govResult = governorDetectRoute(input, inputContentType, analysisType);
+        _govDomainFamilyCapture = govResult.domainFamily ?? null;
         detected = govResult.detectionResult;
         if (govResult.preSkipRecords) initialPreSkipRecords = govResult.preSkipRecords;
         if (govResult.adjustments.length > 0) {
@@ -11032,6 +11087,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       let routeProfile = detected.profile;
       let phaseRoute = detected.phaseIds;
       const routeRationale = detected.rationale;
+      // Task #601: use hoisted govDomainFamily for ethics routing override
+      const govDomainFamily = _govDomainFamilyCapture;
 
       let isDecisionSession = false;
       const { classifyDecisionInput: classifyDecisionInputFn, logRouteAuthorityEvent: logRouteAuthorityEventFn, applyDecisionRouteAuthority: applyDecisionRouteAuthorityFn, validateDecisionRouteAuthority: validateDRA } = await import("./lib/runtime/decision-route-authority");
@@ -11052,6 +11109,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           const reEnforcement = reEnforceDRAMain(phaseRoute, mainProtocolPhases);
           phaseRoute = reEnforcement.enforcedPhaseIds;
         }
+      }
+      // Task #601: ethics domain takes precedence over generic "decision" profile
+      if (govDomainFamily === "ethics_tradeoff") {
+        routeProfile = "decision_ethics_tradeoff" as typeof routeProfile;
+        routeRationale.push("[DOMAIN] Ethics/tradeoff domain confirmed — routeProfile set to decision_ethics_tradeoff");
       }
 
       if (runUserSession && !isAdminSession) {

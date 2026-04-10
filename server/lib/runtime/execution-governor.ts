@@ -3,6 +3,7 @@ import { evaluateSufficiency, evaluateTerminalExit, isPsychEligibleInput, isEnha
 import { logTelemetryEvent, logSessionEvent } from "./audit-logger";
 import { classifyDecisionInput, enforceDecisionRoute, applyDecisionRouteAuthority, validateDecisionRouteAuthority, isAllowedForDecision, type DecisionClassification, type RouteAuthoritySource, DECISION_CORE_PHASES } from "./decision-route-authority";
 import { isRequiredPhase, getPhaseClassification } from "./phase-classification";
+import { classifyDomainRoute } from "./deep-shield";
 
 export interface RouteAdaptation {
   added: string[];
@@ -569,6 +570,7 @@ export interface GovernorRouteSelection {
   decisionClassification: DecisionClassification;
   isDecisionSession: boolean;
   routeProfile: string | null;
+  domainFamily: string | null;
   preSkipRecords: Array<{ phaseId: string; classification: string; reason: string; trustImpact: string }>;
 }
 
@@ -664,6 +666,19 @@ export function governorDetectRoute(
     }
   }
 
+  // Task #601: Classify domain for ethics/tradeoff routing and set routeProfile accordingly
+  const domainClassification = classifyDomainRoute(input, analysisType?.categoryId, analysisType?.typeId);
+  const domainFamily = domainClassification.family;
+  let finalRouteProfile: string | null;
+  if (isDecisionSession) {
+    finalRouteProfile = domainFamily === "ethics_tradeoff" ? "decision_ethics_tradeoff" : "decision";
+  } else {
+    finalRouteProfile = domainFamily === "ethics_tradeoff" ? "decision_ethics_tradeoff" : null;
+  }
+  if (domainFamily === "ethics_tradeoff") {
+    adjustments.push(`Domain classifier: ethics/tradeoff domain detected (confidence=${domainClassification.confidence}) — routeProfile=decision_ethics_tradeoff`);
+  }
+
   return {
     phaseIds: finalPhaseIds,
     tier,
@@ -672,7 +687,8 @@ export function governorDetectRoute(
     detectionResult: { ...detected, phaseIds: finalPhaseIds },
     decisionClassification,
     isDecisionSession,
-    routeProfile: isDecisionSession ? "decision" : null,
+    routeProfile: finalRouteProfile,
+    domainFamily,
     preSkipRecords,
   };
 }
@@ -802,6 +818,7 @@ export function governorValidateRoute(
     decisionClassification: decisionClass,
     isDecisionSession: decisionClass.isDecision,
     routeProfile: decisionClass.isDecision ? "decision" : null,
+    domainFamily: null,
     preSkipRecords: adaptPreSkipRecords,
   };
 }

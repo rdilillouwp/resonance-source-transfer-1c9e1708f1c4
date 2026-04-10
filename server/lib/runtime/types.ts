@@ -54,6 +54,7 @@ export interface PhaseExecutionContext {
   analysisType?: AnalysisTypeSelection;
   shielded?: boolean;
   routeProfile?: string;
+  domainFamily?: string;
   signal?: AbortSignal;
   hardeningContextBlock?: string;
 }
