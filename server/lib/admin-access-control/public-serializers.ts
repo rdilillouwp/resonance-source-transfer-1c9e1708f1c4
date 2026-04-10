@@ -63,6 +63,8 @@ const SESSION_VIEW_ALLOWED_KEYS = new Set([
   "autoCorrectionNote",
   "trustSignals",
   "selfCorrectionReport",
+  "reportState",
+  "reportSummary",
 ]);
 
 const SESSION_STATUS_ALLOWED_KEYS = new Set([
@@ -122,6 +124,8 @@ const SESSION_STATUS_ALLOWED_KEYS = new Set([
   "outputStatus",
   "finalStatus",
   "failureReason",
+  "reportState",
+  "reportSummary",
 ]);
 
 const OBJECTIVE_SCORES_ALLOWED_KEYS = new Set([

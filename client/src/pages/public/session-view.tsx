@@ -109,6 +109,15 @@ interface PublicSessionViewData {
   trustSignals?: TrustSignals;
   outputStatus?: "delivered" | "withheld" | "missing" | "partial" | null;
   failureReason?: string | null;
+  // Task #602: five separated report state fields
+  reportState?: {
+    runStatus: "completed" | "running" | "failed" | "hardlocked" | "pending";
+    structuralIntegrity: "pass" | "degraded" | "fail";
+    answerQuality: "pass" | "provisional" | "fail";
+    certificationStatus: "certified" | "uncertified";
+    releaseStatus: "released" | "advisory_only" | "withheld";
+  } | null;
+  reportSummary?: string | null;
   isAdmin?: boolean;
   adminRawOutput?: string | null;
   decisionStateAudit?: DecisionStateAudit | null;
@@ -961,6 +970,8 @@ function CompactHeader({ data }: { data: PublicSessionViewData }) {
     } : undefined,
     outputStatus: data.outputStatus,
     failureReason: data.failureReason,
+    reportState: data.reportState,
+    reportSummary: data.reportSummary,
   };
   return (
     <div className="mb-6">

@@ -13292,6 +13292,22 @@ Be specific about content differences, not process details. Do not mention inter
         : null;
       const serverCompletedAt = statusIsTerminal ? (lastPhaseExec ? new Date(lastPhaseExec.updatedAt).getTime() : serverStartedAt) : null;
 
+      // Task #602: compute reportState outside payload so it can override proof.validationResult
+      const statusReportState = computeReportState(
+        status,
+        derivedFinalStatus || null,
+        derivedOutputStatus,
+        integrityScore,
+        session.adaptiveIntelligence as Record<string, unknown> | null,
+      );
+      // Apply truth rule: proof.validationResult must never say "VALIDATED" when answerQuality failed
+      const truthRuleProof = proof && (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap")
+        ? {
+            ...proof,
+            validationResult: deriveVerdictLabel(statusReportState, proof.validationResult),
+          }
+        : null;
+
       const statusPayload: Record<string, any> = {
         status,
         provider: session.provider,
@@ -13319,29 +13335,15 @@ Be specific about content differences, not process details. Do not mention inter
         timeline: isAdmin ? timeline : userTimeline,
         integrityScore,
         certificationTier: (() => {
-          const aiQg = (session.adaptiveIntelligence as Record<string, any>)?.qualityGate?.passed;
-          const qgVal = aiQg !== undefined ? aiQg : ((status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable") ? (integrityScore >= 70) : undefined);
+          // Task #602: use answerQuality from reportState for consistency
+          const qgVal = statusReportState.answerQuality === "pass";
           return getCertificationTier(status, integrityScore, qgVal);
         })(),
-        qualityGatePassed: (() => {
-          const aiQg = (session.adaptiveIntelligence as Record<string, any>)?.qualityGate?.passed;
-          return aiQg !== undefined ? aiQg : ((status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable") ? (integrityScore >= 70) : undefined);
-        })(),
+        qualityGatePassed: statusReportState.answerQuality === "pass",
         // Task #602: five separated report state fields with truth rules enforced
-        ...(() => {
-          const reportState = computeReportState(
-            status,
-            derivedFinalStatus || null,
-            derivedOutputStatus,
-            integrityScore,
-            session.adaptiveIntelligence as Record<string, unknown> | null,
-          );
-          return {
-            reportState,
-            reportSummary: deriveReportSummary(reportState),
-          };
-        })(),
-        proof: (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? proof : null,
+        reportState: statusReportState,
+        reportSummary: deriveReportSummary(statusReportState),
+        proof: truthRuleProof,
         estimatedCostUsd: (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? estimatedCostUsd : null,
         estimatedWaterMl: (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? estimatedWaterMl : null,
         executionTrace,

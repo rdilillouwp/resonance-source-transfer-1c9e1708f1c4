@@ -90,11 +90,11 @@ export interface AdminSessionData {
   trustSignals?: TrustSignals;
   outputStatus?: "delivered" | "withheld" | "missing" | "partial" | null;
   failureReason?: string | null;
-  // Task #602: five separated report state fields
+  // Task #602: five separated report state fields (must match ReportStateFields in report-state.ts)
   reportState?: {
-    runStatus: "complete" | "partial" | "blocked" | "in_progress";
-    structuralIntegrity: "intact" | "degraded" | "failed";
-    answerQuality: "pass" | "fail" | "unknown";
+    runStatus: "completed" | "running" | "failed" | "hardlocked" | "pending";
+    structuralIntegrity: "pass" | "degraded" | "fail";
+    answerQuality: "pass" | "provisional" | "fail";
     certificationStatus: "certified" | "uncertified";
     releaseStatus: "released" | "advisory_only" | "withheld";
   } | null;

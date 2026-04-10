@@ -1700,6 +1700,8 @@ export default function CodexHome() {
           totalRetries={status.totalRetries}
           status={status.status}
           mode={isAdmin ? "Admin" : "Standard"}
+          reportState={(status as any).reportState}
+          reportSummary={(status as any).reportSummary}
         />
       )}
       {resultTab === "certification" && isFinished && status?.executionTrace && status.executionTrace.length > 0 && (
