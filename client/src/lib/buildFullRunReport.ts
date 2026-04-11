@@ -69,6 +69,41 @@ export interface FullRunReportScorecard {
   decisiveFactors: FullRunReportScorecardFactor[];
 }
 
+export type VerdictClass = "PROTOCOL_WIN" | "BASELINE_WIN" | "TIE_OUTCOME_PROTOCOL_WIN_PROCESS" | "TRUE_TIE" | "INCONCLUSIVE";
+
+export interface ObjectiveProcessMetricScore {
+  key: string;
+  name: string;
+  baselineScore: number;
+  protocolScore: number;
+  winner: "baseline" | "protocol" | "tie";
+  justification: string;
+}
+
+export interface ObjectiveOutcomeScore {
+  conclusionQuality: number;
+  relevance: number;
+  clarity: number;
+  usefulness: number;
+  internalConsistency: number;
+  composite: number;
+}
+
+export interface ObjectiveProcessScore {
+  metrics: ObjectiveProcessMetricScore[];
+  composite: number;
+}
+
+export interface ObjectiveScoreResult {
+  baseline: { outcome: ObjectiveOutcomeScore; process: ObjectiveProcessScore; composite: number };
+  protocol: { outcome: ObjectiveOutcomeScore; process: ObjectiveProcessScore; composite: number };
+  verdict: VerdictClass;
+  outcomeMargin: number;
+  processMargin: number;
+  compositeMargin: number;
+  decisiveFactors: string[];
+}
+
 export interface FullRunReport {
   sessionId: number | null;
   createdAt: string;
@@ -92,6 +127,7 @@ export interface FullRunReport {
   executionTrace: FullRunReportTraceEntry[];
   comparison: FullRunReportComparison;
   scorecard: FullRunReportScorecard;
+  objectiveScoreResult?: ObjectiveScoreResult | null;
 }
 
 function parseProtocolOutput(raw: string | null | undefined): FullRunReportProtocolOutput {
@@ -172,8 +208,9 @@ export function buildFullRunReport(params: {
   userInput?: string | null;
   status: PublicStatus | null;
   runState: RunState;
+  objectiveScoreResult?: ObjectiveScoreResult | null;
 }): FullRunReport {
-  const { sessionId, userInput, status, runState } = params;
+  const { sessionId, userInput, status, runState, objectiveScoreResult } = params;
 
   const proof = status?.proof ?? null;
   const phaseTimeline = (status?.phaseTimeline ?? []) as PhaseTimelineEntry[];
@@ -370,6 +407,7 @@ export function buildFullRunReport(params: {
     executionTrace,
     comparison,
     scorecard,
+    objectiveScoreResult: objectiveScoreResult ?? null,
   };
 }
 

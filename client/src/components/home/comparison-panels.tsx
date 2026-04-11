@@ -138,6 +138,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
   const [ipDocument, setIpDocument] = useState<string | null>(null);
   const [mobileTab, setMobileTab] = useState<"baseline" | "protocol">("baseline");
   const [baselineExpanded, setBaselineExpanded] = useState(false);
+  const [exportingFullPdf, setExportingFullPdf] = useState(false);
 
   const generateVisualMutation = useMutation({
     mutationFn: async (force: boolean = false) => {
@@ -636,14 +637,31 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
         <div className="flex flex-col gap-2" data-testid="results-actions">
           <button
             data-testid="button-export-full-report-pdf"
-            onClick={() => {
-              const report = buildFullRunReport({ sessionId, userInput, status, runState });
-              exportFullRunPdf(report);
+            disabled={exportingFullPdf}
+            onClick={async () => {
+              if (!sessionId || exportingFullPdf) return;
+              setExportingFullPdf(true);
+              let objectiveScoreResult = null;
+              try {
+                const res = await fetch(`/api/sessions/${sessionId}/objective-scores`, { credentials: "include" });
+                if (res.ok) {
+                  objectiveScoreResult = await res.json();
+                }
+              } catch {
+                // If fetch fails, proceed without objective scores
+              }
+              try {
+                const report = buildFullRunReport({ sessionId, userInput, status, runState, objectiveScoreResult });
+                exportFullRunPdf(report);
+              } finally {
+                setExportingFullPdf(false);
+              }
             }}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-mono transition-all duration-200 hover:opacity-80"
+            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-mono transition-all duration-200 hover:opacity-80 disabled:opacity-50 disabled:cursor-not-allowed"
             style={{ background: "rgba(0,229,255,0.10)", border: "1px solid rgba(0,229,255,0.25)", color: "rgba(0,229,255,1)" }}
           >
-            <FileText className="w-3.5 h-3.5" /> Export Full Report
+            {exportingFullPdf ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
+            {exportingFullPdf ? "Preparing..." : "Export Full Report"}
           </button>
           <div className="flex gap-2">
           <button

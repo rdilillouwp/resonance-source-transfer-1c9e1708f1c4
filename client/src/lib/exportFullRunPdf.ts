@@ -1,6 +1,6 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import type { FullRunReport, FullRunReportScorecardFactor } from "./buildFullRunReport";
+import type { FullRunReport, FullRunReportScorecardFactor, ObjectiveScoreResult, VerdictClass } from "./buildFullRunReport";
 
 // ── Dark theme palette (matches exportScorecardPdf.ts) ───────────────────────
 const C = {
@@ -156,6 +156,206 @@ function scoreColor(score: number | null): [number,number,number] {
   if (score >= 70) return C.CYAN;
   if (score >= 50) return C.YELLOW;
   return C.RED;
+}
+
+const VERDICT_LABELS: Record<VerdictClass, string> = {
+  PROTOCOL_WIN: "PROTOCOL WINS",
+  BASELINE_WIN: "BASELINE WINS",
+  TIE_OUTCOME_PROTOCOL_WIN_PROCESS: "TIE \u00b7 PROTOCOL PROCESS WIN",
+  TRUE_TIE: "TRUE TIE",
+  INCONCLUSIVE: "INCONCLUSIVE",
+};
+
+function objectiveVerdictColor(verdict: VerdictClass): [number,number,number] {
+  if (verdict === "PROTOCOL_WIN") return C.CYAN;
+  if (verdict === "BASELINE_WIN") return C.RED;
+  if (verdict === "TIE_OUTCOME_PROTOCOL_WIN_PROCESS") return [140, 90, 240];
+  if (verdict === "TRUE_TIE") return [200, 200, 200];
+  return C.YELLOW;
+}
+
+function marginColor(margin: number): [number,number,number] {
+  if (margin > 0) return C.CYAN;
+  if (margin < 0) return C.RED;
+  return [160, 160, 160];
+}
+
+function renderHeadToHeadSection(doc: jsPDF, scores: ObjectiveScoreResult, startY: number): number {
+  let y = startY;
+
+  doc.addPage();
+  pageBackground(doc);
+  addFooter(doc);
+  y = MARGIN + 2;
+
+  y = sectionLabel(doc, "Head-to-Head Comparison — Objective Scorecard", y);
+  y += 2;
+
+  // Verdict banner
+  const verdictColor = objectiveVerdictColor(scores.verdict);
+  const verdictLabel = VERDICT_LABELS[scores.verdict] ?? "INCONCLUSIVE";
+  setFill(doc, C.PANEL_ALT);
+  setDraw(doc, verdictColor);
+  doc.setLineWidth(0.5);
+  doc.roundedRect(MARGIN, y, CONTENT_W, 12, 1.5, 1.5, "FD");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  setTextColor(doc, verdictColor);
+  doc.text(verdictLabel, MARGIN + 5, y + 8);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7.5);
+  setTextColor(doc, C.TEXT_MUTED);
+  doc.text(`Composite margin: ${scores.compositeMargin > 0 ? "+" : ""}${scores.compositeMargin}`, PAGE_W - MARGIN - 4, y + 8, { align: "right" });
+  y += 16;
+
+  // Composite score gauges — 4 columns: Std AI Outcome | Std AI Process | Protocol Outcome | Protocol Process
+  y = checkPageBreak(doc, y, 30);
+  setFill(doc, C.PANEL);
+  setDraw(doc, C.BORDER);
+  doc.setLineWidth(0.2);
+  doc.roundedRect(MARGIN, y, CONTENT_W, 28, 1.5, 1.5, "FD");
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(6.5);
+  setTextColor(doc, C.TEXT_DIM);
+  doc.text("COMPOSITE SCORES", MARGIN + 4, y + 5);
+
+  const colW = CONTENT_W / 4;
+  const scoreItems = [
+    { label: "Standard AI", sub: "Outcome", score: scores.baseline.outcome.composite, color: C.RED },
+    { label: "Standard AI", sub: "Process", score: scores.baseline.process.composite, color: C.RED },
+    { label: "Protocol", sub: "Outcome", score: scores.protocol.outcome.composite, color: C.CYAN },
+    { label: "Protocol", sub: "Process", score: scores.protocol.process.composite, color: C.CYAN },
+  ];
+  scoreItems.forEach((item, i) => {
+    const cx = MARGIN + colW * i + colW / 2;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(16);
+    setTextColor(doc, item.color);
+    doc.text(String(item.score), cx, y + 18, { align: "center" });
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(6);
+    setTextColor(doc, C.TEXT_DIM);
+    doc.text(item.label.toUpperCase(), cx, y + 23, { align: "center" });
+    doc.text(item.sub.toUpperCase(), cx, y + 27, { align: "center" });
+  });
+  y += 32;
+
+  // Margin deltas row
+  y = checkPageBreak(doc, y, 22);
+  setFill(doc, C.PANEL);
+  setDraw(doc, C.BORDER);
+  doc.setLineWidth(0.2);
+  doc.roundedRect(MARGIN, y, CONTENT_W, 18, 1.5, 1.5, "FD");
+
+  const deltaItems = [
+    { label: "Outcome \u0394", value: scores.outcomeMargin },
+    { label: "Process \u0394", value: scores.processMargin },
+    { label: "Overall \u0394", value: scores.compositeMargin },
+  ];
+  const dColW = CONTENT_W / 3;
+  deltaItems.forEach((d, i) => {
+    const cx = MARGIN + dColW * i + dColW / 2;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(6.5);
+    setTextColor(doc, C.TEXT_DIM);
+    doc.text(d.label.toUpperCase(), cx, y + 6, { align: "center" });
+    const dColor = marginColor(d.value);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(10);
+    setTextColor(doc, dColor);
+    doc.text((d.value > 0 ? "+" : "") + String(d.value), cx, y + 13, { align: "center" });
+  });
+  y += 22;
+
+  // Per-metric process quality breakdown table
+  y = checkPageBreak(doc, y, 30);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(7.5);
+  setTextColor(doc, C.CYAN_DIM);
+  doc.text("PROCESS QUALITY BREAKDOWN", MARGIN, y);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(6);
+  setTextColor(doc, C.TEXT_DIM);
+  doc.text("(60% of overall score)", MARGIN + 57, y);
+  y += 4;
+
+  const tableRows = scores.protocol.process.metrics.map((m) => {
+    const baselineScore = scores.baseline.process.metrics.find(bm => bm.key === m.key)?.baselineScore ?? m.baselineScore;
+    const winner = m.winner === "tie" ? "\u2014" : m.winner === "protocol" ? "\u25b8P" : "\u25b8B";
+    return [m.name, String(baselineScore), String(m.protocolScore), winner, m.justification];
+  });
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: MARGIN, right: MARGIN },
+    head: [["Metric", "Std AI", "Protocol", "Win", "Rationale"]],
+    body: tableRows,
+    theme: "plain",
+    styles: {
+      font: "helvetica",
+      fontSize: 6.5,
+      cellPadding: 1.8,
+      textColor: [200, 205, 215],
+      fillColor: C.PANEL,
+      lineColor: C.BORDER,
+      lineWidth: 0.2,
+    },
+    headStyles: {
+      fillColor: [14, 18, 28],
+      textColor: C.TEXT_MUTED,
+      fontSize: 6,
+      fontStyle: "bold",
+    },
+    columnStyles: {
+      0: { cellWidth: 34, textColor: [200, 205, 215] },
+      1: { cellWidth: 12, halign: "center", textColor: C.RED },
+      2: { cellWidth: 14, halign: "center", textColor: C.CYAN },
+      3: { cellWidth: 10, halign: "center" },
+      4: { cellWidth: "auto", textColor: C.TEXT_DIM, fontSize: 6 },
+    },
+    didParseCell: (data) => {
+      if (data.section === "body" && data.column.index === 3) {
+        const row = tableRows[data.row.index];
+        const winnerVal = row?.[3];
+        if (winnerVal === "\u25b8P") data.cell.styles.textColor = C.CYAN;
+        else if (winnerVal === "\u25b8B") data.cell.styles.textColor = C.RED;
+        else data.cell.styles.textColor = C.TEXT_DIM;
+      }
+    },
+    alternateRowStyles: { fillColor: C.PANEL_ALT },
+    willDrawPage: () => { pageBackground(doc); addFooter(doc); },
+    didDrawPage: (data) => { if (data.cursor) y = data.cursor.y; },
+  });
+  y += 6;
+
+  // Decisive factors
+  if (scores.decisiveFactors.length > 0) {
+    y = checkPageBreak(doc, y, 20);
+    const factorH = 7 + scores.decisiveFactors.length * 6 + 4;
+    setFill(doc, C.PANEL);
+    setDraw(doc, C.BORDER);
+    doc.setLineWidth(0.2);
+    doc.roundedRect(MARGIN, y, CONTENT_W, factorH, 1.5, 1.5, "FD");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(6.5);
+    setTextColor(doc, C.YELLOW);
+    doc.text("WHY THIS VERDICT", MARGIN + 4, y + 5.5);
+    let fy = y + 10;
+    for (const factor of scores.decisiveFactors) {
+      setFill(doc, C.YELLOW);
+      doc.circle(MARGIN + 5.5, fy - 1, 1, "F");
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7);
+      setTextColor(doc, C.WHITE);
+      const lines = doc.splitTextToSize(factor, CONTENT_W - 14);
+      doc.text(lines.slice(0, 2), MARGIN + 8, fy);
+      fy += lines.length > 1 ? 8 : 5.5;
+    }
+    y += factorH + 6;
+  }
+
+  return y;
 }
 
 export function exportFullRunPdf(report: FullRunReport): void {
@@ -526,6 +726,11 @@ export function exportFullRunPdf(report: FullRunReport): void {
       });
       y += 8;
     }
+  }
+
+  // ── Head-to-Head Comparison (Objective Scorecard) ────────────────────────────
+  if (report.objectiveScoreResult) {
+    y = renderHeadToHeadSection(doc, report.objectiveScoreResult, y);
   }
 
   // ── Execution Trace Table ────────────────────────────────────────────────────
