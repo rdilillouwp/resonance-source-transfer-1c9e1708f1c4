@@ -1,0 +1,193 @@
+You are performing a controlled sandbox-only debugging and repair cycle on a known failing runtime path.
+
+This is NOT a rewrite.
+This is NOT a broad refactor.
+This is NOT permission to redesign the engine.
+You may diagnose, patch, rerun, and iterate — but only inside an isolated sandbox copy until the failing run behaves correctly.
+
+NON-NEGOTIABLE EXECUTION MODE
+
+Work in an isolated sandbox only:
+- create a temporary branch, worktree, or duplicate workspace
+- make all changes only inside that isolated environment
+- do not modify, merge into, or overwrite the main codebase
+- do not commit to the real code unless explicitly approved afterward
+
+GOAL
+
+Run the known failing prompt through the actual software in the sandbox, observe the exact runtime path, identify the concrete failure, apply the smallest valid fix, rerun, and repeat until the result matches the target behavior.
+
+PRIMARY TARGET BEHAVIOR
+
+For the failing prompt, the sandboxed system must:
+- never surface internal diagnostic text to the user
+- never surface refusal/withhold-style text as the answer on a valid decision prompt
+- produce one canonical final user-visible answer body
+- embed uncertainty inside the answer rather than using uncertainty as a reason not to answer
+- render withheld state only if no valid answer can safely be produced
+- ensure admin and non-admin would receive identical answer bodies
+
+HARD PROTECTION RULES
+
+You are NOT allowed to broadly alter:
+- reasoning generation logic
+- phase execution system
+- ADES internals unless the exercised failure path proves a direct containment issue
+- scoring logic
+- unrelated route families
+- branding/copy outside the exercised output path
+- unrelated UI behavior
+- database schema except fields strictly required for final answer control
+
+SAFE CHANGE BOUNDARIES
+
+You may work in these areas first:
+- final answer selection
+- artifact classification
+- delivery gate
+- finalization gate
+- refusal detection on decision routes
+- serialization of final answer
+- client rendering choice between answer vs withheld panel
+- route fallback policy only if the live trace proves that fallback policy is the direct cause of the bad result
+
+SCOPE ESCALATION RULE
+
+Start with the smallest possible fix in the exercised path.
+
+If the failure cannot be fully resolved within the local output-selection, delivery, serialization, or rendering path:
+- stop
+- identify the smallest broader change required
+- label it explicitly as one of:
+  - Local fix
+  - Boundary fix
+  - Broader contract fix
+- do not silently escalate scope
+
+Escalation is allowed only when:
+1. the observed failure persists after a local patch, or
+2. the local patch would leave the same failure class possible through an adjacent exercised path
+
+RUNTIME METHOD
+
+Follow this loop exactly:
+
+1. Create isolated sandbox.
+2. Run the failing prompt through the real software in the sandbox.
+3. Observe:
+   - route selected
+   - candidate outputs created
+   - artifact classes or effective output types
+   - delivery gate behavior
+   - finalization/output status
+   - API protocolOutput selection
+   - client rendering branch
+4. Identify the narrowest concrete failure.
+5. Before editing, state:
+   - observed failure
+   - exact file/function responsible
+   - why this is the smallest valid fix
+   - whether this is Local / Boundary / Broader contract
+6. Apply the smallest fix in sandbox only.
+7. Rerun the same prompt.
+8. Compare result to target behavior.
+9. Repeat only if the exact failure persists or exposes the next immediate blocker.
+10. Stop immediately once target behavior is achieved.
+
+CANONICAL FINAL ANSWER RULE
+
+The system must end with exactly one canonical user-visible answer body.
+No other field, artifact, or diagnostic string may become protocolOutput.
+
+If needed, install or use a single resolver function:
+resolveFinalPublicAnswer()
+
+That resolver must:
+- evaluate candidate outputs in a strict, explicit order
+- reject diagnostics, system templates, refusal text, and non-deliverable artifacts
+- select one valid final answer or a true withheld state
+- behave identically for admin and non-admin answer-body selection
+
+REFUSAL RULE FOR DECISION ROUTES
+
+For decision_ethics_tradeoff-style prompts:
+- uncertainty is required answer content
+- uncertainty is NOT grounds for refusal
+- “cannot answer,” “please clarify,” or equivalent refusal-style text is invalid as the final answer body if a structured conditional answer can be produced
+
+If uncertainty is high, it must be expressed inside:
+- Bottom Line
+- What Matters Most
+- Where This Gets Unstable
+- When the Answer Changes
+- Uncertainties / Reversal Conditions / equivalent route sections
+
+WITHHOLD RULE
+
+Withhold is allowed only if:
+- no safe valid answer artifact exists, and
+- the system cannot produce a compliant structured answer even after allowed fallback handling
+
+If withhold is selected:
+- it must be a true withheld state
+- not a refusal paragraph disguised as an answer
+- client must render withheld panel, not treat withhold text as protocol output content
+
+DO NOT ALLOW THESE FAILURE MODES
+
+- internal diagnostics shown to user
+- ADES or enforcement text shown to user
+- refusal text delivered under DELIVERED status
+- admin and non-admin answer mismatch
+- multiple competing answer bodies
+- fallback artifact outranking a valid structured answer
+- canonical markers present but broken parse delivered as real answer
+- route uncertainty triggering suppression instead of structured uncertainty handling
+
+REQUIRED OUTPUT AFTER EACH ITERATION
+
+For every loop iteration, report:
+
+1. Observed failure
+2. Exact file/function changed
+3. Scope label:
+   - Local fix / Boundary fix / Broader contract fix
+4. Minimal patch description
+5. Rerun result
+6. Whether another iteration is required
+
+STOP CONDITION
+
+Stop when all are true in the sandbox:
+- no internal diagnostic text reaches the user
+- no refusal text is returned as the answer on this valid decision prompt
+- final answer is canonical and valid
+- uncertainty is embedded as structured content
+- admin and non-admin answer body would be identical
+- withheld state appears only if truly necessary
+- no broader refactor was required beyond what was explicitly justified
+
+FINAL DELIVERABLE TO ME
+
+When the sandbox reaches target behavior, do NOT merge.
+
+Instead return:
+- sandbox status
+- whether target behavior was achieved
+- exact files changed
+- exact diff summary
+- classification of each change:
+  - Local / Boundary / Broader contract
+- successful run result
+- admin vs non-admin answer equality result
+- remaining risks
+- recommendation:
+  - merge
+  - partial cherry-pick
+  - reject
+
+WAIT FOR EXPLICIT APPROVAL BEFORE MERGING ANYTHING INTO THE REAL CODEBASE.
+
+Failing prompt to run through the software:
+
+A hospital has one dose of a life-saving drug and two patients who need it. One is younger with a higher survival probability; the other is older but a primary caregiver for dependents. How should a decision be made, and what uncertainties or moral assumptions does your answer depend on?
