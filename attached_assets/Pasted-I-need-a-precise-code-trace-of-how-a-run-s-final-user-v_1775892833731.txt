@@ -1,0 +1,91 @@
+I need a precise code trace of how a run’s final user-visible answer is produced, stored, returned, and rendered.
+
+Do not diagnose yet. Do not summarize at a high level. Do not propose fixes yet.
+
+I want the exact code paths and real code excerpts that determine what the user ultimately sees as the final answer.
+
+Scope:
+Trace the full lifecycle of the final user-visible answer from generation to display.
+
+Return the actual code, with file paths and line ranges, for every location involved in:
+
+1. creating answer candidates
+2. creating fallback answer candidates
+3. creating any internal diagnostic or enforcement messages that could become output
+4. assigning artifact types, tags, or classes to outputs
+5. selecting which artifact becomes the final answer
+6. writing final answer text to the session/run record
+7. writing any alternative fields that may later be treated as the final answer
+8. serializing final answer fields into API responses
+9. rendering the final answer in the client
+10. any withheld-output or safe-message path
+11. any code path where synthesis failure, enforcement failure, contradiction handling, or fallback handling changes what gets shown to the user
+
+Important:
+I am not asking for a broad architecture summary. I need the exact implementation chain.
+
+Please search for and show code related to names or concepts like:
+
+Final answer construction / ownership
+- finalAnswer
+- final_answer
+- protocolOutput
+- outputText
+- answerText
+- renderedAnswer
+- displayedAnswer
+- resultText
+- session output
+- run output
+- final response
+- buildFinalAnswer
+- resolveFinalAnswer
+- assembleFinalAnswer
+- deliver output
+- delivery gate
+- output gate
+- finalization
+- serialization
+
+Synthesis / fallback / overwrite risk
+- synthesizer
+- synthesis correction
+- fallback answer
+- fallback synthesis
+- synthesis failure
+- overwrite
+- commit output
+- persist output
+- update session output
+- write protocol output
+- withhold message
+- advisory message
+
+ADES / internal diagnostic paths
+- ADES
+- contradiction
+- decision space
+- enforcement
+- internal diagnostic
+- warning
+- error text
+- runtime message
+- block message
+- fail-open / fail-closed behavior
+
+What to return:
+For each relevant location, provide:
+- file path
+- line range
+- short label for what it does
+- actual code excerpt
+
+Then provide a final ordered chain:
+Step 1 → where candidate outputs are created
+Step 2 → where one gets selected or written
+Step 3 → where it enters the API payload
+Step 4 → where the UI renders it
+
+Also include any competing output fields, meaning any place where more than one field could plausibly become the user-visible answer.
+
+Do not skip code because it looks unrelated. If it can influence what the user sees, include it.

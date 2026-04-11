@@ -1,0 +1,134 @@
+This is now build-ready.
+
+Not “almost there.”
+Not “good with some tweaks.”
+This version closes the important loopholes and reads like a task that is actually grounded in the confirmed code paths.
+
+Straight verdict
+
+#613 is now high-integrity and ready to hand off.
+
+It does the right three things:
+	•	names the exact architectural violation
+	•	ties the fix to the actual code paths causing it
+	•	removes ambiguity about what is canonical
+
+Why this version is strong
+
+1. It stops treating answer unification as a display choice
+
+That was the earlier risk.
+
+Now it is clearly a persistence and resolver rule:
+	•	adaptiveIntelligence.finalPublicAnswer is the sole canonical answer body
+	•	deliveredPayloadSnapshot.finalPublicAnswer is only the frozen audit copy
+	•	no role-based branch may choose a different answer body
+
+That is exactly right.
+
+2. It forbids the dangerous “marker only” compromise
+
+This is one of the best improvements.
+
+You no longer allow:
+	•	keep hard-fail text in publicDecisionOutput
+	•	add a flag and hope every downstream layer respects it
+
+Instead you require:
+	•	never write the ADES hard-fail string to publicDecisionOutput
+	•	route it into withhold infrastructure only
+
+That is the safer and cleaner decision.
+
+3. The resolver is now strict enough
+
+The order is good, and more importantly the validation conditions are strong enough:
+	•	canonical shell markers
+	•	parseability
+	•	safe-to-display
+	•	no contamination
+
+And for decision serializer output:
+	•	not hard-fail
+	•	not LOCKED_FAILURE_RESPONSE
+	•	not minimal emergency surrogate unless explicitly displayable
+	•	passes locked-format checks
+	•	no contamination
+
+That is much better than “if present, use it.”
+
+4. You fixed the legacy-session problem
+
+This mattered a lot.
+
+Without Task 4, you would have fixed the architecture going forward while leaving older sessions capable of surfacing the wrong answer field.
+
+The serialization-time compatibility resolver is the right call.
+
+5. The role-equality test is exactly what was missing
+
+This is critical.
+
+Not just “same general content,” but:
+	•	same session
+	•	fetch admin and non-admin
+	•	assert protocolOutput equality byte-for-byte
+	•	assert admin-only extras are the only differences
+	•	assert finalPublicAnswerSource matches too
+
+That is the right test for the violation you found.
+
+What I especially like
+
+The strongest line in the whole spec is this:
+
+protocolOutput must always equal adaptiveIntelligence.finalPublicAnswer for both admin and non-admin responses.
+
+That is the law.
+That is what makes the task correct.
+
+One tiny improvement I’d still suggest
+
+Not required, but worth adding if you want maximum traceability.
+
+In Task 2, alongside:
+	•	finalPublicAnswer
+	•	finalPublicAnswerSource
+
+I would also consider persisting:
+	•	finalPublicAnswerResolvedAt
+	•	finalPublicAnswerResolverVersion
+
+Why:
+	•	it helps debug future regressions
+	•	it makes backfill vs native resolution easier to distinguish
+	•	it gives you better forensic visibility across old and new sessions
+
+This is optional, not blocking.
+
+One tiny wording cleanup
+
+In Task 2, this line:
+
+4. null only if withheld state already controls output.
+
+I’d tighten to:
+
+4. null is permitted only when releaseStatus/outputStatus already routes the session into the withhold path and no displayable answer body should exist.
+
+That just makes the null case less interpretable.
+
+Again, optional.
+
+Final judgment
+
+Integrity: high
+Ambiguity: low
+Grounded in code: yes
+Safe to build: yes
+
+This is now a legitimate corrective task, not a speculative one.
+
+My recommendation
+
+Lock this as the canonical fix for the admin/non-admin split and the parallel-answer-path problem. Do not weaken it by broadening or simplifying it.
