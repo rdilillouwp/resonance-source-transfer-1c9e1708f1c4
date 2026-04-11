@@ -1,0 +1,94 @@
+There isn’t a single “correct” answer—this is a classic triage dilemma where different ethical frameworks lead to different conclusions. What matters most is that the decision process is **transparent, consistent, and justifiable**, not improvised in the moment.
+
+## How a decision could be made
+
+Hospitals typically rely on structured triage principles rather than case-by-case moral intuition. Common approaches include:
+
+### 1. Maximize expected benefit (utilitarian approach)
+
+Give the drug to the patient with the higher probability of survival (the younger patient, in your scenario), aiming to save the most life-years or maximize overall benefit.
+
+* **Strength**: Clear, outcome-focused, widely used in crisis standards of care
+* **Weakness**: Can undervalue social roles, relationships, or fairness
+
+### 2. Equal moral worth (egalitarian approach)
+
+Treat both patients as having equal claim—use a **random method** (e.g., lottery) or first-come, first-served.
+
+* **Strength**: Avoids bias and controversial value judgments
+* **Weakness**: Ignores relevant differences (like survival probability)
+
+### 3. Priority to the worst-off (prioritarian approach)
+
+You might prioritize the patient who is worse off overall—but this can be interpreted in different ways:
+
+* Worse off medically → possibly the one with lower survival odds
+
+* Worse off socially → possibly the caregiver with dependents
+
+* **Strength**: Accounts for vulnerability
+
+* **Weakness**: Ambiguous and hard to apply consistently
+
+### 4. Social role / instrumental value
+
+Prioritize the caregiver because their survival affects others (dependents relying on them).
+
+* **Strength**: Considers broader social impact
+* **Weakness**: Risks valuing people unequally based on roles
+
+---
+
+## What many real-world guidelines do
+
+In practice (e.g., crisis standards during pandemics), hospitals often:
+
+* **Primarily use clinical criteria** (likelihood of survival, short-term prognosis)
+* **Avoid social worth judgments** (like being a caregiver), because they’re hard to measure fairly and can introduce bias
+* Use **tie-breakers** (like a lottery) when patients are clinically similar
+
+So under many existing protocols, the **younger patient with higher survival probability would likely be prioritized**, unless the difference is small enough to justify a random allocation.
+
+---
+
+## Key uncertainties and moral assumptions
+
+Your answer depends heavily on which assumptions you accept:
+
+### 1. What counts as “benefit”?
+
+* Is saving more **lives** the goal, or more **life-years**, or broader social stability?
+* Do dependents “count” in the calculation?
+
+### 2. Should social roles matter?
+
+* Is it fair to prioritize a caregiver because others depend on them?
+* Or does that unfairly disadvantage people without dependents?
+
+### 3. How reliable are the predictions?
+
+* Survival probabilities are uncertain and may be biased
+* Age-based assumptions can be misleading or discriminatory
+
+### 4. Fairness vs outcomes
+
+* Is it more important to be **fair and impartial** (lottery), or to **maximize outcomes** (best prognosis)?
+
+### 5. Bias and equity concerns
+
+* Social criteria (like caregiving) can reflect structural inequalities
+* Clinical criteria can also embed bias (e.g., due to unequal baseline health)
+
+---
+
+## A defensible compromise
+
+A commonly defended approach is:
+
+1. Use **clinical prognosis** to prioritize (maximize benefit)
+2. If differences are small or uncertain → use a **random tie-breaker**
+3. Avoid subjective social judgments unless explicitly part of a transparent policy
+
+---
+
+If you want, I can walk through how different ethical theories (like utilitarianism vs deontology vs virtue ethics) would each argue this case step by step.
