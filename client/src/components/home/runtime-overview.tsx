@@ -38,10 +38,13 @@ export function RuntimeOverviewSection({ onGoToExecution, isAuthenticated }: { o
               RESONANCE
             </h1>
             <p className="text-base sm:text-lg font-mono leading-relaxed max-w-xl mx-auto" style={{ color: "rgba(229,233,240,0.90)" }} data-testid="text-hero-headline">
-              Paste any text. Get analysis 10× deeper than ChatGPT: contradictions, hidden patterns, and verified insights.
+              When you can't afford to be wrong.
             </p>
-            <p className="text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>
-              Built for people who need depth, not surface-level summaries.
+            <p className="text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.65)" }}>
+              For decisions where being wrong has a cost.
+            </p>
+            <p className="text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.55)" }}>
+              Most answers sound right. This shows you where they're not.
             </p>
             <div className="flex flex-col items-center gap-2 pt-1">
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
@@ -55,7 +58,7 @@ export function RuntimeOverviewSection({ onGoToExecution, isAuthenticated }: { o
                     boxShadow: "0 0 28px rgba(0,229,255,0.88), 0 0 56px rgba(0,229,255,0.12), inset 0 1px 0 rgba(255,255,255,0.20)",
                     border: "1px solid rgba(102,240,255,0.50)",
                   }}>
-                  <Zap className="w-4 h-4 mr-2" />START ANALYZING
+                  <Zap className="w-4 h-4 mr-2" />CHECK YOUR THINKING
                 </Button>
                 <ExamplePreviewButton />
               </div>
@@ -94,7 +97,7 @@ export function RuntimeOverviewSection({ onGoToExecution, isAuthenticated }: { o
               </span>
               <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] align-middle" style={{ color: "rgba(0,229,255,0.60)" }}>◆</span>
               <span className="whitespace-nowrap text-[11px] tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.55)" }}>
-                Output Navigation Architecture
+                Output Navigation Controls
               </span>
               <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] align-middle" style={{ color: "rgba(0,229,255,0.60)" }}>◆</span>
               <span className="whitespace-nowrap text-[11px] tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.55)" }}>
@@ -115,11 +118,27 @@ export function RuntimeOverviewSection({ onGoToExecution, isAuthenticated }: { o
           <div className="space-y-3 text-center" data-testid="section-what-is-resonance">
             <h2 className="font-orbitron text-[12px] tracking-[0.18em] uppercase" style={{ color: "rgba(0,229,255,0.90)" }}>What is RESONANCE</h2>
             <p className="text-sm sm:text-base font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.80)" }}>
-              RESONANCE delivers insights that surface-level AI consistently misses: hidden patterns, verified findings, and depth you can trust.
-              Where standard tools stop at the obvious, RESONANCE keeps going until the full picture emerges.
+              RESONANCE doesn't stop at an answer. It tests whether it holds up.
             </p>
-            <p className="text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.65)" }}>
-              Works with songs, essays, legal documents, journal entries, messages, social media posts, creative writing, and more.
+            <div className="text-sm font-mono leading-relaxed space-y-1.5 text-left max-w-md mx-auto" style={{ color: "rgba(229,233,240,0.65)" }}>
+              <div className="flex items-start gap-2">
+                <div className="w-1.5 h-1.5 rounded-full mt-2 shrink-0" style={{ background: "rgba(0,229,255,0.80)" }} />
+                <span>It breaks the decision into competing outcomes</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <div className="w-1.5 h-1.5 rounded-full mt-2 shrink-0" style={{ background: "rgba(0,229,255,0.80)" }} />
+                <span>It exposes assumptions you didn't realize you were making</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <div className="w-1.5 h-1.5 rounded-full mt-2 shrink-0" style={{ background: "rgba(0,229,255,0.80)" }} />
+                <span>It shows what would change the answer before you act</span>
+              </div>
+            </div>
+            <p className="text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.55)" }}>
+              So you're not relying on a conclusion that hasn't been challenged.
+            </p>
+            <p className="text-sm font-mono leading-relaxed font-medium" style={{ color: "rgba(229,233,240,0.70)" }}>
+              It doesn't assume it's right. It checks.
             </p>
           </div>
 
@@ -133,7 +152,7 @@ export function RuntimeOverviewSection({ onGoToExecution, isAuthenticated }: { o
               <div className="space-y-1.5">
                 <div className="flex items-start gap-2">
                   <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
-                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Paste any text, upload a document, or describe something personal</span>
+                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Describe the decision you're working through — or paste any document, question, or situation</span>
                 </div>
                 <div className="flex items-start gap-2">
                   <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
@@ -141,12 +160,34 @@ export function RuntimeOverviewSection({ onGoToExecution, isAuthenticated }: { o
                 </div>
                 <div className="flex items-start gap-2">
                   <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
-                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Select a <span style={{ color: "rgba(0,229,255,0.92)" }}>Content Type</span> so the engine knows what it's reading</span>
+                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Hit <span style={{ color: "rgba(0,229,255,0.92)" }}>Analyze</span> — results arrive in <span style={{ color: "rgba(0,229,255,0.92)" }}>{tierTimes.express.min}–{tierTimes.full.max} minutes</span> depending on depth</span>
                 </div>
                 <div className="flex items-start gap-2">
                   <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
-                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Hit <span style={{ color: "rgba(0,229,255,0.92)" }}>Analyze</span> and results arrive in <span style={{ color: "rgba(0,229,255,0.92)" }}>{tierTimes.express.min}–{tierTimes.full.max} minutes</span> depending on depth</span>
+                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>You'll see where the answer holds up — and where it doesn't — before you commit</span>
                 </div>
+              </div>
+            </div>
+          </div>
+
+          {/* ── Credibility Block ── */}
+          <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.10)" }} data-testid="section-credibility-block">
+            <div className="px-4 py-2.5 border-b flex items-center gap-2" style={{ borderColor: "rgba(0,229,255,0.08)", background: "rgba(0,229,255,0.03)" }}>
+              <ShieldCheck className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.90)" }} />
+              <span className="font-orbitron text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(0,229,255,0.92)" }}>Before you commit, see:</span>
+            </div>
+            <div className="px-4 py-3 space-y-2">
+              <div className="flex items-start gap-2">
+                <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
+                <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>what actually matters</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
+                <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>what you're missing</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
+                <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>what would change the answer</span>
               </div>
             </div>
           </div>
@@ -163,7 +204,7 @@ export function RuntimeOverviewSection({ onGoToExecution, isAuthenticated }: { o
                 boxShadow: "0 0 28px rgba(0,229,255,0.88), 0 0 56px rgba(0,229,255,0.12), inset 0 1px 0 rgba(255,255,255,0.20)",
                 border: "1px solid rgba(102,240,255,0.50)",
               }}>
-              <Zap className="w-4 h-4 mr-2" />START ANALYZING
+              <Zap className="w-4 h-4 mr-2" />CHECK YOUR THINKING
             </Button>
             <ExamplePreviewButton testId="button-view-example-bottom" />
           </div>
@@ -176,74 +217,81 @@ export function RuntimeOverviewSection({ onGoToExecution, isAuthenticated }: { o
             </div>
             <div className="px-4 py-3 space-y-3">
               <p className="text-[13px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.68)" }}>
-                Standard AI skims the surface. RESONANCE goes deeper, uncovering meaning, context, and connections that other tools consistently miss. The result is insight you can verify and trust.
+                It doesn't stop at the first answer that sounds right. It shows you what would change the answer before you act on it.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-2.5">
                 <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-deeper-understanding">
                   <div className="flex items-center gap-1.5 mb-1.5">
                     <Zap className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Deeper Understanding</div>
+                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Surfaces Hidden Risk</div>
                   </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>See what others miss: subtext, contradictions, and layered meaning that change how you understand your content.</div>
+                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Finds contradictions, unstated assumptions, and gaps in reasoning before you commit to them.</div>
                 </div>
                 <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-proof-you-can-check">
                   <div className="flex items-center gap-1.5 mb-1.5">
                     <BarChart3 className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Proof You Can Check</div>
+                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Checked, Not Assumed</div>
                   </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Every finding comes with a structured verification report. Traceable evidence so you never have to take AI at its word.</div>
+                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Every conclusion is verified before you see it. Traceable evidence so you don't have to take it on faith.</div>
                 </div>
                 <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-privacy">
                   <div className="flex items-center gap-1.5 mb-1.5">
                     <ShieldCheck className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Your Content Stays Yours</div>
+                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Your Input Stays Private</div>
                   </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Your content is never sold or shared with third parties. Usage patterns may inform system improvements, but your specific inputs and results stay private to you.</div>
+                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Your decisions are not sold or shared. Usage patterns may inform improvements, but your inputs and results stay private to you.</div>
                 </div>
                 <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-live-research">
                   <div className="flex items-center gap-1.5 mb-1.5">
                     <Search className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Live Research Verification</div>
+                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Live Verification</div>
                   </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Claims are checked against 5 research databases in real time: Semantic Scholar, PubMed, OpenAlex, CrossRef, and PLOS. Nothing slips through unchecked.</div>
+                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Claims are checked against research databases in real time. Nothing passes through unverified.</div>
                 </div>
                 <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-credibility-scoring">
                   <div className="flex items-center gap-1.5 mb-1.5">
                     <BarChart3 className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Credibility Scoring</div>
+                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Scored for Confidence</div>
                   </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Every claim is scored across 12 dimensions of credibility, from source reliability to logical consistency, giving you a clear picture of what to trust.</div>
+                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Every claim is scored across multiple dimensions of reliability, so you know what to weight and what to question.</div>
                 </div>
                 <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-contradiction-detection">
                   <div className="flex items-center gap-1.5 mb-1.5">
                     <GitCompareArrows className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Contradiction Detection</div>
+                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Conflicting Evidence Flagged</div>
                   </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Automatically flags conflicting evidence and inconsistencies within your content, so you can resolve them before they become problems.</div>
+                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Automatically surfaces conflicting signals and inconsistencies, so you can resolve them before they cost you.</div>
                 </div>
                 <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-smart-input">
                   <div className="flex items-center gap-1.5 mb-1.5">
                     <Sparkles className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Smart Input Refinement</div>
+                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Strengthens Your Question</div>
                   </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Detects weak or ambiguous inputs and strengthens them before analysis begins. Better questions in, better answers out.</div>
+                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Detects weak or ambiguous framing and sharpens it before the process begins. Better questions, better answers.</div>
                 </div>
                 <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-adaptive-memory">
                   <div className="flex items-center gap-1.5 mb-1.5">
                     <Brain className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Adaptive Memory</div>
+                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Learns From Prior Runs</div>
                   </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Learns from its own past runs to improve future results. The more you use it, the smarter and more precise it becomes.</div>
+                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Improves its own accuracy over time. Pressure-tests its own reasoning using what it has already seen.</div>
                 </div>
                 <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-safety-gates">
                   <div className="flex items-center gap-1.5 mb-1.5">
                     <ShieldCheck className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
-                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Safety Gates</div>
+                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Stops Before It Guesses</div>
                   </div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Stops and flags issues instead of hallucinating through them. When something doesn't check out, you'll know, not be misled.</div>
+                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Flags uncertainty instead of inventing answers. When something doesn't hold up, you find out — not later.</div>
                 </div>
               </div>
             </div>
+          </div>
+
+          {/* ── Identity Line ── */}
+          <div className="text-center py-2" data-testid="section-identity-line">
+            <p className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.45)" }}>
+              Used by people making decisions they have to stand behind.
+            </p>
           </div>
 
           {/* ── Analysis Modes ── */}

@@ -42,15 +42,15 @@ const RUN_UI_STATE_BADGE: Record<RunUiState, StatusBadge> = {
 
 // Canonical mapping: RunUiState → subheader message
 const RUN_UI_STATE_SUBHEADER: Record<RunUiState, string> = {
-  initializing: "Initializing analysis",
-  analyzing:    "Analyzing", // appended with phase label below
-  retrying:     "Rechecking output accuracy",
-  validating:   "Running final validation checks",
-  adjusting:    "Rechecking output accuracy",
-  synthesizing: "Synthesizing final answer",
-  finalizing:   "Completing final synthesis",
-  completed:    "All checks passed — results ready",
-  failed:       "Analysis ended — output not available",
+  initializing: "Starting up",
+  analyzing:    "Working through your question", // appended with phase label below
+  retrying:     "Checking the answer again for consistency",
+  validating:   "Running final checks before delivery",
+  adjusting:    "Checking the answer again for consistency",
+  synthesizing: "Pulling it all together",
+  finalizing:   "Finishing up",
+  completed:    "Here's what holds up — and what doesn't.",
+  failed:       "Something stopped it — output not available",
 };
 
 // Canonical mapping: RunUiState → activity feed active entry label
@@ -176,7 +176,7 @@ function deriveActivityFeed(
   }
 
   if (uiState === "completed") {
-    entries.push({ id: ++idCounter, label: "Analysis complete", state: "completed" });
+    entries.push({ id: ++idCounter, label: "This is where the answer holds up — and where it doesn't.", state: "completed" });
   }
 
   return entries;
@@ -458,7 +458,7 @@ export function AnalysisInProgressPanel({
             style={{ color: "rgba(0,229,255,0.95)" }}
             data-testid="text-analysis-title"
           >
-            Analysis in Progress
+            Checking Your Thinking
           </span>
           {sessionId != null && (
             <span

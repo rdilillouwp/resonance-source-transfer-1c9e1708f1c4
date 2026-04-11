@@ -471,7 +471,7 @@ export function GyroscopeEngine({
           {synthesizing
             ? "Synthesizing"
             : isComplete
-            ? "Analysis complete"
+            ? "Checks complete"
             : isRunning
             ? `Step ${completedCount} of ${TOTAL}`
             : "Ready"}

@@ -10,60 +10,65 @@ function useSteps(isAuthenticated: boolean) {
 
   const generalSteps = [
     {
-      title: "RESONANCE: AI Content Intelligence",
-      body: "RESONANCE analyzes text, documents, and creative works from multiple angles — surfacing meaning, patterns, and connections that a standard AI consistently misses.",
+      title: "What decision are you trying to get right?",
+      body: "Use this when the decision has consequences — moving forward with a deal, taking or leaving a role, handling something with no obvious right answer.",
+      target: null,
+    },
+    {
+      title: "What makes this hard to answer?",
+      body: "We're not here to give you a quick answer. We're here to make sure you're not missing something before you act.",
       target: null,
     },
     {
       title: "The Resonance Wheel",
-      body: "The circular visualization represents the engine's layered analysis structure. The center core drives the process. Inner rings handle deep analytical passes. Outer rings manage output quality and verification. Watch it in real time as your content is analyzed.",
+      body: "The circular visualization shows the decision check running in real time. Each ring represents a pass of scrutiny — testing assumptions, surfacing risk, and verifying conclusions. Watch it as it works through your question.",
       target: "#resonance-wheel, [data-testid='panel-circular-engine']",
     },
     {
       title: "Sidebar Navigation",
-      body: "Use the sidebar to move between sections. 'Analyze' opens the main analysis workspace. 'Reviews' shows past analysis results you can revisit. 'Benchmarks' displays performance metrics across different analysis types and configurations.",
+      body: "Use the sidebar to move between sections. 'Analyze' opens the main workspace where you enter your decision. 'Reviews' shows past results you can revisit. 'Benchmarks' displays performance across different question types.",
       target: null,
     },
     {
       title: "Status Indicators",
-      body: "Look for status indicators throughout the interface. The engine wheel pulses during active analysis. Color-coded badges show analysis state — active, queued, complete, or error. The sidebar highlights the current section so you always know where you are.",
+      body: "Status badges show where your question is in the process — running, checking, complete, or flagged. The wheel pulses during an active run. The sidebar highlights the current section so you always know where you are.",
       target: null,
     },
   ];
 
   const authenticatedSteps = [
     {
-      title: "Command Input",
-      body: `Navigate to 'Analyze' in the sidebar. Paste or upload your content in the Command Input area, choose a Focus Area for targeted depth (or leave it on Auto), then press Analyze. Tip: Use Ctrl+K (or ⌘K) to jump straight to the input from anywhere. Results arrive in ${tierTimes.express.min}–${tierTimes.full.max} minutes depending on the depth selected.`,
+      title: "Enter Your Question",
+      body: `Navigate to 'Analyze' in the sidebar. Describe the decision or question you're working through. Choose a Focus Area for targeted depth, or leave it on Auto. Press Analyze. Use Ctrl+K (or ⌘K) to jump to the input from anywhere. Results arrive in ${tierTimes.express.min}–${tierTimes.full.max} minutes depending on depth.`,
       target: "[data-testid='input-subject']",
     },
     {
-      title: "Output & Results Area",
-      body: "Once analysis completes, results appear below the input. You'll see the synthesized deep analysis alongside a standard AI baseline for comparison. Toggle between Express and full Analysis modes with Ctrl+E (or ⌘E) to control depth and speed.",
+      title: "What You Get Back",
+      body: "Once complete, results show you where the answer holds up — and where it doesn't. You'll see competing outcomes, exposed assumptions, and the conditions that would change the answer. Toggle depth modes with Ctrl+E (or ⌘E) to control how thorough the check is.",
       target: "#output-area, [data-testid='result-tabs']",
     },
     {
-      title: "Engine Visualization Details",
-      body: "Click the engine wheel during an active analysis to see a detailed phase timeline. Each concentric ring corresponds to a processing phase — you can track exactly which stage the engine is working through and how long each phase takes.",
+      title: "Wheel Details",
+      body: "Click the wheel during an active run to see a detailed breakdown of what's being checked and how long each step takes. Each ring corresponds to a distinct pass in the process.",
       target: "#resonance-wheel, [data-testid='panel-circular-engine']",
     },
     {
       title: "Advanced Options & API Access",
-      body: "Expand 'Advanced Options' below the command input to access provider selection, content type tuning, model comparison, and notification settings. For programmatic access, open 'API Access' from the sidebar to get your endpoint and authentication details.",
+      body: "Expand 'Advanced Options' below the input to access provider selection, input type tuning, comparison runs, and notification settings. For programmatic access, open 'API Access' from the sidebar.",
       target: null,
     },
     {
       title: "Admin Panel",
-      body: "If you have admin privileges, click the gear icon in the sidebar to access the Admin Panel. From there you can manage users, monitor system health, review usage statistics, and configure engine parameters.",
+      body: "If you have admin privileges, click the gear icon in the sidebar to access the Admin Panel. From there you can manage users, monitor health, review usage statistics, and configure parameters.",
       target: null,
     },
   ];
 
   const closingStep = {
-    title: "Depth at Your Pace",
+    title: "Ready When It Matters",
     body: isAuthenticated
-      ? "You're all set. Full control is available when you want it — explore at your own pace. Reopen this guide anytime from 'Quick Guide' in the sidebar."
-      : "Explore the interface at your own pace. Sign in to unlock the full analysis engine, access your review history, and configure advanced settings. Reopen this guide anytime from 'Quick Guide' in the sidebar.",
+      ? "You're set. Use it when the decision has real consequences. Reopen this guide anytime from 'Quick Guide' in the sidebar."
+      : "Use it before the decisions you can't afford to get wrong. Sign in to unlock the full experience, access your history, and configure settings. Reopen this guide anytime from 'Quick Guide' in the sidebar.",
     target: null,
   };
 
@@ -208,7 +213,7 @@ export function OnboardingOverlay({
             {current.title}
           </h3>
           <p
-            className="text-[12px] sm:text-[13px] font-mono leading-relaxed"
+            className="text-[12px] sm:text-[13px] font-mono leading-relaxed whitespace-pre-line"
             style={{ color: "rgba(229,233,240,0.68)" }}
             data-testid="text-onboarding-body"
           >

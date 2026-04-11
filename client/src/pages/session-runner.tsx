@@ -960,7 +960,7 @@ export default function SessionRunner() {
               <Check className="w-6 h-6 text-green-500 shrink-0" />
               <div>
                 <p className="text-green-500 font-semibold text-sm">Session Completed Successfully</p>
-                <p className="text-xs text-muted-foreground mt-0.5">All {totalPhases} phases completed. Final output delivered.</p>
+                <p className="text-xs text-muted-foreground mt-0.5">All checks complete. Final output delivered.</p>
               </div>
             </div>
           )}
@@ -969,7 +969,7 @@ export default function SessionRunner() {
               <AlertTriangle className="w-6 h-6 text-amber-400 shrink-0" />
               <div>
                 <p className="text-amber-400 font-semibold text-sm">Completed With Issues</p>
-                <p className="text-xs text-muted-foreground mt-0.5">Analysis completed, but some verification steps encountered issues. Results may be less comprehensive than usual.</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Checks completed, but some steps encountered issues. Results may be less comprehensive than usual.</p>
               </div>
             </div>
           )}
@@ -978,7 +978,7 @@ export default function SessionRunner() {
               <AlertCircle className="w-6 h-6 text-red-500 shrink-0" />
               <div>
                 <p className="text-red-500 font-semibold text-sm">Execution Interrupted</p>
-                <p className="text-xs text-muted-foreground mt-0.5">Run Halted — Output Preserved. Recovered at Phase {Math.max(1, currentPhaseIndex)} of {totalPhases} — Last stable checkpoint captured.</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Run Halted — Output Preserved. Recovered at step {Math.max(1, currentPhaseIndex)} of {totalPhases} — Last stable checkpoint captured.</p>
                 <p className="text-xs text-amber-400/70 mt-1">No data loss occurred during interruption.</p>
               </div>
             </div>
@@ -1017,10 +1017,10 @@ export default function SessionRunner() {
                   <Lock className={`w-6 h-6 shrink-0 ${isReviewableGate ? "text-orange-400" : "text-red-500"}`} />
                   <div>
                     <p className={`font-semibold text-sm ${isReviewableGate ? "text-orange-400" : "text-red-500"}`}>
-                      {isReviewableGate ? "Phase Breach Detected — Override Available" : "Phase Breach Detected — Run Halted"}
+                      {isReviewableGate ? "Integrity Check Failed — Override Available" : "Integrity Check Failed — Run Halted"}
                     </p>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      Execution interrupted at Phase {phaseNumber(displayPhaseIds[Math.max(0, currentPhaseIndex - 1)], Math.max(0, currentPhaseIndex - 1))}.
+                      Execution interrupted at step {phaseNumber(displayPhaseIds[Math.max(0, currentPhaseIndex - 1)], Math.max(0, currentPhaseIndex - 1))}.
                       {isReviewableGate ? " Provide justification below to resume." : " Manual review required."}
                     </p>
                     <p className="text-xs text-amber-400/70 mt-1">No data loss occurred during interruption.</p>
@@ -1310,7 +1310,7 @@ export default function SessionRunner() {
         <SectionHeader
           icon={Cpu}
           title="What the Engine Did"
-          description="Live view of the analysis engine processing each phase. See progress, status, and timing."
+          description="Live view of the engine working through your question. See progress, status, and timing."
           iconColor="bg-primary/10 border-primary/20 text-primary"
         />
 
@@ -1332,7 +1332,7 @@ export default function SessionRunner() {
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-blue-200/80 font-mono">Progress</span>
                   <span className="text-blue-400 font-mono font-bold" data-testid="text-auto-run-progress">
-                    Phase {currentPhaseIndex + 1} / {totalPhases} ({effectiveCompletedCount} done)
+                    Step {currentPhaseIndex + 1} / {totalPhases} ({effectiveCompletedCount} done)
                   </span>
                 </div>
                 <div className="h-2 bg-black/40 rounded-full border border-blue-500/20 overflow-hidden">
@@ -1385,12 +1385,12 @@ export default function SessionRunner() {
               <span className="text-border/50">·</span>
               <span data-testid="text-phase-of-total">
                 {isComplete
-                  ? `${totalPhases} of ${totalPhases} phases completed`
+                  ? `All ${totalPhases} checks complete`
                   : isFailed
-                  ? `Recovered at Phase ${Math.max(1, currentPhaseIndex)} of ${totalPhases}`
+                  ? `Recovered at step ${Math.max(1, currentPhaseIndex)} of ${totalPhases}`
                   : isLocked
-                  ? `Recovered at Phase ${Math.max(1, currentPhaseIndex)} of ${totalPhases}`
-                  : `Phase ${currentPhaseIndex + 1} of ${totalPhases}`}
+                  ? `Recovered at step ${Math.max(1, currentPhaseIndex)} of ${totalPhases}`
+                  : `Step ${currentPhaseIndex + 1} of ${totalPhases}`}
               </span>
             </div>
             <CircularProtocolEngine
@@ -1409,7 +1409,7 @@ export default function SessionRunner() {
                 onClick={() => setPhaseSubtextVisible(v => !v)}
               >
                 <p className="text-xs font-mono text-muted-foreground">
-                  <span className="text-primary/80">Current Phase:</span>{" "}
+                  <span className="text-primary/80">Current Step:</span>{" "}
                   <span data-testid="text-current-phase-name">
                     {FRONT_FACING_PHASE_LABELS[phaseNumber(displayPhaseIds[currentPhaseIndex], currentPhaseIndex)] ?? currentPhase.name}
                   </span>
@@ -1434,7 +1434,7 @@ export default function SessionRunner() {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <Card className="glass-panel" data-testid="stat-phase-progress">
                 <CardContent className="p-3 text-center">
-                  <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-1">Phase Progress</p>
+                  <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-1">Progress</p>
                   <p className="text-xl font-bold font-mono text-primary" data-testid="text-engine-phase-progress">
                     {isComplete ? totalPhases : currentPhaseIndex + 1}<span className="text-muted-foreground text-base">/{totalPhases}</span>
                   </p>
@@ -1492,7 +1492,7 @@ export default function SessionRunner() {
 
             {/* System anchor line */}
             <p className="text-xs font-mono text-muted-foreground/35 text-center tracking-wide" data-testid="text-system-anchor">
-              Multi-phase execution with checkpoint recovery active
+              Checkpoint recovery active
             </p>
           </div>
         </div>
@@ -1587,7 +1587,7 @@ export default function SessionRunner() {
         <SectionHeader
           icon={Award}
           title="What Came Out"
-          description="The final output produced by the engine. The delivered result after all phases completed."
+          description="The final output. Delivered after all checks completed."
           iconColor="bg-green-500/10 border-green-500/20 text-green-400"
         />
 
@@ -1647,9 +1647,9 @@ export default function SessionRunner() {
             <CardHeader className="py-3 px-4 border-b border-amber-500/20 bg-amber-950/10">
               <CardTitle className="text-xs font-mono uppercase tracking-wider flex items-center gap-2 text-amber-400/80">
                 <Eye className="w-3.5 h-3.5" />
-                Baseline Model Output
+                Standard AI Response
               </CardTitle>
-              <CardDescription className="text-xs mt-1">Reference output from standard AI model. Shown for comparison against protocol-processed output.</CardDescription>
+              <CardDescription className="text-xs mt-1">Reference output from a standard AI. Shown for comparison against the full RESONANCE result.</CardDescription>
             </CardHeader>
             <CardContent className="p-0">
               <pre className="p-4 text-xs font-mono text-foreground/80 whitespace-pre-wrap break-words max-h-[400px] overflow-auto" data-testid="text-baseline-response">

@@ -1741,7 +1741,7 @@ export default function PublicHome() {
                         <div className="glass-panel rounded-xl p-3 flex items-start gap-3 border-amber-500/15 mb-3" data-testid="panel-completed-with-warning">
                           <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                           <div className="text-xs text-amber-300/80">
-                            Analysis completed, but some verification steps encountered issues. Results may be less comprehensive than usual.
+                            Checks completed, but some steps encountered issues. Results may be less comprehensive than usual.
                           </div>
                         </div>
                       )}

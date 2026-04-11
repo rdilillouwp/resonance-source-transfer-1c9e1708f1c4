@@ -573,10 +573,10 @@ export function ScopeConstraintsBanner({
 
   const constraints: string[] = [];
   if (isReduced) {
-    constraints.push(`Analysis ran with ${routePhaseCount}-phase route (reduced scope)`);
+    constraints.push(`Ran with reduced scope — ${routePhaseCount} steps total`);
   }
   if (isIncomplete) {
-    constraints.push(`${completedCount} of ${routePhaseCount} phases completed`);
+    constraints.push(`${completedCount} of ${routePhaseCount} steps completed`);
   }
   if (isLowValue) {
     constraints.push(`Value score: ${valuePerRunScore}/100 — output depth may be limited`);

@@ -276,7 +276,7 @@ function PlanCard({ plan, currentPlanSlug, onSubscribe, isSubscribing, paypalUna
           </div>
 
           <div>
-            <span className="text-[12px] font-mono text-white/40 uppercase tracking-wider">Protocol Tiers</span>
+            <span className="text-[12px] font-mono text-white/40 uppercase tracking-wider">Depth Options</span>
             <div className="flex flex-wrap gap-1.5 mt-1.5">
               {plan.allowedTiers.map(tier => (
                 <Badge
@@ -382,7 +382,7 @@ function ComparisonTable({ plans }: { plans: SubscriptionPlan[] }) {
               ))}
             </tr>
             <tr className="hover:bg-white/[0.02]">
-              <td className="px-4 py-2.5 text-xs font-mono text-white/55">Protocol Tiers</td>
+              <td className="px-4 py-2.5 text-xs font-mono text-white/55">Depth Options</td>
               {plans.map(plan => (
                 <td key={plan.slug} className="px-4 py-2.5 text-center text-xs font-mono text-white/60">
                   {plan.allowedTiers.map(t => TIER_LABELS[t] || t).join(", ")}
@@ -624,12 +624,17 @@ export default function PricingPage() {
             style={{ color: "rgba(255,255,255,0.9)" }}
             data-testid="text-pricing-title"
           >
-            Choose Your Plan
+            Use this when getting it wrong would cost you.
           </h1>
-          <p className="text-sm font-mono text-white/45 max-w-lg mx-auto">
-            Select the plan that fits your analysis needs. All plans include automatic
-            overage billing via PayPal so your work never stops.
-          </p>
+          <div className="text-sm font-mono text-white/45 max-w-lg mx-auto text-left mt-4 space-y-1">
+            <p className="text-white/55 mb-2">Use this before decisions like:</p>
+            <ul className="space-y-1 ml-4">
+              <li className="flex items-start gap-2"><span style={{ color: "rgba(0,229,255,0.6)" }}>—</span><span>moving forward with a deal</span></li>
+              <li className="flex items-start gap-2"><span style={{ color: "rgba(0,229,255,0.6)" }}>—</span><span>taking a role or walking away</span></li>
+              <li className="flex items-start gap-2"><span style={{ color: "rgba(0,229,255,0.6)" }}>—</span><span>handling a situation with no obvious right answer</span></li>
+            </ul>
+            <p className="mt-3">If the outcome matters, this is where you check your thinking before you commit.</p>
+          </div>
         </div>
 
         {subscriptionStatus?.plan && (

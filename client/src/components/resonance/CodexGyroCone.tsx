@@ -573,7 +573,7 @@ export function CodexGyroCone({
         {/* ── Accessibility ── */}
         <title>
           {synthesizing ? "Synthesizing"
-            : isComplete  ? "Analysis complete"
+            : isComplete  ? "Checks complete"
             : isRunning   ? `Step ${completedCount} of ${TOTAL}`
             : "Ready"}
         </title>

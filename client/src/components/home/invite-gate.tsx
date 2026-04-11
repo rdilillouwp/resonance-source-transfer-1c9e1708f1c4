@@ -368,8 +368,8 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
                 <div className="font-orbitron text-base sm:text-lg tracking-[0.12em] leading-tight mb-1" style={{ color: "rgba(229,233,240,0.90)" }}>ACCESS GRANTED</div>
                 <div className="text-[12px] font-mono mt-2" style={{ color: "rgba(229,233,240,0.68)" }} data-testid="text-welcome-greeting">
                   {welcomeData.personalization
-                    ? `${welcomeData.personalization.recipientName}, here's how this can transform your work...`
-                    : "Welcome to the RESONANCE Engine."
+                    ? `${welcomeData.personalization.recipientName} — We're not here to give you a quick answer. We're here to make sure you're not missing something before you act.`
+                    : "We're not here to give you a quick answer. We're here to make sure you're not missing something before you act."
                   }
                 </div>
               </div>
@@ -550,7 +550,10 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
                 Invite Only Access
               </div>
               <div className="text-xs font-mono" style={{ color: "rgba(229,233,240,0.55)" }}>
-                Enter your code to start analyzing
+                What decision are you trying to get right?
+              </div>
+              <div className="text-xs font-mono mt-0.5" style={{ color: "rgba(229,233,240,0.38)" }}>
+                What makes this hard to answer?
               </div>
             </div>
           </div>

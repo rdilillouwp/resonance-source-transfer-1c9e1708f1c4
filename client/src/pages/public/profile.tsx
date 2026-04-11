@@ -362,7 +362,7 @@ function AccountSection() {
             {!setup2FAMutation.data ? (
               <div>
                 <p className="text-xs font-mono mb-3" style={{ color: "rgba(255,255,255,0.5)" }}>
-                  Add an extra layer of security with a TOTP authenticator app.
+                  Add two-factor security with a TOTP authenticator app.
                 </p>
                 <Button
                   size="sm"

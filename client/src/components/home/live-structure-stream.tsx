@@ -190,7 +190,7 @@ export function StructureStreamPanel({ blocks, isRunning, completedCount, totalP
           <Layers className="w-3.5 h-3.5" style={{ color: isRunning ? "rgba(0,229,255,0.8)" : "rgba(255,255,255,0.3)" }} />
           <span className="text-sm font-semibold tracking-wide"
             style={{ color: isRunning ? "rgba(0,229,255,0.90)" : "rgba(255,255,255,0.50)" }}>
-            Analysis in Progress
+            Checking Your Thinking
           </span>
         </div>
         {isRunning && (

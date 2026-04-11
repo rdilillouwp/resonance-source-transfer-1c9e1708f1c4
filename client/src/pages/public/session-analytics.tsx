@@ -220,7 +220,7 @@ function OverviewTab({ session, prevSession }: { session: HistorySession; prevSe
           </div>
           {session.completedCount != null && session.routePhaseCount != null && (
             <div className="flex items-center justify-between">
-              <span className="font-mono text-xs" style={{ color: "rgba(229,233,240,0.55)" }}>Phases Completed</span>
+              <span className="font-mono text-xs" style={{ color: "rgba(229,233,240,0.55)" }}>Steps Completed</span>
               <span className="font-mono text-[11px]" style={{ color: "rgba(229,233,240,0.55)" }}>
                 {session.completedCount} / {session.routePhaseCount}
               </span>
@@ -315,7 +315,7 @@ function TiersTab({ session }: { session: HistorySession }) {
           data-testid="tier-note"
         >
           <p className="font-mono text-[10px]" style={{ color: "rgba(229,233,240,0.35)" }}>
-            Detailed per-tier phase data is available for recent sessions.
+            Detailed per-depth-option data is available for recent sessions.
           </p>
         </div>
       </div>
@@ -354,7 +354,7 @@ function TiersTab({ session }: { session: HistorySession }) {
             {tier.failed > 0 && (
               <div className="mt-1.5 flex items-center gap-1.5">
                 <span className="font-mono text-[9px]" style={{ color: "rgba(239,68,68,0.65)" }}>
-                  {tier.failed} phase{tier.failed !== 1 ? "s" : ""} failed
+                  {tier.failed} step{tier.failed !== 1 ? "s" : ""} failed
                 </span>
               </div>
             )}
@@ -386,10 +386,10 @@ function InsightsTab({ session }: { session: HistorySession }) {
   const efficiency = convergence != null ? `${convergence}%` : null;
 
   const metrics = [
-    { label: "Insight Density", value: insightDensity ?? "--", unit: "per phase", color: "#00e5ff", icon: TrendingUp, testId: "stat-insight-density" },
-    { label: "Avg Process Time", value: avgProcessTime ?? "--", unit: "per phase", color: "#36d7b7", icon: Clock, testId: "stat-avg-process-time" },
+    { label: "Insight Density", value: insightDensity ?? "--", unit: "per step", color: "#00e5ff", icon: TrendingUp, testId: "stat-insight-density" },
+    { label: "Avg Process Time", value: avgProcessTime ?? "--", unit: "per step", color: "#36d7b7", icon: Clock, testId: "stat-avg-process-time" },
     { label: "System Efficiency", value: efficiency ?? "--", unit: "convergence rate", color: "#f59e0b", icon: Zap, testId: "stat-system-efficiency" },
-    { label: "Phases Completed", value: completedPhases != null ? `${completedPhases}` : "--", unit: totalPhases != null ? `of ${totalPhases} total` : "phases", color: "#a855f7", icon: Activity, testId: "stat-signal-threads" },
+    { label: "Steps Completed", value: completedPhases != null ? `${completedPhases}` : "--", unit: totalPhases != null ? `of ${totalPhases} total` : "steps", color: "#a855f7", icon: Activity, testId: "stat-signal-threads" },
   ];
 
   return (
@@ -434,9 +434,9 @@ function InsightsTab({ session }: { session: HistorySession }) {
             This session generated <span style={{ color: "#00e5ff", fontWeight: "bold" }}>{insightCount}</span> insight{insightCount !== 1 ? "s" : ""} across{" "}
             {completedPhases != null ? (
               <span style={{ color: "#36d7b7", fontWeight: "bold" }}>{completedPhases}</span>
-            ) : "the"} completed phase{completedPhases !== 1 ? "s" : ""}.
+            ) : "the"} completed step{completedPhases !== 1 ? "s" : ""}.
             {insightDensity && (
-              <> Average density: <span style={{ color: "#f59e0b", fontWeight: "bold" }}>{insightDensity}</span> insights per phase.</>
+              <> Average density: <span style={{ color: "#f59e0b", fontWeight: "bold" }}>{insightDensity}</span> insights per step.</>
             )}
           </p>
         </div>

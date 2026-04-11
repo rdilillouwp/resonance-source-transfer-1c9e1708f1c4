@@ -166,7 +166,7 @@ function ProtocolDetail({ protocolId }: { protocolId: number }) {
           <PhaseCard key={phase.id} phase={phase} index={idx} />
         ))}
         <p className="text-[10px] font-mono text-muted-foreground/30 text-center tracking-wide pt-2">
-          Multi-phase execution with checkpoint recovery active
+          Checkpoint recovery active
         </p>
       </div>
     </div>

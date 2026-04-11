@@ -374,7 +374,7 @@ function EvidenceCard({ c, defaultExpanded = false }: { c: BenchmarkCasePublic; 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div className="rounded p-3" style={{ background: "rgba(239,68,68,0.03)", border: "1px solid rgba(239,68,68,0.12)" }}>
             <span className="text-[10px] font-mono uppercase tracking-wider block mb-1.5" style={{ color: "rgba(239,68,68,0.6)" }}>
-              Baseline Model Output
+              Standard AI Response
             </span>
             <p className="text-xs font-mono whitespace-pre-wrap" style={{ color: "rgba(229,233,240,0.55)" }}>
               {expanded ? c.baselineOutput : c.baselineOutput.slice(0, 250) + (c.baselineOutput.length > 250 ? "..." : "")}
