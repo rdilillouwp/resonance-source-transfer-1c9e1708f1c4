@@ -1340,7 +1340,12 @@ export default function ProfilePage() {
                         Email
                       </label>
                       <Input
-                        type="email"
+                        type="text"
+                        inputMode="email"
+                        autoComplete="email"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
                         value={requestForm.email}
                         onChange={e => setRequestForm(f => ({ ...f, email: e.target.value }))}
                         placeholder="your@email.com"

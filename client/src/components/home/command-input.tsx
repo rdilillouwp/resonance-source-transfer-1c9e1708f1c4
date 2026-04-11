@@ -449,7 +449,12 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
             <div className="px-3 sm:px-5 py-2 border-t border-white/5 flex items-center gap-2">
               <Mail className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.45)" }} />
               <input
-                type="email"
+                type="text"
+                inputMode="email"
+                autoComplete="email"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
                 data-testid="input-notify-email"
                 placeholder="Email for notification when done (optional)"
                 value={notifyEmail}

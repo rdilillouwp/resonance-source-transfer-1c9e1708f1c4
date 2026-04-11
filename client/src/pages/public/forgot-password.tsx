@@ -77,7 +77,12 @@ export default function ForgotPasswordPage() {
               <label className="text-xs font-mono uppercase text-muted-foreground">Email</label>
               <Input
                 data-testid="input-forgot-email"
-                type="email"
+                type="text"
+                inputMode="email"
+                autoComplete="email"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
                 placeholder="you@example.com"
                 value={email}
                 onChange={e => setEmail(e.target.value)}

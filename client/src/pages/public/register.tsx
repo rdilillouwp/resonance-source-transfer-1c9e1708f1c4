@@ -92,7 +92,12 @@ export default function RegisterPage() {
               <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: "rgba(0,229,255,0.5)" }} />
               <Input
                 data-testid="input-register-email"
-                type="email"
+                type="text"
+                inputMode="email"
+                autoComplete="email"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
                 placeholder="you@example.com"
                 value={email}
                 onChange={e => setEmail(e.target.value)}
