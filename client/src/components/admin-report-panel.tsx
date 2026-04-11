@@ -863,7 +863,7 @@ function Section8Certification({ data }: { data: AdminSessionData }) {
         {data.outputStatus && (
           <AdminField
             label="Answer Delivery"
-            value={data.outputStatus === "delivered" ? "PASS" : data.outputStatus === "withheld" ? "FAIL — Withheld" : data.outputStatus === "missing" ? "FAIL — Missing" : data.outputStatus === "partial" ? "PARTIAL" : data.outputStatus === "failed_structural" ? "FAIL — Structural" : data.outputStatus.toUpperCase()}
+            value={data.outputStatus === "delivered" ? "PASS" : data.outputStatus === "withheld" ? "FAIL — Withheld" : data.outputStatus === "missing" ? "FAIL — Missing" : data.outputStatus === "partial" ? "PARTIAL" : "FAIL — Structural"}
             valueColor={data.outputStatus === "delivered" ? "rgba(0,229,255,0.75)" : "rgba(239,68,68,0.75)"}
             testId="admin-answer-delivery"
           />

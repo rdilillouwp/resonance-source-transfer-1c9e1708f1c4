@@ -83,11 +83,11 @@ function deriveRunUiState(
   totalRetries: number,
   synthesisInProgress: boolean,
   phaseTimeline: PhaseTimelineEntry[],
-  outputStatus?: "delivered" | "withheld" | "missing" | "partial" | null,
+  outputStatus?: "delivered" | "withheld" | "missing" | "partial" | "failed_structural" | null,
 ): RunUiState {
   // Terminal states
   if (runState === "completed") {
-    if (outputStatus === "withheld" || outputStatus === "missing" || outputStatus === "partial") return "failed";
+    if (outputStatus === "withheld" || outputStatus === "missing" || outputStatus === "partial" || outputStatus === "failed_structural") return "failed";
     return "completed";
   }
   if (runState === "hardlocked" || runState === "hardlocked_reviewable") return "failed";

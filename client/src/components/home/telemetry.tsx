@@ -8,7 +8,7 @@ export function TelemetryConsole({ runState, completedCount, totalPhases, elapse
   totalPhases: number;
   elapsedSeconds?: number;
   provider?: string;
-  outputStatus?: "delivered" | "withheld" | "missing" | "partial" | null;
+  outputStatus?: "delivered" | "withheld" | "missing" | "partial" | "failed_structural" | null;
   finalStatus?: string | null;
 }) {
   const isRunning = runState === "running";
@@ -105,7 +105,7 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
   sessionId?: number | null;
   etaSecs?: EtaResult;
   synthesizing?: boolean;
-  outputStatus?: "delivered" | "withheld" | "missing" | "partial" | null;
+  outputStatus?: "delivered" | "withheld" | "missing" | "partial" | "failed_structural" | null;
   finalStatus?: string | null;
 }) {
   const isRunning = runState === "running";
