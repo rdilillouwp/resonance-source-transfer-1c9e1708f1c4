@@ -3676,18 +3676,26 @@ async function advanceSessionInner(
   // of the session after the write (which would only be available from phase-1 onwards).
   const hardeningCtxBlock = _slflContextBlockBySession.get(sessionId) || undefined;
 
-  // Task #601: Derive domainFamily from session AI metadata (5-family canonical model).
-  // routeProfile stores "decision_ethics_tradeoff" for ethics sessions, but for other families
-  // we must look in adaptiveIntelligence.routeFamily (persisted at session creation time).
-  // Ethics route: routeProfile wins (stored on session record directly).
-  // Other families: use adaptiveIntelligence.routeFamily if set.
+  // Task #601/607: Derive domainFamily from session AI metadata (5-family canonical model).
+  // Task #607: lockedRouteFamily (set by pre-execution classifier in routes.ts) takes precedence
+  // as the authoritative source of truth. Legacy routeFamily field is used only as fallback for
+  // sessions created before classifier was wired (backward compatibility).
+  // Ethics route: routeProfile === "decision_ethics_tradeoff" OR lockedRouteFamily matches.
   const sessionRouteProfileStr = (session.routeProfile as string) || undefined;
   const sessionAIForDomain = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+  const lockedRouteFamilyFromAI = typeof sessionAIForDomain.lockedRouteFamily === "string" && sessionAIForDomain.lockedRouteFamily.length > 0
+    ? sessionAIForDomain.lockedRouteFamily
+    : null;
+  const legacyRouteFamilyFromAI = typeof sessionAIForDomain.routeFamily === "string" && sessionAIForDomain.routeFamily.length > 0
+    ? sessionAIForDomain.routeFamily
+    : null;
+  // lockedRouteFamily is authoritative; fall back to legacy routeFamily for older sessions
+  const effectiveRouteFamily = lockedRouteFamilyFromAI || legacyRouteFamilyFromAI;
   const ctxDomainFamily: string | undefined = sessionRouteProfileStr === "decision_ethics_tradeoff"
     ? "decision_ethics_tradeoff"
-    : (typeof sessionAIForDomain.routeFamily === "string" && sessionAIForDomain.routeFamily.length > 0)
-      ? sessionAIForDomain.routeFamily
-      : undefined;
+    : lockedRouteFamilyFromAI === "decision_ethics_tradeoff"
+      ? "decision_ethics_tradeoff"
+      : effectiveRouteFamily ?? undefined;
 
   const ctx: PhaseExecutionContext = {
     sessionId,
@@ -3708,10 +3716,36 @@ async function advanceSessionInner(
     hardeningContextBlock: hardeningCtxBlock,
   };
 
-  // Task #601: Runtime hard block — if this phase is in the domain's hard exclusion list,
-  // skip it immediately and emit a route_contamination_blocked audit event with route trace.
-  if (ctxDomainFamily && DOMAIN_HARD_EXCLUSIONS[ctxDomainFamily]?.includes(currentPhase.id)) {
-    const suppressionReason = `[DOMAIN-CONTAMINATION] Phase ${currentPhase.id} is a hard exclusion for domain family '${ctxDomainFamily}' — runtime block applied`;
+  // Task #601/607: Runtime hard block — three-tier enforcement:
+  // (1) Phase-ID in domain hard exclusion list (DOMAIN_HARD_EXCLUSIONS from deep-shield)
+  // (2) Phase category in route-family hard-excluded categories (isHardExcludedPhaseCategory from route-families.ts)
+  // (3) Ethics legacy exclusion (isLegacyPhaseBlockedForEthics) — psych_ prefix + extended patterns
+  const isEthicsLegacyBlocked = ctxDomainFamily === "decision_ethics_tradeoff"
+    && (await import("./ethics-phase-graph")).isLegacyPhaseBlockedForEthics(currentPhase.id);
+
+  // Task #607: Category-based exclusion using route-families.ts model (authoritative category definitions)
+  let isCategoryExcluded = false;
+  let categoryExclusionReason = "";
+  if (effectiveRouteFamily) {
+    try {
+      const { isHardExcludedPhaseCategory } = await import("./route-families");
+      const phaseCategory = getPhaseClassification(currentPhase.id);
+      if (phaseCategory && isHardExcludedPhaseCategory(phaseCategory, effectiveRouteFamily as import("./route-families").RouteFamilyId)) {
+        isCategoryExcluded = true;
+        categoryExclusionReason = `phase category '${phaseCategory}' is hard-excluded for route family '${effectiveRouteFamily}'`;
+      }
+    } catch (_catErr) {
+      // Non-fatal: category check is supplemental to ID-based exclusions
+    }
+  }
+
+  if ((ctxDomainFamily && DOMAIN_HARD_EXCLUSIONS[ctxDomainFamily]?.includes(currentPhase.id)) || isEthicsLegacyBlocked || isCategoryExcluded) {
+    const blockSource = isCategoryExcluded
+      ? `route-families category exclusion (${categoryExclusionReason})`
+      : isEthicsLegacyBlocked
+        ? "ethics-phase-graph legacy exclusion"
+        : "domain hard exclusion list";
+    const suppressionReason = `[DOMAIN-CONTAMINATION] Phase ${currentPhase.id} is a hard exclusion for domain family '${ctxDomainFamily}' (${blockSource}) — runtime block applied`;
     console.log(`[phase-controller] ${suppressionReason}`);
     logSessionEvent(sessionId, "route_contamination_blocked", {
       phaseId: currentPhase.id,
@@ -3739,6 +3773,25 @@ async function advanceSessionInner(
         skipRecords: [...existingSkipRecords, skipRecordForExclusion],
       });
     } catch (_e) { /* non-fatal */ }
+
+    // Task #607: Record blocked phase into route audit contamination summary BEFORE early return.
+    // This ensures hard-excluded phase attempts are reflected in buildAdminTraceRouteMetadata.
+    try {
+      const { recordPhaseTraceEntry: recordBlockedTrace } = await import("./route-audit-logger");
+      const { getPhaseClassification: getBlockedPhaseClass } = await import("./phase-classification");
+      const blockedPhaseClass = getBlockedPhaseClass(currentPhase.id);
+      recordBlockedTrace(sessionId, {
+        phaseId: currentPhase.id,
+        phaseCategory: blockedPhaseClass || "unknown",
+        routeFamily: (ctxDomainFamily as import("./route-families").RouteFamilyId | null) ?? null,
+        routeCompatibility: "blocked",
+        selectionReason: `Phase ${currentPhase.id} was domain-hard-excluded from '${ctxDomainFamily}'`,
+        suppressionReason,
+        contributionScore: 0,
+        blocked: true,
+      });
+    } catch (_auditErr) { /* non-fatal */ }
+
     await storage.updateSessionStatus(sessionId, "in_progress", currentPhaseIndex + 1);
     return {
       success: true,
@@ -4646,6 +4699,24 @@ async function advanceSessionInner(
     result.selectionReason = `Phase ${currentPhase.id} ran under general routing — no domain family resolved`;
     result.suppressionReason = undefined;
   }
+
+  // Task #607: Record phase execution trace in route audit logger (best-effort, non-blocking).
+  // This populates per-session contamination summary and emits low-confidence trace metadata.
+  try {
+    const { recordPhaseTraceEntry } = await import("./route-audit-logger");
+    const { getPhaseClassification: getPhaseClassForAudit } = await import("./phase-classification");
+    const phaseClassForAudit = getPhaseClassForAudit(currentPhase.id);
+    recordPhaseTraceEntry(sessionId, {
+      phaseId: currentPhase.id,
+      phaseCategory: phaseClassForAudit || "unknown",
+      routeFamily: (ctxDomainFamily as import("./route-families").RouteFamilyId | null) ?? null,
+      routeCompatibility: (result.routeCompatibility || "optional") as import("./route-audit-logger").RouteCompatibilityStatus,
+      selectionReason: result.selectionReason || `Phase ${currentPhase.id} executed`,
+      suppressionReason: result.suppressionReason || null,
+      contributionScore: 1.0,
+      blocked: result.routeCompatibility === "suppressed",
+    });
+  } catch (_auditErr) { /* non-fatal — route audit is trace-only */ }
 
   const finishTs = Date.now();
   const isHardlocked = result.status === "hardlocked";

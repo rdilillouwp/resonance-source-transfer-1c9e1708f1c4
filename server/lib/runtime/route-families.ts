@@ -1,0 +1,506 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// ROUTE FAMILIES — Task #607
+//
+// Defines the five locked route families and implements deterministic
+// classifyRouteFamily(). Route family is assigned before any phase graph
+// construction and is immutable for the session lifetime.
+//
+// Five families:
+//   1. symbolic_creative_platform
+//   2. decision_ethics_tradeoff
+//   3. diagnostic_software_architecture
+//   4. research_analysis_evidence
+//   5. personal_advisory_reflection
+//
+// An uncertain-route fallback (personal_advisory_reflection) is used
+// when no family clears the confidence threshold. It NEVER defaults to
+// symbolic_creative_platform.
+// ═══════════════════════════════════════════════════════════════════════════
+
+export type RouteFamilyId =
+  | "symbolic_creative_platform"
+  | "decision_ethics_tradeoff"
+  | "diagnostic_software_architecture"
+  | "research_analysis_evidence"
+  | "personal_advisory_reflection";
+
+export type ArtifactClass =
+  | "user_final_answer"
+  | "internal_enforcement_diagnostic"
+  | "audit_note"
+  | "quality_gate_note"
+  | "phase_intermediate"
+  | "withhold_message";
+
+export const DELIVERABLE_ARTIFACT_CLASSES: Set<ArtifactClass> = new Set([
+  "user_final_answer",
+  "withhold_message",
+]);
+
+export const NON_DELIVERABLE_ARTIFACT_CLASSES: Set<ArtifactClass> = new Set([
+  "internal_enforcement_diagnostic",
+  "audit_note",
+  "quality_gate_note",
+  "phase_intermediate",
+]);
+
+export interface RouteFamilyDefinition {
+  id: RouteFamilyId;
+  displayName: string;
+  purpose: string;
+  signalPatterns: RegExp[];
+  allowedPhaseCategories: string[];
+  optionalPhaseCategories: string[];
+  hardExcludedPhaseCategories: string[];
+  requiredOutputContract: string;
+  qualityGateProfile: string;
+  fallbackPolicy: "safe_withhold" | "conditional" | "open";
+  contaminationSeverity: "critical" | "high" | "medium" | "low";
+}
+
+export const ROUTE_FAMILIES: Record<RouteFamilyId, RouteFamilyDefinition> = {
+  symbolic_creative_platform: {
+    id: "symbolic_creative_platform",
+    displayName: "Symbolic & Creative Platform",
+    purpose: "Symbolic, emotional, aesthetic, and creative analysis including music, art, narrative, and cultural artifacts.",
+    signalPatterns: [
+      /\b(song|songs|album|artist|lyrics?|music|playlist|spotify|apple\s*music)\b/i,
+      /\b(poem|poetry|novel|story|narrative|fiction|character|plot|symbolism|metaphor)\b/i,
+      /\b(art|painting|film|movie|cinema|visual|aesthetic|creative\s+work)\b/i,
+      /\b(etsy|handcraft|craft|sell\s+on|listing|shop|product\s+description)\b/i,
+      /\b(resonance|emotional\s+depth|archetype|mytholog|symbol)\b/i,
+      /\b(grief|loss|mourning|memorial|tribute)\b/i,
+      /\b(brand\s+voice|creative\s+brief|content\s+strategy|marketing\s+copy)\b/i,
+    ],
+    allowedPhaseCategories: [
+      "symbolic_interpretation",
+      "literal_observation",
+      "media_analysis",
+      "content_object",
+      "packaging",
+      "psychological",
+      "decision",
+    ],
+    optionalPhaseCategories: ["packaging", "psychological"],
+    hardExcludedPhaseCategories: [],
+    requiredOutputContract: "symbolic_creative_output",
+    qualityGateProfile: "creative_quality_gate",
+    fallbackPolicy: "open",
+    contaminationSeverity: "low",
+  },
+
+  decision_ethics_tradeoff: {
+    id: "decision_ethics_tradeoff",
+    displayName: "Decision & Ethics Tradeoff",
+    purpose: "Ethical dilemmas, moral tradeoffs, value conflicts, and normative questions requiring principled analysis.",
+    signalPatterns: [
+      /\b(ethical|ethically|ethics|moral|morally|morality|normative)\b/i,
+      /\b(right\s+thing|wrong\s+thing|right\s+to\s+do|wrong\s+to\s+do)\b/i,
+      /\b(ought|should\s+I|is\s+it\s+right|is\s+it\s+wrong|justify|justifiable)\b/i,
+      /\b(tradeoffs?|trade[\s-]?offs?|competing\s+(values?|principles?|obligations?))/i,
+      /\b(harm|harming|hurt|injure|damage|responsibility|accountab)\b/i,
+      /\b(fairness|justice|autonomy|dignity|consent|rights?)\b/i,
+      /\b(utilitarian|deontolog|consequentialis|virtue\s+ethics|kantian)\b/i,
+      /\b(moral\s+(dilemma|question|problem|choice|conflict|tension))\b/i,
+      /\b(how\s+should\s+(a\s+)?(decision\s+be\s+made|we\s+decide))\b/i,
+      /\b(what\s+(uncertainties|tradeoffs|factors)\s+(matter|are\s+relevant))\b/i,
+      /\b(what\s+would\s+change\s+(the\s+)?answer|when\s+would\s+(you\s+)?reverse)\b/i,
+    ],
+    allowedPhaseCategories: [
+      "ethics_constraint_capture",
+      "ethics_stakeholder_harm",
+      "ethics_criteria_extraction",
+      "ethics_framework_comparison",
+      "ethics_uncertainty_decomposition",
+      "ethics_reversal_threshold",
+      "ethics_recommendation",
+      "ethics_counterargument",
+      "ethics_synthesis",
+      "ethics_truth_classification",
+    ],
+    optionalPhaseCategories: [],
+    hardExcludedPhaseCategories: [
+      "tag_reporting",
+      "affiliate_prompts",
+      "bundle_construction",
+      "suppression_risk",
+      "use_case_variants",
+      "traffic_forecasting",
+      "product_resonance_targeting",
+      "symbolic_interpretation",
+      "media_analysis",
+      "content_object",
+      "packaging",
+    ],
+    requiredOutputContract: "ethics_two_layer_contract",
+    qualityGateProfile: "ethics_quality_gate",
+    fallbackPolicy: "safe_withhold",
+    contaminationSeverity: "critical",
+  },
+
+  diagnostic_software_architecture: {
+    id: "diagnostic_software_architecture",
+    displayName: "Diagnostic & Software Architecture",
+    purpose: "Technical debugging, system architecture analysis, code review, and software design decisions.",
+    signalPatterns: [
+      /\b(bug|error|exception|crash|stacktrace|stack\s+trace|debug|debugging)\b/i,
+      /\b(architecture|microservices?|monolith|system\s+design|distributed|scalab)\b/i,
+      /\b(code|codebase|refactor|technical\s+debt|performance|latency|throughput)\b/i,
+      /\b(database|schema|query|sql|nosql|cache|redis|postgresql)\b/i,
+      /\b(api|endpoint|rest|graphql|grpc|service|module|component|dependency)\b/i,
+      /\b(deploy|deployment|kubernetes|docker|container|ci\/cd|pipeline)\b/i,
+    ],
+    allowedPhaseCategories: [
+      "decision",
+      "literal_observation",
+      "content_object",
+      "packaging",
+    ],
+    optionalPhaseCategories: ["packaging"],
+    hardExcludedPhaseCategories: [
+      "tag_reporting",
+      "affiliate_prompts",
+      "bundle_construction",
+      "suppression_risk",
+      "use_case_variants",
+      "traffic_forecasting",
+      "product_resonance_targeting",
+      "symbolic_interpretation",
+      "media_analysis",
+    ],
+    requiredOutputContract: "technical_analysis_output",
+    qualityGateProfile: "technical_quality_gate",
+    fallbackPolicy: "conditional",
+    contaminationSeverity: "medium",
+  },
+
+  research_analysis_evidence: {
+    id: "research_analysis_evidence",
+    displayName: "Research & Evidence Analysis",
+    purpose: "Research synthesis, evidence evaluation, fact-checking, and analytical summaries of existing knowledge.",
+    signalPatterns: [
+      /\b(research|study|studies|evidence|data|findings?|literature)\b/i,
+      /\b(analysis|analyze|analyse|evaluate|assess|review|survey)\b/i,
+      /\b(statistics?|statistically|empirical|quantitative|qualitative)\b/i,
+      /\b(source|citation|reference|peer.?reviewed|journal|paper|publication)\b/i,
+      /\b(hypothesis|theory|model|framework|methodology|methodology)\b/i,
+      /\b(compare|comparison|contrast|difference|similarity|correlation)\b/i,
+    ],
+    allowedPhaseCategories: [
+      "decision",
+      "literal_observation",
+      "content_object",
+      "packaging",
+    ],
+    optionalPhaseCategories: ["packaging"],
+    hardExcludedPhaseCategories: [
+      "tag_reporting",
+      "affiliate_prompts",
+      "bundle_construction",
+      "suppression_risk",
+      "use_case_variants",
+      "traffic_forecasting",
+      "product_resonance_targeting",
+    ],
+    requiredOutputContract: "research_synthesis_output",
+    qualityGateProfile: "research_quality_gate",
+    fallbackPolicy: "conditional",
+    contaminationSeverity: "low",
+  },
+
+  personal_advisory_reflection: {
+    id: "personal_advisory_reflection",
+    displayName: "Personal Advisory & Reflection",
+    purpose: "Personal life decisions, career guidance, relationship questions, and general advisory requests.",
+    signalPatterns: [
+      /\b(should\s+I|what\s+should\s+I|advice|advise|help\s+me)\b/i,
+      /\b(my\s+(life|career|job|relationship|partner|family|health))\b/i,
+      /\b(personal|personally|myself|my\s+situation)\b/i,
+      /\b(decision|decide|choice|choose|options?)\b/i,
+      /\b(pros?\s+and\s+cons?|tradeoff|weighing|torn\s+between)\b/i,
+    ],
+    allowedPhaseCategories: [
+      "decision",
+      "literal_observation",
+      "content_object",
+      "packaging",
+      "psychological",
+    ],
+    optionalPhaseCategories: ["packaging", "psychological"],
+    hardExcludedPhaseCategories: [
+      "tag_reporting",
+      "affiliate_prompts",
+      "bundle_construction",
+      "suppression_risk",
+      "use_case_variants",
+      "traffic_forecasting",
+      "product_resonance_targeting",
+    ],
+    requiredOutputContract: "advisory_output",
+    qualityGateProfile: "advisory_quality_gate",
+    fallbackPolicy: "conditional",
+    contaminationSeverity: "medium",
+  },
+};
+
+export interface RouteFamilyClassification {
+  routeFamily: RouteFamilyId;
+  matchedSignals: string[];
+  matchRationale: string;
+  confidenceScore: number;
+  classifierVersion: string;
+  fallbackUsed: boolean;
+}
+
+export const ROUTE_FAMILY_CLASSIFIER_VERSION = "1.0.0";
+export const ROUTE_FAMILY_CONFIDENCE_THRESHOLD = 0.25;
+export const SAFE_FALLBACK_ROUTE: RouteFamilyId = "personal_advisory_reflection";
+
+const SIGNAL_WEIGHT: Record<RouteFamilyId, number> = {
+  symbolic_creative_platform: 1.0,
+  decision_ethics_tradeoff: 1.2,
+  diagnostic_software_architecture: 1.0,
+  research_analysis_evidence: 0.9,
+  personal_advisory_reflection: 0.8,
+};
+
+function scoreFamily(input: string, family: RouteFamilyDefinition): { score: number; matchedSignals: string[] } {
+  const matchedSignals: string[] = [];
+  const patterns = family.signalPatterns;
+  let rawMatches = 0;
+
+  for (const pattern of patterns) {
+    if (pattern.test(input)) {
+      rawMatches++;
+      const patternKey = pattern.source.slice(0, 40).replace(/[\\^$.*+?()[\]{}|]/g, "");
+      matchedSignals.push(patternKey);
+    }
+  }
+
+  if (rawMatches === 0) return { score: 0, matchedSignals: [] };
+
+  const weight = SIGNAL_WEIGHT[family.id] ?? 1.0;
+
+  // Score is based on the number of matched patterns, not coverage ratio.
+  // 1 match → base score of 0.3, each additional match adds up to 0.7 of remaining room.
+  // This ensures even a single distinctive signal clears the 0.25 threshold.
+  const baseScore = 0.3;
+  const additionalScore = rawMatches > 1 ? (rawMatches - 1) * 0.12 : 0;
+  const score = (baseScore + additionalScore) * weight;
+
+  return { score: Math.min(1.0, score), matchedSignals };
+}
+
+export function classifyRouteFamily(
+  input: string,
+  analysisType?: { categoryId?: string; typeId?: string } | null,
+): RouteFamilyClassification {
+  const scores: Record<RouteFamilyId, { score: number; matchedSignals: string[] }> = {} as Record<RouteFamilyId, { score: number; matchedSignals: string[] }>;
+
+  for (const familyId of Object.keys(ROUTE_FAMILIES) as RouteFamilyId[]) {
+    scores[familyId] = scoreFamily(input, ROUTE_FAMILIES[familyId]);
+  }
+
+  if (analysisType?.categoryId || analysisType?.typeId) {
+    const catId = (analysisType.categoryId || "").toLowerCase();
+    const typeId = (analysisType.typeId || "").toLowerCase();
+
+    if (
+      catId.includes("ethic") || catId.includes("moral") || catId.includes("tradeoff") ||
+      typeId.includes("ethic") || typeId.includes("moral") || typeId.includes("tradeoff")
+    ) {
+      scores.decision_ethics_tradeoff.score = Math.max(scores.decision_ethics_tradeoff.score, 0.8);
+      scores.decision_ethics_tradeoff.matchedSignals.push("analysis_type_ethics_signal");
+    }
+
+    if (
+      catId.includes("symbol") || catId.includes("creative") || catId.includes("music") ||
+      typeId.includes("symbol") || typeId.includes("creative") || typeId.includes("song")
+    ) {
+      scores.symbolic_creative_platform.score = Math.max(scores.symbolic_creative_platform.score, 0.8);
+      scores.symbolic_creative_platform.matchedSignals.push("analysis_type_creative_signal");
+    }
+
+    if (
+      catId.includes("software") || catId.includes("technical") || catId.includes("architect") ||
+      typeId.includes("debug") || typeId.includes("code")
+    ) {
+      scores.diagnostic_software_architecture.score = Math.max(scores.diagnostic_software_architecture.score, 0.8);
+      scores.diagnostic_software_architecture.matchedSignals.push("analysis_type_technical_signal");
+    }
+  }
+
+  let bestFamily: RouteFamilyId = SAFE_FALLBACK_ROUTE;
+  let bestScore = 0;
+
+  for (const familyId of Object.keys(scores) as RouteFamilyId[]) {
+    if (scores[familyId].score > bestScore) {
+      bestScore = scores[familyId].score;
+      bestFamily = familyId;
+    }
+  }
+
+  const fallbackUsed = bestScore < ROUTE_FAMILY_CONFIDENCE_THRESHOLD;
+
+  if (fallbackUsed) {
+    const allSignals: string[] = [];
+    for (const familyId of Object.keys(scores) as RouteFamilyId[]) {
+      allSignals.push(...scores[familyId].matchedSignals);
+    }
+    return {
+      routeFamily: SAFE_FALLBACK_ROUTE,
+      matchedSignals: allSignals,
+      matchRationale: `No family cleared confidence threshold (best=${bestScore.toFixed(3)}, threshold=${ROUTE_FAMILY_CONFIDENCE_THRESHOLD}) — defaulting to safe fallback route ${SAFE_FALLBACK_ROUTE}`,
+      confidenceScore: bestScore,
+      classifierVersion: ROUTE_FAMILY_CLASSIFIER_VERSION,
+      fallbackUsed: true,
+    };
+  }
+
+  return {
+    routeFamily: bestFamily,
+    matchedSignals: scores[bestFamily].matchedSignals,
+    matchRationale: `Best family match: ${bestFamily} (score=${bestScore.toFixed(3)})`,
+    confidenceScore: bestScore,
+    classifierVersion: ROUTE_FAMILY_CLASSIFIER_VERSION,
+    fallbackUsed: false,
+  };
+}
+
+export function isHardExcludedPhaseCategory(
+  phaseCategory: string,
+  routeFamily: RouteFamilyId,
+): boolean {
+  const familyDef = ROUTE_FAMILIES[routeFamily];
+  if (!familyDef) return false;
+  return familyDef.hardExcludedPhaseCategories.includes(phaseCategory);
+}
+
+export function isAllowedPhaseCategory(
+  phaseCategory: string,
+  routeFamily: RouteFamilyId,
+): boolean {
+  const familyDef = ROUTE_FAMILIES[routeFamily];
+  if (!familyDef) return true;
+  if (familyDef.hardExcludedPhaseCategories.includes(phaseCategory)) return false;
+  if (familyDef.allowedPhaseCategories.length === 0) return true;
+  return familyDef.allowedPhaseCategories.includes(phaseCategory);
+}
+
+export interface ContaminationCheckResult {
+  contaminated: boolean;
+  offendingCategories: string[];
+  offendingPhases: string[];
+  severity: "critical" | "high" | "medium" | "low" | null;
+}
+
+export function checkRouteContamination(
+  phaseExecutionLog: Array<{ phaseId: string; phaseCategory?: string }>,
+  routeFamily: RouteFamilyId,
+): ContaminationCheckResult {
+  const familyDef = ROUTE_FAMILIES[routeFamily];
+  if (!familyDef) {
+    return { contaminated: false, offendingCategories: [], offendingPhases: [], severity: null };
+  }
+
+  const offendingCategories: string[] = [];
+  const offendingPhases: string[] = [];
+
+  for (const entry of phaseExecutionLog) {
+    const category = entry.phaseCategory || "";
+    if (familyDef.hardExcludedPhaseCategories.includes(category)) {
+      if (!offendingCategories.includes(category)) {
+        offendingCategories.push(category);
+      }
+      offendingPhases.push(entry.phaseId);
+    }
+  }
+
+  return {
+    contaminated: offendingPhases.length > 0,
+    offendingCategories,
+    offendingPhases,
+    severity: offendingPhases.length > 0 ? familyDef.contaminationSeverity : null,
+  };
+}
+
+export interface LegacySessionMapper {
+  routeFamily: RouteFamilyId;
+  answerQuality: "pass" | "provisional" | "fail";
+  releaseStatus: "released" | "advisory_only" | "withheld";
+  certificationStatus: "certified" | "uncertified";
+  legacyMappingApplied: boolean;
+  mappingNotes: string[];
+}
+
+export function mapLegacySession(
+  session: {
+    routeFamily?: string | null;
+    classifierMetadata?: unknown | null;
+    qualityGate?: { passed?: boolean } | null;
+    outputStatus?: string | null;
+    integrityScore?: number | null;
+  },
+): LegacySessionMapper {
+  const notes: string[] = [];
+  let legacyMappingApplied = false;
+
+  let routeFamily: RouteFamilyId = SAFE_FALLBACK_ROUTE;
+  if (session.routeFamily && Object.keys(ROUTE_FAMILIES).includes(session.routeFamily)) {
+    routeFamily = session.routeFamily as RouteFamilyId;
+  } else {
+    notes.push("No routeFamily present — defaulting to personal_advisory_reflection");
+    legacyMappingApplied = true;
+  }
+
+  let answerQuality: "pass" | "provisional" | "fail" = "provisional";
+  if (session.qualityGate?.passed === true) {
+    answerQuality = "pass";
+  } else if (session.qualityGate?.passed === false) {
+    answerQuality = "fail";
+  } else if (session.integrityScore != null) {
+    if (session.integrityScore >= 75) {
+      answerQuality = "provisional";
+    } else {
+      answerQuality = "fail";
+    }
+    notes.push(`Legacy quality derived from integrityScore=${session.integrityScore}`);
+    legacyMappingApplied = true;
+  } else {
+    notes.push("No quality source — defaulting to provisional (not pass)");
+    legacyMappingApplied = true;
+  }
+
+  const legacyOutputStatus = session.outputStatus;
+  let certificationStatus: "certified" | "uncertified" = "uncertified";
+  let releaseStatus: "released" | "advisory_only" | "withheld" = "advisory_only";
+
+  if (answerQuality === "fail") {
+    certificationStatus = "uncertified";
+    releaseStatus = "advisory_only";
+  } else if (legacyOutputStatus === "certified" || legacyOutputStatus === "delivered") {
+    if (answerQuality === "pass") {
+      certificationStatus = "uncertified";
+      notes.push("Legacy 'certified' delivery treated as uncertified — cannot invent certification from missing data");
+      legacyMappingApplied = true;
+    }
+    releaseStatus = answerQuality === "provisional" ? "advisory_only" : "released";
+  } else if (legacyOutputStatus === "withheld" || legacyOutputStatus === "failed_structural") {
+    certificationStatus = "uncertified";
+    releaseStatus = "withheld";
+  } else {
+    certificationStatus = "uncertified";
+    releaseStatus = "advisory_only";
+    notes.push("Unclear quality source — defaulting to advisory_only over released");
+    legacyMappingApplied = true;
+  }
+
+  return {
+    routeFamily,
+    answerQuality,
+    releaseStatus,
+    certificationStatus,
+    legacyMappingApplied,
+    mappingNotes: notes,
+  };
+}

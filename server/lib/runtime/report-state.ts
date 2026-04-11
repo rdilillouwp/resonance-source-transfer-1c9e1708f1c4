@@ -293,6 +293,13 @@ export function computeReportState(
  *   (d) runStatus = completed is allowed regardless of quality
  *   (e) [used in verdict label] if answerQuality = fail, verdictLabel must not contain "VALIDATED"
  *       (enforced in deriveVerdictLabel below, not here)
+ *
+ * Withheld-state rules (Task #607):
+ *   (f) if releaseStatus = withheld → certificationStatus = uncertified
+ *   (g) if releaseStatus = withheld → answerQuality may not be pass
+ *       (any pass answerQuality is downgraded to provisional when releaseStatus = withheld)
+ *   (h) if releaseStatus = withheld → verdict may not imply successful analysis delivery
+ *       (enforced in deriveVerdictLabel)
  */
 export function enforceReportTruth(fields: ReportStateFields): ReportStateFields {
   let { runStatus, structuralIntegrity, answerQuality, certificationStatus, releaseStatus } = fields;
@@ -312,18 +319,35 @@ export function enforceReportTruth(fields: ReportStateFields): ReportStateFields
     }
   }
 
+  // Withheld-state rules (Task #607):
+  // Rule (f): withheld → certificationStatus must be uncertified
+  if (releaseStatus === "withheld") {
+    certificationStatus = "uncertified";
+  }
+
+  // Rule (g): withheld → answerQuality may not be pass (downgrade to provisional)
+  if (releaseStatus === "withheld" && answerQuality === "pass") {
+    answerQuality = "provisional";
+  }
+
   return { runStatus, structuralIntegrity, answerQuality, certificationStatus, releaseStatus };
 }
 
 /**
  * deriveVerdictLabel: returns a human-readable verdict string consistent with report state.
  * Rule (e): "VALIDATED" must not appear when answerQuality is failing.
+ * Rule (h): if releaseStatus = withheld, verdict may not imply successful analysis delivery.
  */
 export function deriveVerdictLabel(
   reportState: ReportStateFields,
   existingVerdictLabel: string | null | undefined,
 ): string {
-  const { runStatus, answerQuality, structuralIntegrity, certificationStatus } = reportState;
+  const { runStatus, answerQuality, structuralIntegrity, certificationStatus, releaseStatus } = reportState;
+
+  // Rule (h): withheld release — verdict must not imply successful delivery
+  if (releaseStatus === "withheld") {
+    return "WITHHELD — ANALYSIS COULD NOT BE COMPLETED SAFELY";
+  }
 
   // If answerQuality failed — override any "VALIDATED" label
   if (answerQuality === "fail") {

@@ -3770,7 +3770,21 @@ export class DatabaseStorage implements IStorage {
     const existing = (session.adaptiveIntelligence && typeof session.adaptiveIntelligence === "object")
       ? session.adaptiveIntelligence as Record<string, unknown>
       : {};
-    const merged = { ...existing, ...data };
+    // Task #607: lockedRouteFamily is immutable once set — reject any attempt to overwrite an existing lock.
+    // This enforces the route-family lock contract: once the pre-execution classifier persists the family,
+    // subsequent writes cannot mutate it. New writes are still allowed if no lock exists yet.
+    const incoming = { ...data };
+    if (
+      typeof existing.lockedRouteFamily === "string" &&
+      existing.lockedRouteFamily.length > 0 &&
+      typeof incoming.lockedRouteFamily === "string" &&
+      incoming.lockedRouteFamily !== existing.lockedRouteFamily
+    ) {
+      console.warn(`[ROUTE-LOCK] Rejected attempt to mutate lockedRouteFamily for session ${sessionId}: ` +
+        `existing='${existing.lockedRouteFamily}', rejected='${incoming.lockedRouteFamily}'`);
+      delete incoming.lockedRouteFamily;
+    }
+    const merged = { ...existing, ...incoming };
     await db.update(sessions).set({ adaptiveIntelligence: merged, updatedAt: new Date() }).where(eq(sessions.id, sessionId));
   }
 

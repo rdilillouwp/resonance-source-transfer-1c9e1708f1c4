@@ -11,6 +11,14 @@ import {
   isRequiredPhase,
 } from "./phase-classification";
 import { validateEthicsAnswerContract } from "./deep-shield";
+import { runEthicsQualityGate } from "./ethics-quality-gate";
+import {
+  checkAdesDiagnosticLeak,
+  runArtifactDeliveryGate,
+  selectFinalAnswerBySourceHierarchy,
+  tagArtifact,
+  buildWithholdArtifact,
+} from "./ades-containment";
 import type { AuditLog } from "../../../shared/schema";
 
 // Task #602: "delivered" is the correct delivery-state vocab; "certified" kept for compat with old DB rows.
@@ -318,7 +326,137 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     forceDegraded.reasons.push(failReason);
   }
 
-  const finalOutputText = (ai.publicDecisionOutput as string) || session.synthesizedOutput || session.standardOutput || "";
+  // Task #607: Artifact-class delivery gate — tag ALL candidate output surfaces and run gate on all.
+  // Every candidate artifact is class-tagged so provenance is not lost at finalization time.
+  // Source hierarchy mediates between all candidates: validated synthesis → fallback → withhold.
+  // On rejection: atomically overwrite ALL user-facing surfaces and early-return degraded result
+  // to prevent contradictory post-overwrite reasoning using pre-overwrite state.
+
+  // Tag every candidate output by source (all may be non-null independently)
+  const publicDecisionOutputText = typeof ai.publicDecisionOutput === "string" && (ai.publicDecisionOutput as string).length > 10
+    ? (ai.publicDecisionOutput as string) : null;
+  const synthesizedOutputText = session.synthesizedOutput && session.synthesizedOutput.length > 10
+    ? session.synthesizedOutput : null;
+  const standardOutputText = session.standardOutput && session.standardOutput.length > 10
+    ? session.standardOutput : null;
+
+  // Primary candidate: publicDecisionOutput (highest priority rendering source)
+  // Fallback candidates: synthesizedOutput, standardOutput
+  const primaryCandidate = publicDecisionOutputText || synthesizedOutputText || standardOutputText;
+  const fallbackCandidate = publicDecisionOutputText
+    ? (synthesizedOutputText || standardOutputText)
+    : (synthesizedOutputText ? standardOutputText : null);
+
+  // Build full candidate set for delivery gate (all non-null outputs are tagged and evaluated)
+  const candidateArtifacts = [
+    primaryCandidate ? tagArtifact(primaryCandidate, "user_final_answer", "primary_output") : null,
+    fallbackCandidate ? tagArtifact(fallbackCandidate, "user_final_answer", "fallback_output") : null,
+  ].filter(Boolean) as import("./ades-containment").TaggedArtifact[];
+
+  if (candidateArtifacts.length > 0) {
+    const deliveryGateResult = runArtifactDeliveryGate(candidateArtifacts);
+    const validatedArtifact = deliveryGateResult.approved && deliveryGateResult.selectedArtifact
+      ? deliveryGateResult.selectedArtifact
+      : null;
+
+    if (!deliveryGateResult.approved || !validatedArtifact) {
+      // Delivery gate rejected ALL candidates — withheld path is the only deliverable artifact
+      const withheldArtifact = buildWithholdArtifact("delivery_gate_rejection");
+      const sourceHierarchyResult = selectFinalAnswerBySourceHierarchy({
+        validatedSynthesisArtifact: null,
+        fallbackSynthesisArtifact: null,
+        withheldArtifact,
+        diagnosticArtifacts: [],
+      });
+      const deliveryGateFailReason = `Artifact delivery gate rejected all candidates — class-gate or ADES leak blocked delivery (${deliveryGateResult.rejectedArtifacts.map(r => r.reason).slice(0, 2).join("; ")})`;
+
+      // Atomically overwrite ALL user-facing output surfaces with withheld message
+      if (sourceHierarchyResult.selectedArtifact) {
+        await storage.updateSessionSynthesizedOutput(sessionId, sourceHierarchyResult.selectedArtifact.content);
+      }
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        publicDecisionOutput: null,
+        deliveryGateRejected: true,
+        deliveryGateRejectedAt: new Date().toISOString(),
+        withheldOutputSource: sourceHierarchyResult.selectedSource,
+      });
+      console.log(`[ADES-DELIVERY-GATE] Session ${sessionId}: delivery gate rejected — committed withheld message; cleared all candidate outputs (source: ${sourceHierarchyResult.selectedSource})`);
+
+      // EARLY RETURN: Return degraded/withheld result immediately.
+      // This prevents subsequent in-function reasoning from using pre-overwrite finalOutputText
+      // or pre-overwrite output-presence booleans, eliminating contradictory-state risk.
+      const withheldResult: FinalizationResult = {
+        finalStatus: "degraded",
+        outputStatus: "degraded",
+        failureReason: deliveryGateFailReason,
+        details: {
+          completedPhases,
+          requiredPhases,
+          hasPublicDecisionOutput: false,
+          hasSynthesizedOutput: !!sourceHierarchyResult.selectedArtifact,
+          hasStandardOutput: false,
+          validationPassed: false,
+          timedOutPhases,
+          stuckRunningPhases,
+          degradedSubsystems,
+          evidenceAlignmentPassed,
+          epistemicGroundingPassed,
+          trustInputs,
+          executionCoverage,
+          certificationForbiddenReasons: [deliveryGateFailReason],
+          forcedDegradedReasons: [deliveryGateFailReason],
+        },
+      };
+      await storage.updateSessionFinalizationStatus(sessionId, withheldResult.finalStatus, withheldResult.outputStatus, withheldResult.failureReason);
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        certificationForbiddenReasons: [deliveryGateFailReason],
+        forcedDegradedReasons: [deliveryGateFailReason],
+      });
+      return withheldResult;
+    } else {
+      // Delivery gate approved — run full source hierarchy selection with validated artifact
+      // and persist the hierarchy-selected artifact as the canonical output to normalize all surfaces.
+      // This ensures finalOutputText and all downstream checks use the hierarchy-selected content,
+      // not the original pre-gate field priority (which may include contaminated primary output).
+      const sourceHierarchyResult = selectFinalAnswerBySourceHierarchy({
+        validatedSynthesisArtifact: validatedArtifact,
+        fallbackSynthesisArtifact: null,
+        withheldArtifact: null,
+        diagnosticArtifacts: [],
+      });
+
+      // Persist selected artifact as canonical output regardless of which candidate was selected.
+      // This normalizes user-facing surfaces: if a clean fallback was selected over a contaminated
+      // primary, the fallback content becomes the committed output for all downstream rendering.
+      if (sourceHierarchyResult.selectedArtifact) {
+        const selectedContent = sourceHierarchyResult.selectedArtifact.content;
+        await storage.updateSessionSynthesizedOutput(sessionId, selectedContent);
+        // Clear publicDecisionOutput so downstream rendering uses synthesizedOutput (hierarchy-selected)
+        if (primaryCandidate !== selectedContent) {
+          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            publicDecisionOutput: null,
+            hierarchySelectedSource: sourceHierarchyResult.selectedSource,
+          });
+          console.log(`[ADES-DELIVERY-GATE] Session ${sessionId}: fallback selected over primary — persisted clean artifact (source: ${sourceHierarchyResult.selectedSource}); cleared publicDecisionOutput`);
+        } else {
+          console.log(`[ADES-DELIVERY-GATE] Session ${sessionId}: primary artifact approved — persisted as canonical output (source: ${sourceHierarchyResult.selectedSource})`);
+        }
+      }
+
+      if (sourceHierarchyResult.selectedSource !== "validated_synthesis") {
+        console.warn(`[ADES-DELIVERY-GATE] Session ${sessionId}: source hierarchy selected '${sourceHierarchyResult.selectedSource}'`);
+      }
+    }
+  }
+
+  // finalOutputText is always derived from the hierarchy-selected canonical output (synthesizedOutput)
+  // after delivery gate normalization. It MUST NOT be derived from raw pre-gate field priority.
+  // Re-fetch the updated synthesizedOutput, or fall back to pre-gate values if gate was skipped.
+  const postGateSynthesized = candidateArtifacts.length > 0
+    ? ((await storage.getSession(sessionId))?.synthesizedOutput || "")
+    : null;
+  const finalOutputText = postGateSynthesized || publicDecisionOutputText || synthesizedOutputText || standardOutputText || "";
+
   if (isCognitionGradeRun(ai) && finalOutputText.length > 50) {
     const sectionValidation = validateFourLayerOutputSections(finalOutputText);
     if (!sectionValidation.passed) {
@@ -352,6 +490,34 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
       forceDegraded.force = true;
       forceDegraded.reasons.push(ethicsFailReason);
     }
+
+    // Task #607: Numeric sufficiency enforcement via ethics-quality-gate.
+    // runEthicsQualityGate is the second-layer contract check (numeric thresholds only);
+    // the first-layer structural check is done by validateEthicsAnswerContract above.
+    const sessionInput = (ai.userInput as string | undefined) || "";
+    const ethicsQGResult = runEthicsQualityGate(finalOutputText, sessionInput);
+    if (ethicsQGResult.answerQuality === "fail") {
+      const numericFailReason = `Ethics numeric sufficiency check failed — ${ethicsQGResult.autoFailViolations.slice(0, 3).join("; ")}`;
+      certForbidden.forbidden = true;
+      certForbidden.reasons.push(numericFailReason);
+      if (!forceDegraded.force) {
+        forceDegraded.force = true;
+        forceDegraded.reasons.push(numericFailReason);
+      }
+    }
+  }
+
+  // Task #607: ADES diagnostic leak check — blocks certification if internal enforcement
+  // state strings appear in the output. Applied to all sessions regardless of route.
+  if (finalOutputText.length > 0) {
+    const adesLeakCheck = checkAdesDiagnosticLeak(finalOutputText);
+    if (adesLeakCheck.hasLeak) {
+      const adesLeakReason = `ADES diagnostic leak detected in final output — delivery blocked (${adesLeakCheck.leakedPatterns.slice(0, 3).join(", ")})`;
+      certForbidden.forbidden = true;
+      certForbidden.reasons.push(adesLeakReason);
+      forceDegraded.force = true;
+      forceDegraded.reasons.push(adesLeakReason);
+    }
   }
 
   // Task #601: End-of-run contamination summary audit event.
@@ -370,6 +536,15 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     const attemptedContamination = [...new Set([...runtimeBlocked, ...preflightBlocked])];
     const sessionDomainFamily = (ai.domainFamily as string | null) || null;
     if (attemptedContamination.length > 0 || sessionDomainFamily) {
+      // Task #607: Include route audit metadata (classifier trace + contamination summary) in event.
+      // Use synchronous in-memory access (no await needed — route-audit-logger uses Map lookup).
+      let routeAdminTrace: Record<string, unknown> | null = null;
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        const routeAuditLogger = require("./route-audit-logger");
+        routeAdminTrace = routeAuditLogger.buildAdminTraceRouteMetadata(sessionId);
+      } catch (_e) { /* non-fatal */ }
+
       storage.createAuditLog({
         sessionId,
         action: "route_contamination_summary",
@@ -384,6 +559,7 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
           leakedPhases: leakedContaminationPhases,
           totalExecutedPhases: executedPhaseIds.length,
           phaseRoute,
+          routeAdminTrace,
         },
       }).catch(() => {});
     }

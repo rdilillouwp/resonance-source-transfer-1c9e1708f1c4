@@ -1,5 +1,6 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // DELIVERY GATE — Task #521 Post-Synthesis Step Classification Table
+// Extended: Task #607 ADES diagnostic leak check and ethics output contract.
 // ═══════════════════════════════════════════════════════════════════════════
 //
 // This file is the canonical authority on which post-synthesis steps block
@@ -163,6 +164,31 @@ function isStructurallyCorrupt(output: string): boolean {
   return STRUCTURAL_CORRUPTION_SIGNALS.some(p => p.test(trimmed));
 }
 
+// Task #607: ADES diagnostic leak patterns — these internal enforcement state strings must
+// never appear in a user-facing deliverable. Presence = structural contamination.
+const ADES_DIAGNOSTIC_LEAK_PATTERNS: RegExp[] = [
+  /ades_ok/gi,
+  /ades_warning_recoverable/gi,
+  /ades_contradiction_repairable/gi,
+  /ades_contradiction_unresolved/gi,
+  /ades_blocking_withhold_required/gi,
+  /\[ades\]/gi,
+  /ades\s+state/gi,
+  /internal_enforcement_diagnostic/gi,
+  /route_contamination_detected/gi,
+  /decision_space_repair_attempted/gi,
+];
+
+function containsAdesDiagnosticLeak(output: string): string | null {
+  for (const pattern of ADES_DIAGNOSTIC_LEAK_PATTERNS) {
+    pattern.lastIndex = 0;
+    if (pattern.test(output)) {
+      return pattern.source.slice(0, 60);
+    }
+  }
+  return null;
+}
+
 export function runDeliveryGate(params: {
   isHardlocked: boolean;
   synthesizedOutput: string | null;
@@ -201,6 +227,18 @@ export function runDeliveryGate(params: {
         warnings,
       };
     }
+
+    // Task #607: ADES diagnostic leak check on decision output — blocks delivery if internal
+    // enforcement state strings appear in the public-facing output.
+    const decisionLeakPattern = containsAdesDiagnosticLeak(params.publicDecisionOutput);
+    if (decisionLeakPattern) {
+      return {
+        passed: false,
+        deliveryState: "failed_structural",
+        structuralFailureReason: `Decision output contains internal enforcement diagnostic text — delivery blocked (pattern: ${decisionLeakPattern})`,
+        warnings,
+      };
+    }
   } else {
     const primaryOutput = params.synthesizedOutput || "";
     if (isStructurallyCorrupt(primaryOutput)) {
@@ -208,6 +246,17 @@ export function runDeliveryGate(params: {
         passed: false,
         deliveryState: "failed_structural",
         structuralFailureReason: "No deliverable output produced — synthesized output is empty or structurally corrupt",
+        warnings,
+      };
+    }
+
+    // Task #607: ADES diagnostic leak check on synthesized output.
+    const synthesisLeakPattern = containsAdesDiagnosticLeak(primaryOutput);
+    if (synthesisLeakPattern) {
+      return {
+        passed: false,
+        deliveryState: "failed_structural",
+        structuralFailureReason: `Synthesized output contains internal enforcement diagnostic text — delivery blocked (pattern: ${synthesisLeakPattern})`,
         warnings,
       };
     }

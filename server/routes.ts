@@ -11116,6 +11116,32 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       const lowDepthCandidate = isLowDepthCandidate(input.trim());
 
+      // Task #607: Run authoritative route-family classifier BEFORE any phase graph construction.
+      // The locked family is used to drive ethics graph selection, DRA supplemental checks,
+      // and phase execution governance in phase-controller.
+      // initRouteAuditSession is called after session creation (requires session.id).
+      let _classifierResult: import("./lib/runtime/route-families").RouteFamilyClassification | null = null;
+      let _lockedRouteFamily: string | null = null;
+      try {
+        const { classifyRouteFamily: _classifyFn, SAFE_FALLBACK_ROUTE: _SAFE_ROUTE } = await import("./lib/runtime/route-families");
+        _classifierResult = _classifyFn(input);
+        _lockedRouteFamily = _classifierResult.routeFamily;
+        if (!_lockedRouteFamily) {
+          // Classifier returned no family — force safe fallback to prevent unclassified execution
+          _lockedRouteFamily = _SAFE_ROUTE;
+          console.warn(`[ROUTE-FAMILY] Classifier returned no family — forced to safe fallback route: ${_SAFE_ROUTE}`);
+        }
+      } catch (_classifyErr) {
+        // Classifier failed — force safe fallback route (no prompt enters execution without a lock)
+        try {
+          const { SAFE_FALLBACK_ROUTE: _SAFE_ROUTE_FALLBACK } = await import("./lib/runtime/route-families");
+          _lockedRouteFamily = _SAFE_ROUTE_FALLBACK;
+          console.error(`[ROUTE-FAMILY] Pre-execution classifier failed — forced to safe fallback route: ${_SAFE_ROUTE_FALLBACK}`, _classifyErr);
+        } catch {
+          console.error("[ROUTE-FAMILY] Pre-execution classifier and fallback import both failed:", _classifyErr);
+        }
+      }
+
       let initialPreSkipRecords: Array<{ phaseId: string; classification: string; reason: string; trustImpact: string }> = [];
       let detected: {
         profile: "full" | "creative" | "analysis" | "psych" | "express";
@@ -11229,15 +11255,39 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           phaseRoute = reEnforcement.enforcedPhaseIds;
         }
       }
-      // Task #601: ethics domain takes precedence over generic "decision" profile.
-      // Apply locked ethics phase graph to prevent contamination from tier/adaptive routing.
-      if (govDomainFamily === "decision_ethics_tradeoff") {
+      // Task #601/607: Ethics domain — apply locked ethics phase graph.
+      // Task #607: buildEthicsPhaseGraph() from ethics-phase-graph.ts is the PRIMARY constructor
+      // for ethics sessions, replacing legacy adaptive graph selection. It explicitly defines the
+      // 10-step immutable sequence and hard-excludes all legacy phase patterns.
+      // selectEthicsPhaseGraph() from deep-shield is used only as a compatibility cross-check.
+      // _lockedRouteFamily (from pre-execution classifier) is also checked — if either source
+      // identifies ethics, ethics graph is applied (authoritative classifier precedence).
+      if (govDomainFamily === "decision_ethics_tradeoff" || _lockedRouteFamily === "decision_ethics_tradeoff") {
         routeProfile = "decision_ethics_tradeoff" as typeof routeProfile;
         routeRationale.push("[DOMAIN] Ethics/tradeoff domain confirmed — routeProfile set to decision_ethics_tradeoff");
-        const { selectEthicsPhaseGraph: getEthicsGraph } = await import("./lib/runtime/deep-shield");
-        const ethicsGraph = getEthicsGraph();
-        phaseRoute = ethicsGraph;
-        routeRationale.push(`[DOMAIN] Ethics phase graph locked: ${ethicsGraph.join(", ")} (${ethicsGraph.length} slots, contamination-suppressed)`);
+
+        // PRIMARY: Build ethics graph from ethics-phase-graph.ts (10-step immutable sequence)
+        const { buildEthicsPhaseGraph, runEthicsPhasePreRunAudit } = await import("./lib/runtime/ethics-phase-graph");
+        phaseRoute = buildEthicsPhaseGraph();
+        routeRationale.push(`[DOMAIN] Ethics phase graph set via buildEthicsPhaseGraph: ${phaseRoute.join(", ")} (${phaseRoute.length} phases, legacy-excluded-suppressed)`);
+
+        // Pre-run audit to verify graph integrity (guards against future contamination in the constructor)
+        const preRunAudit = runEthicsPhasePreRunAudit(phaseRoute);
+        if (!preRunAudit.approved) {
+          routeRationale.push(`[ETHICS-PRERUN] Pre-run audit BLOCKED ${preRunAudit.blockedPhases.length} phase(s): ${preRunAudit.blockedPhases.join(", ")} — rebuilding clean graph`);
+          phaseRoute = buildEthicsPhaseGraph();
+          routeRationale.push(`[ETHICS-PRERUN] Graph rebuilt from ethics-phase-graph.ts (${phaseRoute.length} phases)`);
+        } else {
+          routeRationale.push(`[ETHICS-PRERUN] Pre-run audit approved all ${phaseRoute.length} phases — no legacy exclusions`);
+        }
+
+        // Cross-check: compare against deep-shield selectEthicsPhaseGraph for consistency warning
+        const { selectEthicsPhaseGraph: getEthicsLegacyGraph } = await import("./lib/runtime/deep-shield");
+        const legacyGraph = getEthicsLegacyGraph();
+        const divergences = phaseRoute.filter(p => !legacyGraph.includes(p)).concat(legacyGraph.filter(p => !phaseRoute.includes(p)));
+        if (divergences.length > 0) {
+          routeRationale.push(`[ETHICS-PRERUN] Cross-check: ethics-phase-graph.ts and deep-shield differ on: ${divergences.join(", ")}`);
+        }
       }
 
       if (runUserSession && !isAdminSession) {
@@ -11431,6 +11481,42 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           console.error(`[DOMAIN-AUDIT] Failed to persist domain classification for session ${session.id}:`, err);
         }
       })();
+
+      // Task #607: Post-session-creation — initialize route audit session with pre-execution classifier result.
+      // _classifierResult was computed BEFORE governorDetectRoute (see pre-routing block above).
+      // Here we: (a) init the audit logger so recordPhaseTraceEntry calls work throughout execution,
+      // (b) persist lockedRouteFamily as immutable governance lock to adaptiveIntelligence,
+      // (c) emit durable low-confidence audit event if applicable.
+      try {
+        if (_classifierResult) {
+          const { initRouteAuditSession } = await import("./lib/runtime/route-audit-logger");
+          const { SAFE_FALLBACK_ROUTE } = await import("./lib/runtime/route-families");
+          initRouteAuditSession(session.id, _classifierResult);
+
+          // Persist immutable locked route family — phase-controller reads this as authoritative lock.
+          await storage.updateSessionAdaptiveIntelligence(session.id, {
+            lockedRouteFamily: _classifierResult.routeFamily,
+            lockedRouteFamilyConfidence: _classifierResult.confidenceScore,
+            lockedRouteFamilyFallback: _classifierResult.fallbackUsed,
+            lockedRouteFamilySignals: _classifierResult.matchedSignals,
+          });
+
+          // Emit durable audit event for low-confidence or fallback classification
+          if (_classifierResult.fallbackUsed || _classifierResult.confidenceScore < 0.25) {
+            logSessionEvent(session.id, "route_family_low_confidence", {
+              routeFamily: _classifierResult.routeFamily,
+              confidenceScore: _classifierResult.confidenceScore,
+              fallbackUsed: _classifierResult.fallbackUsed,
+              safeFallbackRoute: SAFE_FALLBACK_ROUTE,
+              matchedSignals: _classifierResult.matchedSignals,
+            }).catch(() => {});
+          }
+
+          console.log(`[ROUTE-AUDIT] Session ${session.id}: route family locked — family=${_classifierResult.routeFamily}, confidence=${_classifierResult.confidenceScore.toFixed(3)}, fallback=${_classifierResult.fallbackUsed}`);
+        }
+      } catch (err) {
+        console.error(`[ROUTE-AUDIT] Failed to initialize route audit session for ${session.id}:`, err);
+      }
 
       // Task #601: Emit route_contamination_preflight audit event when Stage-1 preflight blocked phases.
       // These are phases that would have been tier-activated but were suppressed due to non-symbolic domain.
@@ -12387,15 +12473,32 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         if (compDRA.routeProfile) routeProfile = compDRA.routeProfile as typeof routeProfile;
       }
 
-      // Task #601: apply ethics domain lock in comparison session path — mirrors main run path.
-      // Must run after DRA so ethics profile overrides any generic "decision" profile.
-      if (govDomainFamily === "decision_ethics_tradeoff") {
+      // Task #601/607: Ethics domain — comparison session path uses same authoritative constructor.
+      // Task #607: buildEthicsPhaseGraph() is the PRIMARY source for ethics graph on comparison path too.
+      // Comparison session runs classifier inline for behavioral symmetry with main path.
+      let _compLockedRouteFamily: string | null = null;
+      try {
+        const { classifyRouteFamily: _compClassify, SAFE_FALLBACK_ROUTE: _compSafeFallback } = await import("./lib/runtime/route-families");
+        const _compClassifyResult = _compClassify(input);
+        _compLockedRouteFamily = _compClassifyResult.routeFamily || _compSafeFallback;
+      } catch {
+        // Non-fatal in comparison path
+      }
+      if (govDomainFamily === "decision_ethics_tradeoff" || _compLockedRouteFamily === "decision_ethics_tradeoff") {
         routeProfile = "decision_ethics_tradeoff" as typeof routeProfile;
         compRouteRationale.push("[DOMAIN] Ethics/tradeoff domain confirmed — routeProfile set to decision_ethics_tradeoff");
-        const { selectEthicsPhaseGraph: getEthicsGraphComp } = await import("./lib/runtime/deep-shield");
-        const ethicsGraphComp = getEthicsGraphComp();
-        phaseRoute = ethicsGraphComp;
-        compRouteRationale.push(`[DOMAIN] Ethics phase graph locked: ${ethicsGraphComp.join(", ")} (${ethicsGraphComp.length} slots, contamination-suppressed)`);
+
+        const { buildEthicsPhaseGraph: compBuildGraph, runEthicsPhasePreRunAudit: compPreRunAudit } = await import("./lib/runtime/ethics-phase-graph");
+        phaseRoute = compBuildGraph();
+        compRouteRationale.push(`[DOMAIN] Ethics phase graph set via buildEthicsPhaseGraph (comparison): ${phaseRoute.join(", ")} (${phaseRoute.length} phases)`);
+
+        const compAudit = compPreRunAudit(phaseRoute);
+        if (!compAudit.approved) {
+          compRouteRationale.push(`[ETHICS-PRERUN] Pre-run audit blocked ${compAudit.blockedPhases.length} phase(s): ${compAudit.blockedPhases.join(", ")} — rebuilt`);
+          phaseRoute = compBuildGraph();
+        } else {
+          compRouteRationale.push(`[ETHICS-PRERUN] Pre-run audit approved all ${phaseRoute.length} phases on comparison path`);
+        }
       }
 
       if (runToken && !isAdminSession) {
