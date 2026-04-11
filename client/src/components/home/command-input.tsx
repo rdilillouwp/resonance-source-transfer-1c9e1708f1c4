@@ -459,6 +459,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
                 placeholder="Email for notification when done (optional)"
                 value={notifyEmail}
                 onChange={e => setNotifyEmail(e.target.value)}
+                onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); if (!isRunning) onRun(); } }}
                 className="flex-1 bg-transparent text-xs font-mono text-white/70 placeholder:text-white/30 outline-none border-none"
                 style={{ fontSize: "16px", lineHeight: "1.5" }}
               />

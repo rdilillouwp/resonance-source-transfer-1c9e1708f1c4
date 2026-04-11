@@ -1,5 +1,22 @@
 # RESONANCE Runtime Engine
 
+## ⚠️ PROTECTED SETTINGS — READ BEFORE TOUCHING ANY FILE
+
+These are permanent decisions made by the owner. Any agent that modifies these without an explicit instruction to do so has made an error. There is no task or refactor that justifies changing them.
+
+### `client/src/components/resonance/OutputRing.tsx`
+- `ringRotationDeg` MUST be `0`. The outer category rings must NOT rotate. Do not reintroduce `cogRotation * ringSpeed` or any other rotation expression here. The rings must stay fixed.
+- `segGap` MUST be `0.008` or smaller. Do not increase this value — larger gaps cause the ring segments to visually separate and break the circle.
+
+### `client/src/components/home/command-input.tsx`
+- The email notification input (`data-testid="input-notify-email"`) MUST have an `onKeyDown` handler that triggers `onRun()` when Enter is pressed. Do not remove it.
+
+### General
+- The outer category rings in the Resonance Wheel are NOT supposed to rotate independently at different speeds. If you see `ringSpeed`, `ringDirection`, or per-ring differential rotation being introduced anywhere in the resonance component directory — that is a bug, not a feature.
+- Do not change any visual behavior of the ResonanceWheel without an explicit instruction. This component has been tuned specifically and changes revert previous work.
+
+---
+
 ## Overview
 RESONANCE Runtime Engine is a full-stack application designed for multi-phase AI content analysis and structured output generation. Its primary purpose is to deliver reliable, certifiable, and reproducible AI content by enforcing "Controlled AI, Certified Output." This is achieved through strict phase sequencing, deterministic validation, robust retry logic, global constraint enforcement, and verifiable execution proofs, addressing the market need for trustworthy and auditable AI-generated content. The project aims to provide a platform where the integrity and traceability of AI-generated content are paramount.
 

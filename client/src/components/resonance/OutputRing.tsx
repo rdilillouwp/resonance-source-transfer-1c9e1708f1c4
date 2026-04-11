@@ -27,11 +27,9 @@ export function OutputRing({
         const catColor = CATEGORY_RING_COLORS[catIdx % CATEGORY_RING_COLORS.length];
         const cc = categoryCompletion[catIdx];
         const phases = cat.phases;
-        const segGap = 0.04;
+        const segGap = 0.008;
         const segmentAngle = (2 * Math.PI) / phases.length;
-        const ringSpeed = 0.03 + catIdx * 0.005;
-        const ringDirection = 1;
-        const ringRotationDeg = cogRotation * ringSpeed * ringDirection;
+        const ringRotationDeg = 0;
 
         return (
           <g key={`catring-${catIdx}`} style={{ transformBox: "fill-box", transformOrigin: "center" }} transform={`rotate(${ringRotationDeg}, ${CX}, ${CY})`}>
