@@ -64,14 +64,14 @@ export function CertificationBadge({
   status: string;
   integrityScore?: number;
   qualityGatePassed?: boolean;
-  outputStatus?: "delivered" | "withheld" | "missing" | "partial" | null;
+  outputStatus?: "delivered" | "withheld" | "missing" | "partial" | "failed_structural" | null;
   testId?: string;
 }) {
   const score = integrityScore ?? 0;
   const qualityPassed = qualityGatePassed ?? (score >= 70);
   const hasOutput = outputStatus === "delivered";
 
-  if (status === "completed" && (outputStatus === "withheld" || outputStatus === "missing" || outputStatus === "partial")) {
+  if (status === "completed" && (outputStatus === "withheld" || outputStatus === "missing" || outputStatus === "partial" || outputStatus === "failed_structural")) {
     return (
       <span
         className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
@@ -168,7 +168,7 @@ interface CertificationSealData {
     qualityGatePassed?: boolean;
     valuePerRunScore?: number;
   };
-  outputStatus?: "delivered" | "withheld" | "missing" | "partial" | null;
+  outputStatus?: "delivered" | "withheld" | "missing" | "partial" | "failed_structural" | null;
   failureReason?: string | null;
   reportState?: ReportState | null;
   reportSummary?: string | null;
@@ -198,7 +198,7 @@ export function CertificationSeal({
     : (isCompleted && qualityGatePassed && hasOutput);
   const isOutputWithheld = rs
     ? (rs.releaseStatus === "withheld")
-    : (isCompleted && data.outputStatus === "withheld");
+    : (isCompleted && (data.outputStatus === "withheld" || data.outputStatus === "failed_structural"));
   const isOutputPartial = isCompleted && !rs && data.outputStatus === "partial";
   const isOutputMissing = rs
     ? (rs.runStatus === "failed" || rs.runStatus === "pending")

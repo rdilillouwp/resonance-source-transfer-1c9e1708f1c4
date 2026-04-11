@@ -971,3 +971,33 @@ describe("Task #602: legacy outputStatus=certified backward-compat", () => {
     expect(rs2.releaseStatus).toBe("released"); // spec: quality pass + delivery success → released
   });
 });
+
+// ---------------------------------------------------------------------------
+// API payload coherence: reportState + proof label + legacy outputStatus="certified"
+// Validates that all 5 report state fields are present and distinct from proof label
+// ---------------------------------------------------------------------------
+describe("API payload serialization coherence", () => {
+  test("legacy outputStatus=certified → reportState has all 5 fields + normalized delivery vocab", () => {
+    // Simulates a legacy session row where outputStatus was written as "certified" (old bug)
+    // normalizeOutputStatus() must translate it to "delivered" in the API payload
+    const legacy = normalizeOutputStatus("certified");
+    expect(legacy).toBe("delivered"); // backward-compat adapter
+
+    // computeReportState from a legacy session context (outputStatus=certified → treated as delivered)
+    const rs = computeReportState("completed", "certified", legacy, 88, null);
+    // All 5 fields must be present and non-null
+    expect(rs.runStatus).toBeDefined();
+    expect(rs.structuralIntegrity).toBeDefined();
+    expect(rs.answerQuality).toBeDefined();
+    expect(rs.certificationStatus).toBeDefined();
+    expect(rs.releaseStatus).toBeDefined();
+    // Delivery vocab must not contain "certified" — delivery is "delivered"
+    // (the "certified" designation lives only in certificationStatus, not delivery)
+    expect(rs.certificationStatus).toBe("certified"); // score=88 ≥ 75 → certified
+    expect(rs.structuralIntegrity).toBe("pass"); // finalStatus="certified" → pass
+    expect(rs.answerQuality).toBe("pass"); // score=88 ≥ 70 → pass
+    expect(rs.releaseStatus).toBe("released"); // quality pass + delivery success → released
+    // Delivery and quality fields are distinct (certificationStatus ≠ releaseStatus)
+    expect(rs.certificationStatus).not.toBe(rs.releaseStatus);
+  });
+});
