@@ -944,7 +944,8 @@ select:focus-visible {
 }
 
 .gyro-eng-ring {
-  transform-origin: 160px 160px;
+  transform-box: view-box;
+  transform-origin: 50% 50%;
 }
 
 .gyro-eng-cw {
@@ -960,7 +961,8 @@ select:focus-visible {
 }
 
 .gyro-eng-wobble {
-  transform-origin: 160px 160px;
+  transform-box: view-box;
+  transform-origin: 50% 50%;
   animation: gyro-wobble 0.5s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
 }
 

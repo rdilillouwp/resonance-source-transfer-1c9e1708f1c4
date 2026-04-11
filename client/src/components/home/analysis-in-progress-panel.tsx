@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect, useRef, type CSSProperties } from "react";
 import { CheckCircle2, ArrowRight, Circle, ChevronDown, ChevronUp, Clock, Shield, Mail } from "lucide-react";
 import type { RunState, PublicStatus, ExecutionTraceSignal, PhaseTimelineEntry } from "./types";
 import { DEFAULT_SECS_PER_PHASE } from "./types";
@@ -301,6 +301,7 @@ export function AnalysisInProgressPanel({
   synthesisPassed: _synthesisPassed,
   notifyEmail,
   onNotifyEmailChange,
+  userInput,
 }: {
   runState: RunState;
   status: PublicStatus | null;
@@ -312,10 +313,17 @@ export function AnalysisInProgressPanel({
   synthesisPassed?: boolean;
   notifyEmail?: string;
   onNotifyEmailChange?: (email: string) => void;
+  userInput?: string;
 }) {
   const [adminExpanded, setAdminExpanded] = useState(false);
   const [emailSaved, setEmailSaved] = useState(false);
+  const [promptExpanded, setPromptExpanded] = useState(false);
   const feedRef = useRef<HTMLDivElement>(null);
+  const prevUserInputRef = useRef<string | undefined>(undefined);
+  if (prevUserInputRef.current !== userInput) {
+    prevUserInputRef.current = userInput;
+    if (promptExpanded) setPromptExpanded(false);
+  }
   const emailSaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const prevNumericEtaRef = useRef<number | null>(null);
@@ -485,6 +493,41 @@ export function AnalysisInProgressPanel({
           <SubheaderMessage uiState={uiState} completedCount={completedCount} routePhaseCount={routePhaseCount} activePhaseLabel={activePhaseLabel} />
         </div>
       </div>
+
+      {userInput && userInput.trim().length > 0 && (
+        <div className="px-4 py-2.5" style={{ borderBottom: "1px solid rgba(0,229,255,0.06)" }} data-testid="panel-user-prompt">
+          <div className="text-[10px] font-mono uppercase tracking-wider mb-1.5" style={{ color: "rgba(0,229,255,0.45)" }}>
+            Your question
+          </div>
+          <div
+            className="text-[12px] font-mono leading-relaxed"
+            style={{
+              color: "rgba(229,233,240,0.55)",
+              overflow: "hidden",
+              display: "-webkit-box",
+              WebkitBoxOrient: "vertical",
+              ...(promptExpanded ? {} : { WebkitLineClamp: 3 }),
+            } as CSSProperties}
+            data-testid="text-user-prompt"
+          >
+            {userInput.trim()}
+          </div>
+          {userInput.trim().length > 160 && (
+            <button
+              className="mt-1 text-[10px] font-mono flex items-center gap-1"
+              style={{ color: "rgba(0,229,255,0.50)", background: "transparent", border: "none", cursor: "pointer", padding: 0 }}
+              onClick={() => setPromptExpanded(prev => !prev)}
+              data-testid="button-prompt-expand"
+            >
+              {promptExpanded ? (
+                <><ChevronUp className="w-3 h-3" /> Show less</>
+              ) : (
+                <><ChevronDown className="w-3 h-3" /> Show more</>
+              )}
+            </button>
+          )}
+        </div>
+      )}
 
       <span data-testid="text-session-phase-progress" style={{ display: "none" }} aria-hidden="true">{completedCount}/{routePhaseCount}</span>
 

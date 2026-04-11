@@ -1917,6 +1917,7 @@ export default function PublicHome() {
                                 synthesizing={synthesizing}
                                 notifyEmail={notifyEmail}
                                 onNotifyEmailChange={setNotifyEmail}
+                                userInput={input}
                               />
                               {pollWarning && (
                                 <div data-testid="poll-warning-banner" className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-200">
