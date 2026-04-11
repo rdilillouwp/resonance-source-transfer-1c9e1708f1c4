@@ -1027,6 +1027,34 @@ describe("API payload serialization coherence", () => {
     expect(serialized.adminOnlyField).toBeUndefined();
   });
 
+  test("serializeSessionStatusForPublic: protocolComplete survives public serialization (completed-run output display regression)", () => {
+    // protocolComplete is the signal the frontend uses to switch from the loading state
+    // to the completed output panel. If it is stripped by the serializer, the final
+    // analysis output never renders for users even when the run finishes successfully.
+    const payload: Record<string, unknown> = {
+      sessionId: 55,
+      status: "completed",
+      outputStatus: "delivered",
+      deliveryState: "delivered",
+      finalStatus: "completed_successfully",
+      protocolComplete: true,
+      protocolOutput: "This is the final analysis output.",
+      standardOutput: "This is the baseline output.",
+      qualityGatePassed: true,
+      // admin-only field — must not leak
+      internalRawPhaseLog: ["secret phase log"],
+    };
+    const serialized = serializeSessionStatusForPublic(payload);
+    // protocolComplete must survive — it drives the completed output panel in the UI
+    expect(serialized.protocolComplete).toBe(true);
+    // protocolOutput must also survive
+    expect(serialized.protocolOutput).toBe("This is the final analysis output.");
+    // standard output must survive
+    expect(serialized.standardOutput).toBe("This is the baseline output.");
+    // admin-only internal log must be stripped
+    expect(serialized.internalRawPhaseLog).toBeUndefined();
+  });
+
   test("serializeSessionViewForPublic: deliveryState survives public serialization + quality-fail scenario", () => {
     // Delivered + quality-fail: both delivery and quality fields must be distinct in the serialized payload
     const payload: Record<string, unknown> = {

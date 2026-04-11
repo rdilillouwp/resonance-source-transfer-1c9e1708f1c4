@@ -78,14 +78,14 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
       const stateLabel = state === "complete" ? "Complete" : state === "processing" ? "Processing" : state === "retry" ? "Retrying" : state === "hardlock" ? "Blocked" : state === "skipped" ? "Skipped" : "Pending";
       const ma = midAngle(num);
       const midR = RING_START_R + RING_THICKNESS / 2;
-      const px = ((CX + midR * Math.cos(ma)) / 480) * size;
-      const py = ((CY + midR * Math.sin(ma)) / 480) * size;
+      const px = ((CX + midR * Math.cos(ma) + viewBoxPadding) / viewBoxSize) * size;
+      const py = ((CY + midR * Math.sin(ma) + viewBoxPadding) / viewBoxSize) * size;
       setTooltipInfo({ visible: true, x: px, y: py - 20, label: `${FRONT_FACING_PHASE_LABELS[num] ?? label}: ${stateLabel}`, description: PHASE_INTERNAL_SUBTEXT[num] ?? `Step ${num} of ${TOTAL}` });
       setTimeout(() => setTooltipInfo(prev => ({ ...prev, visible: false })), 3000);
     } else if (e.key === "Escape") {
       setTooltipInfo(prev => ({ ...prev, visible: false }));
     }
-  }, [TOTAL, activePhaseNums, PHASE_LABELS, getState, midAngle, size]);
+  }, [TOTAL, activePhaseNums, PHASE_LABELS, getState, midAngle, size, viewBoxPadding, viewBoxSize]);
 
   const segmentAriaLabel = useCallback((idx: number) => {
     const num = activePhaseNums[idx] ?? (idx + 1);
@@ -231,8 +231,8 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
           const innerR = RING_START_R - 4;
           const outerR = RING_START_R + RING_THICKNESS + 4;
           const toPixel = (r: number, angle: number) => ({
-            x: ((CX + r * Math.cos(angle)) / 480) * size,
-            y: ((CY + r * Math.sin(angle)) / 480) * size,
+            x: ((CX + r * Math.cos(angle) + viewBoxPadding) / viewBoxSize) * size,
+            y: ((CY + r * Math.sin(angle) + viewBoxPadding) / viewBoxSize) * size,
           });
           const p1 = toPixel(innerR, a1);
           const p2 = toPixel(outerR, a1);

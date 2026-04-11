@@ -153,7 +153,15 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
   });
 
   return (
-    <div className="shrink-0 flex items-center px-5 py-2 flex-wrap gap-y-1" style={{ background: "#06080c", borderTop: "1px solid rgba(0,229,255,0.12)" }}>
+    <div
+      className="shrink-0 flex items-center px-5 py-2 flex-wrap gap-y-1"
+      role="status"
+      aria-live="polite"
+      aria-atomic="false"
+      aria-label={`Engine ${stateLabel}. Step ${synthesizing ? `${totalPhases} of ${totalPhases} — synthesizing` : isRunning ? `${Math.min(completedCount + 1, totalPhases)} of ${totalPhases}` : `${completedCount} of ${totalPhases}`}. Elapsed ${elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "not started"}.`}
+      data-testid="telemetry-strip"
+      style={{ background: "#06080c", borderTop: "1px solid rgba(0,229,255,0.12)" }}
+    >
       <div className="flex items-center flex-wrap gap-y-1">
         <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>SYSTEM</span>
         <span className="text-[12px] font-mono font-bold ml-1.5" style={{ color: stateColor }}>
@@ -198,9 +206,12 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
           onClick={onStop}
           disabled={stopping}
           data-testid="button-stop-run"
-          className="ml-auto flex items-center gap-1 text-red-400/50 hover:text-red-400/80 border border-red-500/20 hover:border-red-500/40 px-2 py-0.5 rounded transition-colors font-mono text-[12px] uppercase tracking-widest shrink-0"
+          aria-label="Stop analysis"
+          aria-busy={stopping}
+          className="ml-auto flex items-center gap-1.5 text-red-400/70 hover:text-red-400 border border-red-500/30 hover:border-red-500/60 px-2.5 py-1 rounded transition-colors font-mono text-[12px] uppercase tracking-widest shrink-0 disabled:opacity-40 disabled:cursor-not-allowed min-h-[32px]"
         >
-          <Square className="w-2.5 h-2.5 fill-current" />Stop
+          <Square className="w-2.5 h-2.5 fill-current" />
+          {stopping ? "Stopping…" : "Stop"}
         </button>
       )}
     </div>

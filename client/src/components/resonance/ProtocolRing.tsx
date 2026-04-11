@@ -64,14 +64,15 @@ export function ProtocolRingSegments({
         const oR = PHASE_RING_OUTER_R - 1, iR = PHASE_RING_INNER_R + 1;
 
         let segColor = "transparent", segOp = 0;
-        // Task #598: active segment pulses with heartbeat; retry pulses with slight phase offset
-        if (isActive) { segColor = "#00e5ff"; segOp = 0.13 * pulseFactor; }
-        if (isRetry) { segColor = "#F97316"; segOp = 0.10 * pulseFactor; }
-        if (isComplete) { segColor = "#00b8d4"; segOp = 0.05; }
-        if (isError) { segColor = "#8B0000"; segOp = 0.14; }
-        if (isIgniting) { segColor = "#00e5ff"; segOp = 0.22 * pulseFactor; }
+        // Active segment: bright fill, pulses between 0.28 and 0.42 with heartbeat
+        if (isActive) { segColor = "#00e5ff"; segOp = 0.28 + 0.14 * pulseFactor; }
+        if (isRetry) { segColor = "#F97316"; segOp = 0.22 * pulseFactor; }
+        // Completed: clearly distinct from pending, slightly dimmer than active
+        if (isComplete) { segColor = "#00b8d4"; segOp = 0.14; }
+        if (isError) { segColor = "#8B0000"; segOp = 0.20; }
+        if (isIgniting) { segColor = "#00e5ff"; segOp = 0.35 * pulseFactor; }
         if (handNearThisPhase && runState === "running" && !isActive && !isComplete && !isError) {
-          segColor = "#00e5ff"; segOp = 0.04;
+          segColor = "#00e5ff"; segOp = 0.06;
         }
 
         const segPath = `M ${CX + oR * Math.cos(sa1)} ${CY + oR * Math.sin(sa1)} A ${oR} ${oR} 0 0 1 ${CX + oR * Math.cos(sa2)} ${CY + oR * Math.sin(sa2)} L ${CX + iR * Math.cos(sa2)} ${CY + iR * Math.sin(sa2)} A ${iR} ${iR} 0 0 0 ${CX + iR * Math.cos(sa1)} ${CY + iR * Math.sin(sa1)} Z`;
@@ -246,25 +247,26 @@ export function ProgressArc({ completedCount, total, runState, synthesizing }: {
     : isHardlockedState ? "#8B0000"
     : runState === "failed" || runState === "knowledge_gap" ? "#dc2626"
     : "#00e5ff";
-  const strokeOp = synthesizing ? 0.70
-    : isCompletedState ? 0.45
-    : isHardlockedState ? 0.50
-    : runState === "failed" || runState === "knowledge_gap" ? 0.40
-    : 0.3;
+  const strokeOp = synthesizing ? 0.90
+    : isCompletedState ? 0.70
+    : isHardlockedState ? 0.65
+    : runState === "failed" || runState === "knowledge_gap" ? 0.55
+    : 0.55;
+  const strokeW = synthesizing ? 4 : isCompletedState ? 3.5 : 3;
   const filterVal = synthesizing
-    ? "drop-shadow(0 0 4px rgba(207,164,92,0.85))"
+    ? "drop-shadow(0 0 6px rgba(207,164,92,0.95))"
     : isCompletedState
-    ? "drop-shadow(0 0 2px rgba(0,184,212,0.7))"
+    ? "drop-shadow(0 0 4px rgba(0,184,212,0.85))"
     : isHardlockedState
-    ? "drop-shadow(0 0 3px rgba(139,0,0,0.8))"
-    : "drop-shadow(0 0 2px rgba(0,229,255,0.7))";
+    ? "drop-shadow(0 0 5px rgba(139,0,0,0.9))"
+    : "drop-shadow(0 0 4px rgba(0,229,255,0.85))";
   return (
     <path
       d={`M ${CX + r * Math.cos(startA)} ${CY + r * Math.sin(startA)} A ${r} ${r} 0 ${large} 1 ${CX + r * Math.cos(endA)} ${CY + r * Math.sin(endA)}`}
       fill="none"
       stroke={strokeColor}
       strokeOpacity={strokeOp}
-      strokeWidth={synthesizing ? 3 : 2}
+      strokeWidth={strokeW}
       strokeLinecap="round"
       style={{ filter: filterVal }} />
   );

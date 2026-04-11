@@ -119,6 +119,7 @@ const SESSION_STATUS_ALLOWED_KEYS = new Set([
   "qualityGatePassed",
   "standardLoading",
   "standardError",
+  "protocolComplete",
   "synthesisInProgress",
   "estimatedCostUsd",
   "estimatedWaterMl",
