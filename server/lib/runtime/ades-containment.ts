@@ -24,8 +24,9 @@
 // All other classes are non-deliverable by class before any text-pattern checks.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import type { ArtifactClass } from "./route-families";
+import type { ArtifactClass, ArtifactSource } from "./route-families";
 import { DELIVERABLE_ARTIFACT_CLASSES } from "./route-families";
+export type { ArtifactSource };
 
 export type AdesContainmentState =
   | "ades_ok"
@@ -61,11 +62,11 @@ export const ADES_DIAGNOSTIC_LEAK_PATTERNS: RegExp[] = [
 export interface TaggedArtifact {
   content: string;
   artifactClass: ArtifactClass;
-  source: string;
+  source: ArtifactSource;
   createdAt: number;
 }
 
-export function tagArtifact(content: string, artifactClass: ArtifactClass, source: string): TaggedArtifact {
+export function tagArtifact(content: string, artifactClass: ArtifactClass, source: ArtifactSource): TaggedArtifact {
   return {
     content,
     artifactClass,

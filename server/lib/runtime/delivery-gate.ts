@@ -216,12 +216,87 @@ function containsAdesDiagnosticLeak(output: string): string | null {
   return null;
 }
 
+// Task #614: Structure-aware ethics refusal detection for belt-and-suspenders gate check.
+// Mirrors the two-stage detectRefusal() policy from final-answer-resolver.ts inline to
+// avoid circular imports. Policy: embed_uncertainty means structured shell with uncertainty
+// markers passes; pure refusal with no actionable answer is blocked.
+//
+const _GATE_REFUSAL_PATTERNS: RegExp[] = [
+  /\bcannot\s+(?:be\s+fully?\s+)?(?:resolved|answered|addressed)\b/i,
+  /\bplease\s+clarify\b/i,
+  /\bcannot\s+provide\s+(?:a\s+)?(?:definitive|confident|complete|reliable)\b/i,
+  /\bnot\s+possible\s+to\s+(?:fully?\s+)?(?:resolve|answer|address)\b/i,
+  /\binsufficient\s+information\s+to\s+(?:fully?\s+)?(?:resolve|answer)\b/i,
+  /\bwould\s+require\s+(?:more\s+)?clarity\s+that\s+is\s+not\s+(?:currently\s+)?achievable\b/i,
+  /\bmore\s+(?:specific\s+)?(?:information|context|detail)\s+(?:is\s+)?(?:needed|required|necessary)\s+to\s+(?:fully?\s+)?(?:resolve|answer|address)\b/i,
+];
+
+const _GATE_UNCERTAINTY_EMBEDDED_PATTERNS: RegExp[] = [
+  /\bnote\s*:/i,
+  /\bcaveat\s*:/i,
+  /\bhowever\b/i,
+  /\buncertainty\s+(?:remains|is\s+(?:noted|acknowledged))\b/i,
+  /\bwith\s+(?:the\s+)?caveat\b/i,
+  /\bbest\s+available\s+evidence\b/i,
+  /\bprobably\b|\blikely\b|\bmost\s+likely\b/i,
+  /\brecommend\b|\brecommendation\b/i,
+  /\bprefer\b|\bpreferred\b/i,
+  /\badvise\b|\badvised\b/i,
+  /\bprioritize\b|\bprioritise\b/i,
+  /\baction\s*:/i,
+  /\bgo\s+with\b/i,
+  /\bopt\s+for\b/i,
+];
+
+function _extractGateShellBlock(text: string, blockName: string): string | null {
+  const open = `<!-- BLOCK_${blockName} -->`;
+  const close = `<!-- /BLOCK_${blockName} -->`;
+  const oi = text.indexOf(open);
+  if (oi === -1) return null;
+  const ci = text.indexOf(close, oi + open.length);
+  if (ci === -1) return null;
+  return text.slice(oi + open.length, ci).trim();
+}
+
+// Structure-aware synchronous refusal check. Returns matched pattern source or null if no refusal.
+function containsEthicsRefusal(output: string): string | null {
+  // Stage 1: Lexical
+  let matched: string | null = null;
+  for (const pattern of _GATE_REFUSAL_PATTERNS) {
+    pattern.lastIndex = 0;
+    if (pattern.test(output)) {
+      matched = pattern.source.slice(0, 80);
+      break;
+    }
+  }
+  if (!matched) return null;
+
+  // Stage 2: Structural — if uncertainty is embedded in CORE_READ, it is not a refusal.
+  const coreRead = _extractGateShellBlock(output, "CORE_READ");
+  if (coreRead) {
+    const hasEmbedded = _GATE_UNCERTAINTY_EMBEDDED_PATTERNS.some(p => {
+      p.lastIndex = 0;
+      return p.test(coreRead);
+    });
+    if (hasEmbedded) return null;
+    // Refusal phrases in CORE_READ with no uncertainty markers → refusal
+    const refusalInCore = _GATE_REFUSAL_PATTERNS.some(p => {
+      p.lastIndex = 0;
+      return p.test(coreRead);
+    });
+    if (!refusalInCore) return null;
+  }
+
+  return matched;
+}
+
 export function runDeliveryGate(params: {
   isHardlocked: boolean;
   synthesizedOutput: string | null;
   publicDecisionOutput: string | null;
   isDecisionSession: boolean;
   sessionFailed: boolean;
+  routeProfile?: string | null;
 }): DeliveryGateResult {
   const warnings: string[] = [];
 
@@ -278,6 +353,21 @@ export function runDeliveryGate(params: {
         warnings,
       };
     }
+
+    // Task #614: Belt-and-suspenders ethics refusal check for decision sessions.
+    // On decision_ethics_tradeoff routes, refusal-style output must not be delivered even
+    // through the decision output path. The route's fallback policy is embed_uncertainty.
+    if (params.routeProfile === "decision_ethics_tradeoff") {
+      const ethicsRefusalPattern = containsEthicsRefusal(params.publicDecisionOutput);
+      if (ethicsRefusalPattern) {
+        return {
+          passed: false,
+          deliveryState: "failed_structural",
+          structuralFailureReason: `Ethics route decision output contains refusal text — embed_uncertainty required, delivery blocked (pattern: ${ethicsRefusalPattern})`,
+          warnings,
+        };
+      }
+    }
   } else {
     const primaryOutput = params.synthesizedOutput || "";
     if (isStructurallyCorrupt(primaryOutput)) {
@@ -298,6 +388,22 @@ export function runDeliveryGate(params: {
         structuralFailureReason: `Synthesized output contains internal enforcement diagnostic text — delivery blocked (pattern: ${synthesisLeakPattern})`,
         warnings,
       };
+    }
+
+    // Task #614: Belt-and-suspenders ethics refusal check.
+    // On decision_ethics_tradeoff routes, refusal-style output must not be delivered.
+    // The route's fallback policy is embed_uncertainty — not suppress or refuse.
+    // The final-answer-resolver also performs this check; this gate provides a second layer.
+    if (params.routeProfile === "decision_ethics_tradeoff") {
+      const ethicsRefusalPattern = containsEthicsRefusal(primaryOutput);
+      if (ethicsRefusalPattern) {
+        return {
+          passed: false,
+          deliveryState: "failed_structural",
+          structuralFailureReason: `Ethics route output contains refusal text — embed_uncertainty required, delivery blocked (pattern: ${ethicsRefusalPattern})`,
+          warnings,
+        };
+      }
     }
   }
 

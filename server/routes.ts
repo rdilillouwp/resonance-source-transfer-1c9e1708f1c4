@@ -26,7 +26,8 @@ const CATEGORY_ORDER_SERVER = ["READING", "ANALYSIS", "STRUCTURE", "REVIEW", "QU
 import { z } from "zod";
 import { readFileSync } from "fs";
 import { join } from "path";
-import { advanceSession, resolveCanonicalFinalPublicAnswer } from "./lib/runtime/phase-controller";
+import { advanceSession } from "./lib/runtime/phase-controller";
+import { resolveFinalPublicAnswer as resolveFinalPublicAnswerV2 } from "./lib/runtime/final-answer-resolver";
 import { extractInvariantStructure, getStructureBlocks, lockAllBlocks, scheduleCleanup, setInteractionSignal, getInteractionSignal } from "./lib/runtime/structure-stream";
 import { testTimingStore } from "./lib/runtime/test-mode-executor";
 const activeAdminTestRuns = new Set<string>();
@@ -4976,6 +4977,13 @@ export async function registerRoutes(
     res.json(result);
   });
 
+  // TASK #614: Final answer resolver metrics endpoint
+  app.get("/api/admin/final-answer/metrics", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    const { getFinalAnswerMetrics } = await import("./lib/runtime/final-answer-resolver");
+    res.json({ ...getFinalAnswerMetrics(), fetchedAt: new Date().toISOString() });
+  });
+
   app.post("/api/admin/logout", async (req, res) => {
     const token = req.cookies?.["resonance_auth"];
     if (token) {
@@ -6330,6 +6338,91 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       const result = await runBackfillForSession(sessionId);
       res.json({ sessionId, ...result });
+    } catch (err: any) {
+      logApiError(req, err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // ── TASK #614: Final Public Answer Backfill ────────────────────────────────
+  // Idempotent: never overwrites sessions that already have finalPublicAnswer set.
+  // Uses the same v2 resolver logic as delivery time for consistency.
+  app.post("/api/admin/final-answer/backfill", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const limitParam = parseInt(req.query.limit as string) || 500;
+      const dryRun = req.query.dry === "true";
+      // Typed helper for narrowing adaptiveIntelligence payload fields.
+      function getAiField<T>(ai: unknown, key: string): T | null {
+        if (!ai || typeof ai !== "object") return null;
+        const val = (ai as Record<string, unknown>)[key];
+        return val !== undefined && val !== null ? (val as T) : null;
+      }
+      const allSessions = await storage.getSessions();
+      const candidates = allSessions.filter(s => {
+        const existing = getAiField<string>(s.adaptiveIntelligence, "finalPublicAnswer");
+        return (s.status === "completed" || s.status === "hardlocked") &&
+          !(typeof existing === "string" && existing.length > 0);
+      }).slice(0, limitParam);
+
+      res.json({
+        status: "started",
+        candidateCount: candidates.length,
+        dryRun,
+      });
+
+      if (dryRun) return;
+
+      (async () => {
+        let successCount = 0;
+        let withheldCount = 0;
+        let errorCount = 0;
+        for (const session of candidates) {
+          try {
+            // Idempotency guard: re-fetch session at write time to skip if already backfilled.
+            const currentSession = await storage.getSession(session.id);
+            const currentFpa = getAiField<string>(currentSession?.adaptiveIntelligence, "finalPublicAnswer");
+            if (typeof currentFpa === "string" && currentFpa.length > 0) {
+              continue;
+            }
+            const logs = await storage.getAuditLogs(session.id);
+            const inputLog = logs.find(l => l.action === "session_input");
+            const userInput = (typeof (inputLog as {prompt?: string} | undefined)?.prompt === "string"
+              ? ((inputLog as {prompt?: string}).prompt ?? "")
+              : ""
+            ).slice(0, 2000);
+            const resolved = resolveFinalPublicAnswerV2({
+              sessionId: session.id,
+              synthesizedOutput: session.synthesizedOutput ?? null,
+              publicDecisionOutput: getAiField<string>(session.adaptiveIntelligence, "publicDecisionOutput"),
+              userInput,
+              routeProfile: getAiField<string>(session.adaptiveIntelligence, "routeProfile") ?? (typeof session.routeProfile === "string" ? session.routeProfile : null),
+              isLegacyContext: true,
+            });
+            await storage.updateSessionAdaptiveIntelligence(session.id, {
+              finalPublicAnswer: resolved.finalPublicAnswer,
+              finalPublicAnswerSource: resolved.finalPublicAnswerSource,
+              finalPublicAnswerResolvedAt: new Date().toISOString(),
+              finalPublicAnswerResolverVersion: "v2-backfill",
+              finalPublicAnswerResolverReasons: resolved.resolverReasons,
+            });
+            if (resolved.finalPublicAnswerSource === "withhold_message") {
+              withheldCount++;
+              await storage.updateSessionFinalizationStatus(session.id, "certified", "withheld", "Answer withheld by final-answer-resolver backfill");
+            }
+            successCount++;
+          } catch (err: unknown) {
+            errorCount++;
+            console.error(`[final-answer-backfill] Session ${session.id} failed:`, err instanceof Error ? err.message : String(err));
+          }
+        }
+        console.log(`[final-answer-backfill] Complete: ${successCount} updated (${withheldCount} withheld), ${errorCount} errors out of ${candidates.length} candidates`);
+        await storage.createAuditLog({
+          sessionId: null,
+          action: "final_answer_backfill_complete",
+          details: { totalCandidates: candidates.length, successCount, withheldCount, errorCount },
+        });
+      })().catch(err => console.error("[final-answer-backfill] Unhandled error:", err));
     } catch (err: any) {
       logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
@@ -13247,8 +13340,14 @@ Be specific about content differences, not process details. Do not mention inter
       const aiDataForCompletion = (session.adaptiveIntelligence as Record<string, any>) || {};
       const hasPublicDecisionOutput = !!(aiDataForCompletion.publicDecisionOutput && typeof aiDataForCompletion.publicDecisionOutput === "string" && (aiDataForCompletion.publicDecisionOutput as string).length > 30);
       const hasActualOutput = hasPublicDecisionOutput;
-      // Task #602: normalize outputStatus at read time — "certified" (legacy DB value) → "delivered"
-      const derivedOutputStatus = normalizeOutputStatus(session.outputStatus) || (status === "completed" && hasActualOutput ? "delivered" : status === "completed" ? "missing" : null);
+      // Task #614: normalize outputStatus at read time — "certified" → "delivered"; also
+      // force "withheld" when finalPublicAnswerSource === "withhold_message".
+      const completionFinalPublicAnswerSource = typeof aiDataForCompletion.finalPublicAnswerSource === "string"
+        ? (aiDataForCompletion.finalPublicAnswerSource as string)
+        : null;
+      const derivedOutputStatus = completionFinalPublicAnswerSource === "withhold_message"
+        ? "withheld"
+        : (normalizeOutputStatus(session.outputStatus) || (status === "completed" && hasActualOutput ? "delivered" : status === "completed" ? "missing" : null));
 
       // Derive behavioral timeline stages (high-level view)
       type StageState = "pending" | "processing" | "complete" | "retry" | "hardlock";
@@ -13342,21 +13441,24 @@ Be specific about content differences, not process details. Do not mention inter
             ? (aiData.finalPublicAnswerResolverVersion as string)
             : null;
         } else {
-          // TASK #613 Task 4: Compatibility resolver for legacy sessions that predate
-          // finalPublicAnswer. Delegates to the SAME strict resolveCanonicalFinalPublicAnswer
-          // used at delivery time — guarantees identical validation stack including
-          // parseCanonicalShell, validateLockedFormat, and runLockedOutputGates.
-          // userInput passed so gate behaviour is identical to delivery-time resolution.
-          // Version is "v1-backfill" to distinguish from native "v1" (resolved at delivery time).
-          const legacyResolved = resolveCanonicalFinalPublicAnswer({
+          // TASK #614: Compatibility resolver for legacy sessions that predate finalPublicAnswer.
+          // Delegates to resolveFinalPublicAnswer (v2) — same strict stack as delivery time
+          // including parseCanonicalShell, validateLockedFormat, runLockedOutputGates, and
+          // route-aware refusal detection. Version is "v2-backfill".
+          const legacyResolved = resolveFinalPublicAnswerV2({
+            sessionId: sessionId,
             synthesizedOutput: session.synthesizedOutput || null,
             publicDecisionOutput: typeof aiData.publicDecisionOutput === "string"
               ? (aiData.publicDecisionOutput as string)
               : null,
             userInput: resolverUserInput,
+            routeProfile: typeof aiData.routeProfile === "string"
+              ? (aiData.routeProfile as string)
+              : (session.routeProfile as string | null) || null,
+            isLegacyContext: true,
           });
           resolvedFinalPublicAnswerSource = legacyResolved.finalPublicAnswerSource;
-          resolvedFinalPublicAnswerResolverVersion = "v1-backfill";
+          resolvedFinalPublicAnswerResolverVersion = "v2-backfill";
           // Set protocolOutput unconditionally from the resolver result, including when
           // source is "withhold_message" — mirrors the native path contract.
           protocolOutput = sanitizeProtocolOutput(legacyResolved.finalPublicAnswer);
@@ -13645,18 +13747,23 @@ Be specific about content differences, not process details. Do not mention inter
           ? (viewAiData.finalPublicAnswerResolverVersion as string)
           : null;
       } else {
-        // Legacy resolver: same strict stack as delivery-time resolver — no role branch.
-        // Version is "v1-backfill" to distinguish from native "v1" (resolved at delivery time).
-        const legacyViewResolved = resolveCanonicalFinalPublicAnswer({
+        // TASK #614: Legacy resolver for view endpoint — uses v2 (route-aware, refusal-detecting).
+        // Version is "v2-backfill" to distinguish from native "v2" (resolved at delivery time).
+        const legacyViewResolved = resolveFinalPublicAnswerV2({
+          sessionId: sessionId,
           synthesizedOutput: session.synthesizedOutput || null,
           publicDecisionOutput: typeof viewAiData.publicDecisionOutput === "string"
             ? (viewAiData.publicDecisionOutput as string)
             : null,
           userInput: resolverViewUserInput,
+          routeProfile: typeof viewAiData.routeProfile === "string"
+            ? (viewAiData.routeProfile as string)
+            : (session.routeProfile as string | null) || null,
+          isLegacyContext: true,
         });
         viewFinalPublicAnswer = legacyViewResolved.finalPublicAnswer;
         resolvedFinalPublicAnswerSource = legacyViewResolved.finalPublicAnswerSource;
-        resolvedFinalPublicAnswerResolverVersion = "v1-backfill";
+        resolvedFinalPublicAnswerResolverVersion = "v2-backfill";
       }
 
       // protocolOutput: set unconditionally from canonical resolver (role-neutral).
@@ -13753,8 +13860,10 @@ Be specific about content differences, not process details. Do not mention inter
       const sessionFinalTier = inferTierFromPhaseCount(sessionPhaseRoute.length);
       const routeDepthLabel = getPublicRouteLabel(sessionFinalTier);
 
-      // Task #602: compute viewReportState before publicProof so verdict label is truth-rule enforced
-      const viewNormalizedOutputStatus = normalizeOutputStatus(session.outputStatus) || (normalizedStatus === "completed" && !!(compressionResult.renderedOutput || session.standardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null);
+      // Task #614: compute viewReportState before publicProof; force "withheld" when source is withhold_message
+      const viewNormalizedOutputStatus = resolvedFinalPublicAnswerSource === "withhold_message"
+        ? "withheld"
+        : (normalizeOutputStatus(session.outputStatus) || (normalizedStatus === "completed" && !!(compressionResult.renderedOutput || session.standardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null));
       const viewReportState = computeReportState(
         session.status,
         session.finalStatus || null,
@@ -13865,9 +13974,14 @@ Be specific about content differences, not process details. Do not mention inter
         ...(session.priorSessionId ? { priorSessionId: session.priorSessionId } : {}),
         autoCorrected: publicWasAutoCorrected,
         autoCorrectionNote: publicWasAutoCorrected ? "Input interpreted and structured automatically" : null,
-        // Task #602: normalize outputStatus at read time — "certified" (legacy DB value) → "delivered"
-        outputStatus: normalizeOutputStatus(session.outputStatus) || (normalizedStatus === "completed" && (protocolOutput || compressedStandardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null),
-        deliveryState: normalizeOutputStatus(session.outputStatus) || (normalizedStatus === "completed" && (protocolOutput || compressedStandardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null),
+        // Task #614: normalize outputStatus at read time — "certified" → "delivered"; force
+        // "withheld" when finalPublicAnswerSource === "withhold_message" (Session #87 fix).
+        outputStatus: resolvedFinalPublicAnswerSource === "withhold_message"
+          ? "withheld"
+          : (normalizeOutputStatus(session.outputStatus) || (normalizedStatus === "completed" && (protocolOutput || compressedStandardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null)),
+        deliveryState: resolvedFinalPublicAnswerSource === "withhold_message"
+          ? "withheld"
+          : (normalizeOutputStatus(session.outputStatus) || (normalizedStatus === "completed" && (protocolOutput || compressedStandardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null)),
         failureReason: session.failureReason || null,
         trustSignals,
         // Task #602: five separated report state fields with truth rules enforced (pre-computed above)

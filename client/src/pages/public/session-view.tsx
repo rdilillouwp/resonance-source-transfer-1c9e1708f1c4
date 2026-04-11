@@ -110,6 +110,7 @@ interface PublicSessionViewData {
   outputStatus?: "delivered" | "withheld" | "missing" | "partial" | "failed_structural" | null;
   deliveryState?: "delivered" | "withheld" | "missing" | "partial" | "failed_structural" | null;
   failureReason?: string | null;
+  finalPublicAnswerSource?: "canonical_synthesized_output" | "validated_public_decision_output" | "withhold_message" | null;
   // Task #602: five separated report state fields
   reportState?: {
     runStatus: "completed" | "running" | "failed" | "hardlocked" | "pending";
@@ -2186,7 +2187,8 @@ export default function SessionView() {
   const canonicalShell = parseCanonicalShell(effectiveData?.protocolOutput ?? null);
 
   const isWithheld = effectiveData.outputStatus === "withheld" || effectiveData.outputStatus === "failed_structural"
-    || effectiveData.reportState?.releaseStatus === "withheld";
+    || effectiveData.reportState?.releaseStatus === "withheld"
+    || effectiveData.finalPublicAnswerSource === "withhold_message";
   const isProvisional = effectiveData.reportState?.answerQuality === "provisional"
     || effectiveData.reportState?.releaseStatus === "advisory_only";
 

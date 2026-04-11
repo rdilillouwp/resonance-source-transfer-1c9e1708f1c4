@@ -30,7 +30,8 @@ export type ArtifactClass =
   | "audit_note"
   | "quality_gate_note"
   | "phase_intermediate"
-  | "withhold_message";
+  | "withhold_message"
+  | "system_error_template";
 
 export const DELIVERABLE_ARTIFACT_CLASSES: Set<ArtifactClass> = new Set([
   "user_final_answer",
@@ -42,7 +43,19 @@ export const NON_DELIVERABLE_ARTIFACT_CLASSES: Set<ArtifactClass> = new Set([
   "audit_note",
   "quality_gate_note",
   "phase_intermediate",
+  "system_error_template",
 ]);
+
+// Canonical source identifiers for all tagged artifacts produced by the resolver pipeline.
+// These map directly to FinalPublicAnswerSource in final-answer-resolver.ts.
+export type ArtifactSource =
+  | "canonical_synthesized_output"
+  | "validated_public_decision_output"
+  | "withhold_message"
+  | "ades_withhold_path"
+  | "delivery_gate_structural_failure"
+  | "system_error"
+  | "legacy";
 
 export interface RouteFamilyDefinition {
   id: RouteFamilyId;
@@ -54,7 +67,7 @@ export interface RouteFamilyDefinition {
   hardExcludedPhaseCategories: string[];
   requiredOutputContract: string;
   qualityGateProfile: string;
-  fallbackPolicy: "safe_withhold" | "conditional" | "open";
+  fallbackPolicy: "safe_withhold" | "embed_uncertainty" | "conditional" | "open";
   contaminationSeverity: "critical" | "high" | "medium" | "low";
 }
 
@@ -134,7 +147,7 @@ export const ROUTE_FAMILIES: Record<RouteFamilyId, RouteFamilyDefinition> = {
     ],
     requiredOutputContract: "ethics_two_layer_contract",
     qualityGateProfile: "ethics_quality_gate",
-    fallbackPolicy: "safe_withhold",
+    fallbackPolicy: "embed_uncertainty",
     contaminationSeverity: "critical",
   },
 

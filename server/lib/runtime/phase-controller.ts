@@ -1,4 +1,5 @@
 import { storage } from "../../storage";
+import { resolveFinalPublicAnswer, FINAL_ANSWER_RESOLVER_VERSION } from "./final-answer-resolver";
 import { executePhase } from "./executors/phase-executor";
 import { getPreviousStepHash } from "./executors/phase-executor";
 import { computeCanonicalStepHash, hashText, CURRENT_PROOF_VERSION } from "./proof/step-hash";
@@ -124,6 +125,12 @@ export function parseCanonicalShell(content: string): { valid: boolean; reason?:
   return { valid: true };
 }
 
+/**
+ * @deprecated Task #614 — use resolveFinalPublicAnswer() from final-answer-resolver.ts instead.
+ * This legacy resolver is preserved for backward-compatibility only. All new callers must use
+ * the v2 resolver which adds route-awareness, refusal detection, typed artifact pipeline,
+ * metrics, and structured logging. This function will be removed in a future cleanup task.
+ */
 export function resolveCanonicalFinalPublicAnswer(params: {
   synthesizedOutput: string | null | undefined;
   publicDecisionOutput: string | null | undefined;
@@ -1834,20 +1841,26 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
         console.error(`[ADES] Session ${sessionId}: publicDecisionOutput ADES hard-fail cap — routing through withhold infrastructure. ${hardFailReason}`);
         buildWithholdArtifact("ades_blocking_state");
         await storage.updateSessionFinalizationStatus(sessionId, "failed", "withheld", hardFailReason);
+        // TASK #614: Use resolver as sole authority even at ADES hard-fail time.
+        // Pass null candidates so the resolver deterministically falls through to withhold_message.
+        const adesHardFailResolved = resolveFinalPublicAnswer({
+          sessionId,
+          synthesizedOutput: null,
+          publicDecisionOutput: null,
+          routeProfile: typeof preAdesAI.routeProfile === "string" ? preAdesAI.routeProfile : null,
+        });
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           publicDecisionOutput: "",
           adesHardFailBlockedPublicDecisionAt: Date.now(),
           adesHardFailReason: hardFailReason,
-          // TASK #613: Persist canonical withhold answer at ADES hard-fail time
-          // (before delivery gate runs) so the persistence contract is complete
-          // for all exit paths, not only successful delivery.
-          finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
-          finalPublicAnswerSource: "withhold_message" as const,
+          finalPublicAnswer: adesHardFailResolved.finalPublicAnswer,
+          finalPublicAnswerSource: adesHardFailResolved.finalPublicAnswerSource,
           finalPublicAnswerResolvedAt: new Date().toISOString(),
-          finalPublicAnswerResolverVersion: "v1",
+          finalPublicAnswerResolverVersion: adesHardFailResolved.resolverVersion,
+          finalPublicAnswerResolverReasons: adesHardFailResolved.resolverReasons,
           deliveredPayloadSnapshot: {
-            finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
-            finalPublicAnswerSource: "withhold_message",
+            finalPublicAnswer: adesHardFailResolved.finalPublicAnswer,
+            finalPublicAnswerSource: adesHardFailResolved.finalPublicAnswerSource,
             resolvedAt: new Date().toISOString(),
           },
         });
@@ -1916,25 +1929,32 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
     publicDecisionOutput: (deliveryAI.publicDecisionOutput as string) || null,
     isDecisionSession: deliveryIsDecision,
     sessionFailed: deliverySession?.status === "failed",
+    routeProfile: (deliveryAI.routeProfile as string | null) || (deliverySession?.routeProfile as string | null) || null,
   });
 
   if (!deliveryGateResult.passed) {
     // Structural failure — cannot deliver.
-    // TASK #613: Persist canonical finalPublicAnswer (withhold message) even on failure
-    // so the resolver has a persisted source to read on all future views — not just
-    // successful deliveries. This completes the persistence contract for all paths.
+    // TASK #614: Use resolver as sole authority even on structural failure — pass null candidates
+    // so resolver deterministically produces withhold_message and the result is provenance-tracked.
     console.error(`[TASK521-DELIVERY] Session ${sessionId}: DELIVERY GATE FAILED — ${deliveryGateResult.structuralFailureReason}`);
+    const gateFailResolved = resolveFinalPublicAnswer({
+      sessionId,
+      synthesizedOutput: null,
+      publicDecisionOutput: null,
+      routeProfile: (deliveryAI.routeProfile as string | null) || (deliverySession?.routeProfile as string | null) || null,
+    });
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
       deliveryState: "failed_structural",
       deliveryGateFailureReason: deliveryGateResult.structuralFailureReason,
       deliveryGateCheckedAt: Date.now(),
-      finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
-      finalPublicAnswerSource: "withhold_message" as const,
+      finalPublicAnswer: gateFailResolved.finalPublicAnswer,
+      finalPublicAnswerSource: gateFailResolved.finalPublicAnswerSource,
       finalPublicAnswerResolvedAt: new Date().toISOString(),
-      finalPublicAnswerResolverVersion: "v1",
+      finalPublicAnswerResolverVersion: gateFailResolved.resolverVersion,
+      finalPublicAnswerResolverReasons: gateFailResolved.resolverReasons,
       deliveredPayloadSnapshot: {
-        finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
-        finalPublicAnswerSource: "withhold_message",
+        finalPublicAnswer: gateFailResolved.finalPublicAnswer,
+        finalPublicAnswerSource: gateFailResolved.finalPublicAnswerSource,
         resolvedAt: new Date().toISOString(),
       },
     });
@@ -1980,17 +2000,20 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
   // after this point — all writes must target metadata fields only.
   const deliveredAt = Date.now();
 
-  // TASK #613: Resolve the single canonical finalPublicAnswer at delivery time.
+  // TASK #614: Resolve the single canonical finalPublicAnswer at delivery time.
+  // Uses resolveFinalPublicAnswer (v2) — route-aware, refusal-detecting, structured-logging.
   // This is the sole answer body for all viewers (admin and non-admin alike).
-  const resolvedAnswer = resolveCanonicalFinalPublicAnswer({
+  const resolvedAnswer = resolveFinalPublicAnswer({
+    sessionId,
     synthesizedOutput: deliverySession?.synthesizedOutput,
     publicDecisionOutput: (deliveryAI.publicDecisionOutput as string) || null,
     userInput: userInput || undefined,
+    routeProfile: (deliverySession?.routeProfile as string) || (deliveryAI.routeProfile as string) || null,
   });
   const finalPublicAnswer = resolvedAnswer.finalPublicAnswer;
   const finalPublicAnswerSource = resolvedAnswer.finalPublicAnswerSource;
   const finalPublicAnswerResolvedAt = new Date(deliveredAt).toISOString();
-  const finalPublicAnswerResolverVersion = "v1";
+  const finalPublicAnswerResolverVersion = FINAL_ANSWER_RESOLVER_VERSION;
 
   console.log(`[TASK613] Session ${sessionId}: finalPublicAnswer resolved — source=${finalPublicAnswerSource}, length=${finalPublicAnswer.length}`);
 
@@ -2011,9 +2034,17 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
     finalPublicAnswerSource,
     finalPublicAnswerResolvedAt,
     finalPublicAnswerResolverVersion,
+    finalPublicAnswerResolverReasons: resolvedAnswer.resolverReasons,
+    finalPublicAnswerCandidatesEvaluated: resolvedAnswer.candidatesEvaluated,
+    finalPublicAnswerCandidatesRejected: resolvedAnswer.candidatesRejected,
     deliveryGateWarnings: deliveryGateResult.warnings.length > 0 ? deliveryGateResult.warnings : undefined,
     deliveryGateCheckedAt: deliveredAt,
   });
+  // TASK #614: Force outputStatus = "withheld" at the DB layer when the resolver chose
+  // the withhold message. This propagates to normalizeOutputStatus() → frontend.
+  if (resolvedAnswer.finalPublicAnswerSource === "withhold_message") {
+    await storage.updateSessionFinalizationStatus(sessionId, "certified", "withheld", "Answer withheld by final-answer-resolver (no valid candidate)");
+  }
   await storage.updateSessionStatus(sessionId, "completed", -1);
 
   console.log(`[TASK521-DELIVERY] Session ${sessionId}: DELIVERED — payload frozen at ${deliveredAt}. Post-processing begins async.`);

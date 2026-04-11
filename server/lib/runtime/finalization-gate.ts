@@ -22,7 +22,7 @@ import {
 import type { AuditLog } from "../../../shared/schema";
 
 // Task #602: "delivered" is the correct delivery-state vocab; "certified" kept for compat with old DB rows.
-export type OutputStatus = "delivered" | "certified" | "degraded" | "failed" | "hardlocked";
+export type OutputStatus = "delivered" | "certified" | "degraded" | "failed" | "hardlocked" | "withheld";
 export type FinalStatus =
   | "certified"
   | "degraded"
@@ -347,10 +347,17 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     ? (synthesizedOutputText || standardOutputText)
     : (synthesizedOutputText ? standardOutputText : null);
 
-  // Build full candidate set for delivery gate (all non-null outputs are tagged and evaluated)
+  // Build full candidate set for delivery gate (all non-null outputs are tagged and evaluated).
+  // Source label: prefer validated_public_decision_output for publicDecisionOutput, else canonical_synthesized_output.
+  const primarySource = publicDecisionOutputText
+    ? "validated_public_decision_output" as const
+    : "canonical_synthesized_output" as const;
+  const fallbackSource = publicDecisionOutputText && (synthesizedOutputText || standardOutputText)
+    ? "canonical_synthesized_output" as const
+    : "legacy" as const;
   const candidateArtifacts = [
-    primaryCandidate ? tagArtifact(primaryCandidate, "user_final_answer", "primary_output") : null,
-    fallbackCandidate ? tagArtifact(fallbackCandidate, "user_final_answer", "fallback_output") : null,
+    primaryCandidate ? tagArtifact(primaryCandidate, "user_final_answer", primarySource) : null,
+    fallbackCandidate ? tagArtifact(fallbackCandidate, "user_final_answer", fallbackSource) : null,
   ].filter(Boolean) as import("./ades-containment").TaggedArtifact[];
 
   if (candidateArtifacts.length > 0) {
@@ -702,6 +709,13 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
   const isDelivered = deliveryState === "delivered" || deliveryState === "post_processing"
     || deliveryState === "complete" || deliveryState === "complete_with_warnings";
 
+  // Task #614: finalPublicAnswerSource === "withhold_message" is authoritative.
+  // If the v2 resolver determined the answer must be withheld, honor that regardless
+  // of what computeFinalizationGate returns. This prevents a "delivered" outputStatus
+  // from overriding a resolver-withheld session on subsequent finalization-gate runs.
+  const finalPublicAnswerSource = sessionAI.finalPublicAnswerSource as string | undefined;
+  const resolverForcedWithhold = finalPublicAnswerSource === "withhold_message";
+
   const result = await computeFinalizationGate(sessionId);
 
   // Post-delivery guard: downgrading to failed or degraded for non-structural quality reasons
@@ -725,12 +739,24 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
     }
   }
 
+  // Task #614: If the v2 resolver set finalPublicAnswerSource = "withhold_message", that is
+  // authoritative. Force outputStatus to "withheld" so the frontend receives a consistent
+  // withheld signal regardless of what finalization computed from structural/coverage data.
+  if (resolverForcedWithhold && result.outputStatus !== "withheld") {
+    console.log(
+      `[FINALIZATION-GATE][TASK614] Session ${sessionId}: Resolver finalPublicAnswerSource=withhold_message ` +
+      `is authoritative — forcing outputStatus from '${result.outputStatus}' to 'withheld'.`
+    );
+    result.outputStatus = "withheld";
+  }
+
   const SEVERITY_ORDER: Record<string, number> = {
     "certified": 0,   // legacy stored value — treated as delivery success
     "delivered": 0,   // Task #602: new canonical delivery state
-    "degraded": 1,
-    "hardlocked": 2,
-    "failed": 3,
+    "withheld": 1,    // Task #614: answer withheld by final-answer-resolver
+    "degraded": 2,
+    "hardlocked": 3,
+    "failed": 4,
   };
 
   const existingSeverity = SEVERITY_ORDER[existingOutputStatus || ""] ?? -1;
