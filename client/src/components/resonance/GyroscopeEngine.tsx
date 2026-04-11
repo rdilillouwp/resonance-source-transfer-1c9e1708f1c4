@@ -272,60 +272,6 @@ export function GyroscopeEngine({
                     </>
                   )}
 
-                  {/* Per-phase arc segments (inside rotating group) */}
-                  {N > 0 && phases.map((phase, si) => {
-                    const a1 = si * segSpan - 90 + segGap / 2;
-                    const a2 = (si + 1) * segSpan - 90 - segGap / 2;
-                    const phaseState = getState(phase.phaseNumber);
-                    const isPhaseActive = phase.phaseNumber === activePhaseNum;
-                    const { color: sc, opacity: so } = segmentColor(phaseState, isPhaseActive, c);
-                    const useGlow = isPhaseActive || phaseState === "processing";
-                    return (
-                      <path key={phase.phaseNumber}
-                        d={arcPath(ring.r, a1, a2, 1)}
-                        fill="none"
-                        stroke={sc}
-                        strokeWidth={ring.w}
-                        strokeOpacity={so}
-                        filter={useGlow ? "url(#ge-seg-glow)" : undefined}
-                        className={useGlow ? "gyro-eng-seg-active" : undefined}
-                      />
-                    );
-                  })}
-
-                  {/* Inner bevel seam over segments */}
-                  {N > 0 && (
-                    <circle cx={C} cy={C} r={ring.r - ring.w * 0.38}
-                      fill="none" stroke={c}
-                      strokeWidth={0.8}
-                      strokeOpacity={isActive ? 0.28 : isRingComplete ? 0.16 : 0.05}
-                    />
-                  )}
-                  {N > 0 && (
-                    <circle cx={C} cy={C} r={ring.r + ring.w * 0.38}
-                      fill="none" stroke={c}
-                      strokeWidth={0.6}
-                      strokeOpacity={isActive ? 0.20 : isRingComplete ? 0.12 : 0.03}
-                    />
-                  )}
-
-                  {/* Tick dividers at segment boundaries (drawn over segments) */}
-                  {N > 1 && phases.map((_, si) => {
-                    const aDeg = si * segSpan - 90;
-                    const aRad = aDeg * (Math.PI / 180);
-                    const r1 = ring.r - ring.w * 0.7;
-                    const r2 = ring.r + ring.w * 0.7;
-                    return (
-                      <line key={si}
-                        x1={C + r1 * Math.cos(aRad)} y1={C + r1 * Math.sin(aRad)}
-                        x2={C + r2 * Math.cos(aRad)} y2={C + r2 * Math.sin(aRad)}
-                        stroke="#060b14"
-                        strokeWidth={1.8}
-                        strokeOpacity={0.9}
-                      />
-                    );
-                  })}
-
                   {/* Generic tick marks (no phases) */}
                   {!isThumbnail && N === 0 && Array.from({ length: 12 }, (_, t) => {
                     const a = (t / 12) * 2 * Math.PI;
@@ -354,6 +300,60 @@ export function GyroscopeEngine({
                   )}
                 </g>
               </g>
+
+              {/* Static phase arc segments — outside rotating group, fixed positions */}
+              {N > 0 && phases.map((phase, si) => {
+                const a1 = si * segSpan - 90 + segGap / 2;
+                const a2 = (si + 1) * segSpan - 90 - segGap / 2;
+                const phaseState = getState(phase.phaseNumber);
+                const isPhaseActive = phase.phaseNumber === activePhaseNum;
+                const { color: sc, opacity: so } = segmentColor(phaseState, isPhaseActive, c);
+                const useGlow = isPhaseActive || phaseState === "processing";
+                return (
+                  <path key={phase.phaseNumber}
+                    d={arcPath(ring.r, a1, a2, 1)}
+                    fill="none"
+                    stroke={sc}
+                    strokeWidth={ring.w}
+                    strokeOpacity={so}
+                    filter={useGlow ? "url(#ge-seg-glow)" : undefined}
+                    className={useGlow ? "gyro-eng-seg-active" : undefined}
+                  />
+                );
+              })}
+
+              {/* Bevel seams over segments (static) */}
+              {N > 0 && (
+                <circle cx={C} cy={C} r={ring.r - ring.w * 0.38}
+                  fill="none" stroke={c}
+                  strokeWidth={0.8}
+                  strokeOpacity={isActive ? 0.28 : isRingComplete ? 0.16 : 0.05}
+                />
+              )}
+              {N > 0 && (
+                <circle cx={C} cy={C} r={ring.r + ring.w * 0.38}
+                  fill="none" stroke={c}
+                  strokeWidth={0.6}
+                  strokeOpacity={isActive ? 0.20 : isRingComplete ? 0.12 : 0.03}
+                />
+              )}
+
+              {/* Tick dividers at segment boundaries (static) */}
+              {N > 1 && phases.map((_, si) => {
+                const aDeg = si * segSpan - 90;
+                const aRad = aDeg * (Math.PI / 180);
+                const r1 = ring.r - ring.w * 0.7;
+                const r2 = ring.r + ring.w * 0.7;
+                return (
+                  <line key={si}
+                    x1={C + r1 * Math.cos(aRad)} y1={C + r1 * Math.sin(aRad)}
+                    x2={C + r2 * Math.cos(aRad)} y2={C + r2 * Math.sin(aRad)}
+                    stroke="#060b14"
+                    strokeWidth={1.8}
+                    strokeOpacity={0.9}
+                  />
+                );
+              })}
 
               {/* Static phase labels — outside rotating group, always readable */}
               {!isThumbnail && N > 0 && phases.map((phase, si) => {

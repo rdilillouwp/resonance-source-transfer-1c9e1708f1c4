@@ -915,3 +915,56 @@ select:focus-visible {
   }
 }
 
+/* ── Gyroscope Engine ring animations ───────────────────────────────── */
+
+@keyframes gyro-spin-cw {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+@keyframes gyro-spin-ccw {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(-360deg); }
+}
+
+@keyframes gyro-wobble {
+  0%   { transform: rotate(0deg); }
+  15%  { transform: rotate(3deg); }
+  30%  { transform: rotate(-2.5deg); }
+  45%  { transform: rotate(2deg); }
+  60%  { transform: rotate(-1.5deg); }
+  75%  { transform: rotate(0.8deg); }
+  90%  { transform: rotate(-0.3deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes gyro-seg-pulse {
+  0%, 100% { opacity: 0.88; }
+  50%       { opacity: 1.0; }
+}
+
+.gyro-eng-ring {
+  transform-origin: 160px 160px;
+}
+
+.gyro-eng-cw {
+  animation: gyro-spin-cw var(--gyro-dur, 20s) linear infinite;
+}
+
+.gyro-eng-ccw {
+  animation: gyro-spin-ccw var(--gyro-dur, 20s) linear infinite;
+}
+
+.gyro-eng-paused {
+  animation-play-state: paused !important;
+}
+
+.gyro-eng-wobble {
+  transform-origin: 160px 160px;
+  animation: gyro-wobble 0.5s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
+}
+
+.gyro-eng-seg-active {
+  animation: gyro-seg-pulse 1.2s ease-in-out infinite;
+}
+
