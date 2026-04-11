@@ -12856,6 +12856,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           displayMode: compGroupEffectiveMode,
           renderedCompressionLevel: compGroupCompressionLevel,
           outputStatus: normalizeOutputStatus(session.outputStatus) || (status === "completed" && compHasActualOutput ? "delivered" : status === "completed" ? "missing" : null),
+          deliveryState: normalizeOutputStatus(session.outputStatus) || (status === "completed" && compHasActualOutput ? "delivered" : status === "completed" ? "missing" : null),
           failureReason: session.failureReason || null,
         };
       }));
@@ -13334,6 +13335,7 @@ Be specific about content differences, not process details. Do not mention inter
         hardlockReason,
         knowledgeGapDetected,
         outputStatus: derivedOutputStatus,
+        deliveryState: derivedOutputStatus,
         finalStatus: derivedFinalStatus || (protocolComplete ? "completed_successfully" : null),
         failureReason: session.failureReason || null,
         phaseTimeline: (isAdmin || status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? phaseTimeline : null,
@@ -13658,6 +13660,7 @@ Be specific about content differences, not process details. Do not mention inter
         autoCorrectionNote: publicWasAutoCorrected ? "Input interpreted and structured automatically" : null,
         // Task #602: normalize outputStatus at read time — "certified" (legacy DB value) → "delivered"
         outputStatus: normalizeOutputStatus(session.outputStatus) || (normalizedStatus === "completed" && (protocolOutput || compressedStandardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null),
+        deliveryState: normalizeOutputStatus(session.outputStatus) || (normalizedStatus === "completed" && (protocolOutput || compressedStandardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null),
         failureReason: session.failureReason || null,
         trustSignals,
         // Task #602: five separated report state fields with truth rules enforced (pre-computed above)
