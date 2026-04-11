@@ -13514,6 +13514,7 @@ Be specific about content differences, not process details. Do not mention inter
         // Task #602: five separated report state fields with truth rules enforced
         reportState: statusReportState,
         reportSummary: deriveReportSummary(statusReportState),
+        finalPublicAnswerSource: resolvedFinalPublicAnswerSource,
         proof: truthRuleProof,
         estimatedCostUsd: (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? estimatedCostUsd : null,
         estimatedWaterMl: (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? estimatedWaterMl : null,
@@ -13823,7 +13824,10 @@ Be specific about content differences, not process details. Do not mention inter
         routeDepthLabel,
         standardOutput: compressedStandardOutput || session.standardOutput || null,
         userInput,
-        protocolOutput: compressionResult.renderedOutput ?? protocolOutput,
+        // TASK #613: protocolOutput must always equal the canonical finalPublicAnswer.
+        // compressionResult.renderedOutput is used for renderedCompressionLevel metadata only;
+        // it must NOT override protocolOutput (it may contain phase-log content for withhold path).
+        protocolOutput: protocolOutput,
         ...(hasSynthesizedOutput && isAdminViewer ? { adminRawOutput: rawProtocolOutput } : {}),
         displayMode: isAdminViewer ? effectiveDisplayMode : sanitizeDisplayMode(effectiveDisplayMode),
         renderedCompressionLevel: compressionResult.renderedCompressionLevel,

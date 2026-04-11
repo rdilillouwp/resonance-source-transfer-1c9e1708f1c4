@@ -1838,6 +1838,18 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
           publicDecisionOutput: "",
           adesHardFailBlockedPublicDecisionAt: Date.now(),
           adesHardFailReason: hardFailReason,
+          // TASK #613: Persist canonical withhold answer at ADES hard-fail time
+          // (before delivery gate runs) so the persistence contract is complete
+          // for all exit paths, not only successful delivery.
+          finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
+          finalPublicAnswerSource: "withhold_message" as const,
+          finalPublicAnswerResolvedAt: Date.now(),
+          finalPublicAnswerResolverVersion: "v1",
+          deliveredPayloadSnapshot: {
+            finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
+            finalPublicAnswerSource: "withhold_message",
+            resolvedAt: Date.now(),
+          },
         });
       } else if (!publicEnforcement.passed && publicEnforcement.hardFailCap && publicEnforcement.adesRecovery) {
         console.log(`[ADES] Session ${sessionId}: publicDecisionOutput hard-fail with adesRecovery — scenario-split output retained`);
@@ -1907,12 +1919,24 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
   });
 
   if (!deliveryGateResult.passed) {
-    // Structural failure — cannot deliver
+    // Structural failure — cannot deliver.
+    // TASK #613: Persist canonical finalPublicAnswer (withhold message) even on failure
+    // so the resolver has a persisted source to read on all future views — not just
+    // successful deliveries. This completes the persistence contract for all paths.
     console.error(`[TASK521-DELIVERY] Session ${sessionId}: DELIVERY GATE FAILED — ${deliveryGateResult.structuralFailureReason}`);
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
       deliveryState: "failed_structural",
       deliveryGateFailureReason: deliveryGateResult.structuralFailureReason,
       deliveryGateCheckedAt: Date.now(),
+      finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
+      finalPublicAnswerSource: "withhold_message" as const,
+      finalPublicAnswerResolvedAt: Date.now(),
+      finalPublicAnswerResolverVersion: "v1",
+      deliveredPayloadSnapshot: {
+        finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
+        finalPublicAnswerSource: "withhold_message",
+        resolvedAt: Date.now(),
+      },
     });
     await storage.updateSessionStatus(sessionId, "failed", -1);
     await logSessionEvent(sessionId, "delivery_gate_failed_structural", {

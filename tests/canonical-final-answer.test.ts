@@ -659,3 +659,52 @@ describe("Canonical answer unification — source invariants (phase-controller.t
     expect(importLine).toContain("buildWithholdArtifact");
   });
 });
+
+describe("Canonical answer unification — persistence contract (phase-controller.ts)", () => {
+  const { readFileSync } = require("fs");
+  const { join } = require("path");
+  const phaseControllerSrc: string = readFileSync(
+    join(__dirname, "../server/lib/runtime/phase-controller.ts"),
+    "utf-8"
+  );
+
+  test("delivery gate failure handler persists finalPublicAnswer = PLAIN_LANGUAGE_WITHHOLD_MESSAGE", () => {
+    const gateFailIdx = phaseControllerSrc.indexOf("if (!deliveryGateResult.passed)");
+    expect(gateFailIdx).toBeGreaterThan(-1);
+    const gateFailSection = phaseControllerSrc.slice(gateFailIdx, gateFailIdx + 2000);
+    expect(gateFailSection).toContain("finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE");
+  });
+
+  test("delivery gate failure handler persists finalPublicAnswerSource = withhold_message", () => {
+    const gateFailIdx = phaseControllerSrc.indexOf("if (!deliveryGateResult.passed)");
+    const gateFailSection = phaseControllerSrc.slice(gateFailIdx, gateFailIdx + 2000);
+    expect(gateFailSection).toContain('finalPublicAnswerSource: "withhold_message"');
+  });
+
+  test("ADES hard-fail branch persists finalPublicAnswer at block time (not only on gate pass)", () => {
+    const adesFailIdx = phaseControllerSrc.indexOf("ADES hard-fail: ${publicEnforcement.failedChecks");
+    expect(adesFailIdx).toBeGreaterThan(-1);
+    const adesSection = phaseControllerSrc.slice(adesFailIdx, adesFailIdx + 2000);
+    expect(adesSection).toContain("finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE");
+    expect(adesSection).toContain('finalPublicAnswerSource: "withhold_message"');
+  });
+});
+
+describe("Canonical answer unification — compressionResult override prevention (routes.ts)", () => {
+  const { readFileSync } = require("fs");
+  const { join } = require("path");
+  const routesSrc: string = readFileSync(join(__dirname, "../server/routes.ts"), "utf-8");
+
+  test("compressionResult.renderedOutput does NOT override protocolOutput in the /api/public/session/:id/view response payload", () => {
+    // The specific session-view response payload line must NOT use compressionResult.renderedOutput
+    // as the value for protocolOutput. Any usage must be in a different handler.
+    expect(routesSrc).not.toContain("compressionResult.renderedOutput ?? protocolOutput");
+    // The canonical pattern must be present (direct assignment, not ??-merge with compressionResult)
+    expect(routesSrc).toContain("protocolOutput: protocolOutput,");
+  });
+
+  test("protocolOutput in view handler response payload is the direct canonical value (not compressionResult)", () => {
+    // The correct pattern: protocolOutput: protocolOutput (without ?? compressionResult.renderedOutput)
+    expect(routesSrc).toContain("protocolOutput: protocolOutput,");
+  });
+});
