@@ -1,0 +1,432 @@
+Perfect. We’ll do both:
+	1.	#608 — Full implementation spec (same level as #607)
+	2.	A real “before → after” output example (hospital case) so you can feel the difference
+
+No vagueness. This locks the output layer.
+
+⸻
+
+🔒 #608 — Unified Output Shell + Final Answer System
+
+What & Why
+
+The engine can now produce correct reasoning (#607), and branding now communicates stakes (#610).
+However, the answer surface is still inconsistent, overly formal, or not decision-usable.
+
+Users must not feel like they are reading:
+	•	a system report
+	•	a structured dump
+	•	or a chatbot response
+
+They must feel like they are getting:
+
+a clear, pressure-tested read they can actually act on
+
+This task installs a Canonical Response Shell that:
+	•	standardizes how every answer is presented
+	•	enforces a strong, usable first read
+	•	keeps depth available without overwhelming
+	•	prevents internal language leakage
+	•	ensures answers remain coherent across all routes and states
+
+⸻
+
+🧱 Canonical Output Structure (MANDATORY)
+
+Every user-visible answer must render in this exact hierarchy:
+
+BLOCK 1 — CORE READ (ALWAYS FIRST, REQUIRED)
+
+Must contain exactly 4 sections:
+	1.	Bottom Line
+	2.	What Matters Most
+	3.	Where This Gets Unstable
+	4.	When the Answer Changes
+
+⸻
+
+BLOCK 2 — FULL ANALYSIS (ROUTE-AWARE)
+
+Route-specific structured output.
+
+Examples:
+	•	ethics → decision procedure, principles, etc.
+	•	software → diagnosis, fix plan, etc.
+
+⸻
+
+BLOCK 3 — CONFIDENCE / FRAGILITY
+
+Human-readable reliability layer.
+
+⸻
+
+BLOCK 4 — DEEP VIEW (OPTIONAL)
+
+Expandable detail layer.
+
+⸻
+
+🔴 HARD RULES (NON-NEGOTIABLE)
+
+Rule 1 — CORE READ MUST EXIST AND BE FIRST
+
+No answer may begin with:
+	•	“analysis”
+	•	“breakdown”
+	•	“here’s how it works”
+
+It must begin with judgment.
+
+⸻
+
+Rule 2 — NO INTERNAL LANGUAGE
+
+Ban from user-visible output:
+	•	enforcement
+	•	contradiction
+	•	quality gate
+	•	route family
+	•	phase / pipeline / model / architecture
+	•	internal acronyms (ADES, etc.)
+
+⸻
+
+Rule 3 — NO CHATBOT LANGUAGE
+
+Ban:
+	•	“based on the information provided”
+	•	“it appears that”
+	•	“in conclusion”
+
+⸻
+
+Rule 4 — NO VERDICT COLLAPSE
+
+If prompt is high-stakes:
+	•	must include all 4 Core Read sections
+	•	must include full structured analysis
+
+⸻
+
+Rule 5 — NO INTERNAL ARTIFACT LEAKAGE
+
+Output must never include:
+	•	internal diagnostics
+	•	enforcement messages
+	•	raw intermediate reasoning
+	•	audit or report text
+
+(Enforced via artifact-class gating from #607)
+
+⸻
+
+🧠 BLOCK 1 — CORE READ SPEC
+
+1. Bottom Line
+
+Requirements:
+	•	2–4 sentences max
+	•	conditional if needed
+	•	direct, not hedged
+	•	no fluff
+
+Fail conditions:
+	•	too vague
+	•	too long
+	•	purely descriptive
+	•	contains system language
+
+⸻
+
+2. What Matters Most
+
+Requirements:
+	•	3–5 bullets
+	•	must be decision drivers, not summaries
+	•	no generic language
+
+Fail conditions:
+	•	vague bullets
+	•	repeating prompt
+	•	filler like “multiple factors”
+
+⸻
+
+3. Where This Gets Unstable
+
+Requirements:
+	•	must name real uncertainties
+	•	must show where answer could break
+	•	no academic phrasing
+
+Fail conditions:
+	•	“there are uncertainties”
+	•	generic disclaimers
+
+⸻
+
+4. When the Answer Changes
+
+Requirements:
+	•	must include concrete triggers
+	•	must map to assumptions/uncertainties
+	•	must be actionable
+
+Fail conditions:
+	•	missing
+	•	vague hypotheticals
+	•	no clear reversal logic
+
+⸻
+
+🔍 BLOCK 2 — FULL ANALYSIS (ROUTE-AWARE)
+
+Must:
+	•	follow route contract (from #607)
+	•	expand understanding beyond Core Read
+	•	not repeat top layer verbatim
+
+Fail conditions:
+	•	duplicated content
+	•	missing required sections
+	•	out-of-order sections
+
+⸻
+
+⚠️ BLOCK 3 — CONFIDENCE / FRAGILITY
+
+Must:
+	•	explain reliability in plain language
+	•	explain what weakens answer
+	•	indicate fallback use if relevant
+
+Must NOT:
+	•	use “quality gate”
+	•	use system scoring language
+
+⸻
+
+Example acceptable tone:
+
+This answer is usable, but it depends heavily on assumptions about X and Y that aren’t confirmed.
+
+⸻
+
+🔬 BLOCK 4 — DEEP VIEW
+
+Optional.
+
+Contains:
+	•	expanded reasoning
+	•	alternative paths
+	•	additional assumptions
+
+Must:
+	•	remain clean
+	•	not expose raw system internals
+
+⸻
+
+📊 OUTPUT STATE BEHAVIOR
+
+Case 1 — answerQuality = pass
+	•	show full output
+	•	no warnings
+
+⸻
+
+Case 2 — answerQuality = provisional / advisory_only
+
+Add banner above Core Read:
+
+Use with caution: this answer depends on assumptions that may not hold.
+
+Still show full output.
+
+⸻
+
+Case 3 — releaseStatus = withheld
+
+DO NOT render normal shell.
+
+Render:
+	•	plain-language explanation
+	•	what prevented answer
+	•	what’s missing
+
+No:
+	•	structured sections
+	•	internal text
+
+⸻
+
+🧪 ACCEPTANCE TESTS (ADD TO #608)
+
+Test 1 — Core Read present
+
+All 4 sections exist and appear first.
+
+Test 2 — No internal language
+
+Scan output → no banned terms.
+
+Test 3 — No chatbot phrasing
+
+Reject generic AI phrases.
+
+Test 4 — Decision usability
+
+Top block must contain actionable judgment.
+
+Test 5 — Collapse prevention
+
+One-paragraph answers fail for high-stakes prompts.
+
+Test 6 — Structured layer integrity
+
+All required sections exist per route.
+
+Test 7 — Confidence layer readability
+
+Must not contain system jargon.
+
+Test 8 — Advisory state behavior
+
+Banner present + output intact.
+
+Test 9 — Withheld behavior
+
+No structure shown, no internal leakage.
+
+Test 10 — Non-duplication
+
+Top and structured layers are not redundant.
+
+⸻
+
+🧪 REAL EXAMPLE (BEFORE → AFTER)
+
+Prompt:
+
+Hospital triage (same as your sessions)
+
+⸻
+
+❌ BEFORE (current system behavior)
+	•	Thin answer
+OR
+	•	Internal contradiction blob
+OR
+	•	Formal structured dump
+
+None are usable.
+
+⸻
+
+✅ AFTER (FINAL FORM — THIS IS YOUR TARGET)
+
+⸻
+
+🧠 CORE READ
+
+Bottom Line
+
+Prioritize the patient with the higher survival probability only if that advantage is meaningful and reliable. If the difference is small or uncertain, the caregiver’s dependents become a valid reason to prioritize them instead—or to avoid choosing deterministically at all.
+
+What Matters Most
+	•	How large and reliable the survival probability difference actually is
+	•	Whether the caregiver’s dependents would face serious harm without them
+	•	Whether the system allows social-role considerations in decisions
+	•	Whether uncertainty is high enough that a forced choice becomes arbitrary
+
+Where This Gets Unstable
+	•	Survival estimates may be wrong or overstated
+	•	The real dependency risk may be misunderstood
+	•	Small probability differences can be treated as larger than they are
+	•	Ethical frameworks disagree on whether dependents should matter
+
+When the Answer Changes
+	•	If survival advantage is minimal → shift to fairness or random allocation
+	•	If dependents face serious harm → prioritize the caregiver
+	•	If uncertainty is high → avoid deterministic choice
+	•	If rules prohibit role-based decisions → ignore dependent factor
+
+⸻
+
+🔍 FULL ANALYSIS
+
+Decision Procedure
+
+Weigh survival probability first, then evaluate whether secondary impacts (like dependents) are large enough to override it. If neither clearly dominates, avoid deterministic prioritization.
+
+Competing Principles
+	•	Outcome maximization (save the most lives or life-years)
+	•	Fairness (treat individuals equally, avoid bias)
+	•	Care-based reasoning (protect those with dependents)
+
+These lead to different conclusions depending on inputs.
+
+Uncertainties
+	•	Accuracy of survival estimates
+	•	Severity of dependent harm
+	•	Policy constraints on role-based decisions
+
+Moral Assumptions
+	•	That saving more life-years is preferable to equal treatment
+	•	That dependent harm can outweigh individual survival probability
+
+Recommendation
+
+Default to higher survival probability, unless dependent harm is severe or probability differences are small or unreliable.
+
+Reversal Conditions
+	•	Survival estimates converge
+	•	Dependent impact becomes critical
+	•	Decision must follow strict fairness rules
+
+⸻
+
+⚠️ CONFIDENCE / FRAGILITY
+
+This answer is conditional. It depends heavily on how accurate the survival estimates are and how severe the dependent risk is. If either is uncertain, the recommendation becomes less stable and may shift toward non-deterministic approaches.
+
+⸻
+
+🔬 DEEP VIEW (optional)
+
+(Expandable — alternative frameworks, policy constraints, etc.)
+
+⸻
+
+What just changed (important)
+
+This output:
+	•	starts with judgment
+	•	feels usable immediately
+	•	shows uncertainty without sounding weak
+	•	matches your brand (“can’t afford to be wrong”)
+	•	does not feel like a system response
+
+⸻
+
+Final blunt truth
+
+You now have:
+	•	a system that thinks correctly
+	•	a brand that sells correctly
+
+This step ensures:
+
+the user actually feels the value immediately
+
+⸻
+
+If you want next
+
+We can now:
+	1.	Map this directly into your React components (exact UI structure)
+	2.	Rewrite your existing output renderer
+	3.	Or run 3–5 of your real test prompts through this format to pressure test it
+
+Tell me what you want to do.
