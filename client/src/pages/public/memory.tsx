@@ -165,7 +165,7 @@ export default function MemoryPage() {
           </button>
         </div>
 
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
           {[
             { label: "Total Entries", value: entries.length },
             { label: "Active", value: entries.filter(e => e.active).length },

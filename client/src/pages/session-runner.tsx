@@ -2118,7 +2118,7 @@ export default function SessionRunner() {
                     </CollapsibleTrigger>
                     <CollapsibleContent>
                       <div className="p-4 space-y-3">
-                        <div className="grid grid-cols-3 gap-3">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                           <div className="p-3 rounded-lg border border-border/50 bg-black/40" data-testid="text-display-mode">
                             <div className="text-xs text-muted-foreground mb-1">Display Mode</div>
                             <div className="text-sm font-mono font-bold text-teal-400">{sessionContent.compressionAudit.displayMode}</div>

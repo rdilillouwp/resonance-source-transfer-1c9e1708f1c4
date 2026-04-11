@@ -482,15 +482,15 @@ function OutcomeAccuracySection() {
   return (
     <SectionPanel title="Outcome Accuracy" icon={Target}>
       <div className="space-y-4">
-        <div className="flex items-center gap-4">
-          <div className="flex flex-col items-center justify-center w-20 h-20 rounded-full" style={{
+        <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+          <div className="flex flex-col items-center justify-center w-20 h-20 rounded-full shrink-0" style={{
             background: `${accuracyColor}10`,
             border: `2px solid ${accuracyColor}40`,
           }} data-testid="outcome-accuracy-gauge">
             <span className="text-xl font-mono font-bold" style={{ color: accuracyColor }}>{stats.accuracyRate}%</span>
             <span className="text-[9px] font-mono uppercase" style={{ color: `${accuracyColor}80` }}>Accuracy</span>
           </div>
-          <div className="flex-1">
+          <div className="flex-1 min-w-0">
             <p className="text-xs font-mono mb-2" style={{ color: "rgba(255,255,255,0.5)" }}>
               Based on {ratable} rated outcome{ratable !== 1 ? "s" : ""} ({stats.tooEarly} pending)
             </p>

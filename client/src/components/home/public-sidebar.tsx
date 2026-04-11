@@ -42,7 +42,7 @@ const EXTERNAL_NAV_ITEMS = NAV_ITEMS_DATA
 export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick, isAuthenticated, onLogout, onOpenShortcuts, accessToken, maxUses }: { activeSection: Section; onSelect: (s: Section) => void; onCogClick: () => void; onApiAccessClick: () => void; isAuthenticated: boolean; onLogout: () => void; onOpenShortcuts?: () => void; accessToken?: string | null; maxUses?: number | null }) {
   const [, setLocation] = useLocation();
   return (
-    <Sidebar style={{ background: "#060910", borderRight: "1px solid rgba(0,229,255,0.08)" }}>
+    <Sidebar style={{ background: "#060910", borderRight: "1px solid rgba(0,229,255,0.08)" }} className="overflow-hidden">
       <SidebarHeader style={{
         borderBottom: "1px solid rgba(0,229,255,0.15)",
         padding: 0,

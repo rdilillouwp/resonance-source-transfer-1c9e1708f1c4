@@ -43,26 +43,25 @@ The application employs a two-tier role system (User and Admin) with distinct Pu
     - **Canonical Proof Chain (v4)**: Ensures verifiable execution proofs using logical-phase-aware hashing.
     - **Final Answer Synthesis Engine**: Transforms multi-phase protocol output into human-readable answers via a 5-step recovery ladder.
     - **Integrated Decision Stack**: Executes phases with shared `DecisionRuntimeState` for constraint enforcement.
-    - **Decision Proof Objects**: Standardized, HMAC-signed for tamper resistance.
-    - **Decision Certificate System**: Auto-generated hash-chain cryptographic certificates.
+    - **Decision Proof Objects**: Standardized, HMAC-signed for tamper resistance, supporting external verification.
+    - **Decision Certificate System**: Auto-generated hash-chain cryptographic certificates after valid session completion.
     - **Output Bundle System**: Stores structured JSON bundles of completed sessions.
     - **Execution Mode & Permission System**: Two-tier role system with immutable logging.
     - **Billing & API Access System**: Manages organizations, API keys, protocol tiers, entitlements, and credits.
     - **Domain-Specific Prompt Framing**: Uses domain-specific heading maps and system prompt contexts.
     - **User Account System**: Includes email/password, OAuth (Google/GitHub), TOTP 2FA, email verification, and password reset.
-    - **Cognitive Modeling Layer**: Adaptive-intensity processing for complex prompts, building structured problem models, generating hypotheses, and producing uncertainty maps.
-    - **Evidence Grounding Layer**: Epistemic control layer tracking reasoning premises, building claim registries, and computing grounding coverage.
+    - **Cognitive Modeling Layer**: Adaptive-intensity cognitive processing for complex prompts, building structured problem models, generating hypotheses, and producing uncertainty maps.
+    - **Evidence Grounding Layer**: Epistemic control layer tracking reasoning premises grounding, building claim registries, and computing grounding coverage metrics, blocking certification for critical unverified claims.
     - **Deterministic Cognition Enforcement**: 9-step pipeline with mandatory state objects, composite scoring, adversarial evaluation, and deterministic selection.
     - **Execution Governor**: Sole authority for routing decisions, complexity classification, tier assignment, and execution budgets.
     - **Trust-State Alignment**: Finalization gate consuming explicit TrustInputs, enforcing certification rules.
     - **Spine Integrity Enforcement**: Entity grounding validation and cross-phase contradiction detection.
     - **Content-Aware Phase Skipping**: Dynamically skips irrelevant phases.
-    - **Dual-Mode Execution (EXPRESS/ANALYZE)**: Allows selection between full calibrated routes and a 2-phase pipeline.
-    - **Pre-Scan & Contradiction Flags**: Detects issues in user input (ANALYZE mode only) and provides clarifying questions.
+    - **Dual-Mode Execution (EXPRESS/ANALYZE)**: Allows users to select between full calibrated routes and a 2-phase pipeline.
+    - **Pre-Scan & Contradiction Flags**: Detects contradictions/ambiguity/missing context in user input before execution (ANALYZE mode only) and provides clarifying questions.
     - **System Boundary & Domain Positioning**: Defines the system as a post-model decision enforcement layer.
     - **REST API Spec**: OpenAPI-style specification with health and system manifest endpoints.
     - **Integration SDKs**: Node.js and Python SDKs.
-    - **Database Resilience**: Configured with production-grade pool settings and health checks.
     - **Public Session Evidence Layer**: Provides public-facing session details including synthesis, comparative analysis, objective scorecard, execution profile, proof verification, and phase timeline, accessible via a dedicated `/verify` page.
     - **Outcome Feedback Loop**: Users can report analysis correctness, with metrics visible to admins.
     - **Enterprise Audit API**: Authenticated endpoints for structured JSON audit records.
@@ -72,8 +71,6 @@ The application employs a two-tier role system (User and Admin) with distinct Pu
     - **Adaptive Calibration Intake System**: Multi-step onboarding questionnaire for new users.
     - **Benchmark System**: Curated datasets for automated comparison scoring and regression testing.
     - **Human Evaluation Tool**: Interface for blind A/B comparison of AI outputs.
-    - **Hidden Cognition / Public Decision Layer**: Splits internal reasoning from a clean V2 public decision output.
-    - **Global Admin Access Control Hardlock**: Defense-in-depth admin data protection.
     - **Synthesis Correction Layer**: Enforces public output transformations.
     - **WHY Logic Correctness Enforcement Layer**: Ensures logical consistency, non-contradiction, and single-driver reasoning for explanations.
     - **Constraint Selection Engine**: Deterministic, consequence-driven dominant constraint selection.

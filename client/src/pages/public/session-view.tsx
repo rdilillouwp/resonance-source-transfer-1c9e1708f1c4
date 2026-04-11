@@ -2236,14 +2236,14 @@ export default function SessionView() {
       </div>
 
       <div className="relative z-10 max-w-4xl mx-auto px-4 py-8">
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
           <div className="flex items-center gap-3">
             <Shield className="w-5 h-5" style={{ color: "#00e5ff" }} />
             <span className="font-orbitron text-sm tracking-[0.2em]" style={{ color: "rgba(0,229,255,0.6)" }}>
               RESONANCE
             </span>
           </div>
-          <div className="flex gap-2 items-center">
+          <div className="flex flex-wrap gap-2 items-center">
             <div className="flex items-center rounded-lg overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.2)" }} data-testid="selector-display-mode">
               {(["QUICK", "STANDARD", "DEEP"] as const).map((mode) => {
                 const active = (selectedDisplayMode || data?.displayMode || "STANDARD") === mode;
@@ -2287,7 +2287,7 @@ export default function SessionView() {
               className="gap-1.5 text-sm border-[#00e5ff]/20 text-[#00e5ff]/70 hover:bg-[#00e5ff]/10 hover:text-[#00e5ff]"
               data-testid="button-export-report"
             >
-              <Download className="w-3.5 h-3.5" /> Export Report
+              <Download className="w-3.5 h-3.5" /> Export
             </Button>
             {data?.status === "completed" && (
               <Button
@@ -2298,7 +2298,7 @@ export default function SessionView() {
                 className="gap-1.5 text-sm border-[#00e5ff]/20 text-[#00e5ff]/70 hover:bg-[#00e5ff]/10 hover:text-[#00e5ff]"
                 data-testid="button-download-certificate"
               >
-                {downloadingCert ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Award className="w-3.5 h-3.5" />} Download Certificate
+                {downloadingCert ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Award className="w-3.5 h-3.5" />} <span className="hidden sm:inline">Download </span>Certificate
               </Button>
             )}
           </div>

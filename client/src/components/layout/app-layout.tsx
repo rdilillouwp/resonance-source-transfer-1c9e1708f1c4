@@ -514,12 +514,12 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <div className="flex items-center gap-2 cursor-help" data-testid="status-system-active">
-                      <div className="w-1.5 h-1.5 rounded-full"
+                      <div className="w-1.5 h-1.5 rounded-full shrink-0"
                         style={{ background: "#e11d48", boxShadow: "0 0 6px rgba(225,29,72,0.75)" }} />
-                      <span className="font-mono text-xs tracking-[0.18em] amber-ember">
+                      <span className="hidden sm:inline font-mono text-xs tracking-[0.18em] amber-ember whitespace-nowrap">
                         SYSTEM ACTIVE
                       </span>
-                      <Info className="w-3 h-3" style={{ color: "rgba(0,229,255,0.30)" }} />
+                      <Info className="w-3 h-3 shrink-0" style={{ color: "rgba(0,229,255,0.30)" }} />
                     </div>
                   </TooltipTrigger>
                   <TooltipContent side="bottom" className="max-w-[min(280px,90vw)] text-xs" style={{ background: "#1a1a2e", border: "1px solid rgba(0,229,255,0.20)", color: "rgba(229,233,240,0.85)" }}>

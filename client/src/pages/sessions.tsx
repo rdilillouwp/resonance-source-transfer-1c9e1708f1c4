@@ -246,11 +246,11 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
           <SectionHelper text="View and manage all runs. Click any row for details, or start a new session." />
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 text-xs font-mono">
-            <span className="px-2 py-1 bg-blue-950/30 border border-blue-900/30 text-blue-400 rounded">{activeSessions.length} RUNNING</span>
-            <span className="px-2 py-1 bg-red-950/30 border border-red-900/30 text-destructive rounded">{lockedSessions.length} BLOCKED</span>
-            <span className="px-2 py-1 bg-green-950/30 border border-green-900/30 text-green-400 rounded">{completedSessions.length} DONE</span>
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-xs font-mono flex-wrap">
+            <span className="px-1.5 sm:px-2 py-1 bg-blue-950/30 border border-blue-900/30 text-blue-400 rounded whitespace-nowrap">{activeSessions.length} RUNNING</span>
+            <span className="px-1.5 sm:px-2 py-1 bg-red-950/30 border border-red-900/30 text-destructive rounded whitespace-nowrap">{lockedSessions.length} BLOCKED</span>
+            <span className="px-1.5 sm:px-2 py-1 bg-green-950/30 border border-green-900/30 text-green-400 rounded whitespace-nowrap">{completedSessions.length} DONE</span>
           </div>
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
@@ -347,22 +347,24 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
       <Card className="glass-panel">
         <CardContent className="p-0">
           {isLoadingSessions || isLoadingProtocols ? (
-            <div className="p-4 space-y-3" data-testid="skeleton-sessions">
-              <div className="grid grid-cols-6 gap-4 px-2 py-2">
-                {Array.from({ length: 6 }).map((_, i) => (
-                  <Skeleton key={i} className="h-4 w-full" />
+            <div className="p-4 space-y-3 overflow-x-auto" data-testid="skeleton-sessions">
+              <div className="min-w-[600px]">
+                <div className="grid grid-cols-6 gap-4 px-2 py-2">
+                  {Array.from({ length: 6 }).map((_, i) => (
+                    <Skeleton key={i} className="h-4 w-full" />
+                  ))}
+                </div>
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <div key={i} className="grid grid-cols-6 gap-4 px-2 py-3 border-t border-border/20">
+                    <Skeleton className="h-4 w-16" />
+                    <Skeleton className="h-4 w-20" />
+                    <Skeleton className="h-4 w-16" />
+                    <Skeleton className="h-4 w-24" />
+                    <Skeleton className="h-4 w-20" />
+                    <Skeleton className="h-4 w-8" />
+                  </div>
                 ))}
               </div>
-              {Array.from({ length: 5 }).map((_, i) => (
-                <div key={i} className="grid grid-cols-6 gap-4 px-2 py-3 border-t border-border/20">
-                  <Skeleton className="h-4 w-16" />
-                  <Skeleton className="h-4 w-20" />
-                  <Skeleton className="h-4 w-16" />
-                  <Skeleton className="h-4 w-24" />
-                  <Skeleton className="h-4 w-20" />
-                  <Skeleton className="h-4 w-8" />
-                </div>
-              ))}
             </div>
           ) : !sessions?.length ? (
             <div className="flex flex-col items-center justify-center p-12 text-center">

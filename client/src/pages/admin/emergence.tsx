@@ -887,7 +887,7 @@ export default function EmergenceControl() {
                   <h4 className="text-sm font-semibold text-white/90">How confident are we?</h4>
                 </div>
                 <p className="text-xs text-white/55">Each pattern gets a confidence rating based on how often it appears and how consistent it is:</p>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {[
                     { tier: "Strong signal", desc: "This pattern is well-established and consistent", color: "text-green-400", bgColor: "bg-green-500/10 border-green-500/20" },
                     { tier: "Growing pattern", desc: "Shows up regularly but still developing", color: "text-blue-400", bgColor: "bg-blue-500/10 border-blue-500/20" },

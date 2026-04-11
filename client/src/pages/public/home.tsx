@@ -1448,9 +1448,9 @@ export default function PublicHome() {
 
         <SidebarInset className="flex flex-col flex-1 min-h-0 overflow-hidden relative z-10">
           <SystemStatusBar />
-          <header className="grid grid-cols-[1fr_auto_1fr] items-center px-4 py-2.5 shrink-0 backdrop-blur-sm"
+          <header className="grid grid-cols-[1fr_auto_1fr] items-center px-3 sm:px-4 py-2.5 shrink-0 backdrop-blur-sm min-w-0 overflow-hidden"
             style={{ background: "rgba(8,11,16,0.92)", borderBottom: "1px solid rgba(0,229,255,0.08)" }}>
-            <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
               <SidebarTrigger style={{ color: "rgba(0,229,255,0.3)" }} className="shrink-0 hover:text-[#00e5ff]/50 transition-colors duration-200" data-testid="button-sidebar-toggle" />
               <div className="h-4 w-px shrink-0" style={{ background: "rgba(0,229,255,0.10)" }} />
               <span className="font-orbitron text-[11px] uppercase tracking-[0.2em] hidden sm:block truncate" style={{ color: "rgba(0,229,255,0.7)" }}>
@@ -1994,7 +1994,7 @@ export default function PublicHome() {
                           </Button>
 
                           {!isAdmin && !reviewSubmitted && !showFeedbackForm && !feedbackDismissed && (
-                            <div className="glass-panel rounded-xl p-4 flex items-center justify-between gap-3" style={{ borderColor: "rgba(0,229,255,0.10)" }} data-testid="widget-feedback-prompt">
+                            <div className="glass-panel rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3" style={{ borderColor: "rgba(0,229,255,0.10)" }} data-testid="widget-feedback-prompt">
                               <span className="text-xs font-mono text-white/55">Was this useful? Help improve the system.</span>
                               <div className="flex items-center gap-2 shrink-0">
                                 <Button

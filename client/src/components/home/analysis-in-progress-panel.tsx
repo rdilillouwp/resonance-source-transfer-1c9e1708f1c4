@@ -462,11 +462,11 @@ export function AnalysisInProgressPanel({
           </span>
           {sessionId != null && (
             <span
-              className="font-mono text-[11px] font-bold tracking-wider px-1.5 py-0.5 rounded"
+              className="font-mono text-[11px] font-bold tracking-wider px-1.5 py-0.5 rounded whitespace-nowrap"
               style={{ color: "rgba(0,229,255,0.80)", background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)" }}
               data-testid="text-analysis-session-id"
             >
-              Session {sessionId}
+              <span className="hidden sm:inline">Session </span>#{sessionId}
             </span>
           )}
         </div>

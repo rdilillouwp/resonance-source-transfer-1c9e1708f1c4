@@ -154,7 +154,7 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
 
   return (
     <div
-      className="shrink-0 flex items-center px-5 py-2 flex-wrap gap-y-1"
+      className="shrink-0 flex items-center px-3 sm:px-5 py-2 flex-wrap gap-y-1"
       role="status"
       aria-live="polite"
       aria-atomic="false"
@@ -162,43 +162,44 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
       data-testid="telemetry-strip"
       style={{ background: "#06080c", borderTop: "1px solid rgba(0,229,255,0.12)" }}
     >
-      <div className="flex items-center flex-wrap gap-y-1">
-        <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>SYSTEM</span>
-        <span className="text-[12px] font-mono font-bold ml-1.5" style={{ color: stateColor }}>
+      <div className="flex items-center flex-wrap gap-y-1 flex-1 min-w-0 overflow-hidden">
+        <span className="text-[11px] sm:text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>SYSTEM</span>
+        <span className="text-[11px] sm:text-[12px] font-mono font-bold ml-1" style={{ color: stateColor }}>
           {stateLabel}
         </span>
         {sep}
-        <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>STEP</span>
-        <span className={`text-[12px] font-mono ml-1.5 ${isRunning ? "animate-telemetry" : ""}`} style={{ color: "rgba(0,229,255,0.90)" }}>
-          {synthesizing ? `${totalPhases}/${totalPhases} — synthesizing` : isRunning ? `${Math.min(completedCount + 1, totalPhases)}/${totalPhases}` : `${completedCount}/${totalPhases}`}
+        <span className="text-[11px] sm:text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>STEP</span>
+        <span className={`text-[11px] sm:text-[12px] font-mono ml-1 ${isRunning ? "animate-telemetry" : ""}`} style={{ color: "rgba(0,229,255,0.90)" }}>
+          {synthesizing ? `${totalPhases}/${totalPhases}` : isRunning ? `${Math.min(completedCount + 1, totalPhases)}/${totalPhases}` : `${completedCount}/${totalPhases}`}
         </span>
         {sep}
-        <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>ELAPSED</span>
-        <span className={`text-[12px] font-mono ml-1.5 ${isRunning ? "animate-telemetry" : ""}`} style={{ color: "rgba(0,229,255,0.92)" }}>
+        <span className="text-[11px] sm:text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>TIME</span>
+        <span className={`text-[11px] sm:text-[12px] font-mono ml-1 ${isRunning ? "animate-telemetry" : ""}`} style={{ color: "rgba(0,229,255,0.92)" }}>
           {elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "--:--"}
         </span>
         {isRunning && (etaSecs === "calculating" || etaSecs === "imminent" || (typeof etaSecs === "number" && etaSecs > 0)) && (
           <>
             {sep}
-            <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>ETA</span>
-            <span className="text-[12px] font-mono ml-1.5 animate-telemetry" data-testid="text-eta" style={{ color: "rgba(0,229,255,0.92)" }}>
+            <span className="hidden sm:inline text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>ETA</span>
+            <span className="hidden sm:inline text-[12px] font-mono ml-1.5 animate-telemetry" data-testid="text-eta" style={{ color: "rgba(0,229,255,0.92)" }}>
               {etaSecs === "calculating" ? "Calculating…" : etaSecs === "imminent" ? "Any moment…" : `~${fmtTime(etaSecs as number)}`}
             </span>
           </>
         )}
+        <span className="hidden sm:inline">
+          {sep}
+          <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>ENGINE</span>
+          <span className="text-[12px] font-mono ml-1.5" style={{ color: "rgba(0,229,255,0.92)" }}>{providerShort}</span>
+        </span>
         {sep}
-        <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>ENGINE</span>
-        <span className="text-[12px] font-mono ml-1.5" style={{ color: "rgba(0,229,255,0.92)" }}>{providerShort}</span>
-        {sep}
-        <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>SEAL</span>
-        <span className="flex items-center gap-[1.5px] ml-1.5" title="Completion seal: fills as analysis progresses">
+        <span className="flex items-center gap-[1.5px]" title="Completion seal: fills as analysis progresses">
           {sealSegmentsStrip}
         </span>
         {sessionId != null && (
-          <>{sep}<span className="text-[13px] font-mono font-bold uppercase tracking-widest px-1.5 py-0.5 rounded" data-testid="text-session-id" style={{ color: "rgba(0,229,255,1)", background: "rgba(0,229,255,0.08)", border: "1px solid rgba(0,229,255,0.18)" }}>Session {sessionId}</span></>
+          <><span className="hidden sm:inline">{sep}</span><span className="text-[11px] sm:text-[13px] font-mono font-bold uppercase tracking-widest px-1.5 py-0.5 rounded ml-1 sm:ml-0" data-testid="text-session-id" style={{ color: "rgba(0,229,255,1)", background: "rgba(0,229,255,0.08)", border: "1px solid rgba(0,229,255,0.18)" }}>#{sessionId}</span></>
         )}
         {hasRetried && (
-          <>{sep}<span className="text-[12px] font-mono" style={{ color: "rgba(251,191,36,0.65)" }}>RETRY ACTIVE</span></>
+          <><span className="hidden sm:inline">{sep}</span><span className="text-[11px] font-mono ml-1" style={{ color: "rgba(251,191,36,0.65)" }}>RETRY</span></>
         )}
       </div>
       {isRunning && onStop && (
@@ -208,10 +209,10 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
           data-testid="button-stop-run"
           aria-label="Stop analysis"
           aria-busy={stopping}
-          className="ml-auto flex items-center gap-1.5 text-red-400/70 hover:text-red-400 border border-red-500/30 hover:border-red-500/60 px-2.5 py-1 rounded transition-colors font-mono text-[12px] uppercase tracking-widest shrink-0 disabled:opacity-40 disabled:cursor-not-allowed min-h-[32px]"
+          className="ml-auto flex items-center gap-1.5 text-red-400/70 hover:text-red-400 border border-red-500/30 hover:border-red-500/60 px-2.5 py-1 rounded transition-colors font-mono text-[11px] sm:text-[12px] uppercase tracking-widest shrink-0 disabled:opacity-40 disabled:cursor-not-allowed min-h-[32px]"
         >
           <Square className="w-2.5 h-2.5 fill-current" />
-          {stopping ? "Stopping…" : "Stop"}
+          <span className="hidden sm:inline ml-1">{stopping ? "Stopping…" : "Stop"}</span>
         </button>
       )}
     </div>

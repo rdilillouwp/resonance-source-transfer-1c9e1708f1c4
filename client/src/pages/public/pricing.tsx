@@ -620,7 +620,7 @@ export default function PricingPage() {
             </span>
           </div>
           <h1
-            className="text-4xl font-mono font-bold mb-3"
+            className="text-2xl sm:text-4xl font-mono font-bold mb-3"
             style={{ color: "rgba(255,255,255,0.9)" }}
             data-testid="text-pricing-title"
           >

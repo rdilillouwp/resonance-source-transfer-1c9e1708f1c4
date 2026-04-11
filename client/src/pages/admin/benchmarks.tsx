@@ -314,7 +314,7 @@ function CaseFormDialog({
             </div>
           </div>
 
-          <div className="grid grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
               <label className="text-xs font-mono text-white/50 block mb-1">Category</label>
               <Select value={form.category || "hardlock"} onValueChange={v => setField("category", v)}>
@@ -363,7 +363,7 @@ function CaseFormDialog({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="text-xs font-mono text-white/50 block mb-1">Protocol Status</label>
               <Select value={form.protocolStatus || "completed"} onValueChange={v => setField("protocolStatus", v)}>
@@ -826,7 +826,7 @@ export default function AdminBenchmarks() {
                   total={activeRun.totalScenarios}
                   failed={activeRun.failedScenarios}
                 />
-                <div className="grid grid-cols-4 gap-2 text-xs font-mono">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
                   <div className="rounded p-2" style={{ background: "rgba(34,197,94,0.1)" }}>
                     <span className="text-green-400">{activeRun.protocolWins}</span>
                     <span className="text-white/40 ml-1">wins</span>
@@ -1285,7 +1285,7 @@ export default function AdminBenchmarks() {
 
                       {isExpanded && (
                         <div className="px-4 py-3 border-t border-white/5 bg-black/20 space-y-3">
-                          <div className="grid grid-cols-4 gap-3 text-xs font-mono">
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
                             <div>
                               <span className="text-white/40 block mb-0.5">Source Type</span>
                               <span className="text-white/70 capitalize">{c.sourceType.replace(/_/g, " ")}</span>
