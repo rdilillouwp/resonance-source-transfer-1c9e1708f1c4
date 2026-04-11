@@ -69,6 +69,7 @@ const SESSION_VIEW_ALLOWED_KEYS = new Set([
   "reportState",
   "reportSummary",
   "finalPublicAnswerSource",
+  "finalPublicAnswerResolverVersion",
 ]);
 
 const SESSION_STATUS_ALLOWED_KEYS = new Set([
@@ -133,6 +134,7 @@ const SESSION_STATUS_ALLOWED_KEYS = new Set([
   "reportState",
   "reportSummary",
   "finalPublicAnswerSource",
+  "finalPublicAnswerResolverVersion",
 ]);
 
 const OBJECTIVE_SCORES_ALLOWED_KEYS = new Set([

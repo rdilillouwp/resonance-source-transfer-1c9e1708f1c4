@@ -13305,6 +13305,10 @@ Be specific about content differences, not process details. Do not mention inter
 
       let protocolOutput: string | null = null;
       let resolvedFinalPublicAnswerSource: string | null = null;
+      // TASK #613: resolver version distinguishes native delivery-time resolution ("v1")
+      // from compatibility backfill resolution ("v1-backfill", computed at serialization time
+      // for sessions that predate finalPublicAnswer persistence).
+      let resolvedFinalPublicAnswerResolverVersion: string | null = null;
       const logs = await storage.getAuditLogs(sessionId);
       const isTerminal = status === "completed" || status === "finalizing" || status === "hardlocked" || status === "knowledge_gap" || status === "completed_with_errors";
       if (isAdmin || isTerminal) {
@@ -13334,12 +13338,16 @@ Be specific about content differences, not process details. Do not mention inter
           // Native: finalPublicAnswer was resolved at delivery time (all new sessions).
           // Set unconditionally — includes withhold message when that is the canonical answer.
           protocolOutput = nativeFinalAnswer;
+          resolvedFinalPublicAnswerResolverVersion = typeof aiData.finalPublicAnswerResolverVersion === "string"
+            ? (aiData.finalPublicAnswerResolverVersion as string)
+            : null;
         } else {
           // TASK #613 Task 4: Compatibility resolver for legacy sessions that predate
           // finalPublicAnswer. Delegates to the SAME strict resolveCanonicalFinalPublicAnswer
           // used at delivery time — guarantees identical validation stack including
           // parseCanonicalShell, validateLockedFormat, and runLockedOutputGates.
           // userInput passed so gate behaviour is identical to delivery-time resolution.
+          // Version is "v1-backfill" to distinguish from native "v1" (resolved at delivery time).
           const legacyResolved = resolveCanonicalFinalPublicAnswer({
             synthesizedOutput: session.synthesizedOutput || null,
             publicDecisionOutput: typeof aiData.publicDecisionOutput === "string"
@@ -13348,6 +13356,7 @@ Be specific about content differences, not process details. Do not mention inter
             userInput: resolverUserInput,
           });
           resolvedFinalPublicAnswerSource = legacyResolved.finalPublicAnswerSource;
+          resolvedFinalPublicAnswerResolverVersion = "v1-backfill";
           // Set protocolOutput unconditionally from the resolver result, including when
           // source is "withhold_message" — mirrors the native path contract.
           protocolOutput = sanitizeProtocolOutput(legacyResolved.finalPublicAnswer);
@@ -13515,6 +13524,7 @@ Be specific about content differences, not process details. Do not mention inter
         reportState: statusReportState,
         reportSummary: deriveReportSummary(statusReportState),
         finalPublicAnswerSource: resolvedFinalPublicAnswerSource,
+        finalPublicAnswerResolverVersion: resolvedFinalPublicAnswerResolverVersion,
         proof: truthRuleProof,
         estimatedCostUsd: (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? estimatedCostUsd : null,
         estimatedWaterMl: (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? estimatedWaterMl : null,
@@ -13614,6 +13624,10 @@ Be specific about content differences, not process details. Do not mention inter
       // protocolOutput must always equal adaptiveIntelligence.finalPublicAnswer for
       // both admin and non-admin. Role must never change the answer body.
       let resolvedFinalPublicAnswerSource: string | null = null;
+      // TASK #613: resolver version distinguishes native delivery-time resolution ("v1")
+      // from compatibility backfill resolution ("v1-backfill", computed at serialization time
+      // for sessions that predate finalPublicAnswer persistence).
+      let resolvedFinalPublicAnswerResolverVersion: string | null = null;
       const viewAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
       const nativeViewFinalAnswer = typeof viewAiData.finalPublicAnswer === "string" && viewAiData.finalPublicAnswer.length > 0
         ? (viewAiData.finalPublicAnswer as string)
@@ -13627,8 +13641,12 @@ Be specific about content differences, not process details. Do not mention inter
         resolvedFinalPublicAnswerSource = typeof viewAiData.finalPublicAnswerSource === "string"
           ? (viewAiData.finalPublicAnswerSource as string)
           : null;
+        resolvedFinalPublicAnswerResolverVersion = typeof viewAiData.finalPublicAnswerResolverVersion === "string"
+          ? (viewAiData.finalPublicAnswerResolverVersion as string)
+          : null;
       } else {
         // Legacy resolver: same strict stack as delivery-time resolver — no role branch.
+        // Version is "v1-backfill" to distinguish from native "v1" (resolved at delivery time).
         const legacyViewResolved = resolveCanonicalFinalPublicAnswer({
           synthesizedOutput: session.synthesizedOutput || null,
           publicDecisionOutput: typeof viewAiData.publicDecisionOutput === "string"
@@ -13638,6 +13656,7 @@ Be specific about content differences, not process details. Do not mention inter
         });
         viewFinalPublicAnswer = legacyViewResolved.finalPublicAnswer;
         resolvedFinalPublicAnswerSource = legacyViewResolved.finalPublicAnswerSource;
+        resolvedFinalPublicAnswerResolverVersion = "v1-backfill";
       }
 
       // protocolOutput: set unconditionally from canonical resolver (role-neutral).
@@ -13855,6 +13874,7 @@ Be specific about content differences, not process details. Do not mention inter
         reportState: viewReportState,
         reportSummary: deriveReportSummary(viewReportState),
         finalPublicAnswerSource: resolvedFinalPublicAnswerSource,
+        finalPublicAnswerResolverVersion: resolvedFinalPublicAnswerResolverVersion,
         ...(decisionStateAudit ? { decisionStateAudit } : {}),
         ...(decisionConvergence !== undefined ? { decisionConvergence } : {}),
         ...(byokBaseline !== undefined ? { byokBaseline } : {}),

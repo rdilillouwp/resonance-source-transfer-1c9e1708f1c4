@@ -1843,12 +1843,12 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
           // for all exit paths, not only successful delivery.
           finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
           finalPublicAnswerSource: "withhold_message" as const,
-          finalPublicAnswerResolvedAt: Date.now(),
+          finalPublicAnswerResolvedAt: new Date().toISOString(),
           finalPublicAnswerResolverVersion: "v1",
           deliveredPayloadSnapshot: {
             finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
             finalPublicAnswerSource: "withhold_message",
-            resolvedAt: Date.now(),
+            resolvedAt: new Date().toISOString(),
           },
         });
       } else if (!publicEnforcement.passed && publicEnforcement.hardFailCap && publicEnforcement.adesRecovery) {
@@ -1930,12 +1930,12 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
       deliveryGateCheckedAt: Date.now(),
       finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
       finalPublicAnswerSource: "withhold_message" as const,
-      finalPublicAnswerResolvedAt: Date.now(),
+      finalPublicAnswerResolvedAt: new Date().toISOString(),
       finalPublicAnswerResolverVersion: "v1",
       deliveredPayloadSnapshot: {
         finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
         finalPublicAnswerSource: "withhold_message",
-        resolvedAt: Date.now(),
+        resolvedAt: new Date().toISOString(),
       },
     });
     await storage.updateSessionStatus(sessionId, "failed", -1);

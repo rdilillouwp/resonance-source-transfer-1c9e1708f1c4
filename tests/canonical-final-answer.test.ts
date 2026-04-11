@@ -688,6 +688,40 @@ describe("Canonical answer unification — persistence contract (phase-controlle
     expect(adesSection).toContain("finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE");
     expect(adesSection).toContain('finalPublicAnswerSource: "withhold_message"');
   });
+
+  test("all failure path finalPublicAnswerResolvedAt writes use ISO string format (not numeric Date.now())", () => {
+    // Check ADES hard-fail branch
+    const adesFailIdx = phaseControllerSrc.indexOf("ADES hard-fail: ${publicEnforcement.failedChecks");
+    const adesSection = phaseControllerSrc.slice(adesFailIdx, adesFailIdx + 2000);
+    expect(adesSection).toContain('finalPublicAnswerResolvedAt: new Date().toISOString()');
+    expect(adesSection).not.toContain('finalPublicAnswerResolvedAt: Date.now()');
+
+    // Check delivery gate failure handler
+    const gateFailIdx = phaseControllerSrc.indexOf("if (!deliveryGateResult.passed)");
+    const gateFailSection = phaseControllerSrc.slice(gateFailIdx, gateFailIdx + 2000);
+    expect(gateFailSection).toContain('finalPublicAnswerResolvedAt: new Date().toISOString()');
+    expect(gateFailSection).not.toContain('finalPublicAnswerResolvedAt: Date.now()');
+  });
+});
+
+describe("Canonical answer unification — resolver version backfill (routes.ts)", () => {
+  const { readFileSync } = require("fs");
+  const { join } = require("path");
+  const routesSrc: string = readFileSync(join(__dirname, "../server/routes.ts"), "utf-8");
+
+  test("legacy resolver path in status handler sets resolverVersion = v1-backfill", () => {
+    expect(routesSrc).toContain('resolvedFinalPublicAnswerResolverVersion = "v1-backfill"');
+  });
+
+  test("native path in status handler reads resolverVersion from storage (not hardcoded)", () => {
+    // Must read from aiData.finalPublicAnswerResolverVersion for native path
+    expect(routesSrc).toContain("aiData.finalPublicAnswerResolverVersion");
+  });
+
+  test("view handler emits finalPublicAnswerResolverVersion in response payload", () => {
+    // Should contain the field in the view response
+    expect(routesSrc).toContain("finalPublicAnswerResolverVersion: resolvedFinalPublicAnswerResolverVersion,");
+  });
 });
 
 describe("Canonical answer unification — compressionResult override prevention (routes.ts)", () => {
