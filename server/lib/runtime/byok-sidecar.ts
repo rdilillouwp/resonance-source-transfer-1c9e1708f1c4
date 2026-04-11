@@ -1,4 +1,5 @@
 import { storage } from "../../storage";
+import { PROVIDER_DEFAULT_MODELS } from "./providers";
 
 export type ByokProvider = "anthropic" | "gemini";
 
@@ -24,6 +25,11 @@ function sanitizeByokError(error: unknown): string {
   return "Provider request failed.";
 }
 
+// BASELINE RULES (non-negotiable — do NOT revert):
+// - NO system prompt: baseline must be raw user message only so the comparison is meaningful
+// - NO hardcoded model: use PROVIDER_DEFAULT_MODELS (the user-facing models shown in the UI)
+// - maxTokens: 8192 to avoid artificial truncation
+// - This is the control group. Touching it invalidates the comparison.
 export async function runByokBaseline(params: {
   provider: ByokProvider;
   apiKey: string;
@@ -34,7 +40,7 @@ export async function runByokBaseline(params: {
 
   try {
     if (provider === "anthropic") {
-      const model = "claude-3-5-sonnet-latest";
+      const model = PROVIDER_DEFAULT_MODELS.anthropic;
       const response = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: {
@@ -44,7 +50,7 @@ export async function runByokBaseline(params: {
         },
         body: JSON.stringify({
           model,
-          max_tokens: 1200,
+          max_tokens: 8192,
           messages: [{ role: "user", content: userInput }],
         }),
         signal: AbortSignal.timeout(30000),
@@ -57,18 +63,18 @@ export async function runByokBaseline(params: {
 
       const data = await response.json();
       const rawText: string = data?.content?.[0]?.text ?? "";
-      return { status: "ok", provider, rawText: rawText.slice(0, 8000), error: null, createdAt };
+      return { status: "ok", provider, rawText, error: null, createdAt };
     }
 
     if (provider === "gemini") {
-      const model = "gemini-1.5-flash";
+      const model = PROVIDER_DEFAULT_MODELS.gemini;
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
       const response = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           contents: [{ parts: [{ text: userInput }] }],
-          generationConfig: { maxOutputTokens: 1200 },
+          generationConfig: { maxOutputTokens: 8192 },
         }),
         signal: AbortSignal.timeout(30000),
       });
@@ -80,7 +86,7 @@ export async function runByokBaseline(params: {
 
       const data = await response.json();
       const rawText: string = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-      return { status: "ok", provider, rawText: rawText.slice(0, 8000), error: null, createdAt };
+      return { status: "ok", provider, rawText, error: null, createdAt };
     }
 
     throw new Error(`Unsupported BYOK provider: ${provider}`);

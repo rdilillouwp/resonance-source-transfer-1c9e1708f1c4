@@ -29,6 +29,29 @@ export function getAdminIntegratedProviders(): string[] {
   return Object.keys(PROVIDER_ENV_KEYS).filter(p => !!resolveServerApiKey(p));
 }
 
+/**
+ * Returns the user-facing model for the given provider — the exact model the user selected
+ * when they chose that provider from the UI (matching the PROVIDER_LIST in client/src/components/home/types.ts).
+ *
+ * Baseline calls MUST use this function so that the baseline output is indistinguishable from
+ * what that AI would return to any user on a fresh session with no context.
+ * - OpenAI → GPT-4o (shown as "GPT-4o" in the UI)
+ * - Anthropic → Claude 3.5 Sonnet ("Claude 3.5 Sonnet" in the UI)
+ * - Gemini → Gemini 1.5 Flash ("Gemini 1.5 Flash" in the UI)
+ *
+ * NON-NEGOTIABLE: Never hardcode a model string in a baseline sidecar call site.
+ * Always call getDefaultModelForProvider() and update this table if the UI model labels change.
+ */
+export const PROVIDER_DEFAULT_MODELS: Record<ProviderName, string> = {
+  openai: "gpt-4o",
+  anthropic: "claude-3-5-sonnet-latest",
+  gemini: "gemini-1.5-flash",
+};
+
+export function getDefaultModelForProvider(provider: ProviderName): string {
+  return PROVIDER_DEFAULT_MODELS[provider];
+}
+
 export interface ProviderCallOptions {
   provider: ProviderName;
   messages: ModelMessage[];

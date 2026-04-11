@@ -254,8 +254,10 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
         details: { passed: preGateResult.passed, issues: preGateResult.issues, checksRun: preGateResult.checksRun, hardValidationFailures: preGateResult.hardValidationFailures, refined: !!preGateResult.refinedOutput, outputModified: preGateResult.outputModified },
       });
       if (!preGateResult.passed && preGateResult.refinedOutput) {
-        await storage.updateSessionStandardOutput(sessionId, preGateResult.refinedOutput);
-        console.log(`[QUALITY_GATE] Session ${sessionId}: Pre-completion quality gate failed, refinement applied`);
+        // BASELINE PROTECTION (non-negotiable — do NOT revert):
+        // standardOutput is the vanilla-AI baseline (control group). Protocol finalization must
+        // NOT overwrite it. Quality gate results are stored in adaptiveIntelligence only.
+        console.log(`[QUALITY_GATE] Session ${sessionId}: Pre-completion quality gate failed, refinement recorded (baseline preserved)`);
 
         const qgAI = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
@@ -265,7 +267,7 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
             qualityGate: {
               degraded: true,
               severity: "functional",
-              reason: `Quality gate failed and output was modified: ${preGateResult.issues.join("; ").slice(0, 300)}`,
+              reason: `Quality gate failed: ${preGateResult.issues.join("; ").slice(0, 300)}`,
               timestamp: Date.now(),
             },
           },
@@ -286,24 +288,17 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
         });
       }
 
-      const { evaluateConfidence, buildConfidenceHeader } = await import("./confidence-evaluator");
-      const outputForConfidence = (await storage.getSession(sessionId))?.standardOutput || finalOutput;
+      const { evaluateConfidence } = await import("./confidence-evaluator");
+      // BASELINE PROTECTION (non-negotiable — do NOT revert):
+      // standardOutput is the vanilla-AI baseline (control group). Confidence evaluations are
+      // stored in adaptiveIntelligence only — never written back to standardOutput.
+      const outputForConfidence = finalOutput;
       const preConfidence = await evaluateConfidence(outputForConfidence, preUserInput);
-      const preCurrentOutput = (await storage.getSession(sessionId))?.standardOutput;
-      if (preCurrentOutput) {
-        const preConfHeader = buildConfidenceHeader(preConfidence);
-        await storage.updateSessionStandardOutput(sessionId, preConfHeader + preCurrentOutput);
-      }
+      // Confidence header and sim-memory notes are stored in adaptiveIntelligence,
+      // NOT prepended to standardOutput, to preserve baseline integrity.
 
       const preSimMemLog = preFinalLogs.find(l => l.action === "simulated_memory_detected");
       const preSimMemNote = preSimMemLog ? preSimMemLog.details?.outputNote : null;
-
-      if (preSimMemNote) {
-        const simMemOutput = (await storage.getSession(sessionId))?.standardOutput;
-        if (simMemOutput) {
-          await storage.updateSessionStandardOutput(sessionId, simMemOutput + "\n\n---\n\n" + preSimMemNote);
-        }
-      }
 
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
         confidenceLevel: preConfidence.level,
@@ -528,16 +523,10 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
                 originalConfidenceLevel: currentConfLevel,
               });
 
-              const currentOutput = (await storage.getSession(sessionId))?.standardOutput;
-              if (currentOutput && currentConfLevel) {
-                const updatedOutput = currentOutput.replace(
-                  `CONFIDENCE LEVEL: ${currentConfLevel.toUpperCase()}`,
-                  `CONFIDENCE LEVEL: ${(downgradedLevel || "").toUpperCase()}\n[Adjusted from ${currentConfLevel.toUpperCase()} — cognitive modeling identified ${cogTrustDegradations.length} trust issue(s)]`
-                );
-                if (updatedOutput !== currentOutput) {
-                  await storage.updateSessionStandardOutput(sessionId, updatedOutput);
-                }
-              }
+              // BASELINE PROTECTION (non-negotiable — do NOT revert):
+              // standardOutput is the vanilla-AI baseline (control group).
+              // Cognitive trust confidence downgrade is recorded in adaptiveIntelligence only —
+              // not written back to standardOutput to preserve baseline integrity.
 
               console.log(`[COGNITIVE-TRUST] Session ${sessionId}: Confidence downgraded ${currentConfLevel} → ${downgradedLevel} (penalty=${cappedPenalty})`);
             }

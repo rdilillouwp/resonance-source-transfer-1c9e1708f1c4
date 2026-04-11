@@ -36,7 +36,7 @@ import { seedEfRegistry } from "./lib/runtime/seed-ef-registry";
 import { registerV1Routes, seedProtocolTiers, seedSubscriptionPlans, seedCreditPacks, buildProofChain } from "./v1-routes";
 import { runStressTest, stressRunStore, DEFAULT_LIMITS } from "./lib/runtime/efdl-stress-test";
 import { generateImageBuffer } from "./replit_integrations/image/client";
-import { callModel, resolveAdminApiKey, getAdminIntegratedProviders } from "./lib/runtime/providers";
+import { callModel, resolveAdminApiKey, getAdminIntegratedProviders, getDefaultModelForProvider } from "./lib/runtime/providers";
 import { injectRetrospectiveFailure, precomputeInjectionSignatures, type FailureCode } from "./lib/runtime/failure-hardening-engine";
 import { createHash, randomUUID } from "crypto";
 import { sanitizeProtocolOutput } from "./lib/output-sanitizer";
@@ -3759,17 +3759,23 @@ export async function registerRoutes(
         const input = inputLog.prompt;
         const provider = (s.provider as string) || "openai";
         console.log(`[SEQ] Resuming session ${s.id} (provider: ${provider}, input: ${input.length} chars)`);
+        // BASELINE RULES (non-negotiable — do NOT revert):
+        // - NO system prompt: baseline must be raw user message only so the comparison is meaningful
+        // - NO hardcoded model: always use the provider the session was created with
+        // - skipInspection: true: zero protocol middleware involvement — this is the control group
+        // - maxTokens: 8192 to avoid artificial truncation
         if (s.standardOutput == null) {
           (async () => {
             try {
+              const resumeProvider = provider as import("./lib/runtime/providers").ProviderName;
               const callResult = await callModel({
-                provider: "openai",
-                model: "gpt-5.1",
+                provider: resumeProvider,
+                model: getDefaultModelForProvider(resumeProvider),
                 messages: [
-                  { role: "system", content: "You are a helpful assistant." },
                   { role: "user", content: input },
                 ],
-                maxTokens: 4096,
+                maxTokens: 8192,
+                skipInspection: true,
               });
               storage.updateSessionStandardOutput(s.id, callResult.output).catch(err2 => console.error(`[standard-output] Failed to save standard output for session ${s.id}:`, err2));
             } catch (err: any) {
@@ -7229,16 +7235,23 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         // Fire-and-forget sidecar: writes a plain-AI baseline to standardOutput for comparison
         // purposes only. It manages its own errors and does NOT affect session correctness or
         // the primary sequential execution path. Intentionally not awaited.
+        // BASELINE RULES (non-negotiable — do NOT revert):
+        // - NO system prompt: baseline must be raw user message only so the comparison is meaningful
+        // - NO hardcoded model: always use the provider the user selected for this run
+        // - skipInspection: true: zero protocol middleware involvement — this is the control group
+        // - maxTokens: 8192 to avoid artificial truncation
         void (async () => {
           try {
+            const adminBaselineProvider = provider as import("./lib/runtime/providers").ProviderName;
             const callResult = await callModel({
-              provider: "openai",
-              model: "gpt-5.1",
+              provider: adminBaselineProvider,
+              model: getDefaultModelForProvider(adminBaselineProvider),
               messages: [
-                { role: "system", content: "You are a helpful assistant." },
                 { role: "user", content: input },
               ],
-              maxTokens: 4096,
+              maxTokens: 8192,
+              skipInspection: true,
+              ...(resolvedApiKey ? { userApiKey: resolvedApiKey } : {}),
             });
             await storage.updateSessionStandardOutput(session.id, callResult.output);
           } catch (err: any) {
@@ -11847,25 +11860,29 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       }
 
       // Background: standard AI call (simple, no protocol — uses raw user input, not enriched)
+      // BASELINE RULES (non-negotiable — do NOT revert):
+      // - NO system prompt: baseline must be raw user message only so the comparison is meaningful
+      // - NO hardcoded model: always use the provider the user selected for this run
+      // - skipInspection: true: zero protocol middleware involvement — this is the control group
+      // - maxTokens: 8192 to avoid artificial truncation
       (async () => {
         try {
           const userContent = imageData
             ? [{ type: "image_url" as const, image_url: { url: imageData } }, { type: "text" as const, text: input }]
             : input;
+          const pubBaselineProvider = provider as import("./lib/runtime/providers").ProviderName;
           const callResult = await callModel({
-            provider: "openai",
-            model: "gpt-4o-mini",
+            provider: pubBaselineProvider,
+            model: getDefaultModelForProvider(pubBaselineProvider),
             messages: [
-              {
-                role: "system",
-                content: "You are a helpful assistant.",
-              },
               {
                 role: "user",
                 content: userContent,
               },
             ],
-            maxTokens: 4096,
+            maxTokens: 8192,
+            skipInspection: true,
+            ...(resolvedUserApiKey ? { userApiKey: resolvedUserApiKey } : {}),
           });
           sessionStore.set(session.id, { output: callResult.output, loading: false, input });
           storage.updateSessionStandardOutput(session.id, callResult.output).catch((e) => {
@@ -12584,19 +12601,25 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }
 
         const sid = session.id;
+        // BASELINE RULES (non-negotiable — do NOT revert):
+        // - NO system prompt: baseline must be raw user message only so the comparison is meaningful
+        // - NO hardcoded model: always use the provider the user selected for this run
+        // - skipInspection: true: zero protocol middleware involvement — this is the control group
+        // - maxTokens: 8192 to avoid artificial truncation
         (async () => {
           try {
             const userContent = imageData
               ? [{ type: "image_url" as const, image_url: { url: imageData } }, { type: "text" as const, text: input }]
               : input;
+            const compBaselineProvider = providerName as ProviderName;
             const callResult = await callModel({
-              provider: providerName as ProviderName,
-              ...(providerName === "openai" ? { model: "gpt-5.1" } : {}),
+              provider: compBaselineProvider,
+              model: getDefaultModelForProvider(compBaselineProvider),
               messages: [
-                { role: "system", content: "You are a helpful assistant." },
                 { role: "user", content: userContent },
               ],
-              maxTokens: 4096,
+              maxTokens: 8192,
+              skipInspection: true,
               userApiKey,
             });
             sessionStore.set(sid, { output: callResult.output, loading: false, input });

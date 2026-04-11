@@ -30,18 +30,23 @@ export interface BenchmarkRunResult {
   pipelineAdaptiveIntelligence?: Record<string, unknown> | null;
 }
 
+// BASELINE RULES (non-negotiable — do NOT revert):
+// - NO system prompt: baseline must be raw user message only so the comparison is meaningful
+// - NO hardcoded model: model param is always passed explicitly by the calling harness via
+//   config.baselineModel (see DEFAULT_MODEL_CONFIG / AVAILABLE_MODELS above); the default
+//   parameter is a fallback ONLY for direct test invocations, not for production call paths
+// - skipInspection: true is kept — zero protocol middleware involvement, this is the control group
+// - maxTokens: 8192 to avoid artificial truncation
+// NOTE: This is the benchmark-internal baseline, not the public session baseline.
+// Public session baselines use getDefaultModelForProvider() from providers/index.ts.
 export async function runSinglePass(input: string, model: string = "gpt-4.1"): Promise<string> {
   const result = await callModel({
     provider: "openai",
     model,
     messages: [
-      {
-        role: "system",
-        content: "You are a helpful, thorough analytical assistant. Provide a comprehensive, well-structured response to the user's input. Be specific, cite reasoning, and address multiple dimensions of the problem.",
-      },
       { role: "user", content: input },
     ],
-    maxTokens: 4000,
+    maxTokens: 8192,
     skipInspection: true,
   });
   return result.output;
