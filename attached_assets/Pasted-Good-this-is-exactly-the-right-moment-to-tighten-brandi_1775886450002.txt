@@ -1,0 +1,393 @@
+Good—this is exactly the right moment to tighten branding.
+
+You’ve got a powerful system now. The risk isn’t that it’s weak—it’s that it sounds like a tool instead of something people trust under pressure.
+
+I’m going to treat this like I’m selling it for you.
+
+⸻
+
+First — your anchor line
+
+“For people who need to think harder about hard things, and who can’t afford to be wrong.”
+
+This is strong. But it’s slightly wordy and abstract for a hero.
+
+It works as a positioning statement—but your hero needs to hit faster and harder.
+
+My recommendation: split it into two layers
+
+Hero (punch)
+
+“When you can’t afford to be wrong.”
+
+Subline (context)
+
+Built for people making decisions that actually matter.
+
+OR
+
+For decisions where guessing isn’t good enough.
+
+⸻
+
+Why this matters
+
+Right now your anchor line:
+	•	is thoughtful
+	•	but slightly “explaining itself”
+
+You want:
+	•	immediate tension
+	•	immediate relevance
+	•	immediate clarity of stakes
+
+You’re not selling thinking.
+You’re selling not being wrong when it matters.
+
+⸻
+
+The real branding problem you’re solving
+
+Right now your product risks sounding like:
+
+“a sophisticated AI system with structured phases and analysis layers”
+
+That does NOT sell.
+
+You need to sound like:
+
+“the thing you use when the decision actually matters”
+
+⸻
+
+Core positioning (lock this mentally)
+
+This is your real product:
+	•	not analysis
+	•	not AI
+	•	not reasoning
+
+It is:
+
+decision-grade thinking under pressure
+
+Everything should orbit that.
+
+⸻
+
+Now let’s improve your plan #610
+
+Your plan is solid structurally. I’m going to upgrade it into something that actually converts.
+
+⸻
+
+🔧 Upgrade: What & Why (stronger version)
+
+Replace your current with:
+
+This task aligns all user-facing language with the product’s actual value: helping users make high-stakes decisions with clarity and reduced risk.
+The product must read as a decision system, not an AI tool.
+All copy must remove internal language and instead communicate consequence, pressure, and outcome.
+The user should immediately understand: this is for decisions where being wrong has a cost.
+
+⸻
+
+🔥 Rewrite strategy (this is the key)
+
+Every piece of copy should answer:
+	•	What happens if I’m wrong?
+	•	Why would I trust this over my own thinking?
+	•	What does this protect me from?
+
+If it doesn’t answer one of those, it’s weak.
+
+⸻
+
+Homepage — exact improvement direction
+
+❌ What to avoid
+	•	“advanced analysis”
+	•	“multi-phase system”
+	•	“structured reasoning”
+	•	“intelligent synthesis”
+	•	anything that sounds like a demo
+
+✅ What to say instead
+
+Hero
+
+When you can’t afford to be wrong.
+
+Sub
+
+RESonance breaks down high-stakes decisions, challenges its own conclusions, and shows you exactly where your thinking could fail.
+
+⸻
+
+Add a second punch line (very important)
+
+Right under hero:
+
+“Most answers sound right. This shows you where they’re not.”
+
+That line sells the product.
+
+⸻
+
+Third layer (credibility, not tech)
+
+Before you commit to a decision, see:
+	•	what actually matters
+	•	what you’re missing
+	•	what would change the answer
+
+⸻
+
+Product description rewrite
+
+❌ Current direction (what you’re trying to remove)
+
+“multi-phase analysis system with X steps and Y validation layers”
+
+✅ Replace with:
+
+“RESonance doesn’t give you an answer. It pressure-tests it.”
+
+Then:
+	•	It breaks the decision down into competing outcomes
+	•	It exposes assumptions you didn’t realize you were making
+	•	It shows what would change the answer before you act on it
+
+Finish with:
+
+So you’re not relying on a conclusion you haven’t actually challenged.
+
+⸻
+
+Pricing page — this is where most people mess up
+
+Right now your plan says:
+
+speak to what the user gains
+
+Good. But that’s too vague.
+
+You need to speak to cost of failure.
+
+⸻
+
+Replace typical pricing copy with:
+
+Instead of:
+
+“Access advanced analysis”
+
+Say:
+
+Use this when the decision matters enough to slow down and get it right.
+
+⸻
+
+Add a justification block
+
+People need to justify paying.
+
+Use:
+
+If you’re making decisions like:
+	•	whether to move forward with a deal
+	•	whether to take a role or walk away
+	•	how to handle a situation where there’s no obvious right answer
+
+This is what you use before you commit.
+
+⸻
+
+Onboarding / Invite flow
+
+Right now your plan says “match the same high-stakes register”
+
+Good—but here’s what that actually means:
+
+❌ Don’t say:
+
+“Welcome to the platform”
+
+✅ Say:
+
+“What decision are you trying to get right?”
+
+That’s your onboarding entry.
+
+⸻
+
+Second step
+
+“What makes this hard?”
+
+Now you’re already differentiating from every AI tool.
+
+⸻
+
+Third reinforcement line
+
+“We’re not here to give you a quick answer. We’re here to make sure you’re not missing something before you act.”
+
+That builds trust immediately.
+
+⸻
+
+Session result screens (this is critical)
+
+You didn’t emphasize this enough in the task.
+
+This is where branding either wins or dies.
+
+⸻
+
+Add a consistent header above every answer:
+
+“Here’s what holds up—and what doesn’t.”
+
+OR
+
+“Here’s the decision, pressure-tested.”
+
+⸻
+
+Replace any system language like:
+	•	“analysis complete”
+	•	“phase execution complete”
+
+With:
+
+“This is where the answer is strong—and where it isn’t.”
+
+⸻
+
+Feature description transformation
+
+You already said:
+
+“challenges its own conclusions before you see them”
+
+That’s good.
+
+Let’s sharpen it.
+
+⸻
+
+Before
+
+“adversarial analysis phase”
+
+After
+
+“It tries to break its own answer before you trust it.”
+
+⸻
+
+Before
+
+“multi-layer validation”
+
+After
+
+“It doesn’t stop at the first answer that sounds right.”
+
+⸻
+
+Before
+
+“uncertainty modeling”
+
+After
+
+“It shows you what would change the answer before you act on it.”
+
+⸻
+
+Tone rules (this is critical)
+
+Your tone should be:
+	•	serious, not dramatic
+	•	confident, not hype
+	•	precise, not verbose
+	•	grounded, not technical
+
+You are NOT:
+	•	a startup pitch
+	•	a productivity tool
+	•	a generic AI
+
+You ARE:
+	•	a decision system for when things matter
+
+⸻
+
+Words to ban completely
+
+Remove these from user-facing copy:
+	•	“phase”
+	•	“layer”
+	•	“adaptive”
+	•	“pipeline”
+	•	“model”
+	•	“architecture”
+	•	“framework”
+	•	“system” (use sparingly)
+	•	ALL internal acronyms (you already caught this)
+
+⸻
+
+Words to lean into
+
+Use more of:
+	•	decision
+	•	wrong
+	•	risk
+	•	cost
+	•	assumption
+	•	pressure
+	•	uncertainty
+	•	change
+	•	commit
+	•	consequences
+
+⸻
+
+Final upgrade to your “Done looks like”
+
+Add this:
+	•	The product reads as a decision system, not an AI tool
+	•	The first impression communicates stakes, not features
+	•	Every page answers why being wrong matters here
+	•	A user can explain the product in one sentence:
+“It shows you where your thinking could fail before you act.”
+
+⸻
+
+My blunt sales take
+
+Right now you’re sitting on something that could easily be marketed as:
+
+“a powerful AI reasoning engine”
+
+That’s a crowded, weak category.
+
+This needs to be:
+
+“what you use before you make a decision you can’t take back.”
+
+That is a completely different product in the user’s mind.
+
+⸻
+
+If you want next
+
+I can:
+	•	Rewrite your entire homepage copy top to bottom
+	•	Or rewrite your pricing page to actually convert
+	•	Or align the session output language with the brand tone (this is a big one)
+
+Just tell me which one.
