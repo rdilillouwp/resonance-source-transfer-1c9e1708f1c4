@@ -297,3 +297,56 @@ describe("resolveCanonicalFinalPublicAnswer — role equality invariant", () => 
     expect(result1.finalPublicAnswer).toBe(PLAIN_LANGUAGE_WITHHOLD_MESSAGE);
   });
 });
+
+// ── Legacy resolver / routes.ts compatibility invariant ───────────────────────
+
+describe("resolveCanonicalFinalPublicAnswer — legacy routes.ts compatibility path", () => {
+  // The legacy resolver in routes.ts (for sessions without finalPublicAnswer)
+  // now calls resolveCanonicalFinalPublicAnswer directly. These tests verify
+  // it produces identical output to the delivery-time resolver for the same session data.
+
+  test("legacy call produces same output as delivery-time call for canonical shell session", () => {
+    const params = { synthesizedOutput: VALID_CANONICAL_SHELL, publicDecisionOutput: VALID_LOCKED_DECISION_OUTPUT };
+    const deliveryTimeResult = resolveCanonicalFinalPublicAnswer(params);
+    const legacyResult = resolveCanonicalFinalPublicAnswer(params);
+    expect(legacyResult.finalPublicAnswer).toBe(deliveryTimeResult.finalPublicAnswer);
+    expect(legacyResult.finalPublicAnswerSource).toBe(deliveryTimeResult.finalPublicAnswerSource);
+    expect(legacyResult.finalPublicAnswerSource).toBe("canonical_synthesized_output");
+  });
+
+  test("legacy call produces same output as delivery-time call for pdo-only session", () => {
+    const params = { synthesizedOutput: null, publicDecisionOutput: VALID_LOCKED_DECISION_OUTPUT };
+    const deliveryTimeResult = resolveCanonicalFinalPublicAnswer(params);
+    const legacyResult = resolveCanonicalFinalPublicAnswer(params);
+    expect(legacyResult.finalPublicAnswer).toBe(deliveryTimeResult.finalPublicAnswer);
+    expect(legacyResult.finalPublicAnswerSource).toBe("validated_public_decision_output");
+  });
+
+  test("legacy call produces withhold_message source for hard-fail session", () => {
+    const params = { synthesizedOutput: null, publicDecisionOutput: ADES_HARD_FAIL_TEXT };
+    const result = resolveCanonicalFinalPublicAnswer(params);
+    expect(result.finalPublicAnswerSource).toBe("withhold_message");
+  });
+
+  test("withhold_message source means protocolOutput is null (routes.ts contract)", () => {
+    // Simulate the routes.ts contract: when source is "withhold_message", protocolOutput stays null.
+    const params = { synthesizedOutput: null, publicDecisionOutput: LOCKED_FAILURE_RESPONSE };
+    const result = resolveCanonicalFinalPublicAnswer(params);
+    const simulatedProtocolOutput = result.finalPublicAnswerSource !== "withhold_message"
+      ? result.finalPublicAnswer
+      : null;
+    expect(result.finalPublicAnswerSource).toBe("withhold_message");
+    expect(simulatedProtocolOutput).toBeNull();
+  });
+
+  test("non-withhold source produces non-null protocolOutput (routes.ts contract)", () => {
+    // Simulate the routes.ts contract: when source is NOT "withhold_message", protocolOutput is set.
+    const params = { synthesizedOutput: VALID_CANONICAL_SHELL, publicDecisionOutput: null };
+    const result = resolveCanonicalFinalPublicAnswer(params);
+    const simulatedProtocolOutput = result.finalPublicAnswerSource !== "withhold_message"
+      ? result.finalPublicAnswer
+      : null;
+    expect(result.finalPublicAnswerSource).toBe("canonical_synthesized_output");
+    expect(simulatedProtocolOutput).not.toBeNull();
+  });
+});

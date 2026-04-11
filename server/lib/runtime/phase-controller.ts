@@ -38,7 +38,7 @@ import { createActiveModeFromAI, shouldSkipGoalValidation, shouldSkipEcpe, shoul
 import { DECISION_OVERRIDE_ALLOWED_FAMILIES, DECISION_OVERRIDE_ROUTE_PROFILE } from "./inevitability-evaluator";
 import { PHASE_FAMILY_REGISTRY, type PhaseFamily } from "./decision-route-authority";
 import { validateLockedFormat, runLockedOutputGates, LOCKED_FAILURE_RESPONSE } from "./decision-serializers";
-import { PLAIN_LANGUAGE_WITHHOLD_MESSAGE } from "./ades-containment";
+import { PLAIN_LANGUAGE_WITHHOLD_MESSAGE, buildWithholdArtifact } from "./ades-containment";
 import { canonicalizeDominantConstraint } from "./synthesis-correction-layer";
 import { routeCognitiveIntensity, shouldBypassCognitiveLayer, type CognitiveRouterResult } from "./cognitive-router";
 import { buildProblemModel, formatProblemModelForContext, type ProblemModel } from "./cognitive-model-builder";
@@ -1777,14 +1777,24 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
         await storage.updateSessionAdaptiveIntelligence(sessionId, { publicDecisionOutput: adesPublicOutput });
         console.log(`[ADES] Session ${sessionId}: publicDecisionOutput repaired in ${publicEnforcement.attempts} attempt(s)`);
       } else if (!publicEnforcement.passed && publicEnforcement.hardFailCap && !publicEnforcement.adesRecovery) {
-        // TASK #613: ADES hard-fail text must NEVER be written to publicDecisionOutput.
-        // Clear the field so the delivery gate naturally blocks with "no structured
-        // publicDecisionOutput" → failed_structural → WithheldStatePanel (correct path).
-        console.error(`[ADES] Session ${sessionId}: publicDecisionOutput ADES hard-fail cap — clearing field to trigger delivery gate block (withhold path). Failed checks: ${publicEnforcement.failedChecks.join(", ") || "unknown"}`);
+        // TASK #613: ADES hard-fail — route through buildWithholdArtifact (withhold infrastructure).
+        // The withhold artifact is the ONLY acceptable output on this path. ADES hard-fail text
+        // must NEVER be written to publicDecisionOutput.
+        // Steps:
+        //   1. Build the withhold artifact (logs the enum reason internally — no user data in logs).
+        //   2. Set outputStatus="withheld" in the DB session record BEFORE the delivery gate runs.
+        //      updateSessionStatus("failed") preserves an existing non-null outputStatus value,
+        //      so the delivery gate's "failed" transition will keep "withheld" intact.
+        //   3. Clear publicDecisionOutput to "" so the delivery gate fails naturally with
+        //      "no structured publicDecisionOutput" → deliveryState="failed_structural".
+        const hardFailReason = `ADES hard-fail: ${publicEnforcement.failedChecks.join(", ") || "unknown"} after ${publicEnforcement.attempts} attempt(s)`;
+        console.error(`[ADES] Session ${sessionId}: publicDecisionOutput ADES hard-fail cap — routing through withhold infrastructure. ${hardFailReason}`);
+        buildWithholdArtifact("ades_blocking_state");
+        await storage.updateSessionFinalizationStatus(sessionId, "failed", "withheld", hardFailReason);
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           publicDecisionOutput: "",
           adesHardFailBlockedPublicDecisionAt: Date.now(),
-          adesHardFailReason: `Failed checks: ${publicEnforcement.failedChecks.join(", ") || "unknown"} after ${publicEnforcement.attempts} attempt(s)`,
+          adesHardFailReason: hardFailReason,
         });
       } else if (!publicEnforcement.passed && publicEnforcement.hardFailCap && publicEnforcement.adesRecovery) {
         console.log(`[ADES] Session ${sessionId}: publicDecisionOutput hard-fail with adesRecovery — scenario-split output retained`);

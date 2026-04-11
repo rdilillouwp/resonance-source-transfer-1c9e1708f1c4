@@ -26,7 +26,7 @@ const CATEGORY_ORDER_SERVER = ["READING", "ANALYSIS", "STRUCTURE", "REVIEW", "QU
 import { z } from "zod";
 import { readFileSync } from "fs";
 import { join } from "path";
-import { advanceSession } from "./lib/runtime/phase-controller";
+import { advanceSession, resolveCanonicalFinalPublicAnswer } from "./lib/runtime/phase-controller";
 import { extractInvariantStructure, getStructureBlocks, lockAllBlocks, scheduleCleanup, setInteractionSignal, getInteractionSignal } from "./lib/runtime/structure-stream";
 import { testTimingStore } from "./lib/runtime/test-mode-executor";
 const activeAdminTestRuns = new Set<string>();
@@ -13325,73 +13325,20 @@ Be specific about content differences, not process details. Do not mention inter
           protocolOutput = nativeFinalAnswer;
         } else {
           // TASK #613 Task 4: Compatibility resolver for legacy sessions that predate
-          // finalPublicAnswer. Apply the same validated resolver logic at serialization time.
-          // Never revive hard-fail or LOCKED_FAILURE_RESPONSE content.
-          const legacySynth = session.synthesizedOutput || null;
-          const legacyPdo = typeof aiData.publicDecisionOutput === "string"
-            ? (aiData.publicDecisionOutput as string)
-            : null;
-
-          const ADES_HARD_FAIL_SENTINEL = "Output cannot be delivered — enforcement failure";
-          const LOCKED_FAILURE_PREFIX = "We couldn't produce a verified decision for this input.";
-          const ADES_CONTAMINATION_RE = /ades_ok|ades_blocking_withhold_required|\[ades\]|internal_enforcement_diagnostic/i;
-
-          // 1. Prefer validated canonical synthesized shell
-          if (legacySynth && typeof legacySynth === "string") {
-            const synth = legacySynth.trim();
-            const hasShellMarkers =
-              synth.includes("<!-- BLOCK_CORE_READ -->") &&
-              synth.includes("<!-- /BLOCK_CORE_READ -->") &&
-              synth.includes("<!-- BLOCK_FULL_ANALYSIS -->") &&
-              synth.includes("<!-- /BLOCK_FULL_ANALYSIS -->") &&
-              synth.includes("<!-- BLOCK_CONFIDENCE -->") &&
-              synth.includes("<!-- /BLOCK_CONFIDENCE -->") &&
-              synth.includes("<!-- BLOCK_DEEP_VIEW -->") &&
-              synth.includes("<!-- /BLOCK_DEEP_VIEW -->");
-            const safeToDisplay = isSynthesizedOutputSafeToDisplay(synth);
-            const contaminated = ADES_CONTAMINATION_RE.test(synth);
-            if (hasShellMarkers && safeToDisplay && !contaminated) {
-              protocolOutput = sanitizeProtocolOutput(synth);
-            }
+          // finalPublicAnswer. Delegates to the same strict resolveCanonicalFinalPublicAnswer
+          // used at delivery time — guarantees identical validation stack for all sessions.
+          // Never revives hard-fail or LOCKED_FAILURE_RESPONSE content.
+          const legacyResolved = resolveCanonicalFinalPublicAnswer({
+            synthesizedOutput: session.synthesizedOutput || null,
+            publicDecisionOutput: typeof aiData.publicDecisionOutput === "string"
+              ? (aiData.publicDecisionOutput as string)
+              : null,
+          });
+          resolvedFinalPublicAnswerSource = legacyResolved.finalPublicAnswerSource;
+          if (legacyResolved.finalPublicAnswerSource !== "withhold_message") {
+            protocolOutput = sanitizeProtocolOutput(legacyResolved.finalPublicAnswer);
           }
-
-          // 2. Fall back to validated public decision serializer output
-          if (!protocolOutput && legacyPdo) {
-            const pdo = legacyPdo.trim();
-            const isHardFail = pdo.includes(ADES_HARD_FAIL_SENTINEL);
-            const isLockedFailure = pdo.startsWith(LOCKED_FAILURE_PREFIX);
-            const contaminated = ADES_CONTAMINATION_RE.test(pdo);
-            if (!isHardFail && !isLockedFailure && !contaminated && pdo.length > 30) {
-              protocolOutput = pdo;
-            }
-          }
-
-          // 3. Safe synthesized output without canonical markers (non-decision legacy)
-          if (!protocolOutput && legacySynth && isSynthesizedOutputSafeToDisplay(legacySynth)) {
-            const synth = legacySynth.trim();
-            const contaminated = ADES_CONTAMINATION_RE.test(synth);
-            if (!contaminated) {
-              protocolOutput = sanitizeProtocolOutput(synth);
-            }
-          }
-          // 4. null — withhold path controls output (withheld/failed_structural outputStatus)
-        }
-
-        // Admin-only fallback: show last phase_passed log during finalizing state
-        if (!protocolOutput && isAdmin) {
-          if (status === "finalizing") {
-            const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
-            if (passedLogs.length > 0) {
-              const lastPassedLog = passedLogs[passedLogs.length - 1];
-              protocolOutput = sanitizeProtocolOutput((lastPassedLog.output || "").slice(0, 50000));
-            }
-          } else {
-            const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
-            const lastPassedLog = passedLogs[0];
-            if (lastPassedLog?.output) {
-              protocolOutput = sanitizeProtocolOutput(lastPassedLog.output.slice(0, 50000));
-            }
-          }
+          // null — withhold path controls output (withheld/failed_structural outputStatus)
         }
       }
       const derivedFinalStatus = session.finalStatus || null;
