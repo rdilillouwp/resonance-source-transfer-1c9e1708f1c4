@@ -250,9 +250,9 @@ export function CertificationSeal({
   const subtitleText = isCertified
     ? (data.reportSummary || "Strong result — safe to act")
     : isAdvisoryOnly
-    ? "Quality gate failed — do not rely on this output without expert review"
+    ? "Lower confidence than usual — treat conclusions as directional, not definitive"
     : isOutputWithheld
-    ? "Some output was withheld; review may be needed before acting"
+    ? "Output not available for this session — try running a new analysis"
     : isOutputMissing || isOutputPartial || isKnowledgeGap
     ? "Analysis is still pending completion"
     : isCompletedNeedsReview

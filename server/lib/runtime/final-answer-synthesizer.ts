@@ -64,6 +64,7 @@ export interface SynthesisResult {
   finalIntentCoveragePass?: boolean;
   crossDomainContaminationFailed?: boolean;
   contradictionFlags?: ContradictionFlag[];
+  canonicalShellValid?: boolean;
 }
 
 interface QualityCheckResult {
@@ -1387,7 +1388,78 @@ This is a CONTINUOUS MONITORING SYSTEM.
 If this reads like a report → FAIL
 If this reads like a live operational dashboard → PASS`;
 
-const SYNTHESIS_SYSTEM_PROMPT = "You are a high-fidelity cognitive translator. You convert multi-phase analytical reasoning into precise, decisive final answers. You never expose internal process details. You prioritize the strongest conclusion over comprehensive coverage. You never apply templates. You match output shape to question shape.";
+const SYNTHESIS_SYSTEM_PROMPT = "You are a high-fidelity cognitive translator. You convert multi-phase analytical reasoning into precise, decisive final answers. You never expose internal process details. You prioritize the strongest conclusion over comprehensive coverage. You match output shape to question shape.";
+
+const CANONICAL_RESPONSE_SHELL = `OUTPUT STRUCTURE REQUIREMENT (MANDATORY — EVERY RESPONSE):
+
+Structure your final output using EXACTLY these four delimiter-marked blocks. All delimiters must appear on their own line. No exceptions.
+
+<!-- BLOCK_CORE_READ -->
+BOTTOM LINE
+[The core conclusion in 2–4 sentences. State the answer directly. Include the primary reason it is correct. Include the main consequence of acting on it. No hedging, no softening, no conditional framing unless the condition is the core of the answer.]
+
+WHAT MATTERS MOST
+[3–5 decision-driver bullets — the factors that actually determine the outcome. Each bullet names one specific factor and states why it matters. Use "- " prefix for each bullet. Do NOT use prose paragraphs here. Example:
+- [Factor]: [Why it determines the outcome]
+- [Factor]: [Why it determines the outcome]]
+
+WHERE THIS GETS UNSTABLE
+[The specific condition or assumption under which this analysis breaks or becomes unreliable. 1–3 sentences. Name the condition exactly — do not speak in generalities.]
+
+WHEN THE ANSWER CHANGES
+[The exact trigger — a specific event, data point, or threshold — that would reverse or materially shift the conclusion. 1–3 sentences. Be specific about what would have to be true for the answer to differ.]
+<!-- /BLOCK_CORE_READ -->
+
+<!-- BLOCK_FULL_ANALYSIS -->
+[Full analytical content here — substantive reasoning, depth appropriate to question complexity.
+ This section must NOT repeat what was in Core Read.
+ This section is non-redundant: no paraphrasing of the Core Read conclusions.
+ Route-aware: for decisional questions include decision logic and risk analysis; for factual questions be concise; for strategic questions address the leverage point; for creative/psychological use appropriate voice.
+ Minimum 4 substantive sentences of real analysis if this is a decisional or strategic question.
+ No section headers that repeat BLOCK_CORE_READ fields.]
+<!-- /BLOCK_FULL_ANALYSIS -->
+
+<!-- BLOCK_CONFIDENCE -->
+[Plain-language confidence and fragility statement.
+ State what the analysis can be trusted on, and where it is most fragile.
+ No technical terminology. No jargon. Write as if explaining to the person making the decision.
+ 2-4 sentences maximum.]
+<!-- /BLOCK_CONFIDENCE -->
+
+<!-- BLOCK_DEEP_VIEW -->
+[Extended depth content: supporting evidence, additional context, edge cases, cross-implications.
+ This is the deepest layer — include everything that adds value but isn't essential to the Core Read or Full Analysis.
+ This block will be collapsed by default in the UI — write accordingly: it should reward readers who want maximum depth, not repeat what's already above.
+ No minimum length requirement — can be empty if nothing substantive to add.]
+<!-- /BLOCK_DEEP_VIEW -->
+
+ABSOLUTE REQUIREMENTS FOR CANONICAL SHELL:
+- All four block markers MUST appear in every output, in order
+- BLOCK_CORE_READ must always appear first
+- BOTTOM LINE, WHAT MATTERS MOST, WHERE THIS GETS UNSTABLE, and WHEN THE ANSWER CHANGES must all appear inside BLOCK_CORE_READ
+- BLOCK_FULL_ANALYSIS must not repeat or paraphrase BLOCK_CORE_READ — it extends and deepens
+- BLOCK_CONFIDENCE uses plain human language — no analytical jargon
+- BLOCK_DEEP_VIEW is for extended depth only — not a summary
+
+BANNED CHATBOT PHRASES (never use in any block):
+- "Based on the information provided"
+- "Based on your input"
+- "It appears that"
+- "In conclusion"
+- "To summarize"
+- "I hope this helps"
+- "As an AI"
+- "It's worth noting that"
+- "It is important to note"
+- "There are several factors"
+- "Generally speaking"
+- "In today's world"
+
+BANNED INTERNAL LANGUAGE (never use in any block):
+- enforcement, contradiction scan, quality gate, route family, pipeline
+- ADES, CDL, synthesis layer, phase output, decision engine
+- "the system", "the protocol", "analysis process", "our analysis"`;
+
 
 function buildInteractionWeighting(signal: string | null | undefined): string {
   if (!signal) return "";
@@ -1403,41 +1475,46 @@ function buildInteractionWeighting(signal: string | null | undefined): string {
 }
 
 function buildFormatDirective(shape: QuestionShape): string {
+  const canonicalNote = `NOTE: These content directives govern WHAT to say and HOW to reason. They are overridden by the CANONICAL RESPONSE SHELL below, which governs the mandatory four-block output structure. The canonical shell is required regardless of question shape.`;
+
   switch (shape) {
     case "factual":
       return `OUTPUT FORMAT DIRECTIVE — FACTUAL:
-Answer directly. No section headers. No forced structure. No decision framework. No adversarial self-attack. No baseline comparison.
-If the answer is one sentence, output one sentence. Add at most one sentence of essential context if it materially improves understanding.
-Do NOT expand into analysis, advice, or structured sections. The user asked a factual question — give a factual answer.`;
+${canonicalNote}
+Answer directly. No decision framework language. No adversarial self-attack. No baseline comparison.
+If the factual answer is brief, keep it brief — but still place it inside the canonical four-block structure. The Core Read Bottom Line delivers the direct answer; the Full Analysis block provides essential context only.
+Do NOT expand into unsolicited advice or structured decision sections beyond what the canonical shell provides.`;
 
     case "decisional":
       return `OUTPUT FORMAT DIRECTIVE — DECISIONAL:
-This is a decision question. Structure the output around the decision:
+${canonicalNote}
+This is a decision question. Inside the Full Analysis block, structure the content around the decision:
 - Lead with a clear, unambiguous recommendation or decision
 - Include the key risk or failure condition
 - Include counterarguments or adversarial reasoning where relevant
 - Include actionable next steps
-Section headers are appropriate here. Use them to organize the decision, risks, and actions.
 Do NOT hedge the conclusion if reasoning supports a direction.`;
 
     case "creative":
       return `OUTPUT FORMAT DIRECTIVE — CREATIVE/INTERPRETIVE:
-This is a creative or interpretive input. Use flowing prose — no rigid section headers, no decision framework, no adversarial self-attack sections, no baseline comparison.
-Let the response breathe. Engage the ideas with genuine thought and voice.
-Do NOT force the output into a decision template. Do NOT add "DECISION:", "PRIMARY RISK:", or "NEXT 3 ACTIONS:" sections.
-Match the register and form to what the question calls for.`;
+${canonicalNote}
+This is a creative or interpretive input. Inside the Full Analysis block, use flowing prose — no rigid decision framework, no adversarial self-attack sections, no baseline comparison forced in.
+Engage the ideas with genuine thought and voice. Match the register and form to what the question calls for.
+Do NOT add "DECISION:", "PRIMARY RISK:", or "NEXT 3 ACTIONS:" sub-sections inside the analysis.`;
 
     case "strategic":
       return `OUTPUT FORMAT DIRECTIVE — STRATEGIC:
-This is a strategic question. Use sections only where they add clarity — do not force a fixed template.
+${canonicalNote}
+This is a strategic question. Inside the Full Analysis block, use sections only where they add clarity — do not force a fixed sub-template.
 Include only the sections that the analysis actually produced meaningful content for.
 Lead with the primary leverage point or strategic insight. Deprioritize secondary factors.
-Do NOT include empty or filler sections. Do NOT force adversarial self-attack or baseline comparison sections unless they emerged naturally from the analysis.`;
+Do NOT include empty or filler sub-sections.`;
 
     case "psychological":
       return `OUTPUT FORMAT DIRECTIVE — PSYCHOLOGICAL:
-This is a psychological question. Name the underlying dynamic directly. Avoid generic self-help advice and cliché patterns.
-Use prose, not rigid sections. Do NOT force a decision framework, adversarial self-attack, or baseline comparison.
+${canonicalNote}
+This is a psychological question. Inside the Full Analysis block, name the underlying dynamic directly. Avoid generic self-help advice and cliché patterns.
+Use prose, not rigid sub-sections. Do NOT force a decision framework, adversarial self-attack, or baseline comparison inside the analysis.
 The output should feel like insight, not a consultant's deliverable.`;
 
     default:
@@ -1514,8 +1591,10 @@ Detect narrative bias: "miss the window", "now or never", "this is how winners t
 RULE 8 — FINAL INTEGRITY:
 Before returning: verify (1) DECISION aligns with top constraint, (2) not driven by opportunity bias, (3) PRIMARY RISK matches constraint, (4) no contradiction between reasoning and decision. If any fail → regenerate.
 
+${CANONICAL_RESPONSE_SHELL}
+
 YOUR TASK:
-Extract the strongest conclusions from the deep analysis. Output ONLY the final answer. No process explanation. No meta-commentary. Let the shape of the question determine the shape of the answer.
+Extract the strongest conclusions from the deep analysis. Use the canonical four-block structure above. Let the shape of the question determine the depth and voice — the structure is mandatory, the content adapts.
 
 MULTI-INTENT PRESERVATION (MANDATORY):
 If the user's prompt contains multiple required tasks, questions, or evaluation demands, the final answer must address all of them. Do not answer only the first request and ignore the rest. Missing a required part of the prompt is a failure. Preserve prioritization, but do not omit explicit requested components. If the user asks for a decision, critique of a baseline answer, adversarial filtering, self-critique, and final judgment, all must appear. Do not collapse a multi-part evaluator prompt into a single-part answer.
@@ -1612,7 +1691,9 @@ ${phaseContent.slice(0, 20000)}
 STANDARD AI RESPONSE (for reference):
 ${input.standardOutput.slice(0, 4000)}
 ${interactionBlock}
-Extract the strongest conclusions. Output ONLY the final answer. No template. No fixed sections. No filler. Match output shape to question shape.
+${CANONICAL_RESPONSE_SHELL}
+
+Extract the strongest conclusions. Use the canonical four-block structure. Let question shape determine depth and voice.
 
 MULTI-INTENT PRESERVATION (MANDATORY):
 If the user's prompt contains multiple required tasks, questions, or evaluation demands, the final answer must address all of them. Do not answer only the first request and ignore the rest. Preserve prioritization, but do not omit explicit requested components.
@@ -1668,7 +1749,9 @@ FALLBACK-SPECIFIC INSTRUCTIONS:
 - Do NOT acknowledge that this is a fallback or that context is limited. The user sees only your output.
 - Maintain the same analytical voice as a full synthesis — no shift toward generic summarization.
 
-Output ONLY the final answer. No template. No fixed section headers. No filler. No generic content. Prioritize the strongest conclusion. Match output length and shape to what the question actually needs.
+${CANONICAL_RESPONSE_SHELL}
+
+Use the canonical four-block structure above. Prioritize the strongest conclusion. Match depth to what the question actually needs.
 
 MULTI-INTENT PRESERVATION (MANDATORY):
 If the user's prompt contains multiple required tasks, questions, or evaluation demands, the final answer must address all of them. Do not answer only the first request and ignore the rest. Preserve prioritization, but do not omit explicit requested components.
@@ -1715,7 +1798,9 @@ FAILSAFE-SPECIFIC INSTRUCTIONS:
 - Avoid AI-isms: do not say "it's important to note", "there are several factors", "it depends on context", or similar hedging phrases.
 - Your answer must feel like it was written by someone who deeply analyzed the question — because the analysis was done, only the prior synthesis failed.
 
-Identify the most important thing to say. Say it. Remove everything that doesn't materially improve understanding. Match output length to question complexity.
+${CANONICAL_RESPONSE_SHELL}
+
+Identify the most important thing to say. Put it in the Core Read block. Extend and deepen it in the Full Analysis block. Be plain in the Confidence block. Add depth in Deep View if warranted.
 
 MULTI-INTENT PRESERVATION (MANDATORY):
 If the user's prompt contains multiple required tasks, questions, or evaluation demands, the final answer must address all of them. Do not answer only the first request and ignore the rest. Preserve prioritization, but do not omit explicit requested components.
@@ -5397,6 +5482,158 @@ async function applyFinalIntentGuard(
       }
     } else {
       console.log(`[SYNTHESIS] Skipping hard override and decision stack — question shape is "${questionShape}" (not decisional)`);
+    }
+  }
+
+  if (currentResult.synthesizedOutput) {
+    const output = currentResult.synthesizedOutput;
+    const hasBlockCoreRead = output.includes("<!-- BLOCK_CORE_READ -->");
+    const hasBlockFullAnalysis = output.includes("<!-- BLOCK_FULL_ANALYSIS -->");
+    const hasBlockConfidence = output.includes("<!-- BLOCK_CONFIDENCE -->");
+    const hasBlockDeepView = output.includes("<!-- BLOCK_DEEP_VIEW -->");
+    const allBlocksPresent = hasBlockCoreRead && hasBlockFullAnalysis && hasBlockConfidence && hasBlockDeepView;
+
+    if (!allBlocksPresent) {
+      const missingBlocks = [
+        !hasBlockCoreRead ? "BLOCK_CORE_READ" : null,
+        !hasBlockFullAnalysis ? "BLOCK_FULL_ANALYSIS" : null,
+        !hasBlockConfidence ? "BLOCK_CONFIDENCE" : null,
+        !hasBlockDeepView ? "BLOCK_DEEP_VIEW" : null,
+      ].filter(Boolean).join(", ");
+      console.log(`[CANONICAL-SHELL] VALIDATION FAILURE — output missing required block markers: ${missingBlocks}`);
+      currentResult = {
+        ...currentResult,
+        qualityPass: false,
+        canonicalShellValid: false,
+        synthesisFailureReason: `Canonical shell blocks missing: ${missingBlocks}`,
+      };
+    } else {
+      const coreReadMatch = output.match(/<!--\s*BLOCK_CORE_READ\s*-->([\s\S]*?)<!--\s*\/BLOCK_CORE_READ\s*-->/);
+      const coreRaw = coreReadMatch ? coreReadMatch[1].trim() : "";
+
+      const CORE_FIELD_LABELS = ["BOTTOM LINE", "WHAT MATTERS MOST", "WHERE THIS GETS UNSTABLE", "WHEN THE ANSWER CHANGES"];
+      function extractCoreField(label: string, rawText: string): string | null {
+        const lines = rawText.split("\n");
+        let found = false;
+        const collected: string[] = [];
+        for (let i = 0; i < lines.length; i++) {
+          const trimmed = lines[i].trim().toUpperCase();
+          if (trimmed === label.toUpperCase() || trimmed === label.toUpperCase() + ":") {
+            found = true;
+            continue;
+          }
+          if (found) {
+            if (CORE_FIELD_LABELS.some(fl => trimmed === fl || trimmed === fl + ":")) break;
+            collected.push(lines[i]);
+          }
+        }
+        if (!found || collected.length === 0) return null;
+        const cleaned = collected.join("\n").trim();
+        return cleaned.length > 0 ? cleaned : null;
+      }
+
+      const bottomLine = extractCoreField("BOTTOM LINE", coreRaw);
+      const whatMattersMost = extractCoreField("WHAT MATTERS MOST", coreRaw);
+      const whereUnstable = extractCoreField("WHERE THIS GETS UNSTABLE", coreRaw);
+      const whenChanges = extractCoreField("WHEN THE ANSWER CHANGES", coreRaw);
+      const allFieldsPresent = Boolean(bottomLine && whatMattersMost && whereUnstable && whenChanges);
+
+      if (!allFieldsPresent) {
+        const missingFields = [
+          !bottomLine ? "BOTTOM LINE" : null,
+          !whatMattersMost ? "WHAT MATTERS MOST" : null,
+          !whereUnstable ? "WHERE THIS GETS UNSTABLE" : null,
+          !whenChanges ? "WHEN THE ANSWER CHANGES" : null,
+        ].filter(Boolean).join(", ");
+        console.log(`[CANONICAL-SHELL] VALIDATION FAILURE — BLOCK_CORE_READ missing required fields: ${missingFields}`);
+        currentResult = {
+          ...currentResult,
+          qualityPass: false,
+          canonicalShellValid: false,
+          synthesisFailureReason: `Core Read fields missing: ${missingFields}`,
+        };
+      } else {
+        const bottomLineSentences = (bottomLine!.match(/[^.!?]+[.!?]+/g) || []).length;
+        const wmBulletLines = whatMattersMost!.match(/^\s*[-•*]\s+/gm);
+        const wmBullets = wmBulletLines ? wmBulletLines.length : whatMattersMost!.split("\n").filter(l => l.trim().length > 0).length;
+        const structureFailures: string[] = [];
+        if (bottomLineSentences > 0 && bottomLineSentences < 2) {
+          structureFailures.push(`BOTTOM LINE: ${bottomLineSentences} sentence (spec requires 2-4)`);
+        }
+        if (wmBullets > 0 && wmBullets < 3) {
+          structureFailures.push(`WHAT MATTERS MOST: ${wmBullets} items (spec requires 3-5)`);
+        }
+        if (structureFailures.length > 0) {
+          console.log(`[CANONICAL-SHELL] STRUCTURE VALIDATION FAILURE — Core Read spec not met: ${structureFailures.join("; ")}`);
+          currentResult = {
+            ...currentResult,
+            qualityPass: false,
+            canonicalShellValid: false,
+            synthesisFailureReason: `Core Read structure insufficient: ${structureFailures.join("; ")}`,
+          };
+        } else {
+          currentResult = { ...currentResult, canonicalShellValid: true };
+        }
+      }
+    }
+  }
+
+  if (currentResult.synthesizedOutput) {
+    const BANNED_CHATBOT_PHRASES_RUNTIME: [RegExp, string][] = [
+      [/Based on the information provided[,.]?\s*/gi, ""],
+      [/Based on your input[,.]?\s*/gi, ""],
+      [/\bIt appears that\b/gi, ""],
+      [/\bIn conclusion[,.]?\s*/gi, ""],
+      [/\bTo summarize[,:]?\s*/gi, ""],
+      [/\bI hope this helps\.?\s*/gi, ""],
+      [/\bAs an AI[,.]?\s*/gi, ""],
+      [/\bIt's worth noting that\s*/gi, ""],
+      [/\bIt is important to note that\s*/gi, ""],
+      [/\bThere are several factors\b/gi, "There are factors"],
+      [/\bGenerally speaking[,.]?\s*/gi, ""],
+      [/\bIn today's world[,.]?\s*/gi, ""],
+    ];
+    const BANNED_INTERNAL_TERMS_RUNTIME: [RegExp, string][] = [
+      [/\bcontradiction scan\b/gi, "review"],
+      [/\bquality gate\b/gi, "review"],
+      [/\broute family\b/gi, "category"],
+      [/\broute profile\b/gi, "question type"],
+      [/\bsynthesis layer\b/gi, "analysis"],
+      [/\bphase output\b/gi, "analysis output"],
+      [/\bdecision engine\b/gi, "analysis"],
+      [/\bthe protocol\b/gi, "this analysis"],
+      [/\banalysis process\b/gi, "analysis"],
+      [/\bour analysis\b/gi, "this analysis"],
+      [/\bADES\b/g, "the analysis"],
+      [/\bCDL\b/g, "the analysis"],
+      [/\bpipeline\b/gi, "analysis"],
+      [/\benforcement layer\b/gi, "check"],
+      [/\bthe system\b/gi, "this tool"],
+      [/\bAI model\b/gi, "AI"],
+      [/\bunderying model\b/gi, "underlying analysis"],
+      [/\bmodel architecture\b/gi, "analysis approach"],
+      [/\bphase [0-9]+\b/gi, "step"],
+    ];
+
+    let sanitized = currentResult.synthesizedOutput;
+    let bannedPhraseFound = false;
+
+    for (const [pattern, replacement] of BANNED_CHATBOT_PHRASES_RUNTIME) {
+      if (pattern.test(sanitized)) {
+        sanitized = sanitized.replace(pattern, replacement);
+        bannedPhraseFound = true;
+      }
+    }
+    for (const [pattern, replacement] of BANNED_INTERNAL_TERMS_RUNTIME) {
+      if (pattern.test(sanitized)) {
+        sanitized = sanitized.replace(pattern, replacement);
+        bannedPhraseFound = true;
+      }
+    }
+
+    if (bannedPhraseFound) {
+      console.log(`[CANONICAL-SHELL] Banned phrases detected and stripped from synthesized output`);
+      currentResult = { ...currentResult, synthesizedOutput: sanitized };
     }
   }
 

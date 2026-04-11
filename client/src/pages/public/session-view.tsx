@@ -315,6 +315,343 @@ function parseDepthPreview(text: string | null): { cleanOutput: string; depthBul
   return { cleanOutput, depthBullets: bullets };
 }
 
+// ─── CANONICAL SHELL PARSING ─────────────────────────────────────────────────
+
+interface CanonicalCoreRead {
+  bottomLine: string | null;
+  whatMattersMost: string | null;
+  whereUnstable: string | null;
+  whenChanges: string | null;
+}
+
+interface CanonicalShell {
+  hasCoreRead: boolean;
+  coreRead: CanonicalCoreRead;
+  fullAnalysis: string | null;
+  confidence: string | null;
+  deepView: string | null;
+  rawOutput: string;
+}
+
+function parseCanonicalShell(text: string | null): CanonicalShell | null {
+  if (!text) return null;
+
+  const coreReadMatch = text.match(/<!--\s*BLOCK_CORE_READ\s*-->([\s\S]*?)<!--\s*\/BLOCK_CORE_READ\s*-->/);
+  const fullAnalysisMatch = text.match(/<!--\s*BLOCK_FULL_ANALYSIS\s*-->([\s\S]*?)<!--\s*\/BLOCK_FULL_ANALYSIS\s*-->/);
+  const confidenceMatch = text.match(/<!--\s*BLOCK_CONFIDENCE\s*-->([\s\S]*?)<!--\s*\/BLOCK_CONFIDENCE\s*-->/);
+  const deepViewMatch = text.match(/<!--\s*BLOCK_DEEP_VIEW\s*-->([\s\S]*?)<!--\s*\/BLOCK_DEEP_VIEW\s*-->/);
+
+  if (!coreReadMatch || !fullAnalysisMatch || !confidenceMatch || !deepViewMatch) return null;
+
+  const coreRaw = coreReadMatch[1].trim();
+
+  function extractField(label: string, rawText: string): string | null {
+    const lines = rawText.split("\n");
+    let found = false;
+    const collected: string[] = [];
+    const fieldLabels = ["BOTTOM LINE", "WHAT MATTERS MOST", "WHERE THIS GETS UNSTABLE", "WHEN THE ANSWER CHANGES"];
+    for (let i = 0; i < lines.length; i++) {
+      const trimmed = lines[i].trim().toUpperCase();
+      if (trimmed === label.toUpperCase() || trimmed === label.toUpperCase() + ":") {
+        found = true;
+        continue;
+      }
+      if (found) {
+        if (fieldLabels.some(fl => trimmed === fl || trimmed === fl + ":")) break;
+        collected.push(lines[i]);
+      }
+    }
+    if (!found || collected.length === 0) return null;
+    const cleaned = collected.join("\n").trim();
+    return cleaned.length > 0 ? cleaned : null;
+  }
+
+  const bottomLine = extractField("BOTTOM LINE", coreRaw);
+  const whatMattersMost = extractField("WHAT MATTERS MOST", coreRaw);
+  const whereUnstable = extractField("WHERE THIS GETS UNSTABLE", coreRaw);
+  const whenChanges = extractField("WHEN THE ANSWER CHANGES", coreRaw);
+
+  if (!bottomLine || !whatMattersMost || !whereUnstable || !whenChanges) return null;
+
+  const fullAnalysisContent = fullAnalysisMatch[1].trim();
+  const confidenceContent = confidenceMatch[1].trim();
+
+  if (!fullAnalysisContent || !confidenceContent) return null;
+
+  return {
+    hasCoreRead: true,
+    coreRead: { bottomLine, whatMattersMost, whereUnstable, whenChanges },
+    fullAnalysis: fullAnalysisContent,
+    confidence: confidenceContent,
+    deepView: deepViewMatch ? deepViewMatch[1].trim() || null : null,
+    rawOutput: text,
+  };
+}
+
+// ─── CANONICAL BLOCK RENDERERS ────────────────────────────────────────────────
+
+function CoreReadBlock({ shell }: { shell: CanonicalShell }) {
+  const { coreRead } = shell;
+  const fields: { label: string; value: string | null; testId: string; accent: string }[] = [
+    { label: "Bottom Line", value: coreRead.bottomLine, testId: "core-bottom-line", accent: "#00e5ff" },
+    { label: "What Matters Most", value: coreRead.whatMattersMost, testId: "core-what-matters", accent: "rgba(0,229,255,0.75)" },
+    { label: "Where This Gets Unstable", value: coreRead.whereUnstable, testId: "core-unstable", accent: "rgba(255,191,0,0.85)" },
+    { label: "When the Answer Changes", value: coreRead.whenChanges, testId: "core-when-changes", accent: "rgba(239,68,68,0.8)" },
+  ];
+
+  return (
+    <div
+      className="rounded-xl overflow-hidden mb-5"
+      style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.22)" }}
+      data-testid="block-core-read"
+    >
+      <div
+        className="px-5 py-3 flex items-center gap-2"
+        style={{ borderBottom: "1px solid rgba(0,229,255,0.12)", background: "rgba(0,229,255,0.05)" }}
+      >
+        <Brain className="w-4 h-4" style={{ color: "#00e5ff" }} />
+        <span className="font-orbitron text-sm tracking-[0.15em] font-bold" style={{ color: "rgba(0,229,255,0.95)" }}>
+          Core Read
+        </span>
+        <span
+          className="ml-auto text-[10px] px-2 py-0.5 rounded-full uppercase tracking-widest"
+          style={{ background: "rgba(0,229,255,0.08)", color: "rgba(0,229,255,0.5)", border: "1px solid rgba(0,229,255,0.12)" }}
+        >
+          Always first
+        </span>
+      </div>
+      <div className="divide-y" style={{ borderColor: "rgba(0,229,255,0.07)" }}>
+        {fields.map(({ label, value, testId, accent }) => {
+          if (!value) return null;
+          const lines = value.split("\n").filter(l => l.trim().length > 0);
+          const isList = lines.some(l => /^[-•*]\s/.test(l.trim()));
+          return (
+            <div key={label} className="px-5 py-4 flex flex-col sm:flex-row sm:gap-6" data-testid={testId}>
+              <div
+                className="text-[10px] uppercase tracking-widest mb-1.5 sm:mb-0 sm:w-52 shrink-0 pt-0.5 font-bold"
+                style={{ color: accent }}
+              >
+                {label}
+              </div>
+              {isList ? (
+                <ul className="space-y-1.5" style={{ color: "rgba(255,255,255,0.88)" }}>
+                  {lines.map((line, i) => {
+                    const isBullet = /^[-•*]\s/.test(line.trim());
+                    const text = isBullet ? line.replace(/^[-•*]\s+/, "") : line;
+                    return (
+                      <li key={i} className="flex items-start gap-2 text-sm leading-relaxed">
+                        {isBullet && <span className="shrink-0 mt-1.5 w-1 h-1 rounded-full" style={{ background: accent, minWidth: "4px" }} />}
+                        <span>{text}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <div className="text-sm leading-relaxed whitespace-pre-wrap" style={{ color: "rgba(255,255,255,0.88)" }}>{value}</div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function FullAnalysisBlock({ content }: { content: string }) {
+  return (
+    <div
+      className="rounded-xl overflow-hidden mb-5"
+      style={{ background: "rgba(26,18,0,0.15)", border: "1px solid rgba(0,229,255,0.10)" }}
+      data-testid="block-full-analysis"
+    >
+      <div
+        className="px-5 py-3 flex items-center gap-2"
+        style={{ borderBottom: "1px solid rgba(0,229,255,0.08)", background: "rgba(0,229,255,0.02)" }}
+      >
+        <FileCheck className="w-4 h-4" style={{ color: "rgba(0,229,255,0.7)" }} />
+        <span className="font-orbitron text-xs tracking-[0.15em] font-medium uppercase" style={{ color: "rgba(0,229,255,0.7)" }}>
+          Full Analysis
+        </span>
+      </div>
+      <div className="px-5 py-4">
+        <FormattedOutput text={content} testId="text-full-analysis-content" />
+      </div>
+    </div>
+  );
+}
+
+function ConfidenceFragilityBlock({ content }: { content: string }) {
+  return (
+    <div
+      className="rounded-xl px-5 py-4 mb-5"
+      style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.08)" }}
+      data-testid="block-confidence-fragility"
+    >
+      <div className="flex items-center gap-2 mb-3">
+        <Info className="w-4 h-4" style={{ color: "rgba(255,255,255,0.35)" }} />
+        <span className="text-[10px] uppercase tracking-[0.15em] font-bold font-mono" style={{ color: "rgba(255,255,255,0.35)" }}>
+          Confidence &amp; Fragility
+        </span>
+      </div>
+      <p className="text-sm leading-relaxed" style={{ color: "rgba(255,255,255,0.65)" }} data-testid="text-confidence-fragility">
+        {content}
+      </p>
+    </div>
+  );
+}
+
+function DeepViewBlock({ content }: { content: string }) {
+  const [open, setOpen] = useState(false);
+  if (!content.trim()) return null;
+  return (
+    <div
+      className="rounded-xl overflow-hidden mb-5"
+      style={{ background: "rgba(26,18,0,0.15)", border: "1px solid rgba(0,229,255,0.08)" }}
+      data-testid="block-deep-view"
+    >
+      <button
+        onClick={() => setOpen(!open)}
+        className="w-full flex items-center gap-2.5 px-5 py-3 text-left hover:opacity-80 transition-opacity"
+        data-testid="button-toggle-deep-view"
+        aria-expanded={open}
+      >
+        <Eye className="w-4 h-4 shrink-0" style={{ color: "rgba(0,229,255,0.5)" }} />
+        <span className="font-orbitron text-xs tracking-[0.15em] font-medium flex-1 uppercase" style={{ color: "rgba(0,229,255,0.6)" }}>
+          Deep View
+        </span>
+        <span className="text-[10px] font-mono mr-2" style={{ color: "rgba(255,255,255,0.25)" }}>
+          Extended depth
+        </span>
+        {open
+          ? <ChevronDown className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(0,229,255,0.4)" }} />
+          : <ChevronRight className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(0,229,255,0.4)" }} />}
+      </button>
+      {open && (
+        <div className="px-5 pb-5 pt-1 border-t" style={{ borderColor: "rgba(0,229,255,0.08)" }}>
+          <FormattedOutput text={content} testId="text-deep-view-content" textColor="text-white/70" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProvisionalBanner() {
+  return (
+    <div
+      className="rounded-lg px-4 py-3 mb-5 flex items-start gap-3"
+      style={{
+        background: "rgba(255,191,0,0.06)",
+        border: "1px solid rgba(255,191,0,0.22)",
+      }}
+      data-testid="banner-provisional"
+    >
+      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" style={{ color: "rgba(255,191,0,0.75)" }} />
+      <div className="space-y-1">
+        <p className="text-xs font-bold uppercase tracking-wider" style={{ color: "rgba(255,191,0,0.75)" }}>
+          Use with caution
+        </p>
+        <p className="text-xs leading-relaxed" style={{ color: "rgba(255,255,255,0.55)" }}>
+          This answer depends on assumptions that may not hold. Treat conclusions as directional, not definitive — review the Confidence block before acting on anything specific.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function sanitizeFailureReason(reason: string | null): string | null {
+  if (!reason) return null;
+  const INTERNAL_PATTERNS: [RegExp, string][] = [
+    [/Canonical shell blocks missing[^.]*/i, "The analysis couldn't be structured for display. Running a new analysis usually resolves this."],
+    [/Core Read fields missing[^.]*/i, "The analysis couldn't be structured for display. Running a new analysis usually resolves this."],
+    [/BLOCK_CORE_READ/g, "structured analysis"],
+    [/BLOCK_FULL_ANALYSIS/g, "structured analysis"],
+    [/BLOCK_CONFIDENCE/g, "structured analysis"],
+    [/BLOCK_DEEP_VIEW/g, "structured analysis"],
+    [/\bADES\b/g, "the analysis"],
+    [/\bCDL\b/g, "the analysis"],
+    [/\bsynthesis layer\b/gi, "analysis"],
+    [/\bpipeline\b/gi, "analysis"],
+    [/\bphase output\b/gi, "analysis output"],
+    [/\bdecision engine\b/gi, "analysis"],
+    [/\bquality gate\b/gi, "review"],
+    [/\bthe system\b/gi, "this tool"],
+    [/\bprotocol\b/gi, "analysis"],
+    [/\benforcement\b/gi, "check"],
+    [/\broute profile\b/gi, "question type"],
+    [/\broute family\b/gi, "category"],
+  ];
+  let sanitized = reason;
+  for (const [pattern, replacement] of INTERNAL_PATTERNS) {
+    sanitized = sanitized.replace(pattern, replacement);
+  }
+  return sanitized;
+}
+
+function WithheldStatePanel({ failureReason }: { failureReason: string | null }) {
+  const displayReason = sanitizeFailureReason(failureReason);
+  return (
+    <div
+      className="rounded-xl px-6 py-8 text-center space-y-4"
+      style={{ background: "rgba(239,68,68,0.04)", border: "1px solid rgba(239,68,68,0.18)" }}
+      data-testid="panel-withheld"
+    >
+      <XCircle className="w-8 h-8 mx-auto" style={{ color: "rgba(239,68,68,0.6)" }} />
+      <div className="space-y-2">
+        <p className="text-sm font-semibold" style={{ color: "rgba(255,255,255,0.75)" }}>
+          This question couldn't be answered reliably
+        </p>
+        {displayReason ? (
+          <p className="text-sm leading-relaxed max-w-sm mx-auto" style={{ color: "rgba(255,255,255,0.50)" }}>
+            {displayReason}
+          </p>
+        ) : (
+          <p className="text-sm leading-relaxed max-w-sm mx-auto" style={{ color: "rgba(255,255,255,0.50)" }}>
+            The input didn't contain enough specific context to produce a verifiable answer. Adding more detail about your situation, constraints, or what a good answer looks like usually resolves this.
+          </p>
+        )}
+      </div>
+      <a
+        href="/"
+        className="inline-flex items-center gap-2 text-xs px-4 py-2 rounded-lg font-mono"
+        style={{ background: "rgba(0,229,255,0.08)", border: "1px solid rgba(0,229,255,0.22)", color: "rgba(0,229,255,0.75)" }}
+        data-testid="link-rerun-withheld"
+      >
+        Try again with more context
+      </a>
+    </div>
+  );
+}
+
+// ─── CANONICAL SHELL VIEW (main shell renderer) ───────────────────────────────
+
+function CanonicalShellView({
+  shell,
+  isProvisional,
+  isWithheld,
+  failureReason,
+}: {
+  shell: CanonicalShell | null;
+  isProvisional: boolean;
+  isWithheld: boolean;
+  failureReason: string | null;
+}) {
+  if (isWithheld) {
+    return <WithheldStatePanel failureReason={failureReason} />;
+  }
+
+  if (!shell) return null;
+
+  return (
+    <div data-testid="canonical-shell">
+      {isProvisional && <ProvisionalBanner />}
+      <CoreReadBlock shell={shell} />
+      {shell.fullAnalysis && <FullAnalysisBlock content={shell.fullAnalysis} />}
+      {shell.confidence && <ConfidenceFragilityBlock content={shell.confidence} />}
+      {shell.deepView && <DeepViewBlock content={shell.deepView} />}
+    </div>
+  );
+}
+
 // ─── BRIEF PARSING UTILITIES ─────────────────────────────────────────────────
 
 const USER_DISPLAY_STRIP_BLOCKS = [/^GPT FAILURE[:\s]/i, /^WHAT NORMAL AI WOULD DO/i];
@@ -1847,6 +2184,16 @@ export default function SessionView() {
       : data;
 
   const briefData = parseProtocolBrief(effectiveData?.protocolOutput ?? null);
+  const canonicalShell = parseCanonicalShell(effectiveData?.protocolOutput ?? null);
+
+  const isWithheld = effectiveData.outputStatus === "withheld" || effectiveData.outputStatus === "failed_structural"
+    || effectiveData.reportState?.releaseStatus === "withheld";
+  const isProvisional = effectiveData.reportState?.answerQuality === "provisional"
+    || effectiveData.reportState?.releaseStatus === "advisory_only";
+
+  const hasCanonicalMarker = Boolean(effectiveData?.protocolOutput?.includes("<!-- BLOCK_CORE_READ -->"));
+  const isCanonicalParseFailure = hasCanonicalMarker && !canonicalShell && !isWithheld;
+  const isLegacySession = !hasCanonicalMarker && !isWithheld;
 
   const hasDetails = Boolean(effectiveData.proof || (effectiveData.phaseTimeline?.length ?? 0) > 0);
 
@@ -1960,80 +2307,139 @@ export default function SessionView() {
 
         <CompactHeader data={effectiveData} />
 
-        <DecisionHeadline
-          decision={briefData.decision || (effectiveData.status === "hardlocked" ? "Analysis could not be completed due to a conflict in the input." : "Analysis complete — see full results below.")}
-          status={effectiveData.status}
-          confidence={effectiveData.trustSignals?.confidenceLevel}
-        />
-
-        <ActionBlock brief={briefData} status={effectiveData.status} />
-
-        {effectiveData.trustSignals?.confidenceLevel && (
-          <div className="mb-4">
-            <ConfidenceSeal
-              level={effectiveData.trustSignals.confidenceLevel}
-              justification={buildEnhancedConfidenceJustification(
-                effectiveData.trustSignals.confidenceLevel,
-                effectiveData.trustSignals.confidenceJustification ?? null,
-                effectiveData.totalRetries,
-              )}
-              qualityGatePassed={effectiveData.trustSignals.qualityGatePassed}
-            />
-          </div>
-        )}
-
-        {(briefData.mainParagraph || briefData.decision) && (
-          <div className="mb-4">
-            <WhyThisMakesSense
-              mainParagraph={briefData.mainParagraph}
-              decision={briefData.decision}
-            />
-          </div>
-        )}
-
-        <div className="mb-4">
-          <UncertaintySection
-            assumptions={effectiveData.trustSignals?.uncertaintyAnalysis?.assumptions}
-            unknowns={effectiveData.trustSignals?.uncertaintyAnalysis?.unknowns}
-            failurePoints={effectiveData.trustSignals?.uncertaintyAnalysis?.failurePoints}
-            simulatedMemoryNote={effectiveData.trustSignals?.simulatedMemoryNote}
+        {/*
+          Rendering priority (every new session MUST route to path 1 or 2):
+          1. canonicalShell truthy  → CanonicalShellView (4-block — the only format for new outputs)
+          2. isWithheld             → WithheldStatePanel (output intentionally suppressed)
+          3. isCanonicalParseFailure → WithheldStatePanel (markers found but parser failed — no raw output leak)
+          4. isLegacySession        → legacy UI (historical sessions that pre-date the canonical shell; read-only backward compat)
+          All new answers include <!-- BLOCK_CORE_READ --> via the synthesis prompt, so path 4 can only
+          be reached for sessions created before this feature was deployed.
+        */}
+        {canonicalShell ? (
+          <CanonicalShellView
+            shell={canonicalShell}
+            isProvisional={isProvisional}
+            isWithheld={isWithheld}
+            failureReason={effectiveData.failureReason ?? null}
           />
-        </div>
-
-        <StatusRibbon status={effectiveData.status} confidence={effectiveData.trustSignals?.confidenceLevel} />
-
-        <AtAGlanceSummary data={effectiveData} />
-
-        <div className="mb-4">
-          <ScopeConstraintsBanner
-            routePhaseCount={effectiveData.routePhaseCount}
-            completedCount={effectiveData.completedCount}
-            valuePerRunScore={effectiveData.trustSignals?.valuePerRunScore}
-            confidenceLevel={effectiveData.trustSignals?.confidenceLevel}
-          />
-        </div>
-
-        {effectiveData.trustSignals?.contradictionFlags && effectiveData.trustSignals.contradictionFlags.length > 0 && (
-          <div className="mb-4">
-            <ContradictionFlagsPanel
-              flags={effectiveData.trustSignals.contradictionFlags}
-              onRerunWithAlternative={(flag) => {
-                const enriched = `${effectiveData.userInput || ""}\n\n---\nAlternative Interpretation Requested:\nInstead of assuming: ${flag.assumptionMade}\nPlease analyze using this alternative: ${flag.alternativeInterpretation}`;
-                window.location.href = `/?rerunInput=${encodeURIComponent(enriched)}`;
-              }}
+        ) : isWithheld ? (
+          <WithheldStatePanel failureReason={effectiveData.failureReason ?? null} />
+        ) : isCanonicalParseFailure ? (
+          <WithheldStatePanel failureReason="This analysis completed but could not be structured for display. Running a new analysis usually resolves this." />
+        ) : isLegacySession ? (
+          <>
+            {isProvisional && <ProvisionalBanner />}
+            <DecisionHeadline
+              decision={briefData.decision || (effectiveData.status === "hardlocked" ? "Analysis could not be completed due to a conflict in the input." : "Analysis complete — see full results below.")}
+              status={effectiveData.status}
+              confidence={effectiveData.trustSignals?.confidenceLevel}
             />
-          </div>
-        )}
 
-        {effectiveData.selfCorrectionReport && (
-          <SelfCorrectionReportPanel report={effectiveData.selfCorrectionReport} />
-        )}
+            <ActionBlock brief={briefData} status={effectiveData.status} />
 
-        {effectiveData.status === "completed" && effectiveData.protocolOutput && (
-          <DecisionBrief brief={briefData} confidence={effectiveData.trustSignals?.confidenceLevel} />
-        )}
+            {effectiveData.trustSignals?.confidenceLevel && (
+              <div className="mb-4">
+                <ConfidenceSeal
+                  level={effectiveData.trustSignals.confidenceLevel}
+                  justification={buildEnhancedConfidenceJustification(
+                    effectiveData.trustSignals.confidenceLevel,
+                    effectiveData.trustSignals.confidenceJustification ?? null,
+                    effectiveData.totalRetries,
+                  )}
+                  qualityGatePassed={effectiveData.trustSignals.qualityGatePassed}
+                />
+              </div>
+            )}
 
-        {effectiveData.userInput && (
+            {(briefData.mainParagraph || briefData.decision) && (
+              <div className="mb-4">
+                <WhyThisMakesSense
+                  mainParagraph={briefData.mainParagraph}
+                  decision={briefData.decision}
+                />
+              </div>
+            )}
+
+            <div className="mb-4">
+              <UncertaintySection
+                assumptions={effectiveData.trustSignals?.uncertaintyAnalysis?.assumptions}
+                unknowns={effectiveData.trustSignals?.uncertaintyAnalysis?.unknowns}
+                failurePoints={effectiveData.trustSignals?.uncertaintyAnalysis?.failurePoints}
+                simulatedMemoryNote={effectiveData.trustSignals?.simulatedMemoryNote}
+              />
+            </div>
+
+            <StatusRibbon status={effectiveData.status} confidence={effectiveData.trustSignals?.confidenceLevel} />
+
+            <AtAGlanceSummary data={effectiveData} />
+
+            <div className="mb-4">
+              <ScopeConstraintsBanner
+                routePhaseCount={effectiveData.routePhaseCount}
+                completedCount={effectiveData.completedCount}
+                valuePerRunScore={effectiveData.trustSignals?.valuePerRunScore}
+                confidenceLevel={effectiveData.trustSignals?.confidenceLevel}
+              />
+            </div>
+
+            {effectiveData.trustSignals?.contradictionFlags && effectiveData.trustSignals.contradictionFlags.length > 0 && (
+              <div className="mb-4">
+                <ContradictionFlagsPanel
+                  flags={effectiveData.trustSignals.contradictionFlags}
+                  onRerunWithAlternative={(flag) => {
+                    const enriched = `${effectiveData.userInput || ""}\n\n---\nAlternative Interpretation Requested:\nInstead of assuming: ${flag.assumptionMade}\nPlease analyze using this alternative: ${flag.alternativeInterpretation}`;
+                    window.location.href = `/?rerunInput=${encodeURIComponent(enriched)}`;
+                  }}
+                />
+              </div>
+            )}
+
+            {effectiveData.selfCorrectionReport && (
+              <SelfCorrectionReportPanel report={effectiveData.selfCorrectionReport} />
+            )}
+
+            {effectiveData.status === "completed" && effectiveData.protocolOutput && (
+              <DecisionBrief brief={briefData} confidence={effectiveData.trustSignals?.confidenceLevel} />
+            )}
+
+            {effectiveData.userInput && (
+              <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.2)", border: "1px solid rgba(255,255,255,0.10)" }}>
+                <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}>
+                  <MessageSquare className="w-3.5 h-3.5" style={{ color: "rgba(255,255,255,0.5)" }} />
+                  <span className="font-orbitron text-sm tracking-wider" style={{ color: "rgba(255,255,255,0.5)" }}>Your Input</span>
+                </div>
+                <div className="p-4">
+                  <FormattedOutput text={effectiveData.userInput} testId="text-user-input" textColor="text-white/60" />
+                </div>
+              </div>
+            )}
+
+            {effectiveData.protocolOutput && briefData.mainParagraph && (
+              <CollapsibleSection
+                title="Full Analysis"
+                icon={<Brain className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.7)" }} />}
+                testId="section-full-analysis"
+              >
+                <FormattedOutput text={briefData.mainParagraph} testId="text-full-analysis" />
+              </CollapsibleSection>
+            )}
+
+            {briefData.sections.map((section, idx) => (
+              <CollapsibleSection
+                key={idx}
+                title={section.userTitle}
+                icon={<FileCheck className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.7)" }} />}
+                testId={`section-protocol-${idx}`}
+              >
+                <FormattedOutput text={section.content} testId={`text-protocol-section-${idx}`} />
+              </CollapsibleSection>
+            ))}
+          </>
+        ) : null}
+
+        {/* User Input — shown for canonical shell path too */}
+        {canonicalShell && !isWithheld && effectiveData.userInput && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.2)", border: "1px solid rgba(255,255,255,0.10)" }}>
             <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}>
               <MessageSquare className="w-3.5 h-3.5" style={{ color: "rgba(255,255,255,0.5)" }} />
@@ -2045,28 +2451,7 @@ export default function SessionView() {
           </div>
         )}
 
-        {effectiveData.protocolOutput && briefData.mainParagraph && (
-          <CollapsibleSection
-            title="Full Analysis"
-            icon={<Brain className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.7)" }} />}
-            testId="section-full-analysis"
-          >
-            <FormattedOutput text={briefData.mainParagraph} testId="text-full-analysis" />
-          </CollapsibleSection>
-        )}
-
-        {briefData.sections.map((section, idx) => (
-          <CollapsibleSection
-            key={idx}
-            title={section.userTitle}
-            icon={<FileCheck className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.7)" }} />}
-            testId={`section-protocol-${idx}`}
-          >
-            <FormattedOutput text={section.content} testId={`text-protocol-section-${idx}`} />
-          </CollapsibleSection>
-        ))}
-
-        {synthesisData && synthesisData.sections.length > 0 && (
+        {!isWithheld && !isCanonicalParseFailure && !canonicalShell && synthesisData && synthesisData.sections.length > 0 && (
           <CollapsibleSection
             title="Supporting Findings"
             icon={<Microscope className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.7)" }} />}
@@ -2085,7 +2470,7 @@ export default function SessionView() {
           </CollapsibleSection>
         )}
 
-        {effectiveData.decisionConvergence && effectiveData.status === "completed" && (() => {
+        {!isWithheld && !isCanonicalParseFailure && !canonicalShell && effectiveData.decisionConvergence && effectiveData.status === "completed" && (() => {
           const conv = effectiveData.decisionConvergence;
           const isAdmin = effectiveData.isAdmin && !viewingAsUser;
           const failed = conv.status === "failed";
@@ -2139,7 +2524,7 @@ export default function SessionView() {
           );
         })()}
 
-        {effectiveData.routeProfile && (
+        {!isWithheld && !isCanonicalParseFailure && !canonicalShell && effectiveData.routeProfile && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }} data-testid="section-execution-profile">
             <div className="px-4 py-2.5 flex items-center gap-2" style={{ background: "rgba(0,229,255,0.02)" }}>
               <Zap className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.5)" }} />
@@ -2192,7 +2577,7 @@ export default function SessionView() {
           ) : null;
         })()}
 
-        {effectiveData.standardOutput && !(effectiveData.status === "hardlocked" && !effectiveData.protocolOutput) && (
+        {!isWithheld && !isCanonicalParseFailure && !canonicalShell && effectiveData.standardOutput && !(effectiveData.status === "hardlocked" && !effectiveData.protocolOutput) && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.015)", border: "1px solid rgba(255,255,255,0.06)" }}>
             <div className="px-4 py-2.5 flex flex-col gap-0.5" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
               <div className="flex items-center gap-2">
@@ -2244,7 +2629,7 @@ export default function SessionView() {
           </div>
         )}
 
-        <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }} data-testid="section-proof-verify">
+        {!isWithheld && !isCanonicalParseFailure && !canonicalShell && <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }} data-testid="section-proof-verify">
           <div className="px-4 py-2.5 flex items-center justify-between" style={{ borderBottom: "1px solid rgba(0,229,255,0.06)", background: "rgba(0,229,255,0.02)" }}>
             <div className="flex items-center gap-2">
               <Hash className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.5)" }} />
@@ -2306,9 +2691,9 @@ export default function SessionView() {
               ))}
             </div>
           </div>
-        </div>
+        </div>}
 
-        {effectiveData.phaseTimeline && effectiveData.phaseTimeline.length > 0 && (
+        {!isWithheld && !isCanonicalParseFailure && !canonicalShell && effectiveData.phaseTimeline && effectiveData.phaseTimeline.length > 0 && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }}>
             <button
               onClick={() => setDetailsOpen(!detailsOpen)}
