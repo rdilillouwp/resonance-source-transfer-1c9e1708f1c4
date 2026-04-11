@@ -239,12 +239,24 @@ export function ProgressArc({ completedCount, total, runState, synthesizing }: {
     : Math.min(completedCount / Math.max(total, 1), 1);
   const endA = startA + progressFraction * 2 * Math.PI;
   const large = progressFraction > 0.5 ? 1 : 0;
-  const strokeColor = synthesizing ? "#cfa45c" : runState === "completed" ? "#00b8d4" : "#00e5ff";
-  const strokeOp = synthesizing ? 0.70 : runState === "completed" ? 0.45 : 0.3;
+  const isHardlockedState = runState === "hardlocked" || runState === "hardlocked_reviewable";
+  const isCompletedState = runState === "completed" || runState === "completed_with_errors";
+  const strokeColor = synthesizing ? "#cfa45c"
+    : isCompletedState ? "#00b8d4"
+    : isHardlockedState ? "#8B0000"
+    : runState === "failed" || runState === "knowledge_gap" ? "#dc2626"
+    : "#00e5ff";
+  const strokeOp = synthesizing ? 0.70
+    : isCompletedState ? 0.45
+    : isHardlockedState ? 0.50
+    : runState === "failed" || runState === "knowledge_gap" ? 0.40
+    : 0.3;
   const filterVal = synthesizing
     ? "drop-shadow(0 0 4px rgba(207,164,92,0.85))"
-    : runState === "completed"
+    : isCompletedState
     ? "drop-shadow(0 0 2px rgba(0,184,212,0.7))"
+    : isHardlockedState
+    ? "drop-shadow(0 0 3px rgba(139,0,0,0.8))"
     : "drop-shadow(0 0 2px rgba(0,229,255,0.7))";
   return (
     <path

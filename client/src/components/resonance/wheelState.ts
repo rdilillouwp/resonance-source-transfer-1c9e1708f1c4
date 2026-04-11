@@ -153,9 +153,11 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
   const [transitionBurst, setTransitionBurst] = useState(false);
 
   useEffect(() => {
-    if (runState === "hardlocked" && prevRunStateRef.current !== "hardlocked") {
+    const isHardlocked = runState === "hardlocked" || runState === "hardlocked_reviewable";
+    const wasHardlocked = prevRunStateRef.current === "hardlocked" || prevRunStateRef.current === "hardlocked_reviewable";
+    if (isHardlocked && !wasHardlocked) {
       setHardlockSeize(true);
-    } else if (runState !== "hardlocked" && prevRunStateRef.current === "hardlocked") {
+    } else if (!isHardlocked && wasHardlocked) {
       setHardlockSeize(false);
     }
     prevRunStateRef.current = runState;
@@ -170,7 +172,7 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
     const targetSpeed = runState === "running"
       ? (transitionBurst ? 0.8 : 0.015)
       : runState === "completed" ? 0.002
-      : runState === "hardlocked" ? 0
+      : (runState === "hardlocked" || runState === "hardlocked_reviewable") ? 0
       : 0.002;
     let prevTime: number | null = null;
     let cancelled = false;
@@ -182,7 +184,7 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
         prevTime = now;
         const dt = Math.min(dtMs / 1000, 0.1);
 
-        const easeFactor = runState === "hardlocked" ? 8 : 3;
+        const easeFactor = (runState === "hardlocked" || runState === "hardlocked_reviewable") ? 8 : 3;
         cogSpeedRef.current += (targetSpeed - cogSpeedRef.current) * Math.min(1, dt * easeFactor);
         const effectiveSpeed = retryStutter ? cogSpeedRef.current * 0.1 : cogSpeedRef.current;
         cogAngleRef.current += dt * effectiveSpeed * (180 / Math.PI);

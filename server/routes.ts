@@ -7434,7 +7434,10 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       const stopToken = getSessionToken(req);
       const sessionId = Number(req.params.id);
       const session = await storage.getSession(sessionId);
-      if (!session || (!stopIsAdmin && (!session.inviteCodeId || stopUserSession?.inviteCodeId !== session.inviteCodeId))) {
+      const stopOwnsSession = stopIsAdmin
+        || (session?.userSessionId && stopUserSession?.id === session.userSessionId)
+        || (session?.inviteCodeId && stopUserSession?.inviteCodeId === session.inviteCodeId);
+      if (!session || !stopOwnsSession) {
         return res.status(404).json({ message: "Session not found" });
       }
       if (session.status !== "in_progress") {
@@ -8339,7 +8342,10 @@ Rules:
       if (!isAdmin) {
         const token = getSessionToken(req) as string;
         const userSession = await storage.getUserSessionByToken(token);
-        if (!session.inviteCodeId || userSession?.inviteCodeId !== session.inviteCodeId) {
+        const bundleOwnsSession =
+          (session?.userSessionId && userSession?.id === session.userSessionId)
+          || (session?.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
+        if (!bundleOwnsSession) {
           return res.status(404).json({ message: "Session not found" });
         }
       }
@@ -9527,7 +9533,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         return res.status(404).json({ error: "Session not found." });
       }
 
-      if (session.userSessionId !== userSession.id) {
+      const feedbackPostOwnsSession =
+        (session?.userSessionId && userSession?.id === session.userSessionId)
+        || (session?.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
+      if (!feedbackPostOwnsSession) {
         return res.status(403).json({ error: "You can only submit feedback for your own sessions." });
       }
 
@@ -9584,7 +9593,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         return res.status(404).json({ error: "Session not found." });
       }
 
-      if (session.userSessionId !== userSession.id) {
+      const feedbackGetOwnsSession =
+        (session?.userSessionId && userSession?.id === session.userSessionId)
+        || (session?.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
+      if (!feedbackGetOwnsSession) {
         return res.status(403).json({ error: "Access denied." });
       }
 
@@ -9982,7 +9994,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       if (!session) {
         return res.status(404).json({ message: "Session not found" });
       }
-      if (!userSession || !session.inviteCodeId || userSession.inviteCodeId !== session.inviteCodeId) {
+      const behavioralOwnsSession =
+        (session?.userSessionId && userSession?.id === session.userSessionId)
+        || (session?.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
+      if (!userSession || !behavioralOwnsSession) {
         return res.status(404).json({ message: "Session not found" });
       }
       if (session.status !== "completed" && session.status !== "running" && session.status !== "hardlocked" && session.status !== "hardlocked_reviewable") {
@@ -10494,7 +10509,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session id" });
       const session = await storage.getSession(sessionId);
       // Return 404 for missing or foreign sessions (no existence oracle)
-      if (!session || !session.inviteCodeId || phasesUserSession?.inviteCodeId !== session.inviteCodeId) {
+      const phasesOwnsSession =
+        (session?.userSessionId && phasesUserSession?.id === session.userSessionId)
+        || (session?.inviteCodeId && phasesUserSession?.inviteCodeId === session.inviteCodeId);
+      if (!session || !phasesOwnsSession) {
         return res.status(404).json({ message: "Session not found" });
       }
       const logs = await storage.getAuditLogs(sessionId);
@@ -12980,9 +12998,11 @@ Be specific about content differences, not process details. Do not mention inter
         return res.status(404).json({ message: "Session not found" });
       }
 
-      // Verify ownership: token's inviteCodeId must match session's inviteCodeId.
-      // Sessions with no inviteCodeId (e.g. admin test runs) are not accessible here.
-      if (!session.inviteCodeId || userSession?.inviteCodeId !== session.inviteCodeId) {
+      // Verify ownership: session must be owned by this user via either path.
+      const statusOwnsSession =
+        (session?.userSessionId && userSession?.id === session.userSessionId)
+        || (session?.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
+      if (!statusOwnsSession) {
         return res.status(404).json({ message: "Session not found" });
       }
 
@@ -13409,9 +13429,10 @@ Be specific about content differences, not process details. Do not mention inter
       }
 
       const userSession = token ? await storage.getUserSessionByToken(token) : null;
-      const ownsViaInvite = !!(session.userSessionId && userSession?.id === session.userSessionId);
+      const ownsViaUserSession = !!(session.userSessionId && userSession?.id === session.userSessionId);
+      const ownsViaInviteCode = !!(session.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
       const ownsViaAccount = !!(authAccount && session.accountId && session.accountId === authAccount.id);
-      const ownsSession = ownsViaInvite || ownsViaAccount;
+      const ownsSession = ownsViaUserSession || ownsViaInviteCode || ownsViaAccount;
 
       if (!isAdmin && !isAdminRaw && !ownsSession) {
         return res.status(404).json({ message: "Session not found" });
@@ -13738,9 +13759,11 @@ Be specific about content differences, not process details. Do not mention inter
       }
 
       const userSession = token ? await storage.getUserSessionByToken(token) : null;
-      const ownsSession = !!(session.userSessionId && userSession?.id === session.userSessionId);
+      const certOwnsSession =
+        !!(session.userSessionId && userSession?.id === session.userSessionId)
+        || !!(session.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
 
-      if (!isAdmin && !ownsSession) {
+      if (!isAdmin && !certOwnsSession) {
         return res.status(404).json({ message: "Session not found" });
       }
 
@@ -14019,8 +14042,10 @@ Be specific about content differences, not process details. Do not mention inter
       }
 
       const userSession = token ? await storage.getUserSessionByToken(token) : null;
-      const ownsSession = !!(session.userSessionId && userSession?.id === session.userSessionId);
-      if (!isAdmin && !ownsSession) {
+      const synthOwnsSession =
+        !!(session.userSessionId && userSession?.id === session.userSessionId)
+        || !!(session.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
+      if (!isAdmin && !synthOwnsSession) {
         return res.status(404).json({ message: "Session not found" });
       }
 
@@ -14179,8 +14204,10 @@ Be specific about content differences, not process details. Do not mention inter
       if (!session) return res.status(404).json({ message: "Session not found" });
 
       const userSession = token ? await storage.getUserSessionByToken(token) : null;
-      const ownsSession = !!(session.userSessionId && userSession?.id === session.userSessionId);
-      if (!isAdmin && !ownsSession) {
+      const scoresOwnsSession =
+        !!(session.userSessionId && userSession?.id === session.userSessionId)
+        || !!(session.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
+      if (!isAdmin && !scoresOwnsSession) {
         return res.status(404).json({ message: "Session not found" });
       }
 
@@ -14249,8 +14276,10 @@ Be specific about content differences, not process details. Do not mention inter
       if (!session) return res.status(404).json({ message: "Session not found" });
 
       const userSession = token ? await storage.getUserSessionByToken(token) : null;
-      const ownsSession = !!(session.userSessionId && userSession?.id === session.userSessionId);
-      if (!isAdmin && !ownsSession) {
+      const pubSummaryOwnsSession =
+        !!(session.userSessionId && userSession?.id === session.userSessionId)
+        || !!(session.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
+      if (!isAdmin && !pubSummaryOwnsSession) {
         return res.status(404).json({ message: "Session not found" });
       }
 

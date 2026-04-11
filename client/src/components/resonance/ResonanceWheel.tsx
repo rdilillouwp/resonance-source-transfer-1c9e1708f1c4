@@ -46,11 +46,11 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
 
   const statusColor = runState === "completed" || runState === "completed_with_errors" ? "#00b8d4"
     : runState === "running" ? "#00e5ff"
-    : runState === "failed" ? "#dc2626"
-    : runState === "hardlocked" ? "#8B0000" : "rgba(0,100,120,0.30)";
+    : runState === "failed" || runState === "knowledge_gap" ? "#dc2626"
+    : runState === "hardlocked" || runState === "hardlocked_reviewable" ? "#8B0000" : "rgba(0,100,120,0.30)";
 
-  const containerClass = runState === "idle" || runState === "error" || runState === "failed" ? "engine-idle-breathe"
-    : runState === "hardlocked" ? "cog-hardlock-glow" : "";
+  const containerClass = runState === "idle" || runState === "error" || runState === "failed" || runState === "knowledge_gap" ? "engine-idle-breathe"
+    : runState === "hardlocked" || runState === "hardlocked_reviewable" ? "cog-hardlock-glow" : "";
 
   const viewBoxPadding = Math.max(55, (outerMostR - 240) + 30);
   const viewBoxSize = 480 + viewBoxPadding * 2;
