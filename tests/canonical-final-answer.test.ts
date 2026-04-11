@@ -571,3 +571,91 @@ describe("admin vs non-admin protocolOutput equality — integration simulation"
     expect(adminResult.protocolOutput).toBe(PLAIN_LANGUAGE_WITHHOLD_MESSAGE);
   });
 });
+
+// ── Source invariant tests (Layer 1 — structural verification) ────────────────
+
+describe("Canonical answer unification — source invariants (routes.ts)", () => {
+  const { readFileSync } = require("fs");
+  const { join } = require("path");
+  const routesSrc: string = readFileSync(join(__dirname, "../server/routes.ts"), "utf-8");
+
+  test("admin-only protocolOutput fallback (phase_passed logs) is NOT present in routes.ts", () => {
+    expect(routesSrc).not.toContain("if (!protocolOutput && isAdmin)");
+    expect(routesSrc).not.toContain("Admin-only fallback: show last phase_passed log");
+  });
+
+  test("routes.ts uses resolveCanonicalFinalPublicAnswer for the session-status handler (GET /api/sessions/:id)", () => {
+    expect(routesSrc).toContain("resolveCanonicalFinalPublicAnswer");
+  });
+
+  test("routes.ts does NOT use the length > 30 gate for nativeFinalAnswer", () => {
+    expect(routesSrc).not.toContain("aiData.finalPublicAnswer.length > 30");
+    expect(routesSrc).not.toContain("finalPublicAnswer.length > 30");
+  });
+
+  test("routes.ts /api/public/session/:id/view declares resolvedFinalPublicAnswerSource in scope", () => {
+    // Must have at least two declarations (one per handler)
+    const matches = (routesSrc.match(/let resolvedFinalPublicAnswerSource/g) || []).length;
+    expect(matches).toBeGreaterThanOrEqual(2);
+  });
+
+  test("routes.ts does NOT have role-based answer body selection in /api/public/session/:id/view", () => {
+    // The old role-based selection used: !isAdminViewer && viewHasPublicDecision → publicDecisionOutput
+    // This pattern must be gone from protocolOutput assignment.
+    // The only remaining viewHasPublicDecision reference should be for compressionResult.
+    const adminViewerPdoCount = (routesSrc.match(/!isAdminViewer && viewHasPublicDecision/g) || []).length;
+    expect(adminViewerPdoCount).toBe(0);
+  });
+
+  test("routes.ts uses resolveCanonicalFinalPublicAnswer in /api/public/session/:id/view handler", () => {
+    const viewHandlerIdx = routesSrc.indexOf("/api/public/session/:id/view");
+    expect(viewHandlerIdx).toBeGreaterThan(-1);
+    // The handler after this route definition must call resolveCanonicalFinalPublicAnswer
+    const afterRouteDecl = routesSrc.slice(viewHandlerIdx);
+    const nextRouteIdx = afterRouteDecl.slice(1).indexOf("app.get(") !== -1
+      ? afterRouteDecl.slice(1).indexOf("app.get(") + 1
+      : afterRouteDecl.length;
+    const handlerSection = afterRouteDecl.slice(0, nextRouteIdx);
+    expect(handlerSection).toContain("resolveCanonicalFinalPublicAnswer");
+  });
+});
+
+describe("Canonical answer unification — source invariants (phase-controller.ts)", () => {
+  const { readFileSync } = require("fs");
+  const { join } = require("path");
+  const phaseControllerSrc: string = readFileSync(
+    join(__dirname, "../server/lib/runtime/phase-controller.ts"),
+    "utf-8"
+  );
+
+  test("phase-controller.ts exports parseCanonicalShell", () => {
+    expect(phaseControllerSrc).toContain("export function parseCanonicalShell");
+  });
+
+  test("resolveCanonicalFinalPublicAnswer calls parseCanonicalShell for shell validation", () => {
+    const resolverStart = phaseControllerSrc.indexOf("export function resolveCanonicalFinalPublicAnswer");
+    expect(resolverStart).toBeGreaterThan(-1);
+    const resolverSection = phaseControllerSrc.slice(resolverStart, resolverStart + 3000);
+    expect(resolverSection).toContain("parseCanonicalShell(synth)");
+  });
+
+  test("phase-controller.ts ADES hard-fail branch calls buildWithholdArtifact", () => {
+    expect(phaseControllerSrc).toContain('buildWithholdArtifact("ades_blocking_state")');
+  });
+
+  test("phase-controller.ts ADES hard-fail branch calls updateSessionFinalizationStatus with withheld", () => {
+    expect(phaseControllerSrc).toContain('"withheld"');
+    const withheldIdx = phaseControllerSrc.indexOf("updateSessionFinalizationStatus");
+    expect(withheldIdx).toBeGreaterThan(-1);
+  });
+
+  test("phase-controller.ts imports buildWithholdArtifact from ades-containment", () => {
+    expect(phaseControllerSrc).toContain("buildWithholdArtifact");
+    expect(phaseControllerSrc).toContain('from "./ades-containment"');
+    const importLine = phaseControllerSrc
+      .split("\n")
+      .find(l => l.includes("from \"./ades-containment\""));
+    expect(importLine).toBeTruthy();
+    expect(importLine).toContain("buildWithholdArtifact");
+  });
+});

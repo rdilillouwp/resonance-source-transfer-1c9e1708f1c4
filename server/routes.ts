@@ -13609,18 +13609,39 @@ Be specific about content differences, not process details. Do not mention inter
         rawProtocolOutput = sanitizeProtocolOutput(rawProtocolOutput);
       }
 
-      let protocolOutput: string | null = null;
+      // TASK #613: Canonical Final Answer Unification for /api/public/session/:id/view.
+      // protocolOutput must always equal adaptiveIntelligence.finalPublicAnswer for
+      // both admin and non-admin. Role must never change the answer body.
+      let resolvedFinalPublicAnswerSource: string | null = null;
       const viewAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
-      const viewHasPublicDecision = !!(viewAiData.publicDecisionOutput && typeof viewAiData.publicDecisionOutput === "string" && viewAiData.publicDecisionOutput.length > 30);
-      if (!isAdminViewer && viewHasPublicDecision) {
-        protocolOutput = viewAiData.publicDecisionOutput;
-      } else if (!isAdminViewer && isSynthesizedOutputSafeToDisplay(session.synthesizedOutput)) {
-        protocolOutput = sanitizeProtocolOutput(session.synthesizedOutput!);
-      } else if (session.synthesizedOutput) {
-        protocolOutput = sanitizeProtocolOutput(session.synthesizedOutput);
-      } else if (isAdminViewer) {
-        protocolOutput = rawProtocolOutput;
+      const nativeViewFinalAnswer = typeof viewAiData.finalPublicAnswer === "string" && viewAiData.finalPublicAnswer.length > 0
+        ? (viewAiData.finalPublicAnswer as string)
+        : null;
+
+      const resolverViewUserInput = (logs.find(l => l.action === "session_input")?.prompt || "").slice(0, 2000);
+
+      let viewFinalPublicAnswer: string;
+      if (nativeViewFinalAnswer) {
+        viewFinalPublicAnswer = nativeViewFinalAnswer;
+        resolvedFinalPublicAnswerSource = typeof viewAiData.finalPublicAnswerSource === "string"
+          ? (viewAiData.finalPublicAnswerSource as string)
+          : null;
+      } else {
+        // Legacy resolver: same strict stack as delivery-time resolver — no role branch.
+        const legacyViewResolved = resolveCanonicalFinalPublicAnswer({
+          synthesizedOutput: session.synthesizedOutput || null,
+          publicDecisionOutput: typeof viewAiData.publicDecisionOutput === "string"
+            ? (viewAiData.publicDecisionOutput as string)
+            : null,
+          userInput: resolverViewUserInput,
+        });
+        viewFinalPublicAnswer = legacyViewResolved.finalPublicAnswer;
+        resolvedFinalPublicAnswerSource = legacyViewResolved.finalPublicAnswerSource;
       }
+
+      // protocolOutput: set unconditionally from canonical resolver (role-neutral).
+      let protocolOutput: string | null = viewFinalPublicAnswer;
+      const viewHasPublicDecision = resolvedFinalPublicAnswerSource !== "withhold_message" && !!protocolOutput;
 
       const storedInput = logs.find(l => l.action === "session_input")?.prompt || "";
       let userInput: string | null = storedInput || null;
@@ -13691,16 +13712,14 @@ Be specific about content differences, not process details. Do not mention inter
 
       const hasSynthesizedOutput = !!session.synthesizedOutput;
       const compressionResult = (() => {
-        if (!isAdminViewer && viewHasPublicDecision) {
-          return { renderedOutput: viewAiData.publicDecisionOutput as string, renderedCompressionLevel: "NONE" as const, decisiveReasoningElements: [], compressionIntegrityPass: true };
+        // TASK #613: Use canonical viewFinalPublicAnswer as renderedOutput when available.
+        // viewHasPublicDecision = source is not withhold_message and protocolOutput is set.
+        // This removes the role-based renderedOutput selection — same answer for all viewers.
+        if (viewHasPublicDecision && viewFinalPublicAnswer) {
+          return { renderedOutput: sanitizeProtocolOutput(viewFinalPublicAnswer), renderedCompressionLevel: "NONE" as const, decisiveReasoningElements: [], compressionIntegrityPass: true };
         }
-        if (!isAdminViewer && hasSynthesizedOutput && isSynthesizedOutputSafeToDisplay(session.synthesizedOutput)) {
-          // Delivery gate may have blocked publicDecisionOutput but synthesis succeeded — surface real content.
-          return { renderedOutput: sanitizeProtocolOutput(session.synthesizedOutput!), renderedCompressionLevel: "NONE" as const, decisiveReasoningElements: [], compressionIntegrityPass: true };
-        }
-        if (hasSynthesizedOutput) {
-          return { renderedOutput: sanitizeProtocolOutput(session.synthesizedOutput!), renderedCompressionLevel: "NONE" as const, decisiveReasoningElements: [], compressionIntegrityPass: true };
-        }
+        // When the canonical answer is the withhold message, renderedOutput comes from
+        // rawProtocolOutput (phase_passed log) if available — preserves admin diagnostic view.
         return compressOutput(
             rawProtocolOutput,
             passedLogs[0]?.output?.slice(0, 50000) || null,
