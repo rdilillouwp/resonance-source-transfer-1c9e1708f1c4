@@ -68,6 +68,7 @@ const SESSION_VIEW_ALLOWED_KEYS = new Set([
   "failureReason",
   "reportState",
   "reportSummary",
+  "finalPublicAnswerSource",
 ]);
 
 const SESSION_STATUS_ALLOWED_KEYS = new Set([

@@ -37,7 +37,8 @@ import { shouldSkipPhase as governorShouldSkipPhase, classifyInput as governorCl
 import { createActiveModeFromAI, shouldSkipGoalValidation, shouldSkipEcpe, shouldSkipEcpeIntake, shouldSkipSpineExtraction, buildAuditEntry, type InevitableDecisionModeState } from "./inevitable-decision-mode";
 import { DECISION_OVERRIDE_ALLOWED_FAMILIES, DECISION_OVERRIDE_ROUTE_PROFILE } from "./inevitability-evaluator";
 import { PHASE_FAMILY_REGISTRY, type PhaseFamily } from "./decision-route-authority";
-import { validateLockedFormat, runLockedOutputGates } from "./decision-serializers";
+import { validateLockedFormat, runLockedOutputGates, LOCKED_FAILURE_RESPONSE } from "./decision-serializers";
+import { PLAIN_LANGUAGE_WITHHOLD_MESSAGE } from "./ades-containment";
 import { canonicalizeDominantConstraint } from "./synthesis-correction-layer";
 import { routeCognitiveIntensity, shouldBypassCognitiveLayer, type CognitiveRouterResult } from "./cognitive-router";
 import { buildProblemModel, formatProblemModelForContext, type ProblemModel } from "./cognitive-model-builder";
@@ -61,6 +62,89 @@ function getOrCreateRunIntegrity(sessionId: number): RunIntegrity {
 function clearRunIntegrity(sessionId: number): void {
   sessionRunIntegrity.delete(sessionId);
 }
+
+// ── TASK #613: Canonical Final Answer Resolver ────────────────────────────────
+// Resolves exactly one finalPublicAnswer for all viewers (admin and non-admin).
+// Role must never change which artifact is canonical.
+// Precedence: validated canonical synthesized output → validated public decision
+// serializer output → withhold message.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type FinalPublicAnswerSource =
+  | "canonical_synthesized_output"
+  | "validated_public_decision_output"
+  | "withhold_message";
+
+const ADES_CONTAMINATION_RE = /ades_ok|ades_blocking_withhold_required|\[ades\]|internal_enforcement_diagnostic|ades_warning_recoverable|ades_contradiction_repairable|ades_contradiction_unresolved/i;
+const ADES_HARD_FAIL_SENTINEL = "Output cannot be delivered — enforcement failure";
+
+export function resolveCanonicalFinalPublicAnswer(params: {
+  synthesizedOutput: string | null | undefined;
+  publicDecisionOutput: string | null | undefined;
+  userInput?: string;
+}): {
+  finalPublicAnswer: string;
+  finalPublicAnswerSource: FinalPublicAnswerSource;
+} {
+  const { synthesizedOutput, publicDecisionOutput, userInput } = params;
+
+  // 1. Validated canonical synthesized output
+  if (synthesizedOutput && typeof synthesizedOutput === "string") {
+    const synth = synthesizedOutput.trim();
+    const hasAllShellMarkers =
+      synth.includes("<!-- BLOCK_CORE_READ -->") &&
+      synth.includes("<!-- /BLOCK_CORE_READ -->") &&
+      synth.includes("<!-- BLOCK_FULL_ANALYSIS -->") &&
+      synth.includes("<!-- /BLOCK_FULL_ANALYSIS -->") &&
+      synth.includes("<!-- BLOCK_CONFIDENCE -->") &&
+      synth.includes("<!-- /BLOCK_CONFIDENCE -->") &&
+      synth.includes("<!-- BLOCK_DEEP_VIEW -->") &&
+      synth.includes("<!-- /BLOCK_DEEP_VIEW -->");
+    const safeToDisplay =
+      synth.length >= 30 &&
+      !/^(undefined|null|\[object Object\])$/i.test(synth);
+    const contaminated = ADES_CONTAMINATION_RE.test(synth);
+
+    if (hasAllShellMarkers && safeToDisplay && !contaminated) {
+      return {
+        finalPublicAnswer: synth,
+        finalPublicAnswerSource: "canonical_synthesized_output",
+      };
+    }
+  }
+
+  // 2. Validated public decision serializer output
+  if (publicDecisionOutput && typeof publicDecisionOutput === "string") {
+    const pdo = publicDecisionOutput.trim();
+    const isHardFail = pdo.includes(ADES_HARD_FAIL_SENTINEL);
+    const isLockedFailure = pdo === LOCKED_FAILURE_RESPONSE.trim() ||
+      pdo.startsWith("We couldn't produce a verified decision for this input.");
+    const contaminated = ADES_CONTAMINATION_RE.test(pdo);
+
+    if (!isHardFail && !isLockedFailure && !contaminated && pdo.length >= 30) {
+      try {
+        const formatCheck = validateLockedFormat(pdo);
+        const gateCheck = runLockedOutputGates(pdo, userInput);
+        if (formatCheck.valid && gateCheck.passed) {
+          return {
+            finalPublicAnswer: pdo,
+            finalPublicAnswerSource: "validated_public_decision_output",
+          };
+        }
+      } catch {
+        // Gate check failure — fall through to withhold
+      }
+    }
+  }
+
+  // 3. Withhold message — safe, user-facing, no internal content
+  return {
+    finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
+    finalPublicAnswerSource: "withhold_message",
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 
 const phaseResultCache = new Map<string, { output: string; timestamp: number }>();
 const CACHE_TTL_MS = 30 * 60 * 1000;
@@ -1693,20 +1777,15 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
         await storage.updateSessionAdaptiveIntelligence(sessionId, { publicDecisionOutput: adesPublicOutput });
         console.log(`[ADES] Session ${sessionId}: publicDecisionOutput repaired in ${publicEnforcement.attempts} attempt(s)`);
       } else if (!publicEnforcement.passed && publicEnforcement.hardFailCap && !publicEnforcement.adesRecovery) {
-        const hardFailPublicOutput = [
-          "DECISION: Output cannot be delivered — enforcement failure",
-          "",
-          "Why this is the right call",
-          `This decision output failed ADES validity enforcement after ${publicEnforcement.attempts} attempt(s). Failed checks: ${publicEnforcement.failedChecks.join(", ") || "unknown"}.`,
-          "",
-          "Main risk",
-          "Delivering an output that failed enforcement would violate the decision integrity contract. The hard-fail result is the correct response.",
-          "",
-          "What to do next",
-          "Resubmit your decision scenario. If the problem persists, the input constraints may be contradictory or underspecified.",
-        ].join("\n");
-        await storage.updateSessionAdaptiveIntelligence(sessionId, { publicDecisionOutput: hardFailPublicOutput });
-        console.error(`[ADES] Session ${sessionId}: publicDecisionOutput hard-fail cap — structured hard-fail output written for delivery`);
+        // TASK #613: ADES hard-fail text must NEVER be written to publicDecisionOutput.
+        // Clear the field so the delivery gate naturally blocks with "no structured
+        // publicDecisionOutput" → failed_structural → WithheldStatePanel (correct path).
+        console.error(`[ADES] Session ${sessionId}: publicDecisionOutput ADES hard-fail cap — clearing field to trigger delivery gate block (withhold path). Failed checks: ${publicEnforcement.failedChecks.join(", ") || "unknown"}`);
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          publicDecisionOutput: "",
+          adesHardFailBlockedPublicDecisionAt: Date.now(),
+          adesHardFailReason: `Failed checks: ${publicEnforcement.failedChecks.join(", ") || "unknown"} after ${publicEnforcement.attempts} attempt(s)`,
+        });
       } else if (!publicEnforcement.passed && publicEnforcement.hardFailCap && publicEnforcement.adesRecovery) {
         console.log(`[ADES] Session ${sessionId}: publicDecisionOutput hard-fail with adesRecovery — scenario-split output retained`);
       } else if (publicEnforcement.passed) {
@@ -1823,9 +1902,26 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
   // No post-delivery path may overwrite publicDecisionOutput or synthesizedOutput
   // after this point — all writes must target metadata fields only.
   const deliveredAt = Date.now();
+
+  // TASK #613: Resolve the single canonical finalPublicAnswer at delivery time.
+  // This is the sole answer body for all viewers (admin and non-admin alike).
+  const resolvedAnswer = resolveCanonicalFinalPublicAnswer({
+    synthesizedOutput: deliverySession?.synthesizedOutput,
+    publicDecisionOutput: (deliveryAI.publicDecisionOutput as string) || null,
+    userInput: userInput || undefined,
+  });
+  const finalPublicAnswer = resolvedAnswer.finalPublicAnswer;
+  const finalPublicAnswerSource = resolvedAnswer.finalPublicAnswerSource;
+  const finalPublicAnswerResolvedAt = new Date(deliveredAt).toISOString();
+  const finalPublicAnswerResolverVersion = "v1";
+
+  console.log(`[TASK613] Session ${sessionId}: finalPublicAnswer resolved — source=${finalPublicAnswerSource}, length=${finalPublicAnswer.length}`);
+
   const deliveredPayloadSnapshot = {
     synthesizedOutput: deliverySession?.synthesizedOutput || "",
     publicDecisionOutput: (deliveryAI.publicDecisionOutput as string) || null,
+    finalPublicAnswer,
+    finalPublicAnswerSource,
     isDecisionSession: deliveryIsDecision,
     frozenAt: deliveredAt,
   };
@@ -1834,6 +1930,10 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
     deliveryState: "delivered",
     deliveredAt,
     deliveredPayloadSnapshot,
+    finalPublicAnswer,
+    finalPublicAnswerSource,
+    finalPublicAnswerResolvedAt,
+    finalPublicAnswerResolverVersion,
     deliveryGateWarnings: deliveryGateResult.warnings.length > 0 ? deliveryGateResult.warnings : undefined,
     deliveryGateCheckedAt: deliveredAt,
   });
@@ -1846,6 +1946,8 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
     warnings: deliveryGateResult.warnings,
     synthesizedOutputLength: deliveredPayloadSnapshot.synthesizedOutput.length,
     publicDecisionOutputLength: deliveredPayloadSnapshot.publicDecisionOutput?.length || 0,
+    finalPublicAnswerSource,
+    finalPublicAnswerLength: finalPublicAnswer.length,
   });
 
   // ── TASK #521: POST-DELIVERY BACKGROUND PROCESSING ────────────────────────

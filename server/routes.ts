@@ -13304,34 +13304,93 @@ Be specific about content differences, not process details. Do not mention inter
       const isAdmin = await checkIsAdmin(req);
 
       let protocolOutput: string | null = null;
+      let resolvedFinalPublicAnswerSource: string | null = null;
       const logs = await storage.getAuditLogs(sessionId);
       const isTerminal = status === "completed" || status === "finalizing" || status === "hardlocked" || status === "knowledge_gap" || status === "completed_with_errors";
       if (isAdmin || isTerminal) {
         const aiData = (session.adaptiveIntelligence as Record<string, any>) || {};
-        const hasPublicDecisionOutput = !!(aiData.publicDecisionOutput && typeof aiData.publicDecisionOutput === "string" && aiData.publicDecisionOutput.length > 30);
+        resolvedFinalPublicAnswerSource = typeof aiData.finalPublicAnswerSource === "string"
+          ? (aiData.finalPublicAnswerSource as string)
+          : null;
+        // TASK #613: Canonical Final Answer Unification.
+        // protocolOutput must always equal adaptiveIntelligence.finalPublicAnswer for
+        // both admin and non-admin. Role must never change the answer body.
+        // Admin may additionally receive diagnostic source fields separately.
+        const nativeFinalAnswer = typeof aiData.finalPublicAnswer === "string" && aiData.finalPublicAnswer.length > 30
+          ? (aiData.finalPublicAnswer as string)
+          : null;
 
-        if (!isAdmin && hasPublicDecisionOutput) {
-          protocolOutput = aiData.publicDecisionOutput;
-        } else if (!isAdmin && !hasPublicDecisionOutput && isSynthesizedOutputSafeToDisplay(session.synthesizedOutput)) {
-          // Delivery gate blocked publicDecisionOutput (format mismatch or validation failure).
-          // Surface the raw synthesized output rather than showing a placeholder — the synthesis
-          // succeeded and the content is real; only the structured serialization step failed.
-          protocolOutput = sanitizeProtocolOutput(session.synthesizedOutput!);
-        } else if (isAdmin && session.synthesizedOutput) {
-          protocolOutput = sanitizeProtocolOutput(session.synthesizedOutput);
-        } else if (status === "finalizing") {
-          if (isAdmin) {
+        if (nativeFinalAnswer) {
+          // Native: finalPublicAnswer was resolved at delivery time (all new sessions).
+          protocolOutput = nativeFinalAnswer;
+        } else {
+          // TASK #613 Task 4: Compatibility resolver for legacy sessions that predate
+          // finalPublicAnswer. Apply the same validated resolver logic at serialization time.
+          // Never revive hard-fail or LOCKED_FAILURE_RESPONSE content.
+          const legacySynth = session.synthesizedOutput || null;
+          const legacyPdo = typeof aiData.publicDecisionOutput === "string"
+            ? (aiData.publicDecisionOutput as string)
+            : null;
+
+          const ADES_HARD_FAIL_SENTINEL = "Output cannot be delivered — enforcement failure";
+          const LOCKED_FAILURE_PREFIX = "We couldn't produce a verified decision for this input.";
+          const ADES_CONTAMINATION_RE = /ades_ok|ades_blocking_withhold_required|\[ades\]|internal_enforcement_diagnostic/i;
+
+          // 1. Prefer validated canonical synthesized shell
+          if (legacySynth && typeof legacySynth === "string") {
+            const synth = legacySynth.trim();
+            const hasShellMarkers =
+              synth.includes("<!-- BLOCK_CORE_READ -->") &&
+              synth.includes("<!-- /BLOCK_CORE_READ -->") &&
+              synth.includes("<!-- BLOCK_FULL_ANALYSIS -->") &&
+              synth.includes("<!-- /BLOCK_FULL_ANALYSIS -->") &&
+              synth.includes("<!-- BLOCK_CONFIDENCE -->") &&
+              synth.includes("<!-- /BLOCK_CONFIDENCE -->") &&
+              synth.includes("<!-- BLOCK_DEEP_VIEW -->") &&
+              synth.includes("<!-- /BLOCK_DEEP_VIEW -->");
+            const safeToDisplay = isSynthesizedOutputSafeToDisplay(synth);
+            const contaminated = ADES_CONTAMINATION_RE.test(synth);
+            if (hasShellMarkers && safeToDisplay && !contaminated) {
+              protocolOutput = sanitizeProtocolOutput(synth);
+            }
+          }
+
+          // 2. Fall back to validated public decision serializer output
+          if (!protocolOutput && legacyPdo) {
+            const pdo = legacyPdo.trim();
+            const isHardFail = pdo.includes(ADES_HARD_FAIL_SENTINEL);
+            const isLockedFailure = pdo.startsWith(LOCKED_FAILURE_PREFIX);
+            const contaminated = ADES_CONTAMINATION_RE.test(pdo);
+            if (!isHardFail && !isLockedFailure && !contaminated && pdo.length > 30) {
+              protocolOutput = pdo;
+            }
+          }
+
+          // 3. Safe synthesized output without canonical markers (non-decision legacy)
+          if (!protocolOutput && legacySynth && isSynthesizedOutputSafeToDisplay(legacySynth)) {
+            const synth = legacySynth.trim();
+            const contaminated = ADES_CONTAMINATION_RE.test(synth);
+            if (!contaminated) {
+              protocolOutput = sanitizeProtocolOutput(synth);
+            }
+          }
+          // 4. null — withhold path controls output (withheld/failed_structural outputStatus)
+        }
+
+        // Admin-only fallback: show last phase_passed log during finalizing state
+        if (!protocolOutput && isAdmin) {
+          if (status === "finalizing") {
             const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
             if (passedLogs.length > 0) {
               const lastPassedLog = passedLogs[passedLogs.length - 1];
               protocolOutput = sanitizeProtocolOutput((lastPassedLog.output || "").slice(0, 50000));
             }
-          }
-        } else if (isAdmin) {
-          const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
-          const lastPassedLog = passedLogs[0];
-          if (lastPassedLog?.output) {
-            protocolOutput = sanitizeProtocolOutput(lastPassedLog.output.slice(0, 50000));
+          } else {
+            const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+            const lastPassedLog = passedLogs[0];
+            if (lastPassedLog?.output) {
+              protocolOutput = sanitizeProtocolOutput(lastPassedLog.output.slice(0, 50000));
+            }
           }
         }
       }
@@ -13813,6 +13872,7 @@ Be specific about content differences, not process details. Do not mention inter
         // Task #602: five separated report state fields with truth rules enforced (pre-computed above)
         reportState: viewReportState,
         reportSummary: deriveReportSummary(viewReportState),
+        finalPublicAnswerSource: resolvedFinalPublicAnswerSource,
         ...(decisionStateAudit ? { decisionStateAudit } : {}),
         ...(decisionConvergence !== undefined ? { decisionConvergence } : {}),
         ...(byokBaseline !== undefined ? { byokBaseline } : {}),

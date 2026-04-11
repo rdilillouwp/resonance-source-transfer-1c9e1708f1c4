@@ -158,6 +158,33 @@ const STRUCTURAL_CORRUPTION_SIGNALS: RegExp[] = [
   /^\[object Object\]$/im,
 ];
 
+// TASK #613: Non-deliverable enforcement artifact sentinel patterns.
+// These indicate the output is an ADES hard-fail or enforcement diagnostic artifact,
+// not a real answer. Any match is a structural failure — delivery blocked.
+// Belt-and-suspenders: Task 1 prevents writing these to publicDecisionOutput, but
+// this gate blocks delivery if they somehow reach the field.
+const NON_DELIVERABLE_ARTIFACT_PATTERNS: RegExp[] = [
+  // Known ADES hard-fail sentinel phrase (phase-controller.ts hard-fail cap)
+  /output cannot be delivered\s*[—–-]\s*enforcement failure/i,
+  // Broader hard-fail family patterns
+  /ades validity enforcement after \d+ attempt/i,
+  /failed ades validity enforcement/i,
+  // Enforcement diagnostic classification strings
+  /internal_enforcement_diagnostic/i,
+  // Duplicate of ADES diagnostic leak patterns (defence in depth)
+  /ades_blocking_withhold_required/i,
+];
+
+function containsNonDeliverableArtifactPattern(output: string): string | null {
+  for (const pattern of NON_DELIVERABLE_ARTIFACT_PATTERNS) {
+    pattern.lastIndex = 0;
+    if (pattern.test(output)) {
+      return pattern.source.slice(0, 80);
+    }
+  }
+  return null;
+}
+
 function isStructurallyCorrupt(output: string): boolean {
   const trimmed = output.trim();
   if (!trimmed) return true;
@@ -236,6 +263,18 @@ export function runDeliveryGate(params: {
         passed: false,
         deliveryState: "failed_structural",
         structuralFailureReason: `Decision output contains internal enforcement diagnostic text — delivery blocked (pattern: ${decisionLeakPattern})`,
+        warnings,
+      };
+    }
+
+    // TASK #613: Non-deliverable enforcement artifact check — blocks ADES hard-fail
+    // strings and other enforcement diagnostic artifacts from being delivered as answers.
+    const nonDeliverablePattern = containsNonDeliverableArtifactPattern(params.publicDecisionOutput);
+    if (nonDeliverablePattern) {
+      return {
+        passed: false,
+        deliveryState: "failed_structural",
+        structuralFailureReason: `Decision output is a non-deliverable enforcement artifact — delivery blocked (pattern: ${nonDeliverablePattern})`,
         warnings,
       };
     }
