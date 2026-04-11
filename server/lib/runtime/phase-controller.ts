@@ -78,6 +78,52 @@ export type FinalPublicAnswerSource =
 const ADES_CONTAMINATION_RE = /ades_ok|ades_blocking_withhold_required|\[ades\]|internal_enforcement_diagnostic|ades_warning_recoverable|ades_contradiction_repairable|ades_contradiction_unresolved/i;
 const ADES_HARD_FAIL_SENTINEL = "Output cannot be delivered — enforcement failure";
 
+// Canonical shell block definitions — must appear in this order with non-empty content.
+const CANONICAL_SHELL_BLOCKS = [
+  { open: "<!-- BLOCK_CORE_READ -->", close: "<!-- /BLOCK_CORE_READ -->" },
+  { open: "<!-- BLOCK_FULL_ANALYSIS -->", close: "<!-- /BLOCK_FULL_ANALYSIS -->" },
+  { open: "<!-- BLOCK_CONFIDENCE -->", close: "<!-- /BLOCK_CONFIDENCE -->" },
+  { open: "<!-- BLOCK_DEEP_VIEW -->", close: "<!-- /BLOCK_DEEP_VIEW -->" },
+] as const;
+
+/**
+ * parseCanonicalShell validates that the synthesized output string is a structurally
+ * complete canonical shell — not just a string that happens to contain block marker
+ * substrings. Checks performed:
+ *  1. All 4 block pairs (open + close tags) are present.
+ *  2. Each block appears in the required order (BLOCK_CORE_READ first, BLOCK_DEEP_VIEW last).
+ *  3. The content inside each block is non-empty (not just whitespace).
+ *  4. No open tag appears after its corresponding close tag.
+ * Returns { valid: true } or { valid: false, reason: string }.
+ */
+export function parseCanonicalShell(content: string): { valid: boolean; reason?: string } {
+  if (!content || typeof content !== "string") {
+    return { valid: false, reason: "empty or non-string content" };
+  }
+  const trimmed = content.trim();
+  if (trimmed.length < 50) {
+    return { valid: false, reason: "content too short to be a valid shell" };
+  }
+
+  let cursor = 0;
+  for (const block of CANONICAL_SHELL_BLOCKS) {
+    const openIdx = trimmed.indexOf(block.open, cursor);
+    if (openIdx === -1) {
+      return { valid: false, reason: `missing open tag: ${block.open}` };
+    }
+    const closeIdx = trimmed.indexOf(block.close, openIdx + block.open.length);
+    if (closeIdx === -1) {
+      return { valid: false, reason: `missing close tag: ${block.close}` };
+    }
+    const blockContent = trimmed.slice(openIdx + block.open.length, closeIdx).trim();
+    if (blockContent.length === 0) {
+      return { valid: false, reason: `empty block body: ${block.open}` };
+    }
+    cursor = closeIdx + block.close.length;
+  }
+  return { valid: true };
+}
+
 export function resolveCanonicalFinalPublicAnswer(params: {
   synthesizedOutput: string | null | undefined;
   publicDecisionOutput: string | null | undefined;
@@ -88,24 +134,16 @@ export function resolveCanonicalFinalPublicAnswer(params: {
 } {
   const { synthesizedOutput, publicDecisionOutput, userInput } = params;
 
-  // 1. Validated canonical synthesized output
+  // 1. Validated canonical synthesized output — strict parse via parseCanonicalShell.
   if (synthesizedOutput && typeof synthesizedOutput === "string") {
     const synth = synthesizedOutput.trim();
-    const hasAllShellMarkers =
-      synth.includes("<!-- BLOCK_CORE_READ -->") &&
-      synth.includes("<!-- /BLOCK_CORE_READ -->") &&
-      synth.includes("<!-- BLOCK_FULL_ANALYSIS -->") &&
-      synth.includes("<!-- /BLOCK_FULL_ANALYSIS -->") &&
-      synth.includes("<!-- BLOCK_CONFIDENCE -->") &&
-      synth.includes("<!-- /BLOCK_CONFIDENCE -->") &&
-      synth.includes("<!-- BLOCK_DEEP_VIEW -->") &&
-      synth.includes("<!-- /BLOCK_DEEP_VIEW -->");
     const safeToDisplay =
       synth.length >= 30 &&
       !/^(undefined|null|\[object Object\])$/i.test(synth);
     const contaminated = ADES_CONTAMINATION_RE.test(synth);
+    const shellParse = parseCanonicalShell(synth);
 
-    if (hasAllShellMarkers && safeToDisplay && !contaminated) {
+    if (shellParse.valid && safeToDisplay && !contaminated) {
       return {
         finalPublicAnswer: synth,
         finalPublicAnswerSource: "canonical_synthesized_output",
@@ -113,15 +151,20 @@ export function resolveCanonicalFinalPublicAnswer(params: {
     }
   }
 
-  // 2. Validated public decision serializer output
+  // 2. Validated public decision serializer output — strict validation stack:
+  //    contamination check → hard-fail / LOCKED_FAILURE_RESPONSE rejection →
+  //    validateLockedFormat → runLockedOutputGates. No surrogate/placeholder allowed.
   if (publicDecisionOutput && typeof publicDecisionOutput === "string") {
     const pdo = publicDecisionOutput.trim();
     const isHardFail = pdo.includes(ADES_HARD_FAIL_SENTINEL);
     const isLockedFailure = pdo === LOCKED_FAILURE_RESPONSE.trim() ||
       pdo.startsWith("We couldn't produce a verified decision for this input.");
     const contaminated = ADES_CONTAMINATION_RE.test(pdo);
+    // Explicitly exclude minimal surrogate/emergency placeholders that are not
+    // explicitly marked as displayable (length guard + no locked section titles = placeholder).
+    const isTooShortToBeReal = pdo.length < 30;
 
-    if (!isHardFail && !isLockedFailure && !contaminated && pdo.length >= 30) {
+    if (!isHardFail && !isLockedFailure && !contaminated && !isTooShortToBeReal) {
       try {
         const formatCheck = validateLockedFormat(pdo);
         const gateCheck = runLockedOutputGates(pdo, userInput);

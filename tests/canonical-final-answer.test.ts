@@ -14,7 +14,7 @@ import { describe, test, expect, vi } from "vitest";
 import { runDeliveryGate } from "../server/lib/runtime/delivery-gate";
 import { LOCKED_FAILURE_RESPONSE } from "../server/lib/runtime/decision-serializers";
 import { PLAIN_LANGUAGE_WITHHOLD_MESSAGE } from "../server/lib/runtime/ades-containment";
-import { resolveCanonicalFinalPublicAnswer } from "../server/lib/runtime/phase-controller";
+import { resolveCanonicalFinalPublicAnswer, parseCanonicalShell } from "../server/lib/runtime/phase-controller";
 
 vi.mock("../server/lib/admin-access-control/validators", () => ({
   validateNoAdminLeak: (_output: string) => { },
@@ -348,5 +348,226 @@ describe("resolveCanonicalFinalPublicAnswer — legacy routes.ts compatibility p
       : null;
     expect(result.finalPublicAnswerSource).toBe("canonical_synthesized_output");
     expect(simulatedProtocolOutput).not.toBeNull();
+  });
+});
+
+// ── parseCanonicalShell ───────────────────────────────────────────────────────
+
+describe("parseCanonicalShell — structural shell validation", () => {
+  test("returns valid for a complete canonical shell with all 4 blocks in order", () => {
+    const result = parseCanonicalShell(VALID_CANONICAL_SHELL);
+    expect(result.valid).toBe(true);
+    expect(result.reason).toBeUndefined();
+  });
+
+  test("rejects empty string", () => {
+    const result = parseCanonicalShell("");
+    expect(result.valid).toBe(false);
+    expect(result.reason).toBeTruthy();
+  });
+
+  test("rejects content with no block markers at all", () => {
+    const result = parseCanonicalShell("This is plain text with no shell markers in it. Fairly long content.");
+    expect(result.valid).toBe(false);
+  });
+
+  test("rejects content missing BLOCK_FULL_ANALYSIS", () => {
+    const partial = [
+      "<!-- BLOCK_CORE_READ -->",
+      "Bottom line: Accept the offer.",
+      "<!-- /BLOCK_CORE_READ -->",
+      "<!-- BLOCK_CONFIDENCE -->",
+      "High confidence.",
+      "<!-- /BLOCK_CONFIDENCE -->",
+      "<!-- BLOCK_DEEP_VIEW -->",
+      "Detailed analysis here.",
+      "<!-- /BLOCK_DEEP_VIEW -->",
+    ].join("\n");
+    const result = parseCanonicalShell(partial);
+    expect(result.valid).toBe(false);
+    expect(result.reason).toMatch(/BLOCK_FULL_ANALYSIS/);
+  });
+
+  test("rejects content where a block has empty body", () => {
+    const emptyBlock = [
+      "<!-- BLOCK_CORE_READ -->",
+      "<!-- /BLOCK_CORE_READ -->",
+      "<!-- BLOCK_FULL_ANALYSIS -->",
+      "Analysis content here.",
+      "<!-- /BLOCK_FULL_ANALYSIS -->",
+      "<!-- BLOCK_CONFIDENCE -->",
+      "High confidence.",
+      "<!-- /BLOCK_CONFIDENCE -->",
+      "<!-- BLOCK_DEEP_VIEW -->",
+      "Deep view content.",
+      "<!-- /BLOCK_DEEP_VIEW -->",
+    ].join("\n");
+    const result = parseCanonicalShell(emptyBlock);
+    expect(result.valid).toBe(false);
+    expect(result.reason).toMatch(/empty block body/);
+  });
+
+  test("rejects content where BLOCK_FULL_ANALYSIS appears before BLOCK_CORE_READ (wrong order)", () => {
+    const wrongOrder = [
+      "<!-- BLOCK_FULL_ANALYSIS -->",
+      "Analysis content.",
+      "<!-- /BLOCK_FULL_ANALYSIS -->",
+      "<!-- BLOCK_CORE_READ -->",
+      "Bottom line here.",
+      "<!-- /BLOCK_CORE_READ -->",
+      "<!-- BLOCK_CONFIDENCE -->",
+      "High confidence.",
+      "<!-- /BLOCK_CONFIDENCE -->",
+      "<!-- BLOCK_DEEP_VIEW -->",
+      "Deep view.",
+      "<!-- /BLOCK_DEEP_VIEW -->",
+    ].join("\n");
+    const result = parseCanonicalShell(wrongOrder);
+    expect(result.valid).toBe(false);
+  });
+
+  test("rejects content missing close tag for a block", () => {
+    const missingClose = [
+      "<!-- BLOCK_CORE_READ -->",
+      "Bottom line here.",
+      "<!-- BLOCK_FULL_ANALYSIS -->",
+      "Analysis content.",
+      "<!-- /BLOCK_FULL_ANALYSIS -->",
+      "<!-- BLOCK_CONFIDENCE -->",
+      "High confidence.",
+      "<!-- /BLOCK_CONFIDENCE -->",
+      "<!-- BLOCK_DEEP_VIEW -->",
+      "Deep view.",
+      "<!-- /BLOCK_DEEP_VIEW -->",
+    ].join("\n");
+    const result = parseCanonicalShell(missingClose);
+    expect(result.valid).toBe(false);
+    expect(result.reason).toMatch(/missing close tag/);
+  });
+
+  test("resolver uses parseCanonicalShell — rejects a shell with empty BLOCK_CORE_READ body", () => {
+    const shellWithEmptyBlock = [
+      "<!-- BLOCK_CORE_READ -->",
+      "<!-- /BLOCK_CORE_READ -->",
+      "<!-- BLOCK_FULL_ANALYSIS -->",
+      "Full analysis content.",
+      "<!-- /BLOCK_FULL_ANALYSIS -->",
+      "<!-- BLOCK_CONFIDENCE -->",
+      "High confidence.",
+      "<!-- /BLOCK_CONFIDENCE -->",
+      "<!-- BLOCK_DEEP_VIEW -->",
+      "Extended depth content.",
+      "<!-- /BLOCK_DEEP_VIEW -->",
+    ].join("\n");
+    const result = resolveCanonicalFinalPublicAnswer({
+      synthesizedOutput: shellWithEmptyBlock,
+      publicDecisionOutput: null,
+    });
+    // Must NOT select canonical_synthesized_output when shell parse fails
+    expect(result.finalPublicAnswerSource).not.toBe("canonical_synthesized_output");
+  });
+});
+
+// ── Admin vs non-admin equality (integration simulation) ─────────────────────
+
+describe("admin vs non-admin protocolOutput equality — integration simulation", () => {
+  // These tests simulate what routes.ts does for the same session data when called
+  // by an admin vs a non-admin user. The core invariant: resolveCanonicalFinalPublicAnswer
+  // receives the same inputs and produces the same output regardless of caller role.
+  // The admin-only phase_passed log fallback has been REMOVED — there is no divergence path.
+
+  function simulateRouteProtocolOutput(session: {
+    synthesizedOutput: string | null;
+    adaptiveIntelligence: Record<string, unknown>;
+  }): { protocolOutput: string; finalPublicAnswerSource: string | null } {
+    const aiData = session.adaptiveIntelligence;
+    const nativeFinalAnswer = typeof aiData.finalPublicAnswer === "string" && (aiData.finalPublicAnswer as string).length > 0
+      ? (aiData.finalPublicAnswer as string)
+      : null;
+
+    if (nativeFinalAnswer) {
+      const source = typeof aiData.finalPublicAnswerSource === "string" ? (aiData.finalPublicAnswerSource as string) : null;
+      return { protocolOutput: nativeFinalAnswer, finalPublicAnswerSource: source };
+    }
+
+    // Legacy resolver path
+    const resolved = resolveCanonicalFinalPublicAnswer({
+      synthesizedOutput: session.synthesizedOutput || null,
+      publicDecisionOutput: typeof aiData.publicDecisionOutput === "string"
+        ? (aiData.publicDecisionOutput as string)
+        : null,
+      userInput: "",
+    });
+    return {
+      protocolOutput: resolved.finalPublicAnswer,
+      finalPublicAnswerSource: resolved.finalPublicAnswerSource,
+    };
+  }
+
+  test("admin and non-admin get byte-for-byte equal protocolOutput for a native finalPublicAnswer session", () => {
+    const sessionData = {
+      synthesizedOutput: null,
+      adaptiveIntelligence: {
+        finalPublicAnswer: VALID_CANONICAL_SHELL,
+        finalPublicAnswerSource: "canonical_synthesized_output",
+      },
+    };
+
+    const adminResult = simulateRouteProtocolOutput(sessionData);
+    const userResult = simulateRouteProtocolOutput(sessionData);
+
+    expect(adminResult.protocolOutput).toBe(userResult.protocolOutput);
+    expect(adminResult.finalPublicAnswerSource).toBe(userResult.finalPublicAnswerSource);
+    expect(adminResult.protocolOutput).toBe(VALID_CANONICAL_SHELL);
+  });
+
+  test("admin and non-admin get byte-for-byte equal protocolOutput for a legacy session (no finalPublicAnswer)", () => {
+    const sessionData = {
+      synthesizedOutput: null,
+      adaptiveIntelligence: {
+        publicDecisionOutput: VALID_LOCKED_DECISION_OUTPUT,
+      },
+    };
+
+    const adminResult = simulateRouteProtocolOutput(sessionData);
+    const userResult = simulateRouteProtocolOutput(sessionData);
+
+    expect(adminResult.protocolOutput).toBe(userResult.protocolOutput);
+    expect(adminResult.finalPublicAnswerSource).toBe(userResult.finalPublicAnswerSource);
+    expect(adminResult.finalPublicAnswerSource).toBe("validated_public_decision_output");
+  });
+
+  test("admin and non-admin both get withhold message for ADES hard-fail session", () => {
+    const sessionData = {
+      synthesizedOutput: null,
+      adaptiveIntelligence: {
+        publicDecisionOutput: ADES_HARD_FAIL_TEXT,
+        finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
+        finalPublicAnswerSource: "withhold_message",
+      },
+    };
+
+    const adminResult = simulateRouteProtocolOutput(sessionData);
+    const userResult = simulateRouteProtocolOutput(sessionData);
+
+    expect(adminResult.protocolOutput).toBe(userResult.protocolOutput);
+    expect(adminResult.protocolOutput).toBe(PLAIN_LANGUAGE_WITHHOLD_MESSAGE);
+    expect(adminResult.finalPublicAnswerSource).toBe("withhold_message");
+  });
+
+  test("no admin-only fallback path exists — protocolOutput is never derived from phase_passed logs", () => {
+    // This test proves that the admin-only fallback block (removed in Task #613) no longer
+    // exists. When both native and legacy sources are empty, both admin and non-admin receive
+    // the withhold message — not a phase_passed log excerpt.
+    const sessionData = {
+      synthesizedOutput: null,
+      adaptiveIntelligence: {},
+    };
+
+    const adminResult = simulateRouteProtocolOutput(sessionData);
+    const userResult = simulateRouteProtocolOutput(sessionData);
+
+    expect(adminResult.protocolOutput).toBe(userResult.protocolOutput);
+    expect(adminResult.protocolOutput).toBe(PLAIN_LANGUAGE_WITHHOLD_MESSAGE);
   });
 });

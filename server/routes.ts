@@ -13316,29 +13316,41 @@ Be specific about content differences, not process details. Do not mention inter
         // protocolOutput must always equal adaptiveIntelligence.finalPublicAnswer for
         // both admin and non-admin. Role must never change the answer body.
         // Admin may additionally receive diagnostic source fields separately.
-        const nativeFinalAnswer = typeof aiData.finalPublicAnswer === "string" && aiData.finalPublicAnswer.length > 30
+        //
+        // nativeFinalAnswer is used unconditionally when present (any non-empty string),
+        // including the withhold message — the client uses deliveryState + finalPublicAnswerSource
+        // to determine how to render it, not length or content inspection.
+        const nativeFinalAnswer = typeof aiData.finalPublicAnswer === "string" && aiData.finalPublicAnswer.length > 0
           ? (aiData.finalPublicAnswer as string)
           : null;
 
+        // storedInput is needed by runLockedOutputGates inside the resolver.
+        // Prefer in-memory cache; fall back to the session_input audit log.
+        const resolverUserInput = (cached?.input
+          || logs.find(l => l.action === "session_input")?.prompt
+          || "").slice(0, 2000);
+
         if (nativeFinalAnswer) {
           // Native: finalPublicAnswer was resolved at delivery time (all new sessions).
+          // Set unconditionally — includes withhold message when that is the canonical answer.
           protocolOutput = nativeFinalAnswer;
         } else {
           // TASK #613 Task 4: Compatibility resolver for legacy sessions that predate
-          // finalPublicAnswer. Delegates to the same strict resolveCanonicalFinalPublicAnswer
-          // used at delivery time — guarantees identical validation stack for all sessions.
-          // Never revives hard-fail or LOCKED_FAILURE_RESPONSE content.
+          // finalPublicAnswer. Delegates to the SAME strict resolveCanonicalFinalPublicAnswer
+          // used at delivery time — guarantees identical validation stack including
+          // parseCanonicalShell, validateLockedFormat, and runLockedOutputGates.
+          // userInput passed so gate behaviour is identical to delivery-time resolution.
           const legacyResolved = resolveCanonicalFinalPublicAnswer({
             synthesizedOutput: session.synthesizedOutput || null,
             publicDecisionOutput: typeof aiData.publicDecisionOutput === "string"
               ? (aiData.publicDecisionOutput as string)
               : null,
+            userInput: resolverUserInput,
           });
           resolvedFinalPublicAnswerSource = legacyResolved.finalPublicAnswerSource;
-          if (legacyResolved.finalPublicAnswerSource !== "withhold_message") {
-            protocolOutput = sanitizeProtocolOutput(legacyResolved.finalPublicAnswer);
-          }
-          // null — withhold path controls output (withheld/failed_structural outputStatus)
+          // Set protocolOutput unconditionally from the resolver result, including when
+          // source is "withhold_message" — mirrors the native path contract.
+          protocolOutput = sanitizeProtocolOutput(legacyResolved.finalPublicAnswer);
         }
       }
       const derivedFinalStatus = session.finalStatus || null;
