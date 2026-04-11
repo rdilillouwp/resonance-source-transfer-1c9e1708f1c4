@@ -8,6 +8,7 @@ import {
   LOCKED_SECTION_TITLES,
   LOCKED_FAILURE_RESPONSE,
 } from "../server/lib/runtime/decision-serializers";
+import { serializeSessionStatusForPublic, serializeSessionViewForPublic } from "../server/lib/admin-access-control/public-serializers";
 import type { DecisionState } from "../server/lib/runtime/decision-state";
 
 // Mock admin-access-control validators so scanOutputForLeaks passes in the test
@@ -972,10 +973,6 @@ describe("Task #602: legacy outputStatus=certified backward-compat", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// API payload coherence: reportState + proof label + legacy outputStatus="certified"
-// Validates that all 5 report state fields are present and distinct from proof label
-// ---------------------------------------------------------------------------
 describe("API payload serialization coherence", () => {
   test("legacy outputStatus=certified → reportState has all 5 fields + normalized delivery vocab", () => {
     // Simulates a legacy session row where outputStatus was written as "certified" (old bug)
@@ -999,5 +996,64 @@ describe("API payload serialization coherence", () => {
     expect(rs.releaseStatus).toBe("released"); // quality pass + delivery success → released
     // Delivery and quality fields are distinct (certificationStatus ≠ releaseStatus)
     expect(rs.certificationStatus).not.toBe(rs.releaseStatus);
+  });
+
+  test("serializeSessionStatusForPublic: deliveryState survives public serialization", () => {
+    // Build a payload that a modern session status endpoint would produce
+    const payload: Record<string, unknown> = {
+      sessionId: 42,
+      status: "completed",
+      outputStatus: "delivered",
+      deliveryState: "delivered",
+      finalStatus: "completed_successfully",
+      reportState: {
+        runStatus: "completed",
+        structuralIntegrity: "pass",
+        answerQuality: "pass",
+        certificationStatus: "certified",
+        releaseStatus: "released",
+      },
+      reportSummary: "Output delivered and certified",
+      // admin-only field — should be stripped
+      adminOnlyField: "secret-value",
+    };
+    const serialized = serializeSessionStatusForPublic(payload);
+    // deliveryState and outputStatus must survive
+    expect(serialized.deliveryState).toBe("delivered");
+    expect(serialized.outputStatus).toBe("delivered");
+    // reportState must survive
+    expect(serialized.reportState).toBeDefined();
+    // admin-only fields must be stripped
+    expect(serialized.adminOnlyField).toBeUndefined();
+  });
+
+  test("serializeSessionViewForPublic: deliveryState survives public serialization + quality-fail scenario", () => {
+    // Delivered + quality-fail: both delivery and quality fields must be distinct in the serialized payload
+    const payload: Record<string, unknown> = {
+      sessionId: 99,
+      status: "completed",
+      outputStatus: "delivered",
+      deliveryState: "delivered",
+      failureReason: null,
+      reportState: {
+        runStatus: "completed",
+        structuralIntegrity: "pass",
+        answerQuality: "fail",
+        certificationStatus: "uncertified",
+        releaseStatus: "advisory_only",
+      },
+      reportSummary: "Output delivered but quality gate failed",
+      adminInternalOnly: "should-be-stripped",
+    };
+    const serialized = serializeSessionViewForPublic(payload);
+    // deliveryState must appear
+    expect(serialized.deliveryState).toBe("delivered");
+    expect(serialized.outputStatus).toBe("delivered");
+    // reportState with quality-fail must be preserved (distinct from delivery)
+    const rs = serialized.reportState as { answerQuality: string; releaseStatus: string };
+    expect(rs.answerQuality).toBe("fail");
+    expect(rs.releaseStatus).toBe("advisory_only");
+    // admin-only field stripped
+    expect(serialized.adminInternalOnly).toBeUndefined();
   });
 });

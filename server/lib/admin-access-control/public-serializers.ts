@@ -63,6 +63,9 @@ const SESSION_VIEW_ALLOWED_KEYS = new Set([
   "autoCorrectionNote",
   "trustSignals",
   "selfCorrectionReport",
+  "outputStatus",
+  "deliveryState",
+  "failureReason",
   "reportState",
   "reportSummary",
 ]);
@@ -122,6 +125,7 @@ const SESSION_STATUS_ALLOWED_KEYS = new Set([
   "remainingPhaseIds",
   "synthesisPassed",
   "outputStatus",
+  "deliveryState",
   "finalStatus",
   "failureReason",
   "reportState",
