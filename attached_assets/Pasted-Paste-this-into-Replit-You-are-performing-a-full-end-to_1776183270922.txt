@@ -1,0 +1,199 @@
+Paste this into Replit:
+
+You are performing a full end-to-end production validation for Task #598.
+
+Do not summarize the ticket. Do not reassure me. Do not assume.
+Run a real implementation audit and a real behavior test sweep.
+
+Your job is to determine whether #598 is fully complete and correct.
+
+Scope to validate
+
+You must validate all of these:
+	1.	ADES recoverable contradiction routing
+
+	•	Recoverable contradiction does not replace completed analysis with an ADES error blob
+	•	Scenario A / Scenario B output is produced
+	•	Each scenario includes:
+	•	answer
+	•	why
+	•	mainRisk
+	•	confidence
+	•	whatToDoNext
+
+	2.	Synthesis as real final numbered phase
+
+	•	synthesis_final exists
+	•	total phase count includes synthesis
+	•	synthesis runs exactly once
+	•	progress does not reach 100% before synthesis completes
+
+	3.	Activity feed / UI state correctness
+
+	•	analyzing state shows Analyzing — [phase label]
+	•	synthesizing shows Synthesizing final answer as a real activity step
+	•	no generic fallback step logic is masking real state
+
+	4.	Wheel stability
+
+	•	non-phase states do not recalculate segment target
+	•	lastStableRotation is used
+	•	lockRotation is actually wired at call sites
+	•	synthesis/retry/validation/adjusting states do not snap or swing erratically
+
+	5.	Visual activity
+
+	•	active phase pulse works
+	•	completion surge works
+	•	inter-phase burst works
+	•	timer-based and deterministic, not unstable
+
+	6.	Canonical report architecture
+
+	•	buildFullRunReport.ts exists
+	•	completed run UI, txt export, and PDF export all derive from the same canonical report shape
+	•	no parallel raw rendering path undermines the canonical model
+
+	7.	Full PDF export
+
+	•	exportFullRunPdf.ts exists
+	•	generates resonance-fullrun-[SessionID].pdf
+	•	includes:
+	•	session metadata
+	•	full protocol output
+	•	scenario tracks
+	•	comparison and delta table if present
+	•	scorecard
+	•	execution trace
+
+	8.	Results panel export button
+
+	•	Export Full Report is present and wired to full PDF export
+
+⸻
+
+Required test suite
+
+Run or simulate these exact tests and report pass/fail for each:
+
+Test 1 — Recoverable contradiction
+
+Input:
+Should we walk away from the deal, and if not, what exact restructure would make it viable?
+
+Must verify:
+	•	no ADES error blob becomes final output
+	•	Scenario A and Scenario B are both present
+	•	each scenario has all five fields including confidence
+	•	export includes both scenario tracks
+
+Test 2 — True contradiction still hard-fails
+
+Use a genuinely incoherent contradiction with no valid scenario framing.
+
+Must verify:
+	•	ADES still blocks it
+	•	scenario split is not incorrectly used
+	•	contradiction enforcement was not weakened
+
+Test 3 — Honest progress
+
+Normal run.
+
+Must verify:
+	•	progress does not show 100% before synthesis completes
+	•	final step is Synthesizing Final Answer
+
+Test 4 — Activity feed
+
+Normal run.
+
+Must verify:
+	•	main loop shows Analyzing — [phase label]
+	•	synthesis shows Synthesizing final answer
+
+Test 5 — Wheel stability
+
+Force or inspect retry / validating / adjusting / synthesizing states.
+
+Must verify:
+	•	no segment retargeting
+	•	no snapping
+	•	only held position plus slow idle drift
+
+Test 6 — Full export
+
+Generate full report export.
+
+Must verify:
+	•	correct filename
+	•	metadata present
+	•	protocol output present
+	•	scenario tracks present when applicable
+	•	scorecard present
+	•	execution trace present
+
+Test 7 — Canonical report parity
+
+Must verify:
+	•	on-screen completed result
+	•	txt export
+	•	PDF export
+
+all derive from the same canonical FullRunReport structure, not three separate interpretations
+
+⸻
+
+Audit method
+
+For every claimed PASS, cite the exact evidence:
+	•	file path
+	•	function name
+	•	line range if available
+	•	behavior observed if run/tested
+
+If something is only partially true, mark it FAIL.
+
+If a requirement depends on a code path you have not proven, mark it FAIL.
+
+Do not hide behind “mostly implemented” or “appears correct”.
+
+⸻
+
+Output format
+
+Return only this structure:
+
+OVERALL
+
+PASS or FAIL
+
+TEST RESULTS
+	•	Test 1: PASS/FAIL
+	•	Test 2: PASS/FAIL
+	•	Test 3: PASS/FAIL
+	•	Test 4: PASS/FAIL
+	•	Test 5: PASS/FAIL
+	•	Test 6: PASS/FAIL
+	•	Test 7: PASS/FAIL
+
+FAILURES
+
+List every failing requirement precisely
+
+EVIDENCE
+
+For each PASS and FAIL, give exact file/function/code-path evidence
+
+FILES THAT STILL NEED CHANGES
+
+List exact files, or say None
+
+FINAL VERDICT
+
+One sentence only:
+	•	Task #598 is fully complete and correct
+or
+	•	Task #598 is not complete
+
+If you want the follow-up force-fix prompt after this, say “give me the fail fix prompt.”
