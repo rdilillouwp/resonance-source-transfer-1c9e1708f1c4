@@ -416,6 +416,35 @@ describe("TerminalTruthImmutationViolation", () => {
     expect((caughtErr as Error).message).toContain("benchmarkEligible");
   });
 
+  it("deep freeze prevents mutation of nested arrays (terminalWarnings pattern)", () => {
+    // Simulate the deepFreeze behavior used by createImmutableSnapshot
+    function deepFreeze<T extends object>(obj: T): T {
+      Object.freeze(obj);
+      for (const key of Object.getOwnPropertyNames(obj)) {
+        const val = (obj as Record<string, unknown>)[key];
+        if (val !== null && typeof val === "object" && !Object.isFrozen(val)) {
+          deepFreeze(val as object);
+        }
+      }
+      return obj;
+    }
+
+    const nested = { warnings: ["warn1", "warn2"], meta: { score: 90 } };
+    const frozen = deepFreeze(structuredClone(nested));
+
+    // Top-level is frozen
+    expect(Object.isFrozen(frozen)).toBe(true);
+    // Nested array is also frozen (deep freeze)
+    expect(Object.isFrozen(frozen.warnings)).toBe(true);
+    // Nested object is also frozen
+    expect(Object.isFrozen(frozen.meta)).toBe(true);
+
+    // Attempting to push to the frozen array throws
+    expect(() => frozen.warnings.push("warn3")).toThrow();
+    // Attempting to mutate nested field throws
+    expect(() => { (frozen.meta as any).score = 99; }).toThrow();
+  });
+
   it("deletion via Proxy throws TerminalTruthImmutationViolation", () => {
     const frozen = Object.freeze({ integrityScore: 95, sessionId: 55 });
     const sessionId = 55;

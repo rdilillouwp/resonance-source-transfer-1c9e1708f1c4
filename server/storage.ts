@@ -207,7 +207,13 @@ export interface IStorage {
   /** Atomic conditional write: only writes if terminal_truth_snapshot IS NULL. Returns true if written, false if race. */
   persistTerminalTruthSnapshotAtomic(sessionId: number, snapshot: Record<string, unknown>): Promise<boolean>;
   getTerminalTruthSnapshot(sessionId: number): Promise<Record<string, unknown> | null>;
-  updateSnapshotStatus(sessionId: number, status: "pending" | "created"): Promise<void>;
+  updateSnapshotStatus(sessionId: number, status: "pending" | "created" | "failed"): Promise<void>;
+  /** Atomically writes audit log entry AND updates snapshot column in a single DB transaction. */
+  atomicCorrectTerminalTruthSnapshot(
+    sessionId: number,
+    auditDetails: Record<string, unknown>,
+    corrected: Record<string, unknown>,
+  ): Promise<void>;
   updateSessionDisplayMode(sessionId: number, displayMode: string): Promise<void>;
   updateSessionCompressionMetadata(sessionId: number, metadata: {
     displayMode: string;
@@ -2084,10 +2090,27 @@ export class DatabaseStorage implements IStorage {
     return snap as Record<string, unknown>;
   }
 
-  async updateSnapshotStatus(sessionId: number, status: "pending" | "created"): Promise<void> {
+  async updateSnapshotStatus(sessionId: number, status: "pending" | "created" | "failed"): Promise<void> {
     await db.update(sessions)
       .set({ snapshotStatus: status, updatedAt: new Date() })
       .where(eq(sessions.id, sessionId));
+  }
+
+  async atomicCorrectTerminalTruthSnapshot(
+    sessionId: number,
+    auditDetails: Record<string, unknown>,
+    corrected: Record<string, unknown>,
+  ): Promise<void> {
+    await db.transaction(async (tx) => {
+      await tx.insert(auditLogs).values({
+        sessionId,
+        action: "snapshot_superseded",
+        details: auditDetails,
+      });
+      await tx.update(sessions)
+        .set({ terminalTruthSnapshot: corrected, updatedAt: new Date() })
+        .where(eq(sessions.id, sessionId));
+    });
   }
 
   async updateSessionDisplayMode(sessionId: number, displayMode: string): Promise<void> {

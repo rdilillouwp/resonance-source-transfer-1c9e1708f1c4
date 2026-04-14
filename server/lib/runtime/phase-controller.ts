@@ -2026,11 +2026,7 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
     frozenAt: deliveredAt,
   };
 
-  // Task #650: Mark snapshot pending BEFORE delivery write (timing lock — step 1 of 5)
-  await storage.updateSnapshotStatus(sessionId, "pending").catch(snapPendingErr => {
-    console.warn(`[TERMINAL-TRUTH] Session ${sessionId}: Could not write snapshotStatus=pending (non-fatal):`, snapPendingErr);
-  });
-
+  // Task #650: Timing lock step 1: writeToDB (delivery state, frozen payload, source)
   await storage.updateSessionAdaptiveIntelligence(sessionId, {
     deliveryState: "delivered",
     deliveredAt,
@@ -2050,6 +2046,13 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
   if (resolvedAnswer.finalPublicAnswerSource === "withhold_message") {
     await storage.updateSessionFinalizationStatus(sessionId, "certified", "withheld", "Answer withheld by final-answer-resolver (no valid candidate)");
   }
+
+  // Task #650: Timing lock step 2: write snapshotStatus="pending" AFTER delivery write, BEFORE session status update
+  // Spec: buildFinalState() → writeToDB() → snapshotStatus="pending" → session="completed" → snapshot creation
+  await storage.updateSnapshotStatus(sessionId, "pending").catch(snapPendingErr => {
+    console.warn(`[TERMINAL-TRUTH] Session ${sessionId}: Could not write snapshotStatus=pending (non-fatal):`, snapPendingErr);
+  });
+
   await storage.updateSessionStatus(sessionId, "completed", -1);
 
   console.log(`[TASK521-DELIVERY] Session ${sessionId}: DELIVERED — payload frozen at ${deliveredAt}. Post-processing begins async.`);

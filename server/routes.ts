@@ -8837,21 +8837,6 @@ Rules:
       const correctionChainDepth = ((existing.correctionChainDepth as number) || 0) + 1;
       const originalSnapshotId = (existing.originalSnapshotId as string) || (existing.snapshotId as string);
 
-      // ── Step 1: Preserve the original snapshot in an immutable audit log entry ──
-      // This is the correction chain's atomicity guarantee: the original is never lost.
-      await storage.createAuditLog({
-        sessionId,
-        action: "snapshot_superseded",
-        details: {
-          supersededSnapshot: existing,
-          correctionReason,
-          correctedBy,
-          correctedAt,
-          correctionChainDepth,
-        },
-      });
-
-      // ── Step 2: Write the corrected snapshot as the new canonical truth ──
       const corrected = {
         ...existing,
         ...((overrides && typeof overrides === "object") ? overrides : {}),
@@ -8863,7 +8848,21 @@ Rules:
         correctionChainDepth,
         timestamp: correctedAt,
       };
-      await storage.persistTerminalTruthSnapshot(sessionId, corrected as Record<string, unknown>);
+
+      // ── Atomic: audit log + snapshot column written in single DB transaction ──
+      // If the audit log write fails, the snapshot column is NOT updated (no orphaned corrections).
+      // If the snapshot update fails, the audit log entry is rolled back (no orphaned audit entries).
+      await storage.atomicCorrectTerminalTruthSnapshot(
+        sessionId,
+        {
+          supersededSnapshot: existing,
+          correctionReason,
+          correctedBy,
+          correctedAt,
+          correctionChainDepth,
+        },
+        corrected as Record<string, unknown>,
+      );
       console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Admin correction applied by ${correctedBy} (depth=${correctionChainDepth}) — original preserved in audit log`);
       return res.json({ success: true, correctionChainDepth, originalSnapshotId });
     } catch (err: any) {
@@ -8883,6 +8882,18 @@ Rules:
       }
       const sessionId = Number(req.params.id);
       if (isNaN(sessionId)) return res.status(404).json({ message: "Session not found" });
+
+      // Ownership check — mirrors /final-output to prevent IDOR (any valid token ≠ session ownership)
+      if (!isAdmin) {
+        const session = await storage.getSession(sessionId);
+        if (!session) return res.status(404).json({ message: "Session not found" });
+        const token = getSessionToken(req) as string;
+        const userSession = await storage.getUserSessionByToken(token);
+        const ownsSession =
+          (session.userSessionId && userSession?.id === session.userSessionId) ||
+          (session.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
+        if (!ownsSession) return res.status(404).json({ message: "Session not found" });
+      }
 
       // If snapshot already exists, return minimal payload immediately (no SSE needed)
       const existing = await storage.getTerminalTruthSnapshot(sessionId);

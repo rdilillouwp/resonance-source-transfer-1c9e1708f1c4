@@ -102,13 +102,28 @@ export class TerminalTruthImmutationViolation extends Error {
 }
 
 /**
- * Creates an immutable Proxy around a frozen deep-clone of the candidate.
- * Any attempt to set or delete a property throws TerminalTruthImmutationViolation.
- * This is the only function that may produce a TerminalTruthSnapshot at runtime.
+ * Recursively deep-freezes an object and all nested objects/arrays.
+ * `structuredClone` produces a deep copy but `Object.freeze` is shallow by default;
+ * this function ensures every nested level is frozen before the Proxy wraps the root.
  */
-function createImmutableSnapshot(candidate: TerminalTruthSnapshot, sessionId: number): TerminalTruthSnapshot {
-  const frozen = Object.freeze(structuredClone(candidate));
-  return new Proxy(frozen as TerminalTruthSnapshot, {
+function deepFreeze<T extends object>(obj: T): T {
+  Object.freeze(obj);
+  for (const key of Object.getOwnPropertyNames(obj)) {
+    const val = (obj as Record<string, unknown>)[key];
+    if (val !== null && typeof val === "object" && !Object.isFrozen(val)) {
+      deepFreeze(val as object);
+    }
+  }
+  return obj;
+}
+
+/**
+ * Wraps an already-frozen deep-clone in a Proxy that throws
+ * TerminalTruthImmutationViolation on any set or delete attempt.
+ * Used for both new snapshots and read-path returns from DB.
+ */
+function proxySnapshot(frozen: TerminalTruthSnapshot, sessionId: number): TerminalTruthSnapshot {
+  return new Proxy(frozen, {
     set(_target, field: string | symbol): boolean {
       throw new TerminalTruthImmutationViolation(String(field), sessionId);
     },
@@ -116,6 +131,16 @@ function createImmutableSnapshot(candidate: TerminalTruthSnapshot, sessionId: nu
       throw new TerminalTruthImmutationViolation(String(field), sessionId);
     },
   });
+}
+
+/**
+ * Creates an immutable Proxy around a recursively deep-frozen deep-clone of the candidate.
+ * Any attempt to set or delete any property (including nested) throws TerminalTruthImmutationViolation.
+ * This is the only function that may produce a TerminalTruthSnapshot at runtime.
+ */
+function createImmutableSnapshot(candidate: TerminalTruthSnapshot, sessionId: number): TerminalTruthSnapshot {
+  const frozen = deepFreeze(structuredClone(candidate));
+  return proxySnapshot(frozen, sessionId);
 }
 
 // ── Pre-freeze field validator ───────────────────────────────────────────────
@@ -647,7 +672,9 @@ export async function createTerminalTruthSnapshot(
   const existing = await storage.getTerminalTruthSnapshot(sessionId);
   if (existing) {
     console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Snapshot already exists (idempotency guard) — returning existing snapshot`);
-    return existing as unknown as TerminalTruthSnapshot;
+    // Wrap DB-deserialized snapshot in deep-freeze + Proxy to enforce immutability on read path
+    const existingFrozen = deepFreeze(structuredClone(existing as unknown as TerminalTruthSnapshot));
+    return proxySnapshot(existingFrozen, sessionId);
   }
 
   let candidate: TerminalTruthSnapshot | null = null;
@@ -708,7 +735,11 @@ export async function createTerminalTruthSnapshot(
       // Return the already-persisted snapshot (idempotency guarantee).
       console.warn(`[TERMINAL-TRUTH] Session ${sessionId}: Concurrent write race — another writer persisted snapshot first. Fetching persisted snapshot.`);
       const persisted = await storage.getTerminalTruthSnapshot(sessionId);
-      if (persisted) return persisted as unknown as TerminalTruthSnapshot;
+      if (persisted) {
+        // Wrap DB-deserialized snapshot in deep-freeze + Proxy to enforce immutability on read path
+        const persistedFrozen = deepFreeze(structuredClone(persisted as unknown as TerminalTruthSnapshot));
+        return proxySnapshot(persistedFrozen, sessionId);
+      }
       // If we still can't read it, fall through to error path
       throw new Error("Concurrent write race: snapshot not readable after atomic write conflict");
     }
@@ -726,22 +757,29 @@ export async function createTerminalTruthSnapshot(
 
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);
-    console.error(`[TERMINAL-TRUTH] Session ${sessionId}: CRITICAL — snapshot creation failed: ${errMsg}`);
+    console.error(`[TERMINAL-TRUTH-HARD-FAILURE] sessionId=${sessionId} SNAPSHOT_CREATION_FAILED reason="${errMsg}"`);
 
     // ── Snapshot write failure handling ───────────────────────────────────
     // Force DELIVERED_BUT_INCONSISTENT so the session is in a known, recoverable state
-    await storage.updateSessionAdaptiveIntelligence(sessionId, {
-      terminalClass: TerminalClass.DELIVERED_BUT_INCONSISTENT,
-      terminalTruthSnapshotCreationFailed: true,
-      terminalTruthSnapshotFailureReason: errMsg,
-      benchmarkEligible: false,
-    }).catch(writeErr => {
-      console.error(`[TERMINAL-TRUTH] Session ${sessionId}: CRITICAL — could not write DELIVERED_BUT_INCONSISTENT fallback: ${writeErr}`);
-    });
+    // Write snapshotStatus="failed" explicitly so the recovery path knows the snapshot was not created
+    await Promise.all([
+      storage.updateSessionAdaptiveIntelligence(sessionId, {
+        terminalClass: TerminalClass.DELIVERED_BUT_INCONSISTENT,
+        terminalTruthSnapshotCreationFailed: true,
+        terminalTruthSnapshotFailureReason: errMsg,
+        benchmarkEligible: false,
+      }).catch(writeErr => {
+        console.error(`[TERMINAL-TRUTH] Session ${sessionId}: CRITICAL — could not write DELIVERED_BUT_INCONSISTENT fallback: ${writeErr}`);
+      }),
+      storage.updateSnapshotStatus(sessionId, "failed").catch(statusErr => {
+        console.error(`[TERMINAL-TRUTH] Session ${sessionId}: CRITICAL — could not write snapshotStatus=failed: ${statusErr}`);
+      }),
+    ]);
 
-    // Return a frozen fallback snapshot so consumers don't crash
+    // Return a deep-frozen + Proxy-wrapped fallback snapshot so consumers don't crash
     const fallback = createFallbackSnapshot(sessionId, errMsg);
-    return Object.freeze(structuredClone(fallback)) as TerminalTruthSnapshot;
+    const fallbackFrozen = deepFreeze(structuredClone(fallback));
+    return proxySnapshot(fallbackFrozen, sessionId);
   }
 }
 
