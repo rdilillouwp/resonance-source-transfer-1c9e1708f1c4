@@ -31,6 +31,8 @@ const ForgotPasswordPage = lazy(() => import("@/pages/public/forgot-password"));
 const ResetPasswordPage = lazy(() => import("@/pages/public/reset-password"));
 const InvitePreviewPage = lazy(() => import("@/pages/public/invite-preview"));
 const WasteReportPage = lazy(() => import("@/pages/public/waste-report"));
+const SessionHistoryPage = lazy(() => import("@/pages/public/session-history"));
+const SessionAnalyticsPage = lazy(() => import("@/pages/public/session-analytics"));
 
 const Dashboard = lazy(() => import("@/pages/dashboard"));
 const Sessions = lazy(() => import("@/pages/sessions"));
@@ -181,6 +183,8 @@ function AppRouter() {
           <Route path="/invite/preview/:code" component={InvitePreviewPage} />
           <Route path="/refer/:slug" component={ReferralRedirect} />
           <Route path="/report/waste" component={WasteReportPage} />
+          <Route path="/history">{() => <PublicLayoutWrapper><SessionHistoryPage /></PublicLayoutWrapper>}</Route>
+          <Route path="/analytics">{() => <PublicLayoutWrapper><SessionAnalyticsPage /></PublicLayoutWrapper>}</Route>
           <Route path="/analyze">{() => <Redirect to="/" />}</Route>
           <Route path="/dashboard">{() => <Redirect to="/" />}</Route>
           <Route path="/execution">{() => <Redirect to="/" />}</Route>

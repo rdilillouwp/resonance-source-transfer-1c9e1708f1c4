@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Clock, ChevronDown, CheckCircle2, Lock, Loader2, ExternalLink, AlertTriangle } from "lucide-react";
+import { Clock, ChevronDown, CheckCircle2, Lock, Loader2, ExternalLink, AlertTriangle, History } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useLocation } from "wouter";
 
@@ -156,6 +156,23 @@ export function RecentSessionsPopover({ accessToken, maxUses }: RecentSessionsPo
                 </button>
               ))}
             </div>
+            <button
+              onClick={() => { setOpen(false); setLocation("/history"); }}
+              data-testid="link-view-full-history"
+              className="w-full px-3 py-2.5 text-left transition-all hover:bg-white/[0.04]"
+              style={{
+                borderTop: "1px solid rgba(0,229,255,0.10)",
+                background: "rgba(0,229,255,0.02)",
+              }}
+            >
+              <span
+                className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.12em]"
+                style={{ color: "rgba(0,229,255,0.6)" }}
+              >
+                <History className="w-3 h-3" />
+                View Full History
+              </span>
+            </button>
           </div>
         </>
       )}
