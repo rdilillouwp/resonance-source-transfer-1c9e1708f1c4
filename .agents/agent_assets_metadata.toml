@@ -834,3 +834,9 @@ id = "Vw_s8bZpTxWyYxSw4dQVG"
 uri = "file://attached_assets/RESONANCE-Task648-649-Full-Report.md"
 type = "text"
 title = "RESONANCE Task #648 & #649 — Complete Documentation & Merge Report"
+
+[[outputs]]
+id = "CdTM-L0wEbbl5Apoh79j9"
+uri = "file://reports/resonance-task-598-650-repair-report.md"
+type = "text"
+title = "RESONANCE Task #598 / #650 Repair Report"
