@@ -283,6 +283,10 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
     }).catch((e: unknown) => console.warn(`[FINALIZE-HEARTBEAT] audit log failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
   }, 30_000);
 
+  // try/finally guarantees _finalizationHeartbeatInterval is cleared on ALL exit paths,
+  // including unexpected throws that bypass the per-return-path clearInterval calls.
+  try {
+
   const preFinalizeSession = await storage.getSession(sessionId);
   const preFinalizeAI = (preFinalizeSession?.adaptiveIntelligence as Record<string, unknown>) || {};
   const finalizeRouteProfile = preFinalizeSession?.routeProfile as string | null;
@@ -2714,6 +2718,12 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
   });
 
   return { ecpeSummary };
+
+  } finally {
+    // Guaranteed cleanup for _finalizationHeartbeatInterval regardless of exit path.
+    // Per-return-path clearInterval calls are still present; this catches unexpected throws.
+    clearInterval(_finalizationHeartbeatInterval);
+  }
 }
 
 interface TerminalConvergenceResult {

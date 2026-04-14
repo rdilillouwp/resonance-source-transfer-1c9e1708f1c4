@@ -301,6 +301,24 @@ export async function assembleOutputBundle(sessionId: number): Promise<void> {
   const session = await storage.getSession(sessionId);
   if (!session) return;
 
+  // Stage-scoped liveness: "export" channel.
+  // Heartbeat every 30s keeps lastPhaseCompletedAt alive and emits export_heartbeat
+  // so the watchdog can evaluate export-stage liveness independently from other stages.
+  storage.createAuditLog({
+    sessionId,
+    action: "export_started",
+    details: { stage: "export", timestamp: Date.now() },
+  }).catch((e: unknown) => console.warn(`[EXPORT] export_started audit failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+  const _exportHb = setInterval(() => {
+    storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[EXPORT-HB] touch failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+    storage.createAuditLog({
+      sessionId,
+      action: "export_heartbeat",
+      details: { stage: "export", timestamp: Date.now() },
+    }).catch((e: unknown) => console.warn(`[EXPORT-HB] audit log failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+  }, 30_000);
+
+  try {
   const protocol = await storage.getProtocol(session.protocolId);
   const allLogs = await storage.getAuditLogs(sessionId);
 
@@ -405,4 +423,14 @@ export async function assembleOutputBundle(sessionId: number): Promise<void> {
     bundle: bundle as unknown as Record<string, unknown>,
     protocolVersion: protocol?.version ?? null,
   });
+
+  storage.createAuditLog({
+    sessionId,
+    action: "export_completed",
+    details: { stage: "export", timestamp: Date.now() },
+  }).catch((e: unknown) => console.warn(`[EXPORT] export_completed audit failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+
+  } finally {
+    clearInterval(_exportHb);
+  }
 }

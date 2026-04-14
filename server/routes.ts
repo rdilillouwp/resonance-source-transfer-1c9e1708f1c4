@@ -3768,6 +3768,8 @@ export async function registerRoutes(
         if (s.standardOutput == null) {
           (async () => {
             const _baselineHb = setInterval(() => {
+              // Touch lastPhaseCompletedAt so cleanupStaleSessions sees activity during a slow baseline call.
+              storage.touchLastPhaseCompleted(s.id).catch((e: unknown) => console.warn(`[baseline] touchLastPhaseCompleted failed for session ${s.id}:`, (e instanceof Error ? e.message : String(e))));
               storage.createAuditLog({
                 sessionId: s.id,
                 action: "baseline_heartbeat",
@@ -3888,14 +3890,17 @@ export async function registerRoutes(
             synthesis:       ["synthesis_heartbeat"],
             finalization:    ["finalization_heartbeat", "finalization_started"],
             baseline:        ["baseline_heartbeat", "baseline_started"],
+            export:          ["export_heartbeat", "export_started"],
           };
           // Per-stage silence thresholds. Synthesis and finalization can take many minutes;
           // phase execution has its own 30s heartbeat but a phase can genuinely take 8+ min.
+          // Export (assembleOutputBundle) is a DB-read-heavy operation; 5 min is generous.
           const stageThresholds: Record<string, number> = {
             phase_execution: 8 * 60 * 1000,
             synthesis:       8 * 60 * 1000,
             finalization:    8 * 60 * 1000,
             baseline:        5 * 60 * 1000,
+            export:          5 * 60 * 1000,
           };
           const now = Date.now();
           const lastActivityByStage: Record<string, number | null> = {};
@@ -7424,6 +7429,8 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         // - maxTokens: 8192 to avoid artificial truncation
         void (async () => {
           const _baselineHb = setInterval(() => {
+            // Touch lastPhaseCompletedAt so cleanupStaleSessions sees activity during a slow baseline call.
+            storage.touchLastPhaseCompleted(session.id).catch((e: unknown) => console.warn(`[baseline] touchLastPhaseCompleted failed for session ${session.id}:`, (e instanceof Error ? e.message : String(e))));
             storage.createAuditLog({
               sessionId: session.id,
               action: "baseline_heartbeat",
