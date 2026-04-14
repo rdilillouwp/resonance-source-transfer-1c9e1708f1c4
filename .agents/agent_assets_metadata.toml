@@ -828,3 +828,9 @@ id = "4o44WpRr8EgSgUHaY17fJ"
 uri = "file://.local/exports/resonance-design-blueprint.md"
 type = "text"
 title = "RESONANCE PROTOCOL — Complete Design Blueprint"
+
+[[outputs]]
+id = "Vw_s8bZpTxWyYxSw4dQVG"
+uri = "file://attached_assets/RESONANCE-Task648-649-Full-Report.md"
+type = "text"
+title = "RESONANCE Task #648 & #649 — Complete Documentation & Merge Report"
