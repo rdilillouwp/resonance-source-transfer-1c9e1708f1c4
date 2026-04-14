@@ -399,3 +399,89 @@ export function deriveReportSummary(fields: ReportStateFields): string {
   }
   return "Analysis complete — review before acting.";
 }
+
+// ── Task #650: Snapshot-first report state extraction ────────────────────────
+
+/**
+ * Extract ReportStateFields directly from a terminalTruthSnapshot.
+ *
+ * Global read rule (Task #650): all consumers must read terminal session state
+ * from the snapshot once it exists. Call this when a snapshot is present,
+ * and computeReportState() only as the fallback for pre-contract sessions.
+ *
+ * Maps snapshot fields → ReportStateFields with the same cross-field truth
+ * rules enforced via enforceReportTruth().
+ */
+export function extractReportStateFromSnapshot(
+  snapshot: Record<string, unknown>,
+): ReportStateFields {
+  const runStatus: RunStatus = "completed"; // snapshot only exists for completed sessions
+
+  const structuralIntegrity = (snapshot.integrityState as "pass" | "degraded" | "fail") || "fail";
+
+  const answerQuality = (snapshot.qualityGateState as AnswerQuality) || "fail";
+
+  // DeliveryState: snapshot.deliveryState is already in the correct vocabulary
+  const deliveryState = (snapshot.deliveryState as DeliveryState | null) || null;
+
+  // certificationStatus: only HEALTHY_COMPLETED → certified; all others → uncertified
+  const certificationStatus: CertificationStatus =
+    snapshot.terminalClass === "HEALTHY_COMPLETED" ? "certified" : "uncertified";
+
+  // releaseStatus: same derivation rules as computeReportState
+  const isDeliveryFailure =
+    deliveryState === "failed_structural" ||
+    deliveryState === "missing" ||
+    deliveryState === "withheld" ||
+    deliveryState === "partial" ||
+    structuralIntegrity === "fail";
+
+  let releaseStatus: ReleaseStatus;
+  if (isDeliveryFailure) {
+    releaseStatus = "withheld";
+  } else if (answerQuality === "fail") {
+    releaseStatus = "advisory_only";
+  } else {
+    releaseStatus = "released";
+  }
+
+  return enforceReportTruth({ runStatus, structuralIntegrity, answerQuality, certificationStatus, releaseStatus });
+}
+
+/**
+ * Snapshot-first wrapper for computeReportState.
+ *
+ * When a terminalTruthSnapshot exists, reads exclusively from it (global read rule).
+ * Falls back to computeReportState() for pre-contract sessions with no snapshot.
+ *
+ * Use this in any route handler that previously called computeReportState() directly.
+ */
+export function computeReportStateSnapshotFirst(
+  snapshot: Record<string, unknown> | null | undefined,
+  sessionStatus: string,
+  finalStatus: string | null | undefined,
+  outputStatus: string | null | undefined,
+  integrityScore: number,
+  adaptiveIntelligence: Record<string, unknown> | null | undefined,
+): ReportStateFields {
+  if (snapshot && typeof snapshot === "object" && snapshot.terminalClass) {
+    return extractReportStateFromSnapshot(snapshot);
+  }
+  return computeReportState(sessionStatus, finalStatus, outputStatus, integrityScore, adaptiveIntelligence);
+}
+
+/**
+ * Snapshot-first wrapper for normalizeOutputStatus.
+ *
+ * When a terminalTruthSnapshot exists, returns snapshot.deliveryState directly.
+ * Falls back to normalizeOutputStatus() for pre-contract sessions with no snapshot.
+ */
+export function normalizeOutputStatusSnapshotFirst(
+  snapshot: Record<string, unknown> | null | undefined,
+  rawOutputStatus: string | null | undefined,
+): DeliveryState | null {
+  if (snapshot && typeof snapshot === "object" && "deliveryState" in snapshot) {
+    return (snapshot.deliveryState as DeliveryState | null) || null;
+  }
+  return normalizeOutputStatus(rawOutputStatus);
+}

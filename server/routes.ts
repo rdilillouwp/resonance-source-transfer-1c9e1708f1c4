@@ -114,7 +114,7 @@ import { verifyWebhookSignature, isPaypalConfigured, verifyPaypalConfiguration, 
 import { registerAuthRoutes, getAuthenticatedAccount, requireAdminAccount, checkIsAdmin, deleteAuthSession } from "./auth-routes";
 import { serializeBundleForPublic, serializeSessionViewForPublic, serializeSessionStatusForPublic, serializeObjectiveScoresForPublic, serializeReportForPublic, serializeProofPayloadForPublic, serializeComparativeAnalysisForPublic, serializeAiSummaryForPublic } from "./lib/admin-access-control/public-serializers";
 import { detectMultipleQuestions, MULTI_QUESTION_REJECTION_MESSAGE } from "./lib/system-boundary";
-import { computeReportState, deriveAnswerQuality, deriveVerdictLabel, deriveReportSummary, normalizeOutputStatus } from "./lib/runtime/report-state";
+import { computeReportState, computeReportStateSnapshotFirst, extractReportStateFromSnapshot, deriveAnswerQuality, deriveVerdictLabel, deriveReportSummary, normalizeOutputStatus, normalizeOutputStatusSnapshotFirst } from "./lib/runtime/report-state";
 
 import type { Request, Response } from "express";
 
@@ -8849,17 +8849,19 @@ Rules:
         timestamp: correctedAt,
       };
 
-      // ── Atomic: audit log + snapshot column written in single DB transaction ──
-      // If the audit log write fails, the snapshot column is NOT updated (no orphaned corrections).
-      // If the snapshot update fails, the audit log entry is rolled back (no orphaned audit entries).
+      // ── Atomic: corrections history row + snapshot column in a single DB transaction ──
+      // supersededSnapshot written to session_snapshot_corrections with superseded=true
+      // corrected snapshot written to sessions.terminal_truth_snapshot
+      // If either write fails, both are rolled back — no orphaned corrections
       await storage.atomicCorrectTerminalTruthSnapshot(
         sessionId,
+        existing as Record<string, unknown>,
         {
-          supersededSnapshot: existing,
           correctionReason,
           correctedBy,
           correctedAt,
-          correctionChainDepth,
+          chainDepth: correctionChainDepth,
+          originalSnapshotId,
         },
         corrected as Record<string, unknown>,
       );
@@ -13263,6 +13265,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           : session.renderedCompressionLevel || "NONE";
 
         const compHasActualOutput = !!compHasPublicDecision;
+        // Task #650 global read rule: read deliveryState from snapshot exclusively when available
+        const compGroupSnap = await storage.getTerminalTruthSnapshot(session.id).catch(() => null) as Record<string, unknown> | null;
         return {
           sessionId: session.id,
           provider: session.provider,
@@ -13275,12 +13279,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           protocolOutput: compressedProtocolOutput,
           protocolComplete: session.finalStatus
             ? session.finalStatus === "completed_successfully"
-            : (status === "completed" && compHasActualOutput && (normalizeOutputStatus(session.outputStatus) || "delivered") === "delivered"),
+            : (status === "completed" && compHasActualOutput && (normalizeOutputStatusSnapshotFirst(compGroupSnap, session.outputStatus) || "delivered") === "delivered"),
           hardlockReason,
           displayMode: compGroupEffectiveMode,
           renderedCompressionLevel: compGroupCompressionLevel,
-          outputStatus: normalizeOutputStatus(session.outputStatus) || (status === "completed" && compHasActualOutput ? "delivered" : status === "completed" ? "missing" : null),
-          deliveryState: normalizeOutputStatus(session.outputStatus) || (status === "completed" && compHasActualOutput ? "delivered" : status === "completed" ? "missing" : null),
+          outputStatus: normalizeOutputStatusSnapshotFirst(compGroupSnap, session.outputStatus) || (status === "completed" && compHasActualOutput ? "delivered" : status === "completed" ? "missing" : null),
+          deliveryState: normalizeOutputStatusSnapshotFirst(compGroupSnap, session.outputStatus) || (status === "completed" && compHasActualOutput ? "delivered" : status === "completed" ? "missing" : null),
           failureReason: session.failureReason || null,
         };
       }));
@@ -13532,9 +13536,11 @@ Be specific about content differences, not process details. Do not mention inter
       const completionFinalPublicAnswerSource = typeof aiDataForCompletion.finalPublicAnswerSource === "string"
         ? (aiDataForCompletion.finalPublicAnswerSource as string)
         : null;
+      // Task #650 global read rule: if a snapshot exists, read deliveryState from it exclusively
+      const statusTerminalSnapshot = await storage.getTerminalTruthSnapshot(sessionId).catch(() => null) as Record<string, unknown> | null;
       const derivedOutputStatus = completionFinalPublicAnswerSource === "withhold_message"
         ? "withheld"
-        : (normalizeOutputStatus(session.outputStatus) || (status === "completed" && hasActualOutput ? "delivered" : status === "completed" ? "missing" : null));
+        : (normalizeOutputStatusSnapshotFirst(statusTerminalSnapshot, session.outputStatus) || (status === "completed" && hasActualOutput ? "delivered" : status === "completed" ? "missing" : null));
 
       // Derive behavioral timeline stages (high-level view)
       type StageState = "pending" | "processing" | "complete" | "retry" | "hardlock";
@@ -13760,8 +13766,9 @@ Be specific about content differences, not process details. Do not mention inter
         : null;
       const serverCompletedAt = statusIsTerminal ? (lastPhaseExec ? new Date(lastPhaseExec.updatedAt).getTime() : serverStartedAt) : null;
 
-      // Task #602: compute reportState outside payload so it can override proof.validationResult
-      const statusReportState = computeReportState(
+      // Task #602 + #650: compute reportState using snapshot-first rule
+      const statusReportState = computeReportStateSnapshotFirst(
+        statusTerminalSnapshot,
         status,
         derivedFinalStatus || null,
         derivedOutputStatus,
@@ -14047,11 +14054,14 @@ Be specific about content differences, not process details. Do not mention inter
       const sessionFinalTier = inferTierFromPhaseCount(sessionPhaseRoute.length);
       const routeDepthLabel = getPublicRouteLabel(sessionFinalTier);
 
-      // Task #614: compute viewReportState before publicProof; force "withheld" when source is withhold_message
+      // Task #614 + #650: compute viewReportState before publicProof; force "withheld" when source is withhold_message
+      // Global read rule: if a snapshot exists, read deliveryState and reportState from it exclusively
+      const viewTerminalSnapshot = await storage.getTerminalTruthSnapshot(sessionId).catch(() => null) as Record<string, unknown> | null;
       const viewNormalizedOutputStatus = resolvedFinalPublicAnswerSource === "withhold_message"
         ? "withheld"
-        : (normalizeOutputStatus(session.outputStatus) || (normalizedStatus === "completed" && !!(compressionResult.renderedOutput || session.standardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null));
-      const viewReportState = computeReportState(
+        : (normalizeOutputStatusSnapshotFirst(viewTerminalSnapshot, session.outputStatus) || (normalizedStatus === "completed" && !!(compressionResult.renderedOutput || session.standardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null));
+      const viewReportState = computeReportStateSnapshotFirst(
+        viewTerminalSnapshot,
         session.status,
         session.finalStatus || null,
         viewNormalizedOutputStatus,
@@ -14161,14 +14171,14 @@ Be specific about content differences, not process details. Do not mention inter
         ...(session.priorSessionId ? { priorSessionId: session.priorSessionId } : {}),
         autoCorrected: publicWasAutoCorrected,
         autoCorrectionNote: publicWasAutoCorrected ? "Input interpreted and structured automatically" : null,
-        // Task #614: normalize outputStatus at read time — "certified" → "delivered"; force
-        // "withheld" when finalPublicAnswerSource === "withhold_message" (Session #87 fix).
+        // Task #614 + #650: normalize outputStatus at read time — snapshot-first rule applied
+        // "certified" → "delivered"; force "withheld" when finalPublicAnswerSource === "withhold_message"
         outputStatus: resolvedFinalPublicAnswerSource === "withhold_message"
           ? "withheld"
-          : (normalizeOutputStatus(session.outputStatus) || (normalizedStatus === "completed" && (protocolOutput || compressedStandardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null)),
+          : (normalizeOutputStatusSnapshotFirst(viewTerminalSnapshot, session.outputStatus) || (normalizedStatus === "completed" && (protocolOutput || compressedStandardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null)),
         deliveryState: resolvedFinalPublicAnswerSource === "withhold_message"
           ? "withheld"
-          : (normalizeOutputStatus(session.outputStatus) || (normalizedStatus === "completed" && (protocolOutput || compressedStandardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null)),
+          : (normalizeOutputStatusSnapshotFirst(viewTerminalSnapshot, session.outputStatus) || (normalizedStatus === "completed" && (protocolOutput || compressedStandardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null)),
         failureReason: session.failureReason || null,
         trustSignals,
         // Task #602: five separated report state fields with truth rules enforced (pre-computed above)
@@ -14341,7 +14351,10 @@ Be specific about content differences, not process details. Do not mention inter
       const qualityGatePassed = certAnswerQuality === "pass";
 
       // Apply report truth rules: quality fail → uncertified
-      const certReportState = computeReportState(
+      // Task #650 global read rule: prefer snapshot-first for certReportState
+      const certTerminalSnapshot = await storage.getTerminalTruthSnapshot(matchedSession.id).catch(() => null) as Record<string, unknown> | null;
+      const certReportState = computeReportStateSnapshotFirst(
+        certTerminalSnapshot,
         matchedSession.status,
         matchedSession.finalStatus || null,
         matchedSession.outputStatus || null,

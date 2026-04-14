@@ -118,12 +118,24 @@ function deepFreeze<T extends object>(obj: T): T {
 }
 
 /**
- * Wraps an already-frozen deep-clone in a Proxy that throws
- * TerminalTruthImmutationViolation on any set or delete attempt.
- * Used for both new snapshots and read-path returns from DB.
+ * Recursively wraps an already-deep-frozen object in Proxies at EVERY nesting level.
+ * The `get` trap intercepts all string-keyed property accesses that return objects/arrays
+ * and returns them wrapped in another deepProxySnapshot — so any mutation attempt at
+ * ANY depth throws TerminalTruthImmutationViolation, not a generic TypeError.
+ *
+ * Symbol keys are deliberately NOT wrapped (they are used by JS internals such as
+ * Symbol.iterator, Symbol.toPrimitive, and JSON.stringify; wrapping them causes breakage).
  */
-function proxySnapshot(frozen: TerminalTruthSnapshot, sessionId: number): TerminalTruthSnapshot {
-  return new Proxy(frozen, {
+function deepProxySnapshot(obj: unknown, sessionId: number): unknown {
+  if (obj === null || typeof obj !== "object") return obj;
+  return new Proxy(obj as object, {
+    get(target, field: string | symbol) {
+      const val = (target as Record<string | symbol, unknown>)[field];
+      if (typeof field === "string" && val !== null && typeof val === "object") {
+        return deepProxySnapshot(val, sessionId);
+      }
+      return val;
+    },
     set(_target, field: string | symbol): boolean {
       throw new TerminalTruthImmutationViolation(String(field), sessionId);
     },
@@ -131,6 +143,35 @@ function proxySnapshot(frozen: TerminalTruthSnapshot, sessionId: number): Termin
       throw new TerminalTruthImmutationViolation(String(field), sessionId);
     },
   });
+}
+
+/**
+ * Wraps a frozen TerminalTruthSnapshot with deepProxySnapshot so that any mutation
+ * at any nesting depth throws TerminalTruthImmutationViolation.
+ * Used for both new snapshots and read-path returns from DB.
+ */
+function proxySnapshot(frozen: TerminalTruthSnapshot, sessionId: number): TerminalTruthSnapshot {
+  return deepProxySnapshot(frozen, sessionId) as TerminalTruthSnapshot;
+}
+
+// ── Forbidden state hard error ────────────────────────────────────────────────
+
+/**
+ * Thrown when detectForbiddenStateCombinations finds a forbidden state combination.
+ * The outer catch in createTerminalTruthSnapshot handles this explicitly,
+ * creating a DELIVERED_BUT_INCONSISTENT snapshot from the full candidate.
+ * Surfacing this as a thrown error (rather than inline reclassification) ensures
+ * the forbidden state path is auditable and NOT silent.
+ */
+export class ForbiddenStateError extends Error {
+  public readonly violationCode: string;
+  public readonly candidate: TerminalTruthSnapshot;
+  constructor(violationCode: string, description: string, candidate: TerminalTruthSnapshot) {
+    super(`FORBIDDEN_STATE: ${violationCode}: ${description}`);
+    this.name = "ForbiddenStateError";
+    this.violationCode = violationCode;
+    this.candidate = candidate;
+  }
 }
 
 /**
@@ -702,23 +743,12 @@ export async function createTerminalTruthSnapshot(
       throw new Error(`Pre-freeze validation failed: ${violationMsg}`);
     }
 
-    // ── Forbidden state combination check (hard reclassification) ────────
+    // ── Forbidden state combination check (hard error — not silent reclassification) ──
+    // ForbiddenStateError is thrown so the catch block handles it with explicit persistence
+    // and snapshotStatus="failed". This is NOT a silent inline reclassification.
     const forbidden = detectForbiddenStateCombinations(candidate);
     if (forbidden.hasForbiddenCombination) {
-      console.error(`[TERMINAL-TRUTH] Session ${sessionId}: FORBIDDEN STATE COMBINATION — ${forbidden.violationCode}: ${forbidden.description}`);
-      candidate = {
-        ...candidate,
-        terminalClass: TerminalClass.DELIVERED_BUT_INCONSISTENT,
-        benchmarkEligible: false,
-        forbiddenStateViolation: `${forbidden.violationCode}: ${forbidden.description}`,
-      };
-      // Persist the forbidden state violation to DB for admin recovery (non-blocking)
-      storage.updateSessionAdaptiveIntelligence(sessionId, {
-        terminalTruthForbiddenViolation: forbidden.violationCode,
-        terminalTruthForbiddenDescription: forbidden.description,
-      }).catch(dbErr => {
-        console.warn(`[TERMINAL-TRUTH] Session ${sessionId}: Could not write forbidden violation to DB:`, dbErr);
-      });
+      throw new ForbiddenStateError(forbidden.violationCode!, forbidden.description!, candidate);
     }
 
     // ── Freeze the snapshot — Proxy intercepts mutation and throws ─────────────
@@ -757,9 +787,37 @@ export async function createTerminalTruthSnapshot(
 
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);
+
+    // ── Hard-error path A: Forbidden state combination ─────────────────────
+    // ForbiddenStateError carries the full candidate so we can produce a real
+    // DELIVERED_BUT_INCONSISTENT snapshot rather than the minimal fallback.
+    // This is the audit-visible, non-silent path for contradiction violations.
+    if (err instanceof ForbiddenStateError) {
+      console.error(`[TERMINAL-TRUTH-HARD-FAILURE] sessionId=${sessionId} FORBIDDEN_STATE_DETECTED violationCode=${err.violationCode} reason="${err.message}"`);
+      const inconsistentCandidate: TerminalTruthSnapshot = {
+        ...err.candidate,
+        terminalClass: TerminalClass.DELIVERED_BUT_INCONSISTENT,
+        benchmarkEligible: false,
+        forbiddenStateViolation: err.message,
+      };
+      const inconsistentFrozen = createImmutableSnapshot(inconsistentCandidate, sessionId);
+      // Try to persist the inconsistent snapshot so the session has a valid terminal state
+      const written = await storage.persistTerminalTruthSnapshotAtomic(sessionId, inconsistentFrozen as unknown as Record<string, unknown>).catch(() => false);
+      await storage.updateSnapshotStatus(sessionId, "failed").catch(() => {});
+      if (!written) {
+        // Race or persistence failure — try to read whatever was written
+        const persisted = await storage.getTerminalTruthSnapshot(sessionId).catch(() => null);
+        if (persisted) {
+          return proxySnapshot(deepFreeze(structuredClone(persisted as unknown as TerminalTruthSnapshot)), sessionId);
+        }
+      }
+      return inconsistentFrozen;
+    }
+
+    // ── Hard-error path B: General snapshot creation failure ──────────────
+    // Covers pre-freeze validation failures, DB write failures, etc.
     console.error(`[TERMINAL-TRUTH-HARD-FAILURE] sessionId=${sessionId} SNAPSHOT_CREATION_FAILED reason="${errMsg}"`);
 
-    // ── Snapshot write failure handling ───────────────────────────────────
     // Force DELIVERED_BUT_INCONSISTENT so the session is in a known, recoverable state
     // Write snapshotStatus="failed" explicitly so the recovery path knows the snapshot was not created
     await Promise.all([

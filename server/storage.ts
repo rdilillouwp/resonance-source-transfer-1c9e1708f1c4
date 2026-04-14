@@ -79,6 +79,8 @@ benchmarks, benchmarkRuns, benchmarkResults,
   type LongitudinalBenchmarkMetric, type InsertLongitudinalBenchmarkMetric,
   userReports,
   type UserReport, type InsertUserReport,
+  sessionSnapshotCorrections,
+  type SessionSnapshotCorrection, type InsertSessionSnapshotCorrection,
 } from "@shared/schema";
 import { eq, desc, asc, and, or, gte, gt, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -208,12 +210,25 @@ export interface IStorage {
   persistTerminalTruthSnapshotAtomic(sessionId: number, snapshot: Record<string, unknown>): Promise<boolean>;
   getTerminalTruthSnapshot(sessionId: number): Promise<Record<string, unknown> | null>;
   updateSnapshotStatus(sessionId: number, status: "pending" | "created" | "failed"): Promise<void>;
-  /** Atomically writes audit log entry AND updates snapshot column in a single DB transaction. */
+  /**
+   * Atomically saves the superseded snapshot to session_snapshot_corrections
+   * AND writes the new corrected snapshot to sessions.terminal_truth_snapshot.
+   * Uses a DB transaction so both succeed or both fail.
+   */
   atomicCorrectTerminalTruthSnapshot(
     sessionId: number,
-    auditDetails: Record<string, unknown>,
+    supersededSnapshot: Record<string, unknown>,
+    correctionMeta: {
+      correctionReason: string;
+      correctedBy: string;
+      correctedAt: number;
+      chainDepth: number;
+      originalSnapshotId: string | undefined;
+    },
     corrected: Record<string, unknown>,
   ): Promise<void>;
+  /** Get the full correction history for a session (ordered by correctedAt desc). */
+  getSnapshotCorrectionHistory(sessionId: number): Promise<SessionSnapshotCorrection[]>;
   updateSessionDisplayMode(sessionId: number, displayMode: string): Promise<void>;
   updateSessionCompressionMetadata(sessionId: number, metadata: {
     displayMode: string;
@@ -2098,19 +2113,41 @@ export class DatabaseStorage implements IStorage {
 
   async atomicCorrectTerminalTruthSnapshot(
     sessionId: number,
-    auditDetails: Record<string, unknown>,
+    supersededSnapshot: Record<string, unknown>,
+    correctionMeta: {
+      correctionReason: string;
+      correctedBy: string;
+      correctedAt: number;
+      chainDepth: number;
+      originalSnapshotId: string | undefined;
+    },
     corrected: Record<string, unknown>,
   ): Promise<void> {
     await db.transaction(async (tx) => {
-      await tx.insert(auditLogs).values({
+      // Step 1: Persist the superseded snapshot to the corrections history table
+      // superseded=true marks it as replaced by a later correction
+      await tx.insert(sessionSnapshotCorrections).values({
         sessionId,
-        action: "snapshot_superseded",
-        details: auditDetails,
+        snapshotData: supersededSnapshot,
+        correctionReason: correctionMeta.correctionReason,
+        correctedBy: correctionMeta.correctedBy,
+        correctedAt: correctionMeta.correctedAt,
+        chainDepth: correctionMeta.chainDepth,
+        originalSnapshotId: correctionMeta.originalSnapshotId,
+        superseded: true,
       });
+      // Step 2: Write the corrected snapshot as the new active canonical truth
       await tx.update(sessions)
         .set({ terminalTruthSnapshot: corrected, updatedAt: new Date() })
         .where(eq(sessions.id, sessionId));
     });
+  }
+
+  async getSnapshotCorrectionHistory(sessionId: number): Promise<SessionSnapshotCorrection[]> {
+    return db.select()
+      .from(sessionSnapshotCorrections)
+      .where(eq(sessionSnapshotCorrections.sessionId, sessionId))
+      .orderBy(desc(sessionSnapshotCorrections.correctedAt));
   }
 
   async updateSessionDisplayMode(sessionId: number, displayMode: string): Promise<void> {

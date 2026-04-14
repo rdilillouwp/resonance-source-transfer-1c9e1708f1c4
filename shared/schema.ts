@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, timestamp, json, boolean, numeric, uniqueIndex, real } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, timestamp, json, jsonb, boolean, bigint, numeric, uniqueIndex, real } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
@@ -1849,6 +1849,28 @@ export const userReports = pgTable("user_reports", {
   resolvedAt: timestamp("resolved_at"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
+
+// ── Task #650: Snapshot correction chain ────────────────────────────────────
+// Immutable history of all admin corrections applied to a session's terminalTruthSnapshot.
+// The active snapshot is always sessions.terminal_truth_snapshot; this table stores
+// all superseded versions with active/superseded selection semantics.
+export const sessionSnapshotCorrections = pgTable("session_snapshot_corrections", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").notNull().references(() => sessions.id),
+  snapshotData: jsonb("snapshot_data").notNull(),
+  correctionReason: text("correction_reason").notNull(),
+  correctedBy: text("corrected_by").notNull(),
+  correctedAt: bigint("corrected_at", { mode: "number" }).notNull(),
+  chainDepth: integer("chain_depth").notNull().default(0),
+  originalSnapshotId: text("original_snapshot_id"),
+  /** true = this version was superseded by a later correction; false = this was the active snapshot at time of correction */
+  superseded: boolean("superseded").notNull().default(true),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export type SessionSnapshotCorrection = typeof sessionSnapshotCorrections.$inferSelect;
+export const insertSessionSnapshotCorrectionSchema = createInsertSchema(sessionSnapshotCorrections).omit({ id: true, createdAt: true });
+export type InsertSessionSnapshotCorrection = z.infer<typeof insertSessionSnapshotCorrectionSchema>;
 
 export const insertBenchmarkFamilySchema = createInsertSchema(benchmarkFamilies).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertBenchmarkCaseItemSchema = createInsertSchema(benchmarkCaseItems).omit({ id: true, createdAt: true, updatedAt: true });
