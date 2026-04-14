@@ -422,14 +422,17 @@ export async function executePhase(
         healthVerdict: "stage_timed_out_graceful_degradation",
         severity: "warning",
       }).catch(() => {});
+      logSessionEvent(ctx.sessionId, "phase_timed_out", {
+        phaseId: phase.id,
+        timingBudgetMs: timingBudget,
+        severity: "warning",
+      }).catch(() => {});
       result = {
         phaseId: phase.id,
         phaseName: phase.name,
-        // status remains "passed" so the session advances (graceful degradation contract).
-        // The DB record uses finalStatus="timed_out" — use _timedOut flag to distinguish at
-        // the phase-controller layer without breaking downstream status checks.
-        status: "passed" as const,
-        _timedOut: true,
+        // status = "timed_out": downstream consumers advance the session (graceful degradation)
+        // but health monitoring correctly reports the phase as degraded, not passed.
+        status: "timed_out" as const,
         output: "[PHASE TIMED OUT] The analytical engine exceeded the allocated time budget for this stage. Continuing with partial context.",
         prompt: "",
         promptHash: "",

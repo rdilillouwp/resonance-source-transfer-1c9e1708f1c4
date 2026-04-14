@@ -4743,12 +4743,14 @@ async function advanceSessionInner(
     });
   } else {
     result = await executePhase(ctx);
+    // Do not cache timed-out phase output — timeout messages are not valid reusable results.
     if (result.status === "passed" && result.output && result.output.length > 50) {
       setCachedPhaseResult(phaseInputHash, result.output);
     }
   }
 
   const integrity = getOrCreateRunIntegrity(sessionId);
+  // Skip corruption detection for timed-out phases — truncated timeout messages produce false positives.
   if (result.status === "passed" && result.output && result.output.length > 30) {
     const routeType = session?.routeProfile || "standard";
     const corruptionCheck = detectPhaseCorruption(currentPhase.id, result.output, userInput, routeType);
@@ -4843,6 +4845,7 @@ async function advanceSessionInner(
   let progressiveMergeExpectedCount = 0;
 
   const ECPE_INTAKE_PHASES = ["phase_1", "phase_2", "phase_3", "phase_4", "phase_5", "phase_6", "phase_7", "phase_8"];
+  // Skip ECPE intake for timed-out phases — timeout message is not meaningful evidence.
   if (!shouldSkipEcpeIntake(inevitableMode) && result.status === "passed" && result.output && result.output.length > 50 && ECPE_INTAKE_PHASES.includes(currentPhase.id)) {
     try {
       if (currentPhase.id === "phase_8") {
@@ -4876,6 +4879,7 @@ async function advanceSessionInner(
 
   let phaseEnforcementFailed = false;
 
+  // Enforcement gate: only applies to fully-passed phases — timed-out phases always produce the timeout message.
   if (result.status === "passed" && isRequiredPhase(currentPhase.id) && (!result.output || (typeof result.output === "string" && result.output.trim().length < 20))) {
     phaseEnforcementFailed = true;
     console.error(`[ENFORCEMENT-GATE] Session ${sessionId} phase ${currentPhase.id}: Required phase produced empty/insufficient output (${typeof result.output === "string" ? result.output.trim().length : 0} chars) — treating as enforcement skip`);
@@ -4886,6 +4890,7 @@ async function advanceSessionInner(
     });
   }
 
+  // Skip spine extraction for timed-out phases — timeout messages have no analytical content.
   if (result.status === "passed" && result.output) {
     if (!shouldSkipSpineExtraction(inevitableMode)) {
       const priorPhaseIds = phases.slice(0, currentPhaseIndex).map((p: any) => p.id);
@@ -5251,6 +5256,7 @@ async function advanceSessionInner(
   }
 
   let terminalExitTriggered = false;
+  // Skip progressive state merge for timed-out phases — no valid decision state to propagate.
   if (result.status === "passed" && !phaseIsCorrupted && !phaseEnforcementFailed) {
     try {
       const postMergeSession = await storage.getSession(sessionId);
@@ -5392,10 +5398,12 @@ async function advanceSessionInner(
   const finishTs = Date.now();
   const isHardlocked = result.status === "hardlocked";
   const isKnowledgeGap = result.status === "knowledge_gap";
+  const isTimedOut = result.status === "timed_out";
   const corruptionSkipped = result.status === "failed" && result._corruptionSkipped === true;
-  const shouldAdvance = result.status === "passed" || corruptionSkipped;
+  // Timed-out phases advance the session (graceful degradation) but are reported as degraded, not passed.
+  const shouldAdvance = result.status === "passed" || isTimedOut || corruptionSkipped;
   const nextPhaseIndex = terminalExitTriggered ? phases.length : (shouldAdvance ? currentPhaseIndex + 1 : currentPhaseIndex);
-  const isComplete = terminalExitTriggered || (result.status === "passed" && nextPhaseIndex >= phases.length);
+  const isComplete = terminalExitTriggered || ((result.status === "passed" || isTimedOut) && nextPhaseIndex >= phases.length);
 
   const refreshedSession = await storage.getSession(sessionId);
   const isReviewableGate = refreshedSession?.status === "hardlocked_reviewable";
@@ -5425,6 +5433,7 @@ async function advanceSessionInner(
   const completionStatus: PhaseCompletionStatus =
     result.status === "passed" ? "PASS"
     : result.status === "knowledge_gap" ? "PASS"
+    : result.status === "timed_out" ? "PARTIAL"
     : result.status === "hardlocked" ? "FAILED"
     : "FAILED";
 
@@ -5451,7 +5460,7 @@ async function advanceSessionInner(
     inputSize: processedInput.length,
     outputSize: result.output?.length ?? 0,
     dependenciesVerified: true,
-    failureReason: result.status !== "passed" ? (result.hardlockReason || "Phase execution failed") : undefined,
+    failureReason: (result.status !== "passed" && result.status !== "timed_out") ? (result.hardlockReason || "Phase execution failed") : undefined,
     adapterNote: adapterTranslated ? "External observation schema detected and translated to Phase I structure." : undefined,
   };
   await logPhaseCompletionSignal(sessionId, completionSignal);
@@ -5499,6 +5508,8 @@ async function advanceSessionInner(
   }
 
   return {
+    // success=false for timed_out — the phase is degraded, not a clean pass.
+    // The session still advances via shouldAdvance above (graceful degradation).
     success: result.status === "passed",
     result,
     hardlocked: isHardlocked || isReviewableGate,
@@ -5512,9 +5523,11 @@ async function advanceSessionInner(
         ? `REVIEWABLE_GATE: ${result.hardlockReason}. Admin override available.`
         : isHardlocked
           ? `HARDLOCK: ${result.hardlockReason}`
-          : result.status === "passed"
-            ? `Phase ${currentPhaseIndex + 1} (${currentPhase.name}) passed validation.`
-            : `Phase ${currentPhaseIndex + 1} failed validation.`,
+          : isTimedOut
+            ? `Phase ${currentPhaseIndex + 1} (${currentPhase.name}) timed out — continuing with graceful degradation.`
+            : result.status === "passed"
+              ? `Phase ${currentPhaseIndex + 1} (${currentPhase.name}) passed validation.`
+              : `Phase ${currentPhaseIndex + 1} failed validation.`,
     completionSignal: completionSignal,
     dependencyViolation: false,
     adapterNote: adapterTranslated ? "External observation schema detected and translated to Phase I structure." : undefined,

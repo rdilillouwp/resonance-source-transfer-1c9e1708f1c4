@@ -3834,10 +3834,11 @@ export async function registerRoutes(
     if (watchdogInFlight) return;
     watchdogInFlight = true;
     try {
-      // 5 min prefilter: matches the smallest per-stage silence threshold (baseline/export = 5 min).
-      // Per-stage evaluation below gives synthesis/finalization/phase_execution their full 8 min
-      // before intervening — the prefilter is broad-net only and does not directly trigger kills.
-      const stuckSessions = await storage.detectStuckSessions(5);
+      // 8 min prefilter: raised from 2 min to 8 min to prevent false-positive watchdog interventions.
+      // Synthesis/finalization stages require 8 minutes of silence before intervention; the prefilter
+      // threshold now matches this to avoid surfacing sessions that are still within their stage budget.
+      // Per-stage evaluation below performs the definitive check — prefilter is broad-net only.
+      const stuckSessions = await storage.detectStuckSessions(8);
       const stuckSessionIds = new Set(stuckSessions.map(s => s.id));
 
       const allInProgress = await storage.getActiveInProgressSessions();

@@ -62,7 +62,7 @@ export interface PhaseExecutionContext {
 export interface PhaseExecutionResult {
   phaseId: string;
   phaseName: string;
-  status: "passed" | "failed" | "hardlocked" | "knowledge_gap";
+  status: "passed" | "failed" | "hardlocked" | "knowledge_gap" | "timed_out";
   output: string;
   prompt: string;
   promptHash: string;
@@ -76,8 +76,6 @@ export interface PhaseExecutionResult {
   promptTokens: number;
   completionTokens: number;
   _corruptionSkipped?: boolean;
-  /** Phase timed out but session continues (graceful degradation). DB status=timed_out, result.status=passed. */
-  _timedOut?: boolean;
   /** Task #601: per-phase route relevance trace — mirrors PhaseSkipRecord fields for executed phases */
   routeCompatibility?: "allowed" | "optional" | "suppressed";
   selectionReason?: string;
