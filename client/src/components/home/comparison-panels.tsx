@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
-import { Shield, Lock, Loader2, CheckCircle2, AlertTriangle, ImageIcon, FileText, RefreshCw, ChevronRight, ChevronDown, ScrollText, X, Microscope, Gauge } from "lucide-react";
+import { Shield, Lock, Loader2, CheckCircle2, AlertTriangle, AlertCircle, ImageIcon, FileText, RefreshCw, ChevronRight, ChevronDown, ScrollText, X, Microscope, Gauge } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { DiffPanel } from "@/components/diff-panel";
@@ -139,6 +139,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
   const [mobileTab, setMobileTab] = useState<"baseline" | "protocol">("baseline");
   const [baselineExpanded, setBaselineExpanded] = useState(false);
   const [exportingFullPdf, setExportingFullPdf] = useState(false);
+  const { toast } = useToast();
 
   const generateVisualMutation = useMutation({
     mutationFn: async (force: boolean = false) => {
@@ -165,6 +166,18 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
     },
   });
 
+  const retrySynthesisMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", `/api/admin/sessions/${sessionId}/retry-synthesis`);
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Synthesis retry started", description: "The session will update automatically when synthesis completes." });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Retry failed", description: err.message || "Could not start synthesis retry.", variant: "destructive" });
+    },
+  });
 
   const completedCount = status?.completedCount ?? 0;
   const routePhaseCount = status?.routePhaseCount ?? TOTAL_PHASES;
@@ -456,6 +469,94 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                     </div>
                   )}
                 </>
+              );
+            })()
+          ) : runState === "failed" ? (
+            (() => {
+              // Determine the specific failure state for clear provenance labeling.
+              const phasesCompleted = completedCount;
+              const totalPhases = routePhaseCount;
+              const synthFailed = status?.synthesisPassed === false;
+              const baselineAvailable = !!status?.standardOutput;
+              const emergencyOutput = status?.emergencyFallbackOutput;
+              const failureReason = status?.synthesisFailureReason;
+              const canRetry = isAdmin && phasesCompleted > 0 && sessionId !== null;
+
+              // Four failure states (in priority order):
+              // 1. All phases completed + synthesis explicitly failed → retry is possible
+              // 2. Some phases completed + synthesis failed → partial data, retry possible
+              // 3. Phases didn't all complete → phase-level failure, no synthesis attempted
+              // 4. Total failure → nothing completed
+              const failureLabel = synthFailed && phasesCompleted === totalPhases
+                ? "Synthesis failed after all phases completed"
+                : synthFailed && phasesCompleted > 0
+                ? `Synthesis failed after ${phasesCompleted} of ${totalPhases} phases`
+                : phasesCompleted > 0
+                ? `Run interrupted at phase ${phasesCompleted} of ${totalPhases}`
+                : "Run failed before any phases completed";
+
+              const baselineNote = baselineAvailable
+                ? "Standard AI baseline output is available for reference."
+                : "Standard AI baseline is also unavailable for this run.";
+
+              return (
+                <div className="flex flex-col flex-1 gap-3">
+                  {/* Failure explanation */}
+                  <div className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(239,68,68,0.05)", border: "1px solid rgba(239,68,68,0.18)" }} data-testid="panel-synthesis-failure">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" style={{ color: "rgba(239,68,68,0.65)" }} />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[12px] font-semibold font-mono mb-1" style={{ color: "rgba(239,68,68,0.85)" }} data-testid="text-failure-label">{failureLabel}</p>
+                      <p className="text-[11px] font-mono leading-relaxed" style={{ color: "rgba(255,255,255,0.45)" }}>{baselineNote}</p>
+                      {failureReason && (
+                        <p className="text-[10px] font-mono mt-1.5 leading-relaxed" style={{ color: "rgba(255,255,255,0.30)" }} data-testid="text-failure-reason">
+                          Reason: {failureReason}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Retry synthesis button — admin only, only when there is phase data */}
+                  {canRetry && (
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => retrySynthesisMutation.mutate()}
+                        disabled={retrySynthesisMutation.isPending}
+                        className="text-[11px] font-mono h-7 gap-1.5"
+                        style={{ borderColor: "rgba(0,229,255,0.25)", color: "rgba(0,229,255,0.80)" }}
+                        data-testid="button-retry-synthesis"
+                      >
+                        {retrySynthesisMutation.isPending
+                          ? <Loader2 className="w-3 h-3 animate-spin" />
+                          : <RefreshCw className="w-3 h-3" />
+                        }
+                        Retry Synthesis
+                      </Button>
+                      <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.25)" }}>
+                        Reuses {phasesCompleted} phase outputs · baseline preserved
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Emergency fallback output — shown only with explicit provenance labeling */}
+                  {emergencyOutput && (
+                    <div className="flex-1 min-h-0 overflow-hidden flex flex-col gap-2">
+                      <div className="flex items-center gap-2 px-2 py-1 rounded" style={{ background: "rgba(245,158,11,0.06)", border: "1px solid rgba(245,158,11,0.20)" }} data-testid="banner-fallback-provenance">
+                        <AlertTriangle className="w-3 h-3 shrink-0" style={{ color: "rgba(245,158,11,0.70)" }} />
+                        <span className="text-[10px] font-mono font-semibold uppercase tracking-wider" style={{ color: "rgba(245,158,11,0.75)" }}>
+                          Recovered Partial Output
+                        </span>
+                        <span className="text-[10px] font-mono ml-1" style={{ color: "rgba(255,255,255,0.30)" }}>
+                          — last completed phase · not final synthesis
+                        </span>
+                      </div>
+                      <pre className="text-[11px] font-mono text-white/55 whitespace-pre-wrap break-words leading-relaxed flex-1 overflow-y-auto max-h-64" data-testid="text-fallback-output">
+                        {emergencyOutput}
+                      </pre>
+                    </div>
+                  )}
+                </div>
               );
             })()
           ) : (

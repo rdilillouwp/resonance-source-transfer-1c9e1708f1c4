@@ -295,6 +295,8 @@ export interface PublicStatus {
   failureReason?: string | null;
   synthesisPassed?: boolean;
   remainingPhaseIds?: string[];
+  synthesisFailureReason?: string | null;
+  emergencyFallbackOutput?: string | null;
   // Task #602: five separated report state fields (matches ReportStateFields in report-state.ts)
   reportState?: {
     runStatus: "completed" | "running" | "failed" | "hardlocked" | "pending";
