@@ -13537,10 +13537,14 @@ Be specific about content differences, not process details. Do not mention inter
         ? (aiDataForCompletion.finalPublicAnswerSource as string)
         : null;
       // Task #650 global read rule: if a snapshot exists, read deliveryState from it exclusively
+      // Pending-window rule: if snapshotStatus=pending but no snapshot yet, DO NOT recompute terminal truth
       const statusTerminalSnapshot = await storage.getTerminalTruthSnapshot(sessionId).catch(() => null) as Record<string, unknown> | null;
+      const statusSnapshotIsPending = !statusTerminalSnapshot && (session.snapshotStatus as string | null) === "pending";
       const derivedOutputStatus = completionFinalPublicAnswerSource === "withhold_message"
         ? "withheld"
-        : (normalizeOutputStatusSnapshotFirst(statusTerminalSnapshot, session.outputStatus) || (status === "completed" && hasActualOutput ? "delivered" : status === "completed" ? "missing" : null));
+        : statusSnapshotIsPending
+          ? null // pending window: no recomputation — client must poll again
+          : (normalizeOutputStatusSnapshotFirst(statusTerminalSnapshot, session.outputStatus) || (status === "completed" && hasActualOutput ? "delivered" : status === "completed" ? "missing" : null));
 
       // Derive behavioral timeline stages (high-level view)
       type StageState = "pending" | "processing" | "complete" | "retry" | "hardlock";
@@ -13805,6 +13809,10 @@ Be specific about content differences, not process details. Do not mention inter
         knowledgeGapDetected,
         outputStatus: derivedOutputStatus,
         deliveryState: derivedOutputStatus,
+        // Task #650: pending-window flag — truthy during the brief window between session completion
+        // and snapshot creation. Clients should poll again when snapshotPending=true.
+        snapshotPending: statusSnapshotIsPending,
+        snapshotStatus: (session.snapshotStatus as string | null) || null,
         finalStatus: derivedFinalStatus || (protocolComplete ? "completed_successfully" : null),
         failureReason: session.failureReason || null,
         phaseTimeline: (isAdmin || status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? phaseTimeline : null,

@@ -503,9 +503,31 @@ interface SnapshotBuildError {
   fallbackSnapshot: TerminalTruthSnapshot;
 }
 
+/**
+ * Seed values from the finalization context.
+ * When provided, these values are used directly instead of re-reading from DB, eliminating
+ * the timing data-source lock risk (finalization writes exactly one object; snapshot inherits it).
+ */
+export interface TerminalTruthSnapshotSeedValues {
+  /** The delivery state at the moment the delivery gate passed (e.g., "delivered", "withheld"). */
+  deliveryState?: string;
+  /** Whether the finalPublicAnswer was successfully persisted to DB. */
+  finalPublicAnswerExists?: boolean;
+  /** The resolved source of the final public answer (e.g., "canonical_synthesized_output"). */
+  finalPublicAnswerSource?: string | null;
+  /** Whether the finalization checkpoint passed (finalStatus !== failed/hardlocked). */
+  checkpointPassed?: boolean;
+  /** Unix timestamp of the initial delivery attempt. */
+  deliveredAt?: number;
+}
+
 export async function buildTerminalTruthSnapshot(
   sessionId: number,
-  options: { initialDeliveryStatus?: "sent" | "websocket_dropped" | "api_timeout" | "unknown" } = {},
+  options: {
+    initialDeliveryStatus?: "sent" | "websocket_dropped" | "api_timeout" | "unknown";
+    /** Seed values from finalization context — pinned to avoid DB re-read drift */
+    seedValues?: TerminalTruthSnapshotSeedValues;
+  } = {},
 ): Promise<TerminalTruthSnapshot | SnapshotBuildError> {
   const session = await storage.getSession(sessionId);
   if (!session) {
@@ -517,23 +539,26 @@ export async function buildTerminalTruthSnapshot(
   }
 
   const ai = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+  const seed = options.seedValues ?? {};
 
   // ── Gather all truth inputs ──────────────────────────────────────────────
 
-  // 1. deliveryState — from AI (set during delivery pipeline)
-  const deliveryState = (ai.deliveryState as string) || null;
+  // 1. deliveryState — prefer seed value from finalization context to avoid DB drift
+  //    (at snapshot creation time, ai.deliveryState may be "complete" or "post_processing")
+  const deliveryState = seed.deliveryState ?? (ai.deliveryState as string) ?? null;
 
-  // 2. finalPublicAnswerExists — from DB write result (not in-memory)
-  // Check if finalPublicAnswer field was written to DB via adaptiveIntelligence
+  // 2. finalPublicAnswerExists — prefer seed value (DB write result from finalization)
   const finalPublicAnswer = ai.finalPublicAnswer as string | null | undefined;
-  const finalPublicAnswerExists = typeof finalPublicAnswer === "string" && finalPublicAnswer.length > 0;
+  const finalPublicAnswerExistsFromDB = typeof finalPublicAnswer === "string" && finalPublicAnswer.length > 0;
+  const finalPublicAnswerExists = seed.finalPublicAnswerExists ?? finalPublicAnswerExistsFromDB;
 
   // 3. synthesizedOutputExists — from DB
   const synthesizedOutputExists = typeof session.synthesizedOutput === "string" && session.synthesizedOutput.length > 0;
 
-  // 4. checkpointPassed — from finalStatus column (finalization gate result)
+  // 4. checkpointPassed — prefer seed value (from finalStatus at delivery time)
   const finalStatus = session.finalStatus || null;
-  const checkpointPassed = finalStatus !== "failed" && finalStatus !== "hardlocked";
+  const checkpointPassedFromDB = finalStatus !== "failed" && finalStatus !== "hardlocked";
+  const checkpointPassed = seed.checkpointPassed ?? checkpointPassedFromDB;
 
   // 5. completionTruthPassed — from certificate truth gate
   const completionTruthRecord = ai.completionTruth as Record<string, unknown> | undefined;
@@ -602,8 +627,11 @@ export async function buildTerminalTruthSnapshot(
     qualityGatePassed ? "pass" :
     integrityScore >= 50 ? "provisional" : "fail";
 
-  // 8. isFallbackDelivered
-  const finalPublicAnswerSource = (ai.finalPublicAnswerSource as string) || null;
+  // 8. isFallbackDelivered — prefer seed value from finalization context (direct source)
+  const finalPublicAnswerSource =
+    "finalPublicAnswerSource" in seed
+      ? (seed.finalPublicAnswerSource ?? null)
+      : ((ai.finalPublicAnswerSource as string) || null);
   const isFallbackDelivered = finalPublicAnswerSource === "withhold_message";
 
   // hasDegradedPhases — from audit log
@@ -739,10 +767,15 @@ function createFallbackSnapshot(sessionId: number, reason: string): TerminalTrut
  *
  * @param sessionId - the session to finalize
  * @param options.initialDeliveryStatus - how the initial delivery attempt went
+ * @param options.seedValues - pinned finalization values to use instead of re-reading from DB
  */
 export async function createTerminalTruthSnapshot(
   sessionId: number,
-  options: { initialDeliveryStatus?: "sent" | "websocket_dropped" | "api_timeout" | "unknown" } = {},
+  options: {
+    initialDeliveryStatus?: "sent" | "websocket_dropped" | "api_timeout" | "unknown";
+    /** Pinned seed values from the finalization context to eliminate DB re-read drift */
+    seedValues?: TerminalTruthSnapshotSeedValues;
+  } = {},
 ): Promise<TerminalTruthSnapshot> {
   // ── Idempotency guard ────────────────────────────────────────────────────
   const existing = await storage.getTerminalTruthSnapshot(sessionId);

@@ -99,8 +99,8 @@ export const sessions = pgTable("sessions", {
   outputStatus: text("output_status"),
   finalStatus: text("final_status"),
   failureReason: text("failure_reason"),
-  // Task #650: Terminal Truth Contract — immutable persisted snapshot
-  terminalTruthSnapshot: json("terminal_truth_snapshot"),
+  // Task #650: Terminal Truth Contract — immutable persisted snapshot (jsonb for binary storage + operators)
+  terminalTruthSnapshot: jsonb("terminal_truth_snapshot"),
   snapshotStatus: text("snapshot_status"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),

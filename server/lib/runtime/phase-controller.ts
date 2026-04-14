@@ -2397,9 +2397,22 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
 
       // Task #650: Create the immutable terminalTruthSnapshot — LAST write-affecting operation
       // Snapshot timing lock step 3/5: all prior writes are committed, now we freeze truth.
+      // Pass seed values from the finalization context so the builder never re-derives stale data.
       try {
         const { createTerminalTruthSnapshot } = await import("./terminal-truth-snapshot");
-        const snapshot = await createTerminalTruthSnapshot(sessionId, { initialDeliveryStatus: "sent" });
+        const snapshot = await createTerminalTruthSnapshot(sessionId, {
+          initialDeliveryStatus: "sent",
+          seedValues: {
+            // deliveryState at the time of delivery (before post-processing marks it "complete")
+            deliveryState: "delivered",
+            // finalPublicAnswerSource and existence are closure-captured from the finalization call site
+            finalPublicAnswerSource: finalPublicAnswerSource ?? null,
+            finalPublicAnswerExists: typeof finalPublicAnswer === "string" && finalPublicAnswer.length > 0,
+            // checkpoint: we only reach this point if the delivery gate passed
+            checkpointPassed: true,
+            deliveredAt,
+          },
+        });
         console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Snapshot created — class=${snapshot.terminalClass} benchmarkEligible=${snapshot.benchmarkEligible}`);
       } catch (snapErr: unknown) {
         const snapErrMsg = snapErr instanceof Error ? snapErr.message : String(snapErr);
