@@ -182,7 +182,7 @@ export class ForbiddenStateError extends Error {
  * Any attempt to set or delete any property (including nested) throws TerminalTruthImmutationViolation.
  * This is the only function that may produce a TerminalTruthSnapshot at runtime.
  */
-function createImmutableSnapshot(candidate: TerminalTruthSnapshot, sessionId: number): TerminalTruthSnapshot {
+export function createImmutableSnapshot(candidate: TerminalTruthSnapshot, sessionId: number): TerminalTruthSnapshot {
   const frozen = deepFreeze(structuredClone(candidate));
   return proxySnapshot(frozen, sessionId);
 }
@@ -501,6 +501,189 @@ interface SnapshotBuildError {
   error: true;
   reason: string;
   fallbackSnapshot: TerminalTruthSnapshot;
+}
+
+// ── TerminalTruthFinalState: the canonical in-memory finalization object ──────
+// This is the single authoritative data structure assembled at finalization time.
+// It captures the exact truth state BEFORE any post-finalization DB reads.
+// The snapshot is derived from this object alone — no DB re-reads are permitted.
+
+export interface TerminalTruthFinalState {
+  sessionId: number;
+  /** Delivery state at the time the delivery gate passed (e.g., "delivered"). */
+  deliveryState: string;
+  /** Whether the finalPublicAnswer was successfully persisted. */
+  finalPublicAnswerExists: boolean;
+  /** The resolved source of the final public answer. */
+  finalPublicAnswerSource: string | null;
+  /** Whether synthesized output was present at delivery time. */
+  synthesizedOutputExists: boolean;
+  /** Whether the finalization checkpoint passed. */
+  checkpointPassed: boolean;
+  /** Completion truth result from ADES (null for non-decision sessions). */
+  completionTruthPassed: boolean | null;
+  /** Raw completion truth verdict string (for advisory failure detection). */
+  completionTruthVerdict: string | null;
+  /** Blocking warnings from delivery gate. */
+  terminalWarnings: string[];
+  /** Advisory-only warnings (delivery gate + post-processing). */
+  advisoryWarnings: string[];
+  /** Pre-computed integrity score from phase execution stats. */
+  integrityScore: number;
+  /** Whether the quality gate passed. */
+  qualityGatePassed: boolean;
+  /** Whether any phase execution was degraded. */
+  hasDegradedPhases: boolean;
+  /** Unix timestamp of the delivery attempt. */
+  deliveredAt: number;
+  /** How the initial delivery was attempted. */
+  initialDeliveryStatus: "sent" | "websocket_dropped" | "api_timeout" | "unknown";
+}
+
+/**
+ * Build a TerminalTruthSnapshot from the canonical in-memory finalization object.
+ *
+ * ARCHITECTURAL REQUIREMENT (Task #650):
+ *   The snapshot MUST be derived from the exact in-memory object assembled at
+ *   finalization time. This function enforces that contract — it accepts a
+ *   TerminalTruthFinalState, computes the derived fields, and builds the snapshot
+ *   without any DB reads. This eliminates all timing data-source lock risks.
+ *
+ *   Forbidden state combination detection runs inside this function. If a forbidden
+ *   combination is detected, ForbiddenStateError is thrown — the caller must handle
+ *   it by aborting delivery and persisting DELIVERED_BUT_INCONSISTENT.
+ *
+ * @throws ForbiddenStateError if a forbidden state combination is detected
+ */
+export function buildTerminalTruthSnapshotFromFinalState(
+  finalState: TerminalTruthFinalState,
+): TerminalTruthSnapshot {
+  const {
+    sessionId,
+    deliveryState,
+    finalPublicAnswerExists,
+    finalPublicAnswerSource,
+    synthesizedOutputExists,
+    checkpointPassed,
+    completionTruthPassed,
+    completionTruthVerdict,
+    terminalWarnings,
+    advisoryWarnings,
+    integrityScore,
+    qualityGatePassed,
+    hasDegradedPhases,
+    deliveredAt,
+    initialDeliveryStatus,
+  } = finalState;
+
+  // Compute derived state fields
+  const isFallbackDelivered = finalPublicAnswerSource === "withhold_message";
+
+  const integrityState: "pass" | "degraded" | "fail" =
+    integrityScore >= 90 ? "pass" : integrityScore >= 70 ? "degraded" : "fail";
+
+  const qualityGateState: "pass" | "provisional" | "fail" =
+    qualityGatePassed ? "pass" :
+    integrityScore >= 50 ? "provisional" : "fail";
+
+  // Compute terminal class — includes forbidden combination detection (COMBO_1/COMBO_2)
+  const { terminalClass, forbiddenViolation } = computeTerminalClass({
+    deliveryState,
+    checkpointPassed,
+    finalPublicAnswerExists,
+    completionTruthPassed,
+    completionTruthVerdict,
+    integrityScore,
+    isFallbackDelivered,
+    hasDegradedPhases,
+    qualityGatePassed,
+    advisoryWarnings,
+    finalPublicAnswerSource,
+  });
+
+  // If computeTerminalClass detected COMBO_1/COMBO_2, throw immediately before building candidate
+  if (forbiddenViolation !== null) {
+    const preliminaryCandidate: Partial<TerminalTruthSnapshot> = {
+      sessionId,
+      terminalClass,
+      deliveryState: deliveryState as TerminalTruthSnapshot["deliveryState"],
+      finalPublicAnswerExists,
+      synthesizedOutputExists,
+      checkpointPassed,
+      completionTruthPassed,
+      terminalWarnings,
+      advisoryWarnings,
+      integrityScore,
+      isFallbackDelivered,
+      hasDegradedPhases,
+      forbiddenStateViolation: forbiddenViolation,
+    };
+    throw new ForbiddenStateError(forbiddenViolation, forbiddenViolation, preliminaryCandidate as TerminalTruthSnapshot);
+  }
+
+  // Compute certificationStatus and releaseStatus
+  const certificationStatus: "certified" | "uncertified" =
+    (terminalClass === TerminalClass.HEALTHY_COMPLETED ||
+      terminalClass === TerminalClass.COMPLETED_WITH_DEGRADED_PHASES)
+      ? "certified"
+      : "uncertified";
+
+  const isDeliveryFailure =
+    deliveryState === "failed_structural" ||
+    deliveryState === "missing" ||
+    deliveryState === "withheld" ||
+    deliveryState === "partial" ||
+    integrityState === "fail";
+  const releaseStatus: "released" | "advisory_only" | "withheld" =
+    isDeliveryFailure ? "withheld" :
+    qualityGateState === "fail" ? "advisory_only" :
+    "released";
+
+  const benchmarkEligible = computeBenchmarkEligible(
+    terminalClass,
+    isFallbackDelivered,
+    advisoryWarnings,
+    completionTruthPassed,
+  );
+
+  const timestamp = Date.now();
+  const snapshotId = generateSnapshotId(sessionId, timestamp);
+
+  const candidate: TerminalTruthSnapshot = {
+    schemaVersion: SNAPSHOT_SCHEMA_VERSION,
+    snapshotId,
+    sessionId,
+    timestamp,
+    deliveryState: deliveryState as TerminalTruthSnapshot["deliveryState"],
+    finalPublicAnswerExists,
+    synthesizedOutputExists,
+    checkpointPassed,
+    completionTruthPassed,
+    terminalWarnings,
+    advisoryWarnings,
+    integrityState,
+    qualityGateState,
+    integrityScore,
+    isFallbackDelivered,
+    terminalClass,
+    benchmarkEligible,
+    certificationStatus,
+    releaseStatus,
+    finalPublicAnswerSource,
+    hasDegradedPhases,
+    initialDeliveryAttemptAt: deliveredAt,
+    initialDeliveryStatus,
+    forbiddenStateViolation: forbiddenViolation,
+  };
+
+  // Forbidden state check — throws ForbiddenStateError so the caller can abort delivery
+  // and persist DELIVERED_BUT_INCONSISTENT before marking session "completed"
+  const forbidden = detectForbiddenStateCombinations(candidate);
+  if (forbidden.hasForbiddenCombination) {
+    throw new ForbiddenStateError(forbidden.violationCode!, forbidden.description!, candidate);
+  }
+
+  return candidate;
 }
 
 /**

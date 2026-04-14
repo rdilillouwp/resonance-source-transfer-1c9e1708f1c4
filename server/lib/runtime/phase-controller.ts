@@ -2064,30 +2064,142 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
     // Do NOT abort delivery — payload is already written. Session must reach completed state.
   }
 
-  // Task #650: Pre-delivery synchronous forbidden state check.
-  // Runs BEFORE session is marked "completed" so forbidden states are visible to the first poll.
-  // Only checks combos derivable from in-memory state (no DB re-reads, no latency addition).
-  // COMBO_4: blocking completion truth failure + delivery — this is detectable here because
-  // ADES writes decisionCompletionTruthPassed to AI before we reach this point.
+  // Task #650: Synchronous snapshot build + forbidden state check.
+  // This block runs BEFORE session is marked "completed" so:
+  //   (a) Snapshot is derived from exact in-memory finalization state (no DB re-reads for truth fields)
+  //   (b) Forbidden state combinations are detected synchronously — if detected, session is never
+  //       marked "completed", giving the caller a clean error path
+  //   (c) Snapshot is persisted before "completed" status — first status poll already sees snapshot
+  let snapshotForIife: import("./terminal-truth-snapshot").TerminalTruthSnapshot | null = null;
   {
-    const preCheckCompletionTruthPassed = typeof deliveryAI.decisionCompletionTruthPassed === "boolean"
-      ? (deliveryAI.decisionCompletionTruthPassed as boolean)
-      : null;
-    const preCheckCompletionTruthRecord = deliveryAI.completionTruth as Record<string, unknown> | undefined;
-    const preCheckVerdict = preCheckCompletionTruthRecord?.verdict as string | undefined;
-    const preCheckIsAdvisory = preCheckVerdict === "ADVISORY_FAILED";
+    const {
+      buildTerminalTruthSnapshotFromFinalState,
+      TerminalClass,
+      ForbiddenStateError,
+      createImmutableSnapshot,
+      computeSnapshotIntegrityScore: computeSnapshotIntegrityScoreFn,
+    } = await import("./terminal-truth-snapshot");
 
-    if (preCheckCompletionTruthPassed === false && !preCheckIsAdvisory) {
-      // COMBO_4 violation detected synchronously before session completion.
-      // Write inconsistent terminal class to AI so status polls reflect the problem immediately.
-      console.error(`[TERMINAL-TRUTH-HARD-FAILURE] sessionId=${sessionId} PRE_DELIVERY_FORBIDDEN_STATE COMBO_4: completionTruthPassed=false (blocking) AND delivery proceeding — writing DELIVERED_BUT_INCONSISTENT`);
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
-        terminalClass: "DELIVERED_BUT_INCONSISTENT",
-        terminalTruthPreDeliveryForbiddenState: "COMBO_4",
-        terminalTruthPreDeliveryForbiddenStateDetectedAt: Date.now(),
-      }).catch(comboErr => {
-        console.error(`[TERMINAL-TRUTH] Session ${sessionId}: Could not write pre-delivery COMBO_4 state:`, comboErr);
+    // Read phase executions synchronously (pre-delivery lock point) — these do NOT change post-delivery
+    let syncIntegrityScore = 0;
+    let syncHasDegradedPhases = false;
+    let syncTotalRetries = 0;
+    let syncCompletedCount = 0;
+    let syncRoutePhaseCount = 0;
+    let syncTotalECRetries = 0;
+    let syncTotalInfraRetries = 0;
+    try {
+      const syncPhaseExecutions = await storage.getPhaseExecutions(sessionId);
+      syncTotalRetries = syncPhaseExecutions.reduce((s, pe) => s + pe.retries, 0);
+      syncTotalECRetries = syncPhaseExecutions.reduce((s, pe) => s + (pe.externalConstraintRetries ?? 0), 0);
+      syncTotalInfraRetries = syncPhaseExecutions.reduce((s, pe) => s + (pe.infrastructureRetries ?? 0), 0);
+      syncCompletedCount = syncPhaseExecutions.filter(pe => pe.status === "passed").length;
+      syncRoutePhaseCount = (deliverySession?.phaseRoute as string[] | null)?.length ?? 0;
+      syncIntegrityScore = computeSnapshotIntegrityScoreFn(
+        "completed",
+        syncTotalRetries,
+        syncCompletedCount,
+        syncRoutePhaseCount,
+        syncTotalECRetries,
+        syncTotalInfraRetries,
+      );
+      // hasDegradedPhases from audit logs (pre-delivery state)
+      const syncAuditLogs = await storage.getAuditLogs(sessionId);
+      syncHasDegradedPhases = syncAuditLogs.some(l => {
+        const d = l.details as Record<string, unknown> | null;
+        return (l.action === "phase_skipped" && d?.outcome === "required_phase_skipped_trust_degraded")
+          || d?.skipOutcome === "required_phase_skipped_trust_degraded";
       });
+    } catch (phaseReadErr) {
+      console.warn(`[TERMINAL-TRUTH] Session ${sessionId}: Phase execution read failed during sync snapshot build — using 0 for integrityScore:`, phaseReadErr instanceof Error ? phaseReadErr.message : String(phaseReadErr));
+    }
+
+    // Compute quality gate from deliveryAI (delivery-time state)
+    const syncQGRecord = deliveryAI.qualityGate as Record<string, unknown> | undefined;
+    const syncQualityGatePassed: boolean =
+      typeof syncQGRecord?.passed === "boolean" ? (syncQGRecord.passed as boolean) :
+      typeof deliveryAI.qualityGatePassed === "boolean" ? (deliveryAI.qualityGatePassed as boolean) :
+      syncIntegrityScore >= 70;
+
+    // Completion truth from ADES at delivery time
+    const syncCompletionTruthPassed: boolean | null =
+      typeof deliveryAI.decisionCompletionTruthPassed === "boolean"
+        ? (deliveryAI.decisionCompletionTruthPassed as boolean)
+        : null;
+    const syncCompletionTruthVerdict =
+      ((deliveryAI.completionTruth as Record<string, unknown> | undefined)?.verdict as string | null) || null;
+
+    // Build the canonical in-memory finalization object
+    const finalStateObject: import("./terminal-truth-snapshot").TerminalTruthFinalState = {
+      sessionId,
+      deliveryState: finalPublicAnswerSource === "withhold_message" ? "withheld" : "delivered",
+      finalPublicAnswerExists: typeof finalPublicAnswer === "string" && finalPublicAnswer.length > 0,
+      finalPublicAnswerSource: finalPublicAnswerSource ?? null,
+      synthesizedOutputExists: typeof deliverySession?.synthesizedOutput === "string" && (deliverySession.synthesizedOutput as string).length > 0,
+      checkpointPassed: true, // we only reach this point if delivery gate passed
+      completionTruthPassed: syncCompletionTruthPassed,
+      completionTruthVerdict: syncCompletionTruthVerdict,
+      terminalWarnings: deliveryGateResult.warnings.length > 0 ? deliveryGateResult.warnings : [],
+      advisoryWarnings: [], // post-delivery advisory warnings not yet available; correction mechanism can add later
+      integrityScore: syncIntegrityScore,
+      qualityGatePassed: syncQualityGatePassed,
+      hasDegradedPhases: syncHasDegradedPhases,
+      deliveredAt,
+      initialDeliveryStatus: "sent",
+    };
+
+    // Build snapshot from in-memory final state — NO DB reads for truth fields
+    try {
+      const candidateSnapshot = buildTerminalTruthSnapshotFromFinalState(finalStateObject);
+      const frozenSnapshot = createImmutableSnapshot(candidateSnapshot, sessionId);
+      // Persist atomically — this is the last truth-affecting write before session completion
+      const written = await storage.persistTerminalTruthSnapshotAtomic(
+        sessionId,
+        frozenSnapshot as unknown as Record<string, unknown>,
+      );
+      if (written) {
+        snapshotForIife = frozenSnapshot;
+        await storage.updateSnapshotStatus(sessionId, "created");
+        console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Snapshot persisted synchronously before completion — class=${frozenSnapshot.terminalClass} benchmarkEligible=${frozenSnapshot.benchmarkEligible}`);
+      } else {
+        // Idempotency: concurrent write already persisted a snapshot — read it
+        const existing = await storage.getTerminalTruthSnapshot(sessionId);
+        if (existing) {
+          snapshotForIife = existing as unknown as import("./terminal-truth-snapshot").TerminalTruthSnapshot;
+          await storage.updateSnapshotStatus(sessionId, "created");
+          console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Snapshot already existed (concurrent write) — status updated to created`);
+        }
+      }
+    } catch (forbiddenErr) {
+      if (forbiddenErr instanceof ForbiddenStateError) {
+        // Forbidden state detected BEFORE session is marked "completed" — persist DELIVERED_BUT_INCONSISTENT
+        console.error(`[TERMINAL-TRUTH-HARD-FAILURE] sessionId=${sessionId} PRE_DELIVERY_FORBIDDEN_STATE violationCode=${forbiddenErr.violationCode} reason="${forbiddenErr.message}"`);
+        const inconsistentCandidate: import("./terminal-truth-snapshot").TerminalTruthSnapshot = {
+          ...forbiddenErr.candidate,
+          terminalClass: TerminalClass.DELIVERED_BUT_INCONSISTENT,
+          benchmarkEligible: false,
+          forbiddenStateViolation: forbiddenErr.message,
+        };
+        await Promise.all([
+          storage.persistTerminalTruthSnapshotAtomic(
+            sessionId,
+            inconsistentCandidate as unknown as Record<string, unknown>,
+          ).catch(() => {}),
+          storage.updateSnapshotStatus(sessionId, "failed"),
+          storage.updateSessionAdaptiveIntelligence(sessionId, {
+            terminalClass: TerminalClass.DELIVERED_BUT_INCONSISTENT,
+            terminalTruthForbiddenState: forbiddenErr.violationCode,
+            terminalTruthForbiddenStateDetectedAt: Date.now(),
+          }),
+        ]).catch(writeErr => {
+          console.error(`[TERMINAL-TRUTH] Session ${sessionId}: Could not persist DELIVERED_BUT_INCONSISTENT:`, writeErr);
+        });
+        // Propagate the error — session will NOT be marked "completed"; caller gets a clean error path
+        throw forbiddenErr;
+      }
+      // Non-forbidden snapshot build failure — log but continue; IIFE will retry
+      console.error(`[TERMINAL-TRUTH] Session ${sessionId}: Synchronous snapshot build failed (non-forbidden), continuing to completion — IIFE will retry:`, forbiddenErr instanceof Error ? forbiddenErr.message : String(forbiddenErr));
+      await storage.updateSnapshotStatus(sessionId, "pending").catch(() => {});
     }
   }
 
@@ -2485,36 +2597,42 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
         console.log(`[TASK521-DELIVERY] Session ${sessionId}: Post-processing complete.`);
       }
 
-      // Task #650: Create the immutable terminalTruthSnapshot — LAST write-affecting operation
-      // Snapshot timing lock step 3/5: all prior writes are committed, now we freeze truth.
-      // Pass seed values from the finalization context so the builder never re-derives stale data.
-      try {
-        const { createTerminalTruthSnapshot } = await import("./terminal-truth-snapshot");
-        const snapshot = await createTerminalTruthSnapshot(sessionId, {
-          initialDeliveryStatus: "sent",
-          // Use delivery-time seeds captured at the very start of this IIFE (before post-processing).
-          // snapshotSeedValues contains all fields locked to delivery-time state, eliminating DB re-read drift.
-          seedValues: snapshotSeedValues,
-        });
-        console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Snapshot created — class=${snapshot.terminalClass} benchmarkEligible=${snapshot.benchmarkEligible}`);
-      } catch (snapErr: unknown) {
-        const snapErrMsg = snapErr instanceof Error ? snapErr.message : String(snapErr);
-        console.error(`[TERMINAL-TRUTH] CRITICAL Session ${sessionId}: SNAPSHOT CREATION FAILED — marking snapshotStatus=failed and writing recovery record. Error: ${snapErrMsg}`);
-        // Hard failure path: mark snapshotStatus="failed" so consumers know truth is unavailable.
-        // Write a recovery record so admin can reconstruct the snapshot without a code deploy.
-        await storage.updateSnapshotStatus(sessionId, "failed").catch(failStatusErr => {
-          console.error(`[TERMINAL-TRUTH] CRITICAL Session ${sessionId}: Could not write snapshotStatus=failed:`, failStatusErr instanceof Error ? failStatusErr.message : String(failStatusErr));
-        });
-        await storage.createAuditLog({
-          sessionId,
-          action: "snapshot_creation_failed",
-          details: {
-            errorMessage: snapErrMsg,
-            timestamp: Date.now(),
-            recoveryNote: "terminalTruthSnapshot creation failed after delivery. Session delivered and status=completed. Admin must manually trigger snapshot creation via correction endpoint.",
-            sessionStatus: "completed",
-          },
-        }).catch(() => {});
+      // Task #650: IIFE snapshot creation — only runs if synchronous pre-completion build failed.
+      // The primary path is: buildTerminalTruthSnapshotFromFinalState() in the synchronous
+      // delivery path (before updateSessionStatus("completed")). That path freezes + persists
+      // the snapshot before any post-processing writes — eliminating all timing drift.
+      // This IIFE path is a fallback-only safety net for the rare case where the sync build failed.
+      if (snapshotForIife === null) {
+        try {
+          const { createTerminalTruthSnapshot } = await import("./terminal-truth-snapshot");
+          const snapshot = await createTerminalTruthSnapshot(sessionId, {
+            initialDeliveryStatus: "sent",
+            // Use delivery-time seeds captured at the very start of this IIFE (before post-processing).
+            // snapshotSeedValues contains all fields locked to delivery-time state, eliminating DB re-read drift.
+            seedValues: snapshotSeedValues,
+          });
+          console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Snapshot created (IIFE fallback) — class=${snapshot.terminalClass} benchmarkEligible=${snapshot.benchmarkEligible}`);
+        } catch (snapErr: unknown) {
+          const snapErrMsg = snapErr instanceof Error ? snapErr.message : String(snapErr);
+          console.error(`[TERMINAL-TRUTH] CRITICAL Session ${sessionId}: SNAPSHOT CREATION FAILED — marking snapshotStatus=failed and writing recovery record. Error: ${snapErrMsg}`);
+          // Hard failure path: mark snapshotStatus="failed" so consumers know truth is unavailable.
+          // Write a recovery record so admin can reconstruct the snapshot without a code deploy.
+          await storage.updateSnapshotStatus(sessionId, "failed").catch(failStatusErr => {
+            console.error(`[TERMINAL-TRUTH] CRITICAL Session ${sessionId}: Could not write snapshotStatus=failed:`, failStatusErr instanceof Error ? failStatusErr.message : String(failStatusErr));
+          });
+          await storage.createAuditLog({
+            sessionId,
+            action: "snapshot_creation_failed",
+            details: {
+              errorMessage: snapErrMsg,
+              timestamp: Date.now(),
+              recoveryNote: "terminalTruthSnapshot creation failed after delivery. Session delivered and status=completed. Admin must manually trigger snapshot creation via correction endpoint.",
+              sessionStatus: "completed",
+            },
+          }).catch(() => {});
+        }
+      } else {
+        console.log(`[TERMINAL-TRUTH] Session ${sessionId}: IIFE snapshot creation skipped — already persisted synchronously in delivery path (class=${snapshotForIife.terminalClass})`);
       }
     } catch (bgErr: unknown) {
       console.error(`[TASK521-DELIVERY] Session ${sessionId}: Post-delivery background processing error:`, bgErr instanceof Error ? bgErr.message : String(bgErr));
