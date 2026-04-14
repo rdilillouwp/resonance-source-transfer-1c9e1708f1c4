@@ -438,12 +438,12 @@ app.use((req, res, next) => {
         // Check for derivative contamination: synthesis markers in raw baseline field.
         const contaminatingMarker = SYNTHESIS_MARKERS.find(m => stdOutput.includes(m));
         if (contaminatingMarker) {
-          console.warn(`[STARTUP-INTEGRITY] Session ${s.id}: standard_ai_response_misbinding — standardOutput contains synthesis marker "${contaminatingMarker}" (status=${s.status})`);
+          console.warn(`[STARTUP-INTEGRITY] Session ${s.id}: display_source_mismatch — standardOutput contains synthesis marker "${contaminatingMarker}" (status=${s.status})`);
           await storage.createAuditLog({
             sessionId: s.id,
             action: "startup_integrity_warning",
             details: {
-              issue: "standard_ai_response_misbinding",
+              issue: "display_source_mismatch",
               detectedMarker: contaminatingMarker,
               sessionStatus: s.status,
               standardOutputLength: stdOutput.length,

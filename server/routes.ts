@@ -3930,6 +3930,19 @@ export async function registerRoutes(
           // (detectStuckSessions uses a broader any-activity heuristic as a pre-filter only).
           if (activeStageAge !== null && activeStageAge < activeStageThreshold) {
             console.log(`[WATCHDOG] Session ${s.id}: active stage=${activeStage} last heartbeat ${Math.round(activeStageAge / 1000)}s ago — within ${Math.round(activeStageThreshold / 60000)}min threshold, SKIPPING intervention`);
+            // active_stage_not_stuck: emitted when watchdog detects a session in the stuck pre-filter
+            // but skips intervention because fresh stage heartbeats confirm it is still alive.
+            storage.createAuditLog({
+              sessionId: s.id,
+              action: "active_stage_not_stuck",
+              details: {
+                activeStage,
+                activeStageAgeSec: Math.round(activeStageAge / 1000),
+                thresholdSec: Math.round(activeStageThreshold / 1000),
+                sessionStatus: s.status,
+                verdict: "session_alive_within_stage_threshold",
+              },
+            }).catch(() => {});
             continue;
           }
 
@@ -14270,8 +14283,9 @@ Be specific about content differences, not process details. Do not mention inter
         // "raw_missing_formatted_present" — standardOutput absent while formatted derivative exists.
         // null when no issue is detected.
         baselineHealthWarning: (() => {
-          if (logs.some(l => l.action === "standard_ai_response_misbinding")) return "standard_ai_response_misbinding";
-          if (logs.some(l => l.action === "startup_integrity_warning" && l.details?.issue === "standard_ai_response_misbinding")) return "standard_ai_response_misbinding";
+          if (logs.some(l => l.action === "display_source_mismatch")) return "display_source_mismatch";
+          if (logs.some(l => l.action === "startup_integrity_warning" && l.details?.issue === "display_source_mismatch")) return "display_source_mismatch";
+          if (logs.some(l => l.action === "baseline_truth_mismatch")) return "baseline_truth_mismatch";
           if (logs.some(l => l.action === "raw_missing_formatted_present")) return "raw_missing_formatted_present";
           if (logs.some(l => l.action === "synthesis_completion_baseline_warning")) return "synthesis_completion_baseline_warning";
           if (logs.some(l => l.action === "startup_integrity_warning" && l.details?.issue === "raw_missing_formatted_present")) return "raw_missing_formatted_present";
@@ -14279,14 +14293,17 @@ Be specific about content differences, not process details. Do not mention inter
         })(),
         // displaySourceMismatch: report-assembly checkpoint — detects when the raw baseline
         // (standardOutput / "Standard AI Response") is misbound at report-assembly time.
-        // "standard_ai_response_misbinding" — standardOutput was written with processed derivative
-        //   content (synthesis block markers detected); the field is contaminated.
-        // "standard_ai_response_absent" — standardOutput is null/short while synthesizedOutput exists.
+        // "display_source_mismatch" — standardOutput written with synthesis markers (derivative contamination).
+        // "baseline_truth_mismatch" — synthesis started with absent/too-short raw baseline.
+        // "standard_ai_response_absent" — standardOutput null/short while synthesizedOutput exists.
         // null when no mismatch is detected.
         displaySourceMismatch: (() => {
-          // Primary: check for explicit misbinding event (standardOutput written with synthesis markers).
-          if (logs.some(l => l.action === "standard_ai_response_misbinding")) {
-            return "standard_ai_response_misbinding";
+          // Primary: canonical display_source_mismatch event (synthesis markers in standardOutput).
+          if (logs.some(l => l.action === "display_source_mismatch")) {
+            return "display_source_mismatch";
+          }
+          if (logs.some(l => l.action === "baseline_truth_mismatch")) {
+            return "baseline_truth_mismatch";
           }
           // Secondary: detect absence of raw baseline on completed/failed sessions.
           const stdLen = session.standardOutput?.length ?? 0;

@@ -2036,12 +2036,14 @@ export class DatabaseStorage implements IStorage {
     const SYNTHESIS_MARKERS = ["<!-- BLOCK_CORE_READ -->", "<!-- BLOCK_EXECUTIVE_BRIEF -->", "<!-- BLOCK_FULL_ANALYSIS -->", "<!-- BLOCK_CONFIDENCE -->", "<!-- BLOCK_DEEP_VIEW -->"];
     const misbindingMarker = SYNTHESIS_MARKERS.find(m => output.includes(m));
     if (misbindingMarker) {
-      console.error(`[BASELINE-CONTRACT] Session ${sessionId}: standard_ai_response_misbinding — standardOutput contains synthesis marker "${misbindingMarker}". Field is being written with processed derivative content.`);
-      // Log the misbinding as an audit event for monitoring and incident response.
+      console.error(`[BASELINE-CONTRACT] Session ${sessionId}: display_source_mismatch — standardOutput contains synthesis marker "${misbindingMarker}". Field is being written with processed derivative content.`);
+      // display_source_mismatch: canonical warning event for raw-labeled field bound to processed content.
+      // Emitted here at the write boundary so health monitoring can detect contamination early.
       this.createAuditLog({
         sessionId,
-        action: "standard_ai_response_misbinding",
+        action: "display_source_mismatch",
         details: {
+          cause: "standard_output_written_with_synthesis_markers",
           detectedMarker: misbindingMarker,
           outputLength: output.length,
           severity: "error",
