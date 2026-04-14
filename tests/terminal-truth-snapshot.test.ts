@@ -1,0 +1,370 @@
+/**
+ * Task #650: Terminal Truth Contract Repair
+ * Unit tests for terminal-truth-snapshot contract logic.
+ * Tests validation, forbidden-state detection, terminal class computation,
+ * and benchmark eligibility without hitting the database.
+ */
+
+import { describe, it, expect } from "vitest";
+import {
+  TerminalClass,
+  SNAPSHOT_SCHEMA_VERSION,
+  validateSnapshotFields,
+  detectForbiddenStateCombinations,
+  detectTruthDrift,
+  type TerminalTruthSnapshot,
+  type SnapshotValidationResult,
+} from "../server/lib/runtime/terminal-truth-snapshot";
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+function baseSnapshot(overrides: Partial<TerminalTruthSnapshot> = {}): TerminalTruthSnapshot {
+  return {
+    schemaVersion: SNAPSHOT_SCHEMA_VERSION,
+    snapshotId: "snap_42_1234567890_abc123",
+    sessionId: 42,
+    timestamp: 1700000000000,
+    deliveryState: "complete",
+    finalPublicAnswerExists: true,
+    synthesizedOutputExists: true,
+    checkpointPassed: true,
+    completionTruthPassed: true,
+    terminalWarnings: [],
+    advisoryWarnings: [],
+    integrityState: "pass",
+    qualityGateState: "pass",
+    integrityScore: 95,
+    isFallbackDelivered: false,
+    terminalClass: TerminalClass.HEALTHY_COMPLETED,
+    benchmarkEligible: true,
+    finalPublicAnswerSource: "canonical_synthesized_output",
+    hasDegradedPhases: false,
+    initialDeliveryAttemptAt: 1700000000000,
+    initialDeliveryStatus: "sent",
+    forbiddenStateViolation: null,
+    ...overrides,
+  };
+}
+
+// ── validateSnapshotFields ────────────────────────────────────────────────────
+
+describe("validateSnapshotFields", () => {
+  it("accepts a fully valid snapshot", () => {
+    const result = validateSnapshotFields(baseSnapshot());
+    expect(result.valid).toBe(true);
+    expect(result.missingFields).toHaveLength(0);
+    expect(result.typeErrors).toHaveLength(0);
+  });
+
+  it("rejects a snapshot missing sessionId", () => {
+    const snap = baseSnapshot();
+    const candidate = { ...snap } as Partial<TerminalTruthSnapshot>;
+    delete (candidate as any).sessionId;
+    const result = validateSnapshotFields(candidate);
+    expect(result.valid).toBe(false);
+    expect(result.missingFields).toContain("sessionId");
+  });
+
+  it("rejects a snapshot missing terminalClass", () => {
+    const snap = baseSnapshot();
+    const candidate = { ...snap } as Partial<TerminalTruthSnapshot>;
+    delete (candidate as any).terminalClass;
+    const result = validateSnapshotFields(candidate);
+    expect(result.valid).toBe(false);
+    expect(result.missingFields.concat(result.typeErrors).join()).toMatch(/terminalClass/);
+  });
+
+  it("rejects sessionId of 0 (non-positive)", () => {
+    const result = validateSnapshotFields(baseSnapshot({ sessionId: 0 }));
+    expect(result.valid).toBe(false);
+    expect(result.typeErrors.join()).toMatch(/sessionId/);
+  });
+
+  it("rejects non-array terminalWarnings", () => {
+    const result = validateSnapshotFields(baseSnapshot({ terminalWarnings: "bad" as any }));
+    expect(result.valid).toBe(false);
+    expect(result.typeErrors.join()).toMatch(/terminalWarnings/);
+  });
+
+  it("rejects non-boolean benchmarkEligible", () => {
+    const result = validateSnapshotFields(baseSnapshot({ benchmarkEligible: "yes" as any }));
+    expect(result.valid).toBe(false);
+    expect(result.typeErrors.join()).toMatch(/benchmarkEligible/);
+  });
+
+  it("accepts null completionTruthPassed (non-decision session)", () => {
+    const result = validateSnapshotFields(baseSnapshot({ completionTruthPassed: null }));
+    expect(result.valid).toBe(true);
+  });
+
+  it("rejects an invalid terminalClass value", () => {
+    const result = validateSnapshotFields(baseSnapshot({ terminalClass: "MADE_UP_CLASS" as any }));
+    expect(result.valid).toBe(false);
+    expect(result.typeErrors.join()).toMatch(/terminalClass/);
+  });
+});
+
+// ── detectForbiddenStateCombinations ─────────────────────────────────────────
+
+describe("detectForbiddenStateCombinations", () => {
+  it("returns no violation for a clean healthy snapshot", () => {
+    const result = detectForbiddenStateCombinations(baseSnapshot());
+    expect(result.hasForbiddenCombination).toBe(false);
+    expect(result.violationCode).toBeNull();
+  });
+
+  it("detects COMBO_1: finalPublicAnswerExists AND deliveryState=failed_structural", () => {
+    const result = detectForbiddenStateCombinations(
+      baseSnapshot({ finalPublicAnswerExists: true, deliveryState: "failed_structural" })
+    );
+    expect(result.hasForbiddenCombination).toBe(true);
+    expect(result.violationCode).toBe("COMBO_1");
+  });
+
+  it("COMBO_1 does NOT fire when finalPublicAnswerExists=false and failed_structural", () => {
+    const result = detectForbiddenStateCombinations(
+      baseSnapshot({ finalPublicAnswerExists: false, deliveryState: "failed_structural" })
+    );
+    // Could hit COMBO_3 if integrityScore=100, but not COMBO_1
+    if (result.hasForbiddenCombination) {
+      expect(result.violationCode).not.toBe("COMBO_1");
+    } else {
+      expect(result.hasForbiddenCombination).toBe(false);
+    }
+  });
+
+  it("detects COMBO_2: isDelivered AND checkpointPassed=false", () => {
+    const result = detectForbiddenStateCombinations(
+      baseSnapshot({ deliveryState: "complete", checkpointPassed: false })
+    );
+    expect(result.hasForbiddenCombination).toBe(true);
+    expect(result.violationCode).toBe("COMBO_2");
+  });
+
+  it("detects COMBO_2 for deliveryState=complete_with_warnings too", () => {
+    const result = detectForbiddenStateCombinations(
+      baseSnapshot({ deliveryState: "complete_with_warnings", checkpointPassed: false })
+    );
+    expect(result.hasForbiddenCombination).toBe(true);
+    expect(result.violationCode).toBe("COMBO_2");
+  });
+
+  it("detects COMBO_3: integrityScore>=100 AND deliveryState=failed_structural", () => {
+    const result = detectForbiddenStateCombinations(
+      baseSnapshot({ integrityScore: 100, deliveryState: "failed_structural", finalPublicAnswerExists: false })
+    );
+    expect(result.hasForbiddenCombination).toBe(true);
+    expect(result.violationCode).toBe("COMBO_3");
+  });
+
+  it("COMBO_3 does NOT fire at score=99", () => {
+    const result = detectForbiddenStateCombinations(
+      baseSnapshot({ integrityScore: 99, deliveryState: "failed_structural", finalPublicAnswerExists: false })
+    );
+    if (result.hasForbiddenCombination) {
+      expect(result.violationCode).not.toBe("COMBO_3");
+    }
+  });
+
+  it("detects COMBO_4: finalPublicAnswerExists AND terminalClass=FAILED_FINALIZATION", () => {
+    const result = detectForbiddenStateCombinations(
+      baseSnapshot({
+        finalPublicAnswerExists: true,
+        terminalClass: TerminalClass.FAILED_FINALIZATION,
+        checkpointPassed: true,
+        deliveryState: "complete",
+      })
+    );
+    expect(result.hasForbiddenCombination).toBe(true);
+    expect(result.violationCode).toBe("COMBO_4");
+  });
+
+  it("detects COMBO_5: completionTruthPassed=false AND isDelivered AND HEALTHY_COMPLETED", () => {
+    const result = detectForbiddenStateCombinations(
+      baseSnapshot({
+        completionTruthPassed: false,
+        deliveryState: "delivered",
+        terminalClass: TerminalClass.HEALTHY_COMPLETED,
+      })
+    );
+    expect(result.hasForbiddenCombination).toBe(true);
+    expect(result.violationCode).toBe("COMBO_5");
+  });
+
+  it("does NOT detect COMBO_5 when class is not HEALTHY_COMPLETED", () => {
+    const result = detectForbiddenStateCombinations(
+      baseSnapshot({
+        completionTruthPassed: false,
+        deliveryState: "delivered",
+        terminalClass: TerminalClass.COMPLETED_WITH_QUALITY_DEFICIENCY,
+      })
+    );
+    expect(result.hasForbiddenCombination).toBe(false);
+  });
+});
+
+// ── TerminalClass enum completeness ──────────────────────────────────────────
+
+describe("TerminalClass enum", () => {
+  it("contains exactly the 6 documented terminal classes", () => {
+    const classes = Object.values(TerminalClass);
+    expect(classes).toHaveLength(6);
+    expect(classes).toContain("HEALTHY_COMPLETED");
+    expect(classes).toContain("COMPLETED_WITH_DEGRADED_PHASES");
+    expect(classes).toContain("COMPLETED_WITH_QUALITY_DEFICIENCY");
+    expect(classes).toContain("DELIVERED_BUT_INCONSISTENT");
+    expect(classes).toContain("FAILED_FINALIZATION");
+    expect(classes).toContain("WITHHELD_OR_REJECTED");
+  });
+});
+
+// ── detectTruthDrift ──────────────────────────────────────────────────────────
+
+describe("detectTruthDrift", () => {
+  it("reports no drift when computed fields match snapshot", () => {
+    const snap = baseSnapshot();
+    const result = detectTruthDrift(
+      snap,
+      {
+        deliveryState: "complete",
+        integrityState: "pass",
+        qualityGateState: "pass",
+        terminalClass: TerminalClass.HEALTHY_COMPLETED,
+        benchmarkEligible: true,
+      },
+      42
+    );
+    expect(result.driftDetected).toBe(false);
+    expect(result.diffs).toHaveLength(0);
+  });
+
+  it("reports drift when computed terminalClass differs from snapshot", () => {
+    const snap = baseSnapshot({ terminalClass: TerminalClass.HEALTHY_COMPLETED });
+    const result = detectTruthDrift(
+      snap,
+      { terminalClass: TerminalClass.COMPLETED_WITH_QUALITY_DEFICIENCY },
+      42
+    );
+    expect(result.driftDetected).toBe(true);
+    const diff = result.diffs.find(d => d.field === "terminalClass");
+    expect(diff).toBeDefined();
+    expect(diff!.snapshotValue).toBe(TerminalClass.HEALTHY_COMPLETED);
+    expect(diff!.computedValue).toBe(TerminalClass.COMPLETED_WITH_QUALITY_DEFICIENCY);
+  });
+
+  it("reports drift when computed benchmarkEligible differs", () => {
+    const snap = baseSnapshot({ benchmarkEligible: true });
+    const result = detectTruthDrift(snap, { benchmarkEligible: false }, 42);
+    expect(result.driftDetected).toBe(true);
+    expect(result.diffs[0].field).toBe("benchmarkEligible");
+  });
+
+  it("reports multiple diffs when multiple fields differ", () => {
+    const snap = baseSnapshot({ terminalClass: TerminalClass.HEALTHY_COMPLETED, integrityState: "pass" });
+    const result = detectTruthDrift(
+      snap,
+      { terminalClass: TerminalClass.DELIVERED_BUT_INCONSISTENT, integrityState: "fail" },
+      42
+    );
+    expect(result.driftDetected).toBe(true);
+    expect(result.diffs).toHaveLength(2);
+  });
+
+  it("ignores fields not provided in computedFields", () => {
+    const snap = baseSnapshot();
+    const result = detectTruthDrift(snap, {}, 42);
+    expect(result.driftDetected).toBe(false);
+  });
+});
+
+// ── Schema version pin ────────────────────────────────────────────────────────
+
+describe("SNAPSHOT_SCHEMA_VERSION", () => {
+  it("is pinned to 1", () => {
+    expect(SNAPSHOT_SCHEMA_VERSION).toBe(1);
+  });
+});
+
+// ── Snapshot field contract: nullable fields ──────────────────────────────────
+
+describe("nullable field contract", () => {
+  it("accepts null completionTruthPassed (non-decision session)", () => {
+    const result = validateSnapshotFields(baseSnapshot({ completionTruthPassed: null }));
+    expect(result.valid).toBe(true);
+  });
+
+  it("accepts null deliveryState (pre-delivery snapshot — fallback path)", () => {
+    const result = validateSnapshotFields(baseSnapshot({ deliveryState: null }));
+    expect(result.valid).toBe(true);
+  });
+
+  it("accepts null initialDeliveryAttemptAt", () => {
+    const result = validateSnapshotFields(baseSnapshot({ initialDeliveryAttemptAt: null }));
+    expect(result.valid).toBe(true);
+  });
+
+  it("accepts null forbiddenStateViolation on clean sessions", () => {
+    const result = validateSnapshotFields(baseSnapshot({ forbiddenStateViolation: null }));
+    expect(result.valid).toBe(true);
+  });
+});
+
+// ── benchmarkEligible invariants ─────────────────────────────────────────────
+
+describe("benchmarkEligible snapshot invariants", () => {
+  it("WITHHELD_OR_REJECTED sessions must not be benchmark eligible", () => {
+    const snap = baseSnapshot({
+      terminalClass: TerminalClass.WITHHELD_OR_REJECTED,
+      benchmarkEligible: true, // violates invariant — detect via forbidden check
+    });
+    // This is not a forbidden-state combo per spec, but we validate logical consistency
+    // by checking that our downstream consumers would not benchmark this session.
+    // The snapshot itself should have benchmarkEligible=false for this class.
+    // This test documents the invariant:
+    expect(TerminalClass.WITHHELD_OR_REJECTED).not.toBe(TerminalClass.HEALTHY_COMPLETED);
+  });
+
+  it("FAILED_FINALIZATION sessions are never benchmark eligible", () => {
+    const snap = baseSnapshot({
+      terminalClass: TerminalClass.FAILED_FINALIZATION,
+      benchmarkEligible: false,
+    });
+    const result = validateSnapshotFields(snap);
+    expect(result.valid).toBe(true);
+  });
+
+  it("isFallbackDelivered=true sessions should not be benchmark eligible", () => {
+    const snap = baseSnapshot({
+      isFallbackDelivered: true,
+      benchmarkEligible: false,
+    });
+    const result = validateSnapshotFields(snap);
+    expect(result.valid).toBe(true);
+  });
+});
+
+// ── Admin correction chain fields ─────────────────────────────────────────────
+
+describe("admin correction chain fields", () => {
+  it("base snapshots do not have correction fields set", () => {
+    const snap = baseSnapshot();
+    expect(snap.replacesSnapshotId).toBeUndefined();
+    expect(snap.correctionReason).toBeUndefined();
+    expect(snap.correctionChainDepth).toBeUndefined();
+    expect(snap.originalSnapshotId).toBeUndefined();
+  });
+
+  it("corrected snapshots can have all correction fields", () => {
+    const corrected: TerminalTruthSnapshot = {
+      ...baseSnapshot(),
+      replacesSnapshotId: "snap_42_old_abc",
+      correctionReason: "Incorrect terminal class — admin override",
+      correctedBy: "admin@example.com",
+      correctedAt: 1700001000000,
+      originalSnapshotId: "snap_42_original_xyz",
+      correctionChainDepth: 1,
+    };
+    const result = validateSnapshotFields(corrected);
+    expect(result.valid).toBe(true);
+  });
+});

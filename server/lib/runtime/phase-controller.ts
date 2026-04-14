@@ -2026,6 +2026,11 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
     frozenAt: deliveredAt,
   };
 
+  // Task #650: Mark snapshot pending BEFORE delivery write (timing lock — step 1 of 5)
+  await storage.updateSnapshotStatus(sessionId, "pending").catch(snapPendingErr => {
+    console.warn(`[TERMINAL-TRUTH] Session ${sessionId}: Could not write snapshotStatus=pending (non-fatal):`, snapPendingErr);
+  });
+
   await storage.updateSessionAdaptiveIntelligence(sessionId, {
     deliveryState: "delivered",
     deliveredAt,
@@ -2374,6 +2379,19 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
           postProcessingCompletedAt: Date.now(),
         });
         console.log(`[TASK521-DELIVERY] Session ${sessionId}: Post-processing complete.`);
+      }
+
+      // Task #650: Create the immutable terminalTruthSnapshot — LAST write-affecting operation
+      // Snapshot timing lock step 3/5: all prior writes are committed, now we freeze truth.
+      try {
+        const { createTerminalTruthSnapshot } = await import("./terminal-truth-snapshot");
+        const snapshot = await createTerminalTruthSnapshot(sessionId, { initialDeliveryStatus: "sent" });
+        console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Snapshot created — class=${snapshot.terminalClass} benchmarkEligible=${snapshot.benchmarkEligible}`);
+      } catch (snapErr: unknown) {
+        const snapErrMsg = snapErr instanceof Error ? snapErr.message : String(snapErr);
+        console.error(`[TERMINAL-TRUTH] Session ${sessionId}: SNAPSHOT CREATION FAILED (non-fatal — session remains completed): ${snapErrMsg}`);
+        // Snapshot failure is logged but never promotes to a session-level error.
+        // Session is already delivered and status=completed. Admin can trigger backfill via migration.
       }
     } catch (bgErr: unknown) {
       console.error(`[TASK521-DELIVERY] Session ${sessionId}: Post-delivery background processing error:`, bgErr instanceof Error ? bgErr.message : String(bgErr));

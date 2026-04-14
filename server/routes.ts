@@ -8768,6 +8768,161 @@ Rules:
     }
   });
 
+  // Task #650: Guaranteed retrieval endpoint — GET /api/session/:id/final-output
+  // Returns the immutable terminalTruthSnapshot if it exists, otherwise a computed fallback.
+  // This endpoint NEVER falls back to shadow-reads: it only returns what was persisted.
+  app.get("/api/session/:id/final-output", async (req, res) => {
+    try {
+      const isAdmin = await checkAdminToken(req);
+      if (!isAdmin) {
+        if (!(await requireSessionToken(req, res))) return;
+      }
+      const sessionId = Number(req.params.id);
+      if (isNaN(sessionId)) return res.status(404).json({ message: "Session not found" });
+
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+
+      if (!isAdmin) {
+        const token = getSessionToken(req) as string;
+        const userSession = await storage.getUserSessionByToken(token);
+        const ownsSession =
+          (session.userSessionId && userSession?.id === session.userSessionId) ||
+          (session.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
+        if (!ownsSession) return res.status(404).json({ message: "Session not found" });
+      }
+
+      const snapshot = await storage.getTerminalTruthSnapshot(sessionId);
+      const snapshotStatus = session.snapshotStatus as string | null;
+
+      if (snapshot) {
+        return res.json({
+          sessionId,
+          snapshotStatus: "created",
+          snapshot,
+          source: "terminal_truth_snapshot",
+        });
+      }
+
+      // No snapshot yet — return a transitional response for in-flight sessions
+      const ai = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+      return res.json({
+        sessionId,
+        snapshotStatus: snapshotStatus || "pending",
+        snapshot: null,
+        source: "pre_snapshot",
+        transitional: {
+          deliveryState: ai.deliveryState || null,
+          sessionStatus: session.status,
+          finalStatus: session.finalStatus,
+          outputStatus: session.outputStatus,
+        },
+      });
+    } catch (err: any) {
+      console.error("[final-output] Error:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // Task #650: Admin snapshot correction endpoint
+  app.post("/api/admin/session/:id/snapshot-correction", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const sessionId = Number(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+
+      const existing = await storage.getTerminalTruthSnapshot(sessionId);
+      if (!existing) return res.status(404).json({ message: "No snapshot to correct" });
+
+      const { correctionReason, correctedBy, overrides } = req.body || {};
+      if (!correctionReason || !correctedBy) {
+        return res.status(400).json({ message: "correctionReason and correctedBy are required" });
+      }
+
+      const correctedAt = Date.now();
+      const correctionChainDepth = ((existing.correctionChainDepth as number) || 0) + 1;
+      const originalSnapshotId = (existing.originalSnapshotId as string) || (existing.snapshotId as string);
+
+      // Persist correction as the new canonical snapshot
+      const corrected = {
+        ...existing,
+        ...((overrides && typeof overrides === "object") ? overrides : {}),
+        correctionReason,
+        correctedBy,
+        correctedAt,
+        replacesSnapshotId: existing.snapshotId,
+        originalSnapshotId,
+        correctionChainDepth,
+        timestamp: correctedAt,
+      };
+      await storage.persistTerminalTruthSnapshot(sessionId, corrected as Record<string, unknown>);
+      console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Admin correction applied by ${correctedBy} (depth=${correctionChainDepth})`);
+      return res.json({ success: true, correctionChainDepth, originalSnapshotId });
+    } catch (err: any) {
+      console.error("[snapshot-correction] Error:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // Task #650 / Task #20: SSE push when terminalTruthSnapshot is persisted
+  // Client subscribes here and receives a one-shot event when the snapshot is ready.
+  // Falls back to returning the already-persisted snapshot if creation already happened.
+  app.get("/api/session/:id/snapshot-ready", async (req, res) => {
+    try {
+      const isAdmin = await checkAdminToken(req);
+      if (!isAdmin) {
+        if (!(await requireSessionToken(req, res))) return;
+      }
+      const sessionId = Number(req.params.id);
+      if (isNaN(sessionId)) return res.status(404).json({ message: "Session not found" });
+
+      // If snapshot already exists, return it immediately (no SSE needed)
+      const existing = await storage.getTerminalTruthSnapshot(sessionId);
+      if (existing) {
+        return res.json({ ready: true, snapshot: existing, source: "already_created" });
+      }
+
+      // Set up SSE stream
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Connection", "keep-alive");
+      res.flushHeaders();
+
+      const { snapshotEvents } = await import("./lib/runtime/snapshot-events");
+
+      const timeout = setTimeout(() => {
+        res.write(`data: ${JSON.stringify({ ready: false, reason: "timeout" })}\n\n`);
+        res.end();
+      }, 45_000);
+
+      snapshotEvents.waitForSnapshot(sessionId, 45_000).then(event => {
+        clearTimeout(timeout);
+        if (!res.writableEnded) {
+          if (event) {
+            res.write(`data: ${JSON.stringify({ ready: true, snapshot: event.snapshot, source: "sse_push" })}\n\n`);
+          } else {
+            res.write(`data: ${JSON.stringify({ ready: false, reason: "timeout" })}\n\n`);
+          }
+          res.end();
+        }
+      }).catch(() => {
+        clearTimeout(timeout);
+        if (!res.writableEnded) {
+          res.write(`data: ${JSON.stringify({ ready: false, reason: "error" })}\n\n`);
+          res.end();
+        }
+      });
+
+      req.on("close", () => {
+        clearTimeout(timeout);
+        if (!res.writableEnded) res.end();
+      });
+    } catch (err: any) {
+      console.error("[snapshot-ready] Error:", err);
+      if (!res.headersSent) res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
   app.get("/api/sessions/:id/output-bundle/export", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;

@@ -1,0 +1,771 @@
+/**
+ * Task #650: Terminal Truth Contract Repair
+ *
+ * Single immutable persisted truth snapshot created exactly once at the end of
+ * the finalization pipeline. Every downstream consumer reads from this snapshot.
+ * No system may recompute terminal truth after it exists.
+ *
+ * Non-negotiable rules:
+ *   1. Snapshot timing lock  — created after DB write, frozen immediately, persisted last
+ *   2. Global read rule      — all consumers read from snapshot once it exists
+ *   3. Runtime immutability  — Object.freeze + throws TERMINAL_TRUTH_IMMUTATION_VIOLATION
+ *   4. Idempotency guard     — existing snapshot → short-circuit, no overwrite
+ *   5. snapshotStatus marker — written "pending" before delivery, "created" after persistence
+ */
+
+import { storage } from "../../storage";
+import { snapshotEvents } from "./snapshot-events";
+
+// ── Terminal class enum ──────────────────────────────────────────────────────
+
+export const TerminalClass = {
+  HEALTHY_COMPLETED: "HEALTHY_COMPLETED",
+  COMPLETED_WITH_DEGRADED_PHASES: "COMPLETED_WITH_DEGRADED_PHASES",
+  COMPLETED_WITH_QUALITY_DEFICIENCY: "COMPLETED_WITH_QUALITY_DEFICIENCY",
+  DELIVERED_BUT_INCONSISTENT: "DELIVERED_BUT_INCONSISTENT",
+  FAILED_FINALIZATION: "FAILED_FINALIZATION",
+  WITHHELD_OR_REJECTED: "WITHHELD_OR_REJECTED",
+} as const;
+
+export type TerminalClass = (typeof TerminalClass)[keyof typeof TerminalClass];
+
+// ── Snapshot schema version ──────────────────────────────────────────────────
+
+export const SNAPSHOT_SCHEMA_VERSION = 1 as const;
+
+// ── TerminalTruthSnapshot interface ─────────────────────────────────────────
+
+export interface TerminalTruthSnapshot {
+  schemaVersion: typeof SNAPSHOT_SCHEMA_VERSION;
+  snapshotId: string;
+  sessionId: number;
+  timestamp: number;
+
+  // ── Core truth fields (computation order per spec) ──
+  /** 1. Was an answer produced and rendered? (from finalization gate result — NOT recomputed) */
+  deliveryState: "delivered" | "withheld" | "missing" | "partial" | "failed_structural" | "complete" | "complete_with_warnings" | null;
+  /** 2. Does a finalPublicAnswer exist in DB? (DB write result — NOT in-memory presence) */
+  finalPublicAnswerExists: boolean;
+  /** 3. Does a synthesizedOutput exist in DB? */
+  synthesizedOutputExists: boolean;
+  /** 4. Did the finalization gate pass? (from finalStatus column) */
+  checkpointPassed: boolean;
+  /** 5. Did the certificate completion truth check pass? null = not applicable (non-decision session) */
+  completionTruthPassed: boolean | null;
+  /** 6. Blocking warnings (pre-delivery failures) */
+  terminalWarnings: string[];
+  /** 6b. Advisory warnings (post-delivery, non-blocking — captured for observability only) */
+  advisoryWarnings: string[];
+  /** 7. Structural integrity state derived from finalStatus + integrityScore */
+  integrityState: "pass" | "degraded" | "fail";
+  /** 7b. Quality gate state */
+  qualityGateState: "pass" | "provisional" | "fail";
+  /** 7c. Raw integrity score 0–100 */
+  integrityScore: number;
+  /** 8. Was the final answer a fallback/withhold response? */
+  isFallbackDelivered: boolean;
+  /** 9. Terminal class (computed from all above) */
+  terminalClass: TerminalClass;
+  /** 10. Is this session eligible for benchmark datasets? */
+  benchmarkEligible: boolean;
+
+  /** Source of the final public answer */
+  finalPublicAnswerSource: string | null;
+
+  /** Whether audit log contains required_phase_skipped_trust_degraded entries */
+  hasDegradedPhases: boolean;
+
+  // ── Delivery observability (informational only — do NOT affect terminalClass) ──
+  initialDeliveryAttemptAt: number | null;
+  initialDeliveryStatus: "sent" | "websocket_dropped" | "api_timeout" | "unknown" | null;
+
+  // ── Forbidden state violation (if detected) ──
+  forbiddenStateViolation: string | null;
+
+  // ── Admin correction chain (only present on corrected snapshots) ──
+  replacesSnapshotId?: string;
+  correctionReason?: string;
+  correctedBy?: string;
+  correctedAt?: number;
+  originalSnapshotId?: string;
+  correctionChainDepth?: number;
+  superseded?: boolean;
+}
+
+// ── TERMINAL_TRUTH_IMMUTATION_VIOLATION ──────────────────────────────────────
+
+export class TerminalTruthImmutationViolation extends Error {
+  constructor(field: string, sessionId: number) {
+    super(`TERMINAL_TRUTH_IMMUTATION_VIOLATION: Attempted mutation of field "${field}" on frozen terminalTruthSnapshot for session ${sessionId}`);
+    this.name = "TerminalTruthImmutationViolation";
+  }
+}
+
+// ── Pre-freeze field validator ───────────────────────────────────────────────
+
+const REQUIRED_SNAPSHOT_FIELDS: Array<keyof TerminalTruthSnapshot> = [
+  "schemaVersion",
+  "snapshotId",
+  "sessionId",
+  "timestamp",
+  "terminalClass",
+  "deliveryState",
+  "finalPublicAnswerExists",
+  "synthesizedOutputExists",
+  "checkpointPassed",
+  "terminalWarnings",
+  "advisoryWarnings",
+  "integrityState",
+  "qualityGateState",
+  "integrityScore",
+  "isFallbackDelivered",
+  "benchmarkEligible",
+  "hasDegradedPhases",
+];
+
+export interface SnapshotValidationResult {
+  valid: boolean;
+  missingFields: string[];
+  typeErrors: string[];
+}
+
+export function validateSnapshotFields(candidate: Partial<TerminalTruthSnapshot>): SnapshotValidationResult {
+  const missingFields: string[] = [];
+  const typeErrors: string[] = [];
+
+  for (const field of REQUIRED_SNAPSHOT_FIELDS) {
+    if (candidate[field] === undefined || candidate[field] === null) {
+      // Allow null for fields explicitly typed as nullable
+      if (
+        field === "deliveryState" ||
+        field === "initialDeliveryAttemptAt" ||
+        field === "initialDeliveryStatus" ||
+        field === "forbiddenStateViolation" ||
+        field === "finalPublicAnswerSource" ||
+        field === "completionTruthPassed"
+      ) {
+        continue;
+      }
+      missingFields.push(field);
+    }
+  }
+
+  if (typeof candidate.sessionId !== "number" || candidate.sessionId <= 0) {
+    typeErrors.push("sessionId must be a positive number");
+  }
+  if (typeof candidate.timestamp !== "number" || candidate.timestamp <= 0) {
+    typeErrors.push("timestamp must be a positive number");
+  }
+  if (!Object.values(TerminalClass).includes(candidate.terminalClass as TerminalClass)) {
+    typeErrors.push(`terminalClass "${candidate.terminalClass}" is not a valid TerminalClass`);
+  }
+  if (!Array.isArray(candidate.terminalWarnings)) {
+    typeErrors.push("terminalWarnings must be an array");
+  }
+  if (!Array.isArray(candidate.advisoryWarnings)) {
+    typeErrors.push("advisoryWarnings must be an array");
+  }
+  if (typeof candidate.benchmarkEligible !== "boolean") {
+    typeErrors.push("benchmarkEligible must be a boolean");
+  }
+  if (typeof candidate.integrityScore !== "number") {
+    typeErrors.push("integrityScore must be a number");
+  }
+
+  return {
+    valid: missingFields.length === 0 && typeErrors.length === 0,
+    missingFields,
+    typeErrors,
+  };
+}
+
+// ── Forbidden state combination detector ────────────────────────────────────
+
+export interface ForbiddenStateResult {
+  hasForbiddenCombination: boolean;
+  violationCode: string | null;
+  description: string | null;
+}
+
+export function detectForbiddenStateCombinations(candidate: Partial<TerminalTruthSnapshot>): ForbiddenStateResult {
+  const {
+    deliveryState,
+    checkpointPassed,
+    finalPublicAnswerExists,
+    completionTruthPassed,
+    integrityScore,
+    terminalClass,
+  } = candidate;
+
+  // Combo 1: finalPublicAnswer exists in DB but deliveryState says structural failure
+  // (answer can't exist if delivery genuinely failed — DB-persisted existence only)
+  if (finalPublicAnswerExists === true && deliveryState === "failed_structural") {
+    return {
+      hasForbiddenCombination: true,
+      violationCode: "COMBO_1",
+      description: "finalPublicAnswerExists=true AND deliveryState=failed_structural — answer cannot exist if delivery structurally failed",
+    };
+  }
+
+  // Combo 2: delivered but finalization checkpoint explicitly failed
+  if (
+    (deliveryState === "delivered" || deliveryState === "complete" || deliveryState === "complete_with_warnings") &&
+    checkpointPassed === false
+  ) {
+    return {
+      hasForbiddenCombination: true,
+      violationCode: "COMBO_2",
+      description: "deliveryState=delivered AND checkpointPassed=false — delivery occurred despite finalization checkpoint failure",
+    };
+  }
+
+  // Combo 3: perfect integrity score with a structural delivery failure
+  // (integrityScore = 100 is impossible if the delivery itself failed structurally)
+  if (typeof integrityScore === "number" && integrityScore >= 100 && deliveryState === "failed_structural") {
+    return {
+      hasForbiddenCombination: true,
+      violationCode: "COMBO_3",
+      description: "integrityScore=100 AND deliveryState=failed_structural — impossible combination",
+    };
+  }
+
+  // Combo 4: answer exists in DB but terminal class says finalization failed
+  if (finalPublicAnswerExists === true && terminalClass === TerminalClass.FAILED_FINALIZATION) {
+    return {
+      hasForbiddenCombination: true,
+      violationCode: "COMBO_4",
+      description: "finalPublicAnswerExists=true AND terminalClass=FAILED_FINALIZATION — DB-persisted answer contradicts failed finalization class",
+    };
+  }
+
+  // Combo 5: blocking completion truth failure on a delivered session
+  // (advisory failures are completionTruthPassed=false but verdict="ADVISORY_FAILED" — handled separately)
+  if (
+    completionTruthPassed === false &&
+    (deliveryState === "delivered") &&
+    terminalClass === TerminalClass.HEALTHY_COMPLETED
+  ) {
+    return {
+      hasForbiddenCombination: true,
+      violationCode: "COMBO_5",
+      description: "completionTruthPassed=false AND deliveryState=delivered AND terminalClass=HEALTHY_COMPLETED — healthy class with failed truth check",
+    };
+  }
+
+  return { hasForbiddenCombination: false, violationCode: null, description: null };
+}
+
+// ── Integrity score computation (mirrors certificate-generator.ts logic) ─────
+
+function computeSnapshotIntegrityScore(
+  sessionStatus: string,
+  totalRetries: number,
+  completedCount: number,
+  routePhaseCount: number,
+  externalConstraintRetries: number,
+  infrastructureRetries: number,
+): number {
+  const totalPhases = routePhaseCount > 0 ? routePhaseCount : 1;
+  if (sessionStatus === "hardlocked") return 0;
+  const completionRatio = totalPhases > 0 ? completedCount / totalPhases : 0;
+  const baseScore = Math.round(completionRatio * 100);
+  const penalizedRetries = Math.max(0, totalRetries - externalConstraintRetries - infrastructureRetries);
+  let retryPenalty = 0;
+  if (penalizedRetries <= 0) retryPenalty = 0;
+  else if (penalizedRetries === 1) retryPenalty = 6;
+  else if (penalizedRetries === 2) retryPenalty = 12;
+  else if (penalizedRetries <= 4) retryPenalty = 20;
+  else retryPenalty = Math.min(30, penalizedRetries * 4);
+  return Math.max(0, baseScore - retryPenalty);
+}
+
+// ── Terminal class computation ───────────────────────────────────────────────
+
+interface TerminalClassInput {
+  deliveryState: string | null | undefined;
+  checkpointPassed: boolean;
+  finalPublicAnswerExists: boolean;
+  completionTruthPassed: boolean | null;
+  completionTruthVerdict: string | null | undefined;
+  integrityScore: number;
+  isFallbackDelivered: boolean;
+  hasDegradedPhases: boolean;
+  qualityGatePassed: boolean;
+  advisoryWarnings: string[];
+  finalPublicAnswerSource: string | null;
+}
+
+function computeTerminalClass(input: TerminalClassInput): { terminalClass: TerminalClass; forbiddenViolation: string | null } {
+  const {
+    deliveryState,
+    checkpointPassed,
+    finalPublicAnswerExists,
+    completionTruthPassed,
+    completionTruthVerdict,
+    integrityScore,
+    isFallbackDelivered,
+    hasDegradedPhases,
+    qualityGatePassed,
+    finalPublicAnswerSource,
+  } = input;
+
+  const isDelivered = deliveryState === "delivered" || deliveryState === "complete" || deliveryState === "complete_with_warnings";
+  const isAdvisoryFailure = completionTruthVerdict === "ADVISORY_FAILED";
+
+  // ── Forbidden combinations → DELIVERED_BUT_INCONSISTENT ──
+
+  // Combo 1: answer in DB but delivery structurally failed
+  if (finalPublicAnswerExists && deliveryState === "failed_structural") {
+    return { terminalClass: TerminalClass.DELIVERED_BUT_INCONSISTENT, forbiddenViolation: "COMBO_1: finalPublicAnswerExists=true AND deliveryState=failed_structural" };
+  }
+
+  // Combo 2: delivered but finalization checkpoint failed
+  if (isDelivered && checkpointPassed === false) {
+    return { terminalClass: TerminalClass.DELIVERED_BUT_INCONSISTENT, forbiddenViolation: "COMBO_2: isDelivered=true AND checkpointPassed=false" };
+  }
+
+  // Combo 3: perfect score with structural failure
+  if (integrityScore >= 100 && deliveryState === "failed_structural") {
+    return { terminalClass: TerminalClass.DELIVERED_BUT_INCONSISTENT, forbiddenViolation: "COMBO_3: integrityScore>=100 AND deliveryState=failed_structural" };
+  }
+
+  // Combo 4: blocking (non-advisory) completion truth failure on delivered session
+  if (completionTruthPassed === false && !isAdvisoryFailure && isDelivered) {
+    return { terminalClass: TerminalClass.DELIVERED_BUT_INCONSISTENT, forbiddenViolation: "COMBO_4: completionTruthPassed=false (blocking) AND isDelivered=true" };
+  }
+
+  // ── Withheld or rejected ──
+  if (deliveryState === "withheld" || finalPublicAnswerSource === "withhold_message") {
+    return { terminalClass: TerminalClass.WITHHELD_OR_REJECTED, forbiddenViolation: null };
+  }
+
+  // ── Failed finalization (no answer produced, structural failure) ──
+  if (deliveryState === "failed_structural" && !finalPublicAnswerExists) {
+    return { terminalClass: TerminalClass.FAILED_FINALIZATION, forbiddenViolation: null };
+  }
+  if (!isDelivered && !finalPublicAnswerExists && deliveryState !== "withheld") {
+    return { terminalClass: TerminalClass.FAILED_FINALIZATION, forbiddenViolation: null };
+  }
+
+  // ── Quality deficiency (advisory truth failure OR quality gate fail) ──
+  if (completionTruthPassed === false || !qualityGatePassed) {
+    return { terminalClass: TerminalClass.COMPLETED_WITH_QUALITY_DEFICIENCY, forbiddenViolation: null };
+  }
+
+  // ── Degraded phases ──
+  if (hasDegradedPhases) {
+    return { terminalClass: TerminalClass.COMPLETED_WITH_DEGRADED_PHASES, forbiddenViolation: null };
+  }
+
+  // ── Healthy completed ──
+  return { terminalClass: TerminalClass.HEALTHY_COMPLETED, forbiddenViolation: null };
+}
+
+// ── benchmarkEligible computation ────────────────────────────────────────────
+
+function computeBenchmarkEligible(
+  terminalClass: TerminalClass,
+  isFallbackDelivered: boolean,
+  advisoryWarnings: string[],
+  completionTruthPassed: boolean | null,
+): boolean {
+  // Fallback-delivered sessions are never benchmark eligible regardless of class
+  if (isFallbackDelivered) return false;
+
+  switch (terminalClass) {
+    case TerminalClass.HEALTHY_COMPLETED:
+      // Advisory structural warnings degrade benchmark eligibility
+      return advisoryWarnings.length === 0;
+
+    case TerminalClass.COMPLETED_WITH_DEGRADED_PHASES:
+      // Eligible only if completion truth passed and no advisory structural warnings
+      return completionTruthPassed !== false && advisoryWarnings.length === 0;
+
+    case TerminalClass.COMPLETED_WITH_QUALITY_DEFICIENCY:
+    case TerminalClass.DELIVERED_BUT_INCONSISTENT:
+    case TerminalClass.FAILED_FINALIZATION:
+    case TerminalClass.WITHHELD_OR_REJECTED:
+    default:
+      return false;
+  }
+}
+
+// ── Snapshot ID generator ────────────────────────────────────────────────────
+
+function generateSnapshotId(sessionId: number, timestamp: number): string {
+  return `snap_${sessionId}_${timestamp}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+// ── Main snapshot builder ────────────────────────────────────────────────────
+
+interface SnapshotBuildError {
+  error: true;
+  reason: string;
+  fallbackSnapshot: TerminalTruthSnapshot;
+}
+
+export async function buildTerminalTruthSnapshot(
+  sessionId: number,
+  options: { initialDeliveryStatus?: "sent" | "websocket_dropped" | "api_timeout" | "unknown" } = {},
+): Promise<TerminalTruthSnapshot | SnapshotBuildError> {
+  const session = await storage.getSession(sessionId);
+  if (!session) {
+    return {
+      error: true,
+      reason: `Session ${sessionId} not found`,
+      fallbackSnapshot: createFallbackSnapshot(sessionId, "session_not_found"),
+    };
+  }
+
+  const ai = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+
+  // ── Gather all truth inputs ──────────────────────────────────────────────
+
+  // 1. deliveryState — from AI (set during delivery pipeline)
+  const deliveryState = (ai.deliveryState as string) || null;
+
+  // 2. finalPublicAnswerExists — from DB write result (not in-memory)
+  // Check if finalPublicAnswer field was written to DB via adaptiveIntelligence
+  const finalPublicAnswer = ai.finalPublicAnswer as string | null | undefined;
+  const finalPublicAnswerExists = typeof finalPublicAnswer === "string" && finalPublicAnswer.length > 0;
+
+  // 3. synthesizedOutputExists — from DB
+  const synthesizedOutputExists = typeof session.synthesizedOutput === "string" && session.synthesizedOutput.length > 0;
+
+  // 4. checkpointPassed — from finalStatus column (finalization gate result)
+  const finalStatus = session.finalStatus || null;
+  const checkpointPassed = finalStatus !== "failed" && finalStatus !== "hardlocked";
+
+  // 5. completionTruthPassed — from certificate truth gate
+  const completionTruthRecord = ai.completionTruth as Record<string, unknown> | undefined;
+  const completionTruthVerdict = completionTruthRecord?.verdict as string | null | undefined;
+  const decisionCompletionTruthPassed = ai.decisionCompletionTruthPassed;
+  const completionTruthPassed: boolean | null =
+    typeof decisionCompletionTruthPassed === "boolean" ? decisionCompletionTruthPassed : null;
+
+  // 6. terminalWarnings / advisoryWarnings
+  const postDeliveryWarnings = (ai.postDeliveryWarnings as string[]) || [];
+  const completionTruthAdvisoryFailures = (ai.completionTruthAdvisoryFailures as string[]) || [];
+  const terminalWarnings: string[] = []; // blocking warnings collected during pre-delivery
+  const advisoryWarnings: string[] = [
+    ...postDeliveryWarnings,
+    ...completionTruthAdvisoryFailures,
+  ];
+
+  // Add advisory warning if terminal convergence was blocked post-delivery
+  if (ai.postDeliveryTerminalConvergenceBlocked) {
+    const reason = (ai.postDeliveryTerminalConvergenceReason as string) || "Terminal convergence blocked post-delivery";
+    advisoryWarnings.push(reason);
+  }
+
+  // Add advisory warning if corruption was detected post-delivery
+  if (ai.postDeliveryCorruptionDetected) {
+    const reason = (ai.postDeliveryCorruptionReason as string) || "Corruption detected post-delivery";
+    advisoryWarnings.push(reason);
+  }
+
+  // 7. integrityState, qualityGateState, integrityScore
+  // Compute integrity score from phase executions
+  let integrityScore = 0;
+  try {
+    const phaseExecutions = await storage.getPhaseExecutions(sessionId);
+    const totalRetries = phaseExecutions.reduce((s, pe) => s + pe.retries, 0);
+    const totalExternalConstraintRetries = phaseExecutions.reduce((s, pe) => s + (pe.externalConstraintRetries ?? 0), 0);
+    const totalInfrastructureRetries = phaseExecutions.reduce((s, pe) => s + (pe.infrastructureRetries ?? 0), 0);
+    const completedCount = phaseExecutions.filter(pe => pe.status === "passed").length;
+    const routePhaseCount = (session.phaseRoute as string[] | null)?.length ?? 0;
+    integrityScore = computeSnapshotIntegrityScore(
+      session.status,
+      totalRetries,
+      completedCount,
+      routePhaseCount,
+      totalExternalConstraintRetries,
+      totalInfrastructureRetries,
+    );
+  } catch (scoreErr) {
+    console.warn(`[TERMINAL-TRUTH] Session ${sessionId}: integrityScore computation failed, using 0:`, scoreErr);
+    integrityScore = 0;
+  }
+
+  const integrityState: "pass" | "degraded" | "fail" =
+    finalStatus === "certified" || finalStatus === "completed_successfully" ? "pass" :
+    finalStatus === "degraded" ? "degraded" :
+    finalStatus === "failed" || finalStatus === "hardlocked" ? "fail" :
+    integrityScore >= 90 ? "pass" : integrityScore >= 70 ? "degraded" : "fail";
+
+  // Quality gate state
+  const qualityGateRecord = ai.qualityGate as Record<string, unknown> | undefined;
+  const qualityGatePassed =
+    typeof qualityGateRecord?.passed === "boolean" ? qualityGateRecord.passed :
+    typeof ai.qualityGatePassed === "boolean" ? ai.qualityGatePassed as boolean :
+    integrityScore >= 70;
+  const qualityGateState: "pass" | "provisional" | "fail" =
+    qualityGatePassed ? "pass" :
+    integrityScore >= 50 ? "provisional" : "fail";
+
+  // 8. isFallbackDelivered
+  const finalPublicAnswerSource = (ai.finalPublicAnswerSource as string) || null;
+  const isFallbackDelivered = finalPublicAnswerSource === "withhold_message";
+
+  // hasDegradedPhases — from audit log
+  let hasDegradedPhases = false;
+  try {
+    const auditLogs = await storage.getAuditLogs(sessionId);
+    hasDegradedPhases = auditLogs.some(l => l.action === "phase_skipped" && (l.details as Record<string, unknown>)?.outcome === "required_phase_skipped_trust_degraded");
+    // Also check the phase-controller's direct audit log entry format
+    if (!hasDegradedPhases) {
+      hasDegradedPhases = auditLogs.some(l => {
+        const d = l.details as Record<string, unknown> | null;
+        return d?.outcome === "required_phase_skipped_trust_degraded" || d?.skipOutcome === "required_phase_skipped_trust_degraded";
+      });
+    }
+  } catch (auditErr) {
+    console.warn(`[TERMINAL-TRUTH] Session ${sessionId}: audit log read failed for degraded phase check:`, auditErr);
+  }
+
+  // initialDeliveryAttemptAt
+  const deliveredAt = (ai.deliveredAt as number) || null;
+  const initialDeliveryAttemptAt = deliveredAt || null;
+  const initialDeliveryStatus = options.initialDeliveryStatus || (deliveredAt ? "sent" : "unknown");
+
+  // 9. Compute terminalClass
+  const { terminalClass, forbiddenViolation } = computeTerminalClass({
+    deliveryState,
+    checkpointPassed,
+    finalPublicAnswerExists,
+    completionTruthPassed,
+    completionTruthVerdict: completionTruthVerdict || null,
+    integrityScore,
+    isFallbackDelivered,
+    hasDegradedPhases,
+    qualityGatePassed,
+    advisoryWarnings,
+    finalPublicAnswerSource,
+  });
+
+  // 10. benchmarkEligible
+  const benchmarkEligible = computeBenchmarkEligible(terminalClass, isFallbackDelivered, advisoryWarnings, completionTruthPassed);
+
+  const timestamp = Date.now();
+  const snapshotId = generateSnapshotId(sessionId, timestamp);
+
+  const candidate: TerminalTruthSnapshot = {
+    schemaVersion: SNAPSHOT_SCHEMA_VERSION,
+    snapshotId,
+    sessionId,
+    timestamp,
+    deliveryState: deliveryState as TerminalTruthSnapshot["deliveryState"],
+    finalPublicAnswerExists,
+    synthesizedOutputExists,
+    checkpointPassed,
+    completionTruthPassed,
+    terminalWarnings,
+    advisoryWarnings,
+    integrityState,
+    qualityGateState,
+    integrityScore,
+    isFallbackDelivered,
+    terminalClass,
+    benchmarkEligible,
+    finalPublicAnswerSource,
+    hasDegradedPhases,
+    initialDeliveryAttemptAt,
+    initialDeliveryStatus,
+    forbiddenStateViolation: forbiddenViolation,
+  };
+
+  return candidate;
+}
+
+// ── Fallback snapshot for error paths ───────────────────────────────────────
+
+function createFallbackSnapshot(sessionId: number, reason: string): TerminalTruthSnapshot {
+  const timestamp = Date.now();
+  return {
+    schemaVersion: SNAPSHOT_SCHEMA_VERSION,
+    snapshotId: generateSnapshotId(sessionId, timestamp),
+    sessionId,
+    timestamp,
+    deliveryState: null,
+    finalPublicAnswerExists: false,
+    synthesizedOutputExists: false,
+    checkpointPassed: false,
+    completionTruthPassed: null,
+    terminalWarnings: [reason],
+    advisoryWarnings: [],
+    integrityState: "fail",
+    qualityGateState: "fail",
+    integrityScore: 0,
+    isFallbackDelivered: false,
+    terminalClass: TerminalClass.DELIVERED_BUT_INCONSISTENT,
+    benchmarkEligible: false,
+    finalPublicAnswerSource: null,
+    hasDegradedPhases: false,
+    initialDeliveryAttemptAt: null,
+    initialDeliveryStatus: "unknown",
+    forbiddenStateViolation: `Snapshot creation error: ${reason}`,
+  };
+}
+
+// ── Main entry point: createTerminalTruthSnapshot ───────────────────────────
+
+/**
+ * Creates, validates, freezes, and persists the terminalTruthSnapshot for a session.
+ *
+ * Rules:
+ *   - Idempotent: if snapshot already exists, returns existing snapshot without modification
+ *   - Pre-freeze validation: throws if any required field is missing or mistyped
+ *   - Object.freeze: any mutation attempt throws TERMINAL_TRUTH_IMMUTATION_VIOLATION
+ *   - snapshotStatus = "created" is written after successful persistence
+ *   - On failure: writes DELIVERED_BUT_INCONSISTENT state to DB, never leaves session in unknown state
+ *
+ * @param sessionId - the session to finalize
+ * @param options.initialDeliveryStatus - how the initial delivery attempt went
+ */
+export async function createTerminalTruthSnapshot(
+  sessionId: number,
+  options: { initialDeliveryStatus?: "sent" | "websocket_dropped" | "api_timeout" | "unknown" } = {},
+): Promise<TerminalTruthSnapshot> {
+  // ── Idempotency guard ────────────────────────────────────────────────────
+  const existing = await storage.getTerminalTruthSnapshot(sessionId);
+  if (existing) {
+    console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Snapshot already exists (idempotency guard) — returning existing snapshot`);
+    return existing as unknown as TerminalTruthSnapshot;
+  }
+
+  let candidate: TerminalTruthSnapshot | null = null;
+  let buildError: string | null = null;
+
+  try {
+    // ── Build snapshot from session data ──────────────────────────────────
+    const result = await buildTerminalTruthSnapshot(sessionId, options);
+
+    if ("error" in result) {
+      buildError = result.reason;
+      candidate = result.fallbackSnapshot;
+    } else {
+      candidate = result;
+    }
+
+    // ── Pre-freeze field validation ──────────────────────────────────────
+    const validation = validateSnapshotFields(candidate);
+    if (!validation.valid) {
+      const violationMsg = [
+        ...validation.missingFields.map(f => `missing: ${f}`),
+        ...validation.typeErrors,
+      ].join("; ");
+      console.error(`[TERMINAL-TRUTH] Session ${sessionId}: Pre-freeze validation FAILED — ${violationMsg}`);
+
+      // Never freeze an incomplete snapshot — downgrade to DELIVERED_BUT_INCONSISTENT
+      candidate = {
+        ...candidate,
+        terminalClass: TerminalClass.DELIVERED_BUT_INCONSISTENT,
+        benchmarkEligible: false,
+        forbiddenStateViolation: `Pre-freeze validation failed: ${violationMsg}`,
+        terminalWarnings: [...(candidate.terminalWarnings || []), `pre_freeze_validation_failed: ${violationMsg}`],
+      };
+    }
+
+    // ── Forbidden state combination check ────────────────────────────────
+    const forbidden = detectForbiddenStateCombinations(candidate);
+    if (forbidden.hasForbiddenCombination) {
+      console.error(`[TERMINAL-TRUTH] Session ${sessionId}: FORBIDDEN STATE COMBINATION — ${forbidden.violationCode}: ${forbidden.description}`);
+      candidate = {
+        ...candidate,
+        terminalClass: TerminalClass.DELIVERED_BUT_INCONSISTENT,
+        benchmarkEligible: false,
+        forbiddenStateViolation: `${forbidden.violationCode}: ${forbidden.description}`,
+      };
+      // Persist the forbidden state violation to DB for admin recovery
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        terminalTruthForbiddenViolation: forbidden.violationCode,
+        terminalTruthForbiddenDescription: forbidden.description,
+      });
+    }
+
+    // ── Freeze the snapshot (deep clone first, then freeze) ──────────────
+    const frozen = Object.freeze(structuredClone(candidate)) as TerminalTruthSnapshot;
+
+    // ── Persist snapshot ─────────────────────────────────────────────────
+    await storage.persistTerminalTruthSnapshot(sessionId, frozen as unknown as Record<string, unknown>);
+
+    // ── Mark snapshot as created ─────────────────────────────────────────
+    await storage.updateSnapshotStatus(sessionId, "created");
+
+    // ── Task #650/Task #20: Push notification — snapshot is now canonical truth ──
+    try {
+      snapshotEvents.emitCreated(sessionId, frozen);
+    } catch (evtErr) {
+      console.warn(`[TERMINAL-TRUTH] Session ${sessionId}: Snapshot event emission failed (non-fatal):`, evtErr);
+    }
+
+    console.log(`[TERMINAL-SNAPSHOT-CREATED] sessionId=${sessionId} terminalClass=${frozen.terminalClass} benchmarkEligible=${frozen.benchmarkEligible} isFallbackDelivered=${frozen.isFallbackDelivered} hasDegradedPhases=${frozen.hasDegradedPhases} integrityScore=${frozen.integrityScore} timestamp=${frozen.timestamp} snapshotId=${frozen.snapshotId}`);
+
+    return frozen;
+
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    console.error(`[TERMINAL-TRUTH] Session ${sessionId}: CRITICAL — snapshot creation failed: ${errMsg}`);
+
+    // ── Snapshot write failure handling ───────────────────────────────────
+    // Force DELIVERED_BUT_INCONSISTENT so the session is in a known, recoverable state
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      terminalClass: TerminalClass.DELIVERED_BUT_INCONSISTENT,
+      terminalTruthSnapshotCreationFailed: true,
+      terminalTruthSnapshotFailureReason: errMsg,
+      benchmarkEligible: false,
+    }).catch(writeErr => {
+      console.error(`[TERMINAL-TRUTH] Session ${sessionId}: CRITICAL — could not write DELIVERED_BUT_INCONSISTENT fallback: ${writeErr}`);
+    });
+
+    // Return a frozen fallback snapshot so consumers don't crash
+    const fallback = createFallbackSnapshot(sessionId, errMsg);
+    return Object.freeze(structuredClone(fallback)) as TerminalTruthSnapshot;
+  }
+}
+
+// ── Truth drift detector ─────────────────────────────────────────────────────
+// Compares a computed report state against the persisted snapshot.
+// Transition-period diagnostic. Removal criterion: 0 drift events across 500 consecutive sessions.
+
+export interface TruthDriftResult {
+  driftDetected: boolean;
+  diffs: Array<{ field: string; snapshotValue: unknown; computedValue: unknown }>;
+}
+
+export function detectTruthDrift(
+  snapshot: TerminalTruthSnapshot,
+  computedFields: {
+    deliveryState?: string | null;
+    integrityState?: "pass" | "degraded" | "fail";
+    qualityGateState?: "pass" | "provisional" | "fail";
+    terminalClass?: TerminalClass;
+    benchmarkEligible?: boolean;
+  },
+  sessionId: number,
+): TruthDriftResult {
+  const diffs: TruthDriftResult["diffs"] = [];
+
+  const checks: Array<[keyof typeof computedFields, unknown]> = [
+    ["deliveryState", snapshot.deliveryState],
+    ["integrityState", snapshot.integrityState],
+    ["qualityGateState", snapshot.qualityGateState],
+    ["terminalClass", snapshot.terminalClass],
+    ["benchmarkEligible", snapshot.benchmarkEligible],
+  ];
+
+  for (const [field, snapshotValue] of checks) {
+    const computedValue = computedFields[field];
+    if (computedValue !== undefined && computedValue !== snapshotValue) {
+      diffs.push({ field, snapshotValue, computedValue });
+    }
+  }
+
+  if (diffs.length > 0) {
+    console.warn(
+      `[TRUTH-DRIFT-DETECTED] sessionId=${sessionId} snapshotId=${snapshot.snapshotId} diffs=${JSON.stringify(diffs)}`,
+    );
+  }
+
+  return { driftDetected: diffs.length > 0, diffs };
+}

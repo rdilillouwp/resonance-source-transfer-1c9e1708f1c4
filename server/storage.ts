@@ -202,6 +202,10 @@ export interface IStorage {
   updateSessionRuntimeLayers(sessionId: number, layers: any): Promise<void>;
   updateSessionObjectiveScores(sessionId: number, scores: any): Promise<void>;
   updateSessionFinalizationStatus(sessionId: number, finalStatus: string, outputStatus: string, failureReason: string | null): Promise<void>;
+  // Task #650: Terminal Truth Contract
+  persistTerminalTruthSnapshot(sessionId: number, snapshot: Record<string, unknown>): Promise<void>;
+  getTerminalTruthSnapshot(sessionId: number): Promise<Record<string, unknown> | null>;
+  updateSnapshotStatus(sessionId: number, status: "pending" | "created"): Promise<void>;
   updateSessionDisplayMode(sessionId: number, displayMode: string): Promise<void>;
   updateSessionCompressionMetadata(sessionId: number, metadata: {
     displayMode: string;
@@ -2047,6 +2051,29 @@ export class DatabaseStorage implements IStorage {
   async updateSessionFinalizationStatus(sessionId: number, finalStatus: string, outputStatus: string, failureReason: string | null): Promise<void> {
     await db.update(sessions)
       .set({ finalStatus, outputStatus, failureReason: failureReason ?? null, updatedAt: new Date() })
+      .where(eq(sessions.id, sessionId));
+  }
+
+  // Task #650: Terminal Truth Contract
+  async persistTerminalTruthSnapshot(sessionId: number, snapshot: Record<string, unknown>): Promise<void> {
+    await db.update(sessions)
+      .set({ terminalTruthSnapshot: snapshot, updatedAt: new Date() })
+      .where(eq(sessions.id, sessionId));
+  }
+
+  async getTerminalTruthSnapshot(sessionId: number): Promise<Record<string, unknown> | null> {
+    const row = await db.select({ terminalTruthSnapshot: sessions.terminalTruthSnapshot })
+      .from(sessions)
+      .where(eq(sessions.id, sessionId))
+      .limit(1);
+    const snap = row[0]?.terminalTruthSnapshot;
+    if (!snap || typeof snap !== "object") return null;
+    return snap as Record<string, unknown>;
+  }
+
+  async updateSnapshotStatus(sessionId: number, status: "pending" | "created"): Promise<void> {
+    await db.update(sessions)
+      .set({ snapshotStatus: status, updatedAt: new Date() })
       .where(eq(sessions.id, sessionId));
   }
 
