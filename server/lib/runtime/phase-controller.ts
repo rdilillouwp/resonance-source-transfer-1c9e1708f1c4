@@ -1198,6 +1198,13 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
 
       console.log(`[SYNTHESIS] Session ${sessionId}: Starting synthesis recovery ladder from ${synthPhaseOutputs.length} phase outputs...${interactionSignal ? ` (interaction: ${interactionSignal})` : ""}${synthGovernorTier ? ` (governorTier: ${synthGovernorTier})` : ""}`);
       await storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[SYNTH] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+      // synthesis_started is emitted immediately so the watchdog attributes this stage correctly
+      // even if synthesis becomes silent before the first 30s heartbeat fires.
+      storage.createAuditLog({
+        sessionId,
+        action: "synthesis_started",
+        details: { stage: "synthesis", timestamp: Date.now() },
+      }).catch((e: unknown) => console.warn(`[SYNTHESIS] synthesis_started audit failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
       // Heartbeat at 30s so lastPhaseCompletedAt stays fresh and audit logs show continuous activity.
       // Per-call timeouts inside callSynthesis (120s each) protect against genuinely hung network calls.
       // No outer wall-clock kill — synthesis runs until it finishes or individual API calls time out.

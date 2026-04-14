@@ -1,0 +1,274 @@
+#661 is directionally strong. It solves a real problem.
+
+Right now it reads like a presentation-layer credibility upgrade, which is exactly the right frame for acquisition due diligence. The strongest part is that it does not weaken the protocol itself. It just makes the value legible faster.
+
+My improvement suggestions are mostly about tightening ambiguity so whoever implements it does not accidentally make it prettier while missing the trust objective.
+
+Overall judgment
+
+This is a good task.
+
+It improves three things that matter a lot in diligence:
+	•	immediate comprehension
+	•	perceived seriousness
+	•	calibrated confidence
+
+Those are the right targets for a cold executive reader who is seeing the output for the first time and deciding whether the system feels real, usable, and commercially credible.
+
+The only weakness is that a few phrases are still soft enough that implementation could drift into “copy polish” instead of decision-legibility. I’d harden that.
+
+⸻
+
+What I would improve
+
+1. Make the executive brief a decision block, not just a summary block
+
+Right now:
+
+“2–3 sentence plain-English summary of the verdict”
+
+That is good, but it could still become a vague recap.
+
+For diligence, the brief should always answer three things in plain English:
+	•	what the conclusion is
+	•	why that conclusion was reached
+	•	what kind of confidence posture applies
+
+Not as bullets necessarily, but structurally that should be what it does.
+
+Otherwise you risk getting:
+“Based on the analysis, the protocol identified a meaningful pattern and surfaced key decision factors.”
+That sounds polished and says nothing.
+
+I would tighten the done criteria so the executive brief must contain:
+	•	the verdict
+	•	the main driver or reason
+	•	the confidence posture in plain English
+
+⸻
+
+2. Define what “plain English” means
+
+“Plain English” is a good intention, but too subjective for implementation.
+
+I would specify:
+	•	no internal protocol terms unless immediately translated
+	•	no unexplained labels like “signal convergence,” “epistemic confidence,” “integrity gating,” “route authority,” “decision certification,” unless followed by simple language
+	•	no sentence longer than a reasonable threshold unless unavoidable
+	•	no stacked abstractions like “probabilistic outcome posture under conditional signal alignment”
+
+You do not need exact readability scoring unless you want to go hard, but some guardrails would help.
+
+⸻
+
+3. Protect against fake certainty in the executive brief
+
+This is important.
+
+Once you add a top-level executive summary, the biggest risk is that it sounds more definitive than the underlying analysis warrants.
+
+So I would explicitly require:
+	•	the executive brief must reflect the actual confidence state from the run
+	•	it cannot upgrade a probabilistic outcome into a definitive-sounding conclusion
+	•	if the analysis is contingent, the brief must say so clearly
+
+That keeps the top block from becoming sales copy.
+
+⸻
+
+4. Clarify the difference between “confidence” and “certainty”
+
+This matters a lot in diligence. Executives can smell fake certainty.
+
+Your current line:
+
+“whether the conclusion is definitive or probabilistic”
+
+Good instinct, but I would refine the model slightly.
+
+Not every result cleanly fits “definitive” or “probabilistic.” Some are:
+	•	decisive but condition-bound
+	•	high-confidence but not absolute
+	•	low-confidence because evidence is mixed
+	•	incomplete because input quality is insufficient
+
+So I’d broaden the posture language slightly so implementation does not force every run into an awkward binary.
+
+Something like:
+	•	decisive
+	•	high-confidence
+	•	probabilistic
+	•	input-limited
+
+Even if you only expose a simplified sentence to users, the system should have room to represent these honestly.
+
+⸻
+
+5. Add one anti-jargon rule for headings
+
+Your heading task is good, but I’d make one thing explicit:
+
+Do not merely add subtitles beneath confusing headings while leaving the main heading itself unreadable if that heading is the first thing the viewer sees.
+
+Because otherwise someone will keep:
+CORE READ
+subtitle: “The main conclusion in plain terms”
+
+That is better, but still not ideal for a cold executive viewer.
+
+A better standard is:
+	•	either soften the heading itself
+	•	or preserve the technical heading while making the first visible line immediately understandable
+
+For example:
+Core Read
+The main conclusion in plain terms
+
+That works.
+But if the heading is something more cryptic, the subtitle needs to do more lifting.
+
+⸻
+
+6. Require output consistency across all result states
+
+This one is easy to miss.
+
+The new executive brief and confidence posture should not only appear on perfect, fully completed happy-path runs. They should behave correctly for:
+	•	definitive outcomes
+	•	probabilistic outcomes
+	•	mixed-signal outcomes
+	•	degraded but deliverable runs
+	•	synthesis retry success states
+	•	fallback display states, if applicable
+
+Otherwise the most important credibility layer disappears exactly when the session is messy.
+
+⸻
+
+7. Add a “no marketing tone” safeguard
+
+For acquisition due diligence, this is critical.
+
+The executive brief should feel:
+	•	calm
+	•	direct
+	•	credible
+	•	measured
+
+Not:
+	•	dramatic
+	•	mystical
+	•	promotional
+	•	brand-poetic
+
+I would explicitly forbid:
+	•	hype phrasing
+	•	sales language
+	•	self-congratulatory language
+	•	vague intensity words with no information
+
+Because if this block gets too branded, it will hurt credibility instead of helping it.
+
+⸻
+
+What I would add to the task
+
+Add a success criterion around cold readability
+
+Something like:
+	•	A first-time viewer with no prior knowledge of the protocol can understand the conclusion, the reason for it, and the confidence posture within 10 seconds of opening the result
+
+That captures the actual business purpose better than “plain-English executive brief” alone.
+
+⸻
+
+Add one acceptance test for language calibration
+
+I’d require test coverage that verifies:
+	•	probabilistic results do not render definitive language
+	•	definitive results do not render hedged language unnecessarily
+	•	input-limited runs explicitly say the conclusion is constrained by incomplete or weak signal
+
+That will prevent the UI from sounding polished but sloppy.
+
+⸻
+
+Add one implementation guardrail for subtitles
+
+Specify that subtitles are:
+	•	optional where headings are already clear
+	•	required where headings are technical, abstract, or internal
+	•	concise, one line max unless absolutely necessary
+
+Otherwise subtitles can become visual clutter.
+
+⸻
+
+Stronger version of the task
+
+Here’s how I’d tighten it.
+
+#661 — Acquisition Output Readiness
+
+What & Why
+
+Three targeted improvements to make protocol output more credible, legible, and decision-useful to a non-technical executive audience, especially in acquisition due diligence. The protocol’s depth is the asset; these changes surface the conclusion, rationale, and confidence posture quickly for a cold reader without reducing underlying rigor.
+
+Done looks like
+	•	A plain-English executive brief appears at the top of every result, above all technical sections, summarizing:
+	•	the verdict
+	•	the main reason or driver behind it
+	•	the confidence posture
+in 2–3 sentences that a first-time non-technical reader can understand immediately
+	•	Output headings and section labels are legible to a non-technical audience at first glance; where technical headings remain, they are paired with a brief plain-English subtitle or softened first line so a new viewer can orient within 10 seconds
+	•	Each result displays a clear confidence posture that accurately reflects whether the conclusion is decisive, high-confidence, probabilistic, or input-limited, in language that increases credibility and avoids both overstatement and unnecessary hedging
+	•	The executive brief and confidence language remain faithful to the actual run state and never upgrade uncertain results into definitive-sounding conclusions
+	•	The new presentation layer improves readability without reducing analytical depth, removing technical detail, or altering the underlying decision logic
+
+Out of scope
+	•	Changing the depth, rigor, or scoring of the underlying analysis
+	•	Modifying the admin panel or prompt architecture beyond what is required to synthesize the new visible blocks
+	•	Redesigning the overall visual aesthetic of the result view
+	•	Replacing technical protocol sections with simplified-only versions
+
+Tasks
+	1.	Executive brief block
+Add a new top-level output block that renders before the Core Read section. Update the canonical shell block contract and final synthesizer prompt so the AI produces a 2–3 sentence plain-English brief that states the verdict, the main reason, and the confidence posture. This block should feel calm, credible, and accessible to a non-technical executive reader. Avoid uppercase headings, jargon-first phrasing, hype language, or brand-poetic language.
+	2.	Output legibility pass
+Review section labels, heading styles, and introductory text in the Core Read and Full Analysis blocks. Where headings are opaque to a first-time viewer, either soften the label itself or add a concise plain-English subtitle. The goal is that someone unfamiliar with the protocol can understand what each section is for within 10 seconds of opening the output.
+	3.	Confidence posture display
+Enhance the existing confidence seal and uncertainty section so the output clearly communicates the conclusion posture in plain English. Add a one-line confidence statement alongside the existing indicators, calibrated to the actual run state. Example patterns include:
+
+	•	“This is a high-confidence conclusion based on strong signal alignment.”
+	•	“This is a probabilistic conclusion; the strongest assumptions are noted below.”
+	•	“This conclusion is directionally strong, but some uncertainty remains.”
+	•	“This result is limited by incomplete or weak input signal.”
+
+Relevant files
+	•	client/src/pages/public/session-view.tsx
+	•	server/lib/runtime/final-answer-synthesizer.ts
+	•	server/lib/runtime/specialized-prompts.ts
+
+⸻
+
+Optional improvement I’d consider
+
+A very small one:
+
+Add a micro-label above the executive brief like:
+Executive brief
+
+Not flashy. Just obvious.
+
+That would help a diligence reader instantly know, “This is the top-line read.”
+
+Bottom line
+
+Good task. Worth doing.
+
+My main advice is to harden it against three failure modes:
+	•	vague executive-summary fluff
+	•	overconfident language
+	•	jargon being moved around instead of actually translated
+
+If you want, I can rewrite #661 in the exact same task style as the 655–660 pack, with tighter “Done looks like,” acceptance criteria, and implementation guardrails.

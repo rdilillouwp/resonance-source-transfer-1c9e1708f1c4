@@ -3889,7 +3889,7 @@ export async function registerRoutes(
           // is ALIVE (just in a long-running stage) and must NOT be marked stuck.
           const stageHeartbeatActions: Record<string, string[]> = {
             phase_execution: ["heartbeat", "phase_heartbeat"],
-            synthesis:       ["synthesis_heartbeat"],
+            synthesis:       ["synthesis_heartbeat", "synthesis_started"],
             finalization:    ["finalization_heartbeat", "finalization_started"],
             baseline:        ["baseline_heartbeat", "baseline_started"],
             export:          ["export_heartbeat", "export_started"],
