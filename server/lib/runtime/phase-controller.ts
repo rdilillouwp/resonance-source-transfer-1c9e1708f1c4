@@ -5241,7 +5241,9 @@ async function advanceSessionInner(
       if (progressiveMergeAttempted) {
         const storedPhases = (postMergeAI.progressiveStatePhases as string[]) || [];
         const phaseIncluded = storedPhases.includes(currentPhase.id);
-        const countMatches = progressiveMergeExpectedCount === 0 || storedPhases.length >= progressiveMergeExpectedCount;
+        // Strict equality: stored count must exactly match what we wrote.
+        // Any deviation (lower OR higher than expected) signals a persistence mismatch.
+        const countMatches = progressiveMergeExpectedCount === 0 || storedPhases.length === progressiveMergeExpectedCount;
         if (!phaseIncluded || !countMatches) {
           console.error(`[PROGRESSIVE-DS] Session ${sessionId} phase ${currentPhase.id}: write-then-read mismatch — included=${phaseIncluded}, storedCount=${storedPhases.length}, expectedCount=${progressiveMergeExpectedCount}`);
           logSessionEvent(sessionId, "progressive_state_validation_failed", {

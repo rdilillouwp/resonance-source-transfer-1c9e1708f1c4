@@ -102,6 +102,7 @@ export interface IStorage {
   getSessions(): Promise<Session[]>;
   getRecentSessions(limit: number): Promise<Session[]>;
   getActiveInProgressSessions(): Promise<Session[]>;
+  getSessionsByStatuses(statuses: string[]): Promise<Session[]>;
   getSession(id: number): Promise<Session | undefined>;
   createSession(session: InsertSession & { executionMode?: string; displayMode?: string }): Promise<Session>;
   createSessionWithAuditLogs(
@@ -755,6 +756,13 @@ export class DatabaseStorage implements IStorage {
   async getActiveInProgressSessions(): Promise<Session[]> {
     return await db.select().from(sessions)
       .where(sql`${sessions.status} IN ('in_progress', 'running')`);
+  }
+
+  async getSessionsByStatuses(statuses: string[]): Promise<Session[]> {
+    if (statuses.length === 0) return [];
+    const placeholders = statuses.map(s => `'${s.replace(/'/g, "''")}'`).join(", ");
+    return await db.select().from(sessions)
+      .where(sql.raw(`status IN (${placeholders})`));
   }
 
   async getSession(id: number): Promise<Session | undefined> {
@@ -2052,7 +2060,11 @@ export class DatabaseStorage implements IStorage {
         !containsInternalArtifacts(fallback);
 
       if (fallbackValid) {
-        console.log(`[FALLBACK] Using standard_output as synthesized_output due to null synthesis (session ${sessionId})`);
+        // BASELINE CONTRACT: standardOutput (raw) is being used AS synthesizedOutput (derivative).
+        // This is a deliberate fallback path, not a field-reuse violation — the raw output IS the
+        // best available result. Logged for monitoring so integrity scans can distinguish
+        // intentional fallback from silent misbinding.
+        console.log(`[BASELINE-CONTRACT] Session ${sessionId}: standardOutput used as synthesizedOutput fallback (null synthesis path). Raw baseline length=${fallback!.length}. Intentional degradation path.`);
         await retryQuery(async () => {
           await db.update(sessions)
             .set({ synthesizedOutput: fallback })

@@ -391,20 +391,48 @@ app.use((req, res, next) => {
     }
   })();
 
-  // Startup integrity scan: check recent sessions for progressive state and baseline integrity gaps.
-  // Non-blocking (fire-and-forget), no DB writes. Structured warnings are logged for monitoring.
+  // Startup integrity scan: verify progressive state and baseline integrity for active sessions.
+  // Targets running/finalizing sessions (primary) and recent completed sessions (baseline check).
+  // Non-blocking; structured audit log warnings on each detected issue.
   void (async () => {
     try {
-      const recentSessions = await storage.getRecentSessions(20);
-      for (const s of recentSessions) {
+      // Primary: scan running/finalizing sessions for progressive state gaps.
+      // routePhaseCount proxy: currentPhaseIndex (number of phases advanced through so far).
+      const activeSessions = await storage.getSessionsByStatuses(["running", "in_progress", "finalizing"]);
+      for (const s of activeSessions) {
         const ai = (s.adaptiveIntelligence as Record<string, unknown>) || {};
         const isDecisionSession = ai.isDecisionSession === true;
         const trackedPhases = (ai.progressiveStatePhases as string[] | undefined) || [];
+        // currentPhaseIndex is the routePhaseCount proxy: it reflects how many phases the session
+        // has advanced through. Decision sessions should have progressive state tracked for each.
+        const routePhaseCount = s.currentPhaseIndex ?? 0;
+
+        if (isDecisionSession && routePhaseCount > 0 && trackedPhases.length < routePhaseCount) {
+          const gap = routePhaseCount - trackedPhases.length;
+          console.warn(`[STARTUP-INTEGRITY] Session ${s.id}: progressive state gap — tracked ${trackedPhases.length} of ~${routePhaseCount} phases (gap: ${gap}, status=${s.status})`);
+          await storage.createAuditLog({
+            sessionId: s.id,
+            action: "startup_integrity_warning",
+            details: {
+              issue: "progressive_state_phases_below_route_phase_count",
+              trackedPhasesCount: trackedPhases.length,
+              routePhaseCount,
+              gapCount: gap,
+              sessionStatus: s.status,
+              severity: "warning",
+            },
+          });
+        }
+      }
+
+      // Secondary: check recent completed/failed sessions for raw/processed baseline ambiguity.
+      const recentSessions = await storage.getRecentSessions(20);
+      for (const s of recentSessions) {
+        if (s.status !== "completed" && s.status !== "failed") continue;
         const hasRawBaseline = typeof s.standardOutput === "string" && s.standardOutput.length > 50;
         const hasFormattedOutput = typeof s.synthesizedOutput === "string" && s.synthesizedOutput.length > 50;
 
-        // Flag raw/processed baseline ambiguity for completed sessions.
-        if (!hasRawBaseline && hasFormattedOutput && (s.status === "completed" || s.status === "failed")) {
+        if (!hasRawBaseline && hasFormattedOutput) {
           console.warn(`[STARTUP-INTEGRITY] Session ${s.id}: raw_missing_formatted_present — standardOutput absent while synthesizedOutput exists (status=${s.status})`);
           await storage.createAuditLog({
             sessionId: s.id,
@@ -414,20 +442,6 @@ app.use((req, res, next) => {
               sessionStatus: s.status,
               standardOutputLength: s.standardOutput?.length ?? 0,
               synthesizedOutputLength: s.synthesizedOutput?.length ?? 0,
-              severity: "warning",
-            },
-          });
-        }
-
-        // Flag decision sessions where progressive state was never tracked despite completion.
-        if (isDecisionSession && trackedPhases.length === 0 && s.status === "completed") {
-          console.warn(`[STARTUP-INTEGRITY] Session ${s.id}: decision session completed with 0 tracked progressive state phases`);
-          await storage.createAuditLog({
-            sessionId: s.id,
-            action: "startup_integrity_warning",
-            details: {
-              issue: "progressive_state_phases_empty_on_completed_decision_session",
-              sessionStatus: s.status,
               severity: "warning",
             },
           });
