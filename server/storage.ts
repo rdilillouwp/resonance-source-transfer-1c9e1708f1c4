@@ -760,9 +760,8 @@ export class DatabaseStorage implements IStorage {
 
   async getSessionsByStatuses(statuses: string[]): Promise<Session[]> {
     if (statuses.length === 0) return [];
-    const placeholders = statuses.map(s => `'${s.replace(/'/g, "''")}'`).join(", ");
     return await db.select().from(sessions)
-      .where(sql.raw(`status IN (${placeholders})`));
+      .where(sql`${sessions.status} IN (${sql.join(statuses.map(s => sql`${s}`), sql`, `)})`);
   }
 
   async getSession(id: number): Promise<Session | undefined> {
@@ -2034,6 +2033,29 @@ export class DatabaseStorage implements IStorage {
     await db.update(sessions)
       .set({ standardOutput: output })
       .where(eq(sessions.id, sessionId));
+    // Write-then-read validation: confirm raw baseline persisted correctly.
+    // standardOutput is the persistence contract anchor — mismatch here breaks the entire
+    // downstream integrity chain (synthesis input, report assembly, display source binding).
+    try {
+      const [readback] = await db.select({ standardOutput: sessions.standardOutput })
+        .from(sessions).where(eq(sessions.id, sessionId));
+      const stored = readback?.standardOutput ?? "";
+      if (stored !== output) {
+        console.error(`[BASELINE-CONTRACT] Session ${sessionId}: standardOutput write-then-read mismatch — written ${output.length} chars, stored ${stored.length} chars`);
+        await this.createAuditLog({
+          sessionId,
+          action: "state_write_readback_failure",
+          details: {
+            field: "standardOutput",
+            writtenLength: output.length,
+            storedLength: stored.length,
+            severity: "error",
+          },
+        });
+      }
+    } catch (verifyErr) {
+      console.warn(`[BASELINE-CONTRACT] Session ${sessionId}: standardOutput read-back check failed:`, verifyErr instanceof Error ? verifyErr.message : String(verifyErr));
+    }
   }
 
   async updateSessionSynthesizedOutput(sessionId: number, output: string): Promise<void> {

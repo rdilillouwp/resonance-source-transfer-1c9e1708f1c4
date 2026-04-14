@@ -14269,8 +14269,28 @@ Be specific about content differences, not process details. Do not mention inter
         // null when no issue is detected.
         baselineHealthWarning: (() => {
           if (logs.some(l => l.action === "raw_missing_formatted_present")) return "raw_missing_formatted_present";
+          if (logs.some(l => l.action === "synthesis_completion_baseline_warning")) return "synthesis_completion_baseline_warning";
+          if (logs.some(l => l.action === "startup_integrity_warning" && l.details?.issue === "raw_missing_formatted_present")) return "raw_missing_formatted_present";
           return null;
         })(),
+        // displaySourceMismatch: report-assembly checkpoint — detects when the raw baseline
+        // (standardOutput / "Standard AI Response") is suspiciously absent or misbound at
+        // the point the session status is assembled for client display.
+        // "standard_ai_response_absent" — standardOutput is null/short while synthesizedOutput exists.
+        //   This indicates the display source for "Standard AI Response" would be wrong.
+        // null when no mismatch is detected.
+        displaySourceMismatch: (() => {
+          const stdLen = session.standardOutput?.length ?? 0;
+          const synthLen = session.synthesizedOutput?.length ?? 0;
+          // Only flag for completed/failed sessions where full output is expected.
+          if (status !== "completed" && status !== "failed") return null;
+          if (stdLen < 100 && synthLen > 100) return "standard_ai_response_absent";
+          return null;
+        })(),
+        // synthesisCompletionBaselineWarning: from synthesis_completion_baseline_warning audit events.
+        synthesisCompletionBaselineWarning: logs.some(l => l.action === "synthesis_completion_baseline_warning"),
+        // standardOutputWriteReadbackFailure: from state_write_readback_failure for standardOutput field.
+        standardOutputWriteReadbackFailure: logs.some(l => l.action === "state_write_readback_failure" && l.details?.field === "standardOutput"),
       };
 
       if (statusIsTerminal) {

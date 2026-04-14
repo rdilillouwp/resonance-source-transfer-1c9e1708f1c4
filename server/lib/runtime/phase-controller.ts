@@ -1301,6 +1301,27 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
           synthesisModeUsed: synthResult.synthesisModeUsed,
         },
       });
+      // Synthesis completion baseline contract check: verify raw baseline (standardOutput) is
+      // present alongside the newly written processed derivative (synthesizedOutput).
+      // Correct ordering: standardOutput written BEFORE synthesis → synthesizedOutput written here.
+      // If standardOutput is absent here, the raw baseline was never persisted or was lost.
+      storage.getSession(sessionId).then(synthCheckSession => {
+        const synthCheckStd = synthCheckSession?.standardOutput;
+        const rawBaselinePresent = typeof synthCheckStd === "string" && synthCheckStd.length > 100;
+        if (!rawBaselinePresent) {
+          console.warn(`[BASELINE-CONTRACT] Session ${sessionId}: synthesis_completion — synthesizedOutput written but standardOutput is absent or short (len=${synthCheckStd?.length ?? 0})`);
+          storage.createAuditLog({
+            sessionId,
+            action: "synthesis_completion_baseline_warning",
+            details: {
+              issue: "raw_baseline_absent_at_synthesis_completion",
+              standardOutputLength: synthCheckStd?.length ?? 0,
+              synthesizedOutputLength: synthResult.synthesizedOutput.length,
+              severity: "warning",
+            },
+          }).catch(() => {});
+        }
+      }).catch(() => {});
       console.log(`[SYNTHESIS] Session ${sessionId}: triggered from finalizeSession`);
       console.log(`[SYNTHESIS] Session ${sessionId}: Synthesis complete via ${synthResult.synthesisModeUsed} (${synthResult.synthesizedOutput.length} chars, attempts=${synthResult.synthesisAttemptCount}, quality=${synthResult.qualityPass})`);
       await storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[SYNTH] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
