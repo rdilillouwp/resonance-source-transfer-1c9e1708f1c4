@@ -5504,30 +5504,6 @@ async function progressiveDecisionStateMerge(
     progressiveStatePhases: expectedPhases,
   });
 
-  // Write-then-read validation: verify the persisted decisionState survived the DB roundtrip.
-  // This catches silent write failures (constraint violations, JSON truncation, connection drops).
-  try {
-    const verified = await storage.getSession(sessionId);
-    const verifiedAI = (verified?.adaptiveIntelligence as Record<string, unknown>) || {};
-    const verifiedState = verifiedAI.decisionState as DecisionState | undefined;
-    const verifiedPhases = (verifiedAI.progressiveStatePhases as string[]) || [];
-    const sessionIdMatch = verifiedState?.sessionId === sessionId;
-    const phaseTracked = verifiedPhases.includes(phaseId);
-    if (!sessionIdMatch || !phaseTracked) {
-      console.error(`[PROGRESSIVE-DS] Session ${sessionId} phase ${phaseId}: WRITE-READBACK FAILURE — sessionId=${sessionIdMatch} phaseTracked=${phaseTracked}`);
-      await logSessionEvent(sessionId, "state_write_readback_failure", {
-        phaseId,
-        sessionIdMatch,
-        phaseTracked,
-        expectedPhaseCount: expectedPhases.length,
-        actualPhaseCount: verifiedPhases.length,
-        severity: "high",
-      });
-    }
-  } catch (readbackErr) {
-    console.error(`[PROGRESSIVE-DS] Session ${sessionId} phase ${phaseId}: Readback check threw:`, readbackErr);
-  }
-
   console.log(`[PROGRESSIVE-DS] Session ${sessionId} phase ${phaseId}: merged ${deltaKeys.length} field(s), rejected ${mergeResult.rejected.length}`);
 }
 
