@@ -41,6 +41,18 @@ args = "test:unit"
 task = "workflow.run"
 args = "test:canonical"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "typecheck"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "test"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "pre-deploy"
+
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -75,6 +87,39 @@ args = "npx vitest run tests/canonical-shell.test.ts"
 [workflows.workflow.metadata]
 isValidation = true
 
+[[workflows.workflow]]
+name = "typecheck"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npm run check"
+
+[workflows.workflow.metadata]
+isValidation = true
+
+[[workflows.workflow]]
+name = "test"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npm test"
+
+[workflows.workflow.metadata]
+isValidation = true
+
+[[workflows.workflow]]
+name = "pre-deploy"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "bash scripts/pre-deploy-check.sh"
+
+[workflows.workflow.metadata]
+isValidation = true
+
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]
 
@@ -89,4 +134,4 @@ E2E_IDM_MODE = "true"
 
 [postMerge]
 path = "scripts/post-merge.sh"
-timeoutMs = 20000
+timeoutMs = 180000
