@@ -1055,6 +1055,42 @@ describe("API payload serialization coherence", () => {
     expect(serialized.internalRawPhaseLog).toBeUndefined();
   });
 
+  test("serializeSessionStatusForPublic: synthesis failure fields pass through public serializer", () => {
+    const payload: Record<string, unknown> = {
+      sessionId: 42,
+      status: "failed",
+      synthesisFailureReason: "Synthesis output did not pass canonical shell validation",
+      emergencyFallbackOutput: "Phase 3 partial output recovered",
+      emergencyFallbackLabel: "Recovered Partial Output",
+      synthesisRetryCount: 2,
+      synthesisRetryOutcome: "failed",
+      adminInternalField: "should-be-stripped",
+    };
+    const serialized = serializeSessionStatusForPublic(payload);
+    expect(serialized.synthesisFailureReason).toBe("Synthesis output did not pass canonical shell validation");
+    expect(serialized.emergencyFallbackOutput).toBe("Phase 3 partial output recovered");
+    expect(serialized.emergencyFallbackLabel).toBe("Recovered Partial Output");
+    expect(serialized.synthesisRetryCount).toBe(2);
+    expect(serialized.synthesisRetryOutcome).toBe("failed");
+    expect(serialized.adminInternalField).toBeUndefined();
+  });
+
+  test("serializeSessionStatusForPublic: synthesisRetryOutcome 'succeeded' passes through after successful retry", () => {
+    const payload: Record<string, unknown> = {
+      sessionId: 43,
+      status: "completed",
+      synthesisFailureReason: "Original: Canonical shell parse error at phase 5",
+      synthesisRetryCount: 1,
+      synthesisRetryOutcome: "succeeded",
+    };
+    const serialized = serializeSessionStatusForPublic(payload);
+    // After successful retry, both original failure reason and succeeded outcome must be present.
+    // This tests the provenance contract: failure history survives retry success.
+    expect(serialized.synthesisFailureReason).toBe("Original: Canonical shell parse error at phase 5");
+    expect(serialized.synthesisRetryOutcome).toBe("succeeded");
+    expect(serialized.synthesisRetryCount).toBe(1);
+  });
+
   test("serializeSessionViewForPublic: deliveryState survives public serialization + quality-fail scenario", () => {
     // Delivered + quality-fail: both delivery and quality fields must be distinct in the serialized payload
     const payload: Record<string, unknown> = {
