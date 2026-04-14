@@ -840,3 +840,9 @@ id = "CdTM-L0wEbbl5Apoh79j9"
 uri = "file://reports/resonance-task-598-650-repair-report.md"
 type = "text"
 title = "RESONANCE Task #598 / #650 Repair Report"
+
+[[outputs]]
+id = "1G-ABxifsIEY-kmKxFE87"
+uri = "file://attached_assets/resonance-audit-tasks.md"
+type = "text"
+title = "RESONANCE Audit & Repair — Tasks #655–#659"
