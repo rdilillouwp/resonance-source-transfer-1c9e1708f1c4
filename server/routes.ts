@@ -4793,12 +4793,27 @@ export async function registerRoutes(
         try {
           const { finalizeSession } = await import("./lib/runtime/phase-controller");
           await finalizeSession(sessionId, userInput);
-          await storage.createAuditLog({
-            sessionId,
-            action: "synthesis_retry_completed",
-            details: { success: true, timestamp: Date.now() },
-          });
-          console.log(`[RETRY-SYNTHESIS] Session ${sessionId}: Synthesis retry completed successfully`);
+          // Re-read session after finalization: finalizeSession can return without throwing
+          // while still leaving the session in a failed state on internal failure branches.
+          // Log outcome based on actual terminal state, not assumption of success.
+          const postRetrySession = await storage.getSession(sessionId);
+          const retryActuallySucceeded = postRetrySession?.status === "completed";
+          if (retryActuallySucceeded) {
+            await storage.createAuditLog({
+              sessionId,
+              action: "synthesis_retry_completed",
+              details: { success: true, timestamp: Date.now() },
+            });
+            console.log(`[RETRY-SYNTHESIS] Session ${sessionId}: Synthesis retry completed successfully`);
+          } else {
+            const retryFinalStatus = postRetrySession?.status ?? "unknown";
+            await storage.createAuditLog({
+              sessionId,
+              action: "synthesis_retry_failed",
+              details: { error: `Synthesis returned non-completed status: ${retryFinalStatus}`, timestamp: Date.now() },
+            });
+            console.error(`[RETRY-SYNTHESIS] Session ${sessionId}: Synthesis retry ended with status "${retryFinalStatus}" — not completed`);
+          }
         } catch (retryErr: unknown) {
           const retryErrMsg = retryErr instanceof Error ? retryErr.message : String(retryErr);
           console.error(`[RETRY-SYNTHESIS] Session ${sessionId}: Synthesis retry failed:`, retryErrMsg);
@@ -4884,12 +4899,26 @@ export async function registerRoutes(
         try {
           const { finalizeSession } = await import("./lib/runtime/phase-controller");
           await finalizeSession(sessionId, retryUserInput);
-          await storage.createAuditLog({
-            sessionId,
-            action: "synthesis_retry_completed",
-            details: { success: true, timestamp: Date.now() },
-          });
-          console.log(`[RETRY-SYNTHESIS] Session ${sessionId}: Owner retry completed`);
+          // Re-read session after finalization: finalizeSession can return without throwing
+          // while still leaving the session in a failed state on internal failure branches.
+          const postOwnerRetrySession = await storage.getSession(sessionId);
+          const ownerRetrySucceeded = postOwnerRetrySession?.status === "completed";
+          if (ownerRetrySucceeded) {
+            await storage.createAuditLog({
+              sessionId,
+              action: "synthesis_retry_completed",
+              details: { success: true, timestamp: Date.now() },
+            });
+            console.log(`[RETRY-SYNTHESIS] Session ${sessionId}: Owner retry completed successfully`);
+          } else {
+            const ownerFinalStatus = postOwnerRetrySession?.status ?? "unknown";
+            await storage.createAuditLog({
+              sessionId,
+              action: "synthesis_retry_failed",
+              details: { error: `Synthesis returned non-completed status: ${ownerFinalStatus}`, timestamp: Date.now() },
+            });
+            console.error(`[RETRY-SYNTHESIS] Session ${sessionId}: Owner retry ended with status "${ownerFinalStatus}"`);
+          }
         } catch (retryErr: unknown) {
           const retryErrMsg = retryErr instanceof Error ? retryErr.message : String(retryErr);
           console.error(`[RETRY-SYNTHESIS] Session ${sessionId}: Owner retry failed:`, retryErrMsg);
@@ -14163,7 +14192,9 @@ Be specific about content differences, not process details. Do not mention inter
         //      at retry initiation before standardError is overwritten by retry outcome
         //   2. current session.standardError if it is a synthesis failure prefix
         synthesisFailureReason: (() => {
-          const firstRetryLog = logs.find(l => l.action === "synthesis_retry_initiated");
+          // logs are in DESC order (newest first) — we need the OLDEST retry initiation
+          // because it preserves the ORIGINAL failure before any retry error overwrites it.
+          const firstRetryLog = [...logs].reverse().find(l => l.action === "synthesis_retry_initiated");
           const originalErrFromRetry = firstRetryLog?.details?.previousStandardError as string | undefined;
           if (originalErrFromRetry) {
             return originalErrFromRetry.replace(/^(SYNTHESIS_FAILURE|RETRY_SYNTHESIS_FAILURE):\s*/, "").slice(0, 400);
