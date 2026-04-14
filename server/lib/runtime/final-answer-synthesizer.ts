@@ -6665,7 +6665,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
       console.log = origLog;
-      return applyFinalIntentGuard({
+      const step1Result = applyFinalIntentGuard({
         synthesizedOutput: primary.output,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
         qualityPass: true,
@@ -6687,6 +6687,33 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
           intentRepairTriggered: primary.intentMeta.intentRepairTriggered,
         } : {}),
       }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile);
+      // ADES recovery: scenario_split — Scenario A is the primary output; generate Scenario B and combine.
+      if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
+        const [optionA, optionB] = input.adesRecovery.conflictingOptions;
+        console.log(`[SYNTHESIS] ADES recovery scenario_split: generating Scenario B for "${optionB}"`);
+        try {
+          const scenarioBOutput = await synthesizeRecoveryScenario({
+            originalUserInput: input.originalUserInput,
+            scenarioAOutput: primary.output,
+            scenarioAOption: optionA,
+            scenarioBOption: optionB,
+          });
+          const combinedOutput = [
+            `## Scenario A: ${optionA}`,
+            "",
+            primary.output.trim(),
+            "",
+            `## Scenario B: ${optionB}`,
+            "",
+            scenarioBOutput.trim(),
+          ].join("\n");
+          console.log(`[SYNTHESIS] Scenario A/B split complete — combinedLength=${combinedOutput.length}`);
+          return { ...step1Result, synthesizedOutput: combinedOutput };
+        } catch (splitErr: unknown) {
+          console.error(`[SYNTHESIS] Scenario B generation failed (non-fatal) — returning Scenario A only: ${splitErr instanceof Error ? splitErr.message : String(splitErr)}`);
+        }
+      }
+      return step1Result;
     }
     if (primary) totalPrompt += primary.tokens.prompt;
     if (primary) totalCompletion += primary.tokens.completion;

@@ -136,6 +136,7 @@ function deriveActivityFeed(
   routePhaseCount: number,
   uiState: RunUiState,
   phaseTimeline: PhaseTimelineEntry[],
+  activePhaseLabel?: string | null,
 ): ActivityEntry[] {
   const totalSteps = Math.max(Math.min(routePhaseCount, SAFE_STEPS.length), 1);
   const stepsPerSafe = Math.max(routePhaseCount / totalSteps, 1);
@@ -155,7 +156,12 @@ function deriveActivityFeed(
       state = "active";
     }
 
-    entries.push({ id: ++idCounter, label: SAFE_STEPS[i], state });
+    // When analyzing with an active phase label, show "Analyzing — [phase]" for the active step.
+    const label = (state === "active" && uiState === "analyzing" && activePhaseLabel)
+      ? `Analyzing — ${activePhaseLabel}`
+      : SAFE_STEPS[i];
+
+    entries.push({ id: ++idCounter, label, state });
   }
 
   // Inject state-specific activity entries driven by RunUiState — not heuristics.
@@ -415,8 +421,8 @@ export function AnalysisInProgressPanel({
   }, [completedCount, routePhaseCount, runState]);
 
   const activityFeed = useMemo(
-    () => deriveActivityFeed(completedCount, routePhaseCount, uiState, phaseTimeline),
-    [completedCount, routePhaseCount, uiState, phaseTimeline],
+    () => deriveActivityFeed(completedCount, routePhaseCount, uiState, phaseTimeline, activePhaseLabel),
+    [completedCount, routePhaseCount, uiState, phaseTimeline, activePhaseLabel],
   );
 
   useEffect(() => {

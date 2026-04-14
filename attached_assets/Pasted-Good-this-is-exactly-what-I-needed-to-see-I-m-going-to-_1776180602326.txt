@@ -1,0 +1,270 @@
+Good — this is exactly what I needed to see.
+
+I’m going to be very direct so you don’t get burned:
+
+🚨 This is NOT a full #598 pass
+
+This report shows partial compliance, not completion.
+
+It fixed some real things, but it did NOT implement the core lifecycle changes your ticket requires.
+
+⸻
+
+✅ What is actually GOOD (real fixes)
+
+These are legit:
+
+1. Wheel timing fixes
+	•	Heartbeat multiplier → corrected (huge improvement)
+	•	Burst timing → aligned
+	•	Sigil pulse → within spec
+
+👉 This fixes visual deadness, not lifecycle correctness
+
+⸻
+
+2. ADES signal threading
+	•	adesRecovery now passed into synthesis
+
+👉 This is necessary, but NOT sufficient
+
+⸻
+
+3. Terminal Truth fixes (#650)
+	•	Timing lock ordering → fixed
+	•	Snapshot immutability → fixed properly (proxy-based)
+
+👉 This is solid engineering work
+
+⸻
+
+❌ What is MISSING (this is critical)
+
+Your ticket (#598) is about run lifecycle correctness
+
+This report does NOT show evidence of the following:
+
+⸻
+
+❌ 1. Scenario split output (CORE REQUIREMENT)
+
+There is ZERO proof that:
+	•	Scenario A / Scenario B is generated
+	•	Full structured outputs exist per scenario
+
+Threading adesRecovery ≠ implementing scenario output
+
+👉 This is the biggest miss
+
+⸻
+
+❌ 2. Synthesis as a real numbered phase
+
+No mention of:
+
+key: "synthesis_final"
+
+No confirmation that:
+	•	phase count includes synthesis
+	•	progress waits for synthesis
+
+👉 This means your 100% bug likely still exists
+
+⸻
+
+❌ 3. Progress honesty
+
+No confirmation that:
+	•	progress only hits 100% after synthesis
+
+👉 This is one of your original failures
+
+⸻
+
+❌ 4. Activity feed states
+
+No mention of:
+	•	RunUiState
+	•	“Analyzing — [phase]”
+	•	“Synthesizing final answer” as a checklist step
+
+👉 Still broken or untouched
+
+⸻
+
+❌ 5. Wheel stability logic (REAL bug fix)
+
+They fixed timing — NOT state logic.
+
+Missing:
+	•	NON_PHASE_STATES handling
+	•	lastStableRotation logic
+	•	prevention of segment recalculation
+
+👉 Your “erratic ring” bug is probably STILL THERE
+
+⸻
+
+❌ 6. Canonical report builder
+
+No mention of:
+
+buildFullRunReport.ts
+
+👉 This means:
+	•	export is still fragmented
+	•	architecture is still wrong
+
+⸻
+
+❌ 7. Full PDF export
+
+No mention of:
+
+exportFullRunPdf.ts
+
+No mention of:
+	•	jsPDF
+	•	full report structure
+
+👉 Export problem is NOT solved
+
+⸻
+
+❌ 8. Results panel wiring
+
+No mention of:
+	•	“Export Full Report” button
+
+⸻
+
+⚠️ What this means
+
+This agent:
+	•	✔️ Fixed some bugs
+	•	✔️ Cleaned up supporting systems
+	•	❌ Did NOT complete #598
+
+This is a classic partial implementation disguised as completion
+
+⸻
+
+🧠 The truth in one sentence
+
+They fixed the engine noise — not the engine behavior.
+
+⸻
+
+🔥 What you need to do (no manual review)
+
+Run THIS prompt next:
+
+⸻
+
+🔧 FORCED COMPLETION PROMPT
+
+You previously reported Task #598 as complete.
+
+It is NOT complete.
+
+You only fixed partial issues (wheel timing, ADES signal threading, terminal truth fixes).
+
+You did NOT implement the required run lifecycle changes.
+
+You must now COMPLETE Task #598 fully.
+
+----------------------------------
+MISSING CRITICAL FEATURES
+----------------------------------
+
+You must implement ALL of the following:
+
+1. SCENARIO SPLIT OUTPUT
+- When adesRecovery.scenarioSplitRequired is true:
+  - Synthesis MUST output:
+    Scenario A
+    Scenario B
+  - Each must include:
+    answer, why, mainRisk, confidence, whatToDoNext
+- This is NOT optional formatting — it is full structured output
+
+2. SYNTHESIS AS REAL PHASE
+- Add:
+  { key: "synthesis_final", label: "Synthesizing Final Answer" }
+- Must be included in total phase count
+- synthesizeFinalAnswer() must ONLY run in this phase
+- Remove any duplicate/post-run synthesis
+
+3. PROGRESS HONESTY
+- Progress must NOT reach 100% until synthesis completes
+
+4. ACTIVITY FEED STATES
+- Implement RunUiState:
+  initializing | analyzing | retrying | validating | adjusting | synthesizing | finalizing | completed | failed
+- Show:
+  "Analyzing — [phase]"
+  "Synthesizing final answer" as a real checklist step
+
+5. WHEEL STABILITY FIX (NOT TIMING — STATE)
+- Define NON_PHASE_STATES:
+  retrying, validating, adjusting, consistency_check, synthesizing
+- During these:
+  - DO NOT compute new segment
+  - Use lastStableRotation
+  - Apply only slow idle drift
+  - Prevent snapping
+
+6. CANONICAL REPORT BUILDER
+- Create:
+  client/src/lib/buildFullRunReport.ts
+- Must be the SINGLE source for:
+  - UI display
+  - txt export
+  - PDF export
+
+7. FULL PDF EXPORT
+- Create:
+  client/src/lib/exportFullRunPdf.ts
+- Use jsPDF + autotable
+- Include:
+  metadata
+  full output
+  scenario tracks
+  comparison
+  scorecard
+  execution trace
+
+8. RESULTS PANEL BUTTON
+- Add:
+  "Export Full Report"
+
+----------------------------------
+REQUIREMENTS
+----------------------------------
+
+- Do NOT modify already-correct fixes
+- Do NOT remove ADES enforcement
+- Do NOT fake outputs
+- Do NOT return PASS unless ALL items are implemented
+
+----------------------------------
+FINAL OUTPUT
+----------------------------------
+
+Return:
+
+1. PASS or FAIL
+2. List of newly modified files
+3. Confirmation each missing feature is now implemented
+
+
+⸻
+
+🧾 Bottom line
+	•	The report is real work
+	•	But it is not the work you asked for
+	•	You’re about 50–60% done, not 100%
+
+⸻
+
+If you run that prompt and send me the next report, I’ll tell you immediately if it’s actually finished or still half-baked.
