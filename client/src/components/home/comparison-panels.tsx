@@ -629,9 +629,10 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
         </p>
       )}
 
-      {showSection("analysis") && runState === "completed" && status?.standardOutput && status?.protocolOutput && (
-        <DiffPanel baseline={status.standardOutput} protocol={parseDepthPreview(status.protocolOutput).cleanOutput} sessionId={sessionId} isAdmin={isAdmin} />
-      )}
+      {showSection("analysis") && runState === "completed" && status?.standardOutput && status?.protocolOutput && (() => {
+        const diffReport = buildFullRunReport({ sessionId, userInput, status, runState });
+        return <DiffPanel baseline={status.standardOutput} protocol={parseDepthPreview(diffReport.comparison.protocolOutput || "").cleanOutput} sessionId={sessionId} isAdmin={isAdmin} />;
+      })()}
 
 
       {showSection("actions") && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && sessionId && (
