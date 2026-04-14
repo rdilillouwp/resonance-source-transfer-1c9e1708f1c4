@@ -4742,8 +4742,24 @@ export async function registerRoutes(
         return res.status(400).json({ message: `Session status is "${session.status}". Only failed sessions can retry synthesis.` });
       }
 
-      // Verify there are phase outputs to synthesize from — no point retrying if no input.
+      // Require synthesis-failure evidence: standardError with SYNTHESIS_FAILURE prefix,
+      // or synthesis was triggered in audit log but never completed (synthesis started, never delivered).
+      // This prevents retrying generic phase-failure sessions where synthesis was never attempted.
       const retrySynthLogs = await storage.getAuditLogs(sessionId);
+      const hasSynthesisFailureError = typeof session.standardError === "string" &&
+        (session.standardError.startsWith("SYNTHESIS_FAILURE:") || session.standardError.startsWith("RETRY_SYNTHESIS_FAILURE:"));
+      const hasSynthesisTriggerEvent = retrySynthLogs.some(l =>
+        l.action === "synthesis_triggered" || l.action === "synthesis_started" || l.action === "finalization_started"
+      );
+      const hasSynthesisCompletedEvent = retrySynthLogs.some(l => l.action === "final_synthesis_completed");
+      const synthTriggeredButNeverCompleted = hasSynthesisTriggerEvent && !hasSynthesisCompletedEvent;
+      if (!hasSynthesisFailureError && !synthTriggeredButNeverCompleted) {
+        return res.status(400).json({
+          message: "No synthesis failure detected. Retry is only available when synthesis was triggered but failed.",
+        });
+      }
+
+      // Verify there are phase outputs to synthesize from — no point retrying if no input.
       const phasePassedLogs = retrySynthLogs.filter(l => l.action === "phase_passed" && l.output);
       if (phasePassedLogs.length === 0) {
         return res.status(400).json({ message: "No completed phase outputs found. Cannot retry synthesis without phase data." });
@@ -4825,7 +4841,21 @@ export async function registerRoutes(
         return res.status(400).json({ message: `Session status is "${session.status}". Only failed sessions can retry synthesis.` });
       }
 
+      // Require synthesis-failure evidence: standardError with SYNTHESIS_FAILURE prefix,
+      // or synthesis was triggered but never completed. Same guard as admin path.
       const userRetryLogs = await storage.getAuditLogs(sessionId);
+      const userHasSynthesisFailureError = typeof session.standardError === "string" &&
+        (session.standardError.startsWith("SYNTHESIS_FAILURE:") || session.standardError.startsWith("RETRY_SYNTHESIS_FAILURE:"));
+      const userHasSynthTrigger = userRetryLogs.some(l =>
+        l.action === "synthesis_triggered" || l.action === "synthesis_started" || l.action === "finalization_started"
+      );
+      const userHasSynthCompleted = userRetryLogs.some(l => l.action === "final_synthesis_completed");
+      if (!userHasSynthesisFailureError && !(userHasSynthTrigger && !userHasSynthCompleted)) {
+        return res.status(400).json({
+          message: "No synthesis failure detected. Retry is only available when synthesis was triggered but failed.",
+        });
+      }
+
       const userPhasePassedLogs = userRetryLogs.filter(l => l.action === "phase_passed" && l.output);
       if (userPhasePassedLogs.length === 0) {
         return res.status(400).json({ message: "No completed phase outputs found. Cannot retry synthesis without phase data." });
