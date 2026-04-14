@@ -100,6 +100,7 @@ export interface IStorage {
   updateProtocol(id: number, protocol: InsertProtocol): Promise<Protocol>;
 
   getSessions(): Promise<Session[]>;
+  getRecentSessions(limit: number): Promise<Session[]>;
   getActiveInProgressSessions(): Promise<Session[]>;
   getSession(id: number): Promise<Session | undefined>;
   createSession(session: InsertSession & { executionMode?: string; displayMode?: string }): Promise<Session>;
@@ -743,6 +744,12 @@ export class DatabaseStorage implements IStorage {
 
   async getSessions(): Promise<Session[]> {
     return await db.select().from(sessions).orderBy(desc(sessions.createdAt));
+  }
+
+  async getRecentSessions(limit: number): Promise<Session[]> {
+    return await db.select().from(sessions)
+      .orderBy(desc(sessions.updatedAt))
+      .limit(Math.max(1, Math.min(limit, 500)));
   }
 
   async getActiveInProgressSessions(): Promise<Session[]> {
@@ -2019,6 +2026,33 @@ export class DatabaseStorage implements IStorage {
     await db.update(sessions)
       .set({ standardOutput: output })
       .where(eq(sessions.id, sessionId));
+    // Write-then-read validation: raw baseline must survive the DB roundtrip unchanged.
+    // Detects silent truncation, encoding failures, or constraint violations.
+    try {
+      const [verified] = await db.select({ standardOutput: sessions.standardOutput })
+        .from(sessions).where(eq(sessions.id, sessionId));
+      const persisted = verified?.standardOutput ?? null;
+      if (persisted === null || persisted.length === 0) {
+        console.error(`[BASELINE-INTEGRITY] Session ${sessionId}: standardOutput write-readback FAILED — persisted length=0 (expected ${output.length})`);
+        // Emit diagnostic via audit log (imported lazily to avoid circular dependency)
+        const { logSessionEvent } = await import("./lib/runtime/audit-logger");
+        await logSessionEvent(sessionId, "baseline_write_readback_failure", {
+          expectedLength: output.length,
+          persistedLength: persisted?.length ?? 0,
+          severity: "critical",
+        }).catch(() => {});
+      } else if (persisted.length !== output.length) {
+        console.warn(`[BASELINE-INTEGRITY] Session ${sessionId}: standardOutput length mismatch after write — expected ${output.length}, got ${persisted.length}`);
+        const { logSessionEvent } = await import("./lib/runtime/audit-logger");
+        await logSessionEvent(sessionId, "baseline_write_length_mismatch", {
+          expectedLength: output.length,
+          persistedLength: persisted.length,
+          severity: "warning",
+        }).catch(() => {});
+      }
+    } catch (readbackErr) {
+      console.error(`[BASELINE-INTEGRITY] Session ${sessionId}: standardOutput readback threw:`, readbackErr);
+    }
   }
 
   async updateSessionSynthesizedOutput(sessionId: number, output: string): Promise<void> {
@@ -2060,6 +2094,23 @@ export class DatabaseStorage implements IStorage {
         .set({ synthesizedOutput: clean })
         .where(eq(sessions.id, sessionId));
     }, 3, `updateSessionSynthesizedOutput(${sessionId})`);
+    // Write-then-read validation: synthesized output must survive DB roundtrip.
+    try {
+      const [verified] = await db.select({ synthesizedOutput: sessions.synthesizedOutput })
+        .from(sessions).where(eq(sessions.id, sessionId));
+      const persisted = verified?.synthesizedOutput ?? null;
+      if (!persisted || persisted.length < 50) {
+        console.error(`[SYNTHESIS-INTEGRITY] Session ${sessionId}: synthesizedOutput write-readback FAILED — persisted length=${persisted?.length ?? 0} (expected ${clean.length})`);
+        const { logSessionEvent } = await import("./lib/runtime/audit-logger");
+        await logSessionEvent(sessionId, "synthesis_write_readback_failure", {
+          expectedLength: clean.length,
+          persistedLength: persisted?.length ?? 0,
+          severity: "critical",
+        }).catch(() => {});
+      }
+    } catch (readbackErr) {
+      console.error(`[SYNTHESIS-INTEGRITY] Session ${sessionId}: synthesizedOutput readback threw:`, readbackErr);
+    }
   }
 
   async updateSessionStandardError(sessionId: number, error: string): Promise<void> {

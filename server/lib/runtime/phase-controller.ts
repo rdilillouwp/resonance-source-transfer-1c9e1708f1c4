@@ -954,6 +954,22 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
       }
     }
 
+    // State completeness check: progressive state phases should match phase_passed audit count.
+    // Detects silent state loss between phase completion and synthesis start.
+    if (synthIsDecisionSession && synthProgressiveState?.sessionId) {
+      const trackedPhases = (synthCurrentAI.progressiveStatePhases as string[] | undefined) || [];
+      const decisionPhasesPassed = synthPhaseOutputs.filter(p => !p.phaseId.startsWith("psych_")).length;
+      if (trackedPhases.length < decisionPhasesPassed) {
+        console.warn(`[INTEGRITY] Session ${sessionId}: Progressive state incomplete at synthesis start — tracked ${trackedPhases.length} vs ${decisionPhasesPassed} passed phases`);
+        await logSessionEvent(sessionId, "synthesis_input_state_incomplete", {
+          trackedPhaseCount: trackedPhases.length,
+          passedPhaseCount: decisionPhasesPassed,
+          trackedPhases,
+          severity: "warning",
+        });
+      }
+    }
+
     if (synthIsDecisionSession && (!synthProgressiveState || !synthProgressiveState.sessionId)) {
       console.warn(`[CONSTRAINT-SELECTION] Session ${sessionId}: Progressive state missing/corrupt — creating initial state for synthesis`);
       const { createInitialDecisionState } = await import("./decision-state");
@@ -5478,13 +5494,39 @@ async function progressiveDecisionStateMerge(
     console.log(`[PROGRESSIVE-DS] Session ${sessionId} phase ${phaseId}: ${mergeResult.rejected.length} field(s) rejected by authority tier`);
   }
 
+  const expectedPhases = [
+    ...((currentAI.progressiveStatePhases as string[]) || []),
+    phaseId,
+  ];
+
   await storage.updateSessionAdaptiveIntelligence(sessionId, {
     decisionState: mergeResult.state,
-    progressiveStatePhases: [
-      ...((currentAI.progressiveStatePhases as string[]) || []),
-      phaseId,
-    ],
+    progressiveStatePhases: expectedPhases,
   });
+
+  // Write-then-read validation: verify the persisted decisionState survived the DB roundtrip.
+  // This catches silent write failures (constraint violations, JSON truncation, connection drops).
+  try {
+    const verified = await storage.getSession(sessionId);
+    const verifiedAI = (verified?.adaptiveIntelligence as Record<string, unknown>) || {};
+    const verifiedState = verifiedAI.decisionState as DecisionState | undefined;
+    const verifiedPhases = (verifiedAI.progressiveStatePhases as string[]) || [];
+    const sessionIdMatch = verifiedState?.sessionId === sessionId;
+    const phaseTracked = verifiedPhases.includes(phaseId);
+    if (!sessionIdMatch || !phaseTracked) {
+      console.error(`[PROGRESSIVE-DS] Session ${sessionId} phase ${phaseId}: WRITE-READBACK FAILURE — sessionId=${sessionIdMatch} phaseTracked=${phaseTracked}`);
+      await logSessionEvent(sessionId, "state_write_readback_failure", {
+        phaseId,
+        sessionIdMatch,
+        phaseTracked,
+        expectedPhaseCount: expectedPhases.length,
+        actualPhaseCount: verifiedPhases.length,
+        severity: "high",
+      });
+    }
+  } catch (readbackErr) {
+    console.error(`[PROGRESSIVE-DS] Session ${sessionId} phase ${phaseId}: Readback check threw:`, readbackErr);
+  }
 
   console.log(`[PROGRESSIVE-DS] Session ${sessionId} phase ${phaseId}: merged ${deltaKeys.length} field(s), rejected ${mergeResult.rejected.length}`);
 }

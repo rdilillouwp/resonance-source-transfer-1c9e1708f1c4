@@ -391,6 +391,72 @@ app.use((req, res, next) => {
     }
   })();
 
+  // ── Startup progressive-state integrity scan ───────────────────────────────
+  // Runs in parallel with server startup. Scans recent completed/failed sessions
+  // for artifact integrity issues, emitting structured diagnostics without modifying state.
+  (async () => {
+    try {
+      const { logSessionEvent } = await import("./lib/runtime/audit-logger");
+      const recentSessions = await storage.getRecentSessions(50);
+      let flagged = 0;
+      for (const s of recentSessions) {
+        const ai = (s.adaptiveIntelligence as Record<string, unknown>) || {};
+        const issues: Array<{ code: string; details: Record<string, unknown> }> = [];
+
+        // 1. Raw baseline missing but processed derivative exists (raw_missing_formatted_present)
+        const hasRawBaseline = typeof s.standardOutput === "string" && s.standardOutput.length > 50;
+        const hasFormattedDerivative =
+          (typeof ai.publicDecisionOutput === "string" && (ai.publicDecisionOutput as string).length > 50) ||
+          (typeof ai.synthesizedOutput === "string" && (ai.synthesizedOutput as string).length > 50);
+        if (!hasRawBaseline && hasFormattedDerivative) {
+          issues.push({
+            code: "raw_missing_formatted_present",
+            details: {
+              standardOutputLength: s.standardOutput?.length ?? 0,
+              hasPublicDecisionOutput: typeof ai.publicDecisionOutput === "string",
+              hasSynthesizedOutput: typeof ai.synthesizedOutput === "string",
+            },
+          });
+        }
+
+        // 2. Synthesis input state incomplete despite passed phases
+        const isDecision = ai.isDecisionSession === true;
+        if (isDecision) {
+          const trackedPhases = (ai.progressiveStatePhases as string[] | undefined) || [];
+          const decisionState = ai.decisionState as { sessionId?: number } | undefined;
+          // A completed decision session should have both decisionState and phase tracking
+          if (s.status === "completed" && (!decisionState?.sessionId || trackedPhases.length === 0)) {
+            issues.push({
+              code: "synthesis_input_state_incomplete",
+              details: {
+                hasDecisionState: !!decisionState?.sessionId,
+                trackedPhaseCount: trackedPhases.length,
+                sessionStatus: s.status,
+              },
+            });
+          }
+        }
+
+        if (issues.length > 0) {
+          flagged++;
+          await logSessionEvent(s.id, "startup_integrity_flag", {
+            issueCount: issues.length,
+            issues,
+            scannedAt: new Date().toISOString(),
+            sessionStatus: s.status,
+          }).catch(() => {});
+        }
+      }
+      if (flagged > 0) {
+        console.warn(`[INTEGRITY-SCAN] Startup scan complete: ${flagged} session(s) flagged out of ${recentSessions.length}`);
+      } else {
+        console.log(`[INTEGRITY-SCAN] Startup scan complete: all ${recentSessions.length} recent sessions passed integrity checks`);
+      }
+    } catch (scanErr) {
+      console.error("[INTEGRITY-SCAN] Startup integrity scan failed:", scanErr);
+    }
+  })();
+
   const rateLimitCleanupInterval = setInterval(async () => {
     try {
       const cleaned = await storage.cleanupExpiredRateLimits();
