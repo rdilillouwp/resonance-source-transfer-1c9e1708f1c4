@@ -601,26 +601,6 @@ export function buildTerminalTruthSnapshotFromFinalState(
     finalPublicAnswerSource,
   });
 
-  // If computeTerminalClass detected COMBO_1/COMBO_2, throw immediately before building candidate
-  if (forbiddenViolation !== null) {
-    const preliminaryCandidate: Partial<TerminalTruthSnapshot> = {
-      sessionId,
-      terminalClass,
-      deliveryState: deliveryState as TerminalTruthSnapshot["deliveryState"],
-      finalPublicAnswerExists,
-      synthesizedOutputExists,
-      checkpointPassed,
-      completionTruthPassed,
-      terminalWarnings,
-      advisoryWarnings,
-      integrityScore,
-      isFallbackDelivered,
-      hasDegradedPhases,
-      forbiddenStateViolation: forbiddenViolation,
-    };
-    throw new ForbiddenStateError(forbiddenViolation, forbiddenViolation, preliminaryCandidate as TerminalTruthSnapshot);
-  }
-
   // Compute certificationStatus and releaseStatus
   const certificationStatus: "certified" | "uncertified" =
     (terminalClass === TerminalClass.HEALTHY_COMPLETED ||
@@ -676,14 +656,43 @@ export function buildTerminalTruthSnapshotFromFinalState(
     forbiddenStateViolation: forbiddenViolation,
   };
 
-  // Forbidden state check — throws ForbiddenStateError so the caller can abort delivery
-  // and persist DELIVERED_BUT_INCONSISTENT before marking session "completed"
+  // Single authoritative forbidden state evaluation — detectForbiddenStateCombinations is the
+  // SOLE evaluator. computeTerminalClass.forbiddenViolation is NOT used for throwing; it is
+  // only recorded in forbiddenStateViolation for documentation. This ensures one consistent
+  // set of COMBO codes regardless of which path calls buildTerminalTruthSnapshotFromFinalState.
   const forbidden = detectForbiddenStateCombinations(candidate);
   if (forbidden.hasForbiddenCombination) {
-    throw new ForbiddenStateError(forbidden.violationCode!, forbidden.description!, candidate);
+    // Build a corrected candidate with the DELIVERED_BUT_INCONSISTENT class and violation metadata.
+    // This is passed to ForbiddenStateError so the caller can persist it atomically.
+    const inconsistentCandidate: TerminalTruthSnapshot = {
+      ...candidate,
+      terminalClass: TerminalClass.DELIVERED_BUT_INCONSISTENT,
+      benchmarkEligible: false,
+      certificationStatus: "uncertified",
+      forbiddenStateViolation: forbidden.description,
+    };
+    throw new ForbiddenStateError(forbidden.violationCode!, forbidden.description!, inconsistentCandidate);
   }
 
   return candidate;
+}
+
+/**
+ * Serialize a TerminalTruthSnapshot to a plain JSON-safe record for DB storage.
+ * Reads through Proxy wrappers and strips non-serializable properties.
+ */
+export function serializeSnapshot(snapshot: TerminalTruthSnapshot): Record<string, unknown> {
+  return JSON.parse(JSON.stringify(snapshot)) as Record<string, unknown>;
+}
+
+/**
+ * Deserialize a storage record back to a TerminalTruthSnapshot.
+ * The storage layer returns Record<string, unknown> because it has no type dependency on
+ * TerminalTruthSnapshot. This function is the typed bridge between storage and the snapshot type.
+ * The record must have been written via serializeSnapshot — callers must not pass arbitrary objects.
+ */
+export function deserializeStoredSnapshot(record: Record<string, unknown>): TerminalTruthSnapshot {
+  return record as unknown as TerminalTruthSnapshot;
 }
 
 /**
@@ -1002,10 +1011,10 @@ export async function createTerminalTruthSnapshot(
 ): Promise<TerminalTruthSnapshot> {
   // ── Idempotency guard ────────────────────────────────────────────────────
   const existing = await storage.getTerminalTruthSnapshot(sessionId);
-  if (existing) {
+  if (existing !== null) {
     console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Snapshot already exists (idempotency guard) — returning existing snapshot`);
     // Wrap DB-deserialized snapshot in deep-freeze + Proxy to enforce immutability on read path
-    const existingFrozen = deepFreeze(structuredClone(existing as unknown as TerminalTruthSnapshot));
+    const existingFrozen = deepFreeze(structuredClone(deserializeStoredSnapshot(existing)));
     return proxySnapshot(existingFrozen, sessionId);
   }
 
@@ -1049,16 +1058,16 @@ export async function createTerminalTruthSnapshot(
     // ── Persist snapshot — atomic conditional write (only if no snapshot exists) ─
     const written = await storage.persistTerminalTruthSnapshotAtomic(
       sessionId,
-      frozen as unknown as Record<string, unknown>,
+      serializeSnapshot(frozen),
     );
     if (!written) {
       // Another process wrote the snapshot first — this is a concurrent-write race.
       // Return the already-persisted snapshot (idempotency guarantee).
       console.warn(`[TERMINAL-TRUTH] Session ${sessionId}: Concurrent write race — another writer persisted snapshot first. Fetching persisted snapshot.`);
       const persisted = await storage.getTerminalTruthSnapshot(sessionId);
-      if (persisted) {
+      if (persisted !== null) {
         // Wrap DB-deserialized snapshot in deep-freeze + Proxy to enforce immutability on read path
-        const persistedFrozen = deepFreeze(structuredClone(persisted as unknown as TerminalTruthSnapshot));
+        const persistedFrozen = deepFreeze(structuredClone(deserializeStoredSnapshot(persisted)));
         return proxySnapshot(persistedFrozen, sessionId);
       }
       // If we still can't read it, fall through to error path
@@ -1092,14 +1101,23 @@ export async function createTerminalTruthSnapshot(
         forbiddenStateViolation: err.message,
       };
       const inconsistentFrozen = createImmutableSnapshot(inconsistentCandidate, sessionId);
-      // Try to persist the inconsistent snapshot so the session has a valid terminal state
-      const written = await storage.persistTerminalTruthSnapshotAtomic(sessionId, inconsistentFrozen as unknown as Record<string, unknown>).catch(() => false);
-      await storage.updateSnapshotStatus(sessionId, "failed").catch(() => {});
+      const written = await storage.persistTerminalTruthSnapshotAtomic(sessionId, serializeSnapshot(inconsistentFrozen))
+        .catch((persistForbidErr: unknown) => {
+          console.error(`[TERMINAL-TRUTH] Session ${sessionId}: Could not persist forbidden-state snapshot:`, persistForbidErr instanceof Error ? persistForbidErr.message : String(persistForbidErr));
+          return false;
+        });
+      await storage.updateSnapshotStatus(sessionId, "failed")
+        .catch((statusErr: unknown) => {
+          console.error(`[TERMINAL-TRUTH] Session ${sessionId}: Could not write snapshotStatus=failed after forbidden state:`, statusErr instanceof Error ? statusErr.message : String(statusErr));
+        });
       if (!written) {
-        // Race or persistence failure — try to read whatever was written
-        const persisted = await storage.getTerminalTruthSnapshot(sessionId).catch(() => null);
-        if (persisted) {
-          return proxySnapshot(deepFreeze(structuredClone(persisted as unknown as TerminalTruthSnapshot)), sessionId);
+        const persisted = await storage.getTerminalTruthSnapshot(sessionId)
+          .catch((readErr: unknown) => {
+            console.error(`[TERMINAL-TRUTH] Session ${sessionId}: Could not read snapshot after forbidden-state write:`, readErr instanceof Error ? readErr.message : String(readErr));
+            return null;
+          });
+        if (persisted !== null) {
+          return proxySnapshot(deepFreeze(structuredClone(deserializeStoredSnapshot(persisted))), sessionId);
         }
       }
       return inconsistentFrozen;

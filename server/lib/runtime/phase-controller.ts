@@ -2077,6 +2077,8 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
       TerminalClass,
       ForbiddenStateError,
       createImmutableSnapshot,
+      serializeSnapshot,
+      deserializeStoredSnapshot,
       computeSnapshotIntegrityScore: computeSnapshotIntegrityScoreFn,
     } = await import("./terminal-truth-snapshot");
 
@@ -2150,56 +2152,60 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
 
     // Build snapshot from in-memory final state — NO DB reads for truth fields
     try {
+      // buildTerminalTruthSnapshotFromFinalState throws ForbiddenStateError if detected.
+      // ForbiddenStateError.candidate already contains the DELIVERED_BUT_INCONSISTENT candidate.
       const candidateSnapshot = buildTerminalTruthSnapshotFromFinalState(finalStateObject);
       const frozenSnapshot = createImmutableSnapshot(candidateSnapshot, sessionId);
-      // Persist atomically — this is the last truth-affecting write before session completion
+      // Persist atomically — this is the last truth-affecting write before session completion.
+      // serializeSnapshot() reads through Proxy wrappers and produces a plain JSON record.
       const written = await storage.persistTerminalTruthSnapshotAtomic(
         sessionId,
-        frozenSnapshot as unknown as Record<string, unknown>,
+        serializeSnapshot(frozenSnapshot),
       );
       if (written) {
         snapshotForIife = frozenSnapshot;
         await storage.updateSnapshotStatus(sessionId, "created");
         console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Snapshot persisted synchronously before completion — class=${frozenSnapshot.terminalClass} benchmarkEligible=${frozenSnapshot.benchmarkEligible}`);
       } else {
-        // Idempotency: concurrent write already persisted a snapshot — read it
-        const existing = await storage.getTerminalTruthSnapshot(sessionId);
-        if (existing) {
-          snapshotForIife = existing as unknown as import("./terminal-truth-snapshot").TerminalTruthSnapshot;
+        // Idempotency: concurrent write already persisted — read and adopt the existing snapshot
+        const existingRecord = await storage.getTerminalTruthSnapshot(sessionId);
+        if (existingRecord !== null) {
+          snapshotForIife = deserializeStoredSnapshot(existingRecord);
           await storage.updateSnapshotStatus(sessionId, "created");
           console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Snapshot already existed (concurrent write) — status updated to created`);
         }
       }
-    } catch (forbiddenErr) {
-      if (forbiddenErr instanceof ForbiddenStateError) {
-        // Forbidden state detected BEFORE session is marked "completed" — persist DELIVERED_BUT_INCONSISTENT
-        console.error(`[TERMINAL-TRUTH-HARD-FAILURE] sessionId=${sessionId} PRE_DELIVERY_FORBIDDEN_STATE violationCode=${forbiddenErr.violationCode} reason="${forbiddenErr.message}"`);
-        const inconsistentCandidate: import("./terminal-truth-snapshot").TerminalTruthSnapshot = {
-          ...forbiddenErr.candidate,
+    } catch (snapshotErr) {
+      if (snapshotErr instanceof ForbiddenStateError) {
+        // Forbidden state detected BEFORE session is marked "completed" — persist the inconsistent candidate
+        // (already built by buildTerminalTruthSnapshotFromFinalState with DELIVERED_BUT_INCONSISTENT class)
+        console.error(`[TERMINAL-TRUTH-HARD-FAILURE] sessionId=${sessionId} violationCode=${snapshotErr.violationCode} reason="${snapshotErr.message}"`);
+        const persistErr1 = await storage.persistTerminalTruthSnapshotAtomic(
+          sessionId,
+          serializeSnapshot(snapshotErr.candidate),
+        ).then(() => null).catch((e: unknown) => e);
+        if (persistErr1) {
+          console.error(`[TERMINAL-TRUTH] Session ${sessionId}: Could not persist DELIVERED_BUT_INCONSISTENT snapshot:`, persistErr1 instanceof Error ? persistErr1.message : String(persistErr1));
+        }
+        const persistErr2 = await storage.updateSnapshotStatus(sessionId, "failed")
+          .then(() => null).catch((e: unknown) => e);
+        if (persistErr2) {
+          console.error(`[TERMINAL-TRUTH] Session ${sessionId}: Could not set snapshotStatus=failed:`, persistErr2 instanceof Error ? persistErr2.message : String(persistErr2));
+        }
+        const persistErr3 = await storage.updateSessionAdaptiveIntelligence(sessionId, {
           terminalClass: TerminalClass.DELIVERED_BUT_INCONSISTENT,
-          benchmarkEligible: false,
-          forbiddenStateViolation: forbiddenErr.message,
-        };
-        await Promise.all([
-          storage.persistTerminalTruthSnapshotAtomic(
-            sessionId,
-            inconsistentCandidate as unknown as Record<string, unknown>,
-          ).catch(() => {}),
-          storage.updateSnapshotStatus(sessionId, "failed"),
-          storage.updateSessionAdaptiveIntelligence(sessionId, {
-            terminalClass: TerminalClass.DELIVERED_BUT_INCONSISTENT,
-            terminalTruthForbiddenState: forbiddenErr.violationCode,
-            terminalTruthForbiddenStateDetectedAt: Date.now(),
-          }),
-        ]).catch(writeErr => {
-          console.error(`[TERMINAL-TRUTH] Session ${sessionId}: Could not persist DELIVERED_BUT_INCONSISTENT:`, writeErr);
-        });
-        // Propagate the error — session will NOT be marked "completed"; caller gets a clean error path
-        throw forbiddenErr;
+          terminalTruthForbiddenState: snapshotErr.violationCode,
+          terminalTruthForbiddenStateDetectedAt: Date.now(),
+        }).then(() => null).catch((e: unknown) => e);
+        if (persistErr3) {
+          console.error(`[TERMINAL-TRUTH] Session ${sessionId}: Could not write DELIVERED_BUT_INCONSISTENT to AI:`, persistErr3 instanceof Error ? persistErr3.message : String(persistErr3));
+        }
+        // Re-throw — session will NOT be marked "completed"; caller receives a hard error
+        throw snapshotErr;
       }
-      // Non-forbidden snapshot build failure — log but continue; IIFE will retry
-      console.error(`[TERMINAL-TRUTH] Session ${sessionId}: Synchronous snapshot build failed (non-forbidden), continuing to completion — IIFE will retry:`, forbiddenErr instanceof Error ? forbiddenErr.message : String(forbiddenErr));
-      await storage.updateSnapshotStatus(sessionId, "pending").catch(() => {});
+      // Non-forbidden build failure — log and leave snapshotStatus=pending; IIFE safety net will retry
+      const buildErrMsg = snapshotErr instanceof Error ? snapshotErr.message : String(snapshotErr);
+      console.error(`[TERMINAL-TRUTH] Session ${sessionId}: Synchronous snapshot build failed (non-forbidden) — continuing to completion, IIFE will retry: ${buildErrMsg}`);
     }
   }
 
