@@ -2067,13 +2067,16 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
     // Do NOT abort delivery — payload is already written. Session must reach completed state.
   }
 
-  // Task #650: Synchronous snapshot build + forbidden state check.
-  // This block runs BEFORE session is marked "completed" so:
-  //   (a) Snapshot is derived from exact in-memory finalization state (no DB re-reads for truth fields)
-  //   (b) Forbidden state combinations are detected synchronously — if detected, session is never
-  //       marked "completed", giving the caller a clean error path
-  //   (c) Snapshot is persisted before "completed" status — first status poll already sees snapshot
+  // Task #650: Spec-correct ordering: session="completed" BEFORE snapshot creation.
+  // Snapshot build runs synchronously (for forbidden-state detection and in-memory lock),
+  // but PERSISTENCE is deferred to the IIFE as the absolute final write-affecting step.
+  // Ordering: snapshotStatus="pending" → session="completed" → snapshot build → IIFE advisory
+  //           writes → snapshot persisted (LAST WRITE).
+  await storage.updateSessionStatus(sessionId, "completed", -1);
+
   let snapshotForIife: import("./terminal-truth-snapshot").TerminalTruthSnapshot | null = null;
+  // Tracks whether ForbiddenStateError was already handled so the IIFE skips snapshot creation.
+  let snapshotForbiddenStateHandled = false;
   {
     const {
       buildTerminalTruthSnapshotFromFinalState,
@@ -2081,7 +2084,6 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
       ForbiddenStateError,
       createImmutableSnapshot,
       serializeSnapshot,
-      deserializeStoredSnapshot,
       computeSnapshotIntegrityScore: computeSnapshotIntegrityScoreFn,
     } = await import("./terminal-truth-snapshot");
 
@@ -2153,35 +2155,21 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
       initialDeliveryStatus: "sent",
     };
 
-    // Build snapshot from in-memory final state — NO DB reads for truth fields
+    // Build snapshot from in-memory final state — NO DB reads for truth fields.
+    // Persistence is deferred to the IIFE end (absolute last write per spec).
     try {
       // buildTerminalTruthSnapshotFromFinalState throws ForbiddenStateError if detected.
       // ForbiddenStateError.candidate already contains the DELIVERED_BUT_INCONSISTENT candidate.
       const candidateSnapshot = buildTerminalTruthSnapshotFromFinalState(finalStateObject);
       const frozenSnapshot = createImmutableSnapshot(candidateSnapshot, sessionId);
-      // Persist atomically — this is the last truth-affecting write before session completion.
-      // serializeSnapshot() reads through Proxy wrappers and produces a plain JSON record.
-      const written = await storage.persistTerminalTruthSnapshotAtomic(
-        sessionId,
-        serializeSnapshot(frozenSnapshot),
-      );
-      if (written) {
-        snapshotForIife = frozenSnapshot;
-        await storage.updateSnapshotStatus(sessionId, "created");
-        console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Snapshot persisted synchronously before completion — class=${frozenSnapshot.terminalClass} benchmarkEligible=${frozenSnapshot.benchmarkEligible}`);
-      } else {
-        // Idempotency: concurrent write already persisted — read and adopt the existing snapshot
-        const existingRecord = await storage.getTerminalTruthSnapshot(sessionId);
-        if (existingRecord !== null) {
-          snapshotForIife = deserializeStoredSnapshot(existingRecord);
-          await storage.updateSnapshotStatus(sessionId, "created");
-          console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Snapshot already existed (concurrent write) — status updated to created`);
-        }
-      }
+      // Hold the built snapshot for IIFE persistence — NOT persisted here.
+      snapshotForIife = frozenSnapshot;
+      console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Snapshot built synchronously — persistence deferred to IIFE final write (class=${frozenSnapshot.terminalClass})`);
     } catch (snapshotErr) {
       if (snapshotErr instanceof ForbiddenStateError) {
-        // Forbidden state detected BEFORE session is marked "completed" — persist the inconsistent candidate
-        // (already built by buildTerminalTruthSnapshotFromFinalState with DELIVERED_BUT_INCONSISTENT class)
+        // Session is already "completed" (delivery happened). The forbidden state is
+        // captured in the DELIVERED_BUT_INCONSISTENT snapshot — persist it immediately as
+        // the hard-failure record so consumers see it without waiting for IIFE.
         console.error(`[TERMINAL-TRUTH-HARD-FAILURE] sessionId=${sessionId} violationCode=${snapshotErr.violationCode} reason="${snapshotErr.message}"`);
         const persistErr1 = await storage.persistTerminalTruthSnapshotAtomic(
           sessionId,
@@ -2203,16 +2191,15 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
         if (persistErr3) {
           console.error(`[TERMINAL-TRUTH] Session ${sessionId}: Could not write DELIVERED_BUT_INCONSISTENT to AI:`, persistErr3 instanceof Error ? persistErr3.message : String(persistErr3));
         }
-        // Re-throw — session will NOT be marked "completed"; caller receives a hard error
-        throw snapshotErr;
+        // Session is already "completed" — do not re-throw; flag the IIFE to skip snapshot.
+        snapshotForbiddenStateHandled = true;
+      } else {
+        // Non-forbidden build failure — log and leave snapshotStatus=pending; IIFE safety net will retry
+        const buildErrMsg = snapshotErr instanceof Error ? snapshotErr.message : String(snapshotErr);
+        console.error(`[TERMINAL-TRUTH] Session ${sessionId}: Synchronous snapshot build failed (non-forbidden) — IIFE will retry: ${buildErrMsg}`);
       }
-      // Non-forbidden build failure — log and leave snapshotStatus=pending; IIFE safety net will retry
-      const buildErrMsg = snapshotErr instanceof Error ? snapshotErr.message : String(snapshotErr);
-      console.error(`[TERMINAL-TRUTH] Session ${sessionId}: Synchronous snapshot build failed (non-forbidden) — continuing to completion, IIFE will retry: ${buildErrMsg}`);
     }
   }
-
-  await storage.updateSessionStatus(sessionId, "completed", -1);
 
   console.log(`[TASK521-DELIVERY] Session ${sessionId}: DELIVERED — payload frozen at ${deliveredAt}. Post-processing begins async.`);
   await logSessionEvent(sessionId, "delivery_gate_passed", {
@@ -2606,12 +2593,53 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
         console.log(`[TASK521-DELIVERY] Session ${sessionId}: Post-processing complete.`);
       }
 
-      // Task #650: IIFE snapshot creation — only runs if synchronous pre-completion build failed.
-      // The primary path is: buildTerminalTruthSnapshotFromFinalState() in the synchronous
-      // delivery path (before updateSessionStatus("completed")). That path freezes + persists
-      // the snapshot before any post-processing writes — eliminating all timing drift.
-      // This IIFE path is a fallback-only safety net for the rare case where the sync build failed.
-      if (snapshotForIife === null) {
+      // Task #650: Snapshot persistence — ABSOLUTE LAST WRITE per spec.
+      // Spec: session="completed" → advisory IIFE writes → snapshot persisted (final write).
+      // The synchronous delivery path built (but did NOT persist) the snapshot.
+      // This block persists it after all advisory writes are complete.
+      if (snapshotForbiddenStateHandled) {
+        // ForbiddenStateError was caught synchronously — DELIVERED_BUT_INCONSISTENT snapshot
+        // already persisted in the catch block. Skip persistence here.
+        console.log(`[TERMINAL-TRUTH] Session ${sessionId}: IIFE snapshot persistence skipped — ForbiddenState already handled synchronously`);
+      } else if (snapshotForIife !== null) {
+        // Primary path: persist the synchronously-built snapshot as the absolute last write.
+        try {
+          const { serializeSnapshot, deserializeStoredSnapshot } = await import("./terminal-truth-snapshot");
+          const written = await storage.persistTerminalTruthSnapshotAtomic(
+            sessionId,
+            serializeSnapshot(snapshotForIife),
+          );
+          if (written) {
+            await storage.updateSnapshotStatus(sessionId, "created");
+            console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Snapshot persisted as IIFE final write (LAST WRITE) — class=${snapshotForIife.terminalClass} benchmarkEligible=${snapshotForIife.benchmarkEligible}`);
+          } else {
+            // Concurrent write already persisted — adopt existing
+            const existingRecord = await storage.getTerminalTruthSnapshot(sessionId);
+            if (existingRecord !== null) {
+              const existingSnap = deserializeStoredSnapshot(existingRecord);
+              await storage.updateSnapshotStatus(sessionId, "created");
+              snapshotEvents.emitCreated(sessionId, existingSnap);
+              console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Snapshot concurrent write adopted (IIFE final write)`);
+              return; // event already emitted above
+            }
+          }
+          // Task #651–#654: Emit snapshot event for evolution layer consumers.
+          snapshotEvents.emitCreated(sessionId, snapshotForIife);
+          console.log(`[TERMINAL-SNAPSHOT-CREATED] sessionId=${sessionId} terminalClass=${snapshotForIife.terminalClass} benchmarkEligible=${snapshotForIife.benchmarkEligible} isFallbackDelivered=${snapshotForIife.isFallbackDelivered} hasDegradedPhases=${snapshotForIife.hasDegradedPhases} integrityScore=${snapshotForIife.integrityScore} timestamp=${snapshotForIife.timestamp} snapshotId=${snapshotForIife.snapshotId}`);
+        } catch (snapPersistErr: unknown) {
+          const snapErrMsg = snapPersistErr instanceof Error ? snapPersistErr.message : String(snapPersistErr);
+          console.error(`[TERMINAL-TRUTH] CRITICAL Session ${sessionId}: SNAPSHOT PERSISTENCE FAILED (IIFE final write) — marking snapshotStatus=failed. Error: ${snapErrMsg}`);
+          await storage.updateSnapshotStatus(sessionId, "failed").catch(failStatusErr => {
+            console.error(`[TERMINAL-TRUTH] CRITICAL Session ${sessionId}: Could not write snapshotStatus=failed:`, failStatusErr instanceof Error ? failStatusErr.message : String(failStatusErr));
+          });
+          await storage.createAuditLog({
+            sessionId,
+            action: "snapshot_creation_failed",
+            details: { errorMessage: snapErrMsg, timestamp: Date.now(), recoveryNote: "Snapshot persistence failed at IIFE final write. Admin must manually trigger snapshot creation via correction endpoint.", sessionStatus: "completed" },
+          }).catch(() => {});
+        }
+      } else {
+        // Synchronous build failed and no ForbiddenState — use IIFE fallback.
         try {
           const { createTerminalTruthSnapshot } = await import("./terminal-truth-snapshot");
           const snapshot = await createTerminalTruthSnapshot(sessionId, {
@@ -2620,37 +2648,18 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
             // snapshotSeedValues contains all fields locked to delivery-time state, eliminating DB re-read drift.
             seedValues: snapshotSeedValues,
           });
-          console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Snapshot created (IIFE fallback) — class=${snapshot.terminalClass} benchmarkEligible=${snapshot.benchmarkEligible}`);
+          console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Snapshot created (IIFE fallback, sync build failed) — class=${snapshot.terminalClass} benchmarkEligible=${snapshot.benchmarkEligible}`);
         } catch (snapErr: unknown) {
           const snapErrMsg = snapErr instanceof Error ? snapErr.message : String(snapErr);
           console.error(`[TERMINAL-TRUTH] CRITICAL Session ${sessionId}: SNAPSHOT CREATION FAILED — marking snapshotStatus=failed and writing recovery record. Error: ${snapErrMsg}`);
-          // Hard failure path: mark snapshotStatus="failed" so consumers know truth is unavailable.
-          // Write a recovery record so admin can reconstruct the snapshot without a code deploy.
           await storage.updateSnapshotStatus(sessionId, "failed").catch(failStatusErr => {
             console.error(`[TERMINAL-TRUTH] CRITICAL Session ${sessionId}: Could not write snapshotStatus=failed:`, failStatusErr instanceof Error ? failStatusErr.message : String(failStatusErr));
           });
           await storage.createAuditLog({
             sessionId,
             action: "snapshot_creation_failed",
-            details: {
-              errorMessage: snapErrMsg,
-              timestamp: Date.now(),
-              recoveryNote: "terminalTruthSnapshot creation failed after delivery. Session delivered and status=completed. Admin must manually trigger snapshot creation via correction endpoint.",
-              sessionStatus: "completed",
-            },
+            details: { errorMessage: snapErrMsg, timestamp: Date.now(), recoveryNote: "terminalTruthSnapshot creation failed after delivery. Admin must manually trigger snapshot creation via correction endpoint.", sessionStatus: "completed" },
           }).catch(() => {});
-        }
-      } else {
-        console.log(`[TERMINAL-TRUTH] Session ${sessionId}: IIFE snapshot creation skipped — already persisted synchronously in delivery path (class=${snapshotForIife.terminalClass})`);
-        // Task #651–#654: Emit snapshot event for evolution layer consumers.
-        // The synchronous delivery path persists the snapshot but does not call
-        // snapshotEvents.emitCreated — we emit it here so the system evolution
-        // hook fires regardless of which path created the snapshot.
-        try {
-          snapshotEvents.emitCreated(sessionId, snapshotForIife);
-          console.log(`[TERMINAL-SNAPSHOT-CREATED] sessionId=${sessionId} terminalClass=${snapshotForIife.terminalClass} benchmarkEligible=${snapshotForIife.benchmarkEligible} isFallbackDelivered=${snapshotForIife.isFallbackDelivered} hasDegradedPhases=${snapshotForIife.hasDegradedPhases} integrityScore=${snapshotForIife.integrityScore} timestamp=${snapshotForIife.timestamp} snapshotId=${snapshotForIife.snapshotId}`);
-        } catch (evtErr) {
-          console.warn(`[TERMINAL-TRUTH] Session ${sessionId}: Sync-path snapshot event emission failed (non-fatal):`, evtErr instanceof Error ? evtErr.message : String(evtErr));
         }
       }
     } catch (bgErr: unknown) {

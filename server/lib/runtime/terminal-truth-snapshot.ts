@@ -120,29 +120,44 @@ function deepFreeze<T extends object>(obj: T): T {
   return obj;
 }
 
+// Array methods that mutate state. Accessed via prototype, so they are NOT own
+// properties of frozen arrays and therefore do NOT trigger the non-configurable/
+// non-writable Proxy invariant — the get trap can intercept and replace them.
+const MUTATING_ARRAY_METHODS = new Set([
+  "push", "pop", "shift", "unshift", "splice",
+  "sort", "reverse", "fill", "copyWithin",
+]);
+
 /**
- * Recursively wraps an already-deep-frozen object in Proxies at EVERY nesting level.
- * The `get` trap intercepts all string-keyed property accesses that return objects/arrays
- * and returns them wrapped in another deepProxySnapshot — so any mutation attempt at
- * ANY depth throws TerminalTruthImmutationViolation, not a generic TypeError.
+ * Recursively wraps a cloned (non-frozen) object in Proxies at EVERY nesting level.
+ * The `get` trap:
+ *   - Intercepts mutating Array.prototype methods, replacing them with functions that
+ *     throw TerminalTruthImmutationViolation (so nested-array mutations throw the
+ *     contract error, not a generic TypeError from Object.freeze).
+ *   - Wraps all object/array values in another deepProxySnapshot so mutations at any
+ *     depth are caught by the `set`/`deleteProperty` traps.
  *
  * Symbol keys are deliberately NOT wrapped (they are used by JS internals such as
  * Symbol.iterator, Symbol.toPrimitive, and JSON.stringify; wrapping them causes breakage).
+ *
+ * Note: createImmutableSnapshot uses structuredClone (not deepFreeze) so that properties
+ * remain configurable, allowing this proxy to wrap nested object references without
+ * violating the JS engine's non-configurable-property invariant.
  */
 function deepProxySnapshot(obj: unknown, sessionId: number): unknown {
   if (obj === null || typeof obj !== "object") return obj;
   return new Proxy(obj as object, {
     get(target, field: string | symbol) {
+      // Intercept mutating Array.prototype methods before they reach the underlying object.
+      // These are prototype properties (not own), so they are always configurable and the
+      // Proxy invariant does not restrict returning a replacement function.
+      if (typeof field === "string" && Array.isArray(target) && MUTATING_ARRAY_METHODS.has(field)) {
+        return (..._args: unknown[]): never => {
+          throw new TerminalTruthImmutationViolation(field, sessionId);
+        };
+      }
       const val = (target as Record<string | symbol, unknown>)[field];
       if (typeof field === "string" && val !== null && typeof val === "object") {
-        // Non-configurable properties (produced by deepFreeze) must return the exact target
-        // value from the proxy get trap — the JS engine enforces this invariant and throws
-        // a TypeError if a different object reference is returned. Since deepFreeze already
-        // makes all nested values immutable, returning the raw value is safe.
-        const desc = Object.getOwnPropertyDescriptor(target, field);
-        if (desc && !desc.configurable) {
-          return val;
-        }
         return deepProxySnapshot(val, sessionId);
       }
       return val;
@@ -186,13 +201,24 @@ export class ForbiddenStateError extends Error {
 }
 
 /**
- * Creates an immutable Proxy around a recursively deep-frozen deep-clone of the candidate.
- * Any attempt to set or delete any property (including nested) throws TerminalTruthImmutationViolation.
+ * Creates an immutable Proxy around a deep-cloned TerminalTruthSnapshot.
+ * Any attempt to set or delete any property (including nested), or to call a mutating
+ * Array method on any nested array, throws TerminalTruthImmutationViolation.
+ *
+ * Design note: structuredClone produces a deep copy with configurable properties.
+ * deepFreeze is intentionally NOT used here — frozen (non-configurable/non-writable)
+ * own properties would force the Proxy.get trap to return the same object reference,
+ * preventing the Proxy from wrapping nested values and causing nested-array mutation
+ * attempts to throw a generic TypeError (Object.freeze) instead of the required
+ * TerminalTruthImmutationViolation. The Proxy traps (set, deleteProperty) and the
+ * mutating-method interception in deepProxySnapshot provide complete mutation protection
+ * without relying on Object.freeze.
+ *
  * This is the only function that may produce a TerminalTruthSnapshot at runtime.
  */
 export function createImmutableSnapshot(candidate: TerminalTruthSnapshot, sessionId: number): TerminalTruthSnapshot {
-  const frozen = deepFreeze(structuredClone(candidate));
-  return proxySnapshot(frozen, sessionId);
+  const cloned = structuredClone(candidate);
+  return proxySnapshot(cloned, sessionId);
 }
 
 // ── Pre-freeze field validator ───────────────────────────────────────────────
