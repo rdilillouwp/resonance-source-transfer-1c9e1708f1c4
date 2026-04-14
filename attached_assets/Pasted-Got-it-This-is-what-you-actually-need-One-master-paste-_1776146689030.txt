@@ -1,0 +1,288 @@
+Got it. This is what you actually need:
+
+👉 One master, paste-ready build prompt
+👉 Zero ambiguity
+👉 Enforces architecture, not suggestions
+👉 Replit / agent executes it step-by-step
+
+⸻
+
+🔥 MASTER BUILD PROMPT — SYSTEM EVOLUTION LAYER (#651–#654)
+
+Copy everything below exactly 👇
+
+⸻
+
+:::writing{variant=“standard” id=“74219”}
+You are implementing a production-critical system evolution layer on top of an existing runtime that already uses terminalTruthSnapshot as the single immutable source of truth.
+
+This is NOT a redesign. This is a strict extension. You must follow all constraints exactly.
+
+⸻
+
+GLOBAL NON-NEGOTIABLE RULES
+	1.	terminalTruthSnapshot is the ONLY source of terminal truth.
+	•	No recomputation of terminal fields anywhere
+	•	No fallback logic that derives truth from other sources
+	•	No mutation allowed
+	2.	All new systems are READ-ONLY consumers of the snapshot.
+	3.	Do NOT modify:
+	•	synthesis logic
+	•	phase execution
+	•	decision routing
+	•	existing output structure
+	4.	All new code must live within:
+server/lib/runtime/
+and its direct storage/routes integration points only
+
+⸻
+
+OBJECTIVE
+
+Implement FOUR systems:
+
+#651 — Benchmark Auto-Harvester
+#652 — Anomaly Clustering Engine
+#653 — Snapshot Diff Visualizer
+#654 — Replayable Session Engine
+
+These must integrate cleanly with the existing runtime and operate automatically.
+
+⸻
+
+TASK #651 — BENCHMARK AUTO-HARVESTER
+
+GOAL:
+Automatically convert valid sessions into benchmark cases.
+
+IMPLEMENT:
+	1.	Create storage:
+benchmark_cases table with fields:
+	•	id
+	•	sessionId
+	•	input
+	•	finalOutput
+	•	terminalClass
+	•	benchmarkEligible
+	•	snapshot (JSON)
+	•	routeType
+	•	createdAt
+	2.	Add DB index:
+(terminalClass, benchmarkEligible)
+	3.	Hook into snapshot creation:
+Immediately after [TERMINAL-SNAPSHOT-CREATED]:
+IF:
+	•	terminalTruthSnapshot.benchmarkEligible === true
+	•	terminalClass === HEALTHY_COMPLETED OR COMPLETED_WITH_DEGRADED_PHASES (clean only)
+	•	advisoryWarnings does NOT indicate structural inconsistency
+	•	isFallbackDelivered === false
+THEN:
+Insert benchmark case
+	4.	Store EXACT snapshot:
+snapshot must be identical to terminalTruthSnapshot (no transformation)
+	5.	Add admin read endpoint:
+GET /admin/benchmark-cases
+	•	filter by terminalClass, routeType, date range
+
+DO NOT:
+	•	manually curate
+	•	recompute eligibility
+	•	transform snapshot
+
+⸻
+
+TASK #652 — ANOMALY CLUSTERING ENGINE
+
+GOAL:
+Automatically detect repeated failure patterns.
+
+IMPLEMENT:
+	1.	Scan sessions where:
+terminalTruthSnapshot IS NOT NULL
+	2.	Extract features:
+	•	terminalClass
+	•	advisoryWarnings[]
+	•	terminalWarnings[]
+	•	integrityState
+	•	qualityGateState
+	•	isFallbackDelivered
+	•	routeType
+	3.	Generate cluster key:
+hash of:
+(terminalClass + sorted advisoryWarnings + qualityGateState + integrityState)
+	4.	Store clusters:
+anomaly_clusters table:
+	•	id
+	•	clusterKey
+	•	occurrenceCount
+	•	affectedRoutes[]
+	•	sampleSessionIds[]
+	•	firstSeenAt
+	•	lastSeenAt
+	5.	Only persist clusters where:
+occurrenceCount >= 3
+	6.	Update incrementally as new sessions finalize
+	7.	Admin endpoint:
+GET /admin/anomaly-clusters
+
+DO NOT:
+	•	use in-memory state
+	•	cluster on non-snapshot data
+
+⸻
+
+TASK #653 — SNAPSHOT DIFF VISUALIZER
+
+GOAL:
+Show exact differences between two snapshots.
+
+IMPLEMENT:
+	1.	Create pure function:
+diffSnapshots(a, b):
+returns:
+	•	changedFields[]
+	•	before{}
+	•	after{}
+	2.	Compare:
+	•	field-by-field
+	•	deep comparison for arrays/objects
+	3.	API endpoint:
+GET /admin/snapshot-diff?sessionA=&sessionB=
+	4.	If snapshot is superseded:
+automatically compare original vs replacement
+	5.	Highlight:
+	•	terminalClass changes
+	•	warnings added/removed
+	•	integrity/quality changes
+
+DO NOT:
+	•	recompute values
+	•	infer meaning beyond field differences
+
+⸻
+
+TASK #654 — REPLAYABLE SESSION ENGINE
+
+GOAL:
+Allow re-running sessions safely for comparison.
+
+IMPLEMENT:
+	1.	Create storage:
+session_replay table:
+	•	sessionId
+	•	input
+	•	routeType
+	•	phaseOutputs[]
+	•	finalState
+	•	terminalTruthSnapshot
+	2.	Capture replay data at finalization:
+DO NOT modify original session
+	3.	Replay endpoint:
+POST /admin/replay-session/:id
+Behavior:
+	•	run session again with same input + route
+	•	use current system state
+	4.	Return:
+{
+newSnapshot,
+diffFromOriginal,
+changedFields[],
+regressionDetected: boolean
+}
+	5.	Replay MUST:
+	•	run in isolation
+	•	NOT write to production session
+	•	NOT overwrite snapshot
+
+⸻
+
+SYSTEM INTEGRATION FLOW
+
+After finalization:
+	1.	terminalTruthSnapshot created
+	2.	Benchmark auto-harvest runs
+	3.	Clustering updates
+	4.	Replay data stored
+	5.	Diff system available for inspection
+
+⸻
+
+LOGGING REQUIREMENTS
+
+Add logs:
+	•	[BENCHMARK-CASE-CREATED]
+	•	[ANOMALY-CLUSTER-UPDATED]
+	•	[SNAPSHOT-DIFF-COMPUTED]
+	•	[SESSION-REPLAY-EXECUTED]
+
+⸻
+
+VALIDATION REQUIREMENTS
+	•	No new system may recompute terminal truth
+	•	All reads must come from terminalTruthSnapshot
+	•	Replay must not mutate original session
+	•	Benchmark dataset must only include valid sessions
+	•	Clusters must be deterministic
+
+⸻
+
+SUCCESS CRITERIA
+	•	Benchmark dataset grows automatically
+	•	Repeated anomalies are grouped
+	•	Snapshot differences are visible instantly
+	•	Sessions can be replayed and compared safely
+	•	No contradictions reintroduced into system
+
+⸻
+
+EXECUTION INSTRUCTION
+
+Implement all four tasks fully.
+
+Do not summarize.
+Do not skip steps.
+Do not redesign architecture.
+
+Return only:
+	•	files created/modified
+	•	code changes
+	•	endpoints added
+
+END.
+:::
+
+⸻
+
+🧠 What This Does (In Plain English)
+
+This isn’t just a prompt.
+
+👉 This is a controlled expansion layer that forces your system to:
+	•	learn from itself (benchmarking)
+	•	detect its own weaknesses (clustering)
+	•	explain itself (diffing)
+	•	simulate improvement (replay)
+
+⸻
+
+⚠️ One Thing You MUST Do After Running This
+
+After Replit builds it:
+
+👉 Run 3–5 real sessions and verify:
+	•	snapshot created ✅
+	•	benchmark captured ✅
+	•	cluster updated (if repeated) ✅
+	•	diff endpoint works ✅
+	•	replay produces new snapshot ✅
+
+⸻
+
+🚀 If You Want Next Level
+
+Next I can give you:
+	•	the exact test suite to validate all 4 systems
+	•	OR simulate failure cases to prove it’s bulletproof
+	•	OR help you wire this into your UI cleanly
+
+Just say 👍

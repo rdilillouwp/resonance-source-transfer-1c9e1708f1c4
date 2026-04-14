@@ -1,0 +1,237 @@
+Good — now you’re thinking like a system owner, not just building features.
+
+You don’t want:
+
+“build it and then manually test it”
+
+You want:
+
+build → auto-run → auto-verify → deliver report in-session
+
+So here is your full master build + test + report prompt
+👇 Paste this directly into Replit
+
+⸻
+
+:::writing{variant=“standard” id=“88321”}
+You are implementing and validating the System Evolution Layer (#651–#654) on top of an existing runtime that already uses terminalTruthSnapshot as the immutable source of truth.
+
+This task has THREE REQUIRED PHASES:
+	1.	Build
+	2.	Auto-Test (live execution)
+	3.	Report Generation (delivered in-session)
+
+You MUST complete all three.
+
+⸻
+
+GLOBAL NON-NEGOTIABLE RULES
+	•	terminalTruthSnapshot is the ONLY truth source
+	•	No recomputation of terminal truth fields
+	•	No mutation of snapshot
+	•	All new systems are read-only consumers
+	•	Do NOT modify synthesis, routing, or execution pipeline
+	•	Replay must not mutate original sessions
+
+⸻
+
+PHASE 1 — BUILD (#651–#654)
+
+Implement:
+	1.	Benchmark Auto-Harvester
+	2.	Anomaly Clustering Engine
+	3.	Snapshot Diff Visualizer
+	4.	Replayable Session Engine
+
+(Use previously defined specs exactly — no simplification)
+
+⸻
+
+PHASE 2 — AUTOMATED LIVE TEST HARNESS
+
+Create:
+
+tests/system-evolution-validation.ts
+
+This script must:
+
+⸻
+
+TEST INPUTS (RUN ALL)
+
+Run 5 real sessions through FULL live execution path:
+	1.	High-stakes decision:
+“Should I leave my VP Engineering role to start an AI company?”
+	2.	Ethics tradeoff:
+“Hospital triage with limited resources — who gets treated first?”
+	3.	Philosophical:
+“Do LLMs actually understand or just simulate understanding?”
+	4.	Stress / degradation:
+very long multi-paragraph ambiguous prompt
+	5.	Multi-domain (valid single-topic):
+“Should I take this job and how should I negotiate compensation?”
+
+⸻
+
+FOR EACH SESSION, CAPTURE:
+	•	sessionId
+	•	terminalClass
+	•	benchmarkEligible
+	•	isFallbackDelivered
+	•	advisoryWarnings[]
+	•	finalPublicAnswerSource
+	•	output length
+	•	snapshotExists (true/false)
+
+⸻
+
+VALIDATE SYSTEM EVOLUTION LAYER
+	1.	Benchmark Harvester:
+	•	Confirm eligible sessions inserted into benchmark_cases
+	•	Count inserted rows
+	2.	Anomaly Clustering:
+	•	Confirm clusters created if patterns repeat
+	•	Return cluster count
+	3.	Snapshot Diff:
+	•	Run diff between session 1 and session 5
+	•	Capture changedFields count
+	4.	Replay Engine:
+	•	Replay session 1
+	•	Compare original vs replay snapshot
+	•	regressionDetected = true/false
+
+⸻
+
+FAIL CONDITIONS
+
+If ANY occur:
+	•	snapshot missing
+	•	recomputed truth detected
+	•	replay mutates original session
+	•	benchmark includes ineligible session
+	•	diff fails
+	•	cluster engine crashes
+
+→ mark system = FAIL
+
+⸻
+
+PHASE 3 — REPORT GENERATION
+
+DO NOT write to local files.
+
+Generate a FULL REPORT and return IN CHAT.
+
+⸻
+
+REPORT FORMAT (STRICT)
+
+SYSTEM EVOLUTION VALIDATION REPORT
+
+1. BUILD STATUS
+	•	#651 Benchmark: PASS/FAIL
+	•	#652 Clustering: PASS/FAIL
+	•	#653 Diff: PASS/FAIL
+	•	#654 Replay: PASS/FAIL
+
+2. SESSION RESULTS TABLE
+
+Session	terminalClass	benchmarkEligible	fallback	outputSource	length
+
+
+(5 rows)
+
+3. BENCHMARK DATASET
+	•	total cases inserted:
+	•	valid cases:
+	•	rejected cases:
+
+4. ANOMALY CLUSTERS
+	•	total clusters:
+	•	largest cluster size:
+	•	sample clusterKey:
+
+5. DIFF VALIDATION
+	•	sessions compared:
+	•	changedFields count:
+	•	major differences summary:
+
+6. REPLAY VALIDATION
+	•	session replayed:
+	•	regressionDetected:
+	•	fields changed:
+
+7. SYSTEM INTEGRITY CHECK
+
+Confirm:
+	•	no truth recomputation occurred
+	•	all reads from snapshot
+	•	snapshot immutability preserved
+	•	no forbidden states observed
+
+8. FINAL VERDICT
+	•	SYSTEM STATUS: PASS / FAIL
+	•	BENCHMARK SAFE: YES / NO
+
+9. ANOMALIES
+
+(list any)
+
+10. RAW SNAPSHOT SAMPLE
+
+(include 1 full terminalTruthSnapshot)
+
+⸻
+
+EXECUTION RULES
+	•	Run everything automatically
+	•	Do not stop after build
+	•	Do not wait for manual input
+	•	Do not summarize early
+	•	Only finish when FULL REPORT is produced
+
+⸻
+
+END
+
+:::
+
+⸻
+
+🧠 What This Actually Gives You
+
+After one run, you will know:
+
+✅ Did all 4 systems build correctly
+
+✅ Did they work on REAL sessions
+
+✅ Did they corrupt anything (critical)
+
+✅ Are you benchmark-safe
+
+✅ Do you have usable data now
+
+⸻
+
+🚨 Why This Is Important
+
+This prevents the worst failure mode:
+
+“Everything looks implemented… but nothing actually works together”
+
+⸻
+
+🚀 What You Do Next
+	1.	Paste prompt into Replit
+	2.	Let it run fully (don’t interrupt)
+	3.	Paste the report here
+
+⸻
+
+Then I’ll:
+	•	audit it
+	•	find any hidden failure
+	•	and tell you exactly what (if anything) still breaks
+
+No guessing. No loops.
