@@ -425,12 +425,32 @@ app.use((req, res, next) => {
         }
       }
 
-      // Secondary: check recent completed/failed sessions for raw/processed baseline ambiguity.
+      // Secondary: check recent completed/failed sessions for raw/processed baseline ambiguity
+      // and derivative contamination (standardOutput containing synthesis block markers).
+      const SYNTHESIS_MARKERS = ["<!-- BLOCK_CORE_READ -->", "<!-- BLOCK_EXECUTIVE_BRIEF -->", "<!-- BLOCK_FULL_ANALYSIS -->"];
       const recentSessions = await storage.getRecentSessions(20);
       for (const s of recentSessions) {
         if (s.status !== "completed" && s.status !== "failed") continue;
-        const hasRawBaseline = typeof s.standardOutput === "string" && s.standardOutput.length > 50;
+        const stdOutput = s.standardOutput ?? "";
+        const hasRawBaseline = stdOutput.length > 50;
         const hasFormattedOutput = typeof s.synthesizedOutput === "string" && s.synthesizedOutput.length > 50;
+
+        // Check for derivative contamination: synthesis markers in raw baseline field.
+        const contaminatingMarker = SYNTHESIS_MARKERS.find(m => stdOutput.includes(m));
+        if (contaminatingMarker) {
+          console.warn(`[STARTUP-INTEGRITY] Session ${s.id}: standard_ai_response_misbinding — standardOutput contains synthesis marker "${contaminatingMarker}" (status=${s.status})`);
+          await storage.createAuditLog({
+            sessionId: s.id,
+            action: "startup_integrity_warning",
+            details: {
+              issue: "standard_ai_response_misbinding",
+              detectedMarker: contaminatingMarker,
+              sessionStatus: s.status,
+              standardOutputLength: stdOutput.length,
+              severity: "error",
+            },
+          });
+        }
 
         if (!hasRawBaseline && hasFormattedOutput) {
           console.warn(`[STARTUP-INTEGRITY] Session ${s.id}: raw_missing_formatted_present — standardOutput absent while synthesizedOutput exists (status=${s.status})`);
@@ -440,7 +460,7 @@ app.use((req, res, next) => {
             details: {
               issue: "raw_missing_formatted_present",
               sessionStatus: s.status,
-              standardOutputLength: s.standardOutput?.length ?? 0,
+              standardOutputLength: stdOutput.length,
               synthesizedOutputLength: s.synthesizedOutput?.length ?? 0,
               severity: "warning",
             },

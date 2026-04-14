@@ -14268,21 +14268,27 @@ Be specific about content differences, not process details. Do not mention inter
         // "raw_missing_formatted_present" — standardOutput absent while formatted derivative exists.
         // null when no issue is detected.
         baselineHealthWarning: (() => {
+          if (logs.some(l => l.action === "standard_ai_response_misbinding")) return "standard_ai_response_misbinding";
+          if (logs.some(l => l.action === "startup_integrity_warning" && l.details?.issue === "standard_ai_response_misbinding")) return "standard_ai_response_misbinding";
           if (logs.some(l => l.action === "raw_missing_formatted_present")) return "raw_missing_formatted_present";
           if (logs.some(l => l.action === "synthesis_completion_baseline_warning")) return "synthesis_completion_baseline_warning";
           if (logs.some(l => l.action === "startup_integrity_warning" && l.details?.issue === "raw_missing_formatted_present")) return "raw_missing_formatted_present";
           return null;
         })(),
         // displaySourceMismatch: report-assembly checkpoint — detects when the raw baseline
-        // (standardOutput / "Standard AI Response") is suspiciously absent or misbound at
-        // the point the session status is assembled for client display.
+        // (standardOutput / "Standard AI Response") is misbound at report-assembly time.
+        // "standard_ai_response_misbinding" — standardOutput was written with processed derivative
+        //   content (synthesis block markers detected); the field is contaminated.
         // "standard_ai_response_absent" — standardOutput is null/short while synthesizedOutput exists.
-        //   This indicates the display source for "Standard AI Response" would be wrong.
         // null when no mismatch is detected.
         displaySourceMismatch: (() => {
+          // Primary: check for explicit misbinding event (standardOutput written with synthesis markers).
+          if (logs.some(l => l.action === "standard_ai_response_misbinding")) {
+            return "standard_ai_response_misbinding";
+          }
+          // Secondary: detect absence of raw baseline on completed/failed sessions.
           const stdLen = session.standardOutput?.length ?? 0;
           const synthLen = session.synthesizedOutput?.length ?? 0;
-          // Only flag for completed/failed sessions where full output is expected.
           if (status !== "completed" && status !== "failed") return null;
           if (stdLen < 100 && synthLen > 100) return "standard_ai_response_absent";
           return null;

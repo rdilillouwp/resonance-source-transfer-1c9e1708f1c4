@@ -2030,6 +2030,25 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateSessionStandardOutput(sessionId: number, output: string): Promise<void> {
+    // Misbinding guard: canonical block markers are synthesis-specific — they must never appear
+    // in raw baseline (standardOutput). Presence indicates standardOutput is being written with
+    // processed/synthesized derivative content, which violates the baseline field contract.
+    const SYNTHESIS_MARKERS = ["<!-- BLOCK_CORE_READ -->", "<!-- BLOCK_EXECUTIVE_BRIEF -->", "<!-- BLOCK_FULL_ANALYSIS -->", "<!-- BLOCK_CONFIDENCE -->", "<!-- BLOCK_DEEP_VIEW -->"];
+    const misbindingMarker = SYNTHESIS_MARKERS.find(m => output.includes(m));
+    if (misbindingMarker) {
+      console.error(`[BASELINE-CONTRACT] Session ${sessionId}: standard_ai_response_misbinding — standardOutput contains synthesis marker "${misbindingMarker}". Field is being written with processed derivative content.`);
+      // Log the misbinding as an audit event for monitoring and incident response.
+      this.createAuditLog({
+        sessionId,
+        action: "standard_ai_response_misbinding",
+        details: {
+          detectedMarker: misbindingMarker,
+          outputLength: output.length,
+          severity: "error",
+        },
+      }).catch(() => {});
+    }
+
     await db.update(sessions)
       .set({ standardOutput: output })
       .where(eq(sessions.id, sessionId));
