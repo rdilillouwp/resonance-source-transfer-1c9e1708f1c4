@@ -3767,6 +3767,13 @@ export async function registerRoutes(
         // - maxTokens: 8192 to avoid artificial truncation
         if (s.standardOutput == null) {
           (async () => {
+            const _baselineHb = setInterval(() => {
+              storage.createAuditLog({
+                sessionId: s.id,
+                action: "baseline_heartbeat",
+                details: { stage: "baseline", source: "resume", timestamp: Date.now() },
+              }).catch((e: unknown) => console.warn(`[baseline] heartbeat audit log failed for session ${s.id}:`, (e instanceof Error ? e.message : String(e))));
+            }, 30_000);
             try {
               storage.createAuditLog({
                 sessionId: s.id,
@@ -3796,6 +3803,8 @@ export async function registerRoutes(
                 action: "baseline_failed",
                 details: { stage: "baseline", source: "resume", error: err?.message || String(err), timestamp: Date.now() },
               }).catch((e: unknown) => console.warn(`[baseline] audit log failed for session ${s.id}:`, (e instanceof Error ? e.message : String(e))));
+            } finally {
+              clearInterval(_baselineHb);
             }
           })().catch(err => console.error(`[standard-output] Unhandled error in standard output IIFE for session ${s.id}:`, err));
         }
@@ -3869,11 +3878,50 @@ export async function registerRoutes(
             return stallDuration >= 5 * 60 * 1000;
           })();
 
-          // Detect which stage was active when the session went silent.
-          const synthHeartbeats = recentLogs.filter(l => l.action === "synthesis_heartbeat");
-          const lastSynthHeartbeat = synthHeartbeats.length > 0 ? synthHeartbeats[synthHeartbeats.length - 1] : null;
-          const lastSynthAge = lastSynthHeartbeat ? Date.now() - new Date(lastSynthHeartbeat.createdAt).getTime() : null;
-          const activeStage = lastSynthAge !== null && lastSynthAge < 10 * 60 * 1000 ? "synthesis" : "phase_execution";
+          // --- Per-stage liveness evaluation ---
+          // Compute the last activity timestamp for each tracked stage from recent audit logs.
+          // Each stage has its own heartbeat action so the watchdog can evaluate them independently.
+          // If the currently-active stage's last heartbeat is still within its threshold, the session
+          // is ALIVE (just in a long-running stage) and must NOT be marked stuck.
+          const stageHeartbeatActions: Record<string, string[]> = {
+            phase_execution: ["heartbeat", "phase_heartbeat"],
+            synthesis:       ["synthesis_heartbeat"],
+            finalization:    ["finalization_heartbeat", "finalization_started"],
+            baseline:        ["baseline_heartbeat", "baseline_started"],
+          };
+          // Per-stage silence thresholds. Synthesis and finalization can take many minutes;
+          // phase execution has its own 30s heartbeat but a phase can genuinely take 8+ min.
+          const stageThresholds: Record<string, number> = {
+            phase_execution: 8 * 60 * 1000,
+            synthesis:       8 * 60 * 1000,
+            finalization:    8 * 60 * 1000,
+            baseline:        5 * 60 * 1000,
+          };
+          const now = Date.now();
+          const lastActivityByStage: Record<string, number | null> = {};
+          for (const [stage, actions] of Object.entries(stageHeartbeatActions)) {
+            const stageLogs = recentLogs.filter(l => actions.includes(l.action));
+            const latest = stageLogs.length > 0 ? stageLogs[stageLogs.length - 1] : null;
+            lastActivityByStage[stage] = latest ? new Date(latest.createdAt).getTime() : null;
+          }
+          // Determine active stage: pick the stage with the most recent heartbeat activity.
+          let activeStage = "phase_execution";
+          let activeStageLastActivity: number | null = null;
+          for (const [stage, lastTs] of Object.entries(lastActivityByStage)) {
+            if (lastTs !== null && (activeStageLastActivity === null || lastTs > activeStageLastActivity)) {
+              activeStage = stage;
+              activeStageLastActivity = lastTs;
+            }
+          }
+          const activeStageThreshold = stageThresholds[activeStage] ?? 8 * 60 * 1000;
+          const activeStageAge = activeStageLastActivity !== null ? now - activeStageLastActivity : null;
+          // CRITICAL: If the active stage's last heartbeat is within its own threshold, the session
+          // is still alive in that stage — skip intervention even though detectStuckSessions returned it
+          // (detectStuckSessions uses a broader any-activity heuristic as a pre-filter only).
+          if (activeStageAge !== null && activeStageAge < activeStageThreshold) {
+            console.log(`[WATCHDOG] Session ${s.id}: active stage=${activeStage} last heartbeat ${Math.round(activeStageAge / 1000)}s ago — within ${Math.round(activeStageThreshold / 60000)}min threshold, SKIPPING intervention`);
+            continue;
+          }
 
           await storage.createAuditLog({
             sessionId: s.id,
@@ -3883,11 +3931,15 @@ export async function registerRoutes(
               currentPhaseIndex: s.currentPhaseIndex,
               lastUpdated: s.updatedAt,
               loopActive: isLoopActive,
-              detectedAt: Date.now(),
+              detectedAt: now,
               lastHeartbeatAge: lastHeartbeatAge ? Math.round(lastHeartbeatAge / 1000) : null,
               phaseStalled,
               activeStage,
-              lastSynthHeartbeatAge: lastSynthAge !== null ? Math.round(lastSynthAge / 1000) : null,
+              activeStageAge: activeStageAge !== null ? Math.round(activeStageAge / 1000) : null,
+              activeStageThresholdSeconds: Math.round(activeStageThreshold / 1000),
+              lastActivityByStage: Object.fromEntries(
+                Object.entries(lastActivityByStage).map(([k, v]) => [k, v !== null ? Math.round((now - v) / 1000) : null])
+              ),
             },
           });
           if (!isLoopActive) {
@@ -3948,10 +4000,16 @@ export async function registerRoutes(
                 sessionId: s.id,
                 action: "stuck_session_auto_failed",
                 details: {
-                  reason: `No active sequential loop, restart failed, no audit log activity for 8+ minutes (activeStage: ${activeStage})`,
+                  reason: `No active sequential loop, restart failed. Active stage "${activeStage}" silent for ${activeStageAge !== null ? `${Math.round(activeStageAge / 1000)}s` : "unknown"} (threshold: ${Math.round(activeStageThreshold / 1000)}s).`,
                   previousStatus: s.status,
-                  timestamp: Date.now(),
+                  timestamp: now,
                   phaseStalled,
+                  activeStage,
+                  activeStageAge: activeStageAge !== null ? Math.round(activeStageAge / 1000) : null,
+                  activeStageThresholdSeconds: Math.round(activeStageThreshold / 1000),
+                  lastActivityByStage: Object.fromEntries(
+                    Object.entries(lastActivityByStage).map(([k, v]) => [k, v !== null ? Math.round((now - v) / 1000) : null])
+                  ),
                 },
               });
               sendStuckSessionNotification(s.id, "marked_failed").catch(e => {
@@ -3970,10 +4028,16 @@ export async function registerRoutes(
                 sessionId: s.id,
                 action: "stuck_session_escalated_fail",
                 details: {
-                  reason: `Active loop stuck for ${Math.round(stuckDuration / 60000)} minutes with no audit log activity`,
+                  reason: `Active loop stuck for ${Math.round(stuckDuration / 60000)} minutes. Active stage "${activeStage}" silent for ${activeStageAge !== null ? `${Math.round(activeStageAge / 1000)}s` : "unknown"} (threshold: ${Math.round(activeStageThreshold / 1000)}s).`,
                   previousStatus: s.status,
                   stuckDurationMs: stuckDuration,
-                  timestamp: Date.now(),
+                  timestamp: now,
+                  activeStage,
+                  activeStageAge: activeStageAge !== null ? Math.round(activeStageAge / 1000) : null,
+                  activeStageThresholdSeconds: Math.round(activeStageThreshold / 1000),
+                  lastActivityByStage: Object.fromEntries(
+                    Object.entries(lastActivityByStage).map(([k, v]) => [k, v !== null ? Math.round((now - v) / 1000) : null])
+                  ),
                 },
               });
               sendStuckSessionNotification(s.id, "marked_failed").catch(e => {
@@ -7359,6 +7423,13 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         // - skipInspection: true: zero protocol middleware involvement — this is the control group
         // - maxTokens: 8192 to avoid artificial truncation
         void (async () => {
+          const _baselineHb = setInterval(() => {
+            storage.createAuditLog({
+              sessionId: session.id,
+              action: "baseline_heartbeat",
+              details: { stage: "baseline", timestamp: Date.now() },
+            }).catch((e: unknown) => console.warn(`[baseline] heartbeat audit log failed for session ${session.id}:`, (e instanceof Error ? e.message : String(e))));
+          }, 30_000);
           try {
             storage.createAuditLog({
               sessionId: session.id,
@@ -7389,6 +7460,8 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
               action: "baseline_failed",
               details: { stage: "baseline", error: err?.message || String(err), timestamp: Date.now() },
             }).catch((e: unknown) => console.warn(`[baseline] audit log failed for session ${session.id}:`, (e instanceof Error ? e.message : String(e))));
+          } finally {
+            clearInterval(_baselineHb);
           }
         })();
 
