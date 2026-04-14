@@ -4805,6 +4805,8 @@ async function advanceSessionInner(
   }
 
   const phaseIsCorrupted = integrity.corruptedPhases.includes(currentPhase.id);
+  // Tracks whether progressiveDecisionStateMerge ran successfully; used for write-then-read validation below.
+  let progressiveMergeAttempted = false;
 
   const ECPE_INTAKE_PHASES = ["phase_1", "phase_2", "phase_3", "phase_4", "phase_5", "phase_6", "phase_7", "phase_8"];
   if (!shouldSkipEcpeIntake(inevitableMode) && result.status === "passed" && result.output && result.output.length > 50 && ECPE_INTAKE_PHASES.includes(currentPhase.id)) {
@@ -5202,6 +5204,7 @@ async function advanceSessionInner(
       if (pdIsDecision) {
         try {
           await progressiveDecisionStateMerge(sessionId, currentPhase.id, result.output, userInput, session);
+          progressiveMergeAttempted = true;
         } catch (pdErr: unknown) {
           const pdErrMsg = pdErr instanceof Error ? pdErr.message : String(pdErr);
           console.error(`[PROGRESSIVE-DS] Session ${sessionId} phase ${currentPhase.id}: merge failed:`, pdErrMsg);
@@ -5215,6 +5218,22 @@ async function advanceSessionInner(
     try {
       const postMergeSession = await storage.getSession(sessionId);
       const postMergeAI = (postMergeSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+
+      // Write-then-read validation: confirm progressive state write persisted correctly.
+      // Reuses the existing getSession call — no extra DB read.
+      if (progressiveMergeAttempted) {
+        const storedPhases = (postMergeAI.progressiveStatePhases as string[]) || [];
+        if (!storedPhases.includes(currentPhase.id)) {
+          console.error(`[PROGRESSIVE-DS] Session ${sessionId} phase ${currentPhase.id}: write-then-read mismatch — phase not found in stored progressiveStatePhases (stored: ${storedPhases.length})`);
+          logSessionEvent(sessionId, "progressive_state_validation_failed", {
+            phaseId: currentPhase.id,
+            expectedToInclude: currentPhase.id,
+            storedPhasesCount: storedPhases.length,
+            storedPhases,
+            severity: "error",
+          }).catch(() => {});
+        }
+      }
       const postMergeState = postMergeAI.decisionState as DecisionState | undefined;
       const terminalCheck = evaluateTerminalExitDecision(postMergeState);
 
