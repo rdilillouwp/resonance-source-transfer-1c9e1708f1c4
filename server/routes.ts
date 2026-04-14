@@ -14126,15 +14126,27 @@ Be specific about content differences, not process details. Do not mention inter
           const completedIds = new Set(passedPhases.map(pe => pe.phaseId));
           return sessionPhaseRoute.filter(id => !completedIds.has(id));
         })() : [],
-        // Synthesis failure fields — populated when status=failed and synthesis did not complete.
-        // synthesisFailureReason: human-readable reason extracted from standardError audit trail.
-        // emergencyFallbackOutput: last available phase output when synthesis failed, displayed with
-        //   explicit provenance labeling ("Recovered Partial Output") — never labeled as final synthesis.
-        synthesisFailureReason: status === "failed" && session.standardError
-          ? (session.standardError.startsWith("SYNTHESIS_FAILURE:") || session.standardError.startsWith("RETRY_SYNTHESIS_FAILURE:")
-            ? session.standardError.replace(/^(SYNTHESIS_FAILURE|RETRY_SYNTHESIS_FAILURE):\s*/, "").slice(0, 400)
-            : null)
-          : null,
+        // synthesisFailureReason: always the ORIGINAL synthesis failure, not a retry error.
+        // If standardError has been overwritten by a retry failure (RETRY_SYNTHESIS_FAILURE:),
+        // look for the first synthesis_retry_initiated log which preserves the original
+        // in details.previousStandardError. Falls back to current standardError if not found.
+        synthesisFailureReason: (() => {
+          if (status !== "failed") return null;
+          const stdErr = session.standardError;
+          if (!stdErr) return null;
+          // If this is a retry failure, recover original from first retry audit log.
+          if (stdErr.startsWith("RETRY_SYNTHESIS_FAILURE:")) {
+            const firstRetryLog = logs.find(l => l.action === "synthesis_retry_initiated");
+            const originalErr = firstRetryLog?.details?.previousStandardError as string | undefined;
+            if (originalErr) {
+              return originalErr.replace(/^(SYNTHESIS_FAILURE|RETRY_SYNTHESIS_FAILURE):\s*/, "").slice(0, 400);
+            }
+          }
+          if (stdErr.startsWith("SYNTHESIS_FAILURE:") || stdErr.startsWith("RETRY_SYNTHESIS_FAILURE:")) {
+            return stdErr.replace(/^(SYNTHESIS_FAILURE|RETRY_SYNTHESIS_FAILURE):\s*/, "").slice(0, 400);
+          }
+          return null;
+        })(),
         emergencyFallbackOutput: (() => {
           if (status !== "failed") return null;
           // Prefer adaptiveIntelligence.publicDecisionOutput — the canonical emergency
@@ -14171,6 +14183,15 @@ Be specific about content differences, not process details. Do not mention inter
         })(),
         // synthesisRetryCount: number of retry attempts recorded in audit log.
         synthesisRetryCount: logs.filter(l => l.action === "synthesis_retry_initiated").length,
+        // synthesisRetryOutcome: computed from audit events — accurate for all session states
+        // (including successful retries where runState is no longer "failed").
+        synthesisRetryOutcome: (() => {
+          const hasInitiated = logs.some(l => l.action === "synthesis_retry_initiated");
+          if (!hasInitiated) return "none";
+          if (logs.some(l => l.action === "synthesis_retry_completed" && l.details?.success === true)) return "succeeded";
+          if (logs.some(l => l.action === "synthesis_retry_failed")) return "failed";
+          return "pending";
+        })(),
       };
 
       if (statusIsTerminal) {

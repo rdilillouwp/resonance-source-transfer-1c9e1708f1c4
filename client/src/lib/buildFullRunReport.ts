@@ -419,17 +419,17 @@ export function buildFullRunReport(params: {
     comparison,
     scorecard,
     objectiveScoreResult: objectiveScoreResult ?? null,
+    // failureMetadata: populated for any session with synthesis failure or retry history.
+    // Includes original failure reason (server preserves it from before retries overwrite it),
+    // retry count and outcome (computed from audit events server-side), and fallback provenance.
     failureMetadata: (() => {
-      if (runState !== "failed") return null;
       const retryCount = status?.synthesisRetryCount ?? 0;
-      // retryOutcome: if retries were attempted, infer outcome from final status.
-      // (If the session is still "failed" after retries, outcome is "failed".)
+      const hasSynthesisFailure = !!(status?.synthesisFailureReason);
+      const hasRetryHistory = retryCount > 0;
+      if (runState !== "failed" && !hasSynthesisFailure && !hasRetryHistory) return null;
+      // Use server-computed retryOutcome (from audit events — accurate for all session states).
       const retryOutcome: FullRunReportFailureMetadata["retryOutcome"] =
-        retryCount === 0
-          ? "none"
-          : runState === "failed"
-          ? "failed"
-          : "succeeded";
+        (status?.synthesisRetryOutcome as FullRunReportFailureMetadata["retryOutcome"]) ?? "none";
       return {
         synthesisFailureReason: status?.synthesisFailureReason ?? null,
         synthesisRetryCount: retryCount,

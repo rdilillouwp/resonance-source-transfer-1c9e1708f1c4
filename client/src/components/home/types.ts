@@ -299,6 +299,7 @@ export interface PublicStatus {
   emergencyFallbackOutput?: string | null;
   emergencyFallbackLabel?: "Emergency Summary" | "Recovered Partial Output" | "Fallback Output" | null;
   synthesisRetryCount?: number | null;
+  synthesisRetryOutcome?: "none" | "succeeded" | "failed" | "pending" | null;
   // Task #602: five separated report state fields (matches ReportStateFields in report-state.ts)
   reportState?: {
     runStatus: "completed" | "running" | "failed" | "hardlocked" | "pending";
