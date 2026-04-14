@@ -2049,9 +2049,20 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
 
   // Task #650: Timing lock step 2: write snapshotStatus="pending" AFTER delivery write, BEFORE session status update
   // Spec: buildFinalState() → writeToDB() → snapshotStatus="pending" → session="completed" → snapshot creation
-  await storage.updateSnapshotStatus(sessionId, "pending").catch(snapPendingErr => {
-    console.warn(`[TERMINAL-TRUTH] Session ${sessionId}: Could not write snapshotStatus=pending (non-fatal):`, snapPendingErr);
-  });
+  // This write is deterministic — failure is a hard error requiring a recovery record.
+  try {
+    await storage.updateSnapshotStatus(sessionId, "pending");
+  } catch (snapPendingErr: unknown) {
+    const errMsg = snapPendingErr instanceof Error ? snapPendingErr.message : String(snapPendingErr);
+    console.error(`[TERMINAL-TRUTH] CRITICAL Session ${sessionId}: snapshotStatus=pending write failed — delivery already written, proceeding to completed with degraded truth state. Error: ${errMsg}`);
+    // Write a recovery record so admin can reconstruct without a code deploy.
+    await storage.createAuditLog({
+      sessionId,
+      action: "snapshot_pending_write_failed",
+      details: { errorMessage: errMsg, timestamp: Date.now(), recoveryNote: "Session delivered but snapshotStatus could not be marked pending. Admin must manually trigger snapshot creation." },
+    }).catch(() => {});
+    // Do NOT abort delivery — payload is already written. Session must reach completed state.
+  }
 
   await storage.updateSessionStatus(sessionId, "completed", -1);
 
@@ -2392,9 +2403,22 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
         console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Snapshot created — class=${snapshot.terminalClass} benchmarkEligible=${snapshot.benchmarkEligible}`);
       } catch (snapErr: unknown) {
         const snapErrMsg = snapErr instanceof Error ? snapErr.message : String(snapErr);
-        console.error(`[TERMINAL-TRUTH] Session ${sessionId}: SNAPSHOT CREATION FAILED (non-fatal — session remains completed): ${snapErrMsg}`);
-        // Snapshot failure is logged but never promotes to a session-level error.
-        // Session is already delivered and status=completed. Admin can trigger backfill via migration.
+        console.error(`[TERMINAL-TRUTH] CRITICAL Session ${sessionId}: SNAPSHOT CREATION FAILED — marking snapshotStatus=failed and writing recovery record. Error: ${snapErrMsg}`);
+        // Hard failure path: mark snapshotStatus="failed" so consumers know truth is unavailable.
+        // Write a recovery record so admin can reconstruct the snapshot without a code deploy.
+        await storage.updateSnapshotStatus(sessionId, "failed").catch(failStatusErr => {
+          console.error(`[TERMINAL-TRUTH] CRITICAL Session ${sessionId}: Could not write snapshotStatus=failed:`, failStatusErr instanceof Error ? failStatusErr.message : String(failStatusErr));
+        });
+        await storage.createAuditLog({
+          sessionId,
+          action: "snapshot_creation_failed",
+          details: {
+            errorMessage: snapErrMsg,
+            timestamp: Date.now(),
+            recoveryNote: "terminalTruthSnapshot creation failed after delivery. Session delivered and status=completed. Admin must manually trigger snapshot creation via correction endpoint.",
+            sessionStatus: "completed",
+          },
+        }).catch(() => {});
       }
     } catch (bgErr: unknown) {
       console.error(`[TASK521-DELIVERY] Session ${sessionId}: Post-delivery background processing error:`, bgErr instanceof Error ? bgErr.message : String(bgErr));

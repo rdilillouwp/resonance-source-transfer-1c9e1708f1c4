@@ -415,35 +415,14 @@ export function deriveReportSummary(fields: ReportStateFields): string {
 export function extractReportStateFromSnapshot(
   snapshot: Record<string, unknown>,
 ): ReportStateFields {
+  // All fields read exclusively from the snapshot — no re-derivation.
+  // certificationStatus and releaseStatus were pre-computed at snapshot creation time.
   const runStatus: RunStatus = "completed"; // snapshot only exists for completed sessions
-
   const structuralIntegrity = (snapshot.integrityState as "pass" | "degraded" | "fail") || "fail";
-
   const answerQuality = (snapshot.qualityGateState as AnswerQuality) || "fail";
-
-  // DeliveryState: snapshot.deliveryState is already in the correct vocabulary
   const deliveryState = (snapshot.deliveryState as DeliveryState | null) || null;
-
-  // certificationStatus: only HEALTHY_COMPLETED → certified; all others → uncertified
-  const certificationStatus: CertificationStatus =
-    snapshot.terminalClass === "HEALTHY_COMPLETED" ? "certified" : "uncertified";
-
-  // releaseStatus: same derivation rules as computeReportState
-  const isDeliveryFailure =
-    deliveryState === "failed_structural" ||
-    deliveryState === "missing" ||
-    deliveryState === "withheld" ||
-    deliveryState === "partial" ||
-    structuralIntegrity === "fail";
-
-  let releaseStatus: ReleaseStatus;
-  if (isDeliveryFailure) {
-    releaseStatus = "withheld";
-  } else if (answerQuality === "fail") {
-    releaseStatus = "advisory_only";
-  } else {
-    releaseStatus = "released";
-  }
+  const certificationStatus = ((snapshot.certificationStatus as CertificationStatus | undefined) ?? "uncertified") as CertificationStatus;
+  const releaseStatus = ((snapshot.releaseStatus as ReleaseStatus | undefined) ?? "withheld") as ReleaseStatus;
 
   return enforceReportTruth({ runStatus, structuralIntegrity, answerQuality, certificationStatus, releaseStatus });
 }

@@ -68,6 +68,9 @@ export interface TerminalTruthSnapshot {
   terminalClass: TerminalClass;
   /** 10. Is this session eligible for benchmark datasets? */
   benchmarkEligible: boolean;
+  /** 11. Pre-computed report state fields — stored so consumers never need to re-derive */
+  certificationStatus: "certified" | "uncertified";
+  releaseStatus: "released" | "advisory_only" | "withheld";
 
   /** Source of the final public answer */
   finalPublicAnswerSource: string | null;
@@ -629,6 +632,21 @@ export async function buildTerminalTruthSnapshot(
   // 10. benchmarkEligible
   const benchmarkEligible = computeBenchmarkEligible(terminalClass, isFallbackDelivered, advisoryWarnings, completionTruthPassed);
 
+  // 11. Pre-compute certificationStatus and releaseStatus so consumers never re-derive them
+  const certificationStatus: "certified" | "uncertified" =
+    terminalClass === TerminalClass.HEALTHY_COMPLETED ? "certified" : "uncertified";
+
+  const isDeliveryFailure =
+    deliveryState === "failed_structural" ||
+    deliveryState === "missing" ||
+    deliveryState === "withheld" ||
+    deliveryState === "partial" ||
+    integrityState === "fail";
+  const releaseStatus: "released" | "advisory_only" | "withheld" =
+    isDeliveryFailure ? "withheld" :
+    qualityGateState === "fail" ? "advisory_only" :
+    "released";
+
   const timestamp = Date.now();
   const snapshotId = generateSnapshotId(sessionId, timestamp);
 
@@ -650,6 +668,8 @@ export async function buildTerminalTruthSnapshot(
     isFallbackDelivered,
     terminalClass,
     benchmarkEligible,
+    certificationStatus,
+    releaseStatus,
     finalPublicAnswerSource,
     hasDegradedPhases,
     initialDeliveryAttemptAt,
@@ -682,6 +702,8 @@ function createFallbackSnapshot(sessionId: number, reason: string): TerminalTrut
     isFallbackDelivered: false,
     terminalClass: TerminalClass.DELIVERED_BUT_INCONSISTENT,
     benchmarkEligible: false,
+    certificationStatus: "uncertified",
+    releaseStatus: "withheld",
     finalPublicAnswerSource: null,
     hasDegradedPhases: false,
     initialDeliveryAttemptAt: null,
