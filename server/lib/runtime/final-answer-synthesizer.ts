@@ -480,6 +480,73 @@ Every named concept, framework, methodology, or domain-specific term in your out
 - If you find yourself naming a concept, ask: "Did the user use this word or phrase?" If no → replace with plain description using the user's words
 - Invented or assumed terminology in the output is grounds for immediate rejection`;
 
+const HIGH_STAKES_DECISION_CONTRACT = `DECISION QUALITY CONTRACT — HIGH-STAKES / COMPETITIVE PROMPTS (MANDATORY — SIX ELEMENTS — FAILURE WITHOUT ALL):
+
+This contract applies because the question is a high-stakes decision. The output MUST contain ALL SIX of the following elements. Missing any element is a synthesis failure.
+
+ELEMENT 1 — BOTTOM LINE (DECISION STATED EXPLICITLY):
+- The first substantive content must be an explicit, unambiguous decision or recommendation — not a hedge, not a reframe, not an exploration
+- Place this in the BLOCK_CORE_READ BOTTOM LINE field
+- FAILURE: "It depends on your risk tolerance" / "There are pros and cons to consider" / "This is a difficult decision"
+- PASS: "Do not leave yet" / "Make the move now" / "Wait until X condition is met, then proceed"
+- Uncertainty does NOT justify a weaker bottom line — under uncertainty, give the best current recommendation and put uncertainty information in WHERE THIS GETS UNSTABLE
+
+ELEMENT 2 — WHY THIS IS THE RIGHT CALL (DOMINANT DRIVER):
+- Name the single most important factor that determines the decision — the DOMINANT DRIVER
+- Explicitly separate the dominant driver from secondary considerations using signal language: "The dominant driver is...", "The deciding variable is...", "What tips this is...", "The single factor that determines this is..."
+- Do NOT simply list reasons — identify the factor that carries the most weight and state why it dominates
+- FAILURE: "There are several factors including X, Y, and Z." — no dominant driver identified
+- PASS: "The decisive factor is X because it is irreversible and affects Y — unlike Z, which is recoverable and manageable."
+
+ELEMENT 3 — WHAT ACTUALLY MATTERS (REFRAME — NOT A SUMMARY):
+- Eliminate noise from the decision framing
+- State what truly drives the outcome vs. what feels important but is secondary or misleading
+- This is a reframing of the decision, not a restatement of the bottom line — it must add new clarity or shift perspective
+- FAILURE: A bullet-list summary of the decision factors already named in the prompt
+
+ELEMENT 4 — WHAT MOST PEOPLE MISS (MANDATORY NON-OBVIOUS INSIGHT):
+- Include AT LEAST ONE of these forms (pick the most applicable):
+  • SECOND-ORDER CONSEQUENCE: what happens after the immediate obvious outcome
+  • HIDDEN RISK: a risk the user is currently not weighing or underweighting
+  • STRUCTURAL ASYMMETRY: one side of the decision is systematically over- or under-valued
+  • INCENTIVE MISMATCH: the incentives at play do not align with the user's stated goal
+  • TIMING RISK: the timing assumption embedded in the question is wrong or fragile
+  • FALSE ASSUMPTION: the user is implicitly assuming something that is not true
+  • MISFRAMED COMPARISON: the user is comparing the wrong things, or the real question is different from the stated one
+- CANNOT be satisfied by: restating the prompt, summarizing obvious tradeoffs, listing generic considerations, or philosophical commentary
+- CANNOT be satisfied by: "only you can weigh this" or "it depends on your values"
+- If this element is absent or satisfied by generic content — the output FAILS this contract
+
+ELEMENT 5 — WHAT WOULD CHANGE THE ANSWER (CONCRETE REVERSAL CONDITION):
+- A specific, testable condition or measurable threshold that would reverse or materially shift the recommendation
+- NOT: "if circumstances change" / "depending on your priorities" / "if the situation evolves"
+- MUST be: something concrete — a specific event, data point, or threshold — e.g., "If you already have a paying customer committed" or "If your personal runway drops below 6 months before launch"
+
+ELEMENT 6 — NEXT MOVE (EXECUTABLE WITHIN 24–72 HOURS):
+- A specific, real-world action the user can take immediately — not a project, not a plan, not research in general
+- NOT generic advice: "do your research", "talk to advisors", "think it through"
+- MUST resolve something meaningful: validate a key assumption, test a specific constraint, gather one precise piece of information, or begin execution on the most time-sensitive item
+- The action must be completable within 24–72 hours, not over weeks or months
+
+CONFIDENCE CALIBRATION ENFORCEMENT (NON-NEGOTIABLE):
+When genuine uncertainty exists:
+- Give the BEST CURRENT RECOMMENDATION based on available information — DO NOT weaken the bottom line
+- State the explicit uncertainty boundary: what is known, what is unknown, what would need to change
+- Define what would flip the decision — this maps directly to Element 5 above
+- A weak, hedged, or non-committal bottom line caused by uncertainty is a synthesis FAILURE, not acceptable caution
+- FAILURE: "Given the uncertainty, it's hard to say definitively, but..." followed by a non-committal statement
+- PASS: "Based on current information, do X. What would flip this: [concrete condition from Element 5]."
+- Uncertainty belongs in WHERE THIS GETS UNSTABLE and WHEN THE ANSWER CHANGES — NOT in the bottom line
+
+ANTI-WEAKNESS ENFORCEMENT:
+These output patterns are synthesis FAILURES when they appear without both (a) a direct recommendation AND (b) a named dominant driver:
+- "it depends" — acceptable only if fully conditioned: "it depends on X, and since X is [true/false], the answer is Y"
+- "weigh the pros and cons" / "there are pros and cons" — without a decisive conclusion that resolves the analysis
+- "consider your priorities" / "depends on your values" — pure deferral with no recommendation
+- "ultimately only you can decide" / "ultimately it's your decision" — abdication of recommendation
+- "there's no clear answer" / "no one-size-fits-all" — without a conditional recommendation and reversal condition
+If any of these appear and no direct recommendation + dominant driver is present → the output must be rewritten.`;
+
 const HARD_OVERRIDE_SYNTHESIS_LAYER = `You are operating inside the RESONANCE Protocol runtime environment. This is NOT a general-purpose response. This is a controlled execution of a structured cognition and decision system.
 
 This prompt is a HARD OVERRIDE layer designed to correct known system failures:
@@ -1522,6 +1589,345 @@ The output should feel like insight, not a consultant's deliverable.`;
   }
 }
 
+// Task #648 — Decision Quality Guards
+// Detects whether a decisional prompt involves high-stakes personal/professional/financial consequences
+// that warrant the full HIGH_STAKES_DECISION_CONTRACT.
+// Covers: career/professional transitions, startup/entrepreneurship, financial commitments,
+// senior-level professional context, whistleblower/ethics, and whistleblower patterns.
+function isHighStakesDecision(userInput: string): boolean {
+  const lower = userInput.trim().toLowerCase();
+  if (lower.length < 30) return false;
+  const patterns = [
+    // Career/professional transitions with explicit stakes
+    /\b(leaving|leave|quit|quitting|resign|stepping down from|exiting)\b.{0,60}\b(role|position|job|company|firm|career)\b/i,
+    /\b(should i|considering)\b.{0,80}\b(leave|quit|resign|start|found|launch|join|accept|decline|take the)\b/i,
+    // Business founding / entrepreneurship
+    /\b(start|found|launch|build)\b.{0,40}\b(company|startup|business|venture)\b/i,
+    /\b(cofounder|co-?founder|founding (team|partner|cto|engineer))\b/i,
+    // Financial stake markers
+    /\b(savings?|runway|months? of runway|burn rate|capital|equity|investment|funding)\b/i,
+    /\b(\d+\s*months?\s*(of\s*)?(runway|savings?|burn)|runway\s*(of\s*)?\d+\s*months?)\b/i,
+    // Senior professional context
+    /\b(vp |cto |ceo |coo |cpo |chief |director |senior |principal |staff |distinguished )(of |of )?\b/i,
+    // Explicit decision stakes
+    /\b(make the move|take the leap|make the jump|go all.?in|all.?in on)\b/i,
+    /\b(high.?stakes|career (decision|move|change|transition)|life (decision|change|choice)|major (decision|move))\b/i,
+    // Whistleblower / ethical high-stakes
+    /\b(disclose|report\b.{0,30}\b(misconduct|fraud|violation|illegal))\b/i,
+    /\b(whistleblow|report\s+(to|the)\s+(board|sec|regulators?|authorities))\b/i,
+  ];
+  return patterns.some(p => p.test(lower));
+}
+
+// Detects "competitive decision" prompts — business/strategic decisions where RESONANCE must
+// produce output competitive with GPT-4o and Claude. Catches cases NOT covered by isHighStakesDecision
+// (which focuses on personal/career/financial stakes). This covers organisational, product, and
+// strategic decisions where decision quality is critical but the domain is impersonal.
+function isCompetitiveDecisionPrompt(userInput: string): boolean {
+  const lower = userInput.trim().toLowerCase();
+  if (lower.length < 60) return false;
+  const patterns = [
+    // Strategic / product / market decisions
+    /\b(go.?to.?market|product strategy|market strategy|competitive strategy|strategic (direction|decision|choice|move|pivot|bet))\b/i,
+    // Business model and monetisation decisions
+    /\b(pricing (strategy|model|decision|change)|business model|monetiz(ation|e|ing)|revenue model|subscription model)\b/i,
+    // Partnership, acquisition, and alliance decisions
+    /\b(partnership|acqui(sition|r(e|ing))|merger|acqui.?hire|joint venture|strategic alliance|due diligence)\b/i,
+    // Build vs buy / technology platform decisions
+    /\b(build\s+vs\.?\s*(buy|outsource)|make\s+vs\.?\s*buy|platform (choice|decision|selection|switch))\b/i,
+    // Investment allocation / resource prioritisation
+    /\b(resource allocation|where (should we |to )?invest|investment (priority|focus|decision|strategy))\b/i,
+    // Hiring / org structure at leadership level
+    /\bshould (we|the (company|team|organization))\b.{5,80}\b(hire|fire|restructure|reorg|layoff|promote|expand|shut\s*down)\b/i,
+    // Explicit competitive framing: "head to head", "beat", "compete against"
+    /\b(competitive advantage|competitive (threat|position|landscape)|head.?to.?head|how do we (beat|compete|differentiate))\b/i,
+    // "Should we" with substantial business/product context
+    /\bshould (we|our (company|startup|team|product|service))\b.{20,150}\b(launch|build|ship|release|expand into|enter|exit|double.?down|pull back|continue|stop|pivot)\b/i,
+  ];
+  return patterns.some(p => p.test(lower));
+}
+
+// Combined high-stakes gate: fires on high-stakes personal/professional decisions OR
+// competitive business/strategic decisions. Used for contract injection and quality guard activation.
+function requiresDecisionQualityContract(userInput: string): boolean {
+  return isHighStakesDecision(userInput) || isCompetitiveDecisionPrompt(userInput);
+}
+
+// Detects shallow synthesis patterns — weak-output markers that appear without both
+// (a) a strong bottom-line recommendation AND (b) a named dominant driver.
+// Returns isShallow=true only when weak markers are present AND the compensating signals are absent.
+function detectShallowSynthesis(output: string): { isShallow: boolean; markers: string[] } {
+  const markers: string[] = [];
+
+  // Pattern 1: bare unconditioned "it depends" (not followed by a specific condition clause)
+  if (
+    /\bit\s+depends\b/i.test(output) &&
+    !/\bit\s+depends\s+(on\s+)?(whether|how|what|if|when|your|the|his|her|which|where)\b/i.test(output)
+  ) {
+    markers.push("it_depends_unconditioned");
+  }
+
+  // Pattern 2: "pros and cons" / "weigh the pros and cons" without a decisive conclusion
+  // Presence alone is acceptable only if a clear bottom line follows
+  if (/\b(pros\s+and\s+cons|weigh(ing)?\s+(the\s+)?(pros|benefits|advantages)|advantages\s+and\s+disadvantages)\b/i.test(output)) {
+    markers.push("pros_and_cons");
+  }
+
+  // Pattern 3: deferral to user's own values/priorities as a substitute for recommendation
+  if (/\bconsider\s+your\s+(priorities|values|situation|circumstances|goals|risk\s+tolerance)\b/i.test(output)) {
+    markers.push("consider_your_priorities");
+  }
+
+  // Pattern 4: "ultimately you/only you decide" — abdication of recommendation
+  if (
+    /\bonly\s+you\s+(can\s+)?(decide|know|determine|make\s+this)\b/i.test(output) ||
+    /\b(ultimately|in the end).{0,50}\byou\b.{0,40}\b(decide|decision|call|choose|choice)\b/i.test(output)
+  ) {
+    markers.push("ultimately_you_decide");
+  }
+
+  // Pattern 5: "no clear answer" / "no one-size-fits-all"
+  if (
+    /\b(there['']?s|there is) no (clear|single|definitive|right|wrong|universal) answer\b/i.test(output) ||
+    /\bno one.?size.?fits.?all\b/i.test(output)
+  ) {
+    markers.push("no_clear_answer");
+  }
+
+  if (markers.length === 0) return { isShallow: false, markers: [] };
+
+  // Check whether a strong bottom line already exists
+  const hasStrongBottomLine =
+    /\b(my recommendation is|i recommend|the right call is|the correct (call|decision|choice) is|go with|do not proceed|don'?t proceed|you should (not|definitely|absolutely|strongly)|must (not|wait|proceed|act|do|avoid))\b/i.test(output) ||
+    /BOTTOM LINE[\s\S]{0,600}\b(must|should not|do not|don't|recommend|the right (call|choice|decision|move) is)\b/i.test(output) ||
+    /^.{0,300}\b(don'?t|do not|you must|stay|leave|quit|reject|accept|wait|proceed|go with)\b/i.test(output);
+
+  // Check whether a dominant driver is explicitly named
+  // Spec requires BOTH bottom line AND dominant driver for weak markers to be acceptable
+  const hasDominantDriver =
+    /\b(the dominant driver (is|here is)|the deciding (variable|factor|element) is|the decisive factor is|what tips this is|the single (most important|key|critical|decisive) factor (is|here)|what determines this is|the primary (reason|driver|factor) is)\b/i.test(output) ||
+    /\b(this (decision|call|choice) comes down to|the (real|fundamental|core) (question|constraint|issue) is)\b/i.test(output);
+
+  // Shallow only if lacking BOTH compensating signals
+  if (hasStrongBottomLine && hasDominantDriver) return { isShallow: false, markers: [] };
+
+  // If there is a strong bottom line but NO dominant driver, still flag (but with reduced markers)
+  if (hasStrongBottomLine && !hasDominantDriver) {
+    return { isShallow: true, markers: markers.concat(["missing_dominant_driver"]) };
+  }
+
+  return { isShallow: true, markers };
+}
+
+// Detects when uncertainty in the analysis has caused the bottom line to be weakened.
+// Spec requires: uncertainty → best recommendation + explicit uncertainty boundary, NOT a weaker bottom line.
+function detectConfidenceWeakening(output: string): boolean {
+  // Look for uncertainty language appearing close to the bottom line
+  const uncertaintyNearBottomLine = /BOTTOM LINE[\s\S]{0,400}\b(hard to say|difficult to (say|assess|determine)|can'?t (say|know|be certain|determine)|unclear|no way to know|impossible to (know|say|determine)|uncertain(ty)?|ambiguous)\b/i.test(output);
+
+  // Look for hedged bottom line patterns: recommendation immediately qualified into non-commitment
+  const hedgedBottomLine =
+    /BOTTOM LINE[^\n]*\b(it (may|might|could)|this (may|might|could)|possibly|perhaps|probably|likely|generally|in most cases)\b/i.test(output) ||
+    /BOTTOM LINE[^\n]*\b(hard to say|it depends|no clear|no definitive)\b/i.test(output);
+
+  return uncertaintyNearBottomLine || hedgedBottomLine;
+}
+
+// Checks whether the output contains at least one non-obvious insight signal.
+// The insight floor is the minimum bar for competitive decisional output.
+function hasInsightFloor(output: string): boolean {
+  const insightSignals: RegExp[] = [
+    /\bwhat most (people|advisors?|analysts?|models?|founders?|executives?) miss\b/i,
+    /\bcounter.?intuitive(ly)?\b/i,
+    /\b(hidden|overlooked|underrated|underestimated|underweighted)\s+(risk|cost|factor|driver|assumption|leverage|downside|danger|trap|dynamic)\b/i,
+    /\b(second.?order|second order)\s+(effect|consequence|impact|risk|implication)\b/i,
+    /\b(incentive\s+(mismatch|misalignment|trap|problem)|perverse\s+incentive)\b/i,
+    /\b(timing\s+(risk|trap|asymmetry|problem|issue))\b/i,
+    /\b(structural\s+(asymmetry|mismatch|trap|problem|issue|advantage|disadvantage))\b/i,
+    /\b(false\s+(tradeoff|dilemma|assumption|choice|comparison|framing|binary))\b/i,
+    /\bthe\s+(real|actual|true|underlying)\s+(question|issue|problem|risk|driver|factor|constraint)\s+(is|isn'?t|here\s+is)\b/i,
+    /\b(the\s+trap\s+(is|here)|the\s+paradox\s+(is|here))\b/i,
+    /\bwhat\s+(no one|nobody|people|most)\s+(tells?|warns?|mentions?|says?)\b/i,
+    /\b(everyone\s+assumes?|the\s+common\s+assumption\s+is|conventional wisdom\s+(is wrong|fails|misses))\b/i,
+    /\b(survivorship\s+bias|selection\s+bias|availability\s+heuristic|anchoring\s+bias)\b/i,
+    /\b(non.?obvious|not.?obvious)\s+(insight|risk|factor|point|issue|implication|consequence)\b/i,
+    /\b(misframed|the\s+framing\s+is (wrong|off)|wrong\s+question|asking the wrong)\b/i,
+    /\b(the\s+reason\s+(this|most|these|startups?|people)\s+(fail|work|succeed|struggle))\b/i,
+    /\b(asymmetric|asymmetry)\s+(risk|return|bet|downside|upside)\b/i,
+  ];
+  return insightSignals.some(p => p.test(output));
+}
+
+// Builds a targeted repair prompt for shallow synthesis (weak-output markers without a bottom line).
+function buildShallowSynthesisRepairPrompt(userInput: string, currentOutput: string, markers: string[]): string {
+  return `The current answer was flagged for SHALLOW SYNTHESIS. It contained weak-output markers (${markers.join(", ")}) without a clear bottom line and dominant-driver explanation. This is a quality failure that must be corrected.
+
+REQUIRED FIXES — the revised answer MUST:
+1. State a CLEAR BOTTOM LINE / DIRECT RECOMMENDATION in the BLOCK_CORE_READ section — no hedging, no deferral to the user's "priorities" or "values", no "only you can decide"
+2. Name the DOMINANT DRIVER — the single most important factor driving the decision and why it dominates
+3. If "it depends" appears: fully condition it — "it depends on X, and since X is true, the answer is Y" (or remove it)
+4. Remove or restructure any section that defers the decision back to the user without a recommendation
+
+PRESERVE all strong content already in the answer. ONLY fix the weak-pattern sections by adding or strengthening the bottom line and dominant driver explanation.
+
+ORIGINAL USER QUESTION:
+${userInput}
+
+CURRENT OUTPUT TO FIX (preserve strong content, fix weak compression):
+${currentOutput.slice(0, 4500)}
+
+Output ONLY the revised answer with all required structural markers: <!-- BLOCK_CORE_READ -->, <!-- /BLOCK_CORE_READ -->, <!-- BLOCK_FULL_ANALYSIS -->, <!-- /BLOCK_FULL_ANALYSIS -->, <!-- BLOCK_CONFIDENCE -->, <!-- /BLOCK_CONFIDENCE -->, <!-- BLOCK_DEEP_VIEW -->, <!-- /BLOCK_DEEP_VIEW -->.`;
+}
+
+// Builds a targeted repair prompt for the insight floor — outputs that contain no non-obvious insight.
+function buildInsightFloorRepairPrompt(userInput: string, currentOutput: string): string {
+  return `The current answer passed structural checks but FAILED THE INSIGHT FLOOR. It contains only obvious tradeoffs, surface-level reasoning, or restatements of the user's own framing. At least one non-obvious directional insight is required for a competitive decision answer.
+
+REQUIRED ADDITION — add at least ONE of these inside BLOCK_FULL_ANALYSIS or BLOCK_DEEP_VIEW:
+- SECOND-ORDER CONSEQUENCE: what happens after the immediate obvious outcome (the consequence of the consequence)
+- HIDDEN RISK: a specific risk the user is currently not weighing or is systematically underweighting
+- STRUCTURAL ASYMMETRY: one side of the decision is systematically over- or under-valued due to how it is framed
+- INCENTIVE MISMATCH: the incentives at play in the situation do not align with the user's stated goal
+- TIMING RISK: the timing assumption embedded in the question is wrong or more fragile than it appears
+- FALSE ASSUMPTION: something the user is implicitly assuming as true that is not — identify it explicitly
+- MISFRAMED COMPARISON: the user is comparing the wrong things, or the real question is different from the stated one
+
+CANNOT be satisfied by:
+- Generic wisdom or philosophical commentary
+- Restating the tradeoffs the user already named
+- "Only you can weigh this" or similar deferral
+
+PRESERVE ALL existing content. Add the non-obvious insight without removing anything already strong.
+
+ORIGINAL USER QUESTION:
+${userInput}
+
+CURRENT OUTPUT (add the required non-obvious insight):
+${currentOutput.slice(0, 4500)}
+
+Output ONLY the revised answer with all required structural markers: <!-- BLOCK_CORE_READ -->, <!-- /BLOCK_CORE_READ -->, <!-- BLOCK_FULL_ANALYSIS -->, <!-- /BLOCK_FULL_ANALYSIS -->, <!-- BLOCK_CONFIDENCE -->, <!-- /BLOCK_CONFIDENCE -->, <!-- BLOCK_DEEP_VIEW -->, <!-- /BLOCK_DEEP_VIEW -->.`;
+}
+
+// Task #648 — Expanded decisional scope: decisional OR strategic prompts both get the quality contract.
+// `isDecisionalShape` returns only "decisional" — this extends it to include strategic.
+function isDecisionalOrStrategicShape(shape: QuestionShape): boolean {
+  return shape === "decisional" || shape === "strategic";
+}
+
+// Builds a confidence calibration repair prompt.
+// Fires when uncertainty language appears near the bottom line, weakening the recommendation.
+function buildConfidenceCalibrationRepairPrompt(userInput: string, currentOutput: string): string {
+  return `The current answer was flagged for CONFIDENCE WEAKENING. Uncertainty language appeared near the bottom line, causing the recommendation to be hedged or non-committal. This violates the confidence calibration rule.
+
+THE RULE:
+- Under uncertainty, give the BEST CURRENT RECOMMENDATION based on available information — do NOT weaken the bottom line
+- State uncertainty ONLY in WHERE THIS GETS UNSTABLE and WHEN THE ANSWER CHANGES sections
+- The bottom line must remain direct and committed: "Do X" / "Do not do X" — not "It may be worth considering X" / "It depends but probably X"
+- If there is uncertainty, define the condition that would flip the decision — that is WHERE uncertainty belongs
+
+REQUIRED FIX:
+1. Strengthen the BOTTOM LINE in BLOCK_CORE_READ to be a direct, unhedged recommendation
+2. Move uncertainty language OUT of the bottom line and INTO the WHERE THIS GETS UNSTABLE or WHEN THE ANSWER CHANGES sub-sections
+3. Define the concrete flip condition in WHAT WOULD CHANGE THE ANSWER
+
+PRESERVE ALL substantive analysis content. Only fix the confidence calibration — strengthen the bottom line, relocate uncertainty language.
+
+ORIGINAL USER QUESTION:
+${userInput}
+
+CURRENT OUTPUT (fix confidence weakening in the bottom line):
+${currentOutput.slice(0, 4500)}
+
+Output ONLY the revised answer with all required structural markers: <!-- BLOCK_CORE_READ -->, <!-- /BLOCK_CORE_READ -->, <!-- BLOCK_FULL_ANALYSIS -->, <!-- /BLOCK_FULL_ANALYSIS -->, <!-- BLOCK_CONFIDENCE -->, <!-- /BLOCK_CONFIDENCE -->, <!-- BLOCK_DEEP_VIEW -->, <!-- /BLOCK_DEEP_VIEW -->.`;
+}
+
+// Applies decision quality guards sequentially:
+//   (1) Anti-weakness guard (shallow synthesis + missing dominant driver)
+//   (2) Confidence calibration guard (uncertainty weakening bottom line)
+//   (3) Insight floor check (no non-obvious insight present)
+// Each guard triggers a targeted re-synthesis call only when the check fails.
+async function applyDecisionQualityGuards(
+  output: string,
+  userInput: string,
+  systemPrompt: string
+): Promise<{ output: string; tokens: { prompt: number; completion: number }; antiWeaknessTriggered: boolean; confidenceCalibrationTriggered: boolean; insightFloorTriggered: boolean }> {
+  let currentOutput = output;
+  let totalPrompt = 0;
+  let totalCompletion = 0;
+  let antiWeaknessTriggered = false;
+  let confidenceCalibrationTriggered = false;
+  let insightFloorTriggered = false;
+
+  // Guard 1: Anti-weakness check (shallow patterns + missing dominant driver)
+  const weaknessCheck = detectShallowSynthesis(currentOutput);
+  if (weaknessCheck.isShallow) {
+    console.log(`[QUALITY-GUARDS] Anti-weakness guard triggered. Markers: ${weaknessCheck.markers.join(", ")}`);
+    antiWeaknessTriggered = true;
+    const repairPrompt = buildShallowSynthesisRepairPrompt(userInput, currentOutput, weaknessCheck.markers);
+    try {
+      const repaired = await callSynthesis(repairPrompt, systemPrompt, 5000, 90_000);
+      if (repaired.output && repaired.output.trim().length >= currentOutput.trim().length * 0.4) {
+        currentOutput = repaired.output;
+        console.log(`[QUALITY-GUARDS] Anti-weakness repair complete (${currentOutput.trim().length} chars)`);
+      } else {
+        console.warn(`[QUALITY-GUARDS] Anti-weakness repair output too short — keeping original`);
+      }
+      totalPrompt += repaired.promptTokens;
+      totalCompletion += repaired.completionTokens;
+    } catch (err) {
+      console.error(`[QUALITY-GUARDS] Anti-weakness repair failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  // Guard 2: Confidence calibration check (uncertainty weakening the bottom line)
+  if (detectConfidenceWeakening(currentOutput)) {
+    console.log(`[QUALITY-GUARDS] Confidence weakening detected — triggering calibration repair`);
+    confidenceCalibrationTriggered = true;
+    const calibrationPrompt = buildConfidenceCalibrationRepairPrompt(userInput, currentOutput);
+    try {
+      const calibrated = await callSynthesis(calibrationPrompt, systemPrompt, 5000, 90_000);
+      if (calibrated.output && calibrated.output.trim().length >= currentOutput.trim().length * 0.4) {
+        currentOutput = calibrated.output;
+        console.log(`[QUALITY-GUARDS] Confidence calibration repair complete (${currentOutput.trim().length} chars)`);
+      } else {
+        console.warn(`[QUALITY-GUARDS] Confidence calibration repair output too short — keeping original`);
+      }
+      totalPrompt += calibrated.promptTokens;
+      totalCompletion += calibrated.completionTokens;
+    } catch (err) {
+      console.error(`[QUALITY-GUARDS] Confidence calibration repair failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  // Guard 3: Insight floor check (no non-obvious insight present)
+  if (!hasInsightFloor(currentOutput)) {
+    console.log(`[QUALITY-GUARDS] Insight floor not met — triggering insight injection`);
+    insightFloorTriggered = true;
+    const insightPrompt = buildInsightFloorRepairPrompt(userInput, currentOutput);
+    try {
+      const withInsight = await callSynthesis(insightPrompt, systemPrompt, 5000, 90_000);
+      if (withInsight.output && withInsight.output.trim().length >= currentOutput.trim().length * 0.4) {
+        currentOutput = withInsight.output;
+        console.log(`[QUALITY-GUARDS] Insight floor repair complete (${currentOutput.trim().length} chars)`);
+      } else {
+        console.warn(`[QUALITY-GUARDS] Insight floor repair output too short — keeping original`);
+      }
+      totalPrompt += withInsight.promptTokens;
+      totalCompletion += withInsight.completionTokens;
+    } catch (err) {
+      console.error(`[QUALITY-GUARDS] Insight floor repair failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  return {
+    output: currentOutput,
+    tokens: { prompt: totalPrompt, completion: totalCompletion },
+    antiWeaknessTriggered,
+    confidenceCalibrationTriggered,
+    insightFloorTriggered,
+  };
+}
+
 function buildSynthesisPrompt(input: SynthesisInput): string {
   const phaseContent = input.phaseOutputs
     .map(p => p.output)
@@ -1537,6 +1943,15 @@ function buildSynthesisPrompt(input: SynthesisInput): string {
   const questionShape = classifyQuestionShape(input.originalUserInput);
   const formatDirective = buildFormatDirective(questionShape);
 
+  // Task #648: Inject HIGH_STAKES_DECISION_CONTRACT for high-stakes decisional OR strategic prompts.
+  // Ethics route is excluded — it has its own format contract.
+  const decisionContract =
+    isDecisionalOrStrategicShape(questionShape) &&
+    input.routeProfile !== "decision_ethics_tradeoff" &&
+    requiresDecisionQualityContract(input.originalUserInput)
+      ? "\n" + HIGH_STAKES_DECISION_CONTRACT + "\n"
+      : "";
+
   return `${FIDELITY_CORE}
 
 ${QUESTION_SHAPE_RULES}
@@ -1548,7 +1963,7 @@ ${PRIORITY_ENFORCEMENT}
 ${ANTI_GENERIC_FILTER}
 
 ${SYNTHESIS_QUALITY_ENFORCEMENT}
-${domainBoundary}
+${decisionContract}${domainBoundary}
 ORIGINAL USER QUESTION:
 ${input.originalUserInput}
 
@@ -1668,7 +2083,16 @@ function buildReducedSynthesisPrompt(input: SynthesisInput): string {
 
   const interactionBlock = buildInteractionWeighting(input.interactionSignal);
   const questionShape = classifyQuestionShape(input.originalUserInput);
+  // Task #639 Bug 2: Same ethics route override as buildSynthesisPrompt.
   const formatDirective = buildFormatDirective(questionShape);
+
+  // Task #648: Inject HIGH_STAKES_DECISION_CONTRACT for high-stakes decisional OR strategic prompts.
+  const decisionContract =
+    isDecisionalOrStrategicShape(questionShape) &&
+    input.routeProfile !== "decision_ethics_tradeoff" &&
+    requiresDecisionQualityContract(input.originalUserInput)
+      ? "\n" + HIGH_STAKES_DECISION_CONTRACT + "\n"
+      : "";
 
   return `${FIDELITY_CORE}
 
@@ -1681,7 +2105,7 @@ ${PRIORITY_ENFORCEMENT}
 ${ANTI_GENERIC_FILTER}
 
 ${SYNTHESIS_QUALITY_ENFORCEMENT}
-
+${decisionContract}
 ORIGINAL USER QUESTION:
 ${input.originalUserInput}
 
@@ -5482,6 +5906,39 @@ async function applyFinalIntentGuard(
       }
     } else {
       console.log(`[SYNTHESIS] Skipping hard override and decision stack — question shape is "${questionShape}" (not decisional)`);
+    }
+  }
+
+  // Task #648 — Apply decision quality guards for high-stakes decisional prompts.
+  // These run AFTER the decision stack and BEFORE canonical shell validation so that:
+  // (1) anti-weakness guard can repair shallow bottom lines
+  // (2) insight floor check can inject non-obvious insights
+  // The canonical shell repair below will then validate block structure of any repaired output.
+  if (
+    currentResult.synthesizedOutput &&
+    routeProfile !== "express" &&
+    routeProfile !== "decision_ethics_tradeoff" &&
+    isDecisionalOrStrategicShape(questionShape) &&
+    requiresDecisionQualityContract(userInput)
+  ) {
+    console.log(`[QUALITY-GUARDS] High-stakes ${questionShape} prompt detected — running decision quality guards`);
+    const guardResult = await applyDecisionQualityGuards(
+      currentResult.synthesizedOutput,
+      userInput,
+      systemPrompt
+    );
+    if (guardResult.antiWeaknessTriggered || guardResult.confidenceCalibrationTriggered || guardResult.insightFloorTriggered) {
+      currentResult = {
+        ...currentResult,
+        synthesizedOutput: guardResult.output,
+        tokenUsage: {
+          prompt: currentResult.tokenUsage.prompt + guardResult.tokens.prompt,
+          completion: currentResult.tokenUsage.completion + guardResult.tokens.completion,
+        },
+      };
+      console.log(`[QUALITY-GUARDS] Decision quality guards applied (antiWeakness=${guardResult.antiWeaknessTriggered}, confidenceCalibration=${guardResult.confidenceCalibrationTriggered}, insightFloor=${guardResult.insightFloorTriggered})`);
+    } else {
+      console.log(`[QUALITY-GUARDS] Decision quality guards passed — output meets all three checks`);
     }
   }
 

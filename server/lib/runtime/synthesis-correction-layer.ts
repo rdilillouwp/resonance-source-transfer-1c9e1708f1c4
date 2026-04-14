@@ -166,7 +166,51 @@ const GENERIC_PHRASES = [
   "it is safer",
   "more stable",
   "usually",
+  // Task #648 — Anti-weakness patterns: shallow decision-abdication phrases
+  "consider your priorities",
+  "consider your values",
+  "consider your situation",
+  "only you can decide",
+  "only you can know",
+  "only you can determine",
+  "ultimately only you",
+  "there's no clear answer",
+  "there is no clear answer",
+  "there's no right answer",
+  "there is no right answer",
+  "no one-size-fits-all",
+  "no one size fits all",
 ];
+
+// Task #648 — Insight content preservation.
+// These patterns identify sentences containing non-obvious insight content (Element 4 of the
+// HIGH_STAKES_DECISION_CONTRACT: "What Most People Miss"). When present, these sentences must
+// NOT be stripped by stripBannedPhrases or flagged as generic by containsGenericPhrase.
+// The correction layer filters structured decision fields (why, primaryRisk, etc.) — insight
+// content appearing in BLOCK_FULL_ANALYSIS or BLOCK_DEEP_VIEW passes through separately.
+// This whitelist protects the rare case where insight phrases appear in parsed structured fields.
+const INSIGHT_PRESERVED_PATTERNS: RegExp[] = [
+  /\bwhat most (people|advisors?|analysts?|models?|founders?|executives?) miss\b/i,
+  /\bcounter.?intuitive(ly)?\b/i,
+  /\b(hidden|overlooked|underrated|underestimated|underweighted)\s+(risk|cost|factor|driver|assumption|leverage|downside|danger|trap|dynamic)\b/i,
+  /\b(second.?order|second order)\s+(effect|consequence|impact|risk|implication)\b/i,
+  /\b(incentive\s+(mismatch|misalignment|trap|problem)|perverse\s+incentive)\b/i,
+  /\b(timing\s+(risk|trap|asymmetry|problem|issue))\b/i,
+  /\b(structural\s+(asymmetry|mismatch|trap|problem|issue|advantage|disadvantage))\b/i,
+  /\b(false\s+(tradeoff|dilemma|assumption|choice|comparison|framing|binary))\b/i,
+  /\bthe\s+(real|actual|true|underlying)\s+(question|issue|problem|risk|driver|factor|constraint)\s+(is|isn'?t|here\s+is)\b/i,
+  /\b(the\s+trap\s+(is|here)|the\s+paradox\s+(is|here))\b/i,
+  /\bwhat\s+(no one|nobody|people|most)\s+(tells?|warns?|mentions?|says?)\b/i,
+  /\b(misframed|the\s+framing\s+is (wrong|off)|wrong\s+question|asking the wrong)\b/i,
+  /\b(asymmetric|asymmetry)\s+(risk|return|bet|downside|upside)\b/i,
+  /\b(survivorship\s+bias|selection\s+bias|availability\s+heuristic|anchoring\s+bias)\b/i,
+  /\b(non.?obvious|not.?obvious)\s+(insight|risk|factor|point|issue|implication|consequence)\b/i,
+];
+
+// Returns true if the text contains non-obvious insight content that must be preserved.
+function containsInsightContent(text: string): boolean {
+  return INSIGHT_PRESERVED_PATTERNS.some(p => p.test(text));
+}
 
 const REVERSAL_BANNED_WORDS = [
   "significant",
@@ -297,14 +341,18 @@ function stripBannedPhrases(text: string): string {
     if (regex.test(result)) {
       const sentences = result.split(/(?<=\.)\s+/);
       const phraseRegex = new RegExp(phrase, "gi");
-      result = sentences.filter(s => !phraseRegex.test(s)).join(" ");
+      // Task #648: Preserve sentences containing non-obvious insight content (Element 4 of
+      // HIGH_STAKES_DECISION_CONTRACT). Even if they contain a banned phrase incidentally,
+      // insight-bearing sentences must not be stripped.
+      result = sentences.filter(s => !phraseRegex.test(s) || containsInsightContent(s)).join(" ");
     }
   }
 
   for (const pattern of SENTENCE_KILL_PATTERNS) {
     if (pattern.test(result)) {
       const sentences = result.split(/(?<=\.)\s+/);
-      result = sentences.filter(s => !pattern.test(s)).join(" ");
+      // Task #648: Same insight preservation — do not strip insight-bearing sentences via SENTENCE_KILL_PATTERNS.
+      result = sentences.filter(s => !pattern.test(s) || containsInsightContent(s)).join(" ");
     }
   }
 
@@ -335,8 +383,63 @@ function containsBannedPhrase(text: string): boolean {
   return false;
 }
 
+// Task #648 — All decision-abdication / weak-output patterns that must ALWAYS trigger correction.
+// These are NEVER bypassed by insight content — a synthesis output containing any of these strings
+// has failed the anti-weakness requirement regardless of what else it says.
+// This includes: unconditioned "it depends", pros/cons without a decisive conclusion,
+// decision-deferral language, and absence-of-answer patterns.
+const ANTI_WEAKNESS_ALWAYS_TRIGGER = new Set([
+  // Bare "it depends" — synthesis output should never end here; conditioned variants are caught
+  // by the shallow synthesis guard, but bare presence in correction-layer field output is always weak.
+  "it depends",
+  // Pros-and-cons presentation without a decisive bottom line
+  "pros and cons",
+  "pros & cons",
+  "weigh the pros",
+  "advantages and disadvantages",
+  "advantages & disadvantages",
+  // Decision deferral: consider-your-X family
+  "consider your priorities",
+  "consider your values",
+  "consider your situation",
+  "consider your goals",
+  "consider your needs",
+  "consider your circumstances",
+  // Decision deferral: only-you-can family
+  "only you can decide",
+  "only you can know",
+  "only you can determine",
+  "ultimately only you",
+  "you're the only one",
+  "you are the only one",
+  // No-answer / no-clear-answer family
+  "there's no clear answer",
+  "there is no clear answer",
+  "there's no right answer",
+  "there is no right answer",
+  "there is no single answer",
+  "there's no single answer",
+  "there is no perfect answer",
+  "there's no perfect answer",
+  "no one-size-fits-all",
+  "no one size fits all",
+  "every situation is different",
+  "every situation is unique",
+]);
+
 function containsGenericPhrase(text: string): boolean {
   const lower = text.toLowerCase();
+
+  // Anti-weakness phrases: always trigger correction — NOT bypassed by insight content.
+  // A field containing "The timing risk here is typically underweighted, and ultimately only you can decide"
+  // must still be flagged because "ultimately only you can decide" is a decision-abdication pattern.
+  if ([...ANTI_WEAKNESS_ALWAYS_TRIGGER].some(p => lower.includes(p))) return true;
+
+  // Task #648: For other generic phrases (e.g., "typically", "generally", "in general"),
+  // allow them through when the text contains non-obvious insight content.
+  // Example: "The timing risk here is typically underestimated" should NOT be flagged as generic.
+  if (containsInsightContent(text)) return false;
+
   return GENERIC_PHRASES.some(gp => lower.includes(gp.toLowerCase()));
 }
 
