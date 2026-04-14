@@ -38,6 +38,8 @@ function baseSnapshot(overrides: Partial<TerminalTruthSnapshot> = {}): TerminalT
     isFallbackDelivered: false,
     terminalClass: TerminalClass.HEALTHY_COMPLETED,
     benchmarkEligible: true,
+    certificationStatus: "certified",
+    releaseStatus: "released",
     finalPublicAnswerSource: "canonical_synthesized_output",
     hasDegradedPhases: false,
     initialDeliveryAttemptAt: 1700000000000,
@@ -102,6 +104,49 @@ describe("validateSnapshotFields", () => {
     const result = validateSnapshotFields(baseSnapshot({ terminalClass: "MADE_UP_CLASS" as any }));
     expect(result.valid).toBe(false);
     expect(result.typeErrors.join()).toMatch(/terminalClass/);
+  });
+
+  it("rejects an invalid certificationStatus value", () => {
+    const result = validateSnapshotFields(baseSnapshot({ certificationStatus: "maybe" as any }));
+    expect(result.valid).toBe(false);
+    expect(result.typeErrors.join()).toMatch(/certificationStatus/);
+  });
+
+  it("rejects an invalid releaseStatus value", () => {
+    const result = validateSnapshotFields(baseSnapshot({ releaseStatus: "pending" as any }));
+    expect(result.valid).toBe(false);
+    expect(result.typeErrors.join()).toMatch(/releaseStatus/);
+  });
+
+  it("rejects a snapshot missing certificationStatus", () => {
+    const candidate = { ...baseSnapshot() } as Partial<TerminalTruthSnapshot>;
+    delete (candidate as any).certificationStatus;
+    const result = validateSnapshotFields(candidate);
+    expect(result.valid).toBe(false);
+    expect(result.missingFields).toContain("certificationStatus");
+  });
+
+  it("rejects a snapshot missing releaseStatus", () => {
+    const candidate = { ...baseSnapshot() } as Partial<TerminalTruthSnapshot>;
+    delete (candidate as any).releaseStatus;
+    const result = validateSnapshotFields(candidate);
+    expect(result.valid).toBe(false);
+    expect(result.missingFields).toContain("releaseStatus");
+  });
+
+  it("accepts certified+released for a HEALTHY_COMPLETED snapshot", () => {
+    const result = validateSnapshotFields(baseSnapshot({ certificationStatus: "certified", releaseStatus: "released" }));
+    expect(result.valid).toBe(true);
+  });
+
+  it("accepts uncertified+withheld for a DELIVERED_BUT_INCONSISTENT snapshot", () => {
+    const result = validateSnapshotFields(baseSnapshot({
+      terminalClass: TerminalClass.DELIVERED_BUT_INCONSISTENT,
+      certificationStatus: "uncertified",
+      releaseStatus: "withheld",
+      benchmarkEligible: false,
+    }));
+    expect(result.valid).toBe(true);
   });
 });
 
@@ -199,6 +244,21 @@ describe("detectForbiddenStateCombinations", () => {
         deliveryState: "delivered",
         terminalClass: TerminalClass.COMPLETED_WITH_QUALITY_DEFICIENCY,
       })
+    );
+    expect(result.hasForbiddenCombination).toBe(false);
+  });
+
+  it("detects COMBO_3: integrityScore>=100 AND deliveryState=missing (spec rule 4 — no exceptions)", () => {
+    const result = detectForbiddenStateCombinations(
+      baseSnapshot({ integrityScore: 100, deliveryState: "missing", finalPublicAnswerExists: false })
+    );
+    expect(result.hasForbiddenCombination).toBe(true);
+    expect(result.violationCode).toBe("COMBO_3");
+  });
+
+  it("COMBO_3 does NOT fire for deliveryState=complete with score=100 (not a failed delivery)", () => {
+    const result = detectForbiddenStateCombinations(
+      baseSnapshot({ integrityScore: 100, deliveryState: "complete", checkpointPassed: true })
     );
     expect(result.hasForbiddenCombination).toBe(false);
   });

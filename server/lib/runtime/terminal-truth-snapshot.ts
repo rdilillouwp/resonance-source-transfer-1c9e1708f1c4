@@ -207,6 +207,9 @@ const REQUIRED_SNAPSHOT_FIELDS: Array<keyof TerminalTruthSnapshot> = [
   "isFallbackDelivered",
   "benchmarkEligible",
   "hasDegradedPhases",
+  // Pre-computed report state fields — stored so consumers never re-derive them
+  "certificationStatus",
+  "releaseStatus",
 ];
 
 export interface SnapshotValidationResult {
@@ -257,6 +260,12 @@ export function validateSnapshotFields(candidate: Partial<TerminalTruthSnapshot>
   if (typeof candidate.integrityScore !== "number") {
     typeErrors.push("integrityScore must be a number");
   }
+  if (candidate.certificationStatus !== "certified" && candidate.certificationStatus !== "uncertified") {
+    typeErrors.push(`certificationStatus "${candidate.certificationStatus}" must be "certified" or "uncertified"`);
+  }
+  if (candidate.releaseStatus !== "released" && candidate.releaseStatus !== "advisory_only" && candidate.releaseStatus !== "withheld") {
+    typeErrors.push(`releaseStatus "${candidate.releaseStatus}" must be "released", "advisory_only", or "withheld"`);
+  }
 
   return {
     valid: missingFields.length === 0 && typeErrors.length === 0,
@@ -305,13 +314,15 @@ export function detectForbiddenStateCombinations(candidate: Partial<TerminalTrut
     };
   }
 
-  // Combo 3: perfect integrity score with a structural delivery failure
-  // (integrityScore = 100 is impossible if the delivery itself failed structurally)
-  if (typeof integrityScore === "number" && integrityScore >= 100 && deliveryState === "failed_structural") {
+  // Combo 3: perfect integrity score with any delivery failure
+  // Spec rule 4: "integrityScore = 100 AND deliveryState = FAILED has no 'unless explicitly allowed' exception"
+  // FAILED delivery states: failed_structural (structural pipeline failure) or missing (no output produced)
+  const isFailedDelivery = deliveryState === "failed_structural" || deliveryState === "missing";
+  if (typeof integrityScore === "number" && integrityScore >= 100 && isFailedDelivery) {
     return {
       hasForbiddenCombination: true,
       violationCode: "COMBO_3",
-      description: "integrityScore=100 AND deliveryState=failed_structural — impossible combination",
+      description: `integrityScore=100 AND deliveryState=${deliveryState} — perfect integrity is impossible when delivery failed (no exceptions)`,
     };
   }
 
@@ -410,9 +421,11 @@ function computeTerminalClass(input: TerminalClassInput): { terminalClass: Termi
     return { terminalClass: TerminalClass.DELIVERED_BUT_INCONSISTENT, forbiddenViolation: "COMBO_2: isDelivered=true AND checkpointPassed=false" };
   }
 
-  // Combo 3: perfect score with structural failure
-  if (integrityScore >= 100 && deliveryState === "failed_structural") {
-    return { terminalClass: TerminalClass.DELIVERED_BUT_INCONSISTENT, forbiddenViolation: "COMBO_3: integrityScore>=100 AND deliveryState=failed_structural" };
+  // Combo 3: perfect score with any delivery failure (spec rule 4: no exceptions)
+  // Matches detectForbiddenStateCombinations: failed_structural OR missing = forbidden with integrityScore=100
+  const isCombo3FailedDelivery = deliveryState === "failed_structural" || deliveryState === "missing";
+  if (integrityScore >= 100 && isCombo3FailedDelivery) {
+    return { terminalClass: TerminalClass.DELIVERED_BUT_INCONSISTENT, forbiddenViolation: `COMBO_3: integrityScore>=100 AND deliveryState=${deliveryState}` };
   }
 
   // Combo 4: blocking (non-advisory) completion truth failure on delivered session
