@@ -1346,7 +1346,12 @@ export default function SessionRunner() {
                     </div>
                     <div className="flex items-center gap-2">
                       <input
-                        type="email"
+                        type="text"
+                        inputMode="email"
+                        autoComplete="email"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
                         data-testid="input-notify-email-midrun"
                         placeholder="your@email.com"
                         value={notifyEmail}

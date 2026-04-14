@@ -643,7 +643,12 @@ export function AnalysisInProgressPanel({
                 </span>
               </div>
               <input
-                type="email"
+                type="text"
+                inputMode="email"
+                autoComplete="email"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
                 data-testid="input-notify-email-inline"
                 placeholder="your@email.com"
                 value={notifyEmail ?? ""}

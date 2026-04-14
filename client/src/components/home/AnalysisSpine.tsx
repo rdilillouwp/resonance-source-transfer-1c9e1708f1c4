@@ -458,7 +458,12 @@ export function AnalysisSpine({
                 </span>
               </div>
               <input
-                type="email"
+                type="text"
+                inputMode="email"
+                autoComplete="email"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
                 data-testid="spine-input-notify-email"
                 placeholder="your@email.com"
                 value={notifyEmail ?? ""}
