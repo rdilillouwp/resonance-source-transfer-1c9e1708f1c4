@@ -4804,6 +4804,82 @@ export async function registerRoutes(
     }
   });
 
+  // POST /api/sessions/:id/retry-synthesis
+  // User-accessible retry endpoint — requires session ownership (same auth model as status endpoint).
+  // Delegates to the same finalizeSession logic as the admin path, without rerunning baseline.
+  app.post("/api/sessions/:id/retry-synthesis", async (req, res) => {
+    try {
+      const { userSession, isAdmin: retryIsAdmin } = await getAuthorizedUserSession(req);
+      const sessionId = Number(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+
+      const session = await storage.getSession(sessionId);
+      const ownsRetrySession = retryIsAdmin
+        || (session?.userSessionId && userSession?.id === session.userSessionId)
+        || (session?.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
+      if (!session || !ownsRetrySession) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      if (session.status !== "failed") {
+        return res.status(400).json({ message: `Session status is "${session.status}". Only failed sessions can retry synthesis.` });
+      }
+
+      const userRetryLogs = await storage.getAuditLogs(sessionId);
+      const userPhasePassedLogs = userRetryLogs.filter(l => l.action === "phase_passed" && l.output);
+      if (userPhasePassedLogs.length === 0) {
+        return res.status(400).json({ message: "No completed phase outputs found. Cannot retry synthesis without phase data." });
+      }
+
+      const userInputLog = userRetryLogs.find(l => l.action === "session_input");
+      const retryUserInput = (userInputLog?.prompt || userInputLog?.output || "").slice(0, 50000);
+      if (!retryUserInput) {
+        return res.status(400).json({ message: "Cannot determine user input for session. Retry not possible." });
+      }
+
+      await storage.createAuditLog({
+        sessionId,
+        action: "synthesis_retry_initiated",
+        details: {
+          initiatedBy: retryIsAdmin ? "admin" : "owner",
+          phaseOutputCount: userPhasePassedLogs.length,
+          previousStandardError: (session.standardError || "").slice(0, 500),
+          timestamp: Date.now(),
+        },
+      });
+
+      await storage.updateSessionStatus(sessionId, "in_progress", session.currentPhaseIndex ?? -1);
+
+      (async () => {
+        try {
+          const { finalizeSession } = await import("./lib/runtime/phase-controller");
+          await finalizeSession(sessionId, retryUserInput);
+          await storage.createAuditLog({
+            sessionId,
+            action: "synthesis_retry_completed",
+            details: { success: true, timestamp: Date.now() },
+          });
+          console.log(`[RETRY-SYNTHESIS] Session ${sessionId}: Owner retry completed`);
+        } catch (retryErr: unknown) {
+          const retryErrMsg = retryErr instanceof Error ? retryErr.message : String(retryErr);
+          console.error(`[RETRY-SYNTHESIS] Session ${sessionId}: Owner retry failed:`, retryErrMsg);
+          await storage.createAuditLog({
+            sessionId,
+            action: "synthesis_retry_failed",
+            details: { error: retryErrMsg.slice(0, 1000), timestamp: Date.now() },
+          }).catch(() => {});
+          await storage.updateSessionStatus(sessionId, "failed", session.currentPhaseIndex ?? -1).catch(() => {});
+          await storage.updateSessionStandardError(sessionId, `RETRY_SYNTHESIS_FAILURE: ${retryErrMsg.slice(0, 500)}`).catch(() => {});
+        }
+      })();
+
+      res.json({ started: true, sessionId, phaseOutputCount: userPhasePassedLogs.length, message: "Synthesis retry initiated. Poll the session status to track progress." });
+    } catch (err: any) {
+      logApiError(req, err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
   app.get("/api/admin/sessions/stuck", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;
@@ -14067,6 +14143,17 @@ Be specific about content differences, not process details. Do not mention inter
             .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
           if (lastPassedLog?.output) return lastPassedLog.output.slice(0, 8000);
           return null;
+        })(),
+        // emergencyFallbackLabel: explicit provenance label for the fallback source.
+        // "Emergency Summary"      — explicitly generated emergency fallback (audit action)
+        // "Recovered Partial Output" — last completed phase output recovered after failure
+        // "Fallback Output"        — any other recovered artifact
+        emergencyFallbackLabel: (() => {
+          if (status !== "failed") return null;
+          if (logs.some(l => l.action === "emergency_fallback_generated")) return "Emergency Summary";
+          const hasPhaseOutput = logs.some(l => l.action === "phase_passed" && l.output && l.output.length > 50);
+          if (hasPhaseOutput) return "Recovered Partial Output";
+          return "Fallback Output";
         })(),
       };
 

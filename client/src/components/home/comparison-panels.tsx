@@ -168,7 +168,8 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
 
   const retrySynthesisMutation = useMutation({
     mutationFn: async () => {
-      const res = await apiRequest("POST", `/api/admin/sessions/${sessionId}/retry-synthesis`);
+      // Use user-accessible endpoint (validates ownership server-side).
+      const res = await apiRequest("POST", `/api/sessions/${sessionId}/retry-synthesis`);
       return res.json();
     },
     onSuccess: () => {
@@ -436,9 +437,16 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                     <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: "rgba(0,229,255,0.90)" }} />
                     <div>
                       <span className="text-[12px] font-semibold" style={{ color: "rgba(0,229,255,0.92)" }}>Final analysis ready</span>
-                      <span className="text-[10px] font-mono ml-2" style={{ color: "rgba(255,255,255,0.35)" }}>
-                        A standard AI response is shown alongside for comparison.
-                      </span>
+                      {status?.standardOutput ? (
+                        <span className="text-[10px] font-mono ml-2" style={{ color: "rgba(255,255,255,0.35)" }}>
+                          A standard AI response is shown alongside for comparison.
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-mono ml-2 flex items-center gap-1" style={{ color: "rgba(245,158,11,0.65)" }} data-testid="banner-baseline-failed">
+                          <AlertTriangle className="w-3 h-3 shrink-0 inline" />
+                          Baseline generation failed — standard AI response unavailable.
+                        </span>
+                      )}
                     </div>
                   </div>
                   <pre className="text-[12.5px] font-mono text-white/75 whitespace-pre-wrap break-words leading-relaxed flex-1">{cleanOutput}</pre>
@@ -479,8 +487,10 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               const synthFailed = status?.synthesisPassed === false;
               const baselineAvailable = !!status?.standardOutput;
               const emergencyOutput = status?.emergencyFallbackOutput;
+              const emergencyLabel = status?.emergencyFallbackLabel ?? "Fallback Output";
               const failureReason = status?.synthesisFailureReason;
-              const canRetry = isAdmin && phasesCompleted > 0 && sessionId !== null;
+              // Retry is available to any session owner (server validates ownership).
+              const canRetry = phasesCompleted > 0 && sessionId !== null;
 
               // Four failure states (in priority order):
               // 1. All phases completed + synthesis explicitly failed → retry is possible
@@ -544,11 +554,11 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                     <div className="flex-1 min-h-0 overflow-hidden flex flex-col gap-2">
                       <div className="flex items-center gap-2 px-2 py-1 rounded" style={{ background: "rgba(245,158,11,0.06)", border: "1px solid rgba(245,158,11,0.20)" }} data-testid="banner-fallback-provenance">
                         <AlertTriangle className="w-3 h-3 shrink-0" style={{ color: "rgba(245,158,11,0.70)" }} />
-                        <span className="text-[10px] font-mono font-semibold uppercase tracking-wider" style={{ color: "rgba(245,158,11,0.75)" }}>
-                          Recovered Partial Output
+                        <span className="text-[10px] font-mono font-semibold uppercase tracking-wider" style={{ color: "rgba(245,158,11,0.75)" }} data-testid="text-fallback-label">
+                          {emergencyLabel}
                         </span>
                         <span className="text-[10px] font-mono ml-1" style={{ color: "rgba(255,255,255,0.30)" }}>
-                          — last completed phase · not final synthesis
+                          — not final synthesis
                         </span>
                       </div>
                       <pre className="text-[11px] font-mono text-white/55 whitespace-pre-wrap break-words leading-relaxed flex-1 overflow-y-auto max-h-64" data-testid="text-fallback-output">

@@ -449,20 +449,31 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                         </div>
                       </TableCell>
                       <TableCell className="hidden md:table-cell" data-testid={`cell-failure-reason-${session.id}`}>
-                        {(session.status === "failed" || session.status === "hardlocked") && failureReasons?.[session.id] ? (
-                          <TooltipProvider>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <div className="flex items-center gap-1 max-w-[200px]">
-                                  <AlertTriangle className="w-3 h-3 shrink-0 text-destructive" />
-                                  <span className="text-xs text-muted-foreground truncate">{failureReasons[session.id]}</span>
-                                </div>
-                              </TooltipTrigger>
-                              <TooltipContent side="top" className="max-w-[min(400px,90vw)] text-xs">
-                                {failureReasons[session.id]}
-                              </TooltipContent>
-                            </Tooltip>
-                          </TooltipProvider>
+                        {(session.status === "failed" || session.status === "hardlocked") ? (
+                          <div className="flex flex-col gap-1">
+                            {(session as any).standardError?.startsWith("SYNTHESIS_FAILURE:") || (session as any).standardError?.startsWith("RETRY_SYNTHESIS_FAILURE:") ? (
+                              <Badge variant="outline" className="text-xs px-1 py-0 h-4 w-fit border-amber-500/40 text-amber-400 bg-amber-950/30" data-testid={`badge-synth-fail-${session.id}`}>
+                                SYNTHESIS FAILED
+                              </Badge>
+                            ) : null}
+                            {failureReasons?.[session.id] ? (
+                              <TooltipProvider>
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <div className="flex items-center gap-1 max-w-[200px]">
+                                      <AlertTriangle className="w-3 h-3 shrink-0 text-destructive" />
+                                      <span className="text-xs text-muted-foreground truncate">{failureReasons[session.id]}</span>
+                                    </div>
+                                  </TooltipTrigger>
+                                  <TooltipContent side="top" className="max-w-[min(400px,90vw)] text-xs">
+                                    {failureReasons[session.id]}
+                                  </TooltipContent>
+                                </Tooltip>
+                              </TooltipProvider>
+                            ) : !((session as any).standardError?.startsWith("SYNTHESIS_FAILURE:") || (session as any).standardError?.startsWith("RETRY_SYNTHESIS_FAILURE:")) ? (
+                              <span className="text-muted-foreground/30">-</span>
+                            ) : null}
+                          </div>
                         ) : (
                           <span className="text-muted-foreground/30">-</span>
                         )}
