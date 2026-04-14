@@ -135,6 +135,9 @@ const SESSION_STATUS_ALLOWED_KEYS = new Set([
   "reportSummary",
   "finalPublicAnswerSource",
   "finalPublicAnswerResolverVersion",
+  "synthesisFailureReason",
+  "emergencyFallbackOutput",
+  "emergencyFallbackLabel",
 ]);
 
 const OBJECTIVE_SCORES_ALLOWED_KEYS = new Set([
