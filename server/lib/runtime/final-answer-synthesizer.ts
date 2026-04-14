@@ -6983,7 +6983,7 @@ export async function synthesizeRecoveryScenario(params: {
   const systemPrompt = [
     "You are a decision synthesis engine. You receive a user's decision question, a full analysis for one scenario (Scenario A), and must generate a complete, standalone decision analysis for an alternative scenario (Scenario B).",
     "",
-    "Your output must follow the exact same structural format as Scenario A (Decision, Why This Is the Right Call, Main Risk, What To Do Next). Be specific to the alternative option. Do not reference Scenario A in your output — this is a standalone analysis.",
+    "Your output must follow the exact same structural format as Scenario A (Decision, Why This Is the Right Call, Main Risk, Confidence, What To Do Next). Be specific to the alternative option. Do not reference Scenario A in your output — this is a standalone analysis.",
     "",
     "Write as if producing the primary recommendation for this scenario. Be direct, concrete, and decisive.",
   ].join("\n");
@@ -7008,6 +7008,9 @@ export async function synthesizeRecoveryScenario(params: {
     "",
     "Main Risk",
     "[State the primary risk for this path]",
+    "",
+    "Confidence",
+    "[State your confidence level and the basis for it — e.g. High / Medium / Low and why]",
     "",
     "What To Do Next",
     "[Concrete immediate action for this path]",
