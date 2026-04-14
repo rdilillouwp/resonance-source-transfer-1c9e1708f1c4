@@ -204,6 +204,8 @@ export interface IStorage {
   updateSessionFinalizationStatus(sessionId: number, finalStatus: string, outputStatus: string, failureReason: string | null): Promise<void>;
   // Task #650: Terminal Truth Contract
   persistTerminalTruthSnapshot(sessionId: number, snapshot: Record<string, unknown>): Promise<void>;
+  /** Atomic conditional write: only writes if terminal_truth_snapshot IS NULL. Returns true if written, false if race. */
+  persistTerminalTruthSnapshotAtomic(sessionId: number, snapshot: Record<string, unknown>): Promise<boolean>;
   getTerminalTruthSnapshot(sessionId: number): Promise<Record<string, unknown> | null>;
   updateSnapshotStatus(sessionId: number, status: "pending" | "created"): Promise<void>;
   updateSessionDisplayMode(sessionId: number, displayMode: string): Promise<void>;
@@ -2059,6 +2061,17 @@ export class DatabaseStorage implements IStorage {
     await db.update(sessions)
       .set({ terminalTruthSnapshot: snapshot, updatedAt: new Date() })
       .where(eq(sessions.id, sessionId));
+  }
+
+  async persistTerminalTruthSnapshotAtomic(sessionId: number, snapshot: Record<string, unknown>): Promise<boolean> {
+    // Atomic conditional write: only writes if terminal_truth_snapshot IS NULL.
+    // Returns true if the write succeeded (this process owns the snapshot).
+    // Returns false if another process already wrote it (concurrent race — caller must use existing snapshot).
+    const result = await db.update(sessions)
+      .set({ terminalTruthSnapshot: snapshot, snapshotStatus: "created", updatedAt: new Date() })
+      .where(and(eq(sessions.id, sessionId), sql`terminal_truth_snapshot IS NULL`))
+      .returning({ id: sessions.id });
+    return result.length > 0;
   }
 
   async getTerminalTruthSnapshot(sessionId: number): Promise<Record<string, unknown> | null> {

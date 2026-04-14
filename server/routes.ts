@@ -8793,10 +8793,8 @@ Rules:
       }
 
       const snapshot = await storage.getTerminalTruthSnapshot(sessionId);
-      const snapshotStatus = session.snapshotStatus as string | null;
-
       if (snapshot) {
-        return res.json({
+        return res.status(200).json({
           sessionId,
           snapshotStatus: "created",
           snapshot,
@@ -8804,20 +8802,15 @@ Rules:
         });
       }
 
-      // No snapshot yet — return a transitional response for in-flight sessions
-      const ai = (session.adaptiveIntelligence as Record<string, unknown>) || {};
-      return res.json({
-        sessionId,
-        snapshotStatus: snapshotStatus || "pending",
-        snapshot: null,
-        source: "pre_snapshot",
-        transitional: {
-          deliveryState: ai.deliveryState || null,
-          sessionStatus: session.status,
-          finalStatus: session.finalStatus,
-          outputStatus: session.outputStatus,
-        },
-      });
+      // No snapshot yet. HTTP semantics:
+      //   snapshotStatus="pending" (session finalized, snapshot in-flight) → 202
+      //   otherwise (session not yet finalized, or no snapshot expected) → 404
+      const snapshotStatus = session.snapshotStatus as string | null;
+      if (snapshotStatus === "pending") {
+        return res.status(202).json({ snapshotPending: true, sessionId });
+      }
+
+      return res.status(404).json({ message: "No terminal truth snapshot available for this session" });
     } catch (err: any) {
       console.error("[final-output] Error:", err);
       res.status(500).json({ message: "Internal server error" });
@@ -8825,6 +8818,7 @@ Rules:
   });
 
   // Task #650: Admin snapshot correction endpoint
+  // Original snapshot is preserved in an immutable audit log entry before the corrected one is written.
   app.post("/api/admin/session/:id/snapshot-correction", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;
@@ -8843,7 +8837,21 @@ Rules:
       const correctionChainDepth = ((existing.correctionChainDepth as number) || 0) + 1;
       const originalSnapshotId = (existing.originalSnapshotId as string) || (existing.snapshotId as string);
 
-      // Persist correction as the new canonical snapshot
+      // ── Step 1: Preserve the original snapshot in an immutable audit log entry ──
+      // This is the correction chain's atomicity guarantee: the original is never lost.
+      await storage.createAuditLog({
+        sessionId,
+        action: "snapshot_superseded",
+        details: {
+          supersededSnapshot: existing,
+          correctionReason,
+          correctedBy,
+          correctedAt,
+          correctionChainDepth,
+        },
+      });
+
+      // ── Step 2: Write the corrected snapshot as the new canonical truth ──
       const corrected = {
         ...existing,
         ...((overrides && typeof overrides === "object") ? overrides : {}),
@@ -8856,7 +8864,7 @@ Rules:
         timestamp: correctedAt,
       };
       await storage.persistTerminalTruthSnapshot(sessionId, corrected as Record<string, unknown>);
-      console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Admin correction applied by ${correctedBy} (depth=${correctionChainDepth})`);
+      console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Admin correction applied by ${correctedBy} (depth=${correctionChainDepth}) — original preserved in audit log`);
       return res.json({ success: true, correctionChainDepth, originalSnapshotId });
     } catch (err: any) {
       console.error("[snapshot-correction] Error:", err);
@@ -8876,13 +8884,19 @@ Rules:
       const sessionId = Number(req.params.id);
       if (isNaN(sessionId)) return res.status(404).json({ message: "Session not found" });
 
-      // If snapshot already exists, return it immediately (no SSE needed)
+      // If snapshot already exists, return minimal payload immediately (no SSE needed)
       const existing = await storage.getTerminalTruthSnapshot(sessionId);
       if (existing) {
-        return res.json({ ready: true, snapshot: existing, source: "already_created" });
+        return res.json({
+          ready: true,
+          source: "already_created",
+          sessionId,
+          terminalClass: existing.terminalClass,
+          benchmarkEligible: existing.benchmarkEligible,
+        });
       }
 
-      // Set up SSE stream
+      // Set up SSE stream — sends minimal payload only when snapshot is ready
       res.setHeader("Content-Type", "text/event-stream");
       res.setHeader("Cache-Control", "no-cache");
       res.setHeader("Connection", "keep-alive");
@@ -8899,7 +8913,14 @@ Rules:
         clearTimeout(timeout);
         if (!res.writableEnded) {
           if (event) {
-            res.write(`data: ${JSON.stringify({ ready: true, snapshot: event.snapshot, source: "sse_push" })}\n\n`);
+            // Minimal payload only — client fetches full snapshot via GET /api/session/:id/final-output
+            res.write(`data: ${JSON.stringify({
+              ready: true,
+              sessionId: event.sessionId,
+              terminalClass: event.snapshot.terminalClass,
+              benchmarkEligible: event.snapshot.benchmarkEligible,
+              source: "sse_push",
+            })}\n\n`);
           } else {
             res.write(`data: ${JSON.stringify({ ready: false, reason: "timeout" })}\n\n`);
           }

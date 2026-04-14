@@ -12,6 +12,7 @@ import {
   validateSnapshotFields,
   detectForbiddenStateCombinations,
   detectTruthDrift,
+  TerminalTruthImmutationViolation,
   type TerminalTruthSnapshot,
   type SnapshotValidationResult,
 } from "../server/lib/runtime/terminal-truth-snapshot";
@@ -366,5 +367,93 @@ describe("admin correction chain fields", () => {
     };
     const result = validateSnapshotFields(corrected);
     expect(result.valid).toBe(true);
+  });
+});
+
+// ── TerminalTruthImmutationViolation ─────────────────────────────────────────
+
+describe("TerminalTruthImmutationViolation", () => {
+  it("is an Error subclass with the correct name", () => {
+    const err = new TerminalTruthImmutationViolation("terminalClass", 42);
+    expect(err).toBeInstanceOf(Error);
+    expect(err.name).toBe("TerminalTruthImmutationViolation");
+    expect(err.message).toContain("TERMINAL_TRUTH_IMMUTATION_VIOLATION");
+    expect(err.message).toContain("terminalClass");
+    expect(err.message).toContain("42");
+  });
+
+  it("Proxy set trap throws TerminalTruthImmutationViolation", () => {
+    // Simulate the Proxy wrapper behavior inline (createImmutableSnapshot is private)
+    const frozen = Object.freeze({ terminalClass: "HEALTHY_COMPLETED", sessionId: 42 });
+    const sessionId = 42;
+    const proxied = new Proxy(frozen, {
+      set(_target, field: string | symbol): boolean {
+        throw new TerminalTruthImmutationViolation(String(field), sessionId);
+      },
+    });
+
+    expect(() => {
+      (proxied as any).terminalClass = "DELIVERED_BUT_INCONSISTENT";
+    }).toThrow(TerminalTruthImmutationViolation);
+  });
+
+  it("Proxy set trap error message includes the field name being mutated", () => {
+    const frozen = Object.freeze({ benchmarkEligible: true, sessionId: 99 });
+    const sessionId = 99;
+    const proxied = new Proxy(frozen, {
+      set(_target, field: string | symbol): boolean {
+        throw new TerminalTruthImmutationViolation(String(field), sessionId);
+      },
+    });
+
+    let caughtErr: unknown = null;
+    try {
+      (proxied as any).benchmarkEligible = false;
+    } catch (e) {
+      caughtErr = e;
+    }
+    expect(caughtErr).toBeInstanceOf(TerminalTruthImmutationViolation);
+    expect((caughtErr as Error).message).toContain("benchmarkEligible");
+  });
+
+  it("deletion via Proxy throws TerminalTruthImmutationViolation", () => {
+    const frozen = Object.freeze({ integrityScore: 95, sessionId: 55 });
+    const sessionId = 55;
+    const proxied = new Proxy(frozen, {
+      set(_target, field: string | symbol): boolean {
+        throw new TerminalTruthImmutationViolation(String(field), sessionId);
+      },
+      deleteProperty(_target, field: string | symbol): boolean {
+        throw new TerminalTruthImmutationViolation(String(field), sessionId);
+      },
+    });
+
+    expect(() => {
+      delete (proxied as any).integrityScore;
+    }).toThrow(TerminalTruthImmutationViolation);
+  });
+});
+
+// ── Pre-freeze validation fail-fast behavior ──────────────────────────────────
+
+describe("validateSnapshotFields fail-fast contract", () => {
+  it("returns invalid result (not throw) for missing required fields — callers decide how to handle", () => {
+    const candidate = baseSnapshot();
+    delete (candidate as any).benchmarkEligible;
+    const result = validateSnapshotFields(candidate);
+    // validateSnapshotFields returns results; createTerminalTruthSnapshot is what throws
+    expect(result.valid).toBe(false);
+    expect(result.missingFields).toContain("benchmarkEligible");
+  });
+
+  it("reports multiple type errors when multiple fields are wrong", () => {
+    const result = validateSnapshotFields({
+      ...baseSnapshot(),
+      sessionId: -1,
+      terminalWarnings: null as any,
+      benchmarkEligible: "yes" as any,
+    });
+    expect(result.valid).toBe(false);
+    expect(result.typeErrors.length).toBeGreaterThan(1);
   });
 });

@@ -101,6 +101,23 @@ export class TerminalTruthImmutationViolation extends Error {
   }
 }
 
+/**
+ * Creates an immutable Proxy around a frozen deep-clone of the candidate.
+ * Any attempt to set or delete a property throws TerminalTruthImmutationViolation.
+ * This is the only function that may produce a TerminalTruthSnapshot at runtime.
+ */
+function createImmutableSnapshot(candidate: TerminalTruthSnapshot, sessionId: number): TerminalTruthSnapshot {
+  const frozen = Object.freeze(structuredClone(candidate));
+  return new Proxy(frozen as TerminalTruthSnapshot, {
+    set(_target, field: string | symbol): boolean {
+      throw new TerminalTruthImmutationViolation(String(field), sessionId);
+    },
+    deleteProperty(_target, field: string | symbol): boolean {
+      throw new TerminalTruthImmutationViolation(String(field), sessionId);
+    },
+  });
+}
+
 // ── Pre-freeze field validator ───────────────────────────────────────────────
 
 const REQUIRED_SNAPSHOT_FIELDS: Array<keyof TerminalTruthSnapshot> = [
@@ -647,26 +664,18 @@ export async function createTerminalTruthSnapshot(
       candidate = result;
     }
 
-    // ── Pre-freeze field validation ──────────────────────────────────────
+    // ── Pre-freeze field validation (FAIL-FAST — throws on any invalid field) ──
     const validation = validateSnapshotFields(candidate);
     if (!validation.valid) {
       const violationMsg = [
         ...validation.missingFields.map(f => `missing: ${f}`),
         ...validation.typeErrors,
       ].join("; ");
-      console.error(`[TERMINAL-TRUTH] Session ${sessionId}: Pre-freeze validation FAILED — ${violationMsg}`);
-
-      // Never freeze an incomplete snapshot — downgrade to DELIVERED_BUT_INCONSISTENT
-      candidate = {
-        ...candidate,
-        terminalClass: TerminalClass.DELIVERED_BUT_INCONSISTENT,
-        benchmarkEligible: false,
-        forbiddenStateViolation: `Pre-freeze validation failed: ${violationMsg}`,
-        terminalWarnings: [...(candidate.terminalWarnings || []), `pre_freeze_validation_failed: ${violationMsg}`],
-      };
+      // Throw — outer catch handles fallback and writes DELIVERED_BUT_INCONSISTENT to DB
+      throw new Error(`Pre-freeze validation failed: ${violationMsg}`);
     }
 
-    // ── Forbidden state combination check ────────────────────────────────
+    // ── Forbidden state combination check (hard reclassification) ────────
     const forbidden = detectForbiddenStateCombinations(candidate);
     if (forbidden.hasForbiddenCombination) {
       console.error(`[TERMINAL-TRUTH] Session ${sessionId}: FORBIDDEN STATE COMBINATION — ${forbidden.violationCode}: ${forbidden.description}`);
@@ -676,23 +685,35 @@ export async function createTerminalTruthSnapshot(
         benchmarkEligible: false,
         forbiddenStateViolation: `${forbidden.violationCode}: ${forbidden.description}`,
       };
-      // Persist the forbidden state violation to DB for admin recovery
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      // Persist the forbidden state violation to DB for admin recovery (non-blocking)
+      storage.updateSessionAdaptiveIntelligence(sessionId, {
         terminalTruthForbiddenViolation: forbidden.violationCode,
         terminalTruthForbiddenDescription: forbidden.description,
+      }).catch(dbErr => {
+        console.warn(`[TERMINAL-TRUTH] Session ${sessionId}: Could not write forbidden violation to DB:`, dbErr);
       });
     }
 
-    // ── Freeze the snapshot (deep clone first, then freeze) ──────────────
-    const frozen = Object.freeze(structuredClone(candidate)) as TerminalTruthSnapshot;
+    // ── Freeze the snapshot — Proxy intercepts mutation and throws ─────────────
+    // createImmutableSnapshot: structuredClone + Object.freeze + Proxy(set→TerminalTruthImmutationViolation)
+    const frozen = createImmutableSnapshot(candidate, sessionId);
 
-    // ── Persist snapshot ─────────────────────────────────────────────────
-    await storage.persistTerminalTruthSnapshot(sessionId, frozen as unknown as Record<string, unknown>);
+    // ── Persist snapshot — atomic conditional write (only if no snapshot exists) ─
+    const written = await storage.persistTerminalTruthSnapshotAtomic(
+      sessionId,
+      frozen as unknown as Record<string, unknown>,
+    );
+    if (!written) {
+      // Another process wrote the snapshot first — this is a concurrent-write race.
+      // Return the already-persisted snapshot (idempotency guarantee).
+      console.warn(`[TERMINAL-TRUTH] Session ${sessionId}: Concurrent write race — another writer persisted snapshot first. Fetching persisted snapshot.`);
+      const persisted = await storage.getTerminalTruthSnapshot(sessionId);
+      if (persisted) return persisted as unknown as TerminalTruthSnapshot;
+      // If we still can't read it, fall through to error path
+      throw new Error("Concurrent write race: snapshot not readable after atomic write conflict");
+    }
 
-    // ── Mark snapshot as created ─────────────────────────────────────────
-    await storage.updateSnapshotStatus(sessionId, "created");
-
-    // ── Task #650/Task #20: Push notification — snapshot is now canonical truth ──
+    // ── Task #650/Task #20: Push notification — minimal payload only ──────────
     try {
       snapshotEvents.emitCreated(sessionId, frozen);
     } catch (evtErr) {
