@@ -1,5 +1,6 @@
 import { storage } from "../../storage";
 import { PROVIDER_DEFAULT_MODELS } from "./providers";
+import { withConcurrencyThrottle } from "./concurrency-throttle";
 
 export type ByokProvider = "anthropic" | "gemini";
 
@@ -39,57 +40,59 @@ export async function runByokBaseline(params: {
   const createdAt = new Date().toISOString();
 
   try {
-    if (provider === "anthropic") {
-      const model = PROVIDER_DEFAULT_MODELS.anthropic;
-      const response = await fetch("https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": apiKey,
-          "anthropic-version": "2023-06-01",
-        },
-        body: JSON.stringify({
-          model,
-          max_tokens: 8192,
-          messages: [{ role: "user", content: userInput }],
-        }),
-        signal: AbortSignal.timeout(30000),
-      });
+    return await withConcurrencyThrottle(async () => {
+      if (provider === "anthropic") {
+        const model = PROVIDER_DEFAULT_MODELS.anthropic;
+        const response = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-api-key": apiKey,
+            "anthropic-version": "2023-06-01",
+          },
+          body: JSON.stringify({
+            model,
+            max_tokens: 8192,
+            messages: [{ role: "user", content: userInput }],
+          }),
+          signal: AbortSignal.timeout(30000),
+        });
 
-      if (!response.ok) {
-        const errText = await response.text().catch(() => "");
-        throw new Error(`HTTP ${response.status}: ${errText.slice(0, 200)}`);
+        if (!response.ok) {
+          const errText = await response.text().catch(() => "");
+          throw new Error(`HTTP ${response.status}: ${errText.slice(0, 200)}`);
+        }
+
+        const data = await response.json();
+        const rawText: string = data?.content?.[0]?.text ?? "";
+        return { status: "ok" as const, provider, rawText, error: null, createdAt };
       }
 
-      const data = await response.json();
-      const rawText: string = data?.content?.[0]?.text ?? "";
-      return { status: "ok", provider, rawText, error: null, createdAt };
-    }
+      if (provider === "gemini") {
+        const model = PROVIDER_DEFAULT_MODELS.gemini;
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+        const response = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: userInput }] }],
+            generationConfig: { maxOutputTokens: 8192 },
+          }),
+          signal: AbortSignal.timeout(30000),
+        });
 
-    if (provider === "gemini") {
-      const model = PROVIDER_DEFAULT_MODELS.gemini;
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-      const response = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: userInput }] }],
-          generationConfig: { maxOutputTokens: 8192 },
-        }),
-        signal: AbortSignal.timeout(30000),
-      });
+        if (!response.ok) {
+          const errText = await response.text().catch(() => "");
+          throw new Error(`HTTP ${response.status}: ${errText.slice(0, 200)}`);
+        }
 
-      if (!response.ok) {
-        const errText = await response.text().catch(() => "");
-        throw new Error(`HTTP ${response.status}: ${errText.slice(0, 200)}`);
+        const data = await response.json();
+        const rawText: string = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+        return { status: "ok" as const, provider, rawText, error: null, createdAt };
       }
 
-      const data = await response.json();
-      const rawText: string = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-      return { status: "ok", provider, rawText, error: null, createdAt };
-    }
-
-    throw new Error(`Unsupported BYOK provider: ${provider}`);
+      throw new Error(`Unsupported BYOK provider: ${provider}`);
+    });
   } catch (err) {
     return {
       status: "failed",

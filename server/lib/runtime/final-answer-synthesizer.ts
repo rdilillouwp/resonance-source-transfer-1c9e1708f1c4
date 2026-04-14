@@ -2,6 +2,7 @@ import { callOpenAI } from "./providers/openai";
 import type { ModelCallResult } from "./providers/openai";
 import { callAnthropic } from "./providers/anthropic";
 import { resolveServerApiKey } from "./providers/index";
+import { withConcurrencyThrottle } from "./concurrency-throttle";
 import { getSynthesisBudget, mapLegacyTier, type GovernorTier, type SynthesisBudget } from "./execution-governor";
 import { NON_DISCLOSURE_LAYER } from "./non-disclosure-layer";
 import type { AdesRecoverySignal } from "./absolute-decision-enforcer";
@@ -2265,7 +2266,7 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
 
   try {
     const result = await Promise.race([
-      callOpenAI(messages, "gpt-4o", maxTokens),
+      withConcurrencyThrottle(() => callOpenAI(messages, "gpt-4o", maxTokens)),
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`Synthesis timed out after ${timeoutMs}ms`)), timeoutMs)),
     ]);
     return result;
@@ -2276,7 +2277,7 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
     if (!anthropicKey) throw openaiErr;
     try {
       const result = await Promise.race([
-        callAnthropic(messages, anthropicKey, "claude-sonnet-4-20250514"),
+        withConcurrencyThrottle(() => callAnthropic(messages, anthropicKey, "claude-sonnet-4-20250514")),
         new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`Anthropic synthesis timed out after ${timeoutMs}ms`)), timeoutMs)),
       ]);
       return result;
