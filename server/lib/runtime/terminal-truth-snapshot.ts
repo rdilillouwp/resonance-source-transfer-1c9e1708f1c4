@@ -354,7 +354,7 @@ export function detectForbiddenStateCombinations(candidate: Partial<TerminalTrut
 
 // ── Integrity score computation (mirrors certificate-generator.ts logic) ─────
 
-function computeSnapshotIntegrityScore(
+export function computeSnapshotIntegrityScore(
   sessionStatus: string,
   totalRetries: number,
   completedCount: number,
@@ -519,6 +519,26 @@ export interface TerminalTruthSnapshotSeedValues {
   checkpointPassed?: boolean;
   /** Unix timestamp of the initial delivery attempt. */
   deliveredAt?: number;
+  /** Whether synthesizedOutput was present at delivery time. */
+  synthesizedOutputExists?: boolean;
+  /** Completion truth result from ADES validation (null for non-decision sessions). */
+  completionTruthPassed?: boolean | null;
+  /** Whether the quality gate passed at delivery time. */
+  qualityGatePassed?: boolean;
+  /** Pre-computed integrity score from phase execution stats at delivery time. */
+  integrityScore?: number;
+  /** Total retries across all phase executions (captured before post-processing). */
+  totalRetries?: number;
+  /** Count of passed phase executions (captured before post-processing). */
+  completedCount?: number;
+  /** Route phase count (total phases in the route). */
+  routePhaseCount?: number;
+  /** External constraint retries count. */
+  totalExternalConstraintRetries?: number;
+  /** Infrastructure retries count. */
+  totalInfrastructureRetries?: number;
+  /** Whether any phase execution was degraded at delivery time. */
+  hasDegradedPhases?: boolean;
 }
 
 export async function buildTerminalTruthSnapshot(
@@ -552,22 +572,25 @@ export async function buildTerminalTruthSnapshot(
   const finalPublicAnswerExistsFromDB = typeof finalPublicAnswer === "string" && finalPublicAnswer.length > 0;
   const finalPublicAnswerExists = seed.finalPublicAnswerExists ?? finalPublicAnswerExistsFromDB;
 
-  // 3. synthesizedOutputExists — from DB
-  const synthesizedOutputExists = typeof session.synthesizedOutput === "string" && session.synthesizedOutput.length > 0;
+  // 3. synthesizedOutputExists — prefer seed value (in-memory at delivery time)
+  const synthesizedOutputExistsFromDB = typeof session.synthesizedOutput === "string" && session.synthesizedOutput.length > 0;
+  const synthesizedOutputExists = seed.synthesizedOutputExists ?? synthesizedOutputExistsFromDB;
 
   // 4. checkpointPassed — prefer seed value (from finalStatus at delivery time)
   const finalStatus = session.finalStatus || null;
   const checkpointPassedFromDB = finalStatus !== "failed" && finalStatus !== "hardlocked";
   const checkpointPassed = seed.checkpointPassed ?? checkpointPassedFromDB;
 
-  // 5. completionTruthPassed — from certificate truth gate
+  // 5. completionTruthPassed — prefer seed value; fall back to DB
   const completionTruthRecord = ai.completionTruth as Record<string, unknown> | undefined;
   const completionTruthVerdict = completionTruthRecord?.verdict as string | null | undefined;
   const decisionCompletionTruthPassed = ai.decisionCompletionTruthPassed;
-  const completionTruthPassed: boolean | null =
+  const completionTruthPassedFromDB: boolean | null =
     typeof decisionCompletionTruthPassed === "boolean" ? decisionCompletionTruthPassed : null;
+  const completionTruthPassed: boolean | null =
+    "completionTruthPassed" in seed ? (seed.completionTruthPassed ?? null) : completionTruthPassedFromDB;
 
-  // 6. terminalWarnings / advisoryWarnings
+  // 6. terminalWarnings / advisoryWarnings (read post-processing state from DB — advisory only)
   const postDeliveryWarnings = (ai.postDeliveryWarnings as string[]) || [];
   const completionTruthAdvisoryFailures = (ai.completionTruthAdvisoryFailures as string[]) || [];
   const terminalWarnings: string[] = []; // blocking warnings collected during pre-delivery
@@ -588,27 +611,36 @@ export async function buildTerminalTruthSnapshot(
     advisoryWarnings.push(reason);
   }
 
-  // 7. integrityState, qualityGateState, integrityScore
-  // Compute integrity score from phase executions
-  let integrityScore = 0;
-  try {
-    const phaseExecutions = await storage.getPhaseExecutions(sessionId);
-    const totalRetries = phaseExecutions.reduce((s, pe) => s + pe.retries, 0);
-    const totalExternalConstraintRetries = phaseExecutions.reduce((s, pe) => s + (pe.externalConstraintRetries ?? 0), 0);
-    const totalInfrastructureRetries = phaseExecutions.reduce((s, pe) => s + (pe.infrastructureRetries ?? 0), 0);
-    const completedCount = phaseExecutions.filter(pe => pe.status === "passed").length;
-    const routePhaseCount = (session.phaseRoute as string[] | null)?.length ?? 0;
-    integrityScore = computeSnapshotIntegrityScore(
-      session.status,
-      totalRetries,
-      completedCount,
-      routePhaseCount,
-      totalExternalConstraintRetries,
-      totalInfrastructureRetries,
-    );
-  } catch (scoreErr) {
-    console.warn(`[TERMINAL-TRUTH] Session ${sessionId}: integrityScore computation failed, using 0:`, scoreErr);
+  // 7. integrityScore, integrityState, qualityGatePassed
+  // Prefer seed values captured from finalization closure (locked to delivery-time phase state).
+  // Fall back to DB re-read ONLY for legacy sessions where no seeds were provided.
+  let integrityScore: number;
+  if (typeof seed.integrityScore === "number") {
+    // Seeded from finalization context — no DB re-read
+    integrityScore = seed.integrityScore;
+    console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Using seeded integrityScore=${integrityScore} (delivery-time lock)`);
+  } else {
+    // Legacy path: compute from phase executions (no finalization context available)
     integrityScore = 0;
+    try {
+      const phaseExecutions = await storage.getPhaseExecutions(sessionId);
+      const totalRetries = seed.totalRetries ?? phaseExecutions.reduce((s, pe) => s + pe.retries, 0);
+      const totalExternalConstraintRetries = seed.totalExternalConstraintRetries ?? phaseExecutions.reduce((s, pe) => s + (pe.externalConstraintRetries ?? 0), 0);
+      const totalInfrastructureRetries = seed.totalInfrastructureRetries ?? phaseExecutions.reduce((s, pe) => s + (pe.infrastructureRetries ?? 0), 0);
+      const completedCount = seed.completedCount ?? phaseExecutions.filter(pe => pe.status === "passed").length;
+      const routePhaseCount = seed.routePhaseCount ?? ((session.phaseRoute as string[] | null)?.length ?? 0);
+      integrityScore = computeSnapshotIntegrityScore(
+        session.status,
+        totalRetries,
+        completedCount,
+        routePhaseCount,
+        totalExternalConstraintRetries,
+        totalInfrastructureRetries,
+      );
+    } catch (scoreErr) {
+      console.warn(`[TERMINAL-TRUTH] Session ${sessionId}: integrityScore computation failed, using 0:`, scoreErr);
+      integrityScore = 0;
+    }
   }
 
   const integrityState: "pass" | "degraded" | "fail" =
@@ -617,12 +649,13 @@ export async function buildTerminalTruthSnapshot(
     finalStatus === "failed" || finalStatus === "hardlocked" ? "fail" :
     integrityScore >= 90 ? "pass" : integrityScore >= 70 ? "degraded" : "fail";
 
-  // Quality gate state
+  // Quality gate state — prefer seed value (locked to delivery-time state)
   const qualityGateRecord = ai.qualityGate as Record<string, unknown> | undefined;
-  const qualityGatePassed =
+  const qualityGatePassedFromDB =
     typeof qualityGateRecord?.passed === "boolean" ? qualityGateRecord.passed :
     typeof ai.qualityGatePassed === "boolean" ? ai.qualityGatePassed as boolean :
     integrityScore >= 70;
+  const qualityGatePassed = typeof seed.qualityGatePassed === "boolean" ? seed.qualityGatePassed : qualityGatePassedFromDB;
   const qualityGateState: "pass" | "provisional" | "fail" =
     qualityGatePassed ? "pass" :
     integrityScore >= 50 ? "provisional" : "fail";
@@ -634,24 +667,31 @@ export async function buildTerminalTruthSnapshot(
       : ((ai.finalPublicAnswerSource as string) || null);
   const isFallbackDelivered = finalPublicAnswerSource === "withhold_message";
 
-  // hasDegradedPhases — from audit log
+  // hasDegradedPhases — prefer seed value (locked to delivery-time phase state)
+  // Fall back to audit log read ONLY for legacy sessions where no seeds were provided.
   let hasDegradedPhases = false;
-  try {
-    const auditLogs = await storage.getAuditLogs(sessionId);
-    hasDegradedPhases = auditLogs.some(l => l.action === "phase_skipped" && (l.details as Record<string, unknown>)?.outcome === "required_phase_skipped_trust_degraded");
-    // Also check the phase-controller's direct audit log entry format
-    if (!hasDegradedPhases) {
-      hasDegradedPhases = auditLogs.some(l => {
-        const d = l.details as Record<string, unknown> | null;
-        return d?.outcome === "required_phase_skipped_trust_degraded" || d?.skipOutcome === "required_phase_skipped_trust_degraded";
-      });
+  if (typeof seed.hasDegradedPhases === "boolean") {
+    hasDegradedPhases = seed.hasDegradedPhases;
+    console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Using seeded hasDegradedPhases=${hasDegradedPhases} (delivery-time lock)`);
+  } else {
+    try {
+      const auditLogs = await storage.getAuditLogs(sessionId);
+      hasDegradedPhases = auditLogs.some(l => l.action === "phase_skipped" && (l.details as Record<string, unknown>)?.outcome === "required_phase_skipped_trust_degraded");
+      // Also check the phase-controller's direct audit log entry format
+      if (!hasDegradedPhases) {
+        hasDegradedPhases = auditLogs.some(l => {
+          const d = l.details as Record<string, unknown> | null;
+          return d?.outcome === "required_phase_skipped_trust_degraded" || d?.skipOutcome === "required_phase_skipped_trust_degraded";
+        });
+      }
+    } catch (auditErr) {
+      console.warn(`[TERMINAL-TRUTH] Session ${sessionId}: audit log read failed for degraded phase check:`, auditErr);
     }
-  } catch (auditErr) {
-    console.warn(`[TERMINAL-TRUTH] Session ${sessionId}: audit log read failed for degraded phase check:`, auditErr);
   }
 
-  // initialDeliveryAttemptAt
-  const deliveredAt = (ai.deliveredAt as number) || null;
+  // initialDeliveryAttemptAt — prefer seed value (in-memory delivery timestamp)
+  const deliveredAtFromDB = (ai.deliveredAt as number) || null;
+  const deliveredAt = seed.deliveredAt ?? deliveredAtFromDB;
   const initialDeliveryAttemptAt = deliveredAt || null;
   const initialDeliveryStatus = options.initialDeliveryStatus || (deliveredAt ? "sent" : "unknown");
 

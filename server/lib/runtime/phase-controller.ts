@@ -2064,6 +2064,33 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
     // Do NOT abort delivery — payload is already written. Session must reach completed state.
   }
 
+  // Task #650: Pre-delivery synchronous forbidden state check.
+  // Runs BEFORE session is marked "completed" so forbidden states are visible to the first poll.
+  // Only checks combos derivable from in-memory state (no DB re-reads, no latency addition).
+  // COMBO_4: blocking completion truth failure + delivery — this is detectable here because
+  // ADES writes decisionCompletionTruthPassed to AI before we reach this point.
+  {
+    const preCheckCompletionTruthPassed = typeof deliveryAI.decisionCompletionTruthPassed === "boolean"
+      ? (deliveryAI.decisionCompletionTruthPassed as boolean)
+      : null;
+    const preCheckCompletionTruthRecord = deliveryAI.completionTruth as Record<string, unknown> | undefined;
+    const preCheckVerdict = preCheckCompletionTruthRecord?.verdict as string | undefined;
+    const preCheckIsAdvisory = preCheckVerdict === "ADVISORY_FAILED";
+
+    if (preCheckCompletionTruthPassed === false && !preCheckIsAdvisory) {
+      // COMBO_4 violation detected synchronously before session completion.
+      // Write inconsistent terminal class to AI so status polls reflect the problem immediately.
+      console.error(`[TERMINAL-TRUTH-HARD-FAILURE] sessionId=${sessionId} PRE_DELIVERY_FORBIDDEN_STATE COMBO_4: completionTruthPassed=false (blocking) AND delivery proceeding — writing DELIVERED_BUT_INCONSISTENT`);
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        terminalClass: "DELIVERED_BUT_INCONSISTENT",
+        terminalTruthPreDeliveryForbiddenState: "COMBO_4",
+        terminalTruthPreDeliveryForbiddenStateDetectedAt: Date.now(),
+      }).catch(comboErr => {
+        console.error(`[TERMINAL-TRUTH] Session ${sessionId}: Could not write pre-delivery COMBO_4 state:`, comboErr);
+      });
+    }
+  }
+
   await storage.updateSessionStatus(sessionId, "completed", -1);
 
   console.log(`[TASK521-DELIVERY] Session ${sessionId}: DELIVERED — payload frozen at ${deliveredAt}. Post-processing begins async.`);
@@ -2096,6 +2123,69 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
 
   (async () => {
     try {
+      // ── Task #650: Capture delivery-time truth seeds BEFORE any post-processing ──
+      // These values are locked to the exact state at delivery time. They are passed
+      // to createTerminalTruthSnapshot as seed values, preventing DB re-reads from
+      // drifting due to post-processing writes (SLFL, convergence, etc.).
+      // IMPORTANT: This block must run BEFORE any storage.update* calls below.
+      let snapshotSeedValues: import("./terminal-truth-snapshot").TerminalTruthSnapshotSeedValues = {
+        deliveryState: "delivered",
+        finalPublicAnswerSource: finalPublicAnswerSource ?? null,
+        finalPublicAnswerExists: typeof finalPublicAnswer === "string" && finalPublicAnswer.length > 0,
+        checkpointPassed: true,
+        deliveredAt,
+        synthesizedOutputExists: typeof deliverySession?.synthesizedOutput === "string" && (deliverySession.synthesizedOutput as string).length > 0,
+        // completionTruthPassed from deliveryAI (ADES result at delivery time)
+        completionTruthPassed: typeof deliveryAI.decisionCompletionTruthPassed === "boolean"
+          ? (deliveryAI.decisionCompletionTruthPassed as boolean)
+          : null,
+        // qualityGatePassed from deliveryAI
+        qualityGatePassed: (() => {
+          const qg = deliveryAI.qualityGate as Record<string, unknown> | undefined;
+          if (typeof qg?.passed === "boolean") return qg.passed as boolean;
+          if (typeof deliveryAI.qualityGatePassed === "boolean") return deliveryAI.qualityGatePassed as boolean;
+          return undefined; // let builder compute from integrityScore
+        })(),
+      };
+      // Compute phase execution stats at delivery time (before any post-processing writes)
+      try {
+        const deliveryPhaseExecutions = await storage.getPhaseExecutions(sessionId);
+        const deliveryTotalRetries = deliveryPhaseExecutions.reduce((s, pe) => s + pe.retries, 0);
+        const deliveryTotalECRetries = deliveryPhaseExecutions.reduce((s, pe) => s + (pe.externalConstraintRetries ?? 0), 0);
+        const deliveryTotalInfraRetries = deliveryPhaseExecutions.reduce((s, pe) => s + (pe.infrastructureRetries ?? 0), 0);
+        const deliveryCompletedCount = deliveryPhaseExecutions.filter(pe => pe.status === "passed").length;
+        const deliveryRoutePhaseCount = (deliverySession?.phaseRoute as string[] | null)?.length ?? 0;
+        const { computeSnapshotIntegrityScore } = await import("./terminal-truth-snapshot");
+        const deliveryIntegrityScore = computeSnapshotIntegrityScore(
+          deliverySession?.status || "completed",
+          deliveryTotalRetries,
+          deliveryCompletedCount,
+          deliveryRoutePhaseCount,
+          deliveryTotalECRetries,
+          deliveryTotalInfraRetries,
+        );
+        // Compute hasDegradedPhases from audit logs (pre-delivery state)
+        const deliveryAuditLogs = await storage.getAuditLogs(sessionId);
+        const deliveryHasDegradedPhases = deliveryAuditLogs.some(l => {
+          const d = l.details as Record<string, unknown> | null;
+          return l.action === "phase_skipped" && d?.outcome === "required_phase_skipped_trust_degraded"
+            || d?.skipOutcome === "required_phase_skipped_trust_degraded";
+        });
+        snapshotSeedValues = {
+          ...snapshotSeedValues,
+          integrityScore: deliveryIntegrityScore,
+          totalRetries: deliveryTotalRetries,
+          completedCount: deliveryCompletedCount,
+          routePhaseCount: deliveryRoutePhaseCount,
+          totalExternalConstraintRetries: deliveryTotalECRetries,
+          totalInfrastructureRetries: deliveryTotalInfraRetries,
+          hasDegradedPhases: deliveryHasDegradedPhases,
+        };
+        console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Delivery-time seed values captured — integrityScore=${deliveryIntegrityScore} completedCount=${deliveryCompletedCount} hasDegradedPhases=${deliveryHasDegradedPhases}`);
+      } catch (seedErr) {
+        console.warn(`[TERMINAL-TRUTH] Session ${sessionId}: Could not capture phase stats for seed values — will fall back to DB re-read at snapshot time:`, seedErr instanceof Error ? seedErr.message : String(seedErr));
+      }
+
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
         deliveryState: "post_processing",
       });
@@ -2402,16 +2492,9 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
         const { createTerminalTruthSnapshot } = await import("./terminal-truth-snapshot");
         const snapshot = await createTerminalTruthSnapshot(sessionId, {
           initialDeliveryStatus: "sent",
-          seedValues: {
-            // deliveryState at the time of delivery (before post-processing marks it "complete")
-            deliveryState: "delivered",
-            // finalPublicAnswerSource and existence are closure-captured from the finalization call site
-            finalPublicAnswerSource: finalPublicAnswerSource ?? null,
-            finalPublicAnswerExists: typeof finalPublicAnswer === "string" && finalPublicAnswer.length > 0,
-            // checkpoint: we only reach this point if the delivery gate passed
-            checkpointPassed: true,
-            deliveredAt,
-          },
+          // Use delivery-time seeds captured at the very start of this IIFE (before post-processing).
+          // snapshotSeedValues contains all fields locked to delivery-time state, eliminating DB re-read drift.
+          seedValues: snapshotSeedValues,
         });
         console.log(`[TERMINAL-TRUTH] Session ${sessionId}: Snapshot created — class=${snapshot.terminalClass} benchmarkEligible=${snapshot.benchmarkEligible}`);
       } catch (snapErr: unknown) {

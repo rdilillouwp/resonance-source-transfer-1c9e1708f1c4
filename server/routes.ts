@@ -13267,6 +13267,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         const compHasActualOutput = !!compHasPublicDecision;
         // Task #650 global read rule: read deliveryState from snapshot exclusively when available
         const compGroupSnap = await storage.getTerminalTruthSnapshot(session.id).catch(() => null) as Record<string, unknown> | null;
+        const compGroupSnapshotStatus = (session.snapshotStatus as string | null) || null;
         return {
           sessionId: session.id,
           provider: session.provider,
@@ -13279,12 +13280,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           protocolOutput: compressedProtocolOutput,
           protocolComplete: session.finalStatus
             ? session.finalStatus === "completed_successfully"
-            : (status === "completed" && compHasActualOutput && (normalizeOutputStatusSnapshotFirst(compGroupSnap, session.outputStatus) || "delivered") === "delivered"),
+            : (status === "completed" && compHasActualOutput && (normalizeOutputStatusSnapshotFirst(compGroupSnap, session.outputStatus, compGroupSnapshotStatus) || "delivered") === "delivered"),
           hardlockReason,
           displayMode: compGroupEffectiveMode,
           renderedCompressionLevel: compGroupCompressionLevel,
-          outputStatus: normalizeOutputStatusSnapshotFirst(compGroupSnap, session.outputStatus) || (status === "completed" && compHasActualOutput ? "delivered" : status === "completed" ? "missing" : null),
-          deliveryState: normalizeOutputStatusSnapshotFirst(compGroupSnap, session.outputStatus) || (status === "completed" && compHasActualOutput ? "delivered" : status === "completed" ? "missing" : null),
+          outputStatus: normalizeOutputStatusSnapshotFirst(compGroupSnap, session.outputStatus, compGroupSnapshotStatus) || (status === "completed" && compHasActualOutput ? "delivered" : status === "completed" ? "missing" : null),
+          deliveryState: normalizeOutputStatusSnapshotFirst(compGroupSnap, session.outputStatus, compGroupSnapshotStatus) || (status === "completed" && compHasActualOutput ? "delivered" : status === "completed" ? "missing" : null),
           failureReason: session.failureReason || null,
         };
       }));
@@ -13778,6 +13779,7 @@ Be specific about content differences, not process details. Do not mention inter
         derivedOutputStatus,
         integrityScore,
         session.adaptiveIntelligence as Record<string, unknown> | null,
+        (session.snapshotStatus as string | null) || null,
       );
       // Apply truth rule: proof.validationResult must never say "VALIDATED" when answerQuality failed
       const truthRuleProof = proof && (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap")
@@ -14065,9 +14067,13 @@ Be specific about content differences, not process details. Do not mention inter
       // Task #614 + #650: compute viewReportState before publicProof; force "withheld" when source is withhold_message
       // Global read rule: if a snapshot exists, read deliveryState and reportState from it exclusively
       const viewTerminalSnapshot = await storage.getTerminalTruthSnapshot(sessionId).catch(() => null) as Record<string, unknown> | null;
+      const viewSessionSnapshotStatus = (session.snapshotStatus as string | null) || null;
+      const viewSnapshotIsPending = !viewTerminalSnapshot && viewSessionSnapshotStatus === "pending";
       const viewNormalizedOutputStatus = resolvedFinalPublicAnswerSource === "withhold_message"
         ? "withheld"
-        : (normalizeOutputStatusSnapshotFirst(viewTerminalSnapshot, session.outputStatus) || (normalizedStatus === "completed" && !!(compressionResult.renderedOutput || session.standardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null));
+        : viewSnapshotIsPending
+          ? null // pending window: no recomputation
+          : (normalizeOutputStatusSnapshotFirst(viewTerminalSnapshot, session.outputStatus, viewSessionSnapshotStatus) || (normalizedStatus === "completed" && !!(compressionResult.renderedOutput || session.standardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null));
       const viewReportState = computeReportStateSnapshotFirst(
         viewTerminalSnapshot,
         session.status,
@@ -14075,6 +14081,7 @@ Be specific about content differences, not process details. Do not mention inter
         viewNormalizedOutputStatus,
         integrityScore,
         (session.adaptiveIntelligence as Record<string, unknown> | null) || null,
+        viewSessionSnapshotStatus,
       );
 
       const publicProof = isAdminViewer
@@ -14183,10 +14190,14 @@ Be specific about content differences, not process details. Do not mention inter
         // "certified" → "delivered"; force "withheld" when finalPublicAnswerSource === "withhold_message"
         outputStatus: resolvedFinalPublicAnswerSource === "withhold_message"
           ? "withheld"
-          : (normalizeOutputStatusSnapshotFirst(viewTerminalSnapshot, session.outputStatus) || (normalizedStatus === "completed" && (protocolOutput || compressedStandardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null)),
+          : viewSnapshotIsPending
+            ? null
+            : (normalizeOutputStatusSnapshotFirst(viewTerminalSnapshot, session.outputStatus, viewSessionSnapshotStatus) || (normalizedStatus === "completed" && (protocolOutput || compressedStandardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null)),
         deliveryState: resolvedFinalPublicAnswerSource === "withhold_message"
           ? "withheld"
-          : (normalizeOutputStatusSnapshotFirst(viewTerminalSnapshot, session.outputStatus) || (normalizedStatus === "completed" && (protocolOutput || compressedStandardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null)),
+          : viewSnapshotIsPending
+            ? null
+            : (normalizeOutputStatusSnapshotFirst(viewTerminalSnapshot, session.outputStatus, viewSessionSnapshotStatus) || (normalizedStatus === "completed" && (protocolOutput || compressedStandardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null)),
         failureReason: session.failureReason || null,
         trustSignals,
         // Task #602: five separated report state fields with truth rules enforced (pre-computed above)
@@ -14368,6 +14379,7 @@ Be specific about content differences, not process details. Do not mention inter
         matchedSession.outputStatus || null,
         integrityScore,
         matchedAi,
+        (matchedSession.snapshotStatus as string | null) || null,
       );
 
       const proofSummary = {

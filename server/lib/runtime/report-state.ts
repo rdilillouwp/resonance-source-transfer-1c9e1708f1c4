@@ -430,8 +430,14 @@ export function extractReportStateFromSnapshot(
 /**
  * Snapshot-first wrapper for computeReportState.
  *
- * When a terminalTruthSnapshot exists, reads exclusively from it (global read rule).
- * Falls back to computeReportState() for pre-contract sessions with no snapshot.
+ * Global read rule (Task #650): when a terminalTruthSnapshot exists, read exclusively from it.
+ * Shadow recomputation is forbidden after snapshot creation.
+ *
+ * snapshotStatus semantics:
+ *   "created"  + snapshot present  → read from snapshot (authoritative)
+ *   "pending"  + no snapshot       → return degraded pending state (no recomputation)
+ *   "failed"   + no snapshot       → return consistent failed state (no recomputation)
+ *   null       + no snapshot       → legacy session → fall back to computeReportState()
  *
  * Use this in any route handler that previously called computeReportState() directly.
  */
@@ -442,25 +448,72 @@ export function computeReportStateSnapshotFirst(
   outputStatus: string | null | undefined,
   integrityScore: number,
   adaptiveIntelligence: Record<string, unknown> | null | undefined,
+  snapshotStatus?: string | null,
 ): ReportStateFields {
+  // ── Snapshot present → read exclusively from it (authoritative) ──
   if (snapshot && typeof snapshot === "object" && snapshot.terminalClass) {
     return extractReportStateFromSnapshot(snapshot);
   }
+
+  // ── Snapshot absent but expected (post-contract session) ──
+  if (snapshotStatus === "pending") {
+    // Snapshot creation in progress — return conservative pending state, never recompute
+    return enforceReportTruth({
+      runStatus: "completed",
+      structuralIntegrity: "degraded",
+      answerQuality: "provisional",
+      certificationStatus: "uncertified",
+      releaseStatus: "withheld",
+    });
+  }
+  if (snapshotStatus === "failed") {
+    // Snapshot creation failed — return consistent failed state, never recompute
+    return enforceReportTruth({
+      runStatus: "completed",
+      structuralIntegrity: "fail",
+      answerQuality: "fail",
+      certificationStatus: "uncertified",
+      releaseStatus: "withheld",
+    });
+  }
+
+  // ── Legacy session (snapshotStatus=null) → fall back to recomputation ──
+  // This path is ONLY for sessions finalized before the snapshot contract was introduced.
   return computeReportState(sessionStatus, finalStatus, outputStatus, integrityScore, adaptiveIntelligence);
 }
 
 /**
  * Snapshot-first wrapper for normalizeOutputStatus.
  *
- * When a terminalTruthSnapshot exists, returns snapshot.deliveryState directly.
- * Falls back to normalizeOutputStatus() for pre-contract sessions with no snapshot.
+ * Global read rule (Task #650): when a terminalTruthSnapshot exists, read deliveryState from it.
+ * Shadow recomputation is forbidden after snapshot creation.
+ *
+ * snapshotStatus semantics:
+ *   "created"  + snapshot present  → return snapshot.deliveryState (authoritative)
+ *   "pending"  + no snapshot       → return null (pending window; caller must propagate snapshotPending)
+ *   "failed"   + no snapshot       → return "failed_structural" (consistent failure state)
+ *   null       + no snapshot       → legacy session → fall back to normalizeOutputStatus()
  */
 export function normalizeOutputStatusSnapshotFirst(
   snapshot: Record<string, unknown> | null | undefined,
   rawOutputStatus: string | null | undefined,
+  snapshotStatus?: string | null,
 ): DeliveryState | null {
+  // ── Snapshot present → read exclusively from it (authoritative) ──
   if (snapshot && typeof snapshot === "object" && "deliveryState" in snapshot) {
     return (snapshot.deliveryState as DeliveryState | null) || null;
   }
+
+  // ── Snapshot absent but expected (post-contract session) ──
+  if (snapshotStatus === "pending") {
+    // Pending window: no recomputation — caller must emit snapshotPending=true to client
+    return null;
+  }
+  if (snapshotStatus === "failed") {
+    // Snapshot creation failed — return consistent failure state
+    return "failed_structural";
+  }
+
+  // ── Legacy session (snapshotStatus=null) → fall back to recomputation ──
   return normalizeOutputStatus(rawOutputStatus);
 }
