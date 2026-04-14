@@ -6775,7 +6775,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
       console.log = origLog;
-      return applyFinalIntentGuard({
+      const step2Base = applyFinalIntentGuard({
         synthesizedOutput: retry1.output,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
         qualityPass: true,
@@ -6791,6 +6791,18 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "recovered" },
         ...vol,
       }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile);
+      if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
+        const [optionA, optionB] = input.adesRecovery.conflictingOptions;
+        try {
+          const scenarioBOutput = await synthesizeRecoveryScenario({ originalUserInput: input.originalUserInput, scenarioAOutput: retry1.output, scenarioAOption: optionA, scenarioBOption: optionB });
+          const combinedOutput = [`## Scenario A: ${optionA}`, "", retry1.output.trim(), "", `## Scenario B: ${optionB}`, "", scenarioBOutput.trim()].join("\n");
+          console.error(`[SYNTHESIS] Step 2/5 Scenario A/B split complete — combinedLength=${combinedOutput.length}`);
+          return { ...step2Base, synthesizedOutput: combinedOutput };
+        } catch (splitErr: unknown) {
+          console.error(`[SYNTHESIS] Step 2/5 Scenario B generation failed (non-fatal): ${splitErr instanceof Error ? splitErr.message : String(splitErr)}`);
+        }
+      }
+      return step2Base;
     }
     if (retry1) totalPrompt += retry1.tokens.prompt;
     if (retry1) totalCompletion += retry1.tokens.completion;
@@ -6824,7 +6836,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
       console.log = origLog;
-      return applyFinalIntentGuard({
+      const step3Base = applyFinalIntentGuard({
         synthesizedOutput: reduced.output,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
         qualityPass: reduced.qualityResult.pass,
@@ -6840,6 +6852,18 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
       }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile);
+      if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
+        const [optionA, optionB] = input.adesRecovery.conflictingOptions;
+        try {
+          const scenarioBOutput = await synthesizeRecoveryScenario({ originalUserInput: input.originalUserInput, scenarioAOutput: reduced.output, scenarioAOption: optionA, scenarioBOption: optionB });
+          const combinedOutput = [`## Scenario A: ${optionA}`, "", reduced.output.trim(), "", `## Scenario B: ${optionB}`, "", scenarioBOutput.trim()].join("\n");
+          console.error(`[SYNTHESIS] Step 3/5 Scenario A/B split complete — combinedLength=${combinedOutput.length}`);
+          return { ...step3Base, synthesizedOutput: combinedOutput };
+        } catch (splitErr: unknown) {
+          console.error(`[SYNTHESIS] Step 3/5 Scenario B generation failed (non-fatal): ${splitErr instanceof Error ? splitErr.message : String(splitErr)}`);
+        }
+      }
+      return step3Base;
     }
     const reducedPreview = reduced?.output ? `, outputPreview="${reduced.output.trim().slice(0, 200).replace(/"/g, "'")}"` : "";
     lastFailureReason = `Reduced synthesis returned insufficient output (outputLen=${reduced?.output?.trim().length ?? 0}, minRequired=${getMinOutputLength(input.originalUserInput)}, qualityPass=${reduced?.qualityResult?.pass ?? "null"}, qualityFailures=[${reduced?.qualityResult?.failureReasons?.join(", ") ?? "no result"}], tokenUsage={prompt=${reduced?.tokens?.prompt ?? 0}, completion=${reduced?.tokens?.completion ?? 0}}${reducedPreview})`;
@@ -6871,7 +6895,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
       console.log = origLog;
-      return applyFinalIntentGuard({
+      const step4Base = applyFinalIntentGuard({
         synthesizedOutput: fallback.output,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
         qualityPass: fallback.qualityResult.pass,
@@ -6887,6 +6911,18 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
       }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile);
+      if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
+        const [optionA, optionB] = input.adesRecovery.conflictingOptions;
+        try {
+          const scenarioBOutput = await synthesizeRecoveryScenario({ originalUserInput: input.originalUserInput, scenarioAOutput: fallback.output, scenarioAOption: optionA, scenarioBOption: optionB });
+          const combinedOutput = [`## Scenario A: ${optionA}`, "", fallback.output.trim(), "", `## Scenario B: ${optionB}`, "", scenarioBOutput.trim()].join("\n");
+          console.error(`[SYNTHESIS] Step 4/5 Scenario A/B split complete — combinedLength=${combinedOutput.length}`);
+          return { ...step4Base, synthesizedOutput: combinedOutput };
+        } catch (splitErr: unknown) {
+          console.error(`[SYNTHESIS] Step 4/5 Scenario B generation failed (non-fatal): ${splitErr instanceof Error ? splitErr.message : String(splitErr)}`);
+        }
+      }
+      return step4Base;
     }
     const fallbackPreview = fallback?.output ? `, outputPreview="${fallback.output.trim().slice(0, 200).replace(/"/g, "'")}"` : "";
     lastFailureReason = `Fallback synthesis returned insufficient output (outputLen=${fallback?.output?.trim().length ?? 0}, minRequired=${getMinOutputLength(input.originalUserInput)}, qualityPass=${fallback?.qualityResult?.pass ?? "null"}, qualityFailures=[${fallback?.qualityResult?.failureReasons?.join(", ") ?? "no result"}], tokenUsage={prompt=${fallback?.tokens?.prompt ?? 0}, completion=${fallback?.tokens?.completion ?? 0}}${fallbackPreview})`;
@@ -6918,7 +6954,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
       console.log = origLog;
-      return applyFinalIntentGuard({
+      const step5Base = applyFinalIntentGuard({
         synthesizedOutput: failsafe.output,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
         qualityPass: failsafe.qualityResult.pass,
@@ -6934,6 +6970,18 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
       }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile);
+      if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
+        const [optionA, optionB] = input.adesRecovery.conflictingOptions;
+        try {
+          const scenarioBOutput = await synthesizeRecoveryScenario({ originalUserInput: input.originalUserInput, scenarioAOutput: failsafe.output, scenarioAOption: optionA, scenarioBOption: optionB });
+          const combinedOutput = [`## Scenario A: ${optionA}`, "", failsafe.output.trim(), "", `## Scenario B: ${optionB}`, "", scenarioBOutput.trim()].join("\n");
+          console.error(`[SYNTHESIS] Step 5/5 Scenario A/B split complete — combinedLength=${combinedOutput.length}`);
+          return { ...step5Base, synthesizedOutput: combinedOutput };
+        } catch (splitErr: unknown) {
+          console.error(`[SYNTHESIS] Step 5/5 Scenario B generation failed (non-fatal): ${splitErr instanceof Error ? splitErr.message : String(splitErr)}`);
+        }
+      }
+      return step5Base;
     }
     const failsafePreview = failsafe?.output ? `, outputPreview="${failsafe.output.trim().slice(0, 200).replace(/"/g, "'")}"` : "";
     const failsafeDetail = failsafe ? `outputLen=${failsafe.output.trim().length}, minRequired=${getMinOutputLength(input.originalUserInput)}, qualityPass=${failsafe.qualityResult.pass}, qualityFailures=[${failsafe.qualityResult.failureReasons.join(", ")}]${failsafePreview}` : "returned null";

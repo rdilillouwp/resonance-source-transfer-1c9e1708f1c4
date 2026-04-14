@@ -415,7 +415,8 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
             </div>
           ) : status?.protocolComplete && status?.protocolOutput ? (
             (() => {
-              const { cleanOutput, depthBullets } = parseDepthPreview(status.protocolOutput);
+              const completedReport = buildFullRunReport({ sessionId, userInput, status, runState });
+              const { cleanOutput, depthBullets } = parseDepthPreview(completedReport.protocolOutput.rawOutput);
               return (
                 <>
                   <div className="mb-3 px-3 py-2 rounded-lg flex items-center gap-2" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.15)" }} data-testid="completion-banner">
