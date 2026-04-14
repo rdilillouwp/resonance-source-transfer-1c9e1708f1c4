@@ -1,0 +1,257 @@
+Paste-ready:
+
+655 — Activity-Based Hung Session Detection + Stage-Scoped Liveness
+
+What & Why
+
+Session 88 exposed a fatal watchdog design flaw: the system is still using coarse wall-clock timeout logic that can kill a run even while meaningful work is actively happening. This is especially dangerous during synthesis, baseline generation, export, and persistence, where long-running but healthy work can look “stuck” if the watchdog only watches phase timestamps or a single stale heartbeat. The fix is not just to relax thresholds. The fix is to make liveness stage-aware and activity-driven so the watchdog only intervenes when the specific stage has actually gone silent.
+
+Done looks like
+	•	Hung session detection no longer relies on a single wall-clock timeout for the whole run
+	•	Separate liveness channels exist for:
+	•	phase execution
+	•	baseline generation
+	•	synthesis
+	•	export generation
+	•	persistence/finalization
+	•	Each channel updates its own activity timestamp whenever meaningful forward progress occurs
+	•	The watchdog evaluates the currently active stage only, not unrelated stale timestamps from prior stages
+	•	Active synthesis can no longer be killed because phase timestamps stopped moving
+	•	Active export can no longer be killed because synthesis timestamps stopped moving
+	•	Active baseline generation can no longer be killed because the main phase loop is idle
+	•	Heartbeat cadence is tightened so legitimate progress is visible before watchdog thresholds are crossed
+	•	_synthesis is only marked failed when synthesis itself has gone silent beyond its own threshold or returns an actual failure
+	•	Interrupted runs record the exact stage and reason for watchdog intervention
+
+Acceptance tests
+	•	Long synthesis run with regular heartbeat updates is never marked hung
+	•	Long baseline generation with regular heartbeat updates is never marked hung
+	•	Export generation after completed synthesis is never marked hung due to stale synthesis timestamps
+	•	Truly silent synthesis is marked failed with stage=synthesis
+	•	Truly silent baseline generation is marked failed with stage=baseline
+	•	Watchdog logs always identify active stage, last activity timestamp, threshold, and intervention reason
+
+⸻
+
+656 — Synthesis Failure UX, Retry, and Provenance-Safe Recovery
+
+What & Why
+
+When phases complete but synthesis fails, the current UX collapses into a misleading or empty state. Users are left with a run that appears partially complete without a clear explanation of what succeeded, what failed, and what can be recovered. The retry path also needs to be source-safe: retrying synthesis must not regenerate, mutate, or relabel baseline artifacts. Recovery needs to preserve provenance instead of flattening every failure into generic “execution interrupted” language.
+
+Done looks like
+	•	The UI clearly distinguishes:
+	•	phase success + synthesis failure
+	•	baseline success + synthesis failure
+	•	baseline failure + protocol success
+	•	both baseline and synthesis failure
+	•	When synthesis fails, the session view explains exactly what happened in plain language
+	•	A Retry Synthesis action is available when prior completed phase state is sufficient to retry without rerunning the whole session
+	•	Retry Synthesis does not regenerate baseline output
+	•	Retry Synthesis does not overwrite prior raw baseline artifacts
+	•	If emergency fallback output exists, it is displayed with explicit provenance labeling:
+	•	Fallback Output
+	•	Recovered Partial Output
+	•	Emergency Summary
+	•	The UI never labels fallback or recovered text as the final synthesized result
+	•	Users can see which artifacts are safe, partial, failed, or recovered
+	•	The run report records original synthesis failure reason, retry attempts, retry outcomes, and fallback provenance
+
+Acceptance tests
+	•	Completed phases + failed synthesis shows a clear explanation and Retry Synthesis button
+	•	Retry Synthesis succeeds and reuses existing phase state without rerunning baseline
+	•	Retry Synthesis failure preserves original failure history and labels fallback correctly
+	•	Emergency fallback appears only with explicit fallback labeling
+	•	No fallback artifact is ever labeled as final synthesis or standard AI response
+
+⸻
+
+657 — Progressive State Integrity + Baseline Artifact Persistence Contract
+
+What & Why
+
+Session 88 suggests that accumulated decision state can be lost or corrupted between phase execution, synthesis, report building, and display. That same integrity gap can also affect baseline artifacts, especially if raw baseline text is later overwritten, normalized, or rebound to the wrong display field. The system needs a formal persistence contract for progressive state so every critical artifact survives write, read, retry, and report assembly without silent mutation.
+
+Done looks like
+	•	A formal progressive state contract exists for:
+	•	phase outputs
+	•	accumulated decision state
+	•	synthesis inputs
+	•	baseline request metadata
+	•	raw baseline text
+	•	formatted baseline derivatives
+	•	final report bindings
+	•	Every critical write is followed by a read-back validation on the persisted value
+	•	State integrity validation runs at:
+	•	phase completion
+	•	synthesis start
+	•	synthesis completion
+	•	report assembly
+	•	session load/startup repair scan
+	•	Raw baseline persistence is validated separately from any formatted or summarized derivative
+	•	No single field is reused for both raw baseline text and processed baseline text
+	•	Startup integrity scans detect and flag sessions where:
+	•	raw baseline is missing but formatted baseline exists
+	•	“Standard AI Response” points to a processed derivative
+	•	synthesis input state is incomplete despite phase completion
+	•	Integrity failures generate structured diagnostics instead of silently degrading behavior
+
+Acceptance tests
+	•	Phase state survives phase completion → synthesis start → synthesis completion without field loss
+	•	Raw baseline survives model receipt → DB write → FullRunReport assembly → UI display unchanged
+	•	Startup scan flags any session with raw/processed baseline ambiguity
+	•	Write-then-read validation fails loudly if persisted value differs from in-memory source
+	•	Corrupted test session is flagged with specific missing/mismatched field diagnostics
+
+⸻
+
+658 — Session Health Monitoring Accuracy + Display Source Mismatch Detection
+
+What & Why
+
+The current health monitoring appears too coarse and too optimistic in some places while also being too aggressive in others. It can falsely label active work as stuck and also fail to surface trust-critical mismatches like “raw baseline missing, formatted baseline displayed.” Monitoring needs to become artifact-aware, stage-aware, and source-aware so the system reports the true health of the run and the truthfulness of what the user is seeing.
+
+Done looks like
+	•	Health monitoring emits independent status for:
+	•	phase execution
+	•	baseline generation
+	•	synthesis
+	•	export generation
+	•	final persistence
+	•	display binding integrity
+	•	The monitor can emit warning events for:
+	•	baseline_truth_mismatch
+	•	display_source_mismatch
+	•	raw_missing_formatted_present
+	•	active_stage_not_stuck
+	•	silent_stage_timeout
+	•	Timed-out phases are never marked "passed"
+	•	Timed-out synthesis is never marked "completed"
+	•	If raw baseline is missing but a formatted derivative exists, health status becomes warning or fail, not pass
+	•	If the UI binding source differs from the canonical raw field for a raw-labeled panel, health status becomes warning or fail
+	•	Synthesis heartbeat audit logs include timestamps, stage ids, silence duration, and final health verdict
+	•	Watchdog thresholds and health status reason strings are visible in diagnostics
+
+Acceptance tests
+	•	Active synthesis with fresh heartbeat logs remains healthy
+	•	Timed-out synthesis is marked failed, never passed
+	•	Raw baseline missing + processed baseline present emits raw_missing_formatted_present
+	•	Raw-labeled panel bound to processed field emits display_source_mismatch
+	•	Health dashboard reflects separate statuses for baseline, synthesis, export, and display integrity
+
+⸻
+
+659 — Credit, Billing, and Failure-Path Reliability
+
+What & Why
+
+Failure handling is only trustworthy if billing and restoration paths are equally trustworthy. Silent catch blocks around credit restoration, token unmarking, or state persistence can leave users paying for broken runs while also hiding the actual failure mechanism from operators. As the system gains stage-specific failure and recovery paths, billing must become equally stage-aware so credits, refunds, and audit trails reflect what actually happened.
+
+Done looks like
+	•	Silent catch blocks are removed from:
+	•	credit restoration
+	•	token unmarking
+	•	state persistence tied to failure recovery
+	•	refund eligibility decision paths
+	•	Failure-path logging includes the exact failed stage:
+	•	baseline
+	•	phase execution
+	•	synthesis
+	•	export
+	•	persistence/finalization
+	•	Credit restoration logic understands partial delivery states
+	•	Runs that fail before meaningful deliverables are created are handled differently from runs that delivered usable artifacts
+	•	Refund/token restoration decisions are fully logged with reason codes
+	•	Billing logs capture whether the user received:
+	•	no usable artifact
+	•	baseline only
+	•	protocol output only
+	•	partial recovery/fallback only
+	•	full completed deliverables
+	•	Operators can audit every failed-billing outcome from logs without reconstructing it manually
+
+Acceptance tests
+	•	Baseline failure before any usable artifact logs proper refund eligibility path
+	•	Synthesis failure after completed phases logs delivered artifact state accurately
+	•	Export failure after successful synthesis logs export-stage failure without losing credit audit trail
+	•	Token unmark / refund failures are visible in logs and never disappear in silent catch blocks
+	•	Billing audit record always includes stage, artifact state, and restoration outcome
+
+⸻
+
+660 — Standard AI Response Truth-Lock and Raw Baseline Preservation
+
+What & Why
+
+The product currently presents a “Standard AI Response” / baseline panel that can diverge from the actual raw model completion. That destroys control-group integrity, comparison trust, and debugging clarity. A baseline is only useful if it is preserved exactly as received from the model and displayed honestly. Any formatted, summarized, reconstructed, retried, or fallback derivative must be stored separately and labeled truthfully.
+
+Done looks like
+	•	Every baseline request stores the exact outbound request payload used for the standard model call
+	•	Every baseline run stores:
+	•	model id
+	•	parameters
+	•	request messages
+	•	raw inbound completion text
+	•	receive timestamp
+	•	The canonical raw baseline text is stored before any parsing, formatting, or normalization
+	•	FullRunReport preserves separate fields for:
+	•	baseline_request
+	•	baseline_raw_text
+	•	baseline_rendered_text
+	•	baseline_summary
+	•	baseline_source_type
+	•	The Standard AI Response panel always binds to baseline_raw_text when baseline_source_type = raw
+	•	Formatted baseline derivatives are stored separately and explicitly labeled as formatted/summarized/parsed
+	•	If fallback, timeout recovery, retry reconstruction, or emergency summarization is used, the panel label changes accordingly and never says Standard AI Response
+	•	PDF export, txt export, diff panel, session view, comparison view, and completed-run report all use the same canonical raw baseline field for raw baseline sections
+	•	A visible warning appears if displayed text and canonical raw baseline text differ
+	•	Audit logs capture:
+	•	baseline request created
+	•	baseline raw received
+	•	baseline transformed
+	•	baseline display source selected
+	•	Byte-for-byte tests verify that the raw baseline shown in UI matches the original model completion exactly
+	•	Interrupted runs never silently substitute reconstructed text under the raw baseline label
+
+Acceptance tests
+	•	Known prompt run shows identical raw baseline across logs, DB, UI, txt export, and PDF export
+	•	Formatter-enabled run preserves raw baseline while separately generating formatted derivative
+	•	Interrupted baseline run shows Baseline unavailable or Recovered baseline summary, never Standard AI Response
+	•	FullRunReport serializer/deserializer preserves raw baseline unchanged
+	•	UI binding test fails if raw-labeled panel is wired to a processed field
+
+⸻
+
+Cross-cutting invariant — Baseline Provenance Contract
+
+Apply this across all 6 tasks.
+
+Invariant
+
+For every session, exactly one of these must be true:
+	•	raw baseline exists and is displayed as raw
+	•	raw baseline exists and a separately labeled formatted derivative also exists
+	•	raw baseline failed and UI explicitly says baseline failed
+	•	raw baseline is unavailable and recovered text is explicitly labeled recovered
+
+Never allow
+	•	unlabeled substitution
+	•	raw/processed field ambiguity
+	•	“Standard AI Response” label on reconstructed or formatted text
+	•	health pass status when baseline provenance is broken
+
+⸻
+
+Suggested packaging
+
+Use this as one repair block:
+
+Session Survivability, Trust, and Baseline Integrity Pack
+	•	655 — Activity-Based Hung Session Detection + Stage-Scoped Liveness
+	•	656 — Synthesis Failure UX, Retry, and Provenance-Safe Recovery
+	•	657 — Progressive State Integrity + Baseline Artifact Persistence Contract
+	•	658 — Session Health Monitoring Accuracy + Display Source Mismatch Detection
+	•	659 — Credit, Billing, and Failure-Path Reliability
+	•	660 — Standard AI Response Truth-Lock and Raw Baseline Preservation
+
+If you want, I’ll also turn this into a single master implementation prompt for Replit with sequencing, guardrails, and test requirements.
