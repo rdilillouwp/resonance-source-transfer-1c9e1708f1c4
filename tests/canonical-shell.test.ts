@@ -100,7 +100,11 @@ function parseCanonicalShell(text: string): {
   };
 }
 
-const WELL_FORMED_OUTPUT = `<!-- BLOCK_CORE_READ -->
+const WELL_FORMED_OUTPUT = `<!-- BLOCK_EXECUTIVE_BRIEF -->
+You should not quit your job before securing a new offer. The financial risk is the dominant factor — your negotiating position weakens significantly without a current role, and the psychological relief of quitting tends to reverse quickly under financial pressure. Confidence is high; the main uncertainty is your specific savings position.
+<!-- /BLOCK_EXECUTIVE_BRIEF -->
+
+<!-- BLOCK_CORE_READ -->
 BOTTOM LINE
 You should not quit your job before securing a new offer. The financial risk outweighs the psychological cost of staying. Acting without a safety net reduces your negotiating position in any new role.
 
@@ -146,7 +150,11 @@ This is the bottom line.
 Some analysis here.
 <!-- /BLOCK_FULL_ANALYSIS -->`;
 
-const MISSING_FIELD_OUTPUT = `<!-- BLOCK_CORE_READ -->
+const MISSING_FIELD_OUTPUT = `<!-- BLOCK_EXECUTIVE_BRIEF -->
+You should not quit your job before securing a new offer. The financial risk is high and the market rewards employed candidates. Confidence is moderate given the limited information provided.
+<!-- /BLOCK_EXECUTIVE_BRIEF -->
+
+<!-- BLOCK_CORE_READ -->
 BOTTOM LINE
 This is the bottom line sentence. It is direct and clear about the conclusion.
 
@@ -170,7 +178,11 @@ Confidence statement.
 Deep view content.
 <!-- /BLOCK_DEEP_VIEW -->`;
 
-const OUTPUT_WITH_BANNED_CHATBOT_PHRASE = `<!-- BLOCK_CORE_READ -->
+const OUTPUT_WITH_BANNED_CHATBOT_PHRASE = `<!-- BLOCK_EXECUTIVE_BRIEF -->
+Do not quit your job before securing an offer. The financial exposure is the primary constraint, and the labor market penalizes unemployed candidates. Confidence is high on the core recommendation.
+<!-- /BLOCK_EXECUTIVE_BRIEF -->
+
+<!-- BLOCK_CORE_READ -->
 BOTTOM LINE
 Based on the information provided, you should not quit.
 
@@ -199,7 +211,11 @@ Confidence is moderate.
 Additional depth here.
 <!-- /BLOCK_DEEP_VIEW -->`;
 
-const OUTPUT_WITH_INTERNAL_LANGUAGE = `<!-- BLOCK_CORE_READ -->
+const OUTPUT_WITH_INTERNAL_LANGUAGE = `<!-- BLOCK_EXECUTIVE_BRIEF -->
+The analysis process indicates you should not quit before securing an offer. Based on the synthesis layer data, the decision engine is highly confident. Confidence is high on this route family.
+<!-- /BLOCK_EXECUTIVE_BRIEF -->
+
+<!-- BLOCK_CORE_READ -->
 BOTTOM LINE
 The analysis process indicates you should not quit before securing a new offer.
 
@@ -230,7 +246,7 @@ Additional depth from the pipeline.
 
 describe("Canonical Response Shell — Acceptance Tests", () => {
   describe("AC-1: Block structure validation", () => {
-    test("Well-formed output with all 4 blocks parses successfully", () => {
+    test("Well-formed output with all 5 blocks parses successfully", () => {
       const result = parseCanonicalShell(WELL_FORMED_OUTPUT);
       expect(result).not.toBeNull();
     });
@@ -322,6 +338,12 @@ Confidence here.
 <!-- /BLOCK_CONFIDENCE -->`;
       const result = parseCanonicalShell(noCoreRead);
       expect(result).toBeNull();
+    });
+
+    test("BLOCK_EXECUTIVE_BRIEF appears before BLOCK_CORE_READ in output", () => {
+      const executiveBriefIndex = WELL_FORMED_OUTPUT.indexOf("<!-- BLOCK_EXECUTIVE_BRIEF -->");
+      const coreReadIndex = WELL_FORMED_OUTPUT.indexOf("<!-- BLOCK_CORE_READ -->");
+      expect(executiveBriefIndex).toBeLessThan(coreReadIndex);
     });
 
     test("BLOCK_CORE_READ appears before BLOCK_FULL_ANALYSIS in output", () => {
@@ -489,13 +511,15 @@ Confidence here.
   });
 
   describe("AC-9: Block ordering constraint", () => {
-    test("Blocks appear in correct order: Core Read → Full Analysis → Confidence → Deep View", () => {
+    test("Blocks appear in correct order: Executive Brief → Core Read → Full Analysis → Confidence → Deep View", () => {
+      const eb = WELL_FORMED_OUTPUT.indexOf("<!-- BLOCK_EXECUTIVE_BRIEF -->");
       const cr = WELL_FORMED_OUTPUT.indexOf("<!-- BLOCK_CORE_READ -->");
       const fa = WELL_FORMED_OUTPUT.indexOf("<!-- BLOCK_FULL_ANALYSIS -->");
       const cf = WELL_FORMED_OUTPUT.indexOf("<!-- BLOCK_CONFIDENCE -->");
       const dv = WELL_FORMED_OUTPUT.indexOf("<!-- BLOCK_DEEP_VIEW -->");
 
-      expect(cr).toBeGreaterThanOrEqual(0);
+      expect(eb).toBeGreaterThanOrEqual(0);
+      expect(cr).toBeGreaterThan(eb);
       expect(fa).toBeGreaterThan(cr);
       expect(cf).toBeGreaterThan(fa);
       expect(dv).toBeGreaterThan(cf);
@@ -567,14 +591,16 @@ Confidence here.
 
   describe("AC-11: Server-side canonical shell validation logic", () => {
     function serverSideValidate(output: string): { valid: boolean; missing: string[] } {
+      const hasBlockExecutiveBrief = output.includes("<!-- BLOCK_EXECUTIVE_BRIEF -->");
       const hasBlockCoreRead = output.includes("<!-- BLOCK_CORE_READ -->");
       const hasBlockFullAnalysis = output.includes("<!-- BLOCK_FULL_ANALYSIS -->");
       const hasBlockConfidence = output.includes("<!-- BLOCK_CONFIDENCE -->");
       const hasBlockDeepView = output.includes("<!-- BLOCK_DEEP_VIEW -->");
-      const allBlocksPresent = hasBlockCoreRead && hasBlockFullAnalysis && hasBlockConfidence && hasBlockDeepView;
+      const allBlocksPresent = hasBlockExecutiveBrief && hasBlockCoreRead && hasBlockFullAnalysis && hasBlockConfidence && hasBlockDeepView;
 
       if (!allBlocksPresent) {
         const missing = [
+          !hasBlockExecutiveBrief ? "BLOCK_EXECUTIVE_BRIEF" : null,
           !hasBlockCoreRead ? "BLOCK_CORE_READ" : null,
           !hasBlockFullAnalysis ? "BLOCK_FULL_ANALYSIS" : null,
           !hasBlockConfidence ? "BLOCK_CONFIDENCE" : null,
@@ -644,6 +670,13 @@ Confidence here.
       const result = serverSideValidate(WELL_FORMED_OUTPUT);
       expect(result.valid).toBe(true);
       expect(result.missing).toHaveLength(0);
+    });
+
+    test("Output missing BLOCK_EXECUTIVE_BRIEF fails server-side validation", () => {
+      const output = WELL_FORMED_OUTPUT.replace(/<!-- BLOCK_EXECUTIVE_BRIEF -->[\s\S]*?<!-- \/BLOCK_EXECUTIVE_BRIEF -->/g, "");
+      const result = serverSideValidate(output);
+      expect(result.valid).toBe(false);
+      expect(result.missing).toContain("BLOCK_EXECUTIVE_BRIEF");
     });
 
     test("Output missing BLOCK_DEEP_VIEW fails server-side validation", () => {
@@ -788,6 +821,7 @@ Confidence here.
       const INTERNAL_PATTERNS: [RegExp, string][] = [
         [/Canonical shell blocks missing[^.]*/i, "The analysis couldn't be structured for display. Running a new analysis usually resolves this."],
         [/Core Read fields missing[^.]*/i, "The analysis couldn't be structured for display. Running a new analysis usually resolves this."],
+        [/BLOCK_EXECUTIVE_BRIEF/g, "structured analysis"],
         [/BLOCK_CORE_READ/g, "structured analysis"],
         [/BLOCK_FULL_ANALYSIS/g, "structured analysis"],
         [/BLOCK_CONFIDENCE/g, "structured analysis"],
@@ -814,6 +848,14 @@ Confidence here.
 
     test("null reason returns null", () => {
       expect(sanitizeFailureReason(null)).toBeNull();
+    });
+
+    test("'Canonical shell blocks missing: BLOCK_EXECUTIVE_BRIEF' → user-safe message, no internal token leakage", () => {
+      const reason = "Canonical shell blocks missing: BLOCK_EXECUTIVE_BRIEF";
+      const result = sanitizeFailureReason(reason);
+      expect(result).not.toContain("BLOCK_EXECUTIVE_BRIEF");
+      expect(result).not.toContain("Canonical shell");
+      expect(result).toContain("analysis");
     });
 
     test("'Canonical shell blocks missing: BLOCK_CORE_READ' (no trailing period) → user-safe message", () => {

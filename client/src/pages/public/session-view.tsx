@@ -327,6 +327,7 @@ interface CanonicalCoreRead {
 
 interface CanonicalShell {
   hasCoreRead: boolean;
+  executiveBrief: string | null;
   coreRead: CanonicalCoreRead;
   fullAnalysis: string | null;
   confidence: string | null;
@@ -337,6 +338,7 @@ interface CanonicalShell {
 function parseCanonicalShell(text: string | null): CanonicalShell | null {
   if (!text) return null;
 
+  const executiveBriefMatch = text.match(/<!--\s*BLOCK_EXECUTIVE_BRIEF\s*-->([\s\S]*?)<!--\s*\/BLOCK_EXECUTIVE_BRIEF\s*-->/);
   const coreReadMatch = text.match(/<!--\s*BLOCK_CORE_READ\s*-->([\s\S]*?)<!--\s*\/BLOCK_CORE_READ\s*-->/);
   const fullAnalysisMatch = text.match(/<!--\s*BLOCK_FULL_ANALYSIS\s*-->([\s\S]*?)<!--\s*\/BLOCK_FULL_ANALYSIS\s*-->/);
   const confidenceMatch = text.match(/<!--\s*BLOCK_CONFIDENCE\s*-->([\s\S]*?)<!--\s*\/BLOCK_CONFIDENCE\s*-->/);
@@ -381,6 +383,7 @@ function parseCanonicalShell(text: string | null): CanonicalShell | null {
 
   return {
     hasCoreRead: true,
+    executiveBrief: executiveBriefMatch ? executiveBriefMatch[1].trim() || null : null,
     coreRead: { bottomLine, whatMattersMost, whereUnstable, whenChanges },
     fullAnalysis: fullAnalysisContent,
     confidence: confidenceContent,
@@ -390,6 +393,37 @@ function parseCanonicalShell(text: string | null): CanonicalShell | null {
 }
 
 // ─── CANONICAL BLOCK RENDERERS ────────────────────────────────────────────────
+
+function ExecutiveBriefBlock({ brief }: { brief: string }) {
+  return (
+    <div
+      className="rounded-xl overflow-hidden mb-5"
+      style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.30)" }}
+      data-testid="block-executive-brief"
+    >
+      <div
+        className="px-5 py-3 flex items-center gap-2"
+        style={{ borderBottom: "1px solid rgba(0,229,255,0.15)", background: "rgba(0,229,255,0.07)" }}
+      >
+        <Award className="w-4 h-4" style={{ color: "#00e5ff" }} />
+        <span className="font-orbitron text-sm tracking-[0.15em] font-bold" style={{ color: "rgba(0,229,255,0.95)" }}>
+          Executive Brief
+        </span>
+        <span
+          className="ml-auto text-[10px] px-2 py-0.5 rounded-full uppercase tracking-widest"
+          style={{ background: "rgba(0,229,255,0.10)", color: "rgba(0,229,255,0.55)", border: "1px solid rgba(0,229,255,0.18)" }}
+        >
+          Read first
+        </span>
+      </div>
+      <div className="px-5 py-4">
+        <p className="text-sm leading-relaxed" style={{ color: "rgba(255,255,255,0.88)" }} data-testid="text-executive-brief">
+          {brief}
+        </p>
+      </div>
+    </div>
+  );
+}
 
 function CoreReadBlock({ shell }: { shell: CanonicalShell }) {
   const { coreRead } = shell;
@@ -411,14 +445,19 @@ function CoreReadBlock({ shell }: { shell: CanonicalShell }) {
         style={{ borderBottom: "1px solid rgba(0,229,255,0.12)", background: "rgba(0,229,255,0.05)" }}
       >
         <Brain className="w-4 h-4" style={{ color: "#00e5ff" }} />
-        <span className="font-orbitron text-sm tracking-[0.15em] font-bold" style={{ color: "rgba(0,229,255,0.95)" }}>
-          Core Read
-        </span>
+        <div className="flex flex-col gap-0.5">
+          <span className="font-orbitron text-sm tracking-[0.15em] font-bold" style={{ color: "rgba(0,229,255,0.95)" }}>
+            Core Read
+          </span>
+          <span className="text-[10px]" style={{ color: "rgba(0,229,255,0.45)" }}>
+            What the analysis found — structured for quick orientation
+          </span>
+        </div>
         <span
-          className="ml-auto text-[10px] px-2 py-0.5 rounded-full uppercase tracking-widest"
+          className="ml-auto text-[10px] px-2 py-0.5 rounded-full uppercase tracking-widest shrink-0"
           style={{ background: "rgba(0,229,255,0.08)", color: "rgba(0,229,255,0.5)", border: "1px solid rgba(0,229,255,0.12)" }}
         >
-          Always first
+          Core read
         </span>
       </div>
       <div className="divide-y" style={{ borderColor: "rgba(0,229,255,0.07)" }}>
@@ -470,9 +509,14 @@ function FullAnalysisBlock({ content }: { content: string }) {
         style={{ borderBottom: "1px solid rgba(0,229,255,0.08)", background: "rgba(0,229,255,0.02)" }}
       >
         <FileCheck className="w-4 h-4" style={{ color: "rgba(0,229,255,0.7)" }} />
-        <span className="font-orbitron text-xs tracking-[0.15em] font-medium uppercase" style={{ color: "rgba(0,229,255,0.7)" }}>
-          Full Analysis
-        </span>
+        <div className="flex flex-col gap-0.5">
+          <span className="font-orbitron text-xs tracking-[0.15em] font-medium uppercase" style={{ color: "rgba(0,229,255,0.7)" }}>
+            Full Analysis
+          </span>
+          <span className="text-[10px]" style={{ color: "rgba(0,229,255,0.38)" }}>
+            The reasoning and evidence behind the conclusion
+          </span>
+        </div>
       </div>
       <div className="px-5 py-4">
         <FormattedOutput text={content} testId="text-full-analysis-content" />
@@ -481,7 +525,52 @@ function FullAnalysisBlock({ content }: { content: string }) {
   );
 }
 
-function ConfidenceFragilityBlock({ content }: { content: string }) {
+type ConfidencePosture = "decisive" | "high-confidence" | "probabilistic" | "input-limited" | "directional";
+
+function resolveConfidencePosture(
+  confidenceLevel: string | undefined,
+  isProvisional: boolean,
+  qualityGatePassed: boolean | undefined,
+): ConfidencePosture {
+  if (isProvisional) return "directional";
+  const lvl = (confidenceLevel || "").toLowerCase();
+  if (lvl === "high") return qualityGatePassed ? "decisive" : "high-confidence";
+  if (lvl === "medium") return "probabilistic";
+  if (lvl === "low") return "input-limited";
+  return "probabilistic";
+}
+
+const CONFIDENCE_POSTURE_STATEMENTS: Record<ConfidencePosture, string> = {
+  decisive: "This is a decisive conclusion based on strong signal alignment.",
+  "high-confidence": "This is a high-confidence conclusion based on strong signal alignment.",
+  probabilistic: "This is a probabilistic conclusion; the strongest assumptions are noted below.",
+  "input-limited": "This result is limited by incomplete or weak input signal.",
+  directional: "This conclusion is directionally strong, but some uncertainty remains.",
+};
+
+const CONFIDENCE_POSTURE_COLORS: Record<ConfidencePosture, string> = {
+  decisive: "rgba(34,197,94,0.75)",
+  "high-confidence": "rgba(0,229,255,0.70)",
+  probabilistic: "rgba(255,191,0,0.75)",
+  "input-limited": "rgba(239,68,68,0.70)",
+  directional: "rgba(255,191,0,0.65)",
+};
+
+function ConfidenceFragilityBlock({
+  content,
+  confidenceLevel,
+  isProvisional,
+  qualityGatePassed,
+}: {
+  content: string;
+  confidenceLevel?: string;
+  isProvisional?: boolean;
+  qualityGatePassed?: boolean;
+}) {
+  const posture = resolveConfidencePosture(confidenceLevel, isProvisional ?? false, qualityGatePassed);
+  const postureStatement = CONFIDENCE_POSTURE_STATEMENTS[posture];
+  const postureColor = CONFIDENCE_POSTURE_COLORS[posture];
+
   return (
     <div
       className="rounded-xl px-5 py-4 mb-5"
@@ -490,10 +579,22 @@ function ConfidenceFragilityBlock({ content }: { content: string }) {
     >
       <div className="flex items-center gap-2 mb-3">
         <Info className="w-4 h-4" style={{ color: "rgba(255,255,255,0.35)" }} />
-        <span className="text-[10px] uppercase tracking-[0.15em] font-bold font-mono" style={{ color: "rgba(255,255,255,0.35)" }}>
-          Confidence &amp; Fragility
-        </span>
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[10px] uppercase tracking-[0.15em] font-bold font-mono" style={{ color: "rgba(255,255,255,0.35)" }}>
+            Confidence &amp; Fragility
+          </span>
+          <span className="text-[10px]" style={{ color: "rgba(255,255,255,0.25)" }}>
+            How reliable this conclusion is and where it could break
+          </span>
+        </div>
       </div>
+      <p
+        className="text-xs font-semibold mb-2.5 leading-relaxed"
+        style={{ color: postureColor }}
+        data-testid="text-confidence-posture"
+      >
+        {postureStatement}
+      </p>
       <p className="text-sm leading-relaxed" style={{ color: "rgba(255,255,255,0.65)" }} data-testid="text-confidence-fragility">
         {content}
       </p>
@@ -564,6 +665,7 @@ function sanitizeFailureReason(reason: string | null): string | null {
   const INTERNAL_PATTERNS: [RegExp, string][] = [
     [/Canonical shell blocks missing[^.]*/i, "The analysis couldn't be structured for display. Running a new analysis usually resolves this."],
     [/Core Read fields missing[^.]*/i, "The analysis couldn't be structured for display. Running a new analysis usually resolves this."],
+    [/BLOCK_EXECUTIVE_BRIEF/g, "structured analysis"],
     [/BLOCK_CORE_READ/g, "structured analysis"],
     [/BLOCK_FULL_ANALYSIS/g, "structured analysis"],
     [/BLOCK_CONFIDENCE/g, "structured analysis"],
@@ -630,11 +732,15 @@ function CanonicalShellView({
   isProvisional,
   isWithheld,
   failureReason,
+  confidenceLevel,
+  qualityGatePassed,
 }: {
   shell: CanonicalShell | null;
   isProvisional: boolean;
   isWithheld: boolean;
   failureReason: string | null;
+  confidenceLevel?: string;
+  qualityGatePassed?: boolean;
 }) {
   if (isWithheld) {
     return <WithheldStatePanel failureReason={failureReason} />;
@@ -645,9 +751,17 @@ function CanonicalShellView({
   return (
     <div data-testid="canonical-shell">
       {isProvisional && <ProvisionalBanner />}
+      {shell.executiveBrief && <ExecutiveBriefBlock brief={shell.executiveBrief} />}
       <CoreReadBlock shell={shell} />
       {shell.fullAnalysis && <FullAnalysisBlock content={shell.fullAnalysis} />}
-      {shell.confidence && <ConfidenceFragilityBlock content={shell.confidence} />}
+      {shell.confidence && (
+        <ConfidenceFragilityBlock
+          content={shell.confidence}
+          confidenceLevel={confidenceLevel}
+          isProvisional={isProvisional}
+          qualityGatePassed={qualityGatePassed}
+        />
+      )}
       {shell.deepView && <DeepViewBlock content={shell.deepView} />}
     </div>
   );
@@ -2323,6 +2437,8 @@ export default function SessionView() {
             isProvisional={isProvisional}
             isWithheld={isWithheld}
             failureReason={effectiveData.failureReason ?? null}
+            confidenceLevel={effectiveData.trustSignals?.confidenceLevel}
+            qualityGatePassed={effectiveData.trustSignals?.qualityGatePassed}
           />
         ) : isWithheld ? (
           <WithheldStatePanel failureReason={effectiveData.failureReason ?? null} />

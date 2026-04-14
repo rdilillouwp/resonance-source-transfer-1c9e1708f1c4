@@ -279,7 +279,7 @@ ${userInput}
 CURRENT OUTPUT (preserve strong parts):
 ${currentOutput}
 
-Revise the answer so ALL missing components are addressed directly. Output ONLY the revised answer.`;
+Revise the answer so ALL missing components are addressed directly. Output ONLY the revised answer with all required structural markers: <!-- BLOCK_EXECUTIVE_BRIEF -->, <!-- /BLOCK_EXECUTIVE_BRIEF -->, <!-- BLOCK_CORE_READ -->, <!-- /BLOCK_CORE_READ -->, <!-- BLOCK_FULL_ANALYSIS -->, <!-- /BLOCK_FULL_ANALYSIS -->, <!-- BLOCK_CONFIDENCE -->, <!-- /BLOCK_CONFIDENCE -->, <!-- BLOCK_DEEP_VIEW -->, <!-- /BLOCK_DEEP_VIEW -->.`;
 }
 
 export type SynthesisMode = "primary" | "retry1" | "retry2" | "fallback" | "failsafe";
@@ -1461,7 +1461,11 @@ const SYNTHESIS_SYSTEM_PROMPT = "You are a high-fidelity cognitive translator. Y
 
 const CANONICAL_RESPONSE_SHELL = `OUTPUT STRUCTURE REQUIREMENT (MANDATORY — EVERY RESPONSE):
 
-Structure your final output using EXACTLY these four delimiter-marked blocks. All delimiters must appear on their own line. No exceptions.
+Structure your final output using EXACTLY these five delimiter-marked blocks. All delimiters must appear on their own line. No exceptions.
+
+<!-- BLOCK_EXECUTIVE_BRIEF -->
+[2–3 plain-English sentences written for a first-time non-technical reader — an executive who has no prior knowledge of this system. This block must state: (1) the verdict — what the answer is, stated plainly; (2) the main driver — the primary reason behind it; (3) the confidence posture — whether this conclusion is decisive, high-confidence, probabilistic, or limited by incomplete input. Write in calm, direct prose. No internal protocol terms. No uppercase-only headings. No jargon. No hype. No brand-poetic language. No stacked abstractions. The confidence posture must accurately reflect the actual conclusion strength — do NOT upgrade a probabilistic or input-limited conclusion into a definitive-sounding statement.]
+<!-- /BLOCK_EXECUTIVE_BRIEF -->
 
 <!-- BLOCK_CORE_READ -->
 BOTTOM LINE
@@ -1503,8 +1507,9 @@ WHEN THE ANSWER CHANGES
 <!-- /BLOCK_DEEP_VIEW -->
 
 ABSOLUTE REQUIREMENTS FOR CANONICAL SHELL:
-- All four block markers MUST appear in every output, in order
-- BLOCK_CORE_READ must always appear first
+- All five block markers MUST appear in every output, in order
+- BLOCK_EXECUTIVE_BRIEF must always appear first — it is a 2–3 sentence plain-English summary written for a non-technical executive reader
+- BLOCK_CORE_READ must always appear second
 - BOTTOM LINE, WHAT MATTERS MOST, WHERE THIS GETS UNSTABLE, and WHEN THE ANSWER CHANGES must all appear inside BLOCK_CORE_READ
 - BLOCK_FULL_ANALYSIS must not repeat or paraphrase BLOCK_CORE_READ — it extends and deepens
 - BLOCK_CONFIDENCE uses plain human language — no analytical jargon
@@ -1544,14 +1549,14 @@ function buildInteractionWeighting(signal: string | null | undefined): string {
 }
 
 function buildFormatDirective(shape: QuestionShape): string {
-  const canonicalNote = `NOTE: These content directives govern WHAT to say and HOW to reason. They are overridden by the CANONICAL RESPONSE SHELL below, which governs the mandatory four-block output structure. The canonical shell is required regardless of question shape.`;
+  const canonicalNote = `NOTE: These content directives govern WHAT to say and HOW to reason. They are overridden by the CANONICAL RESPONSE SHELL below, which governs the mandatory five-block output structure (Executive Brief + four analytical blocks). The canonical shell is required regardless of question shape.`;
 
   switch (shape) {
     case "factual":
       return `OUTPUT FORMAT DIRECTIVE — FACTUAL:
 ${canonicalNote}
 Answer directly. No decision framework language. No adversarial self-attack. No baseline comparison.
-If the factual answer is brief, keep it brief — but still place it inside the canonical four-block structure. The Core Read Bottom Line delivers the direct answer; the Full Analysis block provides essential context only.
+If the factual answer is brief, keep it brief — but still place it inside the canonical five-block structure. The Executive Brief delivers the top-line read; the Core Read Bottom Line delivers the direct answer; the Full Analysis block provides essential context only.
 Do NOT expand into unsolicited advice or structured decision sections beyond what the canonical shell provides.`;
 
     case "decisional":
@@ -1778,7 +1783,7 @@ ${userInput}
 CURRENT OUTPUT TO FIX (preserve strong content, fix weak compression):
 ${currentOutput.slice(0, 4500)}
 
-Output ONLY the revised answer with all required structural markers: <!-- BLOCK_CORE_READ -->, <!-- /BLOCK_CORE_READ -->, <!-- BLOCK_FULL_ANALYSIS -->, <!-- /BLOCK_FULL_ANALYSIS -->, <!-- BLOCK_CONFIDENCE -->, <!-- /BLOCK_CONFIDENCE -->, <!-- BLOCK_DEEP_VIEW -->, <!-- /BLOCK_DEEP_VIEW -->.`;
+Output ONLY the revised answer with all required structural markers: <!-- BLOCK_EXECUTIVE_BRIEF -->, <!-- /BLOCK_EXECUTIVE_BRIEF -->, <!-- BLOCK_CORE_READ -->, <!-- /BLOCK_CORE_READ -->, <!-- BLOCK_FULL_ANALYSIS -->, <!-- /BLOCK_FULL_ANALYSIS -->, <!-- BLOCK_CONFIDENCE -->, <!-- /BLOCK_CONFIDENCE -->, <!-- BLOCK_DEEP_VIEW -->, <!-- /BLOCK_DEEP_VIEW -->.`;
 }
 
 // Builds a targeted repair prompt for the insight floor — outputs that contain no non-obvious insight.
@@ -1807,7 +1812,7 @@ ${userInput}
 CURRENT OUTPUT (add the required non-obvious insight):
 ${currentOutput.slice(0, 4500)}
 
-Output ONLY the revised answer with all required structural markers: <!-- BLOCK_CORE_READ -->, <!-- /BLOCK_CORE_READ -->, <!-- BLOCK_FULL_ANALYSIS -->, <!-- /BLOCK_FULL_ANALYSIS -->, <!-- BLOCK_CONFIDENCE -->, <!-- /BLOCK_CONFIDENCE -->, <!-- BLOCK_DEEP_VIEW -->, <!-- /BLOCK_DEEP_VIEW -->.`;
+Output ONLY the revised answer with all required structural markers: <!-- BLOCK_EXECUTIVE_BRIEF -->, <!-- /BLOCK_EXECUTIVE_BRIEF -->, <!-- BLOCK_CORE_READ -->, <!-- /BLOCK_CORE_READ -->, <!-- BLOCK_FULL_ANALYSIS -->, <!-- /BLOCK_FULL_ANALYSIS -->, <!-- BLOCK_CONFIDENCE -->, <!-- /BLOCK_CONFIDENCE -->, <!-- BLOCK_DEEP_VIEW -->, <!-- /BLOCK_DEEP_VIEW -->.`;
 }
 
 // Task #648 — Expanded decisional scope: decisional OR strategic prompts both get the quality contract.
@@ -1840,7 +1845,7 @@ ${userInput}
 CURRENT OUTPUT (fix confidence weakening in the bottom line):
 ${currentOutput.slice(0, 4500)}
 
-Output ONLY the revised answer with all required structural markers: <!-- BLOCK_CORE_READ -->, <!-- /BLOCK_CORE_READ -->, <!-- BLOCK_FULL_ANALYSIS -->, <!-- /BLOCK_FULL_ANALYSIS -->, <!-- BLOCK_CONFIDENCE -->, <!-- /BLOCK_CONFIDENCE -->, <!-- BLOCK_DEEP_VIEW -->, <!-- /BLOCK_DEEP_VIEW -->.`;
+Output ONLY the revised answer with all required structural markers: <!-- BLOCK_EXECUTIVE_BRIEF -->, <!-- /BLOCK_EXECUTIVE_BRIEF -->, <!-- BLOCK_CORE_READ -->, <!-- /BLOCK_CORE_READ -->, <!-- BLOCK_FULL_ANALYSIS -->, <!-- /BLOCK_FULL_ANALYSIS -->, <!-- BLOCK_CONFIDENCE -->, <!-- /BLOCK_CONFIDENCE -->, <!-- BLOCK_DEEP_VIEW -->, <!-- /BLOCK_DEEP_VIEW -->.`;
 }
 
 // Applies decision quality guards sequentially:
@@ -2011,7 +2016,7 @@ Before returning: verify (1) DECISION aligns with top constraint, (2) not driven
 ${CANONICAL_RESPONSE_SHELL}
 
 YOUR TASK:
-Extract the strongest conclusions from the deep analysis. Use the canonical four-block structure above. Let the shape of the question determine the depth and voice — the structure is mandatory, the content adapts.
+Extract the strongest conclusions from the deep analysis. Use the canonical five-block structure above (Executive Brief first, then Core Read, Full Analysis, Confidence & Fragility, Deep View). Let the shape of the question determine the depth and voice — the structure is mandatory, the content adapts.
 
 MULTI-INTENT PRESERVATION (MANDATORY):
 If the user's prompt contains multiple required tasks, questions, or evaluation demands, the final answer must address all of them. Do not answer only the first request and ignore the rest. Missing a required part of the prompt is a failure. Preserve prioritization, but do not omit explicit requested components. If the user asks for a decision, critique of a baseline answer, adversarial filtering, self-critique, and final judgment, all must appear. Do not collapse a multi-part evaluator prompt into a single-part answer.
@@ -2119,7 +2124,7 @@ ${input.standardOutput.slice(0, 4000)}
 ${interactionBlock}
 ${CANONICAL_RESPONSE_SHELL}
 
-Extract the strongest conclusions. Use the canonical four-block structure. Let question shape determine depth and voice.
+Extract the strongest conclusions. Use the canonical five-block structure (Executive Brief first, then Core Read, Full Analysis, Confidence & Fragility, Deep View). Let question shape determine depth and voice.
 
 MULTI-INTENT PRESERVATION (MANDATORY):
 If the user's prompt contains multiple required tasks, questions, or evaluation demands, the final answer must address all of them. Do not answer only the first request and ignore the rest. Preserve prioritization, but do not omit explicit requested components.
@@ -2177,7 +2182,7 @@ FALLBACK-SPECIFIC INSTRUCTIONS:
 
 ${CANONICAL_RESPONSE_SHELL}
 
-Use the canonical four-block structure above. Prioritize the strongest conclusion. Match depth to what the question actually needs.
+Use the canonical five-block structure above (Executive Brief first, then Core Read, Full Analysis, Confidence & Fragility, Deep View). Prioritize the strongest conclusion. Match depth to what the question actually needs.
 
 MULTI-INTENT PRESERVATION (MANDATORY):
 If the user's prompt contains multiple required tasks, questions, or evaluation demands, the final answer must address all of them. Do not answer only the first request and ignore the rest. Preserve prioritization, but do not omit explicit requested components.
@@ -5946,14 +5951,16 @@ async function applyFinalIntentGuard(
 
   if (currentResult.synthesizedOutput) {
     const output = currentResult.synthesizedOutput;
+    const hasBlockExecutiveBrief = output.includes("<!-- BLOCK_EXECUTIVE_BRIEF -->");
     const hasBlockCoreRead = output.includes("<!-- BLOCK_CORE_READ -->");
     const hasBlockFullAnalysis = output.includes("<!-- BLOCK_FULL_ANALYSIS -->");
     const hasBlockConfidence = output.includes("<!-- BLOCK_CONFIDENCE -->");
     const hasBlockDeepView = output.includes("<!-- BLOCK_DEEP_VIEW -->");
-    const allBlocksPresent = hasBlockCoreRead && hasBlockFullAnalysis && hasBlockConfidence && hasBlockDeepView;
+    const allBlocksPresent = hasBlockExecutiveBrief && hasBlockCoreRead && hasBlockFullAnalysis && hasBlockConfidence && hasBlockDeepView;
 
     if (!allBlocksPresent) {
       const missingBlocks = [
+        !hasBlockExecutiveBrief ? "BLOCK_EXECUTIVE_BRIEF" : null,
         !hasBlockCoreRead ? "BLOCK_CORE_READ" : null,
         !hasBlockFullAnalysis ? "BLOCK_FULL_ANALYSIS" : null,
         !hasBlockConfidence ? "BLOCK_CONFIDENCE" : null,
