@@ -3864,7 +3864,8 @@ export async function registerRoutes(
 
           const recentLogs = auditLogsBatch.get(s.id) || [];
           const heartbeats = recentLogs.filter(l => l.action === "heartbeat" || l.action === "phase_heartbeat");
-          const lastHeartbeat = heartbeats.length > 0 ? heartbeats[heartbeats.length - 1] : null;
+          // recentLogs are DESC ordered (newest first), so [0] is the most recent heartbeat.
+          const lastHeartbeat = heartbeats.length > 0 ? heartbeats[0] : null;
           const lastHeartbeatAge = lastHeartbeat ? Date.now() - new Date(lastHeartbeat.createdAt).getTime() : null;
           const phaseStalled = (() => {
             if (heartbeats.length < 2) return false;
@@ -3872,10 +3873,11 @@ export async function registerRoutes(
               phaseIndex: h.details?.phase_index ?? h.details?.phaseIndex ?? -1,
               ts: new Date(h.createdAt).getTime(),
             }));
-            const latest = withIdx[withIdx.length - 1];
+            // withIdx is also DESC by timestamp ([0] = newest, [length-1] = oldest).
+            const latest = withIdx[0];
             const samePhase = withIdx.filter(h => h.phaseIndex === latest.phaseIndex);
             if (samePhase.length < 2) return false;
-            const earliest = samePhase[0].ts;
+            const earliest = samePhase[samePhase.length - 1].ts; // oldest in the same-phase group
             const stallDuration = latest.ts - earliest;
             return stallDuration >= 5 * 60 * 1000;
           })();
@@ -3906,7 +3908,8 @@ export async function registerRoutes(
           const lastActivityByStage: Record<string, number | null> = {};
           for (const [stage, actions] of Object.entries(stageHeartbeatActions)) {
             const stageLogs = recentLogs.filter(l => actions.includes(l.action));
-            const latest = stageLogs.length > 0 ? stageLogs[stageLogs.length - 1] : null;
+            // recentLogs are DESC ordered (newest first), so [0] is the most recent log for this stage.
+            const latest = stageLogs.length > 0 ? stageLogs[0] : null;
             lastActivityByStage[stage] = latest ? new Date(latest.createdAt).getTime() : null;
           }
           // Determine active stage: pick the stage with the most recent heartbeat activity.
