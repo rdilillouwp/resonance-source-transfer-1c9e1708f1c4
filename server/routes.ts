@@ -14126,22 +14126,23 @@ Be specific about content differences, not process details. Do not mention inter
           const completedIds = new Set(passedPhases.map(pe => pe.phaseId));
           return sessionPhaseRoute.filter(id => !completedIds.has(id));
         })() : [],
-        // synthesisFailureReason: always the ORIGINAL synthesis failure, not a retry error.
-        // If standardError has been overwritten by a retry failure (RETRY_SYNTHESIS_FAILURE:),
-        // look for the first synthesis_retry_initiated log which preserves the original
-        // in details.previousStandardError. Falls back to current standardError if not found.
+        // synthesisFailureReason: always the ORIGINAL synthesis failure reason.
+        // Exposed even after successful retry so run reports can include the full failure history.
+        // Source priority:
+        //   1. synthesisRetryInitiated.details.previousStandardError — original failure preserved
+        //      at retry initiation before standardError is overwritten by retry outcome
+        //   2. current session.standardError if it is a synthesis failure prefix
         synthesisFailureReason: (() => {
+          const firstRetryLog = logs.find(l => l.action === "synthesis_retry_initiated");
+          const originalErrFromRetry = firstRetryLog?.details?.previousStandardError as string | undefined;
+          if (originalErrFromRetry) {
+            return originalErrFromRetry.replace(/^(SYNTHESIS_FAILURE|RETRY_SYNTHESIS_FAILURE):\s*/, "").slice(0, 400);
+          }
+          // Only expose from standardError when session is currently failed
+          // (prevents exposing a stale failure reason on a healthy completed session).
           if (status !== "failed") return null;
           const stdErr = session.standardError;
           if (!stdErr) return null;
-          // If this is a retry failure, recover original from first retry audit log.
-          if (stdErr.startsWith("RETRY_SYNTHESIS_FAILURE:")) {
-            const firstRetryLog = logs.find(l => l.action === "synthesis_retry_initiated");
-            const originalErr = firstRetryLog?.details?.previousStandardError as string | undefined;
-            if (originalErr) {
-              return originalErr.replace(/^(SYNTHESIS_FAILURE|RETRY_SYNTHESIS_FAILURE):\s*/, "").slice(0, 400);
-            }
-          }
           if (stdErr.startsWith("SYNTHESIS_FAILURE:") || stdErr.startsWith("RETRY_SYNTHESIS_FAILURE:")) {
             return stdErr.replace(/^(SYNTHESIS_FAILURE|RETRY_SYNTHESIS_FAILURE):\s*/, "").slice(0, 400);
           }

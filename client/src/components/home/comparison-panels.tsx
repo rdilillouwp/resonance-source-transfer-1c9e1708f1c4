@@ -526,7 +526,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                     </div>
                   </div>
 
-                  {/* Retry synthesis button — admin only, only when there is phase data */}
+                  {/* Retry synthesis button — available to any session owner (server validates ownership) */}
                   {canRetry && (
                     <div className="flex items-center gap-2">
                       <Button
