@@ -11614,7 +11614,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
   app.get("/api/public/system-stats", async (_req, res) => {
     try {
       const totalSessions = await storage.getTotalSessionCount();
-      res.json({ active: totalSessions > 0 });
+      const { isEmailConfigured } = await import("./lib/email-service");
+      res.json({ active: totalSessions > 0, emailCapable: isEmailConfigured() });
     } catch (err: any) {
       console.error("[PUBLIC] Error fetching system stats:", err);
       res.status(500).json({ message: "Internal server error." });

@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
@@ -51,6 +52,13 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
   const { tierTimes } = useRuntimeStats();
   const { toast } = useToast();
   const [advancedOpen, setAdvancedOpen] = useState(false);
+
+  const { data: systemStats, isSuccess: systemStatsLoaded } = useQuery<{ active: boolean; emailCapable: boolean }>({
+    queryKey: ["/api/public/system-stats"],
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
+  const emailCapable = systemStatsLoaded ? (systemStats?.emailCapable ?? false) : false;
   const [samplePromptsOpen, setSamplePromptsOpen] = useState(false);
   const [calibrationContext, setCalibrationContext] = useState<string | null>(null);
   const [calibrationPrompts, setCalibrationPrompts] = useState<CalibrationPrompt[]>([]);
@@ -445,7 +453,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
             </div>
             <span className="text-[12px] font-mono text-white/55 ml-1 hidden sm:inline">{selectedOption.desc}</span>
           </div>
-          {!isRunning && (
+          {!isRunning && emailCapable && (
             <div className="px-3 sm:px-5 py-2 border-t border-white/5 flex items-center gap-2">
               <Mail className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.45)" }} />
               <input
@@ -466,6 +474,14 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
               {notifyEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) && (
                 <span className="text-[10px] font-mono text-red-400/60 shrink-0">Invalid email</span>
               )}
+            </div>
+          )}
+          {!isRunning && !emailCapable && (
+            <div className="px-3 sm:px-5 py-2 border-t border-white/5 flex items-center gap-2" data-testid="text-email-unavailable">
+              <Mail className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(229,233,240,0.20)" }} />
+              <span className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.35)" }}>
+                Email notifications not available on this deployment
+              </span>
             </div>
           )}
         </>

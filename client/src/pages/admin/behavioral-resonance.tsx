@@ -1,6 +1,6 @@
 import { WolfPageHeader } from "@/components/wolf-page-header";
 import { SectionHelper } from "@/components/section-helper";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   Radar, Activity, BookOpen, Sparkles, TrendingUp, Eye,

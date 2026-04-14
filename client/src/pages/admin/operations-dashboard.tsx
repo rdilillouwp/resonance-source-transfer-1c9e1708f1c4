@@ -168,15 +168,6 @@ function TrendChart({ data }: { data: TrendRow[] }) {
 export default function OperationsDashboard() {
   const [expandedSession, setExpandedSession] = useState<number | null>(null);
 
-  const { data: summary, isLoading: summaryLoading, isError: summaryError } = useQuery<SummaryData>({
-    queryKey: ["/api/admin/operations/summary"],
-    queryFn: async () => {
-      const res = await adminFetch("/api/admin/operations/summary");
-      if (!res.ok) throw new Error("Failed");
-      return res.json();
-    },
-  });
-
   const { data: sessions = [], isLoading: sessionsLoading, isError: sessionsError } = useQuery<SessionRow[]>({
     queryKey: ["/api/admin/operations/sessions"],
     queryFn: async () => {
@@ -184,6 +175,25 @@ export default function OperationsDashboard() {
       if (!res.ok) throw new Error("Failed");
       return res.json();
     },
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (Array.isArray(data) && data.some(s => s.status === "in_progress" || s.status === "running")) {
+        return 30000;
+      }
+      return false;
+    },
+  });
+
+  const hasActiveSessions = sessions.some(s => s.status === "in_progress" || s.status === "running");
+
+  const { data: summary, isLoading: summaryLoading, isError: summaryError } = useQuery<SummaryData>({
+    queryKey: ["/api/admin/operations/summary"],
+    queryFn: async () => {
+      const res = await adminFetch("/api/admin/operations/summary");
+      if (!res.ok) throw new Error("Failed");
+      return res.json();
+    },
+    refetchInterval: hasActiveSessions ? 30000 : false,
   });
 
   const { data: models = [], isLoading: modelsLoading, isError: modelsError } = useQuery<ModelRow[]>({
@@ -193,6 +203,7 @@ export default function OperationsDashboard() {
       if (!res.ok) throw new Error("Failed");
       return res.json();
     },
+    refetchInterval: hasActiveSessions ? 30000 : false,
   });
 
   const { data: trends = [], isLoading: trendsLoading, isError: trendsError } = useQuery<TrendRow[]>({
@@ -202,6 +213,7 @@ export default function OperationsDashboard() {
       if (!res.ok) throw new Error("Failed");
       return res.json();
     },
+    refetchInterval: hasActiveSessions ? 60000 : false,
   });
 
   const isLoading = summaryLoading || sessionsLoading || modelsLoading || trendsLoading;
