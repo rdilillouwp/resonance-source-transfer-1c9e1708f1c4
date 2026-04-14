@@ -490,8 +490,11 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               const emergencyLabel = status?.emergencyFallbackLabel ?? "Fallback Output";
               const failureReason = status?.synthesisFailureReason;
               // Retry is available to any session owner (server validates ownership).
+              // Gated on synthesis-failure evidence: synthesisPassed === false or
+              // synthesisFailureReason present — prevents showing retry for plain phase failures.
               const retryCount = status?.synthesisRetryCount ?? 0;
-              const canRetry = phasesCompleted > 0 && sessionId !== null;
+              const hasSynthesisFailureEvidence = synthFailed || !!failureReason;
+              const canRetry = phasesCompleted > 0 && sessionId !== null && hasSynthesisFailureEvidence;
 
               // Four failure states (in priority order):
               // 1. All phases completed + synthesis explicitly failed → retry is possible
