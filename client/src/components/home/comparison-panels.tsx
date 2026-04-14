@@ -490,6 +490,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               const emergencyLabel = status?.emergencyFallbackLabel ?? "Fallback Output";
               const failureReason = status?.synthesisFailureReason;
               // Retry is available to any session owner (server validates ownership).
+              const retryCount = status?.synthesisRetryCount ?? 0;
               const canRetry = phasesCompleted > 0 && sessionId !== null;
 
               // Four failure states (in priority order):
@@ -545,6 +546,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                       </Button>
                       <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.25)" }}>
                         Reuses {phasesCompleted} phase outputs · baseline preserved
+                        {retryCount > 0 && ` · ${retryCount} prior attempt${retryCount > 1 ? "s" : ""}`}
                       </span>
                     </div>
                   )}

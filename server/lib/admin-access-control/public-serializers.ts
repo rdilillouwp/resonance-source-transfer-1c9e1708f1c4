@@ -138,6 +138,7 @@ const SESSION_STATUS_ALLOWED_KEYS = new Set([
   "synthesisFailureReason",
   "emergencyFallbackOutput",
   "emergencyFallbackLabel",
+  "synthesisRetryCount",
 ]);
 
 const OBJECTIVE_SCORES_ALLOWED_KEYS = new Set([

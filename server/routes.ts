@@ -14137,7 +14137,14 @@ Be specific about content differences, not process details. Do not mention inter
           : null,
         emergencyFallbackOutput: (() => {
           if (status !== "failed") return null;
-          // Prefer the last phase_passed output (raw phase output is the safest fallback).
+          // Prefer adaptiveIntelligence.publicDecisionOutput — the canonical emergency
+          // fallback field populated by the runtime's graceful-degradation path.
+          const aiData = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const publicDecisionOutput = aiData?.publicDecisionOutput;
+          if (typeof publicDecisionOutput === "string" && publicDecisionOutput.length > 50) {
+            return publicDecisionOutput.slice(0, 8000);
+          }
+          // Secondary: last phase_passed audit log output (raw phase work survives synthesis failure).
           const lastPassedLog = logs
             .filter(l => l.action === "phase_passed" && l.output && l.output.length > 50)
             .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
@@ -14145,16 +14152,25 @@ Be specific about content differences, not process details. Do not mention inter
           return null;
         })(),
         // emergencyFallbackLabel: explicit provenance label for the fallback source.
-        // "Emergency Summary"      — explicitly generated emergency fallback (audit action)
-        // "Recovered Partial Output" — last completed phase output recovered after failure
-        // "Fallback Output"        — any other recovered artifact
+        // "Emergency Summary"        — from adaptiveIntelligence.publicDecisionOutput or
+        //                              explicit emergency_fallback_generated audit action
+        // "Recovered Partial Output" — last completed phase audit log output
+        // "Fallback Output"          — any other recovered artifact
         emergencyFallbackLabel: (() => {
           if (status !== "failed") return null;
+          const aiData = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const publicDecisionOutput = aiData?.publicDecisionOutput;
+          // If we're serving from publicDecisionOutput, label it "Emergency Summary"
+          if (typeof publicDecisionOutput === "string" && publicDecisionOutput.length > 50) {
+            return "Emergency Summary";
+          }
           if (logs.some(l => l.action === "emergency_fallback_generated")) return "Emergency Summary";
           const hasPhaseOutput = logs.some(l => l.action === "phase_passed" && l.output && l.output.length > 50);
           if (hasPhaseOutput) return "Recovered Partial Output";
           return "Fallback Output";
         })(),
+        // synthesisRetryCount: number of retry attempts recorded in audit log.
+        synthesisRetryCount: logs.filter(l => l.action === "synthesis_retry_initiated").length,
       };
 
       if (statusIsTerminal) {
