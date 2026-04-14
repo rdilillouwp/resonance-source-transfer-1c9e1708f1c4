@@ -4813,6 +4813,11 @@ export async function registerRoutes(
               details: { error: `Synthesis returned non-completed status: ${retryFinalStatus}`, timestamp: Date.now() },
             });
             console.error(`[RETRY-SYNTHESIS] Session ${sessionId}: Synthesis retry ended with status "${retryFinalStatus}" — not completed`);
+            // Coerce non-terminal states to failed so the session never stays stuck in in_progress.
+            const isTerminal = retryFinalStatus === "failed" || retryFinalStatus === "interrupted" || retryFinalStatus === "hardlocked";
+            if (!isTerminal) {
+              await storage.updateSessionStatus(sessionId, "failed", session.currentPhaseIndex ?? -1).catch(() => {});
+            }
           }
         } catch (retryErr: unknown) {
           const retryErrMsg = retryErr instanceof Error ? retryErr.message : String(retryErr);
@@ -4918,6 +4923,11 @@ export async function registerRoutes(
               details: { error: `Synthesis returned non-completed status: ${ownerFinalStatus}`, timestamp: Date.now() },
             });
             console.error(`[RETRY-SYNTHESIS] Session ${sessionId}: Owner retry ended with status "${ownerFinalStatus}"`);
+            // Coerce non-terminal states to failed so session never stays in in_progress.
+            const ownerIsTerminal = ownerFinalStatus === "failed" || ownerFinalStatus === "interrupted" || ownerFinalStatus === "hardlocked";
+            if (!ownerIsTerminal) {
+              await storage.updateSessionStatus(sessionId, "failed", session.currentPhaseIndex ?? -1).catch(() => {});
+            }
           }
         } catch (retryErr: unknown) {
           const retryErrMsg = retryErr instanceof Error ? retryErr.message : String(retryErr);
