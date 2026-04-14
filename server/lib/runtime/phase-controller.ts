@@ -1,4 +1,5 @@
 import { storage } from "../../storage";
+import { snapshotEvents } from "./snapshot-events";
 import { resolveFinalPublicAnswer, FINAL_ANSWER_RESOLVER_VERSION } from "./final-answer-resolver";
 import { executePhase } from "./executors/phase-executor";
 import { getPreviousStepHash } from "./executors/phase-executor";
@@ -2639,6 +2640,16 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
         }
       } else {
         console.log(`[TERMINAL-TRUTH] Session ${sessionId}: IIFE snapshot creation skipped — already persisted synchronously in delivery path (class=${snapshotForIife.terminalClass})`);
+        // Task #651–#654: Emit snapshot event for evolution layer consumers.
+        // The synchronous delivery path persists the snapshot but does not call
+        // snapshotEvents.emitCreated — we emit it here so the system evolution
+        // hook fires regardless of which path created the snapshot.
+        try {
+          snapshotEvents.emitCreated(sessionId, snapshotForIife);
+          console.log(`[TERMINAL-SNAPSHOT-CREATED] sessionId=${sessionId} terminalClass=${snapshotForIife.terminalClass} benchmarkEligible=${snapshotForIife.benchmarkEligible} isFallbackDelivered=${snapshotForIife.isFallbackDelivered} hasDegradedPhases=${snapshotForIife.hasDegradedPhases} integrityScore=${snapshotForIife.integrityScore} timestamp=${snapshotForIife.timestamp} snapshotId=${snapshotForIife.snapshotId}`);
+        } catch (evtErr) {
+          console.warn(`[TERMINAL-TRUTH] Session ${sessionId}: Sync-path snapshot event emission failed (non-fatal):`, evtErr instanceof Error ? evtErr.message : String(evtErr));
+        }
       }
     } catch (bgErr: unknown) {
       console.error(`[TASK521-DELIVERY] Session ${sessionId}: Post-delivery background processing error:`, bgErr instanceof Error ? bgErr.message : String(bgErr));

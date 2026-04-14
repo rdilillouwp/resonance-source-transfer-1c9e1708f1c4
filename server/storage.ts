@@ -81,6 +81,10 @@ benchmarks, benchmarkRuns, benchmarkResults,
   type UserReport, type InsertUserReport,
   sessionSnapshotCorrections,
   type SessionSnapshotCorrection, type InsertSessionSnapshotCorrection,
+  autoBenchmarkCases, anomalyClusters, anomalyClusterStaging, sessionReplay,
+  type AutoBenchmarkCase, type InsertAutoBenchmarkCase,
+  type AnomalyCluster, type AnomalyClusterStaging,
+  type SessionReplay, type InsertSessionReplay,
 } from "@shared/schema";
 import { eq, desc, asc, and, or, gte, gt, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -658,6 +662,23 @@ export interface IStorage {
   updatePatchImpactReportRecommendation(reportId: number, recommendation: string): Promise<void>;
   findFailurePromotionRecordBySignature(signature: string): Promise<FailurePromotionRecord | null>;
   findBenchmarkCaseByKey(caseKey: string): Promise<BenchmarkCaseItem | null>;
+
+  // ── System Evolution Layer (#651–#654) ───────────────────────────────────
+  createAutoBenchmarkCase(data: import("@shared/schema").InsertAutoBenchmarkCase): Promise<import("@shared/schema").AutoBenchmarkCase>;
+  getAutoBenchmarkCases(filters?: { terminalClass?: string; routeType?: string; since?: Date; until?: Date; limit?: number }): Promise<import("@shared/schema").AutoBenchmarkCase[]>;
+  getAutoBenchmarkCaseBySession(sessionId: number): Promise<import("@shared/schema").AutoBenchmarkCase | undefined>;
+
+  upsertAnomalyCluster(clusterKey: string, sessionId: number, routeType: string | null, initialCount?: number): Promise<import("@shared/schema").AnomalyCluster>;
+  getAnomalyCluster(clusterKey: string): Promise<import("@shared/schema").AnomalyCluster | undefined>;
+  getAnomalyClusters(minOccurrences?: number, filters?: { routeType?: string; since?: Date; until?: Date; clusterKeyPrefix?: string }): Promise<import("@shared/schema").AnomalyCluster[]>;
+
+  getAnomalyClusterStaging(clusterKey: string): Promise<import("@shared/schema").AnomalyClusterStaging | undefined>;
+  upsertAnomalyClusterStaging(clusterKey: string, sessionId: number, routeType: string | null): Promise<import("@shared/schema").AnomalyClusterStaging>;
+  deleteAnomalyClusterStaging(clusterKey: string): Promise<void>;
+  promoteAnomalyClusterFromStaging(clusterKey: string, sampleSessionIds: number[], affectedRoutes: string[]): Promise<import("@shared/schema").AnomalyCluster>;
+
+  upsertSessionReplay(data: import("@shared/schema").InsertSessionReplay): Promise<import("@shared/schema").SessionReplay>;
+  getSessionReplay(sessionId: number): Promise<import("@shared/schema").SessionReplay | undefined>;
 }
 
 export type TransactionDB = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -4689,6 +4710,161 @@ export class DatabaseStorage implements IStorage {
     const [row] = await db.select().from(benchmarkCaseItems)
       .where(eq(benchmarkCaseItems.caseKey, caseKey));
     return row ?? null;
+  }
+
+  async createAutoBenchmarkCase(data: InsertAutoBenchmarkCase): Promise<AutoBenchmarkCase> {
+    const [row] = await db.insert(autoBenchmarkCases).values(data).returning();
+    return row;
+  }
+
+  async getAutoBenchmarkCases(filters?: { terminalClass?: string; routeType?: string; since?: Date; until?: Date; limit?: number }): Promise<AutoBenchmarkCase[]> {
+    const conditions: ReturnType<typeof eq>[] = [];
+    if (filters?.terminalClass) conditions.push(eq(autoBenchmarkCases.terminalClass, filters.terminalClass));
+    if (filters?.routeType) conditions.push(eq(autoBenchmarkCases.routeType, filters.routeType));
+    if (filters?.since) conditions.push(gte(autoBenchmarkCases.createdAt, filters.since));
+    if (filters?.until) conditions.push(lt(autoBenchmarkCases.createdAt, filters.until));
+    const q = db.select().from(autoBenchmarkCases)
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(desc(autoBenchmarkCases.createdAt))
+      .limit(filters?.limit ?? 100);
+    return q;
+  }
+
+  async getAutoBenchmarkCaseBySession(sessionId: number): Promise<AutoBenchmarkCase | undefined> {
+    const [row] = await db.select().from(autoBenchmarkCases).where(eq(autoBenchmarkCases.sessionId, sessionId));
+    return row;
+  }
+
+  async upsertAnomalyCluster(clusterKey: string, sessionId: number, routeType: string | null, initialCount: number = 3): Promise<AnomalyCluster> {
+    const existing = await db.select().from(anomalyClusters).where(eq(anomalyClusters.clusterKey, clusterKey));
+    if (existing.length > 0) {
+      const prev = existing[0];
+      const updatedRoutes = routeType && !prev.affectedRoutes.includes(routeType)
+        ? [...prev.affectedRoutes, routeType]
+        : prev.affectedRoutes;
+      const updatedSessionIds = !prev.sampleSessionIds.includes(sessionId)
+        ? [...prev.sampleSessionIds.slice(-49), sessionId]
+        : prev.sampleSessionIds;
+      const [updated] = await db.update(anomalyClusters)
+        .set({
+          occurrenceCount: prev.occurrenceCount + 1,
+          affectedRoutes: updatedRoutes,
+          sampleSessionIds: updatedSessionIds,
+          lastSeenAt: new Date(),
+        })
+        .where(eq(anomalyClusters.clusterKey, clusterKey))
+        .returning();
+      return updated;
+    }
+    const [inserted] = await db.insert(anomalyClusters).values({
+      clusterKey,
+      occurrenceCount: initialCount,
+      affectedRoutes: routeType ? [routeType] : [],
+      sampleSessionIds: [sessionId],
+    }).returning();
+    return inserted;
+  }
+
+  async getAnomalyCluster(clusterKey: string): Promise<AnomalyCluster | undefined> {
+    const [row] = await db.select().from(anomalyClusters).where(eq(anomalyClusters.clusterKey, clusterKey));
+    return row;
+  }
+
+  async getAnomalyClusters(minOccurrences: number = 1, filters?: { routeType?: string; since?: Date; until?: Date; clusterKeyPrefix?: string }): Promise<AnomalyCluster[]> {
+    const conditions = [gte(anomalyClusters.occurrenceCount, minOccurrences)];
+    if (filters?.since) {
+      conditions.push(gte(anomalyClusters.firstSeenAt, filters.since));
+    }
+    if (filters?.until) {
+      conditions.push(lt(anomalyClusters.lastSeenAt, filters.until));
+    }
+    const rows = await db.select().from(anomalyClusters)
+      .where(and(...conditions))
+      .orderBy(desc(anomalyClusters.occurrenceCount));
+    let results = rows;
+    if (filters?.routeType) {
+      results = results.filter(r => r.affectedRoutes.includes(filters.routeType!));
+    }
+    if (filters?.clusterKeyPrefix) {
+      results = results.filter(r => r.clusterKey.startsWith(filters.clusterKeyPrefix!));
+    }
+    return results;
+  }
+
+  async getAnomalyClusterStaging(clusterKey: string): Promise<AnomalyClusterStaging | undefined> {
+    const [row] = await db.select().from(anomalyClusterStaging).where(eq(anomalyClusterStaging.clusterKey, clusterKey));
+    return row;
+  }
+
+  async upsertAnomalyClusterStaging(clusterKey: string, sessionId: number, routeType: string | null): Promise<AnomalyClusterStaging> {
+    const existing = await db.select().from(anomalyClusterStaging).where(eq(anomalyClusterStaging.clusterKey, clusterKey));
+    if (existing.length > 0) {
+      const prev = existing[0];
+      const updatedRoutes = routeType && !prev.affectedRoutes.includes(routeType)
+        ? [...prev.affectedRoutes, routeType]
+        : prev.affectedRoutes;
+      const updatedSessionIds = !prev.sampleSessionIds.includes(sessionId)
+        ? [...prev.sampleSessionIds.slice(-9), sessionId]
+        : prev.sampleSessionIds;
+      const [updated] = await db.update(anomalyClusterStaging)
+        .set({
+          occurrenceCount: prev.occurrenceCount + 1,
+          affectedRoutes: updatedRoutes,
+          sampleSessionIds: updatedSessionIds,
+          lastSeenAt: new Date(),
+        })
+        .where(eq(anomalyClusterStaging.clusterKey, clusterKey))
+        .returning();
+      return updated;
+    }
+    const [inserted] = await db.insert(anomalyClusterStaging).values({
+      clusterKey,
+      occurrenceCount: 1,
+      affectedRoutes: routeType ? [routeType] : [],
+      sampleSessionIds: [sessionId],
+    }).returning();
+    return inserted;
+  }
+
+  async deleteAnomalyClusterStaging(clusterKey: string): Promise<void> {
+    await db.delete(anomalyClusterStaging).where(eq(anomalyClusterStaging.clusterKey, clusterKey));
+  }
+
+  async promoteAnomalyClusterFromStaging(clusterKey: string, sampleSessionIds: number[], affectedRoutes: string[]): Promise<AnomalyCluster> {
+    const [inserted] = await db.insert(anomalyClusters).values({
+      clusterKey,
+      occurrenceCount: 3,
+      affectedRoutes,
+      sampleSessionIds,
+    }).onConflictDoUpdate({
+      target: anomalyClusters.clusterKey,
+      set: {
+        occurrenceCount: sql`${anomalyClusters.occurrenceCount} + 1`,
+        lastSeenAt: new Date(),
+      },
+    }).returning();
+    return inserted;
+  }
+
+  async upsertSessionReplay(data: InsertSessionReplay): Promise<SessionReplay> {
+    const [row] = await db.insert(sessionReplay).values(data)
+      .onConflictDoUpdate({
+        target: sessionReplay.sessionId,
+        set: {
+          input: data.input,
+          routeType: data.routeType,
+          phaseOutputs: data.phaseOutputs,
+          finalState: data.finalState,
+          terminalTruthSnapshot: data.terminalTruthSnapshot,
+        },
+      })
+      .returning();
+    return row;
+  }
+
+  async getSessionReplay(sessionId: number): Promise<SessionReplay | undefined> {
+    const [row] = await db.select().from(sessionReplay).where(eq(sessionReplay.sessionId, sessionId));
+    return row;
   }
 }
 

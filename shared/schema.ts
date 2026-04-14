@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, timestamp, json, jsonb, boolean, bigint, numeric, uniqueIndex, real } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, timestamp, json, jsonb, boolean, bigint, numeric, uniqueIndex, index, real } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
@@ -1901,3 +1901,82 @@ export type InsertLongitudinalBenchmarkMetric = z.infer<typeof insertLongitudina
 export const insertUserReportSchema = createInsertSchema(userReports).omit({ id: true, createdAt: true });
 export type UserReport = typeof userReports.$inferSelect;
 export type InsertUserReport = z.infer<typeof insertUserReportSchema>;
+
+// ── Task #651–#654: System Evolution Layer ───────────────────────────────────
+
+// auto_benchmark_cases: auto-harvest version (distinct from curated benchmark_cases)
+// Populated immediately after [TERMINAL-SNAPSHOT-CREATED] for eligible sessions.
+export const autoBenchmarkCases = pgTable("auto_benchmark_cases", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").notNull().references(() => sessions.id),
+  input: text("input").notNull(),
+  finalOutput: text("final_output").notNull(),
+  terminalClass: text("terminal_class").notNull(),
+  benchmarkEligible: boolean("benchmark_eligible").notNull().default(true),
+  snapshot: jsonb("snapshot").notNull(),
+  routeType: text("route_type"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => [
+  uniqueIndex("auto_benchmark_cases_session_idx").on(table.sessionId),
+  index("auto_benchmark_cases_created_idx").on(table.createdAt),
+  index("auto_benchmark_cases_terminal_class_idx").on(table.terminalClass),
+  index("auto_benchmark_cases_route_type_idx").on(table.routeType),
+]);
+
+// anomaly_cluster_staging: pre-threshold accumulation (occurrenceCount 1-2).
+// Rows are promoted to anomaly_clusters when occurrenceCount reaches 3.
+// This ensures occurrence lineage is durable across process restarts while
+// anomaly_clusters only ever contains rows with occurrenceCount >= 3.
+export const anomalyClusterStaging = pgTable("anomaly_cluster_staging", {
+  id: serial("id").primaryKey(),
+  clusterKey: text("cluster_key").notNull().unique(),
+  occurrenceCount: integer("occurrence_count").notNull().default(1),
+  affectedRoutes: text("affected_routes").array().notNull().default(sql`'{}'::text[]`),
+  sampleSessionIds: integer("sample_session_ids").array().notNull().default(sql`'{}'::integer[]`),
+  firstSeenAt: timestamp("first_seen_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  lastSeenAt: timestamp("last_seen_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+// anomaly_clusters: deterministic cluster keys derived from snapshot fields.
+// Only rows with occurrenceCount >= 3 are persisted here (spec constraint).
+export const anomalyClusters = pgTable("anomaly_clusters", {
+  id: serial("id").primaryKey(),
+  clusterKey: text("cluster_key").notNull().unique(),
+  occurrenceCount: integer("occurrence_count").notNull().default(1),
+  affectedRoutes: text("affected_routes").array().notNull().default(sql`'{}'::text[]`),
+  sampleSessionIds: integer("sample_session_ids").array().notNull().default(sql`'{}'::integer[]`),
+  firstSeenAt: timestamp("first_seen_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  lastSeenAt: timestamp("last_seen_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => [
+  index("anomaly_clusters_occurrence_count_idx").on(table.occurrenceCount),
+  index("anomaly_clusters_last_seen_at_idx").on(table.lastSeenAt),
+  index("anomaly_clusters_first_seen_at_idx").on(table.firstSeenAt),
+]);
+
+// session_replay: captures session data for safe isolated re-execution.
+// One row per session; sessionId is the primary key.
+export const sessionReplay = pgTable("session_replay", {
+  sessionId: integer("session_id").primaryKey().references(() => sessions.id),
+  input: text("input").notNull(),
+  routeType: text("route_type"),
+  phaseOutputs: jsonb("phase_outputs").notNull(),
+  finalState: jsonb("final_state").notNull(),
+  terminalTruthSnapshot: jsonb("terminal_truth_snapshot").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertAutoBenchmarkCaseSchema = createInsertSchema(autoBenchmarkCases).omit({ id: true, createdAt: true });
+export type AutoBenchmarkCase = typeof autoBenchmarkCases.$inferSelect;
+export type InsertAutoBenchmarkCase = z.infer<typeof insertAutoBenchmarkCaseSchema>;
+
+export const insertAnomalyClusterStagingSchema = createInsertSchema(anomalyClusterStaging).omit({ id: true, firstSeenAt: true, lastSeenAt: true });
+export type AnomalyClusterStaging = typeof anomalyClusterStaging.$inferSelect;
+export type InsertAnomalyClusterStaging = z.infer<typeof insertAnomalyClusterStagingSchema>;
+
+export const insertAnomalyClusterSchema = createInsertSchema(anomalyClusters).omit({ id: true, firstSeenAt: true, lastSeenAt: true });
+export type AnomalyCluster = typeof anomalyClusters.$inferSelect;
+export type InsertAnomalyCluster = z.infer<typeof insertAnomalyClusterSchema>;
+
+export const insertSessionReplaySchema = createInsertSchema(sessionReplay).omit({ createdAt: true });
+export type SessionReplay = typeof sessionReplay.$inferSelect;
+export type InsertSessionReplay = z.infer<typeof insertSessionReplaySchema>;

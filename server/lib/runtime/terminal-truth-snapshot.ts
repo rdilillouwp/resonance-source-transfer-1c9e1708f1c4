@@ -135,6 +135,14 @@ function deepProxySnapshot(obj: unknown, sessionId: number): unknown {
     get(target, field: string | symbol) {
       const val = (target as Record<string | symbol, unknown>)[field];
       if (typeof field === "string" && val !== null && typeof val === "object") {
+        // Non-configurable properties (produced by deepFreeze) must return the exact target
+        // value from the proxy get trap — the JS engine enforces this invariant and throws
+        // a TypeError if a different object reference is returned. Since deepFreeze already
+        // makes all nested values immutable, returning the raw value is safe.
+        const desc = Object.getOwnPropertyDescriptor(target, field);
+        if (desc && !desc.configurable) {
+          return val;
+        }
         return deepProxySnapshot(val, sessionId);
       }
       return val;
