@@ -414,12 +414,22 @@ export async function executePhase(
   } catch (error) {
     if (error instanceof PhaseTimeoutError) {
       console.warn(`[PHASE-TIMEOUT] ${phase.id} timed out after ${timingBudget}ms. Degrading gracefully.`);
-      
       finalStatus = "timed_out";
+      // Emit structured timeout event so health monitoring can detect silent stage timeouts.
+      logSessionEvent(ctx.sessionId, "silent_stage_timeout", {
+        phaseId: phase.id,
+        timingBudgetMs: timingBudget,
+        healthVerdict: "stage_timed_out_graceful_degradation",
+        severity: "warning",
+      }).catch(() => {});
       result = {
         phaseId: phase.id,
         phaseName: phase.name,
-        status: "passed", // Mark as passed to continue session but status in DB will be timed_out
+        // status remains "passed" so the session advances (graceful degradation contract).
+        // The DB record uses finalStatus="timed_out" — use _timedOut flag to distinguish at
+        // the phase-controller layer without breaking downstream status checks.
+        status: "passed" as const,
+        _timedOut: true,
         output: "[PHASE TIMED OUT] The analytical engine exceeded the allocated time budget for this stage. Continuing with partial context.",
         prompt: "",
         promptHash: "",

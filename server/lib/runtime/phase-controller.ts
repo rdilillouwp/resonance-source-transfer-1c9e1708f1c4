@@ -1224,12 +1224,25 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
       // Heartbeat at 30s so lastPhaseCompletedAt stays fresh and audit logs show continuous activity.
       // Per-call timeouts inside callSynthesis (120s each) protect against genuinely hung network calls.
       // No outer wall-clock kill — synthesis runs until it finishes or individual API calls time out.
+      const synthStartTs = Date.now();
       const synthHeartbeatInterval = setInterval(() => {
+        const now = Date.now();
+        const silenceDurationMs = now - synthStartTs;
+        // Health verdict: synthesis is healthy if it is actively sending heartbeats.
+        // The watchdog (detectStuckSessions) independently enforces silence thresholds —
+        // heartbeat health verdict here reflects the wall-clock elapsed since synthesis start.
+        const healthVerdict = silenceDurationMs < 5 * 60_000 ? "healthy" : "extended_synthesis";
         storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[SYNTH-HEARTBEAT] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
         storage.createAuditLog({
           sessionId,
           action: "synthesis_heartbeat",
-          details: { stage: "synthesis", timestamp: Date.now() },
+          details: {
+            stage: "synthesis",
+            stageId: "synthesis_recovery_ladder",
+            timestamp: now,
+            silenceDurationMs,
+            healthVerdict,
+          },
         }).catch((e: unknown) => console.warn(`[SYNTH-HEARTBEAT] audit log failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
       }, 30_000);
       let synthResult;
@@ -1601,6 +1614,24 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
   }, 30_000);
 
   const postSynthSession = await storage.getSession(sessionId);
+
+  // Baseline integrity check: raw baseline (standardOutput) must not be absent while processed
+  // derivative (synthesizedOutput or publicDecisionOutput) exists. Detects source-field swap.
+  const postSynthAI = (postSynthSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+  const hasRawBaseline = typeof postSynthSession?.standardOutput === "string" && postSynthSession.standardOutput.length > 50;
+  const hasFormattedOutput = (typeof postSynthAI.publicDecisionOutput === "string" && (postSynthAI.publicDecisionOutput as string).length > 50) ||
+    (typeof postSynthSession?.synthesizedOutput === "string" && postSynthSession.synthesizedOutput.length > 50);
+  if (!hasRawBaseline && hasFormattedOutput) {
+    console.warn(`[INTEGRITY] Session ${sessionId}: raw_missing_formatted_present — standardOutput absent while formatted derivative exists`);
+    logSessionEvent(sessionId, "raw_missing_formatted_present", {
+      hasPublicDecisionOutput: typeof postSynthAI.publicDecisionOutput === "string",
+      hasSynthesizedOutput: typeof postSynthSession?.synthesizedOutput === "string",
+      standardOutputLength: postSynthSession?.standardOutput?.length ?? 0,
+      healthVerdict: "baseline_integrity_warning",
+      severity: "warning",
+    }).catch(() => {});
+  }
+
   if (!postSynthSession?.synthesizedOutput) {
     console.warn(`[SYNTHESIS-CONTRACT] Session ${sessionId}: No synthesized output after all recovery steps. Enforcing completion contract...`);
     try {

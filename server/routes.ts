@@ -14264,6 +14264,13 @@ Be specific about content differences, not process details. Do not mention inter
           if (logs.some(l => l.action === "synthesis_retry_failed")) return "failed";
           return "pending";
         })(),
+        // baselineHealthWarning: surfaces baseline integrity issues recorded during synthesis finalization.
+        // "raw_missing_formatted_present" — standardOutput absent while formatted derivative exists.
+        // null when no issue is detected.
+        baselineHealthWarning: (() => {
+          if (logs.some(l => l.action === "raw_missing_formatted_present")) return "raw_missing_formatted_present";
+          return null;
+        })(),
       };
 
       if (statusIsTerminal) {

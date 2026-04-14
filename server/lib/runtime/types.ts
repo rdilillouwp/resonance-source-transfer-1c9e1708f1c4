@@ -76,6 +76,8 @@ export interface PhaseExecutionResult {
   promptTokens: number;
   completionTokens: number;
   _corruptionSkipped?: boolean;
+  /** Phase timed out but session continues (graceful degradation). DB status=timed_out, result.status=passed. */
+  _timedOut?: boolean;
   /** Task #601: per-phase route relevance trace — mirrors PhaseSkipRecord fields for executed phases */
   routeCompatibility?: "allowed" | "optional" | "suppressed";
   selectionReason?: string;
