@@ -391,6 +391,53 @@ app.use((req, res, next) => {
     }
   })();
 
+  // Startup integrity scan: check recent sessions for progressive state and baseline integrity gaps.
+  // Non-blocking (fire-and-forget), no DB writes. Structured warnings are logged for monitoring.
+  void (async () => {
+    try {
+      const recentSessions = await storage.getRecentSessions(20);
+      for (const s of recentSessions) {
+        const ai = (s.adaptiveIntelligence as Record<string, unknown>) || {};
+        const isDecisionSession = ai.isDecisionSession === true;
+        const trackedPhases = (ai.progressiveStatePhases as string[] | undefined) || [];
+        const hasRawBaseline = typeof s.standardOutput === "string" && s.standardOutput.length > 50;
+        const hasFormattedOutput = typeof s.synthesizedOutput === "string" && s.synthesizedOutput.length > 50;
+
+        // Flag raw/processed baseline ambiguity for completed sessions.
+        if (!hasRawBaseline && hasFormattedOutput && (s.status === "completed" || s.status === "failed")) {
+          console.warn(`[STARTUP-INTEGRITY] Session ${s.id}: raw_missing_formatted_present — standardOutput absent while synthesizedOutput exists (status=${s.status})`);
+          await storage.createAuditLog({
+            sessionId: s.id,
+            action: "startup_integrity_warning",
+            details: {
+              issue: "raw_missing_formatted_present",
+              sessionStatus: s.status,
+              standardOutputLength: s.standardOutput?.length ?? 0,
+              synthesizedOutputLength: s.synthesizedOutput?.length ?? 0,
+              severity: "warning",
+            },
+          });
+        }
+
+        // Flag decision sessions where progressive state was never tracked despite completion.
+        if (isDecisionSession && trackedPhases.length === 0 && s.status === "completed") {
+          console.warn(`[STARTUP-INTEGRITY] Session ${s.id}: decision session completed with 0 tracked progressive state phases`);
+          await storage.createAuditLog({
+            sessionId: s.id,
+            action: "startup_integrity_warning",
+            details: {
+              issue: "progressive_state_phases_empty_on_completed_decision_session",
+              sessionStatus: s.status,
+              severity: "warning",
+            },
+          });
+        }
+      }
+    } catch (err) {
+      console.warn("[STARTUP-INTEGRITY] Scan failed (non-critical):", err instanceof Error ? err.message : String(err));
+    }
+  })();
+
   const rateLimitCleanupInterval = setInterval(async () => {
     try {
       const cleaned = await storage.cleanupExpiredRateLimits();

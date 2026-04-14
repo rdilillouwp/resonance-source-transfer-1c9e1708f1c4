@@ -960,11 +960,21 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
       const trackedPhases = (synthCurrentAI.progressiveStatePhases as string[] | undefined) || [];
       const decisionPhasesPassed = synthPhaseOutputs.filter(p => !p.phaseId.startsWith("psych_")).length;
       if (trackedPhases.length < decisionPhasesPassed) {
-        console.warn(`[INTEGRITY] Session ${sessionId}: Progressive state incomplete at synthesis start — tracked ${trackedPhases.length} vs ${decisionPhasesPassed} passed phases`);
+        const gapCount = decisionPhasesPassed - trackedPhases.length;
+        // Derive which phase IDs were passed but not tracked (from synthPhaseOutputs).
+        const passedPhaseIds = synthPhaseOutputs
+          .filter(p => !p.phaseId.startsWith("psych_"))
+          .map(p => p.phaseId);
+        const untrackedPhases = passedPhaseIds.filter(id => !trackedPhases.includes(id));
+        console.warn(`[INTEGRITY] Session ${sessionId}: Progressive state incomplete at synthesis start — tracked ${trackedPhases.length} vs ${decisionPhasesPassed} passed phases (gap: ${gapCount})`);
         await logSessionEvent(sessionId, "synthesis_input_state_incomplete", {
           trackedPhaseCount: trackedPhases.length,
           passedPhaseCount: decisionPhasesPassed,
+          gapCount,
           trackedPhases,
+          lastTrackedPhase: trackedPhases[trackedPhases.length - 1] ?? null,
+          untrackedPhases,
+          synthesisStartTimestamp: Date.now(),
           severity: "warning",
         });
       }
@@ -975,7 +985,9 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
       const { createInitialDecisionState } = await import("./decision-state");
       synthProgressiveState = createInitialDecisionState(sessionId, synthOriginalInput, synthRouteProfile);
       await logSessionEvent(sessionId, "decision_state_created_fallback", {
-        reason: "Progressive decision state missing — created initial state to allow synthesis",
+        reason: "Progressive decision state missing or corrupt — created initial state to allow synthesis",
+        trackedPhasesBeforeFallback: (synthCurrentAI.progressiveStatePhases as string[] | undefined)?.length ?? 0,
+        synthesisStartTimestamp: Date.now(),
       });
     }
     if (synthProgressiveState && synthProgressiveState.sessionId) {
@@ -4807,6 +4819,7 @@ async function advanceSessionInner(
   const phaseIsCorrupted = integrity.corruptedPhases.includes(currentPhase.id);
   // Tracks whether progressiveDecisionStateMerge ran successfully; used for write-then-read validation below.
   let progressiveMergeAttempted = false;
+  let progressiveMergeExpectedCount = 0;
 
   const ECPE_INTAKE_PHASES = ["phase_1", "phase_2", "phase_3", "phase_4", "phase_5", "phase_6", "phase_7", "phase_8"];
   if (!shouldSkipEcpeIntake(inevitableMode) && result.status === "passed" && result.output && result.output.length > 50 && ECPE_INTAKE_PHASES.includes(currentPhase.id)) {
@@ -5203,8 +5216,11 @@ async function advanceSessionInner(
       const pdIsDecision = pdAI.isDecisionSession === true;
       if (pdIsDecision) {
         try {
-          await progressiveDecisionStateMerge(sessionId, currentPhase.id, result.output, userInput, session);
-          progressiveMergeAttempted = true;
+          const mergeReturn = await progressiveDecisionStateMerge(sessionId, currentPhase.id, result.output, userInput, session);
+          if (mergeReturn.expectedPhasesCount > 0) {
+            progressiveMergeAttempted = true;
+            progressiveMergeExpectedCount = mergeReturn.expectedPhasesCount;
+          }
         } catch (pdErr: unknown) {
           const pdErrMsg = pdErr instanceof Error ? pdErr.message : String(pdErr);
           console.error(`[PROGRESSIVE-DS] Session ${sessionId} phase ${currentPhase.id}: merge failed:`, pdErrMsg);
@@ -5221,14 +5237,18 @@ async function advanceSessionInner(
 
       // Write-then-read validation: confirm progressive state write persisted correctly.
       // Reuses the existing getSession call — no extra DB read.
+      // Validates both: (a) phase inclusion in stored array, (b) expected cardinality matches.
       if (progressiveMergeAttempted) {
         const storedPhases = (postMergeAI.progressiveStatePhases as string[]) || [];
-        if (!storedPhases.includes(currentPhase.id)) {
-          console.error(`[PROGRESSIVE-DS] Session ${sessionId} phase ${currentPhase.id}: write-then-read mismatch — phase not found in stored progressiveStatePhases (stored: ${storedPhases.length})`);
+        const phaseIncluded = storedPhases.includes(currentPhase.id);
+        const countMatches = progressiveMergeExpectedCount === 0 || storedPhases.length >= progressiveMergeExpectedCount;
+        if (!phaseIncluded || !countMatches) {
+          console.error(`[PROGRESSIVE-DS] Session ${sessionId} phase ${currentPhase.id}: write-then-read mismatch — included=${phaseIncluded}, storedCount=${storedPhases.length}, expectedCount=${progressiveMergeExpectedCount}`);
           logSessionEvent(sessionId, "progressive_state_validation_failed", {
             phaseId: currentPhase.id,
-            expectedToInclude: currentPhase.id,
-            storedPhasesCount: storedPhases.length,
+            expectedPhasesCount: progressiveMergeExpectedCount,
+            actualPhasesCount: storedPhases.length,
+            phaseIncludedInStored: phaseIncluded,
             storedPhases,
             severity: "error",
           }).catch(() => {});
@@ -5489,11 +5509,11 @@ async function progressiveDecisionStateMerge(
   phaseOutput: string,
   userInput: string,
   session: any
-): Promise<void> {
+): Promise<{ expectedPhasesCount: number }> {
   const delta = extractStateDeltaFromPhaseOutput(phaseId, phaseOutput);
 
   const deltaKeys = Object.keys(delta).filter(k => delta[k as keyof typeof delta] !== undefined);
-  if (deltaKeys.length === 0) return;
+  if (deltaKeys.length === 0) return { expectedPhasesCount: 0 };
 
   const currentAI = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
   let currentState = currentAI.decisionState as DecisionState | undefined;
@@ -5555,6 +5575,7 @@ async function progressiveDecisionStateMerge(
   });
 
   console.log(`[PROGRESSIVE-DS] Session ${sessionId} phase ${phaseId}: merged ${deltaKeys.length} field(s), rejected ${mergeResult.rejected.length}`);
+  return { expectedPhasesCount: expectedPhases.length };
 }
 
 export function getSessionTransitionLogs(sessionId: number): StateTransitionRecord[] {

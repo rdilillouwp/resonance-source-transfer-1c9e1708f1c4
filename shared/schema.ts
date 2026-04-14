@@ -58,6 +58,12 @@ export const sessions = pgTable("sessions", {
   clientIp: text("client_ip"),
   inviteCodeId: integer("invite_code_id"),
   userSessionId: integer("user_session_id"),
+  // BASELINE ARTIFACT PERSISTENCE CONTRACT:
+  // standardOutput = raw baseline text exactly as received from the AI model — never overwritten
+  //   with processed, normalized, or summarized content. No field reuse with synthesizedOutput.
+  // synthesizedOutput = processed/synthesized derivative produced by the synthesis ladder.
+  //   These two fields must remain distinct. Detection: startup_integrity_warning audit event
+  //   fires if synthesizedOutput is populated while standardOutput is absent or short.
   standardOutput: text("standard_output"),
   standardError: text("standard_error"),
   runtimeLayers: json("runtime_layers"),
