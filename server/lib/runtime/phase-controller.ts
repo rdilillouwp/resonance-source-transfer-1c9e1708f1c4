@@ -265,6 +265,24 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
   // delivery lifecycle state — marks that synthesis is about to begin).
   await storage.updateSessionAdaptiveIntelligence(sessionId, { deliveryState: "processing" as DeliveryState });
 
+  // Stage-scoped liveness: "finalization" channel.
+  // Heartbeat every 30s keeps lastPhaseCompletedAt alive and prevents detectStuckSessions from
+  // classifying an actively-finalizing session as hung. Covers synthesis sub-stage (synthesis
+  // also emits synthesis_heartbeat) plus terminal truth persistence, ADES, delivery gate, etc.
+  await storage.createAuditLog({
+    sessionId,
+    action: "finalization_started",
+    details: { stage: "finalization", timestamp: Date.now() },
+  }).catch((e: unknown) => console.warn(`[FINALIZE] finalization_started audit failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+  const _finalizationHeartbeatInterval = setInterval(() => {
+    storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[FINALIZE-HEARTBEAT] touch failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+    storage.createAuditLog({
+      sessionId,
+      action: "finalization_heartbeat",
+      details: { stage: "finalization", timestamp: Date.now() },
+    }).catch((e: unknown) => console.warn(`[FINALIZE-HEARTBEAT] audit log failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+  }, 30_000);
+
   const preFinalizeSession = await storage.getSession(sessionId);
   const preFinalizeAI = (preFinalizeSession?.adaptiveIntelligence as Record<string, unknown>) || {};
   const finalizeRouteProfile = preFinalizeSession?.routeProfile as string | null;
@@ -314,6 +332,7 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
         duplicateSynthesisInvocations,
       });
       await storage.updateSessionStatus(sessionId, "failed", -1);
+      clearInterval(_finalizationHeartbeatInterval);
       return { ecpeSummary: null, integrityBreached: true };
     }
   }
@@ -334,6 +353,7 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
     const hasProvenance = preFinalizeCompletionTruth?.lockedBuilderUsed === true && preFinalizeCompletionTruth?.serializerPassed === true;
     if (formatCheck.valid && gateCheck.passed && hasProvenance) {
       console.log(`[FINALIZE] Session ${sessionId}: Already converged with locked-format-valid public output (${existingOutput.length} chars, provenance=verified) — skipping re-finalization`);
+      clearInterval(_finalizationHeartbeatInterval);
       return { ecpeSummary: null };
     }
     console.warn(`[FINALIZE] Session ${sessionId}: Converged but existing output fails locked checks (format=${formatCheck.valid}, gates=${gateCheck.passed}, provenance=${hasProvenance}) — re-finalizing`);
@@ -1177,6 +1197,7 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
           console.error(`[PRE-SYNTHESIS] Session ${sessionId}: Pre-synthesis enforcement HARD FAIL:`, preSynthErrMsg);
           await logSessionEvent(sessionId, "pre_synthesis_enforcement_exception_hard_fail", { error: preSynthErrMsg });
           await storage.updateSessionStatus(sessionId, "failed", -1);
+          clearInterval(_finalizationHeartbeatInterval);
           return { ecpeSummary: null };
         }
       }
@@ -2009,6 +2030,7 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
       _slflContextBlockBySession.delete(sessionId);
     }
 
+    clearInterval(_finalizationHeartbeatInterval);
     return { ecpeSummary: null };
   }
 
@@ -2240,9 +2262,13 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
   // finalizeSession is invoked more than once for the same session.
   if (_postDeliveryIifeStarted.has(sessionId)) {
     console.warn(`[TASK521-DELIVERY] Session ${sessionId}: Post-delivery background IIFE already started — skipping duplicate invocation.`);
+    clearInterval(_finalizationHeartbeatInterval);
     return { ecpeSummary };
   }
   _postDeliveryIifeStarted.add(sessionId);
+  // Delivery is confirmed — finalization heartbeat no longer needed.
+  // The post-delivery IIFE is fire-and-forget; session status is already "completed".
+  clearInterval(_finalizationHeartbeatInterval);
 
   (async () => {
     try {

@@ -3768,6 +3768,11 @@ export async function registerRoutes(
         if (s.standardOutput == null) {
           (async () => {
             try {
+              storage.createAuditLog({
+                sessionId: s.id,
+                action: "baseline_started",
+                details: { stage: "baseline", source: "resume", timestamp: Date.now() },
+              }).catch((e: unknown) => console.warn(`[baseline] audit log failed for session ${s.id}:`, (e instanceof Error ? e.message : String(e))));
               const resumeProvider = provider as import("./lib/runtime/providers").ProviderName;
               const callResult = await callModel({
                 provider: resumeProvider,
@@ -3779,8 +3784,18 @@ export async function registerRoutes(
                 skipInspection: true,
               });
               storage.updateSessionStandardOutput(s.id, callResult.output).catch(err2 => console.error(`[standard-output] Failed to save standard output for session ${s.id}:`, err2));
+              storage.createAuditLog({
+                sessionId: s.id,
+                action: "baseline_completed",
+                details: { stage: "baseline", source: "resume", outputLength: callResult.output.length, timestamp: Date.now() },
+              }).catch((e: unknown) => console.warn(`[baseline] audit log failed for session ${s.id}:`, (e instanceof Error ? e.message : String(e))));
             } catch (err: any) {
               console.error(`[standard-output] Standard AI call failed for resumed session ${s.id}:`, err?.message || err);
+              storage.createAuditLog({
+                sessionId: s.id,
+                action: "baseline_failed",
+                details: { stage: "baseline", source: "resume", error: err?.message || String(err), timestamp: Date.now() },
+              }).catch((e: unknown) => console.warn(`[baseline] audit log failed for session ${s.id}:`, (e instanceof Error ? e.message : String(e))));
             }
           })().catch(err => console.error(`[standard-output] Unhandled error in standard output IIFE for session ${s.id}:`, err));
         }
@@ -3933,7 +3948,7 @@ export async function registerRoutes(
                 sessionId: s.id,
                 action: "stuck_session_auto_failed",
                 details: {
-                  reason: "No active sequential loop, restart failed, no audit log activity for 2+ minutes",
+                  reason: `No active sequential loop, restart failed, no audit log activity for 8+ minutes (activeStage: ${activeStage})`,
                   previousStatus: s.status,
                   timestamp: Date.now(),
                   phaseStalled,
@@ -7345,6 +7360,11 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         // - maxTokens: 8192 to avoid artificial truncation
         void (async () => {
           try {
+            storage.createAuditLog({
+              sessionId: session.id,
+              action: "baseline_started",
+              details: { stage: "baseline", timestamp: Date.now() },
+            }).catch((e: unknown) => console.warn(`[baseline] audit log failed for session ${session.id}:`, (e instanceof Error ? e.message : String(e))));
             const adminBaselineProvider = provider as import("./lib/runtime/providers").ProviderName;
             const callResult = await callModel({
               provider: adminBaselineProvider,
@@ -7357,8 +7377,18 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
               ...(resolvedApiKey ? { userApiKey: resolvedApiKey } : {}),
             });
             await storage.updateSessionStandardOutput(session.id, callResult.output);
+            storage.createAuditLog({
+              sessionId: session.id,
+              action: "baseline_completed",
+              details: { stage: "baseline", outputLength: callResult.output.length, timestamp: Date.now() },
+            }).catch((e: unknown) => console.warn(`[baseline] audit log failed for session ${session.id}:`, (e instanceof Error ? e.message : String(e))));
           } catch (err: any) {
             console.error(`[standard-output] Standard AI call failed for test-run session ${session.id}:`, err?.message || err);
+            storage.createAuditLog({
+              sessionId: session.id,
+              action: "baseline_failed",
+              details: { stage: "baseline", error: err?.message || String(err), timestamp: Date.now() },
+            }).catch((e: unknown) => console.warn(`[baseline] audit log failed for session ${session.id}:`, (e instanceof Error ? e.message : String(e))));
           }
         })();
 
