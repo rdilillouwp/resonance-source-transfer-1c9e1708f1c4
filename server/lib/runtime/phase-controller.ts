@@ -1036,6 +1036,7 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
       const synthSessionForTier = await storage.getSession(sessionId);
       const synthAIForTier = (synthSessionForTier?.adaptiveIntelligence as Record<string, unknown>) || {};
       const synthGovernorTier = synthAIForTier.governorTier as GovernorTier | undefined;
+      const synthAdesRecovery = (synthAIForTier.adesRecovery as import("./absolute-decision-enforcer").AdesRecoverySignal | null) ?? null;
 
       let synthPhaseOutputsWithDiscard = synthPhaseOutputs;
       if (synthProgressiveState?.constraintSelection) {
@@ -1198,6 +1199,7 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
           phaseCount: synthPhaseRoute.length,
           interactionSignal,
           governorTier: synthGovernorTier,
+          adesRecovery: synthAdesRecovery,
         });
         const synthTimeoutPromise = new Promise<never>((_, reject) =>
           setTimeout(() => reject(new Error(`Synthesis timed out after ${SYNTHESIS_TIMEOUT_MS / 1000}s`)), SYNTHESIS_TIMEOUT_MS)

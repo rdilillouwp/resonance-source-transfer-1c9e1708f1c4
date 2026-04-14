@@ -4,6 +4,7 @@ import { callAnthropic } from "./providers/anthropic";
 import { resolveServerApiKey } from "./providers/index";
 import { getSynthesisBudget, mapLegacyTier, type GovernorTier, type SynthesisBudget } from "./execution-governor";
 import { NON_DISCLOSURE_LAYER } from "./non-disclosure-layer";
+import type { AdesRecoverySignal } from "./absolute-decision-enforcer";
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -21,6 +22,7 @@ export interface SynthesisInput {
   interactionSignal?: string | null;
   governorTier?: GovernorTier;
   preSynthesisDecisionType?: "deterministic" | "conditional" | "underdetermined";
+  adesRecovery?: AdesRecoverySignal | null;
 }
 
 export interface BreachTrace {

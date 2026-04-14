@@ -191,7 +191,7 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
 
         if (!isFinite(cogAngleRef.current)) cogAngleRef.current = 0;
 
-        heartbeatRef.current = (heartbeatRef.current + dt * 0.01) % 1;
+        heartbeatRef.current = (heartbeatRef.current + dt * 0.955) % 1;
 
         const target = targetWheelRotation.current;
         const diff = target - wheelRotationRef.current;
@@ -282,9 +282,9 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
     if (activeTickTimerRef.current) clearTimeout(activeTickTimerRef.current);
     activeTickTimerRef.current = setTimeout(() => setActiveRadialTicks(false), 800);
     if (transitionBurstTimerRef.current) clearTimeout(transitionBurstTimerRef.current);
-    transitionBurstTimerRef.current = setTimeout(() => setTransitionBurst(false), 300);
+    transitionBurstTimerRef.current = setTimeout(() => setTransitionBurst(false), 320);
     if (sigilPulseTimerRef.current) clearTimeout(sigilPulseTimerRef.current);
-    sigilPulseTimerRef.current = setTimeout(() => setSigilPulse(false), 500);
+    sigilPulseTimerRef.current = setTimeout(() => setSigilPulse(false), 350);
   }, []);
 
   useEffect(() => {
