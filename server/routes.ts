@@ -3834,9 +3834,10 @@ export async function registerRoutes(
     if (watchdogInFlight) return;
     watchdogInFlight = true;
     try {
-      // 8 min threshold: synthesis heartbeats every 30s, so 8 min of silence = genuinely frozen.
-      // Old 2-min threshold was shorter than typical synthesis duration, causing false positives.
-      const stuckSessions = await storage.detectStuckSessions(8);
+      // 5 min prefilter: matches the smallest per-stage silence threshold (baseline/export = 5 min).
+      // Per-stage evaluation below gives synthesis/finalization/phase_execution their full 8 min
+      // before intervening — the prefilter is broad-net only and does not directly trigger kills.
+      const stuckSessions = await storage.detectStuckSessions(5);
       const stuckSessionIds = new Set(stuckSessions.map(s => s.id));
 
       const allInProgress = await storage.getActiveInProgressSessions();
