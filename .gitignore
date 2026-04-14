@@ -8,3 +8,5 @@ cookiejar
 session_856_results.txt
 resonance-protocol.tar.gz
 tests/e2e/results.json
+test-results/
+playwright-report/
