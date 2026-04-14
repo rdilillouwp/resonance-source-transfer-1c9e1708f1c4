@@ -1422,27 +1422,21 @@ export class DatabaseStorage implements IStorage {
   }
 
   async cleanupStaleSessions(): Promise<number> {
-    const progressCutoff = new Date(Date.now() - 10 * 60 * 1000);  // 10 min no phase progress (synthesis phases take 5+ min)
+    // Rule 1a: 15 min silence — the ONLY kill signal for user sessions.
+    // Synthesis heartbeat fires every 30s, so 15 min of silence = genuinely frozen.
+    // The old 20-min hard wall-clock upper bound (Rule 1b) is removed — it killed sessions
+    // that were actively working (e.g. session 88's synthesis was at ~120s when killed).
+    const progressCutoff = new Date(Date.now() - 15 * 60 * 1000);  // 15 min no phase/synthesis progress
     const testCutoff = new Date(Date.now() - 30 * 60 * 1000);      // 30 min for test-mode sessions
     const seqCutoff  = new Date(Date.now() - 8 * 60 * 60 * 1000);  // 8 hr for sequential_test sessions
-    const hardUpperBound = new Date(Date.now() - 20 * 60 * 1000);  // 20 min hard upper bound (accounts for synthesis)
 
-    // 1a. User sessions: no phase completed in 10+ min (uses lastPhaseCompletedAt, falls back to createdAt)
+    // 1a. User sessions: no phase/synthesis activity in 15+ min (uses lastPhaseCompletedAt, falls back to createdAt)
     const staleUserSessions = await db.select({ id: sessions.id })
       .from(sessions)
       .where(and(
         eq(sessions.status, "in_progress"),
         sql`route_profile NOT IN ('test_mode', 'sequential_test')`,
         sql`COALESCE(last_phase_completed_at, created_at) < ${progressCutoff.toISOString()}`
-      ));
-
-    // 1b. Hard upper bound: any in_progress session older than 15 minutes total (regardless of heartbeat/progress)
-    const hardBoundSessions = await db.select({ id: sessions.id })
-      .from(sessions)
-      .where(and(
-        eq(sessions.status, "in_progress"),
-        lt(sessions.createdAt, hardUpperBound),
-        sql`route_profile NOT IN ('test_mode', 'sequential_test')`
       ));
 
     // 1c. Mark stale test-mode sessions older than 30 min as failed
@@ -1464,7 +1458,7 @@ export class DatabaseStorage implements IStorage {
       ));
 
     const uniqueIds = new Set<number>();
-    for (const s of [...staleUserSessions, ...hardBoundSessions, ...staleTestSessions, ...staleSeqSessions]) {
+    for (const s of [...staleUserSessions, ...staleTestSessions, ...staleSeqSessions]) {
       uniqueIds.add(s.id);
     }
 

@@ -714,6 +714,7 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
   });
 
   let _synthPhaseExecId: number | null = null;
+  let _synthSucceeded = false;
   try {
     const _synthExec = await storage.createPhaseExecution({
       sessionId,
@@ -1182,13 +1183,20 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
 
       console.log(`[SYNTHESIS] Session ${sessionId}: Starting synthesis recovery ladder from ${synthPhaseOutputs.length} phase outputs...${interactionSignal ? ` (interaction: ${interactionSignal})` : ""}${synthGovernorTier ? ` (governorTier: ${synthGovernorTier})` : ""}`);
       await storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[SYNTH] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+      // Heartbeat at 30s so lastPhaseCompletedAt stays fresh and audit logs show continuous activity.
+      // Per-call timeouts inside callSynthesis (120s each) protect against genuinely hung network calls.
+      // No outer wall-clock kill — synthesis runs until it finishes or individual API calls time out.
       const synthHeartbeatInterval = setInterval(() => {
         storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[SYNTH-HEARTBEAT] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
-      }, 90_000);
-      const SYNTHESIS_TIMEOUT_MS = 120_000;
+        storage.createAuditLog({
+          sessionId,
+          action: "synthesis_heartbeat",
+          details: { stage: "synthesis", timestamp: Date.now() },
+        }).catch((e: unknown) => console.warn(`[SYNTH-HEARTBEAT] audit log failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+      }, 30_000);
       let synthResult;
       try {
-        const synthPromise = synthesizeFinalAnswer({
+        synthResult = await synthesizeFinalAnswer({
           originalUserInput: synthOriginalInput,
           phaseOutputs: synthPhaseOutputsWithDiscard,
           standardOutput: synthStandard,
@@ -1201,14 +1209,11 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
           governorTier: synthGovernorTier,
           adesRecovery: synthAdesRecovery,
         });
-        const synthTimeoutPromise = new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error(`Synthesis timed out after ${SYNTHESIS_TIMEOUT_MS / 1000}s`)), SYNTHESIS_TIMEOUT_MS)
-        );
-        synthResult = await Promise.race([synthPromise, synthTimeoutPromise]);
       } finally {
         clearInterval(synthHeartbeatInterval);
       }
 
+      _synthSucceeded = true;
       await storage.updateSessionSynthesizedOutput(sessionId, synthResult.synthesizedOutput);
       await storage.createAuditLog({
         sessionId,
@@ -1517,12 +1522,22 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
         error: synthErrMsg.slice(0, 2000),
         inputPreview: (userInput || "").slice(0, 200),
         severity: "critical",
+        stage: "synthesis",
       },
     });
     await storage.updateSessionStandardError(sessionId, `SYNTHESIS_FAILURE: All recovery steps failed — ${synthErrMsg.slice(0, 500)}`).catch((e: unknown) => console.warn(`[SYNTH] updateSessionStandardError failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+    // Mark the synthesis phase execution as failed — it genuinely failed, not passed.
+    if (_synthPhaseExecId !== null) {
+      await storage.updatePhaseExecution(_synthPhaseExecId, "failed", 0).catch((e: unknown) =>
+        console.warn(`[SYNTHESIS] Session ${sessionId}: Failed to mark _synthesis exec as failed:`, e instanceof Error ? e.message : String(e))
+      );
+      console.warn(`[SYNTHESIS] Session ${sessionId}: Marked _synthesis phase execution as failed (stage=synthesis)`);
+    }
   }
 
-  if (_synthPhaseExecId !== null) {
+  // Only mark _synthesis as "passed" if synthesis actually succeeded.
+  // Failure path above already marks it "failed". Skip if already handled.
+  if (_synthPhaseExecId !== null && _synthSucceeded) {
     await storage.updatePhaseExecution(_synthPhaseExecId, "passed", 0).catch((e: unknown) =>
       console.warn(`[SYNTHESIS] Session ${sessionId}: Failed to mark _synthesis exec as passed:`, e instanceof Error ? e.message : String(e))
     );

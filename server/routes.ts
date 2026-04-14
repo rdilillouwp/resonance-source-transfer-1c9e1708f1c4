@@ -3808,7 +3808,9 @@ export async function registerRoutes(
     if (watchdogInFlight) return;
     watchdogInFlight = true;
     try {
-      const stuckSessions = await storage.detectStuckSessions(2);
+      // 8 min threshold: synthesis heartbeats every 30s, so 8 min of silence = genuinely frozen.
+      // Old 2-min threshold was shorter than typical synthesis duration, causing false positives.
+      const stuckSessions = await storage.detectStuckSessions(8);
       const stuckSessionIds = new Set(stuckSessions.map(s => s.id));
 
       const allInProgress = await storage.getActiveInProgressSessions();
@@ -3852,6 +3854,12 @@ export async function registerRoutes(
             return stallDuration >= 5 * 60 * 1000;
           })();
 
+          // Detect which stage was active when the session went silent.
+          const synthHeartbeats = recentLogs.filter(l => l.action === "synthesis_heartbeat");
+          const lastSynthHeartbeat = synthHeartbeats.length > 0 ? synthHeartbeats[synthHeartbeats.length - 1] : null;
+          const lastSynthAge = lastSynthHeartbeat ? Date.now() - new Date(lastSynthHeartbeat.createdAt).getTime() : null;
+          const activeStage = lastSynthAge !== null && lastSynthAge < 10 * 60 * 1000 ? "synthesis" : "phase_execution";
+
           await storage.createAuditLog({
             sessionId: s.id,
             action: "stuck_session_detected",
@@ -3863,6 +3871,8 @@ export async function registerRoutes(
               detectedAt: Date.now(),
               lastHeartbeatAge: lastHeartbeatAge ? Math.round(lastHeartbeatAge / 1000) : null,
               phaseStalled,
+              activeStage,
+              lastSynthHeartbeatAge: lastSynthAge !== null ? Math.round(lastSynthAge / 1000) : null,
             },
           });
           if (!isLoopActive) {
