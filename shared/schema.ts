@@ -66,6 +66,13 @@ export const sessions = pgTable("sessions", {
   //   fires if synthesizedOutput is populated while standardOutput is absent or short.
   standardOutput: text("standard_output"),
   standardError: text("standard_error"),
+  // Task #660: baseline truth-lock — explicit source classification and request capture.
+  // baselineSourceType classifies what is actually stored in standardOutput so the UI can
+  // label it honestly. Values: raw | formatted | summary | fallback | recovered_partial | unavailable
+  baselineSourceType: text("baseline_source_type"),
+  // baselineRequest stores the exact outbound request payload (model, messages, parameters)
+  // used for the standard AI call so operators can reconstruct or audit the baseline.
+  baselineRequest: jsonb("baseline_request").$type<Record<string, unknown>>(),
   runtimeLayers: json("runtime_layers"),
   comparisonGroupId: text("comparison_group_id"),
   priorSessionId: integer("prior_session_id"),

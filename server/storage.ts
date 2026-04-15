@@ -203,7 +203,7 @@ export interface IStorage {
   getSymbolFrequency(): Promise<{ symbol: string; count: number; sessions: number }[]>;
   getAllCreatorInsights(): Promise<{ inviteCodeId: number; code: string; label: string | null; sessionCount: number; dominantSymbols: string[]; lensProfile: Record<string, number>; lastActive: string | null }[]>;
 
-  updateSessionStandardOutput(sessionId: number, output: string): Promise<void>;
+  updateSessionStandardOutput(sessionId: number, output: string, sourceType?: string, request?: Record<string, unknown>): Promise<void>;
   updateSessionSynthesizedOutput(sessionId: number, output: string): Promise<void>;
   updateSessionStandardError(sessionId: number, error: string): Promise<void>;
   updateSessionExecutionPath(sessionId: number, executionPath: string): Promise<void>;
@@ -2029,7 +2029,7 @@ export class DatabaseStorage implements IStorage {
     return results;
   }
 
-  async updateSessionStandardOutput(sessionId: number, output: string): Promise<void> {
+  async updateSessionStandardOutput(sessionId: number, output: string, sourceType: string = "raw", request?: Record<string, unknown>): Promise<void> {
     // Misbinding guard: canonical block markers are synthesis-specific — they must never appear
     // in raw baseline (standardOutput). Presence indicates standardOutput is being written with
     // processed/synthesized derivative content, which violates the baseline field contract.
@@ -2051,8 +2051,16 @@ export class DatabaseStorage implements IStorage {
       }).catch(() => {});
     }
 
+    // Task #660: persist baselineSourceType so the UI can label displayed content honestly,
+    // and baselineRequest so operators can audit the exact outbound call.
+    const updatePayload: { standardOutput: string; baselineSourceType: string; baselineRequest?: Record<string, unknown> } = {
+      standardOutput: output,
+      baselineSourceType: sourceType,
+    };
+    if (request) updatePayload.baselineRequest = request;
+
     await db.update(sessions)
-      .set({ standardOutput: output })
+      .set(updatePayload)
       .where(eq(sessions.id, sessionId));
     // Write-then-read validation: confirm raw baseline persisted correctly.
     // standardOutput is the persistence contract anchor — mismatch here breaks the entire

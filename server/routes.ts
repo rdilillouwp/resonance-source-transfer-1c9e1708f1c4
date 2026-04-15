@@ -3792,11 +3792,11 @@ export async function registerRoutes(
                 maxTokens: 8192,
                 skipInspection: true,
               });
-              storage.updateSessionStandardOutput(s.id, callResult.output).catch(err2 => console.error(`[standard-output] Failed to save standard output for session ${s.id}:`, err2));
+              storage.updateSessionStandardOutput(s.id, callResult.output, "raw", { provider: resumeProvider, model: getDefaultModelForProvider(resumeProvider), maxTokens: 8192, messageCount: 1 }).catch(err2 => console.error(`[standard-output] Failed to save standard output for session ${s.id}:`, err2));
               storage.createAuditLog({
                 sessionId: s.id,
                 action: "baseline_completed",
-                details: { stage: "baseline", source: "resume", outputLength: callResult.output.length, timestamp: Date.now() },
+                details: { stage: "baseline", source: "resume", sourceType: "raw", outputLength: callResult.output.length, timestamp: Date.now() },
               }).catch((e: unknown) => console.warn(`[baseline] audit log failed for session ${s.id}:`, (e instanceof Error ? e.message : String(e))));
             } catch (err: any) {
               console.error(`[standard-output] Standard AI call failed for resumed session ${s.id}:`, err?.message || err);
@@ -7709,11 +7709,11 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
               skipInspection: true,
               ...(resolvedApiKey ? { userApiKey: resolvedApiKey } : {}),
             });
-            await storage.updateSessionStandardOutput(session.id, callResult.output);
+            await storage.updateSessionStandardOutput(session.id, callResult.output, "raw", { provider: adminBaselineProvider, model: getDefaultModelForProvider(adminBaselineProvider), maxTokens: 8192, messageCount: 1 });
             storage.createAuditLog({
               sessionId: session.id,
               action: "baseline_completed",
-              details: { stage: "baseline", outputLength: callResult.output.length, timestamp: Date.now() },
+              details: { stage: "baseline", sourceType: "raw", outputLength: callResult.output.length, timestamp: Date.now() },
             }).catch((e: unknown) => console.warn(`[baseline] audit log failed for session ${session.id}:`, (e instanceof Error ? e.message : String(e))));
           } catch (err: any) {
             console.error(`[standard-output] Standard AI call failed for test-run session ${session.id}:`, err?.message || err);
@@ -12607,13 +12607,13 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       if (isMetaInput(input)) {
         sessionStore.set(session.id, { output: META_RESPONSE, loading: false, input });
-        storage.updateSessionStandardOutput(session.id, META_RESPONSE).catch(err => console.error(`[SPINE] Failed to save meta output for session ${session.id}:`, err));
+        storage.updateSessionStandardOutput(session.id, META_RESPONSE, "formatted").catch(err => console.error(`[SPINE] Failed to save meta output for session ${session.id}:`, err));
         storage.updateSessionStatus(session.id, "completed", 0).catch(err => console.error(`[SPINE] Failed to mark session ${session.id} completed:`, err));
         storage.createAuditLog({
           sessionId: session.id,
           action: "meta_input_detected",
           prompt: input,
-          details: { inputLength: input.length, routeProfile, provider },
+          details: { inputLength: input.length, routeProfile, provider, baselineSourceType: "formatted" },
         }).catch(err => console.error(`[SPINE] Failed to log meta_input_detected for session ${session.id}:`, err));
         res.json({ sessionId: session.id, inputContentType, routePhaseCount: activePhaseRoute.length });
         return;
@@ -12645,12 +12645,13 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             ...(resolvedUserApiKey ? { userApiKey: resolvedUserApiKey } : {}),
           });
           sessionStore.set(session.id, { output: callResult.output, loading: false, input });
-          storage.updateSessionStandardOutput(session.id, callResult.output).catch((e) => {
+          storage.updateSessionStandardOutput(session.id, callResult.output, "raw", { provider: pubBaselineProvider, model: getDefaultModelForProvider(pubBaselineProvider), maxTokens: 8192, hasImage: !!imageData, messageCount: 1 }).catch((e) => {
             console.error(`[standard-output] Failed to persist standard output for session ${session.id}:`, e);
           });
         } catch (err: any) {
           console.error(`[standard-output] Standard AI call failed for session ${session.id}:`, err?.message || err);
           sessionStore.set(session.id, { output: "", loading: false, error: "Standard AI response unavailable.", input });
+          storage.updateSessionStandardOutput(session.id, "", "unavailable").catch(() => {});
           storage.updateSessionStandardError(session.id, "Standard AI response unavailable.").catch(err2 => console.error(`[standard-output] Failed to save error for session ${session.id}:`, err2));
         }
       })().catch(err => console.error(`[PUBLIC RUN] Unhandled error in standard output IIFE for session ${session.id}:`, err));
@@ -13478,7 +13479,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
         if (isMetaInput(input)) {
           sessionStore.set(session.id, { output: META_RESPONSE, loading: false, input });
-          storage.updateSessionStandardOutput(session.id, META_RESPONSE).catch(err => console.error(`[SPINE] Failed to save meta output for session ${session.id}:`, err));
+          storage.updateSessionStandardOutput(session.id, META_RESPONSE, "formatted").catch(err => console.error(`[SPINE] Failed to save meta output for session ${session.id}:`, err));
           storage.updateSessionStatus(session.id, "completed", 0).catch(err => console.error(`[SPINE] Failed to mark session ${session.id} completed:`, err));
           continue;
         }
@@ -13506,12 +13507,13 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               userApiKey,
             });
             sessionStore.set(sid, { output: callResult.output, loading: false, input });
-            storage.updateSessionStandardOutput(sid, callResult.output).catch((e) => {
+            storage.updateSessionStandardOutput(sid, callResult.output, "raw", { provider: compBaselineProvider, model: getDefaultModelForProvider(compBaselineProvider), maxTokens: 8192, hasImage: !!imageData, messageCount: 1 }).catch((e) => {
               console.error(`[standard-output] Failed to persist standard output for session ${sid}:`, e);
             });
           } catch (err: any) {
             console.error(`[standard-output] Standard AI call failed for session ${sid}:`, err?.message || err);
             sessionStore.set(sid, { output: "", loading: false, error: "Standard AI response unavailable.", input });
+            storage.updateSessionStandardOutput(sid, "", "unavailable").catch(() => {});
             storage.updateSessionStandardError(sid, "Standard AI response unavailable.").catch(err2 => console.error(`[standard-output] Failed to save error for session ${sid}:`, err2));
           }
         })().catch(err => console.error(`[COMPARISON RUN] Unhandled error in standard output IIFE for session ${sid}:`, err));
@@ -14095,6 +14097,11 @@ Be specific about content differences, not process details. Do not mention inter
       const standardError = cached?.error
         || session.standardError
         || (!session.standardOutput && status !== "running" ? "Standard output unavailable." : null);
+      // Task #660: expose baseline source type so the UI can label displayed content honestly.
+      // Falls back to "raw" for legacy sessions that predate this field (pre-#660 sessions
+      // will have null in the DB; "raw" is the safe assumption since all pre-#660 writes
+      // were actual raw AI calls, never META_RESPONSE formatted responses stored via DB).
+      const baselineSourceType: string = (session.baselineSourceType as string | null) || (session.standardOutput ? "raw" : "unavailable");
 
       const isAdmin = await checkIsAdmin(req);
 
@@ -14301,6 +14308,7 @@ Be specific about content differences, not process details. Do not mention inter
         standardOutput,
         standardLoading,
         standardError,
+        baselineSourceType,
         protocolOutput,
         protocolComplete,
         synthesisInProgress,

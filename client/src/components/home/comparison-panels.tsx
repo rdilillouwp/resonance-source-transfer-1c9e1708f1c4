@@ -211,6 +211,35 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
   const standardLoading = status?.standardLoading;
   const revealedStandardOutput = status?.standardOutput ?? null;
 
+  // Task #660: derive honest panel label from baselineSourceType.
+  // "raw" (or null/undefined for legacy sessions) → "Standard AI Response"
+  // "formatted" → "Standard Response (Formatted)" — META_RESPONSE pre-built reply
+  // "recovered_partial" → "Recovered Baseline"
+  // "unavailable" → "Baseline Unavailable"
+  const baselineSourceType = status?.baselineSourceType ?? null;
+  const baselinePanelLabel = (() => {
+    switch (baselineSourceType) {
+      case "formatted": return "Standard Response (Formatted)";
+      case "recovered_partial": return "Recovered Baseline";
+      case "unavailable": return "Baseline Unavailable";
+      case "summary": return "Baseline Summary";
+      case "fallback": return "Baseline Fallback";
+      case "raw":
+      default: return "Standard AI Response";
+    }
+  })();
+  const baselinePanelSubtitle = (() => {
+    switch (baselineSourceType) {
+      case "formatted": return "Pre-built response returned for system-level input.";
+      case "recovered_partial": return "Baseline recovered from a stalled or interrupted session.";
+      case "unavailable": return "Standard AI response was not available for this run.";
+      case "summary": return "Summarized baseline output.";
+      case "fallback": return "Fallback output substituted for standard response.";
+      case "raw":
+      default: return "Reference output from standard AI model.";
+    }
+  })();
+
   const isTerminal = runState === "completed" || runState === "completed_with_errors" || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap" || runState === "failed" || runState === "error";
   const showSection = (tab: ResultTab) => !activeTab || activeTab === tab;
 
@@ -230,7 +259,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           <div className="flex items-center gap-2">
             <div className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${runState === "running" ? "animate-pulse" : ""}`}
               style={{ background: runState === "running" ? "rgba(0,229,255,0.88)" : "rgba(255,255,255,0.15)" }} />
-            <span className="text-sm font-semibold tracking-wide" style={{ color: runState === "running" ? "rgba(0,229,255,0.90)" : "rgba(255,255,255,0.50)" }}>Standard AI Response</span>
+            <span className="text-sm font-semibold tracking-wide" data-testid="label-baseline-source-type" style={{ color: runState === "running" ? "rgba(0,229,255,0.90)" : "rgba(255,255,255,0.50)" }}>{baselinePanelLabel}</span>
           </div>
           <div className="flex items-center gap-2">
             {runState === "running" ? (
@@ -246,8 +275,8 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
             </span>
           </div>
         </div>
-        <span className="text-[10px] font-mono leading-tight pl-3.5" style={{ color: "rgba(255,255,255,0.30)" }}>
-          Reference output from standard AI model.
+        <span className="text-[10px] font-mono leading-tight pl-3.5" data-testid="subtitle-baseline-source-type" style={{ color: "rgba(255,255,255,0.30)" }}>
+          {baselinePanelSubtitle}
         </span>
       </div>
       {baselineExpanded && (

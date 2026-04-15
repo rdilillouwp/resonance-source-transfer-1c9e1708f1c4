@@ -273,6 +273,7 @@ export interface PublicStatus {
   externalConstraintRetries?: number;
   contentRetries?: number;
   standardOutput: string | null; standardLoading: boolean; standardError: string | null;
+  baselineSourceType?: string | null;
   protocolOutput: string | null; protocolComplete: boolean;
   synthesisInProgress?: boolean;
   hardlockReason: string | null;
