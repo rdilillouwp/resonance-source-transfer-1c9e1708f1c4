@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Shield, Lock, CheckCircle2, AlertTriangle, Info, AlertCircle, ArrowLeftRight, RotateCcw, ChevronDown, ChevronUp } from "lucide-react";
+import type { RunState } from "@/lib/buildFullRunReport";
 
 interface PhaseTimelineEntry {
   phaseNumber: number | string;
@@ -172,6 +173,33 @@ interface CertificationSealData {
   failureReason?: string | null;
   reportState?: ReportState | null;
   reportSummary?: string | null;
+  runState?: RunState | null;
+  answerPathComplete?: boolean;
+  certificationPathComplete?: boolean;
+}
+
+/**
+ * Derive Answer Confidence deterministically from report state and integrity score.
+ * HIGH = answerQuality strong/passed and integrity meets certified threshold (>=75)
+ * MODERATE = answerQuality acceptable/usable and no blocking failure
+ * LOW = degraded answerQuality, very low integrity, or FAILED state
+ */
+function deriveAnswerConfidence(params: {
+  runState: RunState;
+  reportState?: ReportState | null;
+  integrityScore: number;
+  qualityGatePassed?: boolean;
+}): "HIGH" | "MODERATE" | "LOW" {
+  const { runState, reportState, integrityScore, qualityGatePassed } = params;
+  if (runState === "FAILED") return "LOW";
+
+  const CERTIFICATION_THRESHOLD = 75;
+  const aq = reportState?.answerQuality;
+  const qgPassed = qualityGatePassed ?? (integrityScore >= 70);
+
+  if ((aq === "pass" || (!aq && qgPassed)) && integrityScore >= CERTIFICATION_THRESHOLD) return "HIGH";
+  if (aq === "fail" || integrityScore < 30) return "LOW";
+  return "MODERATE";
 }
 
 export function CertificationSeal({
@@ -181,123 +209,171 @@ export function CertificationSeal({
   data: CertificationSealData;
   testId?: string;
 }) {
-  const isCompleted = data.status === "completed";
-  const isKnowledgeGap = data.status === "knowledge_gap";
-
-  // Task #602: prefer five-field report state when available
-  const rs = data.reportState;
-  const hasOutput = rs
-    ? (rs.releaseStatus === "released" || rs.releaseStatus === "advisory_only")
-    : (data.outputStatus === "delivered" || !data.outputStatus);
   const score = data.integrityScore ?? 0;
-  const qualityGatePassed = rs
-    ? (rs.answerQuality === "pass")
-    : (data.trustSignals?.qualityGatePassed ?? (score >= 70));
-  const isCertified = rs
-    ? (rs.certificationStatus === "certified" && rs.releaseStatus === "released")
-    : (isCompleted && qualityGatePassed && hasOutput);
-  const isOutputWithheld = rs
-    ? (rs.releaseStatus === "withheld")
-    : (isCompleted && (data.outputStatus === "withheld" || data.outputStatus === "failed_structural"));
-  const isOutputPartial = isCompleted && !rs && data.outputStatus === "partial";
-  const isOutputMissing = rs
-    ? (rs.runStatus === "failed" || rs.runStatus === "pending")
-    : (isCompleted && data.outputStatus === "missing");
-  const isAdvisoryOnly = rs?.releaseStatus === "advisory_only";
-  const isCompletedNeedsReview = isCompleted && !isCertified && !isOutputWithheld && !isOutputMissing && !isOutputPartial && !isAdvisoryOnly;
-  const confidenceLevel = data.trustSignals?.confidenceLevel;
+
+  // Prefer explicit runState; fall back to legacy derivation for pre-674 sessions.
+  const runState: RunState = data.runState
+    ?? (() => {
+      const rs = data.reportState;
+      const isCompleted = data.status === "completed";
+      const qgPassed = rs ? rs.answerQuality === "pass" : (data.trustSignals?.qualityGatePassed ?? score >= 70);
+      const answerOut = rs
+        ? (rs.releaseStatus === "released" || rs.releaseStatus === "advisory_only")
+        : (data.outputStatus === "delivered" || !data.outputStatus);
+      if (!answerOut || rs?.runStatus === "failed") return "FAILED";
+      if (isCompleted && qgPassed && score >= 75) return "CERTIFIED";
+      if (isCompleted) return "PROVISIONAL";
+      return "FAILED";
+    })();
+
+  const answerConfidence = deriveAnswerConfidence({
+    runState,
+    reportState: data.reportState,
+    integrityScore: score,
+    qualityGatePassed: data.trustSignals?.qualityGatePassed,
+  });
+
+  const isCertified = runState === "CERTIFIED";
+  const isProvisional = runState === "PROVISIONAL";
 
   const bgColor = isCertified
     ? "rgba(0,229,255,0.04)"
-    : isCompletedNeedsReview || isKnowledgeGap
-    ? "rgba(255,191,0,0.04)"
+    : isProvisional
+    ? "rgba(245,158,11,0.04)"
     : "rgba(239,68,68,0.04)";
   const borderColor = isCertified
     ? "rgba(0,229,255,0.15)"
-    : isCompletedNeedsReview || isKnowledgeGap
-    ? "rgba(255,191,0,0.15)"
+    : isProvisional
+    ? "rgba(245,158,11,0.15)"
     : "rgba(239,68,68,0.15)";
   const iconBorderClass = isCertified
     ? "border-[#00e5ff]/40"
-    : isCompletedNeedsReview || isKnowledgeGap
+    : isProvisional
     ? "border-amber-400/40"
     : "border-destructive/40";
   const iconBg = isCertified
     ? "rgba(0,229,255,0.06)"
-    : isCompletedNeedsReview || isKnowledgeGap
-    ? "rgba(255,191,0,0.06)"
+    : isProvisional
+    ? "rgba(245,158,11,0.06)"
     : "rgba(239,68,68,0.06)";
   const iconShadow = isCertified
     ? "0 0 20px rgba(0,229,255,0.12)"
-    : isCompletedNeedsReview || isKnowledgeGap
-    ? "0 0 20px rgba(255,191,0,0.08)"
+    : isProvisional
+    ? "0 0 20px rgba(245,158,11,0.08)"
     : "0 0 20px rgba(239,68,68,0.08)";
   const titleColor = isCertified
     ? "#00e5ff"
-    : isCompletedNeedsReview || isKnowledgeGap
-    ? "rgba(255,191,0,0.9)"
+    : isProvisional
+    ? "rgba(245,158,11,0.9)"
     : "hsl(var(--destructive))";
+
   const titleText = isCertified
-    ? "Validated Analysis"
-    : isAdvisoryOnly
-    ? "Advisory Only"
-    : isOutputWithheld || isOutputMissing || isOutputPartial || isKnowledgeGap
-    ? "Pending Review"
-    : isCompletedNeedsReview
-    ? "Review Recommended"
-    : "Review Recommended";
+    ? "Certified Result"
+    : isProvisional
+    ? "Provisional Result"
+    : "Run Failed";
 
   const subtitleText = isCertified
-    ? (data.reportSummary || "Strong result — safe to act")
-    : isAdvisoryOnly
-    ? "Lower confidence than usual — treat conclusions as directional, not definitive"
-    : isOutputWithheld
-    ? "Output not available for this session — try running a new analysis"
-    : isOutputMissing || isOutputPartial || isKnowledgeGap
-    ? "Analysis is still pending completion"
-    : isCompletedNeedsReview
-    ? "Valid result, but review key assumptions before acting"
-    : "Valid result, but review key assumptions before acting";
+    ? "Full reasoning and validation completed successfully."
+    : isProvisional
+    ? "A usable answer was reached, but full protocol validation did not complete."
+    : "The system did not reach a trustworthy result.";
+
+  const confidenceColor = answerConfidence === "HIGH"
+    ? "#22c55e"
+    : answerConfidence === "MODERATE"
+    ? "#f59e0b"
+    : "#ef4444";
+  const runStateLabelColor = isCertified ? "#00e5ff" : isProvisional ? "rgba(245,158,11,0.9)" : "#ef4444";
 
   return (
     <div
-      className="flex items-center gap-4 rounded-xl px-4 py-3"
-      style={{ background: bgColor, border: `1px solid ${borderColor}` }}
+      className="rounded-xl overflow-hidden"
+      style={{ border: `1px solid ${borderColor}`, background: bgColor }}
       data-testid={testId}
     >
-      <div
-        className={`w-12 h-12 rounded-full border-2 flex items-center justify-center shrink-0 ${iconBorderClass}`}
-        style={{ background: iconBg, boxShadow: iconShadow }}
-      >
-        {isCertified ? (
-          <Shield className="w-5 h-5" style={{ color: "#00e5ff" }} />
-        ) : isCompletedNeedsReview ? (
-          <AlertCircle className="w-5 h-5" style={{ color: "rgba(255,191,0,0.8)" }} />
-        ) : isKnowledgeGap ? (
-          <AlertTriangle className="w-5 h-5" style={{ color: "rgba(255,191,0,0.7)" }} />
-        ) : (
-          <Lock className="w-5 h-5 text-destructive/70" />
-        )}
+      {/* Top banner */}
+      <div className="flex items-center gap-4 px-4 py-3">
+        <div
+          className={`w-12 h-12 rounded-full border-2 flex items-center justify-center shrink-0 ${iconBorderClass}`}
+          style={{ background: iconBg, boxShadow: iconShadow }}
+        >
+          {isCertified ? (
+            <Shield className="w-5 h-5" style={{ color: "#00e5ff" }} />
+          ) : isProvisional ? (
+            <AlertTriangle className="w-5 h-5" style={{ color: "rgba(245,158,11,0.85)" }} />
+          ) : (
+            <Lock className="w-5 h-5 text-destructive/70" />
+          )}
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span
+              className="font-orbitron text-sm tracking-[0.15em] font-bold"
+              style={{ color: titleColor }}
+              data-testid="seal-title"
+            >
+              {titleText}
+            </span>
+          </div>
+          <div className="text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.45)" }} data-testid="seal-subtitle">
+            {subtitleText}
+          </div>
+          <div className="text-xs mt-1" style={{ color: "rgba(255,255,255,0.22)" }}>
+            {new Date(data.createdAt).toLocaleDateString()} ·{" "}
+            {data.proof?.runId || `Session #${data.sessionId}`}
+          </div>
+        </div>
       </div>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span
-            className="font-orbitron text-sm tracking-[0.15em] font-bold"
-            style={{ color: titleColor }}
-            data-testid="seal-title"
-          >
-            {titleText}
+
+      {/* Three separate labeled rows */}
+      <div
+        className="grid grid-cols-3 gap-px"
+        style={{ borderTop: `1px solid ${borderColor}` }}
+        data-testid="seal-state-rows"
+      >
+        {/* Run State */}
+        <div
+          className="px-4 py-2.5 flex flex-col gap-0.5"
+          style={{ background: "rgba(0,0,0,0.15)" }}
+          data-testid="seal-run-state"
+        >
+          <span className="text-[9px] font-mono uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.3)" }}>
+            Run State
+          </span>
+          <span className="text-xs font-bold font-mono tracking-wide" style={{ color: runStateLabelColor }}>
+            {runState}
           </span>
         </div>
-        <div className="text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.45)" }} data-testid="seal-subtitle">
-          {subtitleText}
+
+        {/* Answer Confidence */}
+        <div
+          className="px-4 py-2.5 flex flex-col gap-0.5"
+          style={{ background: "rgba(0,0,0,0.15)", borderLeft: `1px solid ${borderColor}` }}
+          data-testid="seal-answer-confidence"
+        >
+          <span className="text-[9px] font-mono uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.3)" }}>
+            Answer Confidence
+          </span>
+          <span className="text-xs font-bold font-mono tracking-wide" style={{ color: confidenceColor }}>
+            {answerConfidence}
+          </span>
         </div>
-        <div className="text-xs mt-1" style={{ color: "rgba(255,255,255,0.22)" }}>
-          {new Date(data.createdAt).toLocaleDateString()} ·{" "}
-          {data.proof?.runId || `Session #${data.sessionId}`}
+
+        {/* Protocol Integrity */}
+        <div
+          className="px-4 py-2.5 flex flex-col gap-0.5"
+          style={{ background: "rgba(0,0,0,0.15)", borderLeft: `1px solid ${borderColor}` }}
+          data-testid="seal-protocol-integrity"
+        >
+          <span className="text-[9px] font-mono uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.3)" }}>
+            Protocol Integrity
+          </span>
+          <span className="text-xs font-bold font-mono tracking-wide" style={{ color: score >= 75 ? "#22c55e" : score >= 50 ? "#f59e0b" : "#ef4444" }}>
+            {score}<span className="font-normal opacity-50">/100</span>
+          </span>
         </div>
       </div>
-      <CertificationBadge status={data.status} integrityScore={data.integrityScore} qualityGatePassed={data.trustSignals?.qualityGatePassed} outputStatus={data.outputStatus} />
     </div>
   );
 }

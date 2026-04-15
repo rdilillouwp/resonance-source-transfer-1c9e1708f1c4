@@ -1,6 +1,112 @@
-import type { PublicStatus, RunState, PhaseTimelineEntry } from "@/components/home/types";
+import type { PublicStatus, RunState as EngineRunState, PhaseTimelineEntry } from "@/components/home/types";
 import { toAsciiSafe } from "./export-utils";
 import { adaptLegacyRunToSections } from "./normalize-sections";
+import { isAnswerCriticalPhase } from "@/components/resonance/wheelConfig";
+
+/** Task #674: canonical run result state type. */
+export type RunState = "CERTIFIED" | "PROVISIONAL" | "FAILED";
+/** @deprecated Use RunState instead. Kept for type compatibility. */
+export type RunStateLabel = RunState;
+
+/**
+ * Task #674: Compute answerPathComplete and certificationPathComplete from phase trace data.
+ * answerPathComplete: true only when ≥1 answer-critical phase exists in the timeline AND all
+ *   answer-critical active phases are complete (or skipped). Zero answer-critical phases = NOT complete.
+ * certificationPathComplete: true when all non-answer-critical active phases are complete or skipped.
+ *   Vacuously true when no certification phases appear in the timeline (they did not run = not blocking).
+ * Phases with state "skipped" never block either path.
+ */
+export function computePathBooleans(phaseTimeline: PhaseTimelineEntry[]): {
+  answerPathComplete: boolean;
+  certificationPathComplete: boolean;
+} {
+  if (!phaseTimeline || phaseTimeline.length === 0) {
+    return { answerPathComplete: false, certificationPathComplete: false };
+  }
+
+  const activePhasesOnly = phaseTimeline.filter(p => p.state !== "skipped");
+  if (activePhasesOnly.length === 0) {
+    // All phases skipped — answer path has nothing to show; certification trivially clear.
+    return { answerPathComplete: false, certificationPathComplete: true };
+  }
+
+  const toNum = (p: PhaseTimelineEntry) =>
+    typeof p.phaseNumber === "string" ? parseInt(p.phaseNumber, 10) : p.phaseNumber;
+  const toId = (p: PhaseTimelineEntry) => (p as { phaseId?: string }).phaseId;
+
+  const answerCritical = activePhasesOnly.filter(p => isAnswerCriticalPhase(toNum(p), toId(p)));
+  const certificationPhases = activePhasesOnly.filter(p => !isAnswerCriticalPhase(toNum(p), toId(p)));
+
+  // Answer path: must have ≥1 answer-critical phase AND all of them must be complete/skipped.
+  const answerPathComplete = answerCritical.length > 0
+    && answerCritical.every(p => p.state === "complete" || p.state === "skipped");
+
+  // Certification path: vacuously complete if no certification phases ran; otherwise all must be done.
+  const certificationPathComplete = certificationPhases.length === 0
+    || certificationPhases.every(p => p.state === "complete" || p.state === "skipped");
+
+  return { answerPathComplete, certificationPathComplete };
+}
+
+/**
+ * Task #674: Client-side derivation of the three-state run result label.
+ * Mirrors server/lib/runtime/report-state.ts deriveRunState() strict precedence.
+ *
+ * When reportState (canonical five-field model) is available, it takes precedence over
+ * heuristic outputStatus checks. "partial" is never treated as delivered.
+ */
+export function deriveRunStateLabel(params: {
+  integrityScore: number | null;
+  qualityGatePassed: boolean | null;
+  outputStatus: string | null;
+  answerPathComplete: boolean;
+  certificationPathComplete: boolean;
+  engineRunState: EngineRunState;
+  reportState?: {
+    releaseStatus: string;
+    certificationStatus: string;
+    structuralIntegrity?: string;
+    runStatus?: string;
+    answerQuality?: string;
+  } | null;
+}): RunState {
+  const {
+    integrityScore,
+    qualityGatePassed,
+    outputStatus,
+    answerPathComplete,
+    certificationPathComplete,
+    reportState,
+    // engineRunState is accepted for API compatibility but delivery now requires explicit status
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    engineRunState: _engineRunState,
+  } = params;
+  const score = integrityScore ?? 0;
+
+  const rs = reportState;
+  if (rs?.runStatus === "failed") return "FAILED";
+  if (rs?.answerQuality === "fail") return "FAILED";
+  if (rs?.structuralIntegrity === "fail") return "FAILED";
+
+  // Use canonical releaseStatus when available; fall back to outputStatus heuristic.
+  // "partial" and null outputStatus are intentionally NOT treated as delivered.
+  const finalAnswerDelivered = rs
+    ? (rs.releaseStatus === "released" || rs.releaseStatus === "advisory_only")
+    : (outputStatus === "delivered" || outputStatus === "certified");
+
+  if (!finalAnswerDelivered || !answerPathComplete) return "FAILED";
+
+  const CERTIFICATION_THRESHOLD = 75;
+  const isCertified = rs
+    ? (rs.certificationStatus === "certified"
+        && certificationPathComplete
+        && score >= CERTIFICATION_THRESHOLD)
+    : ((qualityGatePassed === true || (qualityGatePassed === null && score >= 70))
+        && certificationPathComplete
+        && score >= CERTIFICATION_THRESHOLD);
+
+  return isCertified ? "CERTIFIED" : "PROVISIONAL";
+}
 
 export interface FullRunReportSection {
   label: string;
@@ -120,6 +226,9 @@ export interface FullRunReport {
   model: string;
   runtimeVersion: string;
   durationMs: number | null;
+  runState: RunState;
+  answerPathComplete: boolean;
+  certificationPathComplete: boolean;
   sessionMetadata: {
     prompt: string | null;
     status: string;
@@ -219,13 +328,15 @@ export function buildFullRunReport(params: {
   sessionId: number | null;
   userInput?: string | null;
   status: PublicStatus | null;
-  runState: RunState;
+  runState: EngineRunState;
   objectiveScoreResult?: ObjectiveScoreResult | null;
 }): FullRunReport {
   const { sessionId, userInput, status, runState, objectiveScoreResult } = params;
 
   const proof = status?.proof ?? null;
   const phaseTimeline = (status?.phaseTimeline ?? []) as PhaseTimelineEntry[];
+
+  const { answerPathComplete, certificationPathComplete } = computePathBooleans(phaseTimeline);
 
   const startedAt = status?.serverStartedAt ?? null;
   const completedAt = status?.serverCompletedAt ?? null;
@@ -261,6 +372,15 @@ export function buildFullRunReport(params: {
   const integrityScore = status?.integrityScore ?? null;
   const qualityGatePassed = status?.qualityGatePassed ?? (integrityScore !== null ? integrityScore >= 70 : null);
   const totalRetries = status?.totalRetries ?? 0;
+
+  const runStateLabel = deriveRunStateLabel({
+    integrityScore,
+    qualityGatePassed,
+    outputStatus: status?.outputStatus ?? null,
+    answerPathComplete,
+    certificationPathComplete,
+    engineRunState: runState,
+  });
 
   // ── Comparison ─────────────────────────────────────────────────────────────
   const baselineOutput = status?.standardOutput ? toAsciiSafe(status.standardOutput) : null;
@@ -326,8 +446,9 @@ export function buildFullRunReport(params: {
     completionRate * 40 + (gatePct !== null ? gatePct * 0.2 : integrityPct * 0.2) + retryPenalty * 0.1 + integrityPct * 0.3,
   );
 
-  // Verdict string from proof or derived
-  const verdict = proof?.validationResult ?? (qualityGatePassed ? "Validated Analysis" : integrityScore !== null && integrityScore < 70 ? "BLOCKED" : null);
+  // Task #674: Verdict string from proof or derived from canonical three-state runStateLabel.
+  // Legacy "Validated Analysis" and "BLOCKED" strings are replaced by the canonical label.
+  const verdict = proof?.validationResult ?? runStateLabel;
 
   // Per-dimension scores from trace signals
   const dimensions: FullRunReportScorecardDimension[] = [];
@@ -403,6 +524,9 @@ export function buildFullRunReport(params: {
     model: status?.provider ?? "openai",
     runtimeVersion: proof?.protocolVersion ?? "v1",
     durationMs,
+    runState: runStateLabel,
+    answerPathComplete,
+    certificationPathComplete,
     sessionMetadata: {
       prompt: userInput ? toAsciiSafe(userInput.slice(0, 2000)) : null,
       status: runState,

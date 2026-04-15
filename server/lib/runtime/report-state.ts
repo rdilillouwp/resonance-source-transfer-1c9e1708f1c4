@@ -483,6 +483,58 @@ export function computeReportStateSnapshotFirst(
 }
 
 /**
+ * deriveRunState: maps existing canonical report fields to one of three high-level run states.
+ *
+ * Precedence (strict — do not reorder):
+ *   1. FAILED  — answer-critical path incomplete, answer not delivered, or structural failure
+ *   2. CERTIFIED — answer delivered, answerPathComplete, certificationPathComplete, certification
+ *                  passed, and integrity meets the existing certification threshold (75)
+ *   3. PROVISIONAL — answer delivered, answerPathComplete, no blocking failure
+ *
+ * Low integrity alone MUST NOT cause FAILED — it results in PROVISIONAL.
+ * The certification threshold (75) is the same as getCertificationTier() / computeReportState().
+ */
+export type RunStateLabel = "CERTIFIED" | "PROVISIONAL" | "FAILED";
+
+export function deriveRunState(params: {
+  reportState: ReportStateFields;
+  integrityScore: number;
+  answerPathComplete: boolean;
+  certificationPathComplete: boolean;
+}): RunStateLabel {
+  const { reportState, integrityScore, answerPathComplete, certificationPathComplete } = params;
+  const { releaseStatus, structuralIntegrity, certificationStatus, runStatus, answerQuality } = reportState;
+
+  // Answer is only "delivered" when it was actually released for display.
+  const answerDelivered = releaseStatus === "released" || releaseStatus === "advisory_only";
+
+  // Explicit blocking conditions from all canonical report-state fields.
+  // runStatus "failed" and answerQuality "fail" are hard-FAILED regardless of other fields;
+  // structuralIntegrity "fail" blocks even when delivery otherwise succeeded.
+  const isRunFailed = runStatus === "failed";
+  const isQualityFailed = answerQuality === "fail";
+  const isStructuralFailure = structuralIntegrity === "fail";
+
+  // FAILED: any blocking condition or missing answer path.
+  if (!answerDelivered || !answerPathComplete || isStructuralFailure || isRunFailed || isQualityFailed) {
+    return "FAILED";
+  }
+
+  // CERTIFIED: all paths complete, certification passed, integrity meets existing threshold.
+  const CERTIFICATION_THRESHOLD = 75;
+  if (
+    certificationPathComplete &&
+    certificationStatus === "certified" &&
+    integrityScore >= CERTIFICATION_THRESHOLD
+  ) {
+    return "CERTIFIED";
+  }
+
+  // PROVISIONAL: answer delivered, answer path complete, no blocking failure.
+  return "PROVISIONAL";
+}
+
+/**
  * Snapshot-first wrapper for normalizeOutputStatus.
  *
  * Global read rule (Task #650): when a terminalTruthSnapshot exists, read deliveryState from it.

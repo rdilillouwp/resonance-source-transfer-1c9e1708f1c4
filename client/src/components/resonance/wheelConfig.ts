@@ -94,6 +94,72 @@ export const CORE_DECORATION_RADII = [86, 100, 114, 128];
 export const CORE_GRIDLINE_COUNT = 24;
 export const FINE_TICK_COUNT = 63;
 
+/**
+ * Answer-critical phase numbers — input interpretation, decomposition, core reasoning,
+ * contradiction detection, and synthesis. Any phase NOT in this set defaults to
+ * the certification path.
+ */
+export const ANSWER_CRITICAL_PHASES = new Set<number>([
+  1,  // OBSERVE — input interpretation
+  2,  // PARSE — decomposition
+  5,  // VALIDATE — core reasoning
+  6,  // ALIGN — core reasoning
+  7,  // COMPOSE — core reasoning / synthesis
+  10, // AUDIT — contradiction / cross-reference detection
+  35, // SYNTHESIS — final synthesis
+]);
+
+/**
+ * Task #674: Certification/governance phase numbers — the explicit complement of ANSWER_CRITICAL_PHASES
+ * for the known numeric phase vocabulary. Unknown phase numbers also default to certification path
+ * (via isAnswerCriticalPhase returning false) but are not listed here.
+ */
+export const CERTIFICATION_PHASES = new Set<number>([
+  3, 4, 8, 9,
+  11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+  21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
+  31, 32, 33, 34, 36,
+]);
+
+/**
+ * Answer-critical phase IDs (phaseId strings) — mirrors ANSWER_CRITICAL_PHASES for
+ * sessions that use string phaseIds instead of numeric phase numbers.
+ */
+export const ANSWER_CRITICAL_PHASE_IDS = new Set<string>([
+  "phase_1",
+  "phase_2",
+  "phase_5",
+  "phase_6",
+  "phase_7",
+  "phase_10",
+  "phase_35",
+]);
+
+/**
+ * Task #674: Certification/governance phase IDs — the complement of ANSWER_CRITICAL_PHASE_IDS
+ * for the known named phase vocabulary. Any phase ID not in ANSWER_CRITICAL_PHASE_IDS and not
+ * listed here is also treated as a certification phase (default rule — unknown → certification).
+ */
+export const CERTIFICATION_PHASE_IDS = new Set<string>([
+  "phase_3", "phase_4", "phase_8", "phase_9", "phase_9b",
+  "phase_11", "phase_12", "phase_13", "phase_14", "phase_15", "phase_15b",
+  "phase_16", "phase_17", "phase_18", "phase_19", "phase_20",
+  "phase_21", "phase_22", "phase_23", "phase_24",
+  "psych_1", "psych_2", "psych_3", "psych_4", "psych_5",
+  "psych_6", "psych_7", "psych_8", "psych_9", "psych_10",
+]);
+
+/**
+ * Classify a phase as answer-critical or certification/governance.
+ * Returns true if the phase belongs to the answer-critical path.
+ * Any phase not explicitly listed in ANSWER_CRITICAL_PHASES/ANSWER_CRITICAL_PHASE_IDS
+ * is a certification/governance phase — never the reverse.
+ */
+export function isAnswerCriticalPhase(phaseNum: number, phaseId?: string): boolean {
+  if (phaseId && ANSWER_CRITICAL_PHASE_IDS.has(phaseId)) return true;
+  return ANSWER_CRITICAL_PHASES.has(phaseNum);
+}
+
 export const PHASE_DESCRIPTIONS: Record<number, string> = {
   1: "Catalogues raw surface elements without interpretation",
   2: "Decomposes input into discrete signal components",

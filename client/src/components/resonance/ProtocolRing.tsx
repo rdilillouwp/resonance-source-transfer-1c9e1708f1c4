@@ -1,7 +1,10 @@
 import type { RunState, PhaseState } from "./wheelTypes";
-import { CX, CY, PHASE_RING_OUTER_R, PHASE_RING_INNER_R, INNER_CORE_R, SIGIL_RADIUS } from "./wheelConfig";
+import { CX, CY, PHASE_RING_OUTER_R, PHASE_RING_INNER_R, INNER_CORE_R, SIGIL_RADIUS, isAnswerCriticalPhase } from "./wheelConfig";
 import { getPhaseAngle } from "./wheelMath";
 import { DiamondIndicator } from "./DiamondIndicator";
+
+// Midpoint of protocol ring — answer-critical phases use inner half, certification phases use outer half.
+const RING_MID_R = Math.round((PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2);
 
 export function ProtocolRingBorders() {
   return (
@@ -12,6 +15,9 @@ export function ProtocolRingBorders() {
         stroke="#8B7355" strokeWidth="0.6" strokeOpacity="0.25" />
       <circle cx={CX} cy={CY} r={PHASE_RING_OUTER_R - 0.5} fill="#0e0e0e" stroke="none" />
       <circle cx={CX} cy={CY} r={PHASE_RING_INNER_R + 0.5} fill="#0a0a0a" stroke="none" />
+      {/* Answer path / Validation path separator — thin dashed ring at ring midpoint */}
+      <circle cx={CX} cy={CY} r={RING_MID_R} fill="none"
+        stroke="#8B7355" strokeWidth="0.5" strokeOpacity="0.18" strokeDasharray="3 5" />
     </>
   );
 }
@@ -28,12 +34,14 @@ interface ProtocolRingSegmentsProps {
   energyLevel: number;
   // Task #598: heartbeat for smooth active-segment opacity pulse (0–1 cycling value)
   heartbeat?: number;
+  // Task #674: per-phase phaseId lookup for answer-critical / certification ring split
+  phaseIds?: Record<number, string>;
 }
 
 export function ProtocolRingSegments({
   runState, total, activePhaseNums, getState,
   ignitingIdx, handoffBurstIdx, wheelRotation,
-  hardlockSeize, energyLevel, heartbeat = 0,
+  hardlockSeize, energyLevel, heartbeat = 0, phaseIds,
 }: ProtocolRingSegmentsProps) {
   // Task #598: pulse active segment opacity using heartbeat (0–1 cycling)
   const pulseFactor = 0.65 + Math.sin(heartbeat * 2 * Math.PI) * 0.2;
@@ -61,7 +69,12 @@ export function ProtocolRingSegments({
 
         const gap = 0.005;
         const sa1 = a1 + gap, sa2 = a2 - gap;
-        const oR = PHASE_RING_OUTER_R - 1, iR = PHASE_RING_INNER_R + 1;
+
+        // Task #674: answer-critical phases render in inner half; certification phases in outer half.
+        const phaseId = phaseIds?.[num];
+        const isAnswerCritical = isAnswerCriticalPhase(num, phaseId);
+        const oR = isAnswerCritical ? RING_MID_R - 1 : PHASE_RING_OUTER_R - 1;
+        const iR = isAnswerCritical ? PHASE_RING_INNER_R + 1 : RING_MID_R + 1;
 
         let segColor = "transparent", segOp = 0;
         // Active segment: bright fill, pulses between 0.28 and 0.42 with heartbeat
@@ -77,9 +90,10 @@ export function ProtocolRingSegments({
 
         const segPath = `M ${CX + oR * Math.cos(sa1)} ${CY + oR * Math.sin(sa1)} A ${oR} ${oR} 0 0 1 ${CX + oR * Math.cos(sa2)} ${CY + oR * Math.sin(sa2)} L ${CX + iR * Math.cos(sa2)} ${CY + iR * Math.sin(sa2)} A ${iR} ${iR} 0 0 0 ${CX + iR * Math.cos(sa1)} ${CY + iR * Math.sin(sa1)} Z`;
 
-        const indR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2 - 20;
-        const ix = CX + indR * Math.cos(midA), iy = CY + indR * Math.sin(midA);
         const arcMidR = (oR + iR) / 2;
+        // Task #674: position indicators at segment midpoint so they stay within each ring's band.
+        const indR = arcMidR - 4;
+        const ix = CX + indR * Math.cos(midA), iy = CY + indR * Math.sin(midA);
 
         return (
           <g key={`ph${num}`}>

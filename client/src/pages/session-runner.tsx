@@ -29,6 +29,7 @@ import { CertificationSeal, PhaseTimelineStrip, AtAGlanceBar } from "@/component
 import { format, formatDistanceToNow } from "date-fns";
 import { ALL_PHASE_IDS, PHASE_NAME_MAP } from "@shared/constants";
 import { PHASE_INTERNAL_SUBTEXT, FRONT_FACING_PHASE_LABELS } from "@/components/resonance/wheelConfig";
+import { computePathBooleans, deriveRunStateLabel } from "@/lib/buildFullRunReport";
 
 interface DeviceInfo {
   browser?: string | null;
@@ -1032,17 +1033,34 @@ export default function SessionRunner() {
 
           {isDone && session && (
             <div className="mb-4 space-y-3">
-              <CertificationSeal
-                data={{
-                  status: session.status,
-                  integrityScore: execSummary?.riskLevel === "LOW" ? 95 : execSummary?.riskLevel === "MEDIUM" ? 75 : execSummary?.riskLevel === "HIGH" ? 50 : 90,
-                  createdAt: typeof session.createdAt === "string" ? session.createdAt : new Date(session.createdAt).toISOString(),
-                  sessionId: session.id,
-                  outputStatus: (session.outputStatus as "partial" | "delivered" | "missing" | "withheld" | null | undefined) || undefined,
-                  failureReason: session.failureReason || undefined,
-                }}
-                testId="admin-certification-seal"
-              />
+              {(() => {
+                // Task #674: compute three-state run label from the live phase timeline.
+                const derivedIntegrity = execSummary?.riskLevel === "LOW" ? 95 : execSummary?.riskLevel === "MEDIUM" ? 75 : execSummary?.riskLevel === "HIGH" ? 50 : 90;
+                const { answerPathComplete, certificationPathComplete } = computePathBooleans(phaseTimeline);
+                const computedRunStateLabel = deriveRunStateLabel({
+                  integrityScore: derivedIntegrity,
+                  qualityGatePassed: null,
+                  outputStatus: (session.outputStatus as string | null) ?? null,
+                  answerPathComplete,
+                  certificationPathComplete,
+                  engineRunState: session.status as "completed" | "hardlocked",
+                  reportState: null,
+                });
+                return (
+                  <CertificationSeal
+                    data={{
+                      status: session.status,
+                      integrityScore: derivedIntegrity,
+                      createdAt: typeof session.createdAt === "string" ? session.createdAt : new Date(session.createdAt).toISOString(),
+                      sessionId: session.id,
+                      outputStatus: (session.outputStatus as "partial" | "delivered" | "missing" | "withheld" | null | undefined) || undefined,
+                      failureReason: session.failureReason || undefined,
+                      runState: computedRunStateLabel,
+                    }}
+                    testId="admin-certification-seal"
+                  />
+                );
+              })()}
               <AtAGlanceBar
                 items={[
                   { label: "Progress", value: `${progressPct}%` },

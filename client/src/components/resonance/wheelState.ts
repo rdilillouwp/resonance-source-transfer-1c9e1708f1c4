@@ -94,6 +94,7 @@ export function useWheelState(phaseTimeline: PhaseTimelineEntry[], runState: Run
     activePhaseNums,
     TOTAL,
     PHASE_LABELS,
+    PHASE_IDS,
     PHASE_CATEGORIES,
     phaseToIdx,
     midAngle,

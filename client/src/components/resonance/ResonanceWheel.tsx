@@ -20,7 +20,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
   const isThumbnail = size <= 110;
 
   const {
-    activePhaseNums, TOTAL, PHASE_LABELS, PHASE_CATEGORIES,
+    activePhaseNums, TOTAL, PHASE_LABELS, PHASE_IDS, PHASE_CATEGORIES,
     phaseToIdx, midAngle, categoryRingLayout, outerMostR,
     getState, activePhaseNum, categoryCompletion,
     energyLevel, dataFlowParticles,
@@ -176,6 +176,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
               hardlockSeize={hardlockSeize}
               energyLevel={energyLevel}
               heartbeat={heartbeat}
+              phaseIds={PHASE_IDS}
             />
             <ActiveRadialTicks
               activePhaseNum={activePhaseNum}
@@ -312,6 +313,26 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
         label={tooltipInfo.label}
         description={tooltipInfo.description}
       />
+
+      {!isThumbnail && (
+        <div
+          className="absolute bottom-1 left-0 right-0 flex justify-center pointer-events-none"
+          style={{ zIndex: 20 }}
+          data-testid="wheel-ring-legend"
+          aria-label="Ring legend"
+        >
+          <span
+            className="text-[9px] font-mono tracking-wider px-2 py-0.5 rounded"
+            style={{
+              color: "rgba(139,115,85,0.45)",
+              background: "rgba(0,0,0,0.35)",
+              letterSpacing: "0.08em",
+            }}
+          >
+            Inner ring = answer path · Outer ring = validation path
+          </span>
+        </div>
+      )}
     </div>
   );
 }

@@ -21,6 +21,7 @@ import { buildProtocolOutputSections, buildExportTraceLines, triggerTextDownload
 import { DiffPanel } from "@/components/diff-panel";
 import { AdminReportPanel } from "@/components/admin-report-panel";
 import { normalizeHeadingLabel, resolveCanonicalKey, CANONICAL_ORDER } from "@/lib/normalize-sections";
+import { computePathBooleans, deriveRunStateLabel } from "@/lib/buildFullRunReport";
 
 interface PhaseTimelineEntry {
   phaseNumber: number | string;
@@ -1435,6 +1436,17 @@ function PlainAIOutput({ text, testId }: { text: string; testId: string }) {
 }
 
 function CompactHeader({ data }: { data: PublicSessionViewData }) {
+  // Task #674: compute canonical three-state run result label from phase trace + report fields.
+  const { answerPathComplete, certificationPathComplete } = computePathBooleans(data.phaseTimeline ?? []);
+  const runStateLabel = deriveRunStateLabel({
+    integrityScore: data.integrityScore ?? null,
+    qualityGatePassed: data.trustSignals?.qualityGatePassed ?? null,
+    outputStatus: data.outputStatus ?? null,
+    answerPathComplete,
+    certificationPathComplete,
+    engineRunState: data.status as "completed" | "hardlocked",
+    reportState: data.reportState ?? null,
+  });
   const sealData = {
     ...data,
     trustSignals: data.trustSignals ? {
@@ -1447,6 +1459,7 @@ function CompactHeader({ data }: { data: PublicSessionViewData }) {
     failureReason: data.failureReason,
     reportState: data.reportState,
     reportSummary: data.reportSummary,
+    runState: runStateLabel,
   };
   return (
     <div className="mb-6">
@@ -2334,6 +2347,19 @@ export default function SessionView() {
 
   const hasDetails = Boolean(effectiveData.proof || (effectiveData.phaseTimeline?.length ?? 0) > 0);
 
+  // Task #674: canonical three-state run result label for use across all result surfaces.
+  const { answerPathComplete: svAnswerPath, certificationPathComplete: svCertPath } =
+    computePathBooleans(effectiveData.phaseTimeline ?? []);
+  const pageRunStateLabel = deriveRunStateLabel({
+    integrityScore: effectiveData.integrityScore ?? null,
+    qualityGatePassed: effectiveData.trustSignals?.qualityGatePassed ?? null,
+    outputStatus: effectiveData.outputStatus ?? null,
+    answerPathComplete: svAnswerPath,
+    certificationPathComplete: svCertPath,
+    engineRunState: effectiveData.status as "completed" | "hardlocked",
+    reportState: effectiveData.reportState ?? null,
+  });
+
   return (
     <div className="min-h-screen" style={{ background: "#060d14" }}>
       {data.isAdmin && viewingAsUser && adminReportUnlocked && (
@@ -2814,7 +2840,7 @@ export default function SessionView() {
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {[
                 { label: "RUN ID", value: effectiveData.proof?.runId },
-                { label: "EXECUTION", value: effectiveData.status === "completed" && effectiveData.outputStatus === "delivered" ? "COMPLETE" : effectiveData.status === "completed" && effectiveData.outputStatus === "withheld" ? "WITHHELD" : effectiveData.status === "completed" && effectiveData.outputStatus === "partial" ? "PARTIAL" : effectiveData.status === "completed" ? "INCOMPLETE" : "BLOCKED" },
+                { label: "EXECUTION", value: pageRunStateLabel },
                 { label: "TIMESTAMP", value: new Date(effectiveData.createdAt).toLocaleDateString() },
                 ...(effectiveData.proof?.inputHash ? [{ label: "INPUT HASH", value: effectiveData.proof.inputHash.slice(0, 16) + "..." }] : []),
                 ...(effectiveData.proof?.executionHash ? [{ label: "VERIFICATION ID", value: effectiveData.proof.executionHash.slice(0, 16) + "..." }] : []),
