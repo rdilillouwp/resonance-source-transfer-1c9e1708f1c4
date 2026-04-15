@@ -12035,16 +12035,26 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       const restoreRunDebit = async (stage: string = "routing_failure", deliveryState: string = "no_artifact") => {
         if (runToken && !isAdminSession) {
+          const sessionIdForLog = _sessionRef?.id ?? null;
           await storage.tryUnmarkSessionTokenUsed(runToken).catch(err => {
             console.error(`[PUBLIC-RUN] credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=${stage}, deliveryState=${deliveryState}):`, err);
+            if (sessionIdForLog) {
+              storage.createAuditLog({ sessionId: sessionIdForLog, action: "credit_restoration_failed", details: { stage, operation: "tryUnmarkSessionTokenUsed", deliveryState, error: String(err) } }).catch(auditErr => console.error(`[PUBLIC-RUN] Session ${sessionIdForLog}: audit log write failed:`, auditErr));
+            }
           });
           if (runUserSession?.accountId) {
             await storage.addAccountRunBalance(runUserSession.accountId, 1).catch(err => {
               console.error(`[PUBLIC-RUN] credit_restoration_failed — addAccountRunBalance (stage=${stage}, deliveryState=${deliveryState}):`, err);
+              if (sessionIdForLog) {
+                storage.createAuditLog({ sessionId: sessionIdForLog, action: "credit_restoration_failed", details: { stage, operation: "addAccountRunBalance", deliveryState, error: String(err) } }).catch(auditErr => console.error(`[PUBLIC-RUN] Session ${sessionIdForLog}: audit log write failed:`, auditErr));
+              }
             });
           } else if (runUserSession?.inviteCodeId) {
             await storage.restoreRunCredits(runUserSession.inviteCodeId).catch(err => {
               console.error(`[PUBLIC-RUN] credit_restoration_failed — restoreRunCredits (stage=${stage}, deliveryState=${deliveryState}):`, err);
+              if (sessionIdForLog) {
+                storage.createAuditLog({ sessionId: sessionIdForLog, action: "credit_restoration_failed", details: { stage, operation: "restoreRunCredits", deliveryState, error: String(err) } }).catch(auditErr => console.error(`[PUBLIC-RUN] Session ${sessionIdForLog}: audit log write failed:`, auditErr));
+              }
             });
           }
         }
@@ -12708,14 +12718,16 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           const totalCount = execs.length;
 
           // Classify delivery state based on what was actually produced.
-          const currentSessSnap = await storage.getSession(session.id).catch(() => null);
+          const currentSessSnap = await storage.getSession(session.id).catch(snapErr => {
+            console.error(`[SPINE] tryRefundStandardRun — getSession failed for session ${session.id}:`, snapErr);
+            return null;
+          });
           const hasStandardOutput = !!(currentSessSnap?.standardOutput);
           const hasSynthesizedOutput = !!(currentSessSnap?.synthesizedOutput);
-          const hasProtocolOutput = !!(currentSessSnap?.protocolOutput);
           let deliveryState: string;
           if (passedCount === 0) {
             deliveryState = "no_artifact";
-          } else if (hasSynthesizedOutput || hasProtocolOutput) {
+          } else if (hasSynthesizedOutput) {
             deliveryState = passedCount === totalCount ? "full_complete" : "partial_fallback";
           } else if (hasStandardOutput) {
             deliveryState = "baseline_only";
