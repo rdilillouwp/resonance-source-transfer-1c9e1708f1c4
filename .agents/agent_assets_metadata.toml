@@ -846,3 +846,9 @@ id = "1G-ABxifsIEY-kmKxFE87"
 uri = "file://attached_assets/resonance-audit-tasks.md"
 type = "text"
 title = "RESONANCE Audit & Repair — Tasks #655–#659"
+
+[[outputs]]
+id = "RBu8irRkpfOxjoI2c-PqQ"
+uri = "file://exports/resonance-ip-assessment-2026.txt"
+type = "text"
+title = "Resonance Protocol — IP Valuation & Acquisition Assessment (April 2026)"
