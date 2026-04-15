@@ -4161,13 +4161,13 @@ export async function registerRoutes(
               if (userSess?.sessionToken) {
                 await storage.tryUnmarkSessionTokenUsed(userSess.sessionToken).catch(err => {
                   console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=no_input_recorded):`, err);
-                  storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_no_input_recorded", operation: "tryUnmarkSessionTokenUsed", deliveryState: "no_artifact", error: String(err) } }).catch(() => {});
+                  storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_no_input_recorded", operation: "tryUnmarkSessionTokenUsed", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
                 });
               }
               if (userSess?.inviteCodeId) {
                 await storage.restoreRunCredits(userSess.inviteCodeId).catch(err => {
                   console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — restoreRunCredits (stage=no_input_recorded):`, err);
-                  storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_no_input_recorded", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(() => {});
+                  storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_no_input_recorded", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
                 });
               }
             }
@@ -4199,13 +4199,13 @@ export async function registerRoutes(
                 if (userSess?.sessionToken) {
                   await storage.tryUnmarkSessionTokenUsed(userSess.sessionToken).catch(err => {
                     console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=execution_pipeline_stalled):`, err);
-                    storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_execution_pipeline_stalled", operation: "tryUnmarkSessionTokenUsed", deliveryState: "no_artifact", error: String(err) } }).catch(() => {});
+                    storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_execution_pipeline_stalled", operation: "tryUnmarkSessionTokenUsed", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
                   });
                 }
                 if (userSess?.inviteCodeId) {
                   await storage.restoreRunCredits(userSess.inviteCodeId).catch(err => {
                     console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — restoreRunCredits (stage=execution_pipeline_stalled):`, err);
-                    storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_execution_pipeline_stalled", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(() => {});
+                    storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_execution_pipeline_stalled", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[GHOST-WATCHDOG] Session ${s.id}: audit log write failed:`, auditErr));
                   });
                 }
               }
@@ -12701,20 +12701,53 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       let executionPipelinePhaseStarted = false;
 
       (async () => {
-        const tryRefundStandardRun = async () => {
+        const tryRefundStandardRun = async (failedStage: string = "unknown") => {
           if (isAdminSession) return;
           const execs: PhaseExecution[] = await storage.getPhaseExecutions(session.id).catch(err => { console.error(`[SPINE] Failed to get phase executions for session ${session.id}:`, err); return []; });
-          const anyPassed = execs.some(e => e.status === "passed");
-          if (!anyPassed) {
-            const wasMarked = await storage.tryUnmarkSessionTokenUsed(runToken!).catch(err => { console.error(`[SPINE] Failed to unmark session token:`, err); return false; });
+          const passedCount = execs.filter(e => e.status === "passed").length;
+          const totalCount = execs.length;
+
+          // Classify delivery state based on what was actually produced.
+          const currentSessSnap = await storage.getSession(session.id).catch(() => null);
+          const hasStandardOutput = !!(currentSessSnap?.standardOutput);
+          const hasSynthesizedOutput = !!(currentSessSnap?.synthesizedOutput);
+          const hasProtocolOutput = !!(currentSessSnap?.protocolOutput);
+          let deliveryState: string;
+          if (passedCount === 0) {
+            deliveryState = "no_artifact";
+          } else if (hasSynthesizedOutput || hasProtocolOutput) {
+            deliveryState = passedCount === totalCount ? "full_complete" : "partial_fallback";
+          } else if (hasStandardOutput) {
+            deliveryState = "baseline_only";
+          } else {
+            deliveryState = passedCount > 0 ? "protocol_only" : "no_artifact";
+          }
+
+          const refundEligible = passedCount === 0;
+          console.log(`[PUBLIC RUN] Session ${session.id}: tryRefundStandardRun — stage=${failedStage} deliveryState=${deliveryState} passedPhases=${passedCount}/${totalCount} refundEligible=${refundEligible}`);
+
+          if (refundEligible) {
+            const wasMarked = await storage.tryUnmarkSessionTokenUsed(runToken!).catch(err => {
+              console.error(`[SPINE] Session ${session.id}: credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=${failedStage}, deliveryState=${deliveryState}):`, err);
+              storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: failedStage, operation: "tryUnmarkSessionTokenUsed", deliveryState, passedPhases: passedCount, totalPhases: totalCount, error: String(err) } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed:`, auditErr));
+              return false;
+            });
             if (wasMarked) {
               if (runUserSession?.accountId) {
-                await storage.addAccountRunBalance(runUserSession.accountId, 1).catch(err => console.error(`[SPINE] Failed to restore account run balance:`, err));
+                await storage.addAccountRunBalance(runUserSession.accountId, 1).catch(err => {
+                  console.error(`[SPINE] Session ${session.id}: credit_restoration_failed — addAccountRunBalance (stage=${failedStage}, deliveryState=${deliveryState}):`, err);
+                  storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: failedStage, operation: "addAccountRunBalance", deliveryState, passedPhases: passedCount, totalPhases: totalCount, error: String(err) } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed:`, auditErr));
+                });
               } else if (runUserSession?.inviteCodeId) {
-                await storage.restoreRunCredits(runUserSession.inviteCodeId).catch(err => console.error(`[SPINE] Failed to restore invite code credits:`, err));
+                await storage.restoreRunCredits(runUserSession.inviteCodeId).catch(err => {
+                  console.error(`[SPINE] Session ${session.id}: credit_restoration_failed — restoreRunCredits (stage=${failedStage}, deliveryState=${deliveryState}):`, err);
+                  storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: failedStage, operation: "restoreRunCredits", deliveryState, passedPhases: passedCount, totalPhases: totalCount, error: String(err) } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed:`, auditErr));
+                });
               }
+              console.log(`[PUBLIC RUN] Session ${session.id}: quota restored (stage=${failedStage}, deliveryState=${deliveryState})`);
             }
-            console.log(`[PUBLIC RUN] Restored quota on zero-success run, session ${session.id}`);
+          } else {
+            console.log(`[PUBLIC RUN] Session ${session.id}: no refund — ${passedCount} phase(s) passed, deliveryState=${deliveryState} (stage=${failedStage})`);
           }
         };
         let lastPhaseIndex = 0;
@@ -12834,7 +12867,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               }
             }
           }
-          await tryRefundStandardRun().catch(err => console.error(`[SPINE] tryRefundStandardRun failed for session ${session.id}:`, err));
+          await tryRefundStandardRun("post_execution_loop").catch(err => console.error(`[SPINE] tryRefundStandardRun failed for session ${session.id}:`, err));
 
           try {
             const postLoopCheck = await storage.getSession(session.id);
@@ -12930,7 +12963,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         } catch (err) {
           console.error("[PUBLIC RUN] Background execution error:", err);
           await storage.updateSessionStatus(session.id, "failed", lastPhaseIndex).catch(statusErr => console.error(`[PUBLIC RUN] Failed to update session ${session.id} status to failed:`, statusErr));
-          await tryRefundStandardRun().catch(refundErr => console.error(`[SPINE] tryRefundStandardRun failed for session ${session.id}:`, refundErr));
+          await tryRefundStandardRun("background_execution_error").catch(refundErr => console.error(`[SPINE] tryRefundStandardRun failed for session ${session.id}:`, refundErr));
 
           if (notifyEmail) {
             sendRunCompletionEmail({
@@ -12959,17 +12992,17 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               if (runToken && !isAdminSession) {
                 await storage.tryUnmarkSessionTokenUsed(runToken).catch(err => {
                   console.error(`[FAST-FAIL] Session ${session.id}: credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=execution_pipeline_not_started, deliveryState=no_artifact):`, err);
-                  storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: "execution_pipeline_not_started", operation: "tryUnmarkSessionTokenUsed", deliveryState: "no_artifact", error: String(err) } }).catch(() => {});
+                  storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: "execution_pipeline_not_started", operation: "tryUnmarkSessionTokenUsed", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[FAST-FAIL] Session ${session.id}: audit log write failed:`, auditErr));
                 });
                 if (runUserSession?.accountId) {
                   await storage.addAccountRunBalance(runUserSession.accountId, 1).catch(err => {
                     console.error(`[FAST-FAIL] Session ${session.id}: credit_restoration_failed — addAccountRunBalance (stage=execution_pipeline_not_started, deliveryState=no_artifact):`, err);
-                    storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: "execution_pipeline_not_started", operation: "addAccountRunBalance", deliveryState: "no_artifact", error: String(err) } }).catch(() => {});
+                    storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: "execution_pipeline_not_started", operation: "addAccountRunBalance", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[FAST-FAIL] Session ${session.id}: audit log write failed:`, auditErr));
                   });
                 } else if (runUserSession?.inviteCodeId) {
                   await storage.restoreRunCredits(runUserSession.inviteCodeId).catch(err => {
                     console.error(`[FAST-FAIL] Session ${session.id}: credit_restoration_failed — restoreRunCredits (stage=execution_pipeline_not_started, deliveryState=no_artifact):`, err);
-                    storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: "execution_pipeline_not_started", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(() => {});
+                    storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: "execution_pipeline_not_started", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(auditErr => console.error(`[FAST-FAIL] Session ${session.id}: audit log write failed:`, auditErr));
                   });
                 }
               }
