@@ -38,7 +38,7 @@ import { seedEfRegistry } from "./lib/runtime/seed-ef-registry";
 import { registerV1Routes, seedProtocolTiers, seedSubscriptionPlans, seedCreditPacks, buildProofChain } from "./v1-routes";
 import { runStressTest, stressRunStore, DEFAULT_LIMITS } from "./lib/runtime/efdl-stress-test";
 import { generateImageBuffer } from "./replit_integrations/image/client";
-import { callModel, resolveAdminApiKey, getAdminIntegratedProviders, getDefaultModelForProvider } from "./lib/runtime/providers";
+import { callModel, resolveAdminApiKey, getAdminIntegratedProviders, getDefaultModelForProvider, isRetryableProviderError } from "./lib/runtime/providers";
 import { injectRetrospectiveFailure, precomputeInjectionSignatures, type FailureCode } from "./lib/runtime/failure-hardening-engine";
 import { createHash, randomUUID } from "crypto";
 import { sanitizeProtocolOutput } from "./lib/output-sanitizer";
@@ -152,7 +152,7 @@ interface SelfCorrectionAuditDetails {
 
 // In-memory session store: standard AI output + input for proof hashing (fast access)
 // Standard output is ALSO persisted to sessions.standardOutput so it survives server restarts.
-const sessionStore = new Map<number, { output: string; loading: boolean; error?: string; input: string }>();
+const sessionStore = new Map<number, { output: string; loading: boolean; error?: string; baselineFailureReason?: "missing_key" | "transient" | "unknown"; input: string }>();
 
 // ADMIN ACCESS CONTROL
 // All admin-only routes must call requireAdminToken (or requireAdminAccount from auth-routes.ts)
@@ -13492,30 +13492,56 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         // - skipInspection: true: zero protocol middleware involvement — this is the control group
         // - maxTokens: 8192 to avoid artificial truncation
         (async () => {
+          const compBaselineProvider = providerName as ProviderName;
+          const userContent = imageData
+            ? [{ type: "image_url" as const, image_url: { url: imageData } }, { type: "text" as const, text: input }]
+            : input;
+          const baselineCallOptions = {
+            provider: compBaselineProvider,
+            model: getDefaultModelForProvider(compBaselineProvider),
+            messages: [{ role: "user" as const, content: userContent }],
+            maxTokens: 8192,
+            skipInspection: true,
+            userApiKey,
+          };
           try {
-            const userContent = imageData
-              ? [{ type: "image_url" as const, image_url: { url: imageData } }, { type: "text" as const, text: input }]
-              : input;
-            const compBaselineProvider = providerName as ProviderName;
-            const callResult = await callModel({
-              provider: compBaselineProvider,
-              model: getDefaultModelForProvider(compBaselineProvider),
-              messages: [
-                { role: "user", content: userContent },
-              ],
-              maxTokens: 8192,
-              skipInspection: true,
-              userApiKey,
-            });
+            const callResult = await callModel(baselineCallOptions);
             sessionStore.set(sid, { output: callResult.output, loading: false, input });
             storage.updateSessionStandardOutput(sid, callResult.output, "raw", { provider: compBaselineProvider, model: getDefaultModelForProvider(compBaselineProvider), maxTokens: 8192, hasImage: !!imageData, messageCount: 1 }).catch((e) => {
               console.error(`[standard-output] Failed to persist standard output for session ${sid}:`, e);
             });
           } catch (err: any) {
-            console.error(`[standard-output] Standard AI call failed for session ${sid}:`, err?.message || err);
-            sessionStore.set(sid, { output: "", loading: false, error: "Standard AI response unavailable.", input });
+            console.error(`[standard-output] Baseline call failed for session ${sid}:`, err?.message || err);
+            const isMissingKey = typeof err?.message === "string" && (
+              err.message.includes("no server API key is configured") ||
+              err.message.includes("no user API key was provided")
+            );
+            let finalError: string;
+            let baselineFailureReason: "missing_key" | "transient" | "unknown";
+            if (isMissingKey) {
+              finalError = "Baseline unavailable — API key not configured.";
+              baselineFailureReason = "missing_key";
+            } else if (isRetryableProviderError(err)) {
+              try {
+                await new Promise<void>(resolve => setTimeout(resolve, 2000));
+                const retryResult = await callModel(baselineCallOptions);
+                sessionStore.set(sid, { output: retryResult.output, loading: false, input });
+                storage.updateSessionStandardOutput(sid, retryResult.output, "raw", { provider: compBaselineProvider, model: getDefaultModelForProvider(compBaselineProvider), maxTokens: 8192, hasImage: !!imageData, messageCount: 1 }).catch((e) => {
+                  console.error(`[standard-output] Failed to persist retried standard output for session ${sid}:`, e);
+                });
+                return;
+              } catch (retryErr: any) {
+                console.error(`[standard-output] Baseline retry also failed for session ${sid}:`, retryErr?.message || retryErr);
+                finalError = "Baseline unavailable — temporary error, please retry.";
+                baselineFailureReason = "transient";
+              }
+            } else {
+              finalError = "Baseline unavailable.";
+              baselineFailureReason = "unknown";
+            }
+            sessionStore.set(sid, { output: "", loading: false, error: finalError, baselineFailureReason, input });
             storage.updateSessionStandardOutput(sid, "", "unavailable").catch(() => {});
-            storage.updateSessionStandardError(sid, "Standard AI response unavailable.").catch(err2 => console.error(`[standard-output] Failed to save error for session ${sid}:`, err2));
+            storage.updateSessionStandardError(sid, finalError).catch(err2 => console.error(`[standard-output] Failed to save error for session ${sid}:`, err2));
           }
         })().catch(err => console.error(`[COMPARISON RUN] Unhandled error in standard output IIFE for session ${sid}:`, err));
 
@@ -13715,7 +13741,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         const cached = sessionStore.get(session.id);
         const standardOutput = cached?.output || session.standardOutput || null;
         const standardLoading = cached ? cached.loading : session.standardOutput ? false : (status === "running");
-        const standardError = cached?.error || session.standardError || (!session.standardOutput && status !== "running" && status !== "knowledge_gap" ? "Standard output unavailable." : null);
+        const standardError = cached?.error || session.standardError || (!session.standardOutput && status !== "running" && status !== "knowledge_gap" ? "Baseline unavailable." : null);
+        const baselineFailureReason: "missing_key" | "transient" | "unknown" | null = cached?.baselineFailureReason ?? (
+          standardError?.includes("API key not configured") ? "missing_key" :
+          standardError?.includes("temporary error") ? "transient" :
+          standardError ? "unknown" : null
+        );
 
         let protocolOutput: string | null = null;
         const isAdmin = isCompAdmin;
@@ -13778,6 +13809,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           standardOutput: compressedStdOutput,
           standardLoading,
           standardError,
+          baselineFailureReason,
           protocolOutput: compressedProtocolOutput,
           protocolComplete: session.finalStatus
             ? session.finalStatus === "completed_successfully"

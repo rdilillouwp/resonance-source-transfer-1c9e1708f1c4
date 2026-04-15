@@ -329,6 +329,7 @@ export interface ComparisonSessionResult {
   standardOutput: string | null;
   standardLoading: boolean;
   standardError: string | null;
+  baselineFailureReason?: "missing_key" | "transient" | "unknown" | null;
   protocolOutput: string | null;
   protocolComplete: boolean;
   hardlockReason: string | null;

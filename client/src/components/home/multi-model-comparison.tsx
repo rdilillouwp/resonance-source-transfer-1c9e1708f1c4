@@ -1,4 +1,4 @@
-import { Loader2, Shield, Lock, CheckCircle2, AlertCircle, ArrowLeftRight, Zap, AlertTriangle } from "lucide-react";
+import { Loader2, Shield, Lock, CheckCircle2, AlertCircle, ArrowLeftRight, Zap, AlertTriangle, KeyRound, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ComparisonGroupStatus, CrossModelSummary } from "./types";
 import { PROVIDER_LIST } from "./types";
@@ -95,9 +95,28 @@ export function MultiModelComparisonView({
                   </div>
                 </div>
                 <div className="p-3 min-h-[120px] flex flex-col">
-                  {session.standardError && !session.standardOutput ? (
-                    <div className="flex items-center gap-2 text-[12px] text-white/55 m-auto font-mono">{session.standardError}</div>
-                  ) : session.standardLoading ? (
+                  {session.standardError && !session.standardOutput ? (() => {
+                    const reason = session.baselineFailureReason ?? null;
+                    const isKeyError = reason === "missing_key";
+                    const isTransientError = reason === "transient";
+                    return (
+                      <div className="flex flex-col items-center justify-center flex-1 gap-1.5 text-center px-2" data-testid={`baseline-error-${session.provider}`}>
+                        {isKeyError ? (
+                          <KeyRound className="w-3.5 h-3.5" style={{ color: "rgba(245,158,11,0.55)" }} />
+                        ) : isTransientError ? (
+                          <RefreshCw className="w-3.5 h-3.5" style={{ color: "rgba(245,158,11,0.55)" }} />
+                        ) : (
+                          <AlertCircle className="w-3.5 h-3.5 text-white/30" />
+                        )}
+                        <span className="text-[12px] font-mono" style={{ color: isKeyError || isTransientError ? "rgba(245,158,11,0.65)" : "rgba(255,255,255,0.40)" }}>
+                          {session.standardError}
+                        </span>
+                        {isKeyError && (
+                          <span className="text-[11px] font-mono text-white/30">Protocol analysis is unaffected.</span>
+                        )}
+                      </div>
+                    );
+                  })() : session.standardLoading ? (
                     <div className="flex items-center gap-2 text-[12px] text-white/55 m-auto font-mono">
                       <Loader2 className="w-3 h-3 animate-spin" />Generating...
                     </div>
