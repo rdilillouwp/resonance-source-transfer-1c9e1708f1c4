@@ -1,0 +1,349 @@
+Here’s the paste-ready implementation block. This fixes the problem at the render boundary so your approved handling system wins every time, regardless of what the model output says.
+
+/**
+ * RESONANCE — Canonical Section Normalization + Heading Override
+ *
+ * Goal:
+ * Never render raw model headings directly.
+ * Always normalize model/emitter section labels into a canonical schema,
+ * then render only approved UI labels from that schema.
+ *
+ * This fixes cases like:
+ * - "BOTTOM LINE" -> "Decision"
+ * - "WHAT MATTERS MOST" -> "Key Factors"
+ * - "WHERE THIS GETS UNSTABLE" -> "Risks"
+ * - "WHEN THE ANSWER CHANGES" -> "When This Changes"
+ *
+ * Apply this same logic in:
+ * - primary result view
+ * - PDF export
+ * - TXT / markdown export
+ * - comparison / diff panels
+ */
+
+export type CanonicalSectionKey =
+  | "executive_brief"
+  | "decision"
+  | "why"
+  | "key_factors"
+  | "risks"
+  | "conditions"
+  | "confidence"
+  | "full_analysis"
+  | "deep_view"
+  | "scorecard"
+  | "trace"
+  | "unknown";
+
+export interface RawSection {
+  key?: string | null;
+  heading?: string | null;
+  title?: string | null;
+  label?: string | null;
+  content: string;
+  order?: number;
+}
+
+export interface NormalizedSection {
+  canonicalKey: CanonicalSectionKey;
+  renderLabel: string;
+  content: string;
+  sourceLabel: string | null;
+  order: number;
+}
+
+const CANONICAL_LABELS: Record<Exclude<CanonicalSectionKey, "unknown">, string> = {
+  executive_brief: "Executive Brief",
+  decision: "Decision",
+  why: "Why",
+  key_factors: "Key Factors",
+  risks: "Risks",
+  conditions: "When This Changes",
+  confidence: "Confidence",
+  full_analysis: "Full Analysis",
+  deep_view: "Additional Context",
+  scorecard: "Scorecard",
+  trace: "Execution Trace",
+};
+
+const NORMALIZATION_ALIASES: Array<{
+  match: RegExp;
+  canonicalKey: CanonicalSectionKey;
+}> = [
+  { match: /^(executive\s*brief|brief|summary)$/i, canonicalKey: "executive_brief" },
+
+  { match: /^(bottom\s*line|final\s*decision|decision|verdict|recommended\s*decision)$/i, canonicalKey: "decision" },
+
+  { match: /^(why|rationale|supporting\s*rationale|reasoning|decision\s*rationale)$/i, canonicalKey: "why" },
+
+  { match: /^(what\s*matters\s*most|key\s*factors|decision\s*factors|critical\s*factors|material\s*factors)$/i, canonicalKey: "key_factors" },
+
+  { match: /^(where\s*this\s*gets\s*unstable|risks|key\s*risks|primary\s*risks|sensitivities|uncertainties)$/i, canonicalKey: "risks" },
+
+  { match: /^(when\s*the\s*answer\s*changes|when\s*this\s*changes|decision\s*boundaries|conditions|conditions\s*that\s*change\s*the\s*decision)$/i, canonicalKey: "conditions" },
+
+  { match: /^(confidence|confidence\s*level|confidence\s*posture)$/i, canonicalKey: "confidence" },
+
+  { match: /^(full\s*analysis|analysis|detailed\s*analysis)$/i, canonicalKey: "full_analysis" },
+
+  { match: /^(deep\s*view|additional\s*context|expanded\s*view|extended\s*view)$/i, canonicalKey: "deep_view" },
+
+  { match: /^(scorecard|objective\s*scorecard|performance\s*scorecard)$/i, canonicalKey: "scorecard" },
+
+  { match: /^(execution\s*trace|trace|run\s*trace|audit\s*trace)$/i, canonicalKey: "trace" },
+];
+
+function cleanLabel(value?: string | null): string {
+  return (value ?? "")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .replace(/[:：]+$/g, "")
+    .trim();
+}
+
+function inferCanonicalKey(raw: RawSection): CanonicalSectionKey {
+  const candidates = [
+    cleanLabel(raw.key),
+    cleanLabel(raw.heading),
+    cleanLabel(raw.title),
+    cleanLabel(raw.label),
+  ].filter(Boolean);
+
+  for (const candidate of candidates) {
+    for (const rule of NORMALIZATION_ALIASES) {
+      if (rule.match.test(candidate)) return rule.canonicalKey;
+    }
+  }
+
+  return "unknown";
+}
+
+function getRenderLabel(canonicalKey: CanonicalSectionKey, fallbackSource: string | null): string {
+  if (canonicalKey === "unknown") {
+    // Do not blindly surface ugly/raw headings unless absolutely necessary.
+    // Prefer a neutral label.
+    return fallbackSource && fallbackSource.length <= 40 ? fallbackSource : "Additional Analysis";
+  }
+
+  return CANONICAL_LABELS[canonicalKey];
+}
+
+export function normalizeSections(rawSections: RawSection[]): NormalizedSection[] {
+  return rawSections.map((section, index) => {
+    const sourceLabel =
+      cleanLabel(section.heading) ||
+      cleanLabel(section.title) ||
+      cleanLabel(section.label) ||
+      cleanLabel(section.key) ||
+      null;
+
+    const canonicalKey = inferCanonicalKey(section);
+
+    return {
+      canonicalKey,
+      renderLabel: getRenderLabel(canonicalKey, sourceLabel),
+      content: section.content?.trim() ?? "",
+      sourceLabel,
+      order: typeof section.order === "number" ? section.order : index,
+    };
+  });
+}
+
+/**
+ * Optional hard ordering so sections always appear in a stable executive-friendly order.
+ */
+const SECTION_ORDER: CanonicalSectionKey[] = [
+  "executive_brief",
+  "decision",
+  "why",
+  "key_factors",
+  "risks",
+  "conditions",
+  "confidence",
+  "full_analysis",
+  "deep_view",
+  "scorecard",
+  "trace",
+  "unknown",
+];
+
+export function sortNormalizedSections(sections: NormalizedSection[]): NormalizedSection[] {
+  const rank = new Map<CanonicalSectionKey, number>(
+    SECTION_ORDER.map((key, index) => [key, index]),
+  );
+
+  return [...sections].sort((a, b) => {
+    const aRank = rank.get(a.canonicalKey) ?? 999;
+    const bRank = rank.get(b.canonicalKey) ?? 999;
+
+    if (aRank !== bRank) return aRank - bRank;
+    return a.order - b.order;
+  });
+}
+
+/**
+ * Optional dedupe protection:
+ * If both "decision" and "bottom line" came through separately, merge them.
+ */
+export function coalesceSections(sections: NormalizedSection[]): NormalizedSection[] {
+  const grouped = new Map<CanonicalSectionKey, NormalizedSection[]>();
+
+  for (const section of sections) {
+    const bucket = grouped.get(section.canonicalKey) ?? [];
+    bucket.push(section);
+    grouped.set(section.canonicalKey, bucket);
+  }
+
+  const result: NormalizedSection[] = [];
+
+  for (const key of SECTION_ORDER) {
+    const items = grouped.get(key);
+    if (!items || items.length === 0) continue;
+
+    if (items.length === 1 || key === "unknown") {
+      result.push(...items);
+      continue;
+    }
+
+    const mergedContent = items
+      .map((item) => item.content.trim())
+      .filter(Boolean)
+      .join("\n\n");
+
+    result.push({
+      canonicalKey: key,
+      renderLabel: getRenderLabel(key, items[0].sourceLabel),
+      content: mergedContent,
+      sourceLabel: items[0].sourceLabel,
+      order: Math.min(...items.map((i) => i.order)),
+    });
+  }
+
+  return result;
+}
+
+Use it like this:
+
+const rawSections = extractSectionsFromRun(fullRunReport);
+const normalized = normalizeSections(rawSections);
+const coalesced = coalesceSections(normalized);
+const sectionsForRender = sortNormalizedSections(coalesced);
+
+Then your UI renderer should do this and only this:
+
+{sectionsForRender.map((section) => (
+  <SectionBlock
+    key={`${section.canonicalKey}-${section.order}`}
+    heading={section.renderLabel}
+    content={section.content}
+  />
+))}
+
+Not this:
+
+// BAD: leaks raw model wording into UI
+heading={section.heading || section.title || section.label}
+
+For PDF/export, same rule:
+
+for (const section of sectionsForRender) {
+  pdf.addSection({
+    heading: section.renderLabel,
+    body: section.content,
+  });
+}
+
+If your run object already has named fields like executiveBrief, bottomLine, whatMattersMost, and so on, then add a boundary adapter so old field names map into canonical ones once:
+
+export function adaptLegacyRunToSections(run: any): RawSection[] {
+  return [
+    run.executiveBrief && {
+      key: "executive_brief",
+      heading: "EXECUTIVE BRIEF",
+      content: run.executiveBrief,
+      order: 0,
+    },
+    run.bottomLine && {
+      key: "bottom_line",
+      heading: "BOTTOM LINE",
+      content: run.bottomLine,
+      order: 1,
+    },
+    run.why && {
+      key: "why",
+      heading: "WHY",
+      content: run.why,
+      order: 2,
+    },
+    run.whatMattersMost && {
+      key: "what_matters_most",
+      heading: "WHAT MATTERS MOST",
+      content: run.whatMattersMost,
+      order: 3,
+    },
+    run.whereThisGetsUnstable && {
+      key: "where_this_gets_unstable",
+      heading: "WHERE THIS GETS UNSTABLE",
+      content: run.whereThisGetsUnstable,
+      order: 4,
+    },
+    run.whenTheAnswerChanges && {
+      key: "when_the_answer_changes",
+      heading: "WHEN THE ANSWER CHANGES",
+      content: run.whenTheAnswerChanges,
+      order: 5,
+    },
+    run.confidence && {
+      key: "confidence",
+      heading: "CONFIDENCE",
+      content: run.confidence,
+      order: 6,
+    },
+    run.fullAnalysis && {
+      key: "full_analysis",
+      heading: "FULL ANALYSIS",
+      content: run.fullAnalysis,
+      order: 7,
+    },
+    run.deepView && {
+      key: "deep_view",
+      heading: "DEEP VIEW",
+      content: run.deepView,
+      order: 8,
+    },
+    run.scorecard && {
+      key: "scorecard",
+      heading: "SCORECARD",
+      content: run.scorecard,
+      order: 9,
+    },
+    run.executionTrace && {
+      key: "trace",
+      heading: "EXECUTION TRACE",
+      content: run.executionTrace,
+      order: 10,
+    },
+  ].filter(Boolean) as RawSection[];
+}
+
+And here’s the non-negotiable rule block for your codebase comments or task description:
+
+/**
+ * HEADING GOVERNANCE RULE
+ *
+ * 1. Raw model/emitter headings are never trusted for final display.
+ * 2. All sections must normalize into canonical section keys.
+ * 3. UI, PDF, TXT, markdown, email, and comparison views must render canonical labels only.
+ * 4. If a section cannot be normalized, render "Additional Analysis" rather than leaking unstable phrasing.
+ * 5. Heading consistency is a product trust requirement, not a cosmetic preference.
+ */
+
+Why this is the right fix:
+	•	Your report currently surfaces raw headings like “BOTTOM LINE,” “WHAT MATTERS MOST,” “WHERE THIS GETS UNSTABLE,” and “WHEN THE ANSWER CHANGES,” which is exactly the leakage you’re trying to stop.  ￼
+	•	Your broader RESONANCE material already defines a structured, phase-based system with enforced layers and named modules, so letting raw presentation labels drift at the last mile undercuts the architecture you already built.  ￼
+
+The shortest version is this:
+
+Do not fix headings in prompts. Fix them in normalization.
+
+If you want, next I’ll turn this into a single Replit task prompt that tells it exactly where to patch the renderer, PDF path, and export path.

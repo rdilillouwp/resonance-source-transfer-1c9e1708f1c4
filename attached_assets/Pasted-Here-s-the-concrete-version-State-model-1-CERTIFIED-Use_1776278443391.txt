@@ -1,0 +1,299 @@
+Here’s the concrete version.
+
+State model
+
+1. CERTIFIED
+
+Use when:
+	•	answer delivered
+	•	required phases completed
+	•	integrity passes certification threshold
+	•	no blocking contradictions or safety failures
+
+Top banner:
+Certified
+This result completed the full validation path and passed integrity checks.
+
+Support line:
+Use this when you need the highest-confidence protocol output.
+
+⸻
+
+2. PROVISIONAL
+
+Use when:
+	•	answer delivered
+	•	answer-critical path completed enough to form a usable conclusion
+	•	certification/governance path incomplete, timed out, or degraded
+	•	no evidence the answer is unsafe or contradictory
+	•	integrity below certified threshold, but not in true-fail territory
+
+Top banner:
+Provisional
+A usable answer was reached, but full protocol validation did not complete.
+
+Support line:
+Treat this as directionally strong, not fully certified.
+
+⸻
+
+3. FAILED
+
+Use when:
+	•	contradictions remain unresolved
+	•	answer-critical path did not complete
+	•	output is unstable, incoherent, or unsafe to trust
+	•	blocking gate triggered
+	•	no answer should be relied on
+
+Top banner:
+Failed
+This run did not produce a trustworthy result.
+
+Support line:
+The output should not be used without rerun or review.
+
+⸻
+
+The rule your system should follow
+
+Right now you’re doing:
+	•	“low integrity = fail”
+
+You need:
+	•	state = derived from delivery + answer path + certification path + safety
+	•	integrity score supports the state, but does not single-handedly define it
+
+Assignment logic
+
+Use this as the first-pass decision tree:
+
+type RunState = "CERTIFIED" | "PROVISIONAL" | "FAILED";
+
+function deriveRunState(report: FullRunReport): RunState {
+  const answerDelivered = !!report.finalAnswerDelivered;
+  const answerPathComplete = !!report.answerPathComplete;
+  const certificationPathComplete = !!report.certificationPathComplete;
+  const hasBlockingFailure = !!report.hasBlockingFailure;
+  const hasUnresolvedContradiction = !!report.hasUnresolvedContradiction;
+  const integrityScore = report.integrityScore ?? 0;
+
+  if (
+    hasBlockingFailure ||
+    hasUnresolvedContradiction ||
+    !answerDelivered ||
+    !answerPathComplete
+  ) {
+    return "FAILED";
+  }
+
+  if (
+    answerDelivered &&
+    answerPathComplete &&
+    certificationPathComplete &&
+    integrityScore >= 85
+  ) {
+    return "CERTIFIED";
+  }
+
+  return "PROVISIONAL";
+}
+
+If you do not already have answerPathComplete and certificationPathComplete, add them. That is the cleanest fix.
+
+Phase bucketing
+
+You do not need every phase to decide whether an answer exists.
+
+You do need every phase to decide whether it is certified.
+
+So split your phases into two buckets.
+
+Answer-critical
+
+These are the phases needed to form a substantive answer:
+	•	input interpretation
+	•	decomposition / framing
+	•	core reasoning
+	•	contradiction detection
+	•	synthesis
+	•	minimum confidence qualification
+
+If these fail, the run is failed.
+
+Certification / governance
+
+These are the phases that harden, qualify, and verify:
+	•	deeper validation
+	•	audit checks
+	•	consistency enforcement
+	•	trace completion
+	•	formatting / survivability / governance layers
+	•	post-answer review logic
+
+If these fail but answer-critical passed, the run is provisional.
+
+UI layout
+
+Top result header
+
+Replace the current binary feel with this block:
+
+Certified
+
+Badge: green
+Headline: Certified Result
+Subtext: Full reasoning and validation completed successfully.
+
+Provisional
+
+Badge: amber
+Headline: Provisional Result
+Subtext: A usable answer was reached before full validation completed.
+
+Failed
+
+Badge: red
+Headline: Run Failed
+Subtext: The system did not reach a trustworthy result.
+
+⸻
+
+Confidence area
+
+Stop mixing state and confidence.
+
+Show both separately:
+	•	Run State: Provisional
+	•	Answer Confidence: Moderate
+	•	Protocol Integrity: 62/100
+
+That alone will make the product feel dramatically smarter.
+
+Result copy for the body
+
+For Certified
+
+Section label:
+Decision
+
+Microcopy above body:
+This answer passed the full protocol path.
+
+For Provisional
+
+Section label:
+Provisional Decision
+
+Microcopy above body:
+This answer appears usable, but full protocol certification did not complete.
+
+For Failed
+
+Section label:
+No Trusted Decision Available
+
+Microcopy above body:
+The run encountered issues that prevent safe reliance on the output.
+
+Phase wheel split
+
+Two rings.
+
+Inner ring
+
+Answer Path
+Colored based on answer-critical phases only.
+
+Outer ring
+
+Validation Path
+Colored based on certification/governance phases.
+
+Then add a tiny legend:
+	•	Inner ring = whether the system reached a usable answer
+	•	Outer ring = whether the answer was fully certified
+
+That makes the whole product click instantly.
+
+How your example run should have displayed
+
+Not:
+	•	Completed
+	•	Quality Gate Failed
+	•	Integrity 15
+	•	huge visible answer
+	•	user confusion
+
+It should have shown:
+
+Provisional Result
+A usable answer was reached, but full validation did not complete.
+
+Then:
+	•	Run State: Provisional
+	•	Answer Confidence: Moderate
+	•	Protocol Integrity: 15/100
+	•	Answer Path: Complete
+	•	Validation Path: Incomplete
+
+That would have made the run make sense.
+
+What to add to your data model
+
+Minimum additions:
+
+interface FullRunReport {
+  runState?: "CERTIFIED" | "PROVISIONAL" | "FAILED";
+  finalAnswerDelivered?: boolean;
+
+  answerPathComplete?: boolean;
+  certificationPathComplete?: boolean;
+
+  hasBlockingFailure?: boolean;
+  hasUnresolvedContradiction?: boolean;
+
+  answerConfidence?: "LOW" | "MODERATE" | "HIGH";
+  integrityScore?: number;
+}
+
+Practical mapping if you need a shortcut now
+
+If you want a quick interim rule before deeper refactor:
+
+function deriveRunStateQuick(report: FullRunReport): RunState {
+  const answerDelivered = !!report.finalAnswerDelivered;
+  const integrity = report.integrityScore ?? 0;
+  const phaseCompletion = report.phaseCompletionRate ?? 0;
+  const qualityGate = report.qualityGate;
+
+  if (!answerDelivered) return "FAILED";
+
+  if (qualityGate === "PASS" && integrity >= 85 && phaseCompletion >= 0.95) {
+    return "CERTIFIED";
+  }
+
+  if (answerDelivered && phaseCompletion >= 0.25) {
+    return "PROVISIONAL";
+  }
+
+  return "FAILED";
+}
+
+Not ideal, but much better than what you have now.
+
+Exact implementation order
+	1.	Add runState
+	2.	Stop using “fail” as the default label for incomplete certified paths
+	3.	Separate display of:
+	•	run state
+	•	answer confidence
+	•	protocol integrity
+	4.	Split the phase wheel into answer path vs validation path
+	5.	Update PDF/export to carry the same state language
+
+The one sentence rule for your team
+
+A result can be substantively usable without being protocol-certified; the UI must display that distinction explicitly.
+
+If you want, I’ll turn this into a paste-ready Replit task prompt with acceptance criteria and exact naming.

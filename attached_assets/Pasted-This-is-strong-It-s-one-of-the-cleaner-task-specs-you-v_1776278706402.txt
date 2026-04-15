@@ -1,0 +1,208 @@
+This is strong. It’s one of the cleaner task specs you’ve had.
+
+My blunt take: the direction is right, the scope is right, and this is buildable.
+A few things should be tightened so Replit doesn’t make dumb assumptions.
+
+What’s good
+
+The core logic is sound:
+	•	you’re fixing state representation, not inventing new scoring
+	•	you clearly separate run state, answer confidence, and protocol integrity
+	•	you kept backend logic minimal
+	•	you kept PDF/export out of scope, which is smart
+
+What I would tighten
+
+1. Define the exact precedence for runState
+
+Right now “derive from existing report fields” is still a little loose. Give explicit precedence so it cannot improvise.
+
+Use this:
+	•	FAILED if:
+	•	answer-critical path incomplete, or
+	•	contradictions/blocking failures exist, or
+	•	no answer was released/delivered
+	•	CERTIFIED if:
+	•	answer delivered
+	•	answer-critical path complete
+	•	certification path complete
+	•	certification status passed
+	•	integrity score meets certified threshold
+	•	PROVISIONAL otherwise, but only if:
+	•	answer delivered
+	•	answer-critical path complete
+	•	no blocking failure exists
+
+That prevents “low integrity automatically means fail” from creeping back in.
+
+2. Lock the certified threshold explicitly
+
+You say “integrity passed threshold,” but not what threshold. That invites drift.
+
+If your current threshold already exists in code, say:
+	•	“Use the existing certification threshold already used by structuralIntegrity/certificationStatus; do not invent a new one.”
+
+If it does not exist, specify one now.
+
+3. Define “answer delivered” precisely
+
+Do not let the implementation guess whether this means outputStatus, releaseStatus, or non-empty body text.
+
+Add:
+	•	“Treat answer delivered as true only when releaseStatus/outputStatus indicates the final answer was actually released for display.”
+
+4. Make the phase bucket rule explicit for unknown phases
+
+This matters more than it sounds.
+
+Add:
+	•	“Any phase not explicitly listed in ANSWER_CRITICAL_PHASES must default to CERTIFICATION_PHASES, never the reverse.”
+
+That avoids accidental inflation of provisional into certified.
+
+5. Clarify Answer Confidence derivation
+
+Right now “derived from answerQuality and integrityScore” is still mushy.
+
+You need a deterministic mapping, even if simple. Example:
+	•	HIGH:
+	•	answerQuality strong/passed
+	•	integrityScore >= certified threshold
+	•	MODERATE:
+	•	answerQuality acceptable/usable
+	•	no blocking failure
+	•	LOW:
+	•	degraded answerQuality
+	•	or integrity very low
+	•	or failed state
+
+If you do not define this, the UI will end up hand-wavy again.
+
+6. Prevent legacy copy leakage
+
+You already mention replacing the old copy, but I’d make it harder to miss.
+
+Add:
+	•	“No component on the result page may render legacy binary wording such as ‘Validated Analysis,’ ‘Quality Gate Failed,’ or ‘WITHHELD’ once runState is available.”
+
+7. Be careful with the wheel wording
+
+“Answer Path” and “Validation Path” are good.
+But say explicitly:
+	•	the split is visual grouping only
+	•	per-phase status logic does not change
+	•	existing timing/activity semantics do not change
+
+That reduces the chance of a surprise refactor.
+
+⸻
+
+Tightened version
+
+Here’s the version I’d actually use:
+
+#674 — Three-State Run Result Display
+
+What & Why
+RESONANCE currently collapses all run outcomes into a binary pass/fail display. A run that produces a substantively usable answer but does not complete the full certification path is shown as “failed,” which is misleading and damages trust. The system already has enough information to distinguish three meaningful states; this task makes those states visible without changing scoring or execution logic.
+
+The three states
+	•	CERTIFIED — answer delivered, answer-critical path complete, certification path complete, certification passed, integrity meets existing certification threshold
+	•	PROVISIONAL — answer delivered, answer-critical path complete, no blocking contradiction/failure, but certification/governance path incomplete or degraded
+	•	FAILED — answer-critical path incomplete, answer not delivered, or contradictions/blocking failures exist
+
+Done looks like
+	•	Every result page shows a prominent top banner labeled CERTIFIED, PROVISIONAL, or FAILED
+	•	PROVISIONAL runs no longer appear as failures; they show an amber banner with the copy:
+“A usable answer was reached, but full protocol validation did not complete.”
+	•	Run State, Answer Confidence, and Protocol Integrity are displayed as three separate fields and never merged into one verdict
+	•	The phase wheel visually separates Answer Path (inner ring) from Validation Path (outer ring), with a small legend
+	•	Legacy binary copy such as “Quality Gate Failed,” “Validated Analysis,” and “WITHHELD” is removed from the result page once runState is present
+
+Out of scope
+	•	Changes to scoring weights or phase execution logic
+	•	Changes to integrity calculation
+	•	PDF/export changes
+	•	New backend phase execution behavior
+
+Tasks
+	1.	Derive runState from existing report fields
+In server/lib/runtime/report-state.ts, add deriveRunState() that maps the existing canonical fields (runStatus, structuralIntegrity, answerQuality, certificationStatus, releaseStatus) plus integrityScore and outputStatus to one of:
+	•	"CERTIFIED"
+	•	"PROVISIONAL"
+	•	"FAILED"
+Use this precedence:
+	•	Return FAILED if:
+	•	answerPathComplete === false, or
+	•	blocking failure / unresolved contradiction exists, or
+	•	no final answer was delivered/released
+	•	Return CERTIFIED if:
+	•	answer delivered
+	•	answerPathComplete === true
+	•	certificationPathComplete === true
+	•	certification passed
+	•	integrity meets the existing certification threshold
+	•	Otherwise return PROVISIONAL if:
+	•	answer delivered
+	•	answerPathComplete === true
+	•	no blocking failure exists
+In client/src/lib/buildFullRunReport.ts, add:
+	•	runState
+	•	answerPathComplete
+	•	certificationPathComplete
+Compute the two booleans from phase trace data using the phase buckets defined in step 2.
+	2.	Bucket phases into answer-critical vs certification/governance
+In client/src/components/resonance/wheelConfig.ts, define:
+	•	ANSWER_CRITICAL_PHASES
+	•	CERTIFICATION_PHASES
+ANSWER_CRITICAL_PHASES must include only:
+	•	input interpretation
+	•	decomposition
+	•	core reasoning
+	•	contradiction detection
+	•	synthesis
+All phases not explicitly listed in ANSWER_CRITICAL_PHASES must default to CERTIFICATION_PHASES.
+Use these buckets in the report builder to compute:
+	•	answerPathComplete
+	•	certificationPathComplete
+	3.	Replace the current binary certification banner with three-state display
+In client/src/components/shared/session-result-components.tsx, rewrite deriveVerdictLabel() and the CertificationSeal display so it renders directly from runState.
+Required banners:
+	•	CERTIFIED → green shield icon, headline: Certified Result, subtext:
+“Full reasoning and validation completed successfully.”
+	•	PROVISIONAL → amber alert icon, headline: Provisional Result, subtext:
+“A usable answer was reached, but full protocol validation did not complete.”
+	•	FAILED → red lock icon, headline: Run Failed, subtext:
+“The system did not reach a trustworthy result.”
+Remove legacy binary wording including:
+	•	“WITHHELD — ANALYSIS COULD NOT BE COMPLETED SAFELY”
+	•	“Quality Gate Failed”
+	•	“Validated Analysis”
+	4.	Separate run state, answer confidence, and protocol integrity into distinct fields
+Below the banner, show three separate labeled rows:
+	•	Run State → CERTIFIED / PROVISIONAL / FAILED
+	•	Answer Confidence → HIGH / MODERATE / LOW
+	•	Protocol Integrity → numeric score out of 100
+These must not imply each other.
+Derive Answer Confidence deterministically from answerQuality and integrityScore; do not allow freeform copy.
+	5.	Split the phase wheel into Answer Path and Validation Path rings
+In client/src/components/resonance/ResonanceWheel.tsx, render:
+	•	inner ring = ANSWER_CRITICAL_PHASES
+	•	outer ring = CERTIFICATION_PHASES
+Add legend text:
+	•	Inner ring = answer path · Outer ring = validation path
+This is a visual grouping change only. Existing per-phase status/color logic remains unchanged.
+
+Relevant files
+	•	client/src/lib/buildFullRunReport.ts
+	•	server/lib/runtime/report-state.ts
+	•	client/src/components/shared/session-result-components.tsx
+	•	client/src/components/resonance/ResonanceWheel.tsx
+	•	client/src/components/resonance/wheelConfig.ts
+	•	client/src/components/resonance/wheelState.ts
+	•	client/src/components/resonance/wheelMath.ts
+
+Final verdict
+
+Yes — this is a good task.
+I would ship it with the tightened rules above so the implementation can’t blur provisional back into failed.
