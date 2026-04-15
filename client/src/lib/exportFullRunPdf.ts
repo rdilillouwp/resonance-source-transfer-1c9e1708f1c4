@@ -1,6 +1,7 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import type { FullRunReport, FullRunReportScorecardFactor, ObjectiveScoreResult, VerdictClass } from "./buildFullRunReport";
+import { adaptLegacyRunToSections, type NormalizedSection, type CanonicalSectionKey } from "./normalize-sections";
 
 // ── Dark theme palette (matches exportScorecardPdf.ts) ───────────────────────
 const C = {
@@ -476,42 +477,45 @@ export function exportFullRunPdf(report: FullRunReport): void {
       y += 5;
     }
   } else {
-    // Standard protocol sections
-    const standardSections: Array<{ label: string; value: string | null; color: [number,number,number]; emphasized: boolean }> = [
-      { label: "Decision / Answer", value: proto.answer, color: C.CYAN, emphasized: true },
-      { label: "Why This Is the Right Call", value: proto.why, color: C.WHITE, emphasized: false },
-      { label: "Main Risk", value: proto.mainRisk, color: C.YELLOW, emphasized: false },
-      { label: "Confidence / Trust Signal", value: proto.confidence, color: C.GREEN, emphasized: false },
-      { label: "What To Do Next", value: proto.whatToDoNext, color: C.WHITE, emphasized: false },
-    ];
+    // Build canonical normalized section list from all parsed fields.
+    // This runs the full normalizeSections → coalesceSections → sortNormalizedSections
+    // pipeline so all surfaces use canonical ordering and labels.
+    const normalizedSections: NormalizedSection[] = adaptLegacyRunToSections({
+      answer:            proto.answer,
+      why:               proto.why,
+      mainRisk:          proto.mainRisk,
+      confidence:        proto.confidence,
+      whatToDoNext:      proto.whatToDoNext,
+      additionalSections: proto.additionalSections,
+    });
 
-    for (const sec of standardSections) {
-      if (!sec.value) continue;
-      y = checkPageBreak(doc, y, 20);
-      y = sectionLabel(doc, sec.label, y);
-      doc.setFont("helvetica", sec.emphasized ? "bold" : "normal");
-      doc.setFontSize(sec.emphasized ? 10 : 8.5);
-      // Render full section content — no line count clipping
-      y = renderFullText(doc, sec.value, y, { indent: 2, textColor: sec.color });
-      y += 5;
-    }
+    const sectionColorMap: Partial<Record<CanonicalSectionKey, [number,number,number]>> = {
+      decision:           C.CYAN,
+      why:                C.WHITE,
+      risks:              C.YELLOW,
+      confidence:         C.GREEN,
+      key_factors:        C.WHITE,
+      when_changes:       C.WHITE,
+      full_analysis:      C.WHITE,
+      additional_context: C.WHITE,
+      unknown:            C.TEXT_MUTED,
+    };
 
-    // Additional sections — full content rendered
-    for (const sec of proto.additionalSections) {
+    for (const sec of normalizedSections) {
       if (!sec.content) continue;
       y = checkPageBreak(doc, y, 20);
-      y = sectionLabel(doc, sec.label, y);
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(8.5);
-      y = renderFullText(doc, sec.content, y, { indent: 2 });
+      y = sectionLabel(doc, sec.renderLabel, y);
+      const isDecision = sec.canonicalKey === "decision";
+      doc.setFont("helvetica", isDecision ? "bold" : "normal");
+      doc.setFontSize(isDecision ? 10 : 8.5);
+      const textColor = sectionColorMap[sec.canonicalKey] ?? C.WHITE;
+      y = renderFullText(doc, sec.content, y, { indent: 2, textColor });
       y += 5;
     }
 
     // Fallback: if no structured sections parsed but rawOutput exists, render it in full.
     // This guarantees full protocol output is always present in the PDF.
-    const hasAnyStructuredContent = proto.answer || proto.why || proto.mainRisk ||
-      proto.confidence || proto.whatToDoNext || proto.additionalSections.length > 0;
-    if (!hasAnyStructuredContent && proto.rawOutput) {
+    if (normalizedSections.length === 0 && proto.rawOutput) {
       y = checkPageBreak(doc, y, 20);
       y = sectionLabel(doc, "Protocol Output", y);
       doc.setFont("helvetica", "normal");

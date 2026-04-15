@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { DiffPanel } from "@/components/diff-panel";
 import { triggerTextDownload } from "@/lib/export-utils";
+import { normalizeRawProtocolText } from "@/lib/normalize-sections";
 import { buildFullRunReport, buildTxtFromReport } from "@/lib/buildFullRunReport";
 import { exportFullRunPdf } from "@/lib/exportFullRunPdf";
 import { PhaseBreakdownSection } from "./phase-components";
@@ -460,6 +461,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
             (() => {
               const completedReport = buildFullRunReport({ sessionId, userInput, status, runState });
               const { cleanOutput, depthBullets } = parseDepthPreview(completedReport.protocolOutput.rawOutput);
+              const normalizedOutput = normalizeRawProtocolText(cleanOutput);
               return (
                 <>
                   <div className="mb-3 px-3 py-2 rounded-lg flex items-center gap-2" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.15)" }} data-testid="completion-banner">
@@ -478,7 +480,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                       )}
                     </div>
                   </div>
-                  <pre className="text-[12.5px] font-mono text-white/75 whitespace-pre-wrap break-words leading-relaxed flex-1">{cleanOutput}</pre>
+                  <pre className="text-[12.5px] font-mono text-white/75 whitespace-pre-wrap break-words leading-relaxed flex-1">{normalizedOutput}</pre>
                   {depthBullets.length > 0 && (
                     <HomeDepthPreviewPanel bullets={depthBullets} userInput={userInput} sessionId={sessionId} />
                   )}
@@ -488,9 +490,10 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           ) : status?.protocolOutput ? (
             (() => {
               const { cleanOutput } = parseDepthPreview(status.protocolOutput);
+              const normalizedOutput = normalizeRawProtocolText(cleanOutput);
               return (
                 <>
-                  <pre className="text-[12px] font-mono text-white/70 whitespace-pre-wrap break-words leading-relaxed flex-1">{cleanOutput}</pre>
+                  <pre className="text-[12px] font-mono text-white/70 whitespace-pre-wrap break-words leading-relaxed flex-1">{normalizedOutput}</pre>
                   {hasProgressiveOutput && (
                     <div className="mt-2 pt-2 flex items-center justify-between gap-2 text-[12px] font-mono" style={{ borderTop: "1px solid rgba(0,229,255,0.06)", color: "rgba(0,229,255,0.88)" }}>
                       <span className="flex items-center gap-1.5">
@@ -776,7 +779,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
 
       {showSection("analysis") && runState === "completed" && status?.standardOutput && status?.protocolOutput && (() => {
         const diffReport = buildFullRunReport({ sessionId, userInput, status, runState });
-        return <DiffPanel baseline={status.standardOutput} protocol={parseDepthPreview(diffReport.comparison.protocolOutput || "").cleanOutput} sessionId={sessionId} isAdmin={isAdmin} />;
+        return <DiffPanel baseline={status.standardOutput} protocol={normalizeRawProtocolText(parseDepthPreview(diffReport.comparison.protocolOutput || "").cleanOutput)} sessionId={sessionId} isAdmin={isAdmin} />;
       })()}
 
 

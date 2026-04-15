@@ -1,5 +1,6 @@
 import type { PublicStatus, RunState, PhaseTimelineEntry } from "@/components/home/types";
 import { toAsciiSafe } from "./export-utils";
+import { adaptLegacyRunToSections } from "./normalize-sections";
 
 export interface FullRunReportSection {
   label: string;
@@ -490,19 +491,28 @@ export function buildTxtFromReport(report: FullRunReport): string {
       lines.push("");
     }
   } else {
-    if (proto.answer) { lines.push("DECISION / ANSWER"); lines.push(SEP_THIN); lines.push(proto.answer.trim()); lines.push(""); }
-    if (proto.why) { lines.push("WHY THIS IS THE RIGHT CALL"); lines.push(SEP_THIN); lines.push(proto.why.trim()); lines.push(""); }
-    if (proto.mainRisk) { lines.push("MAIN RISK"); lines.push(SEP_THIN); lines.push(proto.mainRisk.trim()); lines.push(""); }
-    if (proto.confidence) { lines.push("CONFIDENCE / TRUST SIGNAL"); lines.push(SEP_THIN); lines.push(proto.confidence.trim()); lines.push(""); }
-    if (proto.whatToDoNext) { lines.push("WHAT TO DO NEXT"); lines.push(SEP_THIN); lines.push(proto.whatToDoNext.trim()); lines.push(""); }
-    for (const sec of proto.additionalSections) {
-      lines.push(sec.label.toUpperCase()); lines.push(SEP_THIN); lines.push(sec.content.trim()); lines.push("");
+    // Build canonical normalized section list — runs normalizeSections →
+    // coalesceSections → sortNormalizedSections for canonical ordering/labels.
+    const normalizedSections = adaptLegacyRunToSections({
+      answer:            proto.answer,
+      why:               proto.why,
+      mainRisk:          proto.mainRisk,
+      confidence:        proto.confidence,
+      whatToDoNext:      proto.whatToDoNext,
+      additionalSections: proto.additionalSections,
+    });
+
+    for (const sec of normalizedSections) {
+      if (!sec.content) continue;
+      lines.push(sec.renderLabel.toUpperCase());
+      lines.push(SEP_THIN);
+      lines.push(sec.content.trim());
+      lines.push("");
     }
+
     // Fallback: if no structured sections parsed but rawOutput exists, emit it in full.
     // This guarantees the .txt export always contains complete protocol output.
-    const hasAnyStructuredContent = proto.answer || proto.why || proto.mainRisk ||
-      proto.confidence || proto.whatToDoNext || proto.additionalSections.length > 0;
-    if (!hasAnyStructuredContent && proto.rawOutput) {
+    if (normalizedSections.length === 0 && proto.rawOutput) {
       lines.push("PROTOCOL OUTPUT");
       lines.push(SEP_THIN);
       lines.push(proto.rawOutput.trim());

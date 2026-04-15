@@ -1,4 +1,5 @@
 import { PHASE_INFO } from "@shared/constants";
+import { normalizeHeadingLabel } from "./normalize-sections";
 
 const ASCII_REPLACE: Array<[RegExp, string]> = [
   [/\u2014|\u2013/g, "-"],
@@ -32,17 +33,7 @@ export function phaseStateToExportLabel(state: string, retries: number): string 
 
 export function buildProtocolOutputSections(rawOutput: string): string[] {
   const lines: string[] = [];
-  type LabelEntry = { pattern: RegExp; label: string; skip?: boolean };
-  const PUBLIC_SECTION_LABELS: LabelEntry[] = [
-    { pattern: /^decision\s*$/i, label: "ANSWER" },
-    { pattern: /^why this is the right call\s*$/i, label: "WHY" },
-    { pattern: /^main risk\s*$/i, label: "MAIN RISK" },
-    { pattern: /^what would change the answer\s*$/i, label: "WHAT WOULD CHANGE THE ANSWER" },
-    { pattern: /^what to do next\s*$/i, label: "WHAT TO DO NEXT" },
-    { pattern: /^trust line\s*$/i, label: "CONFIDENCE" },
-    { pattern: /^decision signal\s*$/i, label: "CONFIDENCE" },
-    { pattern: /^status strip\s*$/i, label: "", skip: true },
-  ];
+  const SKIP_PATTERNS = [/^status strip\s*$/i];
 
   const blocks = rawOutput.split(/\n{2,}/);
   let hasLabeled = false;
@@ -56,28 +47,15 @@ export function buildProtocolOutputSections(rawOutput: string): string[] {
       lines.push(toAsciiSafe(trimmed));
       continue;
     }
-    let matched = false;
-    for (const entry of PUBLIC_SECTION_LABELS) {
-      if (entry.pattern.test(heading)) {
-        if (!entry.skip) {
-          lines.push(`[${entry.label}]`);
-          lines.push(toAsciiSafe(content));
-          lines.push("");
-          hasLabeled = true;
-        }
-        matched = true;
-        break;
-      }
-    }
-    if (!matched) {
-      if (heading && content) {
-        lines.push(`[${toAsciiSafe(heading).toUpperCase()}]`);
-        lines.push(toAsciiSafe(content));
-        lines.push("");
-        hasLabeled = true;
-      } else {
-        lines.push(toAsciiSafe(trimmed));
-      }
+    if (SKIP_PATTERNS.some(p => p.test(heading))) continue;
+    if (heading && content) {
+      const canonicalLabel = normalizeHeadingLabel(heading);
+      lines.push(`[${canonicalLabel.toUpperCase()}]`);
+      lines.push(toAsciiSafe(content));
+      lines.push("");
+      hasLabeled = true;
+    } else {
+      lines.push(toAsciiSafe(trimmed));
     }
   }
 

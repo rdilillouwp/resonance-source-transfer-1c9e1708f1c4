@@ -20,6 +20,7 @@ import { PatentNoticeFooter } from "@/components/patent-notice";
 import { buildProtocolOutputSections, buildExportTraceLines, triggerTextDownload, toAsciiSafe } from "@/lib/export-utils";
 import { DiffPanel } from "@/components/diff-panel";
 import { AdminReportPanel } from "@/components/admin-report-panel";
+import { normalizeHeadingLabel, resolveCanonicalKey, CANONICAL_ORDER } from "@/lib/normalize-sections";
 
 interface PhaseTimelineEntry {
   phaseNumber: number | string;
@@ -221,8 +222,9 @@ function FormattedOutput({ text, testId, textColor = "text-white/75" }: { text: 
   const blocks = useMemo(() => parseOutputText(text), [text]);
 
   const groupedSections = useMemo(() => {
-    const sections: { heading: ParsedBlock | null; items: { block: ParsedBlock; idx: number }[] }[] = [];
-    let current: { heading: ParsedBlock | null; items: { block: ParsedBlock; idx: number }[] } = { heading: null, items: [] };
+    type Section = { heading: ParsedBlock | null; items: { block: ParsedBlock; idx: number }[] };
+    const sections: Section[] = [];
+    let current: Section = { heading: null, items: [] };
     blocks.forEach((block, i) => {
       if (block.type === "heading") {
         if (current.heading !== null || current.items.length > 0) {
@@ -236,7 +238,27 @@ function FormattedOutput({ text, testId, textColor = "text-white/75" }: { text: 
     if (current.heading !== null || current.items.length > 0) {
       sections.push(current);
     }
-    return sections;
+    const coalesced: Section[] = [];
+    const keyIndex = new Map<string, number>();
+    for (const section of sections) {
+      if (section.heading) {
+        const canonicalKey = resolveCanonicalKey(section.heading.content);
+        if (keyIndex.has(canonicalKey)) {
+          coalesced[keyIndex.get(canonicalKey)!].items.push(...section.items);
+        } else {
+          keyIndex.set(canonicalKey, coalesced.length);
+          coalesced.push(section);
+        }
+      } else {
+        coalesced.push(section);
+      }
+    }
+    coalesced.sort((a, b) => {
+      const aOrder = a.heading ? CANONICAL_ORDER[resolveCanonicalKey(a.heading.content)] : -1;
+      const bOrder = b.heading ? CANONICAL_ORDER[resolveCanonicalKey(b.heading.content)] : -1;
+      return aOrder - bOrder;
+    });
+    return coalesced;
   }, [blocks]);
 
   const renderBlock = (block: ParsedBlock, i: number) => {
@@ -286,7 +308,7 @@ function FormattedOutput({ text, testId, textColor = "text-white/75" }: { text: 
                 style={{ color: "rgba(0,229,255,0.85)" }}
                 data-testid={`heading-section-${sIdx}`}
               >
-                {section.heading.content}
+                {normalizeHeadingLabel(section.heading.content)}
               </h3>
             </div>
           )}
