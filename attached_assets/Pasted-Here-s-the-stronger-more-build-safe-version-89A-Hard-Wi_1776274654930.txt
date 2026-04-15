@@ -1,0 +1,525 @@
+Here’s the stronger, more build-safe version.
+
+89A — Hard Withhold Enforcement for Incomplete or Low-Integrity Sessions
+
+What & Why
+
+Session #89 exposed a critical trust failure: the runtime produced a polished public answer even though the run was structurally invalid. Only 2 of 13 phases completed, Phase 3 timed out, the integrity score was 15/100, and the quality gate failed — yet the user still saw a credible-looking Executive Brief, Bottom Line, and Full Analysis. That is not a soft quality issue. It is a false-validity failure.
+
+The root problem is not just that one gate failed. It is that three different layers each allowed invalid output to continue:
+	1.	finalizeSession detected incomplete execution but still constructed a fallback completion state and invoked synthesis
+	2.	resolveFinalPublicAnswer validated narrative structure but did not enforce numeric integrity minimums
+	3.	session-view.tsx only hid output for one narrow withheld state, so invalid-but-present content still rendered
+
+This task converts those weak, independent checks into a single hard-withhold contract across runtime, resolver, UI, and PDF export.
+
+Product Principle
+
+A session that is structurally incomplete or below integrity threshold must never render polished narrative content to the user.
+
+That means:
+	•	no Executive Brief
+	•	no Bottom Line
+	•	no Full Analysis
+	•	no confidence language
+	•	no deep view / supporting narrative blocks
+	•	no PDF content sections that imply a finished analysis
+
+Instead, the system must render a clear failure state explaining why the run was withheld.
+
+⸻
+
+Done Looks Like
+	•	A run that completes below the required phase completion threshold never enters synthesis
+	•	A run with integrity score below 50 is withheld even if synthesized text exists or appears structurally valid
+	•	Public session rendering and PDF export both obey the same withhold truth
+	•	Low-integrity sessions no longer show “PROVISIONAL” when they should be hard-withheld
+	•	The user sees a specific failure reason:
+	•	incomplete execution / phase gate failure
+	•	integrity threshold failure
+	•	The system preserves diagnostic metadata for operators without exposing misleading narrative content to end users
+
+⸻
+
+Out of Scope
+	•	Changing which phases exist or their sequence
+	•	Changing phase retry/recovery behavior
+	•	Changing integrity scoring math
+	•	Changing quality gate behavior for runs that pass phase and integrity enforcement
+	•	Rewriting synthesis content quality for valid runs
+
+⸻
+
+Core Design Change
+
+Replace “presentation-only withholding” with “terminal withhold state”
+
+Withholding must become a terminal runtime truth, not a UI interpretation.
+
+Introduce a single canonical outcome model that downstream layers consume consistently. At minimum, the runtime should distinguish:
+	•	COMPLETE
+	•	PROVISIONAL
+	•	WITHHELD
+	•	FAILED_PHASE_GATE
+	•	FAILED_INTEGRITY_GATE
+
+The important rule is this:
+
+FAILED_PHASE_GATE and FAILED_INTEGRITY_GATE are hard terminal states. Once assigned, no later layer may synthesize, unwrap, downgrade, soften, or visually recover them into public content.
+
+This prevents the exact bug where one layer fails hard but another layer still says “good enough to show.”
+
+⸻
+
+Implementation Plan
+
+1) Hard phase completion gate in finalizeSession
+
+Primary file: server/lib/runtime/phase-controller.ts
+
+Goal
+
+Stop invalid runs before synthesis begins.
+
+Required behavior
+
+Before any fallback completion object is created and before synthesis is called, calculate actual phase completion using authoritative execution/audit data.
+
+Gate logic
+	•	Determine totalRoutePhases
+	•	Determine passedPhaseCount
+	•	Compute phaseCompletionRatio = passedPhaseCount / totalRoutePhases
+	•	Compare against minimum threshold: 0.70
+
+If below threshold:
+	•	do not call synthesis
+	•	do not create fallback narrative state
+	•	set:
+	•	outputStatus = "withheld"
+	•	terminalClass = "FAILED_PHASE_GATE"
+	•	persist a machine-readable failure reason payload
+	•	return immediately
+
+Important implementation details
+
+Use only canonical pass signals, not inferred phase presence. That means:
+	•	count phases with explicit phase_passed truth
+	•	do not count “started,” “attempted,” “partial,” or “timed out” as passed
+	•	do not allow synthesized fallback state to mask incomplete execution
+
+Persist these fields
+
+Add or ensure storage of:
+	•	phaseCompletionRatio
+	•	passedPhaseCount
+	•	totalRoutePhases
+	•	withholdReasonCode = "phase_completion_below_threshold"
+	•	withholdReasonDetail with concrete values, for example:
+	•	“2 of 13 phases completed; minimum required is 70%”
+	•	withheldAt timestamp
+
+Required guardrail
+
+If terminalClass === "FAILED_PHASE_GATE", synthesis must be impossible even if some earlier code path already generated text candidates.
+
+Suggested helper
+
+Create a shared function, something like:
+	•	computePhaseGateOutcome(sessionRuntimeState): PhaseGateResult
+
+Return:
+	•	passed
+	•	passedPhaseCount
+	•	totalRoutePhases
+	•	phaseCompletionRatio
+	•	failureReason
+
+This keeps runtime and snapshot/report layers aligned.
+
+⸻
+
+2) Hard integrity gate in resolveFinalPublicAnswer
+
+Primary file: server/lib/runtime/final-answer-resolver.ts
+
+Goal
+
+Prevent low-integrity sessions from surfacing any public answer, even if a text shell exists.
+
+Required behavior
+
+At the very top of the resolver, before:
+	•	shell validation
+	•	candidate evaluation
+	•	structural completeness checks
+	•	synthesized content selection
+
+check the session’s computed integrity score.
+
+If integrityScore < 50:
+	•	return the plain-language withhold response immediately
+	•	do not evaluate content candidates
+	•	do not return provisional narrative output
+	•	do not allow structural shell validity to pass this session through
+
+Persist or expose
+
+Ensure the resolver can emit:
+	•	terminalClass = "FAILED_INTEGRITY_GATE" when not already harder-failed upstream
+	•	outputStatus = "withheld"
+	•	withholdReasonCode = "integrity_below_threshold"
+	•	withholdReasonDetail = "Integrity score 15/100 is below required minimum of 50/100"
+
+Precedence rule
+
+Failure precedence should be deterministic:
+	1.	FAILED_PHASE_GATE
+	2.	FAILED_INTEGRITY_GATE
+	3.	existing provisional/quality behaviors for otherwise valid runs
+
+Why this order matters:
+	•	if a run never completed enough phases, that is the primary truth
+	•	integrity failure should not overwrite a stronger structural failure classification
+
+Suggested helper
+
+Create shared logic such as:
+	•	resolveTerminalWithholdState(session): TerminalWithholdState | null
+
+Then call it:
+	•	in resolver
+	•	in UI mapping
+	•	in PDF/report generation
+	•	in terminal snapshot logic
+
+That removes drift between layers.
+
+⸻
+
+3) Canonical terminal truth snapshot update
+
+Primary file: server/lib/runtime/terminal-truth-snapshot.ts
+
+Goal
+
+Ensure all completed-session consumers read the same final truth.
+
+Required behavior
+
+Expand the terminal snapshot model so it includes withhold-specific data, not just success-oriented completion fields.
+
+Add snapshot fields
+	•	outputStatus
+	•	terminalClass
+	•	integrityScore
+	•	phaseCompletionRatio
+	•	passedPhaseCount
+	•	totalRoutePhases
+	•	withholdReasonCode
+	•	withholdReasonDetail
+	•	isHardWithheld
+
+Logic
+
+isHardWithheld = true when either:
+	•	terminalClass === "FAILED_PHASE_GATE"
+	•	terminalClass === "FAILED_INTEGRITY_GATE"
+	•	outputStatus === "withheld"
+
+The snapshot becomes the canonical object every renderer uses.
+
+Why this matters
+
+Without a canonical terminal snapshot, each surface invents its own interpretation. That is what caused the polished-failure leak in the first place.
+
+⸻
+
+4) Session UI hard failure panel
+
+Primary file: client/src/pages/public/session-view.tsx
+
+Goal
+
+Never render narrative output blocks for hard-withheld sessions.
+
+Required behavior
+
+Extend the existing withheld logic so the page suppresses all answer blocks whenever the canonical terminal state says the run is hard-withheld.
+
+UI suppression conditions
+
+Render hard failure panel when any of these are true:
+	•	outputStatus === "withheld"
+	•	terminalClass === "FAILED_PHASE_GATE"
+	•	terminalClass === "FAILED_INTEGRITY_GATE"
+	•	integrityScore < 50
+	•	isHardWithheld === true from canonical snapshot
+
+Must not render
+
+When hard-withheld:
+	•	Executive Brief
+	•	Bottom Line
+	•	Full Analysis
+	•	Confidence / posture block
+	•	Deep View / supporting reasoning
+	•	any synthesized prose sections
+	•	any “provisional” styling that implies usable interpretation
+
+Failure panel content
+
+The panel should clearly say the analysis could not be completed and that no final assessment is being shown.
+
+Suggested copy structure:
+	•	headline
+	•	one plain-language reason
+	•	numeric diagnostic detail
+	•	optional operator-facing mini diagnostics if your product already exposes them
+
+Example: phase gate failure
+Analysis could not be completed
+This session did not complete enough of the required execution phases to produce a reliable result. No final assessment is shown.
+Completed phases: 2 of 13
+Required minimum: 70%
+
+Example: integrity failure
+Analysis withheld due to low structural integrity
+This session produced output, but the underlying run integrity did not meet the minimum threshold required for a public result. No final assessment is shown.
+Integrity score: 15 / 100
+Required minimum: 50 / 100
+
+Important UX rule
+
+This panel is not “provisional.” It is a hard stop. The tone should communicate incompletion, not cautious validity.
+
+⸻
+
+5) PDF/report withhold enforcement
+
+Primary files:
+	•	full run PDF/report generator
+	•	any export formatter that renders narrative blocks
+	•	likely related consumers of FullRunReport
+
+Goal
+
+Exported reports must obey the same withhold truth as the UI.
+
+Required behavior
+
+Wherever the full report decides which blocks to render, it must check the canonical terminal snapshot first.
+
+If hard-withheld:
+	•	do not render:
+	•	executive brief
+	•	core read
+	•	bottom line
+	•	full analysis
+	•	confidence
+	•	deep view
+	•	narrative summary blocks
+	•	replace them with a dedicated failure section
+
+Failure section contents
+	•	report status: Withheld
+	•	failure class
+	•	plain-language reason
+	•	integrity score
+	•	phase completion stats if applicable
+
+Example PDF section
+Run Status: WITHHELD
+This session did not meet the minimum structural requirements for a public analysis. Final content sections were intentionally withheld.
+Failure reason: Phase gate failure
+Completed phases: 2 of 13
+Integrity score: 15 / 100
+
+Important consistency rule
+
+The PDF must not be able to “see more” than the UI. If the UI withholds, the report withholds.
+
+⸻
+
+6) Synthesis-level defensive guard
+
+Relevant files:
+	•	server/lib/runtime/final-answer-synthesizer.ts
+	•	possibly callsites in phase-controller.ts
+
+Goal
+
+Add a belt-and-suspenders block so synthesis cannot accidentally run for terminally withheld sessions.
+
+Required behavior
+
+Even though the main phase gate should stop synthesis earlier, the synthesizer entrypoint should defensively reject invocation when:
+	•	outputStatus === "withheld"
+	•	terminalClass === "FAILED_PHASE_GATE"
+	•	terminalClass === "FAILED_INTEGRITY_GATE"
+
+This should:
+	•	log a structured warning
+	•	return no public narrative payload
+	•	preserve diagnostics
+
+This prevents future regressions where a new code path bypasses finalizeSession enforcement.
+
+⸻
+
+7) Shared withhold resolver utility
+
+Goal
+
+Eliminate duplicated conditional logic across runtime, resolver, UI, and export.
+
+Add a shared helper
+
+Something like:
+	•	getHardWithholdState(sessionOrSnapshot)
+
+Return shape:
+	•	isHardWithheld
+	•	terminalClass
+	•	reasonCode
+	•	reasonDetail
+	•	phaseCompletionRatio
+	•	passedPhaseCount
+	•	totalRoutePhases
+	•	integrityScore
+
+Consumers
+	•	finalizeSession
+	•	resolveFinalPublicAnswer
+	•	terminal-truth-snapshot
+	•	session-view.tsx
+	•	PDF/export generator
+
+This reduces the chance that one layer uses outputStatus, another uses integrityScore, and a third forgets terminalClass.
+
+⸻
+
+8) Data model / contract updates
+
+Goal
+
+Make failure states explicit and inspectable.
+
+Ensure the session/report contract carries:
+	•	outputStatus
+	•	terminalClass
+	•	integrityScore
+	•	phaseCompletionRatio
+	•	passedPhaseCount
+	•	totalRoutePhases
+	•	withholdReasonCode
+	•	withholdReasonDetail
+	•	isHardWithheld
+
+Reason codes
+
+Use stable codes, not freeform strings:
+	•	phase_completion_below_threshold
+	•	integrity_below_threshold
+
+This makes analytics, tests, and future admin tooling easier.
+
+⸻
+
+9) Backward compatibility / migration expectations
+
+Goal
+
+Prevent old sessions from misrendering.
+
+For existing historical sessions:
+	•	if they already have outputStatus = "withheld", preserve that
+	•	if terminalClass is absent but integrityScore < 50, treat them as hard-withheld at render time
+	•	if older sessions do not store phase completion stats, fail gracefully and rely on available fields rather than fabricating certainty
+
+This keeps old polished failures from continuing to display incorrectly.
+
+⸻
+
+10) Test plan
+
+Runtime tests
+	1.	Below phase threshold blocks synthesis
+	•	example: 2/13 passed
+	•	expect: no synthesis call
+	•	expect: outputStatus = "withheld"
+	•	expect: terminalClass = "FAILED_PHASE_GATE"
+	2.	Exactly threshold passes phase gate
+	•	example ratio exactly 0.70
+	•	verify intended inclusive behavior
+	•	document whether threshold is >= 0.70
+	3.	Integrity below 50 with valid text shell is still withheld
+	•	expect resolver returns withhold message immediately
+	•	expect no candidate selection occurs
+	4.	Phase failure takes precedence over integrity failure
+	•	example: 2/13 passed and integrity 15
+	•	expect terminalClass = "FAILED_PHASE_GATE"
+	5.	Quality gate fail alone does not hard-withhold when phase and integrity pass
+	•	preserve current provisional behavior
+
+UI tests
+	6.	Failed phase gate renders only hard failure panel
+	•	no executive brief
+	•	no bottom line
+	•	no full analysis
+	7.	Integrity below threshold renders only hard failure panel
+	•	no provisional chip or narrative blocks
+	8.	Legacy low-integrity session still withholds at render
+	•	even if older record lacks full terminal metadata
+
+PDF/export tests
+	9.	Withheld session PDF contains failure section only
+	•	no content blocks render
+	10.	Valid session PDF still renders normally
+
+	•	confirms no regression to successful exports
+
+Snapshot/contract tests
+	11.	Terminal snapshot includes canonical withhold fields
+	12.	All renderers consume same snapshot truth
+
+⸻
+
+Acceptance Criteria
+
+This task is complete when all of the following are true:
+	•	A session below 70% completed phases cannot synthesize public output
+	•	A session below integrity 50 cannot resolve to any public narrative output
+	•	FAILED_PHASE_GATE and FAILED_INTEGRITY_GATE behave as hard terminal states
+	•	Public UI and PDF/export suppress all narrative content for hard-withheld sessions
+	•	Failure messaging is specific and user-readable
+	•	Quality-gate-only failures still preserve current provisional behavior when structural gates pass
+	•	Tests cover runtime, resolver, UI, and export parity
+
+⸻
+
+Recommended implementation order
+	1.	Add canonical terminal state model and helper
+	2.	Patch finalizeSession phase gate
+	3.	Patch resolver integrity gate
+	4.	Expand terminal truth snapshot
+	5.	Patch session UI
+	6.	Patch PDF/export generator
+	7.	Add synthesizer defensive block
+	8.	Add tests and verify old-session behavior
+
+⸻
+
+One key improvement over the original plan
+
+The biggest upgrade here is that this is no longer “three local fixes.” It becomes a unified withhold contract.
+
+That matters because the real bug was architectural drift:
+	•	runtime knew the run was bad
+	•	resolver still accepted it
+	•	UI still displayed it
+
+This expanded plan removes that drift by making every layer read the same terminal truth instead of making its own guess.
+
+I’m grounding this against the uploaded RESONANCE protocol file as the broader system context.  ￼
+
+I can also convert this into a paste-ready Replit task spec with implementation notes and test cases.
