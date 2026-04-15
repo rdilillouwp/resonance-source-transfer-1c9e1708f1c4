@@ -852,3 +852,9 @@ id = "RBu8irRkpfOxjoI2c-PqQ"
 uri = "file://exports/resonance-ip-assessment-2026.txt"
 type = "text"
 title = "Resonance Protocol — IP Valuation & Acquisition Assessment (April 2026)"
+
+[[outputs]]
+id = "FT_yi3nytE-i4ZJCCdepF"
+uri = "file://exports/resonance-patent-specification-2026.txt"
+type = "text"
+title = "RESONANCE Protocol — Utility Patent Application Specification"
