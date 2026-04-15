@@ -858,3 +858,15 @@ id = "FT_yi3nytE-i4ZJCCdepF"
 uri = "file://exports/resonance-patent-specification-2026.txt"
 type = "text"
 title = "RESONANCE Protocol — Utility Patent Application Specification (Final)"
+
+[[outputs]]
+id = "joFFeIU00oAQDfOJIOgMi"
+uri = "file://exports/resonance-system-specification-business-breakdown.txt"
+type = "text"
+title = "RESONANCE — Full System Specification & Business Breakdown"
+
+[[outputs]]
+id = "InIyN5MGetHzqVjzWDApp"
+uri = "file://exports/resonance-independent-evaluation-2026.txt"
+type = "text"
+title = "RESONANCE — Independent Evaluator Report (Investor / Acquirer Stance)"
