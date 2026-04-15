@@ -6,6 +6,7 @@ import { withConcurrencyThrottle } from "./concurrency-throttle";
 import { getSynthesisBudget, mapLegacyTier, type GovernorTier, type SynthesisBudget } from "./execution-governor";
 import { NON_DISCLOSURE_LAYER } from "./non-disclosure-layer";
 import type { AdesRecoverySignal } from "./absolute-decision-enforcer";
+import { PLAIN_LANGUAGE_WITHHOLD_MESSAGE } from "./ades-containment";
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -24,6 +25,9 @@ export interface SynthesisInput {
   governorTier?: GovernorTier;
   preSynthesisDecisionType?: "deterministic" | "conditional" | "underdetermined";
   adesRecovery?: AdesRecoverySignal | null;
+  /** Task #672: Hard withhold enforcement — set by phase gate or integrity gate upstream */
+  outputStatus?: string | null;
+  sessionTerminalClass?: string | null;
 }
 
 export interface BreachTrace {
@@ -6628,6 +6632,41 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     const guardMsg = guardErr instanceof Error ? guardErr.message : String(guardErr);
     console.error(`[SYNTHESIS] Input guard rejected synthesis input: ${guardMsg}`);
     throw guardErr;
+  }
+
+  // ── TASK #672: SYNTHESIS-LEVEL HARD WITHHOLD DEFENSIVE GUARD ─────────────
+  // Belt-and-suspenders: if this session is already hard-withheld (FAILED_PHASE_GATE
+  // or FAILED_INTEGRITY_GATE), reject synthesis invocation immediately. This guard
+  // prevents future code paths that bypass finalizeSession from producing polished
+  // narrative content for failed sessions.
+  // NOTE: The primary gate is in finalizeSession (phase gate) and resolveFinalPublicAnswer
+  // (integrity gate). This guard is defensive — it must NEVER fire under normal operation.
+  // ──────────────────────────────────────────────────────────────────────────
+  const isHardWithheldSession =
+    input.outputStatus === "withheld" ||
+    input.sessionTerminalClass === "FAILED_PHASE_GATE" ||
+    input.sessionTerminalClass === "FAILED_INTEGRITY_GATE";
+
+  if (isHardWithheldSession) {
+    console.warn(`[SYNTHESIS] DEFENSIVE GUARD TRIGGERED — session carries hard-withhold signal (outputStatus=${input.outputStatus}, terminalClass=${input.sessionTerminalClass}). Synthesis rejected. No narrative payload produced.`);
+    return {
+      synthesizedOutput: "",
+      tokenUsage: { prompt: 0, completion: 0 },
+      qualityPass: false,
+      resynthesized: false,
+      synthesisModeUsed: "fallback",
+      synthesisAttemptCount: 0,
+      synthesisFailureReason: `HARD_WITHHOLD_GUARD: Session has ${input.sessionTerminalClass || input.outputStatus} status — synthesis rejected`,
+      unstableOutput: false,
+      volatilityRatio: 0,
+      lengthSpread: 0,
+      usedFailsafe: false,
+      failsafeQualityEvaluated: false,
+      completionTriggered: false,
+      completionAccepted: false,
+      overexpansionTriggered: false,
+      breachTrace: { firstCorruptedLayer: null, cascade: [], finalState: "failed" as const },
+    };
   }
 
   const systemPrompt = SYNTHESIS_SYSTEM_PROMPT;

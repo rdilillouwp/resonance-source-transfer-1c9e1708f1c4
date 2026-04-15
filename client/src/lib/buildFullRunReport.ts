@@ -240,6 +240,12 @@ export interface FullRunReport {
     runId: string | null;
     executionHash: string | null;
     totalRetries: number;
+    // Task #672: Hard withhold enforcement
+    terminalClass: string | null;
+    isHardWithheld: boolean;
+    withholdReasonCode: string | null;
+    withholdReasonDetail: string | null;
+    phaseCompletionRatio: number | null;
   };
   protocolOutput: FullRunReportProtocolOutput;
   executionTrace: FullRunReportTraceEntry[];
@@ -538,6 +544,11 @@ export function buildFullRunReport(params: {
       runId: proof?.runId ?? null,
       executionHash: proof?.executionHash ?? null,
       totalRetries,
+      terminalClass: status?.terminalClass ?? null,
+      isHardWithheld: !!(status?.isHardWithheld),
+      withholdReasonCode: status?.withholdReasonCode ?? null,
+      withholdReasonDetail: status?.withholdReasonDetail ?? null,
+      phaseCompletionRatio: status?.phaseCompletionRatio ?? null,
     },
     protocolOutput,
     executionTrace,
@@ -604,6 +615,24 @@ export function buildTxtFromReport(report: FullRunReport): string {
   lines.push("");
 
   // ── Protocol Output ────────────────────────────────────────────────────────
+  // Hard-withhold gate (Task #672): suppress all narrative content for hard-withheld sessions.
+  if (report.sessionMetadata.isHardWithheld) {
+    lines.push("=== HARD WITHHOLD ===");
+    lines.push("");
+    lines.push(`Gate:    ${report.sessionMetadata.terminalClass ?? "HARD_WITHHOLD"}`);
+    if (report.sessionMetadata.withholdReasonDetail) {
+      lines.push(`Reason:  ${report.sessionMetadata.withholdReasonDetail}`);
+    }
+    if (report.sessionMetadata.terminalClass === "FAILED_PHASE_GATE" && report.sessionMetadata.phaseCompletionRatio !== null) {
+      lines.push(`Phase Completion: ${Math.round((report.sessionMetadata.phaseCompletionRatio ?? 0) * 100)}% (minimum required: 70%)`);
+    }
+    if (report.sessionMetadata.terminalClass === "FAILED_INTEGRITY_GATE" && report.sessionMetadata.integrityScore !== null) {
+      lines.push(`Integrity Score: ${report.sessionMetadata.integrityScore}/100 (minimum required: 50)`);
+    }
+    lines.push("");
+    lines.push("Protocol output withheld — session did not meet minimum quality thresholds.");
+    lines.push("");
+  } else {
   lines.push("=== PROTOCOL OUTPUT ===");
   lines.push("");
   const proto = report.protocolOutput;
@@ -643,7 +672,9 @@ export function buildTxtFromReport(report: FullRunReport): string {
       lines.push("");
     }
   }
+  } // end: !isHardWithheld else block
 
+  if (!report.sessionMetadata.isHardWithheld) {
   // ── Scorecard ──────────────────────────────────────────────────────────────
   lines.push("=== OBJECTIVE SCORECARD ===");
   lines.push("");
@@ -696,6 +727,7 @@ export function buildTxtFromReport(report: FullRunReport): string {
       lines.push("");
     }
   }
+  } // end: !isHardWithheld scorecard+comparison block
 
   // ── Execution Trace ────────────────────────────────────────────────────────
   lines.push("=== EXECUTION TRACE ===");

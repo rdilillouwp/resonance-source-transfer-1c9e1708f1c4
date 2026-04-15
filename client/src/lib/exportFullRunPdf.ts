@@ -457,6 +457,36 @@ export function exportFullRunPdf(report: FullRunReport): void {
   }
 
   // ── Protocol Output ──────────────────────────────────────────────────────────
+  // Hard-withhold gate (Task #672): if session failed a phase gate or integrity gate,
+  // do NOT render polished narrative content. Show a HARD WITHHOLD section instead.
+  if (report.sessionMetadata.isHardWithheld) {
+    y = checkPageBreak(doc, y, 50);
+    y = sectionLabel(doc, "=== HARD WITHHOLD ===", y);
+    const hwLines: string[] = [
+      `Gate:    ${report.sessionMetadata.terminalClass ?? "HARD_WITHHOLD"}`,
+    ];
+    if (report.sessionMetadata.withholdReasonDetail) {
+      hwLines.push(`Reason:  ${report.sessionMetadata.withholdReasonDetail}`);
+    }
+    if (report.sessionMetadata.terminalClass === "FAILED_PHASE_GATE" && report.sessionMetadata.phaseCompletionRatio !== null) {
+      const pctPassed = Math.round((report.sessionMetadata.phaseCompletionRatio ?? 0) * 100);
+      hwLines.push(`Phase Completion: ${pctPassed}% (minimum required: 70%)`);
+    }
+    if (report.sessionMetadata.terminalClass === "FAILED_INTEGRITY_GATE" && report.sessionMetadata.integrityScore !== null) {
+      hwLines.push(`Integrity Score: ${report.sessionMetadata.integrityScore}/100 (minimum required: 50)`);
+    }
+    hwLines.push("Protocol output withheld — session did not meet minimum quality thresholds.");
+    const hwPanelH = hwLines.length * LINE_H + 8;
+    panel(doc, y, hwPanelH, C.PANEL_ALT);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    setTextColor(doc, C.RED);
+    for (const line of hwLines) {
+      doc.text(line, MARGIN + 4, y + 4);
+      y += LINE_H;
+    }
+    y += 8;
+  } else {
   const proto = report.protocolOutput;
 
   // Handle scenario tracks (Scenario A / Scenario B)
@@ -524,7 +554,9 @@ export function exportFullRunPdf(report: FullRunReport): void {
       y += 5;
     }
   }
+  } // end: !isHardWithheld else block
 
+  if (!report.sessionMetadata.isHardWithheld) {
   // ── Baseline vs Protocol Comparison ─────────────────────────────────────────
   const cmp = report.comparison;
   if (cmp.delta.length > 0 || cmp.baselineOutput) {
@@ -736,6 +768,7 @@ export function exportFullRunPdf(report: FullRunReport): void {
   if (report.objectiveScoreResult) {
     y = renderHeadToHeadSection(doc, report.objectiveScoreResult, y);
   }
+  } // end: !isHardWithheld scorecard+comparison block
 
   // ── Execution Trace Table ────────────────────────────────────────────────────
   let traceTableFinalY: number = y;

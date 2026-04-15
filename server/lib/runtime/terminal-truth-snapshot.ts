@@ -15,6 +15,7 @@
 
 import { storage } from "../../storage";
 import { snapshotEvents } from "./snapshot-events";
+import { getHardWithholdState } from "./hard-withhold-utils";
 
 // ── Terminal class enum ──────────────────────────────────────────────────────
 
@@ -25,6 +26,10 @@ export const TerminalClass = {
   DELIVERED_BUT_INCONSISTENT: "DELIVERED_BUT_INCONSISTENT",
   FAILED_FINALIZATION: "FAILED_FINALIZATION",
   WITHHELD_OR_REJECTED: "WITHHELD_OR_REJECTED",
+  /** Task #672: Hard-withheld due to insufficient phase completion (< 70%) */
+  FAILED_PHASE_GATE: "FAILED_PHASE_GATE",
+  /** Task #672: Hard-withheld due to integrity score below threshold (< 50) */
+  FAILED_INTEGRITY_GATE: "FAILED_INTEGRITY_GATE",
 } as const;
 
 export type TerminalClass = (typeof TerminalClass)[keyof typeof TerminalClass];
@@ -93,6 +98,22 @@ export interface TerminalTruthSnapshot {
   originalSnapshotId?: string;
   correctionChainDepth?: number;
   superseded?: boolean;
+
+  // ── Task #672: Hard withhold enforcement fields ──
+  /** Whether this session was hard-withheld by FAILED_PHASE_GATE or FAILED_INTEGRITY_GATE */
+  isHardWithheld?: boolean;
+  /** Machine-readable reason code for hard withhold (null when not hard-withheld) */
+  withholdReasonCode?: string | null;
+  /** Human-readable explanation of the withhold reason */
+  withholdReasonDetail?: string | null;
+  /** Ratio of passed phases to total route phases (0–1) */
+  phaseCompletionRatio?: number | null;
+  /** Number of phases that reached explicit phase_passed status */
+  passedPhaseCount?: number | null;
+  /** Total phases in the route (excluding synthesis pseudo-phase) */
+  totalRoutePhases?: number | null;
+  /** Output delivery status — carried in snapshot for canonical withhold state reconstruction */
+  outputStatus?: string | null;
 }
 
 // ── TERMINAL_TRUTH_IMMUTATION_VIOLATION ──────────────────────────────────────
@@ -922,7 +943,7 @@ export async function buildTerminalTruthSnapshot(
   const initialDeliveryStatus = options.initialDeliveryStatus || (deliveredAt ? "sent" : "unknown");
 
   // 9. Compute terminalClass
-  const { terminalClass, forbiddenViolation } = computeTerminalClass({
+  const { terminalClass: _computedTerminalClass, forbiddenViolation } = computeTerminalClass({
     deliveryState,
     checkpointPassed,
     finalPublicAnswerExists,
@@ -935,6 +956,18 @@ export async function buildTerminalTruthSnapshot(
     advisoryWarnings,
     finalPublicAnswerSource,
   });
+  // Task #672: If adaptiveIntelligence already carries a hard-withhold terminal class
+  // (persisted by the phase gate or integrity gate at runtime), honor it directly.
+  // computeTerminalClass returns WITHHELD_OR_REJECTED for these sessions, which is
+  // technically correct but loses the specific FAILED_PHASE_GATE/FAILED_INTEGRITY_GATE
+  // diagnostic class needed by the canonical snapshot contract.
+  const persistedAiTerminalClass = ai.terminalClass as string | null | undefined;
+  const terminalClass: TerminalClass = (
+    persistedAiTerminalClass === TerminalClass.FAILED_PHASE_GATE ||
+    persistedAiTerminalClass === TerminalClass.FAILED_INTEGRITY_GATE
+  )
+    ? persistedAiTerminalClass as TerminalClass
+    : _computedTerminalClass;
 
   // 10. benchmarkEligible
   const benchmarkEligible = computeBenchmarkEligible(terminalClass, isFallbackDelivered, advisoryWarnings, completionTruthPassed);
@@ -956,6 +989,38 @@ export async function buildTerminalTruthSnapshot(
 
   const timestamp = Date.now();
   const snapshotId = generateSnapshotId(sessionId, timestamp);
+
+  // ── Task #672: Populate hard-withhold fields via shared getHardWithholdState ──
+  // Single-source-of-truth: call the shared utility so snapshot derivation never
+  // diverges from the resolver/route derivation. The persisted terminalClass is kept
+  // as a secondary authoritative override so legacy/persisted gate results are honored.
+  const snapshotOutputStatus = (ai.outputStatus as string | null | undefined) ?? null;
+  const snapshotPassedPhaseCount = (ai.passedPhaseCount as number | null | undefined) ?? null;
+  const snapshotTotalRoutePhases = (ai.totalRoutePhases as number | null | undefined) ?? null;
+  const hardWithholdGateState = getHardWithholdState({
+    passedPhaseCount: snapshotPassedPhaseCount ?? 0,
+    totalRoutePhases: snapshotTotalRoutePhases ?? 0,
+    integrityScore,
+  });
+  const snapshotIsHardWithheld = !!(
+    hardWithholdGateState.isHardWithheld
+    || terminalClass === TerminalClass.FAILED_PHASE_GATE
+    || terminalClass === TerminalClass.FAILED_INTEGRITY_GATE
+    || ai.isHardWithheld
+    || snapshotOutputStatus === "withheld"
+  );
+  const derivedReasonCode = hardWithholdGateState.isHardWithheld
+    ? hardWithholdGateState.reasonCode
+    : (terminalClass === TerminalClass.FAILED_PHASE_GATE ? "phase_completion_below_threshold"
+      : terminalClass === TerminalClass.FAILED_INTEGRITY_GATE ? "integrity_below_threshold"
+      : null);
+  const snapshotWithholdReasonCode = snapshotIsHardWithheld
+    ? ((ai.withholdReasonCode as string | null | undefined) ?? derivedReasonCode)
+    : null;
+  const snapshotWithholdReasonDetail = snapshotIsHardWithheld
+    ? ((ai.withholdReasonDetail as string | null | undefined) ?? null)
+    : null;
+  const snapshotPhaseCompletionRatio = (ai.phaseCompletionRatio as number | null | undefined) ?? null;
 
   const candidate: TerminalTruthSnapshot = {
     schemaVersion: SNAPSHOT_SCHEMA_VERSION,
@@ -982,6 +1047,13 @@ export async function buildTerminalTruthSnapshot(
     initialDeliveryAttemptAt,
     initialDeliveryStatus,
     forbiddenStateViolation: forbiddenViolation,
+    isHardWithheld: snapshotIsHardWithheld,
+    withholdReasonCode: snapshotWithholdReasonCode,
+    withholdReasonDetail: snapshotWithholdReasonDetail,
+    phaseCompletionRatio: snapshotPhaseCompletionRatio,
+    passedPhaseCount: snapshotPassedPhaseCount,
+    totalRoutePhases: snapshotTotalRoutePhases,
+    outputStatus: snapshotOutputStatus,
   };
 
   return candidate;

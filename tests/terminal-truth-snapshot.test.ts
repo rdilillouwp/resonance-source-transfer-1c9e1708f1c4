@@ -267,15 +267,17 @@ describe("detectForbiddenStateCombinations", () => {
 // ── TerminalClass enum completeness ──────────────────────────────────────────
 
 describe("TerminalClass enum", () => {
-  it("contains exactly the 6 documented terminal classes", () => {
+  it("contains exactly the 8 documented terminal classes (6 original + 2 hard-withhold from Task #672)", () => {
     const classes = Object.values(TerminalClass);
-    expect(classes).toHaveLength(6);
+    expect(classes).toHaveLength(8);
     expect(classes).toContain("HEALTHY_COMPLETED");
     expect(classes).toContain("COMPLETED_WITH_DEGRADED_PHASES");
     expect(classes).toContain("COMPLETED_WITH_QUALITY_DEFICIENCY");
     expect(classes).toContain("DELIVERED_BUT_INCONSISTENT");
     expect(classes).toContain("FAILED_FINALIZATION");
     expect(classes).toContain("WITHHELD_OR_REJECTED");
+    expect(classes).toContain("FAILED_PHASE_GATE");
+    expect(classes).toContain("FAILED_INTEGRITY_GATE");
   });
 });
 

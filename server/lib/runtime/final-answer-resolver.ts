@@ -28,6 +28,7 @@ import {
   PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
   type TaggedArtifact,
 } from "./ades-containment";
+import { getHardWithholdState } from "./hard-withhold-utils";
 
 // ── Inline canonical shell validator (mirrors phase-controller parseCanonicalShell) ─────────────
 // Kept inline to avoid circular dependency: phase-controller imports this module,
@@ -88,6 +89,9 @@ export interface FinalAnswerResolverResult {
   resolverVersion: string;
   candidatesEvaluated: number;
   candidatesRejected: number;
+  terminalClass?: string | null;
+  withholdReasonCode?: string | null;
+  withholdReasonDetail?: string | null;
 }
 
 // Internal diagnostic string patterns — Session #86 failure class.
@@ -254,6 +258,9 @@ export interface ResolveFinalPublicAnswerParams {
   userInput?: string;
   routeProfile?: string | null;
   isLegacyContext?: boolean;
+  integrityScore?: number | null;
+  passedPhaseCount?: number | null;
+  totalRoutePhases?: number | null;
 }
 
 export function resolveFinalPublicAnswer(
@@ -266,7 +273,55 @@ export function resolveFinalPublicAnswer(
     userInput = "",
     routeProfile,
     isLegacyContext = false,
+    integrityScore,
+    passedPhaseCount,
+    totalRoutePhases,
   } = params;
+
+  // ── TASK #672: HARD WITHHOLD GATE (phase + integrity) ─────────────────────
+  // Unconditional check before any candidate evaluation. Covers both FAILED_PHASE_GATE
+  // (normally fired upstream in finalizeSession, but resolver enforces defensively)
+  // and FAILED_INTEGRITY_GATE (fired here as primary enforcement point for integrity).
+  // Safe defaults: integrityScore=100 (passing) if absent; totalRoutePhases=0 (no gate) if absent.
+  // ──────────────────────────────────────────────────────────────────────────
+  {
+    const hardGateState = getHardWithholdState({
+      passedPhaseCount: passedPhaseCount ?? 0,
+      totalRoutePhases: totalRoutePhases ?? 0,
+      integrityScore: integrityScore ?? 100,
+    });
+    if (hardGateState.isHardWithheld) {
+      _withheldTotal++;
+      _sourceDistribution.withhold_message++;
+      emitResolverEvent("FINAL_PUBLIC_ANSWER_RESOLVED", {
+        sessionId,
+        chosenSource: "withhold_message",
+        resolvedOutputStatus: "withheld",
+        resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
+        routeProfile,
+        isLegacyContext,
+        terminalClass: hardGateState.terminalClass,
+        integrityScore,
+        withholdReasonCode: hardGateState.reasonCode,
+        withholdReasonDetail: hardGateState.reasonDetail,
+      });
+      const withholdArtifact = buildWithholdArtifact();
+      return {
+        finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
+        finalPublicAnswerSource: "withhold_message",
+        finalPublicAnswerClass: "withhold_message",
+        resolvedOutputStatus: "withheld",
+        selectedArtifact: withholdArtifact,
+        resolverReasons: [`${hardGateState.terminalClass}: ${hardGateState.reasonDetail}`],
+        resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
+        candidatesEvaluated: 0,
+        candidatesRejected: 0,
+        terminalClass: hardGateState.terminalClass,
+        withholdReasonCode: hardGateState.reasonCode,
+        withholdReasonDetail: hardGateState.reasonDetail,
+      };
+    }
+  }
 
   const resolverReasons: string[] = [];
   const isEthicsRoute = routeProfile === "decision_ethics_tradeoff";

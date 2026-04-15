@@ -159,6 +159,14 @@ interface PublicSessionViewData {
     error: string | null;
     createdAt: string;
   } | null;
+  // Task #672: Hard withhold enforcement
+  terminalClass?: string | null;
+  isHardWithheld?: boolean | null;
+  withholdReasonCode?: string | null;
+  withholdReasonDetail?: string | null;
+  phaseCompletionRatio?: number | null;
+  passedPhaseCount?: number | null;
+  totalRoutePhases?: number | null;
 }
 
 interface ParsedBlock {
@@ -748,12 +756,134 @@ function WithheldStatePanel({ failureReason }: { failureReason: string | null })
   );
 }
 
+// ─── HARD FAILURE PANEL (Task #672) ─────────────────────────────────────────
+// Renders when a session is hard-withheld by FAILED_PHASE_GATE or
+// FAILED_INTEGRITY_GATE. Shows concrete numbers so users understand exactly
+// why the session was blocked — not a generic "couldn't answer" message.
+function HardFailurePanel({
+  terminalClass,
+  withholdReasonDetail,
+  passedPhaseCount,
+  totalRoutePhases,
+  integrityScore,
+}: {
+  terminalClass: string;
+  withholdReasonDetail: string | null;
+  passedPhaseCount: number | null;
+  totalRoutePhases: number | null;
+  integrityScore: number;
+}) {
+  const isPhaseGate = terminalClass === "FAILED_PHASE_GATE";
+  const title = isPhaseGate
+    ? "Session blocked — insufficient phase completion"
+    : "Session blocked — integrity threshold not met";
+
+  const displayDetail = withholdReasonDetail
+    ? sanitizeFailureReason(withholdReasonDetail)
+    : null;
+
+  return (
+    <div
+      className="rounded-xl px-6 py-8 space-y-5"
+      style={{ background: "rgba(239,68,68,0.04)", border: "1px solid rgba(239,68,68,0.22)" }}
+      data-testid="panel-hard-withheld"
+    >
+      <div className="flex items-start gap-3">
+        <XCircle className="w-5 h-5 mt-0.5 shrink-0" style={{ color: "rgba(239,68,68,0.75)" }} />
+        <div className="space-y-1">
+          <p className="text-sm font-semibold" style={{ color: "rgba(255,255,255,0.85)" }}>
+            {title}
+          </p>
+          <p className="text-xs font-mono" style={{ color: "rgba(239,68,68,0.65)" }}>
+            {terminalClass}
+          </p>
+        </div>
+      </div>
+
+      {isPhaseGate && passedPhaseCount !== null && totalRoutePhases !== null && (
+        <div
+          className="rounded-lg px-4 py-3 space-y-2"
+          style={{ background: "rgba(0,0,0,0.2)", border: "1px solid rgba(239,68,68,0.12)" }}
+          data-testid="hard-withhold-phase-stats"
+        >
+          <div className="flex items-center justify-between text-xs" style={{ color: "rgba(255,255,255,0.55)" }}>
+            <span>Phases completed</span>
+            <span className="font-mono" style={{ color: "rgba(255,255,255,0.80)" }}>
+              {passedPhaseCount} / {totalRoutePhases}
+            </span>
+          </div>
+          <div className="w-full rounded-full h-1.5" style={{ background: "rgba(255,255,255,0.08)" }}>
+            <div
+              className="h-1.5 rounded-full"
+              style={{
+                width: `${Math.round((passedPhaseCount / Math.max(totalRoutePhases, 1)) * 100)}%`,
+                background: "rgba(239,68,68,0.55)",
+              }}
+            />
+          </div>
+          <p className="text-xs" style={{ color: "rgba(255,255,255,0.45)" }}>
+            Minimum required: 70% ({Math.ceil(totalRoutePhases * 0.7)} of {totalRoutePhases} phases)
+          </p>
+        </div>
+      )}
+
+      {!isPhaseGate && (
+        <div
+          className="rounded-lg px-4 py-3 space-y-2"
+          style={{ background: "rgba(0,0,0,0.2)", border: "1px solid rgba(239,68,68,0.12)" }}
+          data-testid="hard-withhold-integrity-stats"
+        >
+          <div className="flex items-center justify-between text-xs" style={{ color: "rgba(255,255,255,0.55)" }}>
+            <span>Integrity score</span>
+            <span className="font-mono" style={{ color: "rgba(255,255,255,0.80)" }}>
+              {integrityScore} / 100
+            </span>
+          </div>
+          <div className="w-full rounded-full h-1.5" style={{ background: "rgba(255,255,255,0.08)" }}>
+            <div
+              className="h-1.5 rounded-full"
+              style={{
+                width: `${integrityScore}%`,
+                background: "rgba(239,68,68,0.55)",
+              }}
+            />
+          </div>
+          <p className="text-xs" style={{ color: "rgba(255,255,255,0.45)" }}>
+            Minimum required: 50 / 100
+          </p>
+        </div>
+      )}
+
+      {displayDetail && (
+        <p className="text-xs leading-relaxed" style={{ color: "rgba(255,255,255,0.45)" }}>
+          {displayDetail}
+        </p>
+      )}
+
+      <a
+        href="/"
+        className="inline-flex items-center gap-2 text-xs px-4 py-2 rounded-lg font-mono"
+        style={{ background: "rgba(0,229,255,0.08)", border: "1px solid rgba(0,229,255,0.22)", color: "rgba(0,229,255,0.75)" }}
+        data-testid="link-rerun-hard-withheld"
+      >
+        Start a new analysis
+      </a>
+    </div>
+  );
+}
+
 // ─── CANONICAL SHELL VIEW (main shell renderer) ───────────────────────────────
 
 function CanonicalShellView({
   shell,
   isProvisional,
   isWithheld,
+  isHardWithheld,
+  hardTerminalClass,
+  withholdReasonDetail,
+  passedPhaseCount,
+  totalRoutePhases,
+  integrityScore,
   failureReason,
   confidenceLevel,
   qualityGatePassed,
@@ -761,10 +891,29 @@ function CanonicalShellView({
   shell: CanonicalShell | null;
   isProvisional: boolean;
   isWithheld: boolean;
+  isHardWithheld?: boolean;
+  hardTerminalClass?: string | null;
+  withholdReasonDetail?: string | null;
+  passedPhaseCount?: number | null;
+  totalRoutePhases?: number | null;
+  integrityScore?: number;
   failureReason: string | null;
   confidenceLevel?: string;
   qualityGatePassed?: boolean;
 }) {
+  if (isHardWithheld) {
+    const derivedTerminalClass = hardTerminalClass
+      ?? ((typeof integrityScore === "number" && integrityScore < 50) ? "FAILED_INTEGRITY_GATE" : "FAILED_PHASE_GATE");
+    return (
+      <HardFailurePanel
+        terminalClass={derivedTerminalClass}
+        withholdReasonDetail={withholdReasonDetail ?? null}
+        passedPhaseCount={passedPhaseCount ?? null}
+        totalRoutePhases={totalRoutePhases ?? null}
+        integrityScore={integrityScore ?? 0}
+      />
+    );
+  }
   if (isWithheld) {
     return <WithheldStatePanel failureReason={failureReason} />;
   }
@@ -1600,7 +1749,12 @@ function SelfCorrectionReportPanel({ report }: { report: SelfCorrectionReport })
 
 function generateRunReportDoc(data: PublicSessionViewData): string {
   const timestamp = new Date(data.createdAt).toISOString();
-  const execStatus = data.status === "completed" && data.outputStatus === "delivered" ? "COMPLETE"
+
+  // Task #672: Hard withhold enforcement — trust server-authoritative isHardWithheld.
+  const exportIsHardWithheld = !!data.isHardWithheld;
+
+  const execStatus = exportIsHardWithheld ? "HARD_WITHHELD"
+    : data.status === "completed" && data.outputStatus === "delivered" ? "COMPLETE"
     : data.status === "completed" && data.outputStatus === "withheld" ? "WITHHELD"
     : data.status === "completed" && data.outputStatus === "partial" ? "PARTIAL"
     : data.status === "completed" ? "COMPLETE"
@@ -1636,19 +1790,42 @@ function generateRunReportDoc(data: PublicSessionViewData): string {
   }
   lines.push("");
 
-  lines.push("=== PROTOCOL OUTPUT ===");
-  lines.push("");
-  if (data.protocolOutput) {
-    const cleanOutput = parseDepthPreview(data.protocolOutput).cleanOutput;
-    const sections = buildProtocolOutputSections(cleanOutput);
-    lines.push(...sections);
-  } else if (data.hardlockReason) {
-    lines.push("[OUTPUT HELD BACK - QUALITY REVIEW REQUIRED]");
-    lines.push("The analysis engine could not fully verify this content.");
+  // Task #672: Hard withhold enforcement — do NOT render polished protocol output
+  // for hard-withheld sessions. Replace the section with the failure details only.
+  if (exportIsHardWithheld) {
+    lines.push("=== HARD WITHHOLD ===");
+    lines.push("");
+    lines.push(`Gate:              ${data.terminalClass ?? "UNKNOWN"}`);
+    if (data.withholdReasonDetail) {
+      lines.push(`Reason:            ${data.withholdReasonDetail}`);
+    }
+    if (data.terminalClass === "FAILED_PHASE_GATE" && data.passedPhaseCount !== null && (data.totalRoutePhases ?? data.routePhaseCount)) {
+      const totalPh = data.totalRoutePhases ?? data.routePhaseCount;
+      lines.push(`Phases Completed:  ${data.passedPhaseCount} / ${totalPh}`);
+      lines.push(`Required:          ${Math.ceil(totalPh * 0.7)} of ${totalPh} (70%)`);
+    }
+    if (data.terminalClass === "FAILED_INTEGRITY_GATE") {
+      lines.push(`Integrity Score:   ${data.integrityScore} / 100 (minimum: 50)`);
+    }
+    lines.push("");
+    lines.push("[OUTPUT WITHHELD - Session did not meet minimum quality thresholds]");
+    lines.push("No protocol output is available for this session.");
+    lines.push("");
   } else {
-    lines.push("[No output available]");
+    lines.push("=== PROTOCOL OUTPUT ===");
+    lines.push("");
+    if (data.protocolOutput) {
+      const cleanOutput = parseDepthPreview(data.protocolOutput).cleanOutput;
+      const sections = buildProtocolOutputSections(cleanOutput);
+      lines.push(...sections);
+    } else if (data.hardlockReason) {
+      lines.push("[OUTPUT HELD BACK - QUALITY REVIEW REQUIRED]");
+      lines.push("The analysis engine could not fully verify this content.");
+    } else {
+      lines.push("[No output available]");
+    }
+    lines.push("");
   }
-  lines.push("");
 
   lines.push("=== EXECUTION TRACE ===");
   lines.push("");
@@ -2335,11 +2512,17 @@ export default function SessionView() {
   const briefData = parseProtocolBrief(effectiveData?.protocolOutput ?? null);
   const canonicalShell = parseCanonicalShell(effectiveData?.protocolOutput ?? null);
 
-  const isWithheld = effectiveData.outputStatus === "withheld" || effectiveData.outputStatus === "failed_structural"
+  // isHardWithheld is server-authoritative (computed in routes.ts); no client re-derivation needed.
+  const isHardWithheld = !!effectiveData.isHardWithheld;
+  const isWithheld = isHardWithheld
+    || effectiveData.outputStatus === "withheld"
+    || effectiveData.outputStatus === "failed_structural"
     || effectiveData.reportState?.releaseStatus === "withheld"
     || effectiveData.finalPublicAnswerSource === "withhold_message";
-  const isProvisional = effectiveData.reportState?.answerQuality === "provisional"
-    || effectiveData.reportState?.releaseStatus === "advisory_only";
+  const isProvisional = !isHardWithheld && (
+    effectiveData.reportState?.answerQuality === "provisional"
+    || effectiveData.reportState?.releaseStatus === "advisory_only"
+  );
 
   const hasCanonicalMarker = Boolean(effectiveData?.protocolOutput?.includes("<!-- BLOCK_CORE_READ -->"));
   const isCanonicalParseFailure = hasCanonicalMarker && !canonicalShell && !isWithheld;
@@ -2484,9 +2667,26 @@ export default function SessionView() {
             shell={canonicalShell}
             isProvisional={isProvisional}
             isWithheld={isWithheld}
+            isHardWithheld={isHardWithheld}
+            hardTerminalClass={effectiveData.terminalClass ?? null}
+            withholdReasonDetail={effectiveData.withholdReasonDetail ?? null}
+            passedPhaseCount={effectiveData.passedPhaseCount ?? null}
+            totalRoutePhases={effectiveData.totalRoutePhases ?? effectiveData.routePhaseCount ?? null}
+            integrityScore={effectiveData.integrityScore}
             failureReason={effectiveData.failureReason ?? null}
             confidenceLevel={effectiveData.trustSignals?.confidenceLevel}
             qualityGatePassed={effectiveData.trustSignals?.qualityGatePassed}
+          />
+        ) : isHardWithheld ? (
+          <HardFailurePanel
+            terminalClass={
+              effectiveData.terminalClass
+              ?? ((typeof effectiveData.integrityScore === "number" && effectiveData.integrityScore < 50) ? "FAILED_INTEGRITY_GATE" : "FAILED_PHASE_GATE")
+            }
+            withholdReasonDetail={effectiveData.withholdReasonDetail ?? null}
+            passedPhaseCount={effectiveData.passedPhaseCount ?? null}
+            totalRoutePhases={effectiveData.totalRoutePhases ?? effectiveData.routePhaseCount ?? null}
+            integrityScore={effectiveData.integrityScore}
           />
         ) : isWithheld ? (
           <WithheldStatePanel failureReason={effectiveData.failureReason ?? null} />

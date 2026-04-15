@@ -41,6 +41,7 @@ import { DECISION_OVERRIDE_ALLOWED_FAMILIES, DECISION_OVERRIDE_ROUTE_PROFILE } f
 import { PHASE_FAMILY_REGISTRY, type PhaseFamily } from "./decision-route-authority";
 import { validateLockedFormat, runLockedOutputGates, LOCKED_FAILURE_RESPONSE } from "./decision-serializers";
 import { PLAIN_LANGUAGE_WITHHOLD_MESSAGE, buildWithholdArtifact } from "./ades-containment";
+import { getHardWithholdState, PHASE_COMPLETION_THRESHOLD } from "./hard-withhold-utils";
 import { canonicalizeDominantConstraint } from "./synthesis-correction-layer";
 import { routeCognitiveIntensity, shouldBypassCognitiveLayer, type CognitiveRouterResult } from "./cognitive-router";
 import { buildProblemModel, formatProblemModelForContext, type ProblemModel } from "./cognitive-model-builder";
@@ -337,6 +338,61 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
     decisionOverrideFamilyIntegrityPassed,
     duplicateSynthesisInvocations,
   });
+
+  // ── TASK #672: HARD PHASE COMPLETION GATE ─────────────────────────────────
+  // This gate runs BEFORE the "already converged" early-return so that sessions
+  // with insufficient phase completion are NEVER allowed to bypass enforcement
+  // via a prior converged-output shortcut. Only explicit phase_passed audit entries
+  // count — started, failed, partial, or timed-out phases do NOT count.
+  // If the gate fires, the session is assigned FAILED_PHASE_GATE and synthesis
+  // is skipped entirely. No subsequent code path may override this assignment.
+  // Variables lifted to function scope so they can be forwarded to resolveFinalPublicAnswer.
+  // ──────────────────────────────────────────────────────────────────────────
+  const _finalizePassedPhaseIds = executedLogs
+    .filter(l => l.action === "phase_passed")
+    .map(l => l.details?.phaseId)
+    .filter((id): id is string => typeof id === "string" && id !== "_synthesis");
+  const finalizePassedPhaseCount = new Set(_finalizePassedPhaseIds).size;
+  const finalizeRawPhaseRoute = (preFinalizeSession?.phaseRoute as string[] | null) || [];
+  const finalizeTotalRoutePhases = finalizeRawPhaseRoute.filter(id => id !== "_synthesis").length;
+  {
+    const phaseGateState = getHardWithholdState({
+      passedPhaseCount: finalizePassedPhaseCount,
+      totalRoutePhases: finalizeTotalRoutePhases,
+      integrityScore: 100,
+    });
+
+    if (phaseGateState.isHardWithheld && phaseGateState.terminalClass === "FAILED_PHASE_GATE") {
+      console.error(`[PHASE-GATE] Session ${sessionId}: FAILED_PHASE_GATE — ${finalizePassedPhaseCount}/${finalizeTotalRoutePhases} phases passed (threshold=${Math.round(PHASE_COMPLETION_THRESHOLD * 100)}%)`);
+      await logSessionEvent(sessionId, "hard_phase_gate_failed", {
+        passedPhaseCount: finalizePassedPhaseCount,
+        totalRoutePhases: finalizeTotalRoutePhases,
+        phaseCompletionRatio: phaseGateState.phaseCompletionRatio,
+        threshold: PHASE_COMPLETION_THRESHOLD,
+        reasonDetail: phaseGateState.reasonDetail,
+      });
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        outputStatus: "withheld",
+        terminalClass: "FAILED_PHASE_GATE",
+        withholdReasonCode: phaseGateState.reasonCode,
+        withholdReasonDetail: phaseGateState.reasonDetail,
+        withheldAt: Date.now(),
+        isHardWithheld: true,
+        passedPhaseCount: finalizePassedPhaseCount,
+        totalRoutePhases: finalizeTotalRoutePhases,
+        phaseCompletionRatio: phaseGateState.phaseCompletionRatio,
+        deliveryState: "withheld",
+        finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
+        finalPublicAnswerSource: "withhold_message",
+        finalPublicAnswerResolvedAt: new Date().toISOString(),
+        finalPublicAnswerResolverVersion: "v2-phase-gate",
+        finalPublicAnswerResolverReasons: [`FAILED_PHASE_GATE: ${phaseGateState.reasonDetail}`],
+      });
+      await storage.updateSessionStatus(sessionId, "failed", -1);
+      if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
+      return { ecpeSummary: null };
+    }
+  }
 
   const preFinalizeConvergence = preFinalizeAI.terminalConvergence as { converged?: boolean } | undefined;
   const preFinalizeCompletionTruth = preFinalizeAI.completionTruth as { verdict?: string; lockedBuilderUsed?: boolean; serializerPassed?: boolean } | undefined;
@@ -1292,6 +1348,8 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
           interactionSignal,
           governorTier: synthGovernorTier,
           adesRecovery: synthAdesRecovery,
+          outputStatus: (synthSession?.outputStatus as string | null) ?? null,
+          sessionTerminalClass: (synthCurrentAI.terminalClass as string | null) ?? null,
         });
       } finally {
         clearInterval(synthHeartbeatInterval);
@@ -2162,12 +2220,37 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
   // TASK #614: Resolve the single canonical finalPublicAnswer at delivery time.
   // Uses resolveFinalPublicAnswer (v2) — route-aware, refusal-detecting, structured-logging.
   // This is the sole answer body for all viewers (admin and non-admin alike).
+  // TASK #672: Pass integrity gate fields so the resolver can enforce FAILED_INTEGRITY_GATE.
+  // Compute a lightweight delivery-time integrity score here (phase executions already in DB).
+  let resolverIntegrityScore: number | null = null;
+  try {
+    const resolverPhaseExecs = await storage.getPhaseExecutions(sessionId);
+    const resolverRetries = resolverPhaseExecs.reduce((s, pe) => s + pe.retries, 0);
+    const resolverECRetries = resolverPhaseExecs.reduce((s, pe) => s + (pe.externalConstraintRetries ?? 0), 0);
+    const resolverInfraRetries = resolverPhaseExecs.reduce((s, pe) => s + (pe.infrastructureRetries ?? 0), 0);
+    const resolverCompletedCount = resolverPhaseExecs.filter(pe => pe.status === "passed").length;
+    const resolverRouteCount = (deliverySession?.phaseRoute as string[] | null)?.length ?? finalizeTotalRoutePhases;
+    const { computeSnapshotIntegrityScore: computeForResolver } = await import("./terminal-truth-snapshot");
+    resolverIntegrityScore = computeForResolver(
+      deliverySession?.status || "completed",
+      resolverRetries,
+      resolverCompletedCount,
+      resolverRouteCount,
+      resolverECRetries,
+      resolverInfraRetries,
+    );
+  } catch (integrityComputeErr) {
+    console.warn(`[TASK672] Session ${sessionId}: Could not compute integrity score for resolver — integrity gate will not fire:`, integrityComputeErr instanceof Error ? integrityComputeErr.message : String(integrityComputeErr));
+  }
   const resolvedAnswer = resolveFinalPublicAnswer({
     sessionId,
     synthesizedOutput: deliverySession?.synthesizedOutput,
     publicDecisionOutput: (deliveryAI.publicDecisionOutput as string) || null,
     userInput: userInput || undefined,
     routeProfile: (deliverySession?.routeProfile as string) || (deliveryAI.routeProfile as string) || null,
+    integrityScore: resolverIntegrityScore,
+    passedPhaseCount: finalizePassedPhaseCount,
+    totalRoutePhases: finalizeTotalRoutePhases,
   });
   const finalPublicAnswer = resolvedAnswer.finalPublicAnswer;
   const finalPublicAnswerSource = resolvedAnswer.finalPublicAnswerSource;
@@ -2186,8 +2269,30 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
   };
 
   // Task #650: Timing lock step 1: writeToDB (delivery state, frozen payload, source)
+  // Task #672: If the integrity gate fired (FAILED_INTEGRITY_GATE), persist the withhold fields.
+  const resolverFiredIntegrityGate = resolvedAnswer.terminalClass === "FAILED_INTEGRITY_GATE";
+  if (resolverFiredIntegrityGate) {
+    console.error(`[INTEGRITY-GATE] Session ${sessionId}: FAILED_INTEGRITY_GATE — integrityScore=${resolverIntegrityScore} (threshold=50). Persisting hard-withhold state.`);
+    await logSessionEvent(sessionId, "hard_integrity_gate_failed", {
+      integrityScore: resolverIntegrityScore,
+      threshold: 50,
+      withholdReasonCode: resolvedAnswer.withholdReasonCode,
+      withholdReasonDetail: resolvedAnswer.withholdReasonDetail,
+    });
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      outputStatus: "withheld",
+      terminalClass: "FAILED_INTEGRITY_GATE",
+      withholdReasonCode: resolvedAnswer.withholdReasonCode,
+      withholdReasonDetail: resolvedAnswer.withholdReasonDetail,
+      withheldAt: Date.now(),
+      isHardWithheld: true,
+      passedPhaseCount: finalizePassedPhaseCount,
+      totalRoutePhases: finalizeTotalRoutePhases,
+      phaseCompletionRatio: finalizeTotalRoutePhases > 0 ? finalizePassedPhaseCount / finalizeTotalRoutePhases : 1,
+    });
+  }
   await storage.updateSessionAdaptiveIntelligence(sessionId, {
-    deliveryState: "delivered",
+    deliveryState: resolverFiredIntegrityGate ? "withheld" : "delivered",
     deliveredAt,
     deliveredPayloadSnapshot,
     finalPublicAnswer,
@@ -2203,7 +2308,7 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
   // TASK #614: Force outputStatus = "withheld" at the DB layer when the resolver chose
   // the withhold message. This propagates to normalizeOutputStatus() → frontend.
   if (resolvedAnswer.finalPublicAnswerSource === "withhold_message") {
-    await storage.updateSessionFinalizationStatus(sessionId, "certified", "withheld", "Answer withheld by final-answer-resolver (no valid candidate)");
+    await storage.updateSessionFinalizationStatus(sessionId, "certified", "withheld", resolverFiredIntegrityGate ? "Answer withheld — FAILED_INTEGRITY_GATE" : "Answer withheld by final-answer-resolver (no valid candidate)");
   }
 
   // Task #650: Timing lock step 2: write snapshotStatus="pending" AFTER delivery write, BEFORE session status update

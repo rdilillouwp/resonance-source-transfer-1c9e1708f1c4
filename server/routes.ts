@@ -27,6 +27,7 @@ import { z } from "zod";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { advanceSession } from "./lib/runtime/phase-controller";
+import { getHardWithholdState } from "./lib/runtime/hard-withhold-utils";
 import { resolveFinalPublicAnswer as resolveFinalPublicAnswerV2 } from "./lib/runtime/final-answer-resolver";
 import { extractInvariantStructure, getStructureBlocks, lockAllBlocks, scheduleCleanup, setInteractionSignal, getInteractionSignal } from "./lib/runtime/structure-stream";
 import { testTimingStore } from "./lib/runtime/test-mode-executor";
@@ -14458,6 +14459,44 @@ Be specific about content differences, not process details. Do not mention inter
         synthesisCompletionBaselineWarning: logs.some(l => l.action === "synthesis_completion_baseline_warning"),
         // standardOutputWriteReadbackFailure: from state_write_readback_failure for standardOutput field.
         standardOutputWriteReadbackFailure: logs.some(l => l.action === "state_write_readback_failure" && l.details?.field === "standardOutput"),
+        // Task #672: Hard withhold enforcement — expose from adaptiveIntelligence for all layers.
+        // isHardWithheld is computed server-side as the authoritative canonical value so no
+        // client layer needs to re-derive it. All downstream layers trust this field directly.
+        terminalClass: (() => {
+          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          return (ai?.terminalClass as string | null) ?? null;
+        })(),
+        isHardWithheld: (() => {
+          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const hwState = getHardWithholdState({
+            passedPhaseCount: (ai?.passedPhaseCount as number | null) ?? 0,
+            totalRoutePhases: (ai?.totalRoutePhases as number | null) ?? 0,
+            integrityScore,
+            terminalClass: (ai?.terminalClass as string | null) ?? null,
+            outputStatus: (ai?.outputStatus as string | null) ?? null,
+          });
+          return hwState.isHardWithheld || !!(ai?.isHardWithheld as boolean | null);
+        })(),
+        withholdReasonCode: (() => {
+          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          return (ai?.withholdReasonCode as string | null) ?? null;
+        })(),
+        withholdReasonDetail: (() => {
+          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          return (ai?.withholdReasonDetail as string | null) ?? null;
+        })(),
+        phaseCompletionRatio: (() => {
+          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          return (ai?.phaseCompletionRatio as number | null) ?? null;
+        })(),
+        passedPhaseCount: (() => {
+          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          return (ai?.passedPhaseCount as number | null) ?? null;
+        })(),
+        totalRoutePhases: (() => {
+          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          return (ai?.totalRoutePhases as number | null) ?? null;
+        })(),
       };
 
       if (statusIsTerminal) {
@@ -14512,7 +14551,15 @@ Be specific about content differences, not process details. Do not mention inter
       }
 
       const viewableStatuses = ["completed", "hardlocked", "hardlocked_reviewable", "knowledge_gap", "completed_with_errors"];
-      if (!viewableStatuses.includes(session.status as string)) {
+      // Task #672: hard-withheld sessions (FAILED_PHASE_GATE / FAILED_INTEGRITY_GATE) are set
+      // to "failed" status but MUST be viewable so the UI can render the HardFailurePanel.
+      const aiForView = (session.adaptiveIntelligence as Record<string, unknown>) ?? {};
+      const isHardWithheldFailed = session.status === "failed" && !!(
+        aiForView.isHardWithheld
+        || aiForView.terminalClass === "FAILED_PHASE_GATE"
+        || aiForView.terminalClass === "FAILED_INTEGRITY_GATE"
+      );
+      if (!viewableStatuses.includes(session.status as string) && !isHardWithheldFailed) {
         return res.status(403).json({ message: "Session is still in progress" });
       }
 
@@ -14852,6 +14899,24 @@ Be specific about content differences, not process details. Do not mention inter
             );
           })(),
         }) : null,
+        // Task #672: Hard withhold enforcement — expose from adaptiveIntelligence.
+        // isHardWithheld is the server-authoritative value; no client layer re-derives it.
+        terminalClass: (aiData.terminalClass as string | null) ?? null,
+        isHardWithheld: (() => {
+          const hwState = getHardWithholdState({
+            passedPhaseCount: (aiData.passedPhaseCount as number | null) ?? 0,
+            totalRoutePhases: (aiData.totalRoutePhases as number | null) ?? 0,
+            integrityScore,
+            terminalClass: (aiData.terminalClass as string | null) ?? null,
+            outputStatus: (aiData.outputStatus as string | null) ?? null,
+          });
+          return hwState.isHardWithheld || !!(aiData.isHardWithheld as boolean | null);
+        })(),
+        withholdReasonCode: (aiData.withholdReasonCode as string | null) ?? null,
+        withholdReasonDetail: (aiData.withholdReasonDetail as string | null) ?? null,
+        phaseCompletionRatio: (aiData.phaseCompletionRatio as number | null) ?? null,
+        passedPhaseCount: (aiData.passedPhaseCount as number | null) ?? null,
+        totalRoutePhases: (aiData.totalRoutePhases as number | null) ?? null,
       };
 
       if (isAdminViewer) {
