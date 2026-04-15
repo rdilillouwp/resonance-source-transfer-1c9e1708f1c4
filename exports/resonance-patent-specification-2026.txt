@@ -1948,40 +1948,64 @@ contamination severity.
 SECTION 8: SEQUENCE OF CLAIMS SUMMARY (FOR ATTORNEY REFERENCE)
 ================================================================================
 
-Claims 1–5:   Execution Governor (weighted multi-dimensional classifier,
-              tier budgets, hard overrides, runtime escalation, phase skip)
+EXECUTION GOVERNOR:
+  Claims 1–3:  System claims (Claim 1 independent; Claims 2–3 dependent)
+  Claims 4–6:  Method claims (Claim 4 independent; Claims 5–6 dependent)
+  Coverage: weighted 5-dimension classifier, tier budgets, hard overrides,
+  runtime escalation, phase skip authority, route adaptation authorization
 
-Claims 6–10:  Inevitable Decision Mode Gate (four-criteria inevitability
-              evaluation, execution override injection, behavioral exemptions,
-              forbidden family validation, invalid-confidence terminal state)
+INEVITABLE DECISION MODE GATE (IDM Gate):
+  Claims 7–9:  System claims (Claim 7 independent; Claims 8–9 dependent)
+  Claims 10–12: Method claims (Claim 10 independent; Claims 11–12 dependent)
+  Coverage: four-criteria inevitability evaluation, LLM-based criterion
+  extraction, execution override injection, forbidden family validation,
+  seven behavioral exemptions, invalid-confidence terminal state
 
-Claims 11–15: ADES Containment (artifact class taxonomy, delivery gate,
-              non-deliverable categorical block, diagnostic leak detection,
-              withhold path, decision space contradiction scan, internal states)
+ADES CONTAINMENT:
+  Claims 13–15: System claims (Claim 13 independent; Claims 14–15 dependent)
+  Claims 16–18: Method claims (Claim 16 independent; Claims 17–18 dependent)
+  Coverage: artifact class taxonomy, categorical delivery gate, diagnostic
+  leak detection, withhold path with enumerated reason codes, decision space
+  contradiction scan and repair, source hierarchy selection
 
-Claims 16–20: Hash-Chain Step Integrity (genesis hash, versioned computation,
-              canonical serialization, chain verification, provider-aware hash,
-              backward-compatible verification)
+HASH-CHAIN STEP INTEGRITY:
+  Claims 19–21: System claims (Claim 19 independent; Claims 20–21 dependent)
+  Claims 22–24: Method claims (Claim 22 independent; Claims 23–24 dependent)
+  Coverage: genesis hash, versioned computation (V1–V4), canonical deep-sorted
+  serialization, chain construction and verification, provider-aware hash,
+  backward-compatible version-aware verification
 
-Claims 21–25: Deterministic Cognition Pipeline (structured problem model,
-              minimum-two hypothesis requirement, multi-dimensional scoring,
-              adversarial testing, score-gap-enforced deterministic selection,
-              step order validation, trust state)
+DETERMINISTIC COGNITION PIPELINE:
+  Claims 25–27: System claims (Claim 25 independent; Claims 26–27 dependent)
+  Claims 28–30: Method claims (Claim 28 independent; Claims 29–30 dependent)
+  Coverage: structured problem model extraction, minimum-two hypothesis
+  enforcement, four-dimension weighted scoring, adversarial testing, score-gap
+  threshold deterministic selection, step order validation, trust state
 
-Claims 26–30: Decision Certificate Generation (five-step hash chain, blocking
-              validator pre-conditions, constraint tournament embedding,
-              idempotency, categorical skip codes)
+DECISION CERTIFICATE GENERATION:
+  Claims 31–33: System claims (Claim 31 independent; Claims 32–33 dependent)
+  Claims 34–36: Method claims (Claim 34 independent; Claims 35–36 dependent)
+  Coverage: five-step sequential hash chain, blocking validator preconditions,
+  constraint tournament embedding, idempotency guarantee, categorical skip codes
 
-Claims 31–35: Route Family Registry (immutable family assignment, per-family
-              phase category allowlist, contamination severity, fallback never
-              creative, confidence-threshold classification)
+ROUTE FAMILY REGISTRY:
+  Claims 37–39: System claims (Claim 37 independent; Claims 38–39 dependent)
+  Claims 40–42: Method claims (Claim 40 independent; Claims 41–42 dependent)
+  Coverage: immutable family assignment, per-family phase category allowlist
+  and hard exclusions, contamination severity, fallback never creative,
+  confidence-threshold classification
 
-Claims 36–40: Original Provisional Architecture — Category A (May 2025 priority):
-              Recursive phase processing, phase-family gating, symbolic/tonal
-              analysis, constraint-based output selection, resonance convergence,
-              audit logging
+ORIGINAL PROVISIONAL ARCHITECTURE — Category A (May 2025 Priority Date):
+  Claims 43–45: System claims (Claim 43 independent; Claims 44–45 dependent)
+  Claims 46–47: Method claims (Claim 46 independent; Claim 47 dependent)
+  Coverage: recursive phase processing, phase-family gating, symbolic/tonal
+  analysis, constraint-based output selection, resonance convergence, audit log
 
-Claims 41–50: Combined system, method, and CRM claims crossing multiple aspects
+COMBINED CLAIMS:
+  Claim 48:  Combined system claim (Execution Governor + IDM Gate + Hash-Chain
+             + ADES Containment + Decision Certificate)
+  Claim 49:  Combined method claim (multi-tier governance pipeline)
+  Claim 50:  Computer-readable medium claim (full system end-to-end)
 
 
 ================================================================================
