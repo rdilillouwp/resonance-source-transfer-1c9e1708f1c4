@@ -43,7 +43,7 @@ new matter and receive only the utility filing date as their priority date:
     gating, contamination severity scoring, and fallback policy)
   - Multi-Provider Abstraction Layer with failover and concurrency throttling
 
-ATTORNEY NOTE: Claims in Section 5 are organized to separate Category A
+ATTORNEY NOTE: Claims in Section 6 are organized to separate Category A
 subject matter (entitled to May 2025 priority) from Category B subject matter
 (utility filing date). The attorney should verify this separation conforms to
 37 CFR 1.57 and USPTO continuation-in-part practice for provisional conversions.
