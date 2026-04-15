@@ -835,7 +835,9 @@ export async function runDeterministicCognitionPipeline(
       steps_completed: state.execution_step_log,
     }).catch(() => {});
 
-    await persistCognitionState(sessionId, state).catch(() => {});
+    await persistCognitionState(sessionId, state).catch(err => {
+      console.warn(`[DETERMINISTIC-COGNITION] Session ${sessionId}: persistCognitionState failed in error handler (phase=pipeline_error) — state may not be persisted:`, err instanceof Error ? err.message : String(err));
+    });
 
     return {
       state,

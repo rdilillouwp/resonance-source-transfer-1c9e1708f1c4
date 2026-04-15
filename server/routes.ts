@@ -4159,10 +4159,16 @@ export async function registerRoutes(
             if (s.userSessionId) {
               const userSess = await storage.getUserSessionById(s.userSessionId).catch(() => null);
               if (userSess?.sessionToken) {
-                await storage.tryUnmarkSessionTokenUsed(userSess.sessionToken).catch(() => {});
+                await storage.tryUnmarkSessionTokenUsed(userSess.sessionToken).catch(err => {
+                  console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=no_input_recorded):`, err);
+                  storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_no_input_recorded", operation: "tryUnmarkSessionTokenUsed", deliveryState: "no_artifact", error: String(err) } }).catch(() => {});
+                });
               }
               if (userSess?.inviteCodeId) {
-                await storage.restoreRunCredits(userSess.inviteCodeId).catch(() => {});
+                await storage.restoreRunCredits(userSess.inviteCodeId).catch(err => {
+                  console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — restoreRunCredits (stage=no_input_recorded):`, err);
+                  storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_no_input_recorded", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(() => {});
+                });
               }
             }
           }
@@ -4191,10 +4197,16 @@ export async function registerRoutes(
               if (s.userSessionId) {
                 const userSess = await storage.getUserSessionById(s.userSessionId).catch(() => null);
                 if (userSess?.sessionToken) {
-                  await storage.tryUnmarkSessionTokenUsed(userSess.sessionToken).catch(() => {});
+                  await storage.tryUnmarkSessionTokenUsed(userSess.sessionToken).catch(err => {
+                    console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=execution_pipeline_stalled):`, err);
+                    storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_execution_pipeline_stalled", operation: "tryUnmarkSessionTokenUsed", deliveryState: "no_artifact", error: String(err) } }).catch(() => {});
+                  });
                 }
                 if (userSess?.inviteCodeId) {
-                  await storage.restoreRunCredits(userSess.inviteCodeId).catch(() => {});
+                  await storage.restoreRunCredits(userSess.inviteCodeId).catch(err => {
+                    console.error(`[GHOST-WATCHDOG] Session ${s.id}: credit_restoration_failed — restoreRunCredits (stage=execution_pipeline_stalled):`, err);
+                    storage.createAuditLog({ sessionId: s.id, action: "credit_restoration_failed", details: { stage: "ghost_session_execution_pipeline_stalled", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(() => {});
+                  });
                 }
               }
             }
@@ -12021,13 +12033,19 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       const authAccount = await getAuthenticatedAccount(req);
 
-      const restoreRunDebit = async () => {
+      const restoreRunDebit = async (stage: string = "routing_failure", deliveryState: string = "no_artifact") => {
         if (runToken && !isAdminSession) {
-          await storage.tryUnmarkSessionTokenUsed(runToken).catch(() => {});
+          await storage.tryUnmarkSessionTokenUsed(runToken).catch(err => {
+            console.error(`[PUBLIC-RUN] credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=${stage}, deliveryState=${deliveryState}):`, err);
+          });
           if (runUserSession?.accountId) {
-            await storage.addAccountRunBalance(runUserSession.accountId, 1).catch(() => {});
+            await storage.addAccountRunBalance(runUserSession.accountId, 1).catch(err => {
+              console.error(`[PUBLIC-RUN] credit_restoration_failed — addAccountRunBalance (stage=${stage}, deliveryState=${deliveryState}):`, err);
+            });
           } else if (runUserSession?.inviteCodeId) {
-            await storage.restoreRunCredits(runUserSession.inviteCodeId).catch(() => {});
+            await storage.restoreRunCredits(runUserSession.inviteCodeId).catch(err => {
+              console.error(`[PUBLIC-RUN] credit_restoration_failed — restoreRunCredits (stage=${stage}, deliveryState=${deliveryState}):`, err);
+            });
           }
         }
       };
@@ -12939,11 +12957,20 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                 details: { reason: "execution_pipeline_not_started", timeoutMs: 10000, timestamp: Date.now() },
               });
               if (runToken && !isAdminSession) {
-                await storage.tryUnmarkSessionTokenUsed(runToken).catch(() => {});
+                await storage.tryUnmarkSessionTokenUsed(runToken).catch(err => {
+                  console.error(`[FAST-FAIL] Session ${session.id}: credit_restoration_failed — tryUnmarkSessionTokenUsed (stage=execution_pipeline_not_started, deliveryState=no_artifact):`, err);
+                  storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: "execution_pipeline_not_started", operation: "tryUnmarkSessionTokenUsed", deliveryState: "no_artifact", error: String(err) } }).catch(() => {});
+                });
                 if (runUserSession?.accountId) {
-                  await storage.addAccountRunBalance(runUserSession.accountId, 1).catch(() => {});
+                  await storage.addAccountRunBalance(runUserSession.accountId, 1).catch(err => {
+                    console.error(`[FAST-FAIL] Session ${session.id}: credit_restoration_failed — addAccountRunBalance (stage=execution_pipeline_not_started, deliveryState=no_artifact):`, err);
+                    storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: "execution_pipeline_not_started", operation: "addAccountRunBalance", deliveryState: "no_artifact", error: String(err) } }).catch(() => {});
+                  });
                 } else if (runUserSession?.inviteCodeId) {
-                  await storage.restoreRunCredits(runUserSession.inviteCodeId).catch(() => {});
+                  await storage.restoreRunCredits(runUserSession.inviteCodeId).catch(err => {
+                    console.error(`[FAST-FAIL] Session ${session.id}: credit_restoration_failed — restoreRunCredits (stage=execution_pipeline_not_started, deliveryState=no_artifact):`, err);
+                    storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: "execution_pipeline_not_started", operation: "restoreRunCredits", deliveryState: "no_artifact", error: String(err) } }).catch(() => {});
+                  });
                 }
               }
             }

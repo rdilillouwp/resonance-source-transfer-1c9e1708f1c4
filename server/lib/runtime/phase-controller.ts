@@ -5003,7 +5003,9 @@ async function advanceSessionInner(
               spineIntegrityResult: failRecord,
               spineIntegrityHistory: [...errSpineHistory, failRecord],
             });
-          } catch (_) {}
+          } catch (spineUpdateErr) {
+            console.warn(`[SPINE-INTEGRITY] Session ${sessionId} phase ${currentPhase.id}: Failed to persist spineIntegrityResult to adaptive intelligence — error will not be visible in admin:`, spineUpdateErr instanceof Error ? spineUpdateErr.message : String(spineUpdateErr));
+          }
         } else {
           console.warn(`[SPINE-INTEGRITY] Session ${sessionId} phase ${currentPhase.id}: Integrity check error on optional phase (fail-open) — ${spineErrMsg.slice(0, 200)}`);
         }
@@ -5236,7 +5238,9 @@ async function advanceSessionInner(
               semanticValidationResult: semFailRecord,
               semanticValidationHistory: [...errSemHistory, semFailRecord],
             });
-          } catch (_) {}
+          } catch (semUpdateErr) {
+            console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhase.id}: Failed to persist semanticValidationResult to adaptive intelligence — error will not be visible in admin:`, semUpdateErr instanceof Error ? semUpdateErr.message : String(semUpdateErr));
+          }
         } else {
           console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhase.id}: Verification error on optional phase (fail-open) — ${semErrMsg.slice(0, 200)}`);
         }
@@ -5333,7 +5337,9 @@ async function advanceSessionInner(
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
               skipRecords: [...existingSkips, ...terminalSkipRecords],
             });
-          } catch (_) {}
+          } catch (termUpdateErr) {
+            console.warn(`[PHASE-CONTROLLER] Session ${sessionId} phase ${currentPhase.id}: Failed to persist terminal exit skipRecords to adaptive intelligence — skip audit trail incomplete:`, termUpdateErr instanceof Error ? termUpdateErr.message : String(termUpdateErr));
+          }
           await storage.createAuditLog({
             sessionId,
             action: "terminal_exit_triggered",
