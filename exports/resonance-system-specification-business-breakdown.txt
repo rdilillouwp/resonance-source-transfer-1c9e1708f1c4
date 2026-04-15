@@ -1,0 +1,948 @@
+================================================================================
+RESONANCE PROTOCOL — FULL SYSTEM SPECIFICATION & BUSINESS BREAKDOWN
+Urban Wolf Execution Protocol
+April 2026 | Internal Document
+================================================================================
+
+This document is written for: investors, potential acquirers, strategic
+partners, and licensing conversations. It is not marketing material.
+All architecture claims are grounded in the actual codebase.
+
+
+================================================================================
+SECTION 1: FINANCIAL BREAKDOWN
+================================================================================
+
+────────────────────────────────────────────────────────────────────────────────
+1A. WHAT IS THIS SYSTEM WORTH?
+────────────────────────────────────────────────────────────────────────────────
+
+VALUATION RANGE (pre-revenue, April 2026)
+
+  IP-Only Acquisition:              $2,000,000 – $8,000,000
+  Full Product + Team Acquisition:  $8,000,000 – $28,000,000
+  Strategic Premium (regulated):   $12,000,000 – $45,000,000
+
+These ranges are derived from three inputs:
+  1. Replacement cost — the estimated engineering effort to rebuild the
+     Execution Governor, IDM Gate, hash-chain integrity system, and ADES
+     Containment independently. Estimated at 18–36 months of senior
+     engineering time (2–4 engineers). At market rates, this represents
+     $1.5M–$4M in pure labor to replicate, without the architectural
+     knowledge.
+
+  2. Comparable acquisitions — Contextual AI ($80M Series A), Sana Labs
+     ($40M Series B), Govini ($50M–$150M), and Primer AI ($110M Series C)
+     establish the valuation floor for structured AI reasoning systems with
+     provenance tracking. RESONANCE is at an earlier stage, warranting a
+     discount, but occupies a defensible category.
+
+  3. Strategic premium — for a regulated-sector acquirer (legal-tech,
+     financial services, defense contractor) that needs a compliance-ready,
+     auditable AI decision layer, the system's Decision Certificate
+     architecture and hash-chain audit trail represent a direct shortcut
+     past 12–18 months of internal compliance engineering.
+
+WHY THIS COMMANDS A PREMIUM
+
+  Most AI decision tools are wrappers: they call an LLM, format the output,
+  and display it. RESONANCE is a runtime — a typed, enforced, auditable
+  execution environment for AI reasoning. It does not produce AI output; it
+  produces certified AI decisions with cryptographic provenance. This is a
+  fundamentally different category and a significantly higher-value product
+  in any regulated or risk-sensitive market.
+
+────────────────────────────────────────────────────────────────────────────────
+1B. COMPONENT-LEVEL VALUE BREAKDOWN
+────────────────────────────────────────────────────────────────────────────────
+
+COMPONENT                         STANDALONE VALUE    NOTES
+─────────────────────────────────────────────────────────────────────────────
+Execution Governor                $500K – $2M         Core routing + tier
+  (GovernorTier classifier,                           enforcement engine;
+  per-tier phase budgets,                             most defensible
+  hard override rules)                                standalone component
+
+Deterministic Cognition Pipeline  $400K – $1.5M       9-step reasoning engine
+  (hypothesis gen, adversarial                        with typed commit tokens;
+  challenge, uncertainty map,                         most engineering depth
+  consequence simulation)
+
+Hash-Chain Step Integrity         $300K – $1M         Cryptographic provenance
+  (versioned hash computation,                        for every reasoning step;
+  canonical serialization,                            direct regulatory value
+  chain verification)
+
+Decision Certificate Generation   $300K – $1M         Tamper-evident output
+  (five-step certificate chain,                       credential; enables
+  validator gate, idempotency)                        compliance workflows
+
+ADES Containment System           $300K – $800K       Output enforcement layer;
+  (7-class taxonomy, delivery                         reduces AI safety
+  gate, diagnostic scanning)                          engineering cost
+
+IDM Gate                          $200K – $600K       Pre-execution inevitability
+  (four-criteria AND gate,                            routing; hard to replicate
+  route injection)                                    without full context
+
+Route Family Registry             $150K – $500K       Locked 5-family session
+  (phase category allowlists,                         routing with contamination
+  contamination enforcement)                          enforcement
+
+Behavioral Resonance Tracking     $100K – $400K       Cross-session behavioral
+  (cross-run drift detection,                         drift detection;
+  symbolic pattern consolidation)                     governance health signal
+
+Full Architecture + Codebase      SIGNIFICANT         106+ runtime modules,
+  (all 9 proprietary systems      MULTIPLIER          integration, API layer,
+  as a unified runtime)                               frontend — much more
+                                                      valuable as a system
+                                                      than as parts
+
+────────────────────────────────────────────────────────────────────────────────
+1C. REVENUE MODEL POSSIBILITIES
+────────────────────────────────────────────────────────────────────────────────
+
+PRICING TIER STRUCTURE
+
+  INDIVIDUAL — $49/month
+    What you get: Full decision analysis runs, standard + deep routes,
+    session history, Decision Certificate download, 25 runs/month
+    Who buys it: Freelancers, consultants, entrepreneurs facing high-stakes
+    personal or business decisions
+
+  PROFESSIONAL — $149/month
+    What you get: Unlimited runs, all route families, API access (500 calls),
+    audit export, priority processing, team workspace (up to 5 users)
+    Who buys it: Agencies, analysts, legal professionals, financial advisors
+
+  ENTERPRISE — $2,000 – $15,000/month (contract)
+    What you get: Full API, custom routing configuration, compliance export,
+    SOC 2 / audit-ready certificate chain, SLA, dedicated support,
+    custom route family definitions
+    Who buys it: Law firms, financial institutions, risk management teams,
+    defense contractors, regulated healthcare organizations
+
+API MONETIZATION
+
+  Per-Decision API (on-demand):
+    Express route: $0.25/call
+    Standard route: $0.75/call
+    Deep route: $1.50/call
+    Ethics route: $2.00/call (10-phase execution)
+    Volume discounts at 10K, 100K, 1M+ calls/month
+
+  Certificate Export:
+    Decision Certificate (JSON + signature): $0.10 per certificate
+    Batch export (100+): $0.05 per certificate
+
+  Custom Routing API:
+    Enterprise negotiated: $0.50 – $2.00/call based on volume
+
+ENTERPRISE LICENSING
+
+  White-label licensing: $50K–$200K/year + per-seat
+  OEM integration (embedding RESONANCE runtime in a partner product):
+    Negotiated; typically revenue share 15–25% of partner's AI product revenue
+  Data + Insights (anonymized pattern data, aggregated behavioral drift):
+    $10K–$50K/year for analytics subscriptions (large enterprises)
+
+GROSS MARGIN ANALYSIS
+
+  Cost per decision run (at scale):
+    AI API calls (gpt-4o-mini for most phases, gpt-4o for synthesis):
+      Express route: ~$0.02–$0.05
+      Standard route: ~$0.08–$0.15
+      Deep/Ethics route: ~$0.20–$0.45
+    Infrastructure per call: ~$0.005–$0.02
+
+  Gross margin by tier:
+    Individual ($49/month, 25 runs avg cost ~$1.50):  ~97% gross margin
+    Professional ($149/month, ~60 runs avg cost ~$6):  ~96% gross margin
+    Enterprise API ($1.00/call avg, cost ~$0.15):      ~85% gross margin
+    Per-decision API ($0.75, cost ~$0.12):             ~84% gross margin
+
+  NOTE: These margins assume current API pricing. They will improve as
+  open-source models (Llama, Mistral) are integrated as provider alternatives.
+
+────────────────────────────────────────────────────────────────────────────────
+1D. COST VS PROFIT ANALYSIS
+────────────────────────────────────────────────────────────────────────────────
+
+ALREADY INVESTED
+
+  Engineering: Estimated 24–36 months of senior engineering (AI systems,
+  full-stack, protocol architecture). At $120–$150K/year senior engineer
+  equivalent: $240K–$450K in labor already invested.
+
+  IP: Provisional patent filed May 2025 (#63/804,085). Utility application
+  in preparation (deadline May 12, 2026). Patent legal costs: $15K–$40K.
+
+  Infrastructure: AWS/Render hosting, PostgreSQL, OpenAI API budget during
+  development. Estimated: $5K–$20K to date.
+
+  Total investment to date: estimated $260K–$510K
+
+REPLACEMENT COST (build-from-scratch by third party)
+
+  To replicate the full system from scratch (without knowledge transfer):
+  2–4 senior AI engineers + 1 architect × 18–36 months = $1.5M–$4M
+  This is the floor for any IP-only acquisition negotiation.
+
+OPERATING COST PROJECTIONS
+
+  At 1,000 active users (mixed Individual/Pro):
+    AI API costs: ~$3,000–$8,000/month
+    Infrastructure: ~$500–$1,500/month
+    Total OpEx: ~$3,500–$9,500/month
+    Revenue (blended $80/user ARPU): ~$80,000/month
+    Net: ~$70,000–$76,500/month margin
+
+  At 10,000 active users (mixed Individual/Pro/Enterprise):
+    AI API costs: ~$20,000–$60,000/month
+    Infrastructure: ~$5,000–$15,000/month
+    Customer support + ops: ~$10,000–$20,000/month
+    Total OpEx: ~$35,000–$95,000/month
+    Revenue (blended $120/user ARPU): ~$1,200,000/month
+    Net: ~$1,100,000–$1,165,000/month margin
+
+  At enterprise adoption (50 enterprise clients @ $5K/month average):
+    AI API costs: ~$30,000–$80,000/month
+    Infrastructure: ~$10,000–$25,000/month
+    Support + CSM: ~$30,000–$50,000/month
+    Total OpEx: ~$70,000–$155,000/month
+    Revenue: ~$250,000/month
+    Net: ~$95,000–$180,000/month margin
+
+────────────────────────────────────────────────────────────────────────────────
+1E. ACQUISITION VALUE
+────────────────────────────────────────────────────────────────────────────────
+
+WHO WOULD ACQUIRE THIS AND WHY
+
+  LEGAL-TECH PLATFORMS (Clio, Relativity, Lexis Nexis, Thomson Reuters)
+    Why: Decision certificate generation, hash-chain audit trail, and ethics
+    routing map directly onto legal due diligence, contract risk analysis,
+    and litigation strategy workflows. The structured AI output with
+    provenance is directly deployable in legal practice without additional
+    compliance engineering.
+    Estimated acquisition range: $12M–$35M (strategic premium)
+    Why buy vs. build: 18–36 months faster to market; patent protection in progress
+
+  FINANCIAL SERVICES / REGTECH (Palantir, Refinitiv, Bloomberg)
+    Why: Auditable AI decision systems are a direct compliance requirement
+    under EU AI Act and SEC governance frameworks. The Decision Certificate
+    and hash-chain integrity system are exactly what a financial services
+    firm needs to demonstrate AI decision accountability.
+    Estimated acquisition range: $15M–$45M (strategic)
+    Why buy vs. build: Regulatory urgency compresses time-to-decision
+
+  ENTERPRISE AI INFRASTRUCTURE (Anthropic, Cohere, Mistral)
+    Why: An enterprise AI company needs a governance and orchestration layer
+    above their base models. RESONANCE is a runtime that sits between the
+    model and the user, enforcing structured reasoning and auditability.
+    Estimated acquisition range: $8M–$25M (technology acquisition)
+    Why buy vs. build: Acquihire + protocol architecture adds enterprise
+    governance capability to model-only product
+
+  MANAGEMENT CONSULTING / ADVISORY TECH (McKinsey, Bain, Deloitte AI)
+    Why: Decision analysis is the core consulting product. A certified,
+    auditable AI decision system deployed at scale replaces junior analyst
+    work while maintaining explainability and audit readiness.
+    Estimated acquisition range: $10M–$30M (product + team)
+    Why buy vs. build: Internal AI teams exist but protocol architecture
+    depth is rare; acquisition is faster than internal development
+
+  STRATEGIC PREMIUM SCENARIO:
+    An acquirer facing a specific regulatory deadline (e.g., EU AI Act
+    compliance by August 2026) who needs a working auditable AI decision
+    layer immediately could justify the top of the strategic range ($35M–$45M)
+    as the cost of building it internally would be higher and slower.
+
+
+================================================================================
+SECTION 2: WHAT MAKES THIS SYSTEM UNIQUE
+================================================================================
+
+────────────────────────────────────────────────────────────────────────────────
+THE NON-OBVIOUS INNOVATIONS
+────────────────────────────────────────────────────────────────────────────────
+
+INNOVATION 1: MULTI-DIMENSIONAL EXECUTION GOVERNANCE
+(Not just routing — enforced resource allocation per input)
+
+  Standard AI systems route inputs to a model and return output. RESONANCE
+  routes inputs through a five-dimensional classifier that computes a
+  GovernorTier (LOW/MEDIUM/HIGH) based on:
+    - Input length (character count)
+    - Constraint density (number of decision constraints identified)
+    - Entity count (named entities in the input)
+    - Ambiguity signal (detected ambiguous language)
+    - Domain risk flag (detected domain-specific risk keywords)
+
+  This tier assignment then gates per-phase execution budgets: how many
+  LLM calls are allowed, how long each phase can run, what synthesis
+  policy applies. A LOW-tier input gets a lean, fast execution path. A
+  HIGH-tier input gets the full 21-phase pipeline with deeper reasoning.
+
+  WHY COMPETITORS CANNOT EASILY REPLICATE:
+  Routing complexity is common (OpenAI has routing between 4o and 4o-mini).
+  But the five-dimensional weighted scoring system, the per-tier phase budget
+  enforcement, and the hard override rules (domain flags that bypass tier
+  assignment) are a proprietary architecture. It requires deep knowledge of
+  both the reasoning pipeline and the economics of AI calls to tune correctly.
+
+INNOVATION 2: PRE-EXECUTION INEVITABILITY GATE
+(Not just speed routing — structural certainty detection)
+
+  The IDM Gate evaluates whether a decision has already been determined by
+  the structure of the input — before any reasoning begins. If four criteria
+  are simultaneously satisfied:
+    - One constraint dominates over all others
+    - A non-recoverable downside is present
+    - Time sensitivity exists
+    - The input is a decision request (not an analysis request)
+  ...then the system bypasses the full reasoning pipeline, injects a minimal
+  route, and activates behavioral exemptions across subsystems.
+
+  This is not a speed optimization. It is a structural insight: some
+  decisions have already been made by the time the user articulates them.
+  Running a 21-phase pipeline on those inputs is waste. The IDM Gate detects
+  and handles that class of input as a first-class routing case.
+
+  WHY COMPETITORS CANNOT EASILY REPLICATE:
+  The four-criteria AND gate with LLM-assisted criterion extraction, the
+  post-execution family-breach enforcement, and the behavioral exemption
+  system are tightly coupled. Replicating any one component without the
+  others produces incorrect behavior. The fail-safe default (LLM failure →
+  IDM inactive, full pipeline runs) is a safety property that requires
+  deliberate architectural design.
+
+INNOVATION 3: CRYPTOGRAPHIC REASONING PROVENANCE
+(Not just logging — tamper-evident chain of reasoning)
+
+  Every phase execution in the RESONANCE pipeline produces a step hash:
+    H(n) = SHA-256( H(n-1) || phase_id || canonical(inputs) || canonical(output) )
+
+  Where canonical() is a deterministic, deep-sorted JSON serialization that
+  produces the same hash regardless of key ordering. The chain is versioned
+  (V1–V4), backward-compatible, and can be independently verified.
+
+  This is not a log. Logs can be altered after the fact. A hash chain
+  cannot be altered at step N without invalidating all hashes from N onward.
+  This produces a cryptographic audit trail for every AI reasoning step that
+  any third party can verify.
+
+  WHY COMPETITORS CANNOT EASILY REPLICATE:
+  Building a hash chain is straightforward engineering. The hard part is:
+  (a) defining a canonical serialization for structured AI outputs that is
+  stable across versions, (b) maintaining backward-compatible verification
+  across V1–V4 hash computation variants, and (c) integrating the hash chain
+  into a live multi-phase execution pipeline without introducing performance
+  bottlenecks. The RESONANCE implementation has solved all three.
+
+INNOVATION 4: THREE-STATE DECISION CERTIFICATION
+(Not pass/fail — a structured quality gradient with provenance)
+
+  RESONANCE produces one of three certification states for every completed
+  session:
+    CERTIFIED — all validators passed, full reasoning chain intact, Decision
+                Certificate issued with five-step hash chain
+    PROVISIONAL — session completed but one or more quality gates degraded;
+                  output delivered with explicit quality qualification
+    FAILED — session did not meet minimum integrity thresholds; hard withhold
+             enforced; diagnostic information returned instead of output
+
+  Each state is determined by a precedence-ordered evaluation chain, not by
+  a single numeric threshold. A FAILED state from a specific gate class
+  overrides any numeric pass score. A CERTIFIED state requires all five
+  certification validators to pass sequentially.
+
+  WHY THIS MATTERS:
+  Most AI systems return confidence scores. Confidence scores are not
+  accountability mechanisms — they are not auditable, not verifiable, and
+  not meaningful in a legal or compliance context. A Decision Certificate
+  with a cryptographic signature and a defined certification state is.
+
+INNOVATION 5: OUTPUT CONTAINMENT SYSTEM
+(Not filtering — categorical enforcement with delivery gating)
+
+  The ADES (Adaptive Decision Enforcement System) enforces a seven-class
+  artifact taxonomy before any output is delivered:
+    EXECUTABLE — can be directly acted upon
+    ANALYTICAL — analysis for human review
+    ADVISORY — recommendation with human oversight required
+    EDUCATIONAL — information without decision authority
+    CREATIVE — non-decision output
+    DIAGNOSTIC — system diagnostic output (never user-deliverable)
+    WITHHELD — output blocked; reason code returned
+
+  Each class has a delivery gate: DIAGNOSTIC class output is categorically
+  blocked from delivery regardless of content. WITHHELD class output returns
+  a structured reason code (from an enumerated set) instead of content.
+  This is not a content filter — it is a typed output enforcement system.
+
+  WHY COMPETITORS CANNOT EASILY REPLICATE:
+  Output safety in most AI systems is implemented as content moderation
+  (keyword filtering, embedding similarity checks). The ADES approach —
+  categorical class assignment with hard delivery gates — is architecturally
+  different and produces predictable, auditable behavior rather than
+  probabilistic filtering.
+
+────────────────────────────────────────────────────────────────────────────────
+WHY THE TOTAL SYSTEM IS MORE DEFENSIBLE THAN ANY INDIVIDUAL COMPONENT
+────────────────────────────────────────────────────────────────────────────────
+
+  Each innovation above can theoretically be replicated in isolation. The
+  competitive moat comes from their integration:
+
+  - The Execution Governor decides the tier
+  - The IDM Gate may override the tier entirely
+  - The Route Family Registry selects the legal route family for execution
+  - Each phase produces a step hash added to the chain
+  - The ADES Containment system gates each phase output
+  - The Deterministic Cognition Pipeline runs within the selected route
+  - The Decision Certificate Generator produces the final certified artifact
+  - Behavioral Resonance Tracking monitors for drift across sessions
+
+  A competitor must replicate all eight systems and integrate them correctly
+  to produce a functionally equivalent system. Each system has non-obvious
+  design choices (fail-safe defaults, bidirectional enforcement, canonical
+  serialization) that are only visible in the implementation, not in any
+  public literature.
+
+
+================================================================================
+SECTION 3: SYSTEM ARCHITECTURE
+================================================================================
+
+────────────────────────────────────────────────────────────────────────────────
+FOR A NON-TECHNICAL PERSON
+────────────────────────────────────────────────────────────────────────────────
+
+Think of RESONANCE as a court reporter for AI decisions — but the court
+reporter also serves as the bailiff, the judge's clerk, and the archivist.
+
+When you submit a decision question, the system does not simply ask an AI
+and show you the answer. Instead, it:
+
+  1. READS your question carefully and decides how much analysis it deserves
+     (a simple binary decision gets a fast track; a complex, irreversible
+     decision gets the full treatment)
+
+  2. CHECKS whether the decision is actually already determined by the facts
+     you've provided — if yes, it takes a shortcut because the full analysis
+     would just confirm what is already structurally inevitable
+
+  3. ASSIGNS your question to a reasoning track (standard analysis, deep
+     analysis, ethics-focused, creative exploration, etc.)
+
+  4. RUNS your question through up to 21 sequential reasoning phases, each
+     with a specific job: identifying constraints, building hypotheses,
+     challenging those hypotheses, mapping uncertainty, simulating
+     consequences, and synthesizing a final answer
+
+  5. STAMPS every reasoning step with a cryptographic signature so that
+     anyone can verify, after the fact, that the reasoning chain has not
+     been altered
+
+  6. GRADES the final output and assigns it one of three states:
+     CERTIFIED (everything passed), PROVISIONAL (some quality issues),
+     or FAILED (does not meet minimum standards — withheld)
+
+  7. DELIVERS a Decision Certificate: a structured, tamper-evident document
+     containing the certified answer, the reasoning trace, and the
+     cryptographic proof chain
+
+What you receive is not just an AI answer. It is a verifiable AI decision
+with a documented reasoning process.
+
+────────────────────────────────────────────────────────────────────────────────
+FOR A DEVELOPER OR ENGINEER
+────────────────────────────────────────────────────────────────────────────────
+
+RUNTIME OVERVIEW
+
+  106+ TypeScript modules organized into:
+    - Core runtime: execution-governor, cognitive-router, phase-executor
+    - Integrity layer: proof/step-hash, decision-certificate-generator,
+      decision-validity-certifier
+    - Containment: ades-containment, delivery-gate, deep-shield
+    - Cognition: deterministic-cognition, cognitive-model-builder,
+      adversarial-challenge, consequence-simulation
+    - Route authority: route-families, decision-route-authority
+    - Behavioral: cross-run-pattern-engine, emergence-detector
+    - Output: output-bundle-assembler, decision-serializers, canonical-shell
+
+EXECUTION FLOW
+
+  1. Input received → Execution Governor scores 5 dimensions → GovernorTier assigned
+  2. GovernorTier passed to IDM Gate → 4-criteria AND evaluation (LLM-assisted)
+  3. If IDM fires → minimal route injected, behavioral exemptions activated
+  4. If IDM inactive → Route Family Registry assigns session to route family
+     (based on input classification and governor profile)
+  5. Phase sequence constructed from route family's allowed phase categories
+     + mandatory phases (cannot be skipped)
+  6. Phase executor runs each phase:
+     - Phase called → LLM response → ADES containment check → step hash computed
+     - Hash appended to chain: H(n) = SHA-256(H(n-1) || phaseId || canonical(in, out))
+     - Decision state updated with phase output delta
+     - Corruption detector evaluates for domain/task-type corruption
+     - If corrupt → retry with context; if unrecoverable → phase marked failed
+  7. Post-execution: Route Authority validates no forbidden families executed
+  8. Deterministic Cognition Pipeline runs (within execution):
+     - Problem model extraction → hypothesis generation (min. 2 required)
+     - Hypothesis scoring (4 dimensions) → adversarial challenge
+     - Score-gap threshold enforcement → certified or degraded selection
+  9. Synthesis phase executes → output assembled by OutputBundleAssembler
+  10. ADES containment final check → delivery gate evaluation
+  11. Decision Certificate Generator: 5-validator sequential gate
+      → if all pass → CERTIFIED + certificate hash issued
+      → if any fail → PROVISIONAL or FAILED + reason code
+  12. Behavioral Resonance Tracking runs async → cross-run features stored
+  13. Response delivered: canonical shell (CORE_READ, FULL_ANALYSIS,
+      CONFIDENCE, DEEP_VIEW) + certification state + certificate hash
+
+ROUTE FAMILIES (5 locked families)
+
+  STANDARD — general decision analysis (full phase set)
+  DEEP — extended analysis with additional cognition phases
+  CREATIVE — includes symbolic interpretation phases; excludes decision phases
+  ETHICS — 10-phase ethics-specific graph; reversal threshold mapping mandatory
+  EXPRESS — IDM-gate activated; minimal phase set; fastest execution
+
+CERTIFICATION STATES
+
+  CERTIFIED — all 5 certification validators passed; certificate hash issued
+  PROVISIONAL — session completed; one or more quality gates degraded
+  FAILED — hard withhold enforced; diagnostic output only
+
+HASH CHAIN SPECIFICATION
+
+  Genesis hash: SHA-256("RESONANCE-GENESIS-" || sessionId)
+  Step hash V4: SHA-256(prevHash || phaseId || sortedJson(inputs) || sortedJson(output))
+  Verification: deterministic; any phase output change breaks subsequent hashes
+  Backward compatibility: V1–V4 computation variants supported
+
+
+================================================================================
+SECTION 4: INDUSTRIES THAT WOULD PAY FOR THIS
+================================================================================
+
+────────────────────────────────────────────────────────────────────────────────
+PRIMARY MARKETS
+────────────────────────────────────────────────────────────────────────────────
+
+LEGAL SERVICES & LAW FIRMS
+
+  Use case: Legal risk analysis for major contract decisions, litigation
+  strategy evaluation, regulatory compliance decisions, M&A diligence.
+
+  Why they need it: Legal decisions require documented reasoning, not just
+  an AI opinion. A Decision Certificate with cryptographic provenance is
+  directly usable in a legal context. The Ethics route family maps directly
+  onto legal ethics analysis. The hash-chain audit trail satisfies discovery
+  obligations.
+
+  What they would pay: $2,000–$15,000/month per firm. Large firms (AmLaw 100)
+  could justify $20,000–$50,000/month for full-team access and API integration.
+
+  Willingness to pay: HIGH. Legal billing rates mean even $5,000/month is
+  justified if it saves 10 hours of junior associate time.
+
+FINANCIAL SERVICES & RISK MANAGEMENT
+
+  Use case: Investment decision analysis, risk model documentation,
+  regulatory audit trail for AI-assisted decisions, credit underwriting
+  justification.
+
+  Why they need it: EU AI Act, SEC guidance on AI model governance, and
+  Basel IV risk management frameworks all require that AI-assisted decisions
+  be explainable and auditable. RESONANCE's audit chain meets this
+  requirement out of the box.
+
+  What they would pay: $5,000–$25,000/month for compliance use cases.
+  API-based (per-decision) for high-volume scenarios: $0.50–$2.00/call
+  at significant volume. Large financial institutions: enterprise licensing
+  at $100K–$500K/year.
+
+  Willingness to pay: HIGH. Regulatory compliance cost avoidance justifies
+  significant spend; the alternative is internal development.
+
+MANAGEMENT CONSULTING & ADVISORY
+
+  Use case: Due diligence support, strategic option analysis, board-level
+  decision documentation, scenario modeling.
+
+  Why they need it: Consulting firms bill $300–$800/hour. If RESONANCE
+  can augment or replace junior analyst work on structured analysis tasks,
+  the ROI is immediate. The certified output format maps onto client
+  deliverable standards.
+
+  What they would pay: $500–$5,000/month per consultant or team.
+  Enterprise licensing for firms: $200K–$2M/year.
+
+  Willingness to pay: HIGH IF the output quality is demonstrably superior
+  to current AI tools. The certified format is a differentiated deliverable.
+
+────────────────────────────────────────────────────────────────────────────────
+SECONDARY MARKETS
+────────────────────────────────────────────────────────────────────────────────
+
+HEALTHCARE DECISION SUPPORT
+
+  Use case: Clinical pathway decision documentation, treatment option
+  analysis, administrative compliance decisions.
+
+  Why they need it: HIPAA, FDA guidance on clinical AI, and malpractice
+  liability all incentivize documented AI reasoning. A CERTIFIED decision
+  with provenance reduces documentation liability.
+
+  What they would pay: $1,000–$10,000/month per institution.
+  Willingness to pay: HIGH for compliance use cases; MEDIUM for clinical
+  decision support until FDA clearance pathways are established.
+
+ENTERPRISE HR & PEOPLE ANALYTICS
+
+  Use case: Hiring decision documentation, performance review analysis,
+  compensation equity analysis, restructuring decision support.
+
+  Why they need it: EEOC guidance and emerging EU AI Act employment
+  provisions require documentation of AI-assisted employment decisions.
+
+  What they would pay: $500–$5,000/month per enterprise client.
+  Willingness to pay: MEDIUM-HIGH for regulated employment decisions.
+
+DEFENSE & INTELLIGENCE CONTRACTORS
+
+  Use case: Procurement decision analysis, threat assessment documentation,
+  resource allocation justification.
+
+  Why they need it: Government contracting requires documented decision
+  rationale. Classified environment versions would need additional
+  engineering, but the architecture is compatible.
+
+  What they would pay: $500K–$5M government contract range.
+  Willingness to pay: HIGH once FedRAMP or equivalent certification obtained.
+
+CREATIVE AGENCIES & CONTENT PLATFORMS
+
+  Use case: Brand decision analysis (campaign direction, messaging,
+  audience targeting), IP strategy decisions.
+
+  Why they need it: Lower regulatory pressure, but the quality and depth
+  of analysis is differentiated from standard AI tools.
+
+  What they would pay: $200–$2,000/month.
+  Willingness to pay: MEDIUM. Price-sensitive; needs strong product
+  differentiation vs. ChatGPT/Claude direct access.
+
+
+================================================================================
+SECTION 5: TARGET USERS
+================================================================================
+
+────────────────────────────────────────────────────────────────────────────────
+INDIVIDUAL USERS
+────────────────────────────────────────────────────────────────────────────────
+
+PROFILE: High-Stakes Individual Decision-Maker
+
+  WHO: Entrepreneurs, freelance consultants, independent investors,
+  attorneys in solo/small practices, medical professionals (personal use)
+
+  PAIN POINTS:
+    - Current AI tools give opinions, not accountable analysis
+    - No way to document their AI-assisted reasoning for audit or reference
+    - No structured guarantee of reasoning quality
+    - Output varies unpredictably between sessions
+
+  WHAT THIS REPLACES:
+    - ChatGPT/Claude for decision analysis (unstructured, no provenance)
+    - Manual SWOT/decision frameworks (time-consuming, subjective)
+    - Hiring a consultant for a one-off analysis ($500–$5,000 per engagement)
+
+  WHY THEY SWITCH:
+    - The certified output format is meaningfully different — it is defensible
+    - The three-state result tells them how much to trust the analysis
+    - Session history with hash-chain lets them reference past reasoning
+
+  PRICE SENSITIVITY: Medium. Will pay $49–$149/month if the output quality
+  is demonstrably superior to what they can get for free.
+
+────────────────────────────────────────────────────────────────────────────────
+BUSINESS USERS
+────────────────────────────────────────────────────────────────────────────────
+
+PROFILE: Professional Analysts and Teams
+
+  WHO: Strategy consultants, financial analysts, risk managers, legal
+  associates, product managers at mature companies
+
+  PAIN POINTS:
+    - AI tools produce inconsistent output that must be manually validated
+    - No audit trail for AI-assisted work product
+    - Compliance and review processes require documented reasoning
+    - Team alignment on complex decisions requires a shared analysis framework
+
+  WHAT THIS REPLACES:
+    - Multiple AI tools stitched together manually
+    - Manual analysis frameworks (spreadsheets, slide decks)
+    - Expensive external consultation for structured analysis
+
+  WHY THEY SWITCH:
+    - The Decision Certificate is a shareable, citable analysis artifact
+    - PROVISIONAL/FAILED states reduce over-reliance on low-quality AI output
+    - API access allows embedding RESONANCE output in internal workflows
+
+  PRICE SENSITIVITY: Low-Medium at team level. $149–$500/month for a team
+  is justified if it improves analysis quality and reduces review overhead.
+
+────────────────────────────────────────────────────────────────────────────────
+ENTERPRISE CLIENTS
+────────────────────────────────────────────────────────────────────────────────
+
+PROFILE: Regulated-Industry Organizations
+
+  WHO: Financial institutions, law firms, healthcare systems, defense
+  contractors, government agencies
+
+  PAIN POINTS:
+    - AI governance requirements (EU AI Act, SEC guidance, HIPAA) require
+      documented, auditable AI reasoning
+    - Internal AI teams can build models but not governance infrastructure
+    - Regulatory risk of non-compliant AI deployment is significant
+
+  WHAT THIS REPLACES:
+    - Internal AI governance engineering (12–24 months, $500K–$2M cost)
+    - Manual documentation of AI-assisted decisions
+    - Off-the-shelf compliance tools that don't integrate with AI reasoning
+
+  WHY THEY SWITCH:
+    - RESONANCE is compliance-ready by design — the audit chain and
+      Decision Certificate are the compliance mechanism, not an add-on
+    - Integration time is measured in weeks, not months
+    - The three-state certification provides a risk-tiered output that
+      maps onto enterprise risk management frameworks
+
+  PRICE SENSITIVITY: Low. A $50K–$200K/year enterprise contract is
+  trivial compared to the alternative cost of internal development or
+  regulatory penalties.
+
+
+================================================================================
+SECTION 6: GO-TO-MARKET PLAN
+================================================================================
+
+────────────────────────────────────────────────────────────────────────────────
+PHASE 1: ESTABLISH CREDIBILITY (Months 1–6)
+────────────────────────────────────────────────────────────────────────────────
+
+  FOCUS: Get 50–200 high-signal early adopters. Not mass users — analysts,
+  lawyers, and consultants who will give real feedback on the decision
+  quality and use the certified output in real workflows.
+
+  CHANNELS:
+    - Direct outreach to legal and financial professional networks
+    - Targeted LinkedIn content showing CERTIFIED vs PROVISIONAL decision
+      comparison (concrete, visual demonstration of the difference)
+    - ProductHunt launch for visibility — not the main growth driver
+    - 3–5 pilot programs with small professional service firms at $0 cost
+      in exchange for case studies and testimonials
+
+  MESSAGING: "AI decisions you can actually defend."
+    - Not: "AI that helps you decide"
+    - Yes: "Certified AI analysis with a documented reasoning trail"
+
+  AVOID: Broad consumer marketing. The product is too complex and the
+  use case too specific for broad-audience growth at this stage.
+
+────────────────────────────────────────────────────────────────────────────────
+PHASE 2: AUTHORITY POSITIONING (Months 4–12)
+────────────────────────────────────────────────────────────────────────────────
+
+  FOCUS: Become the recognized name for auditable AI decision analysis
+  in legal-tech and financial services communities.
+
+  CHANNELS:
+    - Write for legal-tech and fintech publications about AI accountability
+    - Conference talks at RegTech, LegalTech (ILTACON, Legalweek) events
+    - Partner with a law school or business school for research collaboration
+    - Patent filing (in progress) as credibility signal in B2B conversations
+
+  CONTENT STRATEGY:
+    - Publish comparison analysis: RESONANCE Decision Certificate vs.
+      ChatGPT analysis for the same input. Show specific, concrete
+      differences in reasoning quality and accountability.
+    - Publish framework: "The three questions every AI-assisted decision
+      should answer" (what did the AI consider, what was it uncertain about,
+      can this reasoning be verified?)
+
+────────────────────────────────────────────────────────────────────────────────
+PHASE 3: SCALING CHANNELS (Months 9–18)
+────────────────────────────────────────────────────────────────────────────────
+
+  FOCUS: Convert authority into revenue. Self-serve product launch.
+  First enterprise pilots convert to contracts.
+
+  CHANNELS:
+    - Self-serve Individual and Professional tier launch with free trial
+    - API launch for developer early access (waitlist → general availability)
+    - Partnership with a legal-tech or compliance software company as a
+      distribution channel (embedded RESONANCE analysis in their product)
+
+  KEY METRIC: Enterprise pipeline. 5 signed enterprise pilots at $2K–$5K/month
+  is more valuable than 1,000 Individual subscribers at this stage.
+
+────────────────────────────────────────────────────────────────────────────────
+PHASE 4: ENTERPRISE DEALS (Months 15–30)
+────────────────────────────────────────────────────────────────────────────────
+
+  FOCUS: Anchor 3–5 enterprise contracts at $100K+/year. These contracts
+  validate the pricing model, provide stable ARR, and are the primary
+  data point in any acquisition conversation.
+
+  APPROACH:
+    - Direct enterprise sales to legal, financial services, healthcare
+    - Use case: "AI governance infrastructure" — not a decision tool,
+      an enterprise AI decision layer
+    - Professional services component: custom route family configuration,
+      compliance integration, SOC 2 certification
+
+
+================================================================================
+SECTION 7: PRODUCT PACKAGING
+================================================================================
+
+CORE PRODUCT: RESONANCE Decision Platform (Web)
+  - Session-based decision analysis with full pipeline
+  - Three-state certification (CERTIFIED / PROVISIONAL / FAILED)
+  - Decision Certificate generation and download
+  - Session history with hash-chain verification
+  - Standard, Deep, and Ethics route families available
+
+ADD-ON MODULES:
+  - RESONANCE Verify: standalone certificate verification tool (public-facing)
+    Free to verify; builds trust in the certification system
+  - RESONANCE API: per-call API for embedding in external workflows
+    Developer documentation, SDK (TypeScript/Python), rate limits by tier
+  - RESONANCE Audit Export: structured export of full session audit log
+    in JSON, PDF, and structured CSV formats for compliance workflows
+  - RESONANCE Behavioral Dashboard: cross-session behavioral drift
+    monitoring for enterprise accounts (powered by Behavioral Resonance
+    Tracking module)
+
+ENTERPRISE FEATURES:
+  - Custom route family configuration (enterprise-specific reasoning tracks)
+  - Single sign-on (SAML/OAuth)
+  - On-premise deployment option (for regulated environments)
+  - SLA and dedicated support
+  - White-label option (remove RESONANCE branding; custom domain)
+  - API usage analytics and cost management dashboard
+  - Bulk Decision Certificate generation for high-volume workflows
+
+API LAYER:
+  - REST API: POST /api/v1/decision → run, certificate, state
+  - WebSocket: streaming phase progress for long-running deep routes
+  - Verification endpoint: GET /api/v1/verify/:certificateHash
+  - Webhook support: on_certified, on_provisional, on_failed events
+
+
+================================================================================
+SECTION 8: FUTURE EXPANSION
+================================================================================
+
+WHAT THIS BECOMES AT SCALE
+
+────────────────────────────────────────────────────────────────────────────────
+SCENARIO 1: ENTERPRISE AI GOVERNANCE PLATFORM
+────────────────────────────────────────────────────────────────────────────────
+
+  At 200+ enterprise clients, RESONANCE becomes the AI governance layer
+  that sits between enterprise AI investments and regulated outputs. Every
+  AI-assisted decision in the enterprise passes through RESONANCE for
+  certification before delivery.
+
+  This is the Salesforce model for AI governance: not a tool, but an
+  infrastructure layer that becomes embedded in the enterprise stack.
+
+  Comparable: Palantir's position in government decision infrastructure.
+  Revenue at this scale: $20M–$100M ARR (200 enterprise clients at
+  $100K–$500K/year average contract).
+
+────────────────────────────────────────────────────────────────────────────────
+SCENARIO 2: AI DECISION INFRASTRUCTURE STANDARD
+────────────────────────────────────────────────────────────────────────────────
+
+  If RESONANCE's Decision Certificate format is adopted as an industry
+  standard (similar to how PCI-DSS became the standard for payment security),
+  the system becomes the certification authority for AI decisions in
+  regulated industries.
+
+  This requires regulatory engagement (EU AI Act working groups, NIST AI
+  RMF participation) and is a 3–5 year play. The payoff is that any
+  regulated-industry AI deployment that requires auditability must route
+  through RESONANCE-compatible certification.
+
+────────────────────────────────────────────────────────────────────────────────
+SCENARIO 3: DATA MOAT
+────────────────────────────────────────────────────────────────────────────────
+
+  At scale, RESONANCE accumulates:
+  - Behavioral patterns across thousands of decision sessions
+  - Cross-run symbolic pattern data (Behavioral Resonance Tracking)
+  - Domain-specific reasoning performance data (which route families
+    produce CERTIFIED vs. PROVISIONAL vs. FAILED for which input types)
+
+  This data is commercially valuable to:
+  - AI model developers seeking high-quality reasoning benchmarks
+  - Management consulting firms seeking decision pattern intelligence
+  - Insurance and risk management firms seeking decision risk profiling
+
+  The data moat compounds over time: the more sessions run through RESONANCE,
+  the more accurate the behavioral drift detection becomes, and the more
+  valuable the pattern intelligence.
+
+────────────────────────────────────────────────────────────────────────────────
+SCENARIO 4: OPEN PROTOCOL + PROPRIETARY TOOLING
+────────────────────────────────────────────────────────────────────────────────
+
+  Open-source the Decision Certificate format and hash-chain specification.
+  Build a verification ecosystem (anyone can verify a RESONANCE certificate).
+  Charge for the runtime that produces the certificates.
+
+  This is the Red Hat model: open standard, proprietary implementation.
+  The open standard drives adoption; the proprietary runtime drives revenue.
+
+
+================================================================================
+KNOWN WEAKNESSES (HONEST ASSESSMENT)
+================================================================================
+
+  1. NO CURRENT REVENUE: The system is pre-revenue. All financial projections
+     are estimates. Any acquirer or investor applies a significant discount
+     for this.
+
+  2. API DEPENDENCY: Core execution depends on OpenAI API. Cost volatility,
+     terms risk, and model quality drift are real risks. Multi-provider
+     support is partially implemented; full independence requires engineering.
+
+  3. GO-TO-MARKET IS UNPROVEN: The product has not been through a commercial
+     launch. The target markets (legal, financial services) have long sales
+     cycles (3–12 months) that require dedicated enterprise sales capacity.
+
+  4. COMPLEXITY RISK: The system is sophisticated enough that onboarding
+     non-technical users requires significant UX investment beyond the current
+     implementation. The three-state certification model, in particular, needs
+     clear user-facing explanation to be actionable, not confusing.
+
+  5. PATENT TIMELINE: Utility application must be filed by May 12, 2026.
+     Until patents are granted (18–36 months), IP protection is trade-secret
+     only. Disclosure during acquisition discussions requires NDA discipline.
+
+
+================================================================================
+END OF DOCUMENT
+================================================================================
+RESONANCE Protocol — Full System Specification & Business Breakdown
+Generated: April 15, 2026
