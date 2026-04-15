@@ -12765,22 +12765,48 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               return false;
             });
             if (wasMarked) {
+              // Track actual success of each sub-step so the final audit entry
+              // reflects real outcome — not an optimistic assumption.
               let restorationOutcome = "token_unmarked";
+              let quotaRestoreSucceeded = false;
+
               if (runUserSession?.accountId) {
-                await storage.addAccountRunBalance(runUserSession.accountId, 1).catch(err => {
-                  console.error(`[SPINE] Session ${session.id}: credit_restoration_failed — addAccountRunBalance (stage=${failedStage}, deliveryState=${deliveryState}):`, err);
-                  storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: failedStage, operation: "addAccountRunBalance", deliveryState, passedPhases: passedCount, totalPhases: totalCount, error: String(err) } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed:`, auditErr));
-                });
-                restorationOutcome = "quota_restored_account";
+                await storage.addAccountRunBalance(runUserSession.accountId, 1)
+                  .then(() => {
+                    quotaRestoreSucceeded = true;
+                    restorationOutcome = "quota_restored_account";
+                  })
+                  .catch(err => {
+                    restorationOutcome = "quota_restore_failed_account";
+                    console.error(`[SPINE] Session ${session.id}: credit_restoration_failed — addAccountRunBalance (stage=${failedStage}, deliveryState=${deliveryState}):`, err);
+                    storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: failedStage, operation: "addAccountRunBalance", deliveryState, passedPhases: passedCount, totalPhases: totalCount, error: String(err) } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed:`, auditErr));
+                  });
               } else if (runUserSession?.inviteCodeId) {
-                await storage.restoreRunCredits(runUserSession.inviteCodeId).catch(err => {
-                  console.error(`[SPINE] Session ${session.id}: credit_restoration_failed — restoreRunCredits (stage=${failedStage}, deliveryState=${deliveryState}):`, err);
-                  storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: failedStage, operation: "restoreRunCredits", deliveryState, passedPhases: passedCount, totalPhases: totalCount, error: String(err) } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed:`, auditErr));
-                });
-                restorationOutcome = "quota_restored_invite";
+                await storage.restoreRunCredits(runUserSession.inviteCodeId)
+                  .then(() => {
+                    quotaRestoreSucceeded = true;
+                    restorationOutcome = "quota_restored_invite";
+                  })
+                  .catch(err => {
+                    restorationOutcome = "quota_restore_failed_invite";
+                    console.error(`[SPINE] Session ${session.id}: credit_restoration_failed — restoreRunCredits (stage=${failedStage}, deliveryState=${deliveryState}):`, err);
+                    storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: failedStage, operation: "restoreRunCredits", deliveryState, passedPhases: passedCount, totalPhases: totalCount, error: String(err) } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed:`, auditErr));
+                  });
+              } else {
+                // No quota to restore — token unmark alone is sufficient.
+                quotaRestoreSucceeded = true;
+                restorationOutcome = "token_unmarked_only";
               }
-              console.log(`[PUBLIC RUN] Session ${session.id}: quota restored (stage=${failedStage}, deliveryState=${deliveryState}, restorationOutcome=${restorationOutcome})`);
-              await storage.createAuditLog({ sessionId: session.id, action: "credit_refund_granted", details: { stage: failedStage, deliveryState, passedPhases: passedCount, totalPhases: totalCount, restorationOutcome } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed (credit_refund_granted):`, auditErr));
+
+              // Emit a single authoritative outcome record — granted only if the
+              // full chain (token unmark + quota restore) actually succeeded.
+              if (quotaRestoreSucceeded) {
+                console.log(`[PUBLIC RUN] Session ${session.id}: credit_refund_granted (stage=${failedStage}, deliveryState=${deliveryState}, restorationOutcome=${restorationOutcome})`);
+                await storage.createAuditLog({ sessionId: session.id, action: "credit_refund_granted", details: { stage: failedStage, deliveryState, passedPhases: passedCount, totalPhases: totalCount, restorationOutcome } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed (credit_refund_granted):`, auditErr));
+              } else {
+                console.error(`[SPINE] Session ${session.id}: credit_refund_partial — token unmarked but quota restore failed (stage=${failedStage}, deliveryState=${deliveryState}, restorationOutcome=${restorationOutcome})`);
+                await storage.createAuditLog({ sessionId: session.id, action: "credit_refund_partial", details: { stage: failedStage, deliveryState, passedPhases: passedCount, totalPhases: totalCount, restorationOutcome } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed (credit_refund_partial):`, auditErr));
+              }
             }
           } else {
             console.log(`[PUBLIC RUN] Session ${session.id}: no refund — ${passedCount} phase(s) passed, deliveryState=${deliveryState} (stage=${failedStage})`);
