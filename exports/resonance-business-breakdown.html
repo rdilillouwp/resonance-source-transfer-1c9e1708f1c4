@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RESONANCE Protocol — Full System Specification & Business Breakdown</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --ink: #0f0f1a;
+    --navy: #1a1a2e;
+    --gold: #c5963a;
+    --gold-light: #e8b84b;
+    --gold-pale: #fdf6e8;
+    --white: #ffffff;
+    --off-white: #f8f9fc;
+    --border: #e2e8f0;
+    --text: #1a202c;
+    --muted: #64748b;
+    --certified: #059669;
+    --provisional: #d97706;
+    --failed: #dc2626;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: 'Inter', system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.7;
+    color: var(--text);
+    background: var(--off-white);
+  }
+
+  /* ── HERO ── */
+  .hero {
+    background: linear-gradient(135deg, #0f0f1a 0%, #1a1a2e 50%, #0d1b3e 100%);
+    color: var(--white);
+    padding: 72px 60px 60px;
+    position: relative;
+    overflow: hidden;
+  }
+  .hero::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+    background: repeating-linear-gradient(
+      90deg,
+      rgba(197,150,58,0.03) 0px, rgba(197,150,58,0.03) 1px,
+      transparent 1px, transparent 80px
+    );
+    pointer-events: none;
+  }
+  .hero-eyebrow {
+    font-size: 11px; font-weight: 600; letter-spacing: 3px;
+    text-transform: uppercase; color: var(--gold);
+    margin-bottom: 16px;
+  }
+  .hero h1 {
+    font-size: 42px; font-weight: 800; line-height: 1.15;
+    letter-spacing: -0.5px; margin-bottom: 10px;
+  }
+  .hero h1 span { color: var(--gold-light); }
+  .hero-sub {
+    font-size: 16px; color: rgba(255,255,255,0.55);
+    font-weight: 400; margin-bottom: 32px; letter-spacing: 0.3px;
+  }
+  .hero-meta {
+    display: flex; gap: 24px; flex-wrap: wrap;
+  }
+  .hero-tag {
+    font-size: 12px; font-weight: 500; letter-spacing: 1px;
+    text-transform: uppercase; color: rgba(255,255,255,0.45);
+    border: 1px solid rgba(255,255,255,0.12);
+    padding: 6px 14px; border-radius: 20px;
+  }
+  .hero-tag.gold { color: var(--gold); border-color: rgba(197,150,58,0.4); }
+
+  /* ── LAYOUT ── */
+  .container { max-width: 1020px; margin: 0 auto; padding: 0 40px; }
+
+  /* ── TOC ── */
+  .toc {
+    background: var(--navy); color: var(--white);
+    padding: 40px 60px;
+  }
+  .toc-title {
+    font-size: 11px; font-weight: 600; letter-spacing: 3px;
+    text-transform: uppercase; color: var(--gold);
+    margin-bottom: 20px;
+  }
+  .toc-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 8px 32px;
+  }
+  .toc a {
+    color: rgba(255,255,255,0.65); text-decoration: none;
+    font-size: 13px; font-weight: 500; transition: color 0.15s;
+    display: flex; align-items: center; gap: 8px; padding: 4px 0;
+  }
+  .toc a:hover { color: var(--gold-light); }
+  .toc-num {
+    font-size: 11px; font-weight: 600; color: var(--gold);
+    min-width: 24px;
+  }
+
+  /* ── SECTION ── */
+  .section {
+    padding: 64px 60px;
+    border-bottom: 1px solid var(--border);
+  }
+  .section:nth-child(even) { background: var(--white); }
+  .section:nth-child(odd) { background: var(--off-white); }
+
+  .section-eyebrow {
+    font-size: 11px; font-weight: 600; letter-spacing: 3px;
+    text-transform: uppercase; color: var(--gold);
+    margin-bottom: 10px;
+  }
+  .section-title {
+    font-size: 30px; font-weight: 800; color: var(--ink);
+    letter-spacing: -0.3px; margin-bottom: 8px; line-height: 1.2;
+  }
+  .section-lead {
+    font-size: 16px; color: var(--muted); margin-bottom: 40px;
+    max-width: 680px; line-height: 1.65;
+  }
+
+  .sub-title {
+    font-size: 13px; font-weight: 700; letter-spacing: 1.5px;
+    text-transform: uppercase; color: var(--muted);
+    margin: 40px 0 16px; padding-bottom: 10px;
+    border-bottom: 2px solid var(--border);
+  }
+
+  h4 {
+    font-size: 15px; font-weight: 700; color: var(--ink);
+    margin: 24px 0 8px;
+  }
+
+  p { margin-bottom: 14px; color: var(--text); }
+  ul, ol { padding-left: 20px; margin-bottom: 14px; }
+  li { margin-bottom: 6px; line-height: 1.65; }
+
+  code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12.5px; background: #f1f5f9;
+    padding: 2px 7px; border-radius: 4px; color: #334155;
+  }
+
+  /* ── VALUATION CARDS ── */
+  .val-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px;
+    margin: 24px 0;
+  }
+  .val-card {
+    border-radius: 12px; padding: 28px 24px;
+    border: 1px solid var(--border); background: var(--white);
+    position: relative; overflow: hidden;
+  }
+  .val-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0;
+    height: 4px;
+  }
+  .val-card.conservative::before { background: #94a3b8; }
+  .val-card.realistic::before { background: var(--gold); }
+  .val-card.strategic::before { background: linear-gradient(90deg, var(--gold), var(--certified)); }
+
+  .val-label {
+    font-size: 11px; font-weight: 600; letter-spacing: 1.5px;
+    text-transform: uppercase; color: var(--muted); margin-bottom: 10px;
+  }
+  .val-range {
+    font-size: 26px; font-weight: 800; color: var(--ink);
+    letter-spacing: -0.5px; margin-bottom: 6px; line-height: 1.1;
+  }
+  .val-scenario { font-size: 13px; color: var(--muted); }
+
+  /* ── COMPONENT TABLE ── */
+  .comp-table {
+    width: 100%; border-collapse: collapse; margin: 20px 0;
+    border-radius: 10px; overflow: hidden;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+  .comp-table th {
+    background: var(--navy); color: rgba(255,255,255,0.7);
+    font-size: 11px; font-weight: 600; letter-spacing: 1.5px;
+    text-transform: uppercase; padding: 14px 18px; text-align: left;
+  }
+  .comp-table td {
+    padding: 16px 18px; border-bottom: 1px solid var(--border);
+    font-size: 14px; vertical-align: top;
+  }
+  .comp-table tr:last-child td { border-bottom: none; }
+  .comp-table tr:nth-child(odd) td { background: rgba(248,249,252,0.5); }
+  .comp-table tr:nth-child(even) td { background: var(--white); }
+  .comp-table .comp-name { font-weight: 700; color: var(--ink); font-size: 14px; }
+  .comp-table .comp-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .comp-table .comp-val { font-weight: 700; color: var(--certified); white-space: nowrap; }
+  .comp-table .comp-val.high { color: var(--gold); }
+  .comp-table .comp-val.multiplier {
+    color: var(--ink); background: var(--gold-pale);
+    padding: 3px 8px; border-radius: 4px; font-size: 12px;
+  }
+
+  /* ── PRICING TIERS ── */
+  .tier-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin: 24px 0; }
+  .tier-card {
+    border-radius: 12px; border: 1px solid var(--border);
+    padding: 28px 24px; background: var(--white); position: relative;
+  }
+  .tier-card.featured {
+    border-color: var(--gold); background: var(--gold-pale);
+  }
+  .tier-featured-badge {
+    position: absolute; top: -1px; left: 50%; transform: translateX(-50%);
+    background: var(--gold); color: white; font-size: 10px; font-weight: 700;
+    letter-spacing: 1px; text-transform: uppercase;
+    padding: 4px 14px; border-radius: 0 0 8px 8px;
+  }
+  .tier-name { font-size: 12px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+  .tier-price { font-size: 32px; font-weight: 800; color: var(--ink); margin-bottom: 4px; }
+  .tier-period { font-size: 13px; color: var(--muted); margin-bottom: 18px; }
+  .tier-features { list-style: none; padding: 0; }
+  .tier-features li {
+    font-size: 13px; padding: 6px 0; border-bottom: 1px solid rgba(0,0,0,0.06);
+    display: flex; align-items: flex-start; gap: 8px; color: var(--text);
+  }
+  .tier-features li:last-child { border-bottom: none; }
+  .tier-features li::before { content: '✓'; color: var(--certified); font-weight: 700; flex-shrink: 0; margin-top: 1px; }
+  .tier-who { font-size: 12px; color: var(--muted); margin-top: 16px; font-style: italic; }
+
+  /* ── API TABLE ── */
+  .api-table { width: 100%; border-collapse: collapse; margin: 20px 0; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+  .api-table th { background: #1e293b; color: rgba(255,255,255,0.65); font-size: 11px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; padding: 12px 16px; text-align: left; }
+  .api-table td { padding: 13px 16px; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+  .api-table tr:last-child td { border-bottom: none; }
+  .api-table .route-name { font-weight: 600; }
+  .api-table .price { font-weight: 700; color: var(--gold); font-family: 'JetBrains Mono', monospace; }
+
+  /* ── MARGIN PILLS ── */
+  .margin-row { display: flex; gap: 16px; flex-wrap: wrap; margin: 20px 0; }
+  .margin-pill {
+    background: var(--white); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px 20px; flex: 1; min-width: 180px;
+  }
+  .margin-pill-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .margin-pill-val { font-size: 22px; font-weight: 800; color: var(--certified); }
+  .margin-pill-desc { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  /* ── COST TABLE ── */
+  .cost-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin: 24px 0; }
+  .cost-card { background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 24px 20px; }
+  .cost-card-title { font-size: 13px; font-weight: 700; color: var(--muted); margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+  .cost-row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; font-size: 13px; }
+  .cost-row-label { color: var(--muted); }
+  .cost-row-val { font-weight: 600; color: var(--ink); }
+  .cost-row.net .cost-row-val { color: var(--certified); font-size: 15px; font-weight: 800; }
+  .cost-row.net { margin-top: 14px; padding-top: 14px; border-top: 2px solid var(--border); }
+
+  /* ── ACQUIRER CARDS ── */
+  .acquirer-grid { display: grid; gap: 16px; margin: 24px 0; }
+  .acquirer-card {
+    background: var(--white); border: 1px solid var(--border);
+    border-left: 4px solid var(--gold); border-radius: 8px;
+    padding: 22px 24px; display: grid;
+    grid-template-columns: 1fr auto; gap: 16px; align-items: start;
+  }
+  .acquirer-name { font-weight: 700; font-size: 15px; color: var(--ink); margin-bottom: 4px; }
+  .acquirer-examples { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  .acquirer-why { font-size: 13.5px; color: var(--text); line-height: 1.6; }
+  .acquirer-range {
+    background: var(--gold-pale); border: 1px solid rgba(197,150,58,0.3);
+    border-radius: 8px; padding: 12px 16px; text-align: right; white-space: nowrap;
+  }
+  .acquirer-range-label { font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+  .acquirer-range-val { font-size: 18px; font-weight: 800; color: var(--gold); }
+
+  /* ── INNOVATION CARDS ── */
+  .innovation-card {
+    background: var(--white); border: 1px solid var(--border);
+    border-radius: 12px; padding: 32px 28px; margin-bottom: 20px;
+  }
+  .innovation-num {
+    width: 32px; height: 32px; background: var(--ink); color: var(--gold-light);
+    border-radius: 8px; display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 700; margin-bottom: 16px;
+  }
+  .innovation-title { font-size: 18px; font-weight: 800; color: var(--ink); margin-bottom: 4px; }
+  .innovation-tagline { font-size: 13px; color: var(--gold); font-weight: 500; margin-bottom: 16px; }
+  .innovation-body { font-size: 14px; line-height: 1.7; color: var(--text); }
+  .innovation-replication {
+    margin-top: 16px; padding: 14px 16px;
+    background: var(--off-white); border-radius: 8px; border-left: 3px solid var(--gold);
+    font-size: 13px; line-height: 1.65;
+  }
+  .innovation-replication strong { color: var(--ink); }
+
+  /* ── CERT STATES ── */
+  .cert-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 24px 0; }
+  .cert-card { border-radius: 10px; padding: 22px 20px; border: 1px solid; }
+  .cert-card.certified { border-color: rgba(5,150,105,0.3); background: rgba(5,150,105,0.05); }
+  .cert-card.provisional { border-color: rgba(217,119,6,0.3); background: rgba(217,119,6,0.05); }
+  .cert-card.failed { border-color: rgba(220,38,38,0.3); background: rgba(220,38,38,0.05); }
+  .cert-badge {
+    display: inline-block; padding: 4px 12px; border-radius: 20px;
+    font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+  .cert-card.certified .cert-badge { background: var(--certified); color: white; }
+  .cert-card.provisional .cert-badge { background: var(--provisional); color: white; }
+  .cert-card.failed .cert-badge { background: var(--failed); color: white; }
+  .cert-desc { font-size: 13px; line-height: 1.6; }
+
+  /* ── INTEGRATION FLOW ── */
+  .flow-steps { display: flex; flex-direction: column; gap: 0; margin: 24px 0; }
+  .flow-step { display: flex; gap: 20px; align-items: flex-start; }
+  .flow-step-connector { display: flex; flex-direction: column; align-items: center; }
+  .flow-dot { width: 32px; height: 32px; border-radius: 50%; background: var(--navy); color: var(--gold-light); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+  .flow-line { width: 2px; flex: 1; min-height: 20px; background: var(--border); margin: 4px 0; }
+  .flow-step:last-child .flow-line { display: none; }
+  .flow-content { padding: 4px 0 24px; }
+  .flow-content h4 { font-size: 14px; font-weight: 700; margin: 0 0 4px; }
+  .flow-content p { font-size: 13px; color: var(--muted); margin: 0; }
+
+  /* ── INDUSTRY CARDS ── */
+  .industry-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; margin: 24px 0; }
+  .industry-card { background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 24px 22px; }
+  .industry-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; }
+  .industry-name { font-size: 16px; font-weight: 700; color: var(--ink); }
+  .wtp { font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; padding: 4px 10px; border-radius: 20px; }
+  .wtp.high { background: rgba(5,150,105,0.1); color: var(--certified); }
+  .wtp.medium { background: rgba(217,119,6,0.1); color: var(--provisional); }
+  .industry-content { font-size: 13.5px; line-height: 1.65; color: var(--text); }
+  .industry-content strong { color: var(--ink); }
+  .industry-price { font-size: 13px; color: var(--gold); font-weight: 600; margin-top: 12px; }
+
+  /* ── USER PROFILES ── */
+  .profile-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin: 24px 0; }
+  .profile-card { background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 24px 20px; }
+  .profile-type { font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+  .profile-name { font-size: 17px; font-weight: 800; color: var(--ink); margin-bottom: 14px; }
+  .profile-section { font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--gold); margin: 12px 0 6px; }
+  .profile-content { font-size: 13px; line-height: 1.6; color: var(--text); }
+
+  /* ── GTM PHASES ── */
+  .gtm-phase {
+    background: var(--white); border: 1px solid var(--border);
+    border-radius: 12px; padding: 28px 24px; margin-bottom: 16px;
+    display: grid; grid-template-columns: 80px 1fr; gap: 24px;
+  }
+  .gtm-num { font-size: 42px; font-weight: 800; color: var(--border); line-height: 1; }
+  .gtm-phase-title { font-size: 17px; font-weight: 700; color: var(--ink); margin-bottom: 4px; }
+  .gtm-timeline { font-size: 12px; color: var(--gold); font-weight: 600; margin-bottom: 14px; }
+  .gtm-content { font-size: 13.5px; line-height: 1.65; }
+
+  /* ── PRODUCT PACKAGING ── */
+  .pkg-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; margin: 24px 0; }
+  .pkg-card { background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 24px 22px; }
+  .pkg-title { font-size: 15px; font-weight: 700; color: var(--ink); margin-bottom: 12px; display: flex; align-items: center; gap: 10px; }
+  .pkg-tag { font-size: 10px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; padding: 3px 8px; border-radius: 4px; background: var(--gold-pale); color: var(--gold); }
+  .pkg-list { list-style: none; padding: 0; }
+  .pkg-list li { font-size: 13px; padding: 6px 0; border-bottom: 1px solid var(--border); color: var(--text); }
+  .pkg-list li:last-child { border-bottom: none; }
+
+  /* ── FUTURE SCENARIOS ── */
+  .future-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; margin: 24px 0; }
+  .future-card { background: var(--navy); border-radius: 12px; padding: 28px 24px; color: white; }
+  .future-scenario { font-size: 11px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: var(--gold); margin-bottom: 10px; }
+  .future-title { font-size: 18px; font-weight: 700; margin-bottom: 14px; }
+  .future-body { font-size: 13.5px; line-height: 1.65; color: rgba(255,255,255,0.7); }
+  .future-val { font-size: 20px; font-weight: 800; color: var(--gold-light); margin-top: 16px; }
+
+  /* ── WARNING BOX ── */
+  .warning-box { background: #fff7ed; border: 1px solid rgba(217,119,6,0.3); border-left: 4px solid var(--provisional); border-radius: 8px; padding: 20px 22px; margin: 20px 0; }
+  .warning-title { font-size: 13px; font-weight: 700; color: var(--provisional); margin-bottom: 8px; }
+  .warning-body { font-size: 13.5px; line-height: 1.65; }
+
+  /* ── FOOTER ── */
+  .footer { background: var(--ink); color: rgba(255,255,255,0.4); padding: 32px 60px; font-size: 12px; display: flex; justify-content: space-between; align-items: center; }
+  .footer-brand { color: rgba(255,255,255,0.7); font-weight: 600; font-size: 13px; }
+
+  /* ── PRINT ── */
+  @media print {
+    .hero { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .section { page-break-inside: avoid; }
+    body { background: white; }
+  }
+
+  @media (max-width: 768px) {
+    .hero, .toc, .section { padding-left: 24px; padding-right: 24px; }
+    .val-grid, .tier-grid, .cert-grid, .industry-grid, .profile-grid, .pkg-grid, .future-grid, .cost-grid { grid-template-columns: 1fr; }
+    .gtm-phase { grid-template-columns: 1fr; }
+    .acquirer-card { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- HERO -->
+<div class="hero">
+  <div class="hero-eyebrow">Urban Wolf Execution Protocol</div>
+  <h1>RESONANCE <span>Protocol</span></h1>
+  <div class="hero-sub">Full System Specification &amp; Business Breakdown</div>
+  <div class="hero-meta">
+    <span class="hero-tag gold">Internal Document</span>
+    <span class="hero-tag">April 2026</span>
+    <span class="hero-tag">Pre-Revenue</span>
+    <span class="hero-tag">Provisional Patent #63/804,085</span>
+  </div>
+</div>
+
+<!-- TOC -->
+<div class="toc">
+  <div class="toc-title">Contents</div>
+  <div class="toc-grid">
+    <a href="#s1"><span class="toc-num">01</span> Financial Breakdown</a>
+    <a href="#s2"><span class="toc-num">02</span> What Makes It Unique</a>
+    <a href="#s3"><span class="toc-num">03</span> System Architecture</a>
+    <a href="#s4"><span class="toc-num">04</span> Industry Applications</a>
+    <a href="#s5"><span class="toc-num">05</span> Target Users</a>
+    <a href="#s6"><span class="toc-num">06</span> Go-to-Market Plan</a>
+    <a href="#s7"><span class="toc-num">07</span> Product Packaging</a>
+    <a href="#s8"><span class="toc-num">08</span> Future Expansion</a>
+  </div>
+</div>
+
+<!-- SECTION 1: FINANCIAL -->
+<div class="section" id="s1">
+  <div class="section-eyebrow">Section 01</div>
+  <div class="section-title">Financial Breakdown</div>
+  <div class="section-lead">Valuations derived from replacement cost analysis, comparable acquisitions, and strategic premium assessment. All figures reflect pre-revenue stage (April 2026).</div>
+
+  <div class="sub-title">1A — Valuation Range</div>
+  <div class="val-grid">
+    <div class="val-card conservative">
+      <div class="val-label">IP-Only Acquisition</div>
+      <div class="val-range">$2M – $8M</div>
+      <div class="val-scenario">Codebase + IP rights, no team. Baseline from replacement cost of proprietary components (18–36 months senior engineering).</div>
+    </div>
+    <div class="val-card realistic">
+      <div class="val-label">Full Product + Team</div>
+      <div class="val-range">$8M – $28M</div>
+      <div class="val-scenario">System + founding team retained for 18+ months. 2–4× multiple on replacement cost; comparable to Contextual AI Series A, discounted for stage.</div>
+    </div>
+    <div class="val-card strategic">
+      <div class="val-label">Strategic Premium</div>
+      <div class="val-range">$12M – $45M</div>
+      <div class="val-scenario">Regulated-sector buyer with compliance deadline. Decision Certificate + hash-chain audit trail shortcut 12–18 months of internal compliance engineering.</div>
+    </div>
+  </div>
+
+  <div class="warning-box">
+    <div class="warning-title">Why This Commands a Premium</div>
+    <div class="warning-body">Most AI decision tools are wrappers: they call an LLM, format the output, and display it. RESONANCE is a runtime — a typed, enforced, auditable execution environment. It does not produce AI output; it produces <strong>certified AI decisions with cryptographic provenance</strong>. This is a fundamentally different category and a significantly higher-value product in any regulated or risk-sensitive market.</div>
+  </div>
+
+  <div class="sub-title">1B — Component-Level Value Breakdown</div>
+  <table class="comp-table">
+    <thead>
+      <tr>
+        <th>Component</th>
+        <th>Description</th>
+        <th>Standalone Value</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><div class="comp-name">Execution Governor</div><div class="comp-sub">GovernorTier classifier, per-tier phase budgets, hard overrides</div></td>
+        <td>Core routing + tier enforcement engine. Most defensible standalone component.</td>
+        <td><div class="comp-val high">$500K – $2M</div></td>
+      </tr>
+      <tr>
+        <td><div class="comp-name">Deterministic Cognition Pipeline</div><div class="comp-sub">Hypothesis gen, adversarial challenge, uncertainty map, consequence simulation</div></td>
+        <td>9-step reasoning engine with typed commit tokens. Deepest engineering investment.</td>
+        <td><div class="comp-val high">$400K – $1.5M</div></td>
+      </tr>
+      <tr>
+        <td><div class="comp-name">Hash-Chain Step Integrity</div><div class="comp-sub">Versioned hash computation, canonical serialization, chain verification</div></td>
+        <td>Cryptographic provenance for every reasoning step. Direct regulatory value.</td>
+        <td><div class="comp-val">$300K – $1M</div></td>
+      </tr>
+      <tr>
+        <td><div class="comp-name">Decision Certificate Generation</div><div class="comp-sub">Five-step certificate chain, validator gate, idempotency guarantee</div></td>
+        <td>Tamper-evident output credential. Enables compliance workflows.</td>
+        <td><div class="comp-val">$300K – $1M</div></td>
+      </tr>
+      <tr>
+        <td><div class="comp-name">ADES Containment System</div><div class="comp-sub">7-class artifact taxonomy, delivery gate, diagnostic scanning</div></td>
+        <td>Output enforcement layer. Reduces AI safety engineering cost for acquirer.</td>
+        <td><div class="comp-val">$300K – $800K</div></td>
+      </tr>
+      <tr>
+        <td><div class="comp-name">IDM Gate</div><div class="comp-sub">Four-criteria AND gate, route injection, behavioral exemptions</div></td>
+        <td>Pre-execution inevitability routing. Hard to replicate without full context.</td>
+        <td><div class="comp-val">$200K – $600K</div></td>
+      </tr>
+      <tr>
+        <td><div class="comp-name">Route Family Registry</div><div class="comp-sub">Phase category allowlists, contamination enforcement</div></td>
+        <td>Locked 5-family session routing with contamination enforcement.</td>
+        <td><div class="comp-val">$150K – $500K</div></td>
+      </tr>
+      <tr>
+        <td><div class="comp-name">Behavioral Resonance Tracking</div><div class="comp-sub">Cross-run drift detection, symbolic pattern consolidation</div></td>
+        <td>Cross-session behavioral drift detection. Governance health signal.</td>
+        <td><div class="comp-val">$100K – $400K</div></td>
+      </tr>
+      <tr>
+        <td><div class="comp-name">Full Architecture + Codebase</div><div class="comp-sub">All 9 proprietary systems as a unified runtime</div></td>
+        <td>106+ runtime modules, integration, API layer, frontend. Much more valuable as a system than as parts.</td>
+        <td><div class="comp-val multiplier">SIGNIFICANT MULTIPLIER</div></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="sub-title">1C — Revenue Model</div>
+  <div class="tier-grid">
+    <div class="tier-card">
+      <div class="tier-name">Individual</div>
+      <div class="tier-price">$49</div>
+      <div class="tier-period">per month</div>
+      <ul class="tier-features">
+        <li>Standard + deep route analysis</li>
+        <li>25 decision runs/month</li>
+        <li>Session history</li>
+        <li>Decision Certificate download</li>
+      </ul>
+      <div class="tier-who">Freelancers, consultants, entrepreneurs</div>
+    </div>
+    <div class="tier-card featured">
+      <div class="tier-featured-badge">Most Popular</div>
+      <div class="tier-name">Professional</div>
+      <div class="tier-price">$149</div>
+      <div class="tier-period">per month</div>
+      <ul class="tier-features">
+        <li>Unlimited runs, all route families</li>
+        <li>API access (500 calls/month)</li>
+        <li>Audit export</li>
+        <li>Team workspace (up to 5)</li>
+        <li>Priority processing</li>
+      </ul>
+      <div class="tier-who">Agencies, analysts, legal professionals</div>
+    </div>
+    <div class="tier-card">
+      <div class="tier-name">Enterprise</div>
+      <div class="tier-price">$2K–$15K</div>
+      <div class="tier-period">per month, contract</div>
+      <ul class="tier-features">
+        <li>Full API, custom routing config</li>
+        <li>Compliance export + SOC 2 ready</li>
+        <li>SLA + dedicated support</li>
+        <li>Custom route family definitions</li>
+        <li>White-label option</li>
+      </ul>
+      <div class="tier-who">Law firms, financial institutions, regulators</div>
+    </div>
+  </div>
+
+  <h4>API Monetization</h4>
+  <table class="api-table">
+    <thead>
+      <tr><th>Route</th><th>Phase Count</th><th>Price / Call</th><th>Use Case</th></tr>
+    </thead>
+    <tbody>
+      <tr><td class="route-name">Express</td><td>4–6 phases</td><td class="price">$0.25</td><td>Simple/inevitable decisions</td></tr>
+      <tr><td class="route-name">Standard</td><td>10–14 phases</td><td class="price">$0.75</td><td>General decision analysis</td></tr>
+      <tr><td class="route-name">Deep</td><td>16–21 phases</td><td class="price">$1.50</td><td>Complex, high-stakes decisions</td></tr>
+      <tr><td class="route-name">Ethics</td><td>10 phases (fixed)</td><td class="price">$2.00</td><td>Ethical tradeoff analysis</td></tr>
+      <tr><td class="route-name">Certificate Export</td><td>—</td><td class="price">$0.10</td><td>Batch compliance export</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Gross Margin by Tier</h4>
+  <div class="margin-row">
+    <div class="margin-pill">
+      <div class="margin-pill-label">Individual Tier</div>
+      <div class="margin-pill-val">~97%</div>
+      <div class="margin-pill-desc">$49/mo · 25 runs · avg cost $1.50</div>
+    </div>
+    <div class="margin-pill">
+      <div class="margin-pill-label">Professional Tier</div>
+      <div class="margin-pill-val">~96%</div>
+      <div class="margin-pill-desc">$149/mo · ~60 runs · avg cost $6</div>
+    </div>
+    <div class="margin-pill">
+      <div class="margin-pill-label">Enterprise API</div>
+      <div class="margin-pill-val">~85%</div>
+      <div class="margin-pill-desc">$1.00/call avg · cost ~$0.15</div>
+    </div>
+    <div class="margin-pill">
+      <div class="margin-pill-label">Per-Decision API</div>
+      <div class="margin-pill-val">~84%</div>
+      <div class="margin-pill-desc">$0.75/call · cost ~$0.12</div>
+    </div>
+  </div>
+
+  <div class="sub-title">1D — Cost vs. Profit Projections</div>
+  <div class="cost-grid">
+    <div class="cost-card">
+      <div class="cost-card-title">1,000 Active Users</div>
+      <div class="cost-row"><span class="cost-row-label">AI API costs</span><span class="cost-row-val">$3K–$8K/mo</span></div>
+      <div class="cost-row"><span class="cost-row-label">Infrastructure</span><span class="cost-row-val">$500–$1.5K/mo</span></div>
+      <div class="cost-row"><span class="cost-row-label">Revenue ($80 ARPU)</span><span class="cost-row-val">$80K/mo</span></div>
+      <div class="cost-row net"><span class="cost-row-label">Net Margin</span><span class="cost-row-val">$70K–$76.5K/mo</span></div>
+    </div>
+    <div class="cost-card">
+      <div class="cost-card-title">10,000 Active Users</div>
+      <div class="cost-row"><span class="cost-row-label">AI API costs</span><span class="cost-row-val">$20K–$60K/mo</span></div>
+      <div class="cost-row"><span class="cost-row-label">Infrastructure + ops</span><span class="cost-row-val">$15K–$35K/mo</span></div>
+      <div class="cost-row"><span class="cost-row-label">Revenue ($120 ARPU)</span><span class="cost-row-val">$1.2M/mo</span></div>
+      <div class="cost-row net"><span class="cost-row-label">Net Margin</span><span class="cost-row-val">$1.1M–$1.17M/mo</span></div>
+    </div>
+    <div class="cost-card">
+      <div class="cost-card-title">50 Enterprise Clients</div>
+      <div class="cost-row"><span class="cost-row-label">AI API costs</span><span class="cost-row-val">$30K–$80K/mo</span></div>
+      <div class="cost-row"><span class="cost-row-label">Support + CSM</span><span class="cost-row-val">$40K–$75K/mo</span></div>
+      <div class="cost-row"><span class="cost-row-label">Revenue ($5K avg)</span><span class="cost-row-val">$250K/mo</span></div>
+      <div class="cost-row net"><span class="cost-row-label">Net Margin</span><span class="cost-row-val">$95K–$180K/mo</span></div>
+    </div>
+  </div>
+
+  <div class="sub-title">1E — Acquisition Value: Who Would Buy This</div>
+  <div class="acquirer-grid">
+    <div class="acquirer-card">
+      <div>
+        <div class="acquirer-name">Legal-Tech Platforms</div>
+        <div class="acquirer-examples">Clio · Relativity · Lexis Nexis · Thomson Reuters</div>
+        <div class="acquirer-why">Decision Certificate generation, hash-chain audit trail, and ethics routing map directly onto legal due diligence, contract risk analysis, and litigation strategy workflows. The structured AI output with provenance is deployable in legal practice without additional compliance engineering.</div>
+      </div>
+      <div class="acquirer-range">
+        <div class="acquirer-range-label">Est. Range</div>
+        <div class="acquirer-range-val">$12M–$35M</div>
+      </div>
+    </div>
+    <div class="acquirer-card">
+      <div>
+        <div class="acquirer-name">Financial Services / RegTech</div>
+        <div class="acquirer-examples">Palantir · Refinitiv · Bloomberg · ComplyAdvantage</div>
+        <div class="acquirer-why">EU AI Act and SEC governance frameworks create hard requirements for auditable AI decision reasoning. The Decision Certificate and hash-chain system are exactly what a financial services firm needs to demonstrate AI decision accountability to regulators.</div>
+      </div>
+      <div class="acquirer-range">
+        <div class="acquirer-range-label">Est. Range</div>
+        <div class="acquirer-range-val">$15M–$45M</div>
+      </div>
+    </div>
+    <div class="acquirer-card">
+      <div>
+        <div class="acquirer-name">Enterprise AI Infrastructure</div>
+        <div class="acquirer-examples">Anthropic · Cohere · Mistral · AI21 Labs</div>
+        <div class="acquirer-why">An enterprise AI company needs a governance and orchestration layer above their base models. RESONANCE is a runtime that sits between the model and the user, enforcing structured reasoning and auditability — adding enterprise governance capability to a model-only product.</div>
+      </div>
+      <div class="acquirer-range">
+        <div class="acquirer-range-label">Est. Range</div>
+        <div class="acquirer-range-val">$8M–$25M</div>
+      </div>
+    </div>
+    <div class="acquirer-card">
+      <div>
+        <div class="acquirer-name">Management Consulting / Advisory</div>
+        <div class="acquirer-examples">McKinsey · Bain · Deloitte AI · BCG Gamma</div>
+        <div class="acquirer-why">Decision analysis is the core consulting product. A certified, auditable AI decision system deployed at scale replaces junior analyst work while maintaining explainability and audit readiness. Protocol architecture depth is rare internally; acquisition is faster than building.</div>
+      </div>
+      <div class="acquirer-range">
+        <div class="acquirer-range-label">Est. Range</div>
+        <div class="acquirer-range-val">$10M–$30M</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 2: UNIQUE -->
+<div class="section" id="s2">
+  <div class="section-eyebrow">Section 02</div>
+  <div class="section-title">What Makes This System Unique</div>
+  <div class="section-lead">Five non-obvious innovations — and why each one is harder to replicate than it looks.</div>
+
+  <div class="innovation-card">
+    <div class="innovation-num">01</div>
+    <div class="innovation-title">Multi-Dimensional Execution Governance</div>
+    <div class="innovation-tagline">Not just routing — enforced resource allocation per input</div>
+    <div class="innovation-body">RESONANCE routes inputs through a five-dimensional classifier computing a <code>GovernorTier</code> (LOW / MEDIUM / HIGH) from: input length, constraint density, entity count, ambiguity signal, and domain risk flag. This tier gates per-phase execution budgets — max LLM calls, max time per phase, synthesis policy. A LOW-tier input gets a lean 4–6 phase path. A HIGH-tier input gets the full 21-phase pipeline with deeper reasoning and higher spend allowance.</div>
+    <div class="innovation-replication"><strong>Why competitors cannot easily replicate:</strong> Routing complexity is common. The five-dimensional weighted scoring system, per-tier phase budget enforcement, and hard override rules (domain flags that bypass tier assignment) are a proprietary architecture that requires deep knowledge of both the reasoning pipeline and the economics of AI calls to tune correctly.</div>
+  </div>
+
+  <div class="innovation-card">
+    <div class="innovation-num">02</div>
+    <div class="innovation-title">Pre-Execution Inevitability Gate (IDM Gate)</div>
+    <div class="innovation-tagline">Not speed routing — structural certainty detection</div>
+    <div class="innovation-body">The IDM Gate evaluates whether a decision has already been determined by the structure of the input before any reasoning begins. When four criteria are simultaneously satisfied — dominant constraint identifiable, non-recoverable downside present, time sensitivity present, input is a decision request — the system bypasses the full pipeline, injects a minimal route, and activates behavioral exemptions across subsystems. This is not a speed optimization. It is a structural insight: some decisions have already been made by the time the user articulates them.</div>
+    <div class="innovation-replication"><strong>Why competitors cannot easily replicate:</strong> The four-criteria AND gate with LLM-assisted criterion extraction, post-execution family-breach enforcement, and behavioral exemption system are tightly coupled. Replicating any one without the others produces incorrect behavior. The fail-safe default (LLM failure → IDM inactive, full pipeline runs) requires deliberate architectural design.</div>
+  </div>
+
+  <div class="innovation-card">
+    <div class="innovation-num">03</div>
+    <div class="innovation-title">Cryptographic Reasoning Provenance</div>
+    <div class="innovation-tagline">Not logging — tamper-evident chain of reasoning steps</div>
+    <div class="innovation-body">Every phase execution produces a step hash: <code>H(n) = SHA-256( H(n-1) ‖ phase_id ‖ canonical(inputs) ‖ canonical(output) )</code> where <code>canonical()</code> is a deterministic, deep-sorted JSON serialization that produces the same hash regardless of key ordering. The chain is versioned (V1–V4), backward-compatible, and independently verifiable. This is not a log — logs can be altered. A hash chain cannot be altered at step N without invalidating all hashes from N onward.</div>
+    <div class="innovation-replication"><strong>Why competitors cannot easily replicate:</strong> The hard part is: (a) defining canonical serialization for structured AI outputs stable across versions, (b) maintaining backward-compatible verification across V1–V4 computation variants, (c) integrating the hash chain into a live multi-phase pipeline without performance bottlenecks. RESONANCE has solved all three.</div>
+  </div>
+
+  <div class="innovation-card">
+    <div class="innovation-num">04</div>
+    <div class="innovation-title">Three-State Decision Certification</div>
+    <div class="innovation-tagline">Not pass/fail — a structured quality gradient with provenance</div>
+    <div class="innovation-body">
+      <div class="cert-grid">
+        <div class="cert-card certified"><span class="cert-badge">Certified</span><div class="cert-desc">All validators passed, full reasoning chain intact. Decision Certificate issued with five-step hash chain.</div></div>
+        <div class="cert-card provisional"><span class="cert-badge">Provisional</span><div class="cert-desc">Session completed but one or more quality gates degraded. Output delivered with explicit quality qualification.</div></div>
+        <div class="cert-card failed"><span class="cert-badge">Failed</span><div class="cert-desc">Did not meet minimum integrity thresholds. Hard withhold enforced. Diagnostic information returned instead of output.</div></div>
+      </div>
+      Each state is determined by a precedence-ordered evaluation chain, not a numeric threshold. A FAILED gate class overrides any passing numeric score. Most AI systems return confidence scores — not auditable, not verifiable, not meaningful in a legal context. A Decision Certificate with a cryptographic signature and a defined certification state is.
+    </div>
+  </div>
+
+  <div class="innovation-card">
+    <div class="innovation-num">05</div>
+    <div class="innovation-title">Output Containment System (ADES)</div>
+    <div class="innovation-tagline">Not filtering — categorical enforcement with delivery gating</div>
+    <div class="innovation-body">The Adaptive Decision Enforcement System enforces a seven-class artifact taxonomy before any output is delivered: <code>EXECUTABLE</code> · <code>ANALYTICAL</code> · <code>ADVISORY</code> · <code>EDUCATIONAL</code> · <code>CREATIVE</code> · <code>DIAGNOSTIC</code> · <code>WITHHELD</code>. DIAGNOSTIC class output is categorically blocked regardless of content. WITHHELD class returns an enumerated reason code. This is not a content filter — it is a typed output enforcement system that produces predictable, auditable behavior rather than probabilistic filtering.</div>
+    <div class="innovation-replication"><strong>Why competitors cannot easily replicate:</strong> Most AI output safety is keyword filtering or embedding similarity checks. The ADES categorical approach is architecturally different and produces predictable results that can be documented in a compliance workflow.</div>
+  </div>
+</div>
+
+<!-- SECTION 3: ARCHITECTURE -->
+<div class="section" id="s3">
+  <div class="section-eyebrow">Section 03</div>
+  <div class="section-title">System Architecture</div>
+  <div class="section-lead">Explained for both a non-technical stakeholder and a developer evaluating the system.</div>
+
+  <div class="sub-title">For a Non-Technical Stakeholder</div>
+  <p>Think of RESONANCE as a court reporter for AI decisions — but the court reporter also serves as the bailiff, the judge's clerk, and the archivist. When you submit a decision question, the system does not simply ask an AI and show you the answer. Instead:</p>
+
+  <div class="flow-steps">
+    <div class="flow-step">
+      <div class="flow-step-connector"><div class="flow-dot">1</div><div class="flow-line"></div></div>
+      <div class="flow-content"><h4>Reads and classifies your question</h4><p>Decides how much analysis it deserves based on complexity, constraint density, and domain risk. Simple binary decisions get a fast track; complex, irreversible decisions get the full treatment.</p></div>
+    </div>
+    <div class="flow-step">
+      <div class="flow-step-connector"><div class="flow-dot">2</div><div class="flow-line"></div></div>
+      <div class="flow-content"><h4>Checks for structural inevitability</h4><p>Determines whether the decision is actually already determined by the facts provided. If yes, takes a shortcut because the full analysis would just confirm what is already inevitable.</p></div>
+    </div>
+    <div class="flow-step">
+      <div class="flow-step-connector"><div class="flow-dot">3</div><div class="flow-line"></div></div>
+      <div class="flow-content"><h4>Assigns to a reasoning track</h4><p>Routes to one of five execution profiles: standard analysis, deep analysis, ethics-focused, creative exploration, or express. Each track has a defined phase set and enforcement rules.</p></div>
+    </div>
+    <div class="flow-step">
+      <div class="flow-step-connector"><div class="flow-dot">4</div><div class="flow-line"></div></div>
+      <div class="flow-content"><h4>Runs through up to 21 reasoning phases</h4><p>Each phase has a specific job: identifying constraints, building hypotheses, challenging them, mapping uncertainty, simulating consequences, synthesizing a final answer.</p></div>
+    </div>
+    <div class="flow-step">
+      <div class="flow-step-connector"><div class="flow-dot">5</div><div class="flow-line"></div></div>
+      <div class="flow-content"><h4>Stamps every step cryptographically</h4><p>Every reasoning step gets a cryptographic signature chained to all prior steps. Anyone can verify, after the fact, that the reasoning chain has not been altered.</p></div>
+    </div>
+    <div class="flow-step">
+      <div class="flow-step-connector"><div class="flow-dot">6</div><div class="flow-line"></div></div>
+      <div class="flow-content"><h4>Grades and certifies the output</h4><p>Assigns CERTIFIED, PROVISIONAL, or FAILED based on a precedence-ordered validator chain, not a single numeric score.</p></div>
+    </div>
+    <div class="flow-step">
+      <div class="flow-step-connector"><div class="flow-dot">7</div><div class="flow-line"></div></div>
+      <div class="flow-content"><h4>Delivers a Decision Certificate</h4><p>A structured, tamper-evident document containing the certified answer, the reasoning trace, and the cryptographic proof chain. Not just an AI answer — a verifiable AI decision.</p></div>
+    </div>
+  </div>
+
+  <div class="sub-title">Technical Specification</div>
+  <p><strong>Runtime:</strong> 106+ TypeScript modules. <strong>Route families:</strong> EXPRESS · STANDARD · DEEP · CREATIVE · ETHICS. <strong>Certification states:</strong> CERTIFIED · PROVISIONAL · FAILED.</p>
+  <p><strong>Hash chain spec:</strong> Genesis hash = <code>SHA-256("RESONANCE-GENESIS-" ‖ sessionId)</code>. Step hash V4 = <code>SHA-256(prevHash ‖ phaseId ‖ sortedJson(inputs) ‖ sortedJson(output))</code>. Backward-compatible V1–V4 verification. Any phase output change breaks all subsequent hashes.</p>
+  <p><strong>Key subsystems:</strong> <code>execution-governor</code> · <code>inevitable-decision-mode</code> · <code>route-families</code> · <code>ades-containment</code> · <code>deterministic-cognition</code> · <code>decision-certificate-generator</code> · <code>proof/step-hash</code> · <code>cross-run-pattern-engine</code></p>
+</div>
+
+<!-- SECTION 4: INDUSTRIES -->
+<div class="section" id="s4">
+  <div class="section-eyebrow">Section 04</div>
+  <div class="section-title">Industries That Would Pay For This</div>
+  <div class="section-lead">Primary markets with documented regulatory or liability drivers. Secondary markets with meaningful but less urgent demand.</div>
+
+  <div class="sub-title">Primary Markets</div>
+  <div class="industry-grid">
+    <div class="industry-card">
+      <div class="industry-header">
+        <div class="industry-name">Legal Services &amp; Law Firms</div>
+        <span class="wtp high">High WTP</span>
+      </div>
+      <div class="industry-content"><strong>Use case:</strong> Legal risk analysis, contract decisions, litigation strategy, M&amp;A diligence. The Decision Certificate maps onto legal work product documentation. The ethics route family maps onto legal ethics analysis. Hash-chain audit trail satisfies discovery obligations.<br><br><strong>Why they need it:</strong> A lawyer who can show AI-assisted analysis was produced by a certified, auditable system is in a significantly better position than one who used a standard AI tool.</div>
+      <div class="industry-price">$2,000–$15,000/month per firm · AmLaw 100: up to $50K/month</div>
+    </div>
+    <div class="industry-card">
+      <div class="industry-header">
+        <div class="industry-name">Financial Services &amp; RegTech</div>
+        <span class="wtp high">High WTP</span>
+      </div>
+      <div class="industry-content"><strong>Use case:</strong> Investment decision documentation, AI model governance for SEC compliance, credit underwriting justification. EU AI Act and Basel IV create hard requirements for documented, auditable AI reasoning in regulated financial decisions.<br><br><strong>Why they need it:</strong> Regulatory compliance cost avoidance justifies significant spend. The alternative is internal development at $1.5M–$4M and 18–36 months.</div>
+      <div class="industry-price">$5,000–$25,000/month per institution · Enterprise: $100K–$500K/year</div>
+    </div>
+    <div class="industry-card">
+      <div class="industry-header">
+        <div class="industry-name">Management Consulting &amp; Advisory</div>
+        <span class="wtp high">High WTP</span>
+      </div>
+      <div class="industry-content"><strong>Use case:</strong> Due diligence, strategic option analysis, board-level decision documentation. Consulting firms bill $300–$800/hour. If RESONANCE augments junior analyst work on structured analysis tasks, ROI is immediate.<br><br><strong>Why they need it:</strong> The certified output format maps onto client deliverable standards and differentiates AI-assisted work product.</div>
+      <div class="industry-price">$500–$5,000/month per consultant · Enterprise: $200K–$2M/year</div>
+    </div>
+    <div class="industry-card">
+      <div class="industry-header">
+        <div class="industry-name">Healthcare Decision Support</div>
+        <span class="wtp medium">Medium–High WTP</span>
+      </div>
+      <div class="industry-content"><strong>Use case:</strong> Clinical pathway documentation, treatment option analysis, administrative compliance. HIPAA, FDA guidance on clinical AI, and malpractice liability create strong incentives for documented AI reasoning.<br><br><strong>Why they need it:</strong> A CERTIFIED decision with provenance reduces documentation liability. Safest near-term use case: administrative decisions, not clinical.</div>
+      <div class="industry-price">$1,000–$10,000/month per institution</div>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 5: USERS -->
+<div class="section" id="s5">
+  <div class="section-eyebrow">Section 05</div>
+  <div class="section-title">Target Users</div>
+  <div class="section-lead">Three distinct user segments with different pain points, buying behaviors, and price sensitivity.</div>
+
+  <div class="profile-grid">
+    <div class="profile-card">
+      <div class="profile-type">Segment 01</div>
+      <div class="profile-name">High-Stakes Professionals</div>
+      <div class="profile-section">Who they are</div>
+      <div class="profile-content">Attorneys, financial advisors, independent consultants, entrepreneurs — billing at $200–$800/hour where a $49–$149/month tool is a trivial expense relative to one improved analysis.</div>
+      <div class="profile-section">Pain points</div>
+      <div class="profile-content">Current AI tools give opinions, not accountable analysis. No way to document AI-assisted reasoning for audit or reference. Output varies unpredictably between sessions.</div>
+      <div class="profile-section">Why they switch</div>
+      <div class="profile-content">The certified output format is defensible. The three-state result tells them how much to trust the analysis. Session history with hash-chain lets them reference past reasoning.</div>
+    </div>
+    <div class="profile-card">
+      <div class="profile-type">Segment 02</div>
+      <div class="profile-name">Professional Analyst Teams</div>
+      <div class="profile-section">Who they are</div>
+      <div class="profile-content">Strategy consultants, financial analysts, risk managers, legal associates, product managers at mature companies who need shareable, citable analysis artifacts.</div>
+      <div class="profile-section">Pain points</div>
+      <div class="profile-content">AI tools produce inconsistent output requiring manual validation. No audit trail for AI-assisted work product. Compliance processes require documented reasoning.</div>
+      <div class="profile-section">Why they switch</div>
+      <div class="profile-content">The Decision Certificate is a shareable, citable analysis artifact. PROVISIONAL/FAILED states reduce over-reliance on low-quality AI output. API access embeds into internal workflows.</div>
+    </div>
+    <div class="profile-card">
+      <div class="profile-type">Segment 03</div>
+      <div class="profile-name">Regulated Enterprise</div>
+      <div class="profile-section">Who they are</div>
+      <div class="profile-content">Financial institutions, law firms, healthcare systems, defense contractors, government agencies with explicit AI governance requirements and internal champions.</div>
+      <div class="profile-section">Pain points</div>
+      <div class="profile-content">EU AI Act, SEC guidance, HIPAA require documented, auditable AI reasoning. Internal AI teams can build models but not governance infrastructure. Regulatory risk is significant.</div>
+      <div class="profile-section">Why they switch</div>
+      <div class="profile-content">RESONANCE is compliance-ready by design — the audit chain and Decision Certificate are the compliance mechanism, not an add-on. Integration time: weeks, not months.</div>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 6: GTM -->
+<div class="section" id="s6">
+  <div class="section-eyebrow">Section 06</div>
+  <div class="section-title">Go-to-Market Plan</div>
+  <div class="section-lead">A four-phase plan prioritizing enterprise credibility over broad consumer reach.</div>
+
+  <div class="gtm-phase">
+    <div class="gtm-num">01</div>
+    <div>
+      <div class="gtm-phase-title">Establish Credibility</div>
+      <div class="gtm-timeline">Months 1–6</div>
+      <div class="gtm-content"><strong>Goal:</strong> 50–200 high-signal early adopters — analysts, lawyers, consultants who will give real feedback and use certified output in real workflows.<br><br><strong>Channels:</strong> Direct outreach to legal and financial professional networks. Targeted content showing CERTIFIED vs. PROVISIONAL comparison. 3–5 pilot programs with small professional service firms at no cost in exchange for case studies.<br><br><strong>Messaging:</strong> "AI decisions you can actually defend." Not "AI that helps you decide" — rather, "Certified AI analysis with a documented reasoning trail."</div>
+    </div>
+  </div>
+  <div class="gtm-phase">
+    <div class="gtm-num">02</div>
+    <div>
+      <div class="gtm-phase-title">Authority Positioning</div>
+      <div class="gtm-timeline">Months 4–12</div>
+      <div class="gtm-content"><strong>Goal:</strong> Become the recognized name for auditable AI decision analysis in legal-tech and financial services communities.<br><br><strong>Channels:</strong> Legal-tech and fintech publications. Conference talks at ILTACON, Legalweek, RegTech events. Patent filing as credibility signal in B2B conversations.<br><br><strong>Content:</strong> Publish comparison: RESONANCE Decision Certificate vs. ChatGPT analysis for the same input. Concrete, specific differences in reasoning quality and accountability.</div>
+    </div>
+  </div>
+  <div class="gtm-phase">
+    <div class="gtm-num">03</div>
+    <div>
+      <div class="gtm-phase-title">Scaling Channels</div>
+      <div class="gtm-timeline">Months 9–18</div>
+      <div class="gtm-content"><strong>Goal:</strong> Self-serve product launch. First enterprise pilots convert to contracts.<br><br><strong>Channels:</strong> Self-serve Individual and Professional tier with free trial. API early access launch. Partnership with a legal-tech or compliance software company as distribution channel.<br><br><strong>Key metric:</strong> 5 signed enterprise pilots at $2K–$5K/month is more valuable than 1,000 Individual subscribers at this stage.</div>
+    </div>
+  </div>
+  <div class="gtm-phase">
+    <div class="gtm-num">04</div>
+    <div>
+      <div class="gtm-phase-title">Enterprise Deals</div>
+      <div class="gtm-timeline">Months 15–30</div>
+      <div class="gtm-content"><strong>Goal:</strong> 3–5 enterprise contracts at $100K+/year. These validate the pricing model, provide stable ARR, and are the primary data point in any acquisition conversation.<br><br><strong>Approach:</strong> Direct enterprise sales to legal, financial services, healthcare. Positioning: "AI governance infrastructure" — not a decision tool, an enterprise AI decision layer. Professional services component: custom route family configuration, compliance integration.</div>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 7: PACKAGING -->
+<div class="section" id="s7">
+  <div class="section-eyebrow">Section 07</div>
+  <div class="section-title">Product Packaging</div>
+  <div class="section-lead">Core product, add-on modules, enterprise features, and API layer defined.</div>
+
+  <div class="pkg-grid">
+    <div class="pkg-card">
+      <div class="pkg-title">Core Platform <span class="pkg-tag">Foundation</span></div>
+      <ul class="pkg-list">
+        <li>Session-based decision analysis, full pipeline</li>
+        <li>Three-state certification (CERTIFIED / PROVISIONAL / FAILED)</li>
+        <li>Decision Certificate generation and download</li>
+        <li>Session history with hash-chain verification</li>
+        <li>Standard, Deep, Ethics, Creative, Express routes</li>
+      </ul>
+    </div>
+    <div class="pkg-card">
+      <div class="pkg-title">Add-On Modules <span class="pkg-tag">Modular</span></div>
+      <ul class="pkg-list">
+        <li><strong>RESONANCE Verify</strong> — public certificate verification tool</li>
+        <li><strong>RESONANCE API</strong> — per-call API with SDK (TypeScript/Python)</li>
+        <li><strong>Audit Export</strong> — JSON, PDF, CSV structured audit log</li>
+        <li><strong>Behavioral Dashboard</strong> — cross-session drift monitoring</li>
+      </ul>
+    </div>
+    <div class="pkg-card">
+      <div class="pkg-title">Enterprise Features <span class="pkg-tag">Enterprise</span></div>
+      <ul class="pkg-list">
+        <li>Custom route family configuration</li>
+        <li>Single sign-on (SAML / OAuth)</li>
+        <li>On-premise deployment option</li>
+        <li>SLA and dedicated support</li>
+        <li>White-label / custom domain</li>
+        <li>Bulk Decision Certificate generation</li>
+        <li>API usage analytics and cost management</li>
+      </ul>
+    </div>
+    <div class="pkg-card">
+      <div class="pkg-title">API Layer <span class="pkg-tag">Developer</span></div>
+      <ul class="pkg-list">
+        <li>REST: <code>POST /api/v1/decision</code> → run + certificate + state</li>
+        <li>WebSocket: streaming phase progress for deep routes</li>
+        <li>Verification: <code>GET /api/v1/verify/:certificateHash</code></li>
+        <li>Webhooks: <code>on_certified</code>, <code>on_provisional</code>, <code>on_failed</code></li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 8: FUTURE -->
+<div class="section" id="s8">
+  <div class="section-eyebrow">Section 08</div>
+  <div class="section-title">Future Expansion</div>
+  <div class="section-lead">Four scenarios for what RESONANCE becomes at scale, ranked from most to least probable.</div>
+
+  <div class="future-grid">
+    <div class="future-card">
+      <div class="future-scenario">Scenario A</div>
+      <div class="future-title">Enterprise AI Governance Platform</div>
+      <div class="future-body">200+ enterprise clients. RESONANCE becomes the AI governance layer that sits between enterprise AI investments and regulated outputs. Every AI-assisted decision in the enterprise passes through RESONANCE for certification before delivery. The Salesforce model for AI governance: not a tool, but an infrastructure layer embedded in the enterprise stack.</div>
+      <div class="future-val">$20M–$100M ARR</div>
+    </div>
+    <div class="future-card">
+      <div class="future-scenario">Scenario B</div>
+      <div class="future-title">AI Decision Infrastructure Standard</div>
+      <div class="future-body">If RESONANCE's Decision Certificate format is adopted as an industry standard — similar to how PCI-DSS became standard for payment security — the system becomes the certification authority for AI decisions in regulated industries. Requires regulatory engagement: EU AI Act working groups, NIST AI RMF participation.</div>
+      <div class="future-val">3–5 year horizon</div>
+    </div>
+    <div class="future-card">
+      <div class="future-scenario">Scenario C</div>
+      <div class="future-title">Data Moat</div>
+      <div class="future-body">At scale, RESONANCE accumulates behavioral patterns across thousands of sessions, cross-run symbolic pattern data, and domain-specific reasoning performance data. This is commercially valuable to AI model developers, management consulting firms, and insurance/risk management firms. The moat compounds over time.</div>
+      <div class="future-val">Compounding asset</div>
+    </div>
+    <div class="future-card">
+      <div class="future-scenario">Scenario D</div>
+      <div class="future-title">Open Protocol + Proprietary Tooling</div>
+      <div class="future-body">Open-source the Decision Certificate format and hash-chain specification. Build a verification ecosystem (anyone can verify a RESONANCE certificate). Charge for the runtime that produces the certificates. The Red Hat model: open standard drives adoption; proprietary implementation drives revenue.</div>
+      <div class="future-val">Network effect play</div>
+    </div>
+  </div>
+
+  <div class="warning-box" style="margin-top: 32px;">
+    <div class="warning-title">⚠ Known Weaknesses — Honest Assessment</div>
+    <div class="warning-body">
+      <strong>No current revenue:</strong> All financial projections are estimates. Any acquirer or investor applies a 50–70% discount until commercial traction is demonstrated.<br><br>
+      <strong>API dependency:</strong> Core execution depends on OpenAI API. Cost volatility and terms risk are real. Multi-provider support is partially implemented.<br><br>
+      <strong>Enterprise sales cycle:</strong> Target markets have procurement cycles of 6–18 months. A small team without dedicated enterprise sales will find this exhausting.<br><br>
+      <strong>Patent timeline:</strong> Utility application must be filed by May 12, 2026. Trade-secret protection erodes upon disclosure.
+    </div>
+  </div>
+</div>
+
+<!-- FOOTER -->
+<div class="footer">
+  <div class="footer-brand">RESONANCE Protocol — Urban Wolf Execution Protocol</div>
+  <div>Full System Specification &amp; Business Breakdown · April 2026 · Internal Document · Not for Distribution</div>
+</div>
+
+</body>
+</html>
