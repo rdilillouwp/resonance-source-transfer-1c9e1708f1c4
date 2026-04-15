@@ -229,6 +229,14 @@ system routing requests to OpenAI, Anthropic, or Gemini based on session
 configuration, with prompt inspection, concurrency throttling, and provider
 failover capabilities.
 
+ASPECT 9 — BEHAVIORAL RESONANCE TRACKING (CROSS-RUN PATTERN ENGINE): A
+cross-session pattern analysis system that extracts multi-dimensional feature
+vectors from completed decision sessions, detects behavioral drift across
+independent runs by comparing per-run symbolic, tonal, and compositional
+signatures, consolidates recurring symbolic clusters into named canonical
+patterns with deterministic identifiers, and anchors behavioral baselines to
+surface AI behavioral instability as a first-class governance health signal.
+
 
 ================================================================================
 SECTION 4: BRIEF DESCRIPTION OF THE DRAWINGS
@@ -1291,16 +1299,79 @@ DecisionState. The validateNoCorruptedMerge function checks each phase in the
 merged set against the corrupted phase registry and reports any violation.
 Sessions with unrecoverable corruption in merged phases are marked as failed.
 
-5.10 ORIGINAL EMOTIONAL COGNITION ARCHITECTURE (PROVISIONAL BASIS)
+5.10 BEHAVIORAL RESONANCE TRACKING (CROSS-RUN PATTERN ENGINE)
 
 5.10.1 Overview
+
+The Behavioral Resonance Tracking module continuously analyzes completed
+decision sessions to extract recurring behavioral patterns across multiple
+independent runs. By aggregating multi-dimensional feature vectors from prior
+sessions, the engine identifies symbolic themes, identity tier drift, and
+compositional divergence that may indicate systematic AI behavioral shift
+without any single session exhibiting detectable anomalies.
+
+5.10.2 Per-Run Feature Extraction
+
+For each completed session, the system computes a canonical RunFeatures record
+comprising: (a) extracted symbolic tokens from the decision output; (b)
+identity tier and legal tier classifications; (c) phase execution sequence
+hash; (d) compositional hash (SHA-256 of normalized tag + symbol content);
+(e) emotional geometry coordinates (projection, identity subtext, nostalgia
+and memory axis); (f) audience resonance metrics (tag category counts across
+UWP, stealth, and standard dimensions); (g) myth recursion score (irony,
+metaphor, protest, and symbolic thesis presence); and (h) CLSS range values
+(combined identity and legal tier span).
+
+5.10.3 Cross-Run Drift Detection
+
+The engine compares RunFeatures records across pairs of sessions to detect
+behavioral drift. For each cross-run pair, the system evaluates divergence
+across all tracked dimensions and generates a DriftWarning when any dimension
+exceeds its configured tolerance threshold. Drift warnings include: the
+session identifiers for both runs, the diverging dimension label, the
+dimension values from each run, and a probable cause annotation derived from
+the specific combination of diverging fields. The drift warning record is
+persisted for audit and governance review.
+
+5.10.4 Symbolic Pattern Consolidation
+
+When the same symbolic token cluster recurs across N independent sessions
+(where N ≥ 2 by default), the engine generates a canonical SymbolicPattern
+record. Each pattern is assigned: a deterministic pattern identifier (DRF- or
+SYM- prefix with a 8-hex-character signature hash); a human-readable canon
+name generated from a seeded prefix/suffix matrix derived from the symbol
+cluster hash; a strength score representing normalized recurrence frequency;
+and a full feature vector summary. Symbolic patterns are versioned and may be
+superseded when the underlying cluster evolves beyond a defined Jaccard
+similarity threshold.
+
+5.10.5 Behavioral Baseline Anchoring
+
+A designated baseline session or a rolling average of the N most recent
+sessions without drift warnings establishes the behavioral anchor for an
+operational context. Subsequent sessions are measured against this anchor.
+When cumulative drift across any three or more dimensions simultaneously
+exceeds threshold, the engine generates a baseline violation record, which
+triggers an operator alert and records the deviation in the audit log.
+
+5.10.6 Integration With Session Health and Liveness
+
+The Behavioral Resonance Tracking module is invoked asynchronously after
+session finalization. It does not block the execution pipeline. Liveness
+health checks include a behavioral drift indicator so that persistent cross-run
+drift is surfaced as a degraded liveness signal, enabling monitoring systems
+to detect AI behavioral instability as a first-class service health dimension.
+
+5.11 ORIGINAL EMOTIONAL COGNITION ARCHITECTURE (PROVISIONAL BASIS)
+
+5.11.1 Overview
 
 The following components were described in the original provisional application
 #63/804,085 (filed May 12, 2025) and constitute the foundational architecture
 from which the current system evolved. Claims directed to these components are
 entitled to the May 2025 priority date.
 
-5.10.2 Recursive Phase Processing Model
+5.11.2 Recursive Phase Processing Model
 
 The original provisional described a recursive multi-phase processing model
 in which user input is processed through successive analytical stages, each
@@ -1309,7 +1380,7 @@ recursive structure enables each stage to refine, challenge, or augment the
 outputs of prior stages, producing outputs of increasing analytical depth and
 tonal precision.
 
-5.10.3 Phase-Family Classification Taxonomy
+5.11.3 Phase-Family Classification Taxonomy
 
 The original provisional described a phase-family classification system that
 assigns each processing phase to one of several families based on the type of
@@ -1319,7 +1390,7 @@ contamination detection when a phase produces output characteristic of a
 different family, and determines which phases may be skipped for efficiency
 without compromising output integrity.
 
-5.10.4 Symbolic and Tonal Analysis Layers
+5.11.4 Symbolic and Tonal Analysis Layers
 
 The original provisional described processing layers performing symbolic
 interpretation and tonal analysis of user input, extracting emotional register,
@@ -1327,7 +1398,7 @@ symbolic resonance, and cultural/contextual meaning beyond the literal content
 of the input. These layers provide the foundation for outputs that match the
 user's emotional and tonal context, not only the informational content.
 
-5.10.5 Constraint-Based Output Selection
+5.11.5 Constraint-Based Output Selection
 
 The original provisional described a constraint-based output selection mechanism
 in which the system identifies dominant constraints from the user's input and
@@ -1335,7 +1406,7 @@ uses those constraints to select among competing analytical conclusions or outpu
 options. The dominant constraint selection prioritizes constraints based on
 their relative impact, non-recoverability, and time sensitivity.
 
-5.10.6 Iterative Resonance Refinement
+5.11.6 Iterative Resonance Refinement
 
 The original provisional described an iterative refinement process called
 resonance convergence, in which successive processing phases evaluate whether
@@ -1344,7 +1415,7 @@ with the user's input. When resonance is insufficient, additional refinement
 phases are injected into the execution sequence. When resonance is achieved,
 the execution sequence terminates and the output is finalized.
 
-5.10.7 Audit Logging and Session Telemetry
+5.11.7 Audit Logging and Session Telemetry
 
 The original provisional described a comprehensive audit logging system that
 records all significant events during session execution, including phase
@@ -2012,15 +2083,24 @@ COMBINED CLAIMS:
 SECTION 9: ATTORNEY CHECKLIST AND FILING NOTES
 ================================================================================
 
-□ VERIFY PROVISIONAL COVERAGE: Confirm that Claims 36–40 are adequately
+□ VERIFY PROVISIONAL COVERAGE: Confirm that Claims 43–47 are adequately
   supported by the original provisional #63/804,085. Where the provisional
   language is insufficiently specific, consider fallback to utility filing date
   for those claim elements.
 
-□ REVIEW CLAIM SCOPE: Claims 1–35 are drawn broadly to capture the inventive
-  concepts. The attorney should review whether independent claims are drawn
-  at the appropriate level of generality to avoid prior art while maximizing
-  protection scope. Consider narrower dependent claims as fallback positions.
+□ REVIEW CLAIM SCOPE: Claims 1–42 are drawn broadly to capture the inventive
+  concepts added post-provisional (Category B). The attorney should review
+  whether independent claims are drawn at the appropriate level of generality
+  to avoid prior art while maximizing protection scope. Consider narrower
+  dependent claims as fallback positions.
+
+□ BEHAVIORAL RESONANCE TRACKING COVERAGE: Section 5.10 and Aspect 9 describe
+  the Cross-Run Pattern Engine, which tracks behavioral drift across sessions.
+  This component is a Category B invention (utility filing date priority) and
+  is referenced in the combined system Claim 48 and method Claim 49. The
+  attorney should evaluate whether standalone system/method claim sets are
+  warranted for this component given the strength of its technical
+  differentiation from prior session-analytics art.
 
 □ CONTINUATION-IN-PART STRATEGY: Because this utility application adds
   substantial new matter beyond the provisional, the attorney may recommend
@@ -2069,10 +2149,11 @@ END OF SPECIFICATION
 ================================================================================
 Total Sections: 9
 Total Claims Drafted: 50
-Strong-Tier Inventions Covered: 8 (Execution Governor, IDM Gate, ADES
+Strong-Tier Inventions Covered: 9 (Execution Governor, IDM Gate, ADES
   Containment, Hash-Chain Integrity, Deterministic Cognition Pipeline, Decision
-  Certificate Generation, Route Family Registry, Provider Abstraction)
-Priority Date Structure: Category A (May 12, 2025) — Claims 36–40;
-  Category B (Utility Filing Date) — Claims 1–35, 41–50
+  Certificate Generation, Route Family Registry, Behavioral Resonance Tracking,
+  Original Provisional Architecture)
+Priority Date Structure: Category A (May 12, 2025) — Claims 43–47;
+  Category B (Utility Filing Date) — Claims 1–42, 48–50
 Recommended Filing Deadline: May 12, 2026
 ================================================================================
