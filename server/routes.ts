@@ -12745,21 +12745,26 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               return false;
             });
             if (wasMarked) {
+              let restorationOutcome = "token_unmarked";
               if (runUserSession?.accountId) {
                 await storage.addAccountRunBalance(runUserSession.accountId, 1).catch(err => {
                   console.error(`[SPINE] Session ${session.id}: credit_restoration_failed — addAccountRunBalance (stage=${failedStage}, deliveryState=${deliveryState}):`, err);
                   storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: failedStage, operation: "addAccountRunBalance", deliveryState, passedPhases: passedCount, totalPhases: totalCount, error: String(err) } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed:`, auditErr));
                 });
+                restorationOutcome = "quota_restored_account";
               } else if (runUserSession?.inviteCodeId) {
                 await storage.restoreRunCredits(runUserSession.inviteCodeId).catch(err => {
                   console.error(`[SPINE] Session ${session.id}: credit_restoration_failed — restoreRunCredits (stage=${failedStage}, deliveryState=${deliveryState}):`, err);
                   storage.createAuditLog({ sessionId: session.id, action: "credit_restoration_failed", details: { stage: failedStage, operation: "restoreRunCredits", deliveryState, passedPhases: passedCount, totalPhases: totalCount, error: String(err) } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed:`, auditErr));
                 });
+                restorationOutcome = "quota_restored_invite";
               }
-              console.log(`[PUBLIC RUN] Session ${session.id}: quota restored (stage=${failedStage}, deliveryState=${deliveryState})`);
+              console.log(`[PUBLIC RUN] Session ${session.id}: quota restored (stage=${failedStage}, deliveryState=${deliveryState}, restorationOutcome=${restorationOutcome})`);
+              await storage.createAuditLog({ sessionId: session.id, action: "credit_refund_granted", details: { stage: failedStage, deliveryState, passedPhases: passedCount, totalPhases: totalCount, restorationOutcome } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed (credit_refund_granted):`, auditErr));
             }
           } else {
             console.log(`[PUBLIC RUN] Session ${session.id}: no refund — ${passedCount} phase(s) passed, deliveryState=${deliveryState} (stage=${failedStage})`);
+            await storage.createAuditLog({ sessionId: session.id, action: "credit_refund_denied", details: { stage: failedStage, deliveryState, passedPhases: passedCount, totalPhases: totalCount, restorationOutcome: "no_refund_phases_delivered" } }).catch(auditErr => console.error(`[SPINE] Session ${session.id}: audit log write failed (credit_refund_denied):`, auditErr));
           }
         };
         let lastPhaseIndex = 0;
@@ -12879,7 +12884,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               }
             }
           }
-          await tryRefundStandardRun("post_execution_loop").catch(err => console.error(`[SPINE] tryRefundStandardRun failed for session ${session.id}:`, err));
+          await tryRefundStandardRun("finalization_gap").catch(err => console.error(`[SPINE] tryRefundStandardRun failed for session ${session.id}:`, err));
 
           try {
             const postLoopCheck = await storage.getSession(session.id);
@@ -12975,7 +12980,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         } catch (err) {
           console.error("[PUBLIC RUN] Background execution error:", err);
           await storage.updateSessionStatus(session.id, "failed", lastPhaseIndex).catch(statusErr => console.error(`[PUBLIC RUN] Failed to update session ${session.id} status to failed:`, statusErr));
-          await tryRefundStandardRun("background_execution_error").catch(refundErr => console.error(`[SPINE] tryRefundStandardRun failed for session ${session.id}:`, refundErr));
+          const _execFailStage = lastPhaseIndex >= liveRoute.length - 1 ? "synthesis_or_export" : "phase_execution";
+          await tryRefundStandardRun(_execFailStage).catch(refundErr => console.error(`[SPINE] tryRefundStandardRun failed for session ${session.id}:`, refundErr));
 
           if (notifyEmail) {
             sendRunCompletionEmail({
