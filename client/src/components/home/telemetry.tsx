@@ -180,8 +180,8 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
         {isRunning && (etaSecs === "calculating" || etaSecs === "imminent" || (typeof etaSecs === "number" && etaSecs > 0)) && (
           <>
             {sep}
-            <span className="hidden sm:inline text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>ETA</span>
-            <span className="hidden sm:inline text-[12px] font-mono ml-1.5 animate-telemetry" data-testid="text-eta" style={{ color: "rgba(0,229,255,0.92)" }}>
+            <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>ETA</span>
+            <span className="text-[12px] font-mono ml-1.5 animate-telemetry" data-testid="text-eta" style={{ color: "rgba(0,229,255,0.92)" }}>
               {etaSecs === "calculating" ? "Calculating…" : etaSecs === "imminent" ? "Any moment…" : `~${fmtTime(etaSecs as number)}`}
             </span>
           </>

@@ -205,8 +205,10 @@ export function useEta(
     const remaining = routePhaseCount - completedCount;
     if (remaining <= 0) return null;
 
-    // Fallback: ETA from executionTrace timing data or elapsed/completed ratio.
-    if (completedCount < 3 || elapsedSeconds <= 0) {
+    // Show ETA after 1 completed phase (or immediately once elapsed > 0).
+    // A secondary policy (elapsed > 90s && completedCount >= 1) would be a
+    // strict subset of this condition and adds no additional behavior.
+    if (completedCount < 1 || elapsedSeconds <= 0) {
       return "calculating";
     }
 
