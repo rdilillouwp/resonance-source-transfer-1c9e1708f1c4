@@ -1353,530 +1353,571 @@ and anomaly detections. The audit log supports retrospective review of the
 reasoning process and compliance verification.
 
 
+
+
 ================================================================================
 SECTION 6: CLAIMS
 ================================================================================
 
-NOTE TO ATTORNEY: Claims are organized by invention aspect. Claims 1–5 cover
-Execution Governor. Claims 6–10 cover Inevitable Decision Mode Gate. Claims
-11–15 cover ADES Containment. Claims 16–20 cover Hash-Chain Step Integrity.
-Claims 21–25 cover Deterministic Cognition Pipeline. Claims 26–30 cover
-Decision Certificate Generation. Claims 31–35 cover Route Family Registry.
-Claims 36–40 cover the original provisional architecture (Category A — May 2025
-priority date). Claims 41–50 are system and method claims combining multiple
-aspects. Attorney should evaluate scope and breadth of each independent claim
-against the prior art search results and adjust claim language accordingly.
+NOTE TO ATTORNEY: Each of the six principal inventions (Execution Governor,
+IDM Gate, ADES Containment, Hash-Chain Integrity, Deterministic Cognition
+Pipeline, and Decision Certificate Generation) is covered by both an independent
+SYSTEM claim and an independent METHOD claim, each with dependent claims adding
+specificity. Route Family Registry and the original provisional architecture
+(Category A — May 2025 priority) each have both system and method coverage.
+Combined system and method claims appear at Claims 43–50. Total: 50 claims.
 
 ─────────────────────────────────────────────────────────────────────────────
-EXECUTION GOVERNOR CLAIMS (Claims 1–5)
+EXECUTION GOVERNOR — SYSTEM CLAIM (Claim 1) + METHOD CLAIM (Claim 4)
 ─────────────────────────────────────────────────────────────────────────────
 
-CLAIM 1. A computer-implemented system for governing artificial intelligence
-decision analysis sessions, the system comprising: a processor; and a non-
-transitory computer-readable medium storing instructions that when executed by
-the processor implement an execution governor configured to: receive a user
-input text string; compute a first score based on a word count of the user input
-text string; compute a second score based on a count of constraint-indicating
-tokens in the user input text string; compute a third score based on a count of
-named entity indicators in the user input text string; compute a fourth score
-based on a count of ambiguity-indicating patterns in the user input text string;
-compute a fifth score based on a domain risk classification of the user input
+CLAIM 1. [SYSTEM] A computer-implemented system for governing artificial
+intelligence decision analysis sessions, the system comprising: a processor;
+and a non-transitory computer-readable medium storing instructions that when
+executed by the processor implement an execution governor configured to: receive
+a user input text string; compute, independently, a first score based on a word
+count of the user input text string, a second score based on a count of
+constraint-indicating tokens in the user input text string, a third score based
+on a count of named entity indicators in the user input text string, a fourth
+score based on a count of ambiguity-indicating patterns in the user input text
+string, and a fifth score based on a domain risk classification of the user input
 text string; compute a weighted composite score by applying configurable
 respective weights to each of the first through fifth scores and summing the
 weighted products; assign one of a first tier, a second tier, and a third tier
 to the session based on the weighted composite score and configurable tier
 assignment thresholds; assign an execution budget to the session based on the
-assigned tier, the execution budget specifying a maximum number of LLM calls
-and a maximum execution time; and assign a synthesis policy to the session based
-on the assigned tier, the synthesis policy specifying a maximum number of
-synthesis attempts and an uncertainty fallback behavior.
+assigned tier, the execution budget specifying a maximum number of large language
+model calls and a maximum execution time; and assign a synthesis policy to the
+session based on the assigned tier, the synthesis policy specifying a maximum
+number of synthesis attempts and an uncertainty fallback behavior.
 
 CLAIM 2. The system of claim 1, wherein the execution governor is further
-configured to apply a hard override that forces the third tier when the user
-input text string matches any pattern in a high-risk domain pattern set, the
-hard override superseding the weighted composite score computation.
-
-CLAIM 3. The system of claim 1, wherein the execution governor is further
-configured to apply a hard override that forces the first tier when the user
-input text string matches any pattern in a simple factual query pattern set
-and the word count does not exceed a threshold value, the hard override
+configured to apply a first hard override that forces the third tier, and to
+apply a second hard override that forces the first tier, each hard override
 superseding the weighted composite score computation.
 
-CLAIM 4. The system of claim 1, wherein the execution governor is further
+CLAIM 3. The system of claim 1, wherein the execution governor is further
 configured to: monitor a sufficiency score of the session during execution of
-one or more LLM calls; and when the sufficiency score falls below a first
-threshold for the first tier, escalate the session to the second tier by
-replacing the first-tier execution budget with a second-tier execution budget.
+one or more large language model calls; and escalate the session from the first
+tier to the second tier when the sufficiency score falls below a first threshold,
+and from the second tier to the third tier when the sufficiency score falls below
+a second threshold.
 
-CLAIM 5. The system of claim 1, wherein the execution governor is further
-configured to enforce a phase skip decision for a specified processing phase
-when the user input text string does not match any pattern in a set of required
-signal patterns associated with the specified processing phase, and the specified
-processing phase is not designated as a required phase.
+CLAIM 4. [METHOD] A computer-implemented method for governing an artificial
+intelligence decision analysis session, the method comprising: receiving a user
+input text string at a computing system; independently computing five
+dimension scores for the user input text string, the five dimension scores
+comprising a word-count score, a constraint-count score, an entity-count score,
+an ambiguity score, and a domain-risk score; computing a weighted composite score
+by applying a respective configurable weight to each of the five dimension scores
+and summing the weighted products; assigning one of a plurality of execution
+tiers to the session based on the weighted composite score; assigning an execution
+budget to the session based on the assigned tier, the execution budget specifying
+a maximum number of large language model calls; assigning a synthesis policy
+based on the assigned tier, the synthesis policy specifying a maximum number of
+synthesis attempts; and enforcing phase skip decisions during session execution
+by blocking execution of any processing phase whose required signal patterns are
+absent from the user input text string and which is not designated as a required
+phase.
+
+CLAIM 5. The method of claim 4, further comprising: evaluating whether the
+user input text string matches a simple factual query pattern and has a word
+count not exceeding a threshold; and when both conditions are met, assigning the
+lowest execution tier regardless of the weighted composite score.
+
+CLAIM 6. The method of claim 4, further comprising: authorizing each dynamic
+route adaptation during session execution by computing a projected phase count
+after the adaptation and rejecting the adaptation when the projected phase count
+exceeds the maximum number of large language model calls in the assigned execution
+budget.
 
 ─────────────────────────────────────────────────────────────────────────────
-INEVITABLE DECISION MODE GATE CLAIMS (Claims 6–10)
+INEVITABLE DECISION MODE GATE — SYSTEM CLAIM (Claim 7) + METHOD CLAIM (Claim 10)
 ─────────────────────────────────────────────────────────────────────────────
 
-CLAIM 6. A computer-implemented method for routing artificial intelligence
-decision analysis sessions, the method comprising: receiving a user input text
-string at a computing system; classifying the user input text string as a
-decision-type input or a non-decision-type input; for a decision-type input,
-evaluating four criteria: (a) whether a dominant constraint is identifiable in
-the user input text string, (b) whether violating the dominant constraint
-produces a non-recoverable downside, (c) whether an active time constraint or
-deadline is present in the user input text string, and (d) whether no competing
-factor exists that outranks the dominant constraint; determining that the
-decision is inevitable when all four criteria are simultaneously satisfied;
-responsive to determining that the decision is inevitable, replacing a first
-phase execution route having a first number of phases with a second phase
-execution route having a second number of phases, the second number of phases
-being less than or equal to a maximum phase count that is less than the first
-number of phases; and activating a set of behavioral exemptions for the session
-that modify behavior of one or more dependent subsystems.
+CLAIM 7. [SYSTEM] A computer-implemented system for routing artificial
+intelligence decision analysis sessions, the system comprising: a processor;
+and a non-transitory computer-readable medium storing instructions that when
+executed by the processor implement an inevitable decision mode gate configured
+to: classify a user input text string as a decision-type input or a non-decision-
+type input; for decision-type inputs, submit the user input text string to a
+large language model with a structured evaluation prompt requiring return of a
+structured data object containing boolean values for four evaluation criteria;
+extract the boolean values from the returned structured data object; determine
+that the decision is inevitable when all four boolean values are true; and
+responsive to an inevitability determination, inject a compressed phase execution
+route having fewer phases than a standard execution route and activate a set of
+behavioral exemptions that modify behavior of one or more dependent processing
+subsystems for the session.
 
-CLAIM 7. The method of claim 6, wherein evaluating the four criteria comprises
-submitting the user input text string to a large language model with a structured
-evaluation prompt, the structured evaluation prompt requiring the large language
-model to return a structured data object containing Boolean values for each
-criterion, and extracting the Boolean values from the returned structured data
-object.
+CLAIM 8. The system of claim 7, wherein the four evaluation criteria comprise:
+a first criterion evaluating whether a dominant constraint is identifiable in
+the user input text string; a second criterion evaluating whether violating the
+dominant constraint produces a non-recoverable downside; a third criterion
+evaluating whether an active time constraint or deadline is present in the user
+input text string; and a fourth criterion evaluating whether no competing factor
+exists that could outrank the dominant constraint.
 
-CLAIM 8. The method of claim 6, wherein the set of behavioral exemptions
-comprises bypassing a confidence cap rule that would otherwise limit output
-confidence to a minimum confidence level when one or more validation conditions
-are not satisfied.
-
-CLAIM 9. The method of claim 6, wherein replacing the first phase execution
-route comprises: validating that the second phase execution route does not
+CLAIM 9. The system of claim 7, wherein the inevitable decision mode gate is
+further configured to validate the compressed phase execution route before
+injecting it by: verifying that the compressed phase execution route does not
 include any processing phase whose phase family is in a set of forbidden phase
-families; and validating that the second phase execution route does not include
-more than the maximum phase count; and aborting the replacement and preserving
-the first phase execution route when either validation fails.
+families; verifying that the compressed phase execution route does not include
+more phases than a configurable maximum; and aborting the injection and
+preserving the standard execution route when either verification fails.
 
-CLAIM 10. The method of claim 6, further comprising: when the decision is
-determined to be inevitable and a final output confidence level evaluates to
-below a threshold confidence, generating a terminal state indicating an invalid
-confidence for an inevitable decision rather than a terminal state indicating
-insufficient confidence, the distinction signaling a system failure rather
-than analytical uncertainty.
+CLAIM 10. [METHOD] A computer-implemented method for routing artificial
+intelligence decision analysis sessions, the method comprising: receiving a
+user input text string at a computing system; classifying the user input text
+string as a decision-type input; evaluating four structural criteria to determine
+whether the decision outcome is structurally inevitable, the four criteria
+comprising: dominance of an identifiable constraint, presence of non-recoverable
+downside risk, existence of a time constraint or deadline, and absence of a
+competing factor of comparable severity; when all four criteria are satisfied,
+replacing a first phase execution route having a first number of phases with a
+second phase execution route having a second number of phases not exceeding a
+maximum, the second phase execution route being restricted to processing phases
+belonging to a set of allowed phase families; and applying a set of behavioral
+exemptions for the session comprising at least: bypassing a confidence cap rule,
+reducing a minimum required constraint candidate count, and skipping phase-zero
+goal validation.
+
+CLAIM 11. The method of claim 10, wherein applying the set of behavioral
+exemptions further comprises: when a final output confidence level is below a
+threshold, generating a terminal state code indicating an invalid confidence for
+an inevitable decision rather than a terminal state code indicating insufficient
+confidence, thereby distinguishing a system failure from analytical uncertainty.
+
+CLAIM 12. The method of claim 10, wherein applying the set of behavioral
+exemptions further comprises: downgrading blocking validator recompute exhaustion
+from a hard session failure to a logged warning, permitting the session to proceed
+to terminal convergence when validators cannot converge within a maximum attempt
+count.
 
 ─────────────────────────────────────────────────────────────────────────────
-ADES CONTAINMENT CLAIMS (Claims 11–15)
+ADES CONTAINMENT — SYSTEM CLAIM (Claim 13) + METHOD CLAIM (Claim 16)
 ─────────────────────────────────────────────────────────────────────────────
 
-CLAIM 11. A computer-implemented system for enforcing output integrity in an
-artificial intelligence processing pipeline, the system comprising: a processor;
-and a non-transitory computer-readable medium storing instructions that when
-executed by the processor implement an output containment system configured to:
-maintain a set of artifact class designations comprising at least one deliverable
-class designation and at least one non-deliverable class designation; for each
-candidate output artifact produced by the processing pipeline, determine whether
-the candidate output artifact carries a deliverable class designation or a non-
-deliverable class designation; block delivery of any candidate output artifact
-carrying a non-deliverable class designation without performing text pattern
-analysis on the candidate output artifact; for each candidate output artifact
-carrying a deliverable class designation, scan the text content of the candidate
-output artifact for any pattern in a set of internal diagnostic patterns; block
-delivery of any candidate output artifact whose text content matches any pattern
-in the set of internal diagnostic patterns; and deliver a candidate output
-artifact only when the candidate output artifact carries a deliverable class
-designation and its text content does not match any pattern in the set of
-internal diagnostic patterns.
+CLAIM 13. [SYSTEM] A computer-implemented system for enforcing output integrity
+in an artificial intelligence processing pipeline, the system comprising: a
+processor; and a non-transitory computer-readable medium storing instructions
+that when executed by the processor implement an output containment system
+configured to: maintain a plurality of artifact class designations comprising
+at least one deliverable class designation and at least one non-deliverable
+class designation; for each candidate output artifact produced by the processing
+pipeline, determine whether the candidate output artifact carries a deliverable
+class designation or a non-deliverable class designation; categorically block
+delivery of any candidate output artifact carrying a non-deliverable class
+designation without performing text pattern analysis on the blocked artifact;
+for each candidate output artifact carrying a deliverable class designation,
+scan the text content of the candidate output artifact against a set of internal
+diagnostic patterns; and block delivery of any candidate output artifact whose
+text content matches any pattern in the set of internal diagnostic patterns.
 
-CLAIM 12. The system of claim 11, wherein the output containment system is
+CLAIM 14. The system of claim 13, wherein the output containment system is
 further configured to: evaluate a decision space data structure for structural
-contradictions including at least one of: an overlap between an available actions
-set and a prohibited actions set, an empty available actions set, and a closed
-forced-choice condition in which all available actions are also prohibited; and
-when a repairable contradiction is detected, generate a repaired decision space
-data structure by removing from the available actions set any action that also
-appears in the prohibited actions set.
+contradictions including at least an overlap between an available actions set
+and a prohibited actions set, and a closed forced-choice condition in which all
+available actions are also prohibited; and when a repairable contradiction is
+detected, generate a repaired decision space data structure by removing from
+the available actions set each action that also appears in the prohibited actions
+set.
 
-CLAIM 13. The system of claim 11, wherein the output containment system is
+CLAIM 15. The system of claim 13, wherein the output containment system is
 further configured to: when no candidate output artifact can be approved for
-delivery, generate a withhold artifact carrying a predetermined deliverable class
-designation, the withhold artifact containing a fixed plain-language statement
-indicating that the question cannot be fully resolved with available information;
-wherein an internal reason for generating the withhold artifact is constrained
-to a predefined enumerated set of reason codes, preventing user-supplied data
-from appearing in the internal reason.
+delivery, generate a withhold artifact carrying a deliverable class designation,
+the withhold artifact containing a fixed plain-language statement; and constrain
+an internal reason for generating the withhold artifact to values from a
+predefined enumerated set, preventing user-supplied data from appearing in the
+internal reason field.
 
-CLAIM 14. The system of claim 11, wherein the set of artifact class designations
-comprises: at least two deliverable classes comprising a final answer class and
-a withhold class; and at least four non-deliverable classes comprising an
-internal enforcement diagnostic class, an audit note class, a quality gate note
-class, and a phase intermediate class.
+CLAIM 16. [METHOD] A computer-implemented method for enforcing output integrity
+in an artificial intelligence processing pipeline, the method comprising:
+assigning each candidate output artifact produced by the processing pipeline
+to one of a plurality of artifact classes, each artifact class designated as
+either deliverable or non-deliverable; rejecting any candidate output artifact
+whose artifact class is designated non-deliverable without analyzing the text
+content of the rejected artifact; for each candidate output artifact whose
+artifact class is designated deliverable, matching the text content of the
+candidate output artifact against a plurality of diagnostic text patterns
+representing internal processing state strings; rejecting any candidate output
+artifact whose text content matches any of the diagnostic text patterns; and
+selecting as the session output a first candidate output artifact that is not
+rejected by artifact class and is not rejected by diagnostic pattern matching.
 
-CLAIM 15. The system of claim 11, wherein the output containment system is
-further configured to maintain one of a plurality of internal containment states
-comprising at least: a first state indicating no contradiction in the decision
-space; a second state indicating a repairable contradiction; a third state
-indicating an unresolvable blocking contradiction; and a fourth state indicating
-that output must be withheld; wherein the internal containment states are runtime-
-only states not transmitted to any user-facing output.
+CLAIM 17. The method of claim 16, further comprising: maintaining a plurality
+of internal containment states representing the health of a decision space data
+structure, the plurality of internal containment states being runtime-only states
+not transmitted to any user-facing output; and transitioning between internal
+containment states based on results of a decision space contradiction scan.
 
-─────────────────────────────────────────────────────────────────────────────
-HASH-CHAIN STEP INTEGRITY CLAIMS (Claims 16–20)
-─────────────────────────────────────────────────────────────────────────────
-
-CLAIM 16. A computer-implemented method for generating a cryptographic proof of
-process for an artificial intelligence reasoning session, the method comprising:
-generating a genesis hash by applying a cryptographic hash function to a
-concatenation of a fixed prefix and a session identifier; for each processing
-phase in an ordered sequence of processing phases: computing a structured input
-hash by applying the cryptographic hash function to a canonical serialization of
-structured input data for the processing phase; computing a structured output hash
-by applying the cryptographic hash function to a canonical serialization of
-structured output data for the processing phase; computing a phase hash by
-applying the cryptographic hash function to a combination of: a previous phase
-hash value, a phase identifier for the processing phase, the structured input
-hash, the structured output hash, a protocol version identifier, an execution
-version identifier, and a timestamp; storing the phase hash as the previous phase
-hash value for a subsequent processing phase; and storing the final phase hash
-as a root hash representing the complete execution sequence.
-
-CLAIM 17. The method of claim 16, wherein computing the canonical serialization
-of structured input data or structured output data comprises recursively sorting
-all object keys alphabetically at all nesting levels of the data structure prior
-to serialization, such that the canonical serialization is invariant to key
-ordering while remaining sensitive to key identity and value.
-
-CLAIM 18. The method of claim 16, further comprising: receiving a stored proof
-chain comprising an ordered sequence of stored phase hashes and a stored root
-hash; recomputing each phase hash from stored phase metadata including the phase
-identifier, the structured input hash, the structured output hash, the timestamp,
-and the protocol version for each phase; comparing each recomputed phase hash
-against the corresponding stored phase hash; and reporting a verification failure
-identifying the phase index and phase identifier of the first mismatch detected.
-
-CLAIM 19. The method of claim 16, wherein the combination further includes an
-AI provider identifier identifying the large language model provider that
-processed the processing phase, such that proof chains produced by different AI
-providers for the same input produce distinct phase hashes.
-
-CLAIM 20. The method of claim 16, wherein computing the phase hash applies
-one of a plurality of versioned hash computation algorithms selected based on
-a proof version designation stored with the session, each versioned hash
-computation algorithm combining a different subset of inputs, and wherein a
-verification function applies the same versioned hash computation algorithm
-used during chain construction to enable backward-compatible verification of
-chains produced under prior proof version designations.
+CLAIM 18. The method of claim 16, further comprising: applying a source
+hierarchy ordering when selecting among a plurality of approved candidate output
+artifacts, the source hierarchy preferring a validated synthesis artifact over
+a fallback synthesis artifact, and the fallback synthesis artifact over a withhold
+artifact.
 
 ─────────────────────────────────────────────────────────────────────────────
-DETERMINISTIC COGNITION PIPELINE CLAIMS (Claims 21–25)
+HASH-CHAIN STEP INTEGRITY — SYSTEM CLAIM (Claim 19) + METHOD CLAIM (Claim 22)
 ─────────────────────────────────────────────────────────────────────────────
 
-CLAIM 21. A computer-implemented method for generating a certified analytical
-output from an artificial intelligence reasoning pipeline, the method comprising:
-extracting a structured problem model from a user input text string by submitting
-the user input text string to a large language model and parsing a structured
-data object from the response, the structured problem model comprising at least
-entities, goals, constraints, and failure modes; generating a plurality of
-distinct hypotheses from the structured problem model, each hypothesis comprising
-a summary, a set of assumptions, a set of supporting evidence, and a set of
-disconfirming conditions, wherein a minimum of two hypotheses is required and
-generation of fewer than two hypotheses constitutes a pipeline error; scoring
-each hypothesis on a plurality of scoring dimensions to produce a composite score
-for each hypothesis; submitting each hypothesis to an adversarial test evaluating
-at least whether the hypothesis contradicts established facts, relies on an
-unsupported critical assumption, is inferior to a better available explanation,
-or fails under a plausible real-world scenario; selecting a hypothesis based on
-the composite scores and adversarial test results; and determining an output
-status of certified or degraded based on the selection result and adversarial
-test verdicts.
+CLAIM 19. [SYSTEM] A computer-implemented system for generating a cryptographic
+proof of process for an artificial intelligence reasoning session, the system
+comprising: a processor; and a non-transitory computer-readable medium storing
+instructions that when executed by the processor implement a hash chain module
+configured to: generate a genesis hash by applying a cryptographic hash function
+to a value derived from a session identifier; for each processing phase in an
+ordered sequence of processing phases executed in the session, compute a phase
+hash by applying the cryptographic hash function to a combination comprising a
+previous phase hash, a phase identifier, a hash of structured phase input data,
+a hash of structured phase output data, a protocol version identifier, an
+execution version identifier, and a timestamp, using the genesis hash as the
+previous phase hash for the first processing phase; store the ordered sequence
+of phase hashes as a proof chain for the session; and store the final phase hash
+as a root hash for the session.
 
-CLAIM 22. The method of claim 21, wherein selecting a hypothesis comprises:
-sorting non-failed hypotheses by composite score in descending order; when two
-or more non-failed hypotheses exist, computing a score gap between the top-
-scoring hypothesis and the second-highest-scoring hypothesis; when the score gap
-is less than a threshold gap value, selecting a meta-conclusion output mode
-rather than a single hypothesis, the meta-conclusion output mode indicating that
-evidence is insufficient to select a single hypothesis; and when the score gap
-equals or exceeds the threshold gap value, selecting the top-scoring hypothesis.
+CLAIM 20. The system of claim 19, wherein the hash chain module is further
+configured to verify the proof chain by: receiving a stored proof chain, a
+stored root hash, and step metadata for each processing phase; recomputing each
+phase hash from the step metadata; comparing each recomputed phase hash against
+the corresponding stored phase hash; and reporting a verification failure
+identifying a step index and a phase identifier of any mismatch.
 
-CLAIM 23. The method of claim 21, wherein scoring each hypothesis on a plurality
-of scoring dimensions comprises scoring on at least: an evidence support dimension
-weighted at a first weight; an assumption fragility dimension inverted and weighted
-at a second weight; an explanatory power dimension weighted at a third weight; and
-a constraint fit dimension weighted at a fourth weight; wherein the composite score
-is the sum of the weighted dimension scores.
+CLAIM 21. The system of claim 19, wherein the hash chain module is further
+configured to compute the hash of structured phase input data and the hash of
+structured phase output data by: recursively sorting all object keys
+alphabetically at all nesting levels of each data structure; serializing the
+sorted data structure to a canonical string; and applying the cryptographic
+hash function to the canonical string.
 
-CLAIM 24. The method of claim 21, further comprising: recording a completion
-indicator in a step log upon completion of each step in an ordered sequence of
-pipeline steps; after completion of all steps, validating that the step log
-contains completion indicators in canonical step order; and when the step log
-does not reflect canonical step order, marking the session as invalid with a
-descriptive failure reason identifying the step index and expected versus actual
-step values.
+CLAIM 22. [METHOD] A computer-implemented method for generating a cryptographic
+proof of process for an artificial intelligence reasoning session, the method
+comprising: generating a genesis hash for the session by applying a cryptographic
+hash function to a value derived from a session identifier; for each processing
+phase in an ordered sequence: computing a structured input hash by applying the
+cryptographic hash function to a canonical serialization of the processing phase's
+structured input data; computing a structured output hash by applying the
+cryptographic hash function to a canonical serialization of the processing phase's
+structured output data; computing a phase hash by applying the cryptographic hash
+function to a combination of a previous phase hash value, the phase identifier,
+the structured input hash, the structured output hash, a protocol version
+identifier, an execution version identifier, and a timestamp; and using the
+computed phase hash as the previous phase hash value for the next processing
+phase; and storing the sequence of phase hashes as a verifiable proof chain with
+the final phase hash as the root hash.
 
-CLAIM 25. The method of claim 21, further comprising computing a trust state
-classification for the selected hypothesis from the group consisting of trusted,
-tentative, and untrusted, based on a combination of: whether the selection forced
-a multi-outcome result, whether the selected hypothesis's adversarial verdict
-was pass or partial, a confidence level from an uncertainty map, and an
-assumption fragility score of the selected hypothesis.
+CLAIM 23. The method of claim 22, wherein computing the canonical serialization
+comprises recursively sorting all object keys alphabetically at all nesting
+levels before serialization, such that the canonical serialization is invariant
+to key ordering but sensitive to key identity and value changes.
+
+CLAIM 24. The method of claim 22, wherein the combination further includes an
+artificial intelligence provider identifier identifying the large language model
+provider that processed the processing phase, such that proof chains produced
+by different providers for otherwise identical inputs produce distinct phase
+hashes.
 
 ─────────────────────────────────────────────────────────────────────────────
-DECISION CERTIFICATE CLAIMS (Claims 26–30)
+DETERMINISTIC COGNITION PIPELINE — SYSTEM CLAIM (Claim 25) + METHOD CLAIM (Claim 28)
 ─────────────────────────────────────────────────────────────────────────────
 
-CLAIM 26. A computer-implemented method for generating a tamper-evident decision
-certificate for an artificial intelligence decision analysis session, the method
-comprising: verifying that the session's terminal state equals a predetermined
-valid decision state; verifying that all validators in a set of blocking
-validators have produced passing results for the session; computing a first
-intermediate hash by applying a cryptographic hash function to a concatenation of
-a session identifier, an input hash representing a hash of the session's user
-input, and a serialization of a constraint selection snapshot comprising constraint
-candidates, constraint elimination tournament records, a selected dominant
-constraint, and a cross-validation result; computing a second intermediate hash
-by applying the cryptographic hash function to a concatenation of the first
-intermediate hash and a serialization of validated output fields comprising at
-least a decision field, a primary risk field, and a reversal condition field;
+CLAIM 25. [SYSTEM] A computer-implemented system for generating certified
+analytical outputs from an artificial intelligence reasoning pipeline, the
+system comprising: a processor; and a non-transitory computer-readable medium
+storing instructions that when executed by the processor implement a
+deterministic cognition pipeline configured to: extract a structured problem
+model from a user input text string by submitting the user input text string to
+a large language model and parsing a structured data object from the response,
+the structured problem model comprising entities, goals, constraints, known
+facts, unknowns, assumptions, causal links, decision axes, and failure modes;
+generate a plurality of competing hypotheses from the structured problem model,
+requiring at least two hypotheses and treating generation of fewer than two
+hypotheses as a pipeline error; score each hypothesis on a plurality of scoring
+dimensions to produce a composite score for each hypothesis; subject each
+hypothesis to an adversarial test; select a hypothesis or meta-conclusion based
+on the composite scores, adversarial test results, and a score gap threshold; and
+assign an output status of certified or degraded based on the selection result
+and adversarial test verdicts.
+
+CLAIM 26. The system of claim 25, wherein the plurality of scoring dimensions
+comprises: an evidence support dimension applied at a first weight; an assumption
+fragility dimension applied at a second weight with its score inverted such that
+higher fragility reduces the composite score; an explanatory power dimension
+applied at a third weight; and a constraint fit dimension applied at a fourth
+weight; and wherein the composite score is the sum of the weighted dimension
+scores.
+
+CLAIM 27. The system of claim 25, wherein the deterministic cognition pipeline
+is further configured to: record a completion indicator in a step log upon
+completion of each step in a canonical step sequence; after completion of all
+steps, validate that the step log reflects the canonical step sequence in order;
+and mark the session as invalid with a descriptive failure reason when the step
+log does not reflect the canonical sequence.
+
+CLAIM 28. [METHOD] A computer-implemented method for generating a certified
+analytical output from an artificial intelligence reasoning pipeline, the method
+comprising: extracting a structured problem model from a user input text string
+by submitting the user input text string to a large language model with a
+structured extraction prompt and parsing the response; generating at least two
+competing hypotheses from the structured problem model, each hypothesis
+comprising a summary, assumptions, supporting evidence, and disconfirming
+conditions; scoring each hypothesis on at least four dimensions to produce a
+composite score; submitting each hypothesis to an adversarial test evaluating
+whether the hypothesis contradicts established facts, relies on unsupported
+assumptions, is inferior to an available alternative explanation, or fails under
+a plausible real-world scenario; selecting among the hypotheses by sorting non-
+failed hypotheses by composite score and applying a score gap threshold to
+determine whether a single hypothesis or a meta-conclusion is warranted;
+computing a trust state for the selected hypothesis from the group consisting of
+trusted, tentative, and untrusted; and assigning an output status of certified
+when all selection and adversarial criteria are met, or degraded otherwise.
+
+CLAIM 29. The method of claim 28, wherein selecting among the hypotheses
+comprises: when two or more hypotheses pass adversarial testing, computing a
+score gap between the top-scoring and second-scoring hypotheses; when the score
+gap is less than a threshold gap value, selecting a meta-conclusion output mode
+indicating that evidence is insufficient to select a single hypothesis; and when
+the score gap equals or exceeds the threshold gap value, selecting the top-
+scoring hypothesis.
+
+CLAIM 30. The method of claim 28, wherein computing the trust state comprises:
+identifying degradation reasons from the set consisting of forced multi-outcome
+result, absence of selected hypothesis, adversarial verdict of failed or partial,
+low confidence level, and high assumption fragility score; and assigning trust
+level trusted when no degradation reasons are identified and fragility is below a
+first threshold, tentative when one or fewer degradation reasons and fragility is
+below a second threshold, and untrusted otherwise.
+
+─────────────────────────────────────────────────────────────────────────────
+DECISION CERTIFICATE GENERATION — SYSTEM CLAIM (Claim 31) + METHOD CLAIM (Claim 34)
+─────────────────────────────────────────────────────────────────────────────
+
+CLAIM 31. [SYSTEM] A computer-implemented system for generating a tamper-evident
+decision certificate for an artificial intelligence decision analysis session,
+the system comprising: a processor; and a non-transitory computer-readable medium
+storing instructions that when executed by the processor implement a certificate
+generator configured to: verify that the session's terminal state equals a
+predetermined valid decision state; verify that all validators in a set of
+blocking validators have produced passing results for the session; compute a
+certificate hash through a plurality of sequential cryptographic hash function
+applications, each application incorporating at least the output of the prior
+application and additional session data comprising session identity, user input
+hash, constraint selection tournament data, validated decision output fields,
+synthesis output, per-validator results, and a timestamp chain; and store the
+certificate hash with a certificate record associated with the session, the
+certificate record constituting a tamper-evident proof binding the session's
+inputs, reasoning process, and outputs.
+
+CLAIM 32. The system of claim 31, wherein the certificate generator is further
+configured to: before computing the certificate hash, determine whether a
+certificate record already exists for the session identifier; and when a prior
+certificate record exists, return the prior certificate record without
+recomputation, implementing an idempotency guarantee.
+
+CLAIM 33. The system of claim 31, wherein the constraint selection tournament
+data comprises for each constraint candidate: a constraint description, a
+constraint category, and a constraint source; and for each elimination in a
+tournament conducted among the constraint candidates: a round number, an
+eliminated constraint, a surviving constraint, and a reason for the elimination.
+
+CLAIM 34. [METHOD] A computer-implemented method for generating a tamper-evident
+decision certificate for an artificial intelligence decision analysis session,
+the method comprising: verifying that the session's terminal state equals a
+valid decision state; verifying that each validator in a set of blocking
+validators has produced a passing result for the session; computing a first
+intermediate hash by applying a cryptographic hash function to a combination of
+a session identifier, a hash of the session's user input text, and a serialized
+constraint selection snapshot comprising constraint candidates, elimination
+tournament records, a dominant constraint, and a cross-validation result;
+computing a second intermediate hash by applying the cryptographic hash function
+to a combination of the first intermediate hash and serialized validated output
+fields comprising at least a decision field and a reversal condition field;
 computing a third intermediate hash by applying the cryptographic hash function
-to a concatenation of the second intermediate hash and a hash of a synthesis
-output text; computing a fourth intermediate hash by applying the cryptographic
-hash function to a concatenation of the third intermediate hash and a serialization
-of per-validator results; computing a certificate hash by applying the
-cryptographic hash function to a concatenation of the fourth intermediate hash
-and a serialization of a timestamp chain recording at least a session creation
-time and a certificate generation time; and storing the certificate hash with
-a certificate record associated with the session.
+to a combination of the second intermediate hash and a hash of a synthesis output
+text; computing a fourth intermediate hash by applying the cryptographic hash
+function to a combination of the third intermediate hash and serialized per-
+validator results; computing a final certificate hash by applying the
+cryptographic hash function to a combination of the fourth intermediate hash and
+a serialized timestamp chain recording at least a session creation time and a
+certificate generation time; and storing the final certificate hash with the
+session's certificate record.
 
-CLAIM 27. The method of claim 26, further comprising: before computing the first
-intermediate hash, determining whether a certificate record already exists for
-the session identifier; and when a certificate record already exists, returning
-the existing certificate record without recomputation.
+CLAIM 35. The method of claim 34, wherein verifying that each validator in the
+set of blocking validators has produced a passing result comprises: for each
+blocking validator, retrieving a stored validation result for the validator
+identifier; and returning a skip result identifying a blocking-validator-failed
+skip code when any blocking validator result is not a passing result, the skip
+code being a value from a predefined set of categorical skip codes.
 
-CLAIM 28. The method of claim 26, wherein the constraint selection snapshot
-comprises for each constraint candidate in the selection process: a constraint
-text description, a constraint category, and a constraint source; and for each
-elimination in a tournament conducted among the constraint candidates: a round
-number, a winning constraint, a losing constraint, and a reason for the
-elimination outcome.
-
-CLAIM 29. The method of claim 26, wherein verifying that all validators in the
-set of blocking validators have produced passing results comprises, for each
-blocking validator, checking a stored validation result associated with the
-validator identifier, and returning a certificate generation skip result
-identifying a blocking validator failure when any blocking validator result is
-not passing.
-
-CLAIM 30. The method of claim 26, wherein the certificate generation skip result
-identifies a categorical skip code from a predefined set of skip codes comprising
-at least: a session-not-found code, a no-decision-state code, a wrong-terminal-
-state code, a no-validation-results code, and a blocking-validator-failed code,
-the skip code providing a machine-parseable reason for non-generation without
-exposing internal state details.
+CLAIM 36. The method of claim 34, further comprising: returning a skip result
+identifying a categorical skip code when any pre-condition for certificate
+generation is not satisfied, the categorical skip codes comprising at least:
+session-not-found, no-decision-state, wrong-terminal-state, no-validation-results,
+and blocking-validator-failed; the categorical skip codes providing machine-
+parseable non-generation reasons without exposing internal state details to
+external callers.
 
 ─────────────────────────────────────────────────────────────────────────────
-ROUTE FAMILY REGISTRY CLAIMS (Claims 31–35)
+ROUTE FAMILY REGISTRY — SYSTEM CLAIM (Claim 37) + METHOD CLAIM (Claim 40)
 ─────────────────────────────────────────────────────────────────────────────
 
-CLAIM 31. A computer-implemented system for governing execution routes in an
-artificial intelligence processing pipeline, the system comprising: a processor;
-and a non-transitory computer-readable medium storing instructions that when
-executed by the processor implement a route family registry configured to: assign
-each session to one of a plurality of route families prior to construction of a
-phase execution sequence for the session, the route family assignment being
-immutable for the duration of the session; for each route family, store a
-definition comprising at least: a set of allowed phase categories specifying
-which categories of processing phases may execute in sessions assigned to the
-route family; a set of hard-excluded phase categories specifying which categories
-of processing phases may not execute regardless of other routing criteria; a
-required output contract specifying requirements for the session's final output;
-a fallback policy specifying behavior when the session cannot produce a high-
-confidence output; and a contamination severity rating specifying the severity
-of a violation when a processing phase produces output characteristic of a
-disallowed phase category.
-
-CLAIM 32. The system of claim 31, wherein the plurality of route families
-comprises at least: a first route family for symbolic and creative analysis
-having a first contamination severity; a second route family for decision and
-ethics tradeoff analysis having a second contamination severity higher than the
-first contamination severity; and a third route family for personal advisory
-and reflective guidance having a third contamination severity lower than the
-first contamination severity, the third route family serving as a fallback
-assignment when no other route family achieves a confidence threshold.
-
-CLAIM 33. The system of claim 31, wherein the route family registry is further
-configured to: when assigning a route family to a session, evaluate signal
-patterns associated with each route family against the session's user input text
-string; compute a confidence score for each route family based on the signal
-pattern evaluation; and assign the fallback route family when no route family
-achieves a confidence threshold, wherein the fallback route family is never a
-route family associated with symbolic or creative content.
-
-CLAIM 34. The system of claim 31, wherein the route family registry is further
-configured to record a contamination event when a processing phase produces
-output that is characteristic of a phase category not in the set of allowed
-phase categories for the session's assigned route family, the contamination event
-including the route family identifier, the phase identifier, the disallowed
-phase category detected, and the contamination severity from the route family
+CLAIM 37. [SYSTEM] A computer-implemented system for governing execution routes
+in an artificial intelligence processing pipeline, the system comprising: a
+processor; and a non-transitory computer-readable medium storing instructions
+that when executed by the processor implement a route family registry configured
+to: assign each session to one of a plurality of route families before
+construction of a phase execution sequence for the session, the assignment being
+immutable for the session lifetime; for each route family, store a definition
+comprising a set of allowed phase categories, a set of hard-excluded phase
+categories, a required output contract, a fallback policy, and a contamination
+severity rating; enforce that only processing phases belonging to the allowed
+phase categories of the session's assigned route family may execute; and record
+a contamination event when a processing phase produces output characteristic of
+a phase category not in the allowed phase categories, the contamination event
+including the contamination severity rating from the session's route family
 definition.
 
-CLAIM 35. The system of claim 31, wherein each route family definition further
-comprises a set of optional phase categories specifying phase categories that
-may execute when conditions warrant, in addition to the set of allowed phase
-categories.
+CLAIM 38. The system of claim 37, wherein the plurality of route families
+comprises at least a first route family for symbolic and creative analysis having
+a first contamination severity, a second route family for decision and ethics
+analysis having a second contamination severity higher than the first, and a
+fallback route family for advisory guidance assigned when no other route family
+achieves a confidence threshold, the fallback route family never being the first
+route family.
+
+CLAIM 39. The system of claim 37, wherein the route family registry is further
+configured to assign the fallback route family when a confidence score for each
+of the non-fallback route families fails to reach a confidence threshold, and
+wherein the fallback route family is a personal advisory and reflective guidance
+family and is never a symbolic creative platform family.
+
+CLAIM 40. [METHOD] A computer-implemented method for governing execution routes
+in an artificial intelligence processing pipeline, the method comprising:
+evaluating a plurality of route family signal pattern sets against a user input
+text string to compute a confidence score for each of a plurality of route
+families; assigning the session to the route family having the highest confidence
+score that exceeds a confidence threshold, and assigning a fallback route family
+when no route family exceeds the confidence threshold; storing the route family
+assignment as immutable for the session lifetime; for each processing phase
+scheduled to execute in the session, verifying that the phase's category belongs
+to the set of allowed phase categories for the assigned route family; and when a
+processing phase produces output characteristic of a category not in the allowed
+phase categories, recording a contamination event identifying the route family,
+the phase, the detected category, and the contamination severity.
+
+CLAIM 41. The method of claim 40, wherein the fallback route family is a
+personal advisory and reflective guidance family and is never a route family
+associated with symbolic, emotional, or creative content analysis.
+
+CLAIM 42. The method of claim 40, further comprising blocking execution of any
+processing phase whose category belongs to the set of hard-excluded phase
+categories for the session's assigned route family, regardless of other routing
+criteria or governor decisions.
 
 ─────────────────────────────────────────────────────────────────────────────
-ORIGINAL PROVISIONAL ARCHITECTURE CLAIMS (Claims 36–40)
-(Category A — May 2025 Priority Date)
+ORIGINAL PROVISIONAL ARCHITECTURE — SYSTEM CLAIM (Claim 43) + METHOD CLAIM (Claim 46)
+(Category A — May 12, 2025 Priority Date)
 ─────────────────────────────────────────────────────────────────────────────
 
-CLAIM 36. A computer-implemented method for generating symbolically resonant
-outputs from an artificial intelligence processing pipeline, the method
-comprising: receiving a user input text string at a computing system; processing
-the user input text string through an ordered plurality of analytical phases,
-each phase consuming the user input text string and outputs of one or more prior
-phases as input and producing a phase output; assigning each analytical phase
-to one of a plurality of phase families based on the type of analytical
-processing performed by the phase, the phase family assignment gating which
-inputs the phase is eligible to process; identifying at least one dominant
-constraint from the user input text string based on factors including the
-constraint's degree of non-recoverability, the constraint's time sensitivity,
-and the absence of a competing constraint of comparable severity; and selecting
-a final output from among candidate outputs based on the identified dominant
+CLAIM 43. [SYSTEM] A computer-implemented system for generating symbolically
+resonant analytical outputs, the system comprising: a processor; and a non-
+transitory computer-readable medium storing instructions that when executed by
+the processor implement a multi-phase recursive processing engine configured to:
+process a user input text string through an ordered sequence of analytical phases,
+each phase receiving the user input text string and outputs of prior phases;
+assign each analytical phase to one of a plurality of phase families based on the
+type of analytical processing performed; identify at least one dominant constraint
+from the user input text string based on the constraint's degree of non-
+recoverability, time sensitivity, and absence of a competing constraint of
+comparable severity; and select a final output based on the identified dominant
 constraint.
 
-CLAIM 37. The method of claim 36, further comprising: evaluating a degree of
-resonance between the current candidate output and the user input text string
-after one or more phases complete; when the degree of resonance is below a
-threshold, injecting one or more additional refinement phases into the remaining
-execution sequence; and when the degree of resonance meets or exceeds the
-threshold, terminating the execution sequence and selecting the current candidate
-output as the final output.
+CLAIM 44. The system of claim 43, wherein the multi-phase recursive processing
+engine is further configured to: evaluate a degree of resonance between a current
+candidate output and the user input text string after one or more phases complete;
+inject additional refinement phases when the degree of resonance falls below a
+threshold; and terminate the phase sequence when the degree of resonance meets
+or exceeds the threshold.
 
-CLAIM 38. The method of claim 36, further comprising: extracting symbolic
+CLAIM 45. The system of claim 43, wherein the plurality of phase families
+comprises at least: a decision family for phases performing constraint analysis
+and outcome selection; a symbolic interpretation family for phases performing
+symbolic and emotional register analysis; a literal observation family for phases
+performing objective factual extraction; a media analysis family for phases
+performing content object analysis; and a packaging family for phases performing
+output formatting.
+
+CLAIM 46. [METHOD] A computer-implemented method for generating symbolically
+resonant analytical outputs, the method comprising: receiving a user input text
+string at a computing system; processing the user input text string through an
+ordered sequence of analytical phases, each phase producing a phase output
+available as context for subsequent phases; assigning each analytical phase to
+one of a plurality of phase families that gates phase eligibility and enables
+contamination detection; identifying at least one dominant constraint from the
+user input text string; selecting a final output from among candidate outputs
+based on the identified dominant constraint; and recording in an audit log for
+each analytical phase at least a phase identifier, a phase family designation,
+a timestamp, and a representation of the phase output.
+
+CLAIM 47. The method of claim 46, further comprising: extracting symbolic
 registers and tonal characteristics from the user input text string using one
 or more symbolic interpretation phases; and incorporating the extracted symbolic
-registers and tonal characteristics into the phase context made available to
-subsequent phases, such that subsequent phases produce outputs consistent with
+registers and tonal characteristics into a phase context made available to
+subsequent phases such that subsequent phases produce outputs consistent with
 the user's tonal and symbolic intent.
 
-CLAIM 39. The method of claim 36, further comprising recording in an audit log
-for each analytical phase: a phase identifier, a phase family designation, a
-timestamp, and a hash of the phase output; the audit log providing a tamper-
-evident record of the processing sequence and supporting retrospective review
-of the reasoning process.
-
-CLAIM 40. The method of claim 36, wherein assigning each analytical phase to
-one of a plurality of phase families comprises assigning to each of at least:
-a decision family for phases performing constraint analysis and outcome selection;
-a symbolic interpretation family for phases performing symbolic and emotional
-register analysis; a literal observation family for phases performing objective
-factual extraction; a media analysis family for phases performing content object
-analysis; and a packaging family for phases performing output formatting and
-delivery preparation.
-
 ─────────────────────────────────────────────────────────────────────────────
-COMBINED SYSTEM AND METHOD CLAIMS (Claims 41–50)
+COMBINED SYSTEM AND METHOD CLAIMS (Claims 48–50)
 ─────────────────────────────────────────────────────────────────────────────
 
-CLAIM 41. A computer-implemented system for governing and certifying artificial
+CLAIM 48. A computer-implemented system for governing and certifying artificial
 intelligence decision analysis sessions, the system comprising: a processor;
 and a non-transitory computer-readable medium storing instructions that when
 executed by the processor implement: an execution governor configured to classify
 a user input text string into one of a plurality of execution tiers based on a
-weighted multi-dimensional score computed from a word count, a constraint count,
-an entity count, an ambiguity score, and a domain risk score of the user input
-text string, and to assign an execution budget to the session based on the
-assigned tier; a phase execution engine configured to execute an ordered sequence
-of processing phases within the assigned execution budget, each phase making one
-or more large language model calls; a cryptographic hash chain module configured
-to compute for each processing phase a phase hash chaining the phase's structured
-inputs and outputs to all prior phase outputs; an output containment system
-configured to evaluate each candidate output artifact by artifact class and
-diagnostic text pattern before permitting delivery; and a decision certificate
-generator configured to produce a tamper-evident certificate binding the session
-identifier, input hash, constraint selection tournament data, validated output
-fields, synthesis output, validation results, and timestamp chain into a single
-certificate hash when the session satisfies a predetermined set of validity
-conditions.
+weighted composite score comprising independently computed scores for at least
+word count, constraint count, entity count, ambiguity, and domain risk, and to
+assign an execution budget and synthesis policy to the session based on the
+assigned tier; an inevitable decision mode gate configured to evaluate four
+structural criteria and, when all are satisfied, replace a standard phase
+execution route with a compressed route and activate behavioral exemptions; a
+hash chain module configured to compute a chained cryptographic phase hash for
+each processing phase linking the phase's inputs and outputs to all prior phase
+outputs; an output containment system configured to categorically block non-
+deliverable artifact classes and detect diagnostic text pattern leaks in
+deliverable artifacts; and a decision certificate generator configured to produce
+a tamper-evident certificate hash through sequential cryptographic applications
+over session identity, input hash, constraint tournament data, validated output
+fields, synthesis output, validation results, and timestamp chain.
 
-CLAIM 42. The system of claim 41, further comprising an inevitable decision mode
-gate configured to: evaluate whether the decision is structurally inevitable
-based on four criteria; when all four criteria are satisfied, replace a standard
-phase execution route with a compressed phase execution route having fewer phases;
-and activate a set of behavioral exemptions modifying behavior of the execution
-governor, the output containment system, and one or more validators.
+CLAIM 49. A computer-implemented method for operating a multi-tier artificial
+intelligence governance system, the method comprising: classifying a user input
+text string into one of a plurality of execution tiers based on a weighted
+composite score computed from at least five independently assessed signal
+dimensions; assigning an execution budget specifying a maximum number of large
+language model calls based on the assigned tier; for each processing phase in
+an ordered sequence: extending a cryptographic proof chain by computing a phase
+hash from a previous phase hash, the phase identifier, hashes of structured
+phase inputs and outputs, and a protocol version; evaluating all output artifacts
+by artifact class and diagnostic text pattern before permitting user delivery;
+and generating a tamper-evident decision certificate when the session completes
+with a valid terminal state and all blocking validators pass.
 
-CLAIM 43. The system of claim 41, further comprising a route family registry
-configured to assign the session to one of a plurality of route families before
-phase execution begins, each route family specifying which categories of
-processing phases may execute and what contamination severity applies when a
-phase produces output from a disallowed category.
-
-CLAIM 44. The system of claim 41, further comprising a deterministic cognition
-pipeline configured to: generate a plurality of hypotheses from a structured
-problem model; score and adversarially test each hypothesis; select a hypothesis
-or meta-conclusion based on composite scores and a score gap threshold; and
-determine an output certification status of certified or degraded based on
-the selection result.
-
-CLAIM 45. The system of claim 41, further comprising a phase corruption detector
-configured to detect domain-level, task-type-level, and topical-level corruption
-in processing phase outputs by evaluating keyword density, task pattern matching,
-and entity coverage, and to enforce that outputs from phases detected as
-unrecoverably corrupted are excluded from downstream decision state construction.
-
-CLAIM 46. A non-transitory computer-readable medium storing instructions that
-when executed by a processor cause the processor to perform a method for
-generating a tamper-evident record of an artificial intelligence reasoning
-session, the method comprising: for each processing phase in an ordered sequence,
-computing a phase hash based on a previous phase hash, a phase identifier, a hash
-of structured phase input data, a hash of structured phase output data, a protocol
-version identifier, and a timestamp; storing the sequence of phase hashes as a
-proof chain; computing a root hash as the final phase hash in the proof chain;
-evaluating all candidate output artifacts by artifact class and diagnostic text
-pattern content before permitting delivery to a user; generating a decision
-certificate hash by applying a cryptographic hash function sequentially over a
-session identifier, a user input hash, constraint selection data, validated
-decision output fields, synthesis output, validation results, and a timestamp
-chain; and storing the decision certificate hash with a certificate record
-associated with the session.
-
-CLAIM 47. The computer-readable medium of claim 46, wherein the method further
-comprises: prior to computing the phase hash for each processing phase, evaluating
-whether the output of the processing phase exhibits domain-level corruption by
-computing a keyword density ratio for keywords associated with domains not
-represented in the user input; and when the keyword density ratio exceeds a
-threshold, retrying the processing phase with an augmented context identifying
-the corruption type, the forbidden domain, and the original user input.
-
-CLAIM 48. A method for operating a multi-tier artificial intelligence governance
-system, the method comprising: receiving a user input at a computing system;
-classifying the user input into a first tier based on a weighted composite score
-computed from a plurality of independently assessed signal dimensions of the user
-input; assigning a first execution budget to the session specifying a maximum
-number of large language model calls and a maximum execution duration based on
-the first tier; processing the user input through a sequence of processing phases
-each consuming at most one large language model call from the execution budget;
-for each processing phase, extending a cryptographic proof chain by computing a
-phase hash from a previous phase hash, the phase identifier, structured phase
-inputs, structured phase outputs, and a protocol version; evaluating all output
-artifacts against an artifact class taxonomy that categorically blocks non-
-deliverable artifact classes from user delivery; and conditionally generating a
-tamper-evident decision certificate binding the session's inputs, constraint
-selection tournament, validated outputs, and the cryptographic proof chain.
-
-CLAIM 49. The method of claim 48, further comprising: when a sufficiency
-assessment performed after one or more early processing phases indicates that
-the session exhibits greater complexity than the first tier represents,
-escalating the session to a second tier with a larger execution budget and a
-different synthesis policy.
-
-CLAIM 50. The method of claim 48, further comprising: before processing the
-user input through the sequence of processing phases, evaluating four structural
-criteria to determine whether the user input represents a decision with a
-structurally inevitable outcome; and when all four structural criteria are
-satisfied, replacing the sequence of processing phases with a compressed sequence
-having fewer processing phases, the compressed sequence being restricted to
-processing phases belonging to a set of allowed phase families for inevitable
-decision execution.
-
+CLAIM 50. A non-transitory computer-readable medium storing instructions that
+when executed by a processor cause the processor to perform a method comprising:
+assigning each session to one of a plurality of route families before phase
+execution based on signal pattern confidence scoring, the assignment being
+immutable; classifying user input complexity into execution tiers using a
+weighted multi-dimensional scorer; evaluating pre-execution inevitability using
+four structural criteria and, when all are satisfied, injecting a compressed
+phase route and behavioral exemptions; executing an ordered phase sequence within
+an assigned execution budget while extending a versioned cryptographic hash chain
+at each phase; enforcing output delivery through an artifact class taxonomy and
+diagnostic pattern scanning; running a deterministic cognition pipeline comprising
+hypothesis generation, multi-dimensional scoring, adversarial testing, and score-
+gap-enforced selection; and generating a tamper-evident certificate hash binding
+session identity, input hash, constraint selection data, validated outputs, and
+a timestamp chain when all generation preconditions are satisfied.
 
 ================================================================================
 SECTION 7: ABSTRACT
