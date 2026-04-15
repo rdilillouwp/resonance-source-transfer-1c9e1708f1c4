@@ -387,12 +387,12 @@ export function AnalysisInProgressPanel({
 
   const isTerminalFailure = runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "error" || runState === "knowledge_gap";
   const isActiveRun = runState === "running";
-  const hasValidEmail = !!(notifyEmail && notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()));
+  const hasValidEmail = !!(notifyEmail && notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(notifyEmail.trim()));
 
   const commitNotifyEmail = async (email: string) => {
     if (emailSaveTimeoutRef.current) clearTimeout(emailSaveTimeoutRef.current);
     const trimmed = email.trim();
-    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return;
+    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed)) return;
     try {
       const res = await fetch("/api/public/active-session/notify-email", {
         method: "PATCH",

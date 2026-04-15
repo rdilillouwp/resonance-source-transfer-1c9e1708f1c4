@@ -5031,7 +5031,7 @@ export async function registerRoutes(
     try {
       const sessionId = Number(req.params.id);
       const { email } = req.body;
-      if (!email || typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      if (!email || typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
         return res.status(400).json({ message: "A valid email address is required" });
       }
       const session = await storage.getSession(sessionId);
@@ -11553,7 +11553,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const active = await storage.findActiveSessionByUserSession(userSession.id);
       if (!active) return res.status(404).json({ message: "No active session." });
       const { email } = req.body;
-      if (!email || typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      if (!email || typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
         return res.status(400).json({ message: "Invalid email." });
       }
       const updated = await storage.updateSessionNotifyEmail(active.id, email.trim());

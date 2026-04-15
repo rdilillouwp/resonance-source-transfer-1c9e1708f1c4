@@ -471,7 +471,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
                 className="flex-1 bg-transparent text-xs font-mono text-white/70 placeholder:text-white/30 outline-none border-none"
                 style={{ fontSize: "16px", lineHeight: "1.5" }}
               />
-              {notifyEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) && (
+              {notifyEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(notifyEmail.trim()) && (
                 <span className="text-[10px] font-mono text-red-400/60 shrink-0">Invalid email</span>
               )}
             </div>
@@ -522,7 +522,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           </div>
           <div className="flex items-center justify-center gap-2 text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }}>
             <span data-testid="text-email-notification-info">
-            {notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim())
+            {notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(notifyEmail.trim())
               ? `Notification will be sent to ${notifyEmail.trim()} when complete.`
               : "Email notification will be sent when your analysis completes (if configured)."}
           </span>

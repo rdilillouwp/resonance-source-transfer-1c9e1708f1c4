@@ -202,7 +202,7 @@ export function AnalysisSpine({
 
   const handleEmailCommit = (val: string) => {
     const trimmed = val.trim();
-    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return;
+    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed)) return;
     saveNotifyEmail(trimmed);
     setEmailSaved(true);
     setTimeout(() => setEmailSaved(false), 2000);
