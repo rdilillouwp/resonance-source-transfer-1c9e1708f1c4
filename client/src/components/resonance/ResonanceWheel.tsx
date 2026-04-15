@@ -316,21 +316,35 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
 
       {!isThumbnail && (
         <div
-          className="absolute bottom-1 left-0 right-0 flex justify-center pointer-events-none"
+          className="absolute right-0 top-1/2 -translate-y-1/2 flex flex-col gap-1.5 pointer-events-none pr-1"
           style={{ zIndex: 20 }}
           data-testid="wheel-ring-legend"
           aria-label="Ring legend"
         >
-          <span
-            className="text-[9px] font-mono tracking-wider px-2 py-0.5 rounded"
-            style={{
-              color: "rgba(139,115,85,0.45)",
-              background: "rgba(0,0,0,0.35)",
-              letterSpacing: "0.08em",
-            }}
-          >
-            Inner ring = answer path · Outer ring = validation path
-          </span>
+          <div className="flex items-center gap-1.5">
+            <div
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ background: "#00e5ff", opacity: 0.55 }}
+            />
+            <span
+              className="text-[8px] font-mono tracking-wider"
+              style={{ color: "rgba(229,233,240,0.35)", letterSpacing: "0.06em" }}
+            >
+              Answer path
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <div
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ background: "#f59e0b", opacity: 0.55 }}
+            />
+            <span
+              className="text-[8px] font-mono tracking-wider"
+              style={{ color: "rgba(229,233,240,0.35)", letterSpacing: "0.06em" }}
+            >
+              Validation path
+            </span>
+          </div>
         </div>
       )}
     </div>

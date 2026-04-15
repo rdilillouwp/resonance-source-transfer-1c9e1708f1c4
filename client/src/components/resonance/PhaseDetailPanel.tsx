@@ -1,5 +1,5 @@
-import { useEffect, useCallback, useMemo } from "react";
-import { X, CheckCircle2, Loader2, Circle, AlertTriangle, SkipForward, RotateCw } from "lucide-react";
+import { useEffect, useCallback, useMemo, useState } from "react";
+import { X, CheckCircle2, Loader2, Circle, AlertTriangle, SkipForward, RotateCw, ChevronDown, ChevronRight } from "lucide-react";
 import type { PhaseTimelineEntry, RunState, PhaseState } from "./wheelTypes";
 import { DEFAULT_PHASE_LABELS, PHASE_CATEGORY_MAP, PHASE_ID_CATEGORY_MAP, CATEGORY_ORDER, CATEGORY_RING_COLORS, PHASE_DESCRIPTIONS } from "./wheelConfig";
 
@@ -19,6 +19,8 @@ const STATE_CONFIG: Record<PhaseState | "pending", { label: string; color: strin
   skipped: { label: "Skipped", color: "rgba(255,255,255,0.25)", icon: SkipForward },
   timed_out: { label: "Timed Out", color: "rgba(251,146,60,0.90)", icon: AlertTriangle },
 };
+
+const ACTIVE_STATES: Set<PhaseState> = new Set(["processing", "retry", "hardlock", "timed_out"]);
 
 function StatusIcon({ state }: { state: PhaseState }) {
   const cfg = STATE_CONFIG[state] ?? STATE_CONFIG.pending;
@@ -74,23 +76,34 @@ export function PhaseDetailPanel({ open, onClose, phaseTimeline, runState }: Pha
       buckets.get(cat)!.push(entry.phaseNumber);
     }
 
-    const result: { name: string; phases: number[]; catIdx: number; doneCount: number }[] = [];
+    const result: { name: string; phases: number[]; catIdx: number; doneCount: number; allDone: boolean }[] = [];
     let catIdx = 0;
     for (const cat of CATEGORY_ORDER) {
       const phases = buckets.get(cat);
       if (phases && phases.length > 0) {
         const doneCount = phases.filter(n => getState(n) === "complete").length;
-        result.push({ name: cat, phases, catIdx, doneCount });
+        result.push({ name: cat, phases, catIdx, doneCount, allDone: doneCount === phases.length });
         catIdx++;
       }
     }
     const other = buckets.get("OTHER");
     if (other && other.length > 0) {
       const doneCount = other.filter(n => getState(n) === "complete").length;
-      result.push({ name: "OTHER", phases: other, catIdx, doneCount });
+      result.push({ name: "OTHER", phases: other, catIdx, doneCount, allDone: doneCount === other.length });
     }
     return result;
   }, [phaseTimeline, getState]);
+
+  const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set());
+
+  const toggleCategory = useCallback((name: string) => {
+    setExpandedCategories(prev => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  }, []);
 
   if (!open) return null;
 
@@ -119,6 +132,7 @@ export function PhaseDetailPanel({ open, onClose, phaseTimeline, runState }: Pha
         }}
         data-testid="phase-detail-panel"
       >
+        {/* Header */}
         <div
           className="flex items-center justify-between px-4 py-3 shrink-0"
           style={{ borderBottom: "1px solid rgba(0,229,255,0.10)", background: "rgba(0,229,255,0.03)" }}
@@ -154,75 +168,166 @@ export function PhaseDetailPanel({ open, onClose, phaseTimeline, runState }: Pha
           </button>
         </div>
 
-        <div className="overflow-y-auto flex-1 px-4 py-3 space-y-4" style={{ scrollbarWidth: "thin", scrollbarColor: "rgba(0,229,255,0.15) transparent" }}>
-          {grouped.map(({ name, phases, catIdx, doneCount }) => {
+        {/* Body */}
+        <div
+          className="overflow-y-auto flex-1 px-3 py-3 space-y-2.5"
+          style={{ scrollbarWidth: "thin", scrollbarColor: "rgba(0,229,255,0.15) transparent" }}
+        >
+          {grouped.map(({ name, phases, catIdx, doneCount, allDone }) => {
             const catColor = getCategoryColor(catIdx);
+            const pct = phases.length > 0 ? (doneCount / phases.length) * 100 : 0;
+            const isCollapsed = allDone && !expandedCategories.has(name);
+
+            const activePhases = phases.filter(n => ACTIVE_STATES.has(getState(n)));
+            const completedPhases = phases.filter(n => getState(n) === "complete");
+            const otherPhases = phases.filter(n => !ACTIVE_STATES.has(getState(n)) && getState(n) !== "complete");
+
+            const orderedPhases = [...activePhases, ...otherPhases, ...completedPhases];
+
             return (
-              <div key={name} data-testid={`phase-group-${name.toLowerCase()}`}>
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <div className="w-2 h-2 rounded-full" style={{ background: catColor.color }} />
-                    <span
-                      className="text-[11px] font-mono font-bold uppercase tracking-[0.15em]"
-                      style={{ color: catColor.color }}
-                    >
-                      {name}
-                    </span>
-                  </div>
-                  <span
-                    className="text-[10px] font-mono"
-                    style={{ color: "rgba(229,233,240,0.45)" }}
-                  >
-                    {doneCount}/{phases.length}
-                  </span>
-                </div>
-                <div className="space-y-1">
-                  {phases.map(num => {
-                    const state = getState(num);
-                    const label = timelineLabels[num] ?? DEFAULT_PHASE_LABELS[num] ?? `Phase ${num}`;
-                    const desc = PHASE_DESCRIPTIONS[num] ?? "";
-                    const cfg = STATE_CONFIG[state] ?? STATE_CONFIG.pending;
-                    return (
+              <div
+                key={name}
+                data-testid={`phase-group-${name.toLowerCase()}`}
+                className="rounded-xl overflow-hidden"
+                style={{
+                  border: `1px solid ${catColor.dim}`,
+                  background: "rgba(255,255,255,0.015)",
+                }}
+              >
+                {/* Category header */}
+                <div
+                  className="px-3 pt-2.5 pb-2"
+                  style={{ borderBottom: isCollapsed ? "none" : `1px solid ${catColor.dim}` }}
+                >
+                  <div className="flex items-center justify-between mb-1.5">
+                    <div className="flex items-center gap-2">
                       <div
-                        key={num}
-                        className="flex items-start gap-2.5 py-1.5 px-2.5 rounded-lg transition-colors"
-                        style={{
-                          background: state === "processing" ? "rgba(0,229,255,0.04)" : state === "retry" ? "rgba(251,191,36,0.04)" : "transparent",
-                          border: state === "processing" ? "1px solid rgba(0,229,255,0.10)" : "1px solid transparent",
-                        }}
-                        data-testid={`phase-item-${num}`}
+                        className="w-1.5 h-1.5 rounded-full"
+                        style={{ background: catColor.color, boxShadow: `0 0 4px ${catColor.glow}` }}
+                      />
+                      <span
+                        className="text-[11px] font-mono font-bold uppercase tracking-[0.15em]"
+                        style={{ color: catColor.color }}
                       >
-                        <div className="mt-0.5">
-                          <StatusIcon state={state} />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span
-                              className="text-[11px] font-mono font-bold tracking-wider"
-                              style={{ color: state === "complete" ? "rgba(229,233,240,0.80)" : state === "processing" ? "rgba(0,229,255,0.95)" : "rgba(229,233,240,0.50)" }}
-                            >
-                              {num}. {label}
-                            </span>
-                            <span
-                              className="text-[9px] font-mono uppercase tracking-wider"
-                              style={{ color: cfg.color }}
-                            >
-                              {cfg.label}
-                            </span>
-                          </div>
-                          {desc && (
-                            <div
-                              className="text-[11px] font-mono mt-0.5 leading-relaxed"
-                              style={{ color: "rgba(229,233,240,0.40)" }}
-                            >
-                              {desc}
-                            </div>
+                        {name}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="text-[10px] font-mono"
+                        style={{ color: "rgba(229,233,240,0.40)" }}
+                      >
+                        {doneCount}/{phases.length}
+                      </span>
+                      {allDone && (
+                        <button
+                          onClick={() => toggleCategory(name)}
+                          className="flex items-center gap-1 text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded transition-colors hover:bg-white/5"
+                          style={{ color: "rgba(229,233,240,0.35)" }}
+                          data-testid={`button-toggle-category-${name.toLowerCase()}`}
+                        >
+                          {isCollapsed ? (
+                            <>
+                              <ChevronRight className="w-2.5 h-2.5" />
+                              Show {phases.length} completed
+                            </>
+                          ) : (
+                            <>
+                              <ChevronDown className="w-2.5 h-2.5" />
+                              Hide
+                            </>
                           )}
-                        </div>
-                      </div>
-                    );
-                  })}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Progress bar */}
+                  <div
+                    className="h-[3px] rounded-full overflow-hidden"
+                    style={{ background: "rgba(255,255,255,0.06)" }}
+                  >
+                    <div
+                      className="h-full rounded-full transition-all duration-500"
+                      style={{
+                        width: `${pct}%`,
+                        background: catColor.color,
+                        boxShadow: pct > 0 ? `0 0 6px ${catColor.glow}` : "none",
+                      }}
+                    />
+                  </div>
                 </div>
+
+                {/* Phase rows — hidden when collapsed */}
+                {!isCollapsed && (
+                  <div className="relative">
+                    {/* Vertical connector line */}
+                    <div
+                      className="absolute top-0 bottom-0 left-3"
+                      style={{
+                        width: "1px",
+                        background: `linear-gradient(to bottom, ${catColor.dim}, transparent)`,
+                      }}
+                    />
+
+                    <div className="pl-6 pr-3 py-2 space-y-1">
+                      {orderedPhases.map(num => {
+                        const state = getState(num);
+                        const label = timelineLabels[num] ?? DEFAULT_PHASE_LABELS[num] ?? `Phase ${num}`;
+                        const desc = PHASE_DESCRIPTIONS[num] ?? "";
+                        const isActive = ACTIVE_STATES.has(state);
+                        const isDone = state === "complete";
+
+                        return (
+                          <div
+                            key={num}
+                            className="flex items-start gap-2 rounded-lg transition-colors"
+                            style={{
+                              padding: isActive ? "5px 8px" : "3px 8px",
+                              background: state === "processing"
+                                ? "rgba(0,229,255,0.05)"
+                                : state === "retry"
+                                ? "rgba(251,191,36,0.05)"
+                                : state === "hardlock"
+                                ? "rgba(255,92,92,0.05)"
+                                : "transparent",
+                              border: isActive
+                                ? `1px solid ${state === "processing" ? "rgba(0,229,255,0.12)" : state === "retry" ? "rgba(251,191,36,0.12)" : "rgba(255,92,92,0.12)"}`
+                                : "1px solid transparent",
+                            }}
+                            data-testid={`phase-item-${num}`}
+                          >
+                            <div className="mt-0.5 shrink-0">
+                              <StatusIcon state={state} />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <span
+                                className="text-[11px] font-mono font-bold tracking-wider"
+                                style={{
+                                  color: isDone
+                                    ? "rgba(229,233,240,0.50)"
+                                    : isActive
+                                    ? "rgba(229,233,240,0.90)"
+                                    : "rgba(229,233,240,0.45)",
+                                }}
+                              >
+                                {num}. {label}
+                              </span>
+                              {isActive && desc && (
+                                <div
+                                  className="text-[10px] font-mono mt-0.5 leading-relaxed"
+                                  style={{ color: "rgba(229,233,240,0.38)" }}
+                                >
+                                  {desc}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}
