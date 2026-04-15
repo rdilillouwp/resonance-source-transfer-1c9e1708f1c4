@@ -205,14 +205,27 @@ export function useEta(
     const remaining = routePhaseCount - completedCount;
     if (remaining <= 0) return null;
 
-    // Show ETA after 1 completed phase (or immediately once elapsed > 0).
-    // A secondary policy (elapsed > 90s && completedCount >= 1) would be a
-    // strict subset of this condition and adds no additional behavior.
-    if (completedCount < 1 || elapsedSeconds <= 0) {
-      return "calculating";
+    const MIN_SECS_PER_PHASE = 30;
+
+    if (completedCount < 1) {
+      if (elapsedSeconds < 30) {
+        return "calculating";
+      }
+      const avgSecsPerPhase = Math.max(elapsedSeconds, MIN_SECS_PER_PHASE);
+      const rawEta = Math.round(avgSecsPerPhase * remaining);
+      if (!etaRef.current || etaRef.current.lastCompleted !== completedCount) {
+        etaRef.current = { targetSecs: rawEta, snapshotElapsed: elapsedSeconds, lastCompleted: completedCount };
+      }
+      const { targetSecs, snapshotElapsed } = etaRef.current;
+      const delta = elapsedSeconds - snapshotElapsed;
+      const countdown = Math.max(0, targetSecs - delta);
+      if (countdown === 0 && remaining > 0) return "imminent";
+      return countdown;
     }
 
-    const MIN_SECS_PER_PHASE = 30;
+    if (elapsedSeconds <= 0) {
+      return "calculating";
+    }
     const traceVelocity = executionTrace ? computeTraceVelocity(executionTrace) : null;
     const baseEstimate = traceVelocity !== null ? traceVelocity : elapsedSeconds / completedCount;
     const avgSecsPerPhase = Math.max(baseEstimate, MIN_SECS_PER_PHASE);
