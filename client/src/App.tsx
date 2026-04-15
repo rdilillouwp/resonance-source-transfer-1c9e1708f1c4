@@ -204,6 +204,7 @@ function App() {
         <TooltipProvider>
           <ReconnectingBanner />
           <Toaster />
+          <ReconnectingBanner />
           <ErrorBoundary fallbackTitle="Application error" showHomeButton={true}>
             <AppRouter />
           </ErrorBoundary>

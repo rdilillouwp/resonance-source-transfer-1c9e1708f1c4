@@ -1,4 +1,5 @@
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
+import { reportRequestFailure, reportRequestSuccess } from "./server-status";
 
 export function getCsrfToken(): string | undefined {
   const match = document.cookie.match(/(?:^|;\s*)resonance_csrf=([^;]*)/);
@@ -48,12 +49,25 @@ export async function apiRequest(
     ...(data ? { "Content-Type": "application/json" } : {}),
     ...(csrfToken ? { "x-csrf-token": csrfToken } : {}),
   };
-  const res = await fetch(url, {
-    method,
-    headers,
-    body: data ? JSON.stringify(data) : undefined,
-    credentials: "include",
-  });
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method,
+      headers,
+      body: data ? JSON.stringify(data) : undefined,
+      credentials: "include",
+    });
+  } catch (err) {
+    reportRequestFailure(0);
+    throw err;
+  }
+
+  if (res.ok) {
+    reportRequestSuccess();
+  } else {
+    reportRequestFailure(res.status);
+  }
 
   await throwIfResNotOk(res);
   return res;
@@ -95,10 +109,23 @@ export const getQueryFn: <T>(options: {
   async ({ queryKey }) => {
     const url = queryKey.join("/") as string;
 
-    const res = await fetch(url, { credentials: "include" });
+    let res: Response;
+    try {
+      res = await fetch(url, { credentials: "include" });
+    } catch (err) {
+      reportRequestFailure(0);
+      throw err;
+    }
 
     if (unauthorizedBehavior === "returnNull" && res.status === 401) {
+      reportRequestSuccess();
       return null;
+    }
+
+    if (res.ok) {
+      reportRequestSuccess();
+    } else {
+      reportRequestFailure(res.status);
     }
 
     await throwIfResNotOk(res);
@@ -128,6 +155,8 @@ export function clearAdminCache() {
   queryClient.removeQueries({ queryKey: [ADMIN_QUERY_KEY_PREFIX] });
 }
 
+const BASE_RETRY_DELAY_MS = 1000;
+
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -139,10 +168,14 @@ export const queryClient = new QueryClient({
         if (failureCount >= 3) return false;
         return isRetryableError(error);
       },
-      retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 8000),
+      retryDelay: (attempt) => Math.min(BASE_RETRY_DELAY_MS * 2 ** attempt, 8000),
     },
     mutations: {
-      retry: false,
+      retry: (failureCount, error) => {
+        if (failureCount >= 3) return false;
+        return isRetryableError(error);
+      },
+      retryDelay: (attempt) => Math.min(BASE_RETRY_DELAY_MS * 2 ** attempt, 8000),
     },
   },
 });
