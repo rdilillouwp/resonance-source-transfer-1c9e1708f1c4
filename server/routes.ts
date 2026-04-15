@@ -12724,15 +12724,18 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           });
           const hasStandardOutput = !!(currentSessSnap?.standardOutput);
           const hasSynthesizedOutput = !!(currentSessSnap?.synthesizedOutput);
+          // Artifact presence takes precedence over passedCount so a run that
+          // produced standardOutput but zero scored phases is still classified
+          // as baseline_only rather than no_artifact.
           let deliveryState: string;
-          if (passedCount === 0) {
-            deliveryState = "no_artifact";
-          } else if (hasSynthesizedOutput) {
+          if (hasSynthesizedOutput) {
             deliveryState = passedCount === totalCount ? "full_complete" : "partial_fallback";
           } else if (hasStandardOutput) {
             deliveryState = "baseline_only";
+          } else if (passedCount === 0) {
+            deliveryState = "no_artifact";
           } else {
-            deliveryState = passedCount > 0 ? "protocol_only" : "no_artifact";
+            deliveryState = "protocol_only";
           }
 
           const refundEligible = passedCount === 0;
@@ -12980,7 +12983,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         } catch (err) {
           console.error("[PUBLIC RUN] Background execution error:", err);
           await storage.updateSessionStatus(session.id, "failed", lastPhaseIndex).catch(statusErr => console.error(`[PUBLIC RUN] Failed to update session ${session.id} status to failed:`, statusErr));
-          const _execFailStage = lastPhaseIndex >= liveRoute.length - 1 ? "synthesis_or_export" : "phase_execution";
+          const _failedPhaseId = liveRoute[lastPhaseIndex] ?? "";
+          const _execFailStage = _failedPhaseId.includes("synthesis") ? "synthesis"
+            : _failedPhaseId.includes("export") ? "export"
+            : lastPhaseIndex >= liveRoute.length - 1 ? "finalization"
+            : "phase_execution";
           await tryRefundStandardRun(_execFailStage).catch(refundErr => console.error(`[SPINE] tryRefundStandardRun failed for session ${session.id}:`, refundErr));
 
           if (notifyEmail) {
