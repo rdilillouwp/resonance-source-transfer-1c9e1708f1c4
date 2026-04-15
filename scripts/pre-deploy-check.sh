@@ -1,5 +1,17 @@
 #!/usr/bin/env bash
 #
+# ============================================================
+# MANUAL DEPLOY-TIME GATE — DO NOT RUN AS ROUTINE CI
+# ============================================================
+# This script is a pre-deployment integrity check only.
+# It runs a full live E2E test suite including real AI API
+# calls and can take a long time to complete.
+#
+# Run it ONLY when explicitly preparing to deploy — never as
+# part of routine post-implementation validation or automated
+# agent checks.
+# ============================================================
+#
 # Protocol Integrity Enforcement — Pre-Deploy Gate
 #
 # Runs all four test layers in sequence. Fails fast on first failing layer.
