@@ -12711,23 +12711,40 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       let executionPipelinePhaseStarted = false;
 
       (async () => {
-        const tryRefundStandardRun = async (failedStage: string = "unknown") => {
+        type BillingDeliveryState =
+          | "no_artifact"
+          | "baseline_only"
+          | "protocol_only"
+          | "partial_fallback"
+          | "full_complete";
+
+        type BillingFailureStage =
+          | "routing_failure"
+          | "execution_pipeline_not_started"
+          | "phase_execution"
+          | "synthesis"
+          | "export"
+          | "finalization_gap"
+          | "finalization"
+          | "unknown";
+
+        const tryRefundStandardRun = async (failedStage: BillingFailureStage | string = "unknown") => {
           if (isAdminSession) return;
           const execs: PhaseExecution[] = await storage.getPhaseExecutions(session.id).catch(err => { console.error(`[SPINE] Failed to get phase executions for session ${session.id}:`, err); return []; });
           const passedCount = execs.filter(e => e.status === "passed").length;
           const totalCount = execs.length;
 
           // Classify delivery state based on what was actually produced.
+          // Artifact presence takes precedence over passedCount so a run that
+          // produced standardOutput but zero scored phases is still classified
+          // as baseline_only rather than no_artifact.
           const currentSessSnap = await storage.getSession(session.id).catch(snapErr => {
             console.error(`[SPINE] tryRefundStandardRun — getSession failed for session ${session.id}:`, snapErr);
             return null;
           });
           const hasStandardOutput = !!(currentSessSnap?.standardOutput);
           const hasSynthesizedOutput = !!(currentSessSnap?.synthesizedOutput);
-          // Artifact presence takes precedence over passedCount so a run that
-          // produced standardOutput but zero scored phases is still classified
-          // as baseline_only rather than no_artifact.
-          let deliveryState: string;
+          let deliveryState: BillingDeliveryState;
           if (hasSynthesizedOutput) {
             deliveryState = passedCount === totalCount ? "full_complete" : "partial_fallback";
           } else if (hasStandardOutput) {
@@ -12984,10 +13001,16 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           console.error("[PUBLIC RUN] Background execution error:", err);
           await storage.updateSessionStatus(session.id, "failed", lastPhaseIndex).catch(statusErr => console.error(`[PUBLIC RUN] Failed to update session ${session.id} status to failed:`, statusErr));
           const _failedPhaseId = liveRoute[lastPhaseIndex] ?? "";
-          const _execFailStage = _failedPhaseId.includes("synthesis") ? "synthesis"
-            : _failedPhaseId.includes("export") ? "export"
-            : lastPhaseIndex >= liveRoute.length - 1 ? "finalization"
-            : "phase_execution";
+          const _execFailStage: BillingFailureStage = await (async (): Promise<BillingFailureStage> => {
+            try {
+              const { PHASE_FAMILY_REGISTRY: phaseReg } = await import("./lib/runtime/decision-route-authority");
+              const family = phaseReg[_failedPhaseId] ?? null;
+              if (family === "packaging") return "export";
+            } catch (regErr) {
+              console.error(`[SPINE] Session ${session.id}: failed to resolve phase family for billing stage:`, regErr);
+            }
+            return lastPhaseIndex >= liveRoute.length - 1 ? "synthesis" : "phase_execution";
+          })();
           await tryRefundStandardRun(_execFailStage).catch(refundErr => console.error(`[SPINE] tryRefundStandardRun failed for session ${session.id}:`, refundErr));
 
           if (notifyEmail) {
