@@ -103,6 +103,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
   }, [onCenterClick]);
 
   return (
+    <>
     <div
       className={`relative flex items-center justify-center select-none ${containerClass}`}
       style={{ width: size, height: size, overflow: "hidden", cursor: onCenterClick ? "pointer" : undefined, touchAction: "pan-y" }}
@@ -314,39 +315,39 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
         description={tooltipInfo.description}
       />
 
-      {!isThumbnail && (
-        <div
-          className="absolute right-0 top-1/2 -translate-y-1/2 flex flex-col gap-1.5 pointer-events-none pr-1"
-          style={{ zIndex: 20 }}
-          data-testid="wheel-ring-legend"
-          aria-label="Ring legend"
-        >
-          <div className="flex items-center gap-1.5">
-            <div
-              className="w-2 h-2 rounded-full shrink-0"
-              style={{ background: "#00e5ff", opacity: 0.55 }}
-            />
-            <span
-              className="text-[8px] font-mono tracking-wider"
-              style={{ color: "rgba(229,233,240,0.35)", letterSpacing: "0.06em" }}
-            >
-              Answer path
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <div
-              className="w-2 h-2 rounded-full shrink-0"
-              style={{ background: "#f59e0b", opacity: 0.55 }}
-            />
-            <span
-              className="text-[8px] font-mono tracking-wider"
-              style={{ color: "rgba(229,233,240,0.35)", letterSpacing: "0.06em" }}
-            >
-              Validation path
-            </span>
-          </div>
-        </div>
-      )}
     </div>
+    {!isThumbnail && (
+      <div
+        className="flex items-center justify-center gap-4 pointer-events-none mt-1"
+        data-testid="wheel-ring-legend"
+        aria-label="Ring legend"
+      >
+        <div className="flex items-center gap-1.5">
+          <div
+            className="w-2 h-2 rounded-full shrink-0"
+            style={{ background: "#00e5ff", opacity: 0.55 }}
+          />
+          <span
+            className="text-[8px] font-mono tracking-wider"
+            style={{ color: "rgba(229,233,240,0.35)", letterSpacing: "0.06em" }}
+          >
+            Answer path
+          </span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <div
+            className="w-2 h-2 rounded-full shrink-0"
+            style={{ background: "#f59e0b", opacity: 0.55 }}
+          />
+          <span
+            className="text-[8px] font-mono tracking-wider"
+            style={{ color: "rgba(229,233,240,0.35)", letterSpacing: "0.06em" }}
+          >
+            Validation path
+          </span>
+        </div>
+      </div>
+    )}
+    </>
   );
 }

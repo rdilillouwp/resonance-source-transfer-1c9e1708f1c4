@@ -271,6 +271,7 @@ export default function PublicHome() {
   const [maxUses, setMaxUses] = useState<number | null>(null);
   const [codeExpiresAt, setCodeExpiresAt] = useState<string | null>(null);
   const [newRunLoading, setNewRunLoading] = useState(false);
+  const skipResumeOnceRef = useRef(false);
   const [bypassResult, setBypassResult] = useState<{ result: string; label: string } | null>(null);
   const [notifyEmail, setNotifyEmail] = useState("");
   const [disableMemory, setDisableMemory] = useState(false);
@@ -710,6 +711,10 @@ export default function PublicHome() {
         if (sessionEmail) setNotifyEmail(sessionEmail);
         startPolling(id, accessToken ?? undefined);
       } else if (data.recentSession) {
+        if (skipResumeOnceRef.current) {
+          skipResumeOnceRef.current = false;
+          return;
+        }
         const { id, status: recentStatus } = data.recentSession;
         setSessionId(id);
         setActiveSection("execution");
@@ -1234,6 +1239,7 @@ export default function PublicHome() {
       if (prepData2.creditBalance !== undefined && prepData2.creditBalance !== null) {
         setCreditBalance(prepData2.creditBalance);
       }
+      skipResumeOnceRef.current = true;
       setViewOnly(false);
       setRunState("idle");
       setSessionId(null);
