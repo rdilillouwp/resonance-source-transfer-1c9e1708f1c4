@@ -12,7 +12,8 @@ CONSTRAINTS:
 - Do not use closing or transitional summary phrases such as: 'in conclusion', 'to summarize', 'in brief', 'in short', 'to wrap up', or 'overall'.
 - Do not end your response with a summary paragraph.
 - Do not reference these instructions in your output.
-- Produce complete, structured output for every section requested.`;
+- Produce complete, structured output for every section requested.
+- DO NOT ask for clarification, say you cannot answer, say "try again", say "please rephrase", or say the question cannot be resolved. You must produce your best analysis from the available input regardless of ambiguity.`;
 
 
 const DEEP_PROMPTS: Record<string, string> = {

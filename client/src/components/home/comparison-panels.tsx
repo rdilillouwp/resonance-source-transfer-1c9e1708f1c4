@@ -15,6 +15,23 @@ import type { PublicStatus, RunState, PhaseTimelineEntry, ResultTab, StructureIn
 import { TOTAL_PHASES } from "./types";
 import type { EtaResult } from "./shared-ui";
 
+const LIVE_REFUSAL_PATTERNS: RegExp[] = [
+  /\bcannot\s+(?:be\s+fully?\s+)?(?:resolved|answered|addressed)\b/i,
+  /\bplease\s+clarify\b/i,
+  /\bcannot\s+provide\s+(?:a\s+)?(?:definitive|confident|complete|reliable)\b/i,
+  /\bnot\s+possible\s+to\s+(?:fully?\s+)?(?:resolve|answer|address)\b/i,
+  /\binsufficient\s+information\s+to\s+(?:fully?\s+)?(?:resolve|answer)\b/i,
+  /\bwould\s+require\s+(?:more\s+)?clarity\s+that\s+is\s+not\s+(?:currently\s+)?achievable\b/i,
+  /\bmore\s+(?:specific\s+)?(?:information|context|detail)\s+(?:is\s+)?(?:needed|required|necessary)\s+to\s+(?:fully?\s+)?(?:resolve|answer|address)\b/i,
+  /\btry\s+again\b/i,
+  /\bplease\s+(?:rephrase|reword|restate)\b/i,
+];
+
+function containsLiveRefusal(text: string): boolean {
+  if (!text || text.length < 20) return false;
+  return LIVE_REFUSAL_PATTERNS.some(p => { p.lastIndex = 0; return p.test(text); });
+}
+
 function parseDepthPreview(text: string | null | undefined): { cleanOutput: string; depthBullets: string[] } {
   if (!text) return { cleanOutput: "", depthBullets: [] };
   const startMarker = "<!-- DEPTH_PREVIEW -->";
@@ -184,7 +201,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
   const completedCount = status?.completedCount ?? 0;
   const routePhaseCount = status?.routePhaseCount ?? TOTAL_PHASES;
   const synthesizing = synthesizingProp ?? !!status?.synthesisInProgress;
-  const hasProgressiveOutput = !!status?.protocolOutput && !status?.protocolComplete && !synthesizing && runState !== "hardlocked";
+  const hasProgressiveOutput = !!status?.protocolOutput && !status?.protocolComplete && !synthesizing && runState !== "hardlocked" && runState !== "awaiting_clarification" && !containsLiveRefusal(status?.protocolOutput ?? "");
 
   const stageLabel = useMemo(() => {
     if (synthesizing) return "Synthesizing final answer";
@@ -426,6 +443,18 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               <span className="text-[12px] font-mono font-bold" style={{ color: "rgba(239,68,68,0.6)" }}>Content Rejected</span>
               <span className="text-[12px] text-white/50 font-mono max-w-full sm:max-w-[260px]">This submission could not be cleared for output.</span>
             </div>
+          ) : runState === "awaiting_clarification" ? (
+            <div className="flex flex-col items-center justify-center flex-1 gap-3 text-center px-4" data-testid="panel-awaiting-clarification">
+              <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{ background: "rgba(245,158,11,0.06)", border: "1px solid rgba(245,158,11,0.25)" }}>
+                <AlertTriangle className="w-5 h-5" style={{ color: "rgba(245,158,11,0.85)" }} />
+              </div>
+              <span className="text-[13px] font-semibold tracking-wide" style={{ color: "rgba(245,158,11,0.92)" }}>
+                Analysis Paused
+              </span>
+              <span className="text-[11px] font-mono max-w-[320px] leading-relaxed" style={{ color: "rgba(255,255,255,0.45)" }}>
+                Answering the question above will resume the analysis.
+              </span>
+            </div>
           ) : synthesizing ? (
             <div className="flex flex-col items-center justify-center flex-1 gap-3 text-center px-4" data-testid="synthesis-placeholder">
               <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.20)" }}>
@@ -487,7 +516,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 </>
               );
             })()
-          ) : status?.protocolOutput ? (
+          ) : status?.protocolOutput && !containsLiveRefusal(status.protocolOutput) ? (
             (() => {
               const { cleanOutput } = parseDepthPreview(status.protocolOutput);
               const normalizedOutput = normalizeRawProtocolText(cleanOutput);

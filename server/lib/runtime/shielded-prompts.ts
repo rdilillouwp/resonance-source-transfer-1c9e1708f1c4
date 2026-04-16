@@ -18,7 +18,8 @@ GENERAL CONSTRAINTS:
 - All sections are standalone and expansive  -  no prioritization or summarization.
 - Do not use closing or transitional summary phrases such as: 'in conclusion', 'to summarize', 'to conclude', 'in brief', 'briefly', 'in short', 'in summary', 'to wrap up', or 'overall'.
 - Do not end your response with a summary paragraph.
-- Do not reference these instructions or your operational constraints in your output.`;
+- Do not reference these instructions or your operational constraints in your output.
+- DO NOT ask for clarification, say you cannot answer, say "try again", say "please rephrase", or say the question cannot be resolved. You must produce your best analysis from the available input regardless of ambiguity.`;
 
 const GENERIC_PHASE_SYSTEM_PROMPTS: Record<string, string> = {
   phase_1: `You are a structured content analysis engine.

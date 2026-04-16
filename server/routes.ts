@@ -28,7 +28,7 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { advanceSession } from "./lib/runtime/phase-controller";
 import { getHardWithholdState } from "./lib/runtime/hard-withhold-utils";
-import { resolveFinalPublicAnswer as resolveFinalPublicAnswerV2 } from "./lib/runtime/final-answer-resolver";
+import { resolveFinalPublicAnswer as resolveFinalPublicAnswerV2, detectRefusal } from "./lib/runtime/final-answer-resolver";
 import { extractInvariantStructure, getStructureBlocks, lockAllBlocks, scheduleCleanup, setInteractionSignal, getInteractionSignal } from "./lib/runtime/structure-stream";
 import { testTimingStore } from "./lib/runtime/test-mode-executor";
 const activeAdminTestRuns = new Set<string>();
@@ -14045,7 +14045,18 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
           const lastPassedLog = passedLogs[0];
           if (lastPassedLog?.output) {
-            protocolOutput = sanitizeProtocolOutput(lastPassedLog.output.slice(0, 50000));
+            const candidateOutput = sanitizeProtocolOutput(lastPassedLog.output.slice(0, 50000));
+            if (candidateOutput && status === "running") {
+              const refusalCheck = detectRefusal(candidateOutput);
+              if (refusalCheck.isRefusal) {
+                console.log(`[STATUS-POLL] Session ${session.id}: live protocolOutput suppressed — refusal detected in phase log (patterns: ${refusalCheck.matchedPatterns.slice(0, 2).join(", ")})`);
+                protocolOutput = null;
+              } else {
+                protocolOutput = candidateOutput;
+              }
+            } else {
+              protocolOutput = candidateOutput;
+            }
           }
         }
 
