@@ -4878,9 +4878,18 @@ export async function registerRoutes(
         },
       });
 
-      sendStuckSessionNotification(sessionId, "marked_failed").catch(e => {
-        console.error(`[EMAIL] Stuck failure notification error for session ${sessionId}:`, e);
+      // Task #695: guard against duplicate emails on rapid double-clicks or UI retries.
+      // Use the same createAuditLogIfAbsent pattern as the watchdog (task #693).
+      const adminEmailClaimed = await storage.createAuditLogIfAbsent({
+        sessionId,
+        action: "stuck_session_email_sent",
+        details: { sentAt: Date.now(), via: "admin_force_fail" },
       });
+      if (adminEmailClaimed) {
+        sendStuckSessionNotification(sessionId, "marked_failed").catch(e => {
+          console.error(`[EMAIL] Stuck failure notification error for session ${sessionId}:`, e);
+        });
+      }
 
       console.log(`[ADMIN] Session ${sessionId} force-failed at phase ${session.currentPhaseIndex}`);
       res.json({ failed: true, sessionId, previousStatus: session.status });
