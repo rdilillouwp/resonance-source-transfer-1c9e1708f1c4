@@ -842,7 +842,8 @@ async function setupClarificationMocks(
   page: Page,
   sessionId: number,
   question: string,
-  clarifiedRef: { value: boolean }
+  clarifiedRef: { value: boolean },
+  deadline?: number
 ): Promise<void> {
   await page.route("**/api/public/active-session", (route) => {
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({}) });
@@ -876,7 +877,7 @@ async function setupClarificationMocks(
         body: JSON.stringify({
           status: "awaiting_clarification",
           clarificationQuestion: question,
-          clarificationDeadline: Date.now() + 300_000,
+          clarificationDeadline: deadline ?? Date.now() + 300_000,
           phases: [],
           completedPhases: 0,
           totalPhases: 5,
@@ -1050,6 +1051,71 @@ test.describe("Tier 3E: Clarification pause UI (API-mocked)", () => {
     await expect(panel).not.toBeVisible({ timeout: 10_000 });
 
     // Engine chamber remains visible, confirming the session resumed execution
+    const enginePanel = page.locator('[data-testid="panel-circular-engine"]');
+    await expect(enginePanel).toBeVisible({ timeout: 5_000 });
+  });
+
+  test("countdown timer auto-skips clarification when it reaches zero", async ({
+    page,
+  }) => {
+    const clarifiedRef = { value: false };
+
+    // Navigate first so that the deadline is computed as close to the moment
+    // the user interaction starts as possible, minimising the window consumed
+    // by page load.  We still need to register routes before navigating, so we
+    // use a two-phase approach: register a placeholder route, then navigate and
+    // measure "now", then unroute and re-register with the real deadline.
+    //
+    // Simpler alternative that is sufficient in practice: use a generous 12 s
+    // deadline.  A typical page load + textarea fill + button click takes 2-4 s,
+    // leaving at least 8 s of countdown before the panel auto-dismisses — far
+    // more than needed for the status poll cycle to pick up the transition.
+    // We defer the deadline calculation until right before the first await so
+    // that the call-stack setup cost does not eat into the window.
+    await setupClarificationMocks(page, MOCK_SESSION_ID, MOCK_QUESTION, clarifiedRef);
+
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+
+    // Compute deadline now — page has loaded, so this is the tightest safe
+    // moment.  Unroute the status path and re-register with the real deadline.
+    const shortDeadline = Date.now() + 12_000;
+    await page.unroute(`**/api/public/status/${MOCK_SESSION_ID}`);
+    await page.route(`**/api/public/status/${MOCK_SESSION_ID}`, (route) => {
+      if (clarifiedRef.value) {
+        route.fulfill({
+          status: 200, contentType: "application/json",
+          body: JSON.stringify({ status: "running", phases: [], completedPhases: 0, totalPhases: 5 }),
+        });
+      } else {
+        route.fulfill({
+          status: 200, contentType: "application/json",
+          body: JSON.stringify({
+            status: "awaiting_clarification",
+            clarificationQuestion: MOCK_QUESTION,
+            clarificationDeadline: shortDeadline,
+            phases: [], completedPhases: 0, totalPhases: 5,
+          }),
+        });
+      }
+    });
+
+    const textarea = page.locator('[data-testid="input-subject"]');
+    await textarea.waitFor({ state: "visible", timeout: 20_000 });
+    await textarea.fill("Should I resign?");
+    await page.locator('[data-testid="button-run-protocol"]').click();
+
+    // The clarification panel must appear within the normal polling window
+    const panel = page.locator('[data-testid="panel-clarification-pause"]');
+    await expect(panel).toBeVisible({ timeout: 15_000 });
+
+    // Without any user interaction the countdown reaches zero and the client
+    // fires handleClarificationSubmit("") automatically via the useEffect at
+    // home.tsx:1430-1436.  We verify the panel is gone, not the transient 0:00
+    // state: the panel disappears in the same React render tick the countdown
+    // hits zero, so asserting the intermediate "0:00" text would be flaky.
+    await expect(panel).not.toBeVisible({ timeout: 20_000 });
+
+    // After auto-skip the session resumes — the engine chamber must be visible
     const enginePanel = page.locator('[data-testid="panel-circular-engine"]');
     await expect(enginePanel).toBeVisible({ timeout: 5_000 });
   });
