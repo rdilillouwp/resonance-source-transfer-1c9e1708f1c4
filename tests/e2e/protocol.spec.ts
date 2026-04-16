@@ -820,3 +820,237 @@ test.describe("Tier 3D: IDM feature-path tests (IDM execution branch only)", () 
     ).toBeGreaterThanOrEqual(2);
   });
 });
+
+// ── Tier 3E: Clarification Pause UI (API-mocked, always runs) ─────────────────
+//
+// Verifies the browser-level rendering of the clarification pause panel:
+//   - panel-clarification-pause appears when session status is awaiting_clarification
+//   - clarification question text is rendered inside the panel
+//   - answer input and submit/skip buttons are present and interactable
+//   - submitting an answer triggers the UI transition back to running state
+//   - the clarification panel disappears after a successful answer submission
+//
+// These tests use Playwright route interception to mock the API endpoints so
+// they run in every environment without requiring a real invite code or session.
+
+/**
+ * Register route mocks for the clarification pause flow.
+ * clarifiedRef.value flips to true once the clarify POST is received,
+ * causing subsequent status polls to return "running" instead of "awaiting_clarification".
+ */
+async function setupClarificationMocks(
+  page: Page,
+  sessionId: number,
+  question: string,
+  clarifiedRef: { value: boolean }
+): Promise<void> {
+  await page.route("**/api/public/active-session", (route) => {
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({}) });
+  });
+  await page.route("**/api/public/token-info", (route) => {
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ remainingUses: 3, useCount: 0, maxUses: 5 }),
+    });
+  });
+  await page.route("**/api/public/run", (route) => {
+    if (route.request().method() !== "POST") { route.continue(); return; }
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ sessionId }),
+    });
+  });
+  await page.route(`**/api/public/status/${sessionId}`, (route) => {
+    if (clarifiedRef.value) {
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ status: "running", phases: [], completedPhases: 0, totalPhases: 5 }),
+      });
+    } else {
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          status: "awaiting_clarification",
+          clarificationQuestion: question,
+          clarificationDeadline: Date.now() + 300_000,
+          phases: [],
+          completedPhases: 0,
+          totalPhases: 5,
+        }),
+      });
+    }
+  });
+  await page.route(`**/api/sessions/${sessionId}/clarify`, (route) => {
+    if (route.request().method() !== "POST") { route.continue(); return; }
+    clarifiedRef.value = true;
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+  });
+}
+
+/**
+ * Dismiss the PhaseDetailPanel overlay if it is open and covering the UI.
+ * The overlay has z-index 80 and intercepts pointer events when visible.
+ */
+async function dismissPhaseOverlayIfPresent(page: Page): Promise<void> {
+  const phaseOverlay = page.locator('[data-testid="phase-detail-overlay"]');
+  const visible = await phaseOverlay.isVisible().catch(() => false);
+  if (!visible) return;
+  const closeBtn = page.locator('[data-testid="button-close-phase-panel"]');
+  const closeBtnVisible = await closeBtn.isVisible().catch(() => false);
+  if (closeBtnVisible) {
+    await closeBtn.click().catch(() => {});
+  } else {
+    const backdrop = page.locator('[data-testid="phase-detail-backdrop"]');
+    await backdrop.click({ force: true }).catch(() => {});
+  }
+  await page.waitForTimeout(400);
+}
+
+test.describe("Tier 3E: Clarification pause UI (API-mocked)", () => {
+  const MOCK_SESSION_ID = 9999;
+  const MOCK_QUESTION = "What is the primary goal you are trying to achieve with this decision?";
+
+  test("clarification panel renders when session reaches awaiting_clarification", async ({
+    page,
+  }) => {
+    const clarifiedRef = { value: false };
+    await setupClarificationMocks(page, MOCK_SESSION_ID, MOCK_QUESTION, clarifiedRef);
+
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    // Use a 3-word prompt to bypass the pre-scan gate (which only triggers for > 5 words)
+    const textarea = page.locator('[data-testid="input-subject"]');
+    await textarea.waitFor({ state: "visible", timeout: 20_000 });
+    await textarea.fill("Should I resign?");
+    await page.locator('[data-testid="button-run-protocol"]').click();
+
+    // The clarification panel must appear within a reasonable polling window
+    const panel = page.locator('[data-testid="panel-clarification-pause"]');
+    await expect(panel).toBeVisible({ timeout: 15_000 });
+  });
+
+  test("clarification panel shows the question text from the server", async ({
+    page,
+  }) => {
+    const clarifiedRef = { value: false };
+    await setupClarificationMocks(page, MOCK_SESSION_ID, MOCK_QUESTION, clarifiedRef);
+
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    const textarea = page.locator('[data-testid="input-subject"]');
+    await textarea.waitFor({ state: "visible", timeout: 20_000 });
+    await textarea.fill("Should I resign?");
+    await page.locator('[data-testid="button-run-protocol"]').click();
+
+    const panel = page.locator('[data-testid="panel-clarification-pause"]');
+    await expect(panel).toBeVisible({ timeout: 15_000 });
+
+    // The question text rendered inside the panel must match the server response
+    await expect(panel).toContainText(MOCK_QUESTION, { timeout: 5_000 });
+  });
+
+  test("clarification panel shows answer input and submit/skip buttons", async ({
+    page,
+  }) => {
+    const clarifiedRef = { value: false };
+    await setupClarificationMocks(page, MOCK_SESSION_ID, MOCK_QUESTION, clarifiedRef);
+
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    const textarea = page.locator('[data-testid="input-subject"]');
+    await textarea.waitFor({ state: "visible", timeout: 20_000 });
+    await textarea.fill("Should I resign?");
+    await page.locator('[data-testid="button-run-protocol"]').click();
+
+    await expect(page.locator('[data-testid="panel-clarification-pause"]')).toBeVisible({ timeout: 15_000 });
+
+    // Answer textarea must be present and interactable
+    const answerInput = page.locator('[data-testid="input-clarification-answer"]');
+    await expect(answerInput).toBeVisible({ timeout: 5_000 });
+    await expect(answerInput).toBeEnabled();
+
+    // Skip button must be present
+    const skipBtn = page.locator('[data-testid="button-clarification-skip"]');
+    await expect(skipBtn).toBeVisible({ timeout: 5_000 });
+    await expect(skipBtn).toBeEnabled();
+
+    // Submit button must be present (disabled when input is empty)
+    const submitBtn = page.locator('[data-testid="button-clarification-submit"]');
+    await expect(submitBtn).toBeVisible({ timeout: 5_000 });
+    await expect(submitBtn).toBeDisabled();
+
+    // Typing an answer must enable the submit button
+    await answerInput.fill("My goal is to reduce stress and improve work-life balance.");
+    await expect(submitBtn).toBeEnabled({ timeout: 3_000 });
+  });
+
+  test("submitting an answer dismisses the clarification panel and resumes running state", async ({
+    page,
+  }) => {
+    const clarifiedRef = { value: false };
+    await setupClarificationMocks(page, MOCK_SESSION_ID, MOCK_QUESTION, clarifiedRef);
+
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    const textarea = page.locator('[data-testid="input-subject"]');
+    await textarea.waitFor({ state: "visible", timeout: 20_000 });
+    await textarea.fill("Should I resign?");
+    await page.locator('[data-testid="button-run-protocol"]').click();
+
+    // Wait for the clarification panel to appear
+    const panel = page.locator('[data-testid="panel-clarification-pause"]');
+    await expect(panel).toBeVisible({ timeout: 15_000 });
+
+    // Dismiss the PhaseDetailPanel overlay if it opened on top of the UI —
+    // its full-screen backdrop (z-80) intercepts pointer events on the panel buttons.
+    await dismissPhaseOverlayIfPresent(page);
+
+    // Fill in answer and submit
+    const answerInput = page.locator('[data-testid="input-clarification-answer"]');
+    await answerInput.fill("My goal is to reduce stress and improve work-life balance.");
+
+    const submitBtn = page.locator('[data-testid="button-clarification-submit"]');
+    await expect(submitBtn).toBeEnabled({ timeout: 3_000 });
+    await submitBtn.click();
+
+    // After successful submission, the client resets clarificationQuestion to null
+    // and sets runState back to "running" — the clarification panel must disappear.
+    await expect(panel).not.toBeVisible({ timeout: 10_000 });
+
+    // The engine chamber remains visible during the resumed running state,
+    // confirming the session transitioned back to in-progress execution.
+    const enginePanel = page.locator('[data-testid="panel-circular-engine"]');
+    await expect(enginePanel).toBeVisible({ timeout: 5_000 });
+  });
+
+  test("skipping clarification dismisses the panel and resumes running state", async ({
+    page,
+  }) => {
+    const clarifiedRef = { value: false };
+    await setupClarificationMocks(page, MOCK_SESSION_ID, MOCK_QUESTION, clarifiedRef);
+
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    const textarea = page.locator('[data-testid="input-subject"]');
+    await textarea.waitFor({ state: "visible", timeout: 20_000 });
+    await textarea.fill("Should I resign?");
+    await page.locator('[data-testid="button-run-protocol"]').click();
+
+    const panel = page.locator('[data-testid="panel-clarification-pause"]');
+    await expect(panel).toBeVisible({ timeout: 15_000 });
+
+    // Dismiss the PhaseDetailPanel overlay if it is covering the UI buttons
+    await dismissPhaseOverlayIfPresent(page);
+
+    // Click Skip — Continue anyway (sends empty answer)
+    const skipBtn = page.locator('[data-testid="button-clarification-skip"]');
+    await expect(skipBtn).toBeEnabled({ timeout: 5_000 });
+    await skipBtn.click();
+
+    // Panel must disappear after skip (same code path as submit with empty answer)
+    await expect(panel).not.toBeVisible({ timeout: 10_000 });
+
+    // Engine chamber remains visible, confirming the session resumed execution
+    const enginePanel = page.locator('[data-testid="panel-circular-engine"]');
+    await expect(enginePanel).toBeVisible({ timeout: 5_000 });
+  });
+});
