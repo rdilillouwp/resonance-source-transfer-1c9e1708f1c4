@@ -1688,12 +1688,22 @@ function AtAGlanceSummary({ data }: { data: PublicSessionViewData }) {
   );
 }
 
-function ClarificationNoticePanel({ record }: { record: { question: string | null; answer: string | null; answeredAt?: number | null } }) {
+function formatElapsed(ms: number): string {
+  const clampedMs = Math.max(0, ms);
+  const totalSeconds = Math.floor(clampedMs / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  if (minutes === 0) return `${seconds} sec into the run`;
+  if (seconds === 0) return `${minutes} min into the run`;
+  return `${minutes} min ${seconds} sec into the run`;
+}
+
+function ClarificationNoticePanel({ record, sessionCreatedAt }: { record: { question: string | null; answer: string | null; answeredAt?: number | null }; sessionCreatedAt?: string | null }) {
   const [open, setOpen] = useState(false);
   const isSkipped = !record.answer || record.answer === "(timeout — auto-resumed)" || record.answer === "(skipped)";
 
-  const formattedTime = record.answeredAt
-    ? new Date(record.answeredAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+  const elapsedLabel = record.answeredAt && sessionCreatedAt
+    ? formatElapsed(record.answeredAt - new Date(sessionCreatedAt).getTime())
     : null;
 
   return (
@@ -1712,9 +1722,9 @@ function ClarificationNoticePanel({ record }: { record: { question: string | nul
         <span className="font-orbitron text-xs tracking-[0.15em] font-medium flex-1 uppercase" style={{ color: "rgba(255,191,0,0.70)" }}>
           Clarification was asked during this run
         </span>
-        {formattedTime && (
+        {elapsedLabel && (
           <span className="text-[10px] mr-1.5" style={{ color: "rgba(255,191,0,0.40)" }} data-testid="text-clarification-timestamp">
-            {formattedTime}
+            {elapsedLabel}
           </span>
         )}
         {open
@@ -3117,7 +3127,7 @@ export default function SessionView() {
 
         {/* Task #685: Clarification notice — shown for all completed/hardlocked sessions */}
         {effectiveData.clarificationRecord && (
-          <ClarificationNoticePanel record={effectiveData.clarificationRecord} />
+          <ClarificationNoticePanel record={effectiveData.clarificationRecord} sessionCreatedAt={effectiveData.createdAt} />
         )}
 
         {!isWithheld && !isCanonicalParseFailure && !canonicalShell && <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }} data-testid="section-proof-verify">
