@@ -163,6 +163,7 @@ interface PublicSessionViewData {
   clarificationRecord?: {
     question: string | null;
     answer: string | null;
+    answeredAt?: number | null;
   } | null;
   // Task #672: Hard withhold enforcement
   terminalClass?: string | null;
@@ -1687,9 +1688,14 @@ function AtAGlanceSummary({ data }: { data: PublicSessionViewData }) {
   );
 }
 
-function ClarificationNoticePanel({ record }: { record: { question: string | null; answer: string | null } }) {
+function ClarificationNoticePanel({ record }: { record: { question: string | null; answer: string | null; answeredAt?: number | null } }) {
   const [open, setOpen] = useState(false);
   const isSkipped = !record.answer || record.answer === "(timeout — auto-resumed)" || record.answer === "(skipped)";
+
+  const formattedTime = record.answeredAt
+    ? new Date(record.answeredAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+    : null;
+
   return (
     <div
       className="rounded-xl overflow-hidden mb-6"
@@ -1706,6 +1712,11 @@ function ClarificationNoticePanel({ record }: { record: { question: string | nul
         <span className="font-orbitron text-xs tracking-[0.15em] font-medium flex-1 uppercase" style={{ color: "rgba(255,191,0,0.70)" }}>
           Clarification was asked during this run
         </span>
+        {formattedTime && (
+          <span className="text-[10px] mr-1.5" style={{ color: "rgba(255,191,0,0.40)" }} data-testid="text-clarification-timestamp">
+            {formattedTime}
+          </span>
+        )}
         {open
           ? <ChevronDown className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(255,191,0,0.4)" }} />
           : <ChevronRight className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(255,191,0,0.4)" }} />}

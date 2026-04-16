@@ -15040,6 +15040,7 @@ Be specific about content differences, not process details. Do not mention inter
             return {
               question: typeof d.question === "string" ? d.question : null,
               answer: typeof d.answer === "string" ? d.answer : null,
+              answeredAt: typeof d.answeredAt === "number" ? d.answeredAt : null,
             };
           })()
         : null;
