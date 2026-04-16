@@ -148,6 +148,11 @@ export async function sendRunCompletionEmail(options: {
   return result.sent;
 }
 
+// DEDUP REQUIREMENT (task #696): Every call site of sendStuckSessionNotification MUST be
+// preceded by a `storage.createAuditLogIfAbsent({ action: "stuck_session_email_sent", ... })`
+// guard and must only invoke this function when that call returns `true` (i.e. the audit row
+// was newly created).  This prevents duplicate emails when admins retry actions or when
+// multiple watchdog ticks race on the same session.  Do NOT call this function unconditionally.
 export async function sendStuckSessionNotification(
   sessionId: number,
   action: "auto_recovered" | "marked_failed",

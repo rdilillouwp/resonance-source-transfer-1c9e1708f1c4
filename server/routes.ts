@@ -4830,9 +4830,20 @@ export async function registerRoutes(
       }
 
       if (loopRestarted) {
-        sendStuckSessionNotification(sessionId, "auto_recovered").catch(e => {
-          console.error(`[EMAIL] Stuck recovery notification error for session ${sessionId}:`, e);
+        // Task #696: guard against duplicate emails if an admin retries the resume action.
+        // Uses the same createAuditLogIfAbsent dedup pattern as the watchdog (task #693) and
+        // admin force-fail (task #695) paths so that at most one notification is ever sent
+        // per session regardless of how many times this endpoint is called.
+        const resumeEmailClaimed = await storage.createAuditLogIfAbsent({
+          sessionId,
+          action: "stuck_session_email_sent",
+          details: { sentAt: Date.now(), via: "admin_force_resume" },
         });
+        if (resumeEmailClaimed) {
+          sendStuckSessionNotification(sessionId, "auto_recovered").catch(e => {
+            console.error(`[EMAIL] Stuck recovery notification error for session ${sessionId}:`, e);
+          });
+        }
         console.log(`[ADMIN] Session ${sessionId} force-resumed from phase ${session.currentPhaseIndex}`);
         res.json({ resumed: true, sessionId, phaseIndex: session.currentPhaseIndex });
       } else {
