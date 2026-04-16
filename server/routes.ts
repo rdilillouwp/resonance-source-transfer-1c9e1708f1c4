@@ -3422,6 +3422,24 @@ export async function registerRoutes(
       WHERE action = 'clarification_timeout_email_sent'
   `).catch(err => console.error("[STARTUP] Failed to ensure audit_logs clarification dedup index:", err));
 
+  // Task #693: deduplicate any pre-existing duplicate stuck-session email rows,
+  // then create the partial unique index to prevent future duplicates atomically.
+  await db.execute(sql`
+    DELETE FROM audit_logs
+    WHERE action = 'stuck_session_email_sent'
+      AND id NOT IN (
+        SELECT DISTINCT ON (session_id) id
+        FROM audit_logs
+        WHERE action = 'stuck_session_email_sent'
+        ORDER BY session_id, id DESC
+      )
+  `).catch(err => console.error("[STARTUP] Failed to deduplicate stuck_session_email_sent rows:", err));
+  await db.execute(sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS audit_logs_stuck_session_email_sent_unique
+      ON audit_logs (session_id)
+      WHERE action = 'stuck_session_email_sent'
+  `).catch(err => console.error("[STARTUP] Failed to ensure audit_logs stuck session email dedup index:", err));
+
   // --- STARTUP: detect restart-interrupted sessions & auto-resume or restore tokens ---
   (async () => {
     const sessionsToAutoResume: { session: Session; input: string; provider: string }[] = [];
@@ -4138,9 +4156,18 @@ export async function registerRoutes(
                   ),
                 },
               });
-              sendStuckSessionNotification(s.id, "marked_failed").catch(e => {
-                console.error(`[WATCHDOG] Failed to send stuck notification for session ${s.id}:`, e);
+              // Task #693: atomically claim the right to send the email via INSERT ON CONFLICT
+              // DO NOTHING so concurrent watchdog ticks can never both fire for the same session.
+              const stuckEmailClaimed = await storage.createAuditLogIfAbsent({
+                sessionId: s.id,
+                action: "stuck_session_email_sent",
+                details: { sentAt: Date.now(), via: "watchdog_auto_fail" },
               });
+              if (stuckEmailClaimed) {
+                sendStuckSessionNotification(s.id, "marked_failed").catch(e => {
+                  console.error(`[WATCHDOG] Failed to send stuck notification for session ${s.id}:`, e);
+                });
+              }
             }
           } else {
             const stuckDuration = Date.now() - new Date(s.updatedAt).getTime();
@@ -4166,9 +4193,18 @@ export async function registerRoutes(
                   ),
                 },
               });
-              sendStuckSessionNotification(s.id, "marked_failed").catch(e => {
-                console.error(`[WATCHDOG] Failed to send stuck escalation notification for session ${s.id}:`, e);
+              // Task #693: atomically claim the right to send the escalation email via INSERT ON CONFLICT
+              // DO NOTHING so concurrent watchdog ticks can never both fire for the same session.
+              const stuckEscalationEmailClaimed = await storage.createAuditLogIfAbsent({
+                sessionId: s.id,
+                action: "stuck_session_email_sent",
+                details: { sentAt: Date.now(), via: "watchdog_escalated_fail" },
               });
+              if (stuckEscalationEmailClaimed) {
+                sendStuckSessionNotification(s.id, "marked_failed").catch(e => {
+                  console.error(`[WATCHDOG] Failed to send stuck escalation notification for session ${s.id}:`, e);
+                });
+              }
             }
           }
         }
