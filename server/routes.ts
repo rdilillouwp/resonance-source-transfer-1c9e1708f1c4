@@ -2264,15 +2264,18 @@ async function runSequentialLoop(
     const resolvedEmail = postTruthSession?.notifyEmail || notifyEmail || undefined;
     const emailStatus = postTruthSession?.status || "completed";
     console.log(`[EMAIL] Attempting completion notification for session ${sessionId} — status=${emailStatus}, recipient=${resolvedEmail || "(none)"}, smtpConfigured=${isEmailConfigured()}`);
-    try {
-      const emailResult = await sendCompletionNotification(sessionId, emailStatus, resolvedEmail);
-      if (emailResult.sent) {
-        console.log(`[EMAIL] Completion notification sent successfully for session ${sessionId} to ${emailResult.email}`);
-      } else {
-        console.warn(`[EMAIL] Completion notification not sent for session ${sessionId}: ${emailResult.reason}`);
+    const completionEmailClaimed = await storage.createAuditLogIfAbsent({ sessionId, action: "completion_email_sent", details: { status: emailStatus, sentAt: Date.now(), via: "seq_loop" } });
+    if (completionEmailClaimed) {
+      try {
+        const emailResult = await sendCompletionNotification(sessionId, emailStatus, resolvedEmail);
+        if (emailResult.sent) {
+          console.log(`[EMAIL] Completion notification sent successfully for session ${sessionId} to ${emailResult.email}`);
+        } else {
+          console.warn(`[EMAIL] Completion notification not sent for session ${sessionId}: ${emailResult.reason}`);
+        }
+      } catch (e) {
+        console.error(`[SEQ] Email notification error for session ${sessionId}:`, e);
       }
-    } catch (e) {
-      console.error(`[SEQ] Email notification error for session ${sessionId}:`, e);
     }
 
     try {
@@ -2355,9 +2358,12 @@ async function runSequentialLoop(
 
     try {
       const resolvedErrEmail = errSession?.notifyEmail || notifyEmail || undefined;
-      sendCompletionNotification(sessionId, "failed", resolvedErrEmail).catch(e => {
-        console.error(`[SEQ] Email notification error for session ${sessionId}:`, e);
-      });
+      const completionEmailClaimed = await storage.createAuditLogIfAbsent({ sessionId, action: "completion_email_sent", details: { status: "failed", sentAt: Date.now(), via: "seq_loop_error" } });
+      if (completionEmailClaimed) {
+        sendCompletionNotification(sessionId, "failed", resolvedErrEmail).catch(e => {
+          console.error(`[SEQ] Email notification error for session ${sessionId}:`, e);
+        });
+      }
     } catch (notifErr) {
       console.error(`[SEQ] Session ${sessionId}: Failed to send failure notification:`, notifErr);
     }
@@ -8201,9 +8207,12 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         } else {
           const notifyEmail = session.notifyEmail ?? null;
           if (notifyEmail) {
-            sendCompletionNotification(sessionId, "cancelled", notifyEmail).catch(e =>
-              console.error(`[STOP] Failed to send cancellation email for session ${sessionId}:`, e)
-            );
+            const completionEmailClaimed = await storage.createAuditLogIfAbsent({ sessionId, action: "completion_email_sent", details: { status: "cancelled", sentAt: Date.now(), via: "stop_endpoint" } });
+            if (completionEmailClaimed) {
+              sendCompletionNotification(sessionId, "cancelled", notifyEmail).catch(e =>
+                console.error(`[STOP] Failed to send cancellation email for session ${sessionId}:`, e)
+              );
+            }
           }
         }
       }
@@ -8305,9 +8314,12 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       });
 
       if (notifyEmail) {
-        sendRunStartEmail(sessionId, notifyEmail).catch(e =>
-          console.error(`[AUTO-RUN] Start email error for session ${sessionId}:`, e)
-        );
+        const startEmailClaimed = await storage.createAuditLogIfAbsent({ sessionId, action: "run_start_email_sent", details: { sentAt: Date.now(), via: "auto_run" } });
+        if (startEmailClaimed) {
+          sendRunStartEmail(sessionId, notifyEmail).catch(e =>
+            console.error(`[AUTO-RUN] Start email error for session ${sessionId}:`, e)
+          );
+        }
       }
 
       runSequentialLoop(sessionId, input, "openai", undefined, protocolDef, inputContentType, notifyEmail).catch(err => {
@@ -12962,9 +12974,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       }
 
       if (notifyEmail) {
-        sendRunStartEmail(session.id, notifyEmail).catch(e =>
-          console.error(`[PUBLIC RUN] Start email error for session ${session.id}:`, e)
-        );
+        const startEmailClaimed = await storage.createAuditLogIfAbsent({ sessionId: session.id, action: "run_start_email_sent", details: { sentAt: Date.now(), via: "public_run" } });
+        if (startEmailClaimed) {
+          sendRunStartEmail(session.id, notifyEmail).catch(e =>
+            console.error(`[PUBLIC RUN] Start email error for session ${session.id}:`, e)
+          );
+        }
       }
 
       let executionPipelinePhaseStarted = false;
@@ -13274,13 +13289,16 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               terminalStatus && ["completed", "hardlocked", "hardlocked_reviewable", "failed", "knowledge_gap"].includes(terminalStatus)
                 ? terminalStatus
                 : "completed";
-            sendRunCompletionEmail({
-              to: notifyEmail,
-              sessionId: session.id,
-              status: statusForEmail,
-              phasesCompleted: finalSess?.currentPhaseIndex ?? liveRoute.length,
-              totalPhases: liveRoute.length,
-            }).catch(e => console.error(`[PUBLIC RUN] Email notification error for session ${session.id}:`, e));
+            const completionEmailClaimed = await storage.createAuditLogIfAbsent({ sessionId: session.id, action: "completion_email_sent", details: { status: statusForEmail, sentAt: Date.now(), via: "public_run_success" } });
+            if (completionEmailClaimed) {
+              sendRunCompletionEmail({
+                to: notifyEmail,
+                sessionId: session.id,
+                status: statusForEmail,
+                phasesCompleted: finalSess?.currentPhaseIndex ?? liveRoute.length,
+                totalPhases: liveRoute.length,
+              }).catch(e => console.error(`[PUBLIC RUN] Email notification error for session ${session.id}:`, e));
+            }
           }
         } catch (err) {
           console.error("[PUBLIC RUN] Background execution error:", err);
@@ -13299,13 +13317,16 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           await tryRefundStandardRun(_execFailStage).catch(refundErr => console.error(`[SPINE] tryRefundStandardRun failed for session ${session.id}:`, refundErr));
 
           if (notifyEmail) {
-            sendRunCompletionEmail({
-              to: notifyEmail,
-              sessionId: session.id,
-              status: "failed",
-              phasesCompleted: lastPhaseIndex,
-              totalPhases: liveRoute.length,
-            }).catch(e => console.error(`[PUBLIC RUN] Email notification error for session ${session.id}:`, e));
+            const completionEmailClaimed = await storage.createAuditLogIfAbsent({ sessionId: session.id, action: "completion_email_sent", details: { status: "failed", sentAt: Date.now(), via: "public_run_error" } });
+            if (completionEmailClaimed) {
+              sendRunCompletionEmail({
+                to: notifyEmail,
+                sessionId: session.id,
+                status: "failed",
+                phasesCompleted: lastPhaseIndex,
+                totalPhases: liveRoute.length,
+              }).catch(e => console.error(`[PUBLIC RUN] Email notification error for session ${session.id}:`, e));
+            }
           }
         }
       })().catch(err => console.error(`[PUBLIC RUN] Unhandled error in background IIFE for session ${session.id}:`, err));

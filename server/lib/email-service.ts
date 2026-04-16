@@ -70,6 +70,11 @@ export interface NotificationResult {
   reason?: string;
 }
 
+// DEDUP REQUIREMENT (task #700): Every call site of sendRunStartEmail MUST be
+// preceded by a `storage.createAuditLogIfAbsent({ action: "run_start_email_sent", ... })`
+// guard and must only invoke this function when that call returns `true`.  This prevents
+// duplicate start emails when a session is initiated through both the public-run endpoint
+// and the admin auto-run endpoint for the same session.  Do NOT call unconditionally.
 export async function sendRunStartEmail(
   sessionId: number,
   recipientEmail: string
@@ -136,6 +141,11 @@ export async function sendRunStartEmail(
   }
 }
 
+// DEDUP REQUIREMENT (task #700): Every call site of sendRunCompletionEmail MUST be
+// preceded by a `storage.createAuditLogIfAbsent({ action: "completion_email_sent", ... })`
+// guard.  Uses the SAME action string as sendCompletionNotification so that whichever
+// completion path fires first claims the slot — neither can send twice regardless of which
+// code path reaches the terminal state.  Do NOT call unconditionally.
 export async function sendRunCompletionEmail(options: {
   to: string;
   sessionId: number;
@@ -317,6 +327,11 @@ export async function sendClarificationTimeoutNotification(
   }
 }
 
+// DEDUP REQUIREMENT (task #700): Every call site of sendCompletionNotification MUST be
+// preceded by a `storage.createAuditLogIfAbsent({ action: "completion_email_sent", ... })`
+// guard.  Uses the same action string as sendRunCompletionEmail so that the natural
+// completion path, the error path, and the cancel path can never all send independently
+// — whichever claims the audit slot first wins.  Do NOT call unconditionally.
 export async function sendCompletionNotification(
   sessionId: number,
   status: "completed" | "hardlocked" | "hardlocked_reviewable" | "failed" | "knowledge_gap" | string,

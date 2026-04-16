@@ -8,12 +8,20 @@
  * Covered functions (all have DEDUP REQUIREMENT comments in email-service.ts):
  *   - sendStuckSessionNotification         (tasks #693/#695/#696/#698)
  *   - sendClarificationTimeoutNotification (tasks #681/#689/#700)
+ *   - sendRunStartEmail                    (task #700 — admin auto-run vs public-run race)
+ *   - sendCompletionNotification           (task #700 — completion vs cancel race)
+ *   - sendRunCompletionEmail               (task #700 — public-run completion wrapper)
  *
- * Required guard pattern for both:
+ * Required guard pattern for all:
  *   const xyzClaimed = await storage.createAuditLogIfAbsent({ … });
  *   if (xyzClaimed) {
  *     sendXxxNotification(…).catch(…);
  *   }
+ *
+ * Exclusion note: email-service.ts is excluded from call-site scanning because
+ * it is the implementation file — internal wrapper calls (e.g. sendRunCompletionEmail
+ * calling sendCompletionNotification) are implementation details, not consumer call
+ * sites that require guards.
  *
  * The brace-scope detector walks backwards from each call line, counting
  * unmatched `{` / `}` pairs to find the structurally enclosing block header.
@@ -95,14 +103,38 @@ const GUARDED_FUNCTIONS: GuardedFnConfig[] = [
     minCallSites: 2,
     taskRefs: "#681, #689, #700",
   },
+  {
+    fnName: "sendRunStartEmail",
+    minCallSites: 2,
+    taskRefs: "#700",
+  },
+  {
+    fnName: "sendCompletionNotification",
+    minCallSites: 3,
+    taskRefs: "#700",
+  },
+  {
+    fnName: "sendRunCompletionEmail",
+    minCallSites: 2,
+    taskRefs: "#700",
+  },
 ];
 
+/**
+ * Returns true when a line should be skipped:
+ *   - any file inside __tests__ or /tests/ (test fixtures are not production call sites)
+ *   - email-service.ts itself (internal wrapper calls are implementation details, not
+ *     consumer call sites; the DEDUP REQUIREMENT comment on each function covers intent)
+ *   - import declarations
+ *   - the function definition / export line
+ */
 function makeExclusionFilter(fnName: string) {
   const defnRe = new RegExp(
     `(?:export\\s+)?(?:async\\s+)?function\\s+${fnName}`
   );
   return (line: string, filePath: string): boolean => {
     if (filePath.includes("__tests__") || filePath.includes("/tests/")) return true;
+    if (filePath.endsWith("lib/email-service.ts")) return true;
     const trimmed = line.trim();
     if (trimmed.startsWith("import ")) return true;
     if (defnRe.test(trimmed)) return true;
@@ -199,7 +231,6 @@ for (const cfg of GUARDED_FUNCTIONS) {
       let guardedCount = 0;
 
       for (const filePath of tsFiles) {
-        if (filePath.includes("__tests__") || filePath.includes("/tests/")) continue;
         const source = readFileSync(filePath, "utf-8");
         const lines = source.split("\n");
 
