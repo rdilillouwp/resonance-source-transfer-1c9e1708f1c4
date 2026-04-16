@@ -246,14 +246,17 @@ export function PhaseDetailPanel({ open, onClose, phaseTimeline, runState }: Pha
                   <div
                     className="h-[3px] rounded-full overflow-hidden"
                     style={{ background: "rgba(255,255,255,0.06)" }}
+                    data-testid={`progress-bar-track-${name.toLowerCase()}`}
                   >
                     <div
-                      className="h-full rounded-full transition-all duration-500"
+                      className="h-full rounded-full"
                       style={{
                         width: `${pct}%`,
                         background: catColor.color,
                         boxShadow: pct > 0 ? `0 0 6px ${catColor.glow}` : "none",
+                        transition: "width 500ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 500ms ease",
                       }}
+                      data-testid={`progress-bar-fill-${name.toLowerCase()}`}
                     />
                   </div>
                 </div>
