@@ -1119,4 +1119,128 @@ test.describe("Tier 3E: Clarification pause UI (API-mocked)", () => {
     const enginePanel = page.locator('[data-testid="panel-circular-engine"]');
     await expect(enginePanel).toBeVisible({ timeout: 5_000 });
   });
+
+  test("auto-submit failure at countdown zero shows error banner and allows manual skip", async ({
+    page,
+  }) => {
+    const clarifiedRef = { value: false };
+
+    // Use an already-expired deadline so the countdown is 0 as soon as the panel renders,
+    // causing handleClarificationSubmit to fire automatically via the useEffect.
+    await setupClarificationMocks(page, MOCK_SESSION_ID, MOCK_QUESTION, clarifiedRef, Date.now() - 1);
+
+    // Override clarify: fail the first MAX_AUTO_RETRIES+1 calls (4) so the auto-retry
+    // cap is exhausted before we assert the banner, then succeed on the manual skip.
+    const MAX_AUTO_RETRIES = 3;
+    let clarifyCallCount = 0;
+    await page.unroute(`**/api/sessions/${MOCK_SESSION_ID}/clarify`);
+    await page.route(`**/api/sessions/${MOCK_SESSION_ID}/clarify`, (route) => {
+      if (route.request().method() !== "POST") { route.continue(); return; }
+      clarifyCallCount++;
+      if (clarifyCallCount <= MAX_AUTO_RETRIES + 1) {
+        route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "Internal Server Error" }),
+        });
+      } else {
+        clarifiedRef.value = true;
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+      }
+    });
+
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    const textarea = page.locator('[data-testid="input-subject"]');
+    await textarea.waitFor({ state: "visible", timeout: 20_000 });
+    await textarea.fill("Should I resign?");
+    await page.locator('[data-testid="button-run-protocol"]').click();
+
+    // Panel must appear
+    const panel = page.locator('[data-testid="panel-clarification-pause"]');
+    await expect(panel).toBeVisible({ timeout: 15_000 });
+
+    await dismissPhaseOverlayIfPresent(page);
+
+    // The expired deadline causes the countdown to be 0 on first render, firing
+    // the auto-submit useEffect immediately.  All auto-retries fail (cap = 3),
+    // after which the error banner stabilises and stays visible.
+    const errorBanner = page.locator('[data-testid="banner-clarification-error"]');
+    await expect(errorBanner).toBeVisible({ timeout: 15_000 });
+
+    // Panel must still be visible — user is not stuck with a blank screen
+    await expect(panel).toBeVisible();
+
+    // The Skip button must be re-enabled so the user can retry manually
+    const skipBtn = page.locator('[data-testid="button-clarification-skip"]');
+    await expect(skipBtn).toBeEnabled({ timeout: 5_000 });
+    await skipBtn.click();
+
+    // Manual skip succeeds — panel dismisses
+    await expect(panel).not.toBeVisible({ timeout: 10_000 });
+
+    // Engine chamber is visible, confirming the session resumed
+    const enginePanel = page.locator('[data-testid="panel-circular-engine"]');
+    await expect(enginePanel).toBeVisible({ timeout: 5_000 });
+  });
+
+  test("failed clarify POST shows error banner and resets auto-submit so skip button still works", async ({
+    page,
+  }) => {
+    const clarifiedRef = { value: false };
+
+    // Register all standard mocks first, then override the clarify route to fail once.
+    await setupClarificationMocks(page, MOCK_SESSION_ID, MOCK_QUESTION, clarifiedRef);
+
+    // Override the clarify route: first call returns 500, second call succeeds.
+    let clarifyCallCount = 0;
+    await page.unroute(`**/api/sessions/${MOCK_SESSION_ID}/clarify`);
+    await page.route(`**/api/sessions/${MOCK_SESSION_ID}/clarify`, (route) => {
+      if (route.request().method() !== "POST") { route.continue(); return; }
+      clarifyCallCount++;
+      if (clarifyCallCount === 1) {
+        route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "Internal Server Error" }),
+        });
+      } else {
+        clarifiedRef.value = true;
+        route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+      }
+    });
+
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    const textarea = page.locator('[data-testid="input-subject"]');
+    await textarea.waitFor({ state: "visible", timeout: 20_000 });
+    await textarea.fill("Should I resign?");
+    await page.locator('[data-testid="button-run-protocol"]').click();
+
+    // Wait for the clarification panel to appear
+    const panel = page.locator('[data-testid="panel-clarification-pause"]');
+    await expect(panel).toBeVisible({ timeout: 15_000 });
+
+    await dismissPhaseOverlayIfPresent(page);
+
+    // Trigger a failing submission via the skip button (first call → 500)
+    const skipBtn = page.locator('[data-testid="button-clarification-skip"]');
+    await expect(skipBtn).toBeEnabled({ timeout: 5_000 });
+    await skipBtn.click();
+
+    // Error banner must appear after the failed POST
+    const errorBanner = page.locator('[data-testid="banner-clarification-error"]');
+    await expect(errorBanner).toBeVisible({ timeout: 8_000 });
+
+    // The panel itself must still be visible — user is not stuck with a blank screen
+    await expect(panel).toBeVisible();
+
+    // Skip again — second call succeeds, panel dismisses
+    await expect(skipBtn).toBeEnabled({ timeout: 5_000 });
+    await skipBtn.click();
+
+    await expect(panel).not.toBeVisible({ timeout: 10_000 });
+
+    // Session resumed — engine chamber is visible
+    const enginePanel = page.locator('[data-testid="panel-circular-engine"]');
+    await expect(enginePanel).toBeVisible({ timeout: 5_000 });
+  });
 });

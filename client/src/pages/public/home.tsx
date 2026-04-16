@@ -297,6 +297,7 @@ export default function PublicHome() {
   const [clarificationAnswer, setClarificationAnswer] = useState("");
   const [clarificationSubmitting, setClarificationSubmitting] = useState(false);
   const [clarificationCountdown, setClarificationCountdown] = useState<number>(300);
+  const [clarificationError, setClarificationError] = useState<string | null>(null);
   const clarCountdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
@@ -1393,9 +1394,16 @@ export default function PublicHome() {
 
 
   // Task #681: submit clarification answer (or skip with empty string)
+  // Task #697: on failure, reset clarAutoSubmittedRef so the next countdown tick can retry,
+  // and surface a brief error notice so the user can manually skip if retries keep failing.
+  const clarAutoSubmittedRef = useRef(false);
+  // Task #697: cap auto-retries at 3 to prevent tight request loops during persistent outages
+  const clarAutoRetryCountRef = useRef(0);
+  const MAX_AUTO_RETRIES = 3;
   const handleClarificationSubmit = useCallback(async (answer: string) => {
     if (!sessionId || clarificationSubmitting) return;
     setClarificationSubmitting(true);
+    setClarificationError(null);
     try {
       const res = await fetch(`/api/sessions/${sessionId}/clarify`, {
         method: "POST",
@@ -1406,11 +1414,20 @@ export default function PublicHome() {
       if (!res.ok) {
         const errBody = await res.json().catch(() => ({}));
         console.error(`[CLARIFY] Server rejected clarification (${res.status}):`, errBody);
+        // Only reset the lock if we haven't hit the auto-retry cap, so the
+        // next countdown tick can fire another attempt.  Once the cap is
+        // reached clarAutoSubmittedRef stays true, stopping further loops.
+        if (clarAutoRetryCountRef.current < MAX_AUTO_RETRIES) {
+          clarAutoRetryCountRef.current += 1;
+          clarAutoSubmittedRef.current = false;
+        }
+        setClarificationError("Submission failed — you can retry or skip manually.");
         return;
       }
       setClarificationQuestion(null);
       setClarificationDeadline(null);
       setClarificationAnswer("");
+      setClarificationError(null);
       setRunState("running");
       if (timerRef.current) clearInterval(timerRef.current);
       runStartRef.current = Date.now();
@@ -1420,19 +1437,26 @@ export default function PublicHome() {
       }, 1000);
     } catch (e) {
       console.error("[CLARIFY] Failed to submit clarification:", e);
+      if (clarAutoRetryCountRef.current < MAX_AUTO_RETRIES) {
+        clarAutoRetryCountRef.current += 1;
+        clarAutoSubmittedRef.current = false;
+      }
+      setClarificationError("Network error — you can retry or skip manually.");
     } finally {
       setClarificationSubmitting(false);
     }
   }, [sessionId, clarificationSubmitting]);
 
   // Task #681: auto-submit (skip) when countdown reaches 0
-  const clarAutoSubmittedRef = useRef(false);
   useEffect(() => {
     if (clarificationCountdown === 0 && runState === "awaiting_clarification" && !clarificationSubmitting && !clarAutoSubmittedRef.current) {
       clarAutoSubmittedRef.current = true;
       handleClarificationSubmit("");
     }
-    if (runState !== "awaiting_clarification") { clarAutoSubmittedRef.current = false; }
+    if (runState !== "awaiting_clarification") {
+      clarAutoSubmittedRef.current = false;
+      clarAutoRetryCountRef.current = 0;
+    }
   }, [clarificationCountdown, runState, clarificationSubmitting, handleClarificationSubmit]);
 
   const isRunActive = runState === "running" || runState === "completed" || runState === "completed_with_errors" || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap" || runState === "failed" || runState === "awaiting_clarification";
@@ -1868,6 +1892,12 @@ export default function PublicHome() {
                             disabled={clarificationSubmitting}
                             data-testid="input-clarification-answer"
                           />
+                          {clarificationError && (
+                            <div className="flex items-center gap-2 rounded-lg bg-red-500/10 border border-red-500/25 px-3 py-2" data-testid="banner-clarification-error">
+                              <AlertCircle className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                              <span className="text-xs text-red-300/90">{clarificationError}</span>
+                            </div>
+                          )}
                           <div className="flex gap-2 justify-end">
                             <Button
                               variant="outline"
