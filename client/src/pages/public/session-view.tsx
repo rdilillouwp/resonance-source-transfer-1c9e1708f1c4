@@ -159,6 +159,11 @@ interface PublicSessionViewData {
     error: string | null;
     createdAt: string;
   } | null;
+  // Task #685: Clarification notice
+  clarificationRecord?: {
+    question: string | null;
+    answer: string | null;
+  } | null;
   // Task #672: Hard withhold enforcement
   terminalClass?: string | null;
   isHardWithheld?: boolean | null;
@@ -1682,6 +1687,53 @@ function AtAGlanceSummary({ data }: { data: PublicSessionViewData }) {
   );
 }
 
+function ClarificationNoticePanel({ record }: { record: { question: string | null; answer: string | null } }) {
+  const [open, setOpen] = useState(false);
+  const isSkipped = !record.answer || record.answer === "(timeout — auto-resumed)" || record.answer === "(skipped)";
+  return (
+    <div
+      className="rounded-xl overflow-hidden mb-6"
+      style={{ background: "rgba(255,191,0,0.03)", border: "1px solid rgba(255,191,0,0.18)" }}
+      data-testid="section-clarification-notice"
+    >
+      <button
+        onClick={() => setOpen(!open)}
+        className="w-full flex items-center gap-2.5 px-4 py-3 text-left hover:opacity-80 transition-opacity"
+        data-testid="button-toggle-clarification-notice"
+        aria-expanded={open}
+      >
+        <MessageSquare className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(255,191,0,0.55)" }} />
+        <span className="font-orbitron text-xs tracking-[0.15em] font-medium flex-1 uppercase" style={{ color: "rgba(255,191,0,0.70)" }}>
+          Clarification was asked during this run
+        </span>
+        {open
+          ? <ChevronDown className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(255,191,0,0.4)" }} />
+          : <ChevronRight className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(255,191,0,0.4)" }} />}
+      </button>
+      {open && (
+        <div className="px-4 pb-4 pt-2 border-t space-y-3" style={{ borderColor: "rgba(255,191,0,0.10)" }}>
+          {record.question && (
+            <div>
+              <div className="text-[10px] uppercase tracking-widest mb-1" style={{ color: "rgba(255,191,0,0.45)" }}>Question asked</div>
+              <p className="text-sm leading-relaxed" style={{ color: "rgba(255,255,255,0.70)" }} data-testid="text-clarification-question">{record.question}</p>
+            </div>
+          )}
+          <div>
+            <div className="text-[10px] uppercase tracking-widest mb-1" style={{ color: "rgba(255,191,0,0.45)" }}>Your response</div>
+            <p
+              className="text-sm leading-relaxed italic"
+              style={{ color: isSkipped ? "rgba(255,255,255,0.35)" : "rgba(255,255,255,0.70)" }}
+              data-testid="text-clarification-answer"
+            >
+              {isSkipped ? "(skipped)" : record.answer}
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function SelfCorrectionReportPanel({ report }: { report: SelfCorrectionReport }) {
   const isAdminReport = 'inferredTaskType' in report && 'recoverabilityScore' in report;
   const displayReason = report.correctionApplied || report.recoveryReason || "Pending";
@@ -3050,6 +3102,11 @@ export default function SessionView() {
               </div>
             )}
           </div>
+        )}
+
+        {/* Task #685: Clarification notice — shown for all completed/hardlocked sessions */}
+        {effectiveData.clarificationRecord && (
+          <ClarificationNoticePanel record={effectiveData.clarificationRecord} />
         )}
 
         {!isWithheld && !isCanonicalParseFailure && !canonicalShell && <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }} data-testid="section-proof-verify">

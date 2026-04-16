@@ -70,6 +70,8 @@ const SESSION_VIEW_ALLOWED_KEYS = new Set([
   "reportSummary",
   "finalPublicAnswerSource",
   "finalPublicAnswerResolverVersion",
+  // Task #685: clarification notice
+  "clarificationRecord",
 ]);
 
 const SESSION_STATUS_ALLOWED_KEYS = new Set([

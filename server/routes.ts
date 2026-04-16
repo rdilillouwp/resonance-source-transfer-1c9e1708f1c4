@@ -15030,6 +15030,18 @@ Be specific about content differences, not process details. Do not mention inter
         ? aiData.byokBaseline
         : undefined;
 
+      // Task #685: Clarification notice — expose question + answer from audit log
+      const clarificationAnswerLog = logs.find(l => l.action === "clarification_answer");
+      const clarificationRecord = clarificationAnswerLog
+        ? (() => {
+            const d = (clarificationAnswerLog.details as Record<string, unknown>) ?? {};
+            return {
+              question: typeof d.question === "string" ? d.question : null,
+              answer: typeof d.answer === "string" ? d.answer : null,
+            };
+          })()
+        : null;
+
       const responsePayload: Record<string, any> = {
         sessionId,
         status: session.status,
@@ -15134,6 +15146,8 @@ Be specific about content differences, not process details. Do not mention inter
         phaseCompletionRatio: (aiData.phaseCompletionRatio as number | null) ?? null,
         passedPhaseCount: (aiData.passedPhaseCount as number | null) ?? null,
         totalRoutePhases: (aiData.totalRoutePhases as number | null) ?? null,
+        // Task #685: expose clarification record for the session view notice
+        ...(clarificationRecord ? { clarificationRecord } : {}),
       };
 
       if (isAdminViewer) {
