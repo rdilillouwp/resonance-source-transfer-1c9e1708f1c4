@@ -129,6 +129,13 @@ export interface IStorage {
   getAuditLogs(sessionId?: number, limit?: number): Promise<AuditLog[]>;
   getAuditLogsBatch(sessionIds: number[], sinceMinutes?: number): Promise<Map<number, AuditLog[]>>;
   createAuditLog(log: Pick<AuditLog, "sessionId" | "action"> & Partial<Omit<AuditLog, "id" | "createdAt">>): Promise<AuditLog>;
+  /**
+   * Atomically insert an audit log row only if no row with the same (session_id, action) already
+   * exists.  Relies on the partial unique index created by migration 0021.  Returns true when the
+   * row was actually inserted (caller should proceed), false when a duplicate was detected and the
+   * insert was silently skipped (caller should not send the email again).
+   */
+  createAuditLogIfAbsent(log: Pick<AuditLog, "sessionId" | "action"> & Partial<Omit<AuditLog, "id" | "createdAt">>): Promise<boolean>;
   getSessionFailureReasons(sessionIds: number[]): Promise<Record<number, string>>;
 
   submitFeedback(data: InsertFeedback): Promise<Feedback>;
@@ -1246,6 +1253,17 @@ export class DatabaseStorage implements IStorage {
       const [created] = await db.insert(auditLogs).values(log as typeof auditLogs.$inferInsert).returning();
       return created as AuditLog;
     }, 3, `createAuditLog(${log.sessionId}, ${log.action})`);
+  }
+
+  async createAuditLogIfAbsent(log: Pick<AuditLog, "sessionId" | "action"> & Partial<Omit<AuditLog, "id" | "createdAt">>): Promise<boolean> {
+    return retryQuery(async () => {
+      const rows = await db
+        .insert(auditLogs)
+        .values(log as typeof auditLogs.$inferInsert)
+        .onConflictDoNothing()
+        .returning({ id: auditLogs.id });
+      return rows.length > 0;
+    }, 3, `createAuditLogIfAbsent(${log.sessionId}, ${log.action})`);
   }
 
   async getSessionFailureReasons(sessionIds: number[]): Promise<Record<number, string>> {

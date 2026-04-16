@@ -3328,10 +3328,10 @@ export async function runClarificationWatchdogTick(): Promise<{ processed: numbe
       await storage.updateSessionStatus(clarSession.id, "in_progress", clarSession.currentPhaseIndex ?? -1);
 
       if (clarSession.notifyEmail) {
-        const watchdogAllLogs = await storage.getAuditLogs(clarSession.id);
-        const watchdogEmailAlreadySent = watchdogAllLogs.some(l => l.action === "clarification_timeout_email_sent");
-        if (!watchdogEmailAlreadySent) {
-          await storage.createAuditLog({ sessionId: clarSession.id, action: "clarification_timeout_email_sent", details: { sentAt: Date.now(), via: "watchdog" } });
+        // Task #681 / #689: atomically claim the right to send the email via INSERT ON CONFLICT
+        // DO NOTHING so the watchdog and the clarify endpoint can never both fire.
+        const claimed = await storage.createAuditLogIfAbsent({ sessionId: clarSession.id, action: "clarification_timeout_email_sent", details: { sentAt: Date.now(), via: "watchdog" } });
+        if (claimed) {
           sendClarificationTimeoutNotification(clarSession.id, clarSession.clarificationQuestion ?? null, clarSession.notifyEmail).catch(e =>
             console.error(`[CLARIFICATION-WATCHDOG] Failed to send timeout notification for session ${clarSession.id}:`, e)
           );
@@ -3403,6 +3403,24 @@ export async function registerRoutes(
   await db.execute(sql`
     CREATE UNIQUE INDEX IF NOT EXISTS credibility_scores_claim_id_unique ON credibility_scores (claim_id)
   `).catch(err => console.error("[STARTUP] Failed to ensure credibility_scores unique index:", err));
+
+  // Task #689: deduplicate any pre-existing duplicate clarification timeout email rows,
+  // then create the partial unique index to prevent future duplicates atomically.
+  await db.execute(sql`
+    DELETE FROM audit_logs
+    WHERE action = 'clarification_timeout_email_sent'
+      AND id NOT IN (
+        SELECT DISTINCT ON (session_id) id
+        FROM audit_logs
+        WHERE action = 'clarification_timeout_email_sent'
+        ORDER BY session_id, id DESC
+      )
+  `).catch(err => console.error("[STARTUP] Failed to deduplicate clarification_timeout_email_sent rows:", err));
+  await db.execute(sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS audit_logs_clarification_timeout_email_sent_unique
+      ON audit_logs (session_id)
+      WHERE action = 'clarification_timeout_email_sent'
+  `).catch(err => console.error("[STARTUP] Failed to ensure audit_logs clarification dedup index:", err));
 
   // --- STARTUP: detect restart-interrupted sessions & auto-resume or restore tokens ---
   (async () => {
@@ -5203,10 +5221,10 @@ export async function registerRoutes(
       // Use <= (rather than <) so exact-boundary submits and slight clock skew are still treated as timeout
       const deadlineAlreadyPassed = clarDeadline !== null && clarDeadline <= new Date();
       if (!answer && deadlineAlreadyPassed && session.notifyEmail) {
-        const clarAllLogs = await storage.getAuditLogs(sessionId);
-        const emailAlreadySent = clarAllLogs.some(l => l.action === "clarification_timeout_email_sent");
-        if (!emailAlreadySent) {
-          await storage.createAuditLog({ sessionId, action: "clarification_timeout_email_sent", details: { sentAt: Date.now(), via: "clarify_endpoint" } });
+        // Task #681 / #689: atomically claim the right to send the email via INSERT ON CONFLICT
+        // DO NOTHING so the clarify endpoint and the watchdog can never both fire.
+        const claimed = await storage.createAuditLogIfAbsent({ sessionId, action: "clarification_timeout_email_sent", details: { sentAt: Date.now(), via: "clarify_endpoint" } });
+        if (claimed) {
           sendClarificationTimeoutNotification(sessionId, session.clarificationQuestion ?? null, session.notifyEmail).catch(e =>
             console.error(`[CLARIFY] Failed to send timeout notification for session ${sessionId}:`, e)
           );
