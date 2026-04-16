@@ -394,6 +394,71 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
     }
   }
 
+  // ── TASK #681: CLARIFICATION PAUSE — LOW CONFIDENCE CHECK ────────────────
+  // Before synthesis, check if the baseline output has LOW confidence. If so,
+  // generate a targeted clarifying question, pause the session as
+  // awaiting_clarification, and return early. The run resumes when the user
+  // answers (or the watchdog auto-resumes after 5 minutes).
+  // Only runs once — skip if clarificationQuestion is already set (prevents
+  // re-entering this block on resume).
+  // ──────────────────────────────────────────────────────────────────────────
+  if (!preFinalizeSession?.clarificationQuestion) {
+    try {
+      const clarStdOutput = preFinalizeSession?.standardOutput || "";
+      if (clarStdOutput.length > 50) {
+        const { evaluateConfidence } = await import("./confidence-evaluator");
+        const { callModel } = await import("./providers");
+        const clarAuditLogs = await storage.getAuditLogs(sessionId);
+        const clarInputLog = clarAuditLogs.find(l => l.action === "session_input");
+        const clarUserInput = clarInputLog?.prompt || userInput;
+        const clarConf = await evaluateConfidence(clarStdOutput, clarUserInput);
+
+        if (clarConf.level === "Low") {
+          console.log(`[CLARIFICATION] Session ${sessionId}: confidence=LOW — generating clarifying question`);
+
+          const clarQuestionResult = await callModel({
+            provider: "openai",
+            model: "gpt-4.1-mini",
+            messages: [
+              {
+                role: "system",
+                content: `You are helping an AI analysis system collect missing information from a user.
+The system ran an analysis but confidence was LOW because the input was ambiguous or missing key context.
+Your job: write ONE short, specific question that would resolve the biggest source of ambiguity.
+The question must be:
+- Concrete and answerable in 1-3 sentences
+- Directly related to what was ambiguous in the user's input
+- Not a yes/no question — ask for specific information
+Return ONLY the question text, nothing else.`,
+              },
+              {
+                role: "user",
+                content: `USER INPUT:\n${clarUserInput.slice(0, 2000)}\n\nAMBIGUITY REASONS:\n${clarConf.justification}\n\nUNKNOWNS:\n${clarConf.unknowns.join("; ")}\n\nWrite one specific clarifying question:`,
+              },
+            ],
+            maxTokens: 200,
+            skipInspection: true,
+          });
+
+          const clarQuestion = clarQuestionResult.output.trim().replace(/^["']|["']$/g, "");
+          if (clarQuestion && clarQuestion.length > 10) {
+            const clarDeadline = new Date(Date.now() + 5 * 60 * 1000);
+            await storage.setSessionClarification(sessionId, clarQuestion, clarDeadline);
+            await logSessionEvent(sessionId, "clarification_pause_triggered", {
+              confidenceLevel: clarConf.level,
+              question: clarQuestion,
+              deadline: clarDeadline.toISOString(),
+            });
+            if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
+            return { ecpeSummary: null };
+          }
+        }
+      }
+    } catch (clarErr) {
+      console.error(`[CLARIFICATION] Session ${sessionId}: clarification pause failed (non-fatal), continuing finalization:`, clarErr);
+    }
+  }
+
   const preFinalizeConvergence = preFinalizeAI.terminalConvergence as { converged?: boolean } | undefined;
   const preFinalizeCompletionTruth = preFinalizeAI.completionTruth as { verdict?: string; lockedBuilderUsed?: boolean; serializerPassed?: boolean } | undefined;
   if (preFinalizeConvergence?.converged === true && preFinalizeAI.publicDecisionOutput && typeof preFinalizeAI.publicDecisionOutput === "string" && preFinalizeAI.publicDecisionOutput.length > 50) {
@@ -827,7 +892,28 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
     const synthSession = await storage.getSession(sessionId);
     const synthLogs = await storage.getAuditLogs(sessionId);
     const synthInputLog = synthLogs.find(l => l.action === "session_input");
-    const synthOriginalInput = synthInputLog?.prompt || userInput;
+    const synthBaseInput = synthInputLog?.prompt || userInput;
+    // Task #681: inject clarification answer (or timeout note) into synthesis input so the
+    // synthesizer has the full context. Looks for the most recent clarification_answer event
+    // and appends its content. Skip-answers get a "no answer provided" note instead so the
+    // synthesizer is always informed when a clarification round occurred.
+    const synthClarAnswerLog = [...synthLogs]
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .find(l => l.action === "clarification_answer");
+    let synthOriginalInput = synthBaseInput;
+    if (synthClarAnswerLog) {
+      const clarAnswer = synthClarAnswerLog.details?.answer as string | undefined;
+      const clarQuestion = synthClarAnswerLog.details?.question as string | undefined;
+      const isSkipped = !clarAnswer || clarAnswer === "(skipped)" || clarAnswer.startsWith("(timeout") || clarAnswer.startsWith("(auto-resumed");
+      const clarContext = clarQuestion
+        ? isSkipped
+          ? `\n\n[CLARIFICATION NOTE]: A clarifying question was posed during analysis ("${clarQuestion}") but no answer was provided. Proceed with the best available information.`
+          : `\n\n[CLARIFICATION QUESTION]: ${clarQuestion}\n[CLARIFICATION ANSWER]: ${clarAnswer}`
+        : isSkipped
+          ? "\n\n[CLARIFICATION NOTE]: A clarifying question was posed during analysis but no answer was provided. Proceed with the best available information."
+          : `\n\n[CLARIFICATION ANSWER]: ${clarAnswer}`;
+      synthOriginalInput = synthBaseInput + clarContext;
+    }
     const synthPhaseOutputs = synthLogs
       .filter(l => l.action === "phase_passed" && l.output)
       .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())

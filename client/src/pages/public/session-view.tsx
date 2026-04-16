@@ -914,6 +914,46 @@ function CanonicalShellView({
       />
     );
   }
+  // Task #681: Partial results — when integrity ≥ 70 and confidence is explicitly LOW (not just
+  // any non-hard withhold), show the canonical shell output with an amber low-confidence warning.
+  // This is intentionally narrow: only confidence-only failures (LOW + integrity pass) qualify.
+  if (
+    isWithheld &&
+    !isHardWithheld &&
+    confidenceLevel?.toUpperCase() === "LOW" &&
+    typeof integrityScore === "number" &&
+    integrityScore >= 70 &&
+    shell
+  ) {
+    return (
+      <div>
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 mb-5 flex items-start gap-3" data-testid="banner-low-confidence-partial">
+          <svg className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+          </svg>
+          <div>
+            <div className="text-sm font-semibold text-amber-300 mb-1">Low Confidence — Partial Results</div>
+            <div className="text-xs text-amber-200/70 leading-relaxed">
+              Protocol integrity passed ({integrityScore}%), but confidence in the analysis is LOW. These results may be incomplete or uncertain. Review carefully before acting on them.
+            </div>
+          </div>
+        </div>
+        {isProvisional && <ProvisionalBanner />}
+        {shell.executiveBrief && <ExecutiveBriefBlock brief={shell.executiveBrief} />}
+        <CoreReadBlock shell={shell} />
+        {shell.fullAnalysis && <FullAnalysisBlock content={shell.fullAnalysis} />}
+        {shell.confidence && (
+          <ConfidenceFragilityBlock
+            content={shell.confidence}
+            confidenceLevel={confidenceLevel}
+            isProvisional={isProvisional}
+            qualityGatePassed={qualityGatePassed}
+          />
+        )}
+        {shell.deepView && <DeepViewBlock content={shell.deepView} />}
+      </div>
+    );
+  }
   if (isWithheld) {
     return <WithheldStatePanel failureReason={failureReason} />;
   }
@@ -2688,6 +2728,24 @@ export default function SessionView() {
             totalRoutePhases={effectiveData.totalRoutePhases ?? effectiveData.routePhaseCount ?? null}
             integrityScore={effectiveData.integrityScore}
           />
+        ) : isWithheld && !isHardWithheld && effectiveData.trustSignals?.confidenceLevel?.toUpperCase() === "LOW" && typeof effectiveData.integrityScore === "number" && effectiveData.integrityScore >= 70 && effectiveData.standardOutput ? (
+          // Task #681: Partial results for legacy sessions — confidence explicitly LOW + integrity ≥ 70
+          <div>
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 mb-5 flex items-start gap-3" data-testid="banner-low-confidence-partial-legacy">
+              <svg className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+              </svg>
+              <div>
+                <div className="text-sm font-semibold text-amber-300 mb-1">Low Confidence — Partial Results</div>
+                <div className="text-xs text-amber-200/70 leading-relaxed">
+                  Protocol integrity passed ({effectiveData.integrityScore}%), but confidence in the analysis is LOW. These results may be incomplete or uncertain. Review carefully before acting on them.
+                </div>
+              </div>
+            </div>
+            <div className="prose prose-sm prose-invert max-w-none text-white/80 text-xs leading-relaxed whitespace-pre-wrap font-mono border border-white/8 rounded-lg p-4 bg-white/3">
+              {effectiveData.standardOutput}
+            </div>
+          </div>
         ) : isWithheld ? (
           <WithheldStatePanel failureReason={effectiveData.failureReason ?? null} />
         ) : isCanonicalParseFailure ? (

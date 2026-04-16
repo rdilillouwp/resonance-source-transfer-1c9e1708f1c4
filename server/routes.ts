@@ -105,7 +105,7 @@ import {
 import { generateCertificate } from "./lib/certificate-generator";
 import { generateProofCertificate } from "./lib/runtime/certificate-generator";
 import { generateDecisionCertificate, verifyCertificateIntegrity, renderCertificateHtml, renderCertificateHtmlPublic } from "./lib/runtime/decision-certificate-generator";
-import { sendCompletionNotification, sendRunCompletionEmail, sendRunStartEmail, sendStuckSessionNotification, isEmailConfigured } from "./lib/email-service";
+import { sendCompletionNotification, sendRunCompletionEmail, sendRunStartEmail, sendStuckSessionNotification, sendClarificationTimeoutNotification, isEmailConfigured } from "./lib/email-service";
 import { lookupIpIntelligence, getIpIntelligence } from "./lib/intelligence/ip-lookup";
 import { aggregateBehavior } from "./lib/intelligence/behavioral-aggregator";
 import { generateRiskAnalysis, saveUserProfile, getUserProfile } from "./lib/intelligence/risk-scorer";
@@ -3835,6 +3835,88 @@ export async function registerRoutes(
     if (watchdogInFlight) return;
     watchdogInFlight = true;
     try {
+      // ── TASK #681: CLARIFICATION TIMEOUT CHECK ──────────────────────────────
+      // Detect sessions in awaiting_clarification status whose deadline has passed.
+      // Auto-resume with empty answer and send email notification if configured.
+      // ──────────────────────────────────────────────────────────────────────────
+      try {
+        const overdueClarifications = await db
+          .select()
+          .from(sessions)
+          .where(
+            and(
+              eq(sessions.status, "awaiting_clarification"),
+              sql`${sessions.clarificationDeadline} IS NOT NULL`,
+              sql`${sessions.clarificationDeadline} < NOW()`
+            )
+          );
+
+        for (const clarSession of overdueClarifications) {
+          console.log(`[CLARIFICATION-WATCHDOG] Session ${clarSession.id}: deadline expired — auto-resuming`);
+          try {
+            const clarAuditLogs = await storage.getAuditLogs(clarSession.id);
+            // Deduplication guard — re-read session status atomically before processing to
+            // close the race window between the endpoint and the watchdog. If status is no longer
+            // awaiting_clarification, the endpoint already handled it.
+            const clarSessionFresh = await storage.getSession(clarSession.id);
+            if (!clarSessionFresh || clarSessionFresh.status !== "awaiting_clarification") {
+              console.log(`[CLARIFICATION-WATCHDOG] Session ${clarSession.id}: status changed (${clarSessionFresh?.status}) — skipping (endpoint handled it)`);
+              continue;
+            }
+            // Secondary guard: check audit logs in case status write is lagging
+            if (clarAuditLogs.some(l => l.action === "clarification_answer")) {
+              console.log(`[CLARIFICATION-WATCHDOG] Session ${clarSession.id}: clarification_answer already logged — skipping (endpoint handled it)`);
+              continue;
+            }
+            const clarInputLog = clarAuditLogs.find(l => l.action === "session_input");
+            const clarUserInput = clarInputLog?.prompt || "";
+
+            await storage.createAuditLog({
+              sessionId: clarSession.id,
+              action: "clarification_answer",
+              details: { question: clarSession.clarificationQuestion, answer: "(timeout — auto-resumed)", answeredAt: Date.now() },
+            });
+
+            await storage.updateSessionStatus(clarSession.id, "in_progress", clarSession.currentPhaseIndex ?? -1);
+
+            if (clarSession.notifyEmail) {
+              // Task #681: use the clarification-specific email (not the generic stuck-session one).
+              // Guard against duplicate sends (race with clarify endpoint) using an audit marker.
+              const watchdogAllLogs = await storage.getAuditLogs(clarSession.id);
+              const watchdogEmailAlreadySent = watchdogAllLogs.some(l => l.action === "clarification_timeout_email_sent");
+              if (!watchdogEmailAlreadySent) {
+                await storage.createAuditLog({ sessionId: clarSession.id, action: "clarification_timeout_email_sent", details: { sentAt: Date.now(), via: "watchdog" } });
+                sendClarificationTimeoutNotification(clarSession.id, clarSession.clarificationQuestion ?? null, clarSession.notifyEmail).catch(e =>
+                  console.error(`[CLARIFICATION-WATCHDOG] Failed to send timeout notification for session ${clarSession.id}:`, e)
+                );
+              }
+            }
+
+            (async (sid: number, input: string, phaseIdx: number) => {
+              try {
+                const { finalizeSession } = await import("./lib/runtime/phase-controller");
+                // Note: synthesis input enrichment (injecting clarification_answer context)
+                // is handled inside finalizeSession via the audit log, so we pass original input here.
+                await finalizeSession(sid, input);
+                const post = await storage.getSession(sid);
+                // Clear clarification fields — historical record is preserved in audit_logs
+                storage.setSessionClarification(sid, null, null).catch(() => {});
+                if (!["completed", "failed", "interrupted", "hardlocked"].includes(post?.status ?? "")) {
+                  await storage.updateSessionStatus(sid, "failed", phaseIdx).catch(() => {});
+                }
+              } catch (clarResumeErr: unknown) {
+                console.error(`[CLARIFICATION-WATCHDOG] Session ${sid}: auto-resume finalization failed:`, clarResumeErr);
+                await storage.updateSessionStatus(sid, "failed", phaseIdx).catch(() => {});
+              }
+            })(clarSession.id, clarUserInput, clarSession.currentPhaseIndex ?? -1);
+          } catch (clarSessionErr: unknown) {
+            console.error(`[CLARIFICATION-WATCHDOG] Error processing session ${clarSession.id}:`, clarSessionErr);
+          }
+        }
+      } catch (clarCheckErr: unknown) {
+        console.error("[CLARIFICATION-WATCHDOG] Failed to check overdue clarifications:", clarCheckErr);
+      }
+
       // 8 min prefilter: raised from 2 min to 8 min to prevent false-positive watchdog interventions.
       // Synthesis/finalization stages require 8 minutes of silence before intervention; the prefilter
       // threshold now matches this to avoid surfacing sessions that are still within their stage budget.
@@ -5063,6 +5145,105 @@ export async function registerRoutes(
       res.json({ success: true, email: updated.notifyEmail });
     } catch (err: any) {
       console.error("[NOTIFY] Error updating notify email:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // ── TASK #681: CLARIFICATION ANSWER ENDPOINT ─────────────────────────────
+  // POST /api/sessions/:id/clarify
+  // Accepts a user answer (or empty string to skip), logs it, resets status to
+  // in_progress, and re-triggers synthesis via background finalizeSession call.
+  // ──────────────────────────────────────────────────────────────────────────
+  app.post("/api/sessions/:id/clarify", async (req, res) => {
+    try {
+      const sessionId = Number(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+
+      const token = getSessionToken(req);
+      let authorized = await checkAdminToken(req);
+      if (!authorized && token) {
+        const userSess = await storage.getUserSessionByToken(token);
+        if (userSess && session.inviteCodeId && userSess.inviteCodeId === session.inviteCodeId) authorized = true;
+        if (userSess && session.userSessionId && userSess.id === session.userSessionId) authorized = true;
+      }
+      if (!authorized) return res.status(403).json({ message: "Not authorized" });
+
+      if (session.status !== "awaiting_clarification") {
+        return res.status(400).json({ message: "Session is not awaiting clarification" });
+      }
+
+      const answer = typeof req.body.answer === "string" ? req.body.answer.trim() : "";
+
+      const clarAuditLogs = await storage.getAuditLogs(sessionId);
+      const clarInputLog = clarAuditLogs.find(l => l.action === "session_input");
+      const clarUserInput = clarInputLog?.prompt || "";
+
+      await storage.createAuditLog({
+        sessionId,
+        action: "clarification_answer",
+        details: {
+          question: session.clarificationQuestion,
+          answer: answer || "(skipped)",
+          answeredAt: Date.now(),
+        },
+      });
+
+      await storage.updateSessionStatus(sessionId, "in_progress", session.currentPhaseIndex ?? -1);
+
+      // Task #681 (fix): send clarification-timeout email if the deadline has already passed at the
+      // time of this POST. This covers active-client auto-submits (countdown reaches zero) where
+      // the watchdog has not yet run. Only fire for unanswered (empty) submissions past the deadline.
+      // Uses an audit marker for idempotency so watchdog and endpoint can't both send the email.
+      const clarDeadline = session.clarificationDeadline ? new Date(session.clarificationDeadline) : null;
+      // Use <= (rather than <) so exact-boundary submits and slight clock skew are still treated as timeout
+      const deadlineAlreadyPassed = clarDeadline !== null && clarDeadline <= new Date();
+      if (!answer && deadlineAlreadyPassed && session.notifyEmail) {
+        const clarAllLogs = await storage.getAuditLogs(sessionId);
+        const emailAlreadySent = clarAllLogs.some(l => l.action === "clarification_timeout_email_sent");
+        if (!emailAlreadySent) {
+          await storage.createAuditLog({ sessionId, action: "clarification_timeout_email_sent", details: { sentAt: Date.now(), via: "clarify_endpoint" } });
+          sendClarificationTimeoutNotification(sessionId, session.clarificationQuestion ?? null, session.notifyEmail).catch(e =>
+            console.error(`[CLARIFY] Failed to send timeout notification for session ${sessionId}:`, e)
+          );
+        }
+      }
+
+      const resumeInput = clarUserInput;
+
+      (async () => {
+        try {
+          const { finalizeSession } = await import("./lib/runtime/phase-controller");
+          // Synthesis input enrichment (injecting clarification_answer context from audit log)
+          // is handled inside finalizeSession, so we pass the original input here.
+          await finalizeSession(sessionId, resumeInput);
+          const postClarSession = await storage.getSession(sessionId);
+          const clarSucceeded = postClarSession?.status === "completed";
+          // Clear clarification fields now that resume is complete — audit_logs holds the history
+          storage.setSessionClarification(sessionId, null, null).catch(() => {});
+          await storage.createAuditLog({
+            sessionId,
+            action: clarSucceeded ? "clarification_resume_completed" : "clarification_resume_failed",
+            details: { success: clarSucceeded, finalStatus: postClarSession?.status, timestamp: Date.now() },
+          });
+          if (!clarSucceeded) {
+            const isTerminal = ["failed", "interrupted", "hardlocked"].includes(postClarSession?.status ?? "");
+            if (!isTerminal) {
+              await storage.updateSessionStatus(sessionId, "failed", session.currentPhaseIndex ?? -1).catch(() => {});
+            }
+          }
+        } catch (clarFinalErr: unknown) {
+          const clarFinalErrMsg = clarFinalErr instanceof Error ? clarFinalErr.message : String(clarFinalErr);
+          console.error(`[CLARIFY] Session ${sessionId}: Resume finalization failed:`, clarFinalErrMsg);
+          await storage.updateSessionStatus(sessionId, "failed", session.currentPhaseIndex ?? -1).catch(() => {});
+        }
+      })();
+
+      res.json({ started: true, sessionId, skipped: !answer });
+    } catch (err: any) {
+      logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -13992,7 +14173,7 @@ Be specific about content differences, not process details. Do not mention inter
       const effectiveTotalPhases = totalPhases > 0 ? totalPhases + 1 : totalPhases;
       const effectiveCompletedCount = synthPhaseExec?.status === "passed" ? completedCount + 1 : completedCount;
 
-      let status: "running" | "completed" | "completed_with_errors" | "finalizing" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" | "cancelled" | "failed" = "running";
+      let status: "running" | "completed" | "completed_with_errors" | "finalizing" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" | "cancelled" | "failed" | "awaiting_clarification" = "running";
       if (session.status === "completed") status = "completed";
       else if (session.status === "completed_with_errors") status = "completed_with_errors";
       else if (session.status === "finalizing") status = "finalizing";
@@ -14001,6 +14182,7 @@ Be specific about content differences, not process details. Do not mention inter
       else if (session.status === "hardlocked") status = "hardlocked";
       else if (session.status === "cancelled") status = "cancelled";
       else if (session.status === "failed") status = "failed";
+      else if (session.status === "awaiting_clarification") status = "awaiting_clarification";
 
       const phaseExecMap = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
       const isPsychRoute = protocolPhaseRoute.some(id => id.startsWith("psych_"));
@@ -14356,6 +14538,9 @@ Be specific about content differences, not process details. Do not mention inter
         snapshotStatus: (session.snapshotStatus as string | null) || null,
         finalStatus: derivedFinalStatus || (protocolComplete ? "completed_successfully" : null),
         failureReason: session.failureReason || null,
+        // Task #681: clarification pause fields
+        clarificationQuestion: status === "awaiting_clarification" ? (session.clarificationQuestion || null) : null,
+        clarificationDeadline: status === "awaiting_clarification" ? (session.clarificationDeadline ? new Date(session.clarificationDeadline).getTime() : null) : null,
         phaseTimeline: (isAdmin || status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? phaseTimeline : null,
         timeline: isAdmin ? timeline : userTimeline,
         integrityScore,

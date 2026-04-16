@@ -226,6 +226,85 @@ export async function sendStuckSessionNotification(
   }
 }
 
+// Task #681: send an email when a clarification pause times out and the run auto-continues.
+// This is semantically distinct from sendStuckSessionNotification — the session was not stalled;
+// it was deliberately waiting for user input and timed out.
+export async function sendClarificationTimeoutNotification(
+  sessionId: number,
+  question: string | null,
+  recipientEmail?: string | null
+): Promise<{ sent: boolean; email?: string; reason?: string }> {
+  const mailer = getTransporter();
+  if (!mailer) {
+    console.log(`[EMAIL] SMTP not configured — skipping clarification timeout notification for session ${sessionId}`);
+    return { sent: false, reason: "SMTP not configured" };
+  }
+
+  const email = recipientEmail || await resolveSessionEmail(sessionId);
+  if (!email) {
+    console.log(`[EMAIL] No email found for session ${sessionId} — skipping clarification timeout notification`);
+    return { sent: false, reason: "No email address found for session" };
+  }
+
+  const sessionUrl = getSessionUrl(sessionId);
+  const subject = `RESONANCE session #${sessionId} — no clarification received, run continued automatically`;
+  const escHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const questionNote = question ? `<p style="font-size:14px;line-height:1.6;color:#b0b0b0;"><strong style="color:#e0e0e0;">Question that was asked:</strong><br/><em>${escHtml(question)}</em></p>` : "";
+
+  const htmlBody = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+      <div style="background: #0a0c12; color: #e0e0e0; padding: 24px; border-radius: 8px;">
+        <h1 style="font-size: 18px; color: #00e5ff; margin: 0 0 16px 0;">RESONANCE Protocol</h1>
+        <h2 style="font-size: 16px; color: #ffffff; margin: 0 0 12px 0;">Session #${sessionId} — Clarification Timeout</h2>
+        <p style="font-size: 14px; line-height: 1.6; color: #b0b0b0;">
+          Your analysis run was paused to ask a clarifying question, but no response was received within the 5-minute window.
+          The run has automatically continued without the clarification.
+        </p>
+        ${questionNote}
+        <p style="font-size: 13px; line-height: 1.6; color: #888888;">
+          Results may be less precise because the ambiguity could not be resolved. You can review the output and start a new run with more context if needed.
+        </p>
+        <div style="margin: 20px 0;">
+          <a href="${sessionUrl}" style="display: inline-block; background: #00e5ff; color: #0a0c12; text-decoration: none; padding: 10px 24px; border-radius: 4px; font-weight: 600; font-size: 14px;">View Session</a>
+        </div>
+        <hr style="border: none; border-top: 1px solid #1a1e2e; margin: 20px 0;" />
+        <p style="font-size: 11px; color: #666666;">This is an automated notification from the RESONANCE Protocol engine.</p>
+      </div>
+    </div>
+  `;
+
+  const textBody = [
+    "RESONANCE Protocol",
+    `Session #${sessionId} — Clarification Timeout`,
+    "",
+    "Your analysis run was paused to ask a clarifying question, but no response was received within the 5-minute window.",
+    "The run has automatically continued without the clarification.",
+    "",
+    question ? `Question that was asked: ${question}` : "",
+    "",
+    "Results may be less precise. You can review the output and start a new run with more context if needed.",
+    "",
+    `View session: ${sessionUrl}`,
+    "",
+    "This is an automated notification from the RESONANCE Protocol engine.",
+  ].filter(l => l !== null).join("\n");
+
+  try {
+    await mailer.sendMail({
+      from: getFromAddress(),
+      to: email,
+      subject,
+      text: textBody,
+      html: htmlBody,
+    });
+    console.log(`[EMAIL] Clarification timeout notification sent to ${email} for session ${sessionId}`);
+    return { sent: true, email };
+  } catch (err) {
+    console.error(`[EMAIL] Failed to send clarification timeout notification for session ${sessionId}:`, err);
+    return { sent: false, reason: `Send failed: ${(err as Error).message}` };
+  }
+}
+
 export async function sendCompletionNotification(
   sessionId: number,
   status: "completed" | "hardlocked" | "hardlocked_reviewable" | "failed" | "knowledge_gap" | string,

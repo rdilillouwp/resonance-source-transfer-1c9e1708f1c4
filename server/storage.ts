@@ -116,6 +116,7 @@ export interface IStorage {
   updateSessionRouteProfile(id: number, routeProfile: string): Promise<Session>;
   updateSessionRouteFamily(id: number, routeFamily: string | null, confidence: number | null, signalsMatched: string | null, classifierVersion: string | null): Promise<void>;
   updateSessionNotifyEmail(id: number, email: string): Promise<Session>;
+  setSessionClarification(id: number, question: string | null, deadline: Date | null): Promise<void>;
   touchSessionHeartbeat(id: number): Promise<void>;
   touchLastPhaseCompleted(id: number): Promise<void>;
   restoreSessionCredits(sessionId: number): Promise<boolean>;
@@ -1036,6 +1037,20 @@ export class DatabaseStorage implements IStorage {
       .where(eq(sessions.id, id))
       .returning();
     return updated;
+  }
+
+  async setSessionClarification(id: number, question: string | null, deadline: Date | null): Promise<void> {
+    if (question !== null && deadline !== null) {
+      // Setting: store the question and deadline, set status to awaiting_clarification
+      await db.update(sessions)
+        .set({ clarificationQuestion: question, clarificationDeadline: deadline, status: "awaiting_clarification", updatedAt: new Date() })
+        .where(eq(sessions.id, id));
+    } else {
+      // Clearing: remove clarification fields after resume/completion (historical audit is in audit_logs)
+      await db.update(sessions)
+        .set({ clarificationQuestion: null, clarificationDeadline: null, updatedAt: new Date() })
+        .where(eq(sessions.id, id));
+    }
   }
 
   async touchSessionHeartbeat(id: number): Promise<void> {

@@ -115,6 +115,9 @@ export const sessions = pgTable("sessions", {
   // Task #650: Terminal Truth Contract — immutable persisted snapshot (jsonb for binary storage + operators)
   terminalTruthSnapshot: jsonb("terminal_truth_snapshot"),
   snapshotStatus: text("snapshot_status"),
+  // Task #681: Clarification pause — question text and deadline for awaiting_clarification status
+  clarificationQuestion: text("clarification_question"),
+  clarificationDeadline: timestamp("clarification_deadline"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });

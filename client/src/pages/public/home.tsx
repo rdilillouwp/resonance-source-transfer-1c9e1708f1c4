@@ -291,6 +291,13 @@ export default function PublicHome() {
   const [preScanAnswers, setPreScanAnswers] = useState<Record<string, string>>({});
   const [preScanLoading, setPreScanLoading] = useState(false);
   const [showPreScan, setShowPreScan] = useState(false);
+  // Task #681: clarification pause state
+  const [clarificationQuestion, setClarificationQuestion] = useState<string | null>(null);
+  const [clarificationDeadline, setClarificationDeadline] = useState<number | null>(null);
+  const [clarificationAnswer, setClarificationAnswer] = useState("");
+  const [clarificationSubmitting, setClarificationSubmitting] = useState(false);
+  const [clarificationCountdown, setClarificationCountdown] = useState<number>(300);
+  const clarCountdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     const slug = sessionStorage.getItem("referralSlug");
@@ -422,6 +429,18 @@ export default function PublicHome() {
     })();
   }, [accessToken]);
 
+  // Task #681: clarification countdown timer
+  useEffect(() => {
+    if (clarCountdownRef.current) { clearInterval(clarCountdownRef.current); clarCountdownRef.current = null; }
+    if (clarificationDeadline === null) { setClarificationCountdown(300); return; }
+    const tick = () => {
+      const remaining = Math.max(0, Math.floor((clarificationDeadline - Date.now()) / 1000));
+      setClarificationCountdown(remaining);
+    };
+    tick();
+    clarCountdownRef.current = setInterval(tick, 1000);
+    return () => { if (clarCountdownRef.current) clearInterval(clarCountdownRef.current); };
+  }, [clarificationDeadline]);
 
   useEffect(() => {
     if (runState === "running") {
@@ -884,6 +903,27 @@ export default function PublicHome() {
         else if (data.status === "knowledge_gap") { setRunState("knowledge_gap"); stopPolling(); refreshTokenInfo(); }
         else if (data.status === "hardlocked") { setRunState("hardlocked"); stopPolling(); refreshTokenInfo(); }
         else if (data.status === "hardlocked_reviewable") { setRunState("hardlocked_reviewable"); stopPolling(); refreshTokenInfo(); }
+        else if (data.status === "awaiting_clarification") {
+          if (runState !== "awaiting_clarification") {
+            setRunState("awaiting_clarification");
+            if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+          }
+          if (data.clarificationQuestion) setClarificationQuestion(data.clarificationQuestion);
+          if (data.clarificationDeadline) setClarificationDeadline(data.clarificationDeadline);
+        }
+        else if (runState === "awaiting_clarification" && data.status === "running") {
+          // Task #681: server-side watchdog auto-resumed the session — reconcile UI back to running
+          setClarificationQuestion(null);
+          setClarificationDeadline(null);
+          setClarificationAnswer("");
+          setRunState("running");
+          if (timerRef.current) clearInterval(timerRef.current);
+          runStartRef.current = Date.now();
+          setElapsedSeconds(0);
+          timerRef.current = setInterval(() => {
+            if (runStartRef.current !== null) setElapsedSeconds(Math.floor((Date.now() - runStartRef.current) / 1000));
+          }, 1000);
+        }
         else if (data.status === "cancelled") {
           stopPolling();
           if (!outputSeenRef.current) {
@@ -1352,7 +1392,50 @@ export default function PublicHome() {
   }, []);
 
 
-  const isRunActive = runState === "running" || runState === "completed" || runState === "completed_with_errors" || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap" || runState === "failed";
+  // Task #681: submit clarification answer (or skip with empty string)
+  const handleClarificationSubmit = useCallback(async (answer: string) => {
+    if (!sessionId || clarificationSubmitting) return;
+    setClarificationSubmitting(true);
+    try {
+      const res = await fetch(`/api/sessions/${sessionId}/clarify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ answer: answer.trim() }),
+      });
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        console.error(`[CLARIFY] Server rejected clarification (${res.status}):`, errBody);
+        return;
+      }
+      setClarificationQuestion(null);
+      setClarificationDeadline(null);
+      setClarificationAnswer("");
+      setRunState("running");
+      if (timerRef.current) clearInterval(timerRef.current);
+      runStartRef.current = Date.now();
+      setElapsedSeconds(0);
+      timerRef.current = setInterval(() => {
+        if (runStartRef.current !== null) setElapsedSeconds(Math.floor((Date.now() - runStartRef.current) / 1000));
+      }, 1000);
+    } catch (e) {
+      console.error("[CLARIFY] Failed to submit clarification:", e);
+    } finally {
+      setClarificationSubmitting(false);
+    }
+  }, [sessionId, clarificationSubmitting]);
+
+  // Task #681: auto-submit (skip) when countdown reaches 0
+  const clarAutoSubmittedRef = useRef(false);
+  useEffect(() => {
+    if (clarificationCountdown === 0 && runState === "awaiting_clarification" && !clarificationSubmitting && !clarAutoSubmittedRef.current) {
+      clarAutoSubmittedRef.current = true;
+      handleClarificationSubmit("");
+    }
+    if (runState !== "awaiting_clarification") { clarAutoSubmittedRef.current = false; }
+  }, [clarificationCountdown, runState, clarificationSubmitting, handleClarificationSubmit]);
+
+  const isRunActive = runState === "running" || runState === "completed" || runState === "completed_with_errors" || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap" || runState === "failed" || runState === "awaiting_clarification";
   const isFinished  = runState === "completed" || runState === "completed_with_errors" || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap";
 
   useEffect(() => {
@@ -1761,8 +1844,56 @@ export default function PublicHome() {
                           </div>
                         </div>
                       )}
+                      {/* ── Task #681: Clarification Pause Panel ── */}
+                      {runState === "awaiting_clarification" && clarificationQuestion && (
+                        <div className="glass-panel rounded-xl border border-amber-500/30 p-5 space-y-4 animate-fade-up" data-testid="panel-clarification-pause">
+                          <div className="flex items-start gap-3">
+                            <MessageSquare className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                            <div className="flex-1 min-w-0">
+                              <div className="text-sm font-semibold text-amber-300 mb-1">Clarification Needed</div>
+                              <div className="text-xs text-white/70 leading-relaxed">{clarificationQuestion}</div>
+                            </div>
+                            <div className="shrink-0 text-right" data-testid="text-clarification-countdown">
+                              <div className="text-xs font-mono text-amber-400/80">{Math.floor(clarificationCountdown / 60)}:{String(clarificationCountdown % 60).padStart(2, "0")}</div>
+                              <div className="text-[10px] text-white/35 mt-0.5">auto-continues</div>
+                            </div>
+                          </div>
+                          <div className="w-full h-px bg-amber-500/15" />
+                          <textarea
+                            className="w-full rounded-lg bg-white/5 border border-white/10 text-white/80 text-xs p-3 resize-none placeholder-white/30 focus:outline-none focus:border-amber-400/40 focus:ring-1 focus:ring-amber-400/20 transition-colors"
+                            rows={3}
+                            placeholder="Type your answer here (or leave blank to skip and continue)…"
+                            value={clarificationAnswer}
+                            onChange={e => setClarificationAnswer(e.target.value)}
+                            disabled={clarificationSubmitting}
+                            data-testid="input-clarification-answer"
+                          />
+                          <div className="flex gap-2 justify-end">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="text-xs border-white/10 text-white/40 hover:text-white/60"
+                              disabled={clarificationSubmitting}
+                              onClick={() => handleClarificationSubmit("")}
+                              data-testid="button-clarification-skip"
+                            >
+                              Skip — Continue anyway
+                            </Button>
+                            <Button
+                              size="sm"
+                              className="text-xs bg-amber-500/80 hover:bg-amber-500 text-black font-semibold"
+                              disabled={clarificationSubmitting || !clarificationAnswer.trim()}
+                              onClick={() => handleClarificationSubmit(clarificationAnswer)}
+                              data-testid="button-clarification-submit"
+                            >
+                              {clarificationSubmitting ? <Loader2 className="w-3 h-3 animate-spin" /> : "Submit Answer"}
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+
                       {/* ── Engine Chamber — visible only during/after execution ── */}
-                      {(runState === "running" || runState === "failed" || isFinished) && (
+                      {(runState === "running" || runState === "awaiting_clarification" || runState === "failed" || isFinished) && (
                         <div ref={inlineEngineRef} className="flex flex-col items-center animate-fade-up" data-testid="panel-circular-engine" id="resonance-wheel"
                           style={{ background: "radial-gradient(ellipse at 50% 60%, rgba(0,229,255,0.04) 0%, transparent 65%)", marginBottom: 0 }}>
                           <div className="flex justify-end w-full px-2 mb-1">

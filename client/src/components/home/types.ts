@@ -9,7 +9,7 @@ export type ByokBaseline = {
 export const TOTAL_PHASES = 36;
 export const DEFAULT_SECS_PER_PHASE = 15;
 
-export type RunState = "idle" | "running" | "completed" | "completed_with_errors" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" | "error" | "failed" | "reconnecting" | "recovery-failed";
+export type RunState = "idle" | "running" | "completed" | "completed_with_errors" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" | "error" | "failed" | "reconnecting" | "recovery-failed" | "awaiting_clarification";
 export type StageState = "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped" | "timed_out";
 export type Section = "runtime" | "execution";
 export type ResultTab = "results" | "analysis" | "certification" | "actions";
@@ -262,7 +262,10 @@ export interface StructureBlock {
 }
 
 export interface PublicStatus {
-  status: "running" | "completed" | "completed_with_errors" | "hardlocked" | "hardlocked_reviewable" | "cancelled" | "knowledge_gap" | "failed";
+  status: "running" | "completed" | "completed_with_errors" | "hardlocked" | "hardlocked_reviewable" | "cancelled" | "knowledge_gap" | "failed" | "awaiting_clarification";
+  // Task #681: clarification pause fields
+  clarificationQuestion?: string | null;
+  clarificationDeadline?: number | null;
   provider?: string;
   completedCount: number;
   currentPhaseIndex?: number;
