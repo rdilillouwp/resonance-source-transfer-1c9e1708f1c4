@@ -1,14 +1,18 @@
 /**
- * Task #698 — Lint rule: every sendStuckSessionNotification call must be guarded.
+ * Tasks #698 / #700 — Lint rule: every notification-sending call must be guarded.
  *
  * Tasks #693, #695, and #696 established the pattern: every call to
  * `sendStuckSessionNotification` must be preceded by a `createAuditLogIfAbsent`
  * guard whose boolean result is checked in an `if (…Claimed)` block before
- * the notification is fired. This test enforces that pattern as a static
- * code check so violations are caught in CI before they ship.
+ * the notification is fired. Task #700 extends this requirement to ALL
+ * notification-sending functions that have dedup requirements:
+ *   - sendStuckSessionNotification  (tasks #693/#695/#696)
+ *   - sendClarificationTimeoutNotification  (tasks #681/#689/#700)
  *
- * A violation is any source line containing `sendStuckSessionNotification(`
- * that is NOT:
+ * This test enforces that pattern as a static code check so violations are
+ * caught in CI before they ship.
+ *
+ * A violation is any source line containing a guarded function name that is NOT:
  *   - an import declaration
  *   - the function definition itself (in email-service.ts)
  *   - structurally contained inside an `if (…Claimed)` block (i.e. when we
@@ -16,10 +20,10 @@
  *     enclosing opening `{` belongs to an `if` whose condition contains a
  *     variable name ending with "Claimed")
  *
- * Required guard pattern (all four existing call sites follow this):
+ * Required guard pattern:
  *   const xyzClaimed = await storage.createAuditLogIfAbsent({ … });
  *   if (xyzClaimed) {
- *     sendStuckSessionNotification(…).catch(…);
+ *     sendStuckSessionNotification(…).catch(…);  // or sendClarificationTimeoutNotification
  *   }
  *
  * Implementation note: the guard detector uses brace-scope tracking (walking
@@ -242,5 +246,109 @@ describe("Task #698 – sendStuckSessionNotification guard lint rule", () => {
     const emailServicePath = join(SERVER_DIR, "lib/email-service.ts");
     const source = readFileSync(emailServicePath, "utf-8");
     expect(source).toContain("sendStuckSessionNotification");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Task #700 — extend the same guard requirement to sendClarificationTimeoutNotification
+// ---------------------------------------------------------------------------
+
+describe("Task #700 – sendClarificationTimeoutNotification guard lint rule", () => {
+  function isExcludedClarLine(line: string, filePath: string): boolean {
+    if (filePath.includes("__tests__")) return true;
+    const trimmed = line.trim();
+    if (trimmed.startsWith("import ")) return true;
+    if (/(?:export\s+)?(?:async\s+)?function\s+sendClarificationTimeoutNotification/.test(trimmed)) return true;
+    return false;
+  }
+
+  it("detector: correctly identifies an unguarded clarification timeout call as a violation", () => {
+    const lines = [
+      "const clarEmailClaimed = await storage.createAuditLogIfAbsent({ sessionId });",
+      "if (clarEmailClaimed) {",
+      "  doSomethingElse();",
+      "}",
+      "sendClarificationTimeoutNotification(sessionId, question).catch(console.error);",
+    ];
+    const callLine = lines.findIndex(l => l.includes("sendClarificationTimeoutNotification("));
+    expect(isGuarded(lines, callLine)).toBe(false);
+  });
+
+  it("detector: correctly identifies a properly guarded clarification timeout call", () => {
+    const lines = [
+      "const claimed = await storage.createAuditLogIfAbsent({ sessionId, action: 'clarification_timeout_email_sent' });",
+      "if (claimed) {",
+      "  sendClarificationTimeoutNotification(sessionId, question).catch(e => {",
+      "    console.error('Failed:', e);",
+      "  });",
+      "}",
+    ];
+    const callLine = lines.findIndex(l => l.includes("sendClarificationTimeoutNotification("));
+    expect(isGuarded(lines, callLine)).toBe(true);
+  });
+
+  it("every call to sendClarificationTimeoutNotification in the server source is wrapped in an if-Claimed guard", () => {
+    const tsFiles = collectTsFiles(SERVER_DIR);
+    const violations: string[] = [];
+
+    for (const filePath of tsFiles) {
+      const source = readFileSync(filePath, "utf-8");
+      const lines = source.split("\n");
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (!line.includes("sendClarificationTimeoutNotification(")) continue;
+        if (isExcludedClarLine(line, filePath)) continue;
+
+        if (!isGuarded(lines, i)) {
+          const relativePath = filePath.replace(resolve(__dirname, "../../") + "/", "");
+          violations.push(
+            `${relativePath}:${i + 1} — unguarded call: ${line.trim()}`
+          );
+        }
+      }
+    }
+
+    if (violations.length > 0) {
+      const message = [
+        `Found ${violations.length} unguarded sendClarificationTimeoutNotification call(s).`,
+        "",
+        "Every call MUST be preceded by a createAuditLogIfAbsent guard and",
+        "wrapped in an `if (…Claimed)` block to prevent duplicate emails.",
+        "See tasks #681, #689, #700 for the required pattern.",
+        "",
+        "Violations:",
+        ...violations.map(v => `  • ${v}`),
+      ].join("\n");
+      throw new Error(message);
+    }
+
+    expect(violations).toHaveLength(0);
+  });
+
+  it("finds at least 2 guarded sendClarificationTimeoutNotification call sites (regression guard)", () => {
+    const tsFiles = collectTsFiles(SERVER_DIR);
+    let guardedCount = 0;
+
+    for (const filePath of tsFiles) {
+      if (filePath.includes("__tests__")) continue;
+      const source = readFileSync(filePath, "utf-8");
+      const lines = source.split("\n");
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (!line.includes("sendClarificationTimeoutNotification(")) continue;
+        if (isExcludedClarLine(line, filePath)) continue;
+        if (isGuarded(lines, i)) guardedCount++;
+      }
+    }
+
+    expect(guardedCount).toBeGreaterThanOrEqual(2);
+  });
+
+  it("sendClarificationTimeoutNotification definition exists in email-service.ts (sanity check)", () => {
+    const emailServicePath = join(SERVER_DIR, "lib/email-service.ts");
+    const source = readFileSync(emailServicePath, "utf-8");
+    expect(source).toContain("sendClarificationTimeoutNotification");
   });
 });

@@ -231,6 +231,13 @@ export async function sendStuckSessionNotification(
   }
 }
 
+// DEDUP REQUIREMENT (task #700): Every call site of sendClarificationTimeoutNotification MUST be
+// preceded by a `storage.createAuditLogIfAbsent({ action: "clarification_timeout_email_sent", ... })`
+// guard and must only invoke this function when that call returns `true` (i.e. the audit row was
+// newly created).  This prevents duplicate emails when both the clarification watchdog and the
+// /clarify endpoint race to send the timeout notification for the same session.
+// Do NOT call this function unconditionally.
+//
 // Task #681: send an email when a clarification pause times out and the run auto-continues.
 // This is semantically distinct from sendStuckSessionNotification — the session was not stalled;
 // it was deliberately waiting for user input and timed out.
