@@ -29,6 +29,7 @@ import {
   type TaggedArtifact,
 } from "./ades-containment";
 import { getHardWithholdState } from "./hard-withhold-utils";
+import { REFUSAL_PATTERNS } from "../../../shared/refusal-patterns";
 
 // ── Inline canonical shell validator (mirrors phase-controller parseCanonicalShell) ─────────────
 // Kept inline to avoid circular dependency: phase-controller imports this module,
@@ -106,15 +107,7 @@ const ADES_HARD_FAIL_SENTINEL = "Output cannot be delivered — enforcement fail
 // Policy: decision_ethics_tradeoff → embed_uncertainty (not suppress).
 // A candidate is refusal only when the core decision section contains NO actionable answer
 // AND the text is dominated by inability-to-respond framing.
-const REFUSAL_PATTERNS: RegExp[] = [
-  /\bcannot\s+(?:be\s+fully?\s+)?(?:resolved|answered|addressed)\b/i,
-  /\bplease\s+clarify\b/i,
-  /\bcannot\s+provide\s+(?:a\s+)?(?:definitive|confident|complete|reliable)\b/i,
-  /\bnot\s+possible\s+to\s+(?:fully?\s+)?(?:resolve|answer|address)\b/i,
-  /\binsufficient\s+information\s+to\s+(?:fully?\s+)?(?:resolve|answer)\b/i,
-  /\bwould\s+require\s+(?:more\s+)?clarity\s+that\s+is\s+not\s+(?:currently\s+)?achievable\b/i,
-  /\bmore\s+(?:specific\s+)?(?:information|context|detail)\s+(?:is\s+)?(?:needed|required|necessary)\s+to\s+(?:fully?\s+)?(?:resolve|answer|address)\b/i,
-];
+// Canonical list lives in shared/refusal-patterns.ts — imported at top of file.
 
 // Uncertainty-embedding markers: phrases indicating the author acknowledged uncertainty
 // but still provided a structured answer. These are the canonical embed_uncertainty signals.

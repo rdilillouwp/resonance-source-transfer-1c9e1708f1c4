@@ -14,22 +14,11 @@ import { StructureStreamPanel } from "./live-structure-stream";
 import type { PublicStatus, RunState, PhaseTimelineEntry, ResultTab, StructureInteractionSignal } from "./types";
 import { TOTAL_PHASES } from "./types";
 import type { EtaResult } from "./shared-ui";
-
-const LIVE_REFUSAL_PATTERNS: RegExp[] = [
-  /\bcannot\s+(?:be\s+fully?\s+)?(?:resolved|answered|addressed)\b/i,
-  /\bplease\s+clarify\b/i,
-  /\bcannot\s+provide\s+(?:a\s+)?(?:definitive|confident|complete|reliable)\b/i,
-  /\bnot\s+possible\s+to\s+(?:fully?\s+)?(?:resolve|answer|address)\b/i,
-  /\binsufficient\s+information\s+to\s+(?:fully?\s+)?(?:resolve|answer)\b/i,
-  /\bwould\s+require\s+(?:more\s+)?clarity\s+that\s+is\s+not\s+(?:currently\s+)?achievable\b/i,
-  /\bmore\s+(?:specific\s+)?(?:information|context|detail)\s+(?:is\s+)?(?:needed|required|necessary)\s+to\s+(?:fully?\s+)?(?:resolve|answer|address)\b/i,
-  /\btry\s+again\b/i,
-  /\bplease\s+(?:rephrase|reword|restate)\b/i,
-];
+import { REFUSAL_PATTERNS } from "@shared/refusal-patterns";
 
 function containsLiveRefusal(text: string): boolean {
   if (!text || text.length < 20) return false;
-  return LIVE_REFUSAL_PATTERNS.some(p => { p.lastIndex = 0; return p.test(text); });
+  return REFUSAL_PATTERNS.some(p => { p.lastIndex = 0; return p.test(text); });
 }
 
 function parseDepthPreview(text: string | null | undefined): { cleanOutput: string; depthBullets: string[] } {
@@ -143,13 +132,14 @@ function HomeDepthPreviewPanel({ bullets, userInput, sessionId }: { bullets: str
   );
 }
 
-export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin, activeTab, etaSecs, onInteractionSignal, interactionSignal, showInteraction, synthesizing: synthesizingProp, userInput }: {
+export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin, activeTab, etaSecs, onInteractionSignal, interactionSignal, showInteraction, synthesizing: synthesizingProp, userInput, clarificationCountdown }: {
   status: PublicStatus | null; runState: RunState; elapsedSeconds: number; sessionId: number | null; isAdmin?: boolean; activeTab?: ResultTab; etaSecs: EtaResult;
   onInteractionSignal?: (signal: StructureInteractionSignal) => void;
   interactionSignal?: StructureInteractionSignal | null;
   showInteraction?: boolean;
   synthesizing?: boolean;
   userInput?: string;
+  clarificationCountdown?: number;
 }) {
   const [generatedImage, setGeneratedImage] = useState<{ imageBase64: string; prompt: string } | null>(null);
   const [showIpModal, setShowIpModal] = useState(false);
@@ -454,6 +444,13 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               <span className="text-[11px] font-mono max-w-[320px] leading-relaxed" style={{ color: "rgba(255,255,255,0.45)" }}>
                 Answering the question above will resume the analysis.
               </span>
+              {clarificationCountdown !== undefined && (
+                <div data-testid="text-clarification-countdown-panel" className="text-[11px] font-mono font-semibold tabular-nums" style={{ color: clarificationCountdown === 0 ? "rgba(255,255,255,0.50)" : "rgba(245,158,11,0.80)" }}>
+                  {clarificationCountdown === 0
+                    ? "Resuming analysis…"
+                    : `Auto-resumes in ${Math.floor(clarificationCountdown / 60)}:${String(clarificationCountdown % 60).padStart(2, "0")}`}
+                </div>
+              )}
             </div>
           ) : synthesizing ? (
             <div className="flex flex-col items-center justify-center flex-1 gap-3 text-center px-4" data-testid="synthesis-placeholder">
