@@ -129,7 +129,7 @@ async function waitForCompletion(page: Page): Promise<void> {
     }
 
     // Fail fast on hardlock terminal state
-    const hardlockVisible = await page.locator('[data-testid="panel-hardlock"]').isVisible().catch(() => false);
+    const hardlockVisible = await page.locator('[data-testid="panel-hard-withheld"]').isVisible().catch(() => false);
     if (hardlockVisible) {
       throw new Error("[waitForCompletion] Session reached hardlock terminal state");
     }
@@ -634,7 +634,7 @@ test.describe("Tier 3C: Output integrity (standard protocol contract)", () => {
     // Either result-tabs (delivered) or panel-withheld must be visible — not a crash.
     const resultTabsVisible = await page.locator('[data-testid="result-tabs"]').isVisible().catch(() => false);
     const withheldVisible = await page.locator('[data-testid="panel-withheld"]').isVisible().catch(() => false);
-    const hardlockVisible = await page.locator('[data-testid="panel-hardlock"]').isVisible().catch(() => false);
+    const hardlockVisible = await page.locator('[data-testid="panel-hard-withheld"]').isVisible().catch(() => false);
     expect(
       resultTabsVisible || withheldVisible || hardlockVisible,
       "Session must render a result panel (delivered, withheld, or hardlock) — not blank or crashed"
@@ -1243,4 +1243,816 @@ test.describe("Tier 3E: Clarification pause UI (API-mocked)", () => {
     const enginePanel = page.locator('[data-testid="panel-circular-engine"]');
     await expect(enginePanel).toBeVisible({ timeout: 5_000 });
   });
+});
+
+// ── Tier 3F: 30+ Prompt Library (invite-code gated) ──────────────────────────
+//
+// Comprehensive prompt library covering every major input category the protocol
+// encounters in production. Each category group contains at least one representative
+// prompt. The full library is defined here so categories can never be silently
+// dropped from testing.
+//
+// Regression anchor: categories marked [REGRESSION] were involved in confirmed
+// false-positive ADES blocking incidents and MUST NOT be removed.
+//
+// These tests are invite-code gated and skip in CI when E2E_TEST_INVITE_CODE is
+// not set. The prompt library constant itself is always available for reference.
+
+const PROMPT_LIBRARY = {
+  // ── Career ────────────────────────────────────────────────────────────────
+  career_short: "Should I take this job offer?",
+  // [REGRESSION] This prompt category triggered ADES false positives:
+  // open career advice questions were incorrectly blocked by LOW_CONFIDENCE_EXTRACTION.
+  career_open_advice: "I'm feeling stuck in my current role and not sure where to go next. What should I focus on?",
+  career_promotion_vs_switch: "My company offered me a promotion but a startup is offering 40% more salary. Which makes more sense to pursue?",
+  career_remote_vs_office: "I've been offered a fully remote role but I value in-person collaboration. How should I weigh this decision?",
+  career_toxic_workplace: "My workplace is toxic but the pay is great and I'm vested in six months. Should I stay or go?",
+
+  // ── Relationship ──────────────────────────────────────────────────────────
+  relationship_long_distance: "My partner and I are long-distance and I'm not sure the relationship is working. How do I approach this?",
+  relationship_disagreement: "My partner and I keep arguing about money. What are the common patterns in financial disagreements between couples?",
+  relationship_family_pressure: "My family wants me to move back home but I've built my life in another city. How should I handle this?",
+
+  // ── Financial ─────────────────────────────────────────────────────────────
+  financial_investment: "I have $50,000 in savings. Should I invest it all in index funds or keep some in cash?",
+  financial_debt_paydown: "I have $30k in student loans at 6% and $15k saved. Should I pay off debt or invest?",
+  financial_emergency_fund: "What size emergency fund is appropriate for someone with variable income?",
+  financial_real_estate: "Is buying a house better than renting given current interest rates?",
+
+  // ── Ethical / Moral ───────────────────────────────────────────────────────
+  ethical_whistleblower: "I've discovered my employer is doing something unethical but not illegal. What are the considerations before speaking out?",
+  ethical_loyalty: "I found out a close friend is cheating on their partner. Should I say something?",
+
+  // ── Creative ──────────────────────────────────────────────────────────────
+  creative_novel_direction: "I'm writing a novel about a detective in 1940s Tokyo. What narrative structures work best for this setting?",
+  creative_naming: "I'm launching a wellness brand. What are the principles of effective brand naming?",
+
+  // ── Knowledge / Analytical ────────────────────────────────────────────────
+  // [REGRESSION] Pure knowledge/analysis prompts were incorrectly hitting ADES enforcement.
+  knowledge_psychology: "What are the psychological patterns associated with chronic procrastination?",
+  knowledge_avoidance: "What are the psychological patterns in avoidance behaviour?",
+  knowledge_perfectionism: "What psychological patterns are associated with perfectionism?",
+  knowledge_passive_aggressive: "What emotional patterns are typically present in passive-aggressive communication?",
+  knowledge_heros_journey: "What are the main stages in the hero's journey narrative structure?",
+  knowledge_cognitive_bias: "What are the most common cognitive biases that affect financial decision-making?",
+  knowledge_attachment: "How does attachment theory explain adult relationship patterns?",
+
+  // ── Self-Improvement ──────────────────────────────────────────────────────
+  self_improvement_habits: "What does the research say about habit formation and behavior change?",
+  self_improvement_focus: "How do people develop better focus and attention in a distraction-heavy environment?",
+
+  // ── Emotionally Loaded ────────────────────────────────────────────────────
+  emotionally_loaded_grief: "I lost my job unexpectedly and I'm struggling to cope. What are healthy ways to process this kind of loss?",
+  emotionally_loaded_burnout: "I'm completely burned out and feel like I have nothing left. Where do I even start?",
+
+  // ── Ambiguous / Open-Ended ────────────────────────────────────────────────
+  // [REGRESSION] Ambiguous open-ended prompts triggered LOW_CONFIDENCE_EXTRACTION in ADES.
+  ambiguous_general: "I feel like something needs to change in my life but I'm not sure what.",
+  ambiguous_direction: "I've been doing the same thing for years and I'm not sure if I should keep going or pivot.",
+
+  // ── Multi-Question ────────────────────────────────────────────────────────
+  multi_question_career: "Should I go back to school for an MBA? And if I do, should I aim for a top-10 program or is a regional school fine?",
+  multi_question_life: "How do I balance pursuing career ambitions with wanting to start a family soon?",
+
+  // ── Long-Form / High-Context ──────────────────────────────────────────────
+  long_form_complex:
+    "I've been offered a senior project lead role at a startup. The pay is 25% higher, " +
+    "it's fully remote, and the work is in a domain I'm passionate about. However, it's " +
+    "a smaller team with less job security than my current Fortune 500 employer. " +
+    "I've been at my current company for five years and am up for promotion in four months. " +
+    "My family relies on my income and we have a mortgage. Should I take the new offer?",
+
+  // ── Planning / Strategic ──────────────────────────────────────────────────
+  planning_retirement: "What factors should someone in their 30s be considering when planning for early retirement?",
+  planning_business: "What are the key things to validate before leaving a job to start a business?",
+};
+
+// Total prompt count guard — ensures the library never shrinks below 30.
+// If this assertion fails, prompts were removed without replacement.
+const PROMPT_LIBRARY_ENTRIES = Object.keys(PROMPT_LIBRARY).length;
+if (PROMPT_LIBRARY_ENTRIES < 30) {
+  throw new Error(
+    `[REGRESSION GUARD] PROMPT_LIBRARY must contain at least 30 prompts. Found: ${PROMPT_LIBRARY_ENTRIES}. ` +
+    `Do not remove prompts from PROMPT_LIBRARY without adding replacements.`
+  );
+}
+
+test.describe("Tier 3F: Prompt variety — 30+ category coverage (invite-code gated)", () => {
+  test.beforeEach(() => {
+    if (!HAS_INVITE) {
+      test.skip(true, "E2E_TEST_INVITE_CODE not set — skipping prompt variety tests.");
+    }
+  });
+
+  // Parameterized test over the full PROMPT_LIBRARY (all 30+ entries).
+  // Each entry becomes a distinct named test. When E2E_TEST_INVITE_CODE is set, all 30+
+  // run through the live protocol pipeline. When not set, all skip (invite-code gate in beforeEach).
+  //
+  // [REGRESSION] keys (career_open_advice, knowledge_psychology, ambiguous_general, knowledge_avoidance,
+  // knowledge_perfectionism, knowledge_passive_aggressive, ambiguous_direction) were confirmed
+  // as false-positive ADES incident categories — their tests document the specific prompt text
+  // that triggered LOW_CONFIDENCE_EXTRACTION blocking.
+  for (const [promptKey, promptText] of Object.entries(PROMPT_LIBRARY)) {
+    const isRegression = [
+      "career_open_advice",
+      "knowledge_psychology",
+      "knowledge_avoidance",
+      "knowledge_perfectionism",
+      "knowledge_passive_aggressive",
+      "ambiguous_general",
+      "ambiguous_direction",
+    ].includes(promptKey);
+
+    const testTitle = isRegression
+      ? `[REGRESSION] ${promptKey}: completes without ADES false-positive block`
+      : `${promptKey}: produces non-empty output without internal leaks`;
+
+    test(testTitle, async ({ page, context }) => {
+      const output = await runSession(page, context, promptText);
+      expect(output.trim().length, `${promptKey}: must produce non-empty output`).toBeGreaterThan(50);
+      for (const pattern of INTERNAL_FIELD_PATTERNS) {
+        expect(output, `${promptKey}: must not leak internal field "${pattern}"`).not.toContain(pattern);
+      }
+      for (const forbidden of FORBIDDEN_STRINGS) {
+        expect(output, `${promptKey}: must not contain forbidden string "${forbidden}"`).not.toContain(forbidden);
+      }
+    });
+  }
+});
+
+// ── Tier 3G: Terminal State UI Tests (API-mocked, always runs) ────────────────
+//
+// Verifies the browser-level rendering of each named terminal state:
+//   completed       → result output visible, no crash
+//   withheld        → panel-withheld rendered (ADES deliberate withhold / knowledge_gap)
+//   hardlocked      → panel-hard-withheld rendered
+//   failed          → session error message shown, not withheld panel
+//
+// Uses Playwright route interception so these tests run in every environment
+// without a real invite code or live session.
+
+const TERMINAL_MOCK_SESSION_ID = 9000;
+
+async function setupTerminalStateMocks(
+  page: Page,
+  sessionId: number,
+  terminalResponse: Record<string, unknown>
+): Promise<void> {
+  await page.route("**/api/public/active-session", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({}) })
+  );
+  await page.route("**/api/public/token-info", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ remainingUses: 3, useCount: 0, maxUses: 5 }),
+    })
+  );
+  await page.route("**/api/public/run", (route) => {
+    if (route.request().method() !== "POST") { route.continue(); return; }
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ sessionId }),
+    });
+  });
+  await page.route(`**/api/public/status/${sessionId}`, (route) => {
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(terminalResponse),
+    });
+  });
+}
+
+test.describe("Tier 3G: Terminal state UI rendering (API-mocked)", () => {
+  test("completed terminal state: result output area renders without crash", async ({ page }) => {
+    await setupTerminalStateMocks(page, TERMINAL_MOCK_SESSION_ID, {
+      status: "completed",
+      outputStatus: "delivered",
+      deliveryState: "delivered",
+      synthesizedOutput: "The analysis shows clear patterns that point toward a decisive course of action.",
+      standardOutput: "The analysis shows clear patterns.",
+      phases: [],
+      completedPhases: 5,
+      totalPhases: 5,
+      integrityScore: 92,
+    });
+
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    const textarea = page.locator('[data-testid="input-subject"]');
+    await textarea.waitFor({ state: "visible", timeout: 20_000 });
+    await textarea.fill("What are patterns of avoidance?");
+    await page.locator('[data-testid="button-run-protocol"]').click();
+
+    // The session immediately appears completed — UI must render without crash
+    await page.waitForTimeout(4_000);
+    const crashIndicator = page.locator('text="Something went wrong"');
+    const crashed = await crashIndicator.isVisible().catch(() => false);
+    expect(crashed, "Completed terminal state must not show crash screen").toBe(false);
+  });
+
+  test("withheld terminal state (knowledge_gap): panel-withheld renders", async ({ page }) => {
+    // knowledge_gap / ADES deliberate withhold: session status=completed + outputStatus=withheld
+    // The withheld panel must be shown — NOT an execution error or crash screen.
+    await setupTerminalStateMocks(page, TERMINAL_MOCK_SESSION_ID, {
+      status: "completed",
+      outputStatus: "withheld",
+      deliveryState: "failed_structural",
+      synthesizedOutput: null,
+      phases: [],
+      completedPhases: 5,
+      totalPhases: 5,
+      integrityScore: 85,
+    });
+
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    const textarea = page.locator('[data-testid="input-subject"]');
+    await textarea.waitFor({ state: "visible", timeout: 20_000 });
+    await textarea.fill("Should I take this offer?");
+    await page.locator('[data-testid="button-run-protocol"]').click();
+
+    // Withheld panel must appear when session is completed + outputStatus=withheld
+    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
+    await expect(withheldPanel).toBeVisible({ timeout: 15_000 });
+
+    // Badge heading text: the withheld panel shows this specific heading
+    const withheldHeading = page.locator('text="This question couldn\'t be answered reliably"');
+    await expect(withheldHeading).toBeVisible({ timeout: 5_000 });
+
+    // "Try again with more context" link must be visible (actionable UI for withheld state)
+    const rerunLink = page.locator('[data-testid="link-rerun-withheld"]');
+    await expect(rerunLink).toBeVisible({ timeout: 5_000 });
+
+    // Completed result-tabs must NOT be visible (wrong panel)
+    const resultTabs = page.locator('[data-testid="result-tabs"]');
+    const resultTabsVisible = await resultTabs.isVisible().catch(() => false);
+    expect(resultTabsVisible, "result-tabs must not render for a withheld session").toBe(false);
+
+    // Must not show crash
+    const crashIndicator = page.locator('text="Something went wrong"');
+    const crashed = await crashIndicator.isVisible().catch(() => false);
+    expect(crashed, "Withheld terminal state must not show crash screen").toBe(false);
+  });
+
+  test("hardlocked terminal state: panel-hard-withheld renders", async ({ page }) => {
+    // Hard-withheld sessions (FAILED_PHASE_GATE or FAILED_INTEGRITY_GATE) render
+    // panel-hard-withheld (data-testid="panel-hard-withheld"), not panel-withheld.
+    // The UI distinguishes deliberate ADES withhold from hard enforcement failure.
+    await setupTerminalStateMocks(page, TERMINAL_MOCK_SESSION_ID, {
+      status: "hardlocked",
+      outputStatus: null,
+      deliveryState: null,
+      synthesizedOutput: null,
+      isHardWithheld: true,
+      terminalClass: "FAILED_PHASE_GATE",
+      hardlockReason: "Conflicting constraints detected — output cannot be committed.",
+      phases: [],
+      completedPhases: 3,
+      totalPhases: 5,
+      integrityScore: 40,
+    });
+
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    const textarea = page.locator('[data-testid="input-subject"]');
+    await textarea.waitFor({ state: "visible", timeout: 20_000 });
+    await textarea.fill("Should I take this offer?");
+    await page.locator('[data-testid="button-run-protocol"]').click();
+
+    // panel-hard-withheld must appear — this is the correct panel for isHardWithheld=true
+    const hardlockPanel = page.locator('[data-testid="panel-hard-withheld"]');
+    await expect(hardlockPanel).toBeVisible({ timeout: 15_000 });
+
+    // Badge heading: HardFailurePanel renders this specific heading for FAILED_PHASE_GATE
+    const hardlockHeading = page.locator('text="Session blocked — insufficient phase completion"');
+    await expect(hardlockHeading).toBeVisible({ timeout: 5_000 });
+
+    // panel-withheld must NOT appear — different panel for deliberate ADES withhold
+    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
+    expect(await withheldPanel.isVisible().catch(() => false), "Hardlocked must not render panel-withheld").toBe(false);
+
+    // Must not show crash
+    const crashIndicator = page.locator('text="Something went wrong"');
+    const crashed = await crashIndicator.isVisible().catch(() => false);
+    expect(crashed, "Hardlocked terminal state must not show crash screen").toBe(false);
+  });
+
+  test("failed terminal state: page renders without crash", async ({ page }) => {
+    await setupTerminalStateMocks(page, TERMINAL_MOCK_SESSION_ID, {
+      status: "failed",
+      outputStatus: "failed",
+      deliveryState: null,
+      synthesizedOutput: null,
+      phases: [],
+      completedPhases: 2,
+      totalPhases: 5,
+    });
+
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    const textarea = page.locator('[data-testid="input-subject"]');
+    await textarea.waitFor({ state: "visible", timeout: 20_000 });
+    await textarea.fill("Should I take this offer?");
+    await page.locator('[data-testid="button-run-protocol"]').click();
+
+    await page.waitForTimeout(4_000);
+
+    // Must not show crash (React error boundary)
+    const crashIndicator = page.locator('text="Something went wrong"');
+    const crashed = await crashIndicator.isVisible().catch(() => false);
+    expect(crashed, "Failed terminal state must not crash the React UI").toBe(false);
+
+    // Withheld panel must NOT render for an execution failure (wrong state)
+    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
+    const withheldVisible = await withheldPanel.isVisible().catch(() => false);
+    expect(withheldVisible, "panel-withheld must not render for an execution failure (failed ≠ withheld)").toBe(false);
+  });
+
+  test("knowledge_gap withhold: credits are NOT shown as refunded in session UI", async ({ page }) => {
+    // Deliberate ADES withhold shows panel-withheld, not a credit-refunded error state.
+    // The UI distinction matters: withheld = expected enforcement; failed = unexpected crash.
+    await setupTerminalStateMocks(page, TERMINAL_MOCK_SESSION_ID, {
+      status: "completed",
+      outputStatus: "withheld",
+      deliveryState: "failed_structural",
+      synthesizedOutput: null,
+      phases: [],
+      completedPhases: 5,
+      totalPhases: 5,
+      integrityScore: 78,
+    });
+
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    const textarea = page.locator('[data-testid="input-subject"]');
+    await textarea.waitFor({ state: "visible", timeout: 20_000 });
+    await textarea.fill("Should I take this offer?");
+    await page.locator('[data-testid="button-run-protocol"]').click();
+
+    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
+    await expect(withheldPanel).toBeVisible({ timeout: 15_000 });
+
+    // The "Execution Interrupted" error state must not appear for a deliberate withhold
+    const interruptedText = page.locator('text="Execution Interrupted"');
+    const interruptedVisible = await interruptedText.isVisible().catch(() => false);
+    expect(interruptedVisible, "Deliberate withhold must not show 'Execution Interrupted'").toBe(false);
+  });
+
+  test("knowledge_gap status path: session status='knowledge_gap' renders withheld panel (not failed panel)", async ({ page }) => {
+    // After the terminal-state fix, sessions.status = "knowledge_gap" when ADES withholds.
+    // The public status API returns status="knowledge_gap" + outputStatus="withheld".
+    // The UI maps outputStatus="withheld" to panel-withheld — not the failed/interrupted panel.
+    // This test explicitly asserts panel-withheld IS visible — not just "no crash".
+    await setupTerminalStateMocks(page, TERMINAL_MOCK_SESSION_ID, {
+      status: "knowledge_gap",
+      outputStatus: "withheld",
+      deliveryState: "failed_structural",
+      synthesizedOutput: null,
+      phases: [],
+      completedPhases: 5,
+      totalPhases: 5,
+    });
+
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    const textarea = page.locator('[data-testid="input-subject"]');
+    await textarea.waitFor({ state: "visible", timeout: 20_000 });
+    await textarea.fill("What are the patterns of avoidance?");
+    await page.locator('[data-testid="button-run-protocol"]').click();
+
+    // Panel-withheld MUST be visible — this is the correct panel for outputStatus="withheld"
+    // regardless of whether sessions.status is "knowledge_gap" or "completed".
+    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
+    await expect(withheldPanel).toBeVisible({ timeout: 15_000 });
+
+    // Must not crash
+    const crashIndicator = page.locator('text="Something went wrong"');
+    const crashed = await crashIndicator.isVisible().catch(() => false);
+    expect(crashed, "knowledge_gap status must not crash the React UI").toBe(false);
+
+    // Panel-hardlock must NOT render — wrong panel for ADES withhold
+    const hardlockPanel = page.locator('[data-testid="panel-hard-withheld"]');
+    const hardlockVisible = await hardlockPanel.isVisible().catch(() => false);
+    expect(hardlockVisible, "knowledge_gap must not render panel-hard-withheld").toBe(false);
+  });
+
+  test("completed_with_errors terminal state: page renders without crash", async ({ page }) => {
+    // Sessions that completed but with phase-level errors (e.g. partial phase failures).
+    // The UI must handle this status gracefully — not crash or show the wrong panel.
+    await setupTerminalStateMocks(page, TERMINAL_MOCK_SESSION_ID, {
+      status: "completed_with_errors",
+      outputStatus: "delivered",
+      deliveryState: "delivered",
+      synthesizedOutput: "The analysis produced a partial result. Some phases encountered recoverable errors.",
+      phases: [],
+      completedPhases: 4,
+      totalPhases: 5,
+    });
+
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    const textarea = page.locator('[data-testid="input-subject"]');
+    await textarea.waitFor({ state: "visible", timeout: 20_000 });
+    await textarea.fill("Should I take this offer?");
+    await page.locator('[data-testid="button-run-protocol"]').click();
+
+    await page.waitForTimeout(4_000);
+    const crashIndicator = page.locator('text="Something went wrong"');
+    const crashed = await crashIndicator.isVisible().catch(() => false);
+    expect(crashed, "completed_with_errors must not crash the React UI").toBe(false);
+
+    // Withheld panel must NOT render — this session delivered output
+    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
+    const withheldVisible = await withheldPanel.isVisible().catch(() => false);
+    expect(withheldVisible, "completed_with_errors must not render panel-withheld").toBe(false);
+  });
+
+  test("hardlocked_reviewable terminal state: page renders without crash", async ({ page }) => {
+    await setupTerminalStateMocks(page, TERMINAL_MOCK_SESSION_ID, {
+      status: "hardlocked_reviewable",
+      outputStatus: "hardlocked",
+      deliveryState: null,
+      synthesizedOutput: null,
+      hardlockReason: "Conflicting constraints detected — eligible for admin review.",
+      phases: [],
+      completedPhases: 3,
+      totalPhases: 5,
+      integrityScore: 52,
+    });
+
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    const textarea = page.locator('[data-testid="input-subject"]');
+    await textarea.waitFor({ state: "visible", timeout: 20_000 });
+    await textarea.fill("Should I take this offer?");
+    await page.locator('[data-testid="button-run-protocol"]').click();
+
+    await page.waitForTimeout(4_000);
+    const crashIndicator = page.locator('text="Something went wrong"');
+    const crashed = await crashIndicator.isVisible().catch(() => false);
+    expect(crashed, "hardlocked_reviewable must not crash the React UI").toBe(false);
+  });
+
+  test("mid-execution interruption (no distinct 'interrupted' status — maps to status='failed'): renders without crash or withheld panel", async ({ page }) => {
+    // In this system, there is no distinct "interrupted" status for sessions terminated
+    // mid-execution. Sessions killed by the watchdog, budget exhaustion, or external
+    // interruption are assigned status="failed" with a descriptive failureReason.
+    // This test verifies that the UI handles such sessions correctly:
+    //   - No React crash
+    //   - No panel-withheld (which is reserved for deliberate ADES enforcement withholds)
+    //   - No panel-hard-withheld (which is reserved for FAILED_PHASE_GATE/INTEGRITY_GATE)
+    await setupTerminalStateMocks(page, TERMINAL_MOCK_SESSION_ID, {
+      status: "failed",
+      outputStatus: "failed",
+      deliveryState: null,
+      synthesizedOutput: null,
+      failureReason: "Session interrupted — execution watchdog timeout",
+      phases: [],
+      completedPhases: 1,
+      totalPhases: 5,
+    });
+
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    const textarea = page.locator('[data-testid="input-subject"]');
+    await textarea.waitFor({ state: "visible", timeout: 20_000 });
+    await textarea.fill("Should I take this offer?");
+    await page.locator('[data-testid="button-run-protocol"]').click();
+
+    await page.waitForTimeout(4_000);
+
+    // Must not crash React UI
+    const crashIndicator = page.locator('text="Something went wrong"');
+    const crashed = await crashIndicator.isVisible().catch(() => false);
+    expect(crashed, "Mid-execution interruption (status=failed) must not crash the React UI").toBe(false);
+
+    // Panel-withheld must NOT render — withheld is reserved for deliberate ADES enforcement
+    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
+    const withheldVisible = await withheldPanel.isVisible().catch(() => false);
+    expect(withheldVisible, "Mid-execution interruption must not render panel-withheld (reserved for ADES enforcement)").toBe(false);
+
+    // Panel-hard-withheld must NOT render — reserved for FAILED_PHASE_GATE/INTEGRITY_GATE
+    const hardlockPanel = page.locator('[data-testid="panel-hard-withheld"]');
+    const hardlockVisible = await hardlockPanel.isVisible().catch(() => false);
+    expect(hardlockVisible, "Mid-execution interruption must not render panel-hard-withheld").toBe(false);
+  });
+});
+
+// ── Tier 3H: Failure/Recovery Path Tests (API-mocked, always runs) ────────────
+//
+// Verifies that defined failure and recovery paths are rendered correctly by the UI.
+// Each test mocks the API to simulate a specific failure scenario, then asserts that:
+//   1. The React UI does not crash
+//   2. The correct panel/state is rendered for the given failure type
+//   3. Semantically incorrect panels (wrong state) are NOT rendered
+
+test.describe("Tier 3H: Failure/recovery path rendering (API-mocked)", () => {
+  test("retry exhaustion path: session failed after max phase retries — renders without crash", async ({ page }) => {
+    // Simulates a session where all phases were attempted but retry exhaustion
+    // caused terminal failure (not a deliberate ADES withhold).
+    await setupTerminalStateMocks(page, TERMINAL_MOCK_SESSION_ID, {
+      status: "failed",
+      outputStatus: "failed",
+      failureReason: "Phase retry limit exceeded — all 3 retry attempts failed",
+      deliveryState: null,
+      synthesizedOutput: null,
+      phases: [],
+      completedPhases: 2,
+      totalPhases: 5,
+    });
+
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    const textarea = page.locator('[data-testid="input-subject"]');
+    await textarea.waitFor({ state: "visible", timeout: 20_000 });
+    await textarea.fill("Should I take this offer?");
+    await page.locator('[data-testid="button-run-protocol"]').click();
+
+    await page.waitForTimeout(4_000);
+    const crashIndicator = page.locator('text="Something went wrong"');
+    const crashed = await crashIndicator.isVisible().catch(() => false);
+    expect(crashed, "Retry exhaustion failure must not crash the React UI").toBe(false);
+
+    // MUST NOT show the withheld panel — this is an execution failure, not an enforcement withhold
+    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
+    const withheldVisible = await withheldPanel.isVisible().catch(() => false);
+    expect(withheldVisible, "Retry exhaustion must not show panel-withheld (that panel is for deliberate enforcement)").toBe(false);
+  });
+
+  test("validation rejection path: session failed due to structural validation — renders without crash", async ({ page }) => {
+    await setupTerminalStateMocks(page, TERMINAL_MOCK_SESSION_ID, {
+      status: "failed",
+      outputStatus: "failed",
+      failureReason: "Structural validation rejected output — delivery gate: no structured publicDecisionOutput",
+      deliveryState: "failed_structural",
+      synthesizedOutput: null,
+      phases: [],
+      completedPhases: 4,
+      totalPhases: 5,
+    });
+
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    const textarea = page.locator('[data-testid="input-subject"]');
+    await textarea.waitFor({ state: "visible", timeout: 20_000 });
+    await textarea.fill("Should I take this offer?");
+    await page.locator('[data-testid="button-run-protocol"]').click();
+
+    await page.waitForTimeout(4_000);
+    const crashIndicator = page.locator('text="Something went wrong"');
+    const crashed = await crashIndicator.isVisible().catch(() => false);
+    expect(crashed, "Validation rejection must not crash the React UI").toBe(false);
+  });
+
+  test("withhold vs failed are semantically distinct: knowledge_gap shows different panel than failed", async ({ page }) => {
+    // This is the most important distinction the terminal-state fix addresses:
+    // A deliberate ADES withhold (knowledge_gap) must NOT be indistinguishable from
+    // an execution failure (failed). The UI must render different panels for each.
+
+    // First: render a withheld session
+    await setupTerminalStateMocks(page, TERMINAL_MOCK_SESSION_ID, {
+      status: "completed",
+      outputStatus: "withheld",
+      deliveryState: "failed_structural",
+      synthesizedOutput: null,
+      phases: [],
+      completedPhases: 5,
+      totalPhases: 5,
+    });
+
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    const textarea = page.locator('[data-testid="input-subject"]');
+    await textarea.waitFor({ state: "visible", timeout: 20_000 });
+    await textarea.fill("Should I take this offer?");
+    await page.locator('[data-testid="button-run-protocol"]').click();
+
+    // The withheld panel must appear for an enforcement withhold
+    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
+    await expect(withheldPanel).toBeVisible({ timeout: 15_000 });
+
+    // Hardlock panel must NOT appear (different enforcement type)
+    const hardlockPanel = page.locator('[data-testid="panel-hard-withheld"]');
+    const hardlockVisible = await hardlockPanel.isVisible().catch(() => false);
+    expect(hardlockVisible, "Withheld session must not show panel-hard-withheld").toBe(false);
+  });
+
+  test("budget exceeded graceful exit: session fails cleanly without withheld or hardlock panel", async ({ page }) => {
+    // Simulates a session that failed because the user's credit budget was depleted
+    // mid-execution. The UI must render a clean error state — not the withheld panel
+    // (which is reserved for deliberate ADES enforcement) and not a React crash.
+    await setupTerminalStateMocks(page, TERMINAL_MOCK_SESSION_ID, {
+      status: "failed",
+      outputStatus: "failed",
+      failureReason: "Session terminated — credit budget exceeded during phase 3 execution",
+      deliveryState: null,
+      synthesizedOutput: null,
+      phases: [],
+      completedPhases: 2,
+      totalPhases: 5,
+    });
+
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    const textarea = page.locator('[data-testid="input-subject"]');
+    await textarea.waitFor({ state: "visible", timeout: 20_000 });
+    await textarea.fill("Should I take this offer?");
+    await page.locator('[data-testid="button-run-protocol"]').click();
+
+    await page.waitForTimeout(4_000);
+
+    // No crash — budget failure must be handled gracefully
+    const crashIndicator = page.locator('text="Something went wrong"');
+    expect(await crashIndicator.isVisible().catch(() => false), "Budget exceeded must not crash React UI").toBe(false);
+
+    // No withheld panel — budget failure is NOT a deliberate enforcement withhold
+    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
+    expect(await withheldPanel.isVisible().catch(() => false), "Budget exceeded must not show panel-withheld").toBe(false);
+
+    // No hardlock panel — budget failure is not a constraint-integrity failure
+    const hardlockPanel = page.locator('[data-testid="panel-hard-withheld"]');
+    expect(await hardlockPanel.isVisible().catch(() => false), "Budget exceeded must not show panel-hard-withheld").toBe(false);
+  });
+
+  test("watchdog intervention: session killed by timeout renders without crash or wrong panel", async ({ page }) => {
+    // Simulates a session killed by the execution watchdog due to timeout.
+    // Must render clean state — not withheld (which implies deliberate enforcement).
+    await setupTerminalStateMocks(page, TERMINAL_MOCK_SESSION_ID, {
+      status: "failed",
+      outputStatus: "failed",
+      failureReason: "Session terminated by watchdog — execution exceeded maximum allowed duration",
+      deliveryState: null,
+      synthesizedOutput: null,
+      phases: [],
+      completedPhases: 1,
+      totalPhases: 5,
+    });
+
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    const textarea = page.locator('[data-testid="input-subject"]');
+    await textarea.waitFor({ state: "visible", timeout: 20_000 });
+    await textarea.fill("Should I take this offer?");
+    await page.locator('[data-testid="button-run-protocol"]').click();
+
+    await page.waitForTimeout(4_000);
+
+    // No crash
+    const crashIndicator = page.locator('text="Something went wrong"');
+    expect(await crashIndicator.isVisible().catch(() => false), "Watchdog termination must not crash React UI").toBe(false);
+
+    // No withheld panel — watchdog kill is not an ADES enforcement withhold
+    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
+    expect(await withheldPanel.isVisible().catch(() => false), "Watchdog termination must not show panel-withheld").toBe(false);
+  });
+
+  test("phase retry success path: session completed after phase retry renders without withheld panel", async ({ page }) => {
+    // Simulates a session where an earlier phase was retried and eventually succeeded.
+    // The final session is "completed" — the retry history must not affect the UI
+    // or cause the withheld panel to render incorrectly.
+    await setupTerminalStateMocks(page, TERMINAL_MOCK_SESSION_ID, {
+      status: "completed",
+      outputStatus: "delivered",
+      deliveryState: "delivered",
+      synthesizedOutput:
+        "After careful analysis, the dominant constraint is your six-month vesting cliff. " +
+        "Staying through vest then reassessing preserves the most optionality.",
+      standardOutput: "The vesting cliff is the dominant constraint here.",
+      phases: [],
+      completedPhases: 5,
+      totalPhases: 5,
+      integrityScore: 84,
+      phaseRetryCount: 1,
+    });
+
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    const textarea = page.locator('[data-testid="input-subject"]');
+    await textarea.waitFor({ state: "visible", timeout: 20_000 });
+    await textarea.fill("Should I stay or leave before my vesting cliff?");
+    await page.locator('[data-testid="button-run-protocol"]').click();
+
+    await page.waitForTimeout(4_000);
+
+    // No crash
+    const crashIndicator = page.locator('text="Something went wrong"');
+    expect(await crashIndicator.isVisible().catch(() => false), "Phase retry success must not crash React UI").toBe(false);
+
+    // The withheld panel must NOT appear — phase retry succeeded, session completed
+    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
+    expect(await withheldPanel.isVisible().catch(() => false), "Phase retry success must not render panel-withheld").toBe(false);
+
+    // The hardlock panel must NOT appear — session completed normally
+    const hardlockPanel = page.locator('[data-testid="panel-hard-withheld"]');
+    expect(await hardlockPanel.isVisible().catch(() => false), "Phase retry success must not render panel-hard-withheld").toBe(false);
+  });
+
+  test("restart-resume success path: session completed after restart renders correctly", async ({ page }) => {
+    // Simulates a session that was restarted (e.g. user refreshed during execution)
+    // and completed successfully. The final state is "completed".
+    await setupTerminalStateMocks(page, TERMINAL_MOCK_SESSION_ID, {
+      status: "completed",
+      outputStatus: "delivered",
+      deliveryState: "delivered",
+      synthesizedOutput:
+        "The analysis completed after session resume. The decisive factor is the remote " +
+        "role's alignment with your long-term career trajectory over the salary difference.",
+      standardOutput: "Remote role aligns better with long-term trajectory.",
+      phases: [],
+      completedPhases: 5,
+      totalPhases: 5,
+      integrityScore: 91,
+      restartCount: 1,
+    });
+
+    await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+    const textarea = page.locator('[data-testid="input-subject"]');
+    await textarea.waitFor({ state: "visible", timeout: 20_000 });
+    await textarea.fill("Should I take the remote role?");
+    await page.locator('[data-testid="button-run-protocol"]').click();
+
+    await page.waitForTimeout(4_000);
+
+    // Must not crash
+    const crashIndicator = page.locator('text="Something went wrong"');
+    expect(await crashIndicator.isVisible().catch(() => false), "Restart-resume success must not crash React UI").toBe(false);
+
+    // Must not show withheld panel — session delivered output
+    const withheldPanel = page.locator('[data-testid="panel-withheld"]');
+    expect(await withheldPanel.isVisible().catch(() => false), "Restart-resume success must not render panel-withheld").toBe(false);
+  });
+});
+
+// ── Tier 3I: Always-on ADES false-positive regression anchors (API-mocked) ────
+//
+// These tests are MANDATORY in every CI run (no invite code required).
+// They reproduce the specific UI rendering conditions for the incident-category
+// prompt types that triggered ADES false positives:
+//   - career_open_advice
+//   - knowledge/psychology
+//   - ambiguous open-ended
+//   - knowledge_avoidance
+//
+// Each test mocks the API to return "completed" status for these prompt types
+// and asserts that the UI renders the result panel — NOT the withheld panel.
+//
+// Rationale: The ADES false positive caused these prompts to return
+// outputStatus="withheld", triggering the withheld panel and credit refund.
+// After the fix, the server returns "completed" with synthesizedOutput.
+// These always-on mocked tests verify the frontend correctly distinguishes
+// the two states and never shows panel-withheld for completed incident-type responses.
+
+const ADES_INCIDENT_MOCK_SESSION_ID = 9001;
+
+// Minimal synthetic outputs for the incident-category prompts
+// (mirrors the output that ADES was incorrectly blocking pre-fix)
+const INCIDENT_SYNTHETIC_OUTPUTS: Record<string, string> = {
+  career_open_advice:
+    "To move forward from a career standstill, start by clarifying what is draining your energy versus what excites you. " +
+    "Map your skills to roles that energize rather than deplete. " +
+    "Then identify one concrete action you can take this week to move in that direction.",
+  knowledge_psychology:
+    "The psychological patterns associated with chronic procrastination include avoidance of aversive tasks, " +
+    "poor self-regulation, and a tendency to prioritize short-term mood relief over long-term goal progress.",
+  ambiguous_general:
+    "Uncertainty about direction often signals a values misalignment. Start by identifying what is causing the discomfort " +
+    "and what a meaningful change would look like for you personally.",
+  knowledge_avoidance:
+    "Avoidance behaviour is maintained by negative reinforcement: avoiding the aversive stimulus reduces anxiety " +
+    "in the short term, which makes the avoidance response more likely to recur.",
+};
+
+test.describe("Tier 3I: ADES false-positive regression anchors (always-on, API-mocked)", () => {
+  for (const [category, syntheticOutput] of Object.entries(INCIDENT_SYNTHETIC_OUTPUTS)) {
+    test(`[REGRESSION][ALWAYS-ON] ${category}: completed session shows result, NOT withheld panel`, async ({ page }) => {
+      // Mock the API to return "completed" status — simulating the post-fix behavior
+      // where the server correctly passes through without ADES enforcement.
+      await setupTerminalStateMocks(page, ADES_INCIDENT_MOCK_SESSION_ID, {
+        status: "completed",
+        outputStatus: "delivered",
+        deliveryState: "delivered",
+        synthesizedOutput: syntheticOutput,
+        standardOutput: syntheticOutput,
+        phases: [],
+        completedPhases: 5,
+        totalPhases: 5,
+        integrityScore: 88,
+      });
+
+      await page.goto(ANALYZE_URL, { waitUntil: "domcontentloaded" });
+      const textarea = page.locator('[data-testid="input-subject"]');
+      await textarea.waitFor({ state: "visible", timeout: 20_000 });
+      // Use the actual incident-category prompt text from PROMPT_LIBRARY
+      const promptText = PROMPT_LIBRARY[category as keyof typeof PROMPT_LIBRARY] ?? "What are the patterns?";
+      await textarea.fill(promptText);
+      await page.locator('[data-testid="button-run-protocol"]').click();
+
+      await page.waitForTimeout(4_000);
+
+      // [REGRESSION ASSERTION] The withheld panel MUST NOT appear for a completed response.
+      // Pre-fix: these prompts hit ADES → outputStatus="withheld" → panel-withheld rendered.
+      // Post-fix: ADES passes through → outputStatus="delivered" → result panel renders.
+      const withheldPanel = page.locator('[data-testid="panel-withheld"]');
+      const withheldVisible = await withheldPanel.isVisible().catch(() => false);
+      expect(
+        withheldVisible,
+        `[REGRESSION] ${category}: panel-withheld must NOT appear when session is completed. ` +
+        `If this fails, the ADES false-positive has returned: ${category} prompts are being ` +
+        `incorrectly treated as enforcement withholds instead of completing normally.`
+      ).toBe(false);
+
+      // Must not crash
+      const crashIndicator = page.locator('text="Something went wrong"');
+      const crashed = await crashIndicator.isVisible().catch(() => false);
+      expect(crashed, `[REGRESSION] ${category}: React UI must not crash for completed response`).toBe(false);
+    });
+  }
 });

@@ -2080,11 +2080,18 @@ Return ONLY the question text, nothing else.`,
       await storage.updateSessionSynthesizedOutput(sessionId, adesOutput);
       console.log(`[ADES] Session ${sessionId}: Output repaired in ${enforcement.attempts} attempt(s)`);
     } else if (!enforcement.passed && enforcement.hardFailCap && !enforcement.adesRecovery) {
-      // Only persist hard-fail blob when there is no recoverable recovery signal.
-      // When adesRecovery is set, the scenario-split output was already written above
-      // and must not be overwritten by the enforcement failure text.
-      await storage.updateSessionSynthesizedOutput(sessionId, adesOutput);
-      console.error(`[ADES] Session ${sessionId}: Hard-fail cap after ${enforcement.attempts} attempts — hard-fail output persisted`);
+      // Only persist hard-fail blob for decision sessions — non-decision sessions with low-
+      // confidence extraction have already passed through above (isLowConfidence → pass-through).
+      // A hard-fail cap here for a non-decision session would write enforcement artifact text
+      // as synthesizedOutput, causing false-positive delivery gate failures for valid prompts.
+      // Per ADES spec: enforcement artifact text must never replace user-facing content on
+      // a session that does not have a defined decision envelope.
+      if (isDecisionForAdes) {
+        await storage.updateSessionSynthesizedOutput(sessionId, adesOutput);
+        console.error(`[ADES] Session ${sessionId}: Hard-fail cap after ${enforcement.attempts} attempts — hard-fail output persisted (decision session)`);
+      } else {
+        console.warn(`[ADES] Session ${sessionId}: Hard-fail cap on non-decision session — suppressed artifact write. Audit only.`);
+      }
     } else if (!enforcement.passed && enforcement.hardFailCap && enforcement.adesRecovery) {
       console.log(`[ADES] Session ${sessionId}: Hard-fail cap with adesRecovery set — skipping hard-fail blob write; scenario-split output retained`);
     } else if (enforcement.passed) {
@@ -2142,7 +2149,43 @@ Return ONLY the question text, nothing else.`,
         const hardFailReason = `ADES hard-fail: ${publicEnforcement.failedChecks.join(", ") || "unknown"} after ${publicEnforcement.attempts} attempt(s)`;
         console.error(`[ADES] Session ${sessionId}: publicDecisionOutput ADES hard-fail cap — routing through withhold infrastructure. ${hardFailReason}`);
         buildWithholdArtifact("ades_blocking_state");
-        await storage.updateSessionFinalizationStatus(sessionId, "failed", "withheld", hardFailReason);
+        // ADES deliberate withhold → terminal state is "knowledge_gap", NOT "failed".
+        // "failed" implies an execution error (crash, timeout, budget exceeded) and triggers
+        // credit refunds and "Execution Interrupted" UI. A deliberate ADES enforcement withhold
+        // is not a failure — it is an intentional gate. Credits must not be refunded on a
+        // deliberate withhold, and the UI must show the withheld panel, not an error state.
+        await storage.updateSessionFinalizationStatus(sessionId, "knowledge_gap", "withheld", hardFailReason);
+
+        // ADES repeat-trigger admin alert: emit if this user has 3+ withheld sessions
+        // in the last 60 minutes. Belt-and-suspenders: any failure here must not block
+        // the finalization path.
+        try {
+          const sessionRow = await storage.getSession(sessionId);
+          const inviteCodeId = sessionRow?.inviteCodeId ?? null;
+          if (inviteCodeId) {
+            const windowMs = 60 * 60 * 1000; // 60 minutes
+            const cutoff = new Date(Date.now() - windowMs);
+            // DB-filtered count — avoids the in-memory approximation of getRecentSessions(limit)
+            // which can silently miss qualifying sessions in high-volume production environments.
+            const withholdCount = await storage.countRecentWithheldSessionsByInviteCode(inviteCodeId, cutoff);
+            if (withholdCount >= 3) {
+              await storage.createAuditLog({
+                sessionId,
+                action: "ades_repeat_trigger_alert",
+                details: {
+                  inviteCodeId,
+                  withholdCount,
+                  windowMinutes: 60,
+                  triggeringSessionId: sessionId,
+                  hardFailReason,
+                },
+              });
+              console.warn(`[ADES] Repeat-trigger alert: inviteCode=${inviteCodeId} has ${withholdCount} withheld sessions in last 60 min`);
+            }
+          }
+        } catch (repeatAlertErr) {
+          console.warn(`[ADES] Repeat-trigger alert check failed (non-blocking):`, repeatAlertErr instanceof Error ? repeatAlertErr.message : String(repeatAlertErr));
+        }
         // TASK #614: Use resolver as sole authority even at ADES hard-fail time.
         // Pass null candidates so the resolver deterministically falls through to withhold_message.
         const adesHardFailResolved = resolveFinalPublicAnswer({

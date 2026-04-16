@@ -317,8 +317,11 @@ describe("Task #590 — ADES Decision-Space Extraction", () => {
     }
   });
 
-  it("Test 7b: Low-confidence enforcement — runAdesEnforcement hard-fails when extraction is unresolvable", async () => {
-    // Simulate LLM returning low-confidence + empty (completely unresolvable scenario)
+  it("Test 7b: Low-confidence enforcement — runAdesEnforcement passes through when no decision envelope can be extracted", async () => {
+    // Simulate LLM returning low-confidence + empty (completely unresolvable scenario).
+    // ADES must NOT hard-fail on low confidence — it cannot enforce a constraint it cannot identify.
+    // Blocking output when the decision envelope is unknown produces false positives for every
+    // valid prompt that lacks explicit option/constraint language (career questions, open queries, etc.).
     const lowConfJson = JSON.stringify({
       availableOptions: [],
       explicitlyProhibitedMoves: [],
@@ -337,11 +340,14 @@ describe("Task #590 — ADES Decision-Space Extraction", () => {
     const ambiguousInput = "What should we do with our project?";
     const result = await runAdesEnforcement(DELAY_OUTPUT, ambiguousInput);
 
-    // Must hard-fail — not silently pass
-    expect(result.enforcement.passed).toBe(false);
-    expect(result.enforcement.hardFailCap).toBe(true);
-    expect(result.output).toContain("ADES HARD FAIL");
-    // decisionSpace is null (unresolvable)
+    // Low confidence → pass-through. ADES cannot enforce what it cannot identify.
+    expect(result.enforcement.passed).toBe(true);
+    expect(result.enforcement.hardFailCap).toBe(false);
+    expect(result.enforcement.decisionMode).toBe("STANDARD");
+    // Original output must be returned unchanged — no enforcement artifact injected
+    expect(result.output).toBe(DELAY_OUTPUT);
+    expect(result.output).not.toContain("ADES HARD FAIL");
+    // decisionSpace is null (no enforceable envelope)
     expect(result.enforcement.decisionSpace).toBeNull();
   });
 

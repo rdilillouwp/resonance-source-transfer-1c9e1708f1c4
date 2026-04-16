@@ -218,6 +218,7 @@ export interface IStorage {
   updateSessionRuntimeLayers(sessionId: number, layers: any): Promise<void>;
   updateSessionObjectiveScores(sessionId: number, scores: any): Promise<void>;
   updateSessionFinalizationStatus(sessionId: number, finalStatus: string, outputStatus: string, failureReason: string | null): Promise<void>;
+  countRecentWithheldSessionsByInviteCode(inviteCodeId: number, cutoff: Date): Promise<number>;
   // Task #650: Terminal Truth Contract
   persistTerminalTruthSnapshot(sessionId: number, snapshot: Record<string, unknown>): Promise<void>;
   /** Atomic conditional write: only writes if terminal_truth_snapshot IS NULL. Returns true if written, false if race. */
@@ -845,7 +846,12 @@ export class DatabaseStorage implements IStorage {
           "failed": { outputStatus: "failed", finalStatus: "failed", failureReason: "Session failed" },
           "hardlocked": { outputStatus: "hardlocked", finalStatus: "hardlocked", failureReason: "Session hardlocked due to integrity violation" },
           "hardlocked_reviewable": { outputStatus: "hardlocked", finalStatus: "hardlocked", failureReason: "Session hardlocked (reviewable)" },
-          "knowledge_gap": { outputStatus: "failed", finalStatus: "failed", failureReason: "Session failed due to knowledge gap" },
+          // knowledge_gap is a deliberate ADES enforcement withhold — NOT a failure.
+          // outputStatus="withheld" and finalStatus="knowledge_gap" are the canonical values.
+          // The "failed" defaults here were a bug that the dual-layer guard (updateSessionFinalizationStatus)
+          // now prevents the ADES path from exercising, but direct callers of updateSessionStatus("knowledge_gap")
+          // would have gotten wrong semantics. Fixed to match knowledge_gap intent.
+          "knowledge_gap": { outputStatus: "withheld", finalStatus: "knowledge_gap", failureReason: "Output withheld: input did not contain sufficient context for a verifiable answer" },
         };
         const mapping = statusToFinalization[status];
         if (mapping) {
@@ -923,6 +929,30 @@ export class DatabaseStorage implements IStorage {
             return current;
           }
           throw new Error(`Session ${id} not found during atomic status update`);
+        }
+        return updated;
+      }
+
+      // Guard: "failed" must not overwrite a deliberate terminal state (knowledge_gap, completed,
+      // hardlocked). A delivery-gate failure must never downgrade a deliberate ADES withhold
+      // (knowledge_gap) to an execution failure (failed) — they are semantically distinct:
+      // knowledge_gap = intentional enforcement; failed = unexpected execution error.
+      if (!adminOverride && status === "failed") {
+        const [updated] = await db.update(sessions)
+          .set(setFields)
+          .where(and(
+            eq(sessions.id, id),
+            sql`${sessions.status} NOT IN ('completed', 'hardlocked', 'hardlocked_reviewable', 'knowledge_gap')`
+          ))
+          .returning();
+
+        if (!updated) {
+          const [current] = await db.select().from(sessions).where(eq(sessions.id, id));
+          if (current) {
+            console.warn(`[STORAGE] Blocked failed transition: current status '${current.status}' is a protected terminal state. Will not overwrite for session ${id}.`);
+            return current;
+          }
+          throw new Error(`Session ${id} not found during terminal-guard status update`);
         }
         return updated;
       }
@@ -2190,9 +2220,45 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateSessionFinalizationStatus(sessionId: number, finalStatus: string, outputStatus: string, failureReason: string | null): Promise<void> {
+    // When finalStatus is a deliberate terminal state (e.g. "knowledge_gap"), also set the
+    // authoritative sessions.status column so that any subsequent updateSessionStatus("failed")
+    // call hits the terminal-state immutability guard and cannot overwrite it.
+    const shouldSetStatus = finalStatus === "knowledge_gap";
     await db.update(sessions)
-      .set({ finalStatus, outputStatus, failureReason: failureReason ?? null, updatedAt: new Date() })
+      .set({
+        finalStatus,
+        outputStatus,
+        failureReason: failureReason ?? null,
+        updatedAt: new Date(),
+        ...(shouldSetStatus ? { status: finalStatus } : {}),
+      })
       .where(eq(sessions.id, sessionId));
+  }
+
+  async countRecentWithheldSessionsByInviteCode(inviteCodeId: number, cutoff: Date): Promise<number> {
+    // DB-filtered count of ADES-specific withheld sessions for an inviteCode within the time window.
+    // Filters on BOTH outputStatus="withheld" AND finalStatus="knowledge_gap" to count only
+    // deliberate ADES-enforcement withholds — not hard-withhold-utils withholds (FAILED_PHASE_GATE,
+    // FAILED_INTEGRITY_GATE) which have different finalStatus values.
+    //
+    // Uses updatedAt (terminalization time) rather than createdAt (submission time) so that
+    // long-running sessions that were submitted before the window but reached ADES withhold
+    // within it are correctly included in the abuse-pattern count.
+    //
+    // Scoping note: alert is keyed by inviteCodeId rather than a strict user identity key.
+    // If invite codes are 1-per-user, this is equivalent. If codes can be shared (multi-user
+    // invite), this is "per-invite" semantics — which matches the product intent of rate-limiting
+    // abuse per access code, not per registered identity.
+    const [row] = await db
+      .select({ count: sql<number>`COUNT(*)::int` })
+      .from(sessions)
+      .where(and(
+        eq(sessions.inviteCodeId, inviteCodeId),
+        eq(sessions.outputStatus, "withheld"),
+        eq(sessions.finalStatus, "knowledge_gap"),
+        sql`${sessions.updatedAt} >= ${cutoff}`
+      ));
+    return row?.count ?? 0;
   }
 
   // Task #650: Terminal Truth Contract

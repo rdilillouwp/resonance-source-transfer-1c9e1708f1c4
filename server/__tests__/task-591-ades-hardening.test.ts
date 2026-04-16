@@ -585,23 +585,27 @@ describe("Task #591 — H: Hard-Fail Payload", () => {
     expect(payload!.availableActions).toContain("delay_launch");
   });
 
-  it("H2: low-confidence pathway emits LOW_CONFIDENCE_EXTRACTION with source", async () => {
+  it("H2: low-confidence pathway passes through without blocking (no enforceable envelope)", async () => {
+    // Low-confidence extraction must produce a pass-through, not a hard-fail.
+    // ADES cannot enforce decision-space membership without a known decision envelope.
+    // Emitting LOW_CONFIDENCE_EXTRACTION as a hard-fail creates false positives for valid
+    // prompts that lack explicit option/constraint language — the core ADES false-positive bug.
     const ambiguousPrompt = "What should we do?";
     mockCallModel.mockResolvedValueOnce({ output: makeLowConfDecisionSpace() });
 
     const result = await runAdesEnforcement("Decision: Maybe delay.", ambiguousPrompt);
 
-    expect(result.enforcement.passed).toBe(false);
-    expect(result.enforcement.hardFailCap).toBe(true);
-
-    const payload = result.enforcement.hardFailPayload;
-    expect(payload).toBeDefined();
-    expect(payload!.reason).toBe("LOW_CONFIDENCE_EXTRACTION");
-    expect(payload!.decisionSpaceVersion).toBe(DECISION_SPACE_VERSION);
-    expect(payload!.normalizationVersion).toBe(NORMALIZATION_VERSION);
-    expect(payload!.c3ValidationVersion).toBe(C3_VALIDATION_VERSION);
-    expect(payload!.confidence).toBe("low");
-    expect(typeof payload!.source).toBe("string");
+    // Pass-through: no blocking, no hard-fail artifact
+    expect(result.enforcement.passed).toBe(true);
+    expect(result.enforcement.hardFailCap).toBe(false);
+    expect(result.enforcement.decisionMode).toBe("STANDARD");
+    // Original output returned unchanged
+    expect(result.output).toBe("Decision: Maybe delay.");
+    expect(result.output).not.toContain("ADES HARD FAIL");
+    // No hard-fail payload on a pass-through
+    expect(result.enforcement.hardFailPayload).toBeUndefined();
+    // No decision space available (that's why confidence is low)
+    expect(result.enforcement.decisionSpace).toBeNull();
   });
 
   it("H3: hard-fail cap pathway emits HARD_FAIL_CAP_REACHED with retry count", async () => {

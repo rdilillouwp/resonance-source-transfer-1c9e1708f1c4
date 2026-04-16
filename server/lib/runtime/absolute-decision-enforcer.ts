@@ -1841,59 +1841,48 @@ export async function runAdesEnforcement(
     }
   }
 
-  // Low-confidence after both LLM extraction AND deterministic fallback → hard-fail.
-  // Per spec 1.4: "Low-confidence extraction must never silently pass."
-  // extractDecisionSpace() already ran the deterministic fallback internally.
-  // If confidence is still "low" (regardless of whether options were extracted), both paths failed.
+  // Low-confidence after both LLM extraction AND deterministic fallback → pass-through.
+  //
+  // Rationale: ADES enforcement is meaningful only when a decision envelope can be
+  // reliably extracted from the user input. When both the primary extractor and the
+  // deterministic fallback return low confidence, there is no valid action set to
+  // enforce against. Blocking the output in this case produces false positives for
+  // every valid prompt that lacks explicit option/constraint language (e.g., open
+  // career questions, analytical queries, knowledge questions).
+  //
+  // The correct behavior: if we cannot determine which options were available, we
+  // cannot enforce decision-space membership (C3). All other structural checks (C1,
+  // C2, C4-C7) are only meaningful in the context of a defined decision envelope.
+  // ADES must not block outputs it has no ground truth to validate against.
+  //
+  // Legitimate withholds (where ADES should block) require medium-or-higher
+  // confidence extraction followed by hard-fail-cap on the 7-point gate.
   if (isLowConfidence) {
     fallbackParserUsed = true;
-    incrementTelemetry({ hardFailReason: "LOW_CONFIDENCE_EXTRACTION" });
-    const lowConfOutput = [
-      "ADES HARD FAIL — DECISION SPACE UNRESOLVABLE",
-      "",
-      "Both the primary extraction and deterministic fallback parser failed to produce a reliable decision space from the user input.",
-      "ADES cannot enforce a coherent decision envelope without a valid action set.",
-      "The scenario must provide enough constraint information to determine the available decision options before enforcement can proceed.",
-    ].join("\n");
-
-    const hardFailPayload: AdesHardFailPayload = {
-      reason: "LOW_CONFIDENCE_EXTRACTION",
-      decisionSpaceVersion: DECISION_SPACE_VERSION,
-      normalizationVersion: NORMALIZATION_VERSION,
-      c3ValidationVersion: C3_VALIDATION_VERSION,
-      source: decisionSpaceSource,
-      confidence: "low",
-      normalizedDecision: null,
-      contradictionCodes: [],
-      availableActions: [],
-      prohibitedActions: [],
-      retryCount: 0,
-    };
-
+    // Audit: record that ADES found no enforceable decision envelope (admin-visible,
+    // non-blocking). This is NOT a failure — it is the correct pass-through path.
     const enforcement: AdesEnforcementResult = {
-      passed: false,
-      decisionMode: "HIGH_STAKES_CONSTRAINED_DECISION",
+      passed: true,
+      decisionMode: "STANDARD",
       attempts: 0,
-      hardFailCap: true,
+      hardFailCap: false,
       validityChecks: [{
         check: "ADES Decision-Space Gate",
-        passed: false,
-        reason: "Extraction confidence remained low after LLM extraction and deterministic fallback. Cannot enforce without a valid decision envelope.",
-        failureCode: "ADES_LOW_CONFIDENCE",
+        passed: true,
+        reason: "Decision-space extraction confidence is low — no enforceable decision envelope found. ADES pass-through applied; no blocking constraint to validate against.",
       }],
       structuredOutput: null,
-      failedChecks: ["ADES Decision-Space Gate"],
+      failedChecks: [],
       dominantConstraintVerified: false,
       multiLayerParityPassed: false,
-      rejectionReason: "Decision-space extraction confidence too low — enforcement aborted",
+      rejectionReason: null,
       decisionSpace: null,
       fallbackParserUsed: true,
       contradictionDetected: false,
-      hardFailPayload,
     };
 
     if (sessionId) {
-      await logSessionEvent(sessionId, "ades_enforcement_low_confidence_fail", {
+      await logSessionEvent(sessionId, "ades_low_confidence_passthrough", {
         userInputHash,
         decisionSpaceVersion: DECISION_SPACE_VERSION,
         normalizationVersion: NORMALIZATION_VERSION,
@@ -1905,12 +1894,13 @@ export async function runAdesEnforcement(
         availableOptions: decisionSpace.availableOptions,
         normalizedAvailableActions: decisionSpace.normalizedAvailableActions,
         fallbackParserUsed: true,
-        hardFailReason: "LOW_CONFIDENCE_EXTRACTION",
-        hardFailPayload,
+        passThrough: true,
+        reason: "LOW_CONFIDENCE_NO_ENFORCEABLE_ENVELOPE",
       }).catch(() => {});
     }
 
-    return { output: lowConfOutput, enforcement };
+    // Return original output unchanged — ADES does not modify pass-through outputs.
+    return { output, enforcement };
   }
 
   if (sessionId) {
@@ -2180,6 +2170,23 @@ export async function runAdesEnforcement(
     }
 
     lastChecks = checks;
+
+    // ── Per-check structured audit logging (required for admin observability) ─
+    // Every check emits its own audit log entry so admins can see exactly which
+    // check fired, why, and in which attempt — without reading aggregate hard-fail summaries.
+    if (sessionId) {
+      for (const check of checks) {
+        const checkLabel = check.check.match(/^(C\d+)/)?.[1] ?? "GATE";
+        await logSessionEvent(sessionId, `ades_check_${checkLabel.toLowerCase()}_result`, {
+          attempt: attempts,
+          check: check.check,
+          passed: check.passed,
+          reason: check.reason,
+          failureCode: check.failureCode ?? null,
+          userInputHash,
+        }).catch(() => {});
+      }
+    }
 
     const failedChecks = checks.filter(c => !c.passed);
     const allPassed = failedChecks.length === 0;
