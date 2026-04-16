@@ -438,6 +438,22 @@ export default function PublicHome() {
     return () => { if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; } };
   }, [runState]);
 
+  useEffect(() => {
+    if (runState === "running") {
+      setPhaseDetailOpen(true);
+    } else if (
+      runState === "completed" ||
+      runState === "completed_with_errors" ||
+      runState === "hardlocked" ||
+      runState === "hardlocked_reviewable" ||
+      runState === "knowledge_gap" ||
+      runState === "failed" ||
+      runState === "error"
+    ) {
+      setPhaseDetailOpen(false);
+    }
+  }, [runState]);
+
   const handleSaveKey = (p: ProviderName, key: string) => {
     sessionStorage.setItem(`byok_${p}`, key);
     setByokKeys(prev => ({ ...prev, [p]: key }));
