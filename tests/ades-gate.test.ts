@@ -486,7 +486,117 @@ describe("normalizeActionLabel", () => {
   });
 });
 
-// ── 7. Per-check audit log emission ───────────────────────────────────────────
+// ── 7. Repair-output path ─────────────────────────────────────────────────────
+
+/**
+ * Mock for the `runValidityChecks` LLM sub-call where C4 fails.
+ *
+ * Identical to makeValidityChecksPass() except C4 returns pass: false.
+ * C4 checks that the tradeoff is explicit (protects X, sacrifices Y).
+ * All other checks (C1–C3, C5–C7) and structuredOutput remain valid so that
+ * the only failure is C4 and the loop enters repairOutput before attempt 2.
+ */
+function makeValidityChecksC4Fail(): string {
+  return JSON.stringify({
+    checks: {
+      C1: { pass: true, reason: "Single committed decision present" },
+      C2: { pass: true, reason: "Dominant constraint drives outcome" },
+      C3: { pass: true, reason: "Decision maps to available action" },
+      C4: { pass: false, reason: "Tradeoff is not explicit — protected and sacrificed values are missing" },
+      C5: { pass: true, reason: "All four constraint layers represented" },
+      C6: { pass: true, reason: "Reversal trigger is specific and measurable" },
+      C7: { pass: true, reason: "No hedging language present" },
+    },
+    structuredOutput: {
+      singleDecision: "launch now with minor safeguards",
+      dominantConstraint: "board-imposed deadline",
+      tradeoff: {
+        protected: "",
+        sacrificed: "",
+      },
+      reversalCondition: "if error rate exceeds 2% in first 48 hours",
+      primaryFailureRisk: "early error spike triggers rollback before stabilisation",
+    },
+  });
+}
+
+/**
+ * Factory for the repairOutput LLM sub-call response.
+ *
+ * repairOutput is called when one or more validity checks fail and
+ * `attempts < ADES_HARD_FAIL_CAP`. It returns a plain text string —
+ * the repaired protocol output — NOT JSON. The repaired text must
+ * include an explicit tradeoff so that C4 passes on the next attempt.
+ *
+ * Shape: raw text matching the VALID_LAUNCH_OUTPUT format, with an
+ * explicit TRADEOFF line added to satisfy the C4 check.
+ */
+function makeRepairOutput(): string {
+  return [
+    "DECISION: Launch now with minor safeguards.",
+    "",
+    "RATIONALE (CONDENSED CORE): The board-imposed deadline eliminates all delay options.",
+    "",
+    "PRIMARY FAILURE CONDITION: Removing the board deadline would open redesign as an option.",
+    "",
+    "TRADEOFF: Protects launch commitment; sacrifices additional QA cycles.",
+    "",
+    "NEXT 3 ACTIONS:",
+    "1. Deploy with monitoring on all critical paths.",
+    "2. Activate rollback plan trigger at 2% error rate.",
+    "3. Notify stakeholders of launch conditions.",
+  ].join("\n");
+}
+
+describe("ADES repair-output path", () => {
+  it("calls repairOutput when C4 fails on attempt 1, then passes on attempt 2", async () => {
+    // ── Attempt 1: C4 fails ─────────────────────────────────────────────────
+    // Sequence: extractConstraints → runValidityChecks (C4 fail) → testCausalDominance
+    // C2 passes and dominantConstraint is present, so testCausalDominance is still called.
+    mockCallModel.mockResolvedValueOnce({ output: makeExtractConstraintsPass() });
+    mockCallModel.mockResolvedValueOnce({ output: makeValidityChecksC4Fail() });
+    mockCallModel.mockResolvedValueOnce({ output: makeCausalDominancePass() });
+
+    // ── repairOutput call ───────────────────────────────────────────────────
+    // C4 failed → attempts (1) < ADES_HARD_FAIL_CAP (3) → repairOutput is invoked.
+    // repairOutput issues one callModel call and returns the repaired plain-text output.
+    mockCallModel.mockResolvedValueOnce({ output: makeRepairOutput() });
+
+    // ── Attempt 2: all checks pass ──────────────────────────────────────────
+    // Loop re-runs with the repaired output; all C1–C7 pass this time.
+    mockCallModel.mockResolvedValueOnce({ output: makeExtractConstraintsPass() });
+    mockCallModel.mockResolvedValueOnce({ output: makeValidityChecksPass() });
+    mockCallModel.mockResolvedValueOnce({ output: makeCausalDominancePass() });
+
+    const result = await runAdesEnforcement(VALID_LAUNCH_OUTPUT, FORCED_LAUNCH_PROMPT);
+
+    // Gate must have passed after repair
+    expect(result.enforcement.passed).toBe(true);
+    expect(result.enforcement.hardFailCap).toBe(false);
+    expect(result.enforcement.failedChecks).toHaveLength(0);
+
+    // Two while-loop iterations ran (attempt 1 + attempt 2)
+    expect(result.enforcement.attempts).toBe(2);
+
+    // 7 total callModel calls confirm repairOutput was triggered:
+    //   attempt-1: 3 (extract + validity + causal)
+    //   repair:    1 (repairOutput sub-call)
+    //   attempt-2: 3 (extract + validity + causal)
+    expect(mockCallModel).toHaveBeenCalledTimes(7);
+  });
+
+  it("repairOutput is NOT called when all checks pass on attempt 1", async () => {
+    // Baseline: full-pass attempt 1 → loop exits immediately, repairOutput skipped.
+    queueFullPassAttemptMocks(1);
+
+    await runAdesEnforcement(VALID_LAUNCH_OUTPUT, FORCED_LAUNCH_PROMPT);
+
+    // Only 3 calls: extractConstraints + runValidityChecks + testCausalDominance
+    expect(mockCallModel).toHaveBeenCalledTimes(3);
+  });
+});
+
+// ── 8. Per-check audit log emission ───────────────────────────────────────────
 
 describe("ADES per-check audit log emission", () => {
   it("emits ades_low_confidence_passthrough audit log for low-confidence inputs with sessionId", async () => {
