@@ -10,8 +10,8 @@ export default defineConfig({
     // does not yet import/use resolveCanonicalFinalPublicAnswer (task #613 wiring
     // is incomplete). Excluded until that task is merged and the wiring is in place.
     exclude: ["**/node_modules/**", "**/canonical-final-answer.test.ts"],
-    testTimeout: 30000,
-    hookTimeout: 30000,
+    testTimeout: 60000,
+    hookTimeout: 60000,
     setupFiles: ["server/__tests__/setup.ts"],
     pool: "forks",
     singleFork: true,

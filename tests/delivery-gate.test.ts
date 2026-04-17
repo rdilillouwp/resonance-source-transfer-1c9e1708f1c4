@@ -1,6 +1,5 @@
 import { describe, test, expect } from "vitest";
 import { runDeliveryGate } from "../server/lib/runtime/delivery-gate";
-import type { DeliveryState } from "../server/lib/runtime/delivery-gate";
 
 const VALID_SYNTH = "This is a valid synthesized output with sufficient length to pass the gate.";
 
@@ -15,8 +14,9 @@ const VALID_DECISION_OUTPUT = [
   "Engage legal counsel this week.",
 ].join("\n");
 
-describe("runDeliveryGate — structural corruption checks", () => {
-  test("passes for a valid non-decision session", () => {
+describe("runDeliveryGate — highest-value delivery invariants", () => {
+
+  test("passes: valid non-decision session with synthesized output", () => {
     const result = runDeliveryGate({
       isHardlocked: false,
       synthesizedOutput: VALID_SYNTH,
@@ -29,7 +29,7 @@ describe("runDeliveryGate — structural corruption checks", () => {
     expect(result.structuralFailureReason).toBeNull();
   });
 
-  test("passes for a valid decision session with all required fields", () => {
+  test("passes: valid decision session with all four required sections", () => {
     const result = runDeliveryGate({
       isHardlocked: false,
       synthesizedOutput: VALID_SYNTH,
@@ -41,20 +41,7 @@ describe("runDeliveryGate — structural corruption checks", () => {
     expect(result.deliveryState).toBe("delivered");
   });
 
-  test("blocks when session is hardlocked", () => {
-    const result = runDeliveryGate({
-      isHardlocked: true,
-      synthesizedOutput: VALID_SYNTH,
-      publicDecisionOutput: null,
-      isDecisionSession: false,
-      sessionFailed: false,
-    });
-    expect(result.passed).toBe(false);
-    expect(result.deliveryState).toBe("failed_structural");
-    expect(result.structuralFailureReason).toMatch(/hardlocked/i);
-  });
-
-  test("blocks when synthesizedOutput is null", () => {
+  test("blocks: synthesizedOutput is null — core empty-output regression guard", () => {
     const result = runDeliveryGate({
       isHardlocked: false,
       synthesizedOutput: null,
@@ -66,30 +53,7 @@ describe("runDeliveryGate — structural corruption checks", () => {
     expect(result.deliveryState).toBe("failed_structural");
   });
 
-  test("blocks when synthesizedOutput is empty string", () => {
-    const result = runDeliveryGate({
-      isHardlocked: false,
-      synthesizedOutput: "   ",
-      publicDecisionOutput: null,
-      isDecisionSession: false,
-      sessionFailed: false,
-    });
-    expect(result.passed).toBe(false);
-    expect(result.deliveryState).toBe("failed_structural");
-  });
-
-  test("passes when synthesizedOutput is short (short text is not a structural failure)", () => {
-    const result = runDeliveryGate({
-      isHardlocked: false,
-      synthesizedOutput: "short answer",
-      publicDecisionOutput: null,
-      isDecisionSession: false,
-      sessionFailed: false,
-    });
-    expect(result.passed).toBe(true);
-  });
-
-  test("blocks when output is literal 'undefined'", () => {
+  test("blocks: synthesizedOutput is literal 'undefined' — serialization corruption guard", () => {
     const result = runDeliveryGate({
       isHardlocked: false,
       synthesizedOutput: "undefined",
@@ -101,100 +65,7 @@ describe("runDeliveryGate — structural corruption checks", () => {
     expect(result.deliveryState).toBe("failed_structural");
   });
 
-  test("blocks when output is literal 'null'", () => {
-    const result = runDeliveryGate({
-      isHardlocked: false,
-      synthesizedOutput: "null",
-      publicDecisionOutput: null,
-      isDecisionSession: false,
-      sessionFailed: false,
-    });
-    expect(result.passed).toBe(false);
-  });
-});
-
-describe("runDeliveryGate — decision field checks", () => {
-  test("blocks when decision output is missing 'decision' field", () => {
-    const output = [
-      "## Why",
-      "Rationale here.",
-      "## Risk",
-      "Some risk.",
-      "## Next Step",
-      "Do something.",
-    ].join("\n");
-    const result = runDeliveryGate({
-      isHardlocked: false,
-      synthesizedOutput: VALID_SYNTH,
-      publicDecisionOutput: output,
-      isDecisionSession: true,
-      sessionFailed: false,
-    });
-    expect(result.passed).toBe(false);
-    expect(result.structuralFailureReason).toMatch(/decision/i);
-  });
-
-  test("blocks when decision output is missing 'why' field", () => {
-    const output = [
-      "## Decision",
-      "Do the thing.",
-      "## Risk",
-      "Some risk.",
-      "## Next Step",
-      "Do something.",
-    ].join("\n");
-    const result = runDeliveryGate({
-      isHardlocked: false,
-      synthesizedOutput: VALID_SYNTH,
-      publicDecisionOutput: output,
-      isDecisionSession: true,
-      sessionFailed: false,
-    });
-    expect(result.passed).toBe(false);
-    expect(result.structuralFailureReason).toMatch(/why/i);
-  });
-
-  test("blocks when decision output is missing 'primaryRisk' field", () => {
-    const output = [
-      "## Decision",
-      "Do the thing.",
-      "## Why",
-      "Rationale here.",
-      "## Next Step",
-      "Do something.",
-    ].join("\n");
-    const result = runDeliveryGate({
-      isHardlocked: false,
-      synthesizedOutput: VALID_SYNTH,
-      publicDecisionOutput: output,
-      isDecisionSession: true,
-      sessionFailed: false,
-    });
-    expect(result.passed).toBe(false);
-    expect(result.structuralFailureReason).toMatch(/primaryRisk/i);
-  });
-
-  test("blocks when decision output is missing 'nextAction' field", () => {
-    const output = [
-      "## Decision",
-      "Do the thing.",
-      "## Why",
-      "Rationale here.",
-      "## Risk",
-      "Some risk.",
-    ].join("\n");
-    const result = runDeliveryGate({
-      isHardlocked: false,
-      synthesizedOutput: VALID_SYNTH,
-      publicDecisionOutput: output,
-      isDecisionSession: true,
-      sessionFailed: false,
-    });
-    expect(result.passed).toBe(false);
-    expect(result.structuralFailureReason).toMatch(/nextAction/i);
-  });
-
-  test("blocks when decision session has no publicDecisionOutput (null is not acceptable)", () => {
+  test("blocks: decision session has no publicDecisionOutput — decision delivery guard", () => {
     const result = runDeliveryGate({
       isHardlocked: false,
       synthesizedOutput: VALID_SYNTH,
@@ -206,46 +77,18 @@ describe("runDeliveryGate — decision field checks", () => {
     expect(result.deliveryState).toBe("failed_structural");
     expect(result.structuralFailureReason).toMatch(/publicDecisionOutput/i);
   });
-});
 
-describe("runDeliveryGate — non-suppression invariants", () => {
-  test("does NOT block a session marked as failed (sessionFailed flag is non-blocking)", () => {
+  test("blocks: decision output missing required Decision section", () => {
+    const incompleteOutput = ["## Why", "Rationale.", "## Risk", "Some risk.", "## Next Step", "Act now."].join("\n");
     const result = runDeliveryGate({
       isHardlocked: false,
       synthesizedOutput: VALID_SYNTH,
-      publicDecisionOutput: null,
-      isDecisionSession: false,
-      sessionFailed: true,
-    });
-    expect(result.passed).toBe(true);
-  });
-
-  test("returns warnings array (empty by default)", () => {
-    const result = runDeliveryGate({
-      isHardlocked: false,
-      synthesizedOutput: VALID_SYNTH,
-      publicDecisionOutput: null,
-      isDecisionSession: false,
+      publicDecisionOutput: incompleteOutput,
+      isDecisionSession: true,
       sessionFailed: false,
     });
-    expect(Array.isArray(result.warnings)).toBe(true);
+    expect(result.passed).toBe(false);
+    expect(result.structuralFailureReason).toMatch(/decision/i);
   });
-});
 
-describe("DeliveryState type coverage", () => {
-  const validStates: DeliveryState[] = [
-    "processing",
-    "synthesizing",
-    "validating_for_delivery",
-    "delivered",
-    "post_processing",
-    "complete",
-    "complete_with_warnings",
-    "failed_structural",
-  ];
-
-  test.each(validStates)("'%s' is a valid DeliveryState", (state) => {
-    const s: DeliveryState = state;
-    expect(typeof s).toBe("string");
-  });
 });

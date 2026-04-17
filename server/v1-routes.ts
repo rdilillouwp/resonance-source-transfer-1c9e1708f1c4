@@ -1167,7 +1167,7 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any, mo
 
     const finalSession = await storage.getSession(session.id);
     if (finalSession && finalSession.status === "in_progress") {
-      await storage.updateSessionStatus(session.id, "completed", sessionRoute.length);
+      await advanceSession(session.id, protocolDef, enforcementInput, "openai", undefined, "interpretive");
     }
 
     const bundleRecord = await storage.getOutputBundleBySession(session.id);
