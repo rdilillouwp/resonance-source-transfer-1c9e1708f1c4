@@ -1135,39 +1135,43 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any, mo
       definition: { phases: phasesData.phases },
     };
 
-    const { advanceSession } = await import("./lib/runtime/phase-controller");
+    const { runSessionToCompletion } = await import("./lib/runtime/phase-controller");
 
     const enforcementInput = modelOutput
       ? `[POST-MODEL ENFORCEMENT]\nOriginal Input: ${input}\n\nModel Output to Enforce:\n${modelOutput}`
       : input;
 
-    for (let i = 0; i < sessionRoute.length; i++) {
-      const currentSession = await storage.getSession(session.id);
-      if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed") {
-        break;
-      }
+    const runResult = await runSessionToCompletion(
+      session.id,
+      protocolDef,
+      enforcementInput,
+      "openai",
+      sessionRoute as string[],
+      undefined,
+      "interpretive"
+    );
 
-      const startTs = Date.now();
-      const result = await advanceSession(session.id, protocolDef, enforcementInput, "openai", undefined, "interpretive");
-
+    for (const evt of runResult.phaseEvents) {
       await storage.createParsePhaseEvent({
         parseRunId,
-        phaseId: sessionRoute[i],
-        status: result.success ? "passed" : result.hardlocked ? "hardlocked" : "failed",
-        durationMs: Date.now() - startTs,
+        phaseId: evt.phaseId,
+        status: evt.status,
+        durationMs: evt.durationMs,
       });
-
-      if (result.hardlocked) {
-        await finalizeParseRun(parseRunId, "failed", undefined, `Hardlocked at ${sessionRoute[i]}: ${result.hardlockReason}`);
-        return;
-      }
-
-      await new Promise<void>(resolve => setImmediate(resolve));
     }
 
-    const finalSession = await storage.getSession(session.id);
-    if (finalSession && finalSession.status === "in_progress") {
-      await advanceSession(session.id, protocolDef, enforcementInput, "openai", undefined, "interpretive");
+    if (!runResult.finalized) {
+      let reason: string;
+      if (runResult.hardlocked) {
+        const hardlockPhase = runResult.phaseEvents.findLast(e => e.status === "hardlocked");
+        reason = `Hardlocked at ${hardlockPhase?.phaseId ?? "unknown"}: ${runResult.hardlockReason}`;
+      } else if (runResult.integrityBreached) {
+        reason = "DECISION_OVERRIDE_FAMILY_BREACH: Post-execution integrity verification failed.";
+      } else {
+        reason = `Session did not finalize — unexpected terminal status: ${runResult.unexpectedStatus ?? "unknown"}`;
+      }
+      await finalizeParseRun(parseRunId, "failed", undefined, reason);
+      return;
     }
 
     const bundleRecord = await storage.getOutputBundleBySession(session.id);

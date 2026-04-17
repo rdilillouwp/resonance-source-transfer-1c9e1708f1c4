@@ -3423,6 +3423,134 @@ export interface PhaseControllerResult {
   modelCallsConsumed?: number;
 }
 
+export interface RunSessionToCompletionPhaseEvent {
+  phaseId: string;
+  status: "passed" | "hardlocked" | "failed";
+  durationMs: number;
+}
+
+export interface RunSessionToCompletionResult {
+  /**
+   * finalized: true  — finalizeSession ran (or session was already completed internally).
+   *                    The caller can proceed to the success path.
+   * finalized: false — finalization did NOT run. The caller must treat this as a failure.
+   *                    Inspect hardlocked/integrityBreached/unexpectedStatus for details.
+   */
+  finalized: boolean;
+  /** True when a phase hardlocked mid-loop. Implies finalized=false. */
+  hardlocked: boolean;
+  hardlockReason?: string;
+  /** True when finalizeSession returned integrityBreached. Implies finalized=false. */
+  integrityBreached?: boolean;
+  /**
+   * Set when the session was in an unrecognised terminal state after the loop
+   * (not in_progress and not completed). Implies finalized=false.
+   */
+  unexpectedStatus?: string;
+  ecpeSummary?: Record<string, unknown> | null;
+  phaseEvents: RunSessionToCompletionPhaseEvent[];
+}
+
+/**
+ * runSessionToCompletion — unified helper that runs all phases for a session and
+ * enforces a single invariant: **no caller may treat a run as successful unless
+ * finalized===true**.  Any finalized=false result MUST be surfaced as a failure.
+ *
+ * finalizeSession is explicitly invoked only when the session is still in_progress
+ * after the loop — this is the primary case.  In the already-completed case
+ * (finalizeSession ran internally inside advanceSession) finalized=true is returned
+ * without a redundant second call, so the invariant holds: success implies synthesis ran.
+ *
+ * Exit-path summary:
+ *  • Phase hardlock mid-loop              → finalized=false, hardlocked=true
+ *  • Loop exits; status===completed       → finalized=true  (synthesis already ran)
+ *  • Loop exits; status===in_progress     → finalizeSession + applyFinalizationGate
+ *                                            called explicitly → finalized=true
+ *  • Loop exits; unexpected terminal status (failed, knowledge_gap, etc.)
+ *                                         → finalized=false, unexpectedStatus set
+ *  • finalizeSession.integrityBreached    → finalized=false, integrityBreached=true
+ *  • Session not found after loop         → throws (hard invariant violation)
+ */
+export async function runSessionToCompletion(
+  sessionId: number,
+  protocol: ProtocolDefinition,
+  userInput: string,
+  provider: string,
+  phaseRoute: string[],
+  userApiKey?: string,
+  inputContentType?: "interpretive" | "factual"
+): Promise<RunSessionToCompletionResult> {
+  const phaseEvents: RunSessionToCompletionPhaseEvent[] = [];
+
+  for (let i = 0; i < phaseRoute.length; i++) {
+    const currentSession = await storage.getSession(sessionId);
+    if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed") {
+      break;
+    }
+
+    const startTs = Date.now();
+    const result = await advanceSession(sessionId, protocol, userInput, provider, userApiKey, inputContentType);
+
+    phaseEvents.push({
+      phaseId: phaseRoute[i],
+      status: result.success ? "passed" : result.hardlocked ? "hardlocked" : "failed",
+      durationMs: Date.now() - startTs,
+    });
+
+    if (result.hardlocked) {
+      return {
+        finalized: false,
+        hardlocked: true,
+        hardlockReason: result.hardlockReason,
+        phaseEvents,
+      };
+    }
+
+    await new Promise<void>(resolve => setImmediate(resolve));
+  }
+
+  const finalSession = await storage.getSession(sessionId);
+  if (!finalSession) {
+    throw new Error(`[RUN-TO-COMPLETION] Session ${sessionId} not found after phase loop`);
+  }
+
+  if (finalSession.status === "completed") {
+    return { finalized: true, hardlocked: false, phaseEvents };
+  }
+
+  if (finalSession.status !== "in_progress") {
+    console.error(`[RUN-TO-COMPLETION] Session ${sessionId}: unexpected terminal status "${finalSession.status}" after phase loop — cannot finalize`);
+    return { finalized: false, hardlocked: false, unexpectedStatus: finalSession.status, phaseEvents };
+  }
+
+  const finResult = await finalizeSession(sessionId, userInput);
+
+  if (finResult.integrityBreached) {
+    return {
+      finalized: false,
+      hardlocked: false,
+      integrityBreached: true,
+      phaseEvents,
+    };
+  }
+
+  try {
+    const { applyFinalizationGate } = await import("./finalization-gate");
+    const gateResult = await applyFinalizationGate(sessionId);
+    console.log(`[RUN-TO-COMPLETION] Session ${sessionId}: Finalization gate applied — finalStatus=${gateResult.finalStatus}, outputStatus=${gateResult.outputStatus}`);
+  } catch (fgErr: unknown) {
+    const fgMsg = fgErr instanceof Error ? fgErr.message : String(fgErr);
+    console.error(`[RUN-TO-COMPLETION] Session ${sessionId}: Finalization gate failed:`, fgMsg);
+  }
+
+  return {
+    finalized: true,
+    hardlocked: false,
+    ecpeSummary: finResult.ecpeSummary,
+    phaseEvents,
+  };
+}
+
 export async function advanceSession(
   sessionId: number,
   protocol: ProtocolDefinition,
