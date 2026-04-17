@@ -3,15 +3,12 @@ import type { RunState, PhaseState, PhaseTimelineEntry, CategoryDef, CategoryCom
 import { DEFAULT_PHASE_LABELS, FRONT_FACING_PHASE_LABELS, OUTER_RING_R, CX, CY } from "./wheelConfig";
 import { getPhaseAngle, buildDynamicCategories, buildCategoryRings, buildDataFlowParticles } from "./wheelMath";
 
-// Phase states that are NOT real active execution states.
-// A phase in any of these states must NOT become a new ring rotation target.
-// Used in rotation and burst logic to gate against non-execution state transitions.
 const NON_PHASE_STATES: ReadonlySet<PhaseState> = new Set<PhaseState>([
-  "retry",      // retrying — holds last stable position
-  "skipped",    // skipped — not a real execution target
-  "timed_out",  // timed out — not an active execution
-  "hardlock",   // hardlocked — ring freezes, not a new target
-  "pending",    // pending — not yet executing
+  "retry",
+  "skipped",
+  "timed_out",
+  "hardlock",
+  "pending",
 ]);
 
 export function useWheelState(phaseTimeline: PhaseTimelineEntry[], runState: RunState, completedCount: number) {
@@ -69,8 +66,6 @@ export function useWheelState(phaseTimeline: PhaseTimelineEntry[], runState: Run
 
   const getState = useCallback((n: number) => phaseStateMap.get(n) ?? "pending", [phaseStateMap]);
 
-  // Only "processing" is a true active phase execution state.
-  // NON_PHASE_STATES and internal system phases (phaseId "_synthesis" etc.) are not active targets.
   const activePhaseNum = useMemo(() => {
     const e = phaseTimeline.find(p => p.state === "processing" && !NON_PHASE_STATES.has(p.state) && !p.phaseId?.startsWith("_"));
     return e ? e.phaseNumber : null;
@@ -141,12 +136,16 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
   const completedCountRef = useRef(0);
   const [validationIntensity, setValidationIntensity] = useState(0);
 
+  // Periodic validation sweep — fires every ~12s during a run to show sustained activity
+  const [periodicPulse, setPeriodicPulse] = useState(false);
+  const periodicPulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const periodicIntervalRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => {
     completedCountRef.current = completedCount;
   }, [completedCount]);
 
   useEffect(() => {
-    // Track only real protocol phases (not internal system phases like _synthesis) as active.
     const active = phaseTimeline.find(p => p.state === "processing" && !NON_PHASE_STATES.has(p.state) && !p.phaseId?.startsWith("_"));
     activePhaseNumRef.current = active ? active.phaseNumber : null;
   }, [phaseTimeline]);
@@ -162,6 +161,36 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
       setHardlockSeize(false);
     }
     prevRunStateRef.current = runState;
+  }, [runState]);
+
+  // Schedule periodic validation sweeps during running to keep the wheel feeling alive
+  useEffect(() => {
+    if (runState !== "running") {
+      if (periodicIntervalRef.current) clearTimeout(periodicIntervalRef.current);
+      periodicIntervalRef.current = null;
+      setPeriodicPulse(false);
+      return;
+    }
+
+    const schedulePulse = () => {
+      // Fire after 10–16 seconds, staggered so it doesn't feel mechanical
+      const delay = 10000 + Math.floor(Math.random() * 6000);
+      periodicIntervalRef.current = setTimeout(() => {
+        setPeriodicPulse(true);
+        if (periodicPulseTimerRef.current) clearTimeout(periodicPulseTimerRef.current);
+        periodicPulseTimerRef.current = setTimeout(() => {
+          setPeriodicPulse(false);
+          schedulePulse();
+        }, 2800);
+      }, delay);
+    };
+
+    schedulePulse();
+
+    return () => {
+      if (periodicIntervalRef.current) clearTimeout(periodicIntervalRef.current);
+      if (periodicPulseTimerRef.current) clearTimeout(periodicPulseTimerRef.current);
+    };
   }, [runState]);
 
   const cogSpeedRef = useRef(0.002);
@@ -244,8 +273,6 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
       return;
     }
 
-    // When lockRotation is set (synthesis active, retry in progress), hold lastStableRotationRef.
-    // Also exclude NON_PHASE_STATES and internal _* phases from rotation targeting.
     const activeProcessingPhase = lockRotation
       ? null
       : phaseTimeline.find(
@@ -257,15 +284,11 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
       while (target < targetWheelRotation.current - Math.PI) target += 2 * Math.PI;
       if (target > targetWheelRotation.current + 0.01) target -= 2 * Math.PI;
       targetWheelRotation.current = target;
-      // Save stable rotation — this is a real phase position
       lastStableRotationRef.current = target;
     } else if (runState === "idle") {
       targetWheelRotation.current = 0;
       lastStableRotationRef.current = 0;
     } else {
-      // Non-phase state: NON_PHASE_STATES (retry/hardlock/skipped) or runtime states
-      // (synthesizing, validating, adjusting, consistency_check, completed).
-      // Hold last stable rotation — no recomputation.
       targetWheelRotation.current = lastStableRotationRef.current;
     }
   }, [phaseTimeline, runState, lockRotation]);
@@ -289,8 +312,6 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
   }, []);
 
   useEffect(() => {
-    // For burst/transition effects, only trigger on real "processing" phase transitions.
-    // NON_PHASE_STATES and internal phases (phaseId "_synthesis" etc.) do NOT trigger burst.
     const activeProcessing = phaseTimeline.find(p => p.state === "processing" && !NON_PHASE_STATES.has(p.state) && !p.phaseId?.startsWith("_"));
     const activeRetry = phaseTimeline.find(p => p.state === "retry");
     const num = activeProcessing ? activeProcessing.phaseNumber : null;
@@ -304,10 +325,11 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
       setValidationIntensity(Math.min(1, 0.4 + retryCount * 0.2));
     } else {
       if (retryStutter) setRetryStutter(false);
-      setValidationIntensity(0);
+      // Keep a low baseline validation intensity while running — the authority ring is always subtly active
+      setValidationIntensity(runState === "running" ? 0.28 : 0);
     }
     prevActiveRef.current = num;
-  }, [phaseTimeline]);
+  }, [phaseTimeline, runState]);
 
   useEffect(() => {
     const completed = new Set(phaseTimeline.filter(p => p.state === "complete").map(p => p.phaseNumber));
@@ -333,6 +355,8 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
     if (handoffTimerRef.current) clearTimeout(handoffTimerRef.current);
     if (transitionBurstTimerRef.current) clearTimeout(transitionBurstTimerRef.current);
     if (sigilPulseTimerRef.current) clearTimeout(sigilPulseTimerRef.current);
+    if (periodicIntervalRef.current) clearTimeout(periodicIntervalRef.current);
+    if (periodicPulseTimerRef.current) clearTimeout(periodicPulseTimerRef.current);
     if (cogRafRef.current !== null) { cancelAnimationFrame(cogRafRef.current); cogRafRef.current = null; }
   }, []);
 
@@ -351,5 +375,6 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
     wheelGroup2Ref,
     validationIntensity,
     transitionBurst,
+    periodicPulse,
   };
 }

@@ -31,7 +31,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
     cogRotation, torquePulse, activeRadialTicks: activeRadialTicksState,
     retryStutter, hardlockSeize, sigilPulse,
     heartbeat, wheelRotation, wheelGroup1Ref, wheelGroup2Ref,
-    validationIntensity, transitionBurst,
+    validationIntensity, transitionBurst, periodicPulse,
   } = useAnimationState(phaseTimeline, runState, completedCount, TOTAL, midAngle, phaseToIdx, lockRotation);
 
   const { pulseI } = CenterCore({ runState, scale, sigilPulse, torquePulse, heartbeat, energyLevel });
@@ -103,7 +103,6 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
   }, [onCenterClick]);
 
   return (
-    <>
     <div
       className={`relative flex items-center justify-center select-none ${containerClass}`}
       style={{ width: size, height: size, overflow: "hidden", cursor: onCenterClick ? "pointer" : undefined, touchAction: "pan-y" }}
@@ -140,6 +139,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
           transitionBurst={transitionBurst}
           retryStutter={retryStutter}
           hardlockSeize={hardlockSeize}
+          periodicPulse={periodicPulse}
         />
 
         <GearRing
@@ -147,6 +147,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
           cogRotation={cogRotation}
           energyLevel={energyLevel}
           dataFlowParticles={dataFlowParticles}
+          periodicPulse={periodicPulse}
         />
 
         {!isThumbnail && (
@@ -159,7 +160,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
           />
         )}
 
-        {!isThumbnail && <OuterSmokeEffect runState={runState} outerMostR={outerMostR} />}
+        {!isThumbnail && <OuterSmokeEffect runState={runState} outerMostR={outerMostR} periodicPulse={periodicPulse} />}
 
         {!isThumbnail && <ProtocolRingBorders />}
 
@@ -177,7 +178,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
               hardlockSeize={hardlockSeize}
               energyLevel={energyLevel}
               heartbeat={heartbeat}
-              phaseIds={PHASE_IDS}
+              periodicPulse={periodicPulse}
             />
             <ActiveRadialTicks
               activePhaseNum={activePhaseNum}
@@ -293,7 +294,6 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
       </div>
       )}
 
-      {/* Live status region outside SVG for screen readers */}
       <div role="status" aria-live="polite" className="sr-only">
         {`Step ${runState === "running" ? Math.min(completedCount + 1, TOTAL) : completedCount} of ${TOTAL}`}. Status: {statusLabel}.
       </div>
@@ -316,38 +316,5 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
       />
 
     </div>
-    {!isThumbnail && (
-      <div
-        className="flex items-center justify-center gap-4 pointer-events-none mt-1"
-        data-testid="wheel-ring-legend"
-        aria-label="Ring legend"
-      >
-        <div className="flex items-center gap-1.5">
-          <div
-            className="w-2 h-2 rounded-full shrink-0"
-            style={{ background: "#00e5ff", opacity: 0.55 }}
-          />
-          <span
-            className="text-[8px] font-mono tracking-wider"
-            style={{ color: "rgba(229,233,240,0.35)", letterSpacing: "0.06em" }}
-          >
-            Answer path
-          </span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <div
-            className="w-2 h-2 rounded-full shrink-0"
-            style={{ background: "#f59e0b", opacity: 0.55 }}
-          />
-          <span
-            className="text-[8px] font-mono tracking-wider"
-            style={{ color: "rgba(229,233,240,0.35)", letterSpacing: "0.06em" }}
-          >
-            Validation path
-          </span>
-        </div>
-      </div>
-    )}
-    </>
   );
 }

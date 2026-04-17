@@ -1,10 +1,7 @@
 import type { RunState, PhaseState } from "./wheelTypes";
-import { CX, CY, PHASE_RING_OUTER_R, PHASE_RING_INNER_R, INNER_CORE_R, SIGIL_RADIUS, isAnswerCriticalPhase } from "./wheelConfig";
+import { CX, CY, PHASE_RING_OUTER_R, PHASE_RING_INNER_R, INNER_CORE_R, SIGIL_RADIUS } from "./wheelConfig";
 import { getPhaseAngle } from "./wheelMath";
 import { DiamondIndicator } from "./DiamondIndicator";
-
-// Midpoint of protocol ring — answer-critical phases use inner half, certification phases use outer half.
-const RING_MID_R = Math.round((PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2);
 
 export function ProtocolRingBorders() {
   return (
@@ -15,9 +12,6 @@ export function ProtocolRingBorders() {
         stroke="#8B7355" strokeWidth="0.6" strokeOpacity="0.25" />
       <circle cx={CX} cy={CY} r={PHASE_RING_OUTER_R - 0.5} fill="#0e0e0e" stroke="none" />
       <circle cx={CX} cy={CY} r={PHASE_RING_INNER_R + 0.5} fill="#0a0a0a" stroke="none" />
-      {/* Answer path / Validation path separator — thin dashed ring at ring midpoint */}
-      <circle cx={CX} cy={CY} r={RING_MID_R} fill="none"
-        stroke="#8B7355" strokeWidth="0.5" strokeOpacity="0.18" strokeDasharray="3 5" />
     </>
   );
 }
@@ -32,19 +26,25 @@ interface ProtocolRingSegmentsProps {
   wheelRotation: number;
   hardlockSeize: boolean;
   energyLevel: number;
-  // Task #598: heartbeat for smooth active-segment opacity pulse (0–1 cycling value)
   heartbeat?: number;
-  // Task #674: per-phase phaseId lookup for answer-critical / certification ring split
-  phaseIds?: Record<number, string>;
+  periodicPulse?: boolean;
 }
 
 export function ProtocolRingSegments({
   runState, total, activePhaseNums, getState,
   ignitingIdx, handoffBurstIdx, wheelRotation,
-  hardlockSeize, energyLevel, heartbeat = 0, phaseIds,
+  hardlockSeize, energyLevel, heartbeat = 0, periodicPulse = false,
 }: ProtocolRingSegmentsProps) {
-  // Task #598: pulse active segment opacity using heartbeat (0–1 cycling)
-  const pulseFactor = 0.65 + Math.sin(heartbeat * 2 * Math.PI) * 0.2;
+  // Stronger heartbeat pulse — more visible breathing on the active segment
+  const pulseFactor = 0.65 + Math.sin(heartbeat * 2 * Math.PI) * 0.35;
+  // During a periodic validation sweep, boost glow across segments
+  const pulseBoost = periodicPulse ? 0.15 : 0;
+
+  // All segments use the full ring band — single unified ring
+  const oR = PHASE_RING_OUTER_R - 1;
+  const iR = PHASE_RING_INNER_R + 1;
+  const arcMidR = (oR + iR) / 2;
+
   return (
     <>
       {Array.from({ length: total }, (_, i) => {
@@ -70,36 +70,32 @@ export function ProtocolRingSegments({
         const gap = 0.005;
         const sa1 = a1 + gap, sa2 = a2 - gap;
 
-        // Task #674: answer-critical phases render in inner half; certification phases in outer half.
-        const phaseId = phaseIds?.[num];
-        const isAnswerCritical = isAnswerCriticalPhase(num, phaseId);
-        const oR = isAnswerCritical ? RING_MID_R - 1 : PHASE_RING_OUTER_R - 1;
-        const iR = isAnswerCritical ? PHASE_RING_INNER_R + 1 : RING_MID_R + 1;
-
-        let segColor = "transparent", segOp = 0;
-        // Active segment: bright fill, pulses between 0.28 and 0.42 with heartbeat
-        if (isActive) { segColor = "#00e5ff"; segOp = 0.28 + 0.14 * pulseFactor; }
-        if (isRetry) { segColor = "#F97316"; segOp = 0.22 * pulseFactor; }
-        // Completed: clearly distinct from pending, slightly dimmer than active
-        if (isComplete) { segColor = "#00b8d4"; segOp = 0.14; }
-        if (isError) { segColor = "#8B0000"; segOp = 0.20; }
-        if (isIgniting) { segColor = "#00e5ff"; segOp = 0.35 * pulseFactor; }
-        if (handNearThisPhase && runState === "running" && !isActive && !isComplete && !isError) {
-          segColor = "#00e5ff"; segOp = 0.06;
-        }
-
         const segPath = `M ${CX + oR * Math.cos(sa1)} ${CY + oR * Math.sin(sa1)} A ${oR} ${oR} 0 0 1 ${CX + oR * Math.cos(sa2)} ${CY + oR * Math.sin(sa2)} L ${CX + iR * Math.cos(sa2)} ${CY + iR * Math.sin(sa2)} A ${iR} ${iR} 0 0 0 ${CX + iR * Math.cos(sa1)} ${CY + iR * Math.sin(sa1)} Z`;
 
-        const arcMidR = (oR + iR) / 2;
-        // Task #674: position indicators at segment midpoint so they stay within each ring's band.
         const indR = arcMidR - 4;
         const ix = CX + indR * Math.cos(midA), iy = CY + indR * Math.sin(midA);
+
+        let segColor = "transparent", segOp = 0;
+        // Active: stronger fill, pronounced heartbeat pulse
+        if (isActive) { segColor = "#00e5ff"; segOp = 0.32 + 0.22 * pulseFactor + pulseBoost; }
+        if (isRetry) { segColor = "#F97316"; segOp = 0.25 * pulseFactor + pulseBoost; }
+        // Completed: clearly settled but not dead
+        if (isComplete) { segColor = "#00b8d4"; segOp = 0.16 + pulseBoost * 0.5; }
+        if (isError) { segColor = "#8B0000"; segOp = 0.20; }
+        if (isIgniting) { segColor = "#00e5ff"; segOp = 0.45 * pulseFactor; }
+        if (handNearThisPhase && runState === "running" && !isActive && !isComplete && !isError) {
+          segColor = "#00e5ff"; segOp = 0.07 + pulseBoost * 0.5;
+        }
 
         return (
           <g key={`ph${num}`}>
             {segOp > 0 && (
               <path d={segPath} fill={segColor} fillOpacity={segOp}
-                style={(isActive || isIgniting) ? { filter: "drop-shadow(0 0 4px rgba(0,229,255,0.6))" } : isError ? { filter: "drop-shadow(0 0 5px rgba(139,0,0,0.6))" } : undefined}
+                style={(isActive || isIgniting)
+                  ? { filter: `drop-shadow(0 0 ${isActive ? 7 + pulseFactor * 5 : 4}px rgba(0,229,255,${0.6 + pulseFactor * 0.3}))` }
+                  : isError
+                  ? { filter: "drop-shadow(0 0 5px rgba(139,0,0,0.6))" }
+                  : undefined}
                 className={isActive ? "cog-active-segment" : ""} />
             )}
 
@@ -109,18 +105,26 @@ export function ProtocolRingSegments({
 
             {isActive && (
               <>
-                {/* Task #598: Arc surge — outer arc stroke width and opacity pulse with heartbeat */}
+                {/* Outer arc surge — wider and brighter with stronger heartbeat */}
                 <path
                   d={`M ${CX + oR * Math.cos(sa1)} ${CY + oR * Math.sin(sa1)} A ${oR} ${oR} 0 0 1 ${CX + oR * Math.cos(sa2)} ${CY + oR * Math.sin(sa2)}`}
                   fill="none" stroke="#00e5ff"
-                  strokeWidth={1.5 + pulseFactor * 0.8}
-                  strokeOpacity={0.55 + pulseFactor * 0.30}
-                  style={{ filter: `drop-shadow(0 0 ${4 + pulseFactor * 4}px rgba(0,229,255,${0.5 + pulseFactor * 0.4}))` }}
+                  strokeWidth={2.5 + pulseFactor * 1.5}
+                  strokeOpacity={0.65 + pulseFactor * 0.30}
+                  style={{ filter: `drop-shadow(0 0 ${6 + pulseFactor * 6}px rgba(0,229,255,${0.6 + pulseFactor * 0.4}))` }}
                   className="cog-active-arc" />
+                {/* Inner arc — visible echo */}
                 <path
                   d={`M ${CX + iR * Math.cos(sa1)} ${CY + iR * Math.sin(sa1)} A ${iR} ${iR} 0 0 1 ${CX + iR * Math.cos(sa2)} ${CY + iR * Math.sin(sa2)}`}
-                  fill="none" stroke="#00e5ff" strokeWidth="1.5" strokeOpacity={0.06 + pulseFactor * 0.08}
-                  style={{ filter: "drop-shadow(0 0 2px rgba(0,229,255,0.5))" }} className="cog-active-arc-inner" />
+                  fill="none" stroke="#00e5ff" strokeWidth="2" strokeOpacity={0.12 + pulseFactor * 0.12}
+                  style={{ filter: "drop-shadow(0 0 3px rgba(0,229,255,0.5))" }} className="cog-active-arc-inner" />
+                {/* Mid-band fill glow line */}
+                <path
+                  d={`M ${CX + arcMidR * Math.cos(sa1)} ${CY + arcMidR * Math.sin(sa1)} A ${arcMidR} ${arcMidR} 0 0 1 ${CX + arcMidR * Math.cos(sa2)} ${CY + arcMidR * Math.sin(sa2)}`}
+                  fill="none" stroke="#00e5ff"
+                  strokeWidth={3 + pulseFactor * 2}
+                  strokeOpacity={0.18 + pulseFactor * 0.22}
+                  style={{ filter: `drop-shadow(0 0 8px rgba(0,229,255,0.7))` }} />
               </>
             )}
 
@@ -157,11 +161,11 @@ export function ProtocolRingSegments({
             )}
             {isActive && (
               <>
-                <DiamondIndicator cx={ix} cy={iy} size={5.5}
-                  fill="#00e5ff" fillOpacity={0.85}
-                  filter="drop-shadow(0 0 6px rgba(0,229,255,0.9))" className="cog-active-indicator" />
-                <DiamondIndicator cx={ix} cy={iy} size={2.5}
-                  fill="#fff" fillOpacity={0.95} />
+                <DiamondIndicator cx={ix} cy={iy} size={6.5}
+                  fill="#00e5ff" fillOpacity={0.85 + pulseFactor * 0.12}
+                  filter={`drop-shadow(0 0 ${8 + pulseFactor * 4}px rgba(0,229,255,0.95))`} className="cog-active-indicator" />
+                <DiamondIndicator cx={ix} cy={iy} size={2.8}
+                  fill="#fff" fillOpacity={0.98} />
               </>
             )}
             {isError && (
@@ -170,18 +174,18 @@ export function ProtocolRingSegments({
                 filter="drop-shadow(0 0 8px rgba(139,0,0,0.9))" />
             )}
             {isIgniting && (
-              <DiamondIndicator cx={ix} cy={iy} size={8}
-                fill="#00e5ff" fillOpacity={0.5}
-                filter="drop-shadow(0 0 6px rgba(0,229,255,0.9))" className="cog-ignite-flash" />
+              <DiamondIndicator cx={ix} cy={iy} size={10}
+                fill="#00e5ff" fillOpacity={0.55}
+                filter="drop-shadow(0 0 8px rgba(0,229,255,0.95))" className="cog-ignite-flash" />
             )}
 
             {(() => {
-              const labelR = (oR + iR) / 2;
+              const labelR = arcMidR;
               const lx = CX + labelR * Math.cos(midA);
               const ly = CY + labelR * Math.sin(midA);
               const counterRotDeg = (-wheelRotation * 180) / Math.PI;
               const labelColor = isActive ? "#00e5ff" : isComplete ? "#e0f7fa" : isError ? "#8B0000" : "#8B7355";
-              const labelOpacity = isActive ? 0.85 : isComplete ? 0.95 : isError ? 0.7 : 0.25;
+              const labelOpacity = isActive ? 0.92 : isComplete ? 0.95 : isError ? 0.7 : 0.25;
               return (
                 <text
                   x={lx} y={ly}
@@ -221,7 +225,7 @@ export function ProtocolRingOverlay({
           <line
             x1={CX + PHASE_RING_INNER_R * Math.cos(ma)} y1={CY + PHASE_RING_INNER_R * Math.sin(ma)}
             x2={CX + INNER_CORE_R * Math.cos(ma)} y2={CY + INNER_CORE_R * Math.sin(ma)}
-            stroke="#00e5ff" strokeOpacity="0.2" strokeWidth="0.6"
+            stroke="#00e5ff" strokeOpacity="0.25" strokeWidth="0.8"
             strokeDasharray="2 3" className="cog-active-link" />
         );
       })()}
@@ -236,7 +240,7 @@ export function ProtocolRingOverlay({
         return (
           <path key={`ca${p.phaseNumber}`}
             d={`M ${CX + midR * Math.cos(a1)} ${CY + midR * Math.sin(a1)} A ${midR} ${midR} 0 0 1 ${CX + midR * Math.cos(a2)} ${CY + midR * Math.sin(a2)}`}
-            fill="none" stroke="#00b8d4" strokeOpacity="0.2" strokeWidth="0.8" />
+            fill="none" stroke="#00b8d4" strokeOpacity="0.25" strokeWidth="1.2" />
         );
       })}
     </>
@@ -247,8 +251,6 @@ export function ProgressArc({ completedCount, total, runState, synthesizing }: {
   if (completedCount <= 0) return null;
   const r = PHASE_RING_OUTER_R + 3;
   const startA = -Math.PI / 2;
-  // Use server-authoritative completedCount/total directly (effectiveTotalPhases includes synthesis as real phase N+1).
-  // Do NOT force progressFraction=1 during synthesis — that would show 100% before synthesis completes.
   const progressFraction = runState === "running"
     ? Math.min((completedCount + 0.5) / Math.max(total, 1), 1)
     : Math.min(completedCount / Math.max(total, 1), 1);
@@ -265,7 +267,7 @@ export function ProgressArc({ completedCount, total, runState, synthesizing }: {
     : isCompletedState ? 0.70
     : isHardlockedState ? 0.65
     : runState === "failed" || runState === "knowledge_gap" ? 0.55
-    : 0.55;
+    : 0.60;
   const strokeW = synthesizing ? 4 : isCompletedState ? 3.5 : 3;
   const filterVal = synthesizing
     ? "drop-shadow(0 0 6px rgba(207,164,92,0.95))"
@@ -273,7 +275,7 @@ export function ProgressArc({ completedCount, total, runState, synthesizing }: {
     ? "drop-shadow(0 0 4px rgba(0,184,212,0.85))"
     : isHardlockedState
     ? "drop-shadow(0 0 5px rgba(139,0,0,0.9))"
-    : "drop-shadow(0 0 4px rgba(0,229,255,0.85))";
+    : "drop-shadow(0 0 5px rgba(0,229,255,0.90))";
   return (
     <path
       d={`M ${CX + r * Math.cos(startA)} ${CY + r * Math.sin(startA)} A ${r} ${r} 0 ${large} 1 ${CX + r * Math.cos(endA)} ${CY + r * Math.sin(endA)}`}
