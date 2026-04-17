@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import type { RunState, PhaseState, PhaseTimelineEntry, CategoryDef, CategoryCompletion, CategoryRingLayout } from "./wheelTypes";
 import { DEFAULT_PHASE_LABELS, FRONT_FACING_PHASE_LABELS, OUTER_RING_R, CX, CY } from "./wheelConfig";
-import { getPhaseAngle, buildDynamicCategories, buildCategoryRings, buildDataFlowParticles } from "./wheelMath";
+import { getPhaseAngle, buildDynamicCategories, buildCategoryRings, buildDataFlowParticles, easeOutCubic } from "./wheelMath";
 
 const NON_PHASE_STATES: ReadonlySet<PhaseState> = new Set<PhaseState>([
   "retry",
@@ -158,9 +158,13 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
 
   const [transitionBurst, setTransitionBurst] = useState(false);
 
-  // Smooth leading-arc interpolation
+  // Smooth leading-arc interpolation (ease-out from start to target)
   const leadingArcAngleRef = useRef<number | null>(null);
   const leadingArcTargetRef = useRef<number | null>(null);
+  const leadingArcStartRef = useRef<number | null>(null);
+  const leadingArcStoredTargetRef = useRef<number | null>(null);
+  const leadingArcProgressRef = useRef<number>(1);
+  const leadingArcDurationRef = useRef<number>(0.45);
   const transitionBurstRef = useRef(false);
   const [leadingArcAngle, setLeadingArcAngle] = useState<number | null>(null);
 
@@ -311,22 +315,45 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
         if (wheelGroup1Ref.current) wheelGroup1Ref.current.setAttribute("transform", `rotate(${wDeg}, ${CX}, ${CY})`);
         if (wheelGroup2Ref.current) wheelGroup2Ref.current.setAttribute("transform", `rotate(${wDeg}, ${CX}, ${CY})`);
 
-        // Interpolate leading-arc end angle smoothly toward its target
+        // Interpolate leading-arc end angle toward its target with an ease-out curve.
+        // When the target changes, capture the current angle as the start and reset
+        // progress to 0; each frame advances progress and applies easeOutCubic so the
+        // tip rushes in and lands cleanly rather than floating asymptotically.
         const arcTarget = leadingArcTargetRef.current;
         if (arcTarget !== null) {
           if (leadingArcAngleRef.current === null) {
             leadingArcAngleRef.current = arcTarget;
+            leadingArcStartRef.current = arcTarget;
+            leadingArcStoredTargetRef.current = arcTarget;
+            leadingArcProgressRef.current = 1;
           } else {
-            const arcDiff = arcTarget - leadingArcAngleRef.current;
-            if (Math.abs(arcDiff) < 0.001) {
-              leadingArcAngleRef.current = arcTarget;
+            const storedTarget = leadingArcStoredTargetRef.current;
+            if (storedTarget === null || Math.abs(storedTarget - arcTarget) > 1e-6) {
+              leadingArcStartRef.current = leadingArcAngleRef.current;
+              leadingArcProgressRef.current = 0;
+              leadingArcDurationRef.current = transitionBurstRef.current ? 0.18 : 0.45;
+              leadingArcStoredTargetRef.current = arcTarget;
+            }
+            if (leadingArcProgressRef.current < 1) {
+              leadingArcProgressRef.current = Math.min(
+                1,
+                leadingArcProgressRef.current + dt / leadingArcDurationRef.current,
+              );
+              const eased = easeOutCubic(leadingArcProgressRef.current);
+              const s = leadingArcStartRef.current ?? leadingArcAngleRef.current;
+              leadingArcAngleRef.current =
+                leadingArcProgressRef.current >= 1
+                  ? arcTarget
+                  : s + (arcTarget - s) * eased;
             } else {
-              const arcSpeed = transitionBurstRef.current ? 8 : 2.5;
-              leadingArcAngleRef.current += arcDiff * Math.min(1, dt * arcSpeed);
+              leadingArcAngleRef.current = arcTarget;
             }
           }
         } else {
           leadingArcAngleRef.current = null;
+          leadingArcStartRef.current = null;
+          leadingArcProgressRef.current = 1;
+          leadingArcStoredTargetRef.current = null;
         }
 
         frameCountRef.current++;

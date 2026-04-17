@@ -12,6 +12,12 @@ export function easeInOut(t: number): number {
   return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
 }
 
+export function easeOutCubic(t: number): number {
+  const c = Math.min(1, Math.max(0, t));
+  const inv = 1 - c;
+  return 1 - inv * inv * inv;
+}
+
 
 export function classifyPhase(phaseNum: number, label: string, phaseId?: string): string {
   if (phaseId && PHASE_ID_CATEGORY_MAP[phaseId]) return PHASE_ID_CATEGORY_MAP[phaseId];
