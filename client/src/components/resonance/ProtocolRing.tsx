@@ -1,6 +1,19 @@
 import type { RunState, PhaseState } from "./wheelTypes";
-import { CX, CY, PHASE_RING_OUTER_R, PHASE_RING_INNER_R, INNER_CORE_R, SIGIL_RADIUS } from "./wheelConfig";
+import { CX, CY, PHASE_RING_OUTER_R, PHASE_RING_INNER_R, INNER_CORE_R, SIGIL_RADIUS, isAnswerCriticalPhase } from "./wheelConfig";
 import { getPhaseAngle } from "./wheelMath";
+
+const ARC_COLOR_ANSWER = "#00e5ff";
+const ARC_COLOR_CERT = "#cfa45c";
+const ARC_GLOW_ANSWER_RGB = "0,229,255";
+const ARC_GLOW_CERT_RGB = "207,164,92";
+
+function arcColorForPhase(phaseNum: number): string {
+  return isAnswerCriticalPhase(phaseNum) ? ARC_COLOR_ANSWER : ARC_COLOR_CERT;
+}
+
+function arcGlowRgbForPhase(phaseNum: number): string {
+  return isAnswerCriticalPhase(phaseNum) ? ARC_GLOW_ANSWER_RGB : ARC_GLOW_CERT_RGB;
+}
 
 import { DiamondIndicator } from "./DiamondIndicator";
 
@@ -254,16 +267,8 @@ export function ProtocolRingOverlay({
     }
     if (leadingIdx < 0) return null;
 
-    const startA = getPhaseAngle(0, total);
     const lastNum = activePhaseNums[leadingIdx];
     const lastState = getState(lastNum);
-    const discreteEndA = lastState === "complete"
-      ? getPhaseAngle(leadingIdx + 1, total)
-      : midAngle(lastNum);
-    const endA = leadingArcAngle != null ? leadingArcAngle : discreteEndA;
-
-    const arcSpan = ((endA - startA) + 2 * Math.PI) % (2 * Math.PI);
-    const isFullCircle = arcSpan < 0.02;
 
     const trailOp = runState === "running"
       ? 0.10 + burstBoost * 0.06
@@ -273,54 +278,65 @@ export function ProtocolRingOverlay({
       : 0.30;
     const glowSize = 3 + pulseFactor * 3 + (transitionBurst ? 4 : 0);
 
-    if (isFullCircle) {
-      const edgeEndA = startA + 2 * Math.PI;
-      const edgeSpan = 0.30;
-      const edgeStartA = edgeEndA - edgeSpan;
-      const edgePath = svgArc(arcR, edgeStartA, edgeEndA);
-      return (
-        <>
-          <circle
-            cx={CX} cy={CY} r={arcR}
-            fill="none"
-            stroke="#00e5ff"
-            strokeOpacity={trailOp}
-            strokeWidth="2" />
-          <path
-            d={edgePath}
-            fill="none"
-            stroke="#00e5ff"
-            strokeOpacity={edgeOp}
-            strokeWidth={3 + pulseFactor * 1.5}
-            strokeLinecap="round"
-            style={{ filter: `drop-shadow(0 0 ${glowSize}px rgba(0,229,255,${0.75 + burstBoost}))` }} />
-        </>
-      );
+    // Discrete (snapped) end angle for the leading sweep; an externally
+    // supplied `leadingArcAngle` may override this to smoothly interpolate
+    // between phases.
+    const discreteEndA = lastState === "complete"
+      ? getPhaseAngle(leadingIdx + 1, total)
+      : midAngle(lastNum);
+    const lastSegEnd = leadingArcAngle != null ? leadingArcAngle : discreteEndA;
+
+    // Build per-phase trail segments so the trail colour shifts based on
+    // whether each swept phase is answer-critical or certification.
+    const trailSegments: { path: string; color: string; key: string }[] = [];
+    for (let i = 0; i <= leadingIdx; i++) {
+      const num = activePhaseNums[i];
+      const segStart = getPhaseAngle(i, total);
+      const isLast = i === leadingIdx;
+      const segEnd = isLast ? lastSegEnd : getPhaseAngle(i + 1, total);
+      const span = ((segEnd - segStart) + 2 * Math.PI) % (2 * Math.PI);
+      if (span < 0.001) continue;
+      trailSegments.push({
+        path: svgArc(arcR, segStart, segEnd),
+        color: arcColorForPhase(num),
+        key: `arc-trail-${num}`,
+      });
     }
 
-    const edgeSpan = Math.min(0.30, arcSpan * 0.18);
-    const edgeStartA = endA - edgeSpan;
+    // Leading edge inherits the hue of the current leading phase.
+    const edgeColor = arcColorForPhase(lastNum);
+    const edgeGlowRgb = arcGlowRgbForPhase(lastNum);
 
-    const trailPath = svgArc(arcR, startA, endA);
-    const edgePath = svgArc(arcR, edgeStartA, endA);
+    const startA = getPhaseAngle(0, total);
+    const endA = lastSegEnd;
+    const arcSpan = ((endA - startA) + 2 * Math.PI) % (2 * Math.PI);
+    const isFullCircle = arcSpan < 0.02;
+
+    const edgeEndA = isFullCircle ? startA + 2 * Math.PI : endA;
+    const edgeSpan = isFullCircle ? 0.30 : Math.min(0.30, arcSpan * 0.18);
+    const edgeStartA = edgeEndA - edgeSpan;
+    const edgePath = svgArc(arcR, edgeStartA, edgeEndA);
 
     return (
       <>
-        <path
-          d={trailPath}
-          fill="none"
-          stroke="#00e5ff"
-          strokeOpacity={trailOp}
-          strokeWidth="2"
-          strokeLinecap="round" />
+        {trailSegments.map(seg => (
+          <path
+            key={seg.key}
+            d={seg.path}
+            fill="none"
+            stroke={seg.color}
+            strokeOpacity={trailOp}
+            strokeWidth="2"
+            strokeLinecap="butt" />
+        ))}
         <path
           d={edgePath}
           fill="none"
-          stroke="#00e5ff"
+          stroke={edgeColor}
           strokeOpacity={edgeOp}
           strokeWidth={3 + pulseFactor * 1.5}
           strokeLinecap="round"
-          style={{ filter: `drop-shadow(0 0 ${glowSize}px rgba(0,229,255,${0.75 + burstBoost}))` }} />
+          style={{ filter: `drop-shadow(0 0 ${glowSize}px rgba(${edgeGlowRgb},${0.75 + burstBoost}))` }} />
       </>
     );
   })();
