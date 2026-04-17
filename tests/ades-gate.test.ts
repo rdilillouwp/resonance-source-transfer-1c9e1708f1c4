@@ -557,3 +557,175 @@ describe("ADES per-check audit log emission", () => {
     expect(mockLogSessionEvent).not.toHaveBeenCalled();
   });
 });
+
+// ── 8. Deterministic override isolation ────────────────────────────────────────
+
+describe("ADES deterministic override isolation", () => {
+  /**
+   * C2 forced fail: extractConstraints returns empty dominantConstraint.
+   *
+   * Even though the LLM validity check marks C2 as passing, the deterministic
+   * override at lines 1935-1944 of absolute-decision-enforcer.ts immediately
+   * forces C2 to fail with failureCode "C2". Because checks[c2Index].passed
+   * becomes false before the causal-dominance block (line 1947), testCausalDominance
+   * is also skipped — saving one LLM call per attempt.
+   *
+   * LLM call sequence per attempt (ADES_HARD_FAIL_CAP = 3):
+   *   1. extractConstraints  → empty dominantConstraint, all 4 layers present
+   *   2. runValidityChecks   → C2 passes from LLM (override fires after)
+   *   3. repairOutput        → only on attempts 0 and 1 (not on last attempt)
+   */
+  it("C2 forced fail: empty dominantConstraint in extractConstraints overrides LLM C2 pass to fail", async () => {
+    const makeExtractConstraintsNoDominant = (): string =>
+      JSON.stringify({
+        constraints: ["some constraint"],
+        dominantConstraint: "",
+        layers: {
+          structural: ["structural signal"],
+          emotional: ["emotional signal"],
+          legal: ["legal signal"],
+          market: ["market signal"],
+        },
+        decisionMode: "HIGH_STAKES_CONSTRAINED_DECISION",
+      });
+
+    for (let i = 0; i < ADES_HARD_FAIL_CAP; i++) {
+      mockCallModel.mockResolvedValueOnce({ output: makeExtractConstraintsNoDominant() });
+      mockCallModel.mockResolvedValueOnce({ output: makeValidityChecksPass() });
+      if (i < ADES_HARD_FAIL_CAP - 1) {
+        mockCallModel.mockResolvedValueOnce({ output: VALID_LAUNCH_OUTPUT });
+      }
+    }
+
+    const result = await runAdesEnforcement(VALID_LAUNCH_OUTPUT, FORCED_LAUNCH_PROMPT);
+
+    expect(result.enforcement.passed).toBe(false);
+    expect(result.enforcement.hardFailCap).toBe(true);
+
+    const c2Check = result.enforcement.validityChecks.find(c => c.check.startsWith("C2"));
+    expect(c2Check).toBeDefined();
+    expect(c2Check!.passed).toBe(false);
+    expect(c2Check!.failureCode).toBe("C2");
+    expect(c2Check!.reason).toMatch(/dominant constraint/i);
+  });
+
+  /**
+   * C5 forced fail: extractConstraints returns a missing constraint layer.
+   *
+   * dominantConstraint is non-empty so the C2 deterministic override does not fire.
+   * The legal layer is empty → the C5 override at lines 1963-1981 forces C5 to fail.
+   * Because C2 passes and structuredOutput.dominantConstraint is present, testCausalDominance
+   * is still called (one extra LLM call per attempt compared to the C2 forced-fail scenario).
+   *
+   * LLM call sequence per attempt:
+   *   1. extractConstraints  → dominantConstraint present, legal layer empty
+   *   2. runValidityChecks   → C5 passes from LLM (override fires after)
+   *   3. testCausalDominance → operative: true (C2 still passes)
+   *   4. repairOutput        → only on attempts 0 and 1
+   */
+  it("C5 forced fail: missing constraint layer in extractConstraints overrides LLM C5 pass to fail", async () => {
+    const makeExtractConstraintsMissingLayer = (): string =>
+      JSON.stringify({
+        constraints: ["board deadline"],
+        dominantConstraint: "board-imposed deadline",
+        layers: {
+          structural: ["structural signal"],
+          emotional: ["emotional signal"],
+          legal: [],
+          market: ["market signal"],
+        },
+        decisionMode: "HIGH_STAKES_CONSTRAINED_DECISION",
+      });
+
+    for (let i = 0; i < ADES_HARD_FAIL_CAP; i++) {
+      mockCallModel.mockResolvedValueOnce({ output: makeExtractConstraintsMissingLayer() });
+      mockCallModel.mockResolvedValueOnce({ output: makeValidityChecksPass() });
+      mockCallModel.mockResolvedValueOnce({ output: makeCausalDominancePass() });
+      if (i < ADES_HARD_FAIL_CAP - 1) {
+        mockCallModel.mockResolvedValueOnce({ output: VALID_LAUNCH_OUTPUT });
+      }
+    }
+
+    const result = await runAdesEnforcement(VALID_LAUNCH_OUTPUT, FORCED_LAUNCH_PROMPT);
+
+    expect(result.enforcement.passed).toBe(false);
+    expect(result.enforcement.hardFailCap).toBe(true);
+
+    const c5Check = result.enforcement.validityChecks.find(c => c.check.startsWith("C5"));
+    expect(c5Check).toBeDefined();
+    expect(c5Check!.passed).toBe(false);
+    expect(c5Check!.failureCode).toBe("C5");
+    expect(c5Check!.reason).toMatch(/LEGAL/);
+    expect(c5Check!.reason).toMatch(/absent/i);
+  });
+
+  /**
+   * C3 hard-fail — COMMITTED_DECISION_NOT_EXTRACTABLE.
+   *
+   * The output contains two competing DECISION headings. extractOutputFieldsForAdes
+   * detects decisionMatches > 1 and returns committedDecision: null with
+   * extractionMethod: "failed". The C3 gate at line 1998 triggers an early return
+   * (no loop retry), producing rejectionReason "COMMITTED_DECISION_NOT_EXTRACTABLE".
+   *
+   * LLM call sequence (early return after first attempt — no repairOutput):
+   *   1. extractConstraints  → passing (dominantConstraint + all 4 layers)
+   *   2. runValidityChecks   → all checks pass (C2 pass + structuredOutput.dominantConstraint)
+   *   3. testCausalDominance → operative: true
+   *   (early return — no repairOutput call)
+   */
+  it("C3 hard-fail COMMITTED_DECISION_NOT_EXTRACTABLE: two competing DECISION headings → early exit with specific payload", async () => {
+    mockCallModel.mockResolvedValueOnce({ output: makeExtractConstraintsPass() });
+    mockCallModel.mockResolvedValueOnce({ output: makeValidityChecksPass() });
+    mockCallModel.mockResolvedValueOnce({ output: makeCausalDominancePass() });
+
+    const ambiguousOutput = [
+      "DECISION: Launch now with minor safeguards.",
+      "",
+      "RATIONALE: The board deadline eliminates delay.",
+      "",
+      "DECISION: Actually cancel the launch entirely.",
+    ].join("\n");
+
+    const result = await runAdesEnforcement(ambiguousOutput, FORCED_LAUNCH_PROMPT);
+
+    expect(result.enforcement.passed).toBe(false);
+    expect(result.enforcement.rejectionReason).toBe("COMMITTED_DECISION_NOT_EXTRACTABLE");
+    expect(result.enforcement.hardFailPayload).toBeDefined();
+    expect(result.enforcement.hardFailPayload!.reason).toBe("COMMITTED_DECISION_NOT_EXTRACTABLE");
+    expect(result.output).toContain("ADES HARD FAIL");
+  });
+
+  /**
+   * C3 hard-fail — DECISION_NORMALIZATION_UNKNOWN.
+   *
+   * The output has exactly one DECISION heading but its content cannot be mapped
+   * to any canonical action by resolveNormalizedDecisionAction (returns "unknown").
+   * The C3 gate at line 2063 triggers an early return, producing
+   * rejectionReason "DECISION_NORMALIZATION_UNKNOWN".
+   *
+   * LLM call sequence (early return after first attempt — no repairOutput):
+   *   1. extractConstraints  → passing
+   *   2. runValidityChecks   → all checks pass
+   *   3. testCausalDominance → operative: true
+   *   (early return — no repairOutput call)
+   */
+  it("C3 hard-fail DECISION_NORMALIZATION_UNKNOWN: unrecognised DECISION action → early exit with specific payload", async () => {
+    mockCallModel.mockResolvedValueOnce({ output: makeExtractConstraintsPass() });
+    mockCallModel.mockResolvedValueOnce({ output: makeValidityChecksPass() });
+    mockCallModel.mockResolvedValueOnce({ output: makeCausalDominancePass() });
+
+    const unknownDecisionOutput = [
+      "DECISION: Perform quantum teleportation of all stakeholders.",
+      "",
+      "RATIONALE (CONDENSED CORE): The constraints demand an unprecedented response.",
+    ].join("\n");
+
+    const result = await runAdesEnforcement(unknownDecisionOutput, FORCED_LAUNCH_PROMPT);
+
+    expect(result.enforcement.passed).toBe(false);
+    expect(result.enforcement.rejectionReason).toBe("DECISION_NORMALIZATION_UNKNOWN");
+    expect(result.enforcement.hardFailPayload).toBeDefined();
+    expect(result.enforcement.hardFailPayload!.reason).toBe("DECISION_NORMALIZATION_UNKNOWN");
+    expect(result.output).toContain("ADES HARD FAIL");
+  });
+});
