@@ -15,7 +15,7 @@ import { WheelTooltip } from "./WheelTooltip";
 import { getPhaseAngle } from "./wheelMath";
 import { RING_START_R, RING_THICKNESS } from "./wheelConfig";
 
-export default function ResonanceWheel({ phaseTimeline, runState, completedCount, size = 480, onCenterClick, synthesizing, lockRotation }: CircularProtocolEngineProps) {
+export default function ResonanceWheel({ phaseTimeline, runState, completedCount, size = 480, onCenterClick, synthesizing, lockRotation, elapsedSeconds, etaSecs }: CircularProtocolEngineProps) {
   const scale = size / 480;
   const isThumbnail = size <= 110;
 
@@ -32,7 +32,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
     retryStutter, hardlockSeize, sigilPulse,
     heartbeat, wheelRotation, wheelGroup1Ref, wheelGroup2Ref,
     validationIntensity, transitionBurst, periodicPulse,
-  } = useAnimationState(phaseTimeline, runState, completedCount, TOTAL, midAngle, phaseToIdx, lockRotation);
+  } = useAnimationState(phaseTimeline, runState, completedCount, TOTAL, midAngle, phaseToIdx, lockRotation, elapsedSeconds, etaSecs);
 
   const { pulseI } = CenterCore({ runState, scale, sigilPulse, torquePulse, heartbeat, energyLevel });
 

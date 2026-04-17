@@ -104,7 +104,7 @@ export function useWheelState(phaseTimeline: PhaseTimelineEntry[], runState: Run
   };
 }
 
-export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState: RunState, completedCount: number, TOTAL: number, midAngle: (n: number) => number, phaseToIdx: Record<number, number>, lockRotation?: boolean) {
+export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState: RunState, completedCount: number, TOTAL: number, midAngle: (n: number) => number, phaseToIdx: Record<number, number>, lockRotation?: boolean, elapsedSeconds?: number, etaSecs?: number | "calculating" | "imminent" | null) {
   const [ignitingIdx, setIgnitingIdx] = useState<number | null>(null);
   const [handoffBurstIdx, setHandoffBurstIdx] = useState<number | null>(null);
   const prevCompletedRef = useRef<Set<number>>(new Set());
@@ -141,6 +141,12 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
   const periodicPulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const periodicIntervalRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Refs that track live timing props — read inside schedulePulse without re-triggering the effect
+  const elapsedSecondsRef = useRef<number | undefined>(elapsedSeconds);
+  const etaSecsRef = useRef<number | "calculating" | "imminent" | null | undefined>(etaSecs);
+  elapsedSecondsRef.current = elapsedSeconds;
+  etaSecsRef.current = etaSecs;
+
   useEffect(() => {
     completedCountRef.current = completedCount;
   }, [completedCount]);
@@ -173,8 +179,39 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
     }
 
     const schedulePulse = () => {
-      // Fire after 10–16 seconds, staggered so it doesn't feel mechanical
-      const delay = 10000 + Math.floor(Math.random() * 6000);
+      // ─── Pulse interval tuning ────────────────────────────────────────────────
+      // Delay is adapted from actual phase-run data available via elapsedSeconds
+      // (how long the current phase has been running) and etaSecs (time left in
+      // the whole run).  Real observed durations vary widely, so three tiers:
+      //
+      //   TIER A — phase is running long (elapsedSeconds ≥ 8s)
+      //     → pulse sooner: 3.5–6.5 s  (shows the wheel is alive during slow ops)
+      //
+      //   TIER B — run is almost done (etaSecs is "imminent" or a number < 10)
+      //     → back off: 18–26 s  (phases completing quickly; don't oversaturate)
+      //
+      //   TIER C — default / unknown timing
+      //     → standard: 10–16 s  (original stagger, feels organic)
+      //
+      // To adjust thresholds edit the numbers below; the tiers are read in order
+      // so the first match wins.
+      // ─────────────────────────────────────────────────────────────────────────
+      const elapsed = elapsedSecondsRef.current ?? 0;
+      const eta = etaSecsRef.current;
+      const nearlyDone = eta === "imminent" || (typeof eta === "number" && eta < 10);
+
+      let delay: number;
+      if (elapsed >= 8) {
+        // Phase is taking a while — pulse soon to confirm activity
+        delay = 3500 + Math.floor(Math.random() * 3000);
+      } else if (nearlyDone) {
+        // Run is almost finished — back off so we don't pulse right before completion
+        delay = 18000 + Math.floor(Math.random() * 8000);
+      } else {
+        // Standard stagger — feels mechanical if it's exactly 12 s every time
+        delay = 10000 + Math.floor(Math.random() * 6000);
+      }
+
       periodicIntervalRef.current = setTimeout(() => {
         setPeriodicPulse(true);
         if (periodicPulseTimerRef.current) clearTimeout(periodicPulseTimerRef.current);
