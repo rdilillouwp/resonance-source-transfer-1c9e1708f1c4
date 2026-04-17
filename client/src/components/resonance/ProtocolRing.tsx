@@ -219,7 +219,7 @@ export function ProtocolRingSegments({
 
 export function ProtocolRingOverlay({
   activePhaseNum, midAngle, phaseTimeline, phaseToIdx, activePhaseNums,
-  heartbeat = 0, transitionBurst = false, getState, runState,
+  heartbeat = 0, transitionBurst = false, getState, runState, leadingArcAngle,
 }: {
   activePhaseNum: number | null;
   midAngle: (n: number) => number;
@@ -230,6 +230,7 @@ export function ProtocolRingOverlay({
   transitionBurst?: boolean;
   getState?: (n: number) => PhaseState;
   runState?: RunState;
+  leadingArcAngle?: number | null;
 }) {
   const midR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2;
   const total = activePhaseNums.length || 1;
@@ -256,9 +257,10 @@ export function ProtocolRingOverlay({
     const startA = getPhaseAngle(0, total);
     const lastNum = activePhaseNums[leadingIdx];
     const lastState = getState(lastNum);
-    const endA = lastState === "complete"
+    const discreteEndA = lastState === "complete"
       ? getPhaseAngle(leadingIdx + 1, total)
       : midAngle(lastNum);
+    const endA = leadingArcAngle != null ? leadingArcAngle : discreteEndA;
 
     const arcSpan = ((endA - startA) + 2 * Math.PI) % (2 * Math.PI);
     const isFullCircle = arcSpan < 0.02;

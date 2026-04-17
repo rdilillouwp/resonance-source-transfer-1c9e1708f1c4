@@ -31,8 +31,8 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
     cogRotation, torquePulse, activeRadialTicks: activeRadialTicksState,
     retryStutter, hardlockSeize, sigilPulse,
     heartbeat, wheelRotation, wheelGroup1Ref, wheelGroup2Ref,
-    validationIntensity, transitionBurst, periodicPulse,
-  } = useAnimationState(phaseTimeline, runState, completedCount, TOTAL, midAngle, phaseToIdx, lockRotation, elapsedSeconds, etaSecs);
+    validationIntensity, transitionBurst, periodicPulse, leadingArcAngle,
+  } = useAnimationState(phaseTimeline, runState, completedCount, TOTAL, midAngle, phaseToIdx, lockRotation, elapsedSeconds, etaSecs, activePhaseNums, getState);
 
   const { pulseI } = CenterCore({ runState, scale, sigilPulse, torquePulse, heartbeat, energyLevel });
 
@@ -234,6 +234,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
               transitionBurst={transitionBurst}
               getState={getState}
               runState={runState}
+              leadingArcAngle={leadingArcAngle}
             />
           </g>
         )}

@@ -104,7 +104,7 @@ export function useWheelState(phaseTimeline: PhaseTimelineEntry[], runState: Run
   };
 }
 
-export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState: RunState, completedCount: number, TOTAL: number, midAngle: (n: number) => number, phaseToIdx: Record<number, number>, lockRotation?: boolean, elapsedSeconds?: number, etaSecs?: number | "calculating" | "imminent" | null) {
+export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState: RunState, completedCount: number, TOTAL: number, midAngle: (n: number) => number, phaseToIdx: Record<number, number>, lockRotation?: boolean, elapsedSeconds?: number, etaSecs?: number | "calculating" | "imminent" | null, activePhaseNums?: number[], getState?: (n: number) => PhaseState) {
   const [ignitingIdx, setIgnitingIdx] = useState<number | null>(null);
   const [handoffBurstIdx, setHandoffBurstIdx] = useState<number | null>(null);
   const prevCompletedRef = useRef<Set<number>>(new Set());
@@ -157,6 +157,46 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
   }, [phaseTimeline]);
 
   const [transitionBurst, setTransitionBurst] = useState(false);
+
+  // Smooth leading-arc interpolation
+  const leadingArcAngleRef = useRef<number | null>(null);
+  const leadingArcTargetRef = useRef<number | null>(null);
+  const transitionBurstRef = useRef(false);
+  const [leadingArcAngle, setLeadingArcAngle] = useState<number | null>(null);
+
+  // Mirror transitionBurst into a ref so the animation loop can read it
+  useEffect(() => { transitionBurstRef.current = transitionBurst; }, [transitionBurst]);
+
+  // Compute the target leading-arc end angle whenever the timeline changes
+  useEffect(() => {
+    const nums = activePhaseNums;
+    const gs = getState;
+    const validRunState = runState === "running" || runState === "completed" || runState === "completed_with_errors";
+    if (!nums || !gs || !validRunState) {
+      leadingArcTargetRef.current = null;
+      return;
+    }
+    const total = nums.length || 1;
+    let leadingIdx = -1;
+    for (let i = 0; i < nums.length; i++) {
+      const st = gs(nums[i]);
+      if (st === "complete" || st === "processing" || st === "retry") {
+        leadingIdx = i;
+      } else {
+        break;
+      }
+    }
+    if (leadingIdx < 0) {
+      leadingArcTargetRef.current = null;
+      return;
+    }
+    const lastNum = nums[leadingIdx];
+    const lastState = gs(lastNum);
+    const target = lastState === "complete"
+      ? getPhaseAngle(leadingIdx + 1, total)
+      : midAngle(lastNum);
+    leadingArcTargetRef.current = target;
+  }, [phaseTimeline, runState, activePhaseNums, getState, midAngle]);
 
   useEffect(() => {
     const isHardlocked = runState === "hardlocked" || runState === "hardlocked_reviewable";
@@ -271,12 +311,31 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
         if (wheelGroup1Ref.current) wheelGroup1Ref.current.setAttribute("transform", `rotate(${wDeg}, ${CX}, ${CY})`);
         if (wheelGroup2Ref.current) wheelGroup2Ref.current.setAttribute("transform", `rotate(${wDeg}, ${CX}, ${CY})`);
 
+        // Interpolate leading-arc end angle smoothly toward its target
+        const arcTarget = leadingArcTargetRef.current;
+        if (arcTarget !== null) {
+          if (leadingArcAngleRef.current === null) {
+            leadingArcAngleRef.current = arcTarget;
+          } else {
+            const arcDiff = arcTarget - leadingArcAngleRef.current;
+            if (Math.abs(arcDiff) < 0.001) {
+              leadingArcAngleRef.current = arcTarget;
+            } else {
+              const arcSpeed = transitionBurstRef.current ? 8 : 2.5;
+              leadingArcAngleRef.current += arcDiff * Math.min(1, dt * arcSpeed);
+            }
+          }
+        } else {
+          leadingArcAngleRef.current = null;
+        }
+
         frameCountRef.current++;
         if (frameCountRef.current % 2 === 0) {
           if (!cancelled) {
             setCogRotation(cogAngleRef.current);
             setHeartbeat(heartbeatRef.current);
             setWheelRotation(wheelRotationRef.current);
+            setLeadingArcAngle(leadingArcAngleRef.current);
           }
         }
 
@@ -413,5 +472,6 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
     validationIntensity,
     transitionBurst,
     periodicPulse,
+    leadingArcAngle,
   };
 }
