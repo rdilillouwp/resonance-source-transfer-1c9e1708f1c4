@@ -1,7 +1,18 @@
 import type { RunState, PhaseState } from "./wheelTypes";
 import { CX, CY, PHASE_RING_OUTER_R, PHASE_RING_INNER_R, INNER_CORE_R, SIGIL_RADIUS } from "./wheelConfig";
 import { getPhaseAngle } from "./wheelMath";
+
 import { DiamondIndicator } from "./DiamondIndicator";
+
+function svgArc(r: number, startA: number, endA: number): string {
+  const x1 = CX + r * Math.cos(startA);
+  const y1 = CY + r * Math.sin(startA);
+  const x2 = CX + r * Math.cos(endA);
+  const y2 = CY + r * Math.sin(endA);
+  const span = ((endA - startA) + 2 * Math.PI) % (2 * Math.PI);
+  const large = span > Math.PI ? 1 : 0;
+  return `M ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2}`;
+}
 
 export function ProtocolRingBorders() {
   return (
@@ -208,17 +219,114 @@ export function ProtocolRingSegments({
 
 export function ProtocolRingOverlay({
   activePhaseNum, midAngle, phaseTimeline, phaseToIdx, activePhaseNums,
+  heartbeat = 0, transitionBurst = false, getState, runState,
 }: {
   activePhaseNum: number | null;
   midAngle: (n: number) => number;
   phaseTimeline: { phaseNumber: number; state: string }[];
   phaseToIdx: Record<number, number>;
   activePhaseNums: number[];
+  heartbeat?: number;
+  transitionBurst?: boolean;
+  getState?: (n: number) => PhaseState;
+  runState?: RunState;
 }) {
   const midR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2;
+  const total = activePhaseNums.length || 1;
+
+  const arcR = PHASE_RING_INNER_R + 8;
+
+  const pulseFactor = 0.65 + Math.sin(heartbeat * 2 * Math.PI) * 0.35;
+  const burstBoost = transitionBurst ? 0.35 : 0;
+
+  const leadingArcEl = (() => {
+    if (!getState || !runState || (runState !== "running" && runState !== "completed" && runState !== "completed_with_errors")) return null;
+
+    let leadingIdx = -1;
+    for (let i = 0; i < activePhaseNums.length; i++) {
+      const st = getState(activePhaseNums[i]);
+      if (st === "complete" || st === "processing" || st === "retry") {
+        leadingIdx = i;
+      } else {
+        break;
+      }
+    }
+    if (leadingIdx < 0) return null;
+
+    const startA = getPhaseAngle(0, total);
+    const lastNum = activePhaseNums[leadingIdx];
+    const lastState = getState(lastNum);
+    const endA = lastState === "complete"
+      ? getPhaseAngle(leadingIdx + 1, total)
+      : midAngle(lastNum);
+
+    const arcSpan = ((endA - startA) + 2 * Math.PI) % (2 * Math.PI);
+    const isFullCircle = arcSpan < 0.02;
+
+    const trailOp = runState === "running"
+      ? 0.10 + burstBoost * 0.06
+      : 0.07;
+    const edgeOp = runState === "running"
+      ? 0.50 + pulseFactor * 0.28 + burstBoost
+      : 0.30;
+    const glowSize = 3 + pulseFactor * 3 + (transitionBurst ? 4 : 0);
+
+    if (isFullCircle) {
+      const edgeEndA = startA + 2 * Math.PI;
+      const edgeSpan = 0.30;
+      const edgeStartA = edgeEndA - edgeSpan;
+      const edgePath = svgArc(arcR, edgeStartA, edgeEndA);
+      return (
+        <>
+          <circle
+            cx={CX} cy={CY} r={arcR}
+            fill="none"
+            stroke="#00e5ff"
+            strokeOpacity={trailOp}
+            strokeWidth="2" />
+          <path
+            d={edgePath}
+            fill="none"
+            stroke="#00e5ff"
+            strokeOpacity={edgeOp}
+            strokeWidth={3 + pulseFactor * 1.5}
+            strokeLinecap="round"
+            style={{ filter: `drop-shadow(0 0 ${glowSize}px rgba(0,229,255,${0.75 + burstBoost}))` }} />
+        </>
+      );
+    }
+
+    const edgeSpan = Math.min(0.30, arcSpan * 0.18);
+    const edgeStartA = endA - edgeSpan;
+
+    const trailPath = svgArc(arcR, startA, endA);
+    const edgePath = svgArc(arcR, edgeStartA, endA);
+
+    return (
+      <>
+        <path
+          d={trailPath}
+          fill="none"
+          stroke="#00e5ff"
+          strokeOpacity={trailOp}
+          strokeWidth="2"
+          strokeLinecap="round" />
+        <path
+          d={edgePath}
+          fill="none"
+          stroke="#00e5ff"
+          strokeOpacity={edgeOp}
+          strokeWidth={3 + pulseFactor * 1.5}
+          strokeLinecap="round"
+          style={{ filter: `drop-shadow(0 0 ${glowSize}px rgba(0,229,255,${0.75 + burstBoost}))` }} />
+      </>
+    );
+  })();
 
   return (
     <>
+      {leadingArcEl}
+
       {activePhaseNum !== null && (() => {
         const ma = midAngle(activePhaseNum);
         return (

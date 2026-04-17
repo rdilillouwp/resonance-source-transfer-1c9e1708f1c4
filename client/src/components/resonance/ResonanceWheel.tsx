@@ -230,6 +230,10 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
               phaseTimeline={phaseTimeline}
               phaseToIdx={phaseToIdx}
               activePhaseNums={activePhaseNums}
+              heartbeat={heartbeat}
+              transitionBurst={transitionBurst}
+              getState={getState}
+              runState={runState}
             />
           </g>
         )}
