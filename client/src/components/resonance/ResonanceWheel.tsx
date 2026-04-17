@@ -1,6 +1,6 @@
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import type { CircularProtocolEngineProps } from "./wheelTypes";
-import { CX, CY, PHASE_INTERNAL_SUBTEXT, FRONT_FACING_PHASE_LABELS } from "./wheelConfig";
+import { CX, CY, PHASE_INTERNAL_SUBTEXT, FRONT_FACING_PHASE_LABELS, PHASE_STATUS_PHRASES, SIGIL_RADIUS } from "./wheelConfig";
 import { useWheelState, useAnimationState } from "./wheelState";
 import { WheelDefs } from "./WheelDefs";
 import { AtmosphereLayer, OuterSmokeEffect, PulseGradient, EnergyRing } from "./StateHalo";
@@ -54,6 +54,30 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
 
   const viewBoxPadding = Math.max(55, (outerMostR - 240) + 30);
   const viewBoxSize = 480 + viewBoxPadding * 2;
+
+  const activePhrase = runState === "running" && activePhaseNum !== null
+    ? (PHASE_STATUS_PHRASES[activePhaseNum] ?? null)
+    : null;
+
+  const [displayedPhrase, setDisplayedPhrase] = useState<string | null>(activePhrase);
+  const [phraseOpacity, setPhraseOpacity] = useState(activePhrase ? 1 : 0);
+  const phraseFadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (activePhrase === displayedPhrase) return;
+    if (phraseFadeTimerRef.current) clearTimeout(phraseFadeTimerRef.current);
+    if (activePhrase === null) {
+      setPhraseOpacity(0);
+      phraseFadeTimerRef.current = setTimeout(() => setDisplayedPhrase(null), 300);
+    } else {
+      setPhraseOpacity(0);
+      phraseFadeTimerRef.current = setTimeout(() => {
+        setDisplayedPhrase(activePhrase);
+        setPhraseOpacity(1);
+      }, 180);
+    }
+    return () => { if (phraseFadeTimerRef.current) clearTimeout(phraseFadeTimerRef.current); };
+  }, [activePhrase]);
 
   const [focusedSegment, setFocusedSegment] = useState<number>(0);
   const [tooltipInfo, setTooltipInfo] = useState<{ visible: boolean; x: number; y: number; label: string; description?: string }>({ visible: false, x: 0, y: 0, label: "" });
@@ -306,6 +330,32 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
         heartbeat={heartbeat}
         onCenterClick={onCenterClick}
       />
+
+      {!isThumbnail && displayedPhrase && (
+        <div
+          data-testid="wheel-status-phrase"
+          aria-live="polite"
+          style={{
+            position: "absolute",
+            left: "50%",
+            top: `calc(50% + ${(SIGIL_RADIUS + 14) * scale}px)`,
+            transform: "translateX(-50%)",
+            opacity: phraseOpacity,
+            transition: "opacity 0.25s ease-in-out",
+            pointerEvents: "none",
+            whiteSpace: "nowrap",
+            zIndex: 20,
+            fontFamily: "'JetBrains Mono', 'Fira Code', 'Courier New', monospace",
+            fontSize: `${Math.max(8, 10 * scale)}px`,
+            letterSpacing: "0.08em",
+            textTransform: "uppercase" as const,
+            color: "rgba(0,229,255,0.70)",
+            textShadow: "0 0 8px rgba(0,229,255,0.35)",
+          }}
+        >
+          {displayedPhrase}
+        </div>
+      )}
 
       <WheelTooltip
         visible={tooltipInfo.visible}
