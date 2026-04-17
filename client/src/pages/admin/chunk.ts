@@ -22,3 +22,4 @@ export { default as HardeningDashboard } from "./hardening";
 export { default as BenchmarkHarness } from "./benchmark-harness";
 export { default as AdminReports } from "./reports";
 export { default as IPAssessment } from "./ip-assessment";
+export { default as AdesMonitor } from "./ades-monitor";

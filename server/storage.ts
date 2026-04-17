@@ -219,6 +219,13 @@ export interface IStorage {
   updateSessionObjectiveScores(sessionId: number, scores: any): Promise<void>;
   updateSessionFinalizationStatus(sessionId: number, finalStatus: string, outputStatus: string, failureReason: string | null): Promise<void>;
   countRecentWithheldSessionsByInviteCode(inviteCodeId: number, cutoff: Date): Promise<number>;
+  getAdesMonitorData(days?: number): Promise<{
+    repeatAlerts: Array<{ id: number; sessionId: number | null; inviteCodeId: number; withholdCount: number; windowMinutes: number; createdAt: string }>;
+    inviteCodeStats: Array<{ inviteCodeId: number; code: string; label: string | null; withheldCount: number; alertCount: number }>;
+    checkFailureCounts: Array<{ check: string; count: number }>;
+    totalWithheld: number;
+    totalAlerts: number;
+  }>;
   // Task #650: Terminal Truth Contract
   persistTerminalTruthSnapshot(sessionId: number, snapshot: Record<string, unknown>): Promise<void>;
   /** Atomic conditional write: only writes if terminal_truth_snapshot IS NULL. Returns true if written, false if race. */
@@ -2233,6 +2240,133 @@ export class DatabaseStorage implements IStorage {
         ...(shouldSetStatus ? { status: finalStatus } : {}),
       })
       .where(eq(sessions.id, sessionId));
+  }
+
+  async getAdesMonitorData(days: number = 7): Promise<{
+    repeatAlerts: Array<{ id: number; sessionId: number | null; inviteCodeId: number; withholdCount: number; windowMinutes: number; createdAt: string }>;
+    inviteCodeStats: Array<{ inviteCodeId: number; code: string; label: string | null; withheldCount: number; alertCount: number }>;
+    checkFailureCounts: Array<{ check: string; count: number }>;
+    totalWithheld: number;
+    totalAlerts: number;
+  }> {
+    const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
+    // 1. Fetch repeat-trigger alert events
+    const alertRows = await db
+      .select({
+        id: auditLogs.id,
+        sessionId: auditLogs.sessionId,
+        details: auditLogs.details,
+        createdAt: auditLogs.createdAt,
+      })
+      .from(auditLogs)
+      .where(and(
+        eq(auditLogs.action, "ades_repeat_trigger_alert"),
+        gte(auditLogs.createdAt, cutoff),
+      ))
+      .orderBy(desc(auditLogs.createdAt))
+      .limit(200);
+
+    const repeatAlerts = alertRows.map(r => {
+      const d = (r.details as Record<string, unknown>) ?? {};
+      return {
+        id: r.id,
+        sessionId: r.sessionId,
+        inviteCodeId: Number(d.inviteCodeId ?? 0),
+        withholdCount: Number(d.withholdCount ?? 0),
+        windowMinutes: Number(d.windowMinutes ?? 60),
+        createdAt: r.createdAt.toISOString(),
+      };
+    });
+
+    // 2. Fetch withheld sessions by invite code
+    const withheldRows = await db
+      .select({
+        inviteCodeId: sessions.inviteCodeId,
+        withheldCount: sql<number>`COUNT(*)::int`,
+      })
+      .from(sessions)
+      .where(and(
+        eq(sessions.outputStatus, "withheld"),
+        eq(sessions.finalStatus, "knowledge_gap"),
+        gte(sessions.updatedAt, cutoff),
+        isNotNull(sessions.inviteCodeId),
+      ))
+      .groupBy(sessions.inviteCodeId);
+
+    // Fetch invite codes for the ids we have
+    const inviteCodeIds = [
+      ...new Set([
+        ...withheldRows.map(r => r.inviteCodeId!).filter(Boolean),
+        ...repeatAlerts.map(r => r.inviteCodeId).filter(Boolean),
+      ]),
+    ];
+    let codeMap: Map<number, { code: string; label: string | null }> = new Map();
+    if (inviteCodeIds.length > 0) {
+      const codeRows = await db
+        .select({ id: inviteCodes.id, code: inviteCodes.code, label: inviteCodes.label })
+        .from(inviteCodes)
+        .where(sql`${inviteCodes.id} IN (${sql.join(inviteCodeIds.map(id => sql`${id}`), sql`, `)})`);
+      for (const row of codeRows) {
+        codeMap.set(row.id, { code: row.code, label: row.label });
+      }
+    }
+
+    // Alert counts per invite code
+    const alertCountByCode: Map<number, number> = new Map();
+    for (const a of repeatAlerts) {
+      alertCountByCode.set(a.inviteCodeId, (alertCountByCode.get(a.inviteCodeId) ?? 0) + 1);
+    }
+
+    const inviteCodeStats = withheldRows.map(r => {
+      const id = r.inviteCodeId!;
+      const info = codeMap.get(id);
+      return {
+        inviteCodeId: id,
+        code: info?.code ?? `#${id}`,
+        label: info?.label ?? null,
+        withheldCount: r.withheldCount,
+        alertCount: alertCountByCode.get(id) ?? 0,
+      };
+    }).sort((a, b) => b.withheldCount - a.withheldCount);
+
+    // 3. Aggregate C1-C7 failure counts from ades_enforcement_result logs
+    const enforcementRows = await db
+      .select({ details: auditLogs.details })
+      .from(auditLogs)
+      .where(and(
+        eq(auditLogs.action, "ades_enforcement_result"),
+        gte(auditLogs.createdAt, cutoff),
+        sql`(${auditLogs.details}::jsonb->>'passed')::boolean = false`,
+      ))
+      .limit(5000);
+
+    const checkCounts: Record<string, number> = {};
+    for (const row of enforcementRows) {
+      const d = (row.details as Record<string, unknown>) ?? {};
+      const failed = d.failedChecks;
+      if (Array.isArray(failed)) {
+        for (const chk of failed) {
+          if (typeof chk === "string") {
+            checkCounts[chk] = (checkCounts[chk] ?? 0) + 1;
+          }
+        }
+      }
+    }
+
+    const ADES_CHECKS = ["C1", "C2", "C3", "C4", "C5", "C6", "C7"];
+    const checkFailureCounts = ADES_CHECKS.map(c => ({ check: c, count: checkCounts[c] ?? 0 }))
+      .sort((a, b) => b.count - a.count);
+
+    const totalWithheld = withheldRows.reduce((s, r) => s + r.withheldCount, 0);
+
+    return {
+      repeatAlerts,
+      inviteCodeStats,
+      checkFailureCounts,
+      totalWithheld,
+      totalAlerts: repeatAlerts.length,
+    };
   }
 
   async countRecentWithheldSessionsByInviteCode(inviteCodeId: number, cutoff: Date): Promise<number> {

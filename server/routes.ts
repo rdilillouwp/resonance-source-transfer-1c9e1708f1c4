@@ -4454,6 +4454,18 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/admin/ades-monitor", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const days = Math.max(1, Math.min(90, parseInt(req.query.days as string) || 7));
+      const data = await storage.getAdesMonitorData(days);
+      res.json(data);
+    } catch (err: any) {
+      logApiError(req, err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
   app.delete("/api/admin/sessions/:id", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     try {
