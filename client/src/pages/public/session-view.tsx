@@ -122,6 +122,11 @@ interface PublicSessionViewData {
     releaseStatus: "released" | "advisory_only" | "withheld";
   } | null;
   reportSummary?: string | null;
+  // Task #746: plain-language certification depth
+  certificationDepth?: "full" | "preliminary" | "none" | null;
+  certificationStatusLabel?: string | null;
+  certificationStatusDetail?: string | null;
+  certificationPendingChecks?: string[] | null;
   isAdmin?: boolean;
   adminRawOutput?: string | null;
   decisionStateAudit?: DecisionStateAudit | null;
@@ -2897,6 +2902,57 @@ export default function SessionView() {
 
             {effectiveData.status === "completed" && effectiveData.protocolOutput && (
               <DecisionBrief brief={briefData} confidence={effectiveData.trustSignals?.confidenceLevel} />
+            )}
+
+            {effectiveData.certificationStatusLabel && effectiveData.certificationDepth && effectiveData.certificationDepth !== "none" && (
+              <div
+                className="rounded-xl mb-6 px-4 py-3"
+                style={{
+                  background: effectiveData.certificationDepth === "preliminary" ? "rgba(251,191,36,0.08)" : "rgba(0,229,255,0.06)",
+                  border: effectiveData.certificationDepth === "preliminary" ? "1px solid rgba(251,191,36,0.35)" : "1px solid rgba(0,229,255,0.25)",
+                }}
+                data-testid="banner-certification-depth-session-view"
+              >
+                <div className="flex items-start gap-2.5">
+                  {effectiveData.certificationDepth === "preliminary" ? (
+                    <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" style={{ color: "rgb(251,191,36)" }} />
+                  ) : (
+                    <ShieldCheck className="w-4 h-4 mt-0.5 shrink-0" style={{ color: "rgb(0,229,255)" }} />
+                  )}
+                  <div className="flex flex-col gap-1">
+                    <div
+                      className="font-orbitron text-sm tracking-wide"
+                      style={{ color: effectiveData.certificationDepth === "preliminary" ? "rgb(251,191,36)" : "rgb(0,229,255)" }}
+                      data-testid="text-certification-status-label"
+                    >
+                      {effectiveData.certificationStatusLabel}
+                    </div>
+                    {effectiveData.certificationStatusDetail && (
+                      <div className="text-sm leading-relaxed" style={{ color: "rgba(255,255,255,0.78)" }} data-testid="text-certification-status-detail">
+                        {effectiveData.certificationStatusDetail}
+                      </div>
+                    )}
+                    {effectiveData.certificationPendingChecks && effectiveData.certificationPendingChecks.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 mt-1" data-testid="list-certification-pending-checks">
+                        {effectiveData.certificationPendingChecks.map((check) => (
+                          <span
+                            key={check}
+                            className="px-2 py-0.5 rounded-full text-xs"
+                            style={{
+                              background: "rgba(251,191,36,0.12)",
+                              border: "1px solid rgba(251,191,36,0.35)",
+                              color: "rgb(251,191,36)",
+                            }}
+                            data-testid={`chip-pending-check-${check.toLowerCase().replace(/\s+/g, "-")}`}
+                          >
+                            Pending: {check}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
             )}
 
             {effectiveData.userInput && (

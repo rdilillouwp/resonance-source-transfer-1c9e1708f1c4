@@ -115,7 +115,7 @@ import { verifyWebhookSignature, isPaypalConfigured, verifyPaypalConfiguration, 
 import { registerAuthRoutes, getAuthenticatedAccount, requireAdminAccount, checkIsAdmin, deleteAuthSession } from "./auth-routes";
 import { serializeBundleForPublic, serializeSessionViewForPublic, serializeSessionStatusForPublic, serializeObjectiveScoresForPublic, serializeReportForPublic, serializeProofPayloadForPublic, serializeComparativeAnalysisForPublic, serializeAiSummaryForPublic } from "./lib/admin-access-control/public-serializers";
 import { detectMultipleQuestions, MULTI_QUESTION_REJECTION_MESSAGE } from "./lib/system-boundary";
-import { computeReportState, computeReportStateSnapshotFirst, extractReportStateFromSnapshot, deriveAnswerQuality, deriveVerdictLabel, deriveReportSummary, normalizeOutputStatus, normalizeOutputStatusSnapshotFirst } from "./lib/runtime/report-state";
+import { computeReportState, computeReportStateSnapshotFirst, extractReportStateFromSnapshot, deriveAnswerQuality, deriveVerdictLabel, deriveReportSummary, deriveCertificationDepth, normalizeOutputStatus, normalizeOutputStatusSnapshotFirst } from "./lib/runtime/report-state";
 
 import type { Request, Response } from "express";
 
@@ -14673,6 +14673,18 @@ Be specific about content differences, not process details. Do not mention inter
         // Task #602: five separated report state fields with truth rules enforced
         reportState: statusReportState,
         reportSummary: deriveReportSummary(statusReportState),
+        // Task #746: plain-language certification depth — distinguishes "fully
+        // certified" from "preliminary — deeper review pending" so users can
+        // calibrate trust when L3/L4 cognition layers were legitimately deferred.
+        ...((): Record<string, unknown> => {
+          const d = deriveCertificationDepth(statusReportState, session.adaptiveIntelligence as Record<string, unknown> | null);
+          return {
+            certificationDepth: d.depth,
+            certificationStatusLabel: d.label,
+            certificationStatusDetail: d.detail,
+            certificationPendingChecks: d.pendingChecks,
+          };
+        })(),
         finalPublicAnswerSource: resolvedFinalPublicAnswerSource,
         finalPublicAnswerResolverVersion: resolvedFinalPublicAnswerResolverVersion,
         proof: truthRuleProof,
@@ -15214,6 +15226,17 @@ Be specific about content differences, not process details. Do not mention inter
         // Task #602: five separated report state fields with truth rules enforced (pre-computed above)
         reportState: viewReportState,
         reportSummary: deriveReportSummary(viewReportState),
+        // Task #746: plain-language certification depth — surfaces whether
+        // deeper cognition layers actually ran on this delivery.
+        ...((): Record<string, unknown> => {
+          const d = deriveCertificationDepth(viewReportState, session.adaptiveIntelligence as Record<string, unknown> | null);
+          return {
+            certificationDepth: d.depth,
+            certificationStatusLabel: d.label,
+            certificationStatusDetail: d.detail,
+            certificationPendingChecks: d.pendingChecks,
+          };
+        })(),
         finalPublicAnswerSource: resolvedFinalPublicAnswerSource,
         finalPublicAnswerResolverVersion: resolvedFinalPublicAnswerResolverVersion,
         ...(decisionStateAudit ? { decisionStateAudit } : {}),

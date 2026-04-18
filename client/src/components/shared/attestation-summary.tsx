@@ -15,6 +15,11 @@ interface AttestationSummaryProps {
   // Task #602: five separated report state fields
   reportState?: ReportState | null;
   reportSummary?: string | null;
+  // Task #746: plain-language certification depth
+  certificationDepth?: "full" | "preliminary" | "none" | null;
+  certificationStatusLabel?: string | null;
+  certificationStatusDetail?: string | null;
+  certificationPendingChecks?: string[] | null;
 }
 
 export function AttestationSummary({
@@ -30,6 +35,10 @@ export function AttestationSummary({
   mode,
   reportState,
   reportSummary,
+  certificationDepth,
+  certificationStatusLabel,
+  certificationStatusDetail,
+  certificationPendingChecks,
 }: AttestationSummaryProps) {
   const isComplete = status === "completed";
   const isHardlocked = status === "hardlocked" || status === "hardlocked_reviewable";
@@ -77,6 +86,12 @@ export function AttestationSummary({
     : rsCert === "uncertified" ? "rgba(255,191,0,0.8)"
     : "rgba(255,255,255,0.4)";
 
+  // Task #746: depth-aware color for the plain-language certification label.
+  const depthColor = certificationDepth === "full" ? "rgba(0,229,255,0.85)"
+    : certificationDepth === "preliminary" ? "rgba(255,191,0,0.85)"
+    : certificationDepth === "none" ? "hsl(var(--destructive))"
+    : "rgba(255,255,255,0.5)";
+
   const releaseColor = rsRelease === "released" ? "rgba(0,229,255,0.7)"
     : rsRelease === "advisory_only" ? "rgba(255,191,0,0.8)"
     : rsRelease === "withheld" ? "hsl(var(--destructive))"
@@ -89,6 +104,62 @@ export function AttestationSummary({
         <span className="font-orbitron text-xs tracking-[0.15em]" style={{ color: "rgba(0,229,255,0.7)" }}>Attestation Summary</span>
       </div>
       <div className="p-4 space-y-3">
+        {/* Task #746: prominent plain-language certification status banner */}
+        {certificationStatusLabel && (
+          <div
+            className="rounded-lg px-3 py-2 flex items-start gap-2"
+            style={{
+              background: certificationDepth === "full"
+                ? "rgba(0,229,255,0.06)"
+                : certificationDepth === "preliminary"
+                  ? "rgba(255,191,0,0.06)"
+                  : "rgba(239,68,68,0.05)",
+              border: `1px solid ${certificationDepth === "full"
+                ? "rgba(0,229,255,0.20)"
+                : certificationDepth === "preliminary"
+                  ? "rgba(255,191,0,0.25)"
+                  : "rgba(239,68,68,0.20)"}`,
+            }}
+            data-testid="certification-status-banner"
+          >
+            {certificationDepth === "full"
+              ? <CheckCircle className="w-4 h-4 mt-0.5 shrink-0" style={{ color: depthColor }} />
+              : <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" style={{ color: depthColor }} />}
+            <div className="min-w-0 flex-1">
+              <div
+                className="text-sm font-semibold font-mono"
+                style={{ color: depthColor }}
+                data-testid="text-certification-status-label"
+              >
+                {certificationStatusLabel}
+              </div>
+              {certificationStatusDetail && (
+                <div
+                  className="text-[11px] mt-0.5 leading-relaxed"
+                  style={{ color: "rgba(255,255,255,0.55)" }}
+                  data-testid="text-certification-status-detail"
+                >
+                  {certificationStatusDetail}
+                </div>
+              )}
+              {certificationPendingChecks && certificationPendingChecks.length > 0 && (
+                <div className="flex flex-wrap gap-1 mt-1.5" data-testid="certification-pending-checks">
+                  {certificationPendingChecks.map(check => (
+                    <span
+                      key={check}
+                      className="text-[10px] font-mono px-1.5 py-0.5 rounded"
+                      style={{ background: "rgba(255,191,0,0.10)", color: "rgba(255,191,0,0.85)", border: "1px solid rgba(255,191,0,0.20)" }}
+                      data-testid={`pending-check-${check.toLowerCase().replace(/\s+/g, "-")}`}
+                    >
+                      {check} pending
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {runId && (
             <div className="space-y-0.5">

@@ -68,6 +68,11 @@ const SESSION_VIEW_ALLOWED_KEYS = new Set([
   "failureReason",
   "reportState",
   "reportSummary",
+  // Task #746: plain-language certification depth
+  "certificationDepth",
+  "certificationStatusLabel",
+  "certificationStatusDetail",
+  "certificationPendingChecks",
   "finalPublicAnswerSource",
   "finalPublicAnswerResolverVersion",
   // Task #685: clarification notice
@@ -135,6 +140,11 @@ const SESSION_STATUS_ALLOWED_KEYS = new Set([
   "failureReason",
   "reportState",
   "reportSummary",
+  // Task #746: plain-language certification depth
+  "certificationDepth",
+  "certificationStatusLabel",
+  "certificationStatusDetail",
+  "certificationPendingChecks",
   "finalPublicAnswerSource",
   "finalPublicAnswerResolverVersion",
   "synthesisFailureReason",

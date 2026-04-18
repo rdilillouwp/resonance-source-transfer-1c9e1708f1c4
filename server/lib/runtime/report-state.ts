@@ -375,6 +375,108 @@ export function deriveVerdictLabel(
   return existingVerdictLabel || "ANALYSIS COMPLETE";
 }
 
+// ── Task #746: Plain-language certification depth ───────────────────────────
+//
+// Surfaces whether deeper cognition checks (consequence simulation, adversarial
+// review) actually ran on this session, so users can distinguish a "fully
+// certified" answer from one that was delivered while those layers were
+// legitimately deferred (e.g. lightweight cognitive tier, advisory-only on
+// non-deep route families). User-facing copy intentionally avoids protocol
+// jargon ("Layer 3", "L4 hard mode", etc.) per task spec.
+
+export type CertificationDepth = "full" | "preliminary" | "none";
+
+export interface CertificationStatusDescriptor {
+  /** Coarse bucket for downstream styling. */
+  depth: CertificationDepth;
+  /** Short plain-language label, e.g. "Fully certified" / "Preliminary — adversarial review pending". */
+  label: string;
+  /** One-sentence detail suitable for a tooltip / secondary line. */
+  detail: string;
+  /** Plain-language names of deeper checks that did not run on this session. */
+  pendingChecks: string[];
+}
+
+/**
+ * Derive a plain-language certification status descriptor from the canonical
+ * report state plus the session's adaptiveIntelligence record. Reads the
+ * `cognitiveTrustAssessment.fourLayerEnforcement` block written by the phase
+ * controller at terminal certification time to detect deferred deeper checks.
+ *
+ * Rules:
+ *   - releaseStatus = withheld           → depth = "none"  (not released)
+ *   - certificationStatus = uncertified  → depth = "none"  (not certified)
+ *   - certified, no cognitive signal     → depth = "full"  (legacy session — preserve prior trust)
+ *   - certified, deeper checks ran       → depth = "full"
+ *   - certified, deeper checks deferred  → depth = "preliminary"
+ */
+export function deriveCertificationDepth(
+  reportState: ReportStateFields,
+  adaptiveIntelligence: Record<string, unknown> | null | undefined,
+): CertificationStatusDescriptor {
+  const ai = adaptiveIntelligence || {};
+  const cogTrust = ai.cognitiveTrustAssessment as Record<string, unknown> | undefined;
+  const fourLayer = cogTrust?.fourLayerEnforcement as Record<string, unknown> | undefined;
+
+  if (reportState.releaseStatus === "withheld") {
+    return {
+      depth: "none",
+      label: "Not released",
+      detail: "Answer was withheld and is not safe to act on.",
+      pendingChecks: [],
+    };
+  }
+
+  if (reportState.certificationStatus !== "certified") {
+    const detail = reportState.answerQuality === "fail"
+      ? "Answer did not pass the quality gate."
+      : reportState.structuralIntegrity === "fail"
+        ? "Answer failed a structural integrity check."
+        : "Answer was not certified.";
+    return { depth: "none", label: "Not certified", detail, pendingChecks: [] };
+  }
+
+  // Certified path — check whether deeper cognition layers actually ran.
+  // If the cognitive trust signal is absent (legacy session or non-cognitive
+  // run), preserve prior behavior and treat certification as fully complete.
+  if (!fourLayer) {
+    return {
+      depth: "full",
+      label: "Fully certified",
+      detail: "All certification checks completed.",
+      pendingChecks: [],
+    };
+  }
+
+  const consequencePassed = fourLayer.consequenceSimComplete === true;
+  const adversarialPassed = fourLayer.adversarialHardModePassed === true;
+
+  const pending: string[] = [];
+  if (!consequencePassed) pending.push("Consequence review");
+  if (!adversarialPassed) pending.push("Adversarial review");
+
+  if (pending.length === 0) {
+    return {
+      depth: "full",
+      label: "Fully certified",
+      detail: "All certification checks completed.",
+      pendingChecks: [],
+    };
+  }
+
+  const labelSuffix = pending.length === 1
+    ? `${pending[0].toLowerCase()} pending`
+    : "deeper review pending";
+  const detail = `Answer delivered, but ${pending.map(p => p.toLowerCase()).join(" and ")} did not run on this session.`;
+
+  return {
+    depth: "preliminary",
+    label: `Preliminary — ${labelSuffix}`,
+    detail,
+    pendingChecks: pending,
+  };
+}
+
 /**
  * Convenience: derive a short human-readable summary sentence for the report.
  * Used in the "Session #81 scenario" requirement.

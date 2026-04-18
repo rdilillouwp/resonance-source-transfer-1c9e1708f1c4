@@ -2133,6 +2133,10 @@ export default function PublicHome() {
                             mode={isAdmin ? "Admin" : "Standard"}
                             reportState={status.reportState}
                             reportSummary={status.reportSummary}
+                            certificationDepth={status.certificationDepth}
+                            certificationStatusLabel={status.certificationStatusLabel}
+                            certificationStatusDetail={status.certificationStatusDetail}
+                            certificationPendingChecks={status.certificationPendingChecks}
                           />
                         </div>
                       )}

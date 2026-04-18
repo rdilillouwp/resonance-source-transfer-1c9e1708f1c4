@@ -313,6 +313,11 @@ export interface PublicStatus {
     releaseStatus: "released" | "advisory_only" | "withheld";
   } | null;
   reportSummary?: string | null;
+  // Task #746: plain-language certification depth
+  certificationDepth?: "full" | "preliminary" | "none" | null;
+  certificationStatusLabel?: string | null;
+  certificationStatusDetail?: string | null;
+  certificationPendingChecks?: string[] | null;
   // Task #672: Hard withhold enforcement
   terminalClass?: string | null;
   isHardWithheld?: boolean | null;
