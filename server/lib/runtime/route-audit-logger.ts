@@ -1,4 +1,10 @@
 // ═══════════════════════════════════════════════════════════════════════════
+// GOVERNOR HELPER — route-audit-logger (Task #607, consolidated under Task #759)
+//
+// Pure logging helper. Records per-phase routing trace entries and
+// contamination summaries on behalf of the Governor (execution-governor.ts).
+// Makes no routing decisions of its own.
+// ───────────────────────────────────────────────────────────────────────────
 // ROUTE AUDIT LOGGER — Task #607
 //
 // For every phase execution trace entry, records:

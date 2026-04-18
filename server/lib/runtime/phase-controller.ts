@@ -1,3 +1,13 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// PHASE CONTROLLER — runtime execution loop (NOT a routing authority).
+//
+// Task #759: This module owns session lifecycle and per-phase execution.
+// It CONSUMES routing decisions from execution-governor.ts (the sole
+// routing authority); it does not produce them. Any code in this file
+// that touches phase-skip, route adaptation, or tier classification is
+// delegating to the Governor.
+// ═══════════════════════════════════════════════════════════════════════════
+
 import { storage } from "../../storage";
 import { snapshotEvents } from "./snapshot-events";
 import { resolveFinalPublicAnswer, FINAL_ANSWER_RESOLVER_VERSION } from "./final-answer-resolver";

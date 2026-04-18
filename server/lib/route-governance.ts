@@ -1,3 +1,20 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// GOVERNOR HELPER — route-governance (static data, Task #759 consolidation)
+//
+// NOT a routing authority despite the filename. This file contains only
+// static data and pure helper functions: complexity-tier types, protected
+// category signal tables, route phase mappings, scoring profiles,
+// integrity-score and certification-label utilities.
+//
+// The sole routing authority is server/lib/runtime/execution-governor.ts.
+// "Governance" in the filename is legacy naming retained for backward
+// compatibility (depth-calibration.ts and routes.ts still import from
+// this path). Do not add routing-decision logic here.
+//
+// FILENAME DEPRECATED — RENAME TARGET: 2026-07-01 (tracked by
+// follow-up #815). Will become route-static-config.ts.
+// ═══════════════════════════════════════════════════════════════════════════
+
 export type ComplexityTier = "express" | "low-depth" | "standard" | "deep";
 export type RouteProfile = "full" | "creative" | "analysis" | "psych" | "express";
 

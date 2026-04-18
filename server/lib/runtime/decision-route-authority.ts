@@ -1,3 +1,22 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// GOVERNOR HELPER — decision-route-authority
+//
+// Task #759: This is NOT a routing authority. The sole routing authority
+// is execution-governor.ts. This module is a pure helper that:
+//   1. Classifies user input as decision vs. non-decision (regex signals).
+//   2. Enforces the decision phase route (filters phases by family,
+//      ensures DECISION_CORE_PHASES are present).
+//   3. Validates decision-route compliance and locked-output presence.
+//
+// All call sites must invoke this only through the Governor (see
+// execution-governor.governorDetectRoute). The "Authority" suffix in the
+// filename is legacy naming retained for backward compatibility; do not
+// add new "authority" semantics here.
+//
+// FILENAME DEPRECATED — RENAME TARGET: 2026-07-01 (tracked by
+// follow-up #815). Will become decision-input-classifier.ts.
+// ═══════════════════════════════════════════════════════════════════════════
+
 import { logSessionEvent } from "./audit-logger";
 import { readFileSync } from "fs";
 import { join } from "path";

@@ -1,3 +1,18 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// GOVERNOR HELPER — cognitive-router
+//
+// Task #759: NOT a routing authority. Pure helper called by the Governor
+// (execution-governor.ts). Given a GovernorTier and the user input, it
+// returns the cognitive intensity profile (bypass / lightweight / standard
+// / full) and which cognitive layers are required.
+//
+// "Router" in the filename refers to cognitive-layer routing, not phase
+// routing. Phase routing lives exclusively in the Governor.
+//
+// FILENAME DEPRECATED — RENAME TARGET: 2026-07-01 (tracked by
+// follow-up #815). Will become cognitive-intensity-selector.ts.
+// ═══════════════════════════════════════════════════════════════════════════
+
 import type { GovernorTier } from "./execution-governor";
 
 export type CognitiveTier = "bypass" | "lightweight" | "standard" | "full";

@@ -1,4 +1,16 @@
 // ═══════════════════════════════════════════════════════════════════════════
+// GOVERNOR HELPER — route-families (Task #607, consolidated under Task #759)
+//
+// NOT a routing authority. Pure classification helper called by the
+// Governor (execution-governor.ts). Defines the five locked route
+// families and their allowed/excluded phase categories. The Governor
+// invokes classifyRouteFamily() once per session and uses the result to
+// drive contamination checks; it does not delegate routing decisions
+// to this module.
+//
+// FILENAME DEPRECATED — RENAME TARGET: 2026-07-01 (tracked by
+// follow-up #815). Will become route-family-classifier.ts.
+// ───────────────────────────────────────────────────────────────────────────
 // ROUTE FAMILIES — Task #607
 //
 // Defines the five locked route families and implements deterministic

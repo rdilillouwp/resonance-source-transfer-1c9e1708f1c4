@@ -1,3 +1,35 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// EXECUTION GOVERNOR — SOLE ROUTING AND EXECUTION AUTHORITY
+//
+// Task #759: This module is the single Governor. All routing, tier
+// classification, phase-skip, route adaptation, and budget decisions are
+// made here. No other module may claim routing authority.
+//
+// Helpers used by the Governor (each documented as "GOVERNOR HELPER" in
+// its header):
+//   - decision-route-authority.ts  → decision-input classification + decision
+//                                    phase-route enforcement (helper rules)
+//   - route-families.ts            → 5-family route classification +
+//                                    contamination rules
+//   - cognitive-router.ts          → maps GovernorTier → cognitive intensity
+//   - route-audit-logger.ts        → records per-phase routing trace
+//   - server/lib/route-governance.ts → static route constants, scoring,
+//                                      protected-category tables (pure data)
+//
+// phase-controller.ts is the runtime execution loop; it consumes Governor
+// decisions but does not make them.
+//
+// Legacy delegate registration (registerLegacyRouteDelegates) is a
+// backward-compat shim that wraps three legacy routing helpers
+// (detectPhaseRoute / evaluateRouteAdaptation / applyRouteAdaptation)
+// inside the Governor. These are not competing authorities — they are
+// internal helpers the Governor calls.
+//
+// DEPRECATED — REMOVAL TARGET: 2026-07-01. Tracked by follow-up #814.
+// All new call sites must use governorDetectRoute / authorizeRouteAdaptation
+// directly and must not depend on the legacy delegate slots.
+// ═══════════════════════════════════════════════════════════════════════════
+
 import type { DecisionState } from "./decision-state";
 import { evaluateSufficiency, evaluateTerminalExit, isPsychEligibleInput, isEnhancingPhase } from "./sufficiency-gate";
 import { logSessionEvent, logTelemetryEvent } from "./audit-logger";
@@ -34,6 +66,13 @@ let _legacyDetect: LegacyDetectPhaseRoute | null = null;
 let _legacyAdapt: LegacyEvaluateRouteAdaptation | null = null;
 let _legacyApply: LegacyApplyRouteAdaptation | null = null;
 
+/**
+ * @deprecated REMOVAL TARGET: 2026-07-01 (tracked by follow-up #814).
+ * Backward-compat shim that wires three legacy routing helpers into the
+ * Governor's internal slots. New code must call Governor APIs directly
+ * (governorDetectRoute, authorizeRouteAdaptation) and must not register
+ * additional delegates here.
+ */
 export function registerLegacyRouteDelegates(
   detect: LegacyDetectPhaseRoute,
   adapt: LegacyEvaluateRouteAdaptation,
@@ -42,7 +81,7 @@ export function registerLegacyRouteDelegates(
   _legacyDetect = detect;
   _legacyAdapt = adapt;
   _legacyApply = apply;
-  console.log("[GOVERNOR] Active. Governor wraps three legacy routing helpers it delegates to internally: detectPhaseRoute, evaluateRouteAdaptation, applyRouteAdaptation (kept for backward compatibility, scheduled for removal — see follow-up task).");
+  console.log("[GOVERNOR] Active — sole routing authority. Internal helpers wrapped (deprecated, scheduled for removal): detectPhaseRoute, evaluateRouteAdaptation, applyRouteAdaptation.");
 }
 
 export type GovernorTier = "LOW" | "MEDIUM" | "HIGH";
