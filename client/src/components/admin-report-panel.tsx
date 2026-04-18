@@ -100,6 +100,11 @@ export interface AdminSessionData {
     releaseStatus: "released" | "advisory_only" | "withheld";
   } | null;
   reportSummary?: string | null;
+  // Task #747: plain-language certification depth (mirrors on-screen Attestation Summary)
+  certificationDepth?: "full" | "preliminary" | "none" | null;
+  certificationStatusLabel?: string | null;
+  certificationStatusDetail?: string | null;
+  certificationPendingChecks?: string[] | null;
   decisionStateAudit?: DecisionStateAudit | null;
   decisionConvergence?: {
     status: "ok" | "failed";
@@ -783,8 +788,69 @@ function Section8Certification({ data }: { data: AdminSessionData }) {
     : rs?.releaseStatus === "withheld" ? "rgba(239,68,68,0.85)"
     : "rgba(255,255,255,0.5)";
 
+  // Task #747: plain-language certification depth banner — mirrors on-screen Attestation Summary.
+  const certDepth = data.certificationDepth;
+  const certLabel = data.certificationStatusLabel;
+  const certDetail = data.certificationStatusDetail;
+  const certPending = data.certificationPendingChecks ?? [];
+  const depthAccent = certDepth === "full" ? "rgba(0,229,255,0.85)"
+    : certDepth === "preliminary" ? "rgba(255,191,0,0.85)"
+    : certDepth === "none" ? "rgba(239,68,68,0.85)"
+    : "rgba(255,255,255,0.5)";
+  const depthBg = certDepth === "full" ? "rgba(0,229,255,0.06)"
+    : certDepth === "preliminary" ? "rgba(255,191,0,0.06)"
+    : certDepth === "none" ? "rgba(239,68,68,0.05)"
+    : "rgba(255,255,255,0.02)";
+  const depthBorder = certDepth === "full" ? "rgba(0,229,255,0.20)"
+    : certDepth === "preliminary" ? "rgba(255,191,0,0.25)"
+    : certDepth === "none" ? "rgba(239,68,68,0.20)"
+    : "rgba(255,255,255,0.08)";
+
   return (
     <AdminSection icon={Shield} title="System Validation / Certification" subtitle="Full certification data and quality gate results" testId="admin-section-8-certification">
+      {certLabel && (
+        <div
+          className="rounded-lg px-3 py-2 flex items-start gap-2 mb-4"
+          style={{ background: depthBg, border: `1px solid ${depthBorder}` }}
+          data-testid="admin-certification-status-banner"
+        >
+          {certDepth === "full"
+            ? <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" style={{ color: depthAccent }} />
+            : <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" style={{ color: depthAccent }} />}
+          <div className="min-w-0 flex-1">
+            <div
+              className="text-sm font-semibold font-mono"
+              style={{ color: depthAccent }}
+              data-testid="admin-text-certification-status-label"
+            >
+              {certLabel}
+            </div>
+            {certDetail && (
+              <div
+                className="text-[11px] mt-0.5 leading-relaxed"
+                style={{ color: "rgba(255,255,255,0.55)" }}
+                data-testid="admin-text-certification-status-detail"
+              >
+                {certDetail}
+              </div>
+            )}
+            {certPending.length > 0 && (
+              <div className="flex flex-wrap gap-1 mt-1.5" data-testid="admin-certification-pending-checks">
+                {certPending.map(check => (
+                  <span
+                    key={check}
+                    className="text-[10px] font-mono px-1.5 py-0.5 rounded"
+                    style={{ background: "rgba(255,191,0,0.10)", color: "rgba(255,191,0,0.85)", border: "1px solid rgba(255,191,0,0.20)" }}
+                    data-testid={`admin-pending-check-${check.toLowerCase().replace(/\s+/g, "-")}`}
+                  >
+                    {check} pending
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
         <div className="rounded-lg px-3 py-2.5" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.12)" }}>
           <div className="text-[10px] uppercase tracking-widest mb-0.5" style={{ color: "rgba(255,255,255,0.35)" }}>Completion Score</div>

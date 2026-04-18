@@ -246,6 +246,11 @@ export interface FullRunReport {
     withholdReasonCode: string | null;
     withholdReasonDetail: string | null;
     phaseCompletionRatio: number | null;
+    // Task #747: plain-language certification depth for exported reports
+    certificationDepth: "full" | "preliminary" | "none" | null;
+    certificationStatusLabel: string | null;
+    certificationStatusDetail: string | null;
+    certificationPendingChecks: string[] | null;
   };
   protocolOutput: FullRunReportProtocolOutput;
   executionTrace: FullRunReportTraceEntry[];
@@ -549,6 +554,11 @@ export function buildFullRunReport(params: {
       withholdReasonCode: status?.withholdReasonCode ?? null,
       withholdReasonDetail: status?.withholdReasonDetail ?? null,
       phaseCompletionRatio: status?.phaseCompletionRatio ?? null,
+      // Task #747: surface plain-language certification depth in exports
+      certificationDepth: status?.certificationDepth ?? null,
+      certificationStatusLabel: status?.certificationStatusLabel ?? null,
+      certificationStatusDetail: status?.certificationStatusDetail ?? null,
+      certificationPendingChecks: status?.certificationPendingChecks ?? null,
     },
     protocolOutput,
     executionTrace,
@@ -607,6 +617,23 @@ export function buildTxtFromReport(report: FullRunReport): string {
   if (report.sessionMetadata.qualityGatePassed !== null) lines.push(`Quality Gate:      ${report.sessionMetadata.qualityGatePassed ? "PASS" : "FAIL"}`);
   if (report.sessionMetadata.outputStatus) lines.push(`Output Status:     ${report.sessionMetadata.outputStatus.toUpperCase()}`);
   lines.push("");
+
+  // ── Certification Status (Task #747) ───────────────────────────────────────
+  // Plain-language certification depth: "Fully certified" vs "Preliminary — …"
+  // vs "Not certified", with optional pending-checks line.
+  if (report.sessionMetadata.certificationStatusLabel) {
+    lines.push("=== CERTIFICATION STATUS ===");
+    lines.push("");
+    lines.push(report.sessionMetadata.certificationStatusLabel);
+    if (report.sessionMetadata.certificationStatusDetail) {
+      lines.push(report.sessionMetadata.certificationStatusDetail);
+    }
+    const pending = report.sessionMetadata.certificationPendingChecks;
+    if (pending && pending.length > 0) {
+      lines.push(`Pending checks: ${pending.join(", ")}`);
+    }
+    lines.push("");
+  }
 
   // ── User Input ─────────────────────────────────────────────────────────────
   lines.push("=== USER INPUT ===");

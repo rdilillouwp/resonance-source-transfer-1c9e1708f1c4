@@ -440,6 +440,53 @@ export function exportFullRunPdf(report: FullRunReport): void {
 
   y += Math.ceil(metaCells.length / 4) * (cellH + 2) + 5;
 
+  // ── Certification Status (Task #747) ────────────────────────────────────────
+  // Plain-language certification depth — mirrors the on-screen Attestation Summary
+  // banner: "Fully certified" / "Preliminary — adversarial review pending" / "Not certified".
+  const certLabel = report.sessionMetadata.certificationStatusLabel;
+  if (certLabel) {
+    const depth = report.sessionMetadata.certificationDepth;
+    const detail = report.sessionMetadata.certificationStatusDetail;
+    const pending = report.sessionMetadata.certificationPendingChecks ?? [];
+    const accent: [number,number,number] =
+      depth === "full" ? C.CYAN
+      : depth === "preliminary" ? C.YELLOW
+      : depth === "none" ? C.RED
+      : C.TEXT_MUTED;
+
+    const detailLines = detail ? doc.splitTextToSize(detail, CONTENT_W - 8) : [];
+    const pendingText = pending.length > 0 ? `Pending checks: ${pending.join(", ")}` : "";
+    const pendingLines = pendingText ? doc.splitTextToSize(pendingText, CONTENT_W - 8) : [];
+    const bannerH = 8 + (detailLines.length * 4.2) + (pendingLines.length * 4.2) + 4;
+
+    y = checkPageBreak(doc, y, bannerH + 6);
+    setFill(doc, C.PANEL_ALT);
+    setDraw(doc, accent);
+    doc.setLineWidth(0.4);
+    doc.roundedRect(MARGIN, y, CONTENT_W, bannerH, 1.5, 1.5, "FD");
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9);
+    setTextColor(doc, accent);
+    doc.text(certLabel, MARGIN + 4, y + 6);
+
+    let cy = y + 11;
+    if (detailLines.length > 0) {
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7.5);
+      setTextColor(doc, C.TEXT_MUTED);
+      doc.text(detailLines, MARGIN + 4, cy);
+      cy += detailLines.length * 4.2;
+    }
+    if (pendingLines.length > 0) {
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7.5);
+      setTextColor(doc, C.YELLOW);
+      doc.text(pendingLines, MARGIN + 4, cy);
+    }
+    y += bannerH + 5;
+  }
+
   // ── User Prompt ──────────────────────────────────────────────────────────────
   if (report.sessionMetadata.prompt) {
     y = checkPageBreak(doc, y, 30);
