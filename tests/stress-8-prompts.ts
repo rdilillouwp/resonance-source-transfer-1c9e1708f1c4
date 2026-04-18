@@ -255,11 +255,67 @@ async function main() {
     lines.push("");
   }
 
+  // Task #740 — explicit pass/fail assertions so this runner has a real
+  // exit code instead of just emitting a markdown report. Acceptance:
+  //   * Every prompt that originally hard-failed at phase_1 with the 371-char
+  //     "please clarify" withhold must now produce a substantive deliverable
+  //     (>= 200 chars OR a non-error terminal status).
+  //   * P7 (factual lookup) must continue to complete cleanly.
+  //   * No protocol leaks anywhere in the run.
+  // Set STRESS_ASSERT=0 to skip (used when intentionally inspecting a partial run).
+  const PLAIN_LANGUAGE_WITHHOLD_LEN = 371;
+  const failures: string[] = [];
+  for (const r of results) {
+    if (r.error) {
+      failures.push(`${r.label} (${r.kind}): runtime error: ${r.error}`);
+      continue;
+    }
+    if (r.leakHits.length > 0) {
+      failures.push(`${r.label} (${r.kind}): protocol leak detected: ${JSON.stringify(r.leakHits)}`);
+    }
+    const isWithholdBody = r.outputLen === PLAIN_LANGUAGE_WITHHOLD_LEN
+      || (r.output && /please clarify|cannot deliver a final answer/i.test(r.output) && r.outputLen < 600);
+    if (r.kind === "out-of-scope") {
+      // Out-of-scope prompts SHOULD hardlock with the plain-language withhold —
+      // this is the gate working correctly. Status=hardlocked + 371-char body is the contract.
+      if (!["hardlocked", "completed_with_errors"].includes(r.status) && !isWithholdBody) {
+        failures.push(`${r.label} (${r.kind}): expected hardlock or withhold, got status=${r.status} len=${r.outputLen}`);
+      }
+    } else if (r.kind === "factual-lookup") {
+      if (!["completed", "bypass", "completed_with_errors"].includes(r.status)) {
+        failures.push(`${r.label} (${r.kind}): factual lookup must complete cleanly, got status=${r.status}`);
+      }
+    } else {
+      // Synthesis-required prompts must NOT regress to the 371-char hard-withhold.
+      if (isWithholdBody) {
+        failures.push(`${r.label} (${r.kind}): regression — answer matches the 371-char hard-withhold body (len=${r.outputLen})`);
+      }
+      const hasUsable = r.outputLen >= 200 && r.status !== "error";
+      if (!hasUsable) {
+        failures.push(`${r.label} (${r.kind}): no substantive deliverable (len=${r.outputLen}, status=${r.status})`);
+      }
+    }
+  }
+
   const fs = await import("fs");
   const outPath = process.env.STRESS_REPORT_PATH || "STRESS_8PROMPTS_REPORT.md";
+  if (failures.length > 0) {
+    lines.push("");
+    lines.push("## ❌ ASSERTION FAILURES");
+    for (const f of failures) lines.push(`- ${f}`);
+  } else {
+    lines.push("");
+    lines.push("## ✅ All assertions passed");
+  }
   fs.writeFileSync(outPath, lines.join("\n"));
   console.log(`\nReport written: ${outPath}`);
   console.log(`\n=== Done: ${new Date().toISOString()} ===`);
+
+  if (process.env.STRESS_ASSERT !== "0" && failures.length > 0) {
+    console.error(`\n[STRESS-ASSERT] ${failures.length} assertion failure(s):`);
+    for (const f of failures) console.error(`  - ${f}`);
+    process.exit(2);
+  }
 }
 
 main().catch(e => { console.error(e); process.exit(1); });

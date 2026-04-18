@@ -44,6 +44,15 @@ import { PLAIN_LANGUAGE_WITHHOLD_MESSAGE, buildWithholdArtifact } from "./ades-c
 import { getHardWithholdState, PHASE_COMPLETION_THRESHOLD } from "./hard-withhold-utils";
 import { canonicalizeDominantConstraint } from "./synthesis-correction-layer";
 import { routeCognitiveIntensity, shouldBypassCognitiveLayer, type CognitiveRouterResult } from "./cognitive-router";
+import {
+  evaluatePhaseEntryContract,
+  evaluateTerminalCertificationContract,
+  summarizePhaseEntryContract,
+  summarizeTerminalContract,
+  normalizeTerminalSessionStatus,
+  writeCanonicalTerminalStatus,
+  type LayerPresence,
+} from "./four-layer-contract";
 import { buildProblemModel, formatProblemModelForContext, type ProblemModel } from "./cognitive-model-builder";
 import { generateHypotheses, formatHypothesesForContext, type HypothesisGenerationResult } from "./hypothesis-generator";
 import { runAdversarialChallenge, formatAdversarialResultForContext, type AdversarialChallengeResult } from "./adversarial-challenge";
@@ -326,7 +335,12 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
         decisionOverrideFamilyIntegrityPassed: false,
         duplicateSynthesisInvocations,
       });
-      await storage.updateSessionStatus(sessionId, "failed", -1);
+      await writeCanonicalTerminalStatus({
+        sessionId,
+        reason: "infrastructure_failure",
+        inputs: { hasDeliverable: false, hardWithheld: false, certificationBlocked: false, infrastructureFailed: true },
+        storage,
+      });
       if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
       return { ecpeSummary: null, integrityBreached: true };
     }
@@ -445,7 +459,12 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
       // single canonical "hardlocked" state for hard-withheld outcomes. The
       // isHardWithheld flag on adaptiveIntelligence remains the authoritative
       // classifier for UI panel selection.
-      await storage.updateSessionStatus(sessionId, "hardlocked", -1);
+      await writeCanonicalTerminalStatus({
+        sessionId,
+        reason: "hard_withhold",
+        inputs: { hasDeliverable: false, hardWithheld: true, certificationBlocked: false, infrastructureFailed: false },
+        storage,
+      });
       if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
       return { ecpeSummary: null };
     }
@@ -780,11 +799,62 @@ Return ONLY the question text, nothing else.`,
 
         const cappedPenalty = Math.min(cogTrustPenalty, 50);
 
+        // Task #740 — Terminal four-layer certification contract.
+        // Now (post-synthesis, all cognition products had a chance to land)
+        // is when full four-layer enforcement is meaningful. Deep-reasoning
+        // routes require all four; factual / research / symbolic-creative
+        // routes can certify with L1+L2 and treat L3/L4 as advisory.
+        const terminalRouteFamily = ((cogFinalAI.lockedRouteFamily as string | undefined)
+          || (cogFinalAI.routeFamily as string | undefined)
+          || "unclassified") as Parameters<typeof evaluateTerminalCertificationContract>[0]["routeFamily"];
+        const terminalEpistemicGrounding = cogFinalAI.epistemicGrounding as Record<string, unknown> | undefined;
+        const terminalContract = evaluateTerminalCertificationContract({
+          routeFamily: terminalRouteFamily,
+          presence: {
+            layer1Present: !!terminalEpistemicGrounding?.epistemicGroundingPassed,
+            layer1Detail: terminalEpistemicGrounding ? `passed=${terminalEpistemicGrounding.epistemicGroundingPassed}` : "no grounding artifact",
+            layer2Present: !!finalKnowledgeConfidence?.certification_eligible,
+            layer2Detail: finalKnowledgeConfidence ? `certEligible=${finalKnowledgeConfidence.certification_eligible}` : "no knowledge confidence artifact",
+            layer3Present: !!finalConsequenceSim && finalConsequenceSim.status === "complete",
+            layer3Failed: finalConsequenceSim?.status === "failed",
+            layer3Detail: finalConsequenceSim ? `status=${finalConsequenceSim.status}` : "no consequence simulation artifact",
+            layer4Present: !!finalAdversarial?.multiAngleResult?.all_attack_types_present
+              && (finalAdversarial?.survivesChallenge ?? false)
+              && !(finalAdversarial?.multiAngleResult?.forbids_single_selection ?? false),
+            layer4Failed: !!(finalAdversarial?.multiAngleResult?.error),
+            layer4Detail: finalAdversarial?.multiAngleResult ? `survives=${finalAdversarial.survivesChallenge} all_present=${finalAdversarial.multiAngleResult.all_attack_types_present} forbids_single=${finalAdversarial.multiAngleResult.forbids_single_selection}` : "no adversarial artifact",
+          },
+        });
+        if (!terminalContract.certificationEligible) {
+          for (const ev of terminalContract.missingForCertification) {
+            cogTrustDegradations.push(`Terminal certification: ${ev.layerLabel} required for route family ${terminalRouteFamily} but not satisfied`);
+          }
+          cogCertificationBlocked = true;
+        }
+        console.log(`[FOUR-LAYER-ENFORCEMENT][TERMINAL] Session ${sessionId}: ${summarizeTerminalContract(terminalContract)}`);
+        await storage.createAuditLog({
+          sessionId,
+          action: terminalContract.certificationEligible ? "terminal_certification_eligible" : "terminal_certification_blocked",
+          details: {
+            routeFamily: terminalRouteFamily,
+            certificationEligible: terminalContract.certificationEligible,
+            missingLayers: terminalContract.missingForCertification.map(e => e.layerLabel),
+            evaluations: terminalContract.evaluations.map(e => ({ layer: e.layer, expectation: e.expectation, status: e.status })),
+          },
+        }).catch(() => {});
+
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          terminalCertificationContract: {
+            routeFamily: terminalRouteFamily,
+            certificationEligible: terminalContract.certificationEligible,
+            missingLayers: terminalContract.missingForCertification.map(e => e.layerLabel),
+            evaluations: terminalContract.evaluations,
+            evaluatedAt: Date.now(),
+          },
           cognitiveTrustAssessment: {
             degradations: cogTrustDegradations,
             trustPenalty: cappedPenalty,
-            certificationEligible: !cogCertificationBlocked && (finalUncertaintyMap?.certificationEligible ?? true),
+            certificationEligible: !cogCertificationBlocked && (finalUncertaintyMap?.certificationEligible ?? true) && terminalContract.certificationEligible,
             certificationBlocked: cogCertificationBlocked,
             overallCertainty: finalUncertaintyMap?.overallCertaintyScore ?? null,
             adversarialSurvived: finalAdversarial?.survivesChallenge ?? null,
@@ -1434,7 +1504,12 @@ Return ONLY the question text, nothing else.`,
           const preSynthErrMsg = preSynthErr instanceof Error ? preSynthErr.message : String(preSynthErr);
           console.error(`[PRE-SYNTHESIS] Session ${sessionId}: Pre-synthesis enforcement HARD FAIL:`, preSynthErrMsg);
           await logSessionEvent(sessionId, "pre_synthesis_enforcement_exception_hard_fail", { error: preSynthErrMsg });
-          await storage.updateSessionStatus(sessionId, "failed", -1);
+          await writeCanonicalTerminalStatus({
+            sessionId,
+            reason: "infrastructure_failure",
+            inputs: { hasDeliverable: false, hardWithheld: false, certificationBlocked: false, infrastructureFailed: true },
+            storage,
+          });
           if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
           return { ecpeSummary: null };
         }
@@ -2360,7 +2435,12 @@ Return ONLY the question text, nothing else.`,
         resolvedAt: new Date().toISOString(),
       },
     });
-    await storage.updateSessionStatus(sessionId, "failed", -1);
+    await writeCanonicalTerminalStatus({
+      sessionId,
+      reason: "infrastructure_failure",
+      inputs: { hasDeliverable: false, hardWithheld: false, certificationBlocked: false, infrastructureFailed: true },
+      storage,
+    });
     await logSessionEvent(sessionId, "delivery_gate_failed_structural", {
       reason: deliveryGateResult.structuralFailureReason,
       warnings: deliveryGateResult.warnings,
@@ -2524,7 +2604,30 @@ Return ONLY the question text, nothing else.`,
   // but PERSISTENCE is deferred to the IIFE as the absolute final write-affecting step.
   // Ordering: snapshotStatus="pending" → session="completed" → snapshot build → IIFE advisory
   //           writes → snapshot persisted (LAST WRITE).
-  await storage.updateSessionStatus(sessionId, "completed", -1);
+  //
+  // Task #740: Route the terminal status through normalizeTerminalSessionStatus
+  // so that equivalent outcomes (hard withhold, certification block, clean
+  // delivery) resolve to a consistent canonical sessions.status regardless of
+  // which gate produced the outcome.
+  const normalizerAI = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> | undefined;
+  const normalizerCogTrust = normalizerAI?.cognitiveTrustAssessment as Record<string, unknown> | undefined;
+  const normalizerTerminalContract = normalizerAI?.terminalCertificationContract as Record<string, unknown> | undefined;
+  const certificationBlockedNow = (normalizerCogTrust?.certificationBlocked === true)
+    || (normalizerTerminalContract && normalizerTerminalContract.certificationEligible === false);
+  const isHardWithheldNow = resolverFiredIntegrityGate
+    || resolvedAnswer.finalPublicAnswerSource === "withhold_message";
+  const canonicalTerminalStatus = await writeCanonicalTerminalStatus({
+    sessionId,
+    reason: "clean_completion",
+    inputs: {
+      hasDeliverable: (finalPublicAnswer && finalPublicAnswer.length > 0) || (deliverySession?.synthesizedOutput?.length ?? 0) > 0,
+      hardWithheld: !!isHardWithheldNow,
+      certificationBlocked: !!certificationBlockedNow,
+      infrastructureFailed: false,
+    },
+    storage,
+    phaseIndex: -1,
+  });
 
   let snapshotForIife: import("./terminal-truth-snapshot").TerminalTruthSnapshot | null = null;
   // Tracks whether ForbiddenStateError was already handled so the IIFE skips snapshot creation.
@@ -3816,7 +3919,16 @@ async function advanceSessionInner(
         allowedFamilies: [...DECISION_OVERRIDE_ALLOWED_FAMILIES],
         routeProfile: sessionRouteProfile,
       });
-      await storage.updateSessionStatus(sessionId, "failed", currentPhaseIndex);
+      // Task #740 (review comment): decision-override family breach is a
+      // gate-blocked outcome (not an infra crash); canonical status must be
+      // "hardlocked" so DB status agrees with returned hardlocked=true flag.
+      await writeCanonicalTerminalStatus({
+        sessionId,
+        reason: "hard_withhold",
+        inputs: { hasDeliverable: false, hardWithheld: true, certificationBlocked: false, infrastructureFailed: false },
+        storage,
+        phaseIndex: currentPhaseIndex,
+      });
       return {
         success: false,
         hardlocked: true,
@@ -4152,37 +4264,88 @@ async function advanceSessionInner(
 
         const cognitiveElapsedMs = Date.now() - cognitiveStartTs;
 
-        const missingLayers: string[] = [];
-        if (!evidenceGroundingResult) {
-          missingLayers.push("Layer 1 (Grounding & Reality Alignment)");
-        } else if (!evidenceGroundingResult.epistemicGroundingPassed) {
+        // Task #740 — Phase-entry four-layer contract.
+        // L3 (consequence simulation) and L4 (adversarial hard mode) are
+        // downstream cognition products. Treating their absence at phase_1 as
+        // a HARD FAIL is a temporal contract mismatch — the engine has not
+        // yet had the chance to produce them. The phase-entry contract
+        // therefore only requires what is reasonable here (L1, and L2 for
+        // medium+ governor / standard+ cognitive). Late layers that are
+        // absent are recorded as "deferred" rather than blocking.
+        // The TerminalCertificationContract (applied at synthesis /
+        // finalization / certification time) is what enforces the full
+        // four-layer requirement before claiming "certified delivery".
+        const sessionAIForContract = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> | undefined;
+        const routeFamilyForContract = ((sessionAIForContract?.lockedRouteFamily as string | undefined)
+          || (sessionAIForContract?.routeFamily as string | undefined)
+          || "unclassified") as Parameters<typeof evaluatePhaseEntryContract>[0]["routeFamily"];
+
+        const layerPresence: LayerPresence = {
+          layer1Present: !!evidenceGroundingResult,
+          layer1Detail: evidenceGroundingResult
+            ? `verdict=${evidenceGroundingResult.groundingGateResult.verdict} passed=${evidenceGroundingResult.epistemicGroundingPassed}`
+            : "no evidence grounding artifact",
+          layer2Present: !!knowledgeConfidence,
+          layer2Detail: knowledgeConfidence
+            ? `score=${knowledgeConfidence.composite_confidence_score} certEligible=${knowledgeConfidence.certification_eligible}`
+            : "no knowledge confidence artifact",
+          layer3Present: !!consequenceSimulation,
+          layer3Failed: consequenceSimulation?.status === "failed",
+          layer3Detail: consequenceSimulation
+            ? `status=${consequenceSimulation.status} simulations=${consequenceSimulation.simulations.length}`
+            : "no consequence simulation artifact (pending downstream phase generation)",
+          layer4Present: !!(adversarialResult && adversarialResult.multiAngleResult),
+          layer4Failed: !!(adversarialResult?.multiAngleResult?.error),
+          layer4Detail: adversarialResult?.multiAngleResult
+            ? `attacks=${adversarialResult.multiAngleResult.attacks.length} all_present=${adversarialResult.multiAngleResult.all_attack_types_present}`
+            : "no adversarial multi-angle artifact (pending downstream phase generation)",
+        };
+
+        const phaseEntryContract = evaluatePhaseEntryContract({
+          routeFamily: routeFamilyForContract,
+          governorTier,
+          cognitiveTier: cognitiveRouting.cognitiveTier,
+          presence: layerPresence,
+        });
+
+        // Soft, advisory degradations:
+        if (evidenceGroundingResult && !evidenceGroundingResult.epistemicGroundingPassed) {
           cognitiveBlockers.push("Layer 1 grounding gate did not pass — certification blocked but layer executed");
         }
-        if (!knowledgeConfidence) {
-          missingLayers.push("Layer 2 (Knowledge Confidence Model)");
-        }
-        if (!consequenceSimulation) {
-          missingLayers.push("Layer 3 (Consequence & Forward Simulation)");
-        } else if (consequenceSimulation.status === "failed") {
+        if (consequenceSimulation && consequenceSimulation.status === "failed") {
           cognitiveBlockers.push("Layer 3 consequence simulation failed — certification blocked but layer executed");
         }
-        if (!adversarialResult || !adversarialResult.multiAngleResult) {
-          missingLayers.push("Layer 4 (Adversarial Hard Mode)");
-        } else if (adversarialResult.multiAngleResult.error) {
-          missingLayers.push(`Layer 4 (Adversarial Hard Mode — execution error: ${adversarialResult.multiAngleResult.error.slice(0, 150)})`);
-        } else if (!adversarialResult.multiAngleResult.all_attack_types_present) {
+        if (
+          adversarialResult?.multiAngleResult
+          && !adversarialResult.multiAngleResult.error
+          && !adversarialResult.multiAngleResult.all_attack_types_present
+        ) {
           cognitiveBlockers.push(`Layer 4 adversarial incomplete — missing attack types: ${adversarialResult.multiAngleResult.missing_attack_types.join(", ")}. All four attack angles required.`);
         }
 
-        if (missingLayers.length > 0) {
-          cognitiveStatus = "failed";
-          const failMsg = `Four-layer enforcement HARD FAIL: missing/failed layers: ${missingLayers.join(", ")}`;
-          cognitiveBlockers.push(failMsg);
-          console.error(`[FOUR-LAYER-ENFORCEMENT] Session ${sessionId}: ${failMsg}`);
-          // Four-layer audit log is buffered — written only inside if(pipelineWon)
+        // Per-layer logs distinguish required-now vs deferred truthfully.
+        for (const ev of phaseEntryContract.deferred) {
+          console.log(`[FOUR-LAYER-ENFORCEMENT][PHASE_ENTRY] Session ${sessionId}: ${ev.layerLabel} deferred for route family ${routeFamilyForContract} (cognitive tier=${cognitiveRouting.cognitiveTier}) — pending downstream generation`);
+        }
+        for (const ev of phaseEntryContract.advisoryMissing) {
+          console.log(`[FOUR-LAYER-ENFORCEMENT][PHASE_ENTRY] Session ${sessionId}: ${ev.layerLabel} advisory-missing — does not block phase entry`);
         }
 
-        const fourLayerHardFailed = missingLayers.length > 0;
+        // Only required-now layers that are absent are real blocking failures.
+        const blockingLayerLabels = phaseEntryContract.blockingFailures.map(e => e.layerLabel);
+        const fourLayerHardFailed = blockingLayerLabels.length > 0;
+        const missingLayers = blockingLayerLabels;
+
+        if (fourLayerHardFailed) {
+          cognitiveStatus = "failed";
+          const failMsg = `Four-layer phase-entry contract HARD FAIL: required-now layers missing: ${blockingLayerLabels.join(", ")}`;
+          cognitiveBlockers.push(failMsg);
+          console.error(`[FOUR-LAYER-ENFORCEMENT][PHASE_ENTRY] Session ${sessionId}: ${failMsg}`);
+        } else {
+          // Truthful summary line — replaces the misleading "missing L3/L4"
+          // hard-fail log that fired even when L3/L4 were just deferred.
+          console.log(`[FOUR-LAYER-ENFORCEMENT][PHASE_ENTRY] Session ${sessionId}: passed — ${summarizePhaseEntryContract(phaseEntryContract)}`);
+        }
 
         // Synchronous commit-token claim — no await between check and set.
         // This is the single arbitration point: only one of (pipeline, timeout) wins.
@@ -4372,16 +4535,38 @@ async function advanceSessionInner(
     const latestAIAfterCog = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> | undefined;
     if (latestAIAfterCog?.fourLayerRunFailed === true) {
       const failedLayers = (latestAIAfterCog.fourLayerFailedLayers as string[]) || [];
-      const failReason = `Four-layer cognition partial — degraded layers: ${failedLayers.join(", ")}. Continuing to phase pipeline; certification eligibility may be reduced.`;
-      console.warn(`[FOUR-LAYER-DEGRADED] Session ${sessionId}: Cognitive enrichment incomplete but continuing — ${failReason}`);
-      // Soft-degrade: cognitive layers are enrichment, not gate. Allow the
-      // standard phase pipeline to run so the user receives an answer; the
-      // certification label will reflect any reduced confidence.
+      // Task #740 (4th-rejection fix): When the phase-entry contract reports
+      // genuine blocking failures (required-now layers absent OR layers that
+      // were attempted and errored out — not merely deferred), the contract
+      // *is* the gate. We must hard-stop the session rather than soft-continue,
+      // otherwise the gate is decorative. Deferred and advisory layers are
+      // already filtered out upstream — only true blocking failures reach here.
+      const failReason = `Four-layer phase-entry contract HARD FAIL: required-now layers missing or errored: ${failedLayers.join(", ")}`;
+      console.error(`[FOUR-LAYER-ENFORCEMENT][PHASE_ENTRY-HARDLOCK] Session ${sessionId}: ${failReason}`);
+      // Task #740 (5th-rejection fix): Pre-execution contract failures are
+      // gate-blocked outcomes, not infrastructure crashes. Canonical status
+      // is "hardlocked" so DB status agrees with the returned hardlocked=true
+      // runtime flag. "failed" is reserved for runtime infrastructure errors.
+      await writeCanonicalTerminalStatus({
+        sessionId,
+        reason: "hard_withhold",
+        inputs: { hasDeliverable: false, hardWithheld: true, certificationBlocked: false, infrastructureFailed: false },
+        storage,
+        phaseIndex: currentPhaseIndex,
+      });
       await storage.createAuditLog({
         sessionId,
-        action: "four_layer_partial_continue",
+        action: "four_layer_phase_entry_hardlock",
         details: { failedLayers, reason: failReason, degradedSubsystem: "cognitive_modeling" },
       });
+      return {
+        success: false,
+        hardlocked: true,
+        hardlockReason: failReason,
+        sessionComplete: false,
+        nextPhaseIndex: currentPhaseIndex,
+        message: `Session hardlocked by four-layer phase-entry contract: ${failReason}`,
+      };
     }
   }
 
@@ -4401,7 +4586,13 @@ async function advanceSessionInner(
           const failReason = cognitionResult.state.failure_reason || "Deterministic cognition pipeline validation failed";
           console.error(`[DETERMINISTIC-COGNITION] Session ${sessionId}: Session marked INVALID — ${failReason}`);
           await logSessionEvent(sessionId, "deterministic_cognition_session_invalid", { failure_reason: failReason });
-          await storage.updateSessionStatus(sessionId, "hardlocked", currentPhaseIndex);
+          await writeCanonicalTerminalStatus({
+            sessionId,
+            reason: "hard_withhold",
+            inputs: { hasDeliverable: false, hardWithheld: true, certificationBlocked: false, infrastructureFailed: false },
+            storage,
+            phaseIndex: currentPhaseIndex,
+          });
           await storage.createAuditLog({
             sessionId,
             action: "deterministic_cognition_hardlock",
@@ -4556,7 +4747,13 @@ async function advanceSessionInner(
           action: "constraint_selection_pre_psych_failed",
           details: { error: errMsg.slice(0, 500) },
         });
-        await storage.updateSessionStatus(sessionId, "failed", currentPhaseIndex);
+        await writeCanonicalTerminalStatus({
+          sessionId,
+          reason: "infrastructure_failure",
+          inputs: { hasDeliverable: false, hardWithheld: false, certificationBlocked: false, infrastructureFailed: true },
+          storage,
+          phaseIndex: currentPhaseIndex,
+        });
         return {
           success: false,
           hardlocked: false,
