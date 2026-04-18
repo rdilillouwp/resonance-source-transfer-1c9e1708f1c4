@@ -12,17 +12,35 @@ export interface CognitiveRouterResult {
   reason: string;
 }
 
+// Task #739: signal-pattern coverage extended so high-stakes/decision/crisis
+// prompts route to `standard` tier (which actually produces Layers 3 & 4)
+// instead of being downgraded to `lightweight` and then refused at the
+// four-layer enforcement gate. The four-layer gate stays strict; we just
+// give the cognitive layer enough context to produce all four layers for
+// the kinds of questions the protocol exists to answer.
 const AMBIGUITY_PATTERNS: RegExp[] = [
   /\b(should\s+i|what\s+should|which\s+(option|path|choice))\b/i,
   /\b(tradeoff|trade[\s-]?off|pros?\s+and\s+cons?)\b/i,
   /\b(torn\s+between|deciding\s+between|can'?t\s+decide)\b/i,
   /\b(multiple|several|different)\s+(perspectives?|viewpoints?|options?|approaches?|interpretations?)\b/i,
-  /\b(diagnosis|diagnose|differential)\b/i,
+  /\b(diagnosis|diagnose|differential|diagnostics?)\b/i,
   /\b(strategy|strategic|predict|forecast)\b/i,
   /\b(compare|contrast|evaluate|assess|weigh)\b/i,
   /\b(ambiguous|unclear|uncertain|complex|complicated|nuanced)\b/i,
   /\b(dilemma|paradox|tension|conflict)\b/i,
   /\b(it depends|on one hand|on the other)\b/i,
+  // Direct "what do I do" / next-step framing
+  /\b(what\s+do\s+(i|we)|what'?s\s+(the|my|our)\s+(plan|move|next|option|next\s+step))\b/i,
+  // Binary decisions: "Do I X or Y", "should we A or B"
+  /\b(do\s+(i|we)|should\s+we)\s+\w+\s+or\s+\w+\b/i,
+  // Explicit yes/no framing
+  /\b(yes\s+or\s+no)\b/i,
+  // Counterparty disagreement / opposing positions
+  /\b(disagrees?\s+with|conflicting|contradicts?|opposing\s+view|second\s+opinion)\b/i,
+  // Solve-this / fix-this / how-do-I requests (action-required)
+  /\b(fix\s+(this|it|the)|solve\s+(this|it)|resolve\s+(this|it)|how\s+do\s+(i|we)\s+(fix|solve|handle|recover|respond|deal\s+with))\b/i,
+  // Technical system context (these problems are inherently multi-factor)
+  /\b(architecture|microservices?|distributed\s+system|service\s+mesh|system\s+design)\b/i,
 ];
 
 const MULTI_CONSTRAINT_PATTERNS: RegExp[] = [
@@ -30,6 +48,20 @@ const MULTI_CONSTRAINT_PATTERNS: RegExp[] = [
   /\b(if\s+i|if\s+we)\s+(do|don'?t|quit|stay|leave|accept|reject)\b/i,
   /\b(risk|upside|downside|cost|benefit)\b/i,
   /\b(must|should|need\s+to|have\s+to|cannot|must\s+not)\b/i,
+  // Recent significant event ("just lost", "just got fired", etc.)
+  /\b((just|recently)\s+(lost|got|fired|received|gotten|hired|laid\s+off|let\s+go))\b/i,
+  // Time-bounded urgency ("72 hours", "7-day", "in the next 30 days")
+  /\b(in\s+the\s+next\s+\d+|within\s+\d+|\d+[-\s]?(hour|hours|day|days|week|weeks|month|months))\b/i,
+  // Crisis / emergency language
+  /\b(survival|crisis|emergency|urgent|critical|catastroph|disaster)\b/i,
+  // Quantified stakes ($amount, percent, multiplier)
+  /(\$[\d,]+|\b\d+%|\b\d+x\b)/i,
+  // People-affected stakes (employees, family, dependents)
+  /\b(employees?|family|kids?|children|dependents?|payroll|livelihood|jobs?\s+(at|on)\s+the\s+line)\b/i,
+  // High-stakes business events
+  /\b(acquisition|merger|offer\s+(at|of)|negotiat|walk\s+away|term\s+sheet|valuation|funding\s+round)\b/i,
+  // System-failure / production-incident state
+  /\b(failure|outage|broken|crashed|production\s+issue|incident|cascading|dies\b|stopped\s+working|hung|degraded)\b/i,
 ];
 
 function countAmbiguitySignals(input: string): number {

@@ -269,14 +269,15 @@ describe("ADES low-confidence pass-through (false-positive regression)", () => {
     expect(result.enforcement.failedChecks).toHaveLength(0);
   });
 
-  it("pass-through calls callModel only once (extraction only, no validity gate)", async () => {
-    // LLM is called once for decision space extraction, then ADES stops — no validity gate.
-    mockCallModel.mockResolvedValueOnce({ output: makeLowConfDecisionSpace() });
-
+  it("pass-through calls callModel zero times for out-of-domain inputs (domain bypass)", async () => {
+    // Inputs outside the launch-decision ontology bypass ADES entirely — no LLM calls.
+    // The LLM extractor is hardwired to launch verbs (launch/cancel/delay/retrain/etc.)
+    // and would only fabricate ontology-fit nonsense for unrelated prompts, so the
+    // bypass fires before extraction and skips the LLM call entirely.
     await runAdesEnforcement("An analysis of the situation.", "What patterns cause this?");
 
-    // Only one call — decision space extraction. No validity check LLM calls.
-    expect(mockCallModel).toHaveBeenCalledTimes(1);
+    // Zero calls — domain bypass returned before any LLM extraction.
+    expect(mockCallModel).toHaveBeenCalledTimes(0);
   });
 });
 
@@ -599,9 +600,8 @@ describe("ADES repair-output path", () => {
 // ── 8. Per-check audit log emission ───────────────────────────────────────────
 
 describe("ADES per-check audit log emission", () => {
-  it("emits ades_low_confidence_passthrough audit log for low-confidence inputs with sessionId", async () => {
-    mockCallModel.mockResolvedValueOnce({ output: makeLowConfDecisionSpace() });
-
+  it("emits ades_enforcement_bypass_domain_mismatch audit log for out-of-domain inputs with sessionId", async () => {
+    // Out-of-domain inputs (no launch verbs) bypass ADES before extraction runs.
     const MOCK_SESSION_ID = 99;
     await runAdesEnforcement(
       "Career advice output here.",
@@ -609,14 +609,14 @@ describe("ADES per-check audit log emission", () => {
       MOCK_SESSION_ID
     );
 
-    const passthroughCalls = mockLogSessionEvent.mock.calls.filter(
-      (call: unknown[]) => call[1] === "ades_low_confidence_passthrough"
+    const bypassCalls = mockLogSessionEvent.mock.calls.filter(
+      (call: unknown[]) => call[1] === "ades_enforcement_bypass_domain_mismatch"
     );
-    expect(passthroughCalls.length, "ades_low_confidence_passthrough must be logged once").toBe(1);
+    expect(bypassCalls.length, "ades_enforcement_bypass_domain_mismatch must be logged once").toBe(1);
 
-    const details = passthroughCalls[0][2];
-    expect(details).toHaveProperty("passThrough", true);
-    expect(details).toHaveProperty("reason", "LOW_CONFIDENCE_NO_ENFORCEABLE_ENVELOPE");
+    const details = bypassCalls[0][2];
+    expect(details).toHaveProperty("reason", "user_input_outside_launch_decision_ontology");
+    expect(details).toHaveProperty("userInputHash");
   });
 
   it("does not emit per-check entries on a low-confidence pass-through (gate never ran)", async () => {

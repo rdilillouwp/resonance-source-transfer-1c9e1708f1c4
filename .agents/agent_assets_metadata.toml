@@ -870,3 +870,9 @@ id = "InIyN5MGetHzqVjzWDApp"
 uri = "file://exports/resonance-independent-evaluation-2026.txt"
 type = "text"
 title = "RESONANCE — Independent Evaluator Report (Investor / Acquirer Stance)"
+
+[[outputs]]
+id = "j9CcwYva7QXopAc3tYseS"
+uri = "file://reports/AMY_PROMPTS_REPORT.md"
+type = "text"
+title = "Amy Prompts (A1–A5) Combined Responses"

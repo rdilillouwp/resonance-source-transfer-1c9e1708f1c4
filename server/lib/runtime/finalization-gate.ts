@@ -10,7 +10,10 @@ import {
   shouldForceDegraded,
   isRequiredPhase,
 } from "./phase-classification";
-import { validateEthicsAnswerContract } from "./deep-shield";
+import { validateEthicsAnswerContract, DOMAIN_HARD_EXCLUSIONS } from "./deep-shield";
+import { isLegacyPhaseBlockedForEthics } from "./ethics-phase-graph";
+import { isHardExcludedPhaseCategory, type RouteFamilyId } from "./route-families";
+import { getPhaseClassification } from "./phase-classification";
 import { runEthicsQualityGate } from "./ethics-quality-gate";
 import {
   checkAdesDiagnosticLeak,
@@ -289,7 +292,37 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
   const skipRecords: PhaseSkipRecord[] = (ai.skipRecords as PhaseSkipRecord[]) || [];
   const enforcementGateFailures: string[] = (ai.enforcementGateFailures as string[]) || [];
 
-  const allSkippedIds = phaseRoute.filter(pid => !executedPhaseIds.includes(pid));
+  // Phases that are statically hard-excluded for the session's route family
+  // are never eligible to run, so a missing skip record for them is not a
+  // silent skip — it's an unreachable phase the route planner over-included.
+  // Treat them as implicitly accounted-for so they don't trigger the
+  // silent-skip integrity violation.
+  const _sessionDomainFamilyForExclusion =
+    (ai.domainFamily as string | null)
+    ?? (ai.domainRouteFamily as string | null)
+    ?? (ai.lockedRouteFamily as string | null)
+    ?? null;
+  const _hardExcludedRoutePhases = new Set<string>();
+  if (_sessionDomainFamilyForExclusion) {
+    const _domainList = DOMAIN_HARD_EXCLUSIONS[_sessionDomainFamilyForExclusion as keyof typeof DOMAIN_HARD_EXCLUSIONS] ?? [];
+    const _isEthicsFamily = _sessionDomainFamilyForExclusion === "decision_ethics_tradeoff";
+    for (const _pid of phaseRoute) {
+      let _excluded = _domainList.includes(_pid);
+      if (!_excluded && _isEthicsFamily) {
+        try { _excluded = isLegacyPhaseBlockedForEthics(_pid); } catch { /* ignore */ }
+      }
+      if (!_excluded) {
+        try {
+          const _cat = getPhaseClassification(_pid);
+          if (_cat && isHardExcludedPhaseCategory(_cat, _sessionDomainFamilyForExclusion as RouteFamilyId)) {
+            _excluded = true;
+          }
+        } catch { /* ignore */ }
+      }
+      if (_excluded) _hardExcludedRoutePhases.add(_pid);
+    }
+  }
+  const allSkippedIds = phaseRoute.filter(pid => !executedPhaseIds.includes(pid) && !_hardExcludedRoutePhases.has(pid));
   const recordedSkipIds = new Set(skipRecords.map(r => r.phaseId));
   const missingSkipRecordIds = allSkippedIds.filter(pid => !recordedSkipIds.has(pid));
   const missingRequiredSkipRecords = missingSkipRecordIds.filter(pid => isRequiredPhase(pid));

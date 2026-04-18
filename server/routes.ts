@@ -14888,8 +14888,10 @@ Be specific about content differences, not process details. Do not mention inter
       }
 
       const viewableStatuses = ["completed", "hardlocked", "hardlocked_reviewable", "knowledge_gap", "completed_with_errors"];
-      // Task #672: hard-withheld sessions (FAILED_PHASE_GATE / FAILED_INTEGRITY_GATE) are set
-      // to "failed" status but MUST be viewable so the UI can render the HardFailurePanel.
+      // Task #672 / Task #739: hard-withheld sessions (FAILED_PHASE_GATE / FAILED_INTEGRITY_GATE)
+      // now surface as status="hardlocked" going forward (see phase-controller FAILED_PHASE_GATE
+      // branch). This back-compat check keeps historical rows with status="failed" viewable so
+      // the UI can still render the HardFailurePanel for them.
       const aiForView = (session.adaptiveIntelligence as Record<string, unknown>) ?? {};
       const isHardWithheldFailed = session.status === "failed" && !!(
         aiForView.isHardWithheld

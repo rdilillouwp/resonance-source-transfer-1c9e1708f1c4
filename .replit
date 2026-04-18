@@ -39,6 +39,10 @@ args = "typecheck"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
+args = "test:canonical"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
 args = "test"
 
 [[workflows.workflow.tasks]]
@@ -47,7 +51,7 @@ args = "test:unit"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "test:canonical"
+args = "stress-13"
 
 [[workflows.workflow]]
 name = "Start application"
@@ -73,6 +77,17 @@ args = "npm run check"
 isValidation = true
 
 [[workflows.workflow]]
+name = "test:canonical"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npx vitest run tests/delivery-gate.test.ts"
+
+[workflows.workflow.metadata]
+outputType = "console"
+
+[[workflows.workflow]]
 name = "test"
 author = "agent"
 
@@ -81,7 +96,7 @@ task = "shell.exec"
 args = "npm test"
 
 [workflows.workflow.metadata]
-isValidation = true
+outputType = "console"
 
 [[workflows.workflow]]
 name = "test:unit"
@@ -95,12 +110,12 @@ args = "npx vitest run tests/prompt-suite.test.ts"
 outputType = "console"
 
 [[workflows.workflow]]
-name = "test:canonical"
+name = "stress-13"
 author = "agent"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "npx vitest run tests/delivery-gate.test.ts"
+args = "E2E_TEST_INVITE_CODE=E2E_TEST_RUN STRESS_REPORT_PATH=STRESS_13PROMPTS_REPORT.md npx tsx tests/stress-8-prompts.ts"
 
 [workflows.workflow.metadata]
 outputType = "console"

@@ -344,8 +344,16 @@ function buildUserPrompt(
   return lines.join("\n");
 }
 
-import { getPhaseTimingBudget } from "../phase-timing-budget";
 import { withCallTimeout, PhaseTimeoutError } from "../retry-manager";
+
+// HEARTBEAT-FIRST POLICY:
+// Liveness is owned by the controller-level phase_heartbeat (60s cadence) and the
+// routes.ts watchdog (8-min silence threshold for phase_execution). The wall-clock
+// budget below is ONLY a backstop for the case where the heartbeat interval itself
+// dies (event loop wedged, etc). It must NEVER be tighter than the watchdog window
+// or it will preempt legitimately-alive long phases. Sole arbiter of "stuck" =
+// heartbeat silence, not p90/p99 percentile math.
+const PHASE_HEARTBEAT_BACKSTOP_MS = 10 * 60 * 1000;
 
 export async function executePhase(
   ctx: PhaseExecutionContext
@@ -386,7 +394,8 @@ export async function executePhase(
 
   let result: PhaseExecutionResult;
   let finalStatus: string;
-  const timingBudget = await getPhaseTimingBudget(phase.id, phase.moduleType);
+  // Wall-clock backstop only — heartbeat watchdog (8min silence) is the real liveness arbiter.
+  const timingBudget = PHASE_HEARTBEAT_BACKSTOP_MS;
 
   try {
     const retryResult = await withCallTimeout(

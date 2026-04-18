@@ -846,6 +846,25 @@ export function clearDecisionSpaceCache(): void {
   _decisionSpaceCache.clear();
 }
 
+/**
+ * Domain check: ADES's normalized action ontology is hardwired to the AI/software
+ * launch-decision domain (launch_now_with_minor_safeguards, cancel_launch, delay_launch,
+ * full_retraining, redesign_before_launch, etc.). For inputs outside that domain
+ * (business crisis, personal advice, technical-system architecture, etc.), neither
+ * the deterministic parser nor the LLM extractor can produce a meaningful decision
+ * space — the LLM is forced to fit the prompt onto launch verbs and produces
+ * artifacts (e.g. closed_forced_choice with empty available actions and a full
+ * implicit-prohibition set), which the contradiction gate then hard-fails.
+ *
+ * This check returns true only when the user input contains at least one
+ * launch-domain action verb. When false, ADES enforcement is bypassed (fail-open):
+ * the synthesized output is returned unchanged with passed=true.
+ */
+export function userInputInAdesDomain(userInput: string): boolean {
+  const text = userInput.toLowerCase();
+  return NORMALIZATION_PATTERNS.some(({ pattern }) => pattern.test(text));
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // TASK #591 — CONTRADICTION GUARD WITH EXPLICIT REASON CODES
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1647,6 +1666,46 @@ export async function runAdesEnforcement(
 
   // ── Task #591: Deterministic-first extraction with caching ───────────────
   const userInputHash = computeUserInputHash(userInput);
+
+  // ── Domain-mismatch bypass (fail-open) ──────────────────────────────────
+  // ADES's normalized action ontology is hardwired to AI/software launch decisions.
+  // For inputs outside that domain, the extractor produces ontology-fit artifacts
+  // (e.g. closed_forced_choice with empty available actions and a full implicit-
+  // prohibition set) that the contradiction gate then hard-fails. Bypass cleanly
+  // rather than withholding a valid synthesized output for a domain ADES wasn't
+  // designed to govern. Evict any stale cached extraction for this input so a
+  // future extractor improvement isn't blocked by a poisoned entry.
+  if (!userInputInAdesDomain(userInput)) {
+    _decisionSpaceCache.delete(buildCacheKey(userInputHash));
+    if (sessionId) {
+      await logSessionEvent(sessionId, "ades_enforcement_bypass_domain_mismatch", {
+        userInputHash,
+        reason: "user_input_outside_launch_decision_ontology",
+        decisionSpaceVersion: DECISION_SPACE_VERSION,
+        normalizationVersion: NORMALIZATION_VERSION,
+      }).catch(() => {});
+    }
+    console.log(`[ADES] Session ${sessionId}: bypass — user input outside launch-decision ontology (fail-open)`);
+    return {
+      output: currentOutput,
+      enforcement: {
+        passed: true,
+        decisionMode: "STANDARD",
+        attempts: 0,
+        hardFailCap: false,
+        validityChecks: [],
+        structuredOutput: null,
+        failedChecks: [],
+        dominantConstraintVerified: false,
+        multiLayerParityPassed: false,
+        rejectionReason: null,
+        decisionSpace: null,
+        fallbackParserUsed: false,
+        contradictionDetected: false,
+      },
+    };
+  }
+
   let fallbackParserUsed = false;
   let contradictionDetected = false;
   let cacheHit = false;

@@ -346,7 +346,7 @@ export interface IStorage {
   countActiveParseRuns(orgId: number): Promise<number>;
 
   createParsePhaseEvent(data: InsertParsePhaseEvent): Promise<ParsePhaseEvent>;
-  getPhaseP90(phaseId: string): Promise<{ p90: number | null; sampleCount: number }>;
+  getPhaseP90(phaseId: string): Promise<{ p90: number | null; p99: number | null; sampleCount: number }>;
 
   createApiBillingEvent(data: InsertApiBillingEvent): Promise<ApiBillingEvent | null>;
   getApiBillingEventByParseRun(parseRunId: number): Promise<ApiBillingEvent | undefined>;
@@ -2978,7 +2978,7 @@ export class DatabaseStorage implements IStorage {
     return row;
   }
 
-  async getPhaseP90(phaseId: string): Promise<{ p90: number | null; sampleCount: number }> {
+  async getPhaseP90(phaseId: string): Promise<{ p90: number | null; p99: number | null; sampleCount: number }> {
     const results = await db
       .select({
         durationMs: parsePhaseEvents.durationMs,
@@ -2993,18 +2993,21 @@ export class DatabaseStorage implements IStorage {
       );
 
     if (results.length === 0) {
-      return { p90: null, sampleCount: 0 };
+      return { p90: null, p99: null, sampleCount: 0 };
     }
 
     const durations = results
       .map((r) => r.durationMs!)
       .sort((a, b) => a - b);
-    
-    const p90Index = Math.floor(durations.length * 0.9);
+
+    const p90Index = Math.min(durations.length - 1, Math.floor(durations.length * 0.9));
+    const p99Index = Math.min(durations.length - 1, Math.floor(durations.length * 0.99));
     const p90 = durations[p90Index];
+    const p99 = durations[p99Index];
 
     return {
       p90,
+      p99,
       sampleCount: durations.length,
     };
   }

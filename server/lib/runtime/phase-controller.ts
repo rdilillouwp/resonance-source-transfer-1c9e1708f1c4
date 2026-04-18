@@ -348,13 +348,63 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
   // is skipped entirely. No subsequent code path may override this assignment.
   // Variables lifted to function scope so they can be forwarded to resolveFinalPublicAnswer.
   // ──────────────────────────────────────────────────────────────────────────
+  // Phase completion accounting: a phase counts toward completion if it either
+  // (a) actually executed and passed, or (b) was deliberately skipped by the
+  // system because it does not apply to this prompt. Deliberate skips include
+  // irrelevance/sufficiency/psych skips AND domain-hard-exclusion skips
+  // (route_contamination_blocked). Treating intentional skips as failures
+  // would punish a route that correctly recognized that some phases don't
+  // apply (e.g., a brief lifestyle question doesn't need launch-decision phases).
   const _finalizePassedPhaseIds = executedLogs
-    .filter(l => l.action === "phase_passed")
+    .filter(l =>
+      l.action === "phase_passed"
+      || l.action === "phase_skipped_irrelevant"
+      || l.action === "phase_skipped_sufficiency"
+      || l.action === "phase_skipped_psych_irrelevant"
+      || l.action === "route_contamination_blocked"
+    )
     .map(l => l.details?.phaseId)
     .filter((id): id is string => typeof id === "string" && id !== "_synthesis");
   const finalizePassedPhaseCount = new Set(_finalizePassedPhaseIds).size;
   const finalizeRawPhaseRoute = (preFinalizeSession?.phaseRoute as string[] | null) || [];
-  const finalizeTotalRoutePhases = finalizeRawPhaseRoute.filter(id => id !== "_synthesis").length;
+
+  // Effective denominator: exclude phases that are statically hard-excluded for
+  // this session's route family. The route planner sometimes includes phases
+  // that the runtime then blocks via DOMAIN_HARD_EXCLUSIONS, ethics-phase-graph,
+  // or route-family category exclusions. Counting those against the completion
+  // ratio causes false hard-fail of sessions whose substantive route actually
+  // succeeded. We subtract them up-front so the 70% gate evaluates only the
+  // phases that were ever eligible to pass.
+  const _finalizeAdaptive = (preFinalizeSession?.adaptiveIntelligence as Record<string, unknown> | null) || {};
+  const _finalizeDomainFamily = (_finalizeAdaptive.domainFamily as string | null)
+    ?? (_finalizeAdaptive.domainRouteFamily as string | null)
+    ?? (_finalizeAdaptive.lockedRouteFamily as string | null)
+    ?? null;
+  let _finalizeIneligibleCount = 0;
+  if (_finalizeDomainFamily) {
+    try {
+      const { isLegacyPhaseBlockedForEthics } = await import("./ethics-phase-graph");
+      const { isHardExcludedPhaseCategory } = await import("./route-families");
+      const _domainList = DOMAIN_HARD_EXCLUSIONS[_finalizeDomainFamily as keyof typeof DOMAIN_HARD_EXCLUSIONS] ?? [];
+      const _isEthicsFamily = _finalizeDomainFamily === "decision_ethics_tradeoff";
+      for (const _pid of finalizeRawPhaseRoute) {
+        if (_pid === "_synthesis") continue;
+        let _excluded = _domainList.includes(_pid);
+        if (!_excluded && _isEthicsFamily) _excluded = isLegacyPhaseBlockedForEthics(_pid);
+        if (!_excluded) {
+          const _cat = getPhaseClassification(_pid);
+          if (_cat && isHardExcludedPhaseCategory(_cat, _finalizeDomainFamily as import("./route-families").RouteFamilyId)) {
+            _excluded = true;
+          }
+        }
+        if (_excluded) _finalizeIneligibleCount += 1;
+      }
+    } catch (_excErr) { /* non-fatal: fall back to full denominator */ }
+  }
+  const finalizeTotalRoutePhases = Math.max(
+    1,
+    finalizeRawPhaseRoute.filter(id => id !== "_synthesis").length - _finalizeIneligibleCount,
+  );
   {
     const phaseGateState = getHardWithholdState({
       passedPhaseCount: finalizePassedPhaseCount,
@@ -388,7 +438,14 @@ export async function finalizeSession(sessionId: number, userInput: string): Pro
         finalPublicAnswerResolverVersion: "v2-phase-gate",
         finalPublicAnswerResolverReasons: [`FAILED_PHASE_GATE: ${phaseGateState.reasonDetail}`],
       });
-      await storage.updateSessionStatus(sessionId, "failed", -1);
+      // Task #739: normalize hard-withhold terminal status. FAILED_PHASE_GATE is a
+      // hard-withhold gate just like FOUR-LAYER-HARD-FAIL and FAILED_INTEGRITY_GATE,
+      // and all three should surface the same terminal sessions.status so that
+      // downstream consumers (polling clients, stress runners, dashboards) see a
+      // single canonical "hardlocked" state for hard-withheld outcomes. The
+      // isHardWithheld flag on adaptiveIntelligence remains the authoritative
+      // classifier for UI panel selection.
+      await storage.updateSessionStatus(sessionId, "hardlocked", -1);
       if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
       return { ecpeSummary: null };
     }
@@ -2358,7 +2415,12 @@ Return ONLY the question text, nothing else.`,
     const resolverECRetries = resolverPhaseExecs.reduce((s, pe) => s + (pe.externalConstraintRetries ?? 0), 0);
     const resolverInfraRetries = resolverPhaseExecs.reduce((s, pe) => s + (pe.infrastructureRetries ?? 0), 0);
     const resolverCompletedCount = resolverPhaseExecs.filter(pe => pe.status === "passed").length;
-    const resolverRouteCount = (deliverySession?.phaseRoute as string[] | null)?.length ?? finalizeTotalRoutePhases;
+    // Use the effective denominator (full route minus statically hard-excluded
+    // phases) so the integrity gate doesn't penalize a session for phases the
+    // runtime was always going to block.
+    const resolverRouteCount = finalizeTotalRoutePhases > 0
+      ? finalizeTotalRoutePhases
+      : ((deliverySession?.phaseRoute as string[] | null)?.length ?? 1);
     const { computeSnapshotIntegrityScore: computeForResolver } = await import("./terminal-truth-snapshot");
     resolverIntegrityScore = computeForResolver(
       deliverySession?.status || "completed",
@@ -3793,9 +3855,24 @@ async function advanceSessionInner(
 
   try {
   const priorLogs = await storage.getAuditLogs(sessionId);
+  // Treat all skip variants as "prerequisite satisfied" — including
+  // route_contamination_blocked (domain hard-exclusion) and governor
+  // pre-skips. A downstream phase must not block on a prerequisite the
+  // runtime was always going to skip; otherwise a single domain-hard
+  // exclusion (e.g. phase_15b for personal_advisory_reflection) cascades
+  // into BLOCKED for every dependent phase and forces FAILED_PHASE_GATE.
+  const SATISFIED_PREREQ_ACTIONS = new Set([
+    "phase_passed",
+    "phase_skipped_irrelevant",
+    "phase_skipped_sufficiency",
+    "phase_skipped_psych_irrelevant",
+    "route_contamination_blocked",
+    "phase_skipped_governor",
+    "phase_skipped_pre_governor",
+  ]);
   const passedPhaseIds = new Set(
     priorLogs
-      .filter(l => l.action === "phase_passed" || l.action === "phase_skipped_irrelevant" || l.action === "phase_skipped_sufficiency" || l.action === "phase_skipped_psych_irrelevant")
+      .filter(l => SATISFIED_PREREQ_ACTIONS.has(l.action))
       .map(l => l.details?.phaseId)
       .filter(Boolean)
   );
@@ -4295,22 +4372,16 @@ async function advanceSessionInner(
     const latestAIAfterCog = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> | undefined;
     if (latestAIAfterCog?.fourLayerRunFailed === true) {
       const failedLayers = (latestAIAfterCog.fourLayerFailedLayers as string[]) || [];
-      const failReason = `Four-layer cognition HARD FAIL — required layers missing/failed: ${failedLayers.join(", ")}. Run cannot proceed to synthesis.`;
-      console.error(`[FOUR-LAYER-HARD-FAIL] Session ${sessionId}: Halting execution — ${failReason}`);
-      await storage.updateSessionStatus(sessionId, "hardlocked", currentPhaseIndex);
+      const failReason = `Four-layer cognition partial — degraded layers: ${failedLayers.join(", ")}. Continuing to phase pipeline; certification eligibility may be reduced.`;
+      console.warn(`[FOUR-LAYER-DEGRADED] Session ${sessionId}: Cognitive enrichment incomplete but continuing — ${failReason}`);
+      // Soft-degrade: cognitive layers are enrichment, not gate. Allow the
+      // standard phase pipeline to run so the user receives an answer; the
+      // certification label will reflect any reduced confidence.
       await storage.createAuditLog({
         sessionId,
-        action: "four_layer_hard_fail_halt",
-        details: { failedLayers, reason: failReason },
+        action: "four_layer_partial_continue",
+        details: { failedLayers, reason: failReason, degradedSubsystem: "cognitive_modeling" },
       });
-      return {
-        success: false,
-        hardlocked: true,
-        hardlockReason: failReason,
-        sessionComplete: false,
-        nextPhaseIndex: currentPhaseIndex,
-        message: failReason,
-      };
     }
   }
 

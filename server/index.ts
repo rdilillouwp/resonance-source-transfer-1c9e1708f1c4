@@ -396,6 +396,13 @@ app.use((req, res, next) => {
   // Non-blocking; structured audit log warnings on each detected issue.
   void (async () => {
     try {
+      // Task #739: aggregate per-session integrity findings into a single summary
+      // line per issue type to reduce startup log noise while preserving the full
+      // audit trail in structured audit logs.
+      const progressiveGapSessions: number[] = [];
+      const displayMismatchSessions: number[] = [];
+      const rawMissingSessions: number[] = [];
+
       // Primary: scan running/finalizing sessions for progressive state gaps.
       // routePhaseCount proxy: currentPhaseIndex (number of phases advanced through so far).
       const activeSessions = await storage.getSessionsByStatuses(["running", "in_progress", "finalizing"]);
@@ -409,7 +416,7 @@ app.use((req, res, next) => {
 
         if (isDecisionSession && routePhaseCount > 0 && trackedPhases.length < routePhaseCount) {
           const gap = routePhaseCount - trackedPhases.length;
-          console.warn(`[STARTUP-INTEGRITY] Session ${s.id}: progressive state gap — tracked ${trackedPhases.length} of ~${routePhaseCount} phases (gap: ${gap}, status=${s.status})`);
+          progressiveGapSessions.push(s.id);
           await storage.createAuditLog({
             sessionId: s.id,
             action: "startup_integrity_warning",
@@ -438,7 +445,7 @@ app.use((req, res, next) => {
         // Check for derivative contamination: synthesis markers in raw baseline field.
         const contaminatingMarker = SYNTHESIS_MARKERS.find(m => stdOutput.includes(m));
         if (contaminatingMarker) {
-          console.warn(`[STARTUP-INTEGRITY] Session ${s.id}: display_source_mismatch — standardOutput contains synthesis marker "${contaminatingMarker}" (status=${s.status})`);
+          displayMismatchSessions.push(s.id);
           await storage.createAuditLog({
             sessionId: s.id,
             action: "startup_integrity_warning",
@@ -453,7 +460,7 @@ app.use((req, res, next) => {
         }
 
         if (!hasRawBaseline && hasFormattedOutput) {
-          console.warn(`[STARTUP-INTEGRITY] Session ${s.id}: raw_missing_formatted_present — standardOutput absent while synthesizedOutput exists (status=${s.status})`);
+          rawMissingSessions.push(s.id);
           await storage.createAuditLog({
             sessionId: s.id,
             action: "startup_integrity_warning",
@@ -466,6 +473,19 @@ app.use((req, res, next) => {
             },
           });
         }
+      }
+
+      // display_source_mismatch is flagged severity=error and rare → keep console.error per-session.
+      if (displayMismatchSessions.length > 0) {
+        console.error(`[STARTUP-INTEGRITY] display_source_mismatch in ${displayMismatchSessions.length} session(s): ${displayMismatchSessions.join(", ")} (standardOutput contains synthesis block markers — see audit_logs for details)`);
+      }
+      // progressive_state_phase gaps and raw_missing_formatted_present are warnings that
+      // repeat every restart for the same backlog of completed sessions; fold into summary.
+      if (progressiveGapSessions.length > 0) {
+        console.warn(`[STARTUP-INTEGRITY] progressive_state_gap in ${progressiveGapSessions.length} active session(s): ${progressiveGapSessions.join(", ")} (see audit_logs for per-session details)`);
+      }
+      if (rawMissingSessions.length > 0) {
+        console.warn(`[STARTUP-INTEGRITY] raw_missing_formatted_present in ${rawMissingSessions.length} recent session(s): ${rawMissingSessions.join(", ")} (see audit_logs for per-session details)`);
       }
     } catch (err) {
       console.warn("[STARTUP-INTEGRITY] Scan failed (non-critical):", err instanceof Error ? err.message : String(err));
