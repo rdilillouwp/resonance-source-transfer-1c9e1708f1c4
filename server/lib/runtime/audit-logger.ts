@@ -165,6 +165,75 @@ export async function logRetry(
   });
 }
 
+export interface SubmittedLiveInputFlags {
+  contradictions: Array<{ id: string; text: string }>;
+  assumptions: Array<{ id: string; text: string }>;
+  missingContext: Array<{ id: string; text: string }>;
+  difficultyEstimate?: string;
+  counts: { contradictions: number; assumptions: number; missingContext: number };
+  submittedAt: string;
+}
+
+// Task #783: Read back the live-input flags persisted at run submission so the
+// run's narration can echo "we submitted with these N known gaps".
+export async function getSubmittedLiveInputFlags(
+  sessionId: number
+): Promise<SubmittedLiveInputFlags | null> {
+  const logs = await storage.getAuditLogs(sessionId);
+  // Pick the most recent matching entry deterministically. getAuditLogs returns
+  // rows ordered by createdAt DESC, but we re-sort defensively in case a future
+  // change relaxes that ordering.
+  const matching = logs
+    .filter((l) => l.action === "live_input_flags_submitted")
+    .sort((a, b) => {
+      const at = a.createdAt instanceof Date ? a.createdAt.getTime() : 0;
+      const bt = b.createdAt instanceof Date ? b.createdAt.getTime() : 0;
+      return bt - at;
+    });
+  const entry = matching[0];
+  if (!entry || !entry.details) return null;
+  const details = entry.details as Record<string, unknown>;
+  const sanitizeList = (v: unknown): Array<{ id: string; text: string }> => {
+    if (!Array.isArray(v)) return [];
+    return v
+      .map((it) => {
+        if (!it || typeof it !== "object") return null;
+        const r = it as Record<string, unknown>;
+        const id = typeof r.id === "string" ? r.id : null;
+        const text = typeof r.text === "string" ? r.text : null;
+        if (!id || !text) return null;
+        return { id, text };
+      })
+      .filter((x): x is { id: string; text: string } => x !== null);
+  };
+  const contradictions = sanitizeList(details.contradictions);
+  const assumptions = sanitizeList(details.assumptions);
+  const missingContext = sanitizeList(details.missingContext);
+  const difficultyEstimate = typeof details.difficultyEstimate === "string" ? details.difficultyEstimate : undefined;
+  const countsRaw = details.counts && typeof details.counts === "object" ? details.counts as Record<string, unknown> : {};
+  const counts = {
+    contradictions: typeof countsRaw.contradictions === "number" ? countsRaw.contradictions : contradictions.length,
+    assumptions: typeof countsRaw.assumptions === "number" ? countsRaw.assumptions : assumptions.length,
+    missingContext: typeof countsRaw.missingContext === "number" ? countsRaw.missingContext : missingContext.length,
+  };
+  if (counts.contradictions + counts.assumptions + counts.missingContext === 0) {
+    return null;
+  }
+  return {
+    contradictions,
+    assumptions,
+    missingContext,
+    difficultyEstimate,
+    counts,
+    submittedAt:
+      entry.createdAt instanceof Date
+        ? entry.createdAt.toISOString()
+        : typeof entry.createdAt === "string"
+          ? entry.createdAt
+          : "",
+  };
+}
+
 export async function logSessionEvent(
   sessionId: number,
   action: string,

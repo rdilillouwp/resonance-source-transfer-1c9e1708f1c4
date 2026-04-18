@@ -30,6 +30,7 @@ import { RawPhaseOutputs, SystemModeArtifacts } from "@/components/home/system-m
 import { ProviderPanel } from "@/components/home/provider-panel";
 import { CommandInput } from "@/components/home/command-input";
 import { LiveInputPanel } from "@/components/home/live-input-panel";
+import { SubmittedFlagsBanner } from "@/components/home/submitted-flags-banner";
 import { useLiveInputAnalyzer, reportLiveInputTelemetry } from "@/hooks/use-live-input-analyzer";
 import { RuntimeOverviewSection } from "@/components/home/runtime-overview";
 import { PublicSidebar, NAV_ITEMS } from "@/components/home/public-sidebar";
@@ -2193,6 +2194,11 @@ export default function PublicHome() {
                           </div>
                         );
                       })()}
+
+                      {/* Task #783: echo typing-time flags submitted with the run */}
+                      {sessionId && (
+                        <SubmittedFlagsBanner sessionId={sessionId} accessToken={accessToken} />
+                      )}
 
                       {/* ── Output Chamber ── */}
                       <div className="relative">

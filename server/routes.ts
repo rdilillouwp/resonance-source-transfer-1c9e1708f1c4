@@ -11557,6 +11557,31 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
     }
   });
 
+  // Task #783: Read back the live-input flags submitted with this run so the
+  // narration sidebar / run detail view can render "Submitted with N known gaps".
+  app.get("/api/public/sessions/:id/live-input-flags", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const flagsToken = getSessionToken(req) as string;
+      const flagsUserSession = await storage.getUserSessionByToken(flagsToken);
+      const sessionId = parseInt(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session id" });
+      const session = await storage.getSession(sessionId);
+      const ownsSession =
+        (session?.userSessionId && flagsUserSession?.id === session.userSessionId)
+        || (session?.inviteCodeId && flagsUserSession?.inviteCodeId === session.inviteCodeId);
+      if (!session || !ownsSession) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+      const { getSubmittedLiveInputFlags } = await import("./lib/runtime/audit-logger");
+      const flags = await getSubmittedLiveInputFlags(sessionId);
+      return res.json({ sessionId, flags });
+    } catch (err: any) {
+      console.error("[PUBLIC] Error fetching submitted live-input flags:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
   app.get("/api/admin/sessions/:id/intelligence", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;
