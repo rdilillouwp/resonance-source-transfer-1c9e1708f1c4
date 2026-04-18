@@ -85,6 +85,13 @@ const SESSION_VIEW_ALLOWED_KEYS = new Set([
   "trustClass",
   "fallenBackLayers",
   "degradationSummary",
+  // Task #766: shareable verify URL fields (owner-visible only because the
+  // session-view payload is gated by ownership). The values themselves are not
+  // sensitive — verificationId is already surfaced on /verify and isPublic is
+  // a boolean.
+  "verificationId",
+  "isPublic",
+  "publicShowPrompt",
 ]);
 
 const SESSION_STATUS_ALLOWED_KEYS = new Set([

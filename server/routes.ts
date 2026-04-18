@@ -2,6 +2,7 @@ import type { Express } from "express";
 import type { Server } from "http";
 import cookieParser from "cookie-parser";
 import { storage } from "./storage";
+import { renderOgCardSvg } from "./lib/share-og-tags";
 import type { CrossRunPattern, PhaseExecution, AuditLog, Session, InsertBenchmarkCase, BenchmarkCaseCategory, BenchmarkCaseVerdict, BenchmarkCaseConfidence, BenchmarkCaseProtocolStatus, BenchmarkCaseSourceType, InviteCode } from "@shared/schema";
 import type { OutputBundle } from "@shared/canonical-types";
 import { sessions, auditLogs, crossRunPatterns, resonancePatterns, organizations, inviteCodes, userSessions, evidenceClaims, billingOrganizations, creditsLedger, phaseExecutions } from "@shared/schema";
@@ -12713,6 +12714,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       }
 
       try {
+        // Task #766: respect account-wide default for public visibility on new sessions.
+        const accountDefaultPublic = authAccount?.id
+          ? await storage.getAccountDefaultSessionPublic(authAccount.id).catch(() => true)
+          : true;
         _sessionRef = await storage.createSessionWithAuditLogs(
           {
             protocolId: protocol.id,
@@ -12727,6 +12732,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             executionMode: isAdminSession ? "admin" : "user",
             accountId: authAccount?.id ?? null,
             runMode: null,
+            isPublic: accountDefaultPublic,
           },
           {
             prompt: input,
@@ -15847,6 +15853,11 @@ Be specific about content differences, not process details. Do not mention inter
         baselineSourceType: baselineSourceTypeForGuard,
         baselineConfig: baselineConfigPublic,
         comparisonFormattingNote,
+        // Task #766: surface verificationId + isPublic so the owner can build/copy
+        // the public share URL and toggle visibility from the session view.
+        verificationId: session.verificationId ?? null,
+        isPublic: session.isPublic ?? true,
+        publicShowPrompt: session.publicShowPrompt ?? true,
       };
 
       if (isAdminViewer) {
@@ -16103,6 +16114,301 @@ Be specific about content differences, not process details. Do not mention inter
   });
 
   // GET /verify/:verificationId — extracted to server/routers/verify.ts (#758)
+
+  // ── Task #766: Public shareable verify URLs ──────────────────────────────────
+  // GET /api/public/v/:verificationId — payload for the public /v/{id} page.
+  // Requires session.isPublic === true and the session to be in a viewable
+  // terminal state. Returns sanitized comparison + proof + baseline reproduce
+  // config. Identity-bearing fields are never included.
+  app.get("/api/public/v/:verificationId", async (req, res) => {
+    try {
+      const shareIp = getClientIp(req);
+      const shareRl = await storage.checkAndIncrementRateLimit(`pub-share-v:${shareIp}`, 30, 60_000);
+      if (!shareRl.allowed) {
+        return res.status(429).json({ message: "Too many requests. Please wait before trying again." });
+      }
+
+      const { verificationId } = req.params;
+      if (!verificationId || verificationId.length < 10 || verificationId.length > 128) {
+        return res.status(400).json({ message: "Invalid verification ID" });
+      }
+
+      const matchedSession = await storage.getSessionByVerificationId(verificationId);
+      const isViewable = matchedSession && (
+        matchedSession.status === "completed" || matchedSession.status === "completed_with_errors"
+      );
+      if (!matchedSession || !isViewable) {
+        return res.status(404).json({ message: "Not found" });
+      }
+      if (matchedSession.isPublic === false) {
+        // Owner-controlled gate: do not reveal anything about private sessions.
+        return res.status(404).json({ message: "Not found" });
+      }
+
+      const sessionId = matchedSession.id;
+      const phaseExecutionsList = await storage.getPhaseExecutions(sessionId);
+      const passedPhases = phaseExecutionsList.filter(pe => pe.status === "passed");
+      const sessionPhaseRoute = matchedSession.phaseRoute || [];
+      const totalRetries = phaseExecutionsList.reduce((s, p) => s + (p.retries ?? 0), 0);
+      const externalConstraintRetries = phaseExecutionsList.reduce((s, p) => s + (p.externalConstraintRetries ?? 0), 0);
+      const routePhaseCount = sessionPhaseRoute.length;
+      const completedCount = passedPhases.length;
+
+      const aiData = (matchedSession.adaptiveIntelligence as Record<string, unknown> | null) || {};
+      const finalPublicAnswerNative = typeof aiData.finalPublicAnswer === "string" && (aiData.finalPublicAnswer as string).length > 0
+        ? aiData.finalPublicAnswer as string
+        : null;
+
+      const auditLogsList = await storage.getAuditLogs(sessionId);
+      const inputLog = auditLogsList.find(l => l.action === "session_input");
+      const userInputRaw = inputLog?.prompt || "";
+      // Task #766 privacy gate: when the owner has hidden the prompt
+      // (publicShowPrompt === false) we never expose it on the public payload
+      // even though the session itself is publicly viewable.
+      const allowPrompt = matchedSession.publicShowPrompt !== false;
+      const userInput = (userInputRaw && allowPrompt)
+        ? (sanitizeProtocolOutput(userInputRaw) || "").slice(0, 4000)
+        : null;
+
+      let protocolOutput: string | null;
+      if (finalPublicAnswerNative) {
+        protocolOutput = finalPublicAnswerNative;
+      } else {
+        const legacyResolved = resolveFinalPublicAnswerV2({
+          sessionId,
+          synthesizedOutput: matchedSession.synthesizedOutput || null,
+          publicDecisionOutput: typeof aiData.publicDecisionOutput === "string"
+            ? (aiData.publicDecisionOutput as string)
+            : null,
+          userInput: userInputRaw.slice(0, 2000),
+          routeProfile: typeof aiData.routeProfile === "string"
+            ? (aiData.routeProfile as string)
+            : (matchedSession.routeProfile as string | null) || null,
+          isLegacyContext: true,
+        });
+        protocolOutput = legacyResolved.finalPublicAnswer || null;
+      }
+      if (protocolOutput) protocolOutput = sanitizeProtocolOutput(protocolOutput);
+
+      let standardOutput: string | null = matchedSession.standardOutput || null;
+      if (standardOutput) standardOutput = sanitizeProtocolOutput(standardOutput);
+
+      // Proof chain — reuse the same builder as the protected session view.
+      const phaseExecData = phaseExecutionsList.map(pe => ({
+        phaseId: pe.phaseId,
+        updatedAt: pe.updatedAt,
+        status: pe.status,
+        stepHash: pe.stepHash || null,
+        stepHashTimestamp: pe.stepHashTimestamp || null,
+        phaseInputHash: pe.phaseInputHash || null,
+        phaseOutputHash: pe.phaseOutputHash || null,
+        proofVersion: pe.proofVersion ?? null,
+        providerUsed: pe.providerUsed || null,
+      }));
+      const completedPhaseNumbers = passedPhases
+        .map(pe => { const m = pe.phaseId.match(/\d+/); return m ? parseInt(m[0], 10) : 0; })
+        .filter(n => n > 0).sort((a, b) => a - b);
+      const tier = inferTierFromPhaseCount(routePhaseCount);
+      const proof = buildProof(
+        sessionId,
+        (matchedSession.provider || "").toUpperCase(),
+        (matchedSession.status === "completed_with_errors" ? "completed" : matchedSession.status) as "running" | "completed" | "hardlocked",
+        totalRetries,
+        completedPhaseNumbers,
+        userInputRaw,
+        externalConstraintRetries,
+        routePhaseCount,
+        false,
+        tier,
+        phaseExecData,
+        {
+          protocolVersion: matchedSession.protocolVersion || "1.1",
+          executionVersion: matchedSession.executionVersion || "governor-v1",
+        },
+        deriveAnswerQuality(aiData, computeIntegrityScore(
+          (matchedSession.status === "completed_with_errors" ? "completed" : matchedSession.status) as "running" | "completed" | "hardlocked",
+          totalRetries,
+          completedCount,
+          routePhaseCount,
+          externalConstraintRetries,
+          tier,
+        )),
+      );
+
+      // Decision certificate hash (if available) — purely identifying, safe to expose.
+      let certificateHash: string | null = null;
+      try {
+        const cert = await storage.getDecisionCertificateBySession(sessionId);
+        if (cert?.certificateHash) certificateHash = cert.certificateHash;
+      } catch { /* non-fatal */ }
+
+      // Baseline reproduce-config — strip any provider keys; only keep
+      // model, parameters, and the public input. The reproduce flow is BYOK
+      // so the consumer supplies their own credentials.
+      const baselineReq = (matchedSession.baselineRequest as Record<string, unknown> | null) || null;
+      const reproduceBaseline: Record<string, unknown> | null = baselineReq ? {
+        provider: matchedSession.provider || null,
+        model: typeof baselineReq.model === "string" ? baselineReq.model : null,
+        temperature: typeof baselineReq.temperature === "number" ? baselineReq.temperature : null,
+        max_tokens: typeof baselineReq.max_tokens === "number" ? baselineReq.max_tokens : null,
+        // Echo the public input as the baseline prompt so a consumer can paste
+        // it into their own client. We never echo headers/keys, and respect
+        // the publicShowPrompt gate (omitting input when prompt is private).
+        input: allowPrompt ? userInput : null,
+      } : null;
+
+      const payload = {
+        verificationId,
+        runId: proof.runId,
+        sessionId,
+        status: matchedSession.status === "completed_with_errors" ? "completed" : matchedSession.status,
+        provider: (matchedSession.provider || "").toUpperCase(),
+        routeProfile: matchedSession.routeProfile || "full",
+        createdAt: matchedSession.createdAt.toISOString(),
+        userInput,
+        standardOutput,
+        protocolOutput,
+        proof,
+        certificateHash,
+        reproduceBaseline,
+        integrityScore: proof.integrityScore,
+        validationResult: proof.validationResult,
+        phasesCompleted: completedCount,
+        phasesInRoute: routePhaseCount,
+      };
+
+      const sanitized = sanitizeSessionForPublic(payload);
+      // Cache for a short window so chat-app preview crawlers don't hammer us.
+      res.setHeader("Cache-Control", "public, max-age=60");
+      return res.json(sanitized);
+    } catch (err: any) {
+      console.error("[PUBLIC] /api/public/v error:", err);
+      return res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // GET /api/og/v/:verificationId.svg — generated Open Graph preview card.
+  // Renders a minimal SVG with the verdict, run id, and integrity score so chat
+  // apps that fetch og:image get a clean, branded preview. Privacy-gated the
+  // same way as the public payload.
+  app.get("/api/og/v/:verificationIdWithExt", async (req, res) => {
+    try {
+      const raw = req.params.verificationIdWithExt || "";
+      const verificationId = raw.replace(/\.(svg)$/i, "");
+      if (!verificationId || verificationId.length < 10 || verificationId.length > 128) {
+        return res.status(404).send("");
+      }
+      const sess = await storage.getSessionByVerificationId(verificationId);
+      const isViewable = !!sess && (sess.status === "completed" || sess.status === "completed_with_errors");
+      if (!sess || !isViewable || sess.isPublic === false) {
+        // Fall through to a generic neutral card so previews still render but
+        // do not leak that the session exists.
+        const generic = renderOgCardSvg({
+          verdict: "RESONANCE",
+          subtitle: "Verified protocol run",
+          score: null,
+          runId: null,
+        });
+        res.setHeader("Content-Type", "image/svg+xml; charset=utf-8");
+        res.setHeader("Cache-Control", "public, max-age=300");
+        return res.status(200).send(generic);
+      }
+
+      const aiData = (sess.adaptiveIntelligence as Record<string, unknown> | null) || {};
+      const verdict = (typeof aiData.certificationStatusLabel === "string" && aiData.certificationStatusLabel)
+        || (typeof aiData.deliveryState === "string" && aiData.deliveryState)
+        || sess.status;
+      const integrity = typeof aiData.integrityScore === "number" ? (aiData.integrityScore as number) : null;
+      const runId = `RUN-${String(sess.id).padStart(5, "0")}`;
+      const subtitle = (sess.provider || "").toUpperCase() + " · " + (sess.routeProfile || "full");
+
+      const svg = renderOgCardSvg({ verdict: String(verdict), subtitle, score: integrity, runId });
+      res.setHeader("Content-Type", "image/svg+xml; charset=utf-8");
+      res.setHeader("Cache-Control", "public, max-age=300");
+      return res.status(200).send(svg);
+    } catch (err: any) {
+      console.error("[PUBLIC] og card error:", err);
+      return res.status(500).send("");
+    }
+  });
+
+  // PATCH /api/public/sessions/:id/visibility — owner toggles per-session isPublic.
+  app.patch("/api/public/sessions/:id/visibility", async (req, res) => {
+    try {
+      const sessionId = Number(req.params.id);
+      if (!Number.isFinite(sessionId)) return res.status(400).json({ message: "Invalid session id" });
+
+      const { isPublic, publicShowPrompt } = req.body || {};
+      // Either field may be omitted; at least one must be a boolean.
+      if (typeof isPublic !== "boolean" && typeof publicShowPrompt !== "boolean") {
+        return res.status(400).json({ message: "isPublic or publicShowPrompt must be a boolean" });
+      }
+
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+
+      const token = getSessionToken(req);
+      const isAdminAcct = await checkAdminToken(req);
+      const authAccount = !isAdminAcct ? await getAuthenticatedAccount(req) : null;
+      const userSession = token ? await storage.getUserSessionByToken(token) : null;
+      const ownsViaUserSession = !!(session.userSessionId && userSession?.id === session.userSessionId);
+      const ownsViaInviteCode = !!(session.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
+      const ownsViaAccount = !!(authAccount && session.accountId && session.accountId === authAccount.id);
+      const allowed = isAdminAcct || ownsViaUserSession || ownsViaInviteCode || ownsViaAccount;
+      if (!allowed) return res.status(404).json({ message: "Session not found" });
+
+      if (typeof isPublic === "boolean") await storage.setSessionIsPublic(sessionId, isPublic);
+      if (typeof publicShowPrompt === "boolean") await storage.setSessionPublicShowPrompt(sessionId, publicShowPrompt);
+      await storage.createAuditLog({
+        sessionId,
+        action: "session_visibility_changed",
+        details: {
+          isPublic: typeof isPublic === "boolean" ? isPublic : undefined,
+          publicShowPrompt: typeof publicShowPrompt === "boolean" ? publicShowPrompt : undefined,
+          changedBy: isAdminAcct ? "admin" : authAccount?.id ? "account" : "user_session",
+          at: Date.now(),
+        },
+      }).catch(() => { /* non-fatal */ });
+      const updated = await storage.getSession(sessionId);
+      return res.json({
+        sessionId,
+        isPublic: updated?.isPublic ?? null,
+        publicShowPrompt: updated?.publicShowPrompt ?? null,
+      });
+    } catch (err: any) {
+      console.error("[PUBLIC] visibility toggle error:", err);
+      return res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // GET/PATCH /api/public/account/visibility — account-wide default for new sessions.
+  app.get("/api/public/account/visibility", async (req, res) => {
+    try {
+      const account = await getAuthenticatedAccount(req);
+      if (!account) return res.status(401).json({ message: "Authentication required" });
+      const defaultSessionPublic = await storage.getAccountDefaultSessionPublic(account.id);
+      return res.json({ defaultSessionPublic });
+    } catch (err: any) {
+      console.error("[PUBLIC] account visibility get error:", err);
+      return res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.patch("/api/public/account/visibility", async (req, res) => {
+    try {
+      const account = await getAuthenticatedAccount(req);
+      if (!account) return res.status(401).json({ message: "Authentication required" });
+      const { defaultSessionPublic } = req.body || {};
+      if (typeof defaultSessionPublic !== "boolean") {
+        return res.status(400).json({ message: "defaultSessionPublic must be a boolean" });
+      }
+      await storage.setAccountDefaultSessionPublic(account.id, defaultSessionPublic);
+      return res.json({ defaultSessionPublic });
+    } catch (err: any) {
+      console.error("[PUBLIC] account visibility patch error:", err);
+      return res.status(500).json({ message: "Internal server error." });
+    }
+  });
 
   app.get("/api/certificates/verify/:certificateHash", async (req, res) => {
     try {

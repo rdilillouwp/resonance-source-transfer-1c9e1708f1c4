@@ -265,6 +265,11 @@ function AccountSection() {
               <LogOut className="w-3 h-3 mr-1" /> Sign Out
             </Button>
           </div>
+
+          {/* Task #766: account-wide default for whether new sessions are
+              publicly viewable at /v/{verificationId}. Each session can still
+              override this, but this controls the starting value. */}
+          <DefaultSessionVisibility />
         </div>
       </SectionPanel>
 
@@ -1043,6 +1048,57 @@ function CalibrationAssessmentSection() {
         </div>
       )}
     </SectionPanel>
+  );
+}
+
+// Task #766: Account-wide default for new sessions' public visibility.
+// Reads/writes /api/public/account/visibility. Rendered inside the Account
+// SectionPanel above so users can opt-in/out of public links by default.
+function DefaultSessionVisibility() {
+  const { toast } = useToast();
+  const visibilityQuery = useQuery<{ defaultSessionPublic: boolean }>({
+    queryKey: ["/api/public/account/visibility"],
+    retry: false,
+  });
+  const setMutation = useMutation({
+    mutationFn: async (next: boolean) => {
+      const res = await apiRequest("PATCH", "/api/public/account/visibility", { defaultSessionPublic: next });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/public/account/visibility"] });
+      toast({ title: "Default updated", description: "New runs will use this visibility setting." });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Could not update setting", description: String(err?.message || err), variant: "destructive" });
+    },
+  });
+
+  const current = visibilityQuery.data?.defaultSessionPublic;
+  const isLoading = visibilityQuery.isLoading || setMutation.isPending;
+
+  return (
+    <div className="border-t border-white/10 pt-4 mt-2">
+      <div className="text-[12px] font-mono uppercase tracking-widest mb-2" style={{ color: "rgba(255,255,255,0.4)" }}>
+        Default link visibility
+      </div>
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div className="text-xs font-mono max-w-md" style={{ color: "rgba(255,255,255,0.6)" }}>
+          When on, new runs are reachable at <span className="font-bold">/v/{`{verificationId}`}</span> without sign-in.
+          You can still flip individual runs to private from the session view.
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={isLoading || current === undefined}
+          onClick={() => setMutation.mutate(!current)}
+          className="font-mono text-xs min-w-[120px]"
+          data-testid="button-default-visibility"
+        >
+          {current === undefined ? "…" : current ? "Public by default" : "Private by default"}
+        </Button>
+      </div>
+    </div>
   );
 }
 

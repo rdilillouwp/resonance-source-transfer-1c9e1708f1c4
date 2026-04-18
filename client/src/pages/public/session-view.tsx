@@ -130,6 +130,10 @@ interface PublicSessionViewData {
   certificationStatusDetail?: string | null;
   certificationPendingChecks?: string[] | null;
   isAdmin?: boolean;
+  // Task #766: shareable verify URL fields
+  verificationId?: string | null;
+  isPublic?: boolean;
+  publicShowPrompt?: boolean;
   adminRawOutput?: string | null;
   decisionStateAudit?: DecisionStateAudit | null;
   certificationTier?: string | null;
@@ -2556,9 +2560,21 @@ export default function SessionView() {
   };
 
   const handleCopyLink = () => {
-    navigator.clipboard.writeText(window.location.href);
+    // Task #766: prefer the public /v/{verificationId} permalink when the
+    // session is public so recipients can open it without logging in.
+    const verificationId = data?.verificationId ?? undefined;
+    const isPublicSession = data?.isPublic !== false;
+    const shareUrl = (verificationId && isPublicSession)
+      ? `${window.location.origin}/v/${verificationId}`
+      : window.location.href;
+    navigator.clipboard.writeText(shareUrl);
     trackShare(sessionId, "clipboard");
-    toast({ title: "Link copied", description: "Shareable link copied to clipboard" });
+    toast({
+      title: "Link copied",
+      description: (verificationId && isPublicSession)
+        ? "Public verify link copied — anyone can open it."
+        : "Shareable link copied to clipboard",
+    });
   };
 
   const handleExportReport = () => {
@@ -2754,6 +2770,62 @@ export default function SessionView() {
             >
               <Copy className="w-3.5 h-3.5" /> Share
             </Button>
+            {/* Task #766: per-session visibility toggle so the owner can flip the
+                public link on or off without leaving the session view. */}
+            {data?.verificationId && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={async () => {
+                  const next = !(data?.isPublic !== false);
+                  try {
+                    await apiRequest("PATCH", `/api/public/sessions/${sessionId}/visibility`, { isPublic: next });
+                    queryClient.invalidateQueries({ queryKey: ["/api/public/session", sessionId, "view"] });
+                    queryClient.invalidateQueries({ queryKey: [`/api/public/session/${sessionId}/view`] });
+                    toast({
+                      title: next ? "Public link enabled" : "Public link disabled",
+                      description: next
+                        ? "Anyone with the link can now view this run."
+                        : "Only you can view this run now.",
+                    });
+                  } catch (err) {
+                    toast({ title: "Could not update visibility", description: String((err as Error)?.message || err), variant: "destructive" });
+                  }
+                }}
+                className="gap-1.5 text-sm border-[#00e5ff]/20 text-[#00e5ff]/70 hover:bg-[#00e5ff]/10 hover:text-[#00e5ff]"
+                data-testid="button-toggle-visibility"
+              >
+                {data?.isPublic !== false ? "Public" : "Private"}
+              </Button>
+            )}
+            {/* Task #766: per-session prompt-visibility toggle. The session can
+                still be public while the user opts to hide just the prompt. */}
+            {data?.verificationId && data?.isPublic !== false && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={async () => {
+                  const next = !(data?.publicShowPrompt !== false);
+                  try {
+                    await apiRequest("PATCH", `/api/public/sessions/${sessionId}/visibility`, { publicShowPrompt: next });
+                    queryClient.invalidateQueries({ queryKey: ["/api/public/session", sessionId, "view"] });
+                    queryClient.invalidateQueries({ queryKey: [`/api/public/session/${sessionId}/view`] });
+                    toast({
+                      title: next ? "Prompt visible publicly" : "Prompt hidden publicly",
+                      description: next
+                        ? "The question will appear on your public link."
+                        : "The question will be hidden on your public link.",
+                    });
+                  } catch (err) {
+                    toast({ title: "Could not update prompt visibility", description: String((err as Error)?.message || err), variant: "destructive" });
+                  }
+                }}
+                className="gap-1.5 text-sm border-[#00e5ff]/20 text-[#00e5ff]/70 hover:bg-[#00e5ff]/10 hover:text-[#00e5ff]"
+                data-testid="button-toggle-prompt-visibility"
+              >
+                {data?.publicShowPrompt !== false ? "Prompt: shown" : "Prompt: hidden"}
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"

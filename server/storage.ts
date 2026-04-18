@@ -228,6 +228,12 @@ export interface IStorage {
 
   getSessionByVerificationId(verificationId: string): Promise<Session | undefined>;
   setSessionVerificationId(sessionId: number, verificationId: string): Promise<void>;
+  // Task #766: per-session public visibility for shareable verify URLs.
+  setSessionIsPublic(sessionId: number, isPublic: boolean): Promise<void>;
+  setSessionPublicShowPrompt(sessionId: number, publicShowPrompt: boolean): Promise<void>;
+  // Task #766: account-wide default for newly-created sessions.
+  getAccountDefaultSessionPublic(accountId: number): Promise<boolean>;
+  setAccountDefaultSessionPublic(accountId: number, isPublic: boolean): Promise<void>;
 
   createInviteCode(label?: string, maxUses?: number, customCode?: string, adaptiveCalibrationEnabled?: boolean, runMode?: string | null, creditGrant?: number): Promise<InviteCode>;
   listInviteCodes(): Promise<InviteCode[]>;
@@ -1897,6 +1903,36 @@ export class DatabaseStorage implements IStorage {
     await db.update(sessions)
       .set({ verificationId })
       .where(eq(sessions.id, sessionId));
+  }
+
+  // Task #766: per-session public visibility for /v/:verificationId.
+  async setSessionIsPublic(sessionId: number, isPublic: boolean): Promise<void> {
+    await db.update(sessions)
+      .set({ isPublic, updatedAt: new Date() })
+      .where(eq(sessions.id, sessionId));
+  }
+
+  // Task #766: per-session prompt-privacy gate. When false, the public payload
+  // and OG previews suppress the user's prompt even if the session is public.
+  async setSessionPublicShowPrompt(sessionId: number, publicShowPrompt: boolean): Promise<void> {
+    await db.update(sessions)
+      .set({ publicShowPrompt, updatedAt: new Date() })
+      .where(eq(sessions.id, sessionId));
+  }
+
+  // Task #766: account-wide default for sessions.isPublic on new sessions.
+  async getAccountDefaultSessionPublic(accountId: number): Promise<boolean> {
+    const [acct] = await db
+      .select({ defaultSessionPublic: accounts.defaultSessionPublic })
+      .from(accounts)
+      .where(eq(accounts.id, accountId));
+    return acct?.defaultSessionPublic ?? true;
+  }
+
+  async setAccountDefaultSessionPublic(accountId: number, isPublic: boolean): Promise<void> {
+    await db.update(accounts)
+      .set({ defaultSessionPublic: isPublic, updatedAt: new Date() })
+      .where(eq(accounts.id, accountId));
   }
 
   async redeemInviteCode(code: string): Promise<{ token: string; remainingUses: number; expired?: boolean; fullyUsed?: boolean } | null> {

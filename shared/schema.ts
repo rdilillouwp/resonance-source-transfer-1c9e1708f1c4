@@ -122,6 +122,16 @@ export const sessions = pgTable("sessions", {
   // session_input audit row is written. Watchdog reads this column instead of
   // scanning the audit table (which can be paginated/pruned).
   hasUserInput: boolean("has_user_input").notNull().default(false),
+  // Task #766: Public shareable verify URL — controls whether /v/:verificationId
+  // exposes this session to logged-out users. Default is true (opt-in by default
+  // for an invite-only product), but the user can flip it per session and via the
+  // account-wide default below. Sensitive fields are gated separately.
+  isPublic: boolean("is_public").notNull().default(true),
+  // Task #766: Per-session control for whether the user's prompt is shown on
+  // the public /v/{verificationId} page and in OG previews. Default true so
+  // sharing is useful out of the box; user can opt the prompt out separately
+  // from the overall isPublic flag (e.g. share verification but hide question).
+  publicShowPrompt: boolean("public_show_prompt").notNull().default(true),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
@@ -1335,6 +1345,10 @@ export const accounts = pgTable("accounts", {
   recoveryCodes: json("recovery_codes").$type<string[]>(),
   inviteCodeId: integer("invite_code_id").references(() => inviteCodes.id),
   runBalance: integer("run_balance").notNull().default(0),
+  // Task #766: Account-wide default for sessions.isPublic. Controls whether
+  // newly-created sessions are publicly viewable at /v/:verificationId. Default
+  // is true so word-of-mouth works out of the box; user can flip it in settings.
+  defaultSessionPublic: boolean("default_session_public").notNull().default(true),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });

@@ -26,6 +26,7 @@ const BenchmarksPage = lazy(() => import("@/pages/public/benchmarks"));
 const MemoryPage = lazy(() => import("@/pages/public/memory"));
 const EvaluatePage = lazy(() => import("@/pages/public/evaluate"));
 const VerifyPage = lazy(() => import("@/pages/public/verify"));
+const ShareVerifyPage = lazy(() => import("@/pages/public/share-verify"));
 const LoginPage = lazy(() => import("@/pages/public/login"));
 const RegisterPage = lazy(() => import("@/pages/public/register"));
 const ForgotPasswordPage = lazy(() => import("@/pages/public/forgot-password"));
@@ -184,6 +185,7 @@ function AppRouter() {
           <Route path="/memory">{() => <PublicLayoutWrapper><MemoryPage /></PublicLayoutWrapper>}</Route>
           <Route path="/session/:id/view">{() => <PublicLayoutWrapper><SessionView /></PublicLayoutWrapper>}</Route>
           <Route path="/verify">{() => <PublicLayoutWrapper><VerifyPage /></PublicLayoutWrapper>}</Route>
+          <Route path="/v/:verificationId">{() => <PublicLayoutWrapper><ShareVerifyPage /></PublicLayoutWrapper>}</Route>
           <Route path="/evaluate/:token" component={EvaluatePage} />
           <Route path="/invite/preview/:code" component={InvitePreviewPage} />
           <Route path="/refer/:slug" component={ReferralRedirect} />
