@@ -88,6 +88,31 @@ benchmarks, benchmarkRuns, benchmarkResults,
 } from "@shared/schema";
 import { eq, desc, asc, and, or, gte, gt, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
+import { isCanonicalCombination, isLegalSessionTransition, NON_TERMINAL_SESSION_STATUSES, type SessionStatus } from "@shared/session-state-machine";
+
+/**
+ * Task #760 — persistence-layer guard.
+ *
+ * Rejects any (status, finalStatus, outputStatus) tuple that is not part of
+ * the canonical state machine defined in shared/session-state-machine.ts.
+ * This is the only place the matrix is enforced, so callers cannot create
+ * the historically-observed inconsistencies (e.g. status='completed' with
+ * zero phase executions, or status='knowledge_gap' with outputStatus='delivered').
+ *
+ * Throws on violation — callers should route through the named transition
+ * helpers in server/lib/runtime/session-state-transitions.ts.
+ */
+function assertCanonicalCombination(
+  context: string,
+  status: string | null | undefined,
+  finalStatus: string | null | undefined,
+  outputStatus: string | null | undefined,
+): void {
+  const check = isCanonicalCombination(status, finalStatus, outputStatus);
+  if (!check.valid) {
+    throw new Error(`[CANONICAL-STATE-MACHINE][${context}] forbidden combination: ${check.reason}`);
+  }
+}
 
 function generateCode(): string {
   return randomBytes(6).toString("hex").toUpperCase();
@@ -932,6 +957,27 @@ export class DatabaseStorage implements IStorage {
         ...(phaseIndex !== undefined ? { currentPhaseIndex: phaseIndex } : {}),
         ...terminalFields,
       };
+
+      // Task #760: persistence-layer guard. Reject any forbidden combination
+      // before the row is written. Non-terminal targets are allowed to leave
+      // finalStatus/outputStatus null and are not constrained by the matrix.
+      const tfAll = terminalFields as { finalStatus?: string | null; outputStatus?: string | null };
+      assertCanonicalCombination(`updateSessionStatus(${id})`, status, tfAll.finalStatus ?? null, tfAll.outputStatus ?? null);
+
+      // Task #760: also enforce the transition graph. Read the current row's
+      // status (if not already loaded) and reject any edge that is not in the
+      // canonical SESSION_STATUS_TRANSITIONS map. adminOverride bypasses this
+      // check so support tooling can still move stuck rows. The CAS guards
+      // below remain in place as a defense-in-depth.
+      if (!adminOverride) {
+        const [currentForTx] = await db.select({ status: sessions.status }).from(sessions).where(eq(sessions.id, id));
+        if (currentForTx) {
+          const t = isLegalSessionTransition(currentForTx.status, status);
+          if (!t.legal) {
+            throw new Error(`[CANONICAL-STATE-MACHINE][updateSessionStatus(${id})] illegal transition: ${t.reason}`);
+          }
+        }
+      }
 
       if (expectedStatus) {
         const [updated] = await db.update(sessions)
@@ -2326,6 +2372,18 @@ export class DatabaseStorage implements IStorage {
     // authoritative sessions.status column so that any subsequent updateSessionStatus("failed")
     // call hits the terminal-state immutability guard and cannot overwrite it.
     const shouldSetStatus = finalStatus === "knowledge_gap";
+
+    // Task #760: persistence-layer guard. The combination must be canonical
+    // for whatever status the row will end up with after this write. If we
+    // are also setting status (knowledge_gap path), validate against that;
+    // otherwise validate against the existing status to make sure the new
+    // (finalStatus, outputStatus) tuple is compatible with it.
+    const [existingForGuard] = await db.select({ status: sessions.status }).from(sessions).where(eq(sessions.id, sessionId));
+    const effectiveStatus = shouldSetStatus ? finalStatus : existingForGuard?.status ?? null;
+    if (effectiveStatus && !NON_TERMINAL_SESSION_STATUSES.has(effectiveStatus as SessionStatus)) {
+      assertCanonicalCombination(`updateSessionFinalizationStatus(${sessionId})`, effectiveStatus, finalStatus, outputStatus);
+    }
+
     await db.update(sessions)
       .set({
         finalStatus,

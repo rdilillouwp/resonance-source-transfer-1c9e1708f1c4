@@ -1,0 +1,306 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// CANONICAL SESSION STATE MACHINE — Task #760
+//
+// Single source of truth for the three status taxonomies that exist in the
+// codebase. Before this module the layers each had their own string-typed
+// vocabulary and nothing reconciled them, which is how a "completed" session
+// could exist with finalStatus="failed", or a "knowledge_gap" session could
+// exist with outputStatus="delivered". This module:
+//
+//   1. Defines the canonical enum values per layer (session-level,
+//      finalization-level, phase-level).
+//   2. Defines the legal combinations across (status, finalStatus,
+//      outputStatus) — the only tuples a row may be persisted with.
+//   3. Defines the legal session-status transitions (state graph edges).
+//   4. Exposes a single validation function that the storage layer calls
+//      before any terminal write so invalid combinations are rejected at
+//      the persistence layer.
+//
+// The diagram of the state machine lives in this file as data, so it cannot
+// drift from the runtime check.
+// ═══════════════════════════════════════════════════════════════════════════
+
+// ─── Layer 1: session-level (sessions.status) ──────────────────────────────
+export const SESSION_STATUS = {
+  // intermediate (non-terminal) — a row in any of these may transition further
+  IN_PROGRESS: "in_progress",
+  RUNNING: "running",
+  FINALIZING: "finalizing",
+  AWAITING_CLARIFICATION: "awaiting_clarification",
+  // terminal — once a row is in any of these the status MUST NOT change
+  // (except an admin override for support cases)
+  COMPLETED: "completed",
+  COMPLETED_WITH_ERRORS: "completed_with_errors",
+  // Task #751 baseline-missing-at-completion variant. Distinct from
+  // "completed_with_errors" (which is a finalization-gate degradation): plain
+  // "degraded" is produced when a "completed" write is rejected by the
+  // baseline-on-complete invariant in storage.ts.
+  DEGRADED: "degraded",
+  HARDLOCKED: "hardlocked",
+  HARDLOCKED_REVIEWABLE: "hardlocked_reviewable",
+  KNOWLEDGE_GAP: "knowledge_gap",
+  FAILED: "failed",
+  INTERRUPTED: "interrupted",
+} as const;
+
+export type SessionStatus = typeof SESSION_STATUS[keyof typeof SESSION_STATUS];
+
+export const NON_TERMINAL_SESSION_STATUSES: ReadonlySet<SessionStatus> = new Set([
+  SESSION_STATUS.IN_PROGRESS,
+  SESSION_STATUS.RUNNING,
+  SESSION_STATUS.FINALIZING,
+  SESSION_STATUS.AWAITING_CLARIFICATION,
+]);
+
+export const TERMINAL_SESSION_STATUSES: ReadonlySet<SessionStatus> = new Set([
+  SESSION_STATUS.COMPLETED,
+  SESSION_STATUS.COMPLETED_WITH_ERRORS,
+  SESSION_STATUS.DEGRADED,
+  SESSION_STATUS.HARDLOCKED,
+  SESSION_STATUS.HARDLOCKED_REVIEWABLE,
+  SESSION_STATUS.KNOWLEDGE_GAP,
+  SESSION_STATUS.FAILED,
+  SESSION_STATUS.INTERRUPTED,
+]);
+
+export function isTerminalSessionStatus(s: string): s is SessionStatus {
+  return TERMINAL_SESSION_STATUSES.has(s as SessionStatus);
+}
+
+// ─── Layer 2: finalization-level (sessions.final_status) ───────────────────
+export const FINAL_STATUS = {
+  CERTIFIED: "certified",
+  DEGRADED: "degraded",
+  HARDLOCKED: "hardlocked",
+  KNOWLEDGE_GAP: "knowledge_gap",
+  FAILED: "failed",
+} as const;
+
+export type FinalStatus = typeof FINAL_STATUS[keyof typeof FINAL_STATUS];
+
+// ─── Layer 2b: delivery vocabulary (sessions.output_status) ────────────────
+export const OUTPUT_STATUS = {
+  DELIVERED: "delivered",
+  // "certified" remains for backward-compat with old rows; new writes prefer "delivered"
+  CERTIFIED_LEGACY: "certified",
+  DEGRADED: "degraded",
+  WITHHELD: "withheld",
+  HARDLOCKED: "hardlocked",
+  FAILED: "failed",
+} as const;
+
+export type OutputStatus = typeof OUTPUT_STATUS[keyof typeof OUTPUT_STATUS];
+
+// ─── Layer 3: phase-level (phase_executions.status) ────────────────────────
+export const PHASE_STATUS = {
+  EXECUTING: "executing",
+  RUNNING: "running",
+  RETRYING: "retrying",
+  PASSED: "passed",
+  FAILED: "failed",
+  TIMED_OUT: "timed_out",
+  SKIPPED: "skipped",
+} as const;
+
+export type PhaseStatus = typeof PHASE_STATUS[keyof typeof PHASE_STATUS];
+
+export const TERMINAL_PHASE_STATUSES: ReadonlySet<PhaseStatus> = new Set([
+  PHASE_STATUS.PASSED,
+  PHASE_STATUS.FAILED,
+  PHASE_STATUS.TIMED_OUT,
+  PHASE_STATUS.SKIPPED,
+]);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// CANONICAL COMBINATION MATRIX
+//
+// Each entry is a legal terminal tuple of (status, finalStatus, outputStatus).
+// finalStatus / outputStatus may be null for non-terminal rows. The matrix
+// only constrains TERMINAL rows — that is the layer where the three
+// vocabularies historically diverged.
+// ═══════════════════════════════════════════════════════════════════════════
+
+export interface CanonicalCombination {
+  status: SessionStatus;
+  finalStatus: FinalStatus;
+  outputStatuses: ReadonlyArray<OutputStatus>;
+}
+
+export const CANONICAL_TERMINAL_COMBINATIONS: ReadonlyArray<CanonicalCombination> = [
+  {
+    status: SESSION_STATUS.COMPLETED,
+    finalStatus: FINAL_STATUS.CERTIFIED,
+    outputStatuses: [OUTPUT_STATUS.DELIVERED, OUTPUT_STATUS.CERTIFIED_LEGACY],
+  },
+  {
+    status: SESSION_STATUS.COMPLETED_WITH_ERRORS,
+    finalStatus: FINAL_STATUS.DEGRADED,
+    outputStatuses: [OUTPUT_STATUS.DEGRADED, OUTPUT_STATUS.DELIVERED],
+  },
+  {
+    status: SESSION_STATUS.DEGRADED,
+    finalStatus: FINAL_STATUS.DEGRADED,
+    outputStatuses: [OUTPUT_STATUS.DEGRADED],
+  },
+  {
+    status: SESSION_STATUS.HARDLOCKED,
+    finalStatus: FINAL_STATUS.HARDLOCKED,
+    outputStatuses: [OUTPUT_STATUS.HARDLOCKED],
+  },
+  {
+    status: SESSION_STATUS.HARDLOCKED_REVIEWABLE,
+    finalStatus: FINAL_STATUS.HARDLOCKED,
+    outputStatuses: [OUTPUT_STATUS.HARDLOCKED],
+  },
+  {
+    status: SESSION_STATUS.KNOWLEDGE_GAP,
+    finalStatus: FINAL_STATUS.KNOWLEDGE_GAP,
+    outputStatuses: [OUTPUT_STATUS.WITHHELD],
+  },
+  {
+    status: SESSION_STATUS.FAILED,
+    finalStatus: FINAL_STATUS.FAILED,
+    outputStatuses: [OUTPUT_STATUS.FAILED],
+  },
+  // INTERRUPTED rows are produced by the watchdog/startup recovery path. They
+  // intentionally carry no finalization verdict because no finalization gate
+  // was ever reached. They are listed here so the validator does not reject
+  // them as invalid.
+];
+
+export interface CanonicalCombinationCheck {
+  valid: boolean;
+  reason?: string;
+}
+
+export function isCanonicalCombination(
+  status: string | null | undefined,
+  finalStatus: string | null | undefined,
+  outputStatus: string | null | undefined,
+): CanonicalCombinationCheck {
+  if (!status) {
+    return { valid: false, reason: "session.status is null" };
+  }
+
+  // Non-terminal rows are not constrained by the combination matrix; they
+  // legitimately have null finalStatus / outputStatus while a run is in flight.
+  if (NON_TERMINAL_SESSION_STATUSES.has(status as SessionStatus)) {
+    return { valid: true };
+  }
+
+  // INTERRUPTED rows do not go through the finalization gate, so finalStatus
+  // and outputStatus MUST both be null. Anything else is semantically invalid:
+  // a finalization verdict on a watchdog-interrupted run was never produced.
+  if (status === SESSION_STATUS.INTERRUPTED) {
+    if (finalStatus != null || outputStatus != null) {
+      return {
+        valid: false,
+        reason: `status='interrupted' requires finalStatus=null and outputStatus=null, got finalStatus='${finalStatus ?? "null"}', outputStatus='${outputStatus ?? "null"}'`,
+      };
+    }
+    return { valid: true };
+  }
+
+  const expected = CANONICAL_TERMINAL_COMBINATIONS.find(c => c.status === status);
+  if (!expected) {
+    return { valid: false, reason: `unknown terminal session.status='${status}'` };
+  }
+
+  if (finalStatus !== expected.finalStatus) {
+    return {
+      valid: false,
+      reason: `status='${status}' requires finalStatus='${expected.finalStatus}', got '${finalStatus ?? "null"}'`,
+    };
+  }
+
+  if (!outputStatus || !expected.outputStatuses.includes(outputStatus as OutputStatus)) {
+    return {
+      valid: false,
+      reason: `status='${status}' requires outputStatus in [${expected.outputStatuses.join(", ")}], got '${outputStatus ?? "null"}'`,
+    };
+  }
+
+  return { valid: true };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TRANSITION GRAPH — legal session-status edges.
+//
+// The intent of this graph is documentary as well as enforcement: looking at
+// it should answer "from state X, what states can the run go to?" without
+// having to grep the codebase.
+// ═══════════════════════════════════════════════════════════════════════════
+
+export const SESSION_STATUS_TRANSITIONS: Readonly<Record<SessionStatus, ReadonlyArray<SessionStatus>>> = {
+  // initial state: a freshly created session may move into any in-flight state
+  in_progress: [
+    SESSION_STATUS.RUNNING,
+    SESSION_STATUS.FINALIZING,
+    SESSION_STATUS.AWAITING_CLARIFICATION,
+    SESSION_STATUS.COMPLETED,
+    SESSION_STATUS.COMPLETED_WITH_ERRORS,
+    SESSION_STATUS.DEGRADED,
+    SESSION_STATUS.HARDLOCKED,
+    SESSION_STATUS.HARDLOCKED_REVIEWABLE,
+    SESSION_STATUS.KNOWLEDGE_GAP,
+    SESSION_STATUS.FAILED,
+    SESSION_STATUS.INTERRUPTED,
+  ],
+  running: [
+    SESSION_STATUS.IN_PROGRESS,
+    SESSION_STATUS.FINALIZING,
+    SESSION_STATUS.AWAITING_CLARIFICATION,
+    SESSION_STATUS.COMPLETED,
+    SESSION_STATUS.COMPLETED_WITH_ERRORS,
+    SESSION_STATUS.DEGRADED,
+    SESSION_STATUS.HARDLOCKED,
+    SESSION_STATUS.HARDLOCKED_REVIEWABLE,
+    SESSION_STATUS.KNOWLEDGE_GAP,
+    SESSION_STATUS.FAILED,
+    SESSION_STATUS.INTERRUPTED,
+  ],
+  finalizing: [
+    SESSION_STATUS.COMPLETED,
+    SESSION_STATUS.COMPLETED_WITH_ERRORS,
+    SESSION_STATUS.DEGRADED,
+    SESSION_STATUS.HARDLOCKED,
+    SESSION_STATUS.HARDLOCKED_REVIEWABLE,
+    SESSION_STATUS.KNOWLEDGE_GAP,
+    SESSION_STATUS.FAILED,
+  ],
+  awaiting_clarification: [
+    SESSION_STATUS.IN_PROGRESS,
+    SESSION_STATUS.RUNNING,
+    SESSION_STATUS.FAILED,
+    SESSION_STATUS.INTERRUPTED,
+  ],
+  // terminal states are immutable (admin override is handled out-of-band)
+  completed: [],
+  completed_with_errors: [],
+  degraded: [],
+  hardlocked: [],
+  hardlocked_reviewable: [],
+  knowledge_gap: [],
+  failed: [],
+  interrupted: [],
+};
+
+export interface TransitionCheck {
+  legal: boolean;
+  reason?: string;
+}
+
+export function isLegalSessionTransition(from: string, to: string): TransitionCheck {
+  if (from === to) return { legal: true };
+  const allowed = SESSION_STATUS_TRANSITIONS[from as SessionStatus];
+  if (!allowed) {
+    return { legal: false, reason: `unknown source status '${from}'` };
+  }
+  if (!allowed.includes(to as SessionStatus)) {
+    return {
+      legal: false,
+      reason: `transition '${from}' → '${to}' is not in the canonical state graph`,
+    };
+  }
+  return { legal: true };
+}
