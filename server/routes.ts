@@ -11126,6 +11126,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         inviteCodeId: sessions.inviteCodeId,
         accountId: sessions.accountId,
         phaseRoute: sessions.phaseRoute,
+        // Task #750: fields needed to compute plain-language certification depth
+        outputStatus: sessions.outputStatus,
+        finalStatus: sessions.finalStatus,
+        adaptiveIntelligence: sessions.adaptiveIntelligence,
+        terminalTruthSnapshot: sessions.terminalTruthSnapshot,
+        snapshotStatus: sessions.snapshotStatus,
       }).from(sessions).where(
         and(
           or(
@@ -11171,6 +11177,35 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           const durationMs = s.updatedAt && s.createdAt
             ? new Date(s.updatedAt).getTime() - new Date(s.createdAt).getTime()
             : null;
+          // Task #750: derive plain-language certification depth so the history
+          // list can show "Preliminary — review pending" / pending checks for
+          // older sessions where deeper L3/L4 cognition layers were deferred.
+          const totalRetries = phaseExecs.reduce((sum, pe) => sum + (pe.retries || 0), 0);
+          const totalExternalRetries = phaseExecs.reduce((sum, pe) => sum + (pe.externalConstraintRetries || 0), 0);
+          const totalInfraRetries = phaseExecs.reduce((sum, pe) => sum + (pe.infrastructureRetries || 0), 0);
+          const integrityScoreForDepth = computeIntegrityScore(
+            (s.status === "completed" ? "completed" : s.status === "hardlocked" ? "hardlocked" : "running"),
+            totalRetries,
+            completedCount,
+            routePhaseCount,
+            totalExternalRetries,
+            undefined,
+            totalInfraRetries,
+          );
+          const historyReportState = computeReportStateSnapshotFirst(
+            s.terminalTruthSnapshot as Record<string, unknown> | null,
+            s.status,
+            (s.finalStatus as string | null) || null,
+            (s.outputStatus as string | null) || null,
+            integrityScoreForDepth,
+            s.adaptiveIntelligence as Record<string, unknown> | null,
+            (s.snapshotStatus as string | null) || null,
+          );
+          const certDepth = deriveCertificationDepth(
+            historyReportState,
+            s.adaptiveIntelligence as Record<string, unknown> | null,
+          );
+
           const phaseExecMap = new Map(phaseExecs.map(pe => [pe.phaseId, pe]));
           const tierBreakdown = CATEGORY_ORDER_SERVER.map(cat => {
             const catPhaseIds = routeIds.filter(id => PHASE_ID_CATEGORY_MAP[id] === cat);
@@ -11193,6 +11228,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             insightCount,
             duration: durationMs != null ? Math.round(durationMs / 1000) : null,
             tierBreakdown,
+            // Task #750: surface depth + pending checks so older sessions show
+            // "Preliminary — review pending" instead of a binary certified flag.
+            certificationDepth: certDepth.depth,
+            certificationStatusLabel: certDepth.label,
+            certificationStatusDetail: certDepth.detail,
+            certificationPendingChecks: certDepth.pendingChecks,
           };
         })
       );

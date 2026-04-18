@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { useAuth } from "@/lib/auth";
-import { Loader2, CheckCircle2, Lock, AlertTriangle, Clock, ChevronRight, History, XCircle } from "lucide-react";
+import { Loader2, CheckCircle2, Lock, AlertTriangle, Clock, ChevronRight, History, XCircle, ShieldCheck, ShieldAlert } from "lucide-react";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 
 interface TierBreakdownEntry {
@@ -25,6 +25,71 @@ interface HistorySession {
   insightCount?: number | null;
   duration?: number | null;
   tierBreakdown?: TierBreakdownEntry[] | null;
+  // Task #750: plain-language certification depth so older sessions show which
+  // deeper checks (e.g. "Adversarial review") were skipped or are still pending.
+  certificationDepth?: "full" | "preliminary" | "none" | null;
+  certificationStatusLabel?: string | null;
+  certificationStatusDetail?: string | null;
+  certificationPendingChecks?: string[] | null;
+}
+
+function CertificationDepthRow({ session }: { session: HistorySession }) {
+  const depth = session.certificationDepth;
+  if (!depth || !session.certificationStatusLabel) return null;
+
+  const isFull = depth === "full";
+  const isPreliminary = depth === "preliminary";
+  const accent = isFull ? "rgb(0,229,255)" : isPreliminary ? "rgb(251,191,36)" : "rgb(239,68,68)";
+  const bg = isFull ? "rgba(0,229,255,0.05)" : isPreliminary ? "rgba(251,191,36,0.06)" : "rgba(239,68,68,0.05)";
+  const border = isFull ? "rgba(0,229,255,0.18)" : isPreliminary ? "rgba(251,191,36,0.30)" : "rgba(239,68,68,0.22)";
+  const Icon = isFull ? ShieldCheck : isPreliminary ? AlertTriangle : ShieldAlert;
+  const pending = session.certificationPendingChecks ?? [];
+
+  return (
+    <div
+      data-testid={`certification-depth-${session.id}`}
+      className="mt-2 rounded-md px-2.5 py-2 flex items-start gap-2"
+      style={{ background: bg, border: `1px solid ${border}` }}
+    >
+      <Icon className="w-3.5 h-3.5 mt-0.5 shrink-0" style={{ color: accent }} />
+      <div className="min-w-0 flex-1">
+        <div
+          className="font-mono text-[11px] font-bold tracking-wide"
+          style={{ color: accent }}
+          data-testid={`text-certification-status-label-${session.id}`}
+        >
+          {session.certificationStatusLabel}
+        </div>
+        {session.certificationStatusDetail && (
+          <div
+            className="text-[11px] mt-0.5 leading-snug"
+            style={{ color: "rgba(229,233,240,0.55)" }}
+            data-testid={`text-certification-status-detail-${session.id}`}
+          >
+            {session.certificationStatusDetail}
+          </div>
+        )}
+        {pending.length > 0 && (
+          <div className="flex flex-wrap gap-1 mt-1.5" data-testid={`pending-checks-${session.id}`}>
+            {pending.map(check => (
+              <span
+                key={check}
+                className="text-[10px] font-mono px-1.5 py-0.5 rounded"
+                style={{
+                  background: "rgba(251,191,36,0.10)",
+                  color: "rgba(251,191,36,0.85)",
+                  border: "1px solid rgba(251,191,36,0.25)",
+                }}
+                data-testid={`pending-check-${session.id}-${check.toLowerCase().replace(/\s+/g, "-")}`}
+              >
+                {check} pending
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function formatDate(dateStr: string): string {
@@ -185,6 +250,8 @@ function SessionRow({ session, onClick }: { session: HistorySession; onClick: ()
               </span>
             )}
           </div>
+
+          <CertificationDepthRow session={session} />
         </div>
 
         <ChevronRight
