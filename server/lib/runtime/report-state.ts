@@ -398,6 +398,84 @@ export interface CertificationStatusDescriptor {
 }
 
 /**
+ * Read-time backfill for sessions that pre-date the
+ * `cognitiveTrustAssessment.fourLayerEnforcement` writer (or that ran on a
+ * cognitive path which never populated it).
+ *
+ * Inputs the session's full adaptiveIntelligence record and returns inferred
+ * coverage of the deeper checks (consequence simulation, adversarial hard
+ * mode). Returns `null` when the session carries no cognitive signal at all
+ * — in that case the caller preserves prior "fully certified" trust to keep
+ * historical labels stable.
+ *
+ * Inference rules:
+ *   - Bypass / lightweight cognitive tier: deeper checks are intentionally
+ *     not produced on these tiers, so their absence is not a deferral. We
+ *     report both as "passed" → "Fully certified".
+ *   - Standard / full tier: derive from the actual artifacts on the session
+ *     using the same predicates the live writer uses (see phase-controller
+ *     fourLayerEnforcement). Missing or failed artifacts surface as the
+ *     same "Preliminary" status the live derivation would produce.
+ */
+function inferLegacyFourLayerCoverage(
+  ai: Record<string, unknown>,
+): { consequencePassed: boolean; adversarialPassed: boolean } | null {
+  const cognitiveModeling = ai.cognitiveModelingResult as Record<string, unknown> | undefined;
+  // Fallback: some legacy shapes nested cognitive artifacts directly under
+  // adaptiveIntelligence rather than under cognitiveModelingResult.
+  const consequenceArtifact = (cognitiveModeling?.consequenceSimulation
+    ?? ai.consequenceSimulation) as Record<string, unknown> | undefined;
+  const adversarialArtifact = (cognitiveModeling?.adversarialChallenge
+    ?? ai.adversarialChallenge) as Record<string, unknown> | undefined;
+  const cognitiveTier = (cognitiveModeling?.cognitiveTier
+    ?? ai.cognitiveTier) as string | undefined;
+
+  // No cognitive signal of any kind — caller preserves prior trust.
+  if (!cognitiveTier && !consequenceArtifact && !adversarialArtifact) {
+    return null;
+  }
+
+  // Tiers that legitimately do not run deeper checks.
+  if (cognitiveTier === "bypass" || cognitiveTier === "lightweight") {
+    return { consequencePassed: true, adversarialPassed: true };
+  }
+
+  // Standard / full tier (or unknown tier with cognitive artifacts present):
+  // mirror the live fourLayerEnforcement predicates exactly.
+  const consequencePassed = consequenceArtifact
+    ? (consequenceArtifact as { status?: string }).status === "complete"
+    : false;
+
+  let adversarialPassed = false;
+  if (adversarialArtifact) {
+    const adv = adversarialArtifact as {
+      survivesChallenge?: boolean;
+      multiAngleResult?: {
+        forbids_single_selection?: boolean;
+        all_attack_types_present?: boolean;
+        attacks?: Array<{ attack_type?: string; credible?: boolean; resolved?: boolean }>;
+      };
+    };
+    const survives = adv.survivesChallenge === true;
+    const allPresent = adv.multiAngleResult?.all_attack_types_present === true;
+    const notForbidden = adv.multiAngleResult?.forbids_single_selection !== true;
+    let credibleTypeCountOk = false;
+    if (adv.multiAngleResult?.attacks) {
+      const credibleTypes = new Set(
+        adv.multiAngleResult.attacks
+          .filter(a => a.credible === true || a.resolved === true)
+          .map(a => a.attack_type)
+          .filter((t): t is string => typeof t === "string"),
+      );
+      credibleTypeCountOk = credibleTypes.size >= 4;
+    }
+    adversarialPassed = survives && allPresent && notForbidden && credibleTypeCountOk;
+  }
+
+  return { consequencePassed, adversarialPassed };
+}
+
+/**
  * Derive a plain-language certification status descriptor from the canonical
  * report state plus the session's adaptiveIntelligence record. Reads the
  * `cognitiveTrustAssessment.fourLayerEnforcement` block written by the phase
@@ -438,18 +516,29 @@ export function deriveCertificationDepth(
 
   // Certified path — check whether deeper cognition layers actually ran.
   // If the cognitive trust signal is absent (legacy session or non-cognitive
-  // run), preserve prior behavior and treat certification as fully complete.
-  if (!fourLayer) {
-    return {
-      depth: "full",
-      label: "Fully certified",
-      detail: "All certification checks completed.",
-      pendingChecks: [],
-    };
+  // run), fall back to a read-time backfill that infers deeper-check coverage
+  // from whatever artifacts the session does carry. This covers sessions that
+  // finished before fourLayerEnforcement was written, or that ran on cognitive
+  // paths which never populate it. See inferLegacyFourLayerCoverage() below.
+  let consequencePassed: boolean;
+  let adversarialPassed: boolean;
+  if (fourLayer) {
+    consequencePassed = fourLayer.consequenceSimComplete === true;
+    adversarialPassed = fourLayer.adversarialHardModePassed === true;
+  } else {
+    const inferred = inferLegacyFourLayerCoverage(ai);
+    if (inferred === null) {
+      // Truly no cognitive signal at all — preserve prior trust.
+      return {
+        depth: "full",
+        label: "Fully certified",
+        detail: "All certification checks completed.",
+        pendingChecks: [],
+      };
+    }
+    consequencePassed = inferred.consequencePassed;
+    adversarialPassed = inferred.adversarialPassed;
   }
-
-  const consequencePassed = fourLayer.consequenceSimComplete === true;
-  const adversarialPassed = fourLayer.adversarialHardModePassed === true;
 
   const pending: string[] = [];
   if (!consequencePassed) pending.push("Consequence review");

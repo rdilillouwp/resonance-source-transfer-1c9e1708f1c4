@@ -106,6 +106,109 @@ describe("deriveCertificationDepth — Task #746", () => {
     expect(r.label).toBe("Fully certified");
   });
 
+  // ── Backfill (Task #748): legacy sessions without fourLayerEnforcement ──
+  it("backfill: bypass-tier legacy session reports 'Fully certified'", () => {
+    const r = deriveCertificationDepth(certifiedReleased, {
+      cognitiveModelingResult: { cognitiveTier: "bypass" },
+    });
+    expect(r.depth).toBe("full");
+    expect(r.label).toBe("Fully certified");
+  });
+
+  it("backfill: lightweight-tier legacy session reports 'Fully certified'", () => {
+    const r = deriveCertificationDepth(certifiedReleased, {
+      cognitiveModelingResult: { cognitiveTier: "lightweight" },
+    });
+    expect(r.depth).toBe("full");
+  });
+
+  it("backfill: full-tier legacy with both deeper artifacts complete reports 'Fully certified'", () => {
+    const r = deriveCertificationDepth(certifiedReleased, {
+      cognitiveModelingResult: {
+        cognitiveTier: "full",
+        consequenceSimulation: { status: "complete" },
+        adversarialChallenge: {
+          survivesChallenge: true,
+          multiAngleResult: {
+            forbids_single_selection: false,
+            all_attack_types_present: true,
+            attacks: [
+              { attack_type: "a", credible: true },
+              { attack_type: "b", credible: true },
+              { attack_type: "c", resolved: true },
+              { attack_type: "d", credible: true },
+            ],
+          },
+        },
+      },
+    });
+    expect(r.depth).toBe("full");
+    expect(r.pendingChecks).toEqual([]);
+  });
+
+  it("backfill: full-tier legacy with missing adversarial artifact reports 'Preliminary'", () => {
+    const r = deriveCertificationDepth(certifiedReleased, {
+      cognitiveModelingResult: {
+        cognitiveTier: "full",
+        consequenceSimulation: { status: "complete" },
+        adversarialChallenge: null,
+      },
+    });
+    expect(r.depth).toBe("preliminary");
+    expect(r.pendingChecks).toEqual(["Adversarial review"]);
+  });
+
+  it("backfill: standard-tier legacy missing both artifacts reports 'Preliminary — deeper review pending'", () => {
+    const r = deriveCertificationDepth(certifiedReleased, {
+      cognitiveModelingResult: { cognitiveTier: "standard" },
+    });
+    expect(r.depth).toBe("preliminary");
+    expect(r.label).toBe("Preliminary — deeper review pending");
+    expect(r.pendingChecks).toEqual(["Consequence review", "Adversarial review"]);
+  });
+
+  it("backfill: full-tier legacy with failed consequence sim reports consequence pending", () => {
+    const r = deriveCertificationDepth(certifiedReleased, {
+      cognitiveModelingResult: {
+        cognitiveTier: "full",
+        consequenceSimulation: { status: "failed" },
+        adversarialChallenge: {
+          survivesChallenge: true,
+          multiAngleResult: {
+            forbids_single_selection: false,
+            all_attack_types_present: true,
+            attacks: [
+              { attack_type: "a", credible: true },
+              { attack_type: "b", credible: true },
+              { attack_type: "c", credible: true },
+              { attack_type: "d", credible: true },
+            ],
+          },
+        },
+      },
+    });
+    expect(r.depth).toBe("preliminary");
+    expect(r.pendingChecks).toEqual(["Consequence review"]);
+  });
+
+  it("backfill: live fourLayerEnforcement still wins over legacy artifacts when both present", () => {
+    const r = deriveCertificationDepth(certifiedReleased, {
+      cognitiveTrustAssessment: {
+        fourLayerEnforcement: {
+          consequenceSimComplete: true,
+          adversarialHardModePassed: true,
+          allLayersPassed: true,
+        },
+      },
+      cognitiveModelingResult: {
+        cognitiveTier: "full",
+        consequenceSimulation: null,
+        adversarialChallenge: null,
+      },
+    });
+    expect(r.depth).toBe("full");
+  });
+
   it("returns 'none' with 'Not certified' for uncertified deliveries", () => {
     const r = deriveCertificationDepth(uncertifiedReleased, {
       cognitiveTrustAssessment: {
