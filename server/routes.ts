@@ -120,6 +120,7 @@ import { registerAuthRoutes, getAuthenticatedAccount, requireAdminAccount, check
 import { serializeBundleForPublic, serializeSessionViewForPublic, serializeSessionStatusForPublic, serializeObjectiveScoresForPublic, serializeReportForPublic, serializeProofPayloadForPublic, serializeComparativeAnalysisForPublic, serializeAiSummaryForPublic } from "./lib/admin-access-control/public-serializers";
 import { detectMultipleQuestions, MULTI_QUESTION_REJECTION_MESSAGE } from "./lib/system-boundary";
 import { computeReportState, computeReportStateSnapshotFirst, extractReportStateFromSnapshot, deriveAnswerQuality, deriveVerdictLabel, deriveReportSummary, deriveCertificationDepth, normalizeOutputStatus, normalizeOutputStatusSnapshotFirst } from "./lib/runtime/report-state";
+import { hasRequiredPhaseDegradation, getRequiredFallenBackLayers, summarizeDegradationsForUser } from "./lib/runtime/phase-degradation-tracker";
 
 import type { Request, Response } from "express";
 
@@ -15112,6 +15113,19 @@ Be specific about content differences, not process details. Do not mention inter
         // Task #602: five separated report state fields with truth rules enforced
         reportState: statusReportState,
         reportSummary: deriveReportSummary(statusReportState),
+        // Task #753: trust degradation propagated to UI. trustClass is
+        // "degraded" iff any required-enforcement layer fell back during
+        // this run; fallenBackLayers / degradationSummary surface which
+        // layers were affected so the user can calibrate trust.
+        ...((): Record<string, unknown> => {
+          const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) || {};
+          const isDegraded = hasRequiredPhaseDegradation(ai);
+          return {
+            trustClass: isDegraded ? "degraded" : "certified",
+            fallenBackLayers: getRequiredFallenBackLayers(ai),
+            degradationSummary: summarizeDegradationsForUser(ai),
+          };
+        })(),
         // Task #746: plain-language certification depth — distinguishes "fully
         // certified" from "preliminary — deeper review pending" so users can
         // calibrate trust when L3/L4 cognition layers were legitimately deferred.

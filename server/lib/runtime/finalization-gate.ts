@@ -760,7 +760,21 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
     result.finalStatus === "degraded" || result.outputStatus === "degraded"
   )) {
     const isStructural = result.failureReason?.includes("empty") || result.failureReason?.includes("corrupt");
-    if (!isStructural) {
+
+    // Task #753: required-enforcement degradation is also non-suppressible.
+    // A run that took a fail-open at any required layer cannot be rewritten
+    // back to certified just because the delivery gate already passed —
+    // trust degradation is a first-class signal and must propagate to the
+    // final status / certificate / UI.
+    let isRequiredDegradation = false;
+    try {
+      const tracker = await import("./phase-degradation-tracker");
+      isRequiredDegradation = tracker.hasRequiredPhaseDegradation(sessionAI);
+    } catch (e) {
+      console.warn(`[FINALIZATION-GATE][TASK753] Session ${sessionId}: degradation read failed:`, e instanceof Error ? e.message : String(e));
+    }
+
+    if (!isStructural && !isRequiredDegradation) {
       console.warn(
         `[FINALIZATION-GATE][TASK521] Session ${sessionId}: Delivery gate already passed — ` +
         `suppressing non-structural ${result.finalStatus}/${result.outputStatus} downgrade. ` +
@@ -769,6 +783,15 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
       result.finalStatus = "certified";
       result.outputStatus = "delivered";
       result.failureReason = null;
+    } else if (isRequiredDegradation) {
+      console.warn(
+        `[FINALIZATION-GATE][TASK753] Session ${sessionId}: Required-enforcement degradation present — ` +
+        `preserving ${result.finalStatus}/${result.outputStatus} downgrade despite delivery already occurring. ` +
+        `Trust degradation overrides the delivery-gate suppression rule.`
+      );
+      // Force degraded (not failed) so the answer is still released as advisory.
+      if (result.finalStatus !== "failed") result.finalStatus = "degraded";
+      if (result.outputStatus !== "failed") result.outputStatus = "delivered";
     }
   }
 

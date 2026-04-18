@@ -4793,8 +4793,26 @@ async function advanceSessionInner(
         classification,
         skipReason,
         trustImpact,
+        outcome: trustImpact,
       },
     });
+
+    // Task #753: when a required-enforcement phase is skipped, surface that as
+    // a phase degradation so the certificate generator/UI can downgrade.
+    if (classification === "REQUIRED_ENFORCEMENT_PHASE") {
+      try {
+        const tracker = await import("./phase-degradation-tracker");
+        await tracker.recordPhaseDegradation(
+          sessionId,
+          `phase-controller.skipped:${currentPhase.id}`,
+          `required-enforcement phase ${currentPhase.id} (${currentPhase.name}) skipped by governor: ${governorSkipDecision.reason.slice(0, 120)}`,
+          { severity: "required" },
+        );
+      } catch (degErr) {
+        console.warn(`[GOVERNOR] Failed to record degradation:`, degErr instanceof Error ? degErr.message : String(degErr));
+      }
+    }
+
     console.log(`[GOVERNOR] Session ${sessionId}: Skipping ${currentPhase.id} (${currentPhase.name}) [${classification}] — ${governorSkipDecision.reason}`);
     return {
       success: true,

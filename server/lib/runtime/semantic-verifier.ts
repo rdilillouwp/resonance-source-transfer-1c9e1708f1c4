@@ -1,5 +1,7 @@
 import { createHash } from "crypto";
 import { callModel } from "./providers";
+import { recordPhaseDegradation } from "./phase-degradation-tracker";
+import type { PhaseDegradation } from "@shared/canonical-types";
 
 export type SemanticVerdict = "pass" | "repairable" | "major_failure" | "skip";
 
@@ -9,6 +11,12 @@ export interface SemanticVerificationResult {
   unsupportedInference: boolean;
   verdict: SemanticVerdict;
   reason: string;
+  /**
+   * Task #753: explicit per-phase degradation marker. Always present on the
+   * result. `used=true` means this phase fell back to a default (verifier
+   * exception, retry exception, etc.). Required-enforcement layer.
+   */
+  degradation?: PhaseDegradation;
 }
 
 const SEMANTIC_VERIFICATION_TIMEOUT_MS = 15_000;
@@ -146,10 +154,25 @@ async function _runVerification(
       } catch (retryErr: unknown) {
         const retryMsg = retryErr instanceof Error ? retryErr.message?.slice(0, 100) : String(retryErr).slice(0, 100);
         console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhaseId}: Retry failed (fail-open to degraded) — ${retryMsg}`);
+        // Task #753: required-enforcement degradation — verifier retry fell back.
+        recordPhaseDegradation(
+          sessionId,
+          "semantic-verifier.verification",
+          `verifier retry failed: ${retryMsg}`,
+          { severity: "required", phaseId: currentPhaseId },
+        );
         return {
           ...firstResult,
           verdict: "repairable",
           reason: `${firstResult.reason} (retry failed: ${retryMsg})`,
+          degradation: {
+            used: true,
+            reason: `verifier retry failed: ${retryMsg}`,
+            layer: "semantic-verifier.verification",
+            severity: "required",
+            phaseId: currentPhaseId,
+            timestamp: Date.now(),
+          },
         };
       }
     }
@@ -160,12 +183,28 @@ async function _runVerification(
     const isTimeout = errMsg.includes("timed out") || errMsg.includes("timeout");
     console.warn(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhaseId}: Verification failed (fail-open, skip) — ${isTimeout ? "timeout" : errMsg.slice(0, 200)}`);
 
+    // Task #753: required-enforcement degradation — verifier could not run at all.
+    recordPhaseDegradation(
+      sessionId,
+      "semantic-verifier.verification",
+      isTimeout ? "verifier timeout exceeded 15s" : `verifier exception: ${errMsg.slice(0, 100)}`,
+      { severity: "required", phaseId: currentPhaseId },
+    );
+
     return {
       coherenceScore: 10,
       contradictionDetected: false,
       unsupportedInference: false,
       verdict: "skip",
       reason: `Verification skipped (fail-open): ${isTimeout ? "timeout exceeded 15s" : errMsg.slice(0, 100)}`,
+      degradation: {
+        used: true,
+        reason: isTimeout ? "verifier timeout exceeded 15s" : `verifier exception: ${errMsg.slice(0, 100)}`,
+        layer: "semantic-verifier.verification",
+        severity: "required",
+        phaseId: currentPhaseId,
+        timestamp: Date.now(),
+      },
     };
   }
 }

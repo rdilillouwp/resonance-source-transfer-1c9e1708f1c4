@@ -794,6 +794,21 @@ export async function executeWithRetry(
     // If this was the last attempt, accept the best available output and continue
     if (attempt >= phase.retryLimit) {
       const reason = `Retry limit (${phase.retryLimit}) exhausted. Accepting best available output. Last validation issues: ${validation.corrections.join("; ")}`;
+      // Task #753: required-enforcement degradation — retry budget exhausted
+      // and we are accepting an output that did not pass validation. This is
+      // the canonical retry-manager fail-open path that downstream
+      // certification/UI must learn about.
+      try {
+        const tracker = await import("./phase-degradation-tracker");
+        await tracker.recordPhaseDegradation(
+          ctx.sessionId,
+          "retry-manager.exhausted-best-available",
+          `phase ${phase.id} retry limit ${phase.retryLimit} exhausted; accepted best-available output (${validation.corrections.slice(0, 2).join("; ")})`,
+          { severity: "required", phaseId: phase.id },
+        );
+      } catch (degErr) {
+        console.warn(`[RETRY-MANAGER] Failed to record degradation:`, degErr instanceof Error ? degErr.message : String(degErr));
+      }
       logTelemetryEvent(ctx.sessionId, {
         event: "module_completed",
         timestamp_ms: Date.now(),

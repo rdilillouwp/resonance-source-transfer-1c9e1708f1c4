@@ -102,6 +102,24 @@ export function CertificationBadge({
       </span>
     );
   }
+  // Task #753: distinct visual state for runs that completed with output but
+  // had at least one required-enforcement layer fall back (degraded trust).
+  if (status === "degraded" || status === "completed_with_errors") {
+    return (
+      <span
+        className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
+        style={{
+          background: "rgba(245,158,11,0.10)",
+          border: "1px dashed rgba(245,158,11,0.55)",
+          color: "rgba(245,158,11,0.95)",
+        }}
+        title="One or more required-enforcement layers fell back; trust degraded."
+        data-testid={testId}
+      >
+        <AlertTriangle className="w-3.5 h-3.5" /> Degraded
+      </span>
+    );
+  }
   if (status === "completed") {
     return (
       <span
@@ -176,6 +194,12 @@ interface CertificationSealData {
   runState?: RunState | null;
   answerPathComplete?: boolean;
   certificationPathComplete?: boolean;
+  // Task #753: degradation propagation — when this run took a fail-open at any
+  // required-enforcement layer, surface the sanitized layer list and
+  // human-readable reasons so users can understand why trust was downgraded.
+  trustClass?: "certified" | "degraded" | null;
+  fallenBackLayers?: string[] | null;
+  degradationSummary?: string[] | null;
 }
 
 /**
@@ -325,6 +349,47 @@ export function CertificationSeal({
           </div>
         </div>
       </div>
+
+      {/* Task #753: Degradation panel — only renders when the run took a
+          required-enforcement fail-open. Lists the sanitized fallen-back
+          layers and (when available) the human-readable summary lines. */}
+      {(data.trustClass === "degraded" || (data.fallenBackLayers?.length ?? 0) > 0) && (
+        <div
+          className="px-4 py-3 text-xs"
+          style={{
+            borderTop: `1px solid ${borderColor}`,
+            background: "rgba(245,158,11,0.04)",
+            color: "rgba(255,255,255,0.7)",
+          }}
+          data-testid="seal-degradation-panel"
+        >
+          <div
+            className="font-bold mb-1.5 flex items-center gap-1.5"
+            style={{ color: "rgba(245,158,11,0.95)" }}
+            data-testid="degradation-heading"
+          >
+            <AlertTriangle className="w-3.5 h-3.5" />
+            Trust degraded — {data.fallenBackLayers?.length ?? 0} required check{(data.fallenBackLayers?.length ?? 0) === 1 ? "" : "s"} fell back
+          </div>
+          {data.degradationSummary && data.degradationSummary.length > 0 ? (
+            <ul className="list-disc list-inside space-y-0.5" data-testid="degradation-summary-list">
+              {data.degradationSummary.map((line, idx) => (
+                <li key={idx} data-testid={`degradation-summary-${idx}`} style={{ color: "rgba(255,255,255,0.6)" }}>
+                  {line}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <ul className="list-disc list-inside space-y-0.5" data-testid="degradation-layers-list">
+              {(data.fallenBackLayers ?? []).map((layer, idx) => (
+                <li key={idx} data-testid={`degradation-layer-${idx}`} style={{ color: "rgba(255,255,255,0.55)" }}>
+                  <span className="font-mono">{layer}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       {/* Three separate labeled rows */}
       <div

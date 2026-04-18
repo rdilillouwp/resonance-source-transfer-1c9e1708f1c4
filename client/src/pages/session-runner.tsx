@@ -1056,6 +1056,10 @@ export default function SessionRunner() {
                       outputStatus: (session.outputStatus as "partial" | "delivered" | "missing" | "withheld" | null | undefined) || undefined,
                       failureReason: session.failureReason || undefined,
                       runState: computedRunStateLabel,
+                      // Task #753: surface trust degradation in the seal.
+                      trustClass: (session as Record<string, unknown>).trustClass as "certified" | "degraded" | null | undefined,
+                      fallenBackLayers: (session as Record<string, unknown>).fallenBackLayers as string[] | null | undefined,
+                      degradationSummary: (session as Record<string, unknown>).degradationSummary as string[] | null | undefined,
                     }}
                     testId="admin-certification-seal"
                   />

@@ -1196,6 +1196,7 @@ function parseScopeType(val: unknown): AdesDecisionScopeType {
 
 export async function extractDecisionSpace(
   userInput: string,
+  sessionId?: number,
 ): Promise<AdesDecisionSpace> {
   const truncatedInput = userInput.slice(0, 3000);
 
@@ -1238,10 +1239,42 @@ export async function extractDecisionSpace(
 
     // Return original low-confidence result (caller will hard-fail if needed)
     return ds;
-  } catch {
+  } catch (err: unknown) {
     // LLM call failed — try deterministic fallback
     const fallback = deterministicFallbackParser(userInput);
-    if (fallback) return fallback;
+    if (fallback) {
+      // Task #753: required-enforcement degradation — LLM extraction fell
+      // back to the deterministic parser. Decision space is still computable
+      // but the fail-open path was taken.
+      if (sessionId) {
+        try {
+          const tracker = await import("./phase-degradation-tracker");
+          await tracker.recordPhaseDegradation(
+            sessionId,
+            "absolute-decision-enforcer.fail-open",
+            `LLM decision-space extraction failed: ${err instanceof Error ? err.message.slice(0, 80) : "unknown"}; deterministic fallback used`,
+            { severity: "required" },
+          );
+        } catch (degErr) {
+          console.warn(`[ADES] Failed to record degradation:`, degErr instanceof Error ? degErr.message : String(degErr));
+        }
+      }
+      return fallback;
+    }
+
+    if (sessionId) {
+      try {
+        const tracker = await import("./phase-degradation-tracker");
+        await tracker.recordPhaseDegradation(
+          sessionId,
+          "absolute-decision-enforcer.fail-open",
+          `decision-space extraction unavailable (LLM + deterministic both failed); empty space returned`,
+          { severity: "required" },
+        );
+      } catch (degErr) {
+        console.warn(`[ADES] Failed to record degradation:`, degErr instanceof Error ? degErr.message : String(degErr));
+      }
+    }
 
     return {
       availableOptions: [],
@@ -1746,7 +1779,7 @@ export async function runAdesEnforcement(
     } else {
       // Low/unstable deterministic — call LLM extractor
       incrementTelemetry({ llmPath: true });
-      const llmDs = await extractDecisionSpace(userInput);
+      const llmDs = await extractDecisionSpace(userInput, sessionId);
       if (llmDs.extractionConfidence !== "low" || deterministicResult.decisionSpace === null) {
         decisionSpace = llmDs;
         decisionSpaceSource = "llm";

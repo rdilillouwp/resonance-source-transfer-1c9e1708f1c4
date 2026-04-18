@@ -50,7 +50,7 @@ function buildHashChain(
   constraintSelectionSnapshot: CertificateConstraintSnapshot,
   validatedFields: CertificateValidatedFields,
   v2Output: string,
-  validationResults: Record<string, { valid: boolean; errorCount: number; warningCount: number }>,
+  validationResults: Record<string, unknown>,
   timestampChain: CertificateTimestampChain,
   publicNarration: NarrationEntry[] | null = null,
 ): string {
@@ -129,6 +129,26 @@ export async function generateDecisionCertificate(
       return { certificate: null, skipCategory: "structural", skipCode: "STRUCTURAL_VALIDATORS_FAILED", skipReason: `Structural validators failed: ${structuralFailures.join(", ")}` };
     }
 
+    // ── Task #753: required-enforcement degradation downgrade ─────────────
+    // Pull the canonical phase-degradation list and check whether any required
+    // layer fell back. If yes, the certificate is issued as `degraded` rather
+    // than `certified`, with the sanitized fallen-back layer list preserved
+    // inside validationResults._meta for the UI/auditor.
+    let trustClass: "certified" | "degraded" = "certified";
+    let fallenBackLayers: string[] = [];
+    let degradationSummary: string[] = [];
+    try {
+      const tracker = await import("./phase-degradation-tracker");
+      if (tracker.hasRequiredPhaseDegradation(ai)) {
+        trustClass = "degraded";
+        fallenBackLayers = tracker.getRequiredFallenBackLayers(ai);
+        degradationSummary = tracker.summarizeDegradationsForUser(ai);
+        console.warn(`[CERTIFICATE] Session ${sessionId}: Required-enforcement degradation detected — issuing DEGRADED certificate (layers=${fallenBackLayers.join(", ")})`);
+      }
+    } catch (degReadErr) {
+      console.warn(`[CERTIFICATE] Session ${sessionId}: phase-degradation read failed (treating as non-degraded):`, degReadErr instanceof Error ? degReadErr.message : String(degReadErr));
+    }
+
     const v2Output = publicDecisionOutput || session.synthesizedOutput || "";
     if (!v2Output.trim()) {
       console.warn(`[CERTIFICATE] Session ${sessionId}: No output — skipping certificate`);
@@ -151,7 +171,18 @@ export async function generateDecisionCertificate(
       phaseRoute: session.phaseRoute ?? null,
       executionPath: session.executionPath ?? null,
     };
-    const validationResults = decisionValidation.results || {};
+    const baseValidationResults = decisionValidation.results || {};
+    // Task #753: embed degradation metadata so the certificate self-describes
+    // its trust class. Stored under a `_meta` key (non-validator name) so it
+    // never clashes with a real validator key.
+    const validationResults: Record<string, unknown> = {
+      ...baseValidationResults,
+      _meta: {
+        trustClass,
+        fallenBackLayers,
+        degradationSummary,
+      },
+    };
 
     const phaseExecutions = await storage.getPhaseExecutions(sessionId);
     const completedPhases = phaseExecutions
@@ -219,6 +250,8 @@ export async function generateDecisionCertificate(
         certificateHash: certificateHash.slice(0, 32),
         validationAllPassed: decisionValidation.allPassed,
         terminalState,
+        trustClass,
+        fallenBackLayers,
       },
     });
 
@@ -294,7 +327,7 @@ export function verifyCertificateIntegrity(certificate: DecisionCertificate): bo
     certificate.constraintSelectionSnapshot as CertificateConstraintSnapshot,
     certificate.validatedFields as CertificateValidatedFields,
     certificate.v2Output,
-    certificate.validationResults as Record<string, { valid: boolean; errorCount: number; warningCount: number }>,
+    certificate.validationResults as Record<string, unknown>,
     certificate.timestampChain as CertificateTimestampChain,
     (certificate.publicNarration as NarrationEntry[] | null) ?? null,
   );
@@ -304,7 +337,17 @@ export function verifyCertificateIntegrity(certificate: DecisionCertificate): bo
 export function renderCertificateHtml(certificate: DecisionCertificate): string {
   const cs = certificate.constraintSelectionSnapshot as CertificateConstraintSnapshot;
   const vf = certificate.validatedFields as CertificateValidatedFields;
-  const vr = certificate.validationResults as Record<string, { valid: boolean; errorCount: number; warningCount: number }>;
+  const vrRaw = certificate.validationResults as Record<string, unknown>;
+  // Task #753: validationResults may also contain a "_meta" key (trust class +
+  // fallen-back layers). Filter it out here so the validator table only renders
+  // real validators, and surface the meta separately.
+  const vr: Record<string, { valid: boolean; errorCount: number; warningCount: number }> = {};
+  for (const [k, v] of Object.entries(vrRaw)) {
+    if (k === "_meta") continue;
+    if (v && typeof v === "object" && "valid" in (v as Record<string, unknown>)) {
+      vr[k] = v as { valid: boolean; errorCount: number; warningCount: number };
+    }
+  }
   const tc = certificate.timestampChain as CertificateTimestampChain;
   const verified = verifyCertificateIntegrity(certificate);
 

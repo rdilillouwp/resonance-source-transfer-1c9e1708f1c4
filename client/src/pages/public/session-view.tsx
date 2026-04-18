@@ -1664,6 +1664,11 @@ function CompactHeader({ data }: { data: PublicSessionViewData }) {
     reportState: data.reportState,
     reportSummary: data.reportSummary,
     runState: runStateLabel,
+    // Task #753: trust degradation surfaced in the seal (read straight from
+    // the public status payload — the API serializes these fields).
+    trustClass: (data as unknown as Record<string, unknown>).trustClass as "certified" | "degraded" | null | undefined,
+    fallenBackLayers: (data as unknown as Record<string, unknown>).fallenBackLayers as string[] | null | undefined,
+    degradationSummary: (data as unknown as Record<string, unknown>).degradationSummary as string[] | null | undefined,
   };
   return (
     <div className="mb-6">

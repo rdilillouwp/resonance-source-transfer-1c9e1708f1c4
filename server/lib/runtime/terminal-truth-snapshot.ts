@@ -931,6 +931,20 @@ export async function buildTerminalTruthSnapshot(
           return d?.outcome === "required_phase_skipped_trust_degraded" || d?.skipOutcome === "required_phase_skipped_trust_degraded";
         });
       }
+      // Task #753: required-enforcement phase degradations also count as
+      // "degraded phases" for terminal-class purposes. A run that took a
+      // fail-open at any required layer cannot be HEALTHY_COMPLETED.
+      if (!hasDegradedPhases) {
+        try {
+          const tracker = await import("./phase-degradation-tracker");
+          if (tracker.hasRequiredPhaseDegradation(ai)) {
+            hasDegradedPhases = true;
+            console.log(`[TERMINAL-TRUTH] Session ${sessionId}: hasDegradedPhases=true (from phaseDegradations[])`);
+          }
+        } catch (e) {
+          console.warn(`[TERMINAL-TRUTH] phase-degradation-tracker import failed:`, e instanceof Error ? e.message : String(e));
+        }
+      }
     } catch (auditErr) {
       console.warn(`[TERMINAL-TRUTH] Session ${sessionId}: audit log read failed for degraded phase check:`, auditErr);
     }

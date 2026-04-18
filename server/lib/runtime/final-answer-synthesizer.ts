@@ -6886,6 +6886,21 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
       if (fallbackText.length > 0) {
         const disclaimerOutput = `${fallbackText}\n\nNOTE: This response was produced under constrained synthesis (${governorTier} tier). Full validation was not completed. Treat this as preliminary guidance.`;
         console.log(`[SYNTHESIS] Uncertainty fallback triggered — returning best available output with disclaimer (${fallbackText.length} chars)`);
+        // Task #753: required-enforcement degradation — synthesis budget
+        // exhausted; uncertainty fallback rung used.
+        if (input.sessionId) {
+          try {
+            const tracker = await import("./phase-degradation-tracker");
+            await tracker.recordPhaseDegradation(
+              input.sessionId,
+              "final-answer-synthesizer.uncertainty-fallback",
+              `governor synthesis budget exhausted (tier=${governorTier}, attempts=${attemptCount}/${governorMaxAttempts}); returned best-available output with disclaimer`,
+              { severity: "required" },
+            );
+          } catch (degErr) {
+            console.warn(`[SYNTHESIS] Failed to record degradation:`, degErr instanceof Error ? degErr.message : String(degErr));
+          }
+        }
         console.log = origLog;
         const vol = computeVolatility(lengthRecords);
         return {
@@ -7113,6 +7128,21 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
       _completeStep(input.sessionId, "synth_failsafe");
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
+      // Task #753: required-enforcement degradation — failsafe rung used.
+      // Steps 1–4 of the recovery ladder all failed; this is the last rung.
+      if (input.sessionId) {
+        try {
+          const tracker = await import("./phase-degradation-tracker");
+          await tracker.recordPhaseDegradation(
+            input.sessionId,
+            "final-answer-synthesizer.failsafe",
+            `synthesis recovery ladder reached failsafe rung after ${attemptCount} attempts; output produced from minimal failsafe path`,
+            { severity: "required" },
+          );
+        } catch (degErr) {
+          console.warn(`[SYNTHESIS] Failed to record degradation:`, degErr instanceof Error ? degErr.message : String(degErr));
+        }
+      }
       console.log = origLog;
       const step5Base = applyFinalIntentGuard({
         synthesizedOutput: failsafe.output,

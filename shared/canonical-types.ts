@@ -231,3 +231,38 @@ export interface NarrationEntry {
   evidence?: string[] | null;
   count?: number | null;
 }
+
+// ── Task #753: Phase Degradation Contract ───────────────────────────────────
+//
+// Every phase result must carry an explicit degradation marker so that trust
+// degradation is a first-class signal that propagates phase → run → certificate
+// → UI. A phase that fell back to a default value MUST set used=true with a
+// reason and the layer that fell back. Required-enforcement layers force a
+// run-level downgrade to "degraded"; optional-enhancement layers are recorded
+// for observability but do not block certification by themselves.
+
+/** Severity controls whether this degradation alone forces a run-level downgrade. */
+export type PhaseDegradationSeverity = "required" | "optional";
+
+/**
+ * Canonical per-phase degradation marker. Attached to phase result envelopes
+ * AND aggregated on session.adaptiveIntelligence.phaseDegradations[].
+ */
+export interface PhaseDegradation {
+  /** True when the phase fell back to a default / fail-open value. */
+  used: boolean;
+  /** Short, sanitizable reason (no internal stack traces, no PII). */
+  reason: string;
+  /**
+   * Layer identifier of the subsystem that fell back. Must match one of the
+   * canonical identifiers in REQUIRED_ENFORCEMENT_LAYERS or be a free-form
+   * optional-enhancement identifier (e.g. "telemetry.event-log").
+   */
+  layer: string;
+  /** Whether this layer's degradation alone blocks certification. */
+  severity: PhaseDegradationSeverity;
+  /** Phase id this degradation occurred in, if known. */
+  phaseId?: string | null;
+  /** Unix ms timestamp. */
+  timestamp: number;
+}

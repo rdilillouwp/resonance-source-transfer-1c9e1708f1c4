@@ -81,6 +81,10 @@ const SESSION_VIEW_ALLOWED_KEYS = new Set([
   "baselineSourceType",
   "baselineConfig",
   "comparisonFormattingNote",
+  // Task #753: trust degradation
+  "trustClass",
+  "fallenBackLayers",
+  "degradationSummary",
 ]);
 
 const SESSION_STATUS_ALLOWED_KEYS = new Set([
@@ -164,6 +168,10 @@ const SESSION_STATUS_ALLOWED_KEYS = new Set([
   "baselineSourceType",
   "baselineConfig",
   "comparisonFormattingNote",
+  // Task #753: trust degradation
+  "trustClass",
+  "fallenBackLayers",
+  "degradationSummary",
 ]);
 
 const OBJECTIVE_SCORES_ALLOWED_KEYS = new Set([
