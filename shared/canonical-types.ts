@@ -169,3 +169,36 @@ export interface RuntimeLayerSummary {
   counts: Record<RuntimeLayerType, number>;
   blocks: RuntimeLayerBlock[];
 }
+
+// ---------------------------------------------------------------------------
+// PublicResponse contract (task #761 scaffolding)
+//
+// This is the typed shape that public endpoints (session fetch, verify,
+// certificate) will eventually return in place of the legacy synthesized
+// string + sanitizer-chain output. It is intentionally narrow: it has no
+// field that can carry an internal phase name, layer name, or proprietary
+// engine term. Generators that produce a PublicResponse are responsible for
+// not embedding such terms in their string fields.
+//
+// The schema, the response generators, and the assembler that wires them
+// together ship under a default-off feature flag (see
+// server/lib/runtime/feature-flags.ts). Until the flag is flipped on (and
+// only after the validation program signs off), the existing sanitizer
+// chain remains the source of truth for public output.
+// ---------------------------------------------------------------------------
+
+export type ConfidencePosture =
+  | "not_enough_signal"
+  | "useful_but_conditional"
+  | "strongly_supported";
+
+export interface PublicResponse {
+  answer?: string;
+  confidencePosture: ConfidencePosture;
+  confidenceReason: string;
+  whyImLeaningThisWay?: string[];
+  whatWeakensThisAnswer?: string[];
+  whatYouMayBeGettingWrong?: string[];
+  whatWouldChangeThisAnswer?: string[];
+  whatINeedFromYouNext?: string[];
+}
