@@ -1,0 +1,220 @@
+════════════════════════════════════════════════════════════
+           RESONANCE PROTOCOL — ANALYSIS REPORT
+════════════════════════════════════════════════════════════
+
+Run ID:              RUN-00676
+Protocol Version:    1.1
+Provider:            openai
+Phases Completed:    9/9
+Integrity Score:     91
+Certification Tier:  provisional
+Status:              completed
+Auto-Corrected:      Yes
+Retries Applied:     2
+Estimated Cost:      $0.3527
+
+────────────────────────────────────────────────────────────
+                    PROTOCOL OUTPUT
+────────────────────────────────────────────────────────────
+
+DECISION:
+Do not quit your job
+
+PRIMARY RISK:
+Irreversible harm to dependents — the decision removes the stability that others rely on, with no independent mitigation.
+
+WHY:
+The tech job will remain as a stable income source.
+
+WHAT WOULD MAKE THIS WRONG:
+If tech job income is below a sustainable level or job security significantly decreases within 30 days.
+
+DO THIS NEXT:
+Fortify startup product-market fit and revenue streams.
+
+CONFIDENCE:
+Medium
+
+────────────────────────────────────────────────────────────
+                   STANDARD AI OUTPUT
+────────────────────────────────────────────────────────────
+
+Deciding whether to leave your job to focus on your startup is a significant decision and requires careful consideration of several factors. Here are some points to think about:
+
+1. **Financial Stability**: You mentioned having 4-5 months of savings, which is a good cushion. However, evaluate your monthly expenses and consider how long you could sustain yourself without a stable income. If your side startup's revenue is inconsistent, can it reliably cover your living expenses if you fully commit to it?
+
+2. **Startup Viability**: Assess the potential of your startup. Do you have a clear product-market fit? Can you see a path to increasing the customer base and revenue? The entry of a well-funded competitor may pose challenges, but it could also validate your market. Consider what differentiates your offering and whether you can pivot or adapt your strategy to compete.
+
+3. **Job Security**: Although your current tech company feels unstable, how likely is it that you could find another job quickly if you leave? If the tech job market is favorable in your area or you have in-demand skills, it may reduce the risk of leaving your position.
+
+4. **Time Commitment**: Reflect on how much time you can realistically dedicate to your startup while working your current job. Would increasing your focus on the startup lead to significantly better outcomes? 
+
+5. **Partner's Support**: Ensure that you and your partner are on the same page regarding your risk tolerance and financial situation. Their support will be crucial, especially if your startup does not generate consistent income for a while.
+
+6. **Plan B**: Have a contingency plan in case your startup does not take off as expected. This might include identifying job opportunities in advance or maintaining professional connections in your field.
+
+7. **Market Research and Strategy**: Conduct thorough research on your competitor and the market landscape. Identify what strategies have proven successful for others and consider how you can differentiate yourself or create a unique value proposition.
+
+If after considering all these factors you feel strongly about pursuing your startup, it may be wise to set clear benchmarks for performance and milestones that you expect to achieve within a particular timeframe. This will help you measure success and make informed decisions about whether to continue or pivot in the future. Ultimately, the decision should align with your long-term career goals, lifestyle preferences, and financial situation.
+
+────────────────────────────────────────────────────────────
+                   EXECUTION PROOF
+────────────────────────────────────────────────────────────
+
+Input Hash:          0930ba4347caddf7
+Execution Hash:      babf49d9d05d7989
+Root Hash:           06b442161d9346d1271537a040c25ac0d6332301c535eaaebe09e1143cbb1578
+Validation Result:   Validated — Standard Analysis (Auto-Corrected)
+Proof Version:       undefined
+
+Hash Chain (9 entries):
+  [1] 32ed897ed07351eeb63d03c972ee7b0ea54e15ccee7e8f8ecfd45ce69f2eb9a0
+  [2] 591f630c80b266f2b8a096eedb8c36b841ead98ff99072e786aeedfe10cfa1f9
+  [3] fe08cf3a26edeba89f9d1cfa3654be4697f63814fd4925d8c8fb318e36705071
+  [4] 28944f7827337eda80101a0a3dcf3929b1a9541067710c222a6c47f9004f12ce
+  [5] a57fe2614ec9c7d9855466e290a4c52320606f569ea79c438ee3b14bb1037dad
+  [6] dad7eed7f991954b20093e2b9b48b97450978da51b769f7400170018250367d9
+  [7] 0d75b55a6296596c3aa35f3c591a03792525142c2b3271e65c869d9a658c5545
+  [8] 30a200ed7039e6e6b9bebd86d82d2e8ec87301c761ccbe110b65f15c05e711f7
+  [9] 06b442161d9346d1271537a040c25ac0d6332301c535eaaebe09e1143cbb1578
+
+Phase Proof Steps:
+  Phase: phase_24
+    Output Hash:      626d35e777b9ccf60185c0a319a48da5614ef4b6e2b743d2add0c9d00c2f1791
+    Input Hash:       5ca56f61ce688cc7b85b4a05e28753ab5c51983a1ca355500aae061bf120e2da
+    Phase Output:     5b3fcb8176e739970da33b1287cef6fe7c19be6146a122be02f875b22e9070e6
+    Timestamp:        2026-03-28T18:36:23.499Z
+    Provider:         openai
+
+  Phase: phase_23
+    Output Hash:      4acc6f01e641cc4c2d820652e2006bf212d2c943c6a9af58c06d2bd16f98cc72
+    Input Hash:       5ca56f61ce688cc7b85b4a05e28753ab5c51983a1ca355500aae061bf120e2da
+    Phase Output:     6e91aece6fe91cd8226e927ca404ce168db273c4609dc7aa84f1d22d4388b309
+    Timestamp:        2026-03-28T18:35:35.728Z
+    Provider:         openai
+
+  Phase: phase_10
+    Output Hash:      44a427a73f70720200d2c132356a1b8f08eff22f466c6075d098e5a2ad00dece
+    Input Hash:       5ca56f61ce688cc7b85b4a05e28753ab5c51983a1ca355500aae061bf120e2da
+    Phase Output:     42965c2af1fa240394cb17193c7c8806cfa4aeeb19df85d8e05348c788391c31
+    Timestamp:        2026-03-28T18:35:14.070Z
+    Provider:         openai
+
+  Phase: phase_9
+    Output Hash:      24b0036fec59ad4d909f95bc2d4222319f4d02dc0bcf13c2e36550ea61ffe346
+    Input Hash:       5ca56f61ce688cc7b85b4a05e28753ab5c51983a1ca355500aae061bf120e2da
+    Phase Output:     afd7cbe246f3017d76304f1b6be285732391e4464fe0c3d20beda916b9e93059
+    Timestamp:        2026-03-28T18:34:09.336Z
+    Provider:         openai
+
+  Phase: phase_6
+    Output Hash:      d66d9c3dd1dd230afee53102d37842e16376d16195e6f37ccbdc225ff8c8cb33
+    Input Hash:       5ca56f61ce688cc7b85b4a05e28753ab5c51983a1ca355500aae061bf120e2da
+    Phase Output:     1211fa2995aa5db42d1523d1174bd39ebe339cd743c2b7566a3c6104a82cba06
+    Timestamp:        2026-03-28T18:33:25.946Z
+    Provider:         openai
+
+  Phase: phase_5
+    Output Hash:      3b7d4eba7b868b99112965e63a0ae1f3fdd0a2156ea6f236e230aefb2c151b07
+    Input Hash:       5ca56f61ce688cc7b85b4a05e28753ab5c51983a1ca355500aae061bf120e2da
+    Phase Output:     7f588a1f9276323ea42fcac9cc7ad2f9b1fa3a4f5119ef32b263f0e3f09bcf42
+    Timestamp:        2026-03-28T18:32:48.991Z
+    Provider:         openai
+
+  Phase: phase_3
+    Output Hash:      17f8a209f5f26e9f46f766b5a00d6a0f262f89258bbc9a4e0a127fd4bcc1d812
+    Input Hash:       5ca56f61ce688cc7b85b4a05e28753ab5c51983a1ca355500aae061bf120e2da
+    Phase Output:     d99703cf3e5bf75470db05da45c6f313a445583ff4ba0ea9b3cacd8a3d3e49ac
+    Timestamp:        2026-03-28T18:32:05.715Z
+    Provider:         openai
+
+  Phase: phase_2
+    Output Hash:      ca86e5e16f019de632a458639ddd255e456d227546e55909573bb55439d0a001
+    Input Hash:       5ca56f61ce688cc7b85b4a05e28753ab5c51983a1ca355500aae061bf120e2da
+    Phase Output:     5d0331a522f986f2a117f4f72e5a4f13d6b5401d558153ec99c6ec23270393cd
+    Timestamp:        2026-03-28T18:31:41.512Z
+    Provider:         openai
+
+  Phase: phase_1
+    Output Hash:      cea140f5b659fc36a7268901318925f84df71f9d2c486b4b2db5c9957e7b2386
+    Input Hash:       5ca56f61ce688cc7b85b4a05e28753ab5c51983a1ca355500aae061bf120e2da
+    Phase Output:     ead15e858b870c2f4cc5661a3c9909c0f71a91ce0c698a07b349abce87d2ef82
+    Timestamp:        2026-03-28T18:31:26.054Z
+    Provider:         openai
+
+────────────────────────────────────────────────────────────
+                   PHASE TIMELINE
+────────────────────────────────────────────────────────────
+
+  Phase 1: complete
+  Phase 2: complete
+  Phase 3: complete
+  Phase 5: complete
+  Phase 6: complete
+  Phase 9: complete
+  Phase 11: retry (retries: 2)
+  Phase 25: complete
+  Phase 26: complete
+
+────────────────────────────────────────────────────────────
+                  STRUCTURE BLOCKS
+────────────────────────────────────────────────────────────
+
+  [Decision Structure Detected] (locked)
+  This involves weighing competing options under constraints.
+
+  [Critical Variable] (locked)
+  I have a side startup with a couple paying customers but revenue is inconsistent.
+
+  [Constraint Identified] (locked)
+  Dependency and Obligation Pattern - Elements: Supporting partner (4) - Function: Introduces non-negotiable constraints that increase the cost of failure and shape acceptable downside risk.
+
+  [Constraint Identified] (locked)
+  Status Quo Risk Pattern - Elements: Unstable tech company (3) - Function: Shows that the “do nothing / keep job” option is itself risky, which shifts the comparison between staying and leaving.
+
+  [Dependency Mapped] (locked)
+  Below I’ll treat each distinct “item” from the core situation as if it were a separate emotional node, then name and explain an emotional label for each.
+
+  [Constraint Identified] (locked)
+  This side is about fear, risk-awareness, and the sense that the ground is unreliable no matter what you choose.
+
+  [Problem Structure Identified] (locked)
+  More directly tied to the content of the life decision: From Prior Analysis Block 2: - “Function: Organizes the scenario as a structured trade-off between security vs.
+
+  [Constraint Identified] (locked)
+  potential growth, and personal/household risk vs.
+
+  [Constraint Identified] (locked)
+  - Organizes life as a decision tree: options, trade-offs, constraints, upside/downside.
+
+  [Critical Variable] (locked)
+  - Uses external realities (salary, runway, competitor, partner) as primary inputs rather than pure feelings.
+
+  [Constraint Identified] (locked)
+  Emotional safety framed as realism - Someone who treats risk, money, and security as shared, serious topics, not as overreactions.
+
+  [Constraint Identified] (locked)
+  - Someone who can help translate feelings into concrete plans and boundaries (e.g., “We can tolerate X months of risk, but not more”).
+
+  [Constraint Identified] (locked)
+  That same mind is used as armor: instead of permitting panic, grief, or longing, they turn everything into a design problem, a decision tree, a risk analysis.
+
+  [Critical Variable] (locked)
+  The partner, the salary, the runway, the startup, the competitor: all of these become weight on the same internal rope.
+
+  [Dependency Mapped] (locked)
+  - They do not depend on any interpretive framework, emotional mapping, or inferred psychology.
+
+  [Critical Variable] (locked)
+  They state they have a side startup with a couple of paying customers and that the startup’s revenue is inconsistent.
+
+  [Critical Variable] (locked)
+  They have a side startup with a couple of paying customers, but the startup’s revenue is inconsistent.
+
+  [Critical Variable] (locked)
+  - Inconsistent revenue.
+
+════════════════════════════════════════════════════════════
+  Generated: 2026-03-28T18:39:48.531Z
+  Verify: /v1/verify
+════════════════════════════════════════════════════════════

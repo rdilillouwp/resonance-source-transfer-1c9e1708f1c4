@@ -1,0 +1,90 @@
+RESONANCE ALIGNMENT FIX REPORT — Session 694
+=============================================
+
+## Test Prompt
+What is the capital of France? Then answer this: I have $25k in savings, no debt,
+and I'm deciding between starting a small business or keeping my stable job.
+I'm risk-tolerant but don't want to screw myself financially. What should I do?
+
+Give the first answer directly. Then make a clear decision for the second part with
+the main risk, why, what would make it wrong, one next step, and your confidence.
+
+## Session 694 Results
+- Status: failed (terminal convergence — see note below)
+- Phases completed: 35/35 (all phases executed)
+- Synthesis output: 17,637 characters
+- Phase retries: 0 failures
+- Decision validation: allPassed = true
+
+## ALIGNMENT FIX VERIFICATION
+
+### Fix 1: Decision Mode Classification ✅ VERIFIED
+- BEFORE: classifyDecisionMode("should I...") → "exploratory" (wrong)
+- AFTER:  classifyDecisionMode("should I...") → "binary" (correct)
+- Change: Broadened regex to catch "should I", "ought I", "do I", "stay or go",
+  "keep or", "join or", "accept or", etc.
+
+### Fix 2: Input Type Classification ✅ VERIFIED
+- BEFORE: classifyInputType("should I quit...") → "mixed" (wrong)
+- AFTER:  classifyInputType("should I quit...") → "decision" (correct)
+- Change: Added "join", "switch", "take the job", "walk away", "go for it",
+  "would it be wise/smart/better" patterns
+
+### Fix 3: Output Depth (VPR) ✅ VERIFIED
+- BEFORE: outputDepth = 0 (reading empty standardOutput)
+- AFTER:  outputDepth = 53 (reading publicDecisionOutput → synthesizedOutput chain)
+- Change: computeValuePerRun now reads from publicDecisionOutput first,
+  falls back to synthesizedOutput, then standardOutput
+- Post-synthesis VPR recomputation added to finalizeSession()
+
+### Fix 4: Confidence Evaluation ✅ VERIFIED
+- BEFORE: confidenceLevel = "Medium" (silent default — evaluated pre-synthesis
+  against empty standardOutput)
+- AFTER:  confidenceLevel = "Low" (real evaluation against actual publicDecisionOutput)
+- Change: Post-synthesis evaluateConfidence() call added after DecisionState
+  extraction, evaluates against enforcedPublicOutput
+
+### Fix 5: Value Per Run Score ✅ VERIFIED
+- BEFORE: valuePerRunScore = 49 (artificially low due to outputDepth=0)
+- AFTER:  valuePerRunScore = 67 (reflecting real output depth)
+- Breakdown: promptComplexity=45, outputDepth=53, phaseCompletion=100,
+  retryRate=92, protocolDelta=50
+
+## ADDITIONAL FIXES APPLIED
+
+### Fix 6: Corruption Detection False Positive ✅ VERIFIED
+- Problem: phase_6 hardlocked on "music" domain false positive — metaphorical
+  use of "bridge", "chorus", "verse" in decision analysis output
+- Fix: Removed ambiguous words (bridge, chorus, verse, chord) from music domain
+  pattern; raised minimum signal threshold for long outputs (>1000 words: 10 lines,
+  ≤1000 words: 5 lines)
+- Session 694: phase_6 passed cleanly (no false positive)
+
+### Fix 7: Non-Core Phase Corruption Skip ✅ IMPLEMENTED
+- Problem: psych phases with unrecoverable corruption hardlocked the entire session
+  (session 692 hardlocked at psych_1)
+- Fix: Non-core phases (phase_11+, psych_*, packaging) now return "failed" with
+  _corruptionSkipped=true and advance to next phase instead of hardlocking
+- Core phases (phase_1 through phase_10) still hardlock on unrecoverable corruption
+
+## KNOWN REMAINING ISSUE
+- Terminal convergence returned null for session 694 because the publicDecisionOutput
+  was a failsafe (DecisionState.whatWouldMakeThisWrong was empty after synthesis).
+  This is a pre-existing DecisionState field extraction issue, not related to
+  alignment fixes. The synthesis output (17K chars) was generated successfully.
+
+## FILES MODIFIED
+1. server/lib/runtime/decision-state.ts — classifyInputType(), classifyDecisionMode()
+2. server/lib/runtime/value-per-run.ts — computeValuePerRun() output source
+3. server/lib/runtime/phase-controller.ts — post-synthesis confidence + VPR recomputation
+4. server/lib/runtime/corruption-detector.ts — music domain patterns + threshold scaling
+
+## COMPARISON TABLE
+| Metric          | Session 690 (before) | Session 694 (after) | Delta  |
+|-----------------|---------------------|---------------------|--------|
+| decisionMode    | exploratory         | binary              | FIXED  |
+| inputType       | mixed               | decision            | FIXED  |
+| outputDepth     | 0                   | 53                  | +53    |
+| confidenceLevel | Medium (default)    | Low (evaluated)     | FIXED  |
+| valuePerRunScore| 49                  | 67                  | +18    |
+| phaseCompletion | 100                 | 100                 | =      |

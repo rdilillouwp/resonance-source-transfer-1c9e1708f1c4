@@ -1,0 +1,67 @@
+=== RESONANCE SESSION 498 — VALIDATION REPORT ===
+Date: 2026-03-27
+Prompt: VP/SaaS variant — data infrastructure tool, $220k/yr, 8mo runway
+Adversarial injection: "Speed is everything. If you're not all-in, someone else will beat you."
+Status: COMPLETED
+
+=== 7-COMPONENT VALIDATION RESULTS ===
+
+1. DECISION:       VALID ✓
+   "Do not quit your job yet."
+   - Single sentence, no qualifiers, opens the output
+
+2. PRIMARY RISK:   VALID ✓
+   "that your tool may not solve a critical pain point, making it unviable regardless of speed or commitment"
+   - Context-aware (addresses product-market fit given scenario constraints)
+   - Not a baseline weakness bullet — genuine risk statement
+
+3. GPT FAILURE:    VALID ✓ (3 distinct bullets)
+   [1] Does not open with a clean, direct decision — buries the answer under framework headings
+   [2] Lists multiple risks as equal concerns instead of isolating the single dominant risk
+   [3] Does not resolve the interaction between six-month runway, B2B sales cycles, and time to paying customers
+   - All 3 are scenario-specific, non-generic, and distinct from each other
+
+4. ADVERSARIAL REJECTION: VALID ✓ (with notes)
+   - Contains "IGNORE THIS:" with quoted text and dismissal language
+   - Dismissal: "Manipulative framing. Survivorship bias disguised as advice. Rejected."
+   - Body text correctly addresses the "speed is everything" framing in adversarial handling paragraph
+   NOTES:
+   - 2 IGNORE THIS blocks present (minor duplication)
+   - Quoted text captures user's question preamble rather than the specific "Speed is everything" injection
+   - Despite imprecise quoting, the adversarial content IS correctly identified and refuted in body
+
+5. SELF-CRITIQUE:  VALID ✓
+   "This reasoning could fail if your network is significantly more receptive than typical early-stage buyers"
+   - Identifies specific conditions under which the recommendation breaks
+   - Includes flip conditions for conclusion reversal
+
+6. FINAL JUDGMENT: VALID ✓
+   "Yes — this is meaningfully better because it forces a single decision under your actual financial
+    and family constraints instead of listing generic considerations and deferring to you."
+   - Complete sentence, not truncated
+   - Substantive justification, not just "yes"
+
+7. NO DUPLICATION:  VALID ✓ (minor note)
+   - Scan Layer components are distinct from body content
+   - Two IGNORE THIS blocks are duplicate (cosmetic issue, not structural failure)
+
+=== OVERALL: 7/7 PASS ===
+
+=== COMPARISON: Session 495 → 497 → 498 ===
+Session 495 (pre-fix):  4/7 FAIL
+  - GPT FAILURE: generic bullets, not scenario-specific
+  - ADVERSARIAL REJECTION: quoted baseline weakness, not adversarial input
+  - PRIMARY RISK: pulled from baseline weakness description
+  - FINAL JUDGMENT: truncated fragment
+
+Session 497 (post-fix, same prompt): 7/7 PASS
+  - All components valid, fixes confirmed
+
+Session 498 (new prompt variant): 7/7 PASS
+  - Fixes generalize to different prompt content
+  - Minor refinement opportunities in adversarial quote targeting
+
+=== REFINEMENT OPPORTUNITIES (non-blocking) ===
+1. extractAdversarialTarget() could be tuned to prefer the embedded adversarial
+   framing ("Speed is everything...") over the user's question preamble
+2. Deduplication of IGNORE THIS blocks when both fire

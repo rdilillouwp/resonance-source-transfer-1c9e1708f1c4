@@ -1,0 +1,512 @@
+
+════════════════════════════════════════════════════════════════════
+RESONANCE PROTOCOL — PROPRIETARY VALUE & DEPENDENCY AUDIT
+Urban Wolf Protocol — urbanwolfprotocol.com
+Generated: 2026-04-08
+════════════════════════════════════════════════════════════════════
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 1 — EXECUTIVE SUMMARY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The RESONANCE Protocol is a multi-phase decision analysis engine. It uses
+external AI providers (OpenAI, Anthropic, Gemini) as raw inference engines
+only — the protocol logic, validation, routing, scoring, and synthesis are
+entirely proprietary and run server-side.
+
+Key findings of this audit:
+
+  1. Proprietary runtime: 52,470+ lines of exclusive decision engine code
+     across 80+ bespoke modules — none of this is exposed to external AI
+     providers.
+
+  2. External AI calls: A standard session makes MULTIPLE provider calls
+     (3 minimum for express, 30–40+ for full analysis). All go through a
+     runtime leak guard before hitting the wire.
+
+  3. Protocol isolation: The prompt-inspector enforces a 50+ pattern
+     blocklist on every outgoing message. Any match throws
+     ProtocolLeakageError and aborts the call before it leaves the server.
+
+  4. Data boundary: External providers receive ONLY the user's raw input
+     and generic system prompts. No phase data, synthesis, decision state,
+     constraint logic, convergence results, or internal identifiers are
+     ever transmitted.
+
+  5. BYOK: User-supplied API keys are transmitted in the request body to
+     make the sidecar call and are then discarded. They are never persisted
+     to the database or logged.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 2 — PROPRIETARY IP INVENTORY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+All of the following are server-side only, never exposed externally:
+
+CORE ENGINE (server/lib/runtime/)
+──────────────────────────────────
+phase-controller.ts             — Master phase orchestrator. Controls
+                                  sequencing, locking, retries, and
+                                  session lifecycle.
+
+decision-convergence-engine.ts  — Multi-class normalization, weighted
+                                  scoring, hard-block enforcement,
+                                  divergence detection.
+
+convergence-types.ts            — Canonical enum: MODIFY / PRIVATE /
+                                  SILENT decision classes.
+
+execution-governor.ts           — Adaptive route control. Adjusts the
+                                  active phase route mid-execution based
+                                  on phase output signals.
+
+decision-route-authority.ts     — Classifies inputs as decision vs
+                                  non-decision and enforces appropriate
+                                  phase families and route profiles.
+
+inevitability-evaluator.ts      — Determines if a decision is foregone
+                                  and applies direct-path override.
+
+finalization-gate.ts            — Post-synthesis validation gate before
+                                  session status is marked complete.
+
+hardlock-manager.ts             — Enforces hardlock conditions. Once
+                                  hardlocked, no further execution is
+                                  permitted.
+
+VALIDATION & SCORING
+─────────────────────
+adversarial-challenge.ts        — 4-layer adversarial challenge system:
+                                  steelman, multi-angle attacks,
+                                  rebuttal, and devil's advocate.
+
+constraint-selection-engine.ts  — Selects and weights applicable
+                                  constraints for the decision class.
+
+constraint-synthesis-validator.ts — Validates that the synthesis
+                                  satisfies all active constraints.
+
+evidence-alignment-gate.ts      — Checks that evidence objects support
+                                  the claimed decision output.
+
+semantic-verifier.ts            — Semantic coherence check post-phase.
+
+quality-gate.ts                 — Output quality enforcement with
+                                  refinement retry.
+
+confidence-evaluator.ts         — Confidence scoring per phase output.
+
+decision-validators.ts          — Decision-specific validation rules.
+
+decision-validity-certifier.ts  — Final validity certification before
+                                  delivery.
+
+KNOWLEDGE & CREDIBILITY
+────────────────────────
+ecpe/credibility-engine.ts      — Evidence credibility and claim
+                                  classification engine (ECPE).
+
+ecre/conflict-engine.ts         — Evidence conflict resolution engine
+                                  (ECRE). Quarantines conflicting claims.
+
+knowledge-gap-detector.ts       — Detects insufficient model knowledge
+                                  and terminates session cleanly.
+
+knowledge-confidence.ts         — Confidence scoring for knowledge
+                                  domain coverage.
+
+evidence-grounding.ts           — Grounds evidence objects to verifiable
+                                  claim anchors.
+
+COGNITIVE ENGINES
+──────────────────
+deterministic-cognition.ts      — 4-call deterministic reasoning module.
+
+cognitive-model-builder.ts      — Builds a cognitive model of the input
+                                  for decision framing.
+
+hypothesis-generator.ts         — Generates hypotheses to be tested
+                                  across subsequent phases.
+
+consequence-simulation.ts       — Simulates downstream consequences of
+                                  each decision option (2 calls).
+
+perspective-engine.ts           — Multi-perspective analysis module
+                                  (2 calls).
+
+ROUTING & PROFILING
+────────────────────
+self-correction-engine.ts       — Detects and corrects malformed or
+                                  ambiguous inputs before execution.
+
+goal-validation-engine.ts       — Classifies the user's actual goal
+                                  and adjusts route accordingly.
+
+ambiguity-detector.ts           — Detects underspecified inputs and
+                                  flags for clarification or correction.
+
+scope-governor.ts               — Enforces scope boundaries per session
+                                  route profile.
+
+sufficiency-gate.ts             — Checks input sufficiency before phase
+                                  execution proceeds.
+
+pre-scan-service.ts             — Pre-execution input scan (2 calls).
+
+MEMORY & PATTERNS
+──────────────────
+adaptive-memory-engine.ts       — Per-user memory retrieval and
+                                  injection. Memory is scoped to invite
+                                  code and never crosses user boundaries.
+
+cross-run-pattern-engine.ts     — Detects emergent patterns across
+                                  multiple sessions.
+
+resonance-pattern-registry.ts   — Stores and evolves protocol-level
+                                  patterns from run history.
+
+seed-ef-registry.ts             — Emergent function registry and
+                                  seed management.
+
+SECURITY & ISOLATION
+─────────────────────
+prompt-inspector.ts             — Active runtime leak guard. Scans all
+                                  non-user outgoing messages for 50+
+                                  protocol identifiers before any API
+                                  call reaches the wire.
+
+non-disclosure-layer.ts         — Non-disclosure enforcement layer.
+
+deep-shield.ts                  — Deep content protection shield.
+
+shielded-prompts.ts             — Shielded prompt construction for
+                                  sensitive phase types.
+
+shielded-mapper.ts              — Maps protocol-internal terms to
+                                  shielded equivalents before output.
+
+permission-matrix.ts            — Role-based permission enforcement
+                                  (admin vs user access gates).
+
+PROOF & INTEGRITY
+──────────────────
+proof/step-hash.ts              — Cryptographic step hash chain. Each
+                                  phase output is hashed and chained to
+                                  the previous, producing a tamper-evident
+                                  execution proof.
+
+output-bundle-assembler.ts      — Assembles the final certified output
+                                  bundle.
+
+output-compression-engine.ts    — Compresses output for delivery while
+                                  preserving semantic integrity.
+
+certificate-generator.ts        — Generates session completion
+                                  certificates.
+
+decision-certificate-generator.ts — Decision-specific certificate
+                                  generation.
+
+TOTAL PROPRIETARY RUNTIME CODE: 52,470+ lines across 80+ modules.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 3 — RUNTIME PROVIDER CALL AUDIT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+ENTRY POINT
+───────────
+  File:   server/routes.ts
+  Route:  POST /api/public/run
+  Line:   10762
+
+EXECUTION FLOW
+──────────────
+
+  POST /api/public/run
+  │
+  ├── Route detection (governor, decision authority)
+  ├── Session record created (DB)
+  ├── Self-correction, goal validation, memory injection
+  │
+  ├── IIFE A — FIRE AND FORGET — Standard output sidecar (line 11479)
+  │   ├── Provider:      OpenAI
+  │   ├── Model:         gpt-4o-mini
+  │   ├── System prompt: "You are a helpful assistant."
+  │   ├── User content:  raw user input only
+  │   └── Result stored: standardOutput (left DiffPanel)
+  │
+  ├── res.json({ sessionId })
+  │   └── CLIENT RESPONSE SENT HERE — before phases complete
+  │
+  └── IIFE B — FIRE AND FORGET — Phase execution loop (line 11530)
+      └── for each phase in route:
+          └── advanceSession() → advanceSessionInner() → executePhase()
+              └── retry-manager.ts:334   → callModel() [1 per phase]
+              └── [conditional] semantic-verifier.ts:184    → callModel()
+              └── [conditional] quality-gate.ts:69,158      → callModel() x2
+              └── [conditional] adversarial-challenge.ts    → callModel() x2
+              └── [conditional] constraint-selection-engine → callModel() x4
+              └── [conditional] consequence-simulation.ts   → callModel() x2
+              └── [conditional] deterministic-cognition.ts  → callModel() x4
+              └── [conditional] perspective-engine.ts       → callModel() x2
+              └── [conditional] pre-scan-service.ts         → callModel() x2
+              └── [conditional] evidence-alignment-gate.ts  → callModel() x3
+              └── [conditional] cognitive-model-builder.ts  → callModel()
+              └── [conditional] hypothesis-generator.ts     → callModel()
+              └── [conditional] constraint-synthesis-validator → callModel()
+              └── [conditional] confidence-evaluator.ts     → callModel()
+              └── [conditional] decision-state.ts           → callModel()
+              └── [conditional] phase-15b-executor.ts       → callModel()
+          └── finalizeSession() — synthesis
+          └── applyFinalizationGate()
+
+TOTAL callModel INVOCATION SITES: 34 across the runtime
+All route through: server/lib/runtime/providers/index.ts:41
+
+CALL COUNT BY SESSION TYPE
+───────────────────────────
+  Express run (2 phases):           minimum 3 API calls
+  Standard run (8–12 phases):       15–25 API calls
+  Full analysis (15–20 phases):     30–40+ API calls
+
+PROVIDER ROUTING (standard user session)
+─────────────────────────────────────────
+  All calls → OpenAI → callOpenAI() → client.chat.completions.create()
+  File: server/lib/runtime/providers/openai.ts:106
+  Model: gpt-4o (protocol phases) / gpt-4o-mini (baseline sidecar)
+
+CONDITIONAL SIDE EFFECTS
+─────────────────────────
+  Shadow session IIFE (routes.ts:11391–11442):
+    Fires ONLY when: goalValidation.mutationTriggered === true
+                     AND goalValidation.refinedGoal is defined
+    Adds: 3 additional provider calls
+    Input: original user input only (no protocol data)
+
+  BYOK sidecar (byok-sidecar.ts):
+    Fires ONLY when: non-admin user, byokProvider + byokApiKey present
+    Adds: 1 call to Anthropic or Gemini
+    Input: raw user input only
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 4 — PROTOCOL ISOLATION VERIFICATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+ACTIVE RUNTIME GUARD
+─────────────────────
+  File: server/lib/runtime/prompt-inspector.ts
+  Function: inspectOutgoingPrompt(messages)
+  Fires: on EVERY callModel() invocation (providers/index.ts:44–46)
+  Scope: scans all non-user role messages
+
+  On match: throws ProtocolLeakageError — call aborted before
+            it reaches any external provider wire.
+
+PROTECTED TERMS (50+ patterns, sample below)
+──────────────────────────────────────────────
+  Protocol identifiers:
+    - URBAN WOLF, RESONANCE PROTOCOL, RESONANCE RUNTIME
+    - ENFORCEMENT ENGINE, ENFORCEMENT ACTIVE
+
+  Phase identifiers:
+    - phase_\d+ (any phase ID pattern)
+    - PHASE ID:, BEGIN PHASE EXECUTION
+    - Roman numeral phase references
+
+  Schema properties:
+    - retryLimit, forbiddenPatterns, requiredHeadings
+    - requiredOutputs, requiredInputs, phaseDefinition
+    - "validators":, "retryLimit":, "forbiddenPatterns":
+
+  Internal terms:
+    - hardlock, HARDLOCK:
+    - synthesizedOutput, adaptiveIntelligence
+    - publicDecisionOutput, phaseExecution
+    - runIntegrity, entityOverlapScore
+    - outputStatus, finalStatus, failureReason
+    - runtime-spine, finalization-gate, semantic-verifier
+    - coherence_score, grounding_score
+    - progressive-decision-state, governor-tier
+    - State Transition Log, Audit Log Entry
+
+  Internal component references:
+    - evidence-credibility-gate, session-tracker
+    - hardlock-manager, atomicFinalizeSession
+    - markSessionFailed
+
+  Internal validator rule IDs:
+    - heading_validator, forbidden_pattern_validator
+    - completeness_validator, no_symbolic_validator
+    - legal_tier_validator, frdr_section_validator
+
+  File path references:
+    - protocol.phases.json, protocol/generated
+
+WHAT EXTERNAL PROVIDERS RECEIVE
+─────────────────────────────────
+  Standard baseline sidecar:
+    System: "You are a helpful assistant."
+    User:   <raw user input verbatim>
+
+  Protocol phase calls:
+    System: Phase-specific analytical prompt (no protocol metadata)
+    User:   Enriched user input (may include memory context prefix,
+            never includes phase outputs or protocol fields)
+
+  BYOK sidecar:
+    System: none
+    User:   <raw user input verbatim — same as sidecar>
+
+  NEVER transmitted to any external provider:
+    - synthesizedOutput
+    - publicDecisionOutput
+    - decisionState
+    - convergenceResult
+    - adaptiveIntelligence fields
+    - Phase execution logs
+    - Constraint selection data
+    - Hardlock conditions
+    - Session tokens or invite codes
+    - User identity or IP data
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 5 — EXTERNAL DEPENDENCY INVENTORY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+AI PROVIDERS
+─────────────
+  OpenAI
+    Role:     Primary inference engine for all protocol phases
+              and the standardOutput baseline sidecar
+    Data in:  Raw user input, phase-specific analytical prompts
+    Data out: Text completions
+    Risk:     High dependency — no fallover if OpenAI is down
+              (unless FAILOVER_PROVIDER_PRIORITY env var is set)
+
+  Anthropic (Claude 3.5 Sonnet)
+    Role:     Admin sessions (server key) or BYOK comparison panel
+    Data in:  Raw user input only (BYOK) or phase prompts (admin)
+    Data out: Text completions
+    Risk:     Optional for standard users; admin-configurable
+
+  Gemini (1.5 Flash)
+    Role:     BYOK comparison panel only
+    Data in:  Raw user input only
+    Data out: Text completions
+    Risk:     Optional, user-supplied key only for non-admin
+
+DATABASE
+─────────
+  PostgreSQL (Replit-managed)
+    Role:     All persistent storage — sessions, phases, audit logs,
+              user sessions, invite codes, billing, emergent functions,
+              patterns, memory profiles
+    Risk:     High dependency — all session state lives here
+
+PAYMENT
+────────
+  PayPal
+    Role:     Billing and subscription management
+    Env vars: PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET
+    Risk:     Medium — affects access provisioning
+
+INFRASTRUCTURE
+───────────────
+  Replit
+    Role:     Hosting, workflow management, environment secrets
+    Risk:     High — single hosting provider
+
+  Node.js / Express
+    Role:     Backend server runtime
+    Risk:     Low — standard, replaceable
+
+  Vite / React
+    Role:     Frontend build and rendering
+    Risk:     Low — standard, replaceable
+
+KEY ENVIRONMENT SECRETS
+────────────────────────
+  ADMIN_EMAIL            Admin account identifier
+  ADMIN_PASSWORD         Admin authentication credential
+  API_KEY_HMAC_SECRET    API key hashing secret
+  PAYPAL_CLIENT_ID       PayPal integration
+  PAYPAL_CLIENT_SECRET   PayPal integration
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 6 — RISK SURFACE SUMMARY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  RISK: OpenAI outage
+  IMPACT: All standard sessions fail
+  MITIGATION: FAILOVER_PROVIDER_PRIORITY env var routes to
+              Anthropic/Gemini if server keys are configured
+
+  RISK: Protocol logic exposure via prompt content
+  IMPACT: IP compromise
+  MITIGATION: inspectOutgoingPrompt() blocks 50+ patterns on
+              every callModel() invocation — throws before wire
+
+  RISK: BYOK key interception
+  IMPACT: User's third-party API key compromised
+  MITIGATION: Keys transmitted in HTTPS request body only,
+              never logged or persisted to database
+
+  RISK: Session data leakage between users
+  IMPACT: Privacy breach
+  MITIGATION: All session queries are scoped by sessionId,
+              inviteCodeId, and userSessionId foreign keys;
+              no cross-user queries exist in storage layer
+
+  RISK: Admin credential compromise
+  IMPACT: Full system access
+  MITIGATION: ADMIN_PASSWORD stored as environment secret,
+              never in codebase; CSRF token required on all
+              admin routes (resonance_csrf cookie + header)
+
+  RISK: Shadow session cost explosion
+  IMPACT: Unexpected OpenAI billing
+  MITIGATION: Shadow session fires only on goal mutation,
+              limited to 3 phases, capped scope
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 7 — BYOK ARCHITECTURE VERIFICATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  As of Task #576 (merged 2026-04-08), the BYOK 3-panel comparison
+  is live. Architecture confirmation:
+
+  Isolation enforced:
+    [x] BYOK sidecar receives only: userInput, provider, apiKey
+    [x] BYOK sidecar never receives: synthesizedOutput,
+        publicDecisionOutput, decisionState, adaptiveIntelligence,
+        phase outputs, or any protocol metadata
+    [x] Sidecar triggered with void (fire-and-forget, non-blocking)
+    [x] Session completes normally even if BYOK call fails
+    [x] byokBaseline stored in adaptiveIntelligence.byokBaseline
+        (namespaced, isolated, never read by decision logic)
+    [x] Admin users: no BYOK key input, no byokBaseline in response
+    [x] BYOK keys stored in browser localStorage only
+        (key: "resonance_byok_keys")
+    [x] 2-credit enforcement when BYOK comparison is active
+
+  Panel layout (3-panel when byokBaseline present):
+    Left:   Raw OpenAI Response
+    Center: Raw Claude Response / Raw Gemini Response
+    Right:  RESONANCE Protocol Output (always rightmost)
+
+  Error behavior:
+    [x] Failed BYOK: layout stays 3-panel, center shows
+        "Provider unavailable" + sanitized error message
+    [x] No layout collapse on failure
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+END OF AUDIT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
