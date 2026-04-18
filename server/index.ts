@@ -577,21 +577,26 @@ app.use((req, res, next) => {
     }
   })();
 
-  // Background-recurring (post-bind, [BOOT-BG]): rate-limit cleaner — task #762.
-  let rateLimitCleanupInterval: NodeJS.Timeout | null = null;
+  // Background-recurring (post-bind, [BOOT-BG]): rate-limit cleaner — tasks #762 + #758.
+  // Managed via registerWorker for overlap protection and shutdown coordination,
+  // started after bindGate so the HTTP listener is up first.
+  const { registerWorker, stopAllWorkers } = await import("./lib/background");
   bindGate.then(() => {
     console.log("[BOOT-BG] starting: rate-limit cleaner (5min interval)");
-    rateLimitCleanupInterval = setInterval(async () => {
-    try {
-      const cleaned = await storage.cleanupExpiredRateLimits();
-      if (cleaned > 0) {
-        log(`Cleaned ${cleaned} expired rate limit entries`, "rate-limiter");
-      }
-    } catch (err) {
-      console.error("[rate-limiter] Cleanup error:", err);
-    }
-  }, 5 * 60_000);
-    rateLimitCleanupInterval.unref();
+    registerWorker({
+      name: "rate-limit-cleanup",
+      intervalMs: 5 * 60_000,
+      task: async () => {
+        try {
+          const cleaned = await storage.cleanupExpiredRateLimits();
+          if (cleaned > 0) {
+            log(`Cleaned ${cleaned} expired rate limit entries`, "rate-limiter");
+          }
+        } catch (err) {
+          console.error("[rate-limiter] Cleanup error:", err);
+        }
+      },
+    });
   });
 
   let isShuttingDown = false;
@@ -610,6 +615,9 @@ app.use((req, res, next) => {
       process.exit(0);
     }, HARD_EXIT_MS);
     hardTimer.unref();
+
+    // Task #758: stop background workers first so they don't queue work mid-drain.
+    stopAllWorkers();
 
     const { waitForActiveSessions, getActiveSessionCount, setDrainingMode } = await import("./lib/runtime/session-tracker");
     setDrainingMode();

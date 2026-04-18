@@ -3403,6 +3403,15 @@ export async function registerRoutes(
 
   await registerAuthRoutes(app);
 
+  // Task #758: mount domain routers extracted from this monolith.
+  // See server/routers/index.ts for the list of extracted domains and the
+  // remaining handlers still inline below.
+  const { mountDomainRouters } = await import("./routers");
+  mountDomainRouters(app);
+
+  // Task #758: shared background worker registry (overlap-safe, shutdown-aware).
+  const { registerWorker } = await import("./lib/background");
+
   // --- STARTUP: ensure sessions.user_session_id column exists ---
   await db.execute(sql`
     ALTER TABLE sessions ADD COLUMN IF NOT EXISTS user_session_id integer
@@ -3970,16 +3979,24 @@ export async function registerRoutes(
   });
 
   // --- PERIODIC: re-run cleanup every 5 minutes for sessions orphaned after startup ---
-  bindGate.then(() => setInterval(() => {
-    storage.cleanupStaleSessions().catch(err => console.error("[STARTUP] Stale session cleanup error:", err));
-    storage.cleanupStaleInviteCodes().catch(err => console.error("[STARTUP] Stale invite code cleanup error:", err));
-  }, 5 * 60 * 1000));
+  // Started after bindGate so the HTTP listener binds before background work runs.
+  bindGate.then(() => {
+    registerWorker({
+      name: "stale-cleanup",
+      intervalMs: 5 * 60 * 1000,
+      task: async () => {
+        await storage.cleanupStaleSessions().catch(err => console.error("[STARTUP] Stale session cleanup error:", err));
+        await storage.cleanupStaleInviteCodes().catch(err => console.error("[STARTUP] Stale invite code cleanup error:", err));
+      },
+    });
+  });
 
   // --- PERIODIC: consolidated stuck session watchdog + stall detector (every 90 seconds) ---
-  let watchdogInFlight = false;
-  bindGate.then(() => setInterval(async () => {
-    if (watchdogInFlight) return;
-    watchdogInFlight = true;
+  // Overlap protection is handled by registerWorker; the inner watchdogInFlight flag is removed.
+  bindGate.then(() => registerWorker({
+    name: "stuck-session-watchdog",
+    intervalMs: 90 * 1000,
+    task: async () => {
     try {
       // ── TASK #681: CLARIFICATION TIMEOUT CHECK ──────────────────────────────
       // Delegated to runClarificationWatchdogTick() (exported for testability).
@@ -4290,12 +4307,14 @@ export async function registerRoutes(
       }
     } catch (err) {
       console.error("[WATCHDOG] Stuck session detection error:", err);
-    } finally {
-      watchdogInFlight = false;
     }
-  }, 90 * 1000));
+    },
+  }));
 
-  bindGate.then(() => setInterval(async () => {
+  bindGate.then(() => registerWorker({
+    name: "ghost-session-watchdog",
+    intervalMs: 60 * 1000,
+    task: async () => {
     try {
       const now = Date.now();
       const ghostCutoff = 30 * 1000;
@@ -4405,7 +4424,8 @@ export async function registerRoutes(
     } catch (err) {
       console.error("[GHOST-WATCHDOG] Ghost session detection error:", err);
     }
-  }, 60 * 1000));
+    },
+  }));
 
   // --- PROTOCOLS ---
   app.get(api.protocols.list.path, async (req, res) => {
@@ -5360,27 +5380,7 @@ export async function registerRoutes(
     }
   });
 
-  // --- IN-MEMORY STORE FOR STANDARD AI OUTPUTS ---
-  // (ephemeral — display only, not persisted)
-
-  // --- RUNTIME STATS (public, cached) ---
-  let runtimeStatsCache: { data: any; fetchedAt: number } | null = null;
-  const RUNTIME_STATS_TTL_MS = 5 * 60 * 1000;
-
-  app.get("/api/runtime-stats", async (_req, res) => {
-    try {
-      const now = Date.now();
-      if (runtimeStatsCache && now - runtimeStatsCache.fetchedAt < RUNTIME_STATS_TTL_MS) {
-        return res.json(runtimeStatsCache.data);
-      }
-      const stats = await storage.getRuntimeStats();
-      runtimeStatsCache = { data: stats, fetchedAt: now };
-      res.json(stats);
-    } catch (err: any) {
-      console.error("[STATS] Error fetching runtime stats:", err);
-      res.status(500).json({ message: "Internal server error." });
-    }
-  });
+  // GET /api/runtime-stats — extracted to server/routers/runtime-stats.ts (#758)
 
   app.get("/api/admin/dashboard", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
@@ -5610,15 +5610,7 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/admin/schema-health", async (req, res) => {
-    if (!(await requireAdminToken(req, res))) return;
-    const refresh = req.query.refresh === "true";
-    const result = refresh ? await checkSchemaHealth() : getLastHealthResult();
-    if (!result) {
-      return res.json({ valid: true, missingTables: [], missingColumns: [], checkedAt: null, message: "No health check has been run yet" });
-    }
-    res.json(result);
-  });
+  // GET /api/admin/schema-health — extracted to server/routers/system-health.ts (#758)
 
   // TASK #614: Final answer resolver metrics endpoint
   app.get("/api/admin/final-answer/metrics", async (req, res) => {
@@ -7075,17 +7067,21 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
   // --- PERSPECTIVE ANALYSIS ---
   const perspectiveRunStore = new Map<number, { running: boolean; result?: PerspectiveAnalysisResult; error?: string; createdAt: number }>();
 
-  bindGate.then(() => setInterval(() => {
-    const now = Date.now();
-    const TTL_MS = 30 * 60 * 1000;
-    const entries = Array.from(perspectiveRunStore.entries());
-    for (let i = 0; i < entries.length; i++) {
-      const [key, entry] = entries[i];
-      if (!entry.running && now - entry.createdAt > TTL_MS) {
-        perspectiveRunStore.delete(key);
+  bindGate.then(() => registerWorker({
+    name: "perspective-run-cleanup",
+    intervalMs: 5 * 60 * 1000,
+    task: () => {
+      const now = Date.now();
+      const TTL_MS = 30 * 60 * 1000;
+      const entries = Array.from(perspectiveRunStore.entries());
+      for (let i = 0; i < entries.length; i++) {
+        const [key, entry] = entries[i];
+        if (!entry.running && now - entry.createdAt > TTL_MS) {
+          perspectiveRunStore.delete(key);
+        }
       }
-    }
-  }, 5 * 60 * 1000));
+    },
+  }));
 
   app.post("/api/sessions/:id/perspective-analysis", async (req, res) => {
     try {
@@ -10690,12 +10686,16 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
   };
   const pendingOrders = new Map<string, PendingOrder>();
 
-  bindGate.then(() => setInterval(() => {
-    const cutoff = Date.now() - 30 * 60 * 1000;
-    for (const [orderId, order] of pendingOrders) {
-      if (order.createdAt < cutoff) pendingOrders.delete(orderId);
-    }
-  }, 5 * 60 * 1000));
+  bindGate.then(() => registerWorker({
+    name: "pending-orders-cleanup",
+    intervalMs: 5 * 60 * 1000,
+    task: () => {
+      const cutoff = Date.now() - 30 * 60 * 1000;
+      for (const [orderId, order] of pendingOrders) {
+        if (order.createdAt < cutoff) pendingOrders.delete(orderId);
+      }
+    },
+  }));
 
   // --- PUBLIC PURCHASE CREDITS (CREATE ORDER) ---
   app.post("/api/public/purchase-credits/create-order", async (req, res) => {
@@ -15919,113 +15919,7 @@ Be specific about content differences, not process details. Do not mention inter
     }
   });
 
-  app.get("/verify/:verificationId", async (req, res) => {
-    try {
-      const vIp = getClientIp(req);
-      const vRl = await storage.checkAndIncrementRateLimit(`pub-verify:${vIp}`, 15, 60_000);
-      if (!vRl.allowed) {
-        return res.status(429).json({ message: "Too many requests. Please wait before trying again." });
-      }
-
-      const { verificationId } = req.params;
-      if (!verificationId || verificationId.length < 10 || verificationId.length > 128) {
-        return res.status(400).json({ message: "Invalid verification ID" });
-      }
-
-      const matchedSession = await storage.getSessionByVerificationId(verificationId);
-
-      if (!matchedSession || (matchedSession.status !== "completed" && matchedSession.status !== "completed_with_errors")) {
-        return res.status(404).json({ message: "Certificate not found" });
-      }
-
-      const sessionId = matchedSession.id;
-      const phaseExecutions = await storage.getPhaseExecutions(sessionId);
-      const passedPhases = phaseExecutions.filter(pe => pe.status === "passed");
-      const session = await storage.getSession(sessionId);
-      const sessionPhaseRoute = session?.phaseRoute || [];
-      const totalRetries = phaseExecutions.reduce((sum, pe) => sum + pe.retries, 0);
-      const totalExternalConstraintRetries = phaseExecutions.reduce((sum, pe) => sum + (pe.externalConstraintRetries ?? 0), 0);
-      const totalInfrastructureRetries = phaseExecutions.reduce((sum, pe) => sum + (pe.infrastructureRetries ?? 0), 0);
-      const routePhaseCount = sessionPhaseRoute.length;
-      const completedCount = passedPhases.length;
-
-      const totalPhases = routePhaseCount > 0 ? routePhaseCount : 1;
-      const completionRatio = totalPhases > 0 ? completedCount / totalPhases : 0;
-      const baseScore = Math.round(completionRatio * 100);
-      const penalizedRetries = Math.max(0, totalRetries - totalExternalConstraintRetries - totalInfrastructureRetries);
-      let retryPenalty = 0;
-      if (penalizedRetries <= 0) retryPenalty = 0;
-      else if (penalizedRetries === 1) retryPenalty = 6;
-      else if (penalizedRetries === 2) retryPenalty = 12;
-      else if (penalizedRetries <= 4) retryPenalty = 20;
-      else retryPenalty = Math.min(30, penalizedRetries * 4);
-      const integrityScore = Math.max(0, baseScore - retryPenalty);
-      // Task #602: use same three-tier QG logic as session status endpoint
-      const matchedAi = (matchedSession.adaptiveIntelligence as Record<string, unknown> | null) || null;
-      const certAnswerQuality = deriveAnswerQuality(matchedAi, integrityScore);
-      const qualityGatePassed = certAnswerQuality === "pass";
-
-      // Apply report truth rules: quality fail → uncertified
-      // Task #650 global read rule: prefer snapshot-first for certReportState
-      const certTerminalSnapshot = await storage.getTerminalTruthSnapshot(matchedSession.id).catch(() => null) as Record<string, unknown> | null;
-      const certReportState = computeReportStateSnapshotFirst(
-        certTerminalSnapshot,
-        matchedSession.status,
-        matchedSession.finalStatus || null,
-        matchedSession.outputStatus || null,
-        integrityScore,
-        matchedAi,
-        (matchedSession.snapshotStatus as string | null) || null,
-      );
-
-      const proofSummary = {
-        phasesVerified: completedCount,
-        totalPhases: routePhaseCount,
-        phases: sessionPhaseRoute.map((phaseId: string) => {
-          const exec = phaseExecutions.find(pe => pe.phaseId === phaseId);
-          return {
-            phaseId,
-            status: exec ? (exec.status === "passed" ? "pass" : "fail") : "skip",
-          };
-        }),
-      };
-
-      // Public narration: prefer the certificate's hashed copy when available;
-      // fall back to recomputing from session state.
-      let verifyNarration: unknown[] = [];
-      try {
-        const verifyCert = await storage.getDecisionCertificateBySession(matchedSession.id);
-        if (verifyCert?.publicNarration) {
-          verifyNarration = verifyCert.publicNarration as unknown[];
-        } else {
-          const verifyLogs = await storage.getAuditLogs(matchedSession.id);
-          verifyNarration = sanitizeNarrationEntries(
-            buildNarrationEntries(matchedSession, verifyLogs, { admin: false }),
-            matchedSession.routeProfile,
-          );
-        }
-      } catch (narrErr) {
-        console.warn(`[PUBLIC-VERIFY] Narration build failed for session ${matchedSession.id}:`, narrErr);
-      }
-
-      return res.json({
-        verified: true,
-        sessionId: matchedSession.id,
-        status: matchedSession.status,
-        certificationStatus: certReportState.certificationStatus === "certified" ? "certified" : "needs_review",
-        integrityScore,
-        qualityGatePassed,
-        provider: matchedSession.provider.toUpperCase(),
-        routeProfile: matchedSession.routeProfile || "full",
-        createdAt: matchedSession.createdAt.toISOString(),
-        proofChainSummary: proofSummary,
-        narration: verifyNarration,
-      });
-    } catch (err: any) {
-      console.error("[PUBLIC] Error in certificate verification:", err);
-      return res.status(500).json({ message: "Internal server error." });
-    }
-  });
+  // GET /verify/:verificationId — extracted to server/routers/verify.ts (#758)
 
   app.get("/api/certificates/verify/:certificateHash", async (req, res) => {
     try {
@@ -16708,201 +16602,8 @@ Rules:
     }
   });
 
-  // --- SYSTEM STATUS ---
-  app.get("/api/system/status", async (req, res) => {
-    try {
-      if (!(await requireAdminToken(req, res))) return;
-      const protocols = await storage.getProtocols();
-      const sessions = await storage.getSessions();
-      const logs = await storage.getAuditLogs();
-
-      res.json({
-        status: "operational",
-        version: "1.1",
-        section0: "ENFORCED",
-        providers: {
-          openai: "ACTIVE",
-        },
-        stats: {
-          protocols: protocols.length,
-          sessions: sessions.length,
-          totalLogs: logs.length,
-          activeSessions: sessions.filter(s => s.status === "in_progress").length,
-          hardlockedSessions: sessions.filter(s => s.status === "hardlocked" || s.status === "hardlocked_reviewable").length,
-          completedSessions: sessions.filter(s => s.status === "completed").length,
-        },
-      });
-    } catch (err: any) {
-      logApiError(req, err);
-      res.status(500).json({ message: "Internal server error." });
-    }
-  });
-
-  app.post("/v1/webhooks/paypal", async (req, res) => {
-    try {
-      const rawBody = (req as Express.Request & { rawBody?: string | Buffer }).rawBody;
-      if (!rawBody) {
-        return res.status(400).json({ message: "Missing raw body" });
-      }
-
-      const headers: Record<string, string> = {};
-      for (const key of ["paypal-auth-algo", "paypal-cert-url", "paypal-transmission-id", "paypal-transmission-sig", "paypal-transmission-time"]) {
-        const val = req.headers[key];
-        if (typeof val === "string") headers[key] = val;
-      }
-
-      const bodyStr = typeof rawBody === "string" ? rawBody : rawBody.toString("utf8");
-      const verified = await verifyWebhookSignature(headers, bodyStr);
-      if (!verified) {
-        await storage.createAuditLog({
-          sessionId: null,
-          action: "webhook_signature_mismatch",
-          details: {
-            transmissionId: headers["paypal-transmission-id"] || "unknown",
-            context: "PayPal webhook signature verification failed",
-            timestamp: new Date().toISOString(),
-          },
-        });
-        return res.status(400).json({ message: "Invalid webhook signature" });
-      }
-
-      const event = JSON.parse(bodyStr);
-      const eventId = event.id as string;
-      const eventType = event.event_type as string;
-
-      const { row: webhookRecord, isNew } = await storage.upsertPaypalWebhookEvent({
-        eventId,
-        eventType,
-        processed: false,
-      });
-
-      if (!isNew && webhookRecord.processed) {
-        console.log(`[paypal-webhook] Event ${eventId} already processed — skipping`);
-        return res.json({ received: true, deduplicated: true });
-      }
-
-      if (!isNew) {
-        console.log(`[paypal-webhook] Retrying unprocessed event ${eventId}`);
-      }
-
-      const resource = event.resource || {};
-
-      switch (eventType) {
-        case "BILLING.SUBSCRIPTION.ACTIVATED": {
-          const payerId = resource.subscriber?.payer_id;
-          if (payerId) {
-            const customer = await storage.getPaypalCustomerByPayerId(payerId);
-            if (customer) {
-              await storage.updatePaypalCustomer(customer.id, {
-                paypalSubscriptionId: resource.id,
-                status: "active",
-              });
-              console.log(`[paypal-webhook] Subscription activated for payer ${payerId}`);
-            }
-          }
-          break;
-        }
-
-        case "BILLING.SUBSCRIPTION.CANCELLED": {
-          const subId = resource.id;
-          const customers = await storage.listPaypalCustomers();
-          const customer = customers.find(c => c.paypalSubscriptionId === subId);
-          if (customer) {
-            await storage.updatePaypalCustomer(customer.id, { status: "cancelled" });
-            console.log(`[paypal-webhook] Subscription cancelled: ${subId}`);
-          }
-          break;
-        }
-
-        case "BILLING.SUBSCRIPTION.SUSPENDED": {
-          const subId = resource.id;
-          const customers = await storage.listPaypalCustomers();
-          const customer = customers.find(c => c.paypalSubscriptionId === subId);
-          if (customer) {
-            await storage.updatePaypalCustomer(customer.id, { status: "suspended" });
-            console.log(`[paypal-webhook] Subscription suspended: ${subId}`);
-          }
-          break;
-        }
-
-        case "PAYMENT.SALE.COMPLETED": {
-          const billingAgreementIdSale = resource.billing_agreement_id;
-          if (billingAgreementIdSale) {
-            const customers = await storage.listPaypalCustomers();
-            const customer = customers.find(c => c.paypalSubscriptionId === billingAgreementIdSale);
-            if (customer) {
-              await storage.updatePaypalCustomer(customer.id, { status: "active" });
-              console.log(`[paypal-webhook] Payment completed and status confirmed for subscription ${billingAgreementIdSale}: $${resource.amount?.total || "unknown"} ${resource.amount?.currency || ""}`);
-            } else {
-              console.log(`[paypal-webhook] Payment completed but no matching customer for billing agreement ${billingAgreementIdSale}: $${resource.amount?.total || "unknown"} ${resource.amount?.currency || ""}`);
-            }
-          } else {
-            console.log(`[paypal-webhook] Payment completed (no billing agreement): $${resource.amount?.total || "unknown"} ${resource.amount?.currency || ""}`);
-          }
-          break;
-        }
-
-        case "BILLING.SUBSCRIPTION.PAYMENT.FAILED": {
-          const subId = resource.id;
-          if (subId) {
-            const customers = await storage.listPaypalCustomers();
-            const customer = customers.find(c => c.paypalSubscriptionId === subId);
-            if (customer) {
-              await storage.updatePaypalCustomer(customer.id, { status: "payment_failed" });
-              console.log(`[paypal-webhook] Subscription payment failed: ${subId}`);
-            }
-          }
-          await storage.createAuditLog({
-            sessionId: null,
-            action: "payment_webhook_failure",
-            details: {
-              eventId,
-              eventType,
-              subscriptionId: subId || null,
-              context: "PayPal subscription payment failed",
-              timestamp: new Date().toISOString(),
-            },
-          });
-          break;
-        }
-
-        case "PAYMENT.SALE.DENIED": {
-          const billingAgreementId = resource.billing_agreement_id;
-          if (billingAgreementId) {
-            const customers = await storage.listPaypalCustomers();
-            const customer = customers.find(c => c.paypalSubscriptionId === billingAgreementId);
-            if (customer) {
-              await storage.updatePaypalCustomer(customer.id, { status: "payment_failed" });
-              console.log(`[paypal-webhook] Payment denied for subscription ${billingAgreementId}`);
-            }
-          }
-          await storage.createAuditLog({
-            sessionId: null,
-            action: "payment_webhook_failure",
-            details: {
-              eventId,
-              eventType,
-              billingAgreementId: billingAgreementId || null,
-              amount: resource.amount?.total || null,
-              currency: resource.amount?.currency || null,
-              context: "PayPal payment sale denied",
-              timestamp: new Date().toISOString(),
-            },
-          });
-          break;
-        }
-
-        default:
-          console.log(`[paypal-webhook] Unhandled event type: ${eventType}`);
-      }
-
-      await storage.markPaypalWebhookEventProcessed(eventId);
-      res.json({ received: true });
-    } catch (err: any) {
-      console.error("[paypal-webhook] Error processing webhook:", err.message);
-      res.status(500).json({ message: "Webhook processing failed" });
-    }
-  });
+  // GET  /api/system/status     — extracted to server/routers/system-health.ts (#758)
+  // POST /v1/webhooks/paypal    — extracted to server/routers/webhooks.ts (#758)
 
   app.get("/api/admin/paypal/customers", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
@@ -18507,64 +18208,7 @@ Rules:
 
   // ── ECPE (Evidence Credibility & Provenance Engine) Endpoints ──────────────
 
-  app.post("/api/evidence/intake", async (req, res) => {
-    if (!(await requireAdminToken(req, res))) return;
-    try {
-      const { intakeEvidence } = await import("./lib/runtime/ecpe/credibility-engine");
-      const { sessionId, runId, sourceType, evidenceType, rawContent, sourceMetadata, claims } = req.body;
-      if (!runId || !sourceType || !evidenceType || !rawContent) {
-        return res.status(400).json({ message: "Missing required fields: runId, sourceType, evidenceType, rawContent" });
-      }
-      const evidence = await intakeEvidence({
-        sessionId: sessionId ? Number(sessionId) : undefined,
-        runId,
-        sourceType,
-        evidenceType,
-        rawContent,
-        sourceMetadata,
-        claims,
-      });
-      res.status(201).json(evidence);
-    } catch (err: any) {
-      logApiError(req, err);
-      res.status(500).json({ message: "Internal server error." });
-    }
-  });
-
-  app.post("/api/evidence/score", async (req, res) => {
-    if (!(await requireAdminToken(req, res))) return;
-    try {
-      const { scoreEvidence } = await import("./lib/runtime/ecpe/credibility-engine");
-      const { evidenceId } = req.body;
-      if (!evidenceId) {
-        return res.status(400).json({ message: "Missing required field: evidenceId" });
-      }
-      const report = await scoreEvidence(Number(evidenceId));
-      if (!report) {
-        return res.status(404).json({ message: "Evidence not found or has no claims" });
-      }
-      res.json(report);
-    } catch (err: any) {
-      logApiError(req, err);
-      res.status(500).json({ message: "Internal server error." });
-    }
-  });
-
-  app.post("/api/evidence/evaluate", async (req, res) => {
-    if (!(await requireAdminToken(req, res))) return;
-    try {
-      const { evaluateEvidence } = await import("./lib/runtime/ecpe/credibility-engine");
-      const { evidenceId } = req.body;
-      if (!evidenceId) {
-        return res.status(400).json({ message: "Missing required field: evidenceId" });
-      }
-      const result = await evaluateEvidence(Number(evidenceId));
-      res.json(result);
-    } catch (err: any) {
-      logApiError(req, err);
-      res.status(500).json({ message: "Internal server error." });
-    }
-  });
+  // Task #758: /api/evidence/{intake,score,evaluate} extracted to server/routers/evidence.ts
 
   app.post("/api/memory/pattern/store", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
@@ -19381,67 +19025,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
     }
   });
 
-  app.get("/api/memory/entries", async (req, res) => {
-    try {
-      const token = getSessionToken(req);
-      if (!token) return res.status(401).json({ message: "Unauthorized" });
-      const userSession = await storage.getUserSessionByToken(token);
-      if (!userSession) return res.status(401).json({ message: "Invalid session" });
-      const { checkMembershipStatus } = await import("./lib/runtime/adaptive-memory-engine");
-      const isMember = await checkMembershipStatus(userSession.id);
-      if (!isMember) return res.status(403).json({ message: "Memory features require an active membership" });
-      const entries = await storage.getAdaptiveMemoryEntries(userSession.id);
-      res.json(entries);
-    } catch (err: unknown) {
-      console.error("[MEMORY] Error fetching memory entries:", err);
-      res.status(500).json({ message: "Internal server error." });
-    }
-  });
-
-  app.delete("/api/memory/entries/:id", async (req, res) => {
-    try {
-      const token = getSessionToken(req);
-      if (!token) return res.status(401).json({ message: "Unauthorized" });
-      const userSession = await storage.getUserSessionByToken(token);
-      if (!userSession) return res.status(401).json({ message: "Invalid session" });
-      const { checkMembershipStatus } = await import("./lib/runtime/adaptive-memory-engine");
-      const isMember = await checkMembershipStatus(userSession.id);
-      if (!isMember) return res.status(403).json({ message: "Memory features require an active membership" });
-      const entryId = parseInt(req.params.id);
-      if (isNaN(entryId)) return res.status(400).json({ message: "Invalid entry ID" });
-      const entry = await storage.getAdaptiveMemoryEntry(entryId);
-      if (!entry || entry.userSessionId !== userSession.id) {
-        return res.status(404).json({ message: "Memory entry not found" });
-      }
-      await storage.deleteAdaptiveMemoryEntry(entryId);
-      res.json({ success: true });
-    } catch (err: unknown) {
-      console.error("[MEMORY] Error deleting memory entry:", err);
-      res.status(500).json({ message: "Internal server error." });
-    }
-  });
-
-  app.get("/api/memory/status", async (req, res) => {
-    try {
-      const token = getSessionToken(req);
-      if (!token) return res.status(401).json({ message: "Unauthorized" });
-      const userSession = await storage.getUserSessionByToken(token);
-      if (!userSession) return res.status(401).json({ message: "Invalid session" });
-
-      const { checkMembershipStatus } = await import("./lib/runtime/adaptive-memory-engine");
-      const isMember = await checkMembershipStatus(userSession.id);
-      const entries = isMember ? await storage.getAdaptiveMemoryEntries(userSession.id) : [];
-
-      res.json({
-        isMember,
-        memoryEnabled: isMember,
-        entryCount: entries.length,
-      });
-    } catch (err: any) {
-      console.error("[MEMORY] Error fetching memory status:", err);
-      res.status(500).json({ message: "Internal server error." });
-    }
-  });
+  // Task #758: /api/memory/{entries,entries/:id,status} extracted to server/routers/memory.ts
 
   // ── Benchmark System Routes ──────────────────────────────────────────
 
