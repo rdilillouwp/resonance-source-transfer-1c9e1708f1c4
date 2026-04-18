@@ -42,6 +42,8 @@ describe("Session Creation", () => {
       status: "in_progress",
     });
     await storage.updateSessionSynthesizedOutput(session.id, "The recommended decision is to proceed with the adjusted plan. This output satisfies the minimum length requirement for the synthesized output guard in the storage layer and is used only in tests.");
+    // Task #751: completion now requires standardOutput (baseline) or hardlocked.
+    await storage.updateSessionStandardOutput(session.id, "Baseline standard output for test purposes — required for status='completed' under task #751 invariant.");
     const updated = await storage.updateSessionStatus(session.id, "completed", 1);
     expect(updated.status).toBe("completed");
     expect(updated.currentPhaseIndex).toBe(1);

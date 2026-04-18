@@ -4284,9 +4284,14 @@ export async function registerRoutes(
       const minCreatedAt = new Date(now - maxAge);
       const maxCreatedAt = new Date(now - ghostCutoff);
 
+      // Task #751: pre-filter to in_progress only — completed/terminal states are
+      // protected and the watchdog must never touch them. The previous query also
+      // selected 'completed' sessions and re-ran reclassification every minute,
+      // creating a hot loop ("Blocked failed transition" 16x in 15min on the same
+      // session) and writing a ghost_session_reclassified audit row each cycle.
       const candidateSessions = await db.select().from(sessions)
         .where(and(
-          sql`status IN ('in_progress', 'completed')`,
+          sql`status = 'in_progress'`,
           gte(sessions.createdAt, minCreatedAt),
           lte(sessions.createdAt, maxCreatedAt),
         ));
@@ -4295,8 +4300,8 @@ export async function registerRoutes(
         const sessionAge = now - new Date(s.createdAt).getTime();
 
         if (s.status === "in_progress") {
-          const logs = await storage.getAuditLogs(s.id, 50);
-          const hasSessionInput = logs.some(l => l.action === "session_input");
+          // Task #751: read sessions.has_user_input column instead of paginated audit-log scan.
+          const hasSessionInput = s.hasUserInput === true;
           if (!hasSessionInput) {
             console.warn(`[GHOST-WATCHDOG] Session ${s.id}: No session_input audit log after ${Math.round(sessionAge / 1000)}s — marking failed (no_input_recorded)`);
             await storage.updateSessionStatus(s.id, "failed", 0);
@@ -4330,9 +4335,10 @@ export async function registerRoutes(
         }
 
         if (s.status === "in_progress" && sessionAge > 60 * 1000) {
-          const logs = await storage.getAuditLogs(s.id, 50);
-          const hasSessionInput = logs.some(l => l.action === "session_input");
+          // Task #751: column-driven check, no audit-log scan.
+          const hasSessionInput = s.hasUserInput === true;
           if (hasSessionInput) {
+            const logs = await storage.getAuditLogs(s.id, 50);
             const phaseExecs = await storage.getPhaseExecutions(s.id).catch(() => []);
             const hasHeartbeat = logs.some(l => l.action === "phase_heartbeat" || l.action === "heartbeat");
             if (phaseExecs.length === 0 && !hasHeartbeat) {
@@ -4368,26 +4374,14 @@ export async function registerRoutes(
           }
         }
 
-        if (s.status === "completed") {
-          const logs = await storage.getAuditLogs(s.id, 50);
-          const hasSessionInput = logs.some(l => l.action === "session_input");
-          const phaseExecs = await storage.getPhaseExecutions(s.id).catch(() => []);
-          if (!hasSessionInput && phaseExecs.length === 0) {
-            console.warn(`[GHOST-WATCHDOG] Session ${s.id}: Completed with no session_input and no phase executions — reclassifying as failed`);
-            await storage.updateSessionStatus(s.id, "failed", s.currentPhaseIndex ?? 0);
-            await storage.createAuditLog({
-              sessionId: s.id,
-              action: "ghost_session_reclassified",
-              details: {
-                reason: "completed_without_execution",
-                previousStatus: "completed",
-                phaseExecutionCount: 0,
-                hasSessionInput: false,
-                detectedAt: now,
-              },
-            });
-          }
-        }
+        // Task #751: removed the "completed → failed" reclassification branch.
+        // It was the source of the ghost-watchdog hot loop: the storage guard
+        // refuses to overwrite a protected terminal state, returns the
+        // existing row, and the watchdog had no way to know nothing happened
+        // — re-running every minute and writing a ghost_session_reclassified
+        // audit row each cycle. Pre-filtering candidates to status='in_progress'
+        // (above) plus dropping this branch eliminates the loop entirely.
+        // Completed sessions are immutable from the watchdog's perspective.
       }
     } catch (err) {
       console.error("[GHOST-WATCHDOG] Ghost session detection error:", err);
@@ -4586,12 +4580,7 @@ export async function registerRoutes(
         console.error(`[DECISION-ROUTE-AUTHORITY] Failed to log event for dialog session ${session.id}:`, err)
       );
 
-      await storage.createAuditLog({
-        sessionId: session.id,
-        action: "session_input",
-        prompt: trimmedInput,
-        details: { inputLength: trimmedInput.length, provider: session.provider, source: "admin_dialog", isDecisionSession: dialogIsDecisionSession },
-      });
+      await storage.recordSessionInput(session.id, trimmedInput, { inputLength: trimmedInput.length, provider: session.provider, source: "admin_dialog", isDecisionSession: dialogIsDecisionSession });
 
       const protocolDef = {
         id: protocol.id,
@@ -7943,20 +7932,15 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         }
       }
 
-      await storage.createAuditLog({
-        sessionId: session.id,
-        action: "session_input",
-        prompt: input,
-        details: {
-          inputLength: input.length,
-          provider,
-          routeProfile,
-          routeComplexityTier,
-          routeRationale,
-          phaseCount: phaseRoute.length,
-          fullProtocolOverride: useFullProtocol,
-          isDecisionSession: adminIsDecisionSession,
-        },
+      await storage.recordSessionInput(session.id, input, {
+        inputLength: input.length,
+        provider,
+        routeProfile,
+        routeComplexityTier,
+        routeRationale,
+        phaseCount: phaseRoute.length,
+        fullProtocolOverride: useFullProtocol,
+        isDecisionSession: adminIsDecisionSession,
       });
 
       (async () => {
@@ -8536,12 +8520,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       lookupIpIntelligence(getClientIp(req)).catch(err => console.error("[IP] IP intelligence lookup failed:", err));
 
-      await storage.createAuditLog({
-        sessionId: session.id,
-        action: "session_input",
-        prompt: input,
-        details: { inputLength: input.length, provider, routeProfile: seqRouteProfile, isDecisionSession: seqDRA.isDecisionSession },
-      });
+      await storage.recordSessionInput(session.id, input, { inputLength: input.length, provider, routeProfile: seqRouteProfile, isDecisionSession: seqDRA.isDecisionSession });
 
       runSequentialLoop(session.id, input, provider, resolvedApiKey, protocolDef, inputContentType as "interpretive" | "factual").catch(err => {
         console.error("[SEQ] Unhandled error from runSequentialLoop:", err);
@@ -13892,12 +13871,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           govCompResult.domainFamilyClassifierVersion,
         ).catch(err => console.error(`[ROUTE-FAMILY] Failed to persist route family for comparison session ${session.id}:`, err));
 
-        await storage.createAuditLog({
-          sessionId: session.id,
-          action: "session_input",
-          prompt: input,
-          details: { inputLength: input.length, contentType: inputContentType, routeProfile, provider: providerName, comparisonGroupId, isDecisionSession: compIsDecisionSession },
-        });
+        await storage.recordSessionInput(session.id, input, { inputLength: input.length, contentType: inputContentType, routeProfile, provider: providerName, comparisonGroupId, isDecisionSession: compIsDecisionSession });
 
         await storage.createAuditLog({
           sessionId: session.id,

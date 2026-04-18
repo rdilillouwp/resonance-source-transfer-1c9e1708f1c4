@@ -111,6 +111,19 @@ export interface IStorage {
     routeAudit: { details: Record<string, unknown> },
   ): Promise<Session>;
   updateSessionStatus(id: number, status: string, phaseIndex?: number, adminOverride?: boolean, expectedStatus?: string): Promise<Session>;
+  /**
+   * Task #751: structured-result variant of updateSessionStatus. Returns
+   * `{ updated: false, reason: 'protected_terminal' }` when the atomic guard
+   * blocks the transition (instead of silently returning the existing row),
+   * so callers like the ghost watchdog have a positive signal to stop retrying.
+   */
+  tryUpdateSessionStatus(id: number, status: string, phaseIndex?: number, expectedStatus?: string): Promise<{ updated: boolean; session: Session; reason?: string }>;
+  /**
+   * Task #751: atomic write of the session_input audit row + flipping the
+   * sessions.has_user_input column inside one transaction. Replaces audit-log
+   * scanning in the ghost watchdog.
+   */
+  recordSessionInput(sessionId: number, prompt: string, details: Record<string, unknown>): Promise<void>;
   atomicFinalizeSession(id: number, phaseIndex: number, finalPhaseRoute?: string[]): Promise<{ success: boolean; session: Session; reason?: string }>;
   updateSessionPhaseRoute(id: number, phaseRoute: string[]): Promise<Session>;
   updateSessionRouteProfile(id: number, routeProfile: string): Promise<Session>;
@@ -788,6 +801,10 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createSession(session: InsertSession & { executionMode?: string; displayMode?: string }): Promise<Session> {
+    // Task #751: assign verificationId atomically at insert time so sessions are
+    // never publicly addressable without a verifiable ID. Replaces the boot-time
+    // backfill that ran every restart in server/index.ts.
+    const verificationId = randomBytes(16).toString("hex"); // 32-char hex
     const [created] = await db.insert(sessions).values({
       ...session,
       status: "in_progress",
@@ -795,6 +812,7 @@ export class DatabaseStorage implements IStorage {
       executionMode: session.executionMode || "user",
       executionVersion: session.executionVersion || "governor-v1",
       protocolVersion: session.protocolVersion || "1.1",
+      verificationId,
     }).returning();
     db.insert(auditLogs).values({
       sessionId: created.id,
@@ -810,6 +828,9 @@ export class DatabaseStorage implements IStorage {
     routeAudit: { details: Record<string, unknown> },
   ): Promise<Session> {
     return await db.transaction(async (tx) => {
+      // Task #751: atomic verificationId + has_user_input flag set inside the
+      // same transaction as the session_input audit row.
+      const verificationId = randomBytes(16).toString("hex");
       const [created] = await tx.insert(sessions).values({
         ...session,
         status: "in_progress",
@@ -817,6 +838,8 @@ export class DatabaseStorage implements IStorage {
         executionMode: session.executionMode || "user",
         executionVersion: session.executionVersion || "governor-v1",
         protocolVersion: session.protocolVersion || "1.1",
+        verificationId,
+        hasUserInput: true,
       }).returning();
 
       await tx.insert(auditLogs).values({
@@ -880,6 +903,18 @@ export class DatabaseStorage implements IStorage {
               failureReason: "Blocked: attempted completion with empty synthesizedOutput",
             };
             status = "failed";
+          } else if ((!currentForCheck.standardOutput || currentForCheck.standardOutput.trim().length === 0) && currentForCheck.finalStatus !== "hardlocked") {
+            // Task #751: enforce baseline-on-complete invariant. Flip to "degraded"
+            // with explicit reason so the comparison panel does not silently
+            // disappear and so the DB CHECK constraint
+            // (sessions_completed_requires_standard_output) is never violated.
+            console.error(`[STORAGE] Blocked completion with empty standardOutput for session ${id} — flipping to degraded (baseline_missing_at_completion)`);
+            terminalFields = {
+              outputStatus: "degraded",
+              finalStatus: "degraded",
+              failureReason: "baseline_missing_at_completion",
+            };
+            status = "degraded";
           } else {
             terminalFields = {
               // Task #602: canonical outputStatus vocabulary is "delivered" (not "certified")
@@ -972,6 +1007,45 @@ export class DatabaseStorage implements IStorage {
     }, 3, `updateSessionStatus(${id}, ${status})`);
   }
 
+  // Task #751: structured-result variant. Currently focuses on the protected
+  // terminal-state guard so the ghost watchdog can stop retrying when a status
+  // flip is rejected (instead of treating the silently-returned current row as
+  // a successful write and looping every minute).
+  async tryUpdateSessionStatus(
+    id: number,
+    status: string,
+    phaseIndex?: number,
+    expectedStatus?: string,
+  ): Promise<{ updated: boolean; session: Session; reason?: string }> {
+    const [current] = await db.select().from(sessions).where(eq(sessions.id, id));
+    if (!current) {
+      throw new Error(`Session ${id} not found during tryUpdateSessionStatus`);
+    }
+    const protectedTerminal = new Set(["completed", "completed_with_errors", "hardlocked", "hardlocked_reviewable", "knowledge_gap", "degraded"]);
+    if (protectedTerminal.has(current.status)) {
+      return { updated: false, session: current, reason: "protected_terminal" };
+    }
+    const updated = await this.updateSessionStatus(id, status, phaseIndex, false, expectedStatus);
+    if (updated.status !== status) {
+      return { updated: false, session: updated, reason: "guard_blocked" };
+    }
+    return { updated: true, session: updated };
+  }
+
+  async recordSessionInput(sessionId: number, prompt: string, details: Record<string, unknown>): Promise<void> {
+    await db.transaction(async (tx) => {
+      await tx.update(sessions)
+        .set({ hasUserInput: true, updatedAt: new Date() })
+        .where(eq(sessions.id, sessionId));
+      await tx.insert(auditLogs).values({
+        sessionId,
+        action: "session_input",
+        prompt,
+        details,
+      });
+    });
+  }
+
   async atomicFinalizeSession(id: number, phaseIndex: number, finalPhaseRoute?: string[]): Promise<{ success: boolean; session: Session; reason?: string }> {
     const [current] = await db.select().from(sessions).where(eq(sessions.id, id));
     if (!current) {
@@ -994,6 +1068,27 @@ export class DatabaseStorage implements IStorage {
         .where(eq(sessions.id, id));
       const [failedSession] = await db.select().from(sessions).where(eq(sessions.id, id));
       return { success: false, session: failedSession, reason: "synthesizedOutput is NULL or empty" };
+    }
+
+    // Task #751: enforce baseline-on-complete invariant. If standardOutput is
+    // missing and the session is not hardlocked, downgrade to "degraded" with
+    // an explicit reason instead of writing an invalid 'completed' row that
+    // would fail the sessions_completed_requires_standard_output CHECK
+    // constraint at the DB level.
+    if ((!current.standardOutput || current.standardOutput.trim().length === 0) && current.finalStatus !== "hardlocked") {
+      await db.update(sessions)
+        .set({
+          status: "degraded",
+          outputStatus: "degraded",
+          finalStatus: "degraded",
+          failureReason: "baseline_missing_at_completion",
+          currentPhaseIndex: phaseIndex,
+          ...(finalPhaseRoute && finalPhaseRoute.length > 0 ? { phaseRoute: finalPhaseRoute } : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(sessions.id, id));
+      const [degraded] = await db.select().from(sessions).where(eq(sessions.id, id));
+      return { success: false, session: degraded, reason: "baseline_missing_at_completion" };
     }
 
     // Write-time invariant check: passedExecCount must not exceed finalPhaseRoute.length.

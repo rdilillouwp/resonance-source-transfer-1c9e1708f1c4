@@ -118,6 +118,10 @@ export const sessions = pgTable("sessions", {
   // Task #681: Clarification pause — question text and deadline for awaiting_clarification status
   clarificationQuestion: text("clarification_question"),
   clarificationDeadline: timestamp("clarification_deadline"),
+  // Task #751: replaces audit-log-driven ghost detection. Set atomically when the
+  // session_input audit row is written. Watchdog reads this column instead of
+  // scanning the audit table (which can be paginated/pruned).
+  hasUserInput: boolean("has_user_input").notNull().default(false),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
@@ -519,7 +523,7 @@ export const insertEmergentFunctionSchema = createInsertSchema(emergentFunctions
 export const insertEmergentStressRunSchema = createInsertSchema(emergentStressRuns).omit({ id: true, createdAt: true });
 
 export const insertProtocolSchema = createInsertSchema(protocols).omit({ id: true, createdAt: true });
-export const insertSessionSchema = createInsertSchema(sessions).omit({ id: true, createdAt: true, updatedAt: true, status: true, currentPhaseIndex: true, executionMode: true, displayMode: true, internalExecutionDepth: true, renderedCompressionLevel: true, hasExpandableDeepView: true, decisiveReasoningElements: true, compressionIntegrityPass: true });
+export const insertSessionSchema = createInsertSchema(sessions).omit({ id: true, createdAt: true, updatedAt: true, status: true, currentPhaseIndex: true, executionMode: true, displayMode: true, internalExecutionDepth: true, renderedCompressionLevel: true, hasExpandableDeepView: true, decisiveReasoningElements: true, compressionIntegrityPass: true, hasUserInput: true, verificationId: true });
 export const insertOutputBundleSchema = createInsertSchema(outputBundles).omit({ id: true, createdAt: true });
 export const insertFeedbackSchema = createInsertSchema(feedback).omit({ id: true, createdAt: true });
 export const insertIpBanSchema = createInsertSchema(ipBans).omit({ id: true, bannedAt: true, updatedAt: true });

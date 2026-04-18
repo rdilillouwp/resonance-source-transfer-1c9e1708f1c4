@@ -398,32 +398,10 @@ app.use((req, res, next) => {
 
   const { storage } = await import("./storage");
 
-  // Background-deferred (post-bind, [BOOT-BG]): verification ID backfill — task #762.
-  (async () => {
-    await bindGate;
-    console.log("[BOOT-BG] starting: verification ID backfill");
-    try {
-      const { db: backfillDb } = await import("./db");
-      const { sessions: backfillSessions } = await import("../shared/schema");
-      const { eq, isNull, and, or, sql: backfillSql } = await import("drizzle-orm");
-      const { createHash } = await import("crypto");
-      await backfillDb.execute(backfillSql`CREATE INDEX IF NOT EXISTS sessions_verification_id_idx ON sessions (verification_id) WHERE verification_id IS NOT NULL`);
-      const unbacked = await backfillDb.select({ id: backfillSessions.id, createdAt: backfillSessions.createdAt, status: backfillSessions.status }).from(backfillSessions)
-        .where(and(
-          or(eq(backfillSessions.status, "completed"), eq(backfillSessions.status, "completed_with_errors")),
-          isNull(backfillSessions.verificationId)
-        ));
-      if (unbacked.length > 0) {
-        for (const s of unbacked) {
-          const vid = createHash("sha256").update(`verify:${s.id}:${s.createdAt.toISOString()}`).digest("hex").substring(0, 32);
-          await backfillDb.update(backfillSessions).set({ verificationId: vid }).where(eq(backfillSessions.id, s.id));
-        }
-        console.log(`[VERIFY] Backfilled verification IDs for ${unbacked.length} session(s)`);
-      }
-    } catch (err) {
-      console.error("[VERIFY] Verification ID backfill failed:", err);
-    }
-  })();
+  // Task #751: removed boot-time verification ID backfill. New session inserts
+  // assign verificationId atomically in storage.createSession /
+  // createSessionWithAuditLogs. Existing null IDs were one-time backfilled by
+  // migration 0022_data_integrity_emergency.sql.
 
   // Background-deferred (post-bind, [BOOT-BG]): stuck-session recovery — task #762.
   (async () => {
