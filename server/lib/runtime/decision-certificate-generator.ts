@@ -21,6 +21,13 @@ export interface CertificateValidatedFields {
   reversalCondition: string;
   nextAction: string;
   confidence: string;
+  // Task #754: record baseline config alongside protocol config so the
+  // certificate cryptographically attests to the exact reproducible standard
+  // call (model, promptHash, systemPromptHash, temperature, maxTokens) that
+  // produced the Standard side of the comparison panel. Optional for
+  // backward-compat with pre-Task-754 certificates.
+  baselineConfig?: Record<string, unknown> | null;
+  protocolConfig?: Record<string, unknown> | null;
 }
 
 export interface CertificateConstraintSnapshot {
@@ -135,6 +142,15 @@ export async function generateDecisionCertificate(
 
     const constraintSelectionSnapshot = buildConstraintSnapshot(decisionState);
     const validatedFields = buildValidatedFields(decisionState);
+    // Task #754: attach reproducibility configs to the certificate so the hash
+    // attests to both the Deep (protocol) leg and the Standard (baseline) leg.
+    validatedFields.baselineConfig = (session.baselineRequest as Record<string, unknown> | null) || null;
+    validatedFields.protocolConfig = {
+      provider: session.provider ?? null,
+      routeProfile: session.routeProfile ?? null,
+      phaseRoute: session.phaseRoute ?? null,
+      executionPath: session.executionPath ?? null,
+    };
     const validationResults = decisionValidation.results || {};
 
     const phaseExecutions = await storage.getPhaseExecutions(sessionId);
@@ -311,6 +327,13 @@ export function renderCertificateHtml(certificate: DecisionCertificate): string 
     `<tr><td style="padding:6px 12px;border-bottom:1px solid #333;">${escapeHtml(c.constraint)}</td><td style="padding:6px 12px;border-bottom:1px solid #333;">${c.category}</td><td style="padding:6px 12px;border-bottom:1px solid #333;">${c.source}</td></tr>`
   ).join("");
 
+  // Task #754: render baseline + protocol reproducibility configs.
+  const baselineCfg = (vf.baselineConfig as Record<string, unknown> | null | undefined) ?? null;
+  const protocolCfg = (vf.protocolConfig as Record<string, unknown> | null | undefined) ?? null;
+  const renderConfigBlock = (label: string, cfg: Record<string, unknown> | null) => cfg
+    ? `<div class="meta-item"><div class="meta-label">${label}</div><div class="meta-value hash-display">${escapeHtml(JSON.stringify(cfg, null, 2))}</div></div>`
+    : `<div class="meta-item"><div class="meta-label">${label}</div><div class="meta-value">— not recorded —</div></div>`;
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -334,7 +357,7 @@ export function renderCertificateHtml(certificate: DecisionCertificate): string 
   .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .meta-item { background: #111; border: 1px solid #333; border-radius: 6px; padding: 12px; }
   .meta-label { color: #888; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
-  .meta-value { color: #fff; font-size: 13px; margin-top: 4px; word-break: break-all; }
+  .meta-value { color: #fff; font-size: 13px; margin-top: 4px; word-break: break-all; white-space: pre-wrap; }
   .hash-display { font-family: 'SF Mono', Monaco, monospace; font-size: 12px; color: #888; word-break: break-all; }
   .footer { text-align: center; margin-top: 40px; padding-top: 20px; border-top: 1px solid #333; color: #666; font-size: 12px; }
 </style>
@@ -352,6 +375,14 @@ export function renderCertificateHtml(certificate: DecisionCertificate): string 
   <div class="section">
     <h2>Decision Output</h2>
     <div class="output-block">${escapeHtml(certificate.v2Output)}</div>
+  </div>
+
+  <div class="section">
+    <h2>Reproducibility Configs</h2>
+    <div class="meta">
+      ${renderConfigBlock("Baseline (Standard)", baselineCfg)}
+      ${renderConfigBlock("Protocol (Deep)", protocolCfg)}
+    </div>
   </div>
 
   <div class="section">
@@ -434,11 +465,18 @@ export function renderCertificateHtml(certificate: DecisionCertificate): string 
 
 export function renderCertificateHtmlPublic(certificate: DecisionCertificate): string {
   const tc = certificate.timestampChain as CertificateTimestampChain;
+  const vfPub = certificate.validatedFields as CertificateValidatedFields;
   const verified = verifyCertificateIntegrity(certificate);
   const pubNarration = (certificate.publicNarration as NarrationEntry[] | null) ?? [];
   const pubNarrationRows = pubNarration.map(n =>
     `<tr><td style="padding:6px 12px;border-bottom:1px solid #333;">${escapeHtml(n.kind)}</td><td style="padding:6px 12px;border-bottom:1px solid #333;">${escapeHtml(n.summary)}</td></tr>`
   ).join("");
+  // Task #754: include reproducibility configs in the public certificate too.
+  const baselineCfgPub = (vfPub.baselineConfig as Record<string, unknown> | null | undefined) ?? null;
+  const protocolCfgPub = (vfPub.protocolConfig as Record<string, unknown> | null | undefined) ?? null;
+  const renderConfigBlockPub = (label: string, cfg: Record<string, unknown> | null) => cfg
+    ? `<div class="meta-item"><div class="meta-label">${label}</div><div class="meta-value hash-display">${escapeHtml(JSON.stringify(cfg, null, 2))}</div></div>`
+    : `<div class="meta-item"><div class="meta-label">${label}</div><div class="meta-value">— not recorded —</div></div>`;
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -485,6 +523,14 @@ export function renderCertificateHtmlPublic(certificate: DecisionCertificate): s
     <h2>Reasoning Narration</h2>
     <table><thead><tr><th>Kind</th><th>Summary</th></tr></thead><tbody>${pubNarrationRows}</tbody></table>
   </div>` : ""}
+
+  <div class="section">
+    <h2>Reproducibility Configs</h2>
+    <div class="meta">
+      ${renderConfigBlockPub("Baseline (Standard)", baselineCfgPub)}
+      ${renderConfigBlockPub("Protocol (Deep)", protocolCfgPub)}
+    </div>
+  </div>
 
   <div class="section">
     <h2>Integrity</h2>

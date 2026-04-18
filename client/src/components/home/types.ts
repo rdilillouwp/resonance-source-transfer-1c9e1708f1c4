@@ -288,6 +288,14 @@ export interface PublicStatus {
   contentRetries?: number;
   standardOutput: string | null; standardLoading: boolean; standardError: string | null;
   baselineSourceType?: string | null;
+  // Task #754: baseline reproducibility config + comparison-panel asymmetry disclosure.
+  baselineConfig?: Record<string, unknown> | null;
+  comparisonFormattingNote?: {
+    bothSidesProcessedIdentically: boolean;
+    baselineSide: { systemPrompt: string; phases: number; selfCorrection: boolean; validation: boolean; synthesis: boolean };
+    deepSide: { systemPrompt: string; phases: number; selfCorrection: boolean; validation: boolean; synthesis: boolean };
+    disclosure: string;
+  } | null;
   protocolOutput: string | null; protocolComplete: boolean;
   synthesisInProgress?: boolean;
   hardlockReason: string | null;

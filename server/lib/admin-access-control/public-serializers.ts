@@ -77,6 +77,10 @@ const SESSION_VIEW_ALLOWED_KEYS = new Set([
   "finalPublicAnswerResolverVersion",
   // Task #685: clarification notice
   "clarificationRecord",
+  // Task #754: baseline reproducibility + comparison-panel asymmetry disclosure
+  "baselineSourceType",
+  "baselineConfig",
+  "comparisonFormattingNote",
 ]);
 
 const SESSION_STATUS_ALLOWED_KEYS = new Set([
@@ -154,6 +158,12 @@ const SESSION_STATUS_ALLOWED_KEYS = new Set([
   "synthesisRetryOutcome",
   // Task #757: live, sanitized synthesis substep progress for non-admin users
   "synthesisProgressSteps",
+  // Task #754: baseline reproducibility config + comparison-panel asymmetry
+  // disclosure exposed to the live status endpoint so the home comparison
+  // panel can drive the "Reproduce baseline" UI for non-admin users.
+  "baselineSourceType",
+  "baselineConfig",
+  "comparisonFormattingNote",
 ]);
 
 const OBJECTIVE_SCORES_ALLOWED_KEYS = new Set([

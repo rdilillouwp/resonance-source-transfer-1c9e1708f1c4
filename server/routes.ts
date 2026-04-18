@@ -41,6 +41,7 @@ import { bindGate } from "./lib/background/lifecycle";
 import { runStressTest, stressRunStore, DEFAULT_LIMITS } from "./lib/runtime/efdl-stress-test";
 import { generateImageBuffer } from "./replit_integrations/image/client";
 import { callModel, resolveAdminApiKey, getAdminIntegratedProviders, getDefaultModelForProvider, isRetryableProviderError } from "./lib/runtime/providers";
+import { buildBaselineConfig } from "./lib/runtime/baseline-config";
 import { injectRetrospectiveFailure, precomputeInjectionSignatures, type FailureCode } from "./lib/runtime/failure-hardening-engine";
 import { createHash, randomUUID } from "crypto";
 import { sanitizeProtocolOutput } from "./lib/output-sanitizer";
@@ -3933,7 +3934,7 @@ export async function registerRoutes(
                 maxTokens: 8192,
                 skipInspection: true,
               });
-              storage.updateSessionStandardOutput(s.id, callResult.output, "raw", { provider: resumeProvider, model: getDefaultModelForProvider(resumeProvider), maxTokens: 8192, messageCount: 1 }).catch(err2 => console.error(`[standard-output] Failed to save standard output for session ${s.id}:`, err2));
+              storage.updateSessionStandardOutput(s.id, callResult.output, "raw", buildBaselineConfig({ provider: resumeProvider, input, messageCount: 1 })).catch(err2 => console.error(`[standard-output] Failed to save standard output for session ${s.id}:`, err2));
               storage.createAuditLog({
                 sessionId: s.id,
                 action: "baseline_completed",
@@ -7997,7 +7998,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
               skipInspection: true,
               ...(resolvedApiKey ? { userApiKey: resolvedApiKey } : {}),
             });
-            await storage.updateSessionStandardOutput(session.id, callResult.output, "raw", { provider: adminBaselineProvider, model: getDefaultModelForProvider(adminBaselineProvider), maxTokens: 8192, messageCount: 1 });
+            await storage.updateSessionStandardOutput(session.id, callResult.output, "raw", buildBaselineConfig({ provider: adminBaselineProvider, input, messageCount: 1 }));
             storage.createAuditLog({
               sessionId: session.id,
               action: "baseline_completed",
@@ -13178,7 +13179,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             ...(resolvedUserApiKey ? { userApiKey: resolvedUserApiKey } : {}),
           });
           sessionStore.set(session.id, { output: callResult.output, loading: false, input });
-          storage.updateSessionStandardOutput(session.id, callResult.output, "raw", { provider: pubBaselineProvider, model: getDefaultModelForProvider(pubBaselineProvider), maxTokens: 8192, hasImage: !!imageData, messageCount: 1 }).catch((e) => {
+          storage.updateSessionStandardOutput(session.id, callResult.output, "raw", buildBaselineConfig({ provider: pubBaselineProvider, input, hasImage: !!imageData, messageCount: 1 })).catch((e) => {
             console.error(`[standard-output] Failed to persist standard output for session ${session.id}:`, e);
           });
         } catch (err: any) {
@@ -14043,7 +14044,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           try {
             const callResult = await callModel(baselineCallOptions);
             sessionStore.set(sid, { output: callResult.output, loading: false, input });
-            storage.updateSessionStandardOutput(sid, callResult.output, "raw", { provider: compBaselineProvider, model: getDefaultModelForProvider(compBaselineProvider), maxTokens: 8192, hasImage: !!imageData, messageCount: 1 }).catch((e) => {
+            storage.updateSessionStandardOutput(sid, callResult.output, "raw", buildBaselineConfig({ provider: compBaselineProvider, input, hasImage: !!imageData, messageCount: 1 })).catch((e) => {
               console.error(`[standard-output] Failed to persist standard output for session ${sid}:`, e);
             });
           } catch (err: any) {
@@ -14062,7 +14063,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                 await new Promise<void>(resolve => setTimeout(resolve, 2000));
                 const retryResult = await callModel(baselineCallOptions);
                 sessionStore.set(sid, { output: retryResult.output, loading: false, input });
-                storage.updateSessionStandardOutput(sid, retryResult.output, "raw", { provider: compBaselineProvider, model: getDefaultModelForProvider(compBaselineProvider), maxTokens: 8192, hasImage: !!imageData, messageCount: 1 }).catch((e) => {
+                storage.updateSessionStandardOutput(sid, retryResult.output, "raw", buildBaselineConfig({ provider: compBaselineProvider, input, hasImage: !!imageData, messageCount: 1 })).catch((e) => {
                   console.error(`[standard-output] Failed to persist retried standard output for session ${sid}:`, e);
                 });
                 return;
@@ -14684,6 +14685,38 @@ Be specific about content differences, not process details. Do not mention inter
       // were actual raw AI calls, never META_RESPONSE formatted responses stored via DB).
       const baselineSourceType: string = (session.baselineSourceType as string | null) || (session.standardOutput ? "raw" : "unavailable");
 
+      // Task #754: apply the same quarantine guard the public view endpoint uses,
+      // but here on the live status endpoint that drives the home comparison panel.
+      // If standardOutput is null and the absence is not classified (and the session
+      // is in a terminal-but-not-hardlocked state), refuse to surface a one-sided
+      // comparison. Critically we use the *persisted* baselineSourceType from the
+      // session row — NOT the display fallback above — so an unclassified absence
+      // (null in DB) cannot slip through under the "unavailable" auto-fallback.
+      const persistedBaselineSourceType = (session.baselineSourceType as string | null) || null;
+      const aiDataForGuard = (session.adaptiveIntelligence as Record<string, any>) || {};
+      const isHardWithheldForStatusGuard = !!(aiDataForGuard.isHardWithheld
+        || aiDataForGuard.terminalClass === "FAILED_PHASE_GATE"
+        || aiDataForGuard.terminalClass === "FAILED_INTEGRITY_GATE");
+      const acknowledgedBaselineAbsenceStatus = new Set(["unavailable", "fallback", "recovered_partial", "summary", "formatted"]);
+      const statusIsTerminalForGuard = ["completed", "completed_with_errors", "knowledge_gap"].includes(session.status);
+      const statusBaselineQuarantineTriggered =
+        statusIsTerminalForGuard
+        && standardOutput === null
+        && session.status !== "hardlocked"
+        && session.status !== "hardlocked_reviewable"
+        && !isHardWithheldForStatusGuard
+        && !(persistedBaselineSourceType && acknowledgedBaselineAbsenceStatus.has(persistedBaselineSourceType));
+      if (statusBaselineQuarantineTriggered) {
+        console.warn(`[BASELINE-QUARANTINE-STATUS] Session ${sessionId}: refusing to serve — standardOutput=null with no acknowledged degradation marker (persistedBaselineSourceType=${persistedBaselineSourceType ?? "null"}, status=${session.status})`);
+        return res.status(409).json({
+          message: "Session baseline is missing without an acknowledged reason. The session has been quarantined pending operator review.",
+          quarantineReason: "baseline_missing_unclassified",
+          sessionId,
+          status: session.status,
+          baselineSourceType: persistedBaselineSourceType,
+        });
+      }
+
       const isAdmin = await checkIsAdmin(req);
 
       let protocolOutput: string | null = null;
@@ -14890,6 +14923,16 @@ Be specific about content differences, not process details. Do not mention inter
         standardLoading,
         standardError,
         baselineSourceType,
+        // Task #754: surface the recorded baseline config + asymmetry disclosure
+        // on the live status endpoint so the home comparison panel can drive
+        // the "Reproduce baseline" UI without a second round-trip to /view.
+        baselineConfig: (session.baselineRequest as Record<string, unknown> | null) || null,
+        comparisonFormattingNote: {
+          bothSidesProcessedIdentically: false,
+          baselineSide: { systemPrompt: "none", phases: 0, selfCorrection: false, validation: false, synthesis: false },
+          deepSide: { systemPrompt: "protocol-defined per phase", phases: totalPhases, selfCorrection: true, validation: true, synthesis: true },
+          disclosure: "Standard is a single raw LLM call (no system prompt, no validation). Deep Analysis runs the multi-phase protocol with self-correction, validation gates, and synthesis. Outputs are not formatted symmetrically by design; use 'Reproduce baseline' to verify the standard call is what it claims to be.",
+        },
         protocolOutput,
         protocolComplete,
         synthesisInProgress,
@@ -15320,6 +15363,69 @@ Be specific about content differences, not process details. Do not mention inter
 
       const compressedStandardOutput = session.standardOutput || null;
 
+      // Task #754: Quarantine guard. The public session-fetch endpoint must refuse
+      // to silently return sessions with standardOutput=null unless that absence is
+      // explicitly classified by baselineSourceType (e.g. "unavailable", "fallback",
+      // "recovered_partial", "summary", "formatted") or the session is hardlocked /
+      // hard-withheld (where withholding the baseline is the documented behavior).
+      // Otherwise the comparison panel would show "missing baseline" with no audit
+      // trail of why — which is exactly the unfairness this guard prevents.
+      const baselineSourceTypeForGuard = (session.baselineSourceType as string | null) || null;
+      const acknowledgedBaselineAbsence = new Set([
+        "unavailable",
+        "fallback",
+        "recovered_partial",
+        "summary",
+        "formatted",
+      ]);
+      const isHardWithheldForGuard = !!(aiForView.isHardWithheld
+        || aiForView.terminalClass === "FAILED_PHASE_GATE"
+        || aiForView.terminalClass === "FAILED_INTEGRITY_GATE");
+      const baselineQuarantineTriggered =
+        compressedStandardOutput === null
+        && session.status !== "hardlocked"
+        && session.status !== "hardlocked_reviewable"
+        && !isHardWithheldForGuard
+        && !(baselineSourceTypeForGuard && acknowledgedBaselineAbsence.has(baselineSourceTypeForGuard));
+      if (baselineQuarantineTriggered) {
+        console.warn(`[BASELINE-QUARANTINE] Session ${sessionId}: refusing to serve — standardOutput=null with no acknowledged degradation marker (baselineSourceType=${baselineSourceTypeForGuard ?? "null"}, status=${session.status})`);
+        return res.status(409).json({
+          message: "Session baseline is missing without an acknowledged reason. The session has been quarantined pending operator review.",
+          quarantineReason: "baseline_missing_unclassified",
+          sessionId,
+          status: session.status,
+          baselineSourceType: baselineSourceTypeForGuard,
+        });
+      }
+
+      // Task #754: surface baseline reproducibility config for the public comparison panel.
+      // baselineRequest is what was actually sent (model, promptHash, systemPromptHash, etc.).
+      // Strip nothing — these fields are deliberately public-safe (hashes, not secrets).
+      const baselineConfigPublic = (session.baselineRequest as Record<string, unknown> | null) || null;
+
+      // Task #754: explicit asymmetry disclosure. The Standard side is a single LLM call
+      // with no system prompt, no validation, no synthesis. The Deep Analysis side runs
+      // a multi-phase protocol with self-correction, validation gates, and synthesis.
+      // We do NOT pretend the two are formatted identically — we disclose what differs.
+      const comparisonFormattingNote = {
+        bothSidesProcessedIdentically: false,
+        baselineSide: {
+          systemPrompt: "none",
+          phases: 0,
+          selfCorrection: false,
+          validation: false,
+          synthesis: false,
+        },
+        deepSide: {
+          systemPrompt: "protocol-defined per phase",
+          phases: routePhaseCount,
+          selfCorrection: true,
+          validation: true,
+          synthesis: true,
+        },
+        disclosure: "Standard is a single raw LLM call (no system prompt, no validation). Deep Analysis runs the multi-phase protocol with self-correction, validation gates, and synthesis. Outputs are not formatted symmetrically by design; use 'Reproduce baseline' to verify the standard call is what it claims to be.",
+      };
+
       const sessionFinalTier = inferTierFromPhaseCount(sessionPhaseRoute.length);
       const routeDepthLabel = getPublicRouteLabel(sessionFinalTier);
 
@@ -15554,6 +15660,10 @@ Be specific about content differences, not process details. Do not mention inter
             return [];
           }
         })(),
+        // Task #754: baseline reproducibility + asymmetry disclosure
+        baselineSourceType: baselineSourceTypeForGuard,
+        baselineConfig: baselineConfigPublic,
+        comparisonFormattingNote,
       };
 
       if (isAdminViewer) {
@@ -15572,6 +15682,171 @@ Be specific about content differences, not process details. Do not mention inter
     } catch (err: any) {
       console.error("[PUBLIC] Error viewing session:", err);
       res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // Task #754: Reproduce baseline. The user supplies their own API key
+  // (anthropic or gemini) and we re-execute the recorded baseline config
+  // against their key. Returns the original baseline alongside the new run
+  // so the comparison panel can show them side-by-side and the user can
+  // independently confirm what the standard model returns for their prompt.
+  app.post("/api/public/session/:id/reproduce-baseline", async (req, res) => {
+    try {
+      const reproIp = getClientIp(req);
+      const reproRl = await storage.checkAndIncrementRateLimit(`baseline-repro:${reproIp}`, 10, 60_000);
+      if (!reproRl.allowed) {
+        return res.status(429).json({ message: "Too many reproduction requests. Please wait before trying again." });
+      }
+
+      const sessionId = Number(req.params.id);
+      if (!Number.isFinite(sessionId)) {
+        return res.status(400).json({ message: "Invalid session ID" });
+      }
+
+      const token = getSessionToken(req);
+      const isAdmin = await checkAdminToken(req);
+      const authAccount = (!isAdmin) ? await getAuthenticatedAccount(req) : null;
+      if (!token && !isAdmin && !authAccount) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      const session = await storage.getSession(sessionId);
+      if (!session) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      const userSession = token ? await storage.getUserSessionByToken(token) : null;
+      const ownsViaUserSession = !!(session.userSessionId && userSession?.id === session.userSessionId);
+      const ownsViaInviteCode = !!(session.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
+      const ownsViaAccount = !!(authAccount && session.accountId && session.accountId === authAccount.id);
+      if (!isAdmin && !(ownsViaUserSession || ownsViaInviteCode || ownsViaAccount)) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      // Task #754 strict replay: the recorded baseline config is the source of
+      // truth. The user only supplies a BYOK API key — provider, model, and
+      // maxTokens are forced from session.baselineRequest. We refuse to
+      // reproduce against a different provider so the side-by-side comparison
+      // is a true apples-to-apples replay.
+      const apiKey = (req.body?.apiKey as string | undefined)?.trim();
+      if (!apiKey || apiKey.length < 8) {
+        return res.status(400).json({ message: "A valid BYOK apiKey is required" });
+      }
+
+      const recordedBaseline = (session.baselineRequest as Record<string, unknown> | null) || null;
+      if (!recordedBaseline) {
+        return res.status(409).json({ message: "Session has no recorded baseline config — cannot reproduce." });
+      }
+      const recordedProvider = String(recordedBaseline.provider ?? "");
+      const recordedModel = typeof recordedBaseline.model === "string" ? recordedBaseline.model : "";
+      const recordedMaxTokens = typeof recordedBaseline.maxTokens === "number" ? recordedBaseline.maxTokens : 8192;
+      if (recordedProvider !== "anthropic" && recordedProvider !== "gemini" && recordedProvider !== "openai") {
+        return res.status(409).json({
+          message: `Reproduction is supported for anthropic, gemini, and openai baselines. This session's baseline ran on '${recordedProvider}'.`,
+          recordedProvider,
+        });
+      }
+      if (!recordedModel) {
+        return res.status(409).json({ message: "Recorded baseline is missing a model — cannot reproduce." });
+      }
+      // Task #754: refuse to "reproduce" a multimodal baseline as a text-only call.
+      // We only have the recorded text from session_input audit log; replaying without
+      // the original image would be a different call shape and would falsely report
+      // "configsMatch=YES". Until image replay is supported, block hasImage=true.
+      if (recordedBaseline.hasImage === true) {
+        return res.status(409).json({
+          message: "Reproduction is not supported for image-based baselines yet — replaying as text-only would not be the same call.",
+          quarantineReason: "multimodal_replay_unsupported",
+          recordedHasImage: true,
+        });
+      }
+
+      const inputLog = (await storage.getAuditLogs(sessionId)).find(l => l.action === "session_input");
+      const userInput = inputLog?.prompt || "";
+      if (!userInput) {
+        return res.status(409).json({ message: "Session has no recorded input — cannot reproduce baseline." });
+      }
+      // Caller-side prompt-hash gate: ensure the input we are about to replay
+      // is byte-for-byte the one that produced the recorded baseline.
+      const { createHash } = await import("crypto");
+      const livePromptHash = createHash("sha256").update(userInput).digest("hex");
+      if (typeof recordedBaseline.promptHash === "string" && recordedBaseline.promptHash !== livePromptHash) {
+        return res.status(409).json({ message: "Recorded prompt hash no longer matches stored input — refusing to reproduce." });
+      }
+
+      const { runByokBaseline } = await import("./lib/runtime/byok-sidecar");
+      const reproduction = await runByokBaseline({
+        provider: recordedProvider,
+        apiKey,
+        userInput,
+        replayConfig: {
+          provider: recordedProvider,
+          model: recordedModel,
+          temperature: "provider_default",
+          maxTokens: recordedMaxTokens,
+          systemPromptHash: typeof recordedBaseline.systemPromptHash === "string" ? recordedBaseline.systemPromptHash : "",
+          promptHash: typeof recordedBaseline.promptHash === "string" ? recordedBaseline.promptHash : livePromptHash,
+          hasImage: !!recordedBaseline.hasImage,
+          messageCount: typeof recordedBaseline.messageCount === "number" ? recordedBaseline.messageCount : 1,
+        },
+      });
+
+      // Strict full-config match: every reproducibility-relevant field must
+      // line up. Anything less is reported as configsMatch=false so the user
+      // is never told "same config" when it isn't.
+      const repro = reproduction.baselineConfig;
+      const configMismatchFields: string[] = [];
+      if (repro.provider !== recordedProvider) configMismatchFields.push("provider");
+      if (repro.model !== recordedModel) configMismatchFields.push("model");
+      if (repro.maxTokens !== recordedMaxTokens) configMismatchFields.push("maxTokens");
+      if (recordedBaseline.systemPromptHash && repro.systemPromptHash !== recordedBaseline.systemPromptHash) configMismatchFields.push("systemPromptHash");
+      if (recordedBaseline.promptHash && repro.promptHash !== recordedBaseline.promptHash) configMismatchFields.push("promptHash");
+      if (recordedBaseline.temperature && repro.temperature !== recordedBaseline.temperature) configMismatchFields.push("temperature");
+      const configsMatch = configMismatchFields.length === 0;
+      const promptHashesMatch = repro.promptHash === recordedBaseline.promptHash;
+
+      // Audit reproduction request (without the key)
+      storage.createAuditLog({
+        sessionId,
+        action: "baseline_reproduction_run",
+        details: {
+          reproProvider: recordedProvider,
+          reproStatus: reproduction.status,
+          reproModel: repro.model,
+          reproPromptHash: repro.promptHash,
+          originalBaselineConfig: recordedBaseline,
+          originalBaselineSourceType: session.baselineSourceType ?? null,
+          configsMatch,
+          configMismatchFields,
+          timestamp: Date.now(),
+        },
+      }).catch(err => console.warn(`[BASELINE-REPRO] audit log failed for session ${sessionId}:`, (err instanceof Error ? err.message : String(err))));
+
+      const original = {
+        baselineConfig: recordedBaseline,
+        baselineSourceType: session.baselineSourceType ?? null,
+        standardOutput: session.standardOutput || null,
+      };
+      const reproduced = {
+        status: reproduction.status,
+        provider: reproduction.provider,
+        baselineConfig: repro,
+        rawText: reproduction.rawText,
+        error: reproduction.error,
+        createdAt: reproduction.createdAt,
+      };
+
+      return res.json({
+        sessionId,
+        configsMatch,
+        configMismatchFields,
+        promptHashesMatch,
+        original,
+        reproduced,
+      });
+    } catch (err: any) {
+      console.error("[BASELINE-REPRO] Error reproducing baseline:", err);
+      return res.status(500).json({ message: "Internal server error." });
     }
   });
 

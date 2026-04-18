@@ -37,6 +37,183 @@ function parseDepthPreview(text: string | null | undefined): { cleanOutput: stri
   return { cleanOutput, depthBullets: bullets };
 }
 
+// Task #754: Reproduce baseline UI. Lets the user supply a BYOK key and re-run
+// the recorded baseline config so they can independently verify the Standard
+// AI side of the comparison panel matches what the API claims.
+function ReproduceBaselineSection({
+  sessionId,
+  baselineConfig,
+  originalStandardOutput,
+  comparisonFormattingNote,
+  isTerminal,
+}: {
+  sessionId: number | null;
+  baselineConfig: Record<string, unknown> | null;
+  originalStandardOutput: string | null;
+  comparisonFormattingNote: {
+    bothSidesProcessedIdentically: boolean;
+    disclosure: string;
+    baselineSide: { systemPrompt: string; phases: number };
+    deepSide: { systemPrompt: string; phases: number };
+  } | null;
+  isTerminal: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [apiKey, setApiKey] = useState("");
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<{
+    configsMatch: boolean;
+    configMismatchFields: string[];
+    promptHashesMatch: boolean;
+    reproduced: { provider: string; rawText: string | null; error: string | null; baselineConfig: Record<string, unknown> };
+    original: { baselineConfig: Record<string, unknown> | null; standardOutput: string | null };
+  } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!isTerminal || !sessionId) return null;
+
+  // Provider/model are forced from the recorded baseline; user only supplies a key.
+  const recordedProvider = baselineConfig && typeof (baselineConfig as Record<string, unknown>).provider === "string"
+    ? (baselineConfig as Record<string, unknown>).provider as string
+    : null;
+  const recordedModel = baselineConfig && typeof (baselineConfig as Record<string, unknown>).model === "string"
+    ? (baselineConfig as Record<string, unknown>).model as string
+    : null;
+  const reproductionSupported = recordedProvider === "anthropic" || recordedProvider === "gemini" || recordedProvider === "openai";
+
+  const handleReproduce = async () => {
+    if (!apiKey.trim() || running || !reproductionSupported) return;
+    setRunning(true);
+    setError(null);
+    setResult(null);
+    try {
+      const res = await fetch(`/api/public/session/${sessionId}/reproduce-baseline`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ apiKey: apiKey.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data?.message || `Request failed (${res.status})`);
+        return;
+      }
+      setResult(data);
+    } catch (e: any) {
+      setError(e?.message || "Reproduction request failed.");
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  return (
+    <div className="px-3 pb-3 pt-1" data-testid="section-reproduce-baseline">
+      <button
+        onClick={() => setOpen(v => !v)}
+        className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded text-[11px] font-mono uppercase tracking-wider transition-colors"
+        style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.85)" }}
+        data-testid="toggle-reproduce-baseline"
+      >
+        <span className="flex items-center gap-1.5"><RefreshCw className="w-3 h-3" />Reproduce Baseline (BYOK)</span>
+        {open ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+      </button>
+      {open && (
+        <div className="mt-2 rounded p-2.5 space-y-2.5" style={{ background: "rgba(0,0,0,0.25)", border: "1px solid rgba(0,229,255,0.10)" }}>
+          {comparisonFormattingNote && !comparisonFormattingNote.bothSidesProcessedIdentically && (
+            <div className="rounded px-2 py-1.5 text-[10px] font-mono leading-relaxed" style={{ background: "rgba(250,204,21,0.04)", border: "1px solid rgba(250,204,21,0.15)", color: "rgba(250,204,21,0.75)" }} data-testid="text-asymmetry-disclosure">
+              <span className="font-bold uppercase tracking-wider">Formatting Asymmetry: </span>
+              {comparisonFormattingNote.disclosure}
+            </div>
+          )}
+          {baselineConfig && (
+            <div data-testid="block-baseline-config">
+              <div className="text-[10px] font-mono uppercase tracking-wider mb-1" style={{ color: "rgba(255,255,255,0.45)" }}>Recorded Baseline Config</div>
+              <pre className="text-[10px] font-mono leading-tight whitespace-pre-wrap break-all px-2 py-1.5 rounded" style={{ color: "rgba(255,255,255,0.65)", background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.05)" }}>
+{JSON.stringify(baselineConfig, null, 2)}
+              </pre>
+            </div>
+          )}
+          {!reproductionSupported && (
+            <div className="rounded px-2 py-1.5 text-[10px] font-mono leading-relaxed" style={{ background: "rgba(239,68,68,0.04)", border: "1px solid rgba(239,68,68,0.20)", color: "rgba(239,68,68,0.85)" }} data-testid="text-reproduce-unsupported">
+              Reproduction requires a recorded baseline on Anthropic, Gemini, or OpenAI. {recordedProvider ? `This session ran on '${recordedProvider}'.` : "No recorded provider found."}
+            </div>
+          )}
+          {reproductionSupported && (
+            <div className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.55)" }} data-testid="text-reproduce-target">
+              Replay target: <span style={{ color: "rgba(0,229,255,0.85)" }}>{recordedProvider}</span> · model <span style={{ color: "rgba(0,229,255,0.85)" }}>{recordedModel}</span> (forced from recorded baseline)
+            </div>
+          )}
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="password"
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+              placeholder={reproductionSupported ? `Your ${recordedProvider} API key (not stored)` : "Reproduction unavailable"}
+              disabled={!reproductionSupported}
+              className="flex-1 px-2 py-1 rounded text-[11px] font-mono disabled:opacity-50"
+              style={{ background: "rgba(0,0,0,0.4)", color: "rgba(255,255,255,0.85)", border: "1px solid rgba(0,229,255,0.20)" }}
+              data-testid="input-reproduce-api-key"
+            />
+            <Button
+              onClick={handleReproduce}
+              disabled={running || !apiKey.trim() || !reproductionSupported}
+              size="sm"
+              className="text-[10px] font-mono uppercase tracking-wider h-7 px-3"
+              style={{ background: "rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.95)", border: "1px solid rgba(0,229,255,0.40)" }}
+              data-testid="button-reproduce-baseline-run"
+            >
+              {running ? <Loader2 className="w-3 h-3 animate-spin" /> : "Run"}
+            </Button>
+          </div>
+          {error && (
+            <div className="text-[10px] font-mono" style={{ color: "rgba(239,68,68,0.85)" }} data-testid="text-reproduce-error">{error}</div>
+          )}
+          {result && (
+            <div className="space-y-2" data-testid="block-reproduce-result">
+              <div className="rounded px-2 py-1.5 text-[10px] font-mono" style={{
+                background: result.configsMatch ? "rgba(34,197,94,0.05)" : "rgba(239,68,68,0.05)",
+                border: `1px solid ${result.configsMatch ? "rgba(34,197,94,0.25)" : "rgba(239,68,68,0.25)"}`,
+                color: result.configsMatch ? "rgba(34,197,94,0.90)" : "rgba(239,68,68,0.90)",
+              }} data-testid="text-configs-match">
+                <div className="font-bold uppercase tracking-wider mb-0.5">
+                  Full config match: {result.configsMatch ? "YES" : "NO"}
+                </div>
+                <div className="opacity-80">
+                  {result.configsMatch
+                    ? "Provider, model, max_tokens, temperature policy, system-prompt policy, and prompt hash all match the recorded baseline."
+                    : `Mismatched fields: ${result.configMismatchFields.join(", ") || "(unknown)"} — reproduction is not byte-identical to the recorded baseline.`}
+                </div>
+              </div>
+              <div className="text-[10px] font-mono" style={{ color: result.promptHashesMatch ? "rgba(34,197,94,0.85)" : "rgba(239,68,68,0.85)" }} data-testid="text-prompt-hash-match">
+                Prompt hash match: {result.promptHashesMatch ? "yes — same input was used" : "no — input hashes differ"}
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                <div>
+                  <div className="text-[10px] font-mono uppercase tracking-wider mb-1" style={{ color: "rgba(255,255,255,0.5)" }}>Original Standard Output</div>
+                  <pre className="text-[11px] font-mono whitespace-pre-wrap break-words leading-relaxed px-2 py-2 rounded max-h-[260px] overflow-auto" style={{ color: "rgba(255,255,255,0.7)", background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.05)" }} data-testid="text-original-standard-output">
+{result.original.standardOutput || originalStandardOutput || "(no output recorded)"}
+                  </pre>
+                </div>
+                <div>
+                  <div className="text-[10px] font-mono uppercase tracking-wider mb-1" style={{ color: "rgba(0,229,255,0.7)" }}>
+                    Your Reproduction ({result.reproduced.provider} · {String((result.reproduced.baselineConfig as Record<string, unknown>).model ?? "")})
+                  </div>
+                  <pre className="text-[11px] font-mono whitespace-pre-wrap break-words leading-relaxed px-2 py-2 rounded max-h-[260px] overflow-auto" style={{ color: "rgba(255,255,255,0.7)", background: "rgba(0,229,255,0.02)", border: "1px solid rgba(0,229,255,0.10)" }} data-testid="text-reproduced-output">
+{result.reproduced.error ? `[error] ${result.reproduced.error}` : (result.reproduced.rawText || "(empty response)")}
+                  </pre>
+                </div>
+              </div>
+            </div>
+          )}
+          <div className="text-[9px] font-mono leading-relaxed" style={{ color: "rgba(255,255,255,0.35)" }}>
+            Your key is sent only for this single request and is not stored. The reproduction uses the same recorded config (no system prompt{baselineConfig && typeof (baselineConfig as Record<string, unknown>).maxTokens === "number" ? `, max_tokens ${(baselineConfig as Record<string, unknown>).maxTokens}` : ""}) so any difference is the model's own variance, not ours.
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function HomeDepthPreviewPanel({ bullets, userInput, sessionId }: { bullets: string[]; userInput?: string | null; sessionId: number | null }) {
   const [submitting, setSubmitting] = useState(false);
   const { toast } = useToast();
@@ -331,6 +508,13 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               </div>
             ))}
           </div>
+          <ReproduceBaselineSection
+            sessionId={sessionId}
+            baselineConfig={status?.baselineConfig ?? null}
+            originalStandardOutput={revealedStandardOutput}
+            comparisonFormattingNote={status?.comparisonFormattingNote ?? null}
+            isTerminal={isTerminal}
+          />
         </>
       )}
     </div>
