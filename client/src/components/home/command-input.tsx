@@ -14,7 +14,7 @@ import { useRuntimeStats } from "@/hooks/use-runtime-stats";
 import { useToast } from "@/hooks/use-toast";
 import { type SelectedAnalysisType } from "@/lib/analysis-types";
 import {
-  type RunState, type ProviderName,
+  type RunState, type ProviderName, type ExecutionMode,
   CONTENT_TYPE_OPTIONS, ACCEPTED_FILE_TYPES, PROVIDER_LIST, INPUT_LIMIT,
   DEMO_PROMPTS, type DemoPrompt,
   CALIBRATION_PROMPTS, type CalibrationPrompt,
@@ -22,7 +22,7 @@ import {
 import { HelpIcon } from "./shared-ui";
 import { AnalysisTypeSelector } from "./analysis-type-selector";
 
-export function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, pdfExtractedText, setPdfExtractedText, viewOnly, isAdmin, analysisType, setAnalysisType, notifyEmail, setNotifyEmail, disableMemory, setDisableMemory, complexityWarning, onDismissWarning, creditBalance }: {
+export function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, pdfExtractedText, setPdfExtractedText, viewOnly, isAdmin, analysisType, setAnalysisType, notifyEmail, setNotifyEmail, disableMemory, setDisableMemory, complexityWarning, onDismissWarning, creditBalance, executionMode, onExecutionModeChange, autoSuggestedMode }: {
   input: string; setInput: (v: string) => void;
   onRun: () => void; runState: RunState;
   selectedProvider: ProviderName;
@@ -43,6 +43,9 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
   complexityWarning: string | null;
   onDismissWarning: () => void;
   creditBalance?: number | null;
+  executionMode?: ExecutionMode | null;
+  onExecutionModeChange?: (mode: ExecutionMode, manual: boolean) => void;
+  autoSuggestedMode?: ExecutionMode | null;
 }) {
   const isRunning = runState === "running";
   const selectedOption = CONTENT_TYPE_OPTIONS.find(o => o.value === contentType)!;
@@ -485,6 +488,45 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
             </div>
           )}
         </>
+      )}
+      {executionMode && onExecutionModeChange && (
+        <div className="px-3 sm:px-5 py-2 border-t border-white/5 flex items-center gap-2 sm:gap-3 flex-wrap" data-testid="row-execution-mode">
+          <span className="text-sm font-semibold uppercase tracking-wider shrink-0" style={{ color: "rgba(74,222,128,0.65)" }}>Depth</span>
+          <HelpIcon testId="help-execution-mode" text="Express delivers a focused, faster pass. Analyze runs the full multi-phase protocol for deeper coverage." />
+          <div className="flex items-center gap-1" data-testid="toggle-execution-mode">
+            {(["express", "analyze"] as const).map(mode => {
+              const active = executionMode === mode;
+              const label = mode === "express" ? "Express" : "Analyze";
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  data-testid={`execution-mode-${mode}`}
+                  onClick={() => !isRunning && onExecutionModeChange(mode, true)}
+                  disabled={isRunning}
+                  aria-pressed={active}
+                  aria-label={`Execution depth: ${label}`}
+                  className={`px-3 py-2 min-h-[44px] rounded text-[12px] font-mono tracking-wide transition-all ${
+                    active ? "border" : "text-white/60 border border-white/8 hover:text-white/70 hover:border-white/15"
+                  }`}
+                  style={active ? { background: "rgba(74,222,128,0.15)", color: "rgba(74,222,128,0.95)", borderColor: "rgba(74,222,128,0.88)" } : undefined}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+          {autoSuggestedMode && autoSuggestedMode === executionMode && (
+            <span
+              data-testid="text-execution-mode-auto-hint"
+              className="text-[11px] font-mono inline-flex items-center gap-1"
+              style={{ color: "rgba(0,229,255,0.75)" }}
+            >
+              <Sparkles className="w-3 h-3" />
+              We estimate this needs {autoSuggestedMode === "analyze" ? "Analyze" : "Express"} depth
+            </span>
+          )}
+        </div>
       )}
       <div className="px-3 sm:px-5 py-1.5 border-t border-white/5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">

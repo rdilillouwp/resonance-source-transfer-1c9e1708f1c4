@@ -278,6 +278,15 @@ export default function PublicHome() {
   const [notifyEmail, setNotifyEmail] = useState("");
   const [disableMemory, setDisableMemory] = useState(false);
   const [executionMode, setExecutionMode] = useState<ExecutionMode | null>("analyze");
+  const [autoSuggestedMode, setAutoSuggestedMode] = useState<ExecutionMode | null>(null);
+  const executionModeManuallySetRef = useRef(false);
+  const handleExecutionModeChange = useCallback((mode: ExecutionMode, manual: boolean) => {
+    setExecutionMode(mode);
+    if (manual) {
+      executionModeManuallySetRef.current = true;
+      setAutoSuggestedMode(null);
+    }
+  }, []);
   const [creditBalance, setCreditBalance] = useState<number | null>(null);
   const [complexityWarning, setComplexityWarning] = useState<string | null>(null);
   const [interactionSignal, setInteractionSignal] = useState<StructureInteractionSignal | null>(null);
@@ -327,6 +336,27 @@ export default function PublicHome() {
       reportLiveInputTelemetry("flags_edited_away", liveFlagsSeenRef.current);
     }
   }, [liveInput.hasFlags, liveInput.loading, input]);
+  // Task #784: pre-select Express vs Analyze from the live difficulty estimate.
+  // Soft-drives the default until the user manually toggles. Once they do,
+  // auto-suggest is disabled for the rest of the session.
+  useEffect(() => {
+    if (!liveAnalyzerEnabled) return;
+    if (executionModeManuallySetRef.current) return;
+    if (liveInput.analysis.skipped) return;
+    if (liveInput.loading) return;
+    const estimate = liveInput.analysis.difficultyEstimate;
+    const suggested: ExecutionMode = estimate === "trivial" || estimate === "express" ? "express" : "analyze";
+    setExecutionMode(prev => (prev === suggested ? prev : suggested));
+    setAutoSuggestedMode(suggested);
+  }, [liveAnalyzerEnabled, liveInput.analysis.skipped, liveInput.analysis.difficultyEstimate, liveInput.loading]);
+
+  // Clearing the input also clears the auto-suggest hint so we don't show stale messaging.
+  useEffect(() => {
+    if (input.trim().length === 0 && !executionModeManuallySetRef.current) {
+      setAutoSuggestedMode(null);
+    }
+  }, [input]);
+
   const handleInsertClarification = useCallback((flagText: string) => {
     setInput(prev => {
       const stripped = flagText.replace(/^(Pattern:\s*)/i, "").trim();
@@ -1274,6 +1304,8 @@ export default function PublicHome() {
     setFeedbackDismissed(false);
     setBypassResult(null);
     setExecutionMode("analyze");
+    setAutoSuggestedMode(null);
+    executionModeManuallySetRef.current = false;
     setComplexityWarning(null);
     setInteractionSignal(null);
     setCompletedWithWarning(false);
@@ -1330,6 +1362,8 @@ export default function PublicHome() {
       setFeedbackDismissed(false);
       setBypassResult(null);
       setExecutionMode("analyze");
+      setAutoSuggestedMode(null);
+      executionModeManuallySetRef.current = false;
       setComplexityWarning(null);
       setInteractionSignal(null);
       outputSeenRef.current = false;
@@ -1807,7 +1841,7 @@ export default function PublicHome() {
                           </div>}
                         </div>
                       )}
-                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState === "idle" && preScanLoading ? "running" : runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} pdfExtractedText={pdfExtractedText} setPdfExtractedText={setPdfExtractedText} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail} disableMemory={disableMemory} setDisableMemory={setDisableMemory} complexityWarning={complexityWarning} onDismissWarning={() => setComplexityWarning(null)} creditBalance={creditBalance} />
+                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState === "idle" && preScanLoading ? "running" : runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} pdfExtractedText={pdfExtractedText} setPdfExtractedText={setPdfExtractedText} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail} disableMemory={disableMemory} setDisableMemory={setDisableMemory} complexityWarning={complexityWarning} onDismissWarning={() => setComplexityWarning(null)} creditBalance={creditBalance} executionMode={executionMode} onExecutionModeChange={handleExecutionModeChange} autoSuggestedMode={autoSuggestedMode} />
                       {!sessionId && !viewOnly && (
                         <LiveInputPanel
                           analysis={liveInput.analysis}
