@@ -37,8 +37,12 @@ export function SystemStatusBar() {
         const res = await fetch("/v1/health");
         if (res.ok) {
           const data = await res.json();
+          const smtp = data?.services?.smtp;
           if (data.status === "healthy") {
             return { level: "operational" as const, message: "All Systems Operational" };
+          }
+          if (data.status === "degraded" && smtp && smtp.configured === false) {
+            return { level: "degraded" as const, message: "Email Notifications Disabled" };
           }
           return { level: "degraded" as const, message: data.status || "Degraded Performance" };
         }

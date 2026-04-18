@@ -1,7 +1,8 @@
 import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { Link, useLocation } from "wouter";
 import { useState, useEffect, useRef } from "react";
-import { Activity, Terminal, LogOut, Settings, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, CreditCard, Inbox, Info, Brain, Download, Trophy, Gauge, FlaskConical, Flag, ShieldCheck } from "lucide-react";
+import { Activity, Terminal, LogOut, Settings, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, CreditCard, Inbox, Info, Brain, Download, Trophy, Gauge, FlaskConical, Flag, ShieldCheck, MailWarning } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { AdminSearch } from "@/components/admin-search";
 import {
   Sidebar,
@@ -20,6 +21,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { PatentNoticeSidebar } from "@/components/patent-notice";
+import { SmtpDisabledBanner } from "@/components/smtp-disabled-banner";
 import { useKeyboardOpen } from "@/hooks/use-keyboard-open";
 import type { LucideIcon } from "lucide-react";
 
@@ -465,6 +467,76 @@ function useIOSScrollToTop(mainRef: React.RefObject<HTMLElement | null>) {
   }, [mainRef]);
 }
 
+interface HealthResponse {
+  status?: string;
+  services?: { smtp?: { configured?: boolean; status?: string; impact?: string | null } };
+}
+
+function AdminHealthBadge() {
+  const { data } = useQuery<HealthResponse>({
+    queryKey: ["/v1/health"],
+    queryFn: async () => {
+      const res = await fetch("/v1/health");
+      if (!res.ok) throw new Error("health check failed");
+      return res.json();
+    },
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+    retry: false,
+  });
+
+  const smtp = data?.services?.smtp;
+  const smtpDown = smtp?.configured === false;
+  const overallDegraded = data?.status === "degraded" || smtpDown;
+
+  const dotColor = overallDegraded ? "#f59e0b" : "#22c55e";
+  const dotGlow = overallDegraded ? "rgba(245,158,11,0.65)" : "rgba(34,197,94,0.55)";
+  const label = overallDegraded ? "DEGRADED" : "SYSTEM ACTIVE";
+
+  return (
+    <div className="flex items-center gap-2">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <div className="flex items-center gap-2 cursor-help" data-testid="status-system-active">
+            <div className="w-1.5 h-1.5 rounded-full shrink-0"
+              style={{ background: dotColor, boxShadow: `0 0 6px ${dotGlow}` }} />
+            <span className="hidden sm:inline font-mono text-xs tracking-[0.18em] whitespace-nowrap"
+              style={{ color: overallDegraded ? "rgba(245,158,11,0.95)" : undefined }}>
+              {smtpDown ? (
+                <span className="inline-flex items-center gap-1">
+                  <MailWarning className="w-3 h-3" />
+                  {label}
+                </span>
+              ) : label}
+            </span>
+            <Info className="w-3 h-3 shrink-0" style={{ color: "rgba(0,229,255,0.30)" }} />
+          </div>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" className="max-w-[min(320px,90vw)] text-xs"
+          style={{ background: "#1a1a2e", border: "1px solid rgba(0,229,255,0.20)", color: "rgba(229,233,240,0.85)" }}>
+          {overallDegraded ? (
+            <>
+              <p className="font-medium mb-1" style={{ color: "rgba(245,158,11,0.95)" }} data-testid="text-admin-health-tooltip-title">
+                System Degraded
+              </p>
+              {smtpDown && (
+                <p style={{ color: "rgba(229,233,240,0.75)" }} data-testid="text-admin-health-smtp-impact">
+                  SMTP is not configured. {smtp?.impact ?? "Completion, start, stuck-session, and clarification emails will not be sent."} Per-skip rows are logged as <code>email_send_skipped</code> in audit logs.
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <p className="font-medium mb-1" style={{ color: "rgba(0,229,255,0.90)" }}>All Checks Running</p>
+              <p style={{ color: "rgba(229,233,240,0.65)" }}>All quality checks are running at the highest level. Sessions are actively monitored and will be stopped automatically if rules are violated.</p>
+            </>
+          )}
+        </TooltipContent>
+      </Tooltip>
+    </div>
+  );
+}
+
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const breadcrumbs = getBreadcrumb(location);
@@ -511,25 +583,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               </div>
               <div className="flex-1" />
               <AdminSearch />
-              <div className="flex items-center gap-2">
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <div className="flex items-center gap-2 cursor-help" data-testid="status-system-active">
-                      <div className="w-1.5 h-1.5 rounded-full shrink-0"
-                        style={{ background: "#e11d48", boxShadow: "0 0 6px rgba(225,29,72,0.75)" }} />
-                      <span className="hidden sm:inline font-mono text-xs tracking-[0.18em] amber-ember whitespace-nowrap">
-                        SYSTEM ACTIVE
-                      </span>
-                      <Info className="w-3 h-3 shrink-0" style={{ color: "rgba(0,229,255,0.30)" }} />
-                    </div>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom" className="max-w-[min(280px,90vw)] text-xs" style={{ background: "#1a1a2e", border: "1px solid rgba(0,229,255,0.20)", color: "rgba(229,233,240,0.85)" }}>
-                    <p className="font-medium mb-1" style={{ color: "rgba(0,229,255,0.90)" }}>All Checks Running</p>
-                    <p style={{ color: "rgba(229,233,240,0.65)" }}>All quality checks are running at the highest level. Sessions are actively monitored and will be stopped automatically if rules are violated.</p>
-                  </TooltipContent>
-                </Tooltip>
-              </div>
+              <AdminHealthBadge />
             </header>
+            <SmtpDisabledBanner />
             <main ref={mainRef} className="flex-1 overflow-auto p-4 md:p-6 lg:p-8 pb-20 md:pb-8 relative">
               <div className="absolute inset-0 scrollwork-bg pointer-events-none" style={{ opacity: 0.55 }} />
               <div className="max-w-7xl mx-auto relative z-10">

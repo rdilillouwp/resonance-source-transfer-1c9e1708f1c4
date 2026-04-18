@@ -741,14 +741,25 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
     try {
       const manifest = getSystemManifest();
       const domainManifest = getDomainManifest();
+      const { isEmailConfigured } = await import("./lib/email-service");
+      const smtpConfigured = isEmailConfigured();
+      const services = {
+        smtp: {
+          configured: smtpConfigured,
+          status: smtpConfigured ? "ok" : "disabled",
+          impact: smtpConfigured ? null : "Completion, start, stuck-session, and clarification emails will not be sent.",
+        },
+      };
+      const status = smtpConfigured ? "healthy" : "degraded";
       return res.json({
-        status: "healthy",
+        status,
         version: SYSTEM_POSITIONING.version,
         system: {
           role: SYSTEM_POSITIONING.role,
           pipeline: SYSTEM_POSITIONING.pipeline,
           domain: DOMAIN.id,
         },
+        services,
         uptime: (Date.now() - SERVER_START_TIME) / 1000,
         timestamp: new Date().toISOString(),
         boundary: manifest.enforcementPolicy,

@@ -35,6 +35,31 @@ export function isEmailConfigured(): boolean {
   return !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
 }
 
+// Task #752: every email no-op (SMTP missing, no recipient, or send failure) writes a
+// per-run audit trail row so admins can trace which sessions were affected and why,
+// rather than relying on a single boot-time warning.
+async function logEmailSendSkipped(
+  sessionId: number,
+  emailKind: "run_start" | "run_completion" | "stuck_session" | "clarification_timeout",
+  reason: "smtp_not_configured" | "no_recipient" | "send_failed",
+  detail?: string,
+): Promise<void> {
+  try {
+    await storage.createAuditLog({
+      sessionId,
+      action: "email_send_skipped",
+      details: {
+        emailKind,
+        reason,
+        detail: detail ?? null,
+        timestamp: Date.now(),
+      },
+    });
+  } catch (err) {
+    console.warn(`[EMAIL] Failed to write email_send_skipped audit row for session ${sessionId}:`, err instanceof Error ? err.message : String(err));
+  }
+}
+
 async function resolveSessionEmail(sessionId: number): Promise<string | null> {
   const session = await storage.getSession(sessionId);
   if (!session) return null;
@@ -82,6 +107,7 @@ export async function sendRunStartEmail(
   const mailer = getTransporter();
   if (!mailer) {
     console.log(`[EMAIL] SMTP not configured — skipping start email for session ${sessionId}`);
+    await logEmailSendSkipped(sessionId, "run_start", "smtp_not_configured");
     return { sent: false, reason: "SMTP not configured" };
   }
 
@@ -136,8 +162,10 @@ export async function sendRunStartEmail(
     console.log(`[EMAIL] Start notification sent to ${recipientEmail} for session ${sessionId}`);
     return { sent: true, email: recipientEmail };
   } catch (err) {
+    const msg = (err as Error).message;
     console.error(`[EMAIL] Failed to send start notification for session ${sessionId}:`, err);
-    return { sent: false, reason: `Send failed: ${(err as Error).message}` };
+    await logEmailSendSkipped(sessionId, "run_start", "send_failed", msg);
+    return { sent: false, reason: `Send failed: ${msg}` };
   }
 }
 
@@ -171,12 +199,14 @@ export async function sendStuckSessionNotification(
   const mailer = getTransporter();
   if (!mailer) {
     console.log(`[EMAIL] SMTP not configured — skipping stuck notification for session ${sessionId}`);
+    await logEmailSendSkipped(sessionId, "stuck_session", "smtp_not_configured", `action=${action}`);
     return { sent: false, reason: "SMTP not configured" };
   }
 
   const email = recipientEmail || await resolveSessionEmail(sessionId);
   if (!email) {
     console.log(`[EMAIL] No email found for session ${sessionId} — skipping stuck notification`);
+    await logEmailSendSkipped(sessionId, "stuck_session", "no_recipient", `action=${action}`);
     return { sent: false, reason: "No email address found for session" };
   }
 
@@ -236,8 +266,10 @@ export async function sendStuckSessionNotification(
     console.log(`[EMAIL] Stuck session notification sent to ${email} for session ${sessionId} (action: ${action})`);
     return { sent: true, email };
   } catch (err) {
+    const msg = (err as Error).message;
     console.error(`[EMAIL] Failed to send stuck notification for session ${sessionId}:`, err);
-    return { sent: false, reason: `Send failed: ${(err as Error).message}` };
+    await logEmailSendSkipped(sessionId, "stuck_session", "send_failed", `action=${action}; ${msg}`);
+    return { sent: false, reason: `Send failed: ${msg}` };
   }
 }
 
@@ -259,12 +291,14 @@ export async function sendClarificationTimeoutNotification(
   const mailer = getTransporter();
   if (!mailer) {
     console.log(`[EMAIL] SMTP not configured — skipping clarification timeout notification for session ${sessionId}`);
+    await logEmailSendSkipped(sessionId, "clarification_timeout", "smtp_not_configured");
     return { sent: false, reason: "SMTP not configured" };
   }
 
   const email = recipientEmail || await resolveSessionEmail(sessionId);
   if (!email) {
     console.log(`[EMAIL] No email found for session ${sessionId} — skipping clarification timeout notification`);
+    await logEmailSendSkipped(sessionId, "clarification_timeout", "no_recipient");
     return { sent: false, reason: "No email address found for session" };
   }
 
@@ -322,8 +356,10 @@ export async function sendClarificationTimeoutNotification(
     console.log(`[EMAIL] Clarification timeout notification sent to ${email} for session ${sessionId}`);
     return { sent: true, email };
   } catch (err) {
+    const msg = (err as Error).message;
     console.error(`[EMAIL] Failed to send clarification timeout notification for session ${sessionId}:`, err);
-    return { sent: false, reason: `Send failed: ${(err as Error).message}` };
+    await logEmailSendSkipped(sessionId, "clarification_timeout", "send_failed", msg);
+    return { sent: false, reason: `Send failed: ${msg}` };
   }
 }
 
@@ -340,12 +376,14 @@ export async function sendCompletionNotification(
   const mailer = getTransporter();
   if (!mailer) {
     console.log(`[EMAIL] SMTP not configured — skipping notification for session ${sessionId}`);
+    await logEmailSendSkipped(sessionId, "run_completion", "smtp_not_configured", `status=${status}`);
     return { sent: false, reason: "SMTP not configured" };
   }
 
   const email = recipientEmail || await resolveSessionEmail(sessionId);
   if (!email) {
     console.log(`[EMAIL] No email found for session ${sessionId} — skipping notification`);
+    await logEmailSendSkipped(sessionId, "run_completion", "no_recipient", `status=${status}`);
     return { sent: false, reason: "No email address found for session" };
   }
 
@@ -459,7 +497,9 @@ export async function sendCompletionNotification(
     console.log(`[EMAIL] Notification sent to ${email} for session ${sessionId} (status: ${status})`);
     return { sent: true, email };
   } catch (err) {
+    const msg = (err as Error).message;
     console.error(`[EMAIL] Failed to send notification for session ${sessionId}:`, err);
-    return { sent: false, reason: `Send failed: ${(err as Error).message}` };
+    await logEmailSendSkipped(sessionId, "run_completion", "send_failed", `status=${status}; ${msg}`);
+    return { sent: false, reason: `Send failed: ${msg}` };
   }
 }

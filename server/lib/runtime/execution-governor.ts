@@ -42,7 +42,7 @@ export function registerLegacyRouteDelegates(
   _legacyDetect = detect;
   _legacyAdapt = adapt;
   _legacyApply = apply;
-  console.log("[GOVERNOR] Legacy route delegates registered — Governor is sole routing authority");
+  console.log("[GOVERNOR] Active. Governor wraps three legacy routing helpers it delegates to internally: detectPhaseRoute, evaluateRouteAdaptation, applyRouteAdaptation (kept for backward compatibility, scheduled for removal — see follow-up task).");
 }
 
 export type GovernorTier = "LOW" | "MEDIUM" | "HIGH";

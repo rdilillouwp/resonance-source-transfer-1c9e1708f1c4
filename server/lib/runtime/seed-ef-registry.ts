@@ -160,12 +160,21 @@ export const EF_SEEDS: InsertEmergentFunction[] = [
 
 export async function seedEfRegistry(): Promise<void> {
   let inserted = 0;
+  let skipped = 0;
   for (const seed of EF_SEEDS) {
     const existing = await storage.getEmergentFunction(seed.efId);
     if (!existing) {
       await storage.createEmergentFunction(seed);
       inserted++;
+    } else {
+      skipped++;
     }
   }
-  console.log(`[EFDL] Seeded ${inserted} / ${EF_SEEDS.length} EF registry entries`);
+  const total = EF_SEEDS.length;
+  const summary = inserted === 0 && skipped === total
+    ? `all ${total} already present (no-op)`
+    : inserted === total
+      ? `all ${total} newly inserted`
+      : `${inserted} new, ${skipped} already present`;
+  console.log(`[EFDL] EF registry seed: inserted=${inserted}, skipped=${skipped}, total=${total} — ${summary}`);
 }
