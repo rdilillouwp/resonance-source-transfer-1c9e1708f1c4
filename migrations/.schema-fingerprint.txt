@@ -389,6 +389,7 @@ col decision_certificates.constraint_selection_snapshot type=json/json null=NO d
 col decision_certificates.generated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
 col decision_certificates.id type=integer/int4 null=NO default=nextval('decision_certificates_id_seq'::regclass)
 col decision_certificates.input_hash type=text/text null=NO default=
+col decision_certificates.public_narration type=jsonb/jsonb null=YES default=
 col decision_certificates.session_id type=integer/int4 null=NO default=
 col decision_certificates.timestamp_chain type=json/json null=NO default=
 col decision_certificates.v2_output type=text/text null=NO default=

@@ -190,6 +190,13 @@
       "when": 1776530100000,
       "tag": "0025_promote_add_semantic_verification_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1776530200000,
+      "tag": "0022_decision_certificates_public_narration",
+      "breakpoints": true
     }
   ]
 }
