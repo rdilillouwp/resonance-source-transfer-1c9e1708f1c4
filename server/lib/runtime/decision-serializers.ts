@@ -2,6 +2,7 @@ import type { DecisionState } from "./decision-state";
 import { DecisionTerminalState, mapConfidenceScore, confidenceLabelToScore, resolveTerminalState, type TerminalStateResolution } from "./decision-state";
 import { validatePublicSerializerBoundary } from "./decision-validators";
 import { applySynthesisCorrectionLayer, buildCorrectionLayerErrorOutput } from "./synthesis-correction-layer";
+import { applySynthesisCorrectionLayerMemoized } from "./synthesis-correction-cache";
 import type { CorrectedOutput, SemanticHardeningAudit } from "./synthesis-correction-layer";
 export type { CorrectedOutput, SemanticHardeningAudit } from "./synthesis-correction-layer";
 import type { PublicDecisionDTO } from "../admin-access-control/public-dto";
@@ -1610,7 +1611,8 @@ export function serializePublicDecisionOutput(
     return LOCKED_FAILURE_RESPONSE;
   }
 
-  const correctionResult = applySynthesisCorrectionLayer(decisionState, { decisionInevitable: options?.decisionInevitable });
+  // Task #765: memoized — cache hits are O(1) when the relevant slice of decisionState is unchanged.
+  const correctionResult = applySynthesisCorrectionLayerMemoized(decisionState, { decisionInevitable: options?.decisionInevitable });
 
   if (correctionResult.success && correctionResult.correctedFields) {
     const lockedFields = extractLockedFieldsFromCorrected(correctionResult.correctedFields, decisionState);
@@ -1689,7 +1691,8 @@ export function serializePublicDecisionOutputStrict(
     };
   }
 
-  const correctionResult = applySynthesisCorrectionLayer(decisionState, { decisionInevitable: options?.decisionInevitable });
+  // Task #765: memoized — cache hits are O(1) when the relevant slice of decisionState is unchanged.
+  const correctionResult = applySynthesisCorrectionLayerMemoized(decisionState, { decisionInevitable: options?.decisionInevitable });
 
   if (correctionResult.success && correctionResult.correctedFields) {
     const lockedFields = extractLockedFieldsFromCorrected(correctionResult.correctedFields, decisionState);

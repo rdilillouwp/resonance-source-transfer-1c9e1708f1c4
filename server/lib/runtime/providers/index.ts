@@ -1,8 +1,28 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { callOpenAI, type ModelMessage, type ModelCallResult, type ContentBlock } from "./openai";
 import { callAnthropic } from "./anthropic";
 import { callGemini } from "./gemini";
 import { inspectOutgoingPrompt } from "../prompt-inspector";
 import { withConcurrencyThrottle } from "../concurrency-throttle";
+
+// Task #765 — per-session LLM-call counter implemented with AsyncLocalStorage so
+// concurrent sessions never contaminate each other's counts. callModel() bumps
+// the active counter (if any). runWithLlmCallCounter() establishes a counter for
+// the current async context; getActiveLlmCallCount() reads it. A globalCount is
+// also incremented as a coarse sanity metric but should not be used for
+// per-session profiling under load.
+type LlmCallCounter = { count: number };
+const llmCounterStore = new AsyncLocalStorage<LlmCallCounter>();
+let _globalLlmCallCount = 0;
+
+export function runWithLlmCallCounter<T>(fn: () => Promise<T>): Promise<T> {
+  return llmCounterStore.run({ count: 0 }, fn);
+}
+export function getActiveLlmCallCount(): number {
+  return llmCounterStore.getStore()?.count ?? 0;
+}
+export function getGlobalLlmCallCount(): number { return _globalLlmCallCount; }
+export function resetGlobalLlmCallCount(): void { _globalLlmCallCount = 0; }
 
 export type ProviderName = "openai" | "anthropic" | "gemini";
 
@@ -68,6 +88,9 @@ export async function callModel(options: ProviderCallOptions): Promise<ModelCall
     inspectOutgoingPrompt(messages);
   }
 
+  _globalLlmCallCount++;
+  const ctx = llmCounterStore.getStore();
+  if (ctx) ctx.count++;
   return withConcurrencyThrottle(async () => {
     switch (provider) {
       case "openai":

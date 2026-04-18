@@ -3592,6 +3592,8 @@ export interface RunSessionToCompletionPhaseEvent {
   phaseId: string;
   status: "passed" | "hardlocked" | "failed";
   durationMs: number;
+  /** Task #765 — number of LLM calls made during this phase (for latency profiling). */
+  llmCalls?: number;
 }
 
 export interface RunSessionToCompletionResult {
@@ -3645,30 +3647,89 @@ export async function runSessionToCompletion(
   userApiKey?: string,
   inputContentType?: "interpretive" | "factual"
 ): Promise<RunSessionToCompletionResult> {
+  // Task #765: wrap the entire session in a per-session AsyncLocalStorage counter
+  // so concurrent sessions never contaminate each other's LLM-call tallies.
+  const { runWithLlmCallCounter } = await import("./providers");
+  return runWithLlmCallCounter(() => runSessionToCompletionInner(
+    sessionId, protocol, userInput, provider, phaseRoute, userApiKey, inputContentType,
+  ));
+}
+
+async function runSessionToCompletionInner(
+  sessionId: number,
+  protocol: ProtocolDefinition,
+  userInput: string,
+  provider: string,
+  phaseRoute: string[],
+  userApiKey?: string,
+  inputContentType?: "interpretive" | "factual"
+): Promise<RunSessionToCompletionResult> {
   const phaseEvents: RunSessionToCompletionPhaseEvent[] = [];
 
-  for (let i = 0; i < phaseRoute.length; i++) {
+  // Task #765: organize the route into conflict-free parallel groups. Under the
+  // current conservative dependency model every group is a singleton, so this is
+  // behaviourally identical to the old per-phase loop. The wiring is in place so
+  // future commutative-write annotations (see follow-up #802) immediately enable
+  // real parallel dispatch via Promise.all without further controller changes.
+  const { computeParallelGroups } = await import("./phase-dependency-map");
+  const { getActiveLlmCallCount } = await import("./providers");
+  const groups = computeParallelGroups(phaseRoute);
+
+  for (const group of groups) {
     const currentSession = await storage.getSession(sessionId);
     if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed") {
       break;
     }
 
-    const startTs = Date.now();
-    const result = await advanceSession(sessionId, protocol, userInput, provider, userApiKey, inputContentType);
-
-    phaseEvents.push({
-      phaseId: phaseRoute[i],
-      status: result.success ? "passed" : result.hardlocked ? "hardlocked" : "failed",
-      durationMs: Date.now() - startTs,
-    });
-
-    if (result.hardlocked) {
+    const runOne = async (phaseId: string) => {
+      const startTs = Date.now();
+      const llmCallsBefore = getActiveLlmCallCount();
+      const result = await advanceSession(sessionId, protocol, userInput, provider, userApiKey, inputContentType);
+      const llmCallsAfter = getActiveLlmCallCount();
       return {
-        finalized: false,
-        hardlocked: true,
+        phaseId,
+        status: (result.success ? "passed" : result.hardlocked ? "hardlocked" : "failed") as "passed" | "hardlocked" | "failed",
+        durationMs: Date.now() - startTs,
+        llmCalls: llmCallsAfter - llmCallsBefore,
+        hardlocked: result.hardlocked,
         hardlockReason: result.hardlockReason,
-        phaseEvents,
       };
+    };
+
+    // SAFETY: advanceSession() acquires a per-session lock and implicitly
+    // advances the next phase from session state — it is NOT safe to call
+    // concurrently for multiple phases on the same session. Today every group
+    // returned by computeParallelGroups is a singleton under the conservative
+    // dependency model, so we always hit the single-phase path. If a future
+    // change (see follow-up #802) starts producing multi-phase groups, the
+    // controller MUST first be refactored to dispatch by explicit phase id
+    // through a session-lock-free executor — until then, we run group members
+    // serially to preserve correctness.
+    const groupResults: Awaited<ReturnType<typeof runOne>>[] = [];
+    if (group.length > 1) {
+      console.warn(`[RUN-TO-COMPLETION] Multi-phase group [${group.join(", ")}] received; ` +
+        `executing serially because advanceSession is not concurrency-safe on a single session. ` +
+        `Refactor required before enabling true parallel dispatch (see follow-up #802).`);
+    }
+    for (const phaseId of group) {
+      groupResults.push(await runOne(phaseId));
+    }
+
+    for (const r of groupResults) {
+      phaseEvents.push({
+        phaseId: r.phaseId,
+        status: r.status,
+        durationMs: r.durationMs,
+        llmCalls: r.llmCalls,
+      });
+      if (r.hardlocked) {
+        return {
+          finalized: false,
+          hardlocked: true,
+          hardlockReason: r.hardlockReason,
+          phaseEvents,
+        };
+      }
     }
 
     await new Promise<void>(resolve => setImmediate(resolve));
@@ -4132,6 +4193,18 @@ async function advanceSessionInner(
           cognitiveBlockers.push("Adversarial challenge skipped: no hypotheses available");
         }
 
+        // Task #765 — Parallelize cognitive pipeline post-adversarial work.
+        // After adversarial completes (which may rewrite hypothesisResult.selectedLeading),
+        // the next four products are independent of each other in dependency terms:
+        //   • uncertaintyMap         (synchronous)
+        //   • knowledgeConfidence    (synchronous, reads uncertaintyMap)
+        //   • consequenceSimulation  (LLM call — ~5–15s)
+        //   • evidenceGrounding      (synchronous, reads uncertaintyMap)
+        // We kick off the consequenceSimulation LLM call immediately and run the
+        // synchronous work concurrently. knowledgeConfidence + evidenceGrounding
+        // legitimately read uncertaintyMap so they remain ordered after it. The
+        // LLM call's promise is awaited last to overlap latency.
+
         if (cognitiveRouting.requiresUncertaintyMap) {
           uncertaintyMap = buildUncertaintyMap(problemModel, hypothesisResult, adversarialResult);
         }
@@ -4140,6 +4213,44 @@ async function advanceSessionInner(
           uncertaintyMap.certificationBlockers.push(...cognitiveBlockers);
           uncertaintyMap.certificationEligible = false;
         }
+
+        // Compute meta-conclusion text (used to decide which consequenceSim variant to launch).
+        let metaConclusionText: string | null = null;
+        if (hypothesisResult && hypothesisResult.hypotheses.length > 1) {
+          const strongHyps = hypothesisResult.hypotheses.filter(h => h.relativeStrengthInitial === "strong");
+          if (strongHyps.length > 1 && !hypothesisResult.selectedLeading) {
+            metaConclusionText = `Multiple strong hypotheses remain unresolved (${strongHyps.map(h => h.id).join(", ")}). No single hypothesis could be selected.`;
+          }
+        }
+
+        // Launch the consequence-simulation LLM call NOW (parallel with the synchronous
+        // knowledge-confidence + evidence-grounding work below).
+        type ConsequenceSimOutcome = {
+          result: ConsequenceSimulationResult | null;
+          error: string | null;
+          variant: "with-hypotheses" | "meta-only" | "skipped";
+        };
+        const consequenceSimPromise: Promise<ConsequenceSimOutcome> = (async () => {
+          if (hypothesisResult && hypothesisResult.hypotheses.length > 0) {
+            try {
+              const r = await generateConsequenceSimulation(userInput, problemModel, hypothesisResult, metaConclusionText);
+              return { result: r, error: null, variant: "with-hypotheses" };
+            } catch (csErr: unknown) {
+              const msg = csErr instanceof Error ? csErr.message : String(csErr);
+              return { result: null, error: msg, variant: "with-hypotheses" };
+            }
+          }
+          if (metaConclusionText) {
+            try {
+              const r = await generateConsequenceSimulation(userInput, problemModel, null, metaConclusionText);
+              return { result: r, error: null, variant: "meta-only" };
+            } catch (csErr: unknown) {
+              const msg = csErr instanceof Error ? csErr.message : String(csErr);
+              return { result: null, error: msg, variant: "meta-only" };
+            }
+          }
+          return { result: null, error: null, variant: "skipped" };
+        })();
 
         let knowledgeConfidence: KnowledgeConfidence | null = null;
         try {
@@ -4154,44 +4265,37 @@ async function advanceSessionInner(
           cognitiveBlockers.push(`Knowledge confidence computation failed: ${kcErrMsg.slice(0, 200)}`);
         }
 
+        // Await the parallel consequence-simulation result and apply same status side-effects
+        // as the original sequential path.
         let consequenceSimulation: ConsequenceSimulationResult | null = null;
-        let metaConclusionText: string | null = null;
-        if (hypothesisResult && hypothesisResult.hypotheses.length > 1) {
-          const strongHyps = hypothesisResult.hypotheses.filter(h => h.relativeStrengthInitial === "strong");
-          if (strongHyps.length > 1 && !hypothesisResult.selectedLeading) {
-            metaConclusionText = `Multiple strong hypotheses remain unresolved (${strongHyps.map(h => h.id).join(", ")}). No single hypothesis could be selected.`;
+        const csOutcome = await consequenceSimPromise;
+        if (csOutcome.variant === "skipped") {
+          cognitiveBlockers.push("Consequence simulation skipped: no hypotheses or meta-conclusion available");
+        } else if (csOutcome.error) {
+          if (csOutcome.variant === "with-hypotheses") {
+            console.error(`[CONSEQUENCE-SIM] Session ${sessionId}: Failed — forcing degraded:`, csOutcome.error);
+          } else {
+            console.error(`[CONSEQUENCE-SIM] Session ${sessionId}: Meta-conclusion sim failed:`, csOutcome.error);
           }
-        }
-        if (hypothesisResult && hypothesisResult.hypotheses.length > 0) {
-          try {
-            consequenceSimulation = await generateConsequenceSimulation(userInput, problemModel, hypothesisResult, metaConclusionText);
-            if (!cogToken.timedOut) {
+          cognitiveStatus = "degraded";
+          cognitiveBlockers.push(
+            csOutcome.variant === "with-hypotheses"
+              ? `Consequence simulation failed: ${csOutcome.error.slice(0, 200)}`
+              : `Consequence simulation (meta-conclusion) failed: ${csOutcome.error.slice(0, 200)}`,
+          );
+        } else if (csOutcome.result) {
+          consequenceSimulation = csOutcome.result;
+          if (!cogToken.timedOut) {
+            if (csOutcome.variant === "with-hypotheses") {
               console.log(`[CONSEQUENCE-SIM] Session ${sessionId}: status=${consequenceSimulation.status}, simulations=${consequenceSimulation.simulations.length}, blockers=${consequenceSimulation.blockers.length}${metaConclusionText ? ", meta-conclusion simulated" : ""}`);
-            }
-            if (consequenceSimulation.status === "failed") {
-              cognitiveStatus = "degraded";
-              cognitiveBlockers.push("Consequence simulation produced no simulations — layer failed");
-            }
-          } catch (csErr: unknown) {
-            const csErrMsg = csErr instanceof Error ? csErr.message : String(csErr);
-            console.error(`[CONSEQUENCE-SIM] Session ${sessionId}: Failed — forcing degraded:`, csErrMsg);
-            cognitiveStatus = "degraded";
-            cognitiveBlockers.push(`Consequence simulation failed: ${csErrMsg.slice(0, 200)}`);
-          }
-        } else if (metaConclusionText) {
-          try {
-            consequenceSimulation = await generateConsequenceSimulation(userInput, problemModel, null, metaConclusionText);
-            if (!cogToken.timedOut) {
+            } else {
               console.log(`[CONSEQUENCE-SIM] Session ${sessionId}: meta-conclusion only — status=${consequenceSimulation.status}`);
             }
-          } catch (csErr: unknown) {
-            const csErrMsg = csErr instanceof Error ? csErr.message : String(csErr);
-            console.error(`[CONSEQUENCE-SIM] Session ${sessionId}: Meta-conclusion sim failed:`, csErrMsg);
-            cognitiveStatus = "degraded";
-            cognitiveBlockers.push(`Consequence simulation (meta-conclusion) failed: ${csErrMsg.slice(0, 200)}`);
           }
-        } else {
-          cognitiveBlockers.push("Consequence simulation skipped: no hypotheses or meta-conclusion available");
+          if (csOutcome.variant === "with-hypotheses" && consequenceSimulation.status === "failed") {
+            cognitiveStatus = "degraded";
+            cognitiveBlockers.push("Consequence simulation produced no simulations — layer failed");
+          }
         }
 
         // epistemicGroundingState and epistemicGroundingAuditAction are buffered in memory.
