@@ -53,6 +53,10 @@ args = "test:unit"
 task = "workflow.run"
 args = "stress-13"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "verify-migrations"
+
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -119,6 +123,17 @@ args = "E2E_TEST_INVITE_CODE=E2E_TEST_RUN STRESS_REPORT_PATH=STRESS_13PROMPTS_RE
 
 [workflows.workflow.metadata]
 outputType = "console"
+
+[[workflows.workflow]]
+name = "verify-migrations"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npx tsx scripts/verify-migrations.ts"
+
+[workflows.workflow.metadata]
+isValidation = true
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]

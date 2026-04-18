@@ -120,6 +120,76 @@
       "when": 1744101700000,
       "tag": "0016_hardening_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1744360000000,
+      "tag": "0016_benchmark_harness_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1744533700000,
+      "tag": "0017_route_family_session_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1744892700000,
+      "tag": "0018_terminal_truth_snapshot",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1744894400000,
+      "tag": "0019_session_snapshot_corrections",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1744929800000,
+      "tag": "0020_clarification_pause_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1744930000000,
+      "tag": "0021_clarification_email_dedup_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1776520000000,
+      "tag": "0022_data_integrity_emergency",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1776529900000,
+      "tag": "0023_fix_blocked_run_tokens",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1776530000000,
+      "tag": "0024_promote_add_completion_truth_constraint",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1776530100000,
+      "tag": "0025_promote_add_semantic_verification_columns",
+      "breakpoints": true
     }
   ]
 }
