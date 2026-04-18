@@ -7,6 +7,7 @@ import { getSynthesisBudget, mapLegacyTier, type GovernorTier, type SynthesisBud
 import { NON_DISCLOSURE_LAYER } from "./non-disclosure-layer";
 import type { AdesRecoverySignal } from "./absolute-decision-enforcer";
 import { PLAIN_LANGUAGE_WITHHOLD_MESSAGE } from "./ades-containment";
+import { applyFinalLanguageSharpening } from "./final-language-sharpening";
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -28,6 +29,8 @@ export interface SynthesisInput {
   /** Task #672: Hard withhold enforcement — set by phase gate or integrity gate upstream */
   outputStatus?: string | null;
   sessionTerminalClass?: string | null;
+  /** Task #741: Optional session id passed through for sharpening telemetry */
+  sessionId?: number | null;
 }
 
 export interface BreachTrace {
@@ -5789,7 +5792,8 @@ async function applyFinalIntentGuard(
   userInput: string,
   systemPrompt: string,
   standardOutput: string = "",
-  routeProfile?: string
+  routeProfile?: string,
+  sessionId?: number | null
 ): Promise<SynthesisResult> {
   const factual = isFactualLookup(userInput);
 
@@ -6105,6 +6109,27 @@ async function applyFinalIntentGuard(
     if (bannedPhraseFound) {
       console.log(`[CANONICAL-SHELL] Banned phrases detected and stripped from synthesized output`);
       currentResult = { ...currentResult, synthesizedOutput: sanitized };
+    }
+  }
+
+  // Task #741 — Final Language Dominance Layer.
+  // Runs AFTER all upstream repairs (intent, hard override, decision stack,
+  // quality guards, canonical shell validation, banned phrase strip), but
+  // BEFORE persistence/delivery. Purely deterministic rewrites — never
+  // changes facts, decisions, thresholds, or canonical structure.
+  if (currentResult.synthesizedOutput && currentResult.synthesizedOutput.length > 0) {
+    try {
+      const sharpening = applyFinalLanguageSharpening({
+        output: currentResult.synthesizedOutput,
+        routeProfile,
+        sessionId: sessionId ?? null,
+        isHighStakesPrompt: requiresDecisionQualityContract(userInput),
+      });
+      if (sharpening.output && sharpening.output !== currentResult.synthesizedOutput) {
+        currentResult = { ...currentResult, synthesizedOutput: sharpening.output };
+      }
+    } catch (err) {
+      console.warn(`[LANGUAGE-SHARPENING-FAIL] sharpening pass threw — preserving original output: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
@@ -6733,7 +6758,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
           intentCoveragePass: primary.intentMeta.intentCoveragePass,
           intentRepairTriggered: primary.intentMeta.intentRepairTriggered,
         } : {}),
-      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null);
       // ADES recovery: scenario_split — Scenario A is the primary output; generate Scenario B and combine.
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
@@ -6837,7 +6862,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "recovered" },
         ...vol,
-      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null);
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
         try {
@@ -6898,7 +6923,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
-      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null);
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
         try {
@@ -6957,7 +6982,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
-      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null);
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
         try {
@@ -7016,7 +7041,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
-      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null);
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
         try {
