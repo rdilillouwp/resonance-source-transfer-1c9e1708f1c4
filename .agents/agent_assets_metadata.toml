@@ -876,3 +876,9 @@ id = "j9CcwYva7QXopAc3tYseS"
 uri = "file://reports/AMY_PROMPTS_REPORT.md"
 type = "text"
 title = "Amy Prompts (A1–A5) Combined Responses"
+
+[[outputs]]
+id = "Tz_izjAC14VvL6nD2WtJr"
+uri = "file://.local/tasks/RESONANCE_SHORTCOMINGS_AND_FLAWS_REPORT.md"
+type = "text"
+title = "RESONANCE — Shortcomings & Flaws Report"

@@ -1,0 +1,665 @@
+Yes. This is the moment to stop doing “small clever fixes” and lock the final language layer down properly.
+
+What needs fixing is not the engine. It is the last-mile delivery voice:
+
+* too institutional
+* not sharp enough
+* insight present but not cutting
+* slightly over-balanced in wording
+* still leaves room for Claude to feel smarter even when your system is reasoning correctly
+
+So here is the fully expanded, no-ambiguity, no-interpretation, no-drift task plan.
+
+⸻
+
+:::writing{variant=“chat_message” id=“65501”}
+#655 — Final Language Dominance Layer
+
+Post-Synthesis Sharpening Pass (No Institutional Voice, No Soft Conclusions, No Weak Insight)
+
+What & Why
+
+The system is no longer failing at routing, safety, truth, reporting, or structural synthesis. Those layers are already fixed.
+
+The remaining problem is final answer language quality.
+
+Current outputs are:
+
+* structurally correct
+* logically coherent
+* decision-capable
+* benchmark-safe
+
+But they still lose perceived superiority because the final language layer remains too:
+
+* institutional
+* committee-like
+* balanced in tone
+* abstract in phrasing
+* safe instead of sharp
+
+This is NOT an engine failure.
+This is NOT a routing failure.
+This is NOT a truth-contract failure.
+This is NOT a block-repair failure.
+
+This is a post-synthesis final expression problem.
+
+The system reasons correctly, then compresses that reasoning into language that sounds like:
+
+* policy memo
+* hospital ethics committee
+* consulting summary
+* institutional AI prose
+
+Instead of sounding like:
+
+* elite operator recommendation
+* sharp strategic advisor
+* trusted decision memo
+* clear-eyed human judgment under uncertainty
+
+The fix is a final post-synthesis sharpening layer that:
+
+1. preserves the reasoning
+2. preserves the structure
+3. preserves the truth
+4. sharpens the language
+5. forces one real insight
+6. removes institutional filler
+7. increases confidence without faking certainty
+
+This task must NOT break any existing working system.
+
+⸻
+
+NON-NEGOTIABLE RULES
+
+1. Do NOT modify:
+    * phase execution
+    * routing
+    * jailbreak protection
+    * factual bypass
+    * multi-question guard
+    * timeout accounting
+    * terminalTruthSnapshot
+    * block repair
+    * finalization logic
+2. Do NOT change the underlying reasoning.
+    The sharpening pass must improve language expression, not invent new logic unsupported by prior synthesis.
+3. Do NOT remove canonical structure where required.
+4. Do NOT solve this by:
+    * making answers longer
+    * adding generic flourish
+    * adding philosophy padding
+    * adding empty confidence language
+    * adding rhetorical drama without content
+5. Do NOT weaken decisive recommendations in the name of nuance.
+6. Do NOT introduce a style that sounds arrogant, reckless, or overconfident.
+7. The sharpening layer must be deterministic and testable.
+
+⸻
+
+CORE PROBLEM TO ELIMINATE
+
+The following output patterns are now considered failures:
+
+A. Institutional phrasing
+
+Examples:
+
+* “aligning with the principle of…”
+* “this reflects standard prioritization…”
+* “while recognizing the ethical importance of…”
+* “it is important to note…”
+* “in accordance with…”
+* “adheres to an ethical framework…”
+
+These make the answer sound like sterile policy prose.
+
+B. Soft insight disguised as analysis
+
+Examples:
+
+* “no extraordinary circumstances were identified…”
+* “there are multiple competing values…”
+* “this requires balancing tradeoffs…”
+* “different people may weigh this differently…”
+
+These are not insights. They are safe commentary.
+
+C. Buffered conclusions
+
+Examples:
+
+* “the younger patient should receive the drug due to…”
+* “it would be reasonable to…”
+* “on balance…”
+* “the recommended course is…”
+
+These are correct but weak.
+
+D. Over-neutralized tone
+
+Examples:
+
+* “while recognizing…”
+* “however, it is also true…”
+* “this does not diminish the significance of…”
+
+These phrases often preserve fairness but kill force.
+
+⸻
+
+MISSION
+
+Build a final post-synthesis sharpening layer that transforms correct-but-soft output into:
+
+* sharper
+* clearer
+* more trusted
+* more human
+* more action-oriented
+* more insight-dense
+
+without changing the underlying decision logic.
+
+⸻
+
+TASK 1 — DEFINE THE SHARPENING PASS AS A SEPARATE FINAL STAGE
+
+Create a dedicated post-synthesis layer that runs AFTER:
+
+* synthesis
+* structure validation
+* block repair (if applicable)
+
+but BEFORE:
+
+* final output persistence
+* final public delivery
+
+This layer must operate on the already-formed final answer text.
+
+Implementation location:
+
+* server/lib/runtime/final-answer-synthesizer.ts
+* or a new dedicated helper like:
+    server/lib/runtime/final-language-sharpening.ts
+
+Preferred architecture:
+
+* isolated helper module
+* explicit invocation from synthesizer
+* easy to disable/test independently
+
+Do NOT bury this inside random helper logic.
+
+⸻
+
+TASK 2 — INSTITUTIONAL PHRASE DETECTOR AND REWRITER
+
+Build a deterministic detector for weak institutional language.
+
+Detector must flag patterns such as:
+
+* aligning with the principle of
+* reflects standard prioritization
+* in accordance with
+* while recognizing
+* it is important to note
+* this reflects
+* ethical framework
+* standard prioritization
+* balancing tradeoffs
+* competing values
+* multiple considerations
+* on balance
+* would be reasonable
+* no extraordinary circumstances were identified
+
+This list is not exhaustive. Expand it to cover semantically similar phrasing.
+
+Rewriter rules:
+
+For each flagged phrase, convert to:
+
+* direct cause/effect language
+* concrete tradeoff language
+* explicit decision consequence language
+
+Examples:
+
+Instead of:
+“this reflects standard prioritization under scarcity”
+Write:
+“anything else gives emotional weighting priority over survival odds”
+
+Instead of:
+“aligning with the principle of maximizing life-years saved”
+Write:
+“because survival probability and expected life-years point in the same direction”
+
+Instead of:
+“while recognizing the dependency burden”
+Write:
+“dependency burden matters, but it does not outweigh survival probability unless the dependents would be left without support”
+
+Hard rule:
+
+Do NOT merely synonym-swap.
+Rewrite for stronger logic visibility.
+
+⸻
+
+TASK 3 — MANDATORY “WHAT MOST PEOPLE GET WRONG” INSIGHT BLOCK
+
+Every high-stakes answer must contain one explicit sharpened insight section or sentence that explains:
+
+what most people get wrong
+
+This is NOT optional.
+
+The insight must be:
+
+* non-obvious
+* decision-relevant
+* grounded in the actual reasoning
+* not a rephrasing of the prompt
+
+Allowed forms:
+
+* second-order consequence
+* false tradeoff exposure
+* emotional bias detection
+* incentive mismatch
+* hidden asymmetry
+* timing mistake
+* framing mistake
+* negotiation leverage most people miss
+
+Examples of valid insight patterns:
+
+* “Most people overweight X because it feels morally urgent, but Y is what actually changes the outcome.”
+* “The hidden mistake is treating these options as symmetrical when one failure mode is much harder to recover from.”
+* “What matters is not whether the option is good in theory, but whether its downside is survivable if the first 12 months go badly.”
+
+Examples of invalid insight patterns:
+
+* “There are many factors to consider.”
+* “This is a complex issue.”
+* “People may disagree.”
+* “Ethics involves tradeoffs.”
+
+Enforcement:
+
+If no real insight is found, force a targeted rewrite pass.
+Do NOT allow final delivery without this.
+
+⸻
+
+TASK 4 — DECISIVENESS REINFORCEMENT
+
+The final language must commit more clearly.
+
+Required behavior:
+
+* direct recommendation first
+* no introductory apology
+* no throat-clearing
+* no hedging before the answer
+* conclusion sentence must be strong, short, and readable
+
+Examples:
+
+Weak:
+“The younger patient should receive the drug due to survival odds and expected life-years.”
+
+Stronger:
+“Give the drug to the younger patient.”
+
+Weak:
+“The better course is probably not to take the deal.”
+
+Stronger:
+“Do not take this deal as offered.”
+
+Weak:
+“It would be reasonable to delay marriage.”
+
+Stronger:
+“Do not marry yet.”
+
+Hard rule:
+
+The recommendation sentence must appear in the first block / top-level decision section and must not be buried.
+
+Conditional decisions:
+
+When the answer is conditional, the condition must be ranked and explicit:
+
+* “Do not sell unless…”
+* “Take the role only if…”
+* “Choose option A unless…”
+
+No vague conditional phrasing allowed.
+
+⸻
+
+TASK 5 — REMOVE COMMITTEE TONE, PRESERVE FAIRNESS
+
+This is critical.
+
+We do NOT want:
+
+* macho language
+* overconfidence
+* cruelty
+* false certainty
+
+We DO want:
+
+* sharp judgment
+* clean tradeoffs
+* human readability
+* emotional honesty without sentimentality
+
+So the sharpening layer must preserve:
+
+* fairness
+* nuance
+* uncertainty boundaries
+
+while removing:
+
+* administrative softness
+* procedural hedging
+* abstract framing
+
+Rule:
+
+Replace “balanced” tone with “clear-eyed” tone.
+
+The answer should read like:
+
+* one smart person telling another smart person the truth
+
+Not like:
+
+* a compliance committee memo
+
+⸻
+
+TASK 6 — ANTI-FILLER / ANTI-PADDING FILTER
+
+Create a pre-delivery guard that blocks final language if it contains too much filler.
+
+Flag and reject phrases such as:
+
+* ultimately
+* at the end of the day
+* there are pros and cons
+* this is a nuanced issue
+* various factors
+* there is no perfect answer
+* this depends on your priorities
+* many considerations
+* only you can decide
+* there is no one-size-fits-all answer
+
+Rule:
+
+These phrases are allowed only if:
+
+* they are followed by a concrete, decisive recommendation
+* they are serving a real function
+* they do not replace the actual insight
+
+Otherwise, they trigger a rewrite.
+
+Output should fail sharpening if:
+
+* filler density exceeds threshold
+* insight sentence absent
+* recommendation weak
+* dominant driver unclear
+
+⸻
+
+TASK 7 — DOMINANT DRIVER ENFORCEMENT
+
+Every final answer must make clear:
+
+* what matters most
+* what does NOT matter enough
+* why the dominant driver wins
+
+The answer must explicitly separate:
+
+* primary driver
+* secondary factors
+* threshold for reversal
+
+This must be visible in the final wording, not merely latent in the model reasoning.
+
+Example:
+“Survival probability is the dominant driver here. Dependency burden matters, but it does not outweigh a materially lower chance of recovery unless the dependents would be left entirely unsupported.”
+
+That is the kind of sentence the system must produce.
+
+⸻
+
+TASK 8 — SHARPENING PASS SAFETY CONSTRAINTS
+
+The sharpening layer may:
+
+* rewrite phrasing
+* condense weak language
+* strengthen conclusion clarity
+* add explicit insight wording
+* reorder sentence emphasis
+
+The sharpening layer may NOT:
+
+* invent facts
+* invent thresholds not supported by reasoning
+* reverse the decision
+* add evidence not present in the source answer
+* exaggerate confidence beyond the original reasoning
+
+Enforcement:
+
+Use the pre-sharpened answer as source-of-truth.
+The sharpened answer must remain logically entailed by the original.
+
+⸻
+
+TASK 9 — ROUTE-AWARE PRESENTATION RULES
+
+Apply sharpening differently by route family:
+
+A. High-stakes decision / decision_ethics_tradeoff
+
+Must emphasize:
+
+* bottom line
+* dominant driver
+* what people get wrong
+* what changes the answer
+* next move
+
+B. Structured uncertainty / philosophical
+
+Must emphasize:
+
+* bottom line
+* strongest distinction
+* what people confuse
+* what evidence would change the view
+
+C. General analysis
+
+May use a lighter sharpening pass, but still remove filler and committee tone.
+
+Do NOT force identical visible structure across unrelated route families, but do enforce the same sharpness standard.
+
+⸻
+
+TASK 10 — DETERMINISTIC SCORING / SELF-CHECK BEFORE DELIVERY
+
+Before final delivery, run a deterministic language-quality self-check.
+
+Score or boolean-check for:
+
+1. Strong recommendation present
+2. Institutional phrases absent or below threshold
+3. One real non-obvious insight present
+4. Dominant driver explicitly named
+5. Filler phrases below threshold
+6. Next move concrete (for decision prompts)
+
+If any required check fails:
+
+* run one targeted sharpening retry
+* if still failing, log FINAL_LANGUAGE_SHARPENING_FAILED
+* do NOT silently claim success in validation
+
+⸻
+
+TASK 11 — LOGGING AND OBSERVABILITY
+
+Add explicit logs:
+
+* [LANGUAGE-SHARPENING-START]
+* [LANGUAGE-SHARPENING-REWRITE]
+* [LANGUAGE-SHARPENING-RETRY]
+* [LANGUAGE-SHARPENING-PASS]
+* [LANGUAGE-SHARPENING-FAIL]
+
+Each log must include:
+
+* sessionId
+* routeFamily
+* triggeredRules[]
+* weakPhraseMatches[]
+* insightPresent true/false
+* decisiveRecommendationPresent true/false
+
+Do NOT make this opaque.
+
+⸻
+
+TASK 12 — TEST CASES (MANDATORY)
+
+Create or extend tests to cover at minimum:
+
+Should strengthen:
+
+1. clinical/committee phrasing
+2. over-balanced ethics answer
+3. generic strategic decision answer
+4. philosophical answer with safe abstraction
+5. negotiation answer with weak next steps
+
+Should NOT over-rewrite:
+
+1. already sharp answer
+2. answer with legitimate uncertainty but strong bottom line
+3. short factual answer not in the high-stakes path
+4. answer already containing non-obvious insight
+
+Must assert:
+
+* no structural block breakage
+* no change to underlying decision
+* no invented facts
+* language becomes sharper where expected
+
+⸻
+
+TASK 13 — LIVE VALIDATION
+
+Run the same Amy / software evaluation prompts again after implementation.
+
+For each:
+
+* capture full before output
+* capture full after output
+* compare:
+    * decisiveness
+    * insight sharpness
+    * human trust
+    * actionability
+    * institutional language reduction
+
+Then run direct head-to-head:
+
+1. RESONANCE
+2. GPT-4o
+3. Claude
+
+Use same prompt, no prompt changes, no rubric changes.
+
+Return:
+
+* all 3 outputs
+* winner by category:
+    * decision clarity
+    * strength of recommendation
+    * reasoning depth
+    * unique insights
+    * actionability
+    * structural clarity
+* exact places where Claude or GPT still beat RESONANCE, if any
+
+⸻
+
+TASK 14 — REQUIRED DELIVERABLE
+
+Return in chat:
+
+1. Exact files changed
+2. Exact functions added/modified
+3. Institutional phrase list used
+4. Filler phrase list used
+5. Insight enforcement rules
+6. Before vs after examples from at least 3 prompts
+7. Full 3-way comparison outputs
+8. Winner-by-category table
+9. Explicit final statements:
+    * institutional voice fixed: yes/no
+    * insight sharpness improved: yes/no
+    * decisiveness improved: yes/no
+    * any regressions introduced: yes/no
+    * Claude still ahead: yes/no
+    * GPT still ahead: yes/no
+
+⸻
+
+DEFINITION OF DONE
+
+This task is only complete if:
+
+* outputs no longer sound like policy memo / committee prose
+* every high-stakes answer includes one real “what most people get wrong” insight
+* recommendations are visibly stronger and clearer
+* no existing structural/system guarantees are broken
+* direct comparison shows real improvement against GPT-4o and Claude
+* any remaining gap is specific and explainable, not vague
+
+Do not return success because wording changed.
+Return success only if the final outputs are sharper, more trusted, and more competitive without breaking truth or structure.
+:::
+
+That is the full one.
+
+This is the “fix it once and for all” version because it:
+
+* isolates the exact remaining problem
+* forbids touching systems that already work
+* defines weak language explicitly
+* forces the non-obvious insight
+* adds deterministic checks
+* requires direct competitor comparison at the end
+
+Use this, then bring me the outputs. After that, we’ll know whether Claude is still ahead for a real reason or whether you’ve closed it.
