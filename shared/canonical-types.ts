@@ -143,6 +143,26 @@ export interface RuntimeLayerBlock {
   timestamp: string;
 }
 
+/**
+ * Task #757 — Public synthesis-progress schema.
+ * Streams named substeps of the synthesis pass to non-admin users so the
+ * "synthesizing" view shows real, sanitized progress instead of a generic
+ * placeholder. Step names must be public-safe (no internal layer names).
+ */
+export interface SynthesisStep {
+  /** Stable id, e.g. "primary", "intent_check", "decision_stability" */
+  id: string;
+  /** Public-safe display name, e.g. "Compiling primary draft" */
+  name: string;
+  status: "running" | "complete" | "failed";
+  /** Optional sanitized summary of the step's work product. Capped to 240 chars. */
+  sanitizedSummary?: string;
+  /** Optional progress count, e.g. {current: 3, total: 4} for "3 of 4 evaluated". */
+  count?: { current: number; total: number };
+  startedAt: number;
+  completedAt?: number;
+}
+
 export interface RuntimeLayerSummary {
   sessionId: number;
   generatedAt: string;

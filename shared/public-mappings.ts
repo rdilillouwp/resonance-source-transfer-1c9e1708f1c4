@@ -191,3 +191,80 @@ export function sanitizeSessionForPublic<T extends Record<string, any>>(session:
 
   return sanitized as T;
 }
+
+// Task #757 — public mapping for synthesis substeps. Step IDs used internally
+// are mapped to user-safe display names and summary templates so that no
+// internal layer/phase names ever leak via the live progress UI.
+export interface SynthesisStepDescriptor {
+  name: string;
+  defaultSummary?: string;
+  /** Generate a sanitized summary from a structured payload. */
+  buildSummary?: (input: { count?: number; total?: number; verdict?: string; detail?: string }) => string;
+}
+
+const SYNTHESIS_STEP_MAPPINGS: Record<string, SynthesisStepDescriptor> = {
+  // Synthesis ladder
+  synth_primary: { name: "Compiling primary draft" },
+  synth_retry: { name: "Retrying with alternate path" },
+  synth_reduced: { name: "Trying reduced-context synthesis" },
+  synth_fallback: { name: "Recovering from intermediate analyses" },
+  synth_failsafe: { name: "Assembling failsafe answer" },
+  // Intent guard substeps
+  intent_check: { name: "Verifying intent coverage" },
+  scan_layer: {
+    name: "Scanning for contradictions and domain drift",
+    buildSummary: ({ count, total }) =>
+      typeof count === "number" && typeof total === "number"
+        ? `Reviewed ${count} of ${total} checks`
+        : "No issues detected",
+  },
+  quality_guards: { name: "Running quality guards" },
+  canonical_check: { name: "Validating answer structure" },
+  language_sharpening: { name: "Sharpening final language" },
+  // Outer decision stack progress (parent of the four phase substeps)
+  decision_stack: {
+    name: "Evaluating decision integrity",
+    buildSummary: ({ count, total }) =>
+      typeof count === "number" && typeof total === "number"
+        ? `${count} of ${total} decision checks complete`
+        : "Decision checks complete",
+  },
+  // Decision-stack substeps
+  decision_stability: {
+    name: "Testing decision stability",
+    buildSummary: ({ verdict }) => verdict ? `Stability verdict: ${verdict}` : "Stability check complete",
+  },
+  decision_pressure: {
+    name: "Pressure-testing the decision",
+    buildSummary: ({ verdict }) => verdict ? `Pressure verdict: ${verdict}` : "Pressure check complete",
+  },
+  decision_commitment: {
+    name: "Binding decision to concrete actions",
+    buildSummary: () => "Action plan ready",
+  },
+  decision_monitoring: {
+    name: "Building monitoring plan",
+    buildSummary: () => "Monitoring plan ready",
+  },
+};
+
+/** Returns the public-safe display name for a synthesis step id. Falls back to a generic label. */
+export function sanitizeSynthesisStepName(stepId: string): string {
+  return SYNTHESIS_STEP_MAPPINGS[stepId]?.name ?? "Working on the answer";
+}
+
+/** Returns the descriptor for a step id (or undefined). */
+export function getSynthesisStepDescriptor(stepId: string): SynthesisStepDescriptor | undefined {
+  return SYNTHESIS_STEP_MAPPINGS[stepId];
+}
+
+/** Sanitize an arbitrary summary string: drop internal-looking tokens, cap length. */
+export function sanitizeSynthesisStepSummary(input: string | undefined | null): string | undefined {
+  if (!input) return undefined;
+  let s = String(input);
+  // Strip any token that looks like an internal layer/phase identifier
+  s = s.replace(/\b(?:phase|layer|pipeline|protocol)\s*[:#]?\s*\w+/gi, "");
+  s = s.replace(/\b[A-Z][A-Z0-9_]{3,}\b/g, "").trim();
+  s = s.replace(/\s{2,}/g, " ").trim();
+  return s.length > 0 ? s.slice(0, 200) : undefined;
+}

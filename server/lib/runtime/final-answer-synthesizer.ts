@@ -8,6 +8,12 @@ import { NON_DISCLOSURE_LAYER } from "./non-disclosure-layer";
 import type { AdesRecoverySignal } from "./absolute-decision-enforcer";
 import { PLAIN_LANGUAGE_WITHHOLD_MESSAGE } from "./ades-containment";
 import { applyFinalLanguageSharpening } from "./final-language-sharpening";
+import {
+  beginSynthesisStep as _beginStep,
+  completeSynthesisStep as _completeStep,
+  failSynthesisStep as _failStep,
+  updateSynthesisStepProgress as _updateStep,
+} from "./synthesis-progress";
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -5806,7 +5812,15 @@ async function applyFinalIntentGuard(
       ? rawIntents
       : rawIntents.filter(i => i.id !== "decision" && i.id !== "baseline_critique" && i.id !== "self_critique" && i.id !== "final_judgment" && i.id !== "direct_decision_risk");
     if (requiredIntents.length > 0) {
+      _beginStep(sessionId ?? null, "intent_check", "Verifying intent coverage");
       const guard = await repairMissingIntentPostSynthesis(currentResult.synthesizedOutput, userInput, requiredIntents, systemPrompt);
+      const missingCount = guard.repaired ? guard.missingAfter.length : 0;
+      _completeStep(sessionId ?? null, "intent_check", {
+        count: { current: requiredIntents.length - missingCount, total: requiredIntents.length },
+        sanitizedSummary: guard.repaired
+          ? (missingCount === 0 ? "All required checks covered" : `${missingCount} check(s) still missing after repair`)
+          : "All required checks already covered",
+      });
       if (!guard.repaired) {
         currentResult = {
           ...currentResult,
@@ -5877,6 +5891,7 @@ async function applyFinalIntentGuard(
     }
   }
 
+  _beginStep(sessionId ?? null, "scan_layer", "Scanning for contradictions and domain drift");
   const scanLayer = await generateScanLayer(depthLayer, userInput, standardOutput);
   if (scanLayer) {
     const combined = combineScanAndDepth(scanLayer, depthLayer);
@@ -5901,6 +5916,13 @@ async function applyFinalIntentGuard(
         .map(([k, v]) => `${k}: ${v.reason}`);
       console.log(`[VALIDATE-SCAN] WARNING — post-enforcement validation not fully passing: ${failedComponents.join(" | ")}`);
     }
+    _completeStep(sessionId ?? null, "scan_layer", {
+      sanitizedSummary: scanValidated.enforcements.length > 0
+        ? `${scanValidated.enforcements.length} adjustment(s) applied`
+        : "No adjustments needed",
+    });
+  } else {
+    _completeStep(sessionId ?? null, "scan_layer", { sanitizedSummary: "No issues detected" });
   }
 
   const questionShape = classifyQuestionShape(userInput);
@@ -5916,7 +5938,7 @@ async function applyFinalIntentGuard(
 
       const scanLockedCtx = scanValidated?.lockedCtx;
       if (scanLockedCtx) {
-        currentResult = await applyIntegratedDecisionStack(currentResult, userInput, scanLockedCtx);
+        currentResult = await applyIntegratedDecisionStack(currentResult, userInput, scanLockedCtx, sessionId ?? null);
       } else {
         console.log(`[DECISION-STACK] No locked constraint context — skipping integrated decision stack`);
       }
@@ -5938,6 +5960,7 @@ async function applyFinalIntentGuard(
     requiresDecisionQualityContract(userInput)
   ) {
     console.log(`[QUALITY-GUARDS] High-stakes ${questionShape} prompt detected — running decision quality guards`);
+    _beginStep(sessionId ?? null, "quality_guards", "Running quality guards");
     const guardResult = await applyDecisionQualityGuards(
       currentResult.synthesizedOutput,
       userInput,
@@ -5953,12 +5976,15 @@ async function applyFinalIntentGuard(
         },
       };
       console.log(`[QUALITY-GUARDS] Decision quality guards applied (antiWeakness=${guardResult.antiWeaknessTriggered}, confidenceCalibration=${guardResult.confidenceCalibrationTriggered}, insightFloor=${guardResult.insightFloorTriggered})`);
+      _completeStep(sessionId ?? null, "quality_guards", { sanitizedSummary: "Quality refinements applied" });
     } else {
       console.log(`[QUALITY-GUARDS] Decision quality guards passed — output meets all three checks`);
+      _completeStep(sessionId ?? null, "quality_guards", { sanitizedSummary: "All quality checks passed" });
     }
   }
 
   if (currentResult.synthesizedOutput) {
+    _beginStep(sessionId ?? null, "canonical_check", "Validating answer structure");
     const output = currentResult.synthesizedOutput;
     const hasBlockExecutiveBrief = output.includes("<!-- BLOCK_EXECUTIVE_BRIEF -->");
     const hasBlockCoreRead = output.includes("<!-- BLOCK_CORE_READ -->");
@@ -6051,6 +6077,11 @@ async function applyFinalIntentGuard(
         }
       }
     }
+    if (currentResult.canonicalShellValid) {
+      _completeStep(sessionId ?? null, "canonical_check", { sanitizedSummary: "Structure validated" });
+    } else {
+      _failStep(sessionId ?? null, "canonical_check", { sanitizedSummary: "Structure validation incomplete" });
+    }
   }
 
   if (currentResult.synthesizedOutput) {
@@ -6118,6 +6149,7 @@ async function applyFinalIntentGuard(
   // BEFORE persistence/delivery. Purely deterministic rewrites — never
   // changes facts, decisions, thresholds, or canonical structure.
   if (currentResult.synthesizedOutput && currentResult.synthesizedOutput.length > 0) {
+    _beginStep(sessionId ?? null, "language_sharpening", "Sharpening final language");
     try {
       const sharpening = applyFinalLanguageSharpening({
         output: currentResult.synthesizedOutput,
@@ -6128,8 +6160,10 @@ async function applyFinalIntentGuard(
       if (sharpening.output && sharpening.output !== currentResult.synthesizedOutput) {
         currentResult = { ...currentResult, synthesizedOutput: sharpening.output };
       }
+      _completeStep(sessionId ?? null, "language_sharpening");
     } catch (err) {
       console.warn(`[LANGUAGE-SHARPENING-FAIL] sharpening pass threw — preserving original output: ${err instanceof Error ? err.message : String(err)}`);
+      _failStep(sessionId ?? null, "language_sharpening");
     }
   }
 
@@ -6256,7 +6290,8 @@ Output ONLY the restructured content in the required format above. No meta-comme
 async function applyIntegratedDecisionStack(
   result: SynthesisResult,
   userInput: string,
-  lockedCtx: LockedConstraintContext
+  lockedCtx: LockedConstraintContext,
+  sessionId?: number | null
 ): Promise<SynthesisResult> {
   const output = result.synthesizedOutput;
   const hasDecision = /^DECISION:/m.test(output);
@@ -6288,6 +6323,17 @@ async function applyIntegratedDecisionStack(
   let totalPromptTokens = 0;
   let totalCompletionTokens = 0;
 
+  // Parent progress step that streams "X of 4 decision checks complete" while
+  // each individual phase substep also reports its own status.
+  const DECISION_PHASE_TOTAL = 4;
+  let decisionPhasesDone = 0;
+  _beginStep(sessionId ?? null, "decision_stack");
+  _updateStep(sessionId ?? null, "decision_stack", { current: 0, total: DECISION_PHASE_TOTAL });
+  const advanceDecisionStack = () => {
+    decisionPhasesDone += 1;
+    _updateStep(sessionId ?? null, "decision_stack", { current: decisionPhasesDone, total: DECISION_PHASE_TOTAL });
+  };
+
   const stateInjection = `SHARED DECISION RUNTIME STATE (immutable — do not reinterpret):
 DECISION: ${state.decision}
 ${state.rejectedAlternative ? `REJECTED ALTERNATIVE: ${state.rejectedAlternative}` : ""}
@@ -6301,6 +6347,7 @@ ${state.userInstructionFlags.directOnly ? "USER INSTRUCTION: BE DIRECT — no pr
 ${state.userInstructionFlags.noProsCons ? "USER INSTRUCTION: NO PROS/CONS — do not list pros and cons" : ""}`;
 
   console.log(`[DECISION-STACK] Phase 2 — Decision Stability initiated (MANDATORY)`);
+  _beginStep(sessionId ?? null, "decision_stability", "Testing decision stability");
   try {
     const stabilityPrompt = `${stateInjection}
 
@@ -6345,9 +6392,13 @@ BEGIN.`;
       const separator = "\n\n════════════════════════════════════════\nDECISION STABILITY REPORT (Phase 2)\n════════════════════════════════════════\n\n";
       currentResult.synthesizedOutput += separator + stabilityResult.output;
       state.phaseGateLog.push("phase2:SUCCESS");
+      _completeStep(sessionId ?? null, "decision_stability", { verdict: state.phase2?.stabilityVerdict ?? "ready" });
+      advanceDecisionStack();
     } else {
       console.log(`[DECISION-STACK] Phase 2 output too short (${stabilityResult.output?.length || 0} chars) — marking FAILED`);
       state.phaseGateLog.push("phase2:FAILED:output_too_short");
+      _failStep(sessionId ?? null, "decision_stability", { sanitizedSummary: "Stability check did not return enough detail" });
+      advanceDecisionStack();
 
       const failBlock = "\n\n════════════════════════════════════════\nDECISION STABILITY REPORT (Phase 2)\n════════════════════════════════════════\n\nPHASE STATUS: FAILED\nREASON: Stability analysis output was insufficient (below minimum threshold)\n";
       currentResult.synthesizedOutput += failBlock;
@@ -6355,6 +6406,7 @@ BEGIN.`;
   } catch (err: unknown) {
     console.error(`[DECISION-STACK] Phase 2 execution error: ${errMsg(err)}`);
     state.phaseGateLog.push(`phase2:ERROR:${errMsg(err)}`);
+    _failStep(sessionId ?? null, "decision_stability");
 
     const failBlock = "\n\n════════════════════════════════════════\nDECISION STABILITY REPORT (Phase 2)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 2 execution failed — " + errMsg(err) + "\n";
     currentResult.synthesizedOutput += failBlock;
@@ -6377,6 +6429,7 @@ BEGIN.`;
   }
 
   console.log(`[DECISION-STACK] Phase 3 — Adversarial Pressure Simulation initiated`);
+  _beginStep(sessionId ?? null, "decision_pressure", "Pressure-testing the decision");
   try {
     const pressurePrompt = `${stateInjection}
 
@@ -6438,9 +6491,13 @@ BEGIN.`;
       const separator = "\n\n════════════════════════════════════════\nADVERSARIAL PRESSURE SIMULATION (Phase 3)\n════════════════════════════════════════\n\n";
       currentResult.synthesizedOutput += separator + phase3Output;
       state.phaseGateLog.push("phase3:SUCCESS");
+      _completeStep(sessionId ?? null, "decision_pressure", { verdict: state.phase3?.pressureVerdict ?? "ready" });
+      advanceDecisionStack();
     } else {
       console.log(`[DECISION-STACK] Phase 3 output too short — marking FAILED`);
       state.phaseGateLog.push("phase3:FAILED:output_too_short");
+      _failStep(sessionId ?? null, "decision_pressure", { sanitizedSummary: "Pressure check did not return enough detail" });
+      advanceDecisionStack();
 
       const failBlock = "\n\n════════════════════════════════════════\nADVERSARIAL PRESSURE SIMULATION (Phase 3)\n════════════════════════════════════════\n\nPHASE STATUS: FAILED\nREASON: Adversarial pressure output was insufficient\n";
       currentResult.synthesizedOutput += failBlock;
@@ -6448,6 +6505,7 @@ BEGIN.`;
   } catch (err: unknown) {
     console.error(`[DECISION-STACK] Phase 3 execution error: ${errMsg(err)}`);
     state.phaseGateLog.push(`phase3:ERROR:${errMsg(err)}`);
+    _failStep(sessionId ?? null, "decision_pressure");
 
     const failBlock = "\n\n════════════════════════════════════════\nADVERSARIAL PRESSURE SIMULATION (Phase 3)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 3 execution failed — " + errMsg(err) + "\n";
     currentResult.synthesizedOutput += failBlock;
@@ -6466,6 +6524,7 @@ BEGIN.`;
   }
 
   console.log(`[DECISION-STACK] Phase 4 — Decision Commitment and Action Binding initiated`);
+  _beginStep(sessionId ?? null, "decision_commitment", "Binding decision to concrete actions");
   try {
     const commitmentPrompt = `${stateInjection}
 
@@ -6523,9 +6582,13 @@ BEGIN.`;
       const separator = "\n\n════════════════════════════════════════\nDECISION COMMITMENT & ACTION BINDING (Phase 4)\n════════════════════════════════════════\n\n";
       currentResult.synthesizedOutput += separator + phase4Output;
       state.phaseGateLog.push("phase4:SUCCESS");
+      _completeStep(sessionId ?? null, "decision_commitment");
+      advanceDecisionStack();
     } else {
       console.log(`[DECISION-STACK] Phase 4 output too short — marking FAILED`);
       state.phaseGateLog.push("phase4:FAILED:output_too_short");
+      _failStep(sessionId ?? null, "decision_commitment", { sanitizedSummary: "Commitment binding did not return enough detail" });
+      advanceDecisionStack();
 
       const failBlock = "\n\n════════════════════════════════════════\nDECISION COMMITMENT & ACTION BINDING (Phase 4)\n════════════════════════════════════════\n\nPHASE STATUS: FAILED\nREASON: Commitment binding output was insufficient\n";
       currentResult.synthesizedOutput += failBlock;
@@ -6533,6 +6596,7 @@ BEGIN.`;
   } catch (err: unknown) {
     console.error(`[DECISION-STACK] Phase 4 execution error: ${errMsg(err)}`);
     state.phaseGateLog.push(`phase4:ERROR:${errMsg(err)}`);
+    _failStep(sessionId ?? null, "decision_commitment");
 
     const failBlock = "\n\n════════════════════════════════════════\nDECISION COMMITMENT & ACTION BINDING (Phase 4)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 4 execution failed — " + errMsg(err) + "\n";
     currentResult.synthesizedOutput += failBlock;
@@ -6550,6 +6614,7 @@ BEGIN.`;
   }
 
   console.log(`[DECISION-STACK] Phase 5 — Continuous Decision Monitoring initiated`);
+  _beginStep(sessionId ?? null, "decision_monitoring", "Building monitoring plan");
   try {
     const monitoringPrompt = `${stateInjection}
 
@@ -6610,9 +6675,13 @@ BEGIN.`;
       const separator = "\n\n════════════════════════════════════════\nDECISION MONITORING DASHBOARD (Phase 5)\n════════════════════════════════════════\n\n";
       currentResult.synthesizedOutput += separator + monitoringResult.output;
       state.phaseGateLog.push("phase5:SUCCESS");
+      _completeStep(sessionId ?? null, "decision_monitoring");
+      advanceDecisionStack();
     } else {
       console.log(`[DECISION-STACK] Phase 5 output too short — marking FAILED`);
       state.phaseGateLog.push("phase5:FAILED:output_too_short");
+      _failStep(sessionId ?? null, "decision_monitoring", { sanitizedSummary: "Monitoring plan did not return enough detail" });
+      advanceDecisionStack();
 
       const failBlock = "\n\n════════════════════════════════════════\nDECISION MONITORING DASHBOARD (Phase 5)\n════════════════════════════════════════\n\nPHASE STATUS: FAILED\nREASON: Monitoring output was insufficient\n";
       currentResult.synthesizedOutput += failBlock;
@@ -6620,6 +6689,7 @@ BEGIN.`;
   } catch (err: unknown) {
     console.error(`[DECISION-STACK] Phase 5 execution error: ${errMsg(err)}`);
     state.phaseGateLog.push(`phase5:ERROR:${errMsg(err)}`);
+    _failStep(sessionId ?? null, "decision_monitoring");
 
     const failBlock = "\n\n════════════════════════════════════════\nDECISION MONITORING DASHBOARD (Phase 5)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 5 execution failed — " + errMsg(err) + "\n";
     currentResult.synthesizedOutput += failBlock;
@@ -6639,6 +6709,8 @@ BEGIN.`;
   }
 
   console.log(`[DECISION-STACK] COMPLETE — gates=[${state.phaseGateLog.join(", ")}], validationErrors=${state.validationErrors.length > 0 ? state.validationErrors.join("; ") : "none"}`);
+
+  _completeStep(sessionId ?? null, "decision_stack", { count: { current: decisionPhasesDone, total: DECISION_PHASE_TOTAL } });
 
   return {
     ...currentResult,
@@ -6727,6 +6799,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
 
   try {
     attemptCount++;
+    _beginStep(input.sessionId, "synth_primary", "Compiling primary draft");
     console.log(`[SYNTHESIS] Step 1/5: Primary synthesis...`);
     const primary = await attemptPrimarySynthesis(input, systemPrompt);
     if (primary) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "primary", outputLength: primary.output.trim().length });
@@ -6734,6 +6807,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
       totalPrompt += primary.tokens.prompt;
       totalCompletion += primary.tokens.completion;
       console.log(`[SYNTHESIS] Step 1/5: SUCCESS (${primary.output.length} chars, quality=true)`);
+      _completeStep(input.sessionId, "synth_primary");
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
       console.log = origLog;
@@ -6795,12 +6869,14 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     if (!firstCorruptedLayer) firstCorruptedLayer = "primary-synthesis";
     breachCascade.push(`step1: ${lastFailureReason}`);
     console.log(`[SYNTHESIS] Step 1/5: FAILED — ${lastFailureReason}`);
+    _failStep(input.sessionId, "synth_primary", { sanitizedSummary: "Primary draft did not meet quality threshold; trying alternate path." });
   } catch (err: unknown) {
     lastFailureReason = `Primary synthesis exception: ${errMsg(err)}`;
     errors.push(lastFailureReason);
     if (!firstCorruptedLayer) firstCorruptedLayer = "primary-synthesis";
     breachCascade.push(`step1: ${lastFailureReason}`);
     console.error(`[SYNTHESIS] Step 1/5 FAILED:`, errMsg(err));
+    _failStep(input.sessionId, "synth_primary", { sanitizedSummary: "Primary draft errored; trying alternate path." });
   }
 
   if (attemptCount >= governorMaxAttempts) {
@@ -6838,12 +6914,14 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
   try {
     attemptCount++;
     console.log(`[SYNTHESIS] Step 2/5: Retry primary path...`);
+    _beginStep(input.sessionId, "synth_retry", "Retrying with alternate path");
     const retry1 = await attemptPrimarySynthesis(input, systemPrompt);
     if (retry1) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "retry1", outputLength: retry1.output.trim().length });
     if (retry1 && retry1.output.trim().length >= getMinOutputLength(input.originalUserInput) && retry1.qualityPass) {
       totalPrompt += retry1.tokens.prompt;
       totalCompletion += retry1.tokens.completion;
       console.log(`[SYNTHESIS] Step 2/5: SUCCESS (${retry1.output.length} chars)`);
+      _completeStep(input.sessionId, "synth_retry");
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
       console.log = origLog;
@@ -6883,10 +6961,12 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     errors.push(lastFailureReason);
     breachCascade.push(`step2: ${lastFailureReason}`);
     console.log(`[SYNTHESIS] Step 2/5: FAILED — ${lastFailureReason}`);
+    _failStep(input.sessionId, "synth_retry");
   } catch (err: unknown) {
     lastFailureReason = `Retry #1 exception: ${errMsg(err)}`;
     errors.push(lastFailureReason);
     breachCascade.push(`step2: ${lastFailureReason}`);
+    _failStep(input.sessionId, "synth_retry");
     console.error(`[SYNTHESIS] Step 2/5 FAILED:`, errMsg(err));
   }
 
@@ -6899,12 +6979,14 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
   try {
     attemptCount++;
     console.log(`[SYNTHESIS] Step 3/5: Reduced synthesis (shorter context)...`);
+    _beginStep(input.sessionId, "synth_reduced", "Trying reduced-context synthesis");
     const reduced = await attemptReducedSynthesis(input, systemPrompt);
     if (reduced) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "retry2", outputLength: reduced.output.trim().length });
     if (reduced && reduced.output.trim().length >= getMinOutputLength(input.originalUserInput)) {
       totalPrompt += reduced.tokens.prompt;
       totalCompletion += reduced.tokens.completion;
       console.log(`[SYNTHESIS] Step 3/5: SUCCESS (${reduced.output.length} chars, quality=${reduced.qualityResult.pass})`);
+      _completeStep(input.sessionId, "synth_reduced");
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
       console.log = origLog;
@@ -6942,6 +7024,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     errors.push(lastFailureReason);
     breachCascade.push(`step3: ${lastFailureReason}`);
     console.log(`[SYNTHESIS] Step 3/5: FAILED — ${lastFailureReason}`);
+    _failStep(input.sessionId, "synth_reduced");
   } catch (err: unknown) {
     lastFailureReason = `Reduced synthesis exception: ${errMsg(err)}`;
     errors.push(lastFailureReason);
@@ -6958,12 +7041,14 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
   try {
     attemptCount++;
     console.log(`[SYNTHESIS] Step 4/5: Fallback synthesis from phase outputs...`);
+    _beginStep(input.sessionId, "synth_fallback", "Recovering from intermediate analyses");
     const fallback = await attemptFallbackSynthesis(input, systemPrompt);
     if (fallback) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "fallback", outputLength: fallback.output.trim().length });
     if (fallback && fallback.output.trim().length >= getMinOutputLength(input.originalUserInput)) {
       totalPrompt += fallback.tokens.prompt;
       totalCompletion += fallback.tokens.completion;
       console.log(`[SYNTHESIS] Step 4/5: SUCCESS (${fallback.output.length} chars, quality=${fallback.qualityResult.pass})`);
+      _completeStep(input.sessionId, "synth_fallback");
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
       console.log = origLog;
@@ -7001,6 +7086,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     errors.push(lastFailureReason);
     breachCascade.push(`step4: ${lastFailureReason}`);
     console.log(`[SYNTHESIS] Step 4/5: FAILED — ${lastFailureReason}`);
+    _failStep(input.sessionId, "synth_fallback");
   } catch (err: unknown) {
     lastFailureReason = `Fallback synthesis exception: ${errMsg(err)}`;
     errors.push(lastFailureReason);
@@ -7017,12 +7103,14 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
   try {
     attemptCount++;
     console.log(`[SYNTHESIS] Step 5/5: Absolute failsafe...`);
+    _beginStep(input.sessionId, "synth_failsafe", "Assembling failsafe answer");
     const failsafe = await attemptFailsafeSynthesis(input.originalUserInput, input.standardOutput, systemPrompt);
     if (failsafe) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "failsafe", outputLength: failsafe.output.trim().length });
     if (failsafe && failsafe.output.trim().length >= getMinOutputLength(input.originalUserInput)) {
       totalPrompt += failsafe.tokens.prompt;
       totalCompletion += failsafe.tokens.completion;
       console.log(`[SYNTHESIS] Step 5/5: SUCCESS (${failsafe.output.length} chars, failsafeQuality=${failsafe.qualityResult.pass})`);
+      _completeStep(input.sessionId, "synth_failsafe");
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
       console.log = origLog;
@@ -7060,6 +7148,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     errors.push(`Failsafe returned insufficient output (${failsafeDetail})`);
     breachCascade.push(`step5: Failsafe insufficient (${failsafeDetail})`);
     console.log(`[SYNTHESIS] Step 5/5: FAILED — failsafe returned insufficient output (${failsafeDetail})`);
+    _failStep(input.sessionId, "synth_failsafe");
   } catch (err: unknown) {
     errors.push(`Failsafe failed: ${errMsg(err)}`);
     breachCascade.push(`step5: Failsafe exception: ${errMsg(err)}`);

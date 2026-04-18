@@ -453,36 +453,104 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               )}
             </div>
           ) : synthesizing ? (
-            <div className="flex flex-col items-center justify-center flex-1 gap-3 text-center px-4" data-testid="synthesis-placeholder">
-              <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.20)" }}>
-                <Loader2 className="w-5 h-5 animate-spin" style={{ color: "rgba(0,229,255,0.90)" }} />
-              </div>
-              <span className="text-[13px] font-semibold tracking-wide" style={{ color: "rgba(0,229,255,0.92)" }}>
-                Synthesizing Final Analysis
-              </span>
-              <span className="text-[11px] font-mono max-w-[320px] leading-relaxed" style={{ color: "rgba(255,255,255,0.45)" }}>
-                Multi-phase reasoning is complete. The system is now compiling the validated final answer.
-              </span>
-              <div className="flex flex-col gap-1.5 mt-1">
-                {[
-                  ["Reasoning complete", true],
-                  ["Integrity check complete", true],
-                  ["Final synthesis in progress", false],
-                ].map(([label, done]) => (
-                  <div key={label as string} className="flex items-center gap-2 text-[11px] font-mono" style={{ color: done ? "rgba(0,229,255,0.65)" : "rgba(0,229,255,0.90)" }}>
-                    {done ? <CheckCircle2 className="w-3 h-3" /> : <Loader2 className="w-3 h-3 animate-spin" />}
-                    {label as string}
+            (() => {
+              const steps = status?.synthesisProgressSteps ?? [];
+              const completedSteps = steps.filter(s => s.status === "complete").length;
+              const failedSteps = steps.filter(s => s.status === "failed").length;
+              const runningStep = steps.find(s => s.status === "running");
+              const elapsedSyn = steps.length > 0
+                ? Math.floor((Date.now() - Math.min(...steps.map(s => s.startedAt))) / 1000)
+                : elapsedSeconds;
+              const longWait = elapsedSyn > 180;
+              return (
+                <div className="flex flex-col items-center justify-start flex-1 gap-3 text-center px-4 pt-4" data-testid="synthesis-placeholder">
+                  <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.20)" }}>
+                    <Loader2 className="w-5 h-5 animate-spin" style={{ color: "rgba(0,229,255,0.90)" }} />
                   </div>
-                ))}
-              </div>
-              <span className="text-[10px] font-mono mt-1" style={{ color: "rgba(255,255,255,0.25)" }}>
-                {typeof etaSecs === "number" && Number.isFinite(etaSecs) && etaSecs > 5
-                  ? `~${fmtTime(etaSecs)} remaining. The result will appear automatically.`
-                  : etaSecs === "imminent"
-                  ? "Any moment… The result will appear automatically."
-                  : "Usually under 1 minute. The result will appear automatically."}
-              </span>
-            </div>
+                  <span className="text-[13px] font-semibold tracking-wide" style={{ color: "rgba(0,229,255,0.92)" }} data-testid="synthesis-heading">
+                    Synthesizing Final Analysis
+                  </span>
+                  <span className="text-[11px] font-mono max-w-[320px] leading-relaxed" style={{ color: "rgba(255,255,255,0.45)" }}>
+                    {steps.length === 0
+                      ? "Multi-phase reasoning is complete. Compiling the validated final answer."
+                      : runningStep
+                        ? `Currently: ${runningStep.name.toLowerCase()}.`
+                        : "Finishing the validated final answer."}
+                  </span>
+                  {steps.length > 0 ? (
+                    <div className="flex flex-col gap-1 mt-1 w-full max-w-[360px] text-left" data-testid="synthesis-step-list">
+                      {steps.map((step) => {
+                        const isDone = step.status === "complete";
+                        const isFailed = step.status === "failed";
+                        const isRunning = step.status === "running";
+                        const color = isFailed
+                          ? "rgba(248,113,113,0.85)"
+                          : isDone
+                            ? "rgba(0,229,255,0.55)"
+                            : "rgba(0,229,255,0.95)";
+                        const Icon = isFailed ? AlertCircle : isDone ? CheckCircle2 : Loader2;
+                        return (
+                          <div
+                            key={step.id}
+                            className="flex items-start gap-2 text-[11px] font-mono leading-snug"
+                            style={{ color }}
+                            data-testid={`synthesis-step-${step.id}`}
+                          >
+                            <Icon className={`w-3 h-3 mt-0.5 shrink-0 ${isRunning ? "animate-spin" : ""}`} />
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span>{step.name}</span>
+                                {step.count && (
+                                  <span className="text-[10px]" style={{ color: "rgba(255,255,255,0.35)" }}>
+                                    {step.count.current}/{step.count.total}
+                                  </span>
+                                )}
+                              </div>
+                              {step.sanitizedSummary && (isDone || isFailed) && (
+                                <div className="text-[10px] mt-0.5" style={{ color: "rgba(255,255,255,0.30)" }}>
+                                  {step.sanitizedSummary}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-1.5 mt-1">
+                      <div className="flex items-center gap-2 text-[11px] font-mono" style={{ color: "rgba(0,229,255,0.65)" }}>
+                        <CheckCircle2 className="w-3 h-3" />
+                        Reasoning complete
+                      </div>
+                      <div className="flex items-center gap-2 text-[11px] font-mono" style={{ color: "rgba(0,229,255,0.90)" }}>
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                        Final synthesis starting
+                      </div>
+                    </div>
+                  )}
+                  <span className="text-[10px] font-mono mt-1" style={{ color: "rgba(255,255,255,0.25)" }} data-testid="synthesis-progress-meta">
+                    {steps.length > 0
+                      ? `${completedSteps} of ${steps.length} step${steps.length === 1 ? "" : "s"} complete${failedSteps > 0 ? ` · ${failedSteps} retried` : ""}`
+                      : typeof etaSecs === "number" && Number.isFinite(etaSecs) && etaSecs > 5
+                        ? `~${fmtTime(etaSecs)} remaining. The result will appear automatically.`
+                        : etaSecs === "imminent"
+                          ? "Any moment… The result will appear automatically."
+                          : "Usually under 1 minute. The result will appear automatically."}
+                  </span>
+                  {longWait && (
+                    <span
+                      className="text-[10px] font-mono mt-1 max-w-[340px] leading-relaxed"
+                      style={{ color: "rgba(245,158,11,0.70)" }}
+                      data-testid="synthesis-long-wait-notice"
+                    >
+                      {runningStep
+                        ? `Still working on "${runningStep.name.toLowerCase()}". Complex prompts can take a few extra minutes — the page will update on its own.`
+                        : "Synthesis is taking longer than usual. Complex prompts can take a few extra minutes — the page will update on its own."}
+                    </span>
+                  )}
+                </div>
+              );
+            })()
           ) : status?.protocolComplete && status?.protocolOutput ? (
             (() => {
               const completedReport = buildFullRunReport({ sessionId, userInput, status, runState });

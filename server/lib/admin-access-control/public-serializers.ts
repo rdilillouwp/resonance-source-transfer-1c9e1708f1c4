@@ -152,6 +152,8 @@ const SESSION_STATUS_ALLOWED_KEYS = new Set([
   "emergencyFallbackLabel",
   "synthesisRetryCount",
   "synthesisRetryOutcome",
+  // Task #757: live, sanitized synthesis substep progress for non-admin users
+  "synthesisProgressSteps",
 ]);
 
 const OBJECTIVE_SCORES_ALLOWED_KEYS = new Set([

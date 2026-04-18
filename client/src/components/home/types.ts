@@ -261,6 +261,17 @@ export interface StructureBlock {
   timestamp: number;
 }
 
+// Task #757 — sanitized synthesis substep for live progress UI
+export interface SynthesisProgressStep {
+  id: string;
+  name: string;
+  status: "running" | "complete" | "failed";
+  sanitizedSummary?: string;
+  count?: { current: number; total: number };
+  startedAt: number;
+  completedAt?: number;
+}
+
 export interface PublicStatus {
   status: "running" | "completed" | "completed_with_errors" | "hardlocked" | "hardlocked_reviewable" | "cancelled" | "knowledge_gap" | "failed" | "awaiting_clarification";
   // Task #681: clarification pause fields
@@ -292,6 +303,8 @@ export interface PublicStatus {
   serverStartedAt?: number;
   serverCompletedAt?: number | null;
   structureBlocks?: StructureBlock[];
+  // Task #757 — sanitized live synthesis substeps
+  synthesisProgressSteps?: SynthesisProgressStep[];
   complexityWarning?: string | null;
   outputStatus?: "delivered" | "withheld" | "missing" | "partial" | "failed_structural" | null;
   deliveryState?: "delivered" | "withheld" | "missing" | "partial" | "failed_structural" | null;

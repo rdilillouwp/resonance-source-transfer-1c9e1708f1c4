@@ -30,6 +30,7 @@ import { advanceSession } from "./lib/runtime/phase-controller";
 import { getHardWithholdState } from "./lib/runtime/hard-withhold-utils";
 import { resolveFinalPublicAnswer as resolveFinalPublicAnswerV2, detectRefusal } from "./lib/runtime/final-answer-resolver";
 import { extractInvariantStructure, getStructureBlocks, lockAllBlocks, scheduleCleanup, setInteractionSignal, getInteractionSignal } from "./lib/runtime/structure-stream";
+import { getSynthesisProgress, lockSynthesisProgress, scheduleSynthesisProgressCleanup } from "./lib/runtime/synthesis-progress";
 import { testTimingStore } from "./lib/runtime/test-mode-executor";
 const activeAdminTestRuns = new Set<string>();
 import { logSessionEvent, logTelemetryEvent } from "./lib/runtime/audit-logger";
@@ -14885,6 +14886,7 @@ Be specific about content differences, not process details. Do not mention inter
         autoCorrectionNote: wasAutoCorrected && !isAdmin ? "Input interpreted and structured automatically" : null,
         selfCorrectionReport: wasAutoCorrected && isAdmin ? selfCorrectionInfo : null,
         structureBlocks: getStructureBlocks(sessionId),
+        synthesisProgressSteps: getSynthesisProgress(sessionId),
         remainingPhaseIds: status === "running" ? (() => {
           const completedIds = new Set(passedPhases.map(pe => pe.phaseId));
           return sessionPhaseRoute.filter(id => !completedIds.has(id));
@@ -15038,6 +15040,8 @@ Be specific about content differences, not process details. Do not mention inter
       if (statusIsTerminal) {
         lockAllBlocks(sessionId);
         scheduleCleanup(sessionId);
+        lockSynthesisProgress(sessionId);
+        scheduleSynthesisProgressCleanup(sessionId);
       }
 
       if (isAdmin) {
