@@ -95,6 +95,7 @@ The application employs a two-tier role system (User and Admin) with distinct Pu
     - **Synthesis Isolation Harness**: Tools for independent testing and auditing of the synthesis engine.
     - **Live Structure Stream**: Second output channel for invariant structural insights.
     - **Reward System**: Grants bonus uses on invite codes.
+    - **Live Input Telemetry Aggregation**: Admin Insights → "Live Input" tab aggregates `live_input_telemetry` rows in `audit_logs` over a selectable window (24h/7d/30d/90d) via `GET /api/admin/live-input-telemetry`. A "session" is identified by `session_id` when present, otherwise by audit row id. **Edit-Away Rate** = sessions with a `flags_edited_away` event after a `flags_seen` event, divided by total flagged sessions. **Submit-Anyway Rate** = sessions with a `submitted_with_flags` event after a `flags_seen` event, divided by total flagged sessions. Category totals/averages sum the `flagCounts.{contradictions,assumptions,missingContext}` payload across `flags_seen` events. Raw rows are exportable as CSV via `?format=csv`.
 
 ## External Dependencies
 - **Database**: PostgreSQL

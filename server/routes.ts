@@ -12089,6 +12089,131 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
     }
   });
 
+  // --- ADMIN: aggregate live-input-telemetry to expose edit-vs-submit behavior ---
+  // See replit.md "Live Input Telemetry Aggregation" for the metric definitions.
+  app.get("/api/admin/live-input-telemetry", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+
+      const fromParam = typeof req.query.from === "string" ? req.query.from : undefined;
+      const toParam = typeof req.query.to === "string" ? req.query.to : undefined;
+      const format = typeof req.query.format === "string" ? req.query.format.toLowerCase() : "json";
+      const fromDate = fromParam ? new Date(fromParam) : new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      const toDate = toParam ? new Date(toParam) : new Date();
+      if (isNaN(fromDate.getTime()) || isNaN(toDate.getTime())) {
+        return res.status(400).json({ error: "Invalid date format for 'from' or 'to' parameter" });
+      }
+
+      const rowsResult = await db.execute(sql`
+        SELECT id, session_id, details, created_at
+        FROM audit_logs
+        WHERE action = 'live_input_telemetry'
+          AND created_at >= ${fromDate} AND created_at <= ${toDate}
+        ORDER BY created_at ASC
+      `);
+      const rows = rowsResult.rows as Array<{
+        id: number; session_id: number | null;
+        details: { event?: string; flagCounts?: { contradictions?: number; assumptions?: number; missingContext?: number }; timestamp?: number } | null;
+        created_at: Date;
+      }>;
+
+      type Event = "flags_seen" | "flags_edited_away" | "submitted_with_flags" | "submitted_without_flags";
+      const validEvents = new Set<Event>(["flags_seen", "flags_edited_away", "submitted_with_flags", "submitted_without_flags"]);
+
+      const eventCounts: Record<Event, number> = {
+        flags_seen: 0, flags_edited_away: 0, submitted_with_flags: 0, submitted_without_flags: 0,
+      };
+      const sessionsWithEvent: Record<Event, Set<string>> = {
+        flags_seen: new Set(), flags_edited_away: new Set(),
+        submitted_with_flags: new Set(), submitted_without_flags: new Set(),
+      };
+      const flagSums = { contradictions: 0, assumptions: 0, missingContext: 0 };
+      let flagSeenSamples = 0;
+
+      for (const r of rows) {
+        const ev = r.details?.event as Event | undefined;
+        if (!ev || !validEvents.has(ev)) continue;
+        eventCounts[ev]++;
+        // Group by session_id when present, otherwise by row id so anonymous rows still count once.
+        const key = r.session_id != null ? `s:${r.session_id}` : `r:${r.id}`;
+        sessionsWithEvent[ev].add(key);
+        if (ev === "flags_seen" && r.details?.flagCounts) {
+          const fc = r.details.flagCounts;
+          flagSums.contradictions += Number(fc.contradictions) || 0;
+          flagSums.assumptions += Number(fc.assumptions) || 0;
+          flagSums.missingContext += Number(fc.missingContext) || 0;
+          flagSeenSamples++;
+        }
+      }
+
+      const flaggedSessions = sessionsWithEvent.flags_seen.size;
+      const editedAwaySessions = new Set(
+        [...sessionsWithEvent.flags_edited_away].filter(k => sessionsWithEvent.flags_seen.has(k))
+      ).size;
+      const submittedWithFlagsSessions = new Set(
+        [...sessionsWithEvent.submitted_with_flags].filter(k => sessionsWithEvent.flags_seen.has(k))
+      ).size;
+      const submittedWithoutFlagsSessions = new Set(
+        [...sessionsWithEvent.submitted_without_flags].filter(k => sessionsWithEvent.flags_seen.has(k))
+      ).size;
+
+      const safeRate = (n: number, d: number) => d > 0 ? Math.round((n / d) * 1000) / 10 : 0;
+
+      const summary = {
+        windowFrom: fromDate.toISOString(),
+        windowTo: toDate.toISOString(),
+        totalEvents: rows.length,
+        eventCounts,
+        flaggedSessions,
+        editedAwaySessions,
+        submittedWithFlagsSessions,
+        submittedWithoutFlagsSessions,
+        editAwayRatePct: safeRate(editedAwaySessions, flaggedSessions),
+        submitAnywayRatePct: safeRate(submittedWithFlagsSessions, flaggedSessions),
+        flagCategoryTotals: flagSums,
+        flagCategoryAverages: flagSeenSamples > 0 ? {
+          contradictions: Math.round((flagSums.contradictions / flagSeenSamples) * 100) / 100,
+          assumptions: Math.round((flagSums.assumptions / flagSeenSamples) * 100) / 100,
+          missingContext: Math.round((flagSums.missingContext / flagSeenSamples) * 100) / 100,
+        } : { contradictions: 0, assumptions: 0, missingContext: 0 },
+      };
+
+      if (format === "csv") {
+        const escape = (v: unknown) => {
+          if (v === null || v === undefined) return "";
+          const s = String(v);
+          return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+        };
+        const header = ["id", "created_at", "session_id", "event", "contradictions", "assumptions", "missing_context"];
+        const lines = [header.join(",")];
+        for (const r of rows) {
+          const ev = r.details?.event ?? "";
+          const fc = r.details?.flagCounts ?? {};
+          lines.push([
+            r.id,
+            new Date(r.created_at).toISOString(),
+            r.session_id ?? "",
+            ev,
+            Number(fc.contradictions) || 0,
+            Number(fc.assumptions) || 0,
+            Number(fc.missingContext) || 0,
+          ].map(escape).join(","));
+        }
+        res.setHeader("Content-Type", "text/csv; charset=utf-8");
+        res.setHeader(
+          "Content-Disposition",
+          `attachment; filename="live-input-telemetry-${fromDate.toISOString().slice(0, 10)}-to-${toDate.toISOString().slice(0, 10)}.csv"`
+        );
+        return res.send(lines.join("\n"));
+      }
+
+      return res.json({ summary, rows });
+    } catch (err: any) {
+      logApiError(req, err, "admin-live-input-telemetry");
+      return res.status(500).json({ error: "Failed to aggregate live-input telemetry" });
+    }
+  });
+
   // --- PRE-SCAN (detect contradictions/ambiguity before execution) ---
   app.post("/api/public/pre-scan", async (req, res) => {
     try {

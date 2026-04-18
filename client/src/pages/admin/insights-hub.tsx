@@ -3,7 +3,7 @@ import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { WolfPageHeader, EmbeddedProvider } from "@/components/wolf-page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { TrendingUp, Search, MessageCircle, Brain, Users, Shield, CheckCircle2, XCircle, ExternalLink, Loader2, Copy } from "lucide-react";
+import { TrendingUp, Search, MessageCircle, Brain, Users, Shield, CheckCircle2, XCircle, ExternalLink, Loader2, Copy, Activity } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 
@@ -12,6 +12,7 @@ import ForensicAudit from "@/pages/admin/forensic-audit";
 import ExplainIt from "@/pages/admin/explain-it";
 import MemoryDashboard from "@/pages/admin/memory-dashboard";
 import AdminEvaluations from "@/pages/admin/evaluations";
+import LiveInputTelemetryPanel from "@/pages/admin/live-input-telemetry";
 
 const TABS = [
   { value: "analytics", label: "Analytics", icon: TrendingUp },
@@ -19,6 +20,7 @@ const TABS = [
   { value: "summary", label: "Summary", icon: MessageCircle },
   { value: "memory", label: "Memory", icon: Brain },
   { value: "evaluations", label: "Evaluations", icon: Users },
+  { value: "live-input", label: "Live Input", icon: Activity },
   { value: "certificates", label: "Certificates", icon: Shield },
 ] as const;
 
@@ -30,6 +32,7 @@ const TAB_HASH_MAP: Record<string, TabValue> = {
   summary: "summary",
   memory: "memory",
   evaluations: "evaluations",
+  "live-input": "live-input",
   certificates: "certificates",
 };
 
@@ -115,6 +118,9 @@ export default function InsightsHub() {
           </TabsContent>
           <TabsContent value="evaluations" className="mt-6">
             <AdminEvaluations embedded />
+          </TabsContent>
+          <TabsContent value="live-input" className="mt-6">
+            <LiveInputTelemetryPanel />
           </TabsContent>
           <TabsContent value="certificates" className="mt-6">
             <CertificatesPanel />
