@@ -202,3 +202,32 @@ export interface PublicResponse {
   whatWouldChangeThisAnswer?: string[];
   whatINeedFromYouNext?: string[];
 }
+
+// ---------------------------------------------------------------------------
+// Narration sidebar (task #755)
+// ---------------------------------------------------------------------------
+
+export type NarrationKind =
+  | "pre_scan"
+  | "self_correction"
+  | "inevitability"
+  | "constraint_extraction"
+  | "evidence_grounding"
+  | "phase_skipped"
+  | "fallback"
+  | "confidence_backing";
+
+export interface NarrationEntry {
+  id: string;
+  kind: NarrationKind;
+  phase: string | null;
+  summary: string;
+  detail: string | null;
+  timestamp: string;
+  // Optional public-facing fields per task #755 spec.
+  // `evidence` carries short user-safe excerpts (e.g. citation snippets,
+  // dominant constraint name); `count` carries a relevant integer (e.g.
+  // number of contradictions resolved, depth-escalation level reached).
+  evidence?: string[] | null;
+  count?: number | null;
+}

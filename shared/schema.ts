@@ -1604,6 +1604,7 @@ export const decisionCertificates = pgTable("decision_certificates", {
   v2Output: text("v2_output").notNull(),
   validationResults: json("validation_results").notNull(),
   timestampChain: json("timestamp_chain").notNull(),
+  publicNarration: json("public_narration"),
   generatedAt: timestamp("generated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 

@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Shield, CheckCircle2, XCircle, Loader2, Hash, FileCheck, Code } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PatentNoticeFooter } from "@/components/patent-notice";
+import { NarrationSidebar } from "@/components/shared/narration-sidebar";
+import type { NarrationEntry } from "@shared/canonical-types";
 
 export default function VerifyPage() {
   const [sessionId, setSessionId] = useState("");
@@ -10,6 +12,7 @@ export default function VerifyPage() {
   const [verifyState, setVerifyState] = useState<"idle" | "loading" | "valid" | "invalid">("idle");
   const [verifyDetails, setVerifyDetails] = useState<string | null>(null);
   const [proofMeta, setProofMeta] = useState<{ runId?: string; protocolVersion?: string; proofVersion?: number; steps?: number } | null>(null);
+  const [narration, setNarration] = useState<NarrationEntry[]>([]);
 
   const runVerification = async (proofData: { chain: any; rootHash: string; steps: any[]; proofVersion?: number }, meta?: { runId?: string; protocolVersion?: string }) => {
     const verifyRes = await fetch("/v1/verify", {
@@ -40,11 +43,37 @@ export default function VerifyPage() {
     setVerifyState("loading");
     setVerifyDetails(null);
     setProofMeta(null);
+    setNarration([]);
 
     const rawId = sessionId.trim();
     const numericId = rawId.startsWith("RUN-") ? rawId.replace("RUN-", "").replace(/^0+/, "") : rawId;
 
     try {
+      // Task #755: fetch the canonical narration alongside the proof verification.
+      // Try the verification-id endpoint first (works for opaque verification IDs),
+      // then fall back to the session-view endpoint when the user typed a session ID.
+      // Decision is made on a local variable, not React state, to avoid staleness.
+      try {
+        let resolved: NarrationEntry[] = [];
+        const verRes = await fetch(`/verify/${encodeURIComponent(rawId)}`);
+        if (verRes.ok) {
+          const verData = await verRes.json();
+          if (Array.isArray(verData?.narration) && verData.narration.length > 0) {
+            resolved = verData.narration as NarrationEntry[];
+          }
+        }
+        if (resolved.length === 0) {
+          const viewRes = await fetch(`/api/public/session/${numericId}/view`);
+          if (viewRes.ok) {
+            const viewData = await viewRes.json();
+            if (Array.isArray(viewData?.narration)) {
+              resolved = viewData.narration as NarrationEntry[];
+            }
+          }
+        }
+        if (resolved.length > 0) setNarration(resolved);
+      } catch { /* narration is best-effort */ }
+
       const res = await fetch(`/api/public/session/${numericId}/proof-payload`);
       if (!res.ok) {
         setVerifyState("invalid");
@@ -271,6 +300,10 @@ export default function VerifyPage() {
               )}
             </div>
           </div>
+        )}
+
+        {verifyState === "valid" && narration.length > 0 && (
+          <NarrationSidebar entries={narration} />
         )}
 
         <div className="text-center pt-8">

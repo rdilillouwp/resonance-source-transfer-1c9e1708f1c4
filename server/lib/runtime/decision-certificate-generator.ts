@@ -2,6 +2,9 @@ import { createHash } from "crypto";
 import { storage } from "../../storage";
 import type { DecisionState } from "./decision-state";
 import type { DecisionCertificate } from "@shared/schema";
+import type { NarrationEntry } from "@shared/canonical-types";
+import { buildNarrationEntries } from "./narration-builder";
+import { sanitizeNarrationEntries } from "@shared/public-mappings";
 
 export interface CertificateTimestampChain {
   sessionCreated: string;
@@ -42,12 +45,18 @@ function buildHashChain(
   v2Output: string,
   validationResults: Record<string, { valid: boolean; errorCount: number; warningCount: number }>,
   timestampChain: CertificateTimestampChain,
+  publicNarration: NarrationEntry[] | null = null,
 ): string {
   const step1 = sha256(String(sessionId) + inputHash + JSON.stringify(constraintSelectionSnapshot));
   const step2 = sha256(step1 + JSON.stringify(validatedFields));
   const step3 = sha256(step2 + sha256(v2Output));
   const step4 = sha256(step3 + JSON.stringify(validationResults));
   const step5 = sha256(step4 + JSON.stringify(timestampChain));
+  // Back-compat: only fold narration into the chain when present (existing
+  // certificates were written with publicNarration === null and must still verify).
+  if (publicNarration && publicNarration.length > 0) {
+    return sha256(step5 + JSON.stringify(publicNarration));
+  }
   return step5;
 }
 
@@ -157,6 +166,11 @@ export async function generateDecisionCertificate(
       certificateGenerated: now,
     };
 
+    const publicNarration = sanitizeNarrationEntries(
+      buildNarrationEntries(session, logs, { admin: false }),
+      session.routeProfile,
+    );
+
     const certificateHash = buildHashChain(
       sessionId,
       inputHash,
@@ -165,6 +179,7 @@ export async function generateDecisionCertificate(
       v2Output,
       validationResults,
       timestampChain,
+      publicNarration,
     );
 
     const certificate = await storage.createDecisionCertificate({
@@ -176,6 +191,7 @@ export async function generateDecisionCertificate(
       v2Output,
       validationResults,
       timestampChain,
+      publicNarration,
     });
 
     console.log(`[CERTIFICATE] Session ${sessionId}: Certificate generated (hash=${certificateHash.slice(0, 16)}...)`);
@@ -264,6 +280,7 @@ export function verifyCertificateIntegrity(certificate: DecisionCertificate): bo
     certificate.v2Output,
     certificate.validationResults as Record<string, { valid: boolean; errorCount: number; warningCount: number }>,
     certificate.timestampChain as CertificateTimestampChain,
+    (certificate.publicNarration as NarrationEntry[] | null) ?? null,
   );
   return recomputedHash === certificate.certificateHash;
 }
@@ -280,6 +297,11 @@ export function renderCertificateHtml(certificate: DecisionCertificate): string 
     const color = result.valid ? "#22c55e" : "#ef4444";
     return `<tr><td style="padding:6px 12px;border-bottom:1px solid #333;">${name}</td><td style="padding:6px 12px;border-bottom:1px solid #333;color:${color};font-weight:600;">${status}</td><td style="padding:6px 12px;border-bottom:1px solid #333;">${result.errorCount} errors, ${result.warningCount} warnings</td></tr>`;
   }).join("");
+
+  const narration = (certificate.publicNarration as NarrationEntry[] | null) ?? [];
+  const narrationRows = narration.map(n =>
+    `<tr><td style="padding:6px 12px;border-bottom:1px solid #333;">${escapeHtml(n.kind)}</td><td style="padding:6px 12px;border-bottom:1px solid #333;">${escapeHtml(n.summary)}</td></tr>`
+  ).join("");
 
   const eliminationRows = cs.eliminations.map(e =>
     `<tr><td style="padding:6px 12px;border-bottom:1px solid #333;">Round ${e.round}</td><td style="padding:6px 12px;border-bottom:1px solid #333;">${escapeHtml(e.winner)}</td><td style="padding:6px 12px;border-bottom:1px solid #333;">${escapeHtml(e.loser)}</td><td style="padding:6px 12px;border-bottom:1px solid #333;">${escapeHtml(e.reason)}</td></tr>`
@@ -352,6 +374,11 @@ export function renderCertificateHtml(certificate: DecisionCertificate): string 
     <table><thead><tr><th>Validator</th><th>Status</th><th>Details</th></tr></thead><tbody>${validatorRows}</tbody></table>
   </div>
 
+  ${narration.length > 0 ? `<div class="section">
+    <h2>Reasoning Narration</h2>
+    <table><thead><tr><th>Kind</th><th>Summary</th></tr></thead><tbody>${narrationRows}</tbody></table>
+  </div>` : ""}
+
   <div class="section">
     <h2>Integrity</h2>
     <div class="meta">
@@ -408,6 +435,10 @@ export function renderCertificateHtml(certificate: DecisionCertificate): string 
 export function renderCertificateHtmlPublic(certificate: DecisionCertificate): string {
   const tc = certificate.timestampChain as CertificateTimestampChain;
   const verified = verifyCertificateIntegrity(certificate);
+  const pubNarration = (certificate.publicNarration as NarrationEntry[] | null) ?? [];
+  const pubNarrationRows = pubNarration.map(n =>
+    `<tr><td style="padding:6px 12px;border-bottom:1px solid #333;">${escapeHtml(n.kind)}</td><td style="padding:6px 12px;border-bottom:1px solid #333;">${escapeHtml(n.summary)}</td></tr>`
+  ).join("");
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -449,6 +480,11 @@ export function renderCertificateHtmlPublic(certificate: DecisionCertificate): s
     <h2>Decision Output</h2>
     <div class="output-block">${escapeHtml(certificate.v2Output)}</div>
   </div>
+
+  ${pubNarration.length > 0 ? `<div class="section">
+    <h2>Reasoning Narration</h2>
+    <table><thead><tr><th>Kind</th><th>Summary</th></tr></thead><tbody>${pubNarrationRows}</tbody></table>
+  </div>` : ""}
 
   <div class="section">
     <h2>Integrity</h2>

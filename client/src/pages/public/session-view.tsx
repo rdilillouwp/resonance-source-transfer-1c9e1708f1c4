@@ -16,6 +16,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { PhaseTimelineStrip, CertificationSeal, AtAGlanceBar, ConfidenceSeal, UncertaintySection, ScopeConstraintsBanner, ContradictionFlagsPanel } from "@/components/shared/session-result-components";
+import { NarrationSidebar } from "@/components/shared/narration-sidebar";
+import type { NarrationEntry } from "@shared/canonical-types";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { buildProtocolOutputSections, buildExportTraceLines, triggerTextDownload, toAsciiSafe } from "@/lib/export-utils";
 import { DiffPanel } from "@/components/diff-panel";
@@ -178,6 +180,8 @@ interface PublicSessionViewData {
   phaseCompletionRatio?: number | null;
   passedPhaseCount?: number | null;
   totalRoutePhases?: number | null;
+  // Task #755: narration sidebar
+  narration?: NarrationEntry[] | null;
 }
 
 interface ParsedBlock {
@@ -2899,6 +2903,9 @@ export default function SessionView() {
             {effectiveData.selfCorrectionReport && (
               <SelfCorrectionReportPanel report={effectiveData.selfCorrectionReport} />
             )}
+
+            <NarrationSidebar entries={effectiveData.narration} />
+
 
             {effectiveData.status === "completed" && effectiveData.protocolOutput && (
               <DecisionBrief brief={briefData} confidence={effectiveData.trustSignals?.confidenceLevel} />

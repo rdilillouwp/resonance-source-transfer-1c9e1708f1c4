@@ -1,3 +1,5 @@
+import type { NarrationEntry } from "./canonical-types";
+
 export const ROUTE_PROFILE_LABELS: Record<string, string> = {
   full: "Comprehensive Analysis",
   analysis: "Analysis Route",
@@ -114,6 +116,55 @@ export function sanitizeSelfCorrectionReport(report: {
     correctionApplied: sanitizeRecoveryReason(report.recoveryReason),
     correctionChangedOutcome: report.correctionChangedOutcome,
   };
+}
+
+// Internal identifiers/markers that should never appear in user-facing summaries.
+// We replace them with neutral phrasing so producer phrasing cannot accidentally
+// leak run-IDs, internal phase codes, file paths, or stack frames.
+const INTERNAL_LEAK_PATTERNS: Array<{ re: RegExp; replacement: string }> = [
+  { re: /run[_-]?id\s*[:=]\s*[\w-]+/gi, replacement: "run id [redacted]" },
+  { re: /session[_-]?id\s*[:=]\s*\d+/gi, replacement: "session [redacted]" },
+  { re: /\b[a-f0-9]{32,}\b/gi, replacement: "[hash]" },
+  { re: /\bP\d{2,}_[A-Z_]+\b/g, replacement: "internal phase" },
+  { re: /(\/[\w.-]+){2,}\.[a-z]{1,4}/g, replacement: "[file]" },
+  { re: /\bat\s+\w+\s+\([^)]+:\d+:\d+\)/g, replacement: "[stack]" },
+];
+
+function sanitizeSummary(s: string): string {
+  let out = typeof s === "string" ? s : "";
+  for (const { re, replacement } of INTERNAL_LEAK_PATTERNS) {
+    out = out.replace(re, replacement);
+  }
+  out = out.replace(/\s+/g, " ").trim();
+  if (out.length > 280) out = out.slice(0, 280) + "…";
+  return out;
+}
+
+function sanitizeEvidence(items: string[] | null | undefined): string[] | null {
+  if (!Array.isArray(items)) return null;
+  const cleaned = items
+    .filter((x): x is string => typeof x === "string")
+    .map((x) => sanitizeSummary(x))
+    .filter((x) => x.length > 0)
+    .slice(0, 5);
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+export function sanitizeNarrationEntries(
+  entries: NarrationEntry[] | null | undefined,
+  sessionRouteProfile?: string | null,
+): NarrationEntry[] {
+  if (!Array.isArray(entries)) return [];
+  return entries.map((e) => ({
+    id: e.id,
+    kind: e.kind,
+    phase: e.phase ? sanitizePhaseId(e.phase, sessionRouteProfile || undefined) : null,
+    summary: sanitizeSummary(e.summary),
+    detail: null,
+    timestamp: e.timestamp,
+    evidence: sanitizeEvidence(e.evidence),
+    count: typeof e.count === "number" && Number.isFinite(e.count) ? e.count : null,
+  }));
 }
 
 export function sanitizeSessionForPublic<T extends Record<string, any>>(session: T): T {

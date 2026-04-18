@@ -44,7 +44,8 @@ import { callModel, resolveAdminApiKey, getAdminIntegratedProviders, getDefaultM
 import { injectRetrospectiveFailure, precomputeInjectionSignatures, type FailureCode } from "./lib/runtime/failure-hardening-engine";
 import { createHash, randomUUID } from "crypto";
 import { sanitizeProtocolOutput } from "./lib/output-sanitizer";
-import { sanitizeRouteProfile, sanitizeRecoveryReason, sanitizeSelfCorrectionReport, sanitizeSessionForPublic, sanitizePhaseId, sanitizeDisplayMode } from "@shared/public-mappings";
+import { sanitizeRouteProfile, sanitizeRecoveryReason, sanitizeSelfCorrectionReport, sanitizeSessionForPublic, sanitizePhaseId, sanitizeDisplayMode, sanitizeNarrationEntries } from "@shared/public-mappings";
+import { buildNarrationEntries, recordRuntimeNarration } from "./lib/runtime/narration-builder";
 import { adminCacheHeaders, publicErrorNormalization, publicResponseLeakGuard } from "./lib/admin-access-control/middleware";
 import { getLastHealthResult, checkSchemaHealth } from "./lib/schema-health";
 import { compressOutput, detectDisplayMode, isValidDisplayMode, type DisplayMode } from "./lib/runtime/output-compression-engine";
@@ -1289,6 +1290,22 @@ async function runSequentialLoop(
         }
 
         console.log(`[SEQ-CONSTRAINT] Session ${sessionId}: Selection complete — dominant="${selectionResult.constraintSelection.dominant?.slice(0, 60)}", candidates=${selectionResult.constraintSelection.candidates.length}, rounds=${selectionResult.constraintSelection.eliminations.length}`);
+
+        // Task #755: emit narration for constraint extraction outcome
+        await recordRuntimeNarration(sessionId, {
+          id: `constraint_extraction_${Date.now()}`,
+          kind: "constraint_extraction",
+          phase: null,
+          summary: selectionResult.constraintSelection.dominant
+            ? `Identified the dominant constraint guiding this decision.`
+            : `Considered constraints but no single one dominated.`,
+          detail: null,
+          timestamp: new Date().toISOString(),
+          evidence: selectionResult.constraintSelection.dominant
+            ? [selectionResult.constraintSelection.dominant.slice(0, 120)]
+            : null,
+          count: selectionResult.constraintSelection.candidates.length,
+        });
 
         if (csPsychOutputs.length > 0 && updatedState.constraintSelection && !updatedState.constraintSelection.reselectionTriggered) {
           const psychResult = await runPsychBoundaryGate(
@@ -12776,6 +12793,23 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           const { PHASE_FAMILY_REGISTRY } = await import("./lib/runtime/decision-route-authority");
           const inevitabilityEval = await evaluateDecisionInevitability(input, decisionRouteAuth.classification);
 
+          // Task #755: emit narration for the inevitability evaluation outcome.
+          await recordRuntimeNarration(session.id, {
+            id: `inevitability_${Date.now()}`,
+            kind: "inevitability",
+            phase: null,
+            summary: inevitabilityEval.decisionInevitable
+              ? `Decision treated as inevitable: ${inevitabilityEval.inevitabilityReason}.`
+              : `Decision is not inevitable yet${inevitabilityEval.ambiguityReason ? `: ${inevitabilityEval.ambiguityReason}` : "."}`,
+            detail: null,
+            timestamp: new Date().toISOString(),
+            evidence: Object.entries(inevitabilityEval.criteria)
+              .filter(([, v]) => v === true)
+              .map(([k]) => k)
+              .slice(0, 5),
+            count: Object.values(inevitabilityEval.criteria).filter(Boolean).length,
+          });
+
           const overrideResult = applyDecisionExecutionOverride(inevitabilityEval, phaseRoute);
           let directDecisionPathUsed = false;
 
@@ -12881,6 +12915,30 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         const selfCorrectionResult = runSelfCorrection(input, analysisType, detected.complexityTier);
 
         await logSelfCorrectionEvent(session.id, selfCorrectionResult);
+        // Task #755: emit narration for self-correction outcome
+        if (selfCorrectionResult.executionPath === "AUTO_CORRECTED_EXECUTION") {
+          await recordRuntimeNarration(session.id, {
+            id: `self_correction_${Date.now()}`,
+            kind: "self_correction",
+            phase: null,
+            summary: `Auto-corrected the input before execution: ${selfCorrectionResult.recoveryReason || "scaffold added"}.`,
+            detail: null,
+            timestamp: new Date().toISOString(),
+            evidence: selfCorrectionResult.missingElements?.slice(0, 3) ?? null,
+            count: selfCorrectionResult.missingElements?.length ?? null,
+          });
+        } else if (selfCorrectionResult.executionPath === "BLOCKED_UNRECOVERABLE") {
+          await recordRuntimeNarration(session.id, {
+            id: `self_correction_blocked_${Date.now()}`,
+            kind: "self_correction",
+            phase: null,
+            summary: `Input was blocked as unrecoverable: ${selfCorrectionResult.blockReason || "could not be repaired"}.`,
+            detail: null,
+            timestamp: new Date().toISOString(),
+            evidence: null,
+            count: null,
+          });
+        }
 
         if (selfCorrectionResult.executionPath === "BLOCKED_UNRECOVERABLE") {
           const blockMsg = selfCorrectionResult.blockReason || "Input could not be recovered for analysis.";
@@ -15485,12 +15543,30 @@ Be specific about content differences, not process details. Do not mention inter
         totalRoutePhases: (aiData.totalRoutePhases as number | null) ?? null,
         // Task #685: expose clarification record for the session view notice
         ...(clarificationRecord ? { clarificationRecord } : {}),
+        // Task #755: narration sidebar — surface the work the system did (pre-scan,
+        // self-correction, inevitability, constraints, evidence, skips, fallbacks,
+        // confidence backing). Admins see the unsanitized narration with details.
+        narration: (() => {
+          try {
+            return buildNarrationEntries(session, logs, { admin: isAdminViewer });
+          } catch (e) {
+            console.warn(`[NARRATION] build failed for session ${sessionId}:`, e);
+            return [];
+          }
+        })(),
       };
 
       if (isAdminViewer) {
         res.json(responsePayload);
       } else {
         const sanitized = sanitizeSessionForPublic(responsePayload);
+        // Task #755: sanitize narration entries (strip `detail`, public phase names).
+        if (Array.isArray((sanitized as Record<string, unknown>).narration)) {
+          (sanitized as Record<string, unknown>).narration = sanitizeNarrationEntries(
+            (sanitized as Record<string, unknown>).narration as Parameters<typeof sanitizeNarrationEntries>[0],
+            session.routeProfile,
+          );
+        }
         res.json(serializeSessionViewForPublic(sanitized, isAdminRaw));
       }
     } catch (err: any) {
@@ -15639,6 +15715,24 @@ Be specific about content differences, not process details. Do not mention inter
         }),
       };
 
+      // Public narration: prefer the certificate's hashed copy when available;
+      // fall back to recomputing from session state.
+      let verifyNarration: unknown[] = [];
+      try {
+        const verifyCert = await storage.getDecisionCertificateBySession(matchedSession.id);
+        if (verifyCert?.publicNarration) {
+          verifyNarration = verifyCert.publicNarration as unknown[];
+        } else {
+          const verifyLogs = await storage.getAuditLogs(matchedSession.id);
+          verifyNarration = sanitizeNarrationEntries(
+            buildNarrationEntries(matchedSession, verifyLogs, { admin: false }),
+            matchedSession.routeProfile,
+          );
+        }
+      } catch (narrErr) {
+        console.warn(`[PUBLIC-VERIFY] Narration build failed for session ${matchedSession.id}:`, narrErr);
+      }
+
       return res.json({
         verified: true,
         sessionId: matchedSession.id,
@@ -15650,6 +15744,7 @@ Be specific about content differences, not process details. Do not mention inter
         routeProfile: matchedSession.routeProfile || "full",
         createdAt: matchedSession.createdAt.toISOString(),
         proofChainSummary: proofSummary,
+        narration: verifyNarration,
       });
     } catch (err: any) {
       console.error("[PUBLIC] Error in certificate verification:", err);
@@ -15683,6 +15778,7 @@ Be specific about content differences, not process details. Do not mention inter
         certificateHash: cert.certificateHash,
         generatedAt: new Date(cert.generatedAt).toISOString(),
         integrityStatus: integrityValid ? "INTACT" : "TAMPERED",
+        narration: (cert.publicNarration as unknown[]) ?? [],
       });
     } catch (err: any) {
       console.error("[CERT-VERIFY] Error:", err);
