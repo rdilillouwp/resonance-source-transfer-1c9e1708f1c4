@@ -57,6 +57,10 @@ args = "stress-13"
 task = "workflow.run"
 args = "verify-migrations"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "test:contracts"
+
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -84,34 +88,34 @@ isValidation = true
 name = "test:canonical"
 author = "agent"
 
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npx vitest run tests/delivery-gate.test.ts"
-
 [workflows.workflow.metadata]
 outputType = "console"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npx vitest run --config vitest.unit.config.ts tests/unit/delivery-gate.test.ts"
 
 [[workflows.workflow]]
 name = "test"
 author = "agent"
 
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npm test"
-
 [workflows.workflow.metadata]
 outputType = "console"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npx vitest run --config vitest.config.ts"
 
 [[workflows.workflow]]
 name = "test:unit"
 author = "agent"
 
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npx vitest run tests/prompt-suite.test.ts"
-
 [workflows.workflow.metadata]
 outputType = "console"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npx vitest run --config vitest.unit.config.ts"
 
 [[workflows.workflow]]
 name = "stress-13"
@@ -134,6 +138,28 @@ args = "npx tsx scripts/verify-migrations.ts"
 
 [workflows.workflow.metadata]
 isValidation = true
+
+[[workflows.workflow]]
+name = "test:contracts"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npx vitest run --config vitest.contracts.config.ts"
+
+[workflows.workflow.metadata]
+outputType = "console"
+
+[[workflows.workflow]]
+name = "test:integration"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npx vitest run --config vitest.integration.config.ts"
+
+[workflows.workflow.metadata]
+outputType = "console"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]

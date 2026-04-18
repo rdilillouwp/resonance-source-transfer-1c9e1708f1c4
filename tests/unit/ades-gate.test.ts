@@ -17,17 +17,17 @@
 
 import { vi, describe, it, expect, beforeEach } from "vitest";
 
-vi.mock("../server/lib/runtime/providers", () => ({
+vi.mock("../../server/lib/runtime/providers", () => ({
   callModel: vi.fn(),
   resolveAdminApiKey: vi.fn(),
   getAdminIntegratedProviders: vi.fn(() => []),
 }));
 
-vi.mock("../server/lib/runtime/audit-logger", () => ({
+vi.mock("../../server/lib/runtime/audit-logger", () => ({
   logSessionEvent: vi.fn().mockResolvedValue(undefined),
 }));
 
-import type { AdesDecisionSpace } from "../server/lib/runtime/absolute-decision-enforcer";
+import type { AdesDecisionSpace } from "../../server/lib/runtime/absolute-decision-enforcer";
 import {
   runAdesEnforcement,
   deterministicFallbackParser,
@@ -36,9 +36,9 @@ import {
   clearDecisionSpaceCache,
   normalizeActionLabel,
   ADES_HARD_FAIL_CAP,
-} from "../server/lib/runtime/absolute-decision-enforcer";
-import { callModel } from "../server/lib/runtime/providers";
-import { logSessionEvent } from "../server/lib/runtime/audit-logger";
+} from "../../server/lib/runtime/absolute-decision-enforcer";
+import { callModel } from "../../server/lib/runtime/providers";
+import { logSessionEvent } from "../../server/lib/runtime/audit-logger";
 
 const mockCallModel = callModel as unknown as ReturnType<typeof vi.fn>;
 const mockLogSessionEvent = logSessionEvent as unknown as ReturnType<typeof vi.fn>;

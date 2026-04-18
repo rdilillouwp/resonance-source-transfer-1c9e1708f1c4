@@ -2,10 +2,10 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import express from "express";
 import { createServer, type Server } from "http";
 import supertest from "supertest";
-import { registerRoutes } from "../routes";
+import { registerRoutes } from "../../server/routes";
 import type { AuditLog, PaypalWebhookEvent } from "../../shared/schema";
 
-vi.mock("../lib/paypal-service", async (importOriginal) => {
+vi.mock("../../server/lib/paypal-service", async (importOriginal) => {
   const original = await importOriginal<typeof import("../lib/paypal-service")>();
   return {
     ...original,

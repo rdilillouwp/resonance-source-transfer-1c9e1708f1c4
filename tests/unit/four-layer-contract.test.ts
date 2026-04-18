@@ -5,7 +5,7 @@ import {
   normalizeTerminalSessionStatus,
   writeCanonicalTerminalStatus,
   type LayerPresence,
-} from "../server/lib/runtime/four-layer-contract";
+} from "../../server/lib/runtime/four-layer-contract";
 
 const allMissing: LayerPresence = {
   layer1Present: false,

@@ -21,7 +21,7 @@ import {
   resolveRouteFamily,
   INSTITUTIONAL_PHRASE_REWRITES,
   FILLER_PHRASE_PATTERNS,
-} from "../server/lib/runtime/final-language-sharpening";
+} from "../../server/lib/runtime/final-language-sharpening";
 
 const STRONG_DECISION_BODY = `<!-- BLOCK_EXECUTIVE_BRIEF -->
 Do not accept the offer. The compensation gap is the dominant driver and

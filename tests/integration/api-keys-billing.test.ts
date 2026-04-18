@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { storage } from "../storage";
+import { storage } from "../../server/storage";
 import crypto from "crypto";
 
 describe("API Key Management", () => {

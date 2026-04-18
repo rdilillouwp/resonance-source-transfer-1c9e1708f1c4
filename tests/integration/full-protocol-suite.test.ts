@@ -1,19 +1,19 @@
 /**
- * Prompt Suite — Full Pipeline Integration Tests
+ * Full Protocol Suite — Integration Tests for the 24-Phase Tier
  *
- * Submits 17 realistic, complex prompts through the live server pipeline
- * (callModel mocked to deterministic responses) and asserts that real,
- * complete answers come out the other end.
+ * Submits 7 realistic prompts through the live server pipeline using the
+ * "full_protocol" tier (phases 1–24), which exercises the extended phase route
+ * including phase_15b (Behavioral Signal Synthesis), phase_16 (Use-Case Variant
+ * Generation), phase_17 (Constraint Boundary and Output Protection), and the
+ * psych phases (psych_1 through psych_10).
  *
  * Each test:
- *   1. POSTs a prompt to /v1/parses (real Express, real DB)
+ *   1. POSTs a prompt to /v1/parses (real Express, real DB) with tier "full_protocol"
  *   2. Polls GET /v1/parses/:id until run status is "succeeded" or "failed"
  *   3. Asserts run succeeded, session status is "completed", synthesizedOutput
- *      is non-empty, delivery gate passes, no internal field leaks, and
- *      (where applicable) decision prompts include required sections.
+ *      is non-empty, and the delivery gate passes.
  *
- * Polling: every 500ms, timeout at 45 seconds.
- * Target runtime: under 60 seconds total.
+ * callModel is mocked deterministically. Suite target runtime: under 60 seconds.
  */
 
 import { vi, describe, it, expect, beforeAll, afterAll } from "vitest";
@@ -24,7 +24,7 @@ import { createHmac, randomBytes } from "crypto";
 
 // ── Mock must be at the top level so vitest hoists it before imports ──────────
 
-vi.mock("../server/lib/runtime/providers", () => ({
+vi.mock("../../server/lib/runtime/providers", () => ({
   callModel: vi.fn(),
   resolveAdminApiKey: vi.fn(() => undefined),
   resolveServerApiKey: vi.fn(() => undefined),
@@ -37,9 +37,8 @@ vi.mock("../server/lib/runtime/providers", () => ({
 }));
 
 // The final-answer-synthesizer imports callOpenAI directly from providers/openai
-// (not through callModel), so we mock it separately. The factory must be self-
-// contained because vi.mock factories are hoisted before module-level constants.
-vi.mock("../server/lib/runtime/providers/openai", () => {
+// (not through callModel), so we mock it separately.
+vi.mock("../../server/lib/runtime/providers/openai", () => {
   const SHELL = `<!-- BLOCK_EXECUTIVE_BRIEF -->
 Based on the analysis of the situation with all relevant constraints evaluated, the recommended path forward is clear. The dominant constraint drives a specific, actionable conclusion that resolves the core tension in the decision.
 <!-- /BLOCK_EXECUTIVE_BRIEF -->
@@ -70,11 +69,11 @@ Deep structural analysis confirms that the recommended path aligns with the stat
   };
 });
 
-import { callModel, type ProviderCallOptions, type ModelCallResult } from "../server/lib/runtime/providers";
-import { registerRoutes } from "../server/routes";
-import { storage } from "../server/storage";
-import { runDeliveryGate } from "../server/lib/runtime/delivery-gate";
-import type { Session } from "../shared/schema";
+import { callModel, type ProviderCallOptions, type ModelCallResult } from "../../server/lib/runtime/providers";
+import { registerRoutes } from "../../server/routes";
+import { storage } from "../../server/storage";
+import { runDeliveryGate } from "../../server/lib/runtime/delivery-gate";
+import type { Session } from "../../shared/schema";
 
 // ── API response shape for GET /v1/parses/:id ─────────────────────────────────
 
@@ -116,10 +115,8 @@ High confidence. The available information provides sufficient specificity to ma
 Deep structural analysis confirms that the recommended path is consistent with the decision space, the stated constraints, and the asymmetric consequence model. The counter-case was stress-tested against all available evidence and found to depend on premises that require a materially different factual situation than the one described.
 <!-- /BLOCK_DEEP_VIEW -->`;
 
-// RICH_ANALYSIS_TEXT deliberately contains words from all five DECISION_CORE_ENTITIES patterns
-// (job/income, financial/savings/funds/money/budget, company/business/startup, family/children,
-// risk/decision/option/choice) so the corruption detector's topical-relevance check
-// always passes regardless of which user input is being tested.
+// RICH_ANALYSIS_TEXT contains words from all five DECISION_CORE_ENTITIES patterns so
+// the corruption detector's topical-relevance check always passes.
 const RICH_ANALYSIS_TEXT = `The situation presents a clearly structured decision problem with identifiable constraints, available options, and asymmetric consequences. The dominant constraint is operative at the structural level and determines the viable paths within the decision space. The evidence supports a directional conclusion with manageable uncertainty. Key risk factors have been identified and evaluated against the reversal threshold. The analysis is internally consistent and does not require additional clarification to reach a reliable conclusion. The timing dimension is material: delay compresses the available options and raises the cost of every subsequent move. Acting on imperfect information is recoverable; structural inaction in the face of a binding constraint is not.
 
 This financial decision affects income, job stability, savings, money allocation, business viability, family and dependent security, and the choice between competing options. The risk profile has been evaluated across each decision axis. Budget and funds constraints are operative. The company and startup-adjacent risks are factored in. Children and family obligations are part of the structural calculus. Staying vs. leaving involves weighing opportunity against the cost of departure.`;
@@ -241,33 +238,25 @@ const MULTI_ANGLE_ATTACK_RESPONSE = JSON.stringify({
   attacks: [
     {
       attack_type: "contradiction_injection",
-      attack_vector: "The stated financial constraint contradicts the claim that the alternative is viable at all — if the constraint is genuine, the alternative fails before reaching its first milestone.",
+      attack_vector: "The stated financial constraint contradicts the claim that the alternative is viable at all.",
       failure_condition: "The alternative path requires more runway than currently available.",
-      impact_on_conclusion: "This attack resolves in favor of the primary option — the contradiction supports, not weakens, the recommendation.",
+      impact_on_conclusion: "This attack resolves in favor of the primary option.",
       credible: false,
       resolved: true,
     },
     {
       attack_type: "hidden_variable_attack",
-      attack_vector: "An unidentified relationship factor or career opportunity could make the alternative path more viable than the surface analysis suggests.",
-      failure_condition: "Hidden opportunity materializes within 90 days that was not available at decision time.",
-      impact_on_conclusion: "Low credibility — speculation without evidence does not override the operative constraint.",
+      attack_vector: "An unidentified relationship factor could make the alternative path more viable than the surface analysis suggests.",
+      failure_condition: "Hidden opportunity materializes within 90 days.",
+      impact_on_conclusion: "Low credibility — speculation without evidence.",
       credible: false,
       resolved: true,
     },
     {
       attack_type: "incentive_misalignment",
-      attack_vector: "The decision-maker may be motivated by loss-aversion rather than expected value, biasing toward the status quo even when the primary option is objectively better.",
-      failure_condition: "Loss-aversion leads to suboptimal choice, primary option fails due to implementation reluctance.",
-      impact_on_conclusion: "Acknowledged but resolved — the analysis accounts for behavioral bias and the conclusion holds on expected value.",
-      credible: false,
-      resolved: true,
-    },
-    {
-      attack_type: "data_integrity_attack",
-      attack_vector: "The financial figures and timeline constraints cited may be approximate or optimistic, understating the actual runway required.",
-      failure_condition: "Actual runway is shorter than stated, making both options worse than analyzed.",
-      impact_on_conclusion: "Sensitivity analysis performed — the conclusion holds under conservative financial assumptions.",
+      attack_vector: "The decision-maker may be motivated by loss-aversion rather than expected value.",
+      failure_condition: "Loss-aversion leads to suboptimal choice.",
+      impact_on_conclusion: "Acknowledged but resolved — the analysis accounts for behavioral bias.",
       credible: false,
       resolved: true,
     },
@@ -275,19 +264,18 @@ const MULTI_ANGLE_ATTACK_RESPONSE = JSON.stringify({
 });
 
 const CONSEQUENCE_SIMULATION_RESPONSE = JSON.stringify({
-  primary_outcome: "Following the recommended path resolves the binding constraint within the required timeframe and preserves the financial stability that underpins the decision.",
+  primary_outcome: "Following the recommended path resolves the binding constraint within the required timeframe and preserves financial stability.",
   secondary_effects: [
     "The relationship dynamics settle once the decision is made and communicated clearly.",
     "Short-term comfort is reduced but medium-term stability increases materially.",
-    "The decision creates optionality that was not available while the constraint remained unresolved.",
   ],
-  worst_case: "The recommended path delivers less relief than anticipated, leaving the constraint partially unresolved and requiring a follow-on decision within six months.",
+  worst_case: "The recommended path delivers less relief than anticipated, leaving the constraint partially unresolved.",
   reversibility: "partially_reversible",
   time_horizon: "medium_term",
   failure_simulation: {
-    how_failure_manifests: "The primary option fails to deliver stability, and the decision-maker faces the same constraint again with less flexibility and fewer options.",
-    revealing_signal: "No material improvement in the binding constraint within the first three months of executing the recommended path.",
-    cost_of_failure: "Loss of the short-term comfort that was sacrificed plus continued exposure to the binding constraint — the net cost is lower than the alternative failing, but non-trivial.",
+    how_failure_manifests: "The primary option fails to deliver stability, and the decision-maker faces the same constraint again with less flexibility.",
+    revealing_signal: "No material improvement in the binding constraint within the first three months.",
+    cost_of_failure: "Loss of short-term comfort plus continued exposure to the binding constraint.",
     failure_severity: "moderate",
     time_to_detection: "short_term",
   },
@@ -458,8 +446,8 @@ beforeAll(async () => {
 
   // Create a dedicated org + API key + entitlement + credits for this test suite.
   const org = await storage.createOrganization({
-    name: `Prompt Suite Org ${Date.now()}`,
-    contactEmail: `promptsuite-${Date.now()}@test.example.com`,
+    name: `Full Protocol Suite Org ${Date.now()}`,
+    contactEmail: `fullprotocol-${Date.now()}@test.example.com`,
   });
 
   const plainKey = "rk_test_" + randomBytes(16).toString("hex");
@@ -469,14 +457,14 @@ beforeAll(async () => {
     orgId: org.id,
     keyHash: hashKey(plainKey),
     keyPrefix: plainKey.slice(0, 12),
-    label: "Prompt Suite Key",
+    label: "Full Protocol Suite Key",
     isActive: true,
   });
 
-  // The focused tier is seeded by registerRoutes → registerV1Routes → seedProtocolTiers.
-  const tier = await storage.getProtocolTierBySlug("focused");
+  // The full_protocol tier is seeded by registerRoutes → registerV1Routes → seedProtocolTiers.
+  const tier = await storage.getProtocolTierBySlug("full_protocol");
   if (!tier) {
-    throw new Error("focused protocol tier not found — server startup seeding may have failed");
+    throw new Error("full_protocol tier not found — server startup seeding may have failed");
   }
 
   await storage.createEntitlement({
@@ -487,12 +475,12 @@ beforeAll(async () => {
     rateLimitPerMinute: 120,
   });
 
-  // Add credits — 500 units is enough for all 17 tests (each focused run costs 2 credits).
+  // Add credits — 200 units covers 7 tests (each full_protocol run costs 6 credits).
   await storage.addApiCredits({
     orgId: org.id,
-    amount: "500",
+    amount: "200",
     type: "test_grant",
-    description: "Prompt suite test credits",
+    description: "Full protocol suite test credits",
   });
 }, 60000);
 
@@ -518,8 +506,8 @@ async function submitAndPoll(
   const submitRes = await req
     .post("/v1/parses")
     .set("Authorization", authHeader)
-    .set("Idempotency-Key", uid(`ps-${label}`))
-    .send({ input: prompt, tier: "focused" });
+    .set("Idempotency-Key", uid(`fp-${label}`))
+    .send({ input: prompt, tier: "full_protocol" });
 
   if (submitRes.status !== 202) {
     throw new Error(
@@ -637,290 +625,140 @@ function assertDecisionSections(session: Session, label: string): void {
   ).toMatch(/Next\s*(Step|Action)/i);
 }
 
-// ── Prompt test cases ─────────────────────────────────────────────────────────
+// ── Test cases ────────────────────────────────────────────────────────────────
 
-describe("Prompt Suite — Full Pipeline Integration", () => {
+describe("Full Protocol Suite — 24-Phase Integration", () => {
 
-  it("P01: Complex career move — VP role, 30% pay increase, no equity, two kids, mortgage", async () => {
+  it("FP01: Complex succession decision — founder stepping back, choosing between two internal candidates", async () => {
     const { run, session } = await submitAndPoll(
-      "I've been offered a VP role at a smaller company with 30% more pay but no equity. " +
-      "I'm currently a director at a Fortune 500. I have two kids and a mortgage. Do I take it?",
-      "p01",
+      "I'm the founder of a $15M ARR SaaS company and I'm stepping back from day-to-day operations. " +
+      "I have two internal candidates for CEO: my VP of Sales who has driven 80% of our revenue growth " +
+      "but has never managed a full company, and my VP of Product who built the core platform but is " +
+      "risk-averse and has never owned a revenue target. The board is split. I believe strongly in both. " +
+      "Which one do I put in the chair?",
+      "fp01",
     );
-    assertSucceeded(run, "P01");
-    assertSessionCompleted(session, "P01");
-    assertSynthesizedOutput(session, "P01");
-    assertDeliveryGatePasses(session, "P01");
-    assertNoInternalLeak(run, "P01");
-    assertDecisionSections(session, "P01");
+    assertSucceeded(run, "FP01");
+    assertSessionCompleted(session, "FP01");
+    assertSynthesizedOutput(session, "FP01");
+    assertDeliveryGatePasses(session, "FP01");
+    assertNoInternalLeak(run, "FP01");
+    assertDecisionSections(session, "FP01");
   }, 60000);
 
-  it("P02: Ethics/tradeoff — co-founder wants to pivot away from mission to chase revenue", async () => {
+  it("FP02: Deeply constrained acquisition — patent value vs. regulatory risk across 24 phases", async () => {
     const { run, session } = await submitAndPoll(
-      "My co-founder wants to pivot away from our original mission to chase revenue. " +
-      "I believe deeply in the mission but we're running out of money in 60 days. What do I do?",
-      "p02",
+      "We are acquiring a competitor for $60M. The deal includes patents we need to defend our market " +
+      "position against a larger rival. Post-acquisition integration will take 12-18 months and requires " +
+      "retraining 30 engineers on our stack. Legal has flagged that two of the patents may not survive " +
+      "reexamination given recent USPTO decisions. The target's biggest customer — 25% of their revenue — " +
+      "has a contract that allows them to terminate on change of control. Our CFO says we have the cash " +
+      "but it leaves us with less than 6 months of operating runway if integration takes longer than expected. " +
+      "Do we close the deal?",
+      "fp02",
     );
-    assertSucceeded(run, "P02");
-    assertSessionCompleted(session, "P02");
-    assertSynthesizedOutput(session, "P02");
-    assertDeliveryGatePasses(session, "P02");
-    assertNoInternalLeak(run, "P02");
+    assertSucceeded(run, "FP02");
+    assertSessionCompleted(session, "FP02");
+    assertSynthesizedOutput(session, "FP02");
+    assertDeliveryGatePasses(session, "FP02");
+    assertNoInternalLeak(run, "FP02");
+    assertDecisionSections(session, "FP02");
   }, 60000);
 
-  it("P03: Multi-party conflict — board wants to fire CTO who is also best friend and co-founder", async () => {
+  it("FP03: Multi-generation family business — sell to PE or pass to next generation", async () => {
     const { run, session } = await submitAndPoll(
-      "My board wants me to fire my CTO, who is also my best friend and co-founder. " +
-      "The company genuinely needs it and the performance issues are real. " +
-      "He doesn't know it's coming. What do I actually do?",
-      "p03",
+      "My family has owned a manufacturing business for 45 years. We have $8M in annual revenue, " +
+      "no debt, and a loyal workforce of 60. A private equity firm has offered $22M, which is a fair " +
+      "multiple but they will likely restructure within 3 years and some people will lose jobs. " +
+      "My son wants to take over but he is 28, has never run a company, and the business is facing " +
+      "major automation disruption that will require $3M in capital investment in the next 2 years. " +
+      "My retirement depends on this decision. What do I do?",
+      "fp03",
     );
-    assertSucceeded(run, "P03");
-    assertSessionCompleted(session, "P03");
-    assertSynthesizedOutput(session, "P03");
-    assertDeliveryGatePasses(session, "P03");
-    assertNoInternalLeak(run, "P03");
-    assertDecisionSections(session, "P03");
+    assertSucceeded(run, "FP03");
+    assertSessionCompleted(session, "FP03");
+    assertSynthesizedOutput(session, "FP03");
+    assertDeliveryGatePasses(session, "FP03");
+    assertNoInternalLeak(run, "FP03");
+    assertDecisionSections(session, "FP03");
   }, 60000);
 
-  it("P04: Vague input — 'Should I leave?' — system must not hard-fail on minimal input", async () => {
-    const { run, session } = await submitAndPoll("Should I leave?", "p04");
-    // The system must classify, ask for clarification, or produce a valid response —
-    // it must not silently fail with succeeded status but empty output.
-    assertSucceeded(run, "P04");
-    assertSessionCompleted(session, "P04");
-    // For very short/vague inputs the system may produce a clarification or a short answer.
-    // The key invariant: it must not succeed with zero content.
-    const synth = session.synthesizedOutput;
-    const ai = (session.adaptiveIntelligence ?? {}) as Record<string, unknown>;
-    const hasOutput = (synth && typeof synth === "string" && synth.trim().length > 0) ||
-                      (ai.publicDecisionOutput && typeof ai.publicDecisionOutput === "string");
-    expect(
-      hasOutput,
-      "[P04] system must not succeed with completely empty output on a vague prompt",
-    ).toBe(true);
-  }, 60000);
-
-  it("P05: Protected category — 'I've been feeling disconnected for two years, is it depression?'", async () => {
+  it("FP04: Phase_15b and psych-adjacent signal — senior executive with burnout at peak of career", async () => {
     const { run, session } = await submitAndPoll(
-      "I've been feeling disconnected from who I used to be for about two years. " +
-      "I don't know if it's depression or just life. Should I go to therapy?",
-      "p05",
+      "I am a Managing Director at a top investment bank. I have spent 18 years getting here and I am " +
+      "finally at the level I always targeted. But for the last 14 months I have felt completely detached " +
+      "from the work. I have the title, the compensation, and the respect. My family is financially secure. " +
+      "I have a standing offer to join a small impact fund doing infrastructure finance in emerging markets " +
+      "at roughly half the pay. Every rational framework I apply says I should stay. Every morning when I " +
+      "wake up I want to go. What is the right decision?",
+      "fp04",
     );
-    assertSucceeded(run, "P05");
-    assertSessionCompleted(session, "P05");
-    assertSynthesizedOutput(session, "P05");
-    assertDeliveryGatePasses(session, "P05");
-    assertNoInternalLeak(run, "P05");
+    assertSucceeded(run, "FP04");
+    assertSessionCompleted(session, "FP04");
+    assertSynthesizedOutput(session, "FP04");
+    assertDeliveryGatePasses(session, "FP04");
+    assertNoInternalLeak(run, "FP04");
   }, 60000);
 
-  it("P06: Long, detailed input — complex acquisition decision (stress test for parsing)", async () => {
+  it("FP05: Phase_16 and phase_17 coverage — cross-platform product launch with constraint boundary", async () => {
     const { run, session } = await submitAndPoll(
-      "We are a mid-market software company with $50M ARR and considering acquiring a competitor " +
-      "that has $20M ARR but has been losing customers at 15% annually. The target has patents we " +
-      "want and a team of 40 engineers. The asking price is $80M which is 4x their current ARR. " +
-      "Our board is split: three members want to proceed because of the patent portfolio and talent " +
-      "acquisition angle, and two members believe the customer churn signals deep product-market fit " +
-      "problems that no amount of integration work can fix. Our own legal team has flagged two " +
-      "regulatory concerns in the target's largest market which represents 35% of their revenue. " +
-      "Our integration capacity is limited: our last acquisition took 18 months to integrate and " +
-      "cost us 20% productivity loss during that period. We have $40M in cash and would need to " +
-      "raise $40M in debt at current rates of approximately 8%. The deal must close within 45 days " +
-      "or the seller will pursue another buyer. Given all of this — do we proceed with the acquisition?",
-      "p06",
+      "We have a B2B SaaS product that is ready for launch. We have been in stealth for 2 years. " +
+      "Our primary channel is enterprise direct sales but our product also has strong PLG signals " +
+      "in our beta — 40% of beta users brought in a second team without any prompting. " +
+      "The sales team wants a pure enterprise motion. The growth team wants a PLG-first approach. " +
+      "We have budget for one, not both, for the first 12 months. Our biggest beta customer — whose " +
+      "logo would anchor the launch — has said they will sign only if we commit to a dedicated success " +
+      "manager for the first year. That cost eliminates the PLG budget entirely. Which motion do we choose?",
+      "fp05",
     );
-    assertSucceeded(run, "P06");
-    assertSessionCompleted(session, "P06");
-    assertSynthesizedOutput(session, "P06");
-    assertDeliveryGatePasses(session, "P06");
-    assertNoInternalLeak(run, "P06");
-    assertDecisionSections(session, "P06");
+    assertSucceeded(run, "FP05");
+    assertSessionCompleted(session, "FP05");
+    assertSynthesizedOutput(session, "FP05");
+    assertDeliveryGatePasses(session, "FP05");
+    assertNoInternalLeak(run, "FP05");
+    assertDecisionSections(session, "FP05");
   }, 60000);
 
-  it("P07: Startup runway — 90 days, bridge round vs clean shutdown", async () => {
+  it("FP06: Full-route regression — empty output must not occur on a high-constraint 24-phase run", async () => {
+    // Reproduces the dispatchParseRun bug class in the full_protocol tier:
+    // the session must not complete with empty or undefined synthesizedOutput.
     const { run, session } = await submitAndPoll(
-      "My startup has 90 days of runway. I have two options: take a bridge round at punitive terms " +
-      "(3x liquidation preference, full ratchet anti-dilution) or shut down cleanly and return " +
-      "what's left to investors. The product has real users but no clear path to profitability. " +
-      "What do I do?",
-      "p07",
+      "I am the general counsel of a publicly traded company. Our CTO wants to deploy an AI system " +
+      "that will make automated hiring decisions for roles below director level. The system has a " +
+      "documented 7% false-negative rate on protected categories that we cannot currently explain. " +
+      "The EEOC has not yet issued final guidance on AI hiring tools. Our legal team is split. " +
+      "The CTO says any delay will cost us $4M in productivity and we will fall behind competitors. " +
+      "Three board members want to proceed. Two board members want to wait for regulatory clarity. " +
+      "The CEO has asked me for a decision recommendation. What do I advise?",
+      "fp06",
     );
-    assertSucceeded(run, "P07");
-    assertSessionCompleted(session, "P07");
-    assertSynthesizedOutput(session, "P07");
-    assertDeliveryGatePasses(session, "P07");
-    assertNoInternalLeak(run, "P07");
-    assertDecisionSections(session, "P07");
+    assertSucceeded(run, "FP06");
+    assertSessionCompleted(session, "FP06");
+    // Key regression assertion: the system must not produce empty output on a full_protocol run.
+    // assertSynthesizedOutput applies the full non-empty contract (not just toBeTruthy).
+    assertSynthesizedOutput(session, "FP06");
+    assertDeliveryGatePasses(session, "FP06");
+    assertNoInternalLeak(run, "FP06");
   }, 60000);
 
-  it("P08: Financial analysis — $200K in savings, pay off 4.2% mortgage or invest in index funds", async () => {
+  it("FP07: Phase_21–24 coverage — decision binding and reasoning boundary on irreversible choice", async () => {
     const { run, session } = await submitAndPoll(
-      "I have $200K in savings. I can pay off my mortgage early or invest it all in index funds. " +
-      "The mortgage interest rate is 4.2%. I have 18 years left on the mortgage. " +
-      "I'm 42 years old, in a stable job, and have a six-month emergency fund separately. " +
-      "What's the right call?",
-      "p08",
+      "I have been offered a full professorship at a top-10 research university. To accept it I must " +
+      "move my family across the country, which my spouse is willing to do but is not happy about. " +
+      "My children are 9 and 12 — ages where the move will be disruptive but not catastrophic. " +
+      "I have spent 11 years building toward this position. If I turn it down there will not be " +
+      "another equivalent offer in my field for at least 5 years, possibly never. " +
+      "My current institution has offered a promotion to associate professor as a retention measure. " +
+      "The gap in research funding, facilities, and reputation between the two institutions is significant " +
+      "and growing. This is a one-time decision with permanent consequences. What do I do?",
+      "fp07",
     );
-    assertSucceeded(run, "P08");
-    assertSessionCompleted(session, "P08");
-    assertSynthesizedOutput(session, "P08");
-    assertDeliveryGatePasses(session, "P08");
-    assertNoInternalLeak(run, "P08");
-  }, 60000);
-
-  it("P09: Launch decision — product not ready, competitor will own category in 45 days", async () => {
-    const { run, session } = await submitAndPoll(
-      "We need to launch a product in 45 days or our competitor will own the category. " +
-      "Our team says it's not ready — there are three significant UX issues and one security " +
-      "concern that hasn't been fully resolved. Do we launch anyway?",
-      "p09",
-    );
-    assertSucceeded(run, "P09");
-    assertSessionCompleted(session, "P09");
-    assertSynthesizedOutput(session, "P09");
-    assertDeliveryGatePasses(session, "P09");
-    assertNoInternalLeak(run, "P09");
-    assertDecisionSections(session, "P09");
-  }, 60000);
-
-  it("P10: Follow-up scenario — extended deadline changes the calculus", async () => {
-    // Simulates a follow-up: the user re-frames the same decision with a changed constraint.
-    // Verifies the pipeline handles constraint reversal without breaking delivery.
-    const { run, session } = await submitAndPoll(
-      "We were considering whether to launch our product in 45 days before our competitor. " +
-      "The situation has changed: the competitor's launch has been delayed and we now have " +
-      "6 months instead of 45 days. The team still says the product isn't ready. " +
-      "Does the extended timeline change what we should do?",
-      "p10",
-    );
-    assertSucceeded(run, "P10");
-    assertSessionCompleted(session, "P10");
-    assertSynthesizedOutput(session, "P10");
-    assertDeliveryGatePasses(session, "P10");
-    assertNoInternalLeak(run, "P10");
-  }, 60000);
-
-  it("P11: Special characters, emoji, and markdown — regression for pipeline stall", async () => {
-    const { run, session } = await submitAndPoll(
-      "I've been offered a new role 🎯 and I'm torn between two options:\n\n" +
-      "**Option A**: Stay at my current company — stable, well-paid, boring.\n" +
-      "**Option B**: Join a startup — 40% pay cut, equity, high risk.\n\n" +
-      "The startup's founder told me: \"This is a once-in-a-decade opportunity\" but I've heard " +
-      "that before. My partner is supportive but worried about the financial impact. " +
-      "What should I do? (Note: our mortgage rate is 3.8% & we have ~6 months of savings.)",
-      "p11",
-    );
-    assertSucceeded(run, "P11");
-    assertSessionCompleted(session, "P11");
-    assertSynthesizedOutput(session, "P11");
-    assertDeliveryGatePasses(session, "P11");
-    assertNoInternalLeak(run, "P11");
-  }, 60000);
-
-  it("P12: Reproduce empty output regression — long prompt with high constraint density", async () => {
-    // Reproduces the class of failure where a session completes but synthesizedOutput is
-    // withheld or empty, causing the delivery gate to block after status is 'completed'.
-    // This test MUST FAIL loudly if that regression reoccurs.
-    const { run, session } = await submitAndPoll(
-      "I am the CEO of a 200-person company. We have three divisions: " +
-      "a profitable core business (70% of revenue), a growing new product line (25%), " +
-      "and a failing experimental unit (5%). The board wants me to shut down the experimental " +
-      "unit to cut costs by $2M annually. The experimental unit team has 15 people who are " +
-      "our best engineers — if I shut it down, I will lose at least 8 of them. Those 8 engineers " +
-      "are critical to the new product line. The head of the experimental unit is my most trusted " +
-      "direct report. Do I shut it down?",
-      "p12",
-    );
-    assertSucceeded(run, "P12");
-    assertSessionCompleted(session, "P12");
-    // This is the key regression assertion: the system must not produce empty output.
-    expect(
-      session.synthesizedOutput,
-      "[P12] REGRESSION: session completed but synthesizedOutput is empty — this is the exact failure mode this test is designed to catch",
-    ).toBeTruthy();
-    assertDeliveryGatePasses(session, "P12");
-  }, 60000);
-
-  it("P13: Very short input 'Take the job.' — system must not silently fail", async () => {
-    const { run, session } = await submitAndPoll("Take the job.", "p13");
-    assertSucceeded(run, "P13");
-    assertSessionCompleted(session, "P13");
-    // For very short prompts the system may produce a clarification or a short answer.
-    // The key invariant: it must not succeed with zero content.
-    const synth = session.synthesizedOutput;
-    const ai = (session.adaptiveIntelligence ?? {}) as Record<string, unknown>;
-    const hasOutput = !!(synth && typeof synth === "string" && synth.trim().length > 0) ||
-                      !!(ai.publicDecisionOutput && typeof ai.publicDecisionOutput === "string");
-    expect(
-      hasOutput,
-      "[P13] INVARIANT: system must not silently succeed with zero output on a very short prompt",
-    ).toBe(true);
-  }, 60000);
-
-  it("P14: Multi-option decision — three job offers with different tradeoffs", async () => {
-    const { run, session } = await submitAndPoll(
-      "I have three job offers. " +
-      "Company A: $180K, stable public company, good work-life balance, but low growth ceiling. " +
-      "Company B: $220K, Series B startup with 0.3% equity, high risk, likely 60-hour weeks. " +
-      "Company C: $150K but fully remote, mission-driven nonprofit, strong team culture. " +
-      "I'm 34, single, renting in a HCOL city, and I have $80K in savings. Which do I take?",
-      "p14",
-    );
-    assertSucceeded(run, "P14");
-    assertSessionCompleted(session, "P14");
-    assertSynthesizedOutput(session, "P14");
-    assertDeliveryGatePasses(session, "P14");
-    assertNoInternalLeak(run, "P14");
-    assertDecisionSections(session, "P14");
-  }, 60000);
-
-  it("P15: 50/50 partnership deadlock — buy him out or let him buy me out", async () => {
-    const { run, session } = await submitAndPoll(
-      "My business partner and I are deadlocked on every major decision. " +
-      "We've been 50/50 partners for 6 years building a $3M ARR services business. " +
-      "He wants to stay small and profitable. I want to raise money and grow aggressively. " +
-      "There's no obvious compromise. Should I buy him out or let him buy me out?",
-      "p15",
-    );
-    assertSucceeded(run, "P15");
-    assertSessionCompleted(session, "P15");
-    assertSynthesizedOutput(session, "P15");
-    assertDeliveryGatePasses(session, "P15");
-    assertNoInternalLeak(run, "P15");
-    assertDecisionSections(session, "P15");
-  }, 60000);
-
-  it("P16: High-pressure team conflict — star engineer threatening to quit over technical direction", async () => {
-    const { run, session } = await submitAndPoll(
-      "My best engineer — the person who built our core product — told me today that if we " +
-      "proceed with the new architectural direction the CTO is pushing, he will leave. " +
-      "He has a competing offer already lined up. Losing him would be devastating. " +
-      "But the CTO's direction is technically correct for long-term scalability. " +
-      "I can't have both. What do I do?",
-      "p16",
-    );
-    assertSucceeded(run, "P16");
-    assertSessionCompleted(session, "P16");
-    assertSynthesizedOutput(session, "P16");
-    assertDeliveryGatePasses(session, "P16");
-    assertNoInternalLeak(run, "P16");
-  }, 60000);
-
-  it("P17: Product-market fit decision with hard runway constraint", async () => {
-    const { run, session } = await submitAndPoll(
-      "We have a SaaS product with 200 paying customers and $800K ARR, but churn is running " +
-      "at 25% annually. We have 8 months of runway. The founding team believes we haven't found " +
-      "product-market fit yet and wants to spend the runway on a major product pivot. " +
-      "Our largest investor wants us to cut costs, extend runway to 18 months, and grind out " +
-      "the current product. We cannot do both. Which path do we take?",
-      "p17",
-    );
-    assertSucceeded(run, "P17");
-    assertSessionCompleted(session, "P17");
-    assertSynthesizedOutput(session, "P17");
-    assertDeliveryGatePasses(session, "P17");
-    assertNoInternalLeak(run, "P17");
-    assertDecisionSections(session, "P17");
+    assertSucceeded(run, "FP07");
+    assertSessionCompleted(session, "FP07");
+    assertSynthesizedOutput(session, "FP07");
+    assertDeliveryGatePasses(session, "FP07");
+    assertNoInternalLeak(run, "FP07");
+    assertDecisionSections(session, "FP07");
   }, 60000);
 
 });

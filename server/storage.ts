@@ -89,6 +89,23 @@ benchmarks, benchmarkRuns, benchmarkResults,
 import { eq, desc, asc, and, or, gte, gt, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
 import { isCanonicalCombination, isLegalSessionTransition, NON_TERMINAL_SESSION_STATUSES, type SessionStatus } from "@shared/session-state-machine";
+import { PROTECTED_TERMINAL_STATUSES, NON_TERMINAL_TARGETS } from "./lib/runtime/session-state-guards";
+
+// SQL fragment derived from PROTECTED_TERMINAL_STATUSES so the DB-level
+// guards in updateSessionStatus stay in lock-step with the helper used by
+// tests/contracts/canonical-state-machine.test.ts. Comma-joined quoted list,
+// e.g. `'failed','completed','hardlocked','hardlocked_reviewable','knowledge_gap'`.
+const PROTECTED_TERMINAL_SQL_LIST = sql.raw(
+  Array.from(PROTECTED_TERMINAL_STATUSES).map((s) => `'${s}'`).join(", "),
+);
+// Same idea, minus 'failed' — used by the failed-transition guard which
+// allows failed → failed but blocks failed overwriting another terminal.
+const PROTECTED_TERMINAL_SQL_LIST_NO_FAILED = sql.raw(
+  Array.from(PROTECTED_TERMINAL_STATUSES)
+    .filter((s) => s !== "failed")
+    .map((s) => `'${s}'`)
+    .join(", "),
+);
 
 /**
  * Task #760 — persistence-layer guard.
@@ -892,8 +909,8 @@ export class DatabaseStorage implements IStorage {
 
   async updateSessionStatus(id: number, status: string, phaseIndex?: number, adminOverride: boolean = false, expectedStatus?: string): Promise<Session> {
     return retryQuery(async () => {
-      const terminalStates = new Set(["failed", "completed", "hardlocked", "hardlocked_reviewable", "knowledge_gap"]);
-      const isTerminalTransition = terminalStates.has(status);
+      // Single source of truth: tests/contracts/canonical-state-machine.test.ts pins this.
+      const isTerminalTransition = PROTECTED_TERMINAL_STATUSES.has(status as any);
 
       let terminalFields: Record<string, unknown> = {};
       if (isTerminalTransition) {
@@ -999,14 +1016,12 @@ export class DatabaseStorage implements IStorage {
         return updated;
       }
 
-      const nonTerminalTargets = new Set(["in_progress", "running", "finalizing", "completed_with_errors"]);
-
-      if (!adminOverride && nonTerminalTargets.has(status)) {
+      if (!adminOverride && NON_TERMINAL_TARGETS.has(status)) {
         const [updated] = await db.update(sessions)
           .set(setFields)
           .where(and(
             eq(sessions.id, id),
-            sql`${sessions.status} NOT IN ('failed', 'completed', 'hardlocked', 'hardlocked_reviewable', 'knowledge_gap')`
+            sql`${sessions.status} NOT IN (${PROTECTED_TERMINAL_SQL_LIST})`
           ))
           .returning();
 
@@ -1030,7 +1045,7 @@ export class DatabaseStorage implements IStorage {
           .set(setFields)
           .where(and(
             eq(sessions.id, id),
-            sql`${sessions.status} NOT IN ('completed', 'hardlocked', 'hardlocked_reviewable', 'knowledge_gap')`
+            sql`${sessions.status} NOT IN (${PROTECTED_TERMINAL_SQL_LIST_NO_FAILED})`
           ))
           .returning();
 

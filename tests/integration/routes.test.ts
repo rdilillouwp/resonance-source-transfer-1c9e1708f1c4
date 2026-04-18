@@ -2,8 +2,8 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import express from "express";
 import { createServer, type Server } from "http";
 import supertest from "supertest";
-import { registerRoutes } from "../routes";
-import { storage } from "../storage";
+import { registerRoutes } from "../../server/routes";
+import { storage } from "../../server/storage";
 import { createHmac, randomBytes } from "crypto";
 
 const API_KEY_SECRET = process.env.API_KEY_HMAC_SECRET || "test-secret";

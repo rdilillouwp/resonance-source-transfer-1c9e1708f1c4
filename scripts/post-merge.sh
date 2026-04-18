@@ -6,8 +6,5 @@ npx drizzle-kit push --force
 echo "--- Running typecheck ---"
 npm run check
 
-echo "--- Running fast tests (canonical + unit + server) ---"
-npx vitest run \
-  tests/delivery-gate.test.ts \
-  tests/ades-gate.test.ts \
-  server/__tests__/
+echo "--- Running fast tests (unit + contracts) ---"
+npx vitest run --config vitest.config.ts

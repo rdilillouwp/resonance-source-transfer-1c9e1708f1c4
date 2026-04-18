@@ -27,6 +27,7 @@ import { z } from "zod";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { advanceSession } from "./lib/runtime/phase-controller";
+import { classifyGhostInProgress } from "./lib/runtime/session-state-guards";
 import { getHardWithholdState } from "./lib/runtime/hard-withhold-utils";
 import { resolveFinalPublicAnswer as resolveFinalPublicAnswerV2, detectRefusal } from "./lib/runtime/final-answer-resolver";
 import { extractInvariantStructure, getStructureBlocks, lockAllBlocks, scheduleCleanup, setInteractionSignal, getInteractionSignal } from "./lib/runtime/structure-stream";
@@ -4341,7 +4342,18 @@ export async function registerRoutes(
         if (s.status === "in_progress") {
           // Task #751: read sessions.has_user_input column instead of paginated audit-log scan.
           const hasSessionInput = s.hasUserInput === true;
-          if (!hasSessionInput) {
+          // Task #764: ghost classification predicate is centralized in
+          // server/lib/runtime/session-state-guards.ts and pinned by
+          // tests/unit/ghost-watchdog-predicates.test.ts. Calling the
+          // helper here ensures the production branch and the unit test
+          // share a single source of truth.
+          const earlyKind = classifyGhostInProgress({
+            hasSessionInput,
+            phaseExecutionCount: 0,
+            hasHeartbeat: false,
+            sessionAgeMs: sessionAge,
+          });
+          if (earlyKind === "no_input_recorded") {
             console.warn(`[GHOST-WATCHDOG] Session ${s.id}: No session_input audit log after ${Math.round(sessionAge / 1000)}s — marking failed (no_input_recorded)`);
             await storage.updateSessionStatus(s.id, "failed", 0);
             await storage.createAuditLog({
@@ -4380,7 +4392,14 @@ export async function registerRoutes(
             const logs = await storage.getAuditLogs(s.id, 50);
             const phaseExecs = await storage.getPhaseExecutions(s.id).catch(() => []);
             const hasHeartbeat = logs.some(l => l.action === "phase_heartbeat" || l.action === "heartbeat");
-            if (phaseExecs.length === 0 && !hasHeartbeat) {
+            // Task #764: shared classification predicate (see import above).
+            const stallKind = classifyGhostInProgress({
+              hasSessionInput,
+              phaseExecutionCount: phaseExecs.length,
+              hasHeartbeat,
+              sessionAgeMs: sessionAge,
+            });
+            if (stallKind === "execution_pipeline_stalled") {
               console.warn(`[GHOST-WATCHDOG] Session ${s.id}: Has session_input but no phase executions and no heartbeat after ${Math.round(sessionAge / 1000)}s — marking failed (execution_pipeline_stalled)`);
               await storage.updateSessionStatus(s.id, "failed", 0);
               await storage.createAuditLog({

@@ -11,12 +11,12 @@
  */
 
 import { describe, test, expect, vi } from "vitest";
-import { runDeliveryGate } from "../server/lib/runtime/delivery-gate";
-import { LOCKED_FAILURE_RESPONSE } from "../server/lib/runtime/decision-serializers";
-import { PLAIN_LANGUAGE_WITHHOLD_MESSAGE } from "../server/lib/runtime/ades-containment";
-import { resolveCanonicalFinalPublicAnswer, parseCanonicalShell } from "../server/lib/runtime/phase-controller";
+import { runDeliveryGate } from "../../server/lib/runtime/delivery-gate";
+import { LOCKED_FAILURE_RESPONSE } from "../../server/lib/runtime/decision-serializers";
+import { PLAIN_LANGUAGE_WITHHOLD_MESSAGE } from "../../server/lib/runtime/ades-containment";
+import { resolveCanonicalFinalPublicAnswer, parseCanonicalShell } from "../../server/lib/runtime/phase-controller";
 
-vi.mock("../server/lib/admin-access-control/validators", () => ({
+vi.mock("../../server/lib/admin-access-control/validators", () => ({
   validateNoAdminLeak: (_output: string) => { },
   validatePublicSerializerBoundaryStrict: () => ({ valid: true, errors: [] }),
   validatePublicDecisionAllowlist: () => ({ valid: true, errors: [] }),

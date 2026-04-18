@@ -2,11 +2,11 @@ import { describe, it, expect } from "vitest";
 import {
   deriveCertificationDepth,
   type ReportStateFields,
-} from "../server/lib/runtime/report-state";
+} from "../../server/lib/runtime/report-state";
 import {
   serializeSessionStatusForPublic,
   serializeSessionViewForPublic,
-} from "../server/lib/admin-access-control/public-serializers";
+} from "../../server/lib/admin-access-control/public-serializers";
 
 const certifiedReleased: ReportStateFields = {
   runStatus: "completed",

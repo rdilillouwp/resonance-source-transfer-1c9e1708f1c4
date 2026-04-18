@@ -2,8 +2,8 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import express from "express";
 import { createServer, type Server } from "http";
 import supertest from "supertest";
-import { registerRoutes } from "../routes";
-import { ROUTE_INVENTORY } from "../lib/admin-access-control/route-inventory";
+import { registerRoutes } from "../../server/routes";
+import { ROUTE_INVENTORY } from "../../server/lib/admin-access-control/route-inventory";
 
 let server: Server;
 let request: supertest.Agent;

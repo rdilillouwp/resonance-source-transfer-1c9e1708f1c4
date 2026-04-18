@@ -1,5 +1,5 @@
 import { afterAll, beforeAll } from "vitest";
-import { pool } from "../db";
+import { pool } from "../server/db";
 
 beforeAll(() => {
   if (process.env.NODE_ENV === "production") {

@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import { runDeliveryGate } from "../server/lib/runtime/delivery-gate";
+import { runDeliveryGate } from "../../server/lib/runtime/delivery-gate";
 
 const VALID_SYNTH = "This is a valid synthesized output with sufficient length to pass the gate.";
 

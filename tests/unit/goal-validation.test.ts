@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { classifyGoal } from "../lib/runtime/goal-validation-engine";
+import { classifyGoal } from "../../server/lib/runtime/goal-validation-engine";
 
 describe("Goal Validation Engine", () => {
   describe("INCOMPLETE inputs must not classify as VALID", () => {

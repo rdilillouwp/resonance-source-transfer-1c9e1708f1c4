@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { storage } from "../storage";
+import { storage } from "../../server/storage";
 
 describe("Persistent Rate Limiting", () => {
   beforeAll(async () => {
