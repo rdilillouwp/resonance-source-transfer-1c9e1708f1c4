@@ -36,6 +36,7 @@ import { logSessionEvent, logTelemetryEvent } from "./lib/runtime/audit-logger";
 import { detectSimulatedMemory } from "./lib/runtime/simulated-memory-detector";
 import { seedEfRegistry } from "./lib/runtime/seed-ef-registry";
 import { registerV1Routes, seedProtocolTiers, seedSubscriptionPlans, seedCreditPacks, buildProofChain } from "./v1-routes";
+import { bindGate } from "./lib/background/lifecycle";
 import { runStressTest, stressRunStore, DEFAULT_LIMITS } from "./lib/runtime/efdl-stress-test";
 import { generateImageBuffer } from "./replit_integrations/image/client";
 import { callModel, resolveAdminApiKey, getAdminIntegratedProviders, getDefaultModelForProvider, isRetryableProviderError } from "./lib/runtime/providers";
@@ -3249,7 +3250,7 @@ export function _legacyApplyRouteAdaptation(currentRoute: string[], adaptation: 
   return [...executedPrefix, ...orderedTail];
 }
 
-async function seedDatabase() {
+export async function seedDatabase() {
   const protocolDef = loadProtocolDefinition();
   const protocols = await storage.getProtocols();
   if (protocols.length === 0) {
@@ -3448,6 +3449,8 @@ export async function registerRoutes(
 
   // --- STARTUP: detect restart-interrupted sessions & auto-resume or restore tokens ---
   (async () => {
+    await bindGate;
+    console.log("[BOOT-BG] starting: startup orphan cleanup + interrupted-session recovery");
     const sessionsToAutoResume: { session: Session; input: string; provider: string }[] = [];
     const refundedSessionIds = new Set<number>();
 
@@ -3850,8 +3853,10 @@ export async function registerRoutes(
     }
   }).catch(err => console.error("[STARTUP] Startup IIFE error:", err));
 
-  // --- STARTUP: resume any orphaned sequential_test sessions ---
+  // --- STARTUP: resume any orphaned sequential_test sessions (background-deferred) ---
   (async () => {
+    await bindGate;
+    console.log("[BOOT-BG] starting: orphaned sequential_test resume");
     try {
       await new Promise(r => setTimeout(r, 3000));
       const protocols = await storage.getProtocols();
@@ -3937,18 +3942,23 @@ export async function registerRoutes(
     }
   })().catch(err => console.error("[SEQ] Unhandled error in startup recovery IIFE:", err));
 
-  startPoolHealthCheck(30000);
-  startPoolMetricsLogging(5 * 60 * 1000);
+  // Background-recurring workers: gate behind bindGate so they only begin after
+  // httpServer.listen() succeeds (boot hygiene — task #762).
+  bindGate.then(() => {
+    console.log("[BOOT-BG] starting: pool health-check + metrics workers");
+    startPoolHealthCheck(30000);
+    startPoolMetricsLogging(5 * 60 * 1000);
+  });
 
   // --- PERIODIC: re-run cleanup every 5 minutes for sessions orphaned after startup ---
-  setInterval(() => {
+  bindGate.then(() => setInterval(() => {
     storage.cleanupStaleSessions().catch(err => console.error("[STARTUP] Stale session cleanup error:", err));
     storage.cleanupStaleInviteCodes().catch(err => console.error("[STARTUP] Stale invite code cleanup error:", err));
-  }, 5 * 60 * 1000);
+  }, 5 * 60 * 1000));
 
   // --- PERIODIC: consolidated stuck session watchdog + stall detector (every 90 seconds) ---
   let watchdogInFlight = false;
-  setInterval(async () => {
+  bindGate.then(() => setInterval(async () => {
     if (watchdogInFlight) return;
     watchdogInFlight = true;
     try {
@@ -4264,9 +4274,9 @@ export async function registerRoutes(
     } finally {
       watchdogInFlight = false;
     }
-  }, 90 * 1000);
+  }, 90 * 1000));
 
-  setInterval(async () => {
+  bindGate.then(() => setInterval(async () => {
     try {
       const now = Date.now();
       const ghostCutoff = 30 * 1000;
@@ -4382,7 +4392,7 @@ export async function registerRoutes(
     } catch (err) {
       console.error("[GHOST-WATCHDOG] Ghost session detection error:", err);
     }
-  }, 60 * 1000);
+  }, 60 * 1000));
 
   // --- PROTOCOLS ---
   app.get(api.protocols.list.path, async (req, res) => {
@@ -7057,7 +7067,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
   // --- PERSPECTIVE ANALYSIS ---
   const perspectiveRunStore = new Map<number, { running: boolean; result?: PerspectiveAnalysisResult; error?: string; createdAt: number }>();
 
-  setInterval(() => {
+  bindGate.then(() => setInterval(() => {
     const now = Date.now();
     const TTL_MS = 30 * 60 * 1000;
     const entries = Array.from(perspectiveRunStore.entries());
@@ -7067,7 +7077,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         perspectiveRunStore.delete(key);
       }
     }
-  }, 5 * 60 * 1000);
+  }, 5 * 60 * 1000));
 
   app.post("/api/sessions/:id/perspective-analysis", async (req, res) => {
     try {
@@ -10682,12 +10692,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
   };
   const pendingOrders = new Map<string, PendingOrder>();
 
-  setInterval(() => {
+  bindGate.then(() => setInterval(() => {
     const cutoff = Date.now() - 30 * 60 * 1000;
     for (const [orderId, order] of pendingOrders) {
       if (order.createdAt < cutoff) pendingOrders.delete(orderId);
     }
-  }, 5 * 60 * 1000);
+  }, 5 * 60 * 1000));
 
   // --- PUBLIC PURCHASE CREDITS (CREATE ORDER) ---
   app.post("/api/public/purchase-credits/create-order", async (req, res) => {
@@ -18280,10 +18290,13 @@ Rules:
     }
   });
 
-  seedDatabase().catch(console.error);
-
+  // Note: seedDatabase + seedEfRegistry + seedProtocolTiers + seedSubscriptionPlans
+  // + seedCreditPacks are now awaited in server/index.ts BEFORE the HTTP server
+  // begins accepting traffic (boot hygiene — task #762). Do not re-fire them here.
 
   (async () => {
+    await bindGate;
+    console.log("[BOOT-BG] starting: adaptive-intelligence schema migration check");
     try {
       const { pool } = await import("./db");
       await pool.query(`
@@ -18328,12 +18341,11 @@ Rules:
     }
   })();
 
-  seedEfRegistry().catch(err => console.error("[EFDL] Seed init failed:", err));
-  seedProtocolTiers().catch(err => console.error("[BILLING] Protocol tier seed failed:", err));
-  seedSubscriptionPlans().catch(err => console.error("[BILLING] Subscription plan seed failed:", err));
-  seedCreditPacks().catch(err => console.error("[BILLING] Credit pack seed failed:", err));
+  // (Seeds previously fired here are now awaited in server/index.ts pre-bind — task #762.)
 
   (async () => {
+    await bindGate;
+    console.log("[BOOT-BG] starting: system-evolution hook registration");
     try {
       const { registerSystemEvolutionHook } = await import("./lib/runtime/system-evolution-hook");
       registerSystemEvolutionHook();

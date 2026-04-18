@@ -1,5 +1,8 @@
 import express, { type Request, Response, NextFunction } from "express";
-import { registerRoutes } from "./routes";
+import { registerRoutes, seedDatabase } from "./routes";
+import { seedEfRegistry } from "./lib/runtime/seed-ef-registry";
+import { seedProtocolTiers, seedSubscriptionPlans, seedCreditPacks } from "./v1-routes";
+import { signalBound, bindGate, isServerBound } from "./lib/background/lifecycle";
 import { serveStatic } from "./static";
 import { createServer } from "http";
 import { randomBytes } from "crypto";
@@ -108,6 +111,63 @@ export function log(message: string, source = "express") {
 
   console.log(`${formattedTime} [${source}] ${message}`);
 }
+
+// Boot-hygiene readiness gate (task #762).
+// `bootReady` flips to true only after all required seeds complete. Until then,
+// /healthz/ready returns 503 so load balancers / uptime monitors can defer
+// traffic until the server is actually ready to serve correct data.
+let bootReady = false;
+let bootError: string | null = null;
+const PROCESS_START_TIME = Date.now();
+
+app.get("/healthz/live", (_req, res) => {
+  res.status(200).json({
+    status: "alive",
+    pid: process.pid,
+    uptimeMs: Date.now() - PROCESS_START_TIME,
+  });
+});
+
+app.get("/healthz/ready", async (_req, res) => {
+  if (!bootReady) {
+    return res.status(503).json({
+      status: "not_ready",
+      reason: bootError ?? "seeds_pending",
+      uptimeMs: Date.now() - PROCESS_START_TIME,
+    });
+  }
+  // Strict bound+ready contract: even if seeds completed, do not report ready
+  // until the HTTP listener has actually bound. Defensive — under normal flow
+  // both flip together, but this guards against any ordering regression.
+  if (!isServerBound()) {
+    return res.status(503).json({
+      status: "not_ready",
+      reason: "not_bound",
+      uptimeMs: Date.now() - PROCESS_START_TIME,
+    });
+  }
+  // Verify DB connectivity as part of readiness.
+  try {
+    const { db } = await import("./db");
+    const { sql } = await import("drizzle-orm");
+    await db.execute(sql`SELECT 1`);
+    return res.status(200).json({
+      status: "ready",
+      uptimeMs: Date.now() - PROCESS_START_TIME,
+    });
+  } catch (err) {
+    return res.status(503).json({
+      status: "not_ready",
+      reason: "db_unreachable",
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+});
+
+// Backwards-compatible alias: `/healthz` returns liveness only.
+app.get("/healthz", (_req, res) => {
+  res.status(200).json({ status: "alive" });
+});
 
 app.use((req, res, next) => {
   const start = Date.now();
@@ -230,6 +290,38 @@ app.use((req, res, next) => {
 
   await registerRoutes(httpServer, app);
 
+  // BOOT HYGIENE (task #762):
+  // Await all required seeds BEFORE binding the HTTP listener so a request hitting
+  // /billing/tiers (or any seed-dependent route) between bind and seed-completion
+  // cannot see stale or empty data. If any required seed fails, fail closed:
+  // log and exit non-zero so the deploy / restart loop surfaces the error.
+  const requiredSeeds: Array<{ name: string; run: () => Promise<unknown> }> = [
+    { name: "seedDatabase", run: seedDatabase },
+    { name: "seedEfRegistry", run: seedEfRegistry },
+    { name: "seedProtocolTiers", run: seedProtocolTiers },
+    { name: "seedSubscriptionPlans", run: seedSubscriptionPlans },
+    { name: "seedCreditPacks", run: seedCreditPacks },
+  ];
+  const seedStart = Date.now();
+  console.log(`[BOOT] Running ${requiredSeeds.length} required seed(s) before bind...`);
+  const seedResults = await Promise.allSettled(requiredSeeds.map(s => s.run()));
+  const failures: string[] = [];
+  seedResults.forEach((r, i) => {
+    const seedName = requiredSeeds[i].name;
+    if (r.status === "rejected") {
+      const reason = r.reason instanceof Error ? r.reason.message : String(r.reason);
+      console.error(`[BOOT] FAIL: ${seedName} — ${reason}`);
+      failures.push(`${seedName}: ${reason}`);
+    }
+  });
+  if (failures.length > 0) {
+    bootError = `seed_failure: ${failures.join("; ")}`;
+    console.error(`[BOOT] FATAL: ${failures.length} required seed(s) failed — refusing to bind. Server is failing closed.`);
+    process.exit(1);
+  }
+  bootReady = true;
+  console.log(`[BOOT] All required seeds completed in ${Date.now() - seedStart}ms — awaiting bind.`);
+
   app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
     const message = err.message || "Internal Server Error";
@@ -294,13 +386,22 @@ app.use((req, res, next) => {
     httpServer.listen({ port, host: "0.0.0.0", reusePort: true }, () => {
       httpServer.removeListener("error", onError);
       log(`serving on port ${port}`);
+      // Boot hygiene (task #762): release the background-lifecycle gate now that
+      // the listener is bound. All deferred IIFEs / setIntervals in routes.ts
+      // (orphan cleanup, schema migrations, watchdogs, periodic cleaners) are
+      // awaiting `bindGate` and will start running only at this point —
+      // clearly marked with `[BOOT-BG]` log lines.
+      signalBound();
     });
   };
   startServer(5);
 
   const { storage } = await import("./storage");
 
+  // Background-deferred (post-bind, [BOOT-BG]): verification ID backfill — task #762.
   (async () => {
+    await bindGate;
+    console.log("[BOOT-BG] starting: verification ID backfill");
     try {
       const { db: backfillDb } = await import("./db");
       const { sessions: backfillSessions } = await import("../shared/schema");
@@ -324,7 +425,10 @@ app.use((req, res, next) => {
     }
   })();
 
+  // Background-deferred (post-bind, [BOOT-BG]): stuck-session recovery — task #762.
   (async () => {
+    await bindGate;
+    console.log("[BOOT-BG] starting: stuck-session recovery sweep");
     try {
       const stuckSessions = await storage.detectStuckSessions(5);
       if (stuckSessions.length > 0) {
@@ -394,7 +498,10 @@ app.use((req, res, next) => {
   // Startup integrity scan: verify progressive state and baseline integrity for active sessions.
   // Targets running/finalizing sessions (primary) and recent completed sessions (baseline check).
   // Non-blocking; structured audit log warnings on each detected issue.
+  // Background-deferred (post-bind, [BOOT-BG]) — task #762.
   void (async () => {
+    await bindGate;
+    console.log("[BOOT-BG] starting: startup integrity scan");
     try {
       // Task #739: aggregate per-session integrity findings into a single summary
       // line per issue type to reduce startup log noise while preserving the full
@@ -492,7 +599,11 @@ app.use((req, res, next) => {
     }
   })();
 
-  const rateLimitCleanupInterval = setInterval(async () => {
+  // Background-recurring (post-bind, [BOOT-BG]): rate-limit cleaner — task #762.
+  let rateLimitCleanupInterval: NodeJS.Timeout | null = null;
+  bindGate.then(() => {
+    console.log("[BOOT-BG] starting: rate-limit cleaner (5min interval)");
+    rateLimitCleanupInterval = setInterval(async () => {
     try {
       const cleaned = await storage.cleanupExpiredRateLimits();
       if (cleaned > 0) {
@@ -502,7 +613,8 @@ app.use((req, res, next) => {
       console.error("[rate-limiter] Cleanup error:", err);
     }
   }, 5 * 60_000);
-  rateLimitCleanupInterval.unref();
+    rateLimitCleanupInterval.unref();
+  });
 
   let isShuttingDown = false;
   const shutdown = async (signal: string) => {
