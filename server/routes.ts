@@ -11981,6 +11981,116 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
     }
   });
 
+  // --- LIVE INPUT ANALYZER (debounced, fires while user is typing — sub-1s) ---
+  // Per-key sliding-window rate limiter. In-process is sufficient: this endpoint is cheap-LLM
+  // backed and we only need to defend against denial-of-wallet abuse from a single IP/token.
+  // For the analyzer endpoint we cap at 30 req/min per key.
+  // For telemetry we cap at 60 req/min per key.
+  const liveInputRateBuckets = new Map<string, number[]>();
+  function liveInputRateCheck(key: string, limit: number, windowMs: number): boolean {
+    const now = Date.now();
+    const cutoff = now - windowMs;
+    const arr = liveInputRateBuckets.get(key) ?? [];
+    const recent = arr.filter(t => t > cutoff);
+    if (recent.length >= limit) {
+      liveInputRateBuckets.set(key, recent);
+      return false;
+    }
+    recent.push(now);
+    liveInputRateBuckets.set(key, recent);
+    return true;
+  }
+  // Periodic janitor so the bucket map cannot grow without bound.
+  setInterval(() => {
+    const cutoff = Date.now() - 5 * 60_000;
+    for (const [k, arr] of liveInputRateBuckets) {
+      const trimmed = arr.filter(t => t > cutoff);
+      if (trimmed.length === 0) liveInputRateBuckets.delete(k);
+      else liveInputRateBuckets.set(k, trimmed);
+    }
+  }, 60_000).unref();
+
+  function liveInputRateKey(req: Request): string {
+    const tok = getSessionToken(req);
+    if (tok) return `tok:${tok}`;
+    return `ip:${getClientIp(req)}`;
+  }
+
+  app.post("/api/public/live-input-analyze", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const rateKey = liveInputRateKey(req);
+      if (!liveInputRateCheck(`analyze:${rateKey}`, 30, 60_000)) {
+        return res.status(429).json({ error: "Too many live-input requests. Please slow down." });
+      }
+      const body = (req.body ?? {}) as { input?: unknown };
+      if (typeof body.input !== "string") {
+        return res.status(400).json({ error: "Input must be a string" });
+      }
+      const trimmed = body.input.trim();
+      if (!trimmed) {
+        return res.json({
+          contradictions: [], assumptions: [], missingContext: [],
+          difficultyEstimate: "express", inevitable: false, skipped: true,
+        });
+      }
+      // Hard cap to keep analyzer cheap.
+      const capped = trimmed.slice(0, 4000);
+      const { analyzeLiveInput } = await import("./lib/runtime/live-input-analyzer");
+      const result = await analyzeLiveInput(capped);
+      return res.json({
+        contradictions: result.contradictions,
+        assumptions: result.assumptions,
+        missingContext: result.missingContext,
+        difficultyEstimate: result.difficultyEstimate,
+        inevitable: result.inevitable,
+        durationMs: result.durationMs,
+        skipped: result.skipped,
+      });
+    } catch (err: any) {
+      logApiError(req, err, "live-input-analyze");
+      return res.status(500).json({ error: "Live analyzer failed" });
+    }
+  });
+
+  // --- LIVE INPUT TELEMETRY (track edit-after-flag vs submit-anyway behavior) ---
+  app.post("/api/public/live-input-telemetry", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      if (!liveInputRateCheck(`telemetry:${liveInputRateKey(req)}`, 60, 60_000)) {
+        return res.status(429).json({ error: "Too many telemetry events." });
+      }
+      const body = (req.body ?? {}) as { event?: unknown; flagCounts?: unknown; sessionId?: unknown };
+      const validEvents = new Set(["flags_seen", "flags_edited_away", "submitted_with_flags", "submitted_without_flags"]);
+      if (typeof body.event !== "string" || !validEvents.has(body.event)) {
+        return res.status(400).json({ error: "Invalid event" });
+      }
+      const event = body.event;
+      const numericSessionId = typeof body.sessionId === "number" ? body.sessionId : null;
+      const fc = (body.flagCounts && typeof body.flagCounts === "object" && body.flagCounts !== null)
+        ? body.flagCounts as Record<string, unknown>
+        : {};
+      const safeFlagCounts = {
+        contradictions: Number(fc.contradictions) || 0,
+        assumptions: Number(fc.assumptions) || 0,
+        missingContext: Number(fc.missingContext) || 0,
+      };
+      try {
+        await storage.createAuditLog({
+          sessionId: numericSessionId,
+          action: "live_input_telemetry",
+          details: { event, flagCounts: safeFlagCounts, timestamp: Date.now() },
+        });
+      } catch (e) {
+        console.warn("[LIVE-INPUT-TELEMETRY] audit write failed:", (e instanceof Error ? e.message : String(e)));
+      }
+      return res.json({ ok: true });
+    } catch (err: any) {
+      logApiError(req, err, "live-input-telemetry");
+      return res.status(500).json({ error: "Telemetry failed" });
+    }
+  });
+
   // --- PRE-SCAN (detect contradictions/ambiguity before execution) ---
   app.post("/api/public/pre-scan", async (req, res) => {
     try {
@@ -12009,7 +12119,42 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       if (!(await requireSessionToken(req, res))) return;
 
-      const { input, provider = "openai", userApiKey, inputContentType: userContentType, imageData, analysisType: rawAnalysisType, deviceInfo: rawDeviceInfo, executionMode: rawExecutionMode, interactionSignal: rawInteractionSignal, byokProvider: rawByokProvider, byokApiKey: rawByokApiKey } = req.body;
+      const { input, provider = "openai", userApiKey, inputContentType: userContentType, imageData, analysisType: rawAnalysisType, deviceInfo: rawDeviceInfo, executionMode: rawExecutionMode, interactionSignal: rawInteractionSignal, byokProvider: rawByokProvider, byokApiKey: rawByokApiKey, liveInputFlags: rawLiveInputFlags } = req.body;
+
+      // Live-input pre-submission flags carried from the client analyzer (Task #756).
+      // These are guidance, not gates — they're persisted as an audit event so the run's
+      // narration can echo "we submitted with these N known gaps".
+      const sanitizedLiveInputFlags: {
+        contradictions: Array<{ id: string; text: string }>;
+        assumptions: Array<{ id: string; text: string }>;
+        missingContext: Array<{ id: string; text: string }>;
+        difficultyEstimate?: string;
+      } | null = (() => {
+        if (!rawLiveInputFlags || typeof rawLiveInputFlags !== "object") return null;
+        const flagsRecord = rawLiveInputFlags as Record<string, unknown>;
+        const sanitizeList = (arr: unknown): Array<{ id: string; text: string }> => {
+          if (!Array.isArray(arr)) return [];
+          const out: Array<{ id: string; text: string }> = [];
+          for (let i = 0; i < arr.length && out.length < 3; i++) {
+            const raw = arr[i];
+            if (!raw || typeof raw !== "object") continue;
+            const item = raw as Record<string, unknown>;
+            const text = typeof item.text === "string" ? item.text.slice(0, 200) : "";
+            if (!text.trim()) continue;
+            const id = typeof item.id === "string" && item.id ? item.id.slice(0, 40) : `f${i + 1}`;
+            out.push({ id, text });
+          }
+          return out;
+        };
+        const contradictions = sanitizeList(flagsRecord.contradictions);
+        const assumptions = sanitizeList(flagsRecord.assumptions);
+        const missingContext = sanitizeList(flagsRecord.missingContext);
+        const difficultyEstimate = typeof flagsRecord.difficultyEstimate === "string"
+          ? flagsRecord.difficultyEstimate.slice(0, 20)
+          : undefined;
+        if (contradictions.length === 0 && assumptions.length === 0 && missingContext.length === 0) return null;
+        return { contradictions, assumptions, missingContext, difficultyEstimate };
+      })();
 
       const executionModeUser: "express" | "analyze" | null =
         rawExecutionMode === "express" ? "express" :
@@ -12468,6 +12613,23 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         storage.updateSessionAdaptiveIntelligence(session.id, {
           skipRecords: initialPreSkipRecords,
         }).catch(err => console.error(`[SKIP-RECORDS] Failed to persist initial pre-skip records for session ${session.id}:`, err));
+      }
+
+      // Task #756: Persist live-input pre-submission flags so the run's narration
+      // can echo "we submitted with these N known gaps".
+      if (sanitizedLiveInputFlags) {
+        storage.createAuditLog({
+          sessionId: session.id,
+          action: "live_input_flags_submitted",
+          details: {
+            ...sanitizedLiveInputFlags,
+            counts: {
+              contradictions: sanitizedLiveInputFlags.contradictions.length,
+              assumptions: sanitizedLiveInputFlags.assumptions.length,
+              missingContext: sanitizedLiveInputFlags.missingContext.length,
+            },
+          },
+        }).catch(err => console.warn(`[LIVE-INPUT-FLAGS] audit write failed for session ${session.id}:`, (err instanceof Error ? err.message : String(err))));
       }
 
       // Task #601: Persist domain classification audit metadata to adaptiveIntelligence (no new DB columns).

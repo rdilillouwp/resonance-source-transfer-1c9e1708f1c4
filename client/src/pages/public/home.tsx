@@ -29,6 +29,8 @@ import { PhaseExecutionTimeline, ExecutionProofPanel, ExecutionTracePanel } from
 import { RawPhaseOutputs, SystemModeArtifacts } from "@/components/home/system-mode";
 import { ProviderPanel } from "@/components/home/provider-panel";
 import { CommandInput } from "@/components/home/command-input";
+import { LiveInputPanel } from "@/components/home/live-input-panel";
+import { useLiveInputAnalyzer, reportLiveInputTelemetry } from "@/hooks/use-live-input-analyzer";
 import { RuntimeOverviewSection } from "@/components/home/runtime-overview";
 import { PublicSidebar, NAV_ITEMS } from "@/components/home/public-sidebar";
 import { ReviewGate } from "@/components/home/review-gate";
@@ -288,6 +290,58 @@ export default function PublicHome() {
   const pollingStartTimeRef = useRef<number | null>(null);
   const pollingDeadlineRef = useRef<number>(0);
   const pollingDeadlineHasEtaRef = useRef<boolean>(false);
+  // Task #756: live input analyzer state
+  const liveAnalyzerEnabled = !sessionId && !viewOnly;
+  const liveInput = useLiveInputAnalyzer(input, { enabled: liveAnalyzerEnabled });
+  const liveFlagsSeenRef = useRef<{ contradictions: number; assumptions: number; missingContext: number } | null>(null);
+  useEffect(() => {
+    if (!liveInput.hasFlags) return;
+    const next = {
+      contradictions: liveInput.analysis.contradictions.length,
+      assumptions: liveInput.analysis.assumptions.length,
+      missingContext: liveInput.analysis.missingContext.length,
+    };
+    const prev = liveFlagsSeenRef.current;
+    if (!prev || prev.contradictions !== next.contradictions || prev.assumptions !== next.assumptions || prev.missingContext !== next.missingContext) {
+      liveFlagsSeenRef.current = next;
+      reportLiveInputTelemetry("flags_seen", next);
+    }
+  }, [liveInput.hasFlags, liveInput.analysis]);
+  // Telemetry: user edited the prompt and the flags went away.
+  // Keep `liveFlagsSeenRef` populated so a subsequent submit can still record
+  // "submitted_without_flags" as resolution evidence; use a separate ref to
+  // ensure we only emit `flags_edited_away` once per resolution event.
+  const liveFlagsEditedAwayEmittedRef = useRef(false);
+  useEffect(() => {
+    if (liveInput.hasFlags) {
+      liveFlagsEditedAwayEmittedRef.current = false;
+      return;
+    }
+    if (
+      liveFlagsSeenRef.current &&
+      !liveInput.loading &&
+      input.trim().length > 0 &&
+      !liveFlagsEditedAwayEmittedRef.current
+    ) {
+      liveFlagsEditedAwayEmittedRef.current = true;
+      reportLiveInputTelemetry("flags_edited_away", liveFlagsSeenRef.current);
+    }
+  }, [liveInput.hasFlags, liveInput.loading, input]);
+  const handleInsertClarification = useCallback((flagText: string) => {
+    setInput(prev => {
+      const stripped = flagText.replace(/^(Pattern:\s*)/i, "").trim();
+      const sep = prev.endsWith("\n") || prev.length === 0 ? "" : "\n";
+      return `${prev}${sep}\n[Clarification] ${stripped}: `;
+    });
+    requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLTextAreaElement>('[data-testid="input-subject"]');
+      if (el) {
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      }
+    });
+  }, []);
+
   const [preScanQuestions, setPreScanQuestions] = useState<Array<{ id: string; question: string; category: string }>>([]);
   const [preScanAnswers, setPreScanAnswers] = useState<Record<string, string>>({});
   const [preScanLoading, setPreScanLoading] = useState(false);
@@ -975,6 +1029,26 @@ export default function PublicHome() {
     pollingDeadlineHasEtaRef.current = false;
     const effectiveContentType = contentType === "auto" ? undefined : contentType;
     setLastRunContext({ input: finalInput, provider, userApiKey, inputContentType: effectiveContentType });
+
+    // Task #756: carry the live-input flags into the run so the run can echo them in narration.
+    const liveInputFlagsToSubmit = liveInput.hasFlags ? {
+      contradictions: liveInput.analysis.contradictions,
+      assumptions: liveInput.analysis.assumptions,
+      missingContext: liveInput.analysis.missingContext,
+      difficultyEstimate: liveInput.analysis.difficultyEstimate,
+    } : null;
+    if (liveInputFlagsToSubmit) {
+      reportLiveInputTelemetry("submitted_with_flags", {
+        contradictions: liveInputFlagsToSubmit.contradictions.length,
+        assumptions: liveInputFlagsToSubmit.assumptions.length,
+        missingContext: liveInputFlagsToSubmit.missingContext.length,
+      });
+    } else if (liveFlagsSeenRef.current) {
+      // Saw flags earlier, edited them away, then submitted — count as flags-resolved.
+      reportLiveInputTelemetry("submitted_without_flags", liveFlagsSeenRef.current);
+    }
+    liveFlagsSeenRef.current = null;
+
     try {
       const res = await fetch("/api/public/run", {
         method: "POST",
@@ -993,6 +1067,7 @@ export default function PublicHome() {
           ...(byokComparisonProvider && byokComparisonKeys[byokComparisonProvider]
             ? { byokProvider: byokComparisonProvider, byokApiKey: byokComparisonKeys[byokComparisonProvider] }
             : {}),
+          ...(liveInputFlagsToSubmit ? { liveInputFlags: liveInputFlagsToSubmit } : {}),
           deviceInfo: getDeviceInfo(),
         }),
       });
@@ -1037,6 +1112,7 @@ export default function PublicHome() {
               ...(byokComparisonProvider && byokComparisonKeys[byokComparisonProvider]
                 ? { byokProvider: byokComparisonProvider, byokApiKey: byokComparisonKeys[byokComparisonProvider] }
                 : {}),
+              ...(liveInputFlagsToSubmit ? { liveInputFlags: liveInputFlagsToSubmit } : {}),
               deviceInfo: getDeviceInfo(),
             }),
           });
@@ -1732,6 +1808,14 @@ export default function PublicHome() {
                         </div>
                       )}
                       <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState === "idle" && preScanLoading ? "running" : runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} pdfExtractedText={pdfExtractedText} setPdfExtractedText={setPdfExtractedText} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail} disableMemory={disableMemory} setDisableMemory={setDisableMemory} complexityWarning={complexityWarning} onDismissWarning={() => setComplexityWarning(null)} creditBalance={creditBalance} />
+                      {!sessionId && !viewOnly && (
+                        <LiveInputPanel
+                          analysis={liveInput.analysis}
+                          loading={liveInput.loading}
+                          hasFlags={liveInput.hasFlags}
+                          onInsertClarification={handleInsertClarification}
+                        />
+                      )}
                       {showPreScan && preScanQuestions.length > 0 && (
                         <div
                           data-testid="panel-pre-scan"
