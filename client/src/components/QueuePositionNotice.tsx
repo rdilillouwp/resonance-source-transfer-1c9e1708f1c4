@@ -31,8 +31,8 @@ export function QueuePositionNotice({ enabled = true, className }: QueuePosition
   const others = data.queued;
   const message =
     others === 1
-      ? "Queued behind 1 other run — resuming shortly…"
-      : `Queued behind ${others} other runs — resuming shortly…`;
+      ? "High demand right now — 1 run ahead of yours. Resuming shortly…"
+      : `High demand right now — ${others} runs ahead of yours. Resuming shortly…`;
 
   return (
     <div
@@ -44,11 +44,8 @@ export function QueuePositionNotice({ enabled = true, className }: QueuePosition
       role="status"
       aria-live="polite"
     >
-      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+      <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" aria-hidden="true" />
       <span data-testid="text-queue-position">{message}</span>
-      <span className="ml-auto text-cyan-400/70" data-testid="text-queue-load">
-        {data.active}/{data.max} active
-      </span>
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { adminFetch, queryClient, apiRequest } from "@/lib/queryClient";
 import { api, buildUrl, type AdminSequentialRunResponse, type AdminSequentialRunTelemetryResponse, type AdminInvitesResponse, type AdminSessionSynthesizedReportResponse, type AdminSessionExecutiveSummaryResponse, type AdminSessionRuntimeLayersResponse, type AdminSessionContentResponse } from "@shared/routes";
 import { startBehavioralTracking, stopBehavioralTracking } from "@/lib/behavioral-tracker";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { QueuePositionNotice } from "@/components/QueuePositionNotice";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
@@ -942,6 +943,9 @@ export default function SessionRunner() {
               style={{ width: `${progressPct}%` }}
             />
           </div>
+          {engineRunState === "running" && (
+            <QueuePositionNotice enabled className="mt-2" />
+          )}
         </div>
       </div>
 
