@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 1100" font-family="Helvetica, Arial, sans-serif" stroke="black" fill="none">
+  <rect x="0" y="0" width="850" height="1100" fill="white"/>
+  <text x="780" y="80" text-anchor="end" font-size="14" stroke="none" fill="black">Sheet 6 of 10</text>
+  <text x="425" y="80" text-anchor="middle" font-size="14" stroke="none" fill="black">Decision Certificate Generation Pipeline</text>
+  <defs>
+    <marker id="arr6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="black"/>
+    </marker>
+  </defs>
+
+  <!-- preconditions -->
+  <rect x="100" y="120" width="650" height="100" stroke-width="2"/>
+  <text x="425" y="145" text-anchor="middle" font-size="12" stroke="none" fill="black">700  PRECONDITION GATE</text>
+  <text x="120" y="170" font-size="11" stroke="none" fill="black">- terminal_state == VALID_DECISION   (else: skip code WRONG_TERMINAL_STATE)</text>
+  <text x="120" y="188" font-size="11" stroke="none" fill="black">- all blocking validators passed   (else: skip code BLOCKING_VALIDATOR_FAILED)</text>
+  <text x="120" y="206" font-size="11" stroke="none" fill="black">- no prior certificate for session_id   (else: return prior — idempotency)</text>
+
+  <!-- chain steps -->
+  <rect x="100" y="250" width="650" height="60" stroke-width="2"/>
+  <text x="425" y="278" text-anchor="middle" font-size="12" stroke="none" fill="black">710  STEP 1 → H1 = SHA-256( session_id || hash(user_input) || serialized_constraint_tournament )</text>
+  <text x="425" y="298" text-anchor="middle" font-size="10" stroke="none" fill="black">includes candidates, eliminations, dominant constraint, cross-validation result</text>
+  <line x1="425" y1="220" x2="425" y2="248" stroke="black" stroke-width="1.5" marker-end="url(#arr6)"/>
+
+  <rect x="100" y="335" width="650" height="60" stroke-width="2"/>
+  <text x="425" y="360" text-anchor="middle" font-size="12" stroke="none" fill="black">720  STEP 2 → H2 = SHA-256( H1 || serialized_validated_output_fields )</text>
+  <text x="425" y="380" text-anchor="middle" font-size="10" stroke="none" fill="black">includes decision field, reversal condition, etc.</text>
+  <line x1="425" y1="310" x2="425" y2="335" stroke="black" stroke-width="1.5" marker-end="url(#arr6)"/>
+
+  <rect x="100" y="420" width="650" height="60" stroke-width="2"/>
+  <text x="425" y="448" text-anchor="middle" font-size="12" stroke="none" fill="black">730  STEP 3 → H3 = SHA-256( H2 || hash(synthesis_output_text) )</text>
+  <line x1="425" y1="395" x2="425" y2="420" stroke="black" stroke-width="1.5" marker-end="url(#arr6)"/>
+
+  <rect x="100" y="505" width="650" height="60" stroke-width="2"/>
+  <text x="425" y="533" text-anchor="middle" font-size="12" stroke="none" fill="black">740  STEP 4 → H4 = SHA-256( H3 || serialized_per_validator_results )</text>
+  <line x1="425" y1="480" x2="425" y2="505" stroke="black" stroke-width="1.5" marker-end="url(#arr6)"/>
+
+  <rect x="100" y="590" width="650" height="60" stroke-width="3"/>
+  <text x="425" y="618" text-anchor="middle" font-size="12" stroke="none" fill="black">750  STEP 5 → CERTIFICATE_HASH = SHA-256( H4 || serialized_timestamp_chain )</text>
+  <text x="425" y="638" text-anchor="middle" font-size="10" stroke="none" fill="black">timestamp chain: session_creation_time, certificate_generation_time</text>
+  <line x1="425" y1="565" x2="425" y2="590" stroke="black" stroke-width="1.5" marker-end="url(#arr6)"/>
+
+  <!-- store certificate -->
+  <rect x="240" y="700" width="370" height="60" stroke-width="2"/>
+  <text x="425" y="725" text-anchor="middle" font-size="12" stroke="none" fill="black">760  STORE CERTIFICATE RECORD</text>
+  <text x="425" y="745" text-anchor="middle" font-size="10" stroke="none" fill="black">(certificate_hash, session_id, all input data, timestamps)</text>
+  <line x1="425" y1="650" x2="425" y2="700" stroke="black" stroke-width="1.5" marker-end="url(#arr6)"/>
+
+  <!-- skip codes -->
+  <rect x="100" y="800" width="650" height="80" stroke-width="2" stroke-dasharray="4 3"/>
+  <text x="425" y="825" text-anchor="middle" font-size="12" stroke="none" fill="black">770  CATEGORICAL SKIP CODES (machine-parseable)</text>
+  <text x="425" y="848" text-anchor="middle" font-size="10" stroke="none" fill="black">SESSION_NOT_FOUND  |  NO_DECISION_STATE  |  WRONG_TERMINAL_STATE</text>
+  <text x="425" y="865" text-anchor="middle" font-size="10" stroke="none" fill="black">|  NO_VALIDATION_RESULTS  |  BLOCKING_VALIDATOR_FAILED</text>
+
+  <text x="425" y="990" text-anchor="middle" font-size="18" stroke="none" fill="black">FIG. 6</text>
+</svg>

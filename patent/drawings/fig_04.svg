@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 1100" font-family="Helvetica, Arial, sans-serif" stroke="black" fill="none">
+  <rect x="0" y="0" width="850" height="1100" fill="white"/>
+  <text x="780" y="80" text-anchor="end" font-size="14" stroke="none" fill="black">Sheet 4 of 10</text>
+  <text x="425" y="80" text-anchor="middle" font-size="14" stroke="none" fill="black">Hash-Chain Step Integrity Structure</text>
+  <defs>
+    <marker id="arr4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="black"/>
+    </marker>
+  </defs>
+
+  <!-- genesis -->
+  <rect x="100" y="120" width="220" height="60" stroke-width="2"/>
+  <text x="210" y="145" text-anchor="middle" font-size="12" stroke="none" fill="black">500  GENESIS HASH H0</text>
+  <text x="210" y="165" text-anchor="middle" font-size="10" stroke="none" fill="black">SHA-256(session_id)</text>
+
+  <!-- phases -->
+  <g>
+    <rect x="100" y="230" width="650" height="120" stroke-width="2"/>
+    <text x="425" y="260" text-anchor="middle" font-size="12" stroke="none" fill="black">510  PHASE n  (n = 1 … N)</text>
+    <text x="425" y="285" text-anchor="middle" font-size="11" stroke="none" fill="black">Hn = SHA-256(  Hn-1  ||  phase_id_n  ||  hash(input_n)  ||  hash(output_n)  ||</text>
+    <text x="425" y="305" text-anchor="middle" font-size="11" stroke="none" fill="black">protocol_version  ||  execution_version  ||  timestamp_n  [ ||  provider_id_n ]  )</text>
+    <text x="425" y="335" text-anchor="middle" font-size="10" stroke="none" fill="black">canonical input/output hash uses recursive alphabetic key sort then JSON serialise</text>
+  </g>
+
+  <line x1="210" y1="180" x2="210" y2="228" stroke="black" stroke-width="1.5" marker-end="url(#arr4)"/>
+
+  <!-- chain visual -->
+  <g>
+    <rect x="80" y="400" width="100" height="60" stroke-width="2"/>
+    <text x="130" y="425" text-anchor="middle" font-size="11" stroke="none" fill="black">H1</text>
+    <text x="130" y="445" text-anchor="middle" font-size="9" stroke="none" fill="black">phase_1</text>
+
+    <rect x="220" y="400" width="100" height="60" stroke-width="2"/>
+    <text x="270" y="425" text-anchor="middle" font-size="11" stroke="none" fill="black">H2</text>
+    <text x="270" y="445" text-anchor="middle" font-size="9" stroke="none" fill="black">phase_2</text>
+
+    <rect x="360" y="400" width="100" height="60" stroke-width="2"/>
+    <text x="410" y="425" text-anchor="middle" font-size="11" stroke="none" fill="black">H3</text>
+    <text x="410" y="445" text-anchor="middle" font-size="9" stroke="none" fill="black">phase_3</text>
+
+    <text x="495" y="438" font-size="14" stroke="none" fill="black">…</text>
+
+    <rect x="540" y="400" width="100" height="60" stroke-width="2"/>
+    <text x="590" y="425" text-anchor="middle" font-size="11" stroke="none" fill="black">HN-1</text>
+    <text x="590" y="445" text-anchor="middle" font-size="9" stroke="none" fill="black">phase_N-1</text>
+
+    <rect x="680" y="400" width="100" height="60" stroke-width="3"/>
+    <text x="730" y="425" text-anchor="middle" font-size="11" stroke="none" fill="black">HN  (root)</text>
+    <text x="730" y="445" text-anchor="middle" font-size="9" stroke="none" fill="black">phase_N</text>
+
+    <line x1="180" y1="430" x2="220" y2="430" stroke="black" stroke-width="1.5" marker-end="url(#arr4)"/>
+    <line x1="320" y1="430" x2="360" y2="430" stroke="black" stroke-width="1.5" marker-end="url(#arr4)"/>
+    <line x1="460" y1="430" x2="490" y2="430" stroke="black" stroke-width="1.5" marker-end="url(#arr4)"/>
+    <line x1="510" y1="430" x2="540" y2="430" stroke="black" stroke-width="1.5" marker-end="url(#arr4)"/>
+    <line x1="640" y1="430" x2="680" y2="430" stroke="black" stroke-width="1.5" marker-end="url(#arr4)"/>
+  </g>
+
+  <!-- proof versions -->
+  <rect x="100" y="510" width="650" height="100" stroke-width="2"/>
+  <text x="425" y="535" text-anchor="middle" font-size="12" stroke="none" fill="black">520  VERSIONED PROOF FORMAT</text>
+  <text x="120" y="558" font-size="10" stroke="none" fill="black">V1: legacy chain (canonical step hash)</text>
+  <text x="120" y="575" font-size="10" stroke="none" fill="black">V2: logical phase hash (versioned protocol/execution identifiers added)</text>
+  <text x="120" y="592" font-size="10" stroke="none" fill="black">V3: provider-aware (provider_id added to combination)</text>
+  <text x="120" y="609" font-size="10" stroke="none" fill="black">V4: structured input/output hash (canonical key-sorted serialisation)</text>
+
+  <!-- verification -->
+  <rect x="100" y="660" width="650" height="180" stroke-width="2"/>
+  <text x="425" y="685" text-anchor="middle" font-size="12" stroke="none" fill="black">530  CHAIN VERIFICATION</text>
+  <text x="120" y="715" font-size="11" stroke="none" fill="black">1.  Receive stored proof chain, stored root hash, step metadata for each phase</text>
+  <text x="120" y="735" font-size="11" stroke="none" fill="black">2.  Recompute Hn for each n from step metadata using corresponding proof version</text>
+  <text x="120" y="755" font-size="11" stroke="none" fill="black">3.  Compare each recomputed Hn against the stored Hn</text>
+  <text x="120" y="775" font-size="11" stroke="none" fill="black">4.  On mismatch: report verification failure with step index and phase identifier</text>
+  <text x="120" y="795" font-size="11" stroke="none" fill="black">5.  On full match: proof chain is verified; root hash certifies session integrity</text>
+  <text x="425" y="825" text-anchor="middle" font-size="10" stroke="none" fill="black">540  Provider divergence: identical inputs across providers produce distinct chains</text>
+
+  <text x="425" y="980" text-anchor="middle" font-size="18" stroke="none" fill="black">FIG. 4</text>
+</svg>

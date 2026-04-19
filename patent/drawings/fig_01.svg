@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 1100" font-family="Helvetica, Arial, sans-serif" stroke="black" fill="none">
+  <rect x="0" y="0" width="850" height="1100" fill="white"/>
+  <text x="780" y="80" text-anchor="end" font-size="14" stroke="none" fill="black">Sheet 1 of 10</text>
+  <!-- TITLE BANDS -->
+  <text x="425" y="80" text-anchor="middle" font-size="14" stroke="none" fill="black">RESONANCE Protocol — System Architecture Overview</text>
+
+  <!-- USER INPUT -->
+  <rect x="100" y="120" width="200" height="50" stroke-width="2"/>
+  <text x="200" y="150" text-anchor="middle" font-size="12" stroke="none" fill="black">100  USER INPUT</text>
+
+  <!-- ROUTE FAMILY CLASSIFIER -->
+  <rect x="80" y="220" width="220" height="60" stroke-width="2"/>
+  <text x="190" y="245" text-anchor="middle" font-size="12" stroke="none" fill="black">110  ROUTE FAMILY</text>
+  <text x="190" y="265" text-anchor="middle" font-size="12" stroke="none" fill="black">CLASSIFIER</text>
+
+  <!-- EXECUTION GOVERNOR -->
+  <rect x="380" y="220" width="220" height="60" stroke-width="2"/>
+  <text x="490" y="245" text-anchor="middle" font-size="12" stroke="none" fill="black">120  EXECUTION</text>
+  <text x="490" y="265" text-anchor="middle" font-size="12" stroke="none" fill="black">GOVERNOR</text>
+
+  <!-- IDM GATE -->
+  <rect x="630" y="220" width="160" height="60" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="710" y="245" text-anchor="middle" font-size="12" stroke="none" fill="black">130  IDM GATE</text>
+  <text x="710" y="265" text-anchor="middle" font-size="10" stroke="none" fill="black">(conditional bypass)</text>
+
+  <!-- PHASE GRAPH CONSTRUCTOR -->
+  <rect x="200" y="340" width="450" height="50" stroke-width="2"/>
+  <text x="425" y="370" text-anchor="middle" font-size="12" stroke="none" fill="black">140  PHASE GRAPH CONSTRUCTOR</text>
+
+  <!-- PHASE EXECUTION LOOP -->
+  <rect x="180" y="450" width="490" height="120" stroke-width="2"/>
+  <text x="425" y="478" text-anchor="middle" font-size="12" stroke="none" fill="black">150  PHASE EXECUTION LOOP</text>
+  <rect x="210" y="495" width="100" height="30" stroke-width="1"/>
+  <text x="260" y="515" text-anchor="middle" font-size="10" stroke="none" fill="black">phase_n</text>
+  <rect x="330" y="495" width="100" height="30" stroke-width="1"/>
+  <text x="380" y="515" text-anchor="middle" font-size="10" stroke="none" fill="black">validators</text>
+  <rect x="450" y="495" width="100" height="30" stroke-width="1"/>
+  <text x="500" y="515" text-anchor="middle" font-size="10" stroke="none" fill="black">retry mgr</text>
+  <rect x="560" y="495" width="100" height="30" stroke-width="1"/>
+  <text x="610" y="515" text-anchor="middle" font-size="10" stroke="none" fill="black">hardlock</text>
+  <text x="425" y="555" text-anchor="middle" font-size="10" stroke="none" fill="black">(repeat for each phase in ordered sequence)</text>
+
+  <!-- HASH CHAIN MODULE (right side) -->
+  <rect x="700" y="450" width="120" height="120" stroke-width="2"/>
+  <text x="760" y="478" text-anchor="middle" font-size="11" stroke="none" fill="black">160  HASH</text>
+  <text x="760" y="498" text-anchor="middle" font-size="11" stroke="none" fill="black">CHAIN</text>
+  <text x="760" y="518" text-anchor="middle" font-size="11" stroke="none" fill="black">MODULE</text>
+  <text x="760" y="555" text-anchor="middle" font-size="9" stroke="none" fill="black">SHA-256 chain</text>
+
+  <!-- CORRUPTION DETECTOR (overlay) -->
+  <rect x="40" y="450" width="120" height="120" stroke-width="2" stroke-dasharray="3 3"/>
+  <text x="100" y="490" text-anchor="middle" font-size="11" stroke="none" fill="black">170</text>
+  <text x="100" y="510" text-anchor="middle" font-size="11" stroke="none" fill="black">CORRUPTION</text>
+  <text x="100" y="530" text-anchor="middle" font-size="11" stroke="none" fill="black">DETECTOR</text>
+
+  <!-- ADES CONTAINMENT -->
+  <rect x="180" y="640" width="240" height="60" stroke-width="2"/>
+  <text x="300" y="665" text-anchor="middle" font-size="12" stroke="none" fill="black">180  ADES CONTAINMENT</text>
+  <text x="300" y="685" text-anchor="middle" font-size="10" stroke="none" fill="black">(artifact taxonomy / contradiction scan)</text>
+
+  <!-- DELIVERY GATE -->
+  <rect x="450" y="640" width="200" height="60" stroke-width="2"/>
+  <text x="550" y="665" text-anchor="middle" font-size="12" stroke="none" fill="black">190  DELIVERY GATE</text>
+  <text x="550" y="685" text-anchor="middle" font-size="10" stroke="none" fill="black">(diagnostic-leak scan)</text>
+
+  <!-- DECISION CERTIFICATE GENERATOR -->
+  <rect x="240" y="760" width="350" height="60" stroke-width="2"/>
+  <text x="415" y="785" text-anchor="middle" font-size="12" stroke="none" fill="black">200  DECISION CERTIFICATE GENERATOR</text>
+  <text x="415" y="805" text-anchor="middle" font-size="10" stroke="none" fill="black">(5-step SHA-256 binding chain)</text>
+
+  <!-- AUDIT LOGGER (side channel) -->
+  <rect x="660" y="760" width="160" height="60" stroke-width="2" stroke-dasharray="3 3"/>
+  <text x="740" y="790" text-anchor="middle" font-size="11" stroke="none" fill="black">210  AUDIT LOG</text>
+
+  <!-- USER OUTPUT -->
+  <rect x="320" y="880" width="200" height="50" stroke-width="2"/>
+  <text x="420" y="910" text-anchor="middle" font-size="12" stroke="none" fill="black">220  USER OUTPUT</text>
+
+  <!-- ARROWS -->
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="black"/>
+    </marker>
+  </defs>
+  <line x1="200" y1="170" x2="190" y2="218" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="200" y1="170" x2="490" y2="218" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="490" y1="280" x2="425" y2="338" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="190" y1="280" x2="425" y2="338" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="710" y1="280" x2="650" y2="338" stroke="black" stroke-width="1.5" marker-end="url(#arr)" stroke-dasharray="6 4"/>
+  <line x1="425" y1="390" x2="425" y2="448" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="670" y1="510" x2="700" y2="510" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="160" y1="510" x2="180" y2="510" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="425" y1="570" x2="300" y2="638" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="425" y1="570" x2="550" y2="638" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="300" y1="700" x2="350" y2="758" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="550" y1="700" x2="500" y2="758" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="415" y1="820" x2="420" y2="878" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="590" y1="790" x2="660" y2="790" stroke="black" stroke-width="1.5" stroke-dasharray="3 3" marker-end="url(#arr)"/>
+
+  <text x="425" y="990" text-anchor="middle" font-size="18" stroke="none" fill="black">FIG. 1</text>
+</svg>

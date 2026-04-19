@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 1100" font-family="Helvetica, Arial, sans-serif" stroke="black" fill="none">
+  <rect x="0" y="0" width="850" height="1100" fill="white"/>
+  <text x="780" y="80" text-anchor="end" font-size="14" stroke="none" fill="black">Sheet 7 of 10</text>
+  <text x="425" y="80" text-anchor="middle" font-size="14" stroke="none" fill="black">Deterministic Cognition Pipeline</text>
+  <defs>
+    <marker id="arr7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="black"/>
+    </marker>
+  </defs>
+
+  <g font-size="11" stroke="none" fill="black">
+    <rect x="200" y="115" width="450" height="50" stroke="black" stroke-width="2" fill="none"/>
+    <text x="425" y="140" text-anchor="middle" font-size="12">800  USER INPUT TEXT STRING</text>
+  </g>
+  <line x1="425" y1="165" x2="425" y2="195" stroke="black" stroke-width="1.5" marker-end="url(#arr7)"/>
+
+  <g>
+    <rect x="100" y="200" width="650" height="65" stroke="black" stroke-width="2" fill="none"/>
+    <text x="425" y="225" text-anchor="middle" font-size="12" stroke="none" fill="black">810  STEP 1: PROBLEM MODEL EXTRACTION (LLM-assisted, structured)</text>
+    <text x="425" y="248" text-anchor="middle" font-size="10" stroke="none" fill="black">entities, goals, constraints, known_facts, unknowns, assumptions, causal_links, decision_axes, failure_modes</text>
+  </g>
+  <line x1="425" y1="265" x2="425" y2="295" stroke="black" stroke-width="1.5" marker-end="url(#arr7)"/>
+
+  <g>
+    <rect x="100" y="300" width="650" height="60" stroke="black" stroke-width="2" fill="none"/>
+    <text x="425" y="325" text-anchor="middle" font-size="12" stroke="none" fill="black">820  STEP 2: HYPOTHESIS GENERATION (≥ 2 hypotheses required)</text>
+    <text x="425" y="345" text-anchor="middle" font-size="10" stroke="none" fill="black">each: summary, assumptions, supporting_evidence, disconfirming_conditions</text>
+  </g>
+  <line x1="425" y1="360" x2="425" y2="390" stroke="black" stroke-width="1.5" marker-end="url(#arr7)"/>
+
+  <g>
+    <rect x="100" y="395" width="650" height="80" stroke="black" stroke-width="2" fill="none"/>
+    <text x="425" y="420" text-anchor="middle" font-size="12" stroke="none" fill="black">830  STEP 3: 4-DIMENSION SCORING</text>
+    <text x="120" y="442" font-size="10" stroke="none" fill="black">D1 evidence_support  (weight w1)</text>
+    <text x="350" y="442" font-size="10" stroke="none" fill="black">D2 assumption_fragility  (weight w2, INVERTED)</text>
+    <text x="120" y="460" font-size="10" stroke="none" fill="black">D3 explanatory_power  (weight w3)</text>
+    <text x="350" y="460" font-size="10" stroke="none" fill="black">D4 constraint_fit  (weight w4)</text>
+  </g>
+  <line x1="425" y1="475" x2="425" y2="505" stroke="black" stroke-width="1.5" marker-end="url(#arr7)"/>
+
+  <g>
+    <rect x="100" y="510" width="650" height="80" stroke="black" stroke-width="2" fill="none"/>
+    <text x="425" y="535" text-anchor="middle" font-size="12" stroke="none" fill="black">840  STEP 4: ADVERSARIAL TESTING</text>
+    <text x="120" y="557" font-size="10" stroke="none" fill="black">- contradicts established facts?</text>
+    <text x="350" y="557" font-size="10" stroke="none" fill="black">- relies on unsupported assumption?</text>
+    <text x="120" y="575" font-size="10" stroke="none" fill="black">- inferior to alternative explanation?</text>
+    <text x="350" y="575" font-size="10" stroke="none" fill="black">- fails under plausible scenario?</text>
+  </g>
+  <line x1="425" y1="590" x2="425" y2="620" stroke="black" stroke-width="1.5" marker-end="url(#arr7)"/>
+
+  <g>
+    <rect x="100" y="625" width="650" height="60" stroke="black" stroke-width="2" fill="none"/>
+    <text x="425" y="650" text-anchor="middle" font-size="12" stroke="none" fill="black">850  STEP 5: SCORE-GAP DETERMINISTIC SELECTION</text>
+    <text x="425" y="670" text-anchor="middle" font-size="10" stroke="none" fill="black">if (top - second) ≥ Δ → select top hypothesis ;  else → meta-conclusion</text>
+  </g>
+  <line x1="425" y1="685" x2="425" y2="715" stroke="black" stroke-width="1.5" marker-end="url(#arr7)"/>
+
+  <g>
+    <rect x="100" y="720" width="650" height="60" stroke="black" stroke-width="2" fill="none"/>
+    <text x="425" y="745" text-anchor="middle" font-size="12" stroke="none" fill="black">860  STEP 6: UNCERTAINTY MAP CONSTRUCTION</text>
+    <text x="425" y="765" text-anchor="middle" font-size="10" stroke="none" fill="black">unknowns, fragile assumptions, scenario sensitivities</text>
+  </g>
+  <line x1="425" y1="780" x2="425" y2="810" stroke="black" stroke-width="1.5" marker-end="url(#arr7)"/>
+
+  <g>
+    <rect x="100" y="815" width="650" height="60" stroke="black" stroke-width="2" fill="none"/>
+    <text x="425" y="840" text-anchor="middle" font-size="12" stroke="none" fill="black">870  STEP 7: TRUST STATE COMPUTATION</text>
+    <text x="425" y="860" text-anchor="middle" font-size="10" stroke="none" fill="black">trusted | tentative | untrusted (based on degradation reasons + fragility)</text>
+  </g>
+  <line x1="425" y1="875" x2="425" y2="905" stroke="black" stroke-width="1.5" marker-end="url(#arr7)"/>
+
+  <g>
+    <rect x="100" y="910" width="650" height="50" stroke="black" stroke-width="3" fill="none"/>
+    <text x="425" y="940" text-anchor="middle" font-size="12" stroke="none" fill="black">880  OUTPUT STATUS = CERTIFIED  |  DEGRADED  |  PIPELINE_ERROR</text>
+  </g>
+
+  <text x="425" y="1010" text-anchor="middle" font-size="18" stroke="none" fill="black">FIG. 7</text>
+</svg>

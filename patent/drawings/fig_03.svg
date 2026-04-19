@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 1100" font-family="Helvetica, Arial, sans-serif" stroke="black" fill="none">
+  <rect x="0" y="0" width="850" height="1100" fill="white"/>
+  <text x="780" y="80" text-anchor="end" font-size="14" stroke="none" fill="black">Sheet 3 of 10</text>
+  <text x="425" y="80" text-anchor="middle" font-size="14" stroke="none" fill="black">IDM Gate — Decision Tree</text>
+
+  <defs>
+    <marker id="arr3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="black"/>
+    </marker>
+  </defs>
+
+  <!-- input -->
+  <rect x="320" y="115" width="210" height="45" stroke-width="2"/>
+  <text x="425" y="142" text-anchor="middle" font-size="12" stroke="none" fill="black">400  USER INPUT</text>
+
+  <!-- decision-classification diamond -->
+  <polygon points="425,185 600,255 425,325 250,255" stroke-width="2"/>
+  <text x="425" y="245" text-anchor="middle" font-size="12" stroke="none" fill="black">410  IS DECISION-TYPE</text>
+  <text x="425" y="263" text-anchor="middle" font-size="12" stroke="none" fill="black">INPUT?</text>
+
+  <!-- non-decision exit -->
+  <rect x="620" y="230" width="200" height="50" stroke-width="2"/>
+  <text x="720" y="255" text-anchor="middle" font-size="11" stroke="none" fill="black">412  IDM INACTIVE —</text>
+  <text x="720" y="270" text-anchor="middle" font-size="11" stroke="none" fill="black">FULL ANALYSIS ROUTE</text>
+  <line x1="600" y1="255" x2="618" y2="255" stroke="black" stroke-width="1.5" marker-end="url(#arr3)"/>
+  <text x="610" y="248" font-size="10" stroke="none" fill="black">N</text>
+
+  <line x1="425" y1="160" x2="425" y2="185" stroke="black" stroke-width="1.5" marker-end="url(#arr3)"/>
+
+  <!-- C1 -->
+  <polygon points="425,355 600,415 425,475 250,415" stroke-width="2"/>
+  <text x="425" y="408" text-anchor="middle" font-size="12" stroke="none" fill="black">C1  DOMINANT</text>
+  <text x="425" y="426" text-anchor="middle" font-size="12" stroke="none" fill="black">CONSTRAINT?</text>
+  <line x1="425" y1="325" x2="425" y2="355" stroke="black" stroke-width="1.5" marker-end="url(#arr3)"/>
+  <text x="430" y="343" font-size="10" stroke="none" fill="black">Y</text>
+
+  <!-- exit C1=N -->
+  <rect x="50" y="395" width="170" height="40" stroke-width="2"/>
+  <text x="135" y="418" text-anchor="middle" font-size="11" stroke="none" fill="black">IDM INACTIVE</text>
+  <line x1="250" y1="415" x2="222" y2="415" stroke="black" stroke-width="1.5" marker-end="url(#arr3)"/>
+
+  <!-- C2 -->
+  <polygon points="425,500 600,555 425,610 250,555" stroke-width="2"/>
+  <text x="425" y="548" text-anchor="middle" font-size="12" stroke="none" fill="black">C2  NON-RECOVERABLE</text>
+  <text x="425" y="566" text-anchor="middle" font-size="12" stroke="none" fill="black">DOWNSIDE?</text>
+  <line x1="425" y1="475" x2="425" y2="500" stroke="black" stroke-width="1.5" marker-end="url(#arr3)"/>
+
+  <!-- C3 -->
+  <polygon points="425,635 600,690 425,745 250,690" stroke-width="2"/>
+  <text x="425" y="685" text-anchor="middle" font-size="12" stroke="none" fill="black">C3  TIME-SENSITIVE?</text>
+  <line x1="425" y1="610" x2="425" y2="635" stroke="black" stroke-width="1.5" marker-end="url(#arr3)"/>
+
+  <!-- C4 -->
+  <polygon points="425,770 620,825 425,880 230,825" stroke-width="2"/>
+  <text x="425" y="820" text-anchor="middle" font-size="12" stroke="none" fill="black">C4  NO COMPETING</text>
+  <text x="425" y="838" text-anchor="middle" font-size="12" stroke="none" fill="black">FACTOR OUTRANKS?</text>
+  <line x1="425" y1="745" x2="425" y2="770" stroke="black" stroke-width="1.5" marker-end="url(#arr3)"/>
+
+  <!-- inevitability confirmed -->
+  <rect x="180" y="910" width="490" height="60" stroke-width="2"/>
+  <text x="425" y="935" text-anchor="middle" font-size="12" stroke="none" fill="black">450  INEVITABILITY CONFIRMED → INJECT MINIMAL ROUTE</text>
+  <text x="425" y="955" text-anchor="middle" font-size="10" stroke="none" fill="black">(≤ 6 phases; allowed families only; activate behavioral exemptions)</text>
+  <line x1="425" y1="880" x2="425" y2="908" stroke="black" stroke-width="1.5" marker-end="url(#arr3)"/>
+
+  <!-- failure side notes -->
+  <text x="700" y="555" font-size="9" stroke="none" fill="black">N → IDM INACTIVE</text>
+  <text x="700" y="690" font-size="9" stroke="none" fill="black">N → IDM INACTIVE</text>
+  <text x="700" y="825" font-size="9" stroke="none" fill="black">N → IDM INACTIVE</text>
+
+  <text x="425" y="1010" text-anchor="middle" font-size="18" stroke="none" fill="black">FIG. 3</text>
+</svg>

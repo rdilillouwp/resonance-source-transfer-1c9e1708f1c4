@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 1100" font-family="Helvetica, Arial, sans-serif" stroke="black" fill="none">
+  <rect x="0" y="0" width="850" height="1100" fill="white"/>
+  <text x="780" y="80" text-anchor="end" font-size="14" stroke="none" fill="black">Sheet 10 of 10</text>
+  <text x="425" y="80" text-anchor="middle" font-size="14" stroke="none" fill="black">Route Family Registry &amp; Multi-Provider Layer</text>
+  <defs>
+    <marker id="arr10" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="black"/>
+    </marker>
+  </defs>
+
+  <!-- input -->
+  <rect x="280" y="115" width="290" height="45" stroke-width="2"/>
+  <text x="425" y="142" text-anchor="middle" font-size="12" stroke="none" fill="black">1100  USER INPUT</text>
+
+  <!-- signal pattern scoring -->
+  <rect x="60" y="195" width="730" height="60" stroke-width="2"/>
+  <text x="425" y="220" text-anchor="middle" font-size="12" stroke="none" fill="black">1110  SIGNAL PATTERN SCORING (per route family)</text>
+  <text x="425" y="240" text-anchor="middle" font-size="10" stroke="none" fill="black">compute confidence score for each of 5 route families against input pattern set</text>
+  <line x1="425" y1="160" x2="425" y2="195" stroke="black" stroke-width="1.5" marker-end="url(#arr10)"/>
+
+  <!-- 5 families -->
+  <g font-size="10" stroke="none" fill="black">
+    <rect x="60" y="290" width="135" height="180" stroke="black" stroke-width="1.5" fill="none"/>
+    <text x="127" y="315" text-anchor="middle" font-size="11">F1  symbolic /</text>
+    <text x="127" y="332" text-anchor="middle" font-size="11">creative</text>
+    <text x="80" y="355" font-size="9">- allowed: literal,</text>
+    <text x="80" y="368" font-size="9">  symbolic, content,</text>
+    <text x="80" y="381" font-size="9">  packaging, media</text>
+    <text x="80" y="402" font-size="9">- excluded: decision</text>
+    <text x="80" y="423" font-size="9">- contam: HIGH</text>
+    <text x="80" y="444" font-size="9">- fallback: NEVER</text>
+    <text x="80" y="457" font-size="9">  (this family)</text>
+
+    <rect x="207" y="290" width="135" height="180" stroke="black" stroke-width="1.5" fill="none"/>
+    <text x="274" y="315" text-anchor="middle" font-size="11">F2  decision /</text>
+    <text x="274" y="332" text-anchor="middle" font-size="11">ethics</text>
+    <text x="227" y="355" font-size="9">- allowed: decision,</text>
+    <text x="227" y="368" font-size="9">  packaging</text>
+    <text x="227" y="389" font-size="9">- excluded: symbolic,</text>
+    <text x="227" y="402" font-size="9">  media, content</text>
+    <text x="227" y="423" font-size="9">- contam: CRITICAL</text>
+    <text x="227" y="444" font-size="9">- fallback: NEVER</text>
+
+    <rect x="354" y="290" width="135" height="180" stroke="black" stroke-width="1.5" fill="none"/>
+    <text x="421" y="315" text-anchor="middle" font-size="11">F3  literal /</text>
+    <text x="421" y="332" text-anchor="middle" font-size="11">observation</text>
+    <text x="374" y="355" font-size="9">- allowed: literal,</text>
+    <text x="374" y="368" font-size="9">  packaging</text>
+    <text x="374" y="389" font-size="9">- excluded: symbolic,</text>
+    <text x="374" y="402" font-size="9">  decision</text>
+    <text x="374" y="423" font-size="9">- contam: MED</text>
+    <text x="374" y="444" font-size="9">- fallback: ALLOWED</text>
+
+    <rect x="501" y="290" width="135" height="180" stroke="black" stroke-width="1.5" fill="none"/>
+    <text x="568" y="315" text-anchor="middle" font-size="11">F4  media /</text>
+    <text x="568" y="332" text-anchor="middle" font-size="11">analysis</text>
+    <text x="521" y="355" font-size="9">- allowed: literal,</text>
+    <text x="521" y="368" font-size="9">  media, packaging</text>
+    <text x="521" y="389" font-size="9">- excluded: decision</text>
+    <text x="521" y="423" font-size="9">- contam: MED</text>
+    <text x="521" y="444" font-size="9">- fallback: ALLOWED</text>
+
+    <rect x="648" y="290" width="142" height="180" stroke="black" stroke-width="3" fill="none"/>
+    <text x="719" y="315" text-anchor="middle" font-size="11">F5  personal</text>
+    <text x="719" y="332" text-anchor="middle" font-size="11">advisory (FALLBACK)</text>
+    <text x="668" y="355" font-size="9">- allowed: psych,</text>
+    <text x="668" y="368" font-size="9">  packaging, decision</text>
+    <text x="668" y="389" font-size="9">- assigned when no</text>
+    <text x="668" y="402" font-size="9">  other family hits</text>
+    <text x="668" y="415" font-size="9">  confidence threshold</text>
+    <text x="668" y="436" font-size="9">- contam: LOW</text>
+    <text x="668" y="457" font-size="9">- never F1/F4</text>
+  </g>
+
+  <line x1="425" y1="255" x2="127" y2="290" stroke="black" stroke-width="1.5" marker-end="url(#arr10)"/>
+  <line x1="425" y1="255" x2="274" y2="290" stroke="black" stroke-width="1.5" marker-end="url(#arr10)"/>
+  <line x1="425" y1="255" x2="421" y2="290" stroke="black" stroke-width="1.5" marker-end="url(#arr10)"/>
+  <line x1="425" y1="255" x2="568" y2="290" stroke="black" stroke-width="1.5" marker-end="url(#arr10)"/>
+  <line x1="425" y1="255" x2="719" y2="290" stroke="black" stroke-width="1.5" marker-end="url(#arr10)"/>
+
+  <!-- assignment & enforcement -->
+  <rect x="100" y="510" width="650" height="80" stroke-width="2"/>
+  <text x="425" y="535" text-anchor="middle" font-size="12" stroke="none" fill="black">1120  IMMUTABLE ASSIGNMENT (highest confidence ≥ threshold; else F5)</text>
+  <text x="425" y="557" text-anchor="middle" font-size="10" stroke="none" fill="black">- bound to session for lifetime;  every phase verified against allowed-categories</text>
+  <text x="425" y="574" text-anchor="middle" font-size="10" stroke="none" fill="black">- contamination event recorded if phase output category not in allowed set</text>
+
+  <!-- multi-provider -->
+  <rect x="100" y="630" width="650" height="200" stroke-width="2"/>
+  <text x="425" y="655" text-anchor="middle" font-size="12" stroke="none" fill="black">1130  MULTI-PROVIDER ABSTRACTION LAYER</text>
+  <rect x="135" y="685" width="170" height="50" stroke-width="1.5"/>
+  <text x="220" y="710" text-anchor="middle" font-size="11" stroke="none" fill="black">OpenAI Adapter</text>
+  <text x="220" y="725" text-anchor="middle" font-size="9" stroke="none" fill="black">gpt-4.1 / gpt-4.1-mini</text>
+
+  <rect x="335" y="685" width="170" height="50" stroke-width="1.5"/>
+  <text x="420" y="710" text-anchor="middle" font-size="11" stroke="none" fill="black">Anthropic Adapter</text>
+  <text x="420" y="725" text-anchor="middle" font-size="9" stroke="none" fill="black">claude</text>
+
+  <rect x="535" y="685" width="170" height="50" stroke-width="1.5"/>
+  <text x="620" y="710" text-anchor="middle" font-size="11" stroke="none" fill="black">Gemini Adapter</text>
+
+  <rect x="135" y="755" width="570" height="60" stroke-width="1.5" stroke-dasharray="3 3"/>
+  <text x="420" y="780" text-anchor="middle" font-size="11" stroke="none" fill="black">prompt inspector  |  concurrency throttle  |  failover  |  provider_id stamped on hash chain</text>
+  <text x="420" y="800" text-anchor="middle" font-size="10" stroke="none" fill="black">(see FIG. 4 ref 510 for provider-aware proof version)</text>
+
+  <text x="425" y="990" text-anchor="middle" font-size="18" stroke="none" fill="black">FIG. 10</text>
+</svg>
