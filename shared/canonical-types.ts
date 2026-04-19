@@ -204,6 +204,29 @@ export interface PublicResponse {
 }
 
 // ---------------------------------------------------------------------------
+// InternalAssessment contract (task #772)
+//
+// Produced by the assessment layer (complexity classifier + answerability
+// evaluator + challenge detector) and consumed by the response generators.
+// All string fields are public-safe — no internal layer names, raw scores,
+// or proprietary engine terms. Numeric/raw scores stay inside the modules
+// that compute them; only the band/class and sanitized signals propagate.
+// ---------------------------------------------------------------------------
+
+export type PromptComplexity = "simple" | "moderate" | "heavy";
+export type AnswerabilityBand = "low" | "qualified" | "strong";
+
+export interface InternalAssessment {
+  complexity: PromptComplexity;
+  answerability: AnswerabilityBand;
+  supportSignals: string[];
+  weaknessSignals: string[];
+  missingInputs: string[];
+  challengeFindings: string[];
+  blockedConclusion?: string;
+}
+
+// ---------------------------------------------------------------------------
 // Narration sidebar (task #755)
 // ---------------------------------------------------------------------------
 
