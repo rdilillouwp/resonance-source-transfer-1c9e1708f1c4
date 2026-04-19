@@ -108,7 +108,7 @@ Confirmed against the USPTO fee schedule at package preparation; **VERIFY at htt
 | Application size fee | $0 (under 100 sheets) |
 | **Total at filing** | **≈ $800** |
 
-The 3 excess independent claims (Claims 21, 22, 23) are deliberate: they provide statutory-class coverage (system + method + computer-readable medium) for both the Category A (May 2025) and Category B (utility filing date) priority tiers. See `patent/specification/claims-trimmed.md` filing-strategy note and `patent/filing/FEE_CALCULATION.md` for the reasoning.
+The 3 excess independent claims (Claims 8, 9, 10 (Cat-B method, system, CRM) plus the three Cat-A independents (Claims 1, 2, 3)) are deliberate: they provide statutory-class coverage (system + method + computer-readable medium) for both the Category A (May 2025) and Category B (utility filing date) priority tiers. See `patent/specification/claims-trimmed.md` filing-strategy note and `patent/filing/FEE_CALCULATION.md` for the reasoning.
 
 If you do not qualify as Micro Entity, the Small Entity total is approximately **$1,780**. If undiscounted, approximately **$3,560**. (Always **VERIFY** before paying.)
 

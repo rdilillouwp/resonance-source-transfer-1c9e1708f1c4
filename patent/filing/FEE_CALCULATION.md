@@ -11,7 +11,7 @@
 ## Application Profile
 
 - Application type: Utility nonprovisional, e-filed via Patent Center.
-- Independent claims: **6** (Claims 1, 2, 16, 21, 22, 23) — 3 over the 3-claim base.
+- Independent claims: **6** (Claims 1, 2, 3, 8, 9, 10) — 3 over the 3-claim base.
 - Total claims: **23** — 3 over the 20-claim base.
 - Multiple-dependent claims: **none** — no multiple-dependent surcharge.
 - Application size: **< 100 sheets** — no application-size surcharge.
@@ -28,7 +28,7 @@ Approximate values per the fee schedule effective at package preparation (April 
 | 1.16(k) | Search fee, utility | 700 | 350 | 140 |
 | 1.16(o) | Examination fee, utility | 800 | 400 | 160 |
 | 1.16(h) | Excess claim fee × 3 (claims 21–23 over the base 20) | 3 × 100 = 300 | 3 × 50 = 150 | 3 × 20 = 60 |
-| 1.16(i) | Excess independent claim fee × 3 (Claims 21, 22, 23 over the base 3) | 3 × 480 = 1,440 | 3 × 240 = 720 | 3 × 120 = 360 |
+| 1.16(i) | Excess independent claim fee × 3 (six independents — Claims 1, 2, 3 = Cat-A method/system/CRM; Claims 8, 9, 10 = Cat-B method/system/CRM — over the base of 3 included independents) | 3 × 480 = 1,440 | 3 × 240 = 720 | 3 × 120 = 360 |
 | 1.16(j) | Multiple-dependent claim surcharge | 0 | 0 | 0 |
 | 1.16(s) | Application size fee (each 50 sheets > 100) | 0 | 0 | 0 |
 | **TOTAL AT FILING** | | **≈ 3,560** | **≈ 1,780** | **≈ 800** |

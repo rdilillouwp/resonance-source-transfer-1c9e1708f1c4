@@ -68,105 +68,34 @@ The Detailed Description contains, without limitation:
 9. The Locked Phase Chain (Category A — provisional architecture) — multi-phase recursive engine, phase-family taxonomy, Section 0 structural-deviation enforcement, validator/hardlock/retry/audit pattern, identity tier classification, legal risk tier classification, and dominant-constraint output selection.
 
 
+
 ## CLAIMS
 
-**Filing set: 23 claims, 6 independents** (system + method + computer-readable medium for each of Category A and Category B subject matter). Full canonical text follows; the same text is preserved at `patent/specification/claims-trimmed.md`. The alternative full 50-claim set is at `patent/specification/claims-full-50.md`.
+**Filing set: 23 claims, 6 independents**, with the three Category A independents (Claims 1 = method, 2 = system, 3 = computer-readable medium, all carrying the May 12, 2025 provisional priority date) placed first in the claim numbering, followed by Category A dependents (Claims 4–7), then the three Category B independents (Claims 8 = method, 9 = system, 10 = computer-readable medium, carrying the utility filing-date priority), followed by Category B dependents (Claims 11–23). The same text is preserved at `patent/specification/claims-trimmed.md`. The alternative full 50-claim set is at `patent/specification/claims-full-50.md`.
 
 What follows is the verbatim text that will be inserted into `SPECIFICATION_FOR_FILING.pdf` at filing time.
 
 ---
 
-### Claim 1 (Independent — System — Category B, utility filing date priority)
+### Claim 1 (Independent — Method — Category A, May 12, 2025 priority date)
 
-A computer-implemented system for governing and certifying artificial intelligence decision analysis sessions, the system comprising:
+A computer-implemented method for generating symbolically resonant analytical outputs from a user input text string, the method comprising:
 
-a processor; and
+receiving the user input text string at a computing system;
 
-a non-transitory computer-readable medium storing instructions that when executed by the processor implement:
+processing the user input text string through an ordered sequence of locked analytical phases, each said locked analytical phase being prohibited from executing before all of its required prior phases have completed, and each said locked analytical phase being assigned to one of a plurality of phase families based on the type of analytical processing performed by the phase, with phase eligibility being gated based on the assigned phase family;
 
-(a) **an execution governor** configured to receive a user input text string and to assign one of a plurality of execution tiers to a session by computing independently a first score based on a word count of the user input text string, a second score based on a count of constraint-indicating tokens in the user input text string, a third score based on a count of named entity indicators in the user input text string, a fourth score based on a count of ambiguity-indicating patterns in the user input text string, and a fifth score based on a domain risk classification of the user input text string, and computing a weighted composite score by applying configurable respective weights to each of the first through fifth scores and summing the weighted products, and to assign to the session, based on the assigned tier, an execution budget specifying a maximum number of large language model calls and a synthesis policy specifying a maximum number of synthesis attempts;
+for each said locked analytical phase, enforcing a structural-deviation rule that prohibits summarization, compression, paraphrasing, omission of required headings, and fallback to default model behavior, the structural-deviation rule being implemented as a runtime validation chain comprising at least a heading validator, a forbidden-pattern validator, and a completeness validator;
 
-(b) **an inevitable decision mode gate** configured to evaluate, for the user input text string, four structural criteria comprising whether a dominant constraint is identifiable in the user input text string, whether violating the dominant constraint produces a non-recoverable downside, whether an active time constraint or deadline is present, and whether no competing factor exists that could outrank the dominant constraint, and when all four structural criteria are satisfied to replace a standard phase execution route having a first number of phases with a compressed phase execution route having a second number of phases not exceeding a configurable maximum and to activate a set of behavioral exemptions modifying behavior of one or more dependent processing subsystems for the session;
+for each said locked analytical phase, enforcing a per-phase retry limit using a retry strategy from a set comprising at least rehydrate-then-repair and repair-only, escalating to a hardlock state when the retry limit is exceeded, and recording each retry attempt in an audit log;
 
-(c) **a hash chain module** configured to generate a genesis hash by applying a cryptographic hash function to a value derived from a session identifier, and for each processing phase in an ordered sequence of processing phases executed in the session, to compute a phase hash by applying the cryptographic hash function to a combination comprising at least a previous phase hash, a phase identifier, a hash of structured phase input data, a hash of structured phase output data, a protocol version identifier, an execution version identifier, and a timestamp, using the genesis hash as the previous phase hash for the first processing phase, and to store the ordered sequence of phase hashes as a verifiable proof chain for the session;
+classifying the user input text string into one of a plurality of identity tiers based on degree of resemblance to a known referent and into one of a plurality of legal risk tiers based on degree of transformation present in the user input text string;
 
-(d) **an output containment system** configured to maintain a plurality of artifact class designations comprising at least one deliverable class designation and at least one non-deliverable class designation, and for each candidate output artifact produced by the processing pipeline to determine whether the candidate output artifact carries a deliverable class designation or a non-deliverable class designation, to categorically block delivery of any candidate output artifact carrying a non-deliverable class designation without performing text pattern analysis on the blocked artifact, and for each candidate output artifact carrying a deliverable class designation to scan the text content of the candidate output artifact against a set of internal diagnostic patterns and to block delivery of any candidate output artifact whose text content matches any pattern in the set of internal diagnostic patterns; and
+identifying at least one dominant constraint from the user input text string based on the constraint's degree of non-recoverability, time sensitivity, and absence of a competing constraint of comparable severity; and
 
-(e) **a decision certificate generator** configured to verify that the session's terminal state equals a predetermined valid decision state and that all validators in a set of blocking validators have produced passing results for the session, and to compute a certificate hash through a plurality of sequential cryptographic hash function applications, each application incorporating at least the output of the prior application and additional session data comprising session identity, user input hash, constraint selection tournament data, validated decision output fields, synthesis output, per-validator results, and a timestamp chain, and to store the certificate hash with a certificate record associated with the session.
+selecting a final output based on the identified dominant constraint, the assigned identity tier, the assigned legal risk tier, and the per-phase outputs of the locked phase sequence.
 
-### Claim 2 (Independent — Method — Category B, utility filing date priority)
-
-A computer-implemented method for operating a multi-tier artificial intelligence governance system, the method comprising:
-
-receiving a user input text string at a computing system;
-
-independently computing five dimension scores for the user input text string, the five dimension scores comprising a word-count score, a constraint-count score, an entity-count score, an ambiguity score, and a domain-risk score;
-
-computing a weighted composite score by applying a respective configurable weight to each of the five dimension scores and summing the weighted products;
-
-assigning one of a plurality of execution tiers to the session based on the weighted composite score and assigning an execution budget specifying a maximum number of large language model calls based on the assigned tier;
-
-evaluating four structural criteria comprising dominance of an identifiable constraint, presence of non-recoverable downside risk, existence of a time constraint or deadline, and absence of a competing factor of comparable severity, and when all four structural criteria are satisfied, replacing a first phase execution route with a second phase execution route having fewer phases not exceeding a configurable maximum and activating a set of behavioral exemptions for the session;
-
-for each processing phase in an ordered sequence executed in the session, extending a cryptographic proof chain by computing a phase hash by applying a cryptographic hash function to a combination comprising at least a previous phase hash, a phase identifier, a hash of the phase's structured input data, a hash of the phase's structured output data, a protocol version identifier, and a timestamp;
-
-assigning each candidate output artifact produced by the session to one of a plurality of artifact classes designated as either deliverable or non-deliverable, rejecting any candidate output artifact whose artifact class is designated non-deliverable without analyzing the text content of the rejected artifact, and for each candidate output artifact whose artifact class is designated deliverable, matching the text content against a plurality of diagnostic text patterns and rejecting any candidate output artifact whose text content matches any of the diagnostic text patterns; and
-
-generating a tamper-evident decision certificate for the session by, after verifying that the session's terminal state equals a valid decision state and that each validator in a set of blocking validators has produced a passing result, computing a final certificate hash through a sequence of cryptographic hash function applications binding session identity, a hash of the user input text, constraint selection tournament data, validated decision output fields, synthesis output, per-validator results, and a timestamp chain.
-
-### Claim 3 (dependent on Claim 1)
-
-The system of Claim 1, wherein the execution governor is further configured to apply a first hard override that forces a highest of the plurality of execution tiers and a second hard override that forces a lowest of the plurality of execution tiers, each hard override superseding the weighted composite score computation, and wherein the execution governor is further configured to monitor a sufficiency score of the session during execution and to escalate the session to a higher tier when the sufficiency score falls below a configurable threshold for the assigned tier.
-
-### Claim 4 (dependent on Claim 1)
-
-The system of Claim 1, wherein the set of behavioral exemptions activated by the inevitable decision mode gate when the four structural criteria are satisfied comprises at least: bypassing a confidence cap rule, reducing a minimum required constraint candidate count, skipping a phase-zero goal validation step, downgrading a blocking validator recompute exhaustion from a hard session failure to a logged warning, and remapping a low-confidence terminal state code to a code distinguishing a system failure from analytical uncertainty.
-
-### Claim 5 (dependent on Claim 1)
-
-The system of Claim 1, wherein the inevitable decision mode gate is further configured to validate the compressed phase execution route before injecting it by verifying that the compressed phase execution route does not include any processing phase whose phase family is in a set of forbidden phase families and that the compressed phase execution route does not include more phases than the configurable maximum, and to abort the injection and preserve the standard phase execution route when either verification fails.
-
-### Claim 6 (dependent on Claim 1)
-
-The system of Claim 1, wherein the hash chain module is further configured to compute the hash of structured phase input data and the hash of structured phase output data by recursively sorting all object keys alphabetically at all nesting levels of each data structure, serializing the sorted data structure to a canonical string, and applying the cryptographic hash function to the canonical string, such that the canonical serialization is invariant to key ordering but sensitive to key identity and value changes.
-
-### Claim 7 (dependent on Claim 1)
-
-The system of Claim 1, wherein the combination from which the hash chain module computes each phase hash further includes an artificial intelligence provider identifier identifying the large language model provider that processed the corresponding processing phase, such that proof chains produced by different providers for otherwise identical inputs produce distinct phase hashes.
-
-### Claim 8 (dependent on Claim 1)
-
-The system of Claim 1, wherein the hash chain module is further configured to verify the proof chain by receiving a stored proof chain, a stored root hash, and step metadata for each processing phase, recomputing each phase hash from the step metadata, comparing each recomputed phase hash against the corresponding stored phase hash, and reporting a verification failure identifying a step index and a phase identifier of any mismatch.
-
-### Claim 9 (dependent on Claim 1)
-
-The system of Claim 1, wherein the output containment system is further configured to evaluate a decision space data structure for structural contradictions including at least an overlap between an available actions set and a prohibited actions set, and a closed forced-choice condition in which all available actions are also prohibited, and when a repairable contradiction is detected, to generate a repaired decision space data structure by removing from the available actions set each action that also appears in the prohibited actions set.
-
-### Claim 10 (dependent on Claim 1)
-
-The system of Claim 1, wherein the output containment system is further configured, when no candidate output artifact can be approved for delivery, to generate a withhold artifact carrying a deliverable class designation and containing a fixed plain-language statement, and to constrain an internal reason for generating the withhold artifact to values from a predefined enumerated set, preventing user-supplied data from appearing in the internal reason field.
-
-### Claim 11 (dependent on Claim 1)
-
-The system of Claim 1, wherein the decision certificate generator is further configured, before computing the certificate hash, to determine whether a certificate record already exists for the session identifier and, when a prior certificate record exists, to return the prior certificate record without recomputation, implementing an idempotency guarantee, and to return a categorical skip code from a predefined set of skip codes when any pre-condition for certificate generation is not satisfied.
-
-### Claim 12 (dependent on Claim 1)
-
-The system of Claim 1, further comprising a route family registry configured to assign each session to one of a plurality of route families before construction of a phase execution sequence for the session, the assignment being immutable for the session lifetime, and for each route family to store a definition comprising a set of allowed phase categories, a set of hard-excluded phase categories, a required output contract, a fallback policy, and a contamination severity rating, and to enforce that only processing phases belonging to the allowed phase categories of the session's assigned route family may execute.
-
-### Claim 13 (dependent on Claim 1)
-
-The system of Claim 12, wherein the plurality of route families comprises at least a first route family for symbolic and creative analysis, a second route family for decision and ethics analysis, and a fallback route family for personal advisory and reflective guidance, the fallback route family being assigned when no non-fallback route family achieves a confidence threshold and the fallback route family never being the first route family.
-
-### Claim 14 (dependent on Claim 1)
-
-The system of Claim 1, further comprising a deterministic cognition pipeline configured to extract a structured problem model from the user input text string by submitting the user input text string to a large language model and parsing a structured data object from the response, the structured problem model comprising entities, goals, constraints, known facts, unknowns, assumptions, causal links, decision axes, and failure modes, to generate at least two competing hypotheses from the structured problem model, to score each hypothesis on a plurality of scoring dimensions to produce a composite score, to subject each hypothesis to an adversarial test, and to select among the hypotheses by applying a score gap threshold to determine whether a single hypothesis or a meta-conclusion output mode is warranted.
-
-### Claim 15 (dependent on Claim 2)
-
-The method of Claim 2, further comprising authorizing each dynamic route adaptation during session execution by computing a projected phase count after the adaptation and rejecting the adaptation when the projected phase count exceeds the maximum number of large language model calls in the assigned execution budget, thereby preventing route adaptations from violating the governor-assigned budget.
-
-### Claim 16 (Independent — System — Category A, May 12, 2025 priority date)
+### Claim 2 (Independent — System — Category A, May 12, 2025 priority date)
 
 A computer-implemented system for generating symbolically resonant analytical outputs from a user input text string, the system comprising:
 
@@ -188,57 +117,7 @@ a non-transitory computer-readable medium storing instructions that when execute
 
 (g) select a final output based on the identified dominant constraint, the assigned identity tier, the assigned legal risk tier, and the per-phase outputs of the locked phase sequence.
 
-### Claim 17 (dependent on Claim 16)
-
-The system of Claim 16, wherein the multi-phase recursive processing engine is further configured to evaluate a degree of resonance between a current candidate output and the user input text string after one or more phases complete, to inject additional refinement phases when the degree of resonance falls below a threshold, and to terminate the phase sequence when the degree of resonance meets or exceeds the threshold.
-
-### Claim 18 (dependent on Claim 16)
-
-The system of Claim 16, wherein the plurality of phase families comprises at least a decision family for phases performing constraint analysis and outcome selection, a symbolic interpretation family for phases performing symbolic and emotional register analysis, a literal observation family for phases performing objective factual extraction, a media analysis family for phases performing content object analysis, and a packaging family for phases performing output formatting.
-
-### Claim 19 (dependent on Claim 16)
-
-The system of Claim 16, wherein the multi-phase recursive processing engine is further configured to extract symbolic registers and tonal characteristics from the user input text string using one or more symbolic interpretation phases and to incorporate the extracted symbolic registers and tonal characteristics into a phase context made available to subsequent phases, such that subsequent phases produce outputs consistent with the user's tonal and symbolic intent.
-
-### Claim 20 (dependent on Claim 16)
-
-The system of Claim 16, wherein the multi-phase recursive processing engine is further configured to record in the audit log, for each analytical phase executed, at least a phase identifier, a phase family designation, an identity tier designation, a legal risk tier designation, a timestamp, a list of validators executed and their respective pass/fail results, a count of retries performed, and a representation of the phase output, the audit log thereby constituting a per-phase execution provenance record.
-
-### Claim 21 (Independent — Computer-Readable Medium — Category B, utility filing date priority)
-
-A non-transitory computer-readable medium storing instructions that, when executed by one or more processors of a computing system, cause the computing system to perform operations comprising:
-
-receiving a user input text string;
-
-independently computing five dimension scores for the user input text string, the five dimension scores comprising a word-count score, a constraint-count score, an entity-count score, an ambiguity score, and a domain-risk score, applying a respective configurable weight to each dimension score, summing the weighted products to produce a weighted composite score, and assigning a session to one of a plurality of execution tiers based on the weighted composite score, and assigning to the session an execution budget specifying a maximum number of large language model calls based on the assigned tier;
-
-evaluating four structural criteria comprising dominance of an identifiable constraint, presence of non-recoverable downside risk, presence of a time constraint or deadline, and absence of a competing factor of comparable severity, and when all four structural criteria are satisfied, replacing a standard phase execution route with a compressed phase execution route having fewer phases not exceeding a configurable maximum and activating a set of behavioral exemptions for the session;
-
-for each processing phase in an ordered sequence executed in the session, computing a phase hash by applying a cryptographic hash function to a combination comprising at least a previous phase hash, a phase identifier, a hash of structured phase input data, a hash of structured phase output data, a protocol version identifier, an execution version identifier, a provider identifier identifying a large language model provider that processed the phase, and a timestamp, and storing the resulting ordered phase hashes as a verifiable proof chain;
-
-assigning each candidate output artifact produced in the session to one of a plurality of artifact classes designated as either deliverable or non-deliverable, categorically blocking delivery of any candidate output artifact whose artifact class is non-deliverable without analyzing its text content, and for each candidate output artifact whose artifact class is deliverable, scanning its text content against a set of internal diagnostic patterns and blocking delivery of any candidate output artifact whose text content matches any of the diagnostic patterns; and
-
-after verifying that the session's terminal state equals a predetermined valid decision state and that each validator in a set of blocking validators has produced a passing result, computing a certificate hash through a plurality of sequential cryptographic hash function applications, each application incorporating at least the output of the prior application together with additional session data comprising session identity, a hash of the user input text, constraint selection tournament data, validated decision output fields, synthesis output, per-validator results, and a timestamp chain, and storing the certificate hash with a certificate record associated with the session.
-
-### Claim 22 (Independent — Method — Category A, May 12, 2025 priority date)
-
-A computer-implemented method for generating symbolically resonant analytical outputs from a user input text string, the method comprising:
-
-receiving the user input text string at a computing system;
-
-processing the user input text string through an ordered sequence of locked analytical phases, each said locked analytical phase being prohibited from executing before all of its required prior phases have completed, and each said locked analytical phase being assigned to one of a plurality of phase families based on the type of analytical processing performed by the phase, with phase eligibility being gated based on the assigned phase family;
-
-for each said locked analytical phase, enforcing a structural-deviation rule that prohibits summarization, compression, paraphrasing, omission of required headings, and fallback to default model behavior, the structural-deviation rule being implemented as a runtime validation chain comprising at least a heading validator, a forbidden-pattern validator, and a completeness validator;
-
-for each said locked analytical phase, enforcing a per-phase retry limit using a retry strategy from a set comprising at least rehydrate-then-repair and repair-only, escalating to a hardlock state when the retry limit is exceeded, and recording each retry attempt in an audit log;
-
-classifying the user input text string into one of a plurality of identity tiers based on degree of resemblance to a known referent and into one of a plurality of legal risk tiers based on degree of transformation present in the user input text string;
-
-identifying at least one dominant constraint from the user input text string based on the constraint's degree of non-recoverability, time sensitivity, and absence of a competing constraint of comparable severity; and
-
-selecting a final output based on the identified dominant constraint, the assigned identity tier, the assigned legal risk tier, and the per-phase outputs of the locked phase sequence.
-
-### Claim 23 (Independent — Computer-Readable Medium — Category A, May 12, 2025 priority date)
+### Claim 3 (Independent — Computer-Readable Medium — Category A, May 12, 2025 priority date)
 
 A non-transitory computer-readable medium storing instructions that, when executed by one or more processors of a computing system, cause the computing system to:
 
@@ -255,6 +134,128 @@ classify the user input text string into one of a plurality of identity tiers ba
 identify at least one dominant constraint from the user input text string based on the constraint's degree of non-recoverability, time sensitivity, and absence of a competing constraint of comparable severity; and
 
 select a final output based on the identified dominant constraint, the assigned identity tier, the assigned legal risk tier, and the per-phase outputs of the locked phase sequence.
+
+### Claim 4 (dependent on Claim 2)
+
+The system of Claim 2, wherein the multi-phase recursive processing engine is further configured to evaluate a degree of resonance between a current candidate output and the user input text string after one or more phases complete, to inject additional refinement phases when the degree of resonance falls below a threshold, and to terminate the phase sequence when the degree of resonance meets or exceeds the threshold.
+
+### Claim 5 (dependent on Claim 2)
+
+The system of Claim 2, wherein the plurality of phase families comprises at least a decision family for phases performing constraint analysis and outcome selection, a symbolic interpretation family for phases performing symbolic and emotional register analysis, a literal observation family for phases performing objective factual extraction, a media analysis family for phases performing content object analysis, and a packaging family for phases performing output formatting.
+
+### Claim 6 (dependent on Claim 2)
+
+The system of Claim 2, wherein the multi-phase recursive processing engine is further configured to extract symbolic registers and tonal characteristics from the user input text string using one or more symbolic interpretation phases and to incorporate the extracted symbolic registers and tonal characteristics into a phase context made available to subsequent phases, such that subsequent phases produce outputs consistent with the user's tonal and symbolic intent.
+
+### Claim 7 (dependent on Claim 2)
+
+The system of Claim 2, wherein the multi-phase recursive processing engine is further configured to record in the audit log, for each analytical phase executed, at least a phase identifier, a phase family designation, an identity tier designation, a legal risk tier designation, a timestamp, a list of validators executed and their respective pass/fail results, a count of retries performed, and a representation of the phase output, the audit log thereby constituting a per-phase execution provenance record.
+
+### Claim 8 (Independent — Method — Category B, utility filing date priority)
+
+A computer-implemented method for operating a multi-tier artificial intelligence governance system, the method comprising:
+
+receiving a user input text string at a computing system;
+
+independently computing five dimension scores for the user input text string, the five dimension scores comprising a word-count score, a constraint-count score, an entity-count score, an ambiguity score, and a domain-risk score;
+
+computing a weighted composite score by applying a respective configurable weight to each of the five dimension scores and summing the weighted products;
+
+assigning one of a plurality of execution tiers to the session based on the weighted composite score and assigning an execution budget specifying a maximum number of large language model calls based on the assigned tier;
+
+evaluating four structural criteria comprising dominance of an identifiable constraint, presence of non-recoverable downside risk, existence of a time constraint or deadline, and absence of a competing factor of comparable severity, and when all four structural criteria are satisfied, replacing a first phase execution route with a second phase execution route having fewer phases not exceeding a configurable maximum and activating a set of behavioral exemptions for the session;
+
+for each processing phase in an ordered sequence executed in the session, extending a cryptographic proof chain by computing a phase hash by applying a cryptographic hash function to a combination comprising at least a previous phase hash, a phase identifier, a hash of the phase's structured input data, a hash of the phase's structured output data, a protocol version identifier, and a timestamp;
+
+assigning each candidate output artifact produced by the session to one of a plurality of artifact classes designated as either deliverable or non-deliverable, rejecting any candidate output artifact whose artifact class is designated non-deliverable without analyzing the text content of the rejected artifact, and for each candidate output artifact whose artifact class is designated deliverable, matching the text content against a plurality of diagnostic text patterns and rejecting any candidate output artifact whose text content matches any of the diagnostic text patterns; and
+
+generating a tamper-evident decision certificate for the session by, after verifying that the session's terminal state equals a valid decision state and that each validator in a set of blocking validators has produced a passing result, computing a final certificate hash through a sequence of cryptographic hash function applications binding session identity, a hash of the user input text, constraint selection tournament data, validated decision output fields, synthesis output, per-validator results, and a timestamp chain.
+
+### Claim 9 (Independent — System — Category B, utility filing date priority)
+
+A computer-implemented system for governing and certifying artificial intelligence decision analysis sessions, the system comprising:
+
+a processor; and
+
+a non-transitory computer-readable medium storing instructions that when executed by the processor implement:
+
+(a) **an execution governor** configured to receive a user input text string and to assign one of a plurality of execution tiers to a session by computing independently a first score based on a word count of the user input text string, a second score based on a count of constraint-indicating tokens in the user input text string, a third score based on a count of named entity indicators in the user input text string, a fourth score based on a count of ambiguity-indicating patterns in the user input text string, and a fifth score based on a domain risk classification of the user input text string, and computing a weighted composite score by applying configurable respective weights to each of the first through fifth scores and summing the weighted products, and to assign to the session, based on the assigned tier, an execution budget specifying a maximum number of large language model calls and a synthesis policy specifying a maximum number of synthesis attempts;
+
+(b) **an inevitable decision mode gate** configured to evaluate, for the user input text string, four structural criteria comprising whether a dominant constraint is identifiable in the user input text string, whether violating the dominant constraint produces a non-recoverable downside, whether an active time constraint or deadline is present, and whether no competing factor exists that could outrank the dominant constraint, and when all four structural criteria are satisfied to replace a standard phase execution route having a first number of phases with a compressed phase execution route having a second number of phases not exceeding a configurable maximum and to activate a set of behavioral exemptions modifying behavior of one or more dependent processing subsystems for the session;
+
+(c) **a hash chain module** configured to generate a genesis hash by applying a cryptographic hash function to a value derived from a session identifier, and for each processing phase in an ordered sequence of processing phases executed in the session, to compute a phase hash by applying the cryptographic hash function to a combination comprising at least a previous phase hash, a phase identifier, a hash of structured phase input data, a hash of structured phase output data, a protocol version identifier, an execution version identifier, and a timestamp, using the genesis hash as the previous phase hash for the first processing phase, and to store the ordered sequence of phase hashes as a verifiable proof chain for the session;
+
+(d) **an output containment system** configured to maintain a plurality of artifact class designations comprising at least one deliverable class designation and at least one non-deliverable class designation, and for each candidate output artifact produced by the processing pipeline to determine whether the candidate output artifact carries a deliverable class designation or a non-deliverable class designation, to categorically block delivery of any candidate output artifact carrying a non-deliverable class designation without performing text pattern analysis on the blocked artifact, and for each candidate output artifact carrying a deliverable class designation to scan the text content of the candidate output artifact against a set of internal diagnostic patterns and to block delivery of any candidate output artifact whose text content matches any pattern in the set of internal diagnostic patterns; and
+
+(e) **a decision certificate generator** configured to verify that the session's terminal state equals a predetermined valid decision state and that all validators in a set of blocking validators have produced passing results for the session, and to compute a certificate hash through a plurality of sequential cryptographic hash function applications, each application incorporating at least the output of the prior application and additional session data comprising session identity, user input hash, constraint selection tournament data, validated decision output fields, synthesis output, per-validator results, and a timestamp chain, and to store the certificate hash with a certificate record associated with the session.
+
+### Claim 10 (Independent — Computer-Readable Medium — Category B, utility filing date priority)
+
+A non-transitory computer-readable medium storing instructions that, when executed by one or more processors of a computing system, cause the computing system to perform operations comprising:
+
+receiving a user input text string;
+
+independently computing five dimension scores for the user input text string, the five dimension scores comprising a word-count score, a constraint-count score, an entity-count score, an ambiguity score, and a domain-risk score, applying a respective configurable weight to each dimension score, summing the weighted products to produce a weighted composite score, and assigning a session to one of a plurality of execution tiers based on the weighted composite score, and assigning to the session an execution budget specifying a maximum number of large language model calls based on the assigned tier;
+
+evaluating four structural criteria comprising dominance of an identifiable constraint, presence of non-recoverable downside risk, presence of a time constraint or deadline, and absence of a competing factor of comparable severity, and when all four structural criteria are satisfied, replacing a standard phase execution route with a compressed phase execution route having fewer phases not exceeding a configurable maximum and activating a set of behavioral exemptions for the session;
+
+for each processing phase in an ordered sequence executed in the session, computing a phase hash by applying a cryptographic hash function to a combination comprising at least a previous phase hash, a phase identifier, a hash of structured phase input data, a hash of structured phase output data, a protocol version identifier, an execution version identifier, a provider identifier identifying a large language model provider that processed the phase, and a timestamp, and storing the resulting ordered phase hashes as a verifiable proof chain;
+
+assigning each candidate output artifact produced in the session to one of a plurality of artifact classes designated as either deliverable or non-deliverable, categorically blocking delivery of any candidate output artifact whose artifact class is non-deliverable without analyzing its text content, and for each candidate output artifact whose artifact class is deliverable, scanning its text content against a set of internal diagnostic patterns and blocking delivery of any candidate output artifact whose text content matches any of the diagnostic patterns; and
+
+after verifying that the session's terminal state equals a predetermined valid decision state and that each validator in a set of blocking validators has produced a passing result, computing a certificate hash through a plurality of sequential cryptographic hash function applications, each application incorporating at least the output of the prior application together with additional session data comprising session identity, a hash of the user input text, constraint selection tournament data, validated decision output fields, synthesis output, per-validator results, and a timestamp chain, and storing the certificate hash with a certificate record associated with the session.
+
+### Claim 11 (dependent on Claim 9)
+
+The system of Claim 9, wherein the execution governor is further configured to apply a first hard override that forces a highest of the plurality of execution tiers and a second hard override that forces a lowest of the plurality of execution tiers, each hard override superseding the weighted composite score computation, and wherein the execution governor is further configured to monitor a sufficiency score of the session during execution and to escalate the session to a higher tier when the sufficiency score falls below a configurable threshold for the assigned tier.
+
+### Claim 12 (dependent on Claim 9)
+
+The system of Claim 9, wherein the set of behavioral exemptions activated by the inevitable decision mode gate when the four structural criteria are satisfied comprises at least: bypassing a confidence cap rule, reducing a minimum required constraint candidate count, skipping a phase-zero goal validation step, downgrading a blocking validator recompute exhaustion from a hard session failure to a logged warning, and remapping a low-confidence terminal state code to a code distinguishing a system failure from analytical uncertainty.
+
+### Claim 13 (dependent on Claim 9)
+
+The system of Claim 9, wherein the inevitable decision mode gate is further configured to validate the compressed phase execution route before injecting it by verifying that the compressed phase execution route does not include any processing phase whose phase family is in a set of forbidden phase families and that the compressed phase execution route does not include more phases than the configurable maximum, and to abort the injection and preserve the standard phase execution route when either verification fails.
+
+### Claim 14 (dependent on Claim 9)
+
+The system of Claim 9, wherein the hash chain module is further configured to compute the hash of structured phase input data and the hash of structured phase output data by recursively sorting all object keys alphabetically at all nesting levels of each data structure, serializing the sorted data structure to a canonical string, and applying the cryptographic hash function to the canonical string, such that the canonical serialization is invariant to key ordering but sensitive to key identity and value changes.
+
+### Claim 15 (dependent on Claim 9)
+
+The system of Claim 9, wherein the combination from which the hash chain module computes each phase hash further includes an artificial intelligence provider identifier identifying the large language model provider that processed the corresponding processing phase, such that proof chains produced by different providers for otherwise identical inputs produce distinct phase hashes.
+
+### Claim 16 (dependent on Claim 9)
+
+The system of Claim 9, wherein the hash chain module is further configured to verify the proof chain by receiving a stored proof chain, a stored root hash, and step metadata for each processing phase, recomputing each phase hash from the step metadata, comparing each recomputed phase hash against the corresponding stored phase hash, and reporting a verification failure identifying a step index and a phase identifier of any mismatch.
+
+### Claim 17 (dependent on Claim 9)
+
+The system of Claim 9, wherein the output containment system is further configured to evaluate a decision space data structure for structural contradictions including at least an overlap between an available actions set and a prohibited actions set, and a closed forced-choice condition in which all available actions are also prohibited, and when a repairable contradiction is detected, to generate a repaired decision space data structure by removing from the available actions set each action that also appears in the prohibited actions set.
+
+### Claim 18 (dependent on Claim 9)
+
+The system of Claim 9, wherein the output containment system is further configured, when no candidate output artifact can be approved for delivery, to generate a withhold artifact carrying a deliverable class designation and containing a fixed plain-language statement, and to constrain an internal reason for generating the withhold artifact to values from a predefined enumerated set, preventing user-supplied data from appearing in the internal reason field.
+
+### Claim 19 (dependent on Claim 9)
+
+The system of Claim 9, wherein the decision certificate generator is further configured, before computing the certificate hash, to determine whether a certificate record already exists for the session identifier and, when a prior certificate record exists, to return the prior certificate record without recomputation, implementing an idempotency guarantee, and to return a categorical skip code from a predefined set of skip codes when any pre-condition for certificate generation is not satisfied.
+
+### Claim 20 (dependent on Claim 9)
+
+The system of Claim 9, further comprising a route family registry configured to assign each session to one of a plurality of route families before construction of a phase execution sequence for the session, the assignment being immutable for the session lifetime, and for each route family to store a definition comprising a set of allowed phase categories, a set of hard-excluded phase categories, a required output contract, a fallback policy, and a contamination severity rating, and to enforce that only processing phases belonging to the allowed phase categories of the session's assigned route family may execute.
+
+### Claim 21 (dependent on Claim 20)
+
+The system of Claim 20, wherein the plurality of route families comprises at least a first route family for symbolic and creative analysis, a second route family for decision and ethics analysis, and a fallback route family for personal advisory and reflective guidance, the fallback route family being assigned when no non-fallback route family achieves a confidence threshold and the fallback route family never being the first route family.
+
+### Claim 22 (dependent on Claim 9)
+
+The system of Claim 9, further comprising a deterministic cognition pipeline configured to extract a structured problem model from the user input text string by submitting the user input text string to a large language model and parsing a structured data object from the response, the structured problem model comprising entities, goals, constraints, known facts, unknowns, assumptions, causal links, decision axes, and failure modes, to generate at least two competing hypotheses from the structured problem model, to score each hypothesis on a plurality of scoring dimensions to produce a composite score, to subject each hypothesis to an adversarial test, and to select among the hypotheses by applying a score gap threshold to determine whether a single hypothesis or a meta-conclusion output mode is warranted.
+
+### Claim 23 (dependent on Claim 8)
+
+The method of Claim 8, further comprising authorizing each dynamic route adaptation during session execution by computing a projected phase count after the adaptation and rejecting the adaptation when the projected phase count exceeds the maximum number of large language model calls in the assigned execution budget, thereby preventing route adaptations from violating the governor-assigned budget.
 
 ---
 

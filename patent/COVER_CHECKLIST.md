@@ -39,7 +39,7 @@ This checklist exists to catch the most common pro se filing errors. Every item 
 ## E. Claims
 
 - [ ] The 23-claim trimmed set from `patent/specification/claims-trimmed.md` is included in `SPECIFICATION_FOR_FILING.pdf`. *(OR — only if the attorney has advised — the broader 50-claim set from `claims-full-50.md` is included instead, and I have prepared to pay the higher excess-claim fees.)*
-- [ ] Independent claim count is **6** (Claims 1, 2, 16, 21, 22, 23) — provides system + method + CRM coverage for both Category A and Category B subject matter.
+- [ ] Independent claim count is **6** (Claims 1, 2, 3, 8, 9, 10) — provides system + method + CRM coverage for both Category A and Category B subject matter.
 - [ ] Total claim count is **23**.
 - [ ] No claim uses multiple dependency. *(37 CFR 1.75(c) — multiple-dependent claims trigger surcharge.)*
 - [ ] Every claim is numbered consecutively starting at 1.
