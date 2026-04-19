@@ -9148,6 +9148,9 @@ Rules:
       // session-fetch / verify / certificate adapters can reuse the same
       // assessment scaffolding. This endpoint stays as the dedicated
       // standalone fetch path used by the verify page and the response card.
+      // Task #817: that helper now delegates to `buildInternalAssessment`
+      // in `assessment-orchestrator.ts`, which is the single source of
+      // truth exercised by the E2E validation suites.
       const { buildPublicResponseForSession } = await import("./lib/runtime/output/public-response-for-session");
       const publicResponse = await buildPublicResponseForSession(sessionId);
       if (!publicResponse) {

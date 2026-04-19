@@ -22,12 +22,9 @@
 
 import { storage } from "../../../storage";
 import { featureFlags } from "../feature-flags";
-import { classifyPromptComplexity } from "./prompt-complexity-classifier";
-import { detectChallengeFindings } from "./challenge-detector";
-import { evaluateAnswerability } from "./answerability-evaluator";
-import { buildShadowAssessmentFields } from "./shadow-feature-emitters";
+import { buildInternalAssessment } from "./assessment-orchestrator";
 import { assemblePublicResponse } from "./public-response-assembler";
-import type { PublicResponse, InternalAssessment } from "@shared/canonical-types";
+import type { PublicResponse } from "@shared/canonical-types";
 
 export async function buildPublicResponseForSession(
   sessionId: number,
@@ -47,24 +44,6 @@ export async function buildPublicResponseForSession(
     ((inputLog?.details as { prompt?: string } | null)?.prompt) ||
     (inputLog?.prompt as string | undefined) ||
     "";
-
-  const complexityResult = classifyPromptComplexity(promptText);
-  const challengeFindings = detectChallengeFindings(promptText);
-
-  const groundingCoverage = Number((ai.groundingCoverageRatio as number | undefined) ?? 0.5);
-  const strongGrounding = Number((ai.strongGroundingRatio as number | undefined) ?? 0.4);
-  const answerability = evaluateAnswerability({
-    groundingCoverageRatio: groundingCoverage,
-    strongGroundingRatio: strongGrounding,
-    verificationFailures: Number((ai.verificationFailures as number | undefined) ?? 0),
-    criticalUnverified: Number((ai.criticalUnverified as number | undefined) ?? 0),
-    contradictionSeverity:
-      ((ai.contradictionSeverity as string | undefined) as "none" | "minor" | "major" | "blocking") ?? "none",
-    missingCriticalInputs: (ai.missingCriticalInputs as string[] | undefined) ?? [],
-    conclusionStability:
-      ((ai.conclusionStability as string | undefined) as "stable" | "fluctuating" | "unstable") ?? "stable",
-    externalEvidenceRequiredAndMissing: !!(ai.externalEvidenceRequiredAndMissing as boolean | undefined),
-  });
 
   const rawConstraints = (() => {
     const cs = ai.constraintSelection as Record<string, unknown> | undefined;
@@ -156,25 +135,21 @@ export async function buildPublicResponseForSession(
         })()
       : null;
 
-  const shadowFields = buildShadowAssessmentFields({
-    constraints: rawConstraints,
-    contradictions: rawContradictions,
-    groundingSources: rawGroundingSources,
-    insufficiencyGaps: rawInsufficiency,
-    selfCorrection: rawSelfCorrection,
-    inevitability: rawInevitability,
+  // Task #817: classifier + challenge detector + answerability evaluator
+  // + shadow emitters all live behind `buildInternalAssessment` so the
+  // E2E validation suites exercise the same orchestrator we run here.
+  const assessment = buildInternalAssessment({
+    prompt: promptText,
+    adaptiveIntelligence: ai,
+    shadowInputs: {
+      constraints: rawConstraints,
+      contradictions: rawContradictions,
+      groundingSources: rawGroundingSources,
+      insufficiencyGaps: rawInsufficiency,
+      selfCorrection: rawSelfCorrection,
+      inevitability: rawInevitability,
+    },
   });
-
-  const assessment: InternalAssessment = {
-    complexity: complexityResult.complexity,
-    answerability: answerability.band,
-    supportSignals: answerability.supportSignals,
-    weaknessSignals: answerability.weaknessSignals,
-    missingInputs: answerability.missingInputs,
-    challengeFindings,
-    ...(answerability.blockedConclusion ? { blockedConclusion: answerability.blockedConclusion } : {}),
-    ...shadowFields,
-  };
 
   return assemblePublicResponse(assessment, synthesized);
 }

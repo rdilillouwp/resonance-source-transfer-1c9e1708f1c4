@@ -127,11 +127,44 @@ No production-code defects were uncovered by the suites that required follow-up 
 
 ---
 
+## End-to-end re-run via the live assessment orchestrator (task #817)
+
+The hostile / hallucination / challenge / simple corpora are now also
+exercised through the production `buildInternalAssessment` orchestrator
+(extracted from the inline logic in `server/routes.ts` into
+`server/lib/runtime/output/assessment-orchestrator.ts`). The integration
+suite at `tests/integration/output-validation-suites-e2e.test.ts` loads
+each corpus, maps the per-case `assessmentInput` block onto the same
+`adaptiveIntelligence` payload shape the production endpoint reads off
+the session row, and asserts the recommended bands without hand-building
+an `InternalAssessment`.
+
+Test runner: `npx vitest run --config vitest.integration.config.ts tests/integration/output-validation-suites-e2e.test.ts`.
+
+| Suite | Cases | E2E result |
+|---|---|---|
+| Hostile (full E2E) | 6 | All pass — orchestrator-derived complexity matches the suite, evaluator returns the recommended band, assembler produces clean output with no legacy boilerplate. |
+| Hallucination — prompt-driven (Path A) | 3 | All pass — orchestrator drives `honest_failure` for HAL-01 / HAL-02 / HAL-03; assembler emits no fabricated facts. |
+| Challenge — triggering | 7 | All pass — orchestrator threads detector findings into `assessment.challengeFindings`. |
+| Challenge — smooth | 6 | All pass — `assessment.challengeFindings === []` (anti-contrarian guard upheld through the orchestrator). |
+| Simple | 6 | All pass — orchestrator classifies `simple` and `selectAdaptiveRoutingProfile` resolves to `light` / `LOW` with the expected skip count. |
+
+**Total in this E2E run:** 28 / 28 passing.
+
+Path B (polluted support signal) and Path C (polluted draft answer) of the
+hallucination suite are deliberately NOT re-run end-to-end — those cases
+inject a draft directly into the assembler's filter and never go through
+the orchestrator. They remain covered by the unit suite at
+`tests/unit/output-validation-suites.test.ts`.
+
+---
+
 ## Remaining gaps and follow-ups
 
-The validation program is sufficient to flip the flag. One area remains visible but out of scope for this task:
-
-1. **Live answerability inputs.** The hostile and hallucination suites simulate `AnswerabilityInputs` rather than computing them from a real run, because the live assessment-layer wiring (grounding ratios, contradiction severity, conclusion stability) is owned by the assessment-orchestrator task. When that lands, the same JSON corpora can be re-run end-to-end without changing the assertions.
+The validation program is sufficient to flip the flag. The previously
+listed "live answerability inputs" gap is closed by task #817 (see above).
+The "wire-up regression coverage" gap is closed by task #816 (see the
+rollout note immediately below). No follow-up gaps remain in this report.
 
 ### Rollout note — Task #816 (endpoint adapters wired)
 
@@ -141,6 +174,6 @@ Closed in this rollout: the user-facing endpoints now serve the typed `PublicRes
 - `GET /api/certificates/verify/:certificateHash` — adds `publicResponse` to the verify payload so the verify page renders the new card without a second authenticated round-trip.
 - `GET /api/certificates/:sessionId` — admin certificate JSON now includes `publicResponse` alongside the existing certificate body and `integrityValid` flag.
 
-The shared assessment scaffolding (grounding/answerability + shadow-feature emitters) was extracted from the dedicated `/api/sessions/:id/public-response` handler into `server/lib/runtime/output/public-response-for-session.ts`. All four endpoints call this single helper, which short-circuits to `null` when `PUBLIC_RESPONSE_V2` is OFF — preserving the legacy sanitizer-chain output as the fallback.
+The shared assessment scaffolding (grounding/answerability + shadow-feature emitters) was extracted from the dedicated `/api/sessions/:id/public-response` handler into `server/lib/runtime/output/public-response-for-session.ts`. All four endpoints call this single helper, which short-circuits to `null` when `PUBLIC_RESPONSE_V2` is OFF — preserving the legacy sanitizer-chain output as the fallback. Task #817 then collapsed the helper's classifier/answerability/shadow wiring into `buildInternalAssessment` (in `server/lib/runtime/output/assessment-orchestrator.ts`), so the endpoint and the E2E suite share one orchestrator.
 
 Regression coverage: `tests/contracts/public-endpoint-leak.test.ts` synthesizes the three endpoint envelopes around assembled `PublicResponse` outputs (using the hostile-suite corpus, both with clean and deliberately polluted shadow inputs) and asserts the JSON-serialized envelopes contain no banned keywords or shadow-feature tokens. The OFF case is also covered: the assembler returns `null` and the envelope carries `publicResponse=null`. 84 / 84 contracts tests pass after this change.
