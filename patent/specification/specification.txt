@@ -247,186 +247,151 @@ surface AI behavioral instability as a first-class governance health signal.
 
 
 ================================================================================
+================================================================================
 SECTION 4: BRIEF DESCRIPTION OF THE DRAWINGS
 ================================================================================
 
-The accompanying drawings, referenced herein and which are to be rendered by a
-patent draftsman, illustrate the following:
+The accompanying drawings, fig_01.svg through fig_10.svg in `patent/drawings/`,
+illustrate ten figures (FIG. 1 through FIG. 10) on ten sheets. The figure
+numbering, titles, and reference-numeral inventories below are the canonical
+mapping and must remain 1:1 with `patent/drawings/drawings-index.md`,
+`patent/drawings/_DRAWING_NOTES.md`, and the corresponding subsection of
+`patent/specification/specification.md`.
 
 FIG. 1 — SYSTEM ARCHITECTURE OVERVIEW
 
 FIG. 1 is a block diagram of the complete RESONANCE Protocol system showing the
-major subsystems and their data flow relationships. The diagram shows user input
-entering at top-left, flowing to the Route Family Classifier and Execution
-Governor in parallel (both operating pre-execution), then to the Phase Graph
-Constructor which builds the ordered phase execution sequence. The phase sequence
-flows through the Phase Execution Loop (center), which interfaces with the Hash-
-Chain Module (right side) at each phase. From the Phase Execution Loop, output
-flows to the ADES Containment System, then to the Delivery Gate, then to the
-Decision Certificate Generator. The IDM Gate is shown as a conditional bypass
-path between the Execution Governor and the Phase Graph Constructor, activating
-when inevitability criteria are met. The Corruption Detector is shown as a
-monitoring layer over the Phase Execution Loop. The Audit Logger is shown as a
-side channel receiving events from all major subsystems.
+major subsystems and their data flow relationships. User input enters at
+top-left and flows in parallel to the Route Family Classifier and the Execution
+Governor (both pre-execution); from there to the Phase Graph Constructor that
+builds the ordered phase execution sequence; through the Phase Execution Loop
+which interfaces at every phase with the Hash-Chain Module (right side); then
+to the ADES Containment System; the Delivery Gate; and the Decision Certificate
+Generator. The IDM Gate is shown as a conditional bypass path between the
+Execution Governor and the Phase Graph Constructor that activates when
+inevitability criteria are satisfied. The Corruption Detector is a monitoring
+layer over the Phase Execution Loop. The Audit Logger is a side channel
+receiving events from all major subsystems.
 
-FIG. 2 — EXECUTION GOVERNOR CLASSIFICATION FLOW
+FIG. 2 — LOCKED PHASE CHAIN (CATEGORY A — PROVISIONAL ARCHITECTURE)
 
-FIG. 2 is a flowchart of the Execution Governor's classification process. The
-flowchart begins with user input entering a Hard Override Check block, which
-branches to FORCE_HIGH (for high-risk domain patterns) or FORCE_LOW (for simple
+FIG. 2 is a structural diagram of the Category-A locked phase chain that is
+entitled to the May 12, 2025 priority date under provisional 63/804,085. The
+diagram shows the recursive emotional-cognition phase sequence (literal_
+observation → symbolic_interpretation → media_analysis → content_object →
+packaging → psychological), the symbolic/tonal analysis layers, the constraint-
+based output selection, the emotional register mapping, and the iterative
+resonance-refinement feedback loop across layered AI processing stages.
+
+FIG. 3 — VALIDATOR / RETRY / HARDLOCK STATE MACHINE
+
+FIG. 3 is a state-machine diagram supporting the structural-deviation rule, the
+per-phase retry limit, the hardlock state, and the audit-log requirement of
+Claims 1, 2, and 3. States shown: PHASE_PENDING → PHASE_EXECUTING →
+VALIDATOR_RUNNING → {VALIDATOR_PASS, STRUCTURAL_DEVIATION_DETECTED}.
+STRUCTURAL_DEVIATION_DETECTED branches to RETRY (when retry_count <
+per-phase retry limit) or to HARDLOCK (when retry_count == per-phase retry
+limit); HARDLOCK terminates the session and emits a hardlock_state audit-log
+entry. VALIDATOR_PASS advances to PHASE_COMPLETE and to the next phase.
+
+FIG. 4 — IDENTITY / LEGAL-RISK TIER CLASSIFICATION
+
+FIG. 4 is a flowchart showing the identity-tier and legal-risk-tier
+classification thresholds used by the Category-A protocol. The flow shows
+identity-signal detection (named-individual, organization, geographic locator,
+temporal locator), the per-signal weighting, the composite-score threshold for
+identity tier assignment (NONE / LOW / MEDIUM / HIGH), the legal-risk pattern
+scan (regulated-domain, contractual-obligation, harm-potential), and the
+legal-risk tier assignment (NONE / LOW / MEDIUM / HIGH).
+
+FIG. 5 — EXECUTION GOVERNOR CLASSIFICATION FLOW
+
+FIG. 5 is a flowchart of the Execution Governor's classification process. The
+flow begins with user input entering a Hard Override Check block, which
+branches to FORCE_HIGH (high-risk domain patterns) or FORCE_LOW (simple
 factual patterns with short word count). Inputs not matching hard overrides
 proceed to five parallel score computation blocks: S1 Input Length Score, S2
 Constraint Count Score, S3 Entity Count Score, S4 Ambiguity Score, S5 Domain
-Flag Score. The five scores flow into a Weighted Composite Calculator showing
-the weight coefficients (0.15, 0.20, 0.15, 0.25, 0.25). The composite score
-flows to a Tier Assignment block with thresholds (LOW if composite ≤ 0.25,
-HIGH if composite ≥ 0.55, MEDIUM otherwise). Below tier assignment, a
-Deployment Bias block shows the LOW-to-MEDIUM promotion rule when composite
-margin is less than 0.05. The resulting tier flows to the Budget Assignment
-block showing per-tier budgets (LOW: 8 calls / 120s, MEDIUM: 18 calls / 300s,
-HIGH: 36 calls / 1800s) and synthesis policies. A Runtime Escalation Monitor is
-shown as a feedback loop from the Phase Execution Loop back to the Budget
-Assignment block, activating when sufficiency score contradicts assigned tier.
+Flag Score. The five scores flow into a Weighted Composite Calculator
+(coefficients 0.15, 0.20, 0.15, 0.25, 0.25). The composite score flows to a
+Tier Assignment block (LOW if composite ≤ 0.25, HIGH if composite ≥ 0.55,
+MEDIUM otherwise). A Deployment Bias block applies the LOW-to-MEDIUM
+promotion when composite margin < 0.05. The resulting tier flows to a Budget
+Assignment block (LOW: 8 calls / 120s, MEDIUM: 18 calls / 300s, HIGH: 36 calls
+/ 1800s) and synthesis policies. A Runtime Escalation Monitor is a feedback
+loop from the Phase Execution Loop back to the Budget Assignment block,
+activating when sufficiency score contradicts assigned tier.
 
-FIG. 3 — IDM GATE DECISION TREE
+FIG. 6 — IDM GATE DECISION TREE
 
-FIG. 3 is a decision tree showing the Inevitable Decision Mode Gate logic. At
-the top, a Decision Classification block branches: non-decision inputs receive
+FIG. 6 is a decision tree showing the Inevitable Decision Mode Gate logic. A
+Decision Classification block at the top branches: non-decision inputs receive
 "IDM Inactive — Full Analysis Route" and exit. Decision inputs proceed to the
-four-criteria evaluation blocks arranged in sequence: (1) Dominant Constraint
+four-criteria evaluation arranged in sequence: (1) Dominant Constraint
 Identifiable? (2) Non-Recoverable Downside? (3) Time-Sensitive? (4) No
-Competing Factor Outranks? Each criterion shows true/false branches; any false
-branch exits to "IDM Inactive — Standard Decision Route." When all four criteria
-are true, the tree flows to "Inevitability Confirmed" which activates: Execution
-Override Injection (showing DECISION_OVERRIDE_MINIMAL_ROUTE: phase_1, phase_2,
-phase_3, phase_23, phase_24, phase_19), Family Restriction Application
-(forbidden families: literal_observation, symbolic_interpretation, media_analysis,
-content_object), and Behavioral Exemptions Activation (7 exemptions listed).
-A secondary branch shows the Override Validation block that aborts the override
-if the injected route contains forbidden family phases or exceeds 6 phases.
+Competing Factor Outranks? Each criterion shows true/false branches; any
+false branch exits to "IDM Inactive — Standard Decision Route." When all four
+criteria are true, the tree flows to "Inevitability Confirmed" which activates:
+Execution Override Injection (DECISION_OVERRIDE_MINIMAL_ROUTE: phase_1,
+phase_2, phase_3, phase_23, phase_24, phase_19), Family Restriction
+Application (forbidden families: literal_observation, symbolic_interpretation,
+media_analysis, content_object), and Behavioral Exemptions Activation (7
+exemptions). A secondary branch shows the Override Validation block that
+aborts the override if the injected route contains forbidden family phases or
+exceeds 6 phases.
 
-FIG. 4 — HASH-CHAIN STEP INTEGRITY STRUCTURE
+FIG. 7 — HASH-CHAIN STEP INTEGRITY STRUCTURE
 
-FIG. 4 is a data flow diagram showing the versioned hash chain structure for a
-session with N phases. The diagram shows four proof version levels labeled V1
-through V4. For each version, the inputs to the hash function are shown as a
-data composition diagram. V1 (Legacy): prevHash + phaseId + outputHash +
-timestamp, concatenated without separator. V2 (Canonical): prevHash | phaseId |
-inputHash | outputHash | timestamp, pipe-separated. V3 (Provider-Aware): adds
-"|provider" suffix to V2 structure. V4 (Logical Phase): uses LogicalPhaseHash
-structure showing all eight fields combined. The chain structure is shown
-vertically: Genesis Hash (seeded with sessionId), Phase 1 Hash (depends on
-Genesis), Phase 2 Hash (depends on Phase 1), continuing to Phase N Hash (Root
-Hash). The Root Hash and the complete chain are shown flowing into the
-Verification Block which implements the verifyCanonicalProofChain function,
-with success/failure outputs labeled "VALID" and "FAILED: step N, expected
-[hash prefix]..." respectively.
+FIG. 7 is a structural diagram of the per-phase hash chain record showing the
+inputs combined into each per-phase hash: previous hash (ref. 410), phase
+identifier (420), input hash (430), output hash (440), protocol version (450),
+execution version (460), provider identifier (470), and timestamp (480). The
+diagram shows the canonical key-sorted serialization producing the combined
+hash (490) for phase N, and that hash being consumed by phase N+1 as its
+"previous hash" input, forming the chain (400).
 
-FIG. 5 — ADES CONTAINMENT SYSTEM LAYERS
+FIG. 8 — ADES CONTAINMENT DELIVERY GATE
 
-FIG. 5 is a layered architecture diagram showing the ADES Containment System.
-The diagram shows six concentric layers from outermost to innermost:
-(1) Input Layer: all candidate artifacts produced during session execution.
-(2) Artifact Class Gate: the seven-class taxonomy evaluation block separating
-deliverable classes (user_final_answer, withhold_message) from non-deliverable
-classes (internal_enforcement_diagnostic, audit_note, quality_gate_note,
-phase_intermediate, system_error_template). A "BLOCKED" path exits for all
-non-deliverable classes.
-(3) ADES Diagnostic Leak Scanner: pattern matching against 13 defined patterns
-representing internal state strings. A "BLOCKED" path exits for artifacts
-containing any matched pattern.
-(4) Source Hierarchy Selector: the priority ordering of validated_synthesis >
-fallback_synthesis > withheld. Shows which artifact source is preferred and
-how rejected sources are logged.
-(5) Withhold Path: shows the constrained withhold message generation process,
-with the WithholdReason enum constraint and the fixed plain-language template.
-(6) Contradiction Scan Layer (shown as a side module): Decision Space
-Contradiction Scanner with four contradiction types and the repair mechanism.
-The five ADES containment states are shown in a legend: ades_ok, ades_warning_
-recoverable, ades_contradiction_repairable, ades_contradiction_unresolved,
-ades_blocking_withhold_required.
+FIG. 8 is a flowchart of the ADES Output Containment delivery gate. The flow
+shows: artifact in (500) → artifact-class lookup (510) → categorical branch:
+deliverable artifact branch (520) → diagnostic-pattern scan (550) → delivery
+(560); non-deliverable artifact branch (530) → categorical block (540) →
+rejection (570). The categorical block enforces the artifact-class taxonomy
+gate independently of the diagnostic-pattern scan applied to deliverable
+artifacts.
 
-FIG. 6 — DETERMINISTIC COGNITION PIPELINE
+FIG. 9 — MULTI-PROVIDER ADAPTER LAYER & CONCURRENCY THROTTLING
 
-FIG. 6 is a flowchart of the nine-step Deterministic Cognition Pipeline. Each
-step is shown as a numbered block with inputs and outputs labeled:
-Step 1: Problem Model Extraction — input: user text; output: ProblemModel
-(entities, goals, constraints, known_facts, unknowns, assumptions, causal_links,
-decision_axes, failure_modes).
-Step 2: Hypothesis Generation — input: ProblemModel + user text; output:
-2–4 Hypothesis objects (id, summary, assumptions, supporting_evidence, risk,
-disconfirmers).
-Step 3: Hypothesis Scoring — input: Hypotheses + constraints + facts; output:
-Hypotheses with HypothesisScores (evidence_support × 0.35, (10 − assumption_
-fragility) × 0.25, explanatory_power × 0.20, constraint_fit × 0.20).
-Step 4: Adversarial Testing — input: Scored hypotheses; output: Hypotheses with
-AdversarialResult (contradiction, unsupported_assumption, inferior_explanation,
-scenario_failure, verdict: pass/partial/fail).
-Step 5: Deterministic Selection — input: Adversarially tested hypotheses; output:
-SelectionState (single_hypothesis / meta_conclusion / multi_outcome_unresolved /
-selection_failed). Score gap < 1.0 triggers meta_conclusion path.
-Step 6: Uncertainty Map Construction — input: SelectionState + hypotheses;
-output: UncertaintyMap (supported_claims, assumptions, critical_unknowns,
-fragile_points, confidence_level: high/medium/low).
-Step 7: Trust State Computation — input: SelectionState + UncertaintyMap +
-fragility score; output: TrustStateMap (trust_level: trusted/tentative/untrusted,
-fragility_score, degradation_reasons).
-Step 8: Output Status Certification — input: SelectionState + adversarial results
-+ fragility; output: CognitionOutputStatus (certified / degraded).
-Step 9: Step Order Validation — validates that steps executed in canonical order
-[1,2,3,4,5,6,7,8,9]; failure marks session_valid = false.
+FIG. 9 is a structural diagram of the Multi-Provider Adapter Layer and the
+per-provider Concurrency Throttle. The diagram shows the Phase Executor (900)
+calling into the provider-agnostic Adapter Layer (910) comprising model_router
+(912), prompt_normalizer (914), schema_validator (916), retry/backoff (918),
+and cost_meter (920). The Adapter Layer queries the Concurrency Throttle (930)
+comprising token_bucket rate limiter (932), in-flight semaphore (934), priority
+queue keyed by tier priority and fairness sequence (936), and execution-budget
+check (938). Three providers are shown (Provider A (940), Provider B (950),
+Provider C (960)), each with the per-provider record fields endpoint, model,
+provider_id, rate_limit, and max_parallel (refs 942–969). The Response
+Normalizer (970) emits the provider_id (974) into the Hash Chain (consumed by
+FIG. 7 ref. 470), updates cost_meter (976), releases the throttle (978), and
+returns (980).
 
-FIG. 7 — DECISION CERTIFICATE HASH CHAIN
+FIG. 10 — AUDIT-LOG ENTRY SCHEMA (PER ANALYTICAL PHASE)
 
-FIG. 7 is a data flow diagram showing the five-step SHA-256 hash chain used in
-Decision Certificate Generation. The inputs are shown entering the chain:
-Left column inputs: sessionId, inputHash, constraintSelectionSnapshot (including
-candidates array, eliminations tournament, dominant constraint, tieBreakUsed flag,
-crossValidationPassed flag).
-Center column inputs: validatedFields (decision, primaryRisk, why,
-reversalCondition, nextAction, confidence).
-Right column inputs: v2OutputHash, validationResults map, timestampChain
-(sessionCreated, phasesCompleted, selectionLocked, synthesisCompleted,
-certificateGenerated).
-The five computation steps are shown in sequence:
-Step1 = SHA256(sessionId + inputHash + JSON(constraintSelectionSnapshot))
-Step2 = SHA256(Step1 + JSON(validatedFields))
-Step3 = SHA256(Step2 + SHA256(v2Output))
-Step4 = SHA256(Step3 + JSON(validationResults))
-Step5 = SHA256(Step4 + JSON(timestampChain)) → certificateHash
-The final certificateHash is shown stored with the DecisionCertificate record
-in the database. A conditional gate at the entry point shows the three
-pre-conditions required: terminalState = VALID_DECISION, all blocking validators
-passed, and no prior certificate exists for the session.
+FIG. 10 is a structural diagram of the per-phase Audit-Log Entry Schema. The
+diagram lists all fields recorded per analytical phase together with their
+type/source and purpose: phase_id (1010), phase_family (1020), identity_tier
+(1030), legal_risk_tier (1040), timestamp (1050), validators_executed[]
+(1060), retry_count (1070), retry_strategy_used (1072), phase_input_hash
+(1080), phase_output_hash (1090), phase_output_repr (1100), hardlock_state
+(1110), protocol_version (1120), execution_version (1130), provider_id
+(1140), dominant_constraint_ref (1150), and prev_entry_hash (1160).
 
-FIG. 8 — ROUTE FAMILY TAXONOMY
+The Decision Certificate Generation pipeline is enabled in the Detailed
+Description (Section 5) without a dedicated figure; every binding stage is
+enumerated in Claim 9(e) and the corresponding Detailed Description
+paragraphs, which is sufficient under 37 CFR 1.81(c).
 
-FIG. 8 is a classification diagram showing the five route families and their
-properties. Each family is shown as a card with the following fields:
-Family 1: SYMBOLIC_CREATIVE_PLATFORM — Purpose: symbolic, emotional, aesthetic,
-and creative analysis. Allowed categories: symbolic_interpretation, literal_
-observation, media_analysis, content_object, packaging, psychological, decision.
-Contamination severity: MEDIUM. Fallback: safe_withhold.
-Family 2: DECISION_ETHICS_TRADEOFF — Purpose: structured decision analysis,
-ethical dilemmas, tradeoff evaluation. Allowed categories: decision, packaging,
-psychological. Contamination severity: CRITICAL. Fallback: embed_uncertainty.
-Family 3: DIAGNOSTIC_SOFTWARE_ARCHITECTURE — Purpose: technical problem
-diagnosis, architecture analysis, debugging. Allowed categories: diagnostic,
-evidence, research, packaging. Contamination severity: HIGH. Fallback:
-conditional.
-Family 4: RESEARCH_ANALYSIS_EVIDENCE — Purpose: research synthesis, evidence
-evaluation, citation analysis. Allowed categories: research, evidence,
-diagnostic, packaging. Contamination severity: HIGH. Fallback: conditional.
-Family 5: PERSONAL_ADVISORY_REFLECTION — Purpose: personal guidance, reflective
-advice, life decision support. Allowed categories: all. Contamination severity:
-LOW. Fallback: open. (Used as fallback when no family clears confidence
-threshold.)
-Below the five cards, the classification flow is shown: signal pattern matching →
-confidence scoring → threshold check → family assignment or fallback to
-personal_advisory_reflection (never symbolic_creative_platform).
-
-
-================================================================================
 SECTION 5: DETAILED DESCRIPTION OF THE PREFERRED EMBODIMENTS
 ================================================================================
 

@@ -47,12 +47,14 @@ After producing PDFs by any method, **open each one and visually inspect** that 
 | Figure | Title | Source | Output PDF |
 |---|---|---|---|
 | FIG. 1 | System Architecture Overview | fig_01.svg | fig_01.pdf |
-| FIG. 2 | Execution Governor Classification Flow | fig_02.svg | fig_02.pdf |
-| FIG. 3 | IDM Gate Decision Tree | fig_03.svg | fig_03.pdf |
-| FIG. 4 | Hash-Chain Step Integrity Structure | fig_04.svg | fig_04.pdf |
-| FIG. 5 | ADES Containment Delivery Gate | fig_05.svg | fig_05.pdf |
-| FIG. 6 | Decision Certificate Generation Pipeline | fig_06.svg | fig_06.pdf |
-| FIG. 7 | Deterministic Cognition Pipeline | fig_07.svg | fig_07.pdf |
-| FIG. 8 | Locked Phase Chain (Provisional Architecture) | fig_08.svg | fig_08.pdf |
-| FIG. 9 | Identity / Legal Tier Classification | fig_09.svg | fig_09.pdf |
-| FIG. 10 | Route Family Registry &amp; Multi-Provider Layer | fig_10.svg | fig_10.pdf |
+| FIG. 2 | Locked Phase Chain (Category A — Provisional Architecture) | fig_02.svg | fig_02.pdf |
+| FIG. 3 | Validator / Retry / Hardlock State Machine | fig_03.svg | fig_03.pdf |
+| FIG. 4 | Identity / Legal-Risk Tier Classification | fig_04.svg | fig_04.pdf |
+| FIG. 5 | Execution Governor Classification Flow | fig_05.svg | fig_05.pdf |
+| FIG. 6 | IDM Gate Decision Tree | fig_06.svg | fig_06.pdf |
+| FIG. 7 | Hash-Chain Step Integrity Structure | fig_07.svg | fig_07.pdf |
+| FIG. 8 | ADES Containment Delivery Gate | fig_08.svg | fig_08.pdf |
+| FIG. 9 | Multi-Provider Adapter Layer &amp; Concurrency Throttling | fig_09.svg | fig_09.pdf |
+| FIG. 10 | Audit-Log Entry Schema (per analytical phase) | fig_10.svg | fig_10.pdf |
+
+This table is the single canonical figure-number → title → filename mapping. It must remain 1:1 with `patent/drawings/drawings-index.md`, with the "Brief Description of the Drawings" section in `patent/specification/specification.md`, and with the "BRIEF DESCRIPTION OF THE DRAWINGS" section in `patent/specification/specification.txt`. The Decision Certificate Generation pipeline (formerly an independent figure) is described in the Detailed Description text only and does not occupy a figure slot.
