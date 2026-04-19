@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 1100" font-family="Helvetica, Arial, sans-serif" stroke="black" fill="none">
   <rect x="0" y="0" width="850" height="1100" fill="white"/>
   <text x="780" y="80" text-anchor="end" font-size="14" stroke="none" fill="black">Sheet 7 of 10</text>
+  <text x="60" y="80" text-anchor="start" font-size="16" stroke="none" fill="black" font-weight="bold">FIG. 7</text>
   <text x="425" y="80" text-anchor="middle" font-size="14" stroke="none" fill="black">Hash-Chain Step Integrity Structure</text>
   <defs>
     <marker id="arr4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
@@ -73,5 +74,5 @@
   <text x="120" y="795" font-size="11" stroke="none" fill="black">5.  On full match: proof chain is verified; root hash certifies session integrity</text>
   <text x="425" y="825" text-anchor="middle" font-size="10" stroke="none" fill="black">540  Provider divergence: identical inputs across providers produce distinct chains</text>
 
-  <text x="425" y="980" text-anchor="middle" font-size="18" stroke="none" fill="black">FIG. 4</text>
+  <text x="425" y="980" text-anchor="middle" font-size="18" stroke="none" fill="black">FIG. 7</text>
 </svg>

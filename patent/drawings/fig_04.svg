@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 1100" font-family="Helvetica, Arial, sans-serif" stroke="black" fill="none">
   <rect x="0" y="0" width="850" height="1100" fill="white"/>
   <text x="780" y="80" text-anchor="end" font-size="14" stroke="none" fill="black">Sheet 4 of 10</text>
+  <text x="60" y="80" text-anchor="start" font-size="16" stroke="none" fill="black" font-weight="bold">FIG. 4</text>
   <text x="425" y="80" text-anchor="middle" font-size="14" stroke="none" fill="black">Identity / Legal Tier Classification</text>
   <defs>
     <marker id="arr9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
@@ -77,5 +78,5 @@
   <line x1="235" y1="550" x2="350" y2="598" stroke="black" stroke-width="1.5" marker-end="url(#arr9)"/>
   <line x1="615" y1="550" x2="500" y2="598" stroke="black" stroke-width="1.5" marker-end="url(#arr9)"/>
 
-  <text x="425" y="990" text-anchor="middle" font-size="18" stroke="none" fill="black">FIG. 9</text>
+  <text x="425" y="990" text-anchor="middle" font-size="18" stroke="none" fill="black">FIG. 4</text>
 </svg>

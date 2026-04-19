@@ -1,55 +1,92 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 1100" font-family="Helvetica, Arial, sans-serif" stroke="black" fill="none">
   <rect x="0" y="0" width="850" height="1100" fill="white"/>
   <text x="780" y="80" text-anchor="end" font-size="14" stroke="none" fill="black">Sheet 9 of 10</text>
-  <text x="425" y="80" text-anchor="middle" font-size="14" stroke="none" fill="black">Decision Certificate Generation Pipeline</text>
+  <text x="60" y="80" text-anchor="start" font-size="16" stroke="none" fill="black" font-weight="bold">FIG. 9</text>
+  <text x="425" y="80" text-anchor="middle" font-size="16" stroke="none" fill="black" font-weight="bold">Multi-Provider Adapter Layer & Concurrency Throttling</text>
+
   <defs>
-    <marker id="arr6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M0,0 L10,5 L0,10 z" fill="black"/>
+    <marker id="arr9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="black" stroke="none"/>
     </marker>
   </defs>
 
-  <!-- preconditions -->
-  <rect x="100" y="120" width="650" height="100" stroke-width="2"/>
-  <text x="425" y="145" text-anchor="middle" font-size="12" stroke="none" fill="black">700  PRECONDITION GATE</text>
-  <text x="120" y="170" font-size="11" stroke="none" fill="black">- terminal_state == VALID_DECISION   (else: skip code WRONG_TERMINAL_STATE)</text>
-  <text x="120" y="188" font-size="11" stroke="none" fill="black">- all blocking validators passed   (else: skip code BLOCKING_VALIDATOR_FAILED)</text>
-  <text x="120" y="206" font-size="11" stroke="none" fill="black">- no prior certificate for session_id   (else: return prior — idempotency)</text>
+  <!-- Caller layer -->
+  <rect x="290" y="120" width="270" height="60" rx="6"/>
+  <text x="425" y="145" text-anchor="middle" font-size="13" stroke="none" fill="black">900  PHASE EXECUTOR (caller)</text>
+  <text x="425" y="165" text-anchor="middle" font-size="11" stroke="none" fill="black">issues provider-agnostic call(prompt, schema, opts)</text>
 
-  <!-- chain steps -->
-  <rect x="100" y="250" width="650" height="60" stroke-width="2"/>
-  <text x="425" y="278" text-anchor="middle" font-size="12" stroke="none" fill="black">710  STEP 1 → H1 = SHA-256( session_id || hash(user_input) || serialized_constraint_tournament )</text>
-  <text x="425" y="298" text-anchor="middle" font-size="10" stroke="none" fill="black">includes candidates, eliminations, dominant constraint, cross-validation result</text>
-  <line x1="425" y1="220" x2="425" y2="248" stroke="black" stroke-width="1.5" marker-end="url(#arr6)"/>
+  <line x1="425" y1="180" x2="425" y2="208" marker-end="url(#arr9)"/>
 
-  <rect x="100" y="335" width="650" height="60" stroke-width="2"/>
-  <text x="425" y="360" text-anchor="middle" font-size="12" stroke="none" fill="black">720  STEP 2 → H2 = SHA-256( H1 || serialized_validated_output_fields )</text>
-  <text x="425" y="380" text-anchor="middle" font-size="10" stroke="none" fill="black">includes decision field, reversal condition, etc.</text>
-  <line x1="425" y1="310" x2="425" y2="335" stroke="black" stroke-width="1.5" marker-end="url(#arr6)"/>
+  <!-- Adapter -->
+  <rect x="200" y="210" width="450" height="80" rx="6"/>
+  <text x="425" y="235" text-anchor="middle" font-size="13" stroke="none" fill="black">910  ADAPTER LAYER (provider-agnostic)</text>
+  <text x="425" y="253" text-anchor="middle" font-size="11" stroke="none" fill="black">912 model_router | 914 prompt_normalizer | 916 schema_validator</text>
+  <text x="425" y="270" text-anchor="middle" font-size="11" stroke="none" fill="black">918 retry/backoff policy | 920 cost_meter (per-call USD accounting)</text>
 
-  <rect x="100" y="420" width="650" height="60" stroke-width="2"/>
-  <text x="425" y="448" text-anchor="middle" font-size="12" stroke="none" fill="black">730  STEP 3 → H3 = SHA-256( H2 || hash(synthesis_output_text) )</text>
-  <line x1="425" y1="395" x2="425" y2="420" stroke="black" stroke-width="1.5" marker-end="url(#arr6)"/>
+  <line x1="425" y1="290" x2="425" y2="318" marker-end="url(#arr9)"/>
 
-  <rect x="100" y="505" width="650" height="60" stroke-width="2"/>
-  <text x="425" y="533" text-anchor="middle" font-size="12" stroke="none" fill="black">740  STEP 4 → H4 = SHA-256( H3 || serialized_per_validator_results )</text>
-  <line x1="425" y1="480" x2="425" y2="505" stroke="black" stroke-width="1.5" marker-end="url(#arr6)"/>
+  <!-- Throttle -->
+  <rect x="160" y="320" width="530" height="100" rx="6"/>
+  <text x="425" y="345" text-anchor="middle" font-size="13" stroke="none" fill="black">930  CONCURRENCY THROTTLE (per-provider)</text>
+  <text x="425" y="365" text-anchor="middle" font-size="11" stroke="none" fill="black">932 token_bucket(rate_per_minute, burst)</text>
+  <text x="425" y="380" text-anchor="middle" font-size="11" stroke="none" fill="black">934 in-flight semaphore (max_parallel_calls)</text>
+  <text x="425" y="395" text-anchor="middle" font-size="11" stroke="none" fill="black">936 priority queue keyed by (tier_priority, fairness_seq)</text>
+  <text x="425" y="410" text-anchor="middle" font-size="11" stroke="none" fill="black">938 budget_check vs. session execution_budget (Claim 9(a))</text>
 
-  <rect x="100" y="590" width="650" height="60" stroke-width="3"/>
-  <text x="425" y="618" text-anchor="middle" font-size="12" stroke="none" fill="black">750  STEP 5 → CERTIFICATE_HASH = SHA-256( H4 || serialized_timestamp_chain )</text>
-  <text x="425" y="638" text-anchor="middle" font-size="10" stroke="none" fill="black">timestamp chain: session_creation_time, certificate_generation_time</text>
-  <line x1="425" y1="565" x2="425" y2="590" stroke="black" stroke-width="1.5" marker-end="url(#arr6)"/>
+  <!-- Branches to providers -->
+  <line x1="240" y1="420" x2="160" y2="475" marker-end="url(#arr9)"/>
+  <line x1="425" y1="420" x2="425" y2="475" marker-end="url(#arr9)"/>
+  <line x1="610" y1="420" x2="690" y2="475" marker-end="url(#arr9)"/>
 
-  <!-- store certificate -->
-  <rect x="240" y="700" width="370" height="60" stroke-width="2"/>
-  <text x="425" y="725" text-anchor="middle" font-size="12" stroke="none" fill="black">760  STORE CERTIFICATE RECORD</text>
-  <text x="425" y="745" text-anchor="middle" font-size="10" stroke="none" fill="black">(certificate_hash, session_id, all input data, timestamps)</text>
-  <line x1="425" y1="650" x2="425" y2="700" stroke="black" stroke-width="1.5" marker-end="url(#arr6)"/>
+  <!-- Provider A -->
+  <rect x="60" y="478" width="200" height="120" rx="6"/>
+  <text x="160" y="500" text-anchor="middle" font-size="13" stroke="none" fill="black">940  PROVIDER A</text>
+  <text x="160" y="520" text-anchor="middle" font-size="11" stroke="none" fill="black">942 endpoint_url</text>
+  <text x="160" y="535" text-anchor="middle" font-size="11" stroke="none" fill="black">944 model_id</text>
+  <text x="160" y="550" text-anchor="middle" font-size="11" stroke="none" fill="black">946 provider_id (= "A")</text>
+  <text x="160" y="565" text-anchor="middle" font-size="11" stroke="none" fill="black">948 rate_limit (RPM)</text>
+  <text x="160" y="580" text-anchor="middle" font-size="11" stroke="none" fill="black">949 max_parallel</text>
 
-  <!-- skip codes -->
-  <rect x="100" y="800" width="650" height="80" stroke-width="2" stroke-dasharray="4 3"/>
-  <text x="425" y="825" text-anchor="middle" font-size="12" stroke="none" fill="black">770  CATEGORICAL SKIP CODES (machine-parseable)</text>
-  <text x="425" y="848" text-anchor="middle" font-size="10" stroke="none" fill="black">SESSION_NOT_FOUND  |  NO_DECISION_STATE  |  WRONG_TERMINAL_STATE</text>
-  <text x="425" y="865" text-anchor="middle" font-size="10" stroke="none" fill="black">|  NO_VALIDATION_RESULTS  |  BLOCKING_VALIDATOR_FAILED</text>
+  <!-- Provider B -->
+  <rect x="325" y="478" width="200" height="120" rx="6"/>
+  <text x="425" y="500" text-anchor="middle" font-size="13" stroke="none" fill="black">950  PROVIDER B</text>
+  <text x="425" y="520" text-anchor="middle" font-size="11" stroke="none" fill="black">952 endpoint_url</text>
+  <text x="425" y="535" text-anchor="middle" font-size="11" stroke="none" fill="black">954 model_id</text>
+  <text x="425" y="550" text-anchor="middle" font-size="11" stroke="none" fill="black">956 provider_id (= "B")</text>
+  <text x="425" y="565" text-anchor="middle" font-size="11" stroke="none" fill="black">958 rate_limit (RPM)</text>
+  <text x="425" y="580" text-anchor="middle" font-size="11" stroke="none" fill="black">959 max_parallel</text>
 
-  <text x="425" y="990" text-anchor="middle" font-size="18" stroke="none" fill="black">FIG. 6</text>
+  <!-- Provider C -->
+  <rect x="590" y="478" width="200" height="120" rx="6"/>
+  <text x="690" y="500" text-anchor="middle" font-size="13" stroke="none" fill="black">960  PROVIDER C</text>
+  <text x="690" y="520" text-anchor="middle" font-size="11" stroke="none" fill="black">962 endpoint_url</text>
+  <text x="690" y="535" text-anchor="middle" font-size="11" stroke="none" fill="black">964 model_id</text>
+  <text x="690" y="550" text-anchor="middle" font-size="11" stroke="none" fill="black">966 provider_id (= "C")</text>
+  <text x="690" y="565" text-anchor="middle" font-size="11" stroke="none" fill="black">968 rate_limit (RPM)</text>
+  <text x="690" y="580" text-anchor="middle" font-size="11" stroke="none" fill="black">969 max_parallel</text>
+
+  <!-- Response merge -->
+  <line x1="160" y1="598" x2="240" y2="660" marker-end="url(#arr9)"/>
+  <line x1="425" y1="598" x2="425" y2="660" marker-end="url(#arr9)"/>
+  <line x1="690" y1="598" x2="610" y2="660" marker-end="url(#arr9)"/>
+
+  <rect x="200" y="665" width="450" height="80" rx="6"/>
+  <text x="425" y="688" text-anchor="middle" font-size="13" stroke="none" fill="black">970  RESPONSE NORMALIZER</text>
+  <text x="425" y="708" text-anchor="middle" font-size="11" stroke="none" fill="black">972 unify response shape | 974 emit provider_id into chain (FIG. 7 ref. 470)</text>
+  <text x="425" y="725" text-anchor="middle" font-size="11" stroke="none" fill="black">976 update cost_meter | 978 release semaphore + token-bucket credits</text>
+
+  <line x1="425" y1="745" x2="425" y2="775" marker-end="url(#arr9)"/>
+
+  <rect x="290" y="780" width="270" height="60" rx="6"/>
+  <text x="425" y="805" text-anchor="middle" font-size="13" stroke="none" fill="black">980  RETURN TO PHASE EXECUTOR</text>
+  <text x="425" y="825" text-anchor="middle" font-size="11" stroke="none" fill="black">(structured response + provider_id stamp)</text>
+
+  <text x="60" y="880" font-size="11" stroke="none" fill="black" font-weight="bold">REFERENCE NUMERALS:</text>
+  <text x="60" y="898" font-size="10" stroke="none" fill="black">900 phase executor | 910 adapter layer (912 model_router, 914 prompt_normalizer, 916 schema_validator, 918 retry/backoff, 920 cost_meter)</text>
+  <text x="60" y="913" font-size="10" stroke="none" fill="black">930 concurrency throttle (932 token_bucket, 934 in-flight semaphore, 936 priority queue, 938 budget_check)</text>
+  <text x="60" y="928" font-size="10" stroke="none" fill="black">940/950/960 providers A/B/C with per-provider 942–969 endpoint, model, provider_id, rate_limit, max_parallel</text>
+  <text x="60" y="943" font-size="10" stroke="none" fill="black">970 response normalizer (972 unify, 974 emit provider_id, 976 cost update, 978 throttle release) | 980 return path</text>
+
+  <text x="60" y="985" font-size="10" stroke="none" fill="black" font-style="italic">(Supports Claims 9(a) execution-budget enforcement, 14/15 multi-provider hash-chain distinguishability, and 23 dynamic-route adaptation budget guard.)</text>
+  <text x="425" y="1050" text-anchor="middle" font-size="18" stroke="none" fill="black">FIG. 9</text>
 </svg>

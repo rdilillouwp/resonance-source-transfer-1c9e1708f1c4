@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 1100" font-family="Helvetica, Arial, sans-serif" stroke="black" fill="none">
   <rect x="0" y="0" width="850" height="1100" fill="white"/>
   <text x="780" y="80" text-anchor="end" font-size="14" stroke="none" fill="black">Sheet 5 of 10</text>
+  <text x="60" y="80" text-anchor="start" font-size="16" stroke="none" fill="black" font-weight="bold">FIG. 5</text>
   <text x="425" y="80" text-anchor="middle" font-size="14" stroke="none" fill="black">Execution Governor — Classification Flow</text>
 
   <defs>
@@ -92,5 +93,5 @@
   <line x1="425" y1="900" x2="730" y2="800" stroke="black" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arr2)"/>
   <line x1="425" y1="850" x2="425" y2="638" stroke="black" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arr2)"/>
 
-  <text x="425" y="990" text-anchor="middle" font-size="18" stroke="none" fill="black">FIG. 2</text>
+  <text x="425" y="990" text-anchor="middle" font-size="18" stroke="none" fill="black">FIG. 5</text>
 </svg>

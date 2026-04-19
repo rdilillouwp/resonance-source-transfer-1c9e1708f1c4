@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 1100" font-family="Helvetica, Arial, sans-serif" stroke="black" fill="none">
   <rect x="0" y="0" width="850" height="1100" fill="white"/>
   <text x="780" y="80" text-anchor="end" font-size="14" stroke="none" fill="black">Sheet 3 of 10</text>
+  <text x="60" y="80" text-anchor="start" font-size="16" stroke="none" fill="black" font-weight="bold">FIG. 3</text>
   <text x="425" y="80" text-anchor="middle" font-size="16" stroke="none" fill="black" font-weight="bold">Validator / Retry / Hardlock State Machine (per analytical phase)</text>
   <defs>
     <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -79,4 +80,5 @@
   <text x="60" y="978" font-size="10" stroke="none" fill="black">370 HARDLOCK terminal state | 380 AUDIT_LOG_WRITE — receives entries from both PHASE_COMMIT and HARDLOCK transitions</text>
 
   <text x="60" y="1010" font-size="10" stroke="none" fill="black" font-style="italic">(Supports Claims 1, 2, 3 — structural-deviation rule + per-phase retry limit + hardlock + audit log requirements.)</text>
+  <text x="425" y="1050" text-anchor="middle" font-size="18" stroke="none" fill="black">FIG. 3</text>
 </svg>
