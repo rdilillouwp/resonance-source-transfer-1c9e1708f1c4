@@ -298,11 +298,13 @@ FIG. 4 — IDENTITY / LEGAL-RISK TIER CLASSIFICATION
 
 FIG. 4 is a flowchart showing the identity-tier and legal-risk-tier
 classification thresholds used by the Category-A protocol. The flow shows
-identity-signal detection (named-individual, organization, geographic locator,
-temporal locator), the per-signal weighting, the composite-score threshold for
-identity tier assignment (NONE / LOW / MEDIUM / HIGH), the legal-risk pattern
-scan (regulated-domain, contractual-obligation, harm-potential), and the
-legal-risk tier assignment (NONE / LOW / MEDIUM / HIGH).
+the input artifact (1000), identity-tier assignment (1010) covering identity-
+signal detection (named-individual, organization, geographic locator, temporal
+locator) with per-signal weighting and the composite-score threshold for
+identity tier assignment (NONE / LOW / MEDIUM / HIGH), legal-risk-tier
+assignment (1020) covering the legal-risk pattern scan (regulated-domain,
+contractual-obligation, harm-potential) and the corresponding tier assignment,
+and an output-gating block (1030) where downstream phases honour both tiers.
 
 FIG. 5 — EXECUTION GOVERNOR CLASSIFICATION FLOW
 
@@ -342,23 +344,32 @@ exceeds 6 phases.
 
 FIG. 7 — HASH-CHAIN STEP INTEGRITY STRUCTURE
 
-FIG. 7 is a structural diagram of the per-phase hash chain record showing the
-inputs combined into each per-phase hash: previous hash (ref. 410), phase
-identifier (420), input hash (430), output hash (440), protocol version (450),
-execution version (460), provider identifier (470), and timestamp (480). The
-diagram shows the canonical key-sorted serialization producing the combined
-hash (490) for phase N, and that hash being consumed by phase N+1 as its
-"previous hash" input, forming the chain (400).
+FIG. 7 is a structural diagram of the per-phase hash chain showing the genesis
+hash H0 (500) and, for each phase n in {1 … N}, the per-phase block (510)
+whose inputs combined under the canonical key-sorted serialization to produce
+phase_n_hash are: previous hash (prev_hash), phase identifier (phase_id),
+input hash, output hash, protocol_version, execution_version, provider_id,
+and timestamp. The versioned proof format envelope (520) wraps the chain so
+the chain can be re-verified after protocol/execution upgrades. The chain-
+verification routine (530) walks the chain from H0 (500) forward and re-
+computes each per-phase hash (510) from its declared inputs, halting on the
+first mismatch. A provider-divergence note (540) records that identical
+inputs across providers produce distinct chains via the emission of
+provider_id into each per-phase hash, which is the structural property
+relied upon by Claims 14 and 15.
 
 FIG. 8 — ADES CONTAINMENT DELIVERY GATE
 
 FIG. 8 is a flowchart of the ADES Output Containment delivery gate. The flow
-shows: artifact in (500) → artifact-class lookup (510) → categorical branch:
-deliverable artifact branch (520) → diagnostic-pattern scan (550) → delivery
-(560); non-deliverable artifact branch (530) → categorical block (540) →
-rejection (570). The categorical block enforces the artifact-class taxonomy
-gate independently of the diagnostic-pattern scan applied to deliverable
-artifacts.
+shows: candidate output artifact (600) → artifact-class lookup performed with
+no text inspection (610) → deliverable branch (620) which sub-classifies into
+categorical (622) and diagnostic (624) artifact sub-classes → decision-space
+contradiction scan (630) → pass test (640) → on pass, approve / deliver
+(650); on fail, withhold (660). A side block (670) enumerates the internal
+containment states maintained at runtime only and never emitted as user-
+visible text. The artifact-class lookup at 610 enforces the artifact-class
+taxonomy gate independently of and prior to the contradiction scan at 630
+applied to deliverable artifacts.
 
 FIG. 9 — MULTI-PROVIDER ADAPTER LAYER & CONCURRENCY THROTTLING
 
