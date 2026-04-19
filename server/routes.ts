@@ -28,6 +28,7 @@ import { z } from "zod";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { advanceSession } from "./lib/runtime/phase-controller";
+import { getConcurrencyStats } from "./lib/runtime/concurrency-throttle";
 import { classifyGhostInProgress } from "./lib/runtime/session-state-guards";
 import { getHardWithholdState } from "./lib/runtime/hard-withhold-utils";
 import { resolveFinalPublicAnswer as resolveFinalPublicAnswerV2, detectRefusal } from "./lib/runtime/final-answer-resolver";
@@ -8452,6 +8453,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         deliveryState,
         deliveredAt,
         isDelivered,
+        queue: getConcurrencyStats(),
         ...(certData ? { decisionValidityCertification: certData } : {}),
       });
     } catch (err: any) {
@@ -11988,6 +11990,20 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       res.json({ success: true, email: updated.notifyEmail });
     } catch (err: any) {
       console.error("[PUBLIC] Error updating notify email:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // Lightweight public endpoint surfacing the global AI-call throttle state
+  // so the UI can render a "queued behind N other run(s)" notice during
+  // periods of contention. No auth required — this is process-wide load
+  // information with no PII.
+  app.get("/api/public/throttle-status", (_req, res) => {
+    try {
+      res.set("Cache-Control", "no-store");
+      res.json(getConcurrencyStats());
+    } catch (err: any) {
+      console.error("[PUBLIC] Error fetching throttle status:", err);
       res.status(500).json({ message: "Internal server error." });
     }
   });

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback, type CSSProperties } from "react";
 import { useToast } from "@/hooks/use-toast";
 import CircularProtocolEngine from "@/components/CircularProtocolEngine";
+import { QueuePositionNotice } from "@/components/QueuePositionNotice";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import {
@@ -2090,6 +2091,11 @@ export default function PublicHome() {
                                   width: `${smoothProgress * 100}%`,
                                   background: "linear-gradient(90deg, rgba(0,229,255,0.88) 0%, #00e5ff 100%)",
                                 }} />
+                            </div>
+                          )}
+                          {runState === "running" && (
+                            <div className="px-3 pt-2">
+                              <QueuePositionNotice enabled />
                             </div>
                           )}
                         </div>
