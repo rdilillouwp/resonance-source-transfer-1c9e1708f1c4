@@ -151,7 +151,7 @@ If the package as drafted is unclear, ask. If something feels wrong, stop. A lat
 
 ## Inventory of `[USER: ...]` placeholders (must be replaced before submit)
 
-Every `[USER: ...]` token in this package marks a value only the inventor knows. There are 106 such placeholders across the following files. Replace **every one** with your actual data before clicking Submit on Patent Center.
+Every `[USER: ...]` token in this package marks a value only the inventor knows. There are 112 such occurrences (43 unique placeholder labels) across the following files. Replace **every one** with your actual data before clicking Submit on Patent Center.
 
 | File | Approx. count of `[USER:]` tokens | Examples of what they cover |
 |---|---|---|
@@ -169,7 +169,7 @@ To find every token in your editor: search for the literal string `[USER:` acros
 
 ## Inventory of `[VERIFY: ...]` placeholders (must be reconfirmed against live USPTO data)
 
-Every `[VERIFY: ...]` token marks a fee, threshold, or USPTO procedural value that the USPTO can update at any time. There are 7 such placeholders.
+Every `[VERIFY: ...]` token marks a fee, threshold, or USPTO procedural value that the USPTO can update at any time. There are 17 such occurrences.
 
 | File | Token | What to verify |
 |---|---|---|

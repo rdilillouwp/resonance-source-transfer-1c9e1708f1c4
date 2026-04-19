@@ -1,106 +1,109 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 1100" font-family="Helvetica, Arial, sans-serif" stroke="black" fill="none">
   <rect x="0" y="0" width="850" height="1100" fill="white"/>
   <text x="780" y="80" text-anchor="end" font-size="14" stroke="none" fill="black">Sheet 10 of 10</text>
-  <text x="425" y="80" text-anchor="middle" font-size="14" stroke="none" fill="black">Route Family Registry &amp; Multi-Provider Layer</text>
-  <defs>
-    <marker id="arr10" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M0,0 L10,5 L0,10 z" fill="black"/>
-    </marker>
-  </defs>
+  <text x="425" y="80" text-anchor="middle" font-size="16" stroke="none" fill="black" font-weight="bold">Audit-Log Entry Schema (per analytical phase)</text>
 
-  <!-- input -->
-  <rect x="280" y="115" width="290" height="45" stroke-width="2"/>
-  <text x="425" y="142" text-anchor="middle" font-size="12" stroke="none" fill="black">1100  USER INPUT</text>
+  <!-- Table-like schema -->
+  <rect x="60" y="120" width="730" height="40" fill="#eaeaea" stroke="black"/>
+  <text x="80" y="146" font-size="13" stroke="none" fill="black" font-weight="bold">Field (ref. numeral)</text>
+  <text x="320" y="146" font-size="13" stroke="none" fill="black" font-weight="bold">Type / Source</text>
+  <text x="560" y="146" font-size="13" stroke="none" fill="black" font-weight="bold">Purpose</text>
 
-  <!-- signal pattern scoring -->
-  <rect x="60" y="195" width="730" height="60" stroke-width="2"/>
-  <text x="425" y="220" text-anchor="middle" font-size="12" stroke="none" fill="black">1110  SIGNAL PATTERN SCORING (per route family)</text>
-  <text x="425" y="240" text-anchor="middle" font-size="10" stroke="none" fill="black">compute confidence score for each of 5 route families against input pattern set</text>
-  <line x1="425" y1="160" x2="425" y2="195" stroke="black" stroke-width="1.5" marker-end="url(#arr10)"/>
+  <g font-size="12" stroke="none" fill="black">
+    <!-- Row 1 -->
+    <rect x="60" y="160" width="730" height="36" stroke="black" fill="none"/>
+    <text x="80" y="183">1010 phase_id</text>
+    <text x="320" y="183">string (phase registry key)</text>
+    <text x="560" y="183">identify which analytical phase produced the entry</text>
 
-  <!-- 5 families -->
-  <g font-size="10" stroke="none" fill="black">
-    <rect x="60" y="290" width="135" height="180" stroke="black" stroke-width="1.5" fill="none"/>
-    <text x="127" y="315" text-anchor="middle" font-size="11">F1  symbolic /</text>
-    <text x="127" y="332" text-anchor="middle" font-size="11">creative</text>
-    <text x="80" y="355" font-size="9">- allowed: literal,</text>
-    <text x="80" y="368" font-size="9">  symbolic, content,</text>
-    <text x="80" y="381" font-size="9">  packaging, media</text>
-    <text x="80" y="402" font-size="9">- excluded: decision</text>
-    <text x="80" y="423" font-size="9">- contam: HIGH</text>
-    <text x="80" y="444" font-size="9">- fallback: NEVER</text>
-    <text x="80" y="457" font-size="9">  (this family)</text>
+    <rect x="60" y="196" width="730" height="36" stroke="black" fill="none"/>
+    <text x="80" y="219">1020 phase_family</text>
+    <text x="320" y="219">enum {decision, symbolic, literal, media, packaging}</text>
+    <text x="560" y="219">family-gated eligibility check</text>
 
-    <rect x="207" y="290" width="135" height="180" stroke="black" stroke-width="1.5" fill="none"/>
-    <text x="274" y="315" text-anchor="middle" font-size="11">F2  decision /</text>
-    <text x="274" y="332" text-anchor="middle" font-size="11">ethics</text>
-    <text x="227" y="355" font-size="9">- allowed: decision,</text>
-    <text x="227" y="368" font-size="9">  packaging</text>
-    <text x="227" y="389" font-size="9">- excluded: symbolic,</text>
-    <text x="227" y="402" font-size="9">  media, content</text>
-    <text x="227" y="423" font-size="9">- contam: CRITICAL</text>
-    <text x="227" y="444" font-size="9">- fallback: NEVER</text>
+    <rect x="60" y="232" width="730" height="36" stroke="black" fill="none"/>
+    <text x="80" y="255">1030 identity_tier</text>
+    <text x="320" y="255">enum (Tier 0 … Tier N)</text>
+    <text x="560" y="255">resemblance-to-referent classification</text>
 
-    <rect x="354" y="290" width="135" height="180" stroke="black" stroke-width="1.5" fill="none"/>
-    <text x="421" y="315" text-anchor="middle" font-size="11">F3  literal /</text>
-    <text x="421" y="332" text-anchor="middle" font-size="11">observation</text>
-    <text x="374" y="355" font-size="9">- allowed: literal,</text>
-    <text x="374" y="368" font-size="9">  packaging</text>
-    <text x="374" y="389" font-size="9">- excluded: symbolic,</text>
-    <text x="374" y="402" font-size="9">  decision</text>
-    <text x="374" y="423" font-size="9">- contam: MED</text>
-    <text x="374" y="444" font-size="9">- fallback: ALLOWED</text>
+    <rect x="60" y="268" width="730" height="36" stroke="black" fill="none"/>
+    <text x="80" y="291">1040 legal_risk_tier</text>
+    <text x="320" y="291">enum (Tier 0 … Tier N)</text>
+    <text x="560" y="291">degree-of-transformation classification</text>
 
-    <rect x="501" y="290" width="135" height="180" stroke="black" stroke-width="1.5" fill="none"/>
-    <text x="568" y="315" text-anchor="middle" font-size="11">F4  media /</text>
-    <text x="568" y="332" text-anchor="middle" font-size="11">analysis</text>
-    <text x="521" y="355" font-size="9">- allowed: literal,</text>
-    <text x="521" y="368" font-size="9">  media, packaging</text>
-    <text x="521" y="389" font-size="9">- excluded: decision</text>
-    <text x="521" y="423" font-size="9">- contam: MED</text>
-    <text x="521" y="444" font-size="9">- fallback: ALLOWED</text>
+    <rect x="60" y="304" width="730" height="36" stroke="black" fill="none"/>
+    <text x="80" y="327">1050 timestamp</text>
+    <text x="320" y="327">ISO-8601 UTC, monotonic per session</text>
+    <text x="560" y="327">temporal ordering / chain timestamp source</text>
 
-    <rect x="648" y="290" width="142" height="180" stroke="black" stroke-width="3" fill="none"/>
-    <text x="719" y="315" text-anchor="middle" font-size="11">F5  personal</text>
-    <text x="719" y="332" text-anchor="middle" font-size="11">advisory (FALLBACK)</text>
-    <text x="668" y="355" font-size="9">- allowed: psych,</text>
-    <text x="668" y="368" font-size="9">  packaging, decision</text>
-    <text x="668" y="389" font-size="9">- assigned when no</text>
-    <text x="668" y="402" font-size="9">  other family hits</text>
-    <text x="668" y="415" font-size="9">  confidence threshold</text>
-    <text x="668" y="436" font-size="9">- contam: LOW</text>
-    <text x="668" y="457" font-size="9">- never F1/F4</text>
+    <rect x="60" y="340" width="730" height="36" stroke="black" fill="none"/>
+    <text x="80" y="363">1060 validators_executed[]</text>
+    <text x="320" y="363">array of {validator_id, pass:bool, reason}</text>
+    <text x="560" y="363">structural-deviation rule audit trail</text>
+
+    <rect x="60" y="376" width="730" height="36" stroke="black" fill="none"/>
+    <text x="80" y="399">1070 retry_count</text>
+    <text x="320" y="399">non-negative integer (≤ retry_limit)</text>
+    <text x="560" y="399">per-phase retry-budget enforcement evidence</text>
+
+    <rect x="60" y="412" width="730" height="36" stroke="black" fill="none"/>
+    <text x="80" y="435">1072 retry_strategy_used</text>
+    <text x="320" y="435">enum {rehydrate_then_repair, repair_only, none}</text>
+    <text x="560" y="435">which retry strategy was applied (Claim 1(d))</text>
+
+    <rect x="60" y="448" width="730" height="36" stroke="black" fill="none"/>
+    <text x="80" y="471">1080 phase_input_hash</text>
+    <text x="320" y="471">SHA-256 of canonicalized structured input</text>
+    <text x="560" y="471">consumed by hash chain (FIG. 7 ref. 430)</text>
+
+    <rect x="60" y="484" width="730" height="36" stroke="black" fill="none"/>
+    <text x="80" y="507">1090 phase_output_hash</text>
+    <text x="320" y="507">SHA-256 of canonicalized structured output</text>
+    <text x="560" y="507">consumed by hash chain (FIG. 7 ref. 440)</text>
+
+    <rect x="60" y="520" width="730" height="36" stroke="black" fill="none"/>
+    <text x="80" y="543">1100 phase_output_repr</text>
+    <text x="320" y="543">truncated text or structured summary</text>
+    <text x="560" y="543">human-readable provenance</text>
+
+    <rect x="60" y="556" width="730" height="36" stroke="black" fill="none"/>
+    <text x="80" y="579">1110 hardlock_state</text>
+    <text x="320" y="579">bool — true if HARDLOCK was reached</text>
+    <text x="560" y="579">terminal-state evidence (FIG. 3 ref. 370)</text>
+
+    <rect x="60" y="592" width="730" height="36" stroke="black" fill="none"/>
+    <text x="80" y="615">1120 protocol_version</text>
+    <text x="320" y="615">semver string</text>
+    <text x="560" y="615">protocol-version reproducibility</text>
+
+    <rect x="60" y="628" width="730" height="36" stroke="black" fill="none"/>
+    <text x="80" y="651">1130 execution_version</text>
+    <text x="320" y="651">git SHA / build id</text>
+    <text x="560" y="651">code-version reproducibility</text>
+
+    <rect x="60" y="664" width="730" height="36" stroke="black" fill="none"/>
+    <text x="80" y="687">1140 provider_id</text>
+    <text x="320" y="687">enum identifying the LLM provider</text>
+    <text x="560" y="687">multi-provider distinguishability (Claim 15)</text>
+
+    <rect x="60" y="700" width="730" height="36" stroke="black" fill="none"/>
+    <text x="80" y="723">1150 dominant_constraint_ref</text>
+    <text x="320" y="723">string id of selected dominant constraint</text>
+    <text x="560" y="723">links audit row to output-selection decision</text>
+
+    <rect x="60" y="736" width="730" height="36" stroke="black" fill="none"/>
+    <text x="80" y="759">1160 prev_entry_hash</text>
+    <text x="320" y="759">SHA-256 of canonical prior audit-log entry</text>
+    <text x="560" y="759">tamper-evidence link across audit-log entries</text>
   </g>
 
-  <line x1="425" y1="255" x2="127" y2="290" stroke="black" stroke-width="1.5" marker-end="url(#arr10)"/>
-  <line x1="425" y1="255" x2="274" y2="290" stroke="black" stroke-width="1.5" marker-end="url(#arr10)"/>
-  <line x1="425" y1="255" x2="421" y2="290" stroke="black" stroke-width="1.5" marker-end="url(#arr10)"/>
-  <line x1="425" y1="255" x2="568" y2="290" stroke="black" stroke-width="1.5" marker-end="url(#arr10)"/>
-  <line x1="425" y1="255" x2="719" y2="290" stroke="black" stroke-width="1.5" marker-end="url(#arr10)"/>
+  <text x="60" y="820" font-size="12" stroke="none" fill="black" font-weight="bold">Notes:</text>
+  <text x="60" y="838" font-size="11" stroke="none" fill="black">— Each analytical phase produces exactly one audit-log entry on commit, plus one entry on hardlock escalation.</text>
+  <text x="60" y="853" font-size="11" stroke="none" fill="black">— Fields 1080 / 1090 are the canonical pre-images consumed by the hash-chain step (FIG. 7).</text>
+  <text x="60" y="868" font-size="11" stroke="none" fill="black">— Fields 1060 / 1070 / 1072 / 1110 satisfy the validator/retry/hardlock recording requirement of Claims 1(d), 2(d), 3(d), and 7.</text>
+  <text x="60" y="883" font-size="11" stroke="none" fill="black">— Field 1160 is optional but recommended; provides a per-row tamper-evidence chain independent of the phase hash chain.</text>
 
-  <!-- assignment & enforcement -->
-  <rect x="100" y="510" width="650" height="80" stroke-width="2"/>
-  <text x="425" y="535" text-anchor="middle" font-size="12" stroke="none" fill="black">1120  IMMUTABLE ASSIGNMENT (highest confidence ≥ threshold; else F5)</text>
-  <text x="425" y="557" text-anchor="middle" font-size="10" stroke="none" fill="black">- bound to session for lifetime;  every phase verified against allowed-categories</text>
-  <text x="425" y="574" text-anchor="middle" font-size="10" stroke="none" fill="black">- contamination event recorded if phase output category not in allowed set</text>
+  <text x="60" y="930" font-size="11" stroke="none" fill="black">REFERENCE NUMERALS: 1010–1160 as labelled above. (Renumbered onto the 1000-block to avoid collision with FIG. 1 100-block and earlier figures.)</text>
 
-  <!-- multi-provider -->
-  <rect x="100" y="630" width="650" height="200" stroke-width="2"/>
-  <text x="425" y="655" text-anchor="middle" font-size="12" stroke="none" fill="black">1130  MULTI-PROVIDER ABSTRACTION LAYER</text>
-  <rect x="135" y="685" width="170" height="50" stroke-width="1.5"/>
-  <text x="220" y="710" text-anchor="middle" font-size="11" stroke="none" fill="black">OpenAI Adapter</text>
-  <text x="220" y="725" text-anchor="middle" font-size="9" stroke="none" fill="black">gpt-4.1 / gpt-4.1-mini</text>
-
-  <rect x="335" y="685" width="170" height="50" stroke-width="1.5"/>
-  <text x="420" y="710" text-anchor="middle" font-size="11" stroke="none" fill="black">Anthropic Adapter</text>
-  <text x="420" y="725" text-anchor="middle" font-size="9" stroke="none" fill="black">claude</text>
-
-  <rect x="535" y="685" width="170" height="50" stroke-width="1.5"/>
-  <text x="620" y="710" text-anchor="middle" font-size="11" stroke="none" fill="black">Gemini Adapter</text>
-
-  <rect x="135" y="755" width="570" height="60" stroke-width="1.5" stroke-dasharray="3 3"/>
-  <text x="420" y="780" text-anchor="middle" font-size="11" stroke="none" fill="black">prompt inspector  |  concurrency throttle  |  failover  |  provider_id stamped on hash chain</text>
-  <text x="420" y="800" text-anchor="middle" font-size="10" stroke="none" fill="black">(see FIG. 4 ref 510 for provider-aware proof version)</text>
-
-  <text x="425" y="990" text-anchor="middle" font-size="18" stroke="none" fill="black">FIG. 10</text>
+  <text x="60" y="1010" font-size="10" stroke="none" fill="black" font-style="italic">(Supports Claim 7 (Cat-A audit-log per-phase fields) and the audit-log recitations of Claims 1, 2, 3.)</text>
 </svg>

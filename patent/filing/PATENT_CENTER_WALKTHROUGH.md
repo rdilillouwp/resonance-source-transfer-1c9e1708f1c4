@@ -25,16 +25,23 @@ If anything above is incomplete, **stop and complete it first**. Filing wrong is
 
 ## 1. Convert the Specification to PDF
 
-USPTO Patent Center accepts only PDF for the specification body. Convert `patent/specification/specification.txt` together with `patent/specification/claims-trimmed.md` and `patent/specification/abstract.md` into a single combined PDF in this order:
+USPTO Patent Center accepts only PDF for the specification body. The single source of truth for the filing specification is `patent/specification/specification.md` — it already contains, in the USPTO-required order, every section needed for a complete utility specification:
 
 ```
-[Title page]
-SPECIFICATION (Sections 1–5: Field, Background, Summary, Brief Description of Drawings, Detailed Description)
-CLAIMS (the 23-claim trimmed set — 6 independents covering system+method+CRM for both Category A and Category B)
-ABSTRACT
+TITLE
+CROSS-REFERENCE TO RELATED APPLICATIONS  (recites priority to provisional 63/804,085 under 35 U.S.C. 119(e))
+FIELD OF THE INVENTION
+BACKGROUND OF THE INVENTION
+SUMMARY OF THE INVENTION
+BRIEF DESCRIPTION OF THE DRAWINGS  (FIG. 1 – FIG. 10)
+DETAILED DESCRIPTION OF THE INVENTION
+CLAIMS  (the 23-claim trimmed set — 6 independents covering method+system+CRM for both Category A and Category B, inlined verbatim from claims-trimmed.md)
+ABSTRACT OF THE DISCLOSURE
 ```
 
-Recommended free conversion tool: open each markdown / text file in a word processor (LibreOffice Writer, Google Docs, MS Word) using the following formatting (USPTO requirements per 37 CFR 1.52):
+`specification.md` is the **only** file you should convert to the filing PDF. Do **not** re-assemble from `specification.txt` (that file is a longer working draft used during preparation and does not carry the canonical USPTO section headers that `specification.md` uses).
+
+Open `specification.md` in a word processor (LibreOffice Writer, Google Docs, MS Word) and apply the following formatting (USPTO requirements per 37 CFR 1.52):
 - Paper size: US Letter (8.5 × 11)
 - Margins: top 1", left 1", right 0.75", bottom 1"
 - Font: Times New Roman 12 pt (or any non-script font ≥ 10 pt)

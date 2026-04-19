@@ -1,77 +1,96 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 1100" font-family="Helvetica, Arial, sans-serif" stroke="black" fill="none">
   <rect x="0" y="0" width="850" height="1100" fill="white"/>
   <text x="780" y="80" text-anchor="end" font-size="14" stroke="none" fill="black">Sheet 5 of 10</text>
-  <text x="425" y="80" text-anchor="middle" font-size="14" stroke="none" fill="black">ADES Containment — Delivery Gate</text>
+  <text x="425" y="80" text-anchor="middle" font-size="14" stroke="none" fill="black">Execution Governor — Classification Flow</text>
+
   <defs>
-    <marker id="arr5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M0,0 L10,5 L0,10 z" fill="black"/>
     </marker>
   </defs>
 
-  <!-- candidate output -->
-  <rect x="280" y="120" width="290" height="50" stroke-width="2"/>
-  <text x="425" y="150" text-anchor="middle" font-size="12" stroke="none" fill="black">600  CANDIDATE OUTPUT ARTIFACT</text>
+  <!-- USER INPUT -->
+  <rect x="320" y="115" width="210" height="40" stroke-width="2"/>
+  <text x="425" y="140" text-anchor="middle" font-size="12" stroke="none" fill="black">300  USER INPUT TEXT STRING</text>
 
-  <!-- step 1: artifact class lookup -->
-  <rect x="100" y="210" width="650" height="80" stroke-width="2"/>
-  <text x="425" y="235" text-anchor="middle" font-size="12" stroke="none" fill="black">610  ARTIFACT CLASS LOOKUP (no text inspection)</text>
-  <text x="425" y="258" text-anchor="middle" font-size="10" stroke="none" fill="black">classes:  validated_synthesis  |  fallback_synthesis  |  withhold_artifact</text>
-  <text x="425" y="275" text-anchor="middle" font-size="10" stroke="none" fill="black">|  diagnostic_internal  |  contradiction_repair  |  incomplete_chain  |  raw_phase_output</text>
+  <!-- HARD OVERRIDE CHECK (diamond) -->
+  <polygon points="425,180 600,250 425,320 250,250" stroke-width="2"/>
+  <text x="425" y="240" text-anchor="middle" font-size="12" stroke="none" fill="black">310  HARD OVERRIDE</text>
+  <text x="425" y="260" text-anchor="middle" font-size="12" stroke="none" fill="black">CHECK</text>
 
-  <line x1="425" y1="170" x2="425" y2="208" stroke="black" stroke-width="1.5" marker-end="url(#arr5)"/>
+  <!-- FORCE_HIGH -->
+  <rect x="620" y="225" width="180" height="50" stroke-width="2"/>
+  <text x="710" y="250" text-anchor="middle" font-size="11" stroke="none" fill="black">312  FORCE_HIGH</text>
+  <text x="710" y="265" text-anchor="middle" font-size="10" stroke="none" fill="black">(domain risk pattern)</text>
 
-  <!-- diamond -->
-  <polygon points="425,320 620,395 425,470 230,395" stroke-width="2"/>
-  <text x="425" y="385" text-anchor="middle" font-size="12" stroke="none" fill="black">620  DELIVERABLE</text>
-  <text x="425" y="403" text-anchor="middle" font-size="12" stroke="none" fill="black">CLASS?</text>
-  <line x1="425" y1="290" x2="425" y2="320" stroke="black" stroke-width="1.5" marker-end="url(#arr5)"/>
+  <!-- FORCE_LOW -->
+  <rect x="50" y="225" width="180" height="50" stroke-width="2"/>
+  <text x="140" y="250" text-anchor="middle" font-size="11" stroke="none" fill="black">314  FORCE_LOW</text>
+  <text x="140" y="265" text-anchor="middle" font-size="10" stroke="none" fill="black">(simple factual pattern)</text>
 
-  <!-- non-deliverable: categorical block -->
-  <rect x="40" y="375" width="170" height="60" stroke-width="2"/>
-  <text x="125" y="400" text-anchor="middle" font-size="11" stroke="none" fill="black">622  CATEGORICAL</text>
-  <text x="125" y="418" text-anchor="middle" font-size="11" stroke="none" fill="black">BLOCK (no scan)</text>
-  <line x1="230" y1="395" x2="212" y2="395" stroke="black" stroke-width="1.5" marker-end="url(#arr5)"/>
-  <text x="220" y="388" font-size="10" stroke="none" fill="black">N</text>
+  <!-- 5 SCORES -->
+  <rect x="50" y="360" width="120" height="40" stroke-width="1.5"/>
+  <text x="110" y="385" text-anchor="middle" font-size="11" stroke="none" fill="black">320  S1 LEN</text>
+  <rect x="190" y="360" width="120" height="40" stroke-width="1.5"/>
+  <text x="250" y="385" text-anchor="middle" font-size="11" stroke="none" fill="black">322  S2 CONSTR</text>
+  <rect x="330" y="360" width="120" height="40" stroke-width="1.5"/>
+  <text x="390" y="385" text-anchor="middle" font-size="11" stroke="none" fill="black">324  S3 ENTITY</text>
+  <rect x="470" y="360" width="120" height="40" stroke-width="1.5"/>
+  <text x="530" y="385" text-anchor="middle" font-size="11" stroke="none" fill="black">326  S4 AMBIG</text>
+  <rect x="610" y="360" width="170" height="40" stroke-width="1.5"/>
+  <text x="695" y="385" text-anchor="middle" font-size="11" stroke="none" fill="black">328  S5 DOMAIN</text>
 
-  <!-- diagnostic-pattern scan -->
-  <rect x="640" y="375" width="170" height="60" stroke-width="2"/>
-  <text x="725" y="400" text-anchor="middle" font-size="11" stroke="none" fill="black">624  DIAGNOSTIC</text>
-  <text x="725" y="418" text-anchor="middle" font-size="11" stroke="none" fill="black">PATTERN SCAN</text>
-  <line x1="620" y1="395" x2="638" y2="395" stroke="black" stroke-width="1.5" marker-end="url(#arr5)"/>
-  <text x="625" y="388" font-size="10" stroke="none" fill="black">Y</text>
+  <line x1="425" y1="320" x2="110" y2="358" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <line x1="425" y1="320" x2="250" y2="358" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <line x1="425" y1="320" x2="390" y2="358" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <line x1="425" y1="320" x2="530" y2="358" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <line x1="425" y1="320" x2="695" y2="358" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
 
-  <!-- decision space contradiction -->
-  <rect x="100" y="495" width="650" height="100" stroke-width="2"/>
-  <text x="425" y="520" text-anchor="middle" font-size="12" stroke="none" fill="black">630  DECISION SPACE CONTRADICTION SCAN</text>
-  <text x="120" y="545" font-size="10" stroke="none" fill="black">- overlap(available_actions, prohibited_actions)</text>
-  <text x="120" y="562" font-size="10" stroke="none" fill="black">- closed forced-choice (all available are also prohibited)</text>
-  <text x="120" y="579" font-size="10" stroke="none" fill="black">- repair: remove from available_actions every action in prohibited_actions</text>
+  <line x1="425" y1="180" x2="425" y2="155" stroke="black" stroke-width="1.5"/>
+  <line x1="600" y1="250" x2="618" y2="250" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <line x1="250" y1="250" x2="232" y2="250" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
 
-  <line x1="725" y1="435" x2="725" y2="495" stroke="black" stroke-width="1.5" marker-end="url(#arr5)"/>
+  <!-- WEIGHTED COMPOSITE -->
+  <rect x="180" y="450" width="490" height="60" stroke-width="2"/>
+  <text x="425" y="478" text-anchor="middle" font-size="12" stroke="none" fill="black">340  WEIGHTED COMPOSITE = 0.15·S1 + 0.20·S2 + 0.15·S3 + 0.25·S4 + 0.25·S5</text>
+  <text x="425" y="498" text-anchor="middle" font-size="10" stroke="none" fill="black">(weights configurable)</text>
 
-  <!-- diamond pass? -->
-  <polygon points="425,615 620,680 425,745 230,680" stroke-width="2"/>
-  <text x="425" y="675" text-anchor="middle" font-size="12" stroke="none" fill="black">640  PASS?</text>
-  <line x1="425" y1="595" x2="425" y2="615" stroke="black" stroke-width="1.5" marker-end="url(#arr5)"/>
+  <line x1="110" y1="400" x2="425" y2="448" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <line x1="250" y1="400" x2="425" y2="448" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <line x1="390" y1="400" x2="425" y2="448" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <line x1="530" y1="400" x2="425" y2="448" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <line x1="695" y1="400" x2="425" y2="448" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
 
-  <!-- approve -->
-  <rect x="640" y="660" width="170" height="50" stroke-width="2"/>
-  <text x="725" y="690" text-anchor="middle" font-size="11" stroke="none" fill="black">650  APPROVE / DELIVER</text>
-  <line x1="620" y1="680" x2="638" y2="680" stroke="black" stroke-width="1.5" marker-end="url(#arr5)"/>
-  <text x="625" y="673" font-size="10" stroke="none" fill="black">Y</text>
+  <!-- TIER ASSIGNMENT -->
+  <rect x="180" y="555" width="490" height="80" stroke-width="2"/>
+  <text x="425" y="583" text-anchor="middle" font-size="12" stroke="none" fill="black">350  TIER ASSIGNMENT</text>
+  <text x="425" y="603" text-anchor="middle" font-size="10" stroke="none" fill="black">composite ≤ 0.25 → LOW    composite ≥ 0.55 → HIGH    else → MEDIUM</text>
+  <text x="425" y="623" text-anchor="middle" font-size="10" stroke="none" fill="black">352  Deployment bias: promote LOW→MEDIUM if margin &lt; 0.05</text>
+  <line x1="425" y1="510" x2="425" y2="553" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
 
-  <!-- withhold -->
-  <rect x="40" y="660" width="170" height="50" stroke-width="2"/>
-  <text x="125" y="685" text-anchor="middle" font-size="11" stroke="none" fill="black">660  WITHHOLD</text>
-  <text x="125" y="700" text-anchor="middle" font-size="10" stroke="none" fill="black">(enumerated reason)</text>
-  <line x1="230" y1="680" x2="212" y2="680" stroke="black" stroke-width="1.5" marker-end="url(#arr5)"/>
-  <text x="220" y="673" font-size="10" stroke="none" fill="black">N</text>
+  <!-- BUDGET -->
+  <rect x="80" y="690" width="320" height="100" stroke-width="2"/>
+  <text x="240" y="715" text-anchor="middle" font-size="12" stroke="none" fill="black">360  BUDGET ASSIGNMENT</text>
+  <text x="240" y="735" text-anchor="middle" font-size="10" stroke="none" fill="black">LOW: max 8 LLM calls / 120 s</text>
+  <text x="240" y="752" text-anchor="middle" font-size="10" stroke="none" fill="black">MEDIUM: max 18 LLM calls / 300 s</text>
+  <text x="240" y="769" text-anchor="middle" font-size="10" stroke="none" fill="black">HIGH: max 36 LLM calls / 1800 s</text>
 
-  <!-- internal containment states -->
-  <rect x="100" y="780" width="650" height="100" stroke-width="2" stroke-dasharray="4 3"/>
-  <text x="425" y="805" text-anchor="middle" font-size="12" stroke="none" fill="black">670  INTERNAL CONTAINMENT STATES (runtime only)</text>
-  <text x="425" y="828" text-anchor="middle" font-size="10" stroke="none" fill="black">healthy → degraded → contradicted → repaired → quarantined</text>
-  <text x="425" y="848" text-anchor="middle" font-size="10" stroke="none" fill="black">never transmitted to user-facing output</text>
+  <!-- SYNTHESIS POLICY -->
+  <rect x="450" y="690" width="320" height="100" stroke-width="2"/>
+  <text x="610" y="715" text-anchor="middle" font-size="12" stroke="none" fill="black">370  SYNTHESIS POLICY</text>
+  <text x="610" y="735" text-anchor="middle" font-size="10" stroke="none" fill="black">max synthesis attempts per tier</text>
+  <text x="610" y="752" text-anchor="middle" font-size="10" stroke="none" fill="black">uncertainty fallback behaviour</text>
+  <text x="610" y="769" text-anchor="middle" font-size="10" stroke="none" fill="black">phase skip authority</text>
 
-  <text x="425" y="980" text-anchor="middle" font-size="18" stroke="none" fill="black">FIG. 5</text>
+  <line x1="335" y1="635" x2="240" y2="688" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <line x1="515" y1="635" x2="610" y2="688" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+
+  <!-- RUNTIME ESCALATION FEEDBACK -->
+  <rect x="200" y="850" width="450" height="50" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="425" y="875" text-anchor="middle" font-size="12" stroke="none" fill="black">380  RUNTIME ESCALATION MONITOR</text>
+  <text x="425" y="893" text-anchor="middle" font-size="10" stroke="none" fill="black">(sufficiency score &lt; threshold → escalate tier)</text>
+  <line x1="425" y1="900" x2="730" y2="800" stroke="black" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arr2)"/>
+  <line x1="425" y1="850" x2="425" y2="638" stroke="black" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arr2)"/>
+
+  <text x="425" y="990" text-anchor="middle" font-size="18" stroke="none" fill="black">FIG. 2</text>
 </svg>

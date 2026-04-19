@@ -1,77 +1,81 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 1100" font-family="Helvetica, Arial, sans-serif" stroke="black" fill="none">
   <rect x="0" y="0" width="850" height="1100" fill="white"/>
   <text x="780" y="80" text-anchor="end" font-size="14" stroke="none" fill="black">Sheet 4 of 10</text>
-  <text x="425" y="80" text-anchor="middle" font-size="14" stroke="none" fill="black">Hash-Chain Step Integrity Structure</text>
+  <text x="425" y="80" text-anchor="middle" font-size="14" stroke="none" fill="black">Identity / Legal Tier Classification</text>
   <defs>
-    <marker id="arr4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <marker id="arr9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M0,0 L10,5 L0,10 z" fill="black"/>
     </marker>
   </defs>
 
-  <!-- genesis -->
-  <rect x="100" y="120" width="220" height="60" stroke-width="2"/>
-  <text x="210" y="145" text-anchor="middle" font-size="12" stroke="none" fill="black">500  GENESIS HASH H0</text>
-  <text x="210" y="165" text-anchor="middle" font-size="10" stroke="none" fill="black">SHA-256(session_id)</text>
+  <!-- input -->
+  <rect x="280" y="115" width="290" height="45" stroke-width="2"/>
+  <text x="425" y="142" text-anchor="middle" font-size="12" stroke="none" fill="black">1000  INPUT (image / text)</text>
 
-  <!-- phases -->
-  <g>
-    <rect x="100" y="230" width="650" height="120" stroke-width="2"/>
-    <text x="425" y="260" text-anchor="middle" font-size="12" stroke="none" fill="black">510  PHASE n  (n = 1 … N)</text>
-    <text x="425" y="285" text-anchor="middle" font-size="11" stroke="none" fill="black">Hn = SHA-256(  Hn-1  ||  phase_id_n  ||  hash(input_n)  ||  hash(output_n)  ||</text>
-    <text x="425" y="305" text-anchor="middle" font-size="11" stroke="none" fill="black">protocol_version  ||  execution_version  ||  timestamp_n  [ ||  provider_id_n ]  )</text>
-    <text x="425" y="335" text-anchor="middle" font-size="10" stroke="none" fill="black">canonical input/output hash uses recursive alphabetic key sort then JSON serialise</text>
-  </g>
+  <!-- IDENTITY tier table -->
+  <rect x="60" y="200" width="350" height="350" stroke-width="2"/>
+  <text x="235" y="225" text-anchor="middle" font-size="13" stroke="none" fill="black">1010  IDENTITY TIER ASSIGNMENT</text>
 
-  <line x1="210" y1="180" x2="210" y2="228" stroke="black" stroke-width="1.5" marker-end="url(#arr4)"/>
+  <line x1="60" y1="245" x2="410" y2="245" stroke="black" stroke-width="1"/>
+  <text x="80" y="265" font-size="11" stroke="none" fill="black">CONFIRMED (96 – 100%)</text>
+  <text x="80" y="282" font-size="9" stroke="none" fill="black">→ name permitted across all channels</text>
 
-  <!-- chain visual -->
-  <g>
-    <rect x="80" y="400" width="100" height="60" stroke-width="2"/>
-    <text x="130" y="425" text-anchor="middle" font-size="11" stroke="none" fill="black">H1</text>
-    <text x="130" y="445" text-anchor="middle" font-size="9" stroke="none" fill="black">phase_1</text>
+  <line x1="60" y1="295" x2="410" y2="295" stroke="black" stroke-width="1"/>
+  <text x="80" y="315" font-size="11" stroke="none" fill="black">PROBABLE-CONFIRMED (90 – 95%)</text>
+  <text x="80" y="332" font-size="9" stroke="none" fill="black">→ name in Wix only; dual-path execution</text>
 
-    <rect x="220" y="400" width="100" height="60" stroke-width="2"/>
-    <text x="270" y="425" text-anchor="middle" font-size="11" stroke="none" fill="black">H2</text>
-    <text x="270" y="445" text-anchor="middle" font-size="9" stroke="none" fill="black">phase_2</text>
+  <line x1="60" y1="345" x2="410" y2="345" stroke="black" stroke-width="1"/>
+  <text x="80" y="365" font-size="11" stroke="none" fill="black">UNCONFIRMED-LIKELY (70 – 89%)</text>
+  <text x="80" y="382" font-size="9" stroke="none" fill="black">→ no name in public tags; coded references</text>
 
-    <rect x="360" y="400" width="100" height="60" stroke-width="2"/>
-    <text x="410" y="425" text-anchor="middle" font-size="11" stroke="none" fill="black">H3</text>
-    <text x="410" y="445" text-anchor="middle" font-size="9" stroke="none" fill="black">phase_3</text>
+  <line x1="60" y1="395" x2="410" y2="395" stroke="black" stroke-width="1"/>
+  <text x="80" y="415" font-size="11" stroke="none" fill="black">UNKNOWN (&lt; 70%)</text>
+  <text x="80" y="432" font-size="9" stroke="none" fill="black">→ allegorical / coded only</text>
 
-    <text x="495" y="438" font-size="14" stroke="none" fill="black">…</text>
+  <line x1="60" y1="445" x2="410" y2="445" stroke="black" stroke-width="1"/>
+  <text x="80" y="465" font-size="11" stroke="none" fill="black">DETECTION CUES</text>
+  <text x="80" y="482" font-size="9" stroke="none" fill="black">- digital forensics (face shape, scene)</text>
+  <text x="80" y="498" font-size="9" stroke="none" fill="black">- costume / iconography</text>
+  <text x="80" y="514" font-size="9" stroke="none" fill="black">- combined cue confidence percentage</text>
+  <text x="80" y="535" font-size="9" stroke="none" fill="black">override log applies on user assertion</text>
 
-    <rect x="540" y="400" width="100" height="60" stroke-width="2"/>
-    <text x="590" y="425" text-anchor="middle" font-size="11" stroke="none" fill="black">HN-1</text>
-    <text x="590" y="445" text-anchor="middle" font-size="9" stroke="none" fill="black">phase_N-1</text>
+  <!-- LEGAL tier table -->
+  <rect x="440" y="200" width="350" height="350" stroke-width="2"/>
+  <text x="615" y="225" text-anchor="middle" font-size="13" stroke="none" fill="black">1020  LEGAL RISK TIER</text>
 
-    <rect x="680" y="400" width="100" height="60" stroke-width="3"/>
-    <text x="730" y="425" text-anchor="middle" font-size="11" stroke="none" fill="black">HN  (root)</text>
-    <text x="730" y="445" text-anchor="middle" font-size="9" stroke="none" fill="black">phase_N</text>
+  <line x1="440" y1="245" x2="790" y2="245" stroke="black" stroke-width="1"/>
+  <text x="460" y="265" font-size="11" stroke="none" fill="black">TIER 1 – 3   LOW (Green)</text>
+  <text x="460" y="282" font-size="9" stroke="none" fill="black">- clearly transformative; symbolic identity</text>
+  <text x="460" y="298" font-size="9" stroke="none" fill="black">- coded / parodic name references safe</text>
 
-    <line x1="180" y1="430" x2="220" y2="430" stroke="black" stroke-width="1.5" marker-end="url(#arr4)"/>
-    <line x1="320" y1="430" x2="360" y2="430" stroke="black" stroke-width="1.5" marker-end="url(#arr4)"/>
-    <line x1="460" y1="430" x2="490" y2="430" stroke="black" stroke-width="1.5" marker-end="url(#arr4)"/>
-    <line x1="510" y1="430" x2="540" y2="430" stroke="black" stroke-width="1.5" marker-end="url(#arr4)"/>
-    <line x1="640" y1="430" x2="680" y2="430" stroke="black" stroke-width="1.5" marker-end="url(#arr4)"/>
-  </g>
+  <line x1="440" y1="313" x2="790" y2="313" stroke="black" stroke-width="1"/>
+  <text x="460" y="332" font-size="11" stroke="none" fill="black">TIER 4 – 5   MEDIUM (Yellow)</text>
+  <text x="460" y="349" font-size="9" stroke="none" fill="black">- partial likeness in satire context</text>
+  <text x="460" y="365" font-size="9" stroke="none" fill="black">- stealth tags recommended</text>
+  <text x="460" y="381" font-size="9" stroke="none" fill="black">- no direct name in tags; (tribute) suffix OK</text>
 
-  <!-- proof versions -->
-  <rect x="100" y="510" width="650" height="100" stroke-width="2"/>
-  <text x="425" y="535" text-anchor="middle" font-size="12" stroke="none" fill="black">520  VERSIONED PROOF FORMAT</text>
-  <text x="120" y="558" font-size="10" stroke="none" fill="black">V1: legacy chain (canonical step hash)</text>
-  <text x="120" y="575" font-size="10" stroke="none" fill="black">V2: logical phase hash (versioned protocol/execution identifiers added)</text>
-  <text x="120" y="592" font-size="10" stroke="none" fill="black">V3: provider-aware (provider_id added to combination)</text>
-  <text x="120" y="609" font-size="10" stroke="none" fill="black">V4: structured input/output hash (canonical key-sorted serialisation)</text>
+  <line x1="440" y1="396" x2="790" y2="396" stroke="black" stroke-width="1"/>
+  <text x="460" y="415" font-size="11" stroke="none" fill="black">TIER 6 – 7   HIGH (Red)</text>
+  <text x="460" y="432" font-size="9" stroke="none" fill="black">- literal portrayal / close replica</text>
+  <text x="460" y="448" font-size="9" stroke="none" fill="black">- title must avoid identity clues entirely</text>
 
-  <!-- verification -->
-  <rect x="100" y="660" width="650" height="180" stroke-width="2"/>
-  <text x="425" y="685" text-anchor="middle" font-size="12" stroke="none" fill="black">530  CHAIN VERIFICATION</text>
-  <text x="120" y="715" font-size="11" stroke="none" fill="black">1.  Receive stored proof chain, stored root hash, step metadata for each phase</text>
-  <text x="120" y="735" font-size="11" stroke="none" fill="black">2.  Recompute Hn for each n from step metadata using corresponding proof version</text>
-  <text x="120" y="755" font-size="11" stroke="none" fill="black">3.  Compare each recomputed Hn against the stored Hn</text>
-  <text x="120" y="775" font-size="11" stroke="none" fill="black">4.  On mismatch: report verification failure with step index and phase identifier</text>
-  <text x="120" y="795" font-size="11" stroke="none" fill="black">5.  On full match: proof chain is verified; root hash certifies session integrity</text>
-  <text x="425" y="825" text-anchor="middle" font-size="10" stroke="none" fill="black">540  Provider divergence: identical inputs across providers produce distinct chains</text>
+  <line x1="440" y1="463" x2="790" y2="463" stroke="black" stroke-width="1"/>
+  <text x="460" y="482" font-size="11" stroke="none" fill="black">CROSS-CHECK RULE</text>
+  <text x="460" y="499" font-size="9" stroke="none" fill="black">if identity tier and risk tier disagree:</text>
+  <text x="460" y="515" font-size="9" stroke="none" fill="black">→ adopt the stricter approach</text>
+  <text x="460" y="535" font-size="9" stroke="none" fill="black">platform norm modifier (Etsy &gt; Wix strictness)</text>
 
-  <text x="425" y="980" text-anchor="middle" font-size="18" stroke="none" fill="black">FIG. 4</text>
+  <line x1="425" y1="160" x2="235" y2="200" stroke="black" stroke-width="1.5" marker-end="url(#arr9)"/>
+  <line x1="425" y1="160" x2="615" y2="200" stroke="black" stroke-width="1.5" marker-end="url(#arr9)"/>
+
+  <!-- output gate -->
+  <rect x="100" y="600" width="650" height="80" stroke-width="2"/>
+  <text x="425" y="625" text-anchor="middle" font-size="12" stroke="none" fill="black">1030  OUTPUT GATING (downstream phases honour both tiers)</text>
+  <text x="425" y="648" text-anchor="middle" font-size="10" stroke="none" fill="black">name use:  permitted only when CONFIRMED + Tier 1–3</text>
+  <text x="425" y="665" text-anchor="middle" font-size="10" stroke="none" fill="black">prohibited:  any phrasing implying official affiliation;  trademarked terms;  identity in tags above Tier 3</text>
+
+  <line x1="235" y1="550" x2="350" y2="598" stroke="black" stroke-width="1.5" marker-end="url(#arr9)"/>
+  <line x1="615" y1="550" x2="500" y2="598" stroke="black" stroke-width="1.5" marker-end="url(#arr9)"/>
+
+  <text x="425" y="990" text-anchor="middle" font-size="18" stroke="none" fill="black">FIG. 9</text>
 </svg>
