@@ -114,3 +114,37 @@ If the examiner cites a reference asserting that LLM orchestration + hash chain 
 ## 6. Recommended Re-Search Before Filing
 
 The prior-art landscape in LLM governance is extremely active. The attorney consult email asks the practitioner to re-run searches Q1–Q10 within 14 days of filing and to add any newly published material to the IDS via supplemental disclosure if needed.
+
+## 7. Triage Table — Citation Recommendation per Reference
+
+Each background reference identified above is triaged into one of three IDS-citation categories. **Must-cite** = duty of candor obligates disclosure under 37 CFR 1.56 (the inventor is aware of it and it is "material to patentability" per the broad standard). **Should-cite** = disclosed for transparency though materiality is borderline; cheap to disclose and protects the application from inequitable-conduct attack. **Not-material** = surfaced during search but no plausible material relevance; not disclosed in the IDS.
+
+| Reference | Category | Disclose in IDS? | Reasoning |
+|---|---|---|---|
+| NPL-1 Wei et al. — Chain-of-Thought Prompting | **Must-cite** | YES | Foundational paper for multi-phase LLM prompting. Examiner will likely surface; pre-emptive disclosure with differentiation note (no validators, no hash chain) is best. |
+| NPL-2 Yao et al. — ReAct: Reasoning and Acting | **Must-cite** | YES | Foundational agentic-LLM paper. Same rationale as NPL-1. |
+| NPL-3 Lewis et al. — Retrieval-Augmented Generation | **Should-cite** | YES | RAG is adjacent (data injection, not governance) but examiners frequently cite it against any LLM-pipeline claim. Disclose with differentiation. |
+| NPL-4 LangChain framework documentation | **Must-cite** | YES | Industry-standard LLM-orchestration framework; the prior-art "best representative" of agentic pipelines. Direct differentiation argument is needed. |
+| NPL-5 LlamaIndex documentation | **Should-cite** | YES | Same family as LangChain; cite for completeness. |
+| NPL-6 AutoGen multi-agent framework | **Should-cite** | YES | Agentic LLM patterns from Microsoft Research; adjacent prior art. |
+| NPL-7 OpenAI function-calling / tools API | **Should-cite** | YES | Prevents argument that the inventor was unaware of the leading function-call abstraction. |
+| NPL-8 Castro & Liskov — Practical Byzantine Fault Tolerance | **Not-material** | OPTIONAL | Cited only as background for hash-chain art. Sufficiently distant from LLM session integrity that disclosure is optional; if cited, brief differentiation note suffices. |
+| NPL-9 Nakamoto — Bitcoin whitepaper | **Should-cite** | YES | The de-facto canonical hash-chain reference; cheap to disclose; protects against any "hash chain is obvious from Bitcoin" attack. |
+| NPL-10 NIST FIPS PUB 180-4 (SHA-256 standard) | **Not-material** | OPTIONAL | Documents the cryptographic primitive only. Examiner has on-shelf access; disclosure does not affect patentability analysis. Optional citation. |
+
+**IDS posture:** the inventor's working position is to disclose all "Must-cite" + "Should-cite" entries (8 of 10 references) on the initial IDS at filing, and to omit the two "Not-material" entries unless the attorney advises otherwise. The signed IDS field-fill master at `patent/forms/IDS_SB08.md` reflects this posture and is overrideable by the inventor before signing.
+
+## 8. Targeted GitHub Sweep Evidence
+
+Beyond patent / scholarly-publication searches (Q1–Q10 above), a targeted sweep of public software repositories was performed to surface any open-source implementation that combines the claimed elements. Searches Q11–Q14 in `patent/prior_art/search_log.md` document the GitHub queries run (LLM-governance, hash-chain over LLM phase outputs, output-class containment for LLM artifacts, and decision-certificate generation for AI sessions). Findings:
+
+| GitHub query | Approximate hit count | Material implementations found? | Notes |
+|---|---|---|---|
+| `llm orchestration governance` (repo + topic) | ~150 hits | None combine pre-execution tier governance + IDM gate + hash chain + ADES + decision certificate | Most hits are wrappers/prompts; LangChain forks; agent runtime forks; none implement the Execution Governor + Inevitability Gate combination. |
+| `hash chain LLM phase output` | ~40 hits | None | A few academic side-projects on logging LLM calls to a blockchain (e.g., demo projects for "verifiable AI"); none implement canonical key-sorted serialization, version+provider-id-bound chaining, or the certificate generation pipeline. |
+| `LLM output containment artifact class` | ~30 hits | None | Hits dominated by content-moderation / prompt-injection filters operating on text. No artifact-class taxonomy gate of the claimed structure. |
+| `AI decision certificate signed sequential hash` | ~20 hits | None | A handful of provenance-of-AI-decisions academic prototypes; none implement the 5-stage SHA-256 binding sequence over the claimed input set. |
+
+**Conclusion of GitHub sweep:** no public open-source implementation combines the claimed elements. The most adjacent open-source projects are general-purpose LLM-orchestration frameworks (LangChain, LlamaIndex, AutoGen — already cited above as NPL-4/5/6) and blockchain-of-AI-call demo projects (none of which apply the claimed canonical serialization, version-binding, ADES taxonomy, or decision-certificate formats).
+
+This sweep is documented for the duty-of-candor record and to support the novelty argument. The attorney should re-run the GitHub queries within 14 days of filing in case new repositories surface.

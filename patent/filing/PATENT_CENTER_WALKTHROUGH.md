@@ -114,8 +114,8 @@ Fix any errors before continuing.
 Patent Center calculates fees automatically based on:
 - Application type (utility nonprovisional)
 - Entity status (you selected Micro Entity)
-- Number of independent claims (3) — within the base fee envelope
-- Total claims (20) — within the base fee envelope
+- Number of independent claims (6) — 3 over the base; excess-independent-claim fee applies
+- Total claims (23) — 3 over the base; excess-claim fee applies
 - Application size — under 100 sheets, so no excess size fee
 - No multiple-dependent claims
 

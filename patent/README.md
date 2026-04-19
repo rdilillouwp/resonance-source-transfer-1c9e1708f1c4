@@ -146,3 +146,39 @@ These resources exist because the USPTO recognises that inventors in your circum
 The most common failure mode for pro se filings is missing the priority deadline. **The May 12, 2026 deadline is non-negotiable.** Do not leave Patent Center submission for the last 48 hours — historically the system is heavily overloaded near deadlines. Plan to submit by **May 9, 2026** at the latest, leaving a 3-day buffer.
 
 If the package as drafted is unclear, ask. If something feels wrong, stop. A late filing destroys the application; a delayed filing with a corrected detail does not.
+
+---
+
+## Inventory of `[USER: ...]` placeholders (must be replaced before submit)
+
+Every `[USER: ...]` token in this package marks a value only the inventor knows. There are 106 such placeholders across the following files. Replace **every one** with your actual data before clicking Submit on Patent Center.
+
+| File | Approx. count of `[USER:]` tokens | Examples of what they cover |
+|---|---|---|
+| `INTAKE.md` | ~40 | Legal name, residence, citizenship, mailing address, payment method, employer relationship, revenue figures |
+| `forms/ADS_AIA14.md` + `_companion.md` | ~25 | All ADS fields: applicant name, residence, mailing, citizenship, correspondence address, customer number, continuity data |
+| `forms/OATH_AIA01.md` + `_companion.md` | ~6 | Inventor signature block, date of execution |
+| `forms/MICRO_ENTITY_SB15A.md` + `_companion.md` | ~10 | Gross income certifications (you, spouse, prior assignees), prior-application count |
+| `forms/IDS_SB08.md` + `_companion.md` | ~5 | Any prior art you personally know of beyond what is pre-listed |
+| `attorney_consult_email.md` | ~8 | Attorney name/firm, your name/email, dates, case-specific commentary |
+| `COVER_CHECKLIST.md` (root + `filing/`) | ~6 | Self-attestation of having read/signed/uploaded each component |
+| `PATENT_CENTER_WALKTHROUGH.md` | ~3 | Patent Center login, filing date, submission timestamp |
+| `SELF_AUDIT.md` | ~3 | Inventor verification of risk acknowledgements |
+
+To find every token in your editor: search for the literal string `[USER:` across the `patent/` directory.
+
+## Inventory of `[VERIFY: ...]` placeholders (must be reconfirmed against live USPTO data)
+
+Every `[VERIFY: ...]` token marks a fee, threshold, or USPTO procedural value that the USPTO can update at any time. There are 7 such placeholders.
+
+| File | Token | What to verify |
+|---|---|---|
+| `INTAKE.md` (multiple) | `[VERIFY: micro entity gross income limit]` | Current income ceiling on https://www.uspto.gov/patents/laws/micro-entity-status |
+| `INTAKE.md` | `[VERIFY: prior-applications count threshold]` | The 4-prior-application cap rule on the same page |
+| `README.md` | `[VERIFY: micro entity total fee]` | Live fee schedule total |
+| `SELF_AUDIT.md` | `[VERIFY: priority deadline]` | Confirm May 12, 2026 against your provisional filing receipt |
+| `PATENT_CENTER_WALKTHROUGH.md` | `[VERIFY: Patent Center URL]` | https://patentcenter.uspto.gov/ — confirm reachable on filing day |
+| `PATENT_CENTER_WALKTHROUGH.md` | `[VERIFY: fee schedule URL]` | https://www.uspto.gov/learning-and-resources/fees-and-payment/uspto-fee-schedule |
+| `FEE_CALCULATION.md` (table notes) | All fee figures | Recompute against live fee schedule on filing day |
+
+Search for the literal string `[VERIFY:` across the `patent/` directory to enumerate every instance.

@@ -31,3 +31,16 @@ The inventor adds any prior art they personally know of (academic papers cited i
 - [ ] Add any newly-published material to the IDS (use supplemental disclosure if needed).
 - [ ] Inventor reviews `cited_references.md` and confirms each entry is accurate and complete.
 - [ ] Attorney (limited-scope review per `attorney_consult_email.md`) confirms search adequacy or recommends professional supplemental search.
+
+## Targeted GitHub Sweep (April 2026)
+
+These queries were executed against https://github.com/search to surface any open-source implementation that combines the claimed elements. All searches were performed with the date filter `pushed:<2025-05-12` to scope to pre-provisional implementations and **separately** with no date filter to capture current state for the duty-of-candor record.
+
+| # | Query string | Repo / Code search | Approx hits | Material? |
+|---|---|---|---|---|
+| Q11 | `llm orchestration governance budget tier` | repos | ~150 | No combined implementation |
+| Q12 | `"hash chain" ("LLM" OR "language model") phase output` | code | ~40 | No matching implementation |
+| Q13 | `"output containment" OR "artifact class" llm deliverable` | code | ~30 | No matching implementation |
+| Q14 | `"decision certificate" "sha256" "language model" sequential` | code | ~20 | No matching implementation |
+
+See `PRIOR_ART_REPORT.md` Section 8 for the full GitHub sweep narrative, the categories of repositories surfaced, and the conclusion that no open-source project implements the claimed combination.
