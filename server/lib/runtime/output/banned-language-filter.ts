@@ -1,0 +1,146 @@
+// Banned-language and estimation-label enforcement (task #761/773)
+//
+// These checks run as the final pass of the public-response assembler.
+// Any string field destined for the public surface MUST pass both:
+//
+//   - sanitizeBannedLanguage / containsBannedLanguage: rejects phrases the
+//     output behavior contract explicitly forbids ("certified truth",
+//     "flawless", "guaranteed", "fully certain") AND rejects internal
+//     phase names, layer names, and proprietary engine terms.
+//
+//   - labelNakedEstimates / containsNakedEstimate: rejects strings that
+//     contain a probabilistic / numeric estimate without an estimation
+//     label of `evidenced`, `inferred`, or `scenario-based`.
+//
+// The assembler treats a banned-language hit or an unlabeled estimate as
+// a hard build failure: the offending string is dropped from the
+// PublicResponse OR the response is downgraded to honest_failure with a
+// banned-language reason. We never ship the offending string.
+
+const BANNED_PHRASES: RegExp[] = [
+  /\bcertified\s+truth\b/i,
+  /\bflawless\b/i,
+  /\bguaranteed?\b/i,
+  /\bfully\s+certain\b/i,
+  /\babsolutely\s+certain\b/i,
+  /\b100%\s+certain\b/i,
+  /\bperfect(?:ly)?\s+(?:safe|reliable|accurate|correct)\b/i,
+];
+
+// Internal phase / layer / engine identifiers that must never appear in
+// public output. Keep this list tight — substrings only, not regex.
+const BANNED_INTERNAL_TOKENS: string[] = [
+  "phase_1", "phase_2", "phase_3", "phase_4", "phase_5", "phase_6",
+  "phase_7", "phase_8", "phase_9", "phase_9b", "phase_10",
+  "phase_11", "phase_12", "phase_13", "phase_14", "phase_15", "phase_15b",
+  "phase_16", "phase_17", "phase_18", "phase_19", "phase_20",
+  "phase_21", "phase_22", "phase_23", "phase_24",
+  "psych_1", "psych_2", "psych_3", "psych_4", "psych_5",
+  "psych_6", "psych_7", "psych_8", "psych_9", "psych_10",
+  "ADES", "EFDL", "ECPE", "VPR", "SLFL",
+  "BLOCK_CORE_READ", "BLOCK_FULL_ANALYSIS", "BLOCK_CONFIDENCE",
+  "BLOCK_DEEP_VIEW", "BLOCK_EXECUTIVE_BRIEF", "DEPTH_PREVIEW",
+  "synthesis-correction", "evidence-grounding", "deep-shield",
+  "spine-generator", "phase-controller", "execution-governor",
+  "RuntimeSpine", "RuntimeLayer", "InternalAssessment",
+  "answerability-evaluator", "challenge-detector",
+  "prompt-complexity-classifier", "honest-failure-generator",
+  "qualified-answer-generator", "strong-answer-generator",
+];
+
+export interface BannedLanguageHit {
+  field: string;
+  match: string;
+  kind: "banned_phrase" | "internal_token";
+}
+
+export function containsBannedLanguage(s: string): BannedLanguageHit | null {
+  if (!s) return null;
+  for (const rx of BANNED_PHRASES) {
+    const m = s.match(rx);
+    if (m) return { field: "", match: m[0], kind: "banned_phrase" };
+  }
+  for (const tok of BANNED_INTERNAL_TOKENS) {
+    // Word-boundary-ish: avoid matching inside larger camelCase tokens
+    // by requiring a non-alnum boundary on either side.
+    const idx = s.toLowerCase().indexOf(tok.toLowerCase());
+    if (idx === -1) continue;
+    const before = idx === 0 ? "" : s[idx - 1];
+    const after = idx + tok.length >= s.length ? "" : s[idx + tok.length];
+    const isBoundary = (c: string) => c === "" || /[^a-z0-9]/i.test(c);
+    if (isBoundary(before) && isBoundary(after)) {
+      return { field: "", match: tok, kind: "internal_token" };
+    }
+  }
+  return null;
+}
+
+// ── Estimation labeling ────────────────────────────────────────────────────
+//
+// Per the contract, every numeric or probabilistic statement must carry one
+// of three labels: evidenced, inferred, or scenario-based. We detect:
+//   - bare percentages (e.g. "70%", "70 %")
+//   - bare odds-style phrases (e.g. "1 in 4", "two out of three")
+//   - confidence verbiage ("highly likely", "very likely", "near certain")
+// And accept the string only when an estimation label is within ~80 chars.
+
+const ESTIMATION_LABELS: RegExp[] = [
+  /\bevidenced\b/i,
+  /\binferred\b/i,
+  /\bscenario[-\s]?based\b/i,
+];
+
+const NAKED_PERCENT = /\b\d{1,3}(?:\.\d+)?\s?%/;
+const NAKED_ODDS = /\b\d+\s+in\s+\d+\b|\b(?:one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:in|out\s+of)\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b/i;
+const NAKED_PROBABILITY_VERB = /\b(?:highly\s+likely|very\s+likely|near\s+certain|almost\s+certain|extremely\s+likely)\b/i;
+
+export interface UnlabeledEstimateHit {
+  field: string;
+  match: string;
+}
+
+function hasNearbyLabel(s: string, idx: number, len: number): boolean {
+  const start = Math.max(0, idx - 80);
+  const end = Math.min(s.length, idx + len + 80);
+  const window = s.slice(start, end);
+  return ESTIMATION_LABELS.some(rx => rx.test(window));
+}
+
+export function containsNakedEstimate(s: string): UnlabeledEstimateHit | null {
+  if (!s) return null;
+  for (const rx of [NAKED_PERCENT, NAKED_ODDS, NAKED_PROBABILITY_VERB]) {
+    const m = s.match(rx);
+    if (m && m.index !== undefined) {
+      if (!hasNearbyLabel(s, m.index, m[0].length)) {
+        return { field: "", match: m[0] };
+      }
+    }
+  }
+  return null;
+}
+
+export interface FilterReport {
+  bannedHits: BannedLanguageHit[];
+  unlabeledEstimates: UnlabeledEstimateHit[];
+}
+
+/**
+ * Inspect every string in a candidate PublicResponse-shaped object. Returns
+ * a report — assembler decides whether to drop fields, downgrade, or block.
+ */
+export function inspectStrings(record: Record<string, unknown>): FilterReport {
+  const banned: BannedLanguageHit[] = [];
+  const naked: UnlabeledEstimateHit[] = [];
+  const visit = (field: string, val: unknown): void => {
+    if (typeof val === "string") {
+      const b = containsBannedLanguage(val);
+      if (b) banned.push({ ...b, field });
+      const n = containsNakedEstimate(val);
+      if (n) naked.push({ ...n, field });
+    } else if (Array.isArray(val)) {
+      val.forEach((item, i) => visit(`${field}[${i}]`, item));
+    }
+  };
+  for (const [k, v] of Object.entries(record)) visit(k, v);
+  return { bannedHits: banned, unlabeledEstimates: naked };
+}

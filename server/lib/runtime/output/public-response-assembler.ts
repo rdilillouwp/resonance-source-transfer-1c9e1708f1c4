@@ -1,37 +1,42 @@
-// Public response assembler — typed seam for the new output architecture.
+// Public response assembler — entry point for the new output architecture
+// (task #773).
 //
-// This module defines the boundary that the (still-to-be-built) response
-// generators will plug into. It is intentionally inert until both:
-//   1. The `PUBLIC_RESPONSE_V2` feature flag is enabled
-//      (see `server/lib/runtime/feature-flags.ts`), AND
-//   2. At least one generator has been registered via `registerGenerator`.
+// Responsibilities:
+//   1. Take an InternalAssessment + the synthesized answer string.
+//   2. Pick the response mode via `selectResponseMode(assessment)`.
+//   3. Run the matching generator (honest_failure | qualified | strong).
+//   4. Apply the banned-language and naked-estimate filters as a final
+//      pass. If a filter hit lands on a string field that can't be safely
+//      dropped, we collapse the response into honest_failure.
+//   5. Return the typed PublicResponse, OR `null` when the
+//      `PUBLIC_RESPONSE_V2` feature flag is OFF.
 //
-// While the flag is OFF or no generator is registered, `assemblePublicResponse`
-// returns `null` and callers MUST fall back to the existing sanitizer-chain
-// path. Nothing in the production request flow imports this module yet; it
-// exists so the response-generators task can land cleanly without touching
-// shared types or the flag registry.
+// The legacy generator-registry seam (registerGenerator / __resetGeneratorsForTests)
+// is preserved so tests and adapters can swap implementations.
 
-import type { PublicResponse, ConfidencePosture } from "@shared/canonical-types";
+import type {
+  PublicResponse,
+  ConfidencePosture,
+  InternalAssessment,
+  AnswerabilityBand,
+} from "@shared/canonical-types";
 import { featureFlags } from "../feature-flags";
+import { generateHonestFailureResponse } from "./honest-failure-generator";
+import { generateQualifiedAnswerResponse } from "./qualified-answer-generator";
+import { generateStrongAnswerResponse } from "./strong-answer-generator";
+import {
+  inspectStrings,
+  containsBannedLanguage,
+  containsNakedEstimate,
+  type FilterReport,
+} from "./banned-language-filter";
 
 export type ResponseMode = "honest_failure" | "qualified" | "strong";
-
-/**
- * Minimal contract the response-generators task will populate. Kept loose on
- * purpose — the concrete `InternalAssessment` shape is owned by the
- * assessment-layer task and will be tightened when that lands.
- */
-export interface InternalAssessmentLike {
-  confidencePosture: ConfidencePosture;
-  // Free-form bag for fields the assessment layer eventually formalizes.
-  [key: string]: unknown;
-}
 
 export interface PublicResponseGenerator {
   mode: ResponseMode;
   generate(
-    assessment: InternalAssessmentLike,
+    assessment: InternalAssessment,
     synthesizedAnswer: string | null,
   ): PublicResponse;
 }
@@ -43,27 +48,109 @@ export function registerGenerator(generator: PublicResponseGenerator): void {
   generators.set(generator.mode, generator);
 }
 
-/** Test-only: clear the generator registry. */
+/** Test-only: clear the generator registry (then re-register defaults). */
 export function __resetGeneratorsForTests(): void {
   generators.clear();
+  registerDefaultGenerators();
+}
+
+function registerDefaultGenerators(): void {
+  registerGenerator({ mode: "honest_failure", generate: generateHonestFailureResponse });
+  registerGenerator({ mode: "qualified", generate: generateQualifiedAnswerResponse });
+  registerGenerator({ mode: "strong", generate: generateStrongAnswerResponse });
+}
+registerDefaultGenerators();
+
+const BAND_TO_MODE: Record<AnswerabilityBand, ResponseMode> = {
+  low: "honest_failure",
+  qualified: "qualified",
+  strong: "strong",
+};
+
+const MODE_TO_POSTURE: Record<ResponseMode, ConfidencePosture> = {
+  honest_failure: "not_enough_signal",
+  qualified: "useful_but_conditional",
+  strong: "strongly_supported",
+};
+
+/**
+ * Pick the response mode for an assessment. Bands map directly to modes.
+ * Safe default biases toward honest_failure on any unrecognized input.
+ */
+export function selectResponseMode(assessment: InternalAssessment): ResponseMode {
+  return BAND_TO_MODE[assessment.answerability] ?? "honest_failure";
 }
 
 /**
- * Pick the right mode for an assessment. Mirrors the spec from the
- * response-generators task; safe defaults bias toward `honest_failure`.
+ * Apply the banned-language + naked-estimate filters. Strategy:
+ *   - Drop any single string field that has a hit. Array fields drop only
+ *     the offending element.
+ *   - If after filtering the response no longer carries any substantive
+ *     content, OR the `answer` field itself was dropped on a qualified or
+ *     strong response, collapse to honest_failure with a containment reason.
  */
-export function selectResponseMode(
-  assessment: InternalAssessmentLike,
-): ResponseMode {
-  switch (assessment.confidencePosture) {
-    case "strongly_supported":
-      return "strong";
-    case "useful_but_conditional":
-      return "qualified";
-    case "not_enough_signal":
-    default:
-      return "honest_failure";
+export function applyContentFilters(
+  response: PublicResponse,
+): { response: PublicResponse; report: FilterReport; collapsed: boolean } {
+  const cleaned: PublicResponse = { ...response };
+  const report: FilterReport = { bannedHits: [], unlabeledEstimates: [] };
+
+  const scrubString = (s: string, field: string): string | null => {
+    const banned = containsBannedLanguage(s);
+    if (banned) {
+      report.bannedHits.push({ ...banned, field });
+      return null;
+    }
+    const naked = containsNakedEstimate(s);
+    if (naked) {
+      report.unlabeledEstimates.push({ ...naked, field });
+      return null;
+    }
+    return s;
+  };
+
+  const scrubArray = (arr: string[] | undefined, field: string): string[] | undefined => {
+    if (!arr) return arr;
+    const out = arr.filter((item, i) => scrubString(item, `${field}[${i}]`) !== null);
+    return out.length > 0 ? out : undefined;
+  };
+
+  if (cleaned.answer !== undefined) {
+    const kept = scrubString(cleaned.answer, "answer");
+    if (kept === null) delete cleaned.answer;
   }
+  if (cleaned.confidenceReason !== undefined) {
+    const kept = scrubString(cleaned.confidenceReason, "confidenceReason");
+    cleaned.confidenceReason = kept ?? "";
+  }
+  cleaned.whyImLeaningThisWay = scrubArray(cleaned.whyImLeaningThisWay, "whyImLeaningThisWay");
+  cleaned.whatWeakensThisAnswer = scrubArray(cleaned.whatWeakensThisAnswer, "whatWeakensThisAnswer");
+  cleaned.whatYouMayBeGettingWrong = scrubArray(cleaned.whatYouMayBeGettingWrong, "whatYouMayBeGettingWrong");
+  cleaned.whatWouldChangeThisAnswer = scrubArray(cleaned.whatWouldChangeThisAnswer, "whatWouldChangeThisAnswer");
+  cleaned.whatINeedFromYouNext = scrubArray(cleaned.whatINeedFromYouNext, "whatINeedFromYouNext");
+
+  // Collapse rule: if the original was qualified/strong and we lost the
+  // answer string, OR the confidenceReason was scrubbed empty, we cannot
+  // honestly publish that posture — collapse to honest_failure.
+  const hadAnswer = response.answer !== undefined && response.answer.length > 0;
+  const lostAnswer = hadAnswer && cleaned.answer === undefined;
+  const lostReason = !cleaned.confidenceReason || cleaned.confidenceReason.length === 0;
+  const wasStrongOrQualified =
+    response.confidencePosture === "strongly_supported" ||
+    response.confidencePosture === "useful_but_conditional";
+
+  if ((lostAnswer && wasStrongOrQualified) || lostReason) {
+    const collapsed: PublicResponse = {
+      confidencePosture: "not_enough_signal",
+      confidenceReason:
+        "The drafted answer contained language that can't be published. Falling back to no-claim.",
+    };
+    if (cleaned.whatWeakensThisAnswer) collapsed.whatWeakensThisAnswer = cleaned.whatWeakensThisAnswer;
+    if (cleaned.whatWouldChangeThisAnswer) collapsed.whatWouldChangeThisAnswer = cleaned.whatWouldChangeThisAnswer;
+    return { response: collapsed, report, collapsed: true };
+  }
+
+  return { response: cleaned, report, collapsed: false };
 }
 
 /**
@@ -71,18 +158,39 @@ export function selectResponseMode(
  * AND a generator is registered for the selected mode. Otherwise returns
  * `null`, signaling the caller to use the legacy sanitizer-chain output.
  *
- * This function does NOT mutate, sanitize, or wrap the legacy output. It is
- * additive only.
+ * Pure function: does not mutate, sanitize, or wrap any legacy output.
  */
 export function assemblePublicResponse(
-  assessment: InternalAssessmentLike,
+  assessment: InternalAssessment,
   synthesizedAnswer: string | null,
 ): PublicResponse | null {
   if (!featureFlags.publicResponseV2) return null;
   const mode = selectResponseMode(assessment);
   const generator = generators.get(mode);
   if (!generator) return null;
-  return generator.generate(assessment, synthesizedAnswer);
+  const draft = generator.generate(assessment, synthesizedAnswer);
+  // Defensive: ensure posture matches mode regardless of generator output.
+  draft.confidencePosture = MODE_TO_POSTURE[mode];
+  const { response } = applyContentFilters(draft);
+  return response;
 }
 
-export type { PublicResponse, ConfidencePosture };
+/**
+ * Bypass the feature flag for tests / adapters that want to assemble a
+ * PublicResponse from a known assessment + answer regardless of runtime
+ * flag state. Still applies content filters.
+ */
+export function assemblePublicResponseUnflagged(
+  assessment: InternalAssessment,
+  synthesizedAnswer: string | null,
+): PublicResponse {
+  const mode = selectResponseMode(assessment);
+  const generator = generators.get(mode)!;
+  const draft = generator.generate(assessment, synthesizedAnswer);
+  draft.confidencePosture = MODE_TO_POSTURE[mode];
+  const { response } = applyContentFilters(draft);
+  return response;
+}
+
+export type { PublicResponse, ConfidencePosture, InternalAssessment };
+export { inspectStrings };

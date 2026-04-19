@@ -39,6 +39,15 @@ export const featureFlags = {
   get publicResponseV2(): boolean {
     return flag("PUBLIC_RESPONSE_V2", false);
   },
+  /**
+   * ADAPTIVE_ROUTING_V2 — gates the new prompt-complexity-driven adaptive
+   * routing path (light / structured / full) that ships with the response
+   * generators task. Default OFF so the existing tier classification
+   * remains the source of truth until validation signs off.
+   */
+  get adaptiveRoutingV2(): boolean {
+    return flag("ADAPTIVE_ROUTING_V2", false);
+  },
 };
 
 /** Test-only: reset cached flag values so env changes are re-read. */

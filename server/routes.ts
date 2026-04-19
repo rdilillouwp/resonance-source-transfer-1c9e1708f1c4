@@ -9113,6 +9113,84 @@ Rules:
   });
 
   // --- OUTPUT BUNDLE ---
+  // Task #773 — Feature-flagged PublicResponse endpoint.
+  // Returns the new typed PublicResponse shape ONLY when PUBLIC_RESPONSE_V2
+  // is on. While the flag is OFF this endpoint returns 404 so the legacy
+  // sanitizer-chain output remains the source of truth. The downstream
+  // frontend task (PublicResponseCard) consumes this endpoint.
+  app.get("/api/sessions/:id/public-response", async (req, res) => {
+    try {
+      const { featureFlags } = await import("./lib/runtime/feature-flags");
+      if (!featureFlags.publicResponseV2) {
+        return res.status(404).json({ message: "Not enabled" });
+      }
+      const isAdmin = await checkAdminToken(req);
+      if (!isAdmin) {
+        if (!(await requireSessionToken(req, res))) return;
+      }
+      const sessionId = Number(req.params.id);
+      if (isNaN(sessionId)) return res.status(404).json({ message: "Session not found" });
+
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+
+      if (!isAdmin) {
+        const token = getSessionToken(req) as string;
+        const userSession = await storage.getUserSessionByToken(token);
+        const owns =
+          (session.userSessionId && userSession?.id === session.userSessionId)
+          || (session.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
+        if (!owns) return res.status(404).json({ message: "Session not found" });
+      }
+
+      // Build a minimal InternalAssessment from the session's runtime state.
+      // The full assessment-layer wiring is owned by task #772; this endpoint
+      // synthesizes a best-effort assessment from already-persisted signals
+      // so the new path is exercisable end-to-end behind the flag.
+      const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) || {};
+      const synthesized = (session.synthesizedOutput as string | null) || null;
+      const sessionLogs = await storage.getAuditLogs(sessionId);
+      const inputLog = sessionLogs.find(l => l.action === "session_input");
+      const promptText = ((inputLog?.details as { prompt?: string } | null)?.prompt) || "";
+      const { classifyPromptComplexity } = await import("./lib/runtime/output/prompt-complexity-classifier");
+      const { detectChallengeFindings } = await import("./lib/runtime/output/challenge-detector");
+      const complexityResult = classifyPromptComplexity(promptText);
+      const challengeFindings = detectChallengeFindings(promptText);
+      const groundingCoverage = Number((ai.groundingCoverageRatio as number | undefined) ?? 0.5);
+      const strongGrounding = Number((ai.strongGroundingRatio as number | undefined) ?? 0.4);
+      const { evaluateAnswerability } = await import("./lib/runtime/output/answerability-evaluator");
+      const answerability = evaluateAnswerability({
+        groundingCoverageRatio: groundingCoverage,
+        strongGroundingRatio: strongGrounding,
+        verificationFailures: Number((ai.verificationFailures as number | undefined) ?? 0),
+        criticalUnverified: Number((ai.criticalUnverified as number | undefined) ?? 0),
+        contradictionSeverity: ((ai.contradictionSeverity as string | undefined) as "none" | "minor" | "major" | "blocking") ?? "none",
+        missingCriticalInputs: (ai.missingCriticalInputs as string[] | undefined) ?? [],
+        conclusionStability: ((ai.conclusionStability as string | undefined) as "stable" | "fluctuating" | "unstable") ?? "stable",
+        externalEvidenceRequiredAndMissing: !!(ai.externalEvidenceRequiredAndMissing as boolean | undefined),
+      });
+      const assessment = {
+        complexity: complexityResult.complexity,
+        answerability: answerability.band,
+        supportSignals: answerability.supportSignals,
+        weaknessSignals: answerability.weaknessSignals,
+        missingInputs: answerability.missingInputs,
+        challengeFindings,
+        ...(answerability.blockedConclusion ? { blockedConclusion: answerability.blockedConclusion } : {}),
+      };
+
+      const { assemblePublicResponse } = await import("./lib/runtime/output/public-response-assembler");
+      const publicResponse = assemblePublicResponse(assessment, synthesized);
+      if (!publicResponse) {
+        return res.status(503).json({ message: "PublicResponse unavailable" });
+      }
+      return res.json({ publicResponse });
+    } catch (err) {
+      logApiError(req, err, "public-response");
+      return res.status(500).json({ message: "Failed to assemble public response" });
+    }
+  });
+
   app.get("/api/sessions/:id/output-bundle", async (req, res) => {
     try {
       const isAdmin = await checkAdminToken(req);

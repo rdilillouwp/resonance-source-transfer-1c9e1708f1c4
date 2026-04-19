@@ -1221,3 +1221,46 @@ export function formatUnderdeterminedOutput(
 
   return `${conditionalGuidance}${missingSection}${disclaimer}`;
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Adaptive routing v2 (task #773)
+//
+// Re-exports the prompt-complexity-driven routing helpers and exposes a
+// flag-gated variant the routes/phase-controller can use without altering
+// the existing tier flow when the flag is OFF.
+// ─────────────────────────────────────────────────────────────────────────────
+
+import { featureFlags as _featureFlags } from "./feature-flags";
+import {
+  selectAdaptiveRoutingProfile as _selectAdaptiveRoutingProfile,
+  evaluateEscalation as _evaluateEscalation,
+  evaluateDeescalation as _evaluateDeescalation,
+  mapComplexityToTier as _mapComplexityToTier,
+  type RoutingMode,
+  type AdaptiveRoutingProfile,
+  type EscalationDecision,
+  type DeescalationDecision,
+} from "./output/adaptive-routing";
+import { classifyPromptComplexity as _classifyPromptComplexity } from "./output/prompt-complexity-classifier";
+
+export {
+  _selectAdaptiveRoutingProfile as selectAdaptiveRoutingProfile,
+  _evaluateEscalation as evaluateRouteEscalation,
+  _evaluateDeescalation as evaluateRouteDeescalation,
+  _mapComplexityToTier as mapPromptComplexityToTier,
+};
+export type { RoutingMode, AdaptiveRoutingProfile, EscalationDecision, DeescalationDecision };
+
+/**
+ * Flag-gated entry point. When ADAPTIVE_ROUTING_V2 is on, classifies the
+ * prompt and returns the routing profile. When off, returns null and
+ * callers fall back to the existing tier-based flow.
+ */
+export function maybeAdaptiveRoutingProfile(
+  input: string,
+): AdaptiveRoutingProfile | null {
+  if (!_featureFlags.adaptiveRoutingV2) return null;
+  const c = _classifyPromptComplexity(input);
+  return _selectAdaptiveRoutingProfile(c.complexity);
+}
+
