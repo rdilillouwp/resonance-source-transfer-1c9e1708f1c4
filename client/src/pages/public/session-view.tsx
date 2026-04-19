@@ -24,6 +24,8 @@ import { DiffPanel } from "@/components/diff-panel";
 import { AdminReportPanel } from "@/components/admin-report-panel";
 import { normalizeHeadingLabel, resolveCanonicalKey, CANONICAL_ORDER } from "@/lib/normalize-sections";
 import { computePathBooleans, deriveRunStateLabel } from "@/lib/buildFullRunReport";
+import { PublicResponseCard } from "@/components/PublicResponseCard";
+import { usePublicResponse } from "@/lib/use-public-response";
 
 interface PhaseTimelineEntry {
   phaseNumber: number | string;
@@ -2513,6 +2515,9 @@ export default function SessionView() {
     enabled: !isNaN(sessionId) && adminReportUnlocked,
   });
 
+  // Task #775 — typed PublicResponse fetch (gated server-side by PUBLIC_RESPONSE_V2).
+  const { data: publicResponseEnvelope } = usePublicResponse(isNaN(sessionId) ? null : sessionId);
+
   const { data: synthesisData } = useQuery<{ sections: Array<{ title: string; content: string }>; metadata: Record<string, any> }>({
     queryKey: ["/api/public/session", sessionId, "synthesized-report"],
     queryFn: async () => {
@@ -2851,6 +2856,17 @@ export default function SessionView() {
         </div>
 
         <CompactHeader data={effectiveData} />
+
+        {/* Task #775 — PublicResponseCard. The query lands with `null` while
+            the server-side PUBLIC_RESPONSE_V2 flag is OFF, in which case the
+            legacy renderer below remains the source of truth. When enabled,
+            the typed response renders ABOVE the legacy view so the seven
+            named blocks are the user's first surface. */}
+        {publicResponseEnvelope?.publicResponse && (
+          <div className="mb-6" data-testid="section-public-response">
+            <PublicResponseCard response={publicResponseEnvelope.publicResponse} />
+          </div>
+        )}
 
         {/*
           Rendering priority (every new session MUST route to path 1 or 2):

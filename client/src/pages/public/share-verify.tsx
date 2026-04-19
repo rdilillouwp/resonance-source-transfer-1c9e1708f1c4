@@ -7,6 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Copy, ExternalLink, ShieldCheck, AlertTriangle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { PublicResponseCard } from "@/components/PublicResponseCard";
+import { usePublicResponse } from "@/lib/use-public-response";
 
 type ShareVerifyPayload = {
   verificationId: string;
@@ -51,6 +53,10 @@ export default function ShareVerifyPage() {
     enabled: !!verificationId,
     retry: false,
   });
+
+  // Task #775: typed PublicResponse fetched alongside the printable share view.
+  // Server gates this behind PUBLIC_RESPONSE_V2; absent ⇒ legacy panes only.
+  const { data: publicResponseEnvelope } = usePublicResponse(data?.sessionId ?? null);
 
   // Document title fallback for SPA navigation (server already sets it for first-load).
   useEffect(() => {
@@ -149,6 +155,12 @@ export default function ShareVerifyPage() {
             <pre className="whitespace-pre-wrap text-sm" data-testid="text-prompt">{data.userInput}</pre>
           </CardContent>
         </Card>
+      )}
+
+      {publicResponseEnvelope?.publicResponse && (
+        <div data-testid="section-share-public-response">
+          <PublicResponseCard response={publicResponseEnvelope.publicResponse} />
+        </div>
       )}
 
       <div className="grid md:grid-cols-2 gap-4">

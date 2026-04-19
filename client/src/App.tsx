@@ -35,6 +35,7 @@ const InvitePreviewPage = lazy(() => import("@/pages/public/invite-preview"));
 const WasteReportPage = lazy(() => import("@/pages/public/waste-report"));
 const SessionHistoryPage = lazy(() => import("@/pages/public/session-history"));
 const SessionAnalyticsPage = lazy(() => import("@/pages/public/session-analytics"));
+const PublicResponsePreview = lazy(() => import("@/pages/preview/public-response-preview"));
 
 const Dashboard = lazy(() => import("@/pages/dashboard"));
 const Sessions = lazy(() => import("@/pages/sessions"));
@@ -186,6 +187,7 @@ function AppRouter() {
           <Route path="/session/:id/view">{() => <PublicLayoutWrapper><SessionView /></PublicLayoutWrapper>}</Route>
           <Route path="/verify">{() => <PublicLayoutWrapper><VerifyPage /></PublicLayoutWrapper>}</Route>
           <Route path="/v/:verificationId">{() => <PublicLayoutWrapper><ShareVerifyPage /></PublicLayoutWrapper>}</Route>
+          <Route path="/preview/public-response" component={PublicResponsePreview} />
           <Route path="/evaluate/:token" component={EvaluatePage} />
           <Route path="/invite/preview/:code" component={InvitePreviewPage} />
           <Route path="/refer/:slug" component={ReferralRedirect} />

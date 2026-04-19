@@ -3,7 +3,8 @@ import { Shield, CheckCircle2, XCircle, Loader2, Hash, FileCheck, Code } from "l
 import { Button } from "@/components/ui/button";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { NarrationSidebar } from "@/components/shared/narration-sidebar";
-import type { NarrationEntry } from "@shared/canonical-types";
+import type { NarrationEntry, PublicResponse } from "@shared/canonical-types";
+import { PublicResponseCard } from "@/components/PublicResponseCard";
 
 export default function VerifyPage() {
   const [sessionId, setSessionId] = useState("");
@@ -13,6 +14,9 @@ export default function VerifyPage() {
   const [verifyDetails, setVerifyDetails] = useState<string | null>(null);
   const [proofMeta, setProofMeta] = useState<{ runId?: string; protocolVersion?: string; proofVersion?: number; steps?: number } | null>(null);
   const [narration, setNarration] = useState<NarrationEntry[]>([]);
+  // Task #775: typed PublicResponse from the verified session (server-side
+  // gated by PUBLIC_RESPONSE_V2; absent ⇒ legacy verify card stays sole UI).
+  const [publicResponse, setPublicResponse] = useState<PublicResponse | null>(null);
 
   const runVerification = async (proofData: { chain: any; rootHash: string; steps: any[]; proofVersion?: number }, meta?: { runId?: string; protocolVersion?: string }) => {
     const verifyRes = await fetch("/v1/verify", {
@@ -44,6 +48,7 @@ export default function VerifyPage() {
     setVerifyDetails(null);
     setProofMeta(null);
     setNarration([]);
+    setPublicResponse(null);
 
     const rawId = sessionId.trim();
     const numericId = rawId.startsWith("RUN-") ? rawId.replace("RUN-", "").replace(/^0+/, "") : rawId;
@@ -73,6 +78,17 @@ export default function VerifyPage() {
         }
         if (resolved.length > 0) setNarration(resolved);
       } catch { /* narration is best-effort */ }
+
+      // Task #775: best-effort fetch of typed PublicResponse. Returns 404
+      // when PUBLIC_RESPONSE_V2 is OFF, in which case we silently keep the
+      // legacy verify card as the sole UI.
+      try {
+        const prRes = await fetch(`/api/sessions/${numericId}/public-response`);
+        if (prRes.ok) {
+          const body = await prRes.json();
+          if (body?.publicResponse) setPublicResponse(body.publicResponse as PublicResponse);
+        }
+      } catch { /* feature-flagged, optional */ }
 
       const res = await fetch(`/api/public/session/${numericId}/proof-payload`);
       if (!res.ok) {
@@ -299,6 +315,12 @@ export default function VerifyPage() {
                 </div>
               )}
             </div>
+          </div>
+        )}
+
+        {verifyState === "valid" && publicResponse && (
+          <div className="mb-6" data-testid="section-verify-public-response">
+            <PublicResponseCard response={publicResponse} />
           </div>
         )}
 
