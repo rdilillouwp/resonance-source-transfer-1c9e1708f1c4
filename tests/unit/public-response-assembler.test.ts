@@ -205,12 +205,24 @@ describe("assemblePublicResponse — feature flag gating", () => {
     __resetFeatureFlagCacheForTests();
   });
 
-  test("returns null when the flag is OFF", () => {
+  test("returns null when the flag is forced OFF", () => {
+    // Default flipped to ON in task #776 — verify the explicit OFF override
+    // (env=0) still gates the new path, so operators can roll back.
+    process.env.PUBLIC_RESPONSE_V2 = "0";
+    __resetFeatureFlagCacheForTests();
     const r = assemblePublicResponse(baseAssessment(), "answer text");
     expect(r).toBeNull();
   });
 
-  test("returns a PublicResponse when the flag is ON", () => {
+  test("returns a PublicResponse when the flag is ON (default)", () => {
+    // No env override — default is ON post-#776.
+    __resetFeatureFlagCacheForTests();
+    const r = assemblePublicResponse(baseAssessment(), "answer text");
+    expect(r).not.toBeNull();
+    expect(r!.confidencePosture).toBe("useful_but_conditional");
+  });
+
+  test("returns a PublicResponse when the flag is explicitly ON", () => {
     process.env.PUBLIC_RESPONSE_V2 = "1";
     __resetFeatureFlagCacheForTests();
     const r = assemblePublicResponse(baseAssessment(), "answer text");

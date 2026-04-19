@@ -28,25 +28,27 @@ function flag(name: string, defaultValue = false): boolean {
 /**
  * PUBLIC_RESPONSE_V2 — gates the new typed `PublicResponse` path
  * (response generators + assembler) defined for task #761 / response
- * generators task. Default OFF. The legacy sanitizer chain remains the
- * source of truth for public output until this flag is flipped on AND
- * the validation program has signed off.
+ * generators task. **Default ON** as of task #776 — the validation
+ * program (benchmark + hostile + simple + hallucination + challenge
+ * suites) signed off in `docs/output-architecture/validation-v1.md`.
+ * Set `PUBLIC_RESPONSE_V2=0` to force the legacy sanitizer chain.
  *
  * Read this through `featureFlags.publicResponseV2` rather than
  * `process.env.PUBLIC_RESPONSE_V2` directly.
  */
 export const featureFlags = {
   get publicResponseV2(): boolean {
-    return flag("PUBLIC_RESPONSE_V2", false);
+    return flag("PUBLIC_RESPONSE_V2", true);
   },
   /**
    * ADAPTIVE_ROUTING_V2 — gates the new prompt-complexity-driven adaptive
-   * routing path (light / structured / full) that ships with the response
-   * generators task. Default OFF so the existing tier classification
-   * remains the source of truth until validation signs off.
+   * routing path (light / structured / full). **Default ON** as of task
+   * #776 — the simple-suite routing-trace assertions confirmed the light
+   * path skips the heavy enrichment phases on simple-class prompts. Set
+   * `ADAPTIVE_ROUTING_V2=0` to fall back to the legacy tier classifier.
    */
   get adaptiveRoutingV2(): boolean {
-    return flag("ADAPTIVE_ROUTING_V2", false);
+    return flag("ADAPTIVE_ROUTING_V2", true);
   },
 };
 

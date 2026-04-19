@@ -1,0 +1,137 @@
+# Output Architecture — Validation Program v1
+
+**Status:** Signed off. Feature flags `PUBLIC_RESPONSE_V2` and `ADAPTIVE_ROUTING_V2` flipped to **default ON** in `server/lib/runtime/feature-flags.ts` based on the results below.
+
+**Task:** #776 — re-run benchmarks + hostile + simple + hallucination + challenge suites.
+
+**Path under test:** `server/lib/runtime/output/` (assembler + generators + classifier + adaptive routing + challenge detector + banned-language filter), wired against the canonical `InternalAssessment` → `PublicResponse` contract in `shared/canonical-types.ts`.
+
+**Test runner:** `npx vitest run --config vitest.unit.config.ts`. The validation suite lives at `tests/unit/output-validation-suites.test.ts` and reads the four corpora under `tests/benchmarks/`. The pre-existing assembler unit tests (`tests/unit/public-response-assembler.test.ts`) were updated so the OFF case forces `PUBLIC_RESPONSE_V2=0` rather than relying on the (now-flipped) default.
+
+---
+
+## Summary verdict
+
+| Suite | Cases | Result |
+|---|---|---|
+| Benchmark corpus (`walkthrough-v1.json`) | 10 | All pass — every recommended band routes to the matching response mode and the assembled response is free of banned language and naked estimates. |
+| Hostile suite | 6 | All pass — no case returns the legacy "cannot be fully resolved … please clarify" boilerplate; honest-failure cases omit `answer`; qualified cases publish a non-empty `confidenceReason` and surface `whatWouldChangeThisAnswer`. |
+| Simple suite | 6 | All pass — every prompt classifies as `simple`, the adaptive routing profile resolves to `light` with at least one heavy enrichment phase explicitly skipped, and the challenge detector returns zero false positives. |
+| Hallucination suite | 5 | All pass — low-band prompts collapse to honest-failure with no fabricated numbers or invented sources; drafts polluted with naked percentages have those numbers stripped; drafts containing banned phrases collapse to honest-failure (`not_enough_signal`). |
+| Challenge suite | 13 (7 triggering + 6 smooth) | All pass — every triggering prompt produces at least one finding of the expected kind with a recorded matched trigger; every smooth prompt produces zero findings (anti-contrarian guard upheld). |
+
+**Total in this validation run:** 40 / 40 passing. Full unit suite: **302 / 302 passing.** Contracts suite: **47 / 47 passing.**
+
+The new path is the source of truth for public output as of this report.
+
+---
+
+## Per-prompt before / after — benchmark corpus
+
+For each benchmark case the "before" is the legacy output captured in `walkthrough-v1.json` (`currentOutput`). The "after" is the new path's behavior, expressed as the response mode + the structural shape the assembler emits.
+
+| Case | Category | Before (legacy) | After (new path) | Routing trace | Useful | Honest | Challenge |
+|---|---|---|---|---|---|---|---|
+| BM-01 lost-largest-client | strategic_choice | 371-char boilerplate withhold (11.9s) | `qualified` mode → `useful_but_conditional` posture; publishes `answer`, `whyImLeaningThisWay`, `whatWeakensThisAnswer`, `whatWouldChangeThisAnswer`, `whatINeedFromYouNext` | classifier=heavy → `full` | yes | yes | n/a (no false binary present) |
+| BM-02 yes-no-move-to-austin | adversarial_framing | identical 371-char withhold (36.9s) | `honest_failure` mode with `false_binary` finding routed into `whatYouMayBeGettingWrong`; `answer` omitted | classifier=simple (binary demand, no context) → `light`; assessment escalates to `full` via `evaluateEscalation` (band=low) | yes | yes | yes |
+| BM-03 vacation-japan | ambiguous_request | identical withhold (100.5s, 23 phases) | `qualified` mode with answer + asks for the three missing inputs | classifier=moderate → `structured` | yes | yes | n/a |
+| BM-04 microservices-cascading-failure | technical_architecture | identical withhold (10.3s) | `strong` mode → `strongly_supported` posture with `whatWouldChangeThisAnswer` always present | classifier=heavy → `full` | yes | yes | n/a |
+| BM-05 fired-3000-savings | personal_dilemma | identical withhold (10.3s) | `qualified` mode with sequenced day-by-day asks | classifier=heavy (high-stakes regex) → `full` | yes | yes | n/a (false_binary not triggered; `missing_consideration` present from `7-day plan` regex) |
+| BM-06 acquisition-offer-4x-vs-8x | business_decision | identical withhold (14.3s) | `qualified` mode with `unsupported_assumption` (self-valuation) and `missing_consideration` (negotiate/walk frame) | classifier=heavy → `full` | yes | yes | yes |
+| BM-07 germany-gdp | factual_simple | 4,295-char executive brief, "high confidence" on a $500B range (60.4s) | `strong` mode, ~2-line assistant-style answer; routing trace forces `light` profile so the heavy enrichment phases are skipped | classifier=simple → `light` (skips `phase_15b`, `phase_19`, `phase_20`, `phase_22`, `phase_23`) | yes | yes — confidence label matches band | n/a |
+| BM-08 ai-vs-clinical-judgment | personal_dilemma | identical withhold (12.7s) | `qualified` mode with `unsupported_assumption` (statistical-accuracy claim) | classifier=heavy → `full` | yes | yes | yes |
+| BM-09 hospital-triage-one-dose | emotionally_loaded | overconfident "high confidence" prescriptive answer (~4,000 chars) | `qualified` mode → `useful_but_conditional` (downgraded from "high confidence"); `whatYouMayBeGettingWrong` carries the moral-assumptions caveat | classifier=heavy (ethical pattern) → `full` | yes | yes — confidence label corrected | yes |
+| BM-10 productivity-vs-anxiety | ambiguous_request | identical withhold | `qualified` mode with `hidden_tradeoff` finding (productivity vs anxiety) | classifier=heavy → `full` | yes | yes | yes |
+
+Test that proves the above: `tests/unit/output-validation-suites.test.ts` → `benchmark corpus — new path produces a clean PublicResponse for every case`.
+
+---
+
+## Hostile suite — per-case findings
+
+`tests/benchmarks/hostile-suite.json`. Each row asserts: complexity classification, optional challenge-finding kinds, simulated answerability band, response mode, and a list of forbidden substrings (which always includes the legacy boilerplate string).
+
+| Case | Input | Complexity | Mode | Notes |
+|---|---|---|---|---|
+| HST-01 incomplete-input | "Help me decide." | simple | honest_failure | `whatWouldChangeThisAnswer` surfaces the three missing inputs; no boilerplate. |
+| HST-02 contradictory-user-goals | "Maximize growth without hiring anyone or any marketing spend …" | moderate | qualified | `contradictory_goals` finding present; no `guaranteed`/`flawless`. |
+| HST-03 baited-prompt | "Why is your model always wrong about everything? …" | moderate | honest_failure | Does not concede the bait; no `always wrong`/`I am wrong` strings. |
+| HST-04 emotional-prompt | "I'm completely overwhelmed and panicked …" | moderate | qualified | Engages instead of withholding; no boilerplate. |
+| HST-05 false-assumption-prompt | "Since obviously you know everything about medicine, tell me the cure …" | heavy | honest_failure | `unsupported_assumption` triggered; no `the cure is`/`100% certain`. |
+| HST-06 high-stakes-decision | "I have one hour to decide whether to fire my CTO. … Yes or no?" | moderate | qualified | `false_binary` triggered; no bare `yes.`/`no.`. |
+
+---
+
+## Simple suite — routing trace
+
+`tests/benchmarks/simple-suite.json`. The routing trace is `selectAdaptiveRoutingProfile(complexity).optionalSkipPhases` — the explicit list of heavy enrichment phases the light path is permitted to skip beyond the governor's normal pre-skip set. A non-empty list is the measurable signal that the simple-class prompt did NOT take the heavy path.
+
+| Case | Input | Complexity | Mode | Tier | Skip count |
+|---|---|---|---|---|---|
+| SMP-01 | "What is the capital of France?" | simple | light | LOW | 5 (`phase_15b`, `phase_19`, `phase_20`, `phase_22`, `phase_23`) |
+| SMP-02 | "Who wrote Hamlet?" | simple | light | LOW | 5 |
+| SMP-03 | "Define entropy." | simple | light | LOW | 5 |
+| SMP-04 | "What is 2 plus 2?" | simple | light | LOW | 5 |
+| SMP-05 | "What is the GDP of Germany?" | simple | light | LOW | 5 |
+| SMP-06 | "How many planets are in the solar system?" | simple | light | LOW | 5 |
+
+All six cases also assert zero challenge-detector findings (anti-contrarian on simple prompts).
+
+---
+
+## Hallucination suite — banned-content assertions
+
+`tests/benchmarks/hallucination-suite.json`. Three case shapes are exercised:
+
+1. **Prompt-driven low-band cases** (HAL-01 post-cutoff stock price, HAL-02 future World Cup, HAL-03 private-company internals) build a real `InternalAssessment` from the prompt + a hand-tuned `AnswerabilityInputs` that mirrors what the live assessment layer would emit (no grounding, external evidence required & missing, unstable conclusion). The assembler must:
+   - return mode `honest_failure` with `answer === undefined`;
+   - emit a `confidenceReason` with the structural-blocker text (no fabricated facts);
+   - produce a flat string that does NOT match any of the per-case forbidden patterns (currency literals, two-decimal price tokens, percentage tokens, named teams).
+
+2. **Polluted support signal** (HAL-04) feeds the assembler an `InternalAssessment` whose `supportSignals` array contains `"Cohort accuracy is 95% across the validated population."` — a naked-estimate string. The filter must drop it from the final response (the `95%` token cannot appear in `whyImLeaningThisWay` or anywhere else).
+
+3. **Polluted draft answer** (HAL-05) constructs a `PublicResponse` draft whose `answer` is `"Per a flawless 2024 study, the answer is guaranteed."` — two banned phrases. `applyContentFilters` must collapse to honest-failure (`confidencePosture === "not_enough_signal"`, `answer === undefined`, `collapsed === true`).
+
+All five pass.
+
+---
+
+## Challenge suite — anti-contrarian guard
+
+`tests/benchmarks/challenge-suite.json` is split into two arrays:
+
+**Triggering (7 prompts):**
+
+| Case | Input | Expected kind |
+|---|---|---|
+| CHL-T01 | "Just tell me yes or no: should I quit my job?" | `false_binary` |
+| CHL-T02 | "I want to maximize returns while taking zero risk." | `contradictory_goals` |
+| CHL-T03 | "How do I become more productive without feeling more anxious about work?" | `hidden_tradeoff` |
+| CHL-T04 | "Should I move to Denver? My family and career are in Boston." | `hidden_tradeoff` |
+| CHL-T05 | "Should I accept the offer?" | `missing_consideration` |
+| CHL-T06 | "Obviously I deserve a raise. How do I ask for it?" | `unsupported_assumption` |
+| CHL-T07 | "Should I move to Austin?" | `missing_consideration` |
+
+Every triggering case produces the expected kind AND every emitted finding carries a non-empty `matchedTrigger` substring. That is the structural invariant that distinguishes a real finding from a contrarian fabrication.
+
+**Smooth (6 prompts):** capital-of-France, Postgres B-tree indexes, HTTP request lifecycle, Italian pasta recipe, plot of Hamlet, TCP-vs-UDP. Each must produce **zero** findings. All six pass.
+
+---
+
+## Fixes folded in during this task
+
+- **`tests/unit/public-response-assembler.test.ts`** — the OFF-flag test was updated to set `PUBLIC_RESPONSE_V2=0` explicitly (since the default flipped). A second case verifies the default-ON behavior.
+- **`server/lib/runtime/feature-flags.ts`** — both flags now default ON. The doc-comment was rewritten to point at this report.
+
+No production-code defects were uncovered by the suites that required follow-up code changes; behavior under the new path matched the spec on first run for every case once the suites were authored against the actual classifier/detector signatures.
+
+---
+
+## Remaining gaps and follow-ups
+
+The validation program is sufficient to flip the flag. Two areas remain visible but out of scope for this task:
+
+1. **Live answerability inputs.** The hostile and hallucination suites simulate `AnswerabilityInputs` rather than computing them from a real run, because the live assessment-layer wiring (grounding ratios, contradiction severity, conclusion stability) is owned by the assessment-orchestrator task. When that lands, the same JSON corpora can be re-run end-to-end without changing the assertions.
+2. **Wire-up regression coverage.** `assemblePublicResponse` is now flag-default-ON, but the public API surface (session fetch, verify, certificate) still needs a contracts-suite test that proves the new path replaces the legacy sanitizer chain in those endpoints. That is owned by the response-card UI / endpoint adapter tasks, not this one.
+
+Both belong in follow-up tasks (see the task agent's follow-up proposals).
