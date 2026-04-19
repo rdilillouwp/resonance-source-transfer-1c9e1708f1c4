@@ -41,20 +41,48 @@ export function generateQualifiedAnswerResponse(
   const answer = buildAnswer(synthesizedAnswer);
   if (answer) response.answer = answer;
 
-  if (assessment.supportSignals.length > 0) {
-    response.whyImLeaningThisWay = assessment.supportSignals.slice(0, 6);
+  // ── whyImLeaningThisWay: support signals + shadow capability entries ──
+  // Shadow entries (extracted constraints, grounding sources, rejected
+  // alternatives) are first-class drivers of "why I'm leaning this way",
+  // so they ride alongside the support signals from answerability.
+  const lean = [
+    ...assessment.supportSignals,
+    ...(assessment.extractedConstraints ?? []),
+    ...(assessment.groundingSources ?? []),
+    ...(assessment.rejectedAlternatives ?? []),
+  ];
+  if (lean.length > 0) {
+    response.whyImLeaningThisWay = lean.slice(0, 8);
   }
 
-  if (assessment.weaknessSignals.length > 0) {
-    response.whatWeakensThisAnswer = assessment.weaknessSignals.slice(0, 6);
+  // ── whatWeakensThisAnswer: answerability weaknesses + internal tensions
+  const weakens = [
+    ...assessment.weaknessSignals,
+    ...(assessment.internalTensions ?? []),
+  ];
+  if (weakens.length > 0) {
+    response.whatWeakensThisAnswer = weakens.slice(0, 8);
   }
 
-  if (assessment.challengeFindings.length > 0) {
-    response.whatYouMayBeGettingWrong = assessment.challengeFindings.slice(0, 4);
+  // ── whatYouMayBeGettingWrong: challenge findings + collapsed-paths
+  const wrong = [
+    ...assessment.challengeFindings,
+    ...(assessment.inevitabilityNotes ?? []),
+  ];
+  if (wrong.length > 0) {
+    response.whatYouMayBeGettingWrong = wrong.slice(0, 4);
+  }
+
+  // ── whatWouldChangeThisAnswer: missing inputs + insufficiency notes
+  const movers = [
+    ...assessment.missingInputs,
+    ...(assessment.insufficiencyNotes ?? []),
+  ];
+  if (movers.length > 0) {
+    response.whatWouldChangeThisAnswer = movers.slice(0, 8);
   }
 
   if (assessment.missingInputs.length > 0) {
-    response.whatWouldChangeThisAnswer = assessment.missingInputs.slice(0, 6);
     // The asks mirror the missing inputs, but capped tighter — three is
     // the most we should ever ask for in a single round.
     response.whatINeedFromYouNext = assessment.missingInputs.slice(0, 3);

@@ -224,6 +224,24 @@ export interface InternalAssessment {
   missingInputs: string[];
   challengeFindings: string[];
   blockedConclusion?: string;
+  // ── Task #774: shadow-feature public surface fields ───────────────────
+  // Each field below is the public-safe summary of an internal capability
+  // that was already running silently. The assembler routes them into the
+  // appropriate PublicResponse blocks. All strings must already be passed
+  // through the public-surface translator (no internal phase names, no
+  // module names, no scoring formulas, no proprietary terms).
+  /** "Key constraints shaping this answer: …" → whyImLeaningThisWay */
+  extractedConstraints?: string[];
+  /** "Internal tension I found in your framing: …" → whatWeakensThisAnswer */
+  internalTensions?: string[];
+  /** "What this conclusion is actually resting on: …" → whyImLeaningThisWay */
+  groundingSources?: string[];
+  /** "Where the input wasn't enough: …" → whatWouldChangeThisAnswer */
+  insufficiencyNotes?: string[];
+  /** "What I rejected before settling here: …" → whyImLeaningThisWay (only when it changed the answer). */
+  rejectedAlternatives?: string[];
+  /** "Why other paths collapse: …" → whatYouMayBeGettingWrong (only when paths actually collapse). */
+  inevitabilityNotes?: string[];
 }
 
 // ---------------------------------------------------------------------------

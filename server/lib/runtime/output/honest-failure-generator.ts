@@ -71,15 +71,24 @@ export function generateHonestFailureResponse(
 
   const weakens = [
     ...assessment.weaknessSignals,
-  ].slice(0, 6);
+    ...(assessment.internalTensions ?? []),
+  ].slice(0, 8);
   if (weakens.length > 0) response.whatWeakensThisAnswer = weakens;
 
-  if (assessment.challengeFindings.length > 0) {
-    response.whatYouMayBeGettingWrong = assessment.challengeFindings.slice(0, 4);
+  const wrong = [
+    ...assessment.challengeFindings,
+    ...(assessment.inevitabilityNotes ?? []),
+  ];
+  if (wrong.length > 0) {
+    response.whatYouMayBeGettingWrong = wrong.slice(0, 4);
   }
 
-  if (assessment.missingInputs.length > 0) {
-    response.whatWouldChangeThisAnswer = assessment.missingInputs.slice(0, 6);
+  const movers = [
+    ...assessment.missingInputs,
+    ...(assessment.insufficiencyNotes ?? []),
+  ];
+  if (movers.length > 0) {
+    response.whatWouldChangeThisAnswer = movers.slice(0, 8);
   }
 
   const asks = buildAsks(assessment);

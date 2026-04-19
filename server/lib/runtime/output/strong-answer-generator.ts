@@ -24,26 +24,45 @@ export function generateStrongAnswerResponse(
     response.answer = synthesizedAnswer.trim();
   }
 
-  if (assessment.supportSignals.length > 0) {
-    response.whyImLeaningThisWay = assessment.supportSignals.slice(0, 6);
+  // ── whyImLeaningThisWay: support signals + shadow capability entries ──
+  const lean = [
+    ...assessment.supportSignals,
+    ...(assessment.extractedConstraints ?? []),
+    ...(assessment.groundingSources ?? []),
+    ...(assessment.rejectedAlternatives ?? []),
+  ];
+  if (lean.length > 0) {
+    response.whyImLeaningThisWay = lean.slice(0, 8);
   }
 
   // At strong, weaknesses are usually empty — but if any did surface, we
   // still publish them so the response never reads as flat certainty.
-  if (assessment.weaknessSignals.length > 0) {
-    response.whatWeakensThisAnswer = assessment.weaknessSignals.slice(0, 4);
+  const weakens = [
+    ...assessment.weaknessSignals,
+    ...(assessment.internalTensions ?? []),
+  ];
+  if (weakens.length > 0) {
+    response.whatWeakensThisAnswer = weakens.slice(0, 6);
   }
 
-  if (assessment.challengeFindings.length > 0) {
-    response.whatYouMayBeGettingWrong = assessment.challengeFindings.slice(0, 3);
+  const wrong = [
+    ...assessment.challengeFindings,
+    ...(assessment.inevitabilityNotes ?? []),
+  ];
+  if (wrong.length > 0) {
+    response.whatYouMayBeGettingWrong = wrong.slice(0, 3);
   }
 
   // "What would change this answer" must always be populated for a strong
   // answer — the contract is explicit that even strong claims name their
   // movers. Fall back to a generic but honest placeholder when the
   // assessment layer didn't surface specific drivers.
-  if (assessment.missingInputs.length > 0) {
-    response.whatWouldChangeThisAnswer = assessment.missingInputs.slice(0, 4);
+  const movers = [
+    ...assessment.missingInputs,
+    ...(assessment.insufficiencyNotes ?? []),
+  ];
+  if (movers.length > 0) {
+    response.whatWouldChangeThisAnswer = movers.slice(0, 6);
   } else {
     response.whatWouldChangeThisAnswer = [
       "New evidence that contradicts the support signals above.",
