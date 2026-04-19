@@ -69,7 +69,7 @@ The Detailed Description contains, without limitation:
 
 ## CLAIMS
 
-The claims appear at `patent/specification/claims-trimmed.md` (20 claims, fits within the USPTO base fee envelope) and, as an alternative for attorney election, at `patent/specification/claims-full-50.md` (50 claims, incurs excess-claim fees). The trimmed set is the file currently slated for filing.
+The claims appear at `patent/specification/claims-trimmed.md` (23 claims, 6 independents — system + method + computer-readable medium for both Category A and Category B subject matter; modestly exceeds the base fee envelope by ≈ $420 at micro-entity rates) and, as an alternative for attorney election, at `patent/specification/claims-full-50.md` (50 claims, incurs substantially higher excess-claim fees). The trimmed 23-claim set is the file currently slated for filing.
 
 ## ABSTRACT OF THE DISCLOSURE
 

@@ -66,8 +66,8 @@ If you update the figure here after live verification, **also update the other f
 
 Common causes and fixes:
 1. Patent Center believes you are Small Entity / Undiscounted instead of Micro Entity → re-verify entity status selection on the ADS.
-2. Patent Center counted more than 3 independent claims → confirm you uploaded the trimmed set, not the 50-claim set.
-3. Patent Center counted more than 20 total claims → same cause as above.
+2. Patent Center counted more than 6 independent claims → confirm you uploaded the trimmed 23-claim set, not the 50-claim set.
+3. Patent Center counted more than 23 total claims → same cause as above.
 4. Application size surcharge applied → confirm specification PDF is under 100 sheets.
 5. Late-submission surcharge under 1.16(f) → make sure you uploaded all required documents in the same submission (specification, drawings, oath, ADS).
 

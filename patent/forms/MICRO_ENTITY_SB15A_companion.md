@@ -1,3 +1,5 @@
+> **DISCLAIMER:** This document was prepared by an AI assistant. It is **not** legal advice. The author is **not a patent attorney**. The inventor is responsible for verifying every value before signing the corresponding official USPTO form. See `patent/README.md` and `patent/SELF_AUDIT.md` for full limit-of-competence statements.
+
 # Micro Entity Status Certification Companion (Form PTO/SB/15A — Gross Income Basis)
 
 **This is a content companion to the official Form PTO/SB/15A** ("Certification of Micro Entity Status (Gross Income Basis)"), a copy of which is in `attached_assets/Micro_Form_1776599247372.pdf`. The latest revision should be downloaded from https://www.uspto.gov/patents/apply/forms before signing — **VERIFY** revision date.

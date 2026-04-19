@@ -30,7 +30,7 @@ USPTO Patent Center accepts only PDF for the specification body. Convert `patent
 ```
 [Title page]
 SPECIFICATION (Sections 1–5: Field, Background, Summary, Brief Description of Drawings, Detailed Description)
-CLAIMS (the 20-claim trimmed set)
+CLAIMS (the 23-claim trimmed set — 6 independents covering system+method+CRM for both Category A and Category B)
 ABSTRACT
 ```
 

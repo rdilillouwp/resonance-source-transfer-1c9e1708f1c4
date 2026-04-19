@@ -15,10 +15,10 @@ I am writing as a pro se inventor seeking expedited review of a substantially-pr
 
 1. **Direct conversion vs. CIP.** The package as drafted assumes filing as a direct conversion under 35 USC 119(e), with claims 1–15 receiving the utility filing-date priority (Category B) and claims 16–20 receiving the May 12, 2025 priority date (Category A). Should this instead be filed as a **Continuation-in-Part (CIP)**? My concern: the provisional's literal language is in apparel/creative-AI register; the new claims (16–20) generalise terms like "phase family" and "validator chain" beyond the provisional's specific embodiment. Does the provisional's written description satisfy 35 USC 112(a) for the broader Category A claim language? If not, please advise whether to (a) narrow Claim 16 to track the provisional's literal language, or (b) refile as a CIP and accept the utility filing date for the new generic language, or (c) keep both options by filing the broader language with explicit fallback narrower dependent claims.
 
-2. **Trimmed 20-claim set vs. full 50-claim set.** I have drafted both:
-   - `patent/specification/claims-trimmed.md` — 20 claims, 3 independents, fits within the USPTO base fee envelope (no excess fees).
-   - `patent/specification/claims-full-50.md` — the original 50-claim set, eight independents, would incur approximately $360 in excess-independent-claim fees and $720 in excess-total-claim fees at micro-entity rates (≈ $1,080 total — beyond what I can afford on this filing).
-   - Is the trimmed set adequate to protect the seven principal inventive components? If you believe the broader set materially improves coverage, please advise whether any specific dropped independent claims should be added back.
+2. **Trimmed 23-claim set vs. full 50-claim set.** I have drafted both:
+   - `patent/specification/claims-trimmed.md` — 23 claims, 6 independents (system, method, and computer-readable medium for each of Category A and Category B). Modestly exceeds the USPTO base envelope: 3 excess total claims and 3 excess independent claims, ≈ $420 added at micro entity rates. Total filing fee ≈ $800 micro.
+   - `patent/specification/claims-full-50.md` — the original 50-claim set, eight independents, would incur substantially more in excess fees at micro-entity rates (≈ $1,200 added — beyond what I can afford on this filing).
+   - Is the trimmed 23-claim set adequate to protect the seven principal inventive components across all three statutory classes? If you believe the broader set materially improves coverage, please advise whether any specific dropped independent claims should be added back.
 
 3. **35 USC 101 (Alice/Mayo) eligibility.** Software/AI claims face subject-matter scrutiny. The specification (Section 5) emphasises concrete technical results: cryptographic hash chains, tamper-evident certificates, immutable route-family contracts, and deterministic phase-skip enforcement. Are the independent claims (1, 2, 16) drafted with sufficient technical specificity to survive a §101 rejection? If you recommend amendments before filing, please mark them on the trimmed-claims document.
 
@@ -51,7 +51,7 @@ The complete package is in the `patent/` directory of my project. The most usefu
 
 - `patent/INTAKE.md` — inventor data and qualification checklist.
 - `patent/specification/specification.txt` — 2,155-line specification body (Sections 1–5, 7–9).
-- `patent/specification/claims-trimmed.md` — 20-claim filing set (3 independents).
+- `patent/specification/claims-trimmed.md` — 23-claim filing set (6 independents — system+method+CRM × Category A and Category B).
 - `patent/specification/claims-full-50.md` — full 50-claim set (alternative).
 - `patent/specification/abstract.md` — 148-word abstract.
 - `patent/drawings/fig_01.pdf` … `fig_10.pdf` — ten formal drawings.

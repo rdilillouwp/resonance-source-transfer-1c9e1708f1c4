@@ -40,7 +40,7 @@ A minimum of **eight searches** were run, each combining 2–4 keyword clusters 
 
 ## 3. Results — Material References Identified
 
-**No US patent or US patent application publication was found that anticipates any independent claim** of the trimmed 20-claim set. The search did surface adjacent literature on LLM orchestration, retrieval-augmented generation, agentic frameworks, and blockchain-inspired audit chains — but none combine the elements claimed.
+**No US patent or US patent application publication was found that anticipates any independent claim** of the trimmed 23-claim set (6 independents covering system, method, and computer-readable medium for both Category A and Category B subject matter). The search did surface adjacent literature on LLM orchestration, retrieval-augmented generation, agentic frameworks, and blockchain-inspired audit chains — but none combine the elements claimed.
 
 The references below are listed because they are **relevant background art** and must be disclosed in the IDS under the duty of candor (37 CFR 1.56). They are **not believed to be invalidating**, but the attorney must form an independent opinion.
 

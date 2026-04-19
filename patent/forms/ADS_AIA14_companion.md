@@ -1,3 +1,5 @@
+> **DISCLAIMER:** This document was prepared by an AI assistant. It is **not** legal advice. The author is **not a patent attorney**. The inventor is responsible for verifying every value before signing the corresponding official USPTO form. See `patent/README.md` and `patent/SELF_AUDIT.md` for full limit-of-competence statements.
+
 # ADS — Application Data Sheet Companion (Form PTO/AIA/14)
 
 **This is a content companion, not the official form.** When you file in USPTO Patent Center, the system presents an interactive ADS as the first step of the submission flow. Fill the interactive ADS using the values below. (You may also download a fillable PDF AIA/14 from https://www.uspto.gov/patents/apply/forms — **VERIFY** the latest revision date before downloading; USPTO updates the form periodically.)

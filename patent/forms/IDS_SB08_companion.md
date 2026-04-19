@@ -1,3 +1,5 @@
+> **DISCLAIMER:** This document was prepared by an AI assistant. It is **not** legal advice. The author is **not a patent attorney**. The inventor is responsible for verifying every value before signing the corresponding official USPTO form. See `patent/README.md` and `patent/SELF_AUDIT.md` for full limit-of-competence statements.
+
 # Information Disclosure Statement Companion (Form PTO/SB/08a)
 
 **This is a content companion to the official Form PTO/SB/08a** ("Information Disclosure Statement By Applicant"). Download the latest revision from https://www.uspto.gov/patents/apply/forms — **VERIFY** the revision date.

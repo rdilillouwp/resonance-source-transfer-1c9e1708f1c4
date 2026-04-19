@@ -1,3 +1,5 @@
+> **DISCLAIMER:** This document was prepared by an AI assistant. It is **not** legal advice. The author is **not a patent attorney**. The inventor is responsible for verifying every value before signing the corresponding official USPTO form. See `patent/README.md` and `patent/SELF_AUDIT.md` for full limit-of-competence statements.
+
 # Oath / Declaration Companion (Form PTO/AIA/01)
 
 **This is a content companion, not the official form.** Download the official Form PTO/AIA/01 ("Declaration (37 CFR 1.63) for Utility or Design Application Using an Application Data Sheet") from https://www.uspto.gov/patents/apply/forms. **VERIFY** you are downloading the latest revision date — USPTO updates the form periodically.
