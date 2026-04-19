@@ -97,6 +97,23 @@ The application employs a two-tier role system (User and Admin) with distinct Pu
     - **Reward System**: Grants bonus uses on invite codes.
     - **Live Input Telemetry Aggregation**: Admin Insights → "Live Input" tab aggregates `live_input_telemetry` rows in `audit_logs` over a selectable window (24h/7d/30d/90d) via `GET /api/admin/live-input-telemetry`. A "session" is identified by `session_id` when present, otherwise by audit row id. **Edit-Away Rate** = sessions with a `flags_edited_away` event after a `flags_seen` event, divided by total flagged sessions. **Submit-Anyway Rate** = sessions with a `submitted_with_flags` event after a `flags_seen` event, divided by total flagged sessions. Category totals/averages sum the `flagCounts.{contradictions,assumptions,missingContext}` payload across `flags_seen` events. Raw rows are exportable as CSV via `?format=csv`.
 
+## User Preferences for Task Proposals
+
+**CRITICAL — applies to every project task created (whether for the main agent or an isolated task agent):**
+
+When proposing tasks, the description MUST be fully expanded — no compression, no shorthand, no missed details, no room for unnecessary interpretation. Compressed or ambiguous task descriptions have caused accidental code breakage in the past. Specifically, every proposed task must include:
+
+1. **Exact files to touch** (full repo paths) and exact files NOT to touch.
+2. **Exact functions, components, exports, types, or schema entries** being added, renamed, or modified — by name.
+3. **Exact behavior change** in concrete terms (input → output examples, before/after states, specific edge cases), not abstract goals.
+4. **All known constraints and invariants** that must be preserved (existing tests that must keep passing, public API shapes, schema migration safety, feature-flag gates, banned-language lists, canonical block order, etc.).
+5. **Acceptance criteria** as a checklist a reviewer can mechanically verify (specific test files that must exist and pass, specific endpoints/UI states that must exist, specific tsc/lint cleanliness).
+6. **Explicit out-of-scope list** — what the task must NOT change, refactor, "clean up," or rewrite, even if it looks tempting. Anything not listed as in-scope is out-of-scope by default.
+7. **Dependencies** on other tasks stated explicitly with task IDs.
+8. **No assumed context** — restate any contract, naming convention, or pattern the implementer must follow rather than relying on them to find it.
+
+Also applies (existing preference): do NOT drip-feed suggestions; think ahead proactively and propose all foreseeable follow-up work in a single pass with each item fully expanded as above.
+
 ## External Dependencies
 - **Database**: PostgreSQL
 - **AI Providers**: OpenAI GPT, Anthropic Claude, Google Gemini
