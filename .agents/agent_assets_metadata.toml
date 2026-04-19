@@ -882,3 +882,9 @@ id = "Tz_izjAC14VvL6nD2WtJr"
 uri = "file://.local/tasks/RESONANCE_SHORTCOMINGS_AND_FLAWS_REPORT.md"
 type = "text"
 title = "RESONANCE — Shortcomings & Flaws Report"
+
+[[outputs]]
+id = "2BH5FTPbQIirvGy8rQfYq"
+uri = "file://exports/RESONANCE_patent_package.tar.gz"
+type = "unspecified"
+title = "RESONANCE Patent Filing Package (full patent/ directory, .tar.gz)"
