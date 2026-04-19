@@ -17,7 +17,7 @@ The audit is the inventor's tool for understanding what they are signing. Read e
 | `INTAKE.md` | Present | ✓ — has 30+ `[USER: ...]` and 6+ `[VERIFY: ...]` placeholders |
 | `attorney_consult_email.md` | Present | ✓ |
 | `specification/specification.txt` | Present, 2,155 lines | ✓ — sections 1–9 |
-| `specification/claims-trimmed.md` | Present | ✓ — 20 claims, 3 independents |
+| `specification/claims-trimmed.md` | Present | ✓ — 23 claims, 6 independents (system+method+CRM × Cat-A and Cat-B) |
 | `specification/claims-full-50.md` | Present | ✓ — alternative full set |
 | `specification/abstract.md` | Present | ✓ — 148 words (under 150) |
 | `drawings/fig_01.svg` … `drawings/fig_10.svg` | All 10 present | ✓ — black linework, sheet-numbered |
@@ -65,7 +65,7 @@ These are decisions the AI assistant made because they could not be left blank w
 | # | Decision made | Alternative | Why we chose this | Where to override |
 |---|---|---|---|---|
 | 1 | File as **direct conversion** under 35 USC 119(e). | File as **CIP**. | Direct conversion preserves Category A priority (May 2025) for claims 16–20 if the provisional supports them; CIP gives a cleaner story for Category B but loses priority for any element disclosed in the provisional. The trade depends on a written-description analysis only an attorney can perform. | ADS continuity type; attorney consult email Q1. |
-| 2 | File **trimmed 20-claim set** (3 independents). | File **full 50-claim set** (8 independents) for ≈ $1,080 in excess fees at micro entity rates. | Inventor's stated financial constraint dominates the broader-coverage argument. | `claims-full-50.md` is preserved in the directory for direct substitution; attorney consult email Q2. |
+| 2 | File **trimmed 23-claim set** (6 independents — sys/method/CRM for each of Cat-A and Cat-B). | File **full 50-claim set** (8 independents) for substantially higher excess fees at micro entity rates. | Inventor's stated financial constraint dominates the broader-coverage argument; the trimmed set still provides full statutory-class coverage for both priority tiers (≈ $420 added in excess fees instead of the broader set's ≈ $1,200). | `claims-full-50.md` is preserved in the directory for direct substitution; attorney consult email Q2. |
 | 3 | Independent **Claim 16 (Category A — May 2025 priority)** generalises some provisional language (e.g., "phase family", "validator chain"). | Narrow Claim 16 to track provisional's literal apparel/creative wording. | Broader generalised language gives stronger downstream protection if 35 USC 112(a) written description holds. Risk: examiner may find written description insufficient and force narrower amendment. | Claim 16 wording; attorney consult email Q1. |
 | 4 | **Micro Entity** (vs. Small Entity or undiscounted). | Small Entity (~50% discount) or undiscounted. | Inventor's stated circumstances strongly suggest qualification. Risk: false certification = fraud. Inventor must self-verify all four conditions on the day of signing. | INTAKE.md §4; Micro Entity SB/15A signing. |
 | 5 | **No assignment** of patent rights. | Assign to LLC / spouse / etc. | Pro se solo inventor with no entity formation noted. | If assignment is desired, do it BEFORE filing (or recordation later); update ADS Section 9. |

@@ -91,12 +91,14 @@ Confirmed against the USPTO fee schedule at package preparation; **VERIFY at htt
 | Basic filing fee (utility, e-filed) | $80 |
 | Search fee | $140 |
 | Examination fee | $160 |
-| Excess claim fee | $0 (within base of 20) |
-| Excess independent claim fee | $0 (within base of 3) |
+| Excess claim fee (3 claims over base 20) | $60 |
+| Excess independent claim fee (3 indeps over base 3) | $360 |
 | Application size fee | $0 (under 100 sheets) |
-| **Total at filing** | **≈ $380** |
+| **Total at filing** | **≈ $800** |
 
-If you do not qualify as Micro Entity, the Small Entity total is approximately **$760**. If undiscounted, approximately **$1,520**. (Always **VERIFY** before paying.)
+The 3 excess independent claims (Claims 21, 22, 23) are deliberate: they provide statutory-class coverage (system + method + computer-readable medium) for both the Category A (May 2025) and Category B (utility filing date) priority tiers. See `patent/specification/claims-trimmed.md` filing-strategy note and `patent/filing/FEE_CALCULATION.md` for the reasoning.
+
+If you do not qualify as Micro Entity, the Small Entity total is approximately **$1,780**. If undiscounted, approximately **$3,560**. (Always **VERIFY** before paying.)
 
 ---
 

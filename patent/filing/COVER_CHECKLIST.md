@@ -38,9 +38,9 @@ This checklist exists to catch the most common pro se filing errors. Every item 
 
 ## E. Claims
 
-- [ ] The 20-claim trimmed set from `patent/specification/claims-trimmed.md` is included in `SPECIFICATION_FOR_FILING.pdf`. *(OR — only if the attorney has advised — the broader 50-claim set from `claims-full-50.md` is included instead, and I have prepared to pay the excess-claim fees.)*
-- [ ] Independent claim count is **3** (Claims 1, 2, 16).
-- [ ] Total claim count is **20**.
+- [ ] The 23-claim trimmed set from `patent/specification/claims-trimmed.md` is included in `SPECIFICATION_FOR_FILING.pdf`. *(OR — only if the attorney has advised — the broader 50-claim set from `claims-full-50.md` is included instead, and I have prepared to pay the higher excess-claim fees.)*
+- [ ] Independent claim count is **6** (Claims 1, 2, 16, 21, 22, 23) — provides system + method + CRM coverage for both Category A and Category B subject matter.
+- [ ] Total claim count is **23**.
 - [ ] No claim uses multiple dependency. *(37 CFR 1.75(c) — multiple-dependent claims trigger surcharge.)*
 - [ ] Every claim is numbered consecutively starting at 1.
 - [ ] Every dependent claim references its parent by number ("The system of claim N, wherein …").
@@ -70,7 +70,9 @@ This checklist exists to catch the most common pro se filing errors. Every item 
   - Basic filing fee (utility, micro entity, e-filed): $______
   - Search fee (utility, micro entity): $______
   - Examination fee (utility, micro entity): $______
-  - Total expected at filing: $______
+  - Excess claim fee (3 × micro): $______
+  - Excess independent claim fee (3 × micro): $______
+  - Total expected at filing: $______ (target ≈ $800)
 - [ ] My payment method has at least 1.5× the expected total available (in case of unanticipated fees).
 - [ ] Payment method tested (recent successful charge on the same card).
 

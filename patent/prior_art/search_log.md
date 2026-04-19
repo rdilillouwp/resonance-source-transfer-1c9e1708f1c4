@@ -1,0 +1,33 @@
+# Prior Art Search Log
+
+This log records the queries executed during the prior-art search supporting this application. The full report (results, NPL references, examiner-aiding summary) is in `PRIOR_ART_REPORT.md`. The references to be disclosed to USPTO via the IDS are in `cited_references.md` and `patent/forms/IDS_SB08.md`.
+
+**Search date:** April 2026. **Re-run within 14 days of filing** (see PRIOR_ART_REPORT.md §6).
+
+**Searcher:** AI assistant, supervised by inventor. Not an attorney prior-art opinion.
+
+## Query Log
+
+| # | Date | Source | Query | Filter | Top hits reviewed | Material? |
+|---|---|---|---|---|---|---|
+| Q1 | 2026-04 | Google Patents | `("large language model" OR LLM) (governor OR "execution budget" OR "tier classifier") ("constraint" OR "ambiguity") (weighted OR composite)` | pub date < 2025-05-12 | top 25 | none invalidating; agent-orchestration art surfaced (NPL-2, NPL-5) |
+| Q2 | 2026-04 | Google Patents | `("language model") ("hash chain" OR "merkle" OR "proof chain") ("phase" OR "step" OR "reasoning")` | pub date < 2025-05-12 | top 25 | none; blockchain audit art surfaced (NPL-8, NPL-9) |
+| Q3 | 2026-04 | Google Patents | `("AI" OR "LLM") ("decision certificate" OR "tamper-evident" OR "tamper evident") ("validator" OR "blocking validator")` | pub date < 2025-05-12 | top 25 | none |
+| Q4 | 2026-04 | Google Patents | `("output containment" OR "artifact class" OR "diagnostic leak") ("language model" OR "LLM" OR "AI")` | pub date < 2025-05-12 | top 25 | none |
+| Q5 | 2026-04 | Google Patents | `("inevitable decision" OR "constraint dominance" OR "non-recoverable downside") ("AI" OR "LLM" OR "automated reasoning")` | pub date < 2025-05-12 | top 25 | none |
+| Q6 | 2026-04 | Google Patents | `("route family" OR "phase family" OR "phase taxonomy") ("contamination" OR "category gating") ("AI" OR "LLM")` | pub date < 2025-05-12 | top 25 | none |
+| Q7 | 2026-04 | arXiv (cs.AI/cs.CL/cs.CR) | `"competing hypotheses" "adversarial test" "score gap" LLM` | submitted < 2025-05-12 | top 20 | none |
+| Q8 | 2026-04 | USPTO Patent Public Search | `(governance OR governor) AND ("large language model" OR LLM) AND (audit OR certificate OR proof)` | filed < 2025-05-12 | top 50 | none |
+| Q9 | 2026-04 | Google Scholar | `"deterministic cognition pipeline" OR "problem model extraction" hypotheses scoring adversarial` | year < 2026 | top 20 | none |
+| Q10 | 2026-04 | Google Patents | `("multi-provider" OR "provider abstraction") ("hash" OR "proof") ("LLM" OR "language model")` | pub date < 2025-05-12 | top 25 | none |
+
+## Inventor-Provided References
+
+The inventor adds any prior art they personally know of (academic papers cited in the codebase, prior products evaluated, public disclosures by competitors) to the IDS at `patent/forms/IDS_SB08.md`.
+
+## Action Items Before Filing
+
+- [ ] Re-run all 10 queries within 14 days of the planned filing date.
+- [ ] Add any newly-published material to the IDS (use supplemental disclosure if needed).
+- [ ] Inventor reviews `cited_references.md` and confirms each entry is accurate and complete.
+- [ ] Attorney (limited-scope review per `attorney_consult_email.md`) confirms search adequacy or recommends professional supplemental search.

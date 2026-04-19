@@ -126,16 +126,16 @@ The expected fee components for Micro Entity are:
 | Basic filing fee (utility, e-filed) | **$80** | 37 CFR 1.16(a) |
 | Search fee (utility) | **$140** | 37 CFR 1.16(k) |
 | Examination fee (utility) | **$160** | 37 CFR 1.16(o) |
-| Excess claims fee (claims > 20) | **$0** (no excess) | 37 CFR 1.16(h) |
-| Excess independent claims fee (> 3) | **$0** (no excess) | 37 CFR 1.16(i) |
+| Excess claims fee (3 claims over base 20) | **$60** | 37 CFR 1.16(h) |
+| Excess independent claims fee (3 indeps over base 3) | **$360** | 37 CFR 1.16(i) |
 | Application size fee (sheets > 100) | **$0** | 37 CFR 1.16(s) |
-| **Total at filing (Micro Entity, base fees)** | **≈ $380 USD** | — |
+| **Total at filing (Micro Entity, with excess fees)** | **≈ $800 USD** | — |
 
 **VERIFY** the current fees at https://www.uspto.gov/learning-and-resources/fees-and-payment/uspto-fee-schedule on the day of filing. USPTO updates fees periodically; the values above are based on the schedule effective at package preparation. A different total displayed by Patent Center is normal — pay what Patent Center shows after re-verifying the line items match.
 
-If the calculated fee is significantly higher than ≈ $380, something is wrong — most commonly:
+If the calculated fee is significantly higher than ≈ $800, something is wrong — most commonly:
 - Patent Center believes you are filing as Small Entity or Undiscounted (re-check your entity selection).
-- Patent Center detects more than 3 independent claims or more than 20 total claims (re-check that you uploaded the trimmed claim set).
+- Patent Center detects more than 6 independent claims or more than 23 total claims (re-check that you uploaded the trimmed claim set, not the 50-claim set).
 - A surcharge has been added (e.g., late submission of basic filing fee, oath, or basic specification components — the surcharge under 37 CFR 1.16(f) applies only if any required document is missing at filing; this should not apply because you are filing everything together).
 
 ## 7. Payment

@@ -1,10 +1,10 @@
-# RESONANCE Protocol — Trimmed Claim Set (20 Claims, 3 Independents)
+# RESONANCE Protocol — Trimmed Claim Set (23 Claims, 6 Independents)
 
-**Filing strategy.** This claim set is drafted to fit within the USPTO base fee envelope: ≤ 20 total claims, ≤ 3 independent claims, no multiple-dependent claims. Any deviation triggers excess-claim or excess-independent-claim fees per the current USPTO fee schedule.
+**Filing strategy.** This claim set is drafted with statutory-class coverage (system + method + computer-readable medium) for both Category A (May 2025 provisional priority) and Category B (utility filing-date priority) subject matter. It modestly exceeds the USPTO base-fee envelope (3 excess total claims at ~$20/each micro entity, and 3 excess independent claims at ~$120/each micro entity) to ensure each priority date is protected against the specific statutory-class bars that examiners frequently apply (e.g., a §101 rejection of a system claim that the same recitation in method or CRM form may survive). Total expected added fees ≈ $420 micro — see `patent/filing/FEE_CALCULATION.md`. No multiple-dependent claims are used.
 
 **Priority structure.**
-- **Independent Claim 1** (system) and **Claim 2** (method) are drafted to the post-provisional architecture (Category B subject matter — utility filing date priority). They cover the Execution Governor, Inevitable Decision Mode (IDM) Gate, ADES Containment, Hash-Chain Step Integrity, Decision Certificate Generation, and Route Family Registry.
-- **Independent Claim 16** is drafted to the original provisional architecture (Category A — May 12, 2025 priority date under 35 USC 119(e)). It covers the multi-phase recursive processing engine, phase-family classification, Section 0 enforcement, validator/hardlock/retry/audit pattern, identity tier classification, legal risk tier classification, and dominant-constraint output selection as disclosed in provisional 63/804,085.
+- **Independent Claim 1** (system), **Claim 2** (method), and **Claim 21** (computer-readable medium) cover the post-provisional architecture (Category B subject matter — utility filing date priority): Execution Governor, Inevitable Decision Mode (IDM) Gate, ADES Containment, Hash-Chain Step Integrity, Decision Certificate Generation, and Route Family Registry.
+- **Independent Claim 16** (system), **Claim 22** (method), and **Claim 23** (computer-readable medium) cover the original provisional architecture (Category A — May 12, 2025 priority date under 35 USC 119(e)): multi-phase recursive processing engine, phase-family classification, Section 0 enforcement, validator/hardlock/retry/audit pattern, identity tier classification, legal risk tier classification, and dominant-constraint output selection as disclosed in provisional 63/804,085.
 - All dependent claims inherit the priority date of their independent base claim.
 
 **The full 50-claim broader set is preserved at `patent/specification/claims-full-50.md`** for attorney consideration. The attorney may elect to substitute the broader set and pay the excess-claim fees if doing so materially improves coverage in their judgment.
@@ -141,21 +141,75 @@ The system of Claim 16, wherein the multi-phase recursive processing engine is f
 
 The system of Claim 16, wherein the multi-phase recursive processing engine is further configured to record in the audit log, for each analytical phase executed, at least a phase identifier, a phase family designation, an identity tier designation, a legal risk tier designation, a timestamp, a list of validators executed and their respective pass/fail results, a count of retries performed, and a representation of the phase output, the audit log thereby constituting a per-phase execution provenance record.
 
+### Claim 21 (Independent — Computer-Readable Medium — Category B, utility filing date priority)
+
+A non-transitory computer-readable medium storing instructions that, when executed by one or more processors of a computing system, cause the computing system to perform operations comprising:
+
+receiving a user input text string;
+
+independently computing five dimension scores for the user input text string, the five dimension scores comprising a word-count score, a constraint-count score, an entity-count score, an ambiguity score, and a domain-risk score, applying a respective configurable weight to each dimension score, summing the weighted products to produce a weighted composite score, and assigning a session to one of a plurality of execution tiers based on the weighted composite score, and assigning to the session an execution budget specifying a maximum number of large language model calls based on the assigned tier;
+
+evaluating four structural criteria comprising dominance of an identifiable constraint, presence of non-recoverable downside risk, presence of a time constraint or deadline, and absence of a competing factor of comparable severity, and when all four structural criteria are satisfied, replacing a standard phase execution route with a compressed phase execution route having fewer phases not exceeding a configurable maximum and activating a set of behavioral exemptions for the session;
+
+for each processing phase in an ordered sequence executed in the session, computing a phase hash by applying a cryptographic hash function to a combination comprising at least a previous phase hash, a phase identifier, a hash of structured phase input data, a hash of structured phase output data, a protocol version identifier, an execution version identifier, a provider identifier identifying a large language model provider that processed the phase, and a timestamp, and storing the resulting ordered phase hashes as a verifiable proof chain;
+
+assigning each candidate output artifact produced in the session to one of a plurality of artifact classes designated as either deliverable or non-deliverable, categorically blocking delivery of any candidate output artifact whose artifact class is non-deliverable without analyzing its text content, and for each candidate output artifact whose artifact class is deliverable, scanning its text content against a set of internal diagnostic patterns and blocking delivery of any candidate output artifact whose text content matches any of the diagnostic patterns; and
+
+after verifying that the session's terminal state equals a predetermined valid decision state and that each validator in a set of blocking validators has produced a passing result, computing a certificate hash through a plurality of sequential cryptographic hash function applications, each application incorporating at least the output of the prior application together with additional session data comprising session identity, a hash of the user input text, constraint selection tournament data, validated decision output fields, synthesis output, per-validator results, and a timestamp chain, and storing the certificate hash with a certificate record associated with the session.
+
+### Claim 22 (Independent — Method — Category A, May 12, 2025 priority date)
+
+A computer-implemented method for generating symbolically resonant analytical outputs from a user input text string, the method comprising:
+
+receiving the user input text string at a computing system;
+
+processing the user input text string through an ordered sequence of locked analytical phases, each said locked analytical phase being prohibited from executing before all of its required prior phases have completed, and each said locked analytical phase being assigned to one of a plurality of phase families based on the type of analytical processing performed by the phase, with phase eligibility being gated based on the assigned phase family;
+
+for each said locked analytical phase, enforcing a structural-deviation rule that prohibits summarization, compression, paraphrasing, omission of required headings, and fallback to default model behavior, the structural-deviation rule being implemented as a runtime validation chain comprising at least a heading validator, a forbidden-pattern validator, and a completeness validator;
+
+for each said locked analytical phase, enforcing a per-phase retry limit using a retry strategy from a set comprising at least rehydrate-then-repair and repair-only, escalating to a hardlock state when the retry limit is exceeded, and recording each retry attempt in an audit log;
+
+classifying the user input text string into one of a plurality of identity tiers based on degree of resemblance to a known referent and into one of a plurality of legal risk tiers based on degree of transformation present in the user input text string;
+
+identifying at least one dominant constraint from the user input text string based on the constraint's degree of non-recoverability, time sensitivity, and absence of a competing constraint of comparable severity; and
+
+selecting a final output based on the identified dominant constraint, the assigned identity tier, the assigned legal risk tier, and the per-phase outputs of the locked phase sequence.
+
+### Claim 23 (Independent — Computer-Readable Medium — Category A, May 12, 2025 priority date)
+
+A non-transitory computer-readable medium storing instructions that, when executed by one or more processors of a computing system, cause the computing system to:
+
+receive a user input text string;
+
+execute an ordered sequence of locked analytical phases on the user input text string, each said locked analytical phase being prohibited from executing before all of its required prior phases have completed and each said locked analytical phase being assigned to one of a plurality of phase families based on the type of analytical processing performed by the phase, with phase eligibility being gated based on the assigned phase family;
+
+enforce, for each said locked analytical phase, a structural-deviation rule that prohibits summarization, compression, paraphrasing, omission of required headings, and fallback to default model behavior, the structural-deviation rule being implemented as a runtime validation chain comprising at least a heading validator, a forbidden-pattern validator, and a completeness validator;
+
+enforce, for each said locked analytical phase, a per-phase retry limit using a retry strategy from a set comprising at least rehydrate-then-repair and repair-only, escalate to a hardlock state when the retry limit is exceeded, and record each retry attempt in an audit log;
+
+classify the user input text string into one of a plurality of identity tiers based on degree of resemblance to a known referent and into one of a plurality of legal risk tiers based on degree of transformation present in the user input text string;
+
+identify at least one dominant constraint from the user input text string based on the constraint's degree of non-recoverability, time sensitivity, and absence of a competing constraint of comparable severity; and
+
+select a final output based on the identified dominant constraint, the assigned identity tier, the assigned legal risk tier, and the per-phase outputs of the locked phase sequence.
+
 ---
 
 ## Claim Count Summary
 
 | Type | Count |
 |---|---|
-| Independent claims | 3 (Claims 1, 2, 16) |
+| Independent claims | 6 (Claims 1, 2, 16, 21, 22, 23) |
 | Dependent claims | 17 |
-| **Total claims** | **20** |
+| **Total claims** | **23** |
 | Multiple-dependent claims | 0 |
-| Estimated USPTO excess-claim fee | $0 (within base) |
+| Excess total claims (over 20) | 3 |
+| Excess independent claims (over 3) | 3 |
+| Estimated USPTO excess-claim fees, micro entity (VERIFY) | ≈ $60 (excess total) + ≈ $360 (excess indep) = **≈ $420** |
 
 ## Priority Date Mapping
 
 | Claims | Priority date | Subject matter |
 |---|---|---|
-| 1–15 | Utility filing date (Category B) | Execution Governor, IDM Gate, Hash-Chain Step Integrity, Output Containment / ADES, Decision Certificate Generation, Route Family Registry, Deterministic Cognition Pipeline |
-| 16–20 | May 12, 2025 (Category A — provisional 63/804,085 under 35 USC 119(e)) | Multi-phase recursive engine, locked phase chain, phase-family taxonomy, Section 0 / structural-deviation enforcement, validator-hardlock-retry-audit pattern, identity tier classification, legal risk tier classification, dominant-constraint output selection, resonance convergence, symbolic-tonal context propagation |
+| 1–15, 21 | Utility filing date (Category B) | Execution Governor, IDM Gate, Hash-Chain Step Integrity, Output Containment / ADES, Decision Certificate Generation, Route Family Registry, Deterministic Cognition Pipeline — covered in system (1), method (2), CRM (21) statutory classes |
+| 16–20, 22, 23 | May 12, 2025 (Category A — provisional 63/804,085 under 35 USC 119(e)) | Multi-phase recursive engine, locked phase chain, phase-family taxonomy, Section 0 / structural-deviation enforcement, validator-hardlock-retry-audit pattern, identity tier classification, legal risk tier classification, dominant-constraint output selection, resonance convergence, symbolic-tonal context propagation — covered in system (16), method (22), CRM (23) statutory classes |
