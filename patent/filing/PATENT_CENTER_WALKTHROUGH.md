@@ -25,7 +25,7 @@ If anything above is incomplete, **stop and complete it first**. Filing wrong is
 
 ## 1. Convert the Specification to PDF
 
-USPTO Patent Center accepts only PDF for the specification body. The single source of truth for the filing specification is `patent/specification/specification.md` — it already contains, in the USPTO-required order, every section needed for a complete utility specification:
+USPTO Patent Center accepts only PDF for the specification body. **The single canonical source of truth for the filing specification body is `patent/specification/specification.txt`** — that file is the complete, full-prose, USPTO-section-ordered text of the specification (~2,155 lines, sections 1 through 9). The companion file `patent/specification/specification.md` is a Markdown navigation wrapper that mirrors the same USPTO section order with cross-references back into `specification.txt`; it is **not** the filing source. The specification body, in the order it must appear in the filed PDF, is:
 
 ```
 TITLE
@@ -39,9 +39,9 @@ CLAIMS  (the 23-claim trimmed set — 6 independents covering method+system+CRM 
 ABSTRACT OF THE DISCLOSURE
 ```
 
-`specification.md` is the **only** file you should convert to the filing PDF. Do **not** re-assemble from `specification.txt` (that file is a longer working draft used during preparation and does not carry the canonical USPTO section headers that `specification.md` uses).
+`specification.txt` is the file you convert to the filing PDF. The Markdown wrapper `specification.md` is for navigation/cross-referencing only and must **not** be used as the filing source (it is a structural index, not the full prose).
 
-Open `specification.md` in a word processor (LibreOffice Writer, Google Docs, MS Word) and apply the following formatting (USPTO requirements per 37 CFR 1.52):
+Open `specification.txt` in a word processor (LibreOffice Writer, Google Docs, MS Word) and apply the following formatting (USPTO requirements per 37 CFR 1.52):
 - Paper size: US Letter (8.5 × 11)
 - Margins: top 1", left 1", right 0.75", bottom 1"
 - Font: Times New Roman 12 pt (or any non-script font ≥ 10 pt)

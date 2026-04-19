@@ -123,12 +123,12 @@ Each background reference identified above is triaged into one of three IDS-cita
 |---|---|---|---|
 | NPL-1 Wei et al. — Chain-of-Thought Prompting | **Must-cite** | YES | Foundational paper for multi-phase LLM prompting. Examiner will likely surface; pre-emptive disclosure with differentiation note (no validators, no hash chain) is best. |
 | NPL-2 Yao et al. — ReAct: Reasoning and Acting | **Must-cite** | YES | Foundational agentic-LLM paper. Same rationale as NPL-1. |
-| NPL-3 Lewis et al. — Retrieval-Augmented Generation | **Should-cite** | YES | RAG is adjacent (data injection, not governance) but examiners frequently cite it against any LLM-pipeline claim. Disclose with differentiation. |
+| NPL-3 Schick et al. — Toolformer | **Should-cite** | YES | LLM tool-use background; examiners frequently surface it against any LLM-pipeline claim. Disclose with differentiation (no governor, no validator gating, no hash chain). |
 | NPL-4 LangChain framework documentation | **Must-cite** | YES | Industry-standard LLM-orchestration framework; the prior-art "best representative" of agentic pipelines. Direct differentiation argument is needed. |
-| NPL-5 LlamaIndex documentation | **Should-cite** | YES | Same family as LangChain; cite for completeness. |
-| NPL-6 AutoGen multi-agent framework | **Should-cite** | YES | Agentic LLM patterns from Microsoft Research; adjacent prior art. |
-| NPL-7 OpenAI function-calling / tools API | **Should-cite** | YES | Prevents argument that the inventor was unaware of the leading function-call abstraction. |
-| NPL-8 Castro & Liskov — Practical Byzantine Fault Tolerance | **Not-material** | OPTIONAL | Cited only as background for hash-chain art. Sufficiently distant from LLM session integrity that disclosure is optional; if cited, brief differentiation note suffices. |
+| NPL-5 Wu et al. — AutoGen multi-agent framework | **Should-cite** | YES | Agentic LLM patterns from Microsoft Research; adjacent prior art. Cite with differentiation: AutoGen orchestrates multi-agent dialogue but does not implement governor-based tier classification, ADES containment, or cryptographic per-phase chaining. |
+| NPL-6 OpenAI function-calling / Assistants API | **Should-cite** | YES | Prevents argument that the inventor was unaware of the leading function-call abstraction. |
+| NPL-7 Lewis et al. — Retrieval-Augmented Generation | **Should-cite** | YES | RAG is adjacent (data injection, not governance). Disclose with differentiation. |
+| NPL-8 Hyperledger Fabric — Hash Chain Block Linkage | **Should-cite** | YES | Background hash-chain integrity art. Cite with differentiation: Fabric chains transaction blocks across a distributed ledger; the present invention chains per-phase LLM session structured records, binding canonical phase inputs/outputs together with protocol_version, execution_version, and provider_id under SHA-256 within a single session. |
 | NPL-9 Nakamoto — Bitcoin whitepaper | **Should-cite** | YES | The de-facto canonical hash-chain reference; cheap to disclose; protects against any "hash chain is obvious from Bitcoin" attack. |
 | NPL-10 NIST FIPS PUB 180-4 (SHA-256 standard) | **Not-material** | OPTIONAL | Documents the cryptographic primitive only. Examiner has on-shelf access; disclosure does not affect patentability analysis. Optional citation. |
 
@@ -145,6 +145,6 @@ Beyond patent / scholarly-publication searches (Q1–Q10 above), a targeted swee
 | `LLM output containment artifact class` | ~30 hits | None | Hits dominated by content-moderation / prompt-injection filters operating on text. No artifact-class taxonomy gate of the claimed structure. |
 | `AI decision certificate signed sequential hash` | ~20 hits | None | A handful of provenance-of-AI-decisions academic prototypes; none implement the 5-stage SHA-256 binding sequence over the claimed input set. |
 
-**Conclusion of GitHub sweep:** no public open-source implementation combines the claimed elements. The most adjacent open-source projects are general-purpose LLM-orchestration frameworks (LangChain, LlamaIndex, AutoGen — already cited above as NPL-4/5/6) and blockchain-of-AI-call demo projects (none of which apply the claimed canonical serialization, version-binding, ADES taxonomy, or decision-certificate formats).
+**Conclusion of GitHub sweep:** no public open-source implementation combines the claimed elements. The most adjacent open-source projects are general-purpose LLM-orchestration frameworks (LangChain — NPL-4, AutoGen — NPL-5, OpenAI Assistants/function-calling — NPL-6) and blockchain-of-AI-call demo projects (closest published reference being Hyperledger Fabric — NPL-8, which chains transaction blocks across a distributed ledger rather than per-phase LLM session records); none of these apply the claimed canonical key-sorted serialization, protocol_version + execution_version + provider_id binding, ADES artifact-class taxonomy, or decision-certificate generation pipeline.
 
 This sweep is documented for the duty-of-candor record and to support the novelty argument. The attorney should re-run the GitHub queries within 14 days of filing in case new repositories surface.

@@ -1,6 +1,6 @@
 # SPECIFICATION
 
-This file is the formal Markdown master of the specification body, structured into the USPTO-required section order under MPEP 608.01. The full prose text (Sections "Field of the Invention" through "Industrial Applicability", ~2,155 lines) is preserved verbatim in `specification.txt`. Both files are kept in sync; either can be used to generate the combined `SPECIFICATION_FOR_FILING.pdf` at filing time per `patent/filing/PATENT_CENTER_WALKTHROUGH.md` §1.
+**This file is a Markdown navigation wrapper, NOT the filing source.** The canonical, full-prose USPTO-section-ordered specification body that you convert to `SPECIFICATION_FOR_FILING.pdf` is `patent/specification/specification.txt` (~2,155 lines, Sections 1 through 9). This `specification.md` mirrors the same USPTO section order at a structural level so reviewers can navigate, but every section below explicitly cross-references the corresponding numbered section in `specification.txt` for the full prose. See `patent/filing/PATENT_CENTER_WALKTHROUGH.md` §1 for the filing assembly procedure.
 
 ---
 

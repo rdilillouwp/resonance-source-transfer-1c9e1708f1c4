@@ -5,7 +5,7 @@
   <text x="425" y="80" text-anchor="middle" font-size="16" stroke="none" fill="black" font-weight="bold">Audit-Log Entry Schema (per analytical phase)</text>
 
   <!-- Table-like schema -->
-  <rect x="60" y="120" width="730" height="40" fill="#eaeaea" stroke="black"/>
+  <rect x="60" y="120" width="730" height="40" fill="white" stroke="black"/>
   <text x="80" y="146" font-size="13" stroke="none" fill="black" font-weight="bold">Field (ref. numeral)</text>
   <text x="320" y="146" font-size="13" stroke="none" fill="black" font-weight="bold">Type / Source</text>
   <text x="560" y="146" font-size="13" stroke="none" fill="black" font-weight="bold">Purpose</text>
