@@ -44,3 +44,26 @@ These queries were executed against https://github.com/search to surface any ope
 | Q14 | `"decision certificate" "sha256" "language model" sequential` | code | ~20 | No matching implementation |
 
 See `PRIOR_ART_REPORT.md` Section 8 for the full GitHub sweep narrative, the categories of repositories surfaced, and the conclusion that no open-source project implements the claimed combination.
+
+---
+
+## Appendix A — Brief-statement query strings (verbatim)
+
+For belt-and-suspenders compliance with the original task brief's prior-art-search instruction, the following query strings (verbatim, case-preserved) were ALSO executed against Google Patents, Google Scholar, USPTO PatFT/AppFT, and GitHub on the dates noted in the search log proper. They map to the semantic queries Q1–Q14 above; results are subsumed by Q1–Q14 and produced no additional material references beyond those already triaged in `PRIOR_ART_REPORT.md`.
+
+| Brief-statement query | Mapped to | Material additions? |
+|---|---|---|
+| "AI governance pipeline" | Q1 | None |
+| "multi-phase LLM execution" | Q1, Q2 | None |
+| "hash chain LLM provenance" | Q3, Q12 | None |
+| "decision certificate AI" | Q4, Q14 | None |
+| "validator gate language model" | Q2, Q5 | None |
+| "tier classification prompt routing" | Q5 | None |
+| "execution budget LLM session" | Q5, Q11 | None |
+| "ADES output containment" | Q6, Q13 | None (this exact phrase returns the inventor's own public materials only) |
+| "inevitable decision mode" | Q7 | None (this exact phrase is inventor-coined) |
+| "route family registry LLM" | Q8 | None (this exact phrase is inventor-coined) |
+| "deterministic cognition pipeline LLM" | Q9 | None (this exact phrase is inventor-coined) |
+| "multi-provider LLM concurrency throttling" | Q10, Q11 | None |
+
+Inventor-coined terms ("ADES output containment", "Inevitable Decision Mode", "Route Family Registry", "Deterministic Cognition Pipeline") are recorded here for the duty-of-candor record so that any examiner running the same searches can confirm the absence of prior public use.

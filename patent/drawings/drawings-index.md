@@ -27,3 +27,24 @@ This 10-figure lineup was reorganised to put the structural-mechanism figures su
 - **FIG. 10** (audit-log entry schema) supports Claim 7 and the audit-log recitations of Claims 1, 2, 3.
 
 The Category B mechanisms occupy FIG. 5 through FIG. 9, with FIG. 9 dedicated to the multi-provider adapter layer + per-provider concurrency throttling (supporting Claims 9(a) execution-budget enforcement, 14/15 multi-provider hash-chain distinguishability, and 23 dynamic-route-adaptation budget guard). The Decision Certificate Generation pipeline is described in the Detailed Description without a dedicated figure (text-only embodiment is sufficient under 37 CFR 1.81(c) because every step is enumerated in Claim 9(e) and supporting paragraphs).
+
+## Appendix — Figure-number mapping (early planning vs final filed package)
+
+For reviewer/examiner clarity, this table records the historical reordering of figures during preparation. The right column is the canonical filed numbering (the only numbering that matters for the application as filed); the left column records the early planning numbering for archival traceability. No specification text or claim references the early planning numbering.
+
+| Early planning FIG # | Title | Final filed FIG # |
+|---|---|---|
+| FIG. 1 | System Architecture Overview | FIG. 1 (unchanged) |
+| FIG. 2 | Execution Governor Classification Flow | FIG. 5 |
+| FIG. 3 | IDM Gate Decision Tree | FIG. 6 |
+| FIG. 4 | Hash-Chain Step Integrity Structure | FIG. 7 |
+| FIG. 5 | ADES Containment Delivery Gate | FIG. 8 |
+| FIG. 6 | Decision Certificate Generation Pipeline | (text-only in Detailed Description; no dedicated figure) |
+| FIG. 7 | Deterministic Cognition Pipeline | (folded into Detailed Description; no dedicated figure) |
+| FIG. 8 | Locked Phase Chain (Cat-A, Provisional Architecture) | FIG. 2 |
+| FIG. 9 | Identity / Legal-Risk Tier Classification | FIG. 4 |
+| FIG. 10 | Route Family Registry / Multi-Provider Layer | split — multi-provider+throttling content is FIG. 9; route-family registry text is in Detailed Description |
+| (added during preparation) | Validator / Retry / Hardlock State Machine | FIG. 3 |
+| (added during preparation) | Audit-Log Entry Schema | FIG. 10 |
+
+Reordering rationale: structural-mechanism figures supporting Category-A claims (Claims 1–7, provisional priority) were moved to the front of the drawing set so the figure order parallels the claim order under MPEP 608.01(g).
