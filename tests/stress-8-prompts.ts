@@ -211,8 +211,28 @@ async function runOne(p: { label: string; prompt: string; kind: string }): Promi
   return r;
 }
 
+async function waitForServerReady(timeoutMs = 120_000): Promise<void> {
+  const start = Date.now();
+  let attempt = 0;
+  while (Date.now() - start < timeoutMs) {
+    attempt++;
+    try {
+      const res = await fetch(`${BASE_URL}/api/health`);
+      if (res.ok) {
+        console.log(`Server ready at ${BASE_URL} after ${attempt} attempt(s) (${Date.now() - start}ms).`);
+        return;
+      }
+    } catch {
+      // server not up yet
+    }
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  throw new Error(`Server at ${BASE_URL} not ready within ${timeoutMs}ms`);
+}
+
 async function main() {
   console.log(`=== Focused 8-Prompt Stress Test ===\nStart: ${new Date().toISOString()}\n`);
+  await waitForServerReady();
   const results: SessionResult[] = [];
   for (let i = 0; i < PROMPTS.length; i++) {
     const p = PROMPTS[i];

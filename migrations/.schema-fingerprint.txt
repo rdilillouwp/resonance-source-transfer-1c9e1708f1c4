@@ -11,6 +11,7 @@ col access_requests.referred_by type=text/text null=YES default=
 col access_requests.reviewed_at type=timestamp without time zone/timestamp null=YES default=
 col access_requests.status type=text/text null=NO default='pending'::text
 col accounts.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col accounts.default_session_public type=boolean/bool null=NO default=true
 col accounts.display_name type=text/text null=YES default=
 col accounts.email type=text/text null=NO default=
 col accounts.email_verification_expires type=timestamp without time zone/timestamp null=YES default=
@@ -975,6 +976,7 @@ col sessions.has_user_input type=boolean/bool null=NO default=false
 col sessions.id type=integer/int4 null=NO default=nextval('sessions_id_seq'::regclass)
 col sessions.internal_execution_depth type=text/text null=YES default='FULL_PROTOCOL'::text
 col sessions.invite_code_id type=integer/int4 null=YES default=
+col sessions.is_public type=boolean/bool null=NO default=true
 col sessions.last_phase_completed_at type=timestamp without time zone/timestamp null=YES default=
 col sessions.notify_email type=text/text null=YES default=
 col sessions.objective_scores type=json/json null=YES default=
@@ -985,6 +987,7 @@ col sessions.prior_session_id type=integer/int4 null=YES default=
 col sessions.protocol_id type=integer/int4 null=NO default=
 col sessions.protocol_version type=text/text null=YES default=
 col sessions.provider type=text/text null=NO default=
+col sessions.public_show_prompt type=boolean/bool null=NO default=true
 col sessions.rendered_compression_level type=text/text null=YES default='NONE'::text
 col sessions.research_citations type=json/json null=YES default=
 col sessions.resonance_rating type=real/float4 null=YES default=
