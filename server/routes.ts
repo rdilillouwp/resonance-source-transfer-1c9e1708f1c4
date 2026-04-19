@@ -9143,134 +9143,13 @@ Rules:
         if (!owns) return res.status(404).json({ message: "Session not found" });
       }
 
-      // Build a minimal InternalAssessment from the session's runtime state.
-      // The full assessment-layer wiring is owned by task #772; this endpoint
-      // synthesizes a best-effort assessment from already-persisted signals
-      // so the new path is exercisable end-to-end behind the flag.
-      const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) || {};
-      const synthesized = (session.synthesizedOutput as string | null) || null;
-      const sessionLogs = await storage.getAuditLogs(sessionId);
-      const inputLog = sessionLogs.find(l => l.action === "session_input");
-      const promptText = ((inputLog?.details as { prompt?: string } | null)?.prompt) || "";
-      const { classifyPromptComplexity } = await import("./lib/runtime/output/prompt-complexity-classifier");
-      const { detectChallengeFindings } = await import("./lib/runtime/output/challenge-detector");
-      const complexityResult = classifyPromptComplexity(promptText);
-      const challengeFindings = detectChallengeFindings(promptText);
-      const groundingCoverage = Number((ai.groundingCoverageRatio as number | undefined) ?? 0.5);
-      const strongGrounding = Number((ai.strongGroundingRatio as number | undefined) ?? 0.4);
-      const { evaluateAnswerability } = await import("./lib/runtime/output/answerability-evaluator");
-      const answerability = evaluateAnswerability({
-        groundingCoverageRatio: groundingCoverage,
-        strongGroundingRatio: strongGrounding,
-        verificationFailures: Number((ai.verificationFailures as number | undefined) ?? 0),
-        criticalUnverified: Number((ai.criticalUnverified as number | undefined) ?? 0),
-        contradictionSeverity: ((ai.contradictionSeverity as string | undefined) as "none" | "minor" | "major" | "blocking") ?? "none",
-        missingCriticalInputs: (ai.missingCriticalInputs as string[] | undefined) ?? [],
-        conclusionStability: ((ai.conclusionStability as string | undefined) as "stable" | "fluctuating" | "unstable") ?? "stable",
-        externalEvidenceRequiredAndMissing: !!(ai.externalEvidenceRequiredAndMissing as boolean | undefined),
-      });
-      // ── Task #774: surface shadow capabilities into the public response.
-      // Pull raw payloads from session.adaptiveIntelligence and audit logs,
-      // then run them through the public-surface emitters. Each emitter
-      // sanitizes its inputs and prefixes the entries with user-facing
-      // language. Hidden-by-design tokens (phase / module / score names)
-      // are dropped at the emitter boundary, never reaching the assembler.
-      const {
-        buildShadowAssessmentFields,
-      } = await import("./lib/runtime/output/shadow-feature-emitters");
-
-      const rawConstraints = (() => {
-        const cs = ai.constraintSelection as Record<string, unknown> | undefined;
-        if (cs && Array.isArray(cs.candidates)) {
-          return (cs.candidates as Array<Record<string, unknown>>).map(c => ({
-            description: typeof c.description === "string" ? c.description : (typeof c.constraint === "string" ? c.constraint : null),
-            canonicalLabel: typeof c.canonicalLabel === "string" ? c.canonicalLabel : null,
-            category: typeof c.category === "string" ? c.category : null,
-          }));
-        }
-        if (Array.isArray(ai.constraints)) {
-          return (ai.constraints as Array<unknown>).map(c =>
-            typeof c === "string" ? { description: c } : (c as Record<string, unknown>) as { description?: string | null; canonicalLabel?: string | null; category?: string | null }
-          );
-        }
-        return null;
-      })();
-
-      const rawContradictions = (() => {
-        if (Array.isArray(ai.contradictionFlags)) {
-          return (ai.contradictionFlags as Array<Record<string, unknown>>).map(f => ({
-            tension: typeof f.tension === "string" ? f.tension : null,
-            assumptionMade: typeof f.assumptionMade === "string" ? f.assumptionMade : null,
-            alternativeInterpretation: typeof f.alternativeInterpretation === "string" ? f.alternativeInterpretation : null,
-          }));
-        }
-        const preScan = sessionLogs.find(l => l.action === "prescan_summary");
-        if (preScan && preScan.details && typeof preScan.details === "object") {
-          const det = preScan.details as { contradictions?: Array<{ id: string; text: string }> };
-          if (Array.isArray(det.contradictions)) {
-            return det.contradictions.map(c => ({ tension: c.text, assumptionMade: null, alternativeInterpretation: null }));
-          }
-        }
-        return null;
-      })();
-
-      const rawGroundingSources = Array.isArray(ai.groundingTopSources)
-        ? (ai.groundingTopSources as unknown[]).filter(x => typeof x === "string") as string[]
-        : null;
-
-      // Insufficiency notes are distinct from missing inputs. They name
-      // observed gaps in what was given, not what we'd ask for next.
-      const rawInsufficiency = Array.isArray(ai.insufficiencyNotes)
-        ? (ai.insufficiencyNotes as unknown[]).filter(x => typeof x === "string") as string[]
-        : null;
-
-      const selfCorrectionLog = sessionLogs.find(l => l.action === "self_correction");
-      const rawSelfCorrection = selfCorrectionLog && selfCorrectionLog.details && typeof selfCorrectionLog.details === "object"
-        ? (() => {
-            const det = selfCorrectionLog.details as Record<string, unknown>;
-            const changed = !!det.auto_corrected && (det.execution_path === "AUTO_CORRECTED_EXECUTION");
-            return changed ? {
-              correctionChangedOutcome: true,
-              recoveryReason: typeof det.recovery_reason === "string" ? det.recovery_reason : null,
-              rejectedFraming: typeof det.rejected_framing === "string" ? det.rejected_framing as string : null,
-            } : null;
-          })()
-        : null;
-
-      const inevitabilityLog = sessionLogs.find(l => l.action === "inevitability_gate");
-      const rawInevitability = inevitabilityLog && inevitabilityLog.details && typeof inevitabilityLog.details === "object"
-        ? (() => {
-            const det = inevitabilityLog.details as Record<string, unknown>;
-            return {
-              decisionInevitable: !!det.decisionInevitable,
-              inevitabilityReason: typeof det.inevitabilityReason === "string" ? det.inevitabilityReason : null,
-              dominantConstraintSummary: typeof det.dominantConstraintSummary === "string" ? det.dominantConstraintSummary : null,
-            };
-          })()
-        : null;
-
-      const shadowFields = buildShadowAssessmentFields({
-        constraints: rawConstraints,
-        contradictions: rawContradictions,
-        groundingSources: rawGroundingSources,
-        insufficiencyGaps: rawInsufficiency,
-        selfCorrection: rawSelfCorrection,
-        inevitability: rawInevitability,
-      });
-
-      const assessment = {
-        complexity: complexityResult.complexity,
-        answerability: answerability.band,
-        supportSignals: answerability.supportSignals,
-        weaknessSignals: answerability.weaknessSignals,
-        missingInputs: answerability.missingInputs,
-        challengeFindings,
-        ...(answerability.blockedConclusion ? { blockedConclusion: answerability.blockedConclusion } : {}),
-        ...shadowFields,
-      };
-
-      const { assemblePublicResponse } = await import("./lib/runtime/output/public-response-assembler");
-      const publicResponse = assemblePublicResponse(assessment, synthesized);
+      // Task #816: builder logic was extracted into
+      // `server/lib/runtime/output/public-response-for-session.ts` so the
+      // session-fetch / verify / certificate adapters can reuse the same
+      // assessment scaffolding. This endpoint stays as the dedicated
+      // standalone fetch path used by the verify page and the response card.
+      const { buildPublicResponseForSession } = await import("./lib/runtime/output/public-response-for-session");
+      const publicResponse = await buildPublicResponseForSession(sessionId);
       if (!publicResponse) {
         return res.status(503).json({ message: "PublicResponse unavailable" });
       }
@@ -9280,6 +9159,7 @@ Rules:
       return res.status(500).json({ message: "Failed to assemble public response" });
     }
   });
+
 
   app.get("/api/sessions/:id/output-bundle", async (req, res) => {
     try {
@@ -16028,6 +15908,20 @@ Be specific about content differences, not process details. Do not mention inter
         publicShowPrompt: session.publicShowPrompt ?? true,
       };
 
+      // Task #816: when PUBLIC_RESPONSE_V2 is on, attach the typed
+      // PublicResponse alongside the legacy view payload so user-facing
+      // clients can render the new card without an extra round-trip.
+      // Returns null when the flag is OFF — clients fall through to the
+      // legacy sanitizer-chain output.
+      let attachedPublicResponse: import("@shared/canonical-types").PublicResponse | null = null;
+      try {
+        const { buildPublicResponseForSession } = await import("./lib/runtime/output/public-response-for-session");
+        attachedPublicResponse = await buildPublicResponseForSession(sessionId);
+      } catch (e) {
+        console.warn(`[PUBLIC-RESPONSE] view assembly failed for session ${sessionId}:`, e);
+      }
+      (responsePayload as Record<string, unknown>).publicResponse = attachedPublicResponse;
+
       if (isAdminViewer) {
         res.json(responsePayload);
       } else {
@@ -16039,7 +15933,11 @@ Be specific about content differences, not process details. Do not mention inter
             session.routeProfile,
           );
         }
-        res.json(serializeSessionViewForPublic(sanitized, isAdminRaw));
+        const publicView = serializeSessionViewForPublic(sanitized, isAdminRaw) as Record<string, unknown>;
+        // Re-attach the PublicResponse: serializeSessionViewForPublic strips
+        // unknown keys, so we surface the typed contract explicitly.
+        publicView.publicResponse = attachedPublicResponse;
+        res.json(publicView);
       }
     } catch (err: any) {
       console.error("[PUBLIC] Error viewing session:", err);
@@ -16598,6 +16496,19 @@ Be specific about content differences, not process details. Do not mention inter
 
       const integrityValid = verifyCertificateIntegrity(cert);
 
+      // Task #816: surface the typed PublicResponse alongside the verify
+      // payload so the verify page can render the new card without a
+      // second authenticated round-trip. Returns null when
+      // PUBLIC_RESPONSE_V2 is OFF — the legacy narration block remains
+      // the source of truth in that case.
+      let certVerifyPublicResponse: import("@shared/canonical-types").PublicResponse | null = null;
+      try {
+        const { buildPublicResponseForSession } = await import("./lib/runtime/output/public-response-for-session");
+        certVerifyPublicResponse = await buildPublicResponseForSession(cert.sessionId);
+      } catch (e) {
+        console.warn(`[CERT-VERIFY] PublicResponse assembly failed for session ${cert.sessionId}:`, e);
+      }
+
       return res.json({
         verified: integrityValid,
         sessionId: cert.sessionId,
@@ -16605,6 +16516,7 @@ Be specific about content differences, not process details. Do not mention inter
         generatedAt: new Date(cert.generatedAt).toISOString(),
         integrityStatus: integrityValid ? "INTACT" : "TAMPERED",
         narration: (cert.publicNarration as unknown[]) ?? [],
+        publicResponse: certVerifyPublicResponse,
       });
     } catch (err: any) {
       console.error("[CERT-VERIFY] Error:", err);
@@ -16628,7 +16540,19 @@ Be specific about content differences, not process details. Do not mention inter
       }
 
       const integrityValid = verifyCertificateIntegrity(cert);
-      return res.json({ ...cert, integrityValid });
+
+      // Task #816: surface the typed PublicResponse on the certificate JSON
+      // so admin tooling and downstream renderers see the new path output
+      // without re-issuing a second request. Null when the flag is OFF.
+      let certPublicResponse: import("@shared/canonical-types").PublicResponse | null = null;
+      try {
+        const { buildPublicResponseForSession } = await import("./lib/runtime/output/public-response-for-session");
+        certPublicResponse = await buildPublicResponseForSession(sessionId);
+      } catch (e) {
+        console.warn(`[CERT-JSON] PublicResponse assembly failed for session ${sessionId}:`, e);
+      }
+
+      return res.json({ ...cert, integrityValid, publicResponse: certPublicResponse });
     } catch (err: any) {
       console.error("[CERT-JSON] Error:", err);
       return res.status(500).json({ message: "Internal server error." });

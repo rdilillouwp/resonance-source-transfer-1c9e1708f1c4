@@ -129,9 +129,18 @@ No production-code defects were uncovered by the suites that required follow-up 
 
 ## Remaining gaps and follow-ups
 
-The validation program is sufficient to flip the flag. Two areas remain visible but out of scope for this task:
+The validation program is sufficient to flip the flag. One area remains visible but out of scope for this task:
 
 1. **Live answerability inputs.** The hostile and hallucination suites simulate `AnswerabilityInputs` rather than computing them from a real run, because the live assessment-layer wiring (grounding ratios, contradiction severity, conclusion stability) is owned by the assessment-orchestrator task. When that lands, the same JSON corpora can be re-run end-to-end without changing the assertions.
-2. **Wire-up regression coverage.** `assemblePublicResponse` is now flag-default-ON, but the public API surface (session fetch, verify, certificate) still needs a contracts-suite test that proves the new path replaces the legacy sanitizer chain in those endpoints. That is owned by the response-card UI / endpoint adapter tasks, not this one.
 
-Both belong in follow-up tasks (see the task agent's follow-up proposals).
+### Rollout note — Task #816 (endpoint adapters wired)
+
+Closed in this rollout: the user-facing endpoints now serve the typed `PublicResponse` from the new path.
+
+- `GET /api/public/session/:id/view` — attaches `publicResponse` (or `null` when the flag is OFF) onto both the admin and public envelopes. The public envelope re-attaches the field after `serializeSessionViewForPublic` so the contract field survives the public serializer's allowlist.
+- `GET /api/certificates/verify/:certificateHash` — adds `publicResponse` to the verify payload so the verify page renders the new card without a second authenticated round-trip.
+- `GET /api/certificates/:sessionId` — admin certificate JSON now includes `publicResponse` alongside the existing certificate body and `integrityValid` flag.
+
+The shared assessment scaffolding (grounding/answerability + shadow-feature emitters) was extracted from the dedicated `/api/sessions/:id/public-response` handler into `server/lib/runtime/output/public-response-for-session.ts`. All four endpoints call this single helper, which short-circuits to `null` when `PUBLIC_RESPONSE_V2` is OFF — preserving the legacy sanitizer-chain output as the fallback.
+
+Regression coverage: `tests/contracts/public-endpoint-leak.test.ts` synthesizes the three endpoint envelopes around assembled `PublicResponse` outputs (using the hostile-suite corpus, both with clean and deliberately polluted shadow inputs) and asserts the JSON-serialized envelopes contain no banned keywords or shadow-feature tokens. The OFF case is also covered: the assembler returns `null` and the envelope carries `publicResponse=null`. 84 / 84 contracts tests pass after this change.
