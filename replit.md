@@ -162,6 +162,13 @@ safety, or missing-core-output blocker forces `withheld`. The
 sessions; only `withheld` returns 403. Tests:
 `tests/unit/publication-state.test.ts`.
 
+Bodies are capped at `PROVIDER_RECEIPT_BODY_CAP_BYTES` (default 64 KiB,
+Task #864) per row so a long Gemini session does not balloon the audit log.
+Bodies above the cap are replaced with a truncation marker
+(`{ truncated: true, originalSize, capBytes, bodySha256 }`); the receipt
+itself is unchanged and the verifier reports those entries as
+`oversize_skipped` rather than failing the run.
+
 ## External Dependencies
 - **Database**: PostgreSQL
 - **AI Providers**: OpenAI GPT, Anthropic Claude, Google Gemini

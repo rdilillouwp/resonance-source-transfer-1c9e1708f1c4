@@ -1,7 +1,64 @@
+import { createHash } from "node:crypto";
 import { storage } from "../../storage";
 import type { PhaseExecutionResult } from "./types";
 import { extractSymbolsFromPhase2Output } from "./symbol-extractor";
 import { assembleOutputBundle } from "./output-bundle-assembler";
+
+// ── Task #864 ─────────────────────────────────────────────────────────────
+// Soft per-body size cap for stored Gemini content-bound response bodies.
+// Bodies under the cap are persisted verbatim and remain independently
+// re-hashable. Bodies above the cap are replaced with a truncation marker
+// that records the original byte size and the cap, plus the receipt's own
+// expected sha256 (which is the receipt itself) so verifier output is
+// self-explanatory. The marker keeps the audit row small without breaking
+// the verifier — it simply reports those entries as "oversize_skipped"
+// rather than failing the run, since the receipt itself remains intact and
+// content-bound.
+//
+// Override via PROVIDER_RECEIPT_BODY_CAP_BYTES (e.g. for tests). Default:
+// 64 KiB, which comfortably covers normal Gemini phase responses and only
+// trips on pathologically large completions.
+export const PROVIDER_RECEIPT_BODY_CAP_BYTES: number = (() => {
+  const raw = process.env.PROVIDER_RECEIPT_BODY_CAP_BYTES;
+  if (typeof raw === "string" && raw.length > 0) {
+    const n = Number(raw);
+    if (Number.isFinite(n) && n > 0) return Math.floor(n);
+  }
+  return 64 * 1024;
+})();
+
+export interface TruncatedReceiptBody {
+  truncated: true;
+  originalSize: number;
+  capBytes: number;
+  bodySha256: string;
+  reason: "oversize";
+}
+
+export type StoredReceiptBody = string | TruncatedReceiptBody;
+
+export function capProviderReceiptBodies(
+  bodies: Record<string, unknown> | undefined | null
+): Record<string, StoredReceiptBody> {
+  const out: Record<string, StoredReceiptBody> = {};
+  if (!bodies || typeof bodies !== "object") return out;
+  for (const [receipt, body] of Object.entries(bodies)) {
+    if (typeof body !== "string") continue;
+    const size = Buffer.byteLength(body, "utf8");
+    if (size <= PROVIDER_RECEIPT_BODY_CAP_BYTES) {
+      out[receipt] = body;
+    } else {
+      out[receipt] = {
+        truncated: true,
+        originalSize: size,
+        capBytes: PROVIDER_RECEIPT_BODY_CAP_BYTES,
+        bodySha256: createHash("sha256").update(body).digest("hex"),
+        reason: "oversize",
+      };
+    }
+  }
+  return out;
+}
 
 export type TelemetryEventType =
   | "module_started"
@@ -155,10 +212,16 @@ export async function logPhaseExecution(
       // rather than a self-asserted hash. Only Gemini receipts surface
       // here; OpenAI/Anthropic receipts are upstream request ids that are
       // self-attesting via the provider's own logs.
-      providerReceiptBodies:
+      // Task #864: cap each persisted body at PROVIDER_RECEIPT_BODY_CAP_BYTES
+      // (default 64 KiB) so a long Gemini session does not balloon the audit
+      // log table. Oversize bodies are replaced with a truncation marker
+      // (originalSize, capBytes, bodySha256). The verifier reports those as
+      // "oversize_skipped" rather than failing the run.
+      providerReceiptBodies: capProviderReceiptBodies(
         result.providerReceiptBodies && typeof result.providerReceiptBodies === "object"
-          ? result.providerReceiptBodies
-          : {},
+          ? (result.providerReceiptBodies as Record<string, unknown>)
+          : {}
+      ),
       hardlockReason: result.hardlockReason,
       // Task #601: per-phase route relevance trace (persisted into canonical audit entry)
       routeCompatibility: result.routeCompatibility,

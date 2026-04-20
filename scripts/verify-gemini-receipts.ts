@@ -72,17 +72,67 @@ interface ReceiptCheck {
   sessionId: number | null;
   phaseId: string | null;
   receipt: string;
-  status: "ok" | "missing_body" | "mismatch" | "malformed_receipt";
+  status: "ok" | "missing_body" | "mismatch" | "malformed_receipt" | "oversize_skipped";
   expectedHex?: string;
   computedHex?: string;
+  originalSize?: number;
+  capBytes?: number;
 }
 
-function verifyOne(receipt: string, body: string | undefined): Omit<ReceiptCheck, "sessionId" | "phaseId"> {
+interface TruncatedBodyMarker {
+  truncated: true;
+  originalSize: number;
+  capBytes: number;
+  bodySha256?: string;
+  reason?: string;
+}
+
+function isTruncatedMarker(v: unknown): v is TruncatedBodyMarker {
+  if (!v || typeof v !== "object") return false;
+  const r = v as Record<string, unknown>;
+  // Strict shape: require the explicit reason tag too, so we don't silently
+  // classify an arbitrary object as a valid truncation marker.
+  return (
+    r.truncated === true &&
+    typeof r.originalSize === "number" &&
+    typeof r.capBytes === "number" &&
+    r.reason === "oversize"
+  );
+}
+
+function verifyOne(
+  receipt: string,
+  body: unknown,
+): Omit<ReceiptCheck, "sessionId" | "phaseId"> {
   const m = receipt.match(/^gemini:resp-sha256:([0-9a-f]{64})$/);
   if (!m) {
     return { receipt, status: "malformed_receipt" };
   }
   const expectedHex = m[1];
+  // Task #864: bodies above the per-row cap are persisted as a truncation
+  // marker rather than the raw bytes. The receipt remains intact and
+  // content-bound, but the body is no longer present so this script cannot
+  // independently re-hash it. Report as oversize_skipped (not a failure).
+  // If the marker carries a bodySha256, sanity-check that it matches the
+  // receipt's hex suffix — a mismatch there indicates a corrupted or
+  // tampered marker and is reported as a real failure.
+  if (isTruncatedMarker(body)) {
+    if (typeof body.bodySha256 === "string" && body.bodySha256 !== expectedHex) {
+      return {
+        receipt,
+        status: "mismatch",
+        expectedHex,
+        computedHex: body.bodySha256,
+      };
+    }
+    return {
+      receipt,
+      status: "oversize_skipped",
+      expectedHex,
+      originalSize: body.originalSize,
+      capBytes: body.capBytes,
+    };
+  }
   if (typeof body !== "string" || body.length === 0) {
     return { receipt, status: "missing_body", expectedHex };
   }
@@ -116,8 +166,7 @@ async function verifySession(sessionId: number): Promise<ReceiptCheck[]> {
       // re-verification path is "ask the provider", not "re-hash the body".
       if (!receipt.startsWith("gemini:resp-sha256:")) continue;
       const bodyRaw = bodies[receipt];
-      const body = typeof bodyRaw === "string" ? bodyRaw : undefined;
-      checks.push({ sessionId, phaseId, ...verifyOne(receipt, body) });
+      checks.push({ sessionId, phaseId, ...verifyOne(receipt, bodyRaw) });
     }
   }
   return checks;
@@ -135,14 +184,21 @@ async function listAllSessionIds(): Promise<number[]> {
   return Array.from(ids).sort((a, b) => a - b);
 }
 
-function summarize(checks: ReceiptCheck[]): { ok: number; failed: number; total: number } {
+function summarize(checks: ReceiptCheck[]): {
+  ok: number;
+  failed: number;
+  oversize: number;
+  total: number;
+} {
   let ok = 0;
   let failed = 0;
+  let oversize = 0;
   for (const c of checks) {
     if (c.status === "ok") ok++;
+    else if (c.status === "oversize_skipped") oversize++;
     else failed++;
   }
-  return { ok, failed, total: checks.length };
+  return { ok, failed, oversize, total: checks.length };
 }
 
 function printChecks(checks: ReceiptCheck[]): void {
@@ -150,6 +206,13 @@ function printChecks(checks: ReceiptCheck[]): void {
     const loc = c.sessionId !== null ? `session=${c.sessionId} phase=${c.phaseId ?? "?"}` : "(no session)";
     if (c.status === "ok") {
       console.log(`OK    ${loc} receipt=${c.receipt}`);
+    } else if (c.status === "oversize_skipped") {
+      // Task #864: body exceeded the per-row storage cap and was replaced
+      // with a truncation marker. Receipt itself is intact; the body just
+      // is not present to re-hash. Reported, but does not fail the run.
+      console.log(
+        `SKIP  ${loc} receipt=${c.receipt} reason=oversize_skipped originalSize=${c.originalSize}B cap=${c.capBytes}B (body truncated for storage; receipt unchanged but not independently re-hashable from this row)`,
+      );
     } else if (c.status === "missing_body") {
       console.log(`FAIL  ${loc} receipt=${c.receipt} reason=missing_body (no providerReceiptBodies entry — not independently verifiable)`);
     } else if (c.status === "mismatch") {
@@ -177,7 +240,9 @@ async function main(): Promise<void> {
   }
   printChecks(allChecks);
   const sum = summarize(allChecks);
-  console.log(`# Summary: ${sum.ok}/${sum.total} ok, ${sum.failed} failed`);
+  console.log(
+    `# Summary: ${sum.ok}/${sum.total} ok, ${sum.failed} failed, ${sum.oversize} oversize_skipped`,
+  );
   if (sum.total === 0) {
     console.log(
       "# Note: no Gemini content-bound receipts were found. This is expected if the session(s) ran on OpenAI/Anthropic only, or on Gemini calls that returned an x-goog-request-id header (in which case the receipt is `gemini:req:<id>` and is verified via Google's own logs, not by re-hashing).",

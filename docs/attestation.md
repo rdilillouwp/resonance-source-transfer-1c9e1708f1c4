@@ -44,9 +44,33 @@ For every phase audit entry on the target session(s), the script:
    `details.providerReceiptBodies[receipt]`.
 3. Computes `sha256(body)` and compares the lowercase hex digest against
    the hex suffix recorded in the receipt.
-4. Reports `OK` when the digests match, or one of `missing_body` /
-   `mismatch` / `malformed_receipt` when they do not. The exit code is `0`
-   only when every checked receipt verifies.
+4. Reports `OK` when the digests match, `SKIP` (`oversize_skipped`) when
+   the body was above the per-row storage cap and replaced with a
+   truncation marker, or one of `missing_body` / `mismatch` /
+   `malformed_receipt` when verification fails. The exit code is `0` when
+   every checked receipt either verifies or is `oversize_skipped`; `1` if
+   any non-skipped failure is reported.
+
+## Body size cap (Task #864)
+
+To keep the audit log table from growing unboundedly on long Gemini
+sessions, persisted bodies are capped at `PROVIDER_RECEIPT_BODY_CAP_BYTES`
+(default `65536`, i.e. 64 KiB) per row. Bodies above the cap are stored as
+a small marker object instead of the raw bytes:
+
+    {
+      "truncated": true,
+      "originalSize": <bytes>,
+      "capBytes": <bytes>,
+      "bodySha256": "<sha256 of the original body, hex>",
+      "reason": "oversize"
+    }
+
+The `bodySha256` field equals the hex suffix of the receipt
+(`gemini:resp-sha256:<hex>`), so even though the raw bytes are no longer
+present on the row, the hash chain is intact. The verifier reports such
+entries as `oversize_skipped` and does not fail the run. Override the cap
+via the `PROVIDER_RECEIPT_BODY_CAP_BYTES` environment variable.
 
 To re-implement the check by hand against a single receipt:
 
