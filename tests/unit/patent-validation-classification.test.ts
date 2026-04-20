@@ -102,7 +102,7 @@ describe("patent validation classification", () => {
     const r = classifyPromptResult({
       prompt: basePrompt(),
       artifact: baseArtifact({
-        real_call: { provider: "unknown", model: null, real_call: false, request_count: 0, token_cost_proxy: null, attestation_source: "none" },
+        real_call: { provider: "unknown", model: null, real_call: false, request_count: 0, token_cost_proxy: null, attestation_source: "none", provider_receipts: [], provider_receipts_by_action: {} },
       }),
     });
     expect(r.classification).toBe("ENV-INCAPABLE");
