@@ -2434,6 +2434,24 @@ export class DatabaseStorage implements IStorage {
       .where(eq(sessions.id, sessionId));
   }
 
+  // Task #854: persist publication-state columns explicitly so client surfaces
+  // never have to infer publication outcome from a tuple of legacy flags.
+  async updateSessionPublicationState(sessionId: number, fields: {
+    publicationState: string;
+    publicationReasonCode: string;
+    r6OutcomeReason: string | null;
+    synthValidationState: string;
+  }): Promise<void> {
+    await db.update(sessions)
+      .set({
+        publicationState: fields.publicationState,
+        publicationReasonCode: fields.publicationReasonCode,
+        r6OutcomeReason: fields.r6OutcomeReason,
+        synthValidationState: fields.synthValidationState,
+      })
+      .where(eq(sessions.id, sessionId));
+  }
+
   async updateSessionExecutionPath(sessionId: number, executionPath: string): Promise<void> {
     await db.update(sessions)
       .set({ executionPath })

@@ -58,17 +58,13 @@
 
 import type { DecisionState } from "./decision-state";
 
-/** R6 canonical field names — must match `CERTIFICATE_FIELD_VALIDATORS`. */
-export const CERTIFICATE_REQUIRED_FIELD_KEYS = [
-  "decision",
-  "primary_risk",
-  "why",
-  "reversal_condition",
-  "next_action",
-  "confidence",
-] as const;
-
-export type CertificateRequiredFieldKey = (typeof CERTIFICATE_REQUIRED_FIELD_KEYS)[number];
+/** R6 canonical field names — re-exported from the shared publication
+ *  contract (Task #854) so the synthesizer projection, R6 referee, and
+ *  publication-state engine all read from a single source of truth. */
+export {
+  CERTIFICATE_REQUIRED_FIELD_KEYS,
+  type CertificateRequiredFieldKey,
+} from "../../../shared/publication-contract";
 
 export type CertificateRequiredFieldsMap = {
   decision: string;

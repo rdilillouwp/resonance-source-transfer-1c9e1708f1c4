@@ -1,0 +1,161 @@
+// Task #854: Publication-state engine + locked trust copy tests.
+
+import { describe, it, expect } from "vitest";
+import {
+  decidePublicationState,
+  renderAdvisoryPayload,
+} from "../../server/lib/runtime/publication-state";
+import {
+  PUBLICATION_TRUST_COPY,
+  assertNoOperatorLanguage,
+  CERTIFICATE_REQUIRED_FIELD_KEYS,
+} from "../../shared/publication-contract";
+
+const SUBSTANTIVE_OUTPUT =
+  "Walk away from this deal. The capital stack tightens cash-flow coverage below 1.10x in years 1–3 and the lender's reset is unforgiving on a soft rent year. " +
+  "Recommended action: send a polite pass note today, then revisit in Q3 if the seller resets pricing.".repeat(2);
+
+const FULL_FIELDS = {
+  decision: "walk_away",
+  primary_risk: "DSCR < 1.10x in years 1-3",
+  why: "Capital-stack stress test fails",
+  reversal_condition: "Seller cuts price by 8%+",
+  next_action: "Send pass note today",
+  confidence: 0.78,
+};
+
+describe("decidePublicationState (Task #854)", () => {
+  it("certifies a clean run with no blocking rules", () => {
+    const d = decidePublicationState({
+      refereeBlockingRules: [],
+      adesBlocked: false,
+      structuralFailure: false,
+      infrastructureFailed: false,
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      certificateFields: FULL_FIELDS,
+    });
+    expect(d.state).toBe("certified");
+    expect(d.advisoryEligible).toBe(false);
+    expect(d.reasonCode).toBe("CERTIFIED");
+    expect(d.synthValidationState).toBe("passed");
+  });
+
+  it("releases as advisory when ONLY R6 is blocking, core fields present, and output is intact", () => {
+    // Advisory release requires core decision fields (decision/why/next_action)
+    // present — only the optional projection fields may be missing.
+    const d = decidePublicationState({
+      refereeBlockingRules: ["R6_CERTIFICATE_PRECONDITION_VIOLATION"],
+      adesBlocked: false,
+      structuralFailure: false,
+      infrastructureFailed: false,
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      certificateFields: {
+        decision: "walk_away",
+        why: "Capital-stack stress test fails",
+        next_action: "Send pass note today",
+      },
+    });
+    expect(d.state).toBe("advisory");
+    expect(d.advisoryEligible).toBe(true);
+    expect(d.reasonCode).toBe("ADVISORY_R6_FIELD_PROJECTION_GAP");
+    expect(d.synthValidationState).toBe("field_projection_gap");
+    expect(d.missingCertificateFields.length).toBeGreaterThan(0);
+    expect(d.missingCertificateFields.length).toBeLessThan(
+      CERTIFICATE_REQUIRED_FIELD_KEYS.length,
+    );
+  });
+
+  it("withholds (not advisory) when R6-only but core decision fields are missing", () => {
+    const d = decidePublicationState({
+      refereeBlockingRules: ["R6_CERTIFICATE_PRECONDITION_VIOLATION"],
+      adesBlocked: false,
+      structuralFailure: false,
+      infrastructureFailed: false,
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      certificateFields: { decision: "walk_away" },
+    });
+    expect(d.state).toBe("withheld");
+    expect(d.advisoryEligible).toBe(false);
+    expect(d.reasonCode).toBe("WITHHELD_MISSING_CORE_OUTPUT");
+    expect(d.synthValidationState).toBe("core_fields_missing");
+  });
+
+  it("withholds when R6 is accompanied by another blocker", () => {
+    const d = decidePublicationState({
+      refereeBlockingRules: [
+        "R6_CERTIFICATE_PRECONDITION_VIOLATION",
+        "R2_DOMINANT_CONSTRAINT_INVERSION",
+      ],
+      adesBlocked: false,
+      structuralFailure: false,
+      infrastructureFailed: false,
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      certificateFields: FULL_FIELDS,
+    });
+    expect(d.state).toBe("withheld");
+    expect(d.advisoryEligible).toBe(false);
+    expect(d.reasonCode).toBe("WITHHELD_CROSS_PHASE_CONTRADICTION");
+  });
+
+  it("withholds when ADES blocks even if only R6 is in referee list", () => {
+    const d = decidePublicationState({
+      refereeBlockingRules: ["R6_CERTIFICATE_PRECONDITION_VIOLATION"],
+      adesBlocked: true,
+      structuralFailure: false,
+      infrastructureFailed: false,
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      certificateFields: FULL_FIELDS,
+    });
+    expect(d.state).toBe("withheld");
+    expect(d.reasonCode).toBe("WITHHELD_DECISION_ENFORCEMENT");
+  });
+
+  it("withholds when synthesized output is missing/short", () => {
+    const d = decidePublicationState({
+      refereeBlockingRules: ["R6_CERTIFICATE_PRECONDITION_VIOLATION"],
+      adesBlocked: false,
+      structuralFailure: false,
+      infrastructureFailed: false,
+      synthesizedOutput: "too short",
+      certificateFields: FULL_FIELDS,
+    });
+    expect(d.state).toBe("withheld");
+    expect(d.reasonCode).toBe("WITHHELD_MISSING_CORE_OUTPUT");
+  });
+
+  it("withholds on infrastructure failure regardless of inputs", () => {
+    const d = decidePublicationState({
+      refereeBlockingRules: [],
+      adesBlocked: false,
+      structuralFailure: false,
+      infrastructureFailed: true,
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      certificateFields: FULL_FIELDS,
+    });
+    expect(d.state).toBe("withheld");
+    expect(d.reasonCode).toBe("WITHHELD_INFRASTRUCTURE");
+  });
+
+  it("renders an advisory payload with locked header and footer", () => {
+    const payload = renderAdvisoryPayload(SUBSTANTIVE_OUTPUT);
+    expect(payload).toContain(PUBLICATION_TRUST_COPY.advisory.header);
+    expect(payload).toContain(PUBLICATION_TRUST_COPY.advisory.footer);
+    expect(payload).toContain("Walk away from this deal");
+  });
+});
+
+describe("locked user-facing trust copy (Task #854 §13)", () => {
+  it("never contains banned operator language", () => {
+    for (const [, copy] of Object.entries(PUBLICATION_TRUST_COPY)) {
+      for (const [, text] of Object.entries(copy)) {
+        expect(() => assertNoOperatorLanguage(text as string)).not.toThrow();
+      }
+    }
+  });
+
+  it("rejects banned words via the guard", () => {
+    expect(() => assertNoOperatorLanguage("a system error occurred")).toThrow();
+    expect(() => assertNoOperatorLanguage("invalid schema")).toThrow();
+    expect(() => assertNoOperatorLanguage("everything passed")).not.toThrow();
+  });
+});

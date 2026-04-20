@@ -15722,8 +15722,35 @@ Be specific about content differences, not process details. Do not mention inter
         || aiForView.terminalClass === "FAILED_PHASE_GATE"
         || aiForView.terminalClass === "FAILED_INTEGRITY_GATE"
       );
-      if (!viewableStatuses.includes(session.status as string) && !isHardWithheldFailed) {
-        return res.status(403).json({ message: "Session is still in progress" });
+      // Task #854: publication_state is the SOURCE OF TRUTH for the viewer
+      // boundary when present.
+      //   - "certified" / "advisory" → always allow
+      //   - "withheld"               → always deny (with operator reason code)
+      // The legacy status-based check is consulted only when publication_state
+      // is unset (older rows that predate the publication-state engine).
+      const explicitPublicationState: string | null =
+        session.publicationState
+        ?? (typeof aiForView.publicationState === "string" ? aiForView.publicationState : null);
+      const explicitPublicationReason: string | null =
+        session.publicationReasonCode
+        ?? (typeof aiForView.publicationReasonCode === "string" ? aiForView.publicationReasonCode : null);
+      if (explicitPublicationState === "withheld") {
+        return res.status(403).json({
+          message: "Analysis was held back",
+          publicationState: "withheld",
+          publicationReasonCode: explicitPublicationReason,
+        });
+      }
+      if (explicitPublicationState !== "certified" && explicitPublicationState !== "advisory") {
+        // Fall back to legacy status check for sessions that don't yet have
+        // an explicit publication_state.
+        if (!viewableStatuses.includes(session.status as string) && !isHardWithheldFailed) {
+          return res.status(403).json({
+            message: "Session is still in progress",
+            publicationState: explicitPublicationState,
+            publicationReasonCode: explicitPublicationReason,
+          });
+        }
       }
 
       const phaseExecutions = await storage.getPhaseExecutions(sessionId);

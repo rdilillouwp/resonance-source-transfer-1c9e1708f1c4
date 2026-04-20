@@ -144,6 +144,24 @@ the recorded receipt. See `docs/attestation.md` for the full procedure and
 run `npx tsx scripts/verify-gemini-receipts.ts --session <id>` to perform
 the re-verification end-to-end against the live audit log.
 
+## Publication Gate (Task #854)
+
+The publication outcome of every finalized session is now an explicit
+state — `certified` / `advisory` / `withheld` — persisted on the session
+row (`publication_state`, `publication_reason_code`, `r6_outcome_reason`,
+`synth_validation_state`) instead of being inferred from a tuple of legacy
+status flags. The decision is computed once by `decidePublicationState()` in
+`server/lib/runtime/publication-state.ts` from the cross-phase referee
+result, the synthesized output, and the certificate-field projection.
+Single source of truth for the field-key set and locked user-facing trust
+copy lives in `shared/publication-contract.ts`. The advisory release path
+fires iff R6 (certificate field projection) is the SOLE blocker and the
+synthesized output is substantive — any contradiction, decision-enforcement,
+safety, or missing-core-output blocker forces `withheld`. The
+`/api/public/session/:id/view` endpoint releases certified and advisory
+sessions; only `withheld` returns 403. Tests:
+`tests/unit/publication-state.test.ts`.
+
 ## External Dependencies
 - **Database**: PostgreSQL
 - **AI Providers**: OpenAI GPT, Anthropic Claude, Google Gemini

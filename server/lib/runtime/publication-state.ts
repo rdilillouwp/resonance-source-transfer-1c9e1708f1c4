@@ -1,0 +1,192 @@
+// Task #854: Publication state engine.
+//
+// Decides — purely from already-resolved inputs — whether a finalized
+// session should publish as `certified`, `advisory`, or `withheld`, and
+// renders the user-visible payload for the advisory release path.
+//
+// The advisory eligibility predicate is intentionally strict (Task #854 §4):
+// only fires when the SOLE blocking condition is the R6 certificate
+// field-projection check (i.e. the analytical output is intact, but the
+// referee couldn't confirm one or more required certificate fields). Any
+// contradiction, decision-enforcement, safety, or missing-core-output
+// blocker forces `withheld`.
+
+import {
+  CERTIFICATE_REQUIRED_FIELD_KEYS,
+  PUBLICATION_TRUST_COPY,
+  type CertificateRequiredFieldKey,
+  type PublicationReasonCode,
+  type PublicationState,
+  type SynthValidationState,
+} from "../../../shared/publication-contract";
+
+const R6_RULE_ID = "R6_CERTIFICATE_PRECONDITION_VIOLATION";
+
+export interface PublicationDecisionInput {
+  /** Blocking rule ids reported by the cross-phase referee (may be empty). */
+  refereeBlockingRules: string[] | null | undefined;
+  /** True when the Absolute Decision Enforcer issued a hard withhold. */
+  adesBlocked: boolean;
+  /** True when the delivery gate detected a structural failure unrelated to R6. */
+  structuralFailure: boolean;
+  /** True when this run experienced an infrastructure-level failure. */
+  infrastructureFailed: boolean;
+  /** Synthesizer output as it currently stands on the session. */
+  synthesizedOutput: string | null | undefined;
+  /** Certificate field projection (DecisionState → required fields), if any. */
+  certificateFields:
+    | Partial<Record<CertificateRequiredFieldKey, unknown>>
+    | null
+    | undefined;
+}
+
+export interface PublicationDecision {
+  state: PublicationState;
+  reasonCode: PublicationReasonCode;
+  /** True iff the advisory release path was chosen. */
+  advisoryEligible: boolean;
+  synthValidationState: SynthValidationState;
+  missingCertificateFields: CertificateRequiredFieldKey[];
+  rationale: string;
+}
+
+const MIN_SUBSTANTIVE_OUTPUT_LEN = 200;
+
+function isSubstantiveOutput(s: string | null | undefined): boolean {
+  if (!s || typeof s !== "string") return false;
+  return s.trim().length >= MIN_SUBSTANTIVE_OUTPUT_LEN;
+}
+
+/** Task #854 §4: advisory release REQUIRES the three core decision fields
+ *  to be present and non-empty. A missing decision/why/next_action means
+ *  the analytical core is itself incomplete and we MUST withhold rather
+ *  than ship guidance. Other fields (primary_risk, reversal_condition,
+ *  confidence) may be missing — that is exactly the field-projection gap
+ *  the advisory path is for. */
+const CORE_FIELDS_REQUIRED_FOR_ADVISORY: CertificateRequiredFieldKey[] = [
+  "decision",
+  "why",
+  "next_action",
+];
+
+function hasCoreDecisionFields(
+  fields: PublicationDecisionInput["certificateFields"],
+): boolean {
+  if (!fields) return false;
+  for (const key of CORE_FIELDS_REQUIRED_FOR_ADVISORY) {
+    const v = (fields as Record<string, unknown>)[key];
+    if (v === undefined || v === null) return false;
+    if (typeof v === "string" && v.trim().length === 0) return false;
+  }
+  return true;
+}
+
+function listMissingFields(
+  fields: PublicationDecisionInput["certificateFields"],
+): CertificateRequiredFieldKey[] {
+  const missing: CertificateRequiredFieldKey[] = [];
+  for (const key of CERTIFICATE_REQUIRED_FIELD_KEYS) {
+    const v = fields ? (fields as Record<string, unknown>)[key] : undefined;
+    if (v === undefined || v === null) {
+      missing.push(key);
+      continue;
+    }
+    if (typeof v === "string" && v.trim().length === 0) missing.push(key);
+  }
+  return missing;
+}
+
+export function decidePublicationState(
+  input: PublicationDecisionInput,
+): PublicationDecision {
+  const blocking = (input.refereeBlockingRules ?? []).filter(
+    (r): r is string => typeof r === "string" && r.length > 0,
+  );
+
+  if (input.infrastructureFailed) {
+    return {
+      state: "withheld",
+      reasonCode: "WITHHELD_INFRASTRUCTURE",
+      advisoryEligible: false,
+      synthValidationState: "not_evaluated",
+      missingCertificateFields: [],
+      rationale: "Infrastructure-level failure prevented release.",
+    };
+  }
+
+  if (!isSubstantiveOutput(input.synthesizedOutput)) {
+    return {
+      state: "withheld",
+      reasonCode: "WITHHELD_MISSING_CORE_OUTPUT",
+      advisoryEligible: false,
+      synthValidationState: "not_evaluated",
+      missingCertificateFields: listMissingFields(input.certificateFields),
+      rationale: "No substantive synthesized output available to release.",
+    };
+  }
+
+  if (input.adesBlocked) {
+    return {
+      state: "withheld",
+      reasonCode: "WITHHELD_DECISION_ENFORCEMENT",
+      advisoryEligible: false,
+      synthValidationState: "not_evaluated",
+      missingCertificateFields: listMissingFields(input.certificateFields),
+      rationale: "Decision-enforcement layer required a hold.",
+    };
+  }
+
+  const nonR6Blockers = blocking.filter((r) => r !== R6_RULE_ID);
+
+  if (nonR6Blockers.length > 0 || input.structuralFailure) {
+    return {
+      state: "withheld",
+      reasonCode: "WITHHELD_CROSS_PHASE_CONTRADICTION",
+      advisoryEligible: false,
+      synthValidationState: "not_evaluated",
+      missingCertificateFields: listMissingFields(input.certificateFields),
+      rationale:
+        nonR6Blockers.length > 0
+          ? `Cross-phase blockers present beyond field projection: ${nonR6Blockers.join(", ")}.`
+          : "Structural delivery condition not met.",
+    };
+  }
+
+  if (blocking.length === 1 && blocking[0] === R6_RULE_ID) {
+    if (!hasCoreDecisionFields(input.certificateFields)) {
+      return {
+        state: "withheld",
+        reasonCode: "WITHHELD_MISSING_CORE_OUTPUT",
+        advisoryEligible: false,
+        synthValidationState: "core_fields_missing",
+        missingCertificateFields: listMissingFields(input.certificateFields),
+        rationale:
+          "Core decision fields (decision/why/next_action) missing — advisory release not eligible.",
+      };
+    }
+    return {
+      state: "advisory",
+      reasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+      advisoryEligible: true,
+      synthValidationState: "field_projection_gap",
+      missingCertificateFields: listMissingFields(input.certificateFields),
+      rationale:
+        "Synthesized analysis intact; only the certificate field projection could not be confirmed.",
+    };
+  }
+
+  return {
+    state: "certified",
+    reasonCode: "CERTIFIED",
+    advisoryEligible: false,
+    synthValidationState: "passed",
+    missingCertificateFields: [],
+    rationale: "All publication checks passed.",
+  };
+}
+
+/** Render the user-visible payload for an advisory release. */
+export function renderAdvisoryPayload(synthesizedOutput: string): string {
+  const c = PUBLICATION_TRUST_COPY.advisory;
+  return `> ${c.header}\n\n${synthesizedOutput.trim()}\n\n---\n\n${c.footer}`;
+}

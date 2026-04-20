@@ -2617,6 +2617,11 @@ Return ONLY the question text, nothing else.`,
   // Any failure inside the referee is non-fatal: delivery proceeds.
   let crossPhaseWithholdReason: string | null = null;
   let crossPhaseHeldOutputMessage: string | null = null;
+  // Task #854: Publication-state decision computed once after the referee
+  // runs and consumed by the delivery branches below. Default = certified
+  // until the referee or downstream check forces otherwise.
+  let publicationDecision: import("./publication-state").PublicationDecision | null = null;
+  let publicationDecisionRefereeBlockers: string[] = [];
   try {
     // ── Task #849: hydrate `certificateRequiredFields` from the canonical
     // `decisionState` BEFORE the referee snapshot is built.
@@ -2750,6 +2755,13 @@ Return ONLY the question text, nothing else.`,
         : refereeOutcome.firings.filter(f => f.disposition === "escalated").map(f => f.ruleId).join(", ");
       crossPhaseWithholdReason = `cross-phase contradiction (${ruleIds}) — ${refereeMod.CROSS_PHASE_CONTRADICTION_WITHHOLD}`;
       console.error(`[CROSS-PHASE-REFEREE] Session ${sessionId}: HOLD — ${crossPhaseWithholdReason}`);
+
+      // ── Task #854: stash the referee's blocking rule ids so the gate-fail
+      // branch below can compute the publication-state decision with the
+      // FULL set of blocker signals (referee + ADES + structural + infra).
+      publicationDecisionRefereeBlockers = refereeOutcome.action.kind === "withhold"
+        ? refereeOutcome.action.blockingVerdicts.map(v => v.ruleId)
+        : refereeOutcome.firings.filter(f => f.disposition === "escalated").map(f => f.ruleId);
     }
   } catch (refereeErr) {
     console.error(
@@ -2799,7 +2811,102 @@ Return ONLY the question text, nothing else.`,
     // Task #835 §J: when the cross-phase referee held the session, render the
     // structured held-output message as the user-visible payload (in place of
     // the generic withhold message produced by the resolver).
-    const gateFailResolved = crossPhaseHeldOutputMessage
+    //
+    // Task #854: if the publication-state engine flagged this as advisory-
+    // eligible (R6 was the SOLE blocker and the synthesized output is
+    // substantive), release the synthesized output with locked advisory
+    // copy instead of the held-output stub. This is the single advisory
+    // release path.
+    // Task #854: compute the publication-state decision now with the FULL
+    // set of blocker signals: referee blockers + ADES + structural failure
+    // type + infra failure marker. This is the sole place advisory release
+    // can be granted.
+    try {
+      const { decidePublicationState } = await import("./publication-state");
+      const adesBlockedNow = !!(adesResult && (!adesResult.passed || adesResult.hardFailCap));
+      const isInfraFailure = !!deliveryGateResult.structuralFailureReason
+        && /infrastructure/i.test(deliveryGateResult.structuralFailureReason);
+      // Structural failure means a non-R6 structural reason. The referee's
+      // R6 hold is itself routed through the gate as a structural fail; we
+      // tell the publication engine "no extra structural failure" only when
+      // the referee's R6 was the sole reason.
+      const refereeOnlyR6 = publicationDecisionRefereeBlockers.length === 1
+        && publicationDecisionRefereeBlockers[0] === "R6_CERTIFICATE_PRECONDITION_VIOLATION";
+      const structuralFailureBeyondR6 = !refereeOnlyR6 && !isInfraFailure;
+      publicationDecision = decidePublicationState({
+        refereeBlockingRules: publicationDecisionRefereeBlockers,
+        adesBlocked: adesBlockedNow,
+        structuralFailure: structuralFailureBeyondR6,
+        infrastructureFailed: isInfraFailure,
+        synthesizedOutput: deliverySession?.synthesizedOutput ?? null,
+        certificateFields: (deliveryAI.certificateRequiredFields as Record<string, unknown> | undefined) ?? null,
+      });
+      console.log(`[TASK854] Session ${sessionId}: publication-decision computed — state=${publicationDecision.state}, reason=${publicationDecision.reasonCode}, adesBlocked=${adesBlockedNow}, infra=${isInfraFailure}, structuralBeyondR6=${structuralFailureBeyondR6}`);
+    } catch (decideErr) {
+      // Fail closed on decision error: treat as non-advisory withhold.
+      console.error(`[TASK854] Session ${sessionId}: publication-state decision failed — failing closed to withheld:`,
+        decideErr instanceof Error ? decideErr.message : String(decideErr));
+      publicationDecision = null;
+    }
+    const advisoryEligibleNow = !!publicationDecision?.advisoryEligible
+      && typeof deliverySession?.synthesizedOutput === "string"
+      && (deliverySession.synthesizedOutput as string).trim().length > 0;
+    // ── Task #854 atomicity: persist publication-state columns FIRST as the
+    // source of truth. ONLY after that write succeeds do we render and bind
+    // the advisory payload into the delivered final-public-answer envelope.
+    // If column persistence fails we cancel the advisory release entirely
+    // so the user never sees guidance whose publication state we couldn't
+    // durably record — and the held-output stub is delivered instead.
+    let atomicPublicationCommitted = false;
+    {
+      const finalState = advisoryEligibleNow ? "advisory" : (publicationDecision?.state ?? "withheld");
+      const finalReason = advisoryEligibleNow
+        ? "ADVISORY_R6_FIELD_PROJECTION_GAP"
+        : (publicationDecision?.reasonCode ?? "WITHHELD_OTHER");
+      const finalSynthState = advisoryEligibleNow
+        ? "field_projection_gap"
+        : (publicationDecision?.synthValidationState ?? "not_evaluated");
+      try {
+        await storage.updateSessionPublicationState(sessionId, {
+          publicationState: finalState,
+          publicationReasonCode: finalReason,
+          r6OutcomeReason: publicationDecision?.rationale ?? null,
+          synthValidationState: finalSynthState,
+        });
+        atomicPublicationCommitted = true;
+      } catch (psErr) {
+        console.error(`[TASK854] Session ${sessionId}: ATOMIC publication-state column write FAILED — demoting to withheld:`,
+          psErr instanceof Error ? psErr.message : String(psErr));
+        if (advisoryEligibleNow) {
+          publicationDecision = {
+            state: "withheld",
+            reasonCode: "WITHHELD_OTHER",
+            advisoryEligible: false,
+            synthValidationState: "not_evaluated",
+            missingCertificateFields: publicationDecision?.missingCertificateFields ?? [],
+            rationale: "Publication-state persistence unavailable — demoted to withhold.",
+          };
+        }
+      }
+    }
+    const advisoryDelivered = advisoryEligibleNow && atomicPublicationCommitted;
+    let advisoryReleasePayload: string | null = null;
+    if (advisoryDelivered) {
+      const { renderAdvisoryPayload } = await import("./publication-state");
+      advisoryReleasePayload = renderAdvisoryPayload(deliverySession!.synthesizedOutput as string);
+      console.log(`[TASK854] Session ${sessionId}: releasing as ADVISORY — reason=${publicationDecision?.reasonCode}, missingFields=${publicationDecision?.missingCertificateFields.join(",")}`);
+    }
+    // gateFailResolved is built AFTER the atomic decision so the delivered
+    // final-public-answer can never be the advisory payload while the
+    // publication-state row says "withheld". Either both happen or neither.
+    const gateFailResolved = advisoryReleasePayload
+      ? {
+          finalPublicAnswer: advisoryReleasePayload,
+          finalPublicAnswerSource: "cross_phase_referee_held_output" satisfies FinalPublicAnswerSource,
+          resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
+          resolverReasons: ["task854_advisory_release"] as string[],
+        }
+      : crossPhaseHeldOutputMessage
       ? {
           finalPublicAnswer: crossPhaseHeldOutputMessage,
           finalPublicAnswerSource: "cross_phase_referee_held_output" satisfies FinalPublicAnswerSource,
@@ -2813,7 +2920,7 @@ Return ONLY the question text, nothing else.`,
           routeProfile: (deliveryAI.routeProfile as string | null) || (deliverySession?.routeProfile as string | null) || null,
         });
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
-      deliveryState: "failed_structural",
+      deliveryState: advisoryDelivered ? "delivered_advisory" : "failed_structural",
       deliveryGateFailureReason: deliveryGateResult.structuralFailureReason,
       deliveryGateCheckedAt: Date.now(),
       finalPublicAnswer: gateFailResolved.finalPublicAnswer,
@@ -2826,16 +2933,32 @@ Return ONLY the question text, nothing else.`,
         finalPublicAnswerSource: gateFailResolved.finalPublicAnswerSource,
         resolvedAt: new Date().toISOString(),
       },
+      // Task #854: mirror publication-state fields into the AI envelope so
+      // admin/legacy surfaces can read them too. Authoritative copies were
+      // already written to the dedicated session columns above (atomic).
+      publicationState: advisoryDelivered ? "advisory" : (publicationDecision?.state ?? "withheld"),
+      publicationReasonCode: advisoryDelivered
+        ? "ADVISORY_R6_FIELD_PROJECTION_GAP"
+        : (publicationDecision?.reasonCode ?? "WITHHELD_OTHER"),
+      r6OutcomeReason: publicationDecision?.rationale ?? null,
+      synthValidationState: advisoryDelivered ? "field_projection_gap" : (publicationDecision?.synthValidationState ?? "not_evaluated"),
     });
     await writeCanonicalTerminalStatus({
       sessionId,
-      reason: "infrastructure_failure",
-      inputs: { hasDeliverable: false, hardWithheld: false, certificationBlocked: false, infrastructureFailed: true },
+      reason: advisoryDelivered ? "certification_block" : "infrastructure_failure",
+      inputs: advisoryDelivered
+        ? { hasDeliverable: true, hardWithheld: false, certificationBlocked: true, infrastructureFailed: false }
+        : { hasDeliverable: false, hardWithheld: false, certificationBlocked: false, infrastructureFailed: true },
       storage,
     });
-    await logSessionEvent(sessionId, "delivery_gate_failed_structural", {
+    await logSessionEvent(sessionId, advisoryDelivered ? "publication_advisory_release" : "delivery_gate_failed_structural", {
       reason: deliveryGateResult.structuralFailureReason,
       warnings: deliveryGateResult.warnings,
+      publicationState: advisoryDelivered ? "advisory" : (publicationDecision?.state ?? "withheld"),
+      publicationReasonCode: advisoryDelivered
+        ? "ADVISORY_R6_FIELD_PROJECTION_GAP"
+        : (publicationDecision?.reasonCode ?? "WITHHELD_OTHER"),
+      missingCertificateFields: publicationDecision?.missingCertificateFields ?? [],
     });
     clearRunIntegrity(sessionId);
 
@@ -2973,6 +3096,46 @@ Return ONLY the question text, nothing else.`,
   // the withhold message. This propagates to normalizeOutputStatus() → frontend.
   if (resolvedAnswer.finalPublicAnswerSource === "withhold_message") {
     await storage.updateSessionFinalizationStatus(sessionId, "certified", "withheld", resolverFiredIntegrityGate ? "Answer withheld — FAILED_INTEGRITY_GATE" : "Answer withheld by final-answer-resolver (no valid candidate)");
+  }
+
+  // Task #854: persist publication-state on the certified delivery path.
+  // - Resolver-side withhold (post-gate) → withheld
+  // - Otherwise → certified (clean delivery path)
+  try {
+    const certifiedNow = resolvedAnswer.finalPublicAnswerSource !== "withhold_message"
+      && !resolverFiredIntegrityGate;
+    if (certifiedNow) {
+      await storage.updateSessionPublicationState(sessionId, {
+        publicationState: "certified",
+        publicationReasonCode: "CERTIFIED",
+        r6OutcomeReason: null,
+        synthValidationState: "passed",
+      });
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        publicationState: "certified",
+        publicationReasonCode: "CERTIFIED",
+        synthValidationState: "passed",
+      });
+    } else {
+      await storage.updateSessionPublicationState(sessionId, {
+        publicationState: "withheld",
+        publicationReasonCode: resolverFiredIntegrityGate
+          ? "WITHHELD_MISSING_CORE_OUTPUT"
+          : "WITHHELD_OTHER",
+        r6OutcomeReason: null,
+        synthValidationState: "not_evaluated",
+      });
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        publicationState: "withheld",
+        publicationReasonCode: resolverFiredIntegrityGate
+          ? "WITHHELD_MISSING_CORE_OUTPUT"
+          : "WITHHELD_OTHER",
+        synthValidationState: "not_evaluated",
+      });
+    }
+  } catch (psErr) {
+    console.warn(`[TASK854] Session ${sessionId}: certified-path publication-state persist failed (non-fatal):`,
+      psErr instanceof Error ? psErr.message : String(psErr));
   }
 
   // Task #650: Timing lock step 2: write snapshotStatus="pending" AFTER delivery write, BEFORE session status update

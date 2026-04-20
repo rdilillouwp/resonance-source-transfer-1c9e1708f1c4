@@ -126,6 +126,14 @@ export const sessions = pgTable("sessions", {
   // exposes this session to logged-out users. Default is true (opt-in by default
   // for an invite-only product), but the user can flip it per session and via the
   // account-wide default below. Sensitive fields are gated separately.
+  // Task #854: Publication-gate state model (certified/advisory/withheld).
+  // Persisted explicitly so client surfaces never have to infer it from a
+  // tuple of legacy status flags. publicationReasonCode + r6OutcomeReason +
+  // synthValidationState capture the operator-facing audit trail.
+  publicationState: text("publication_state"),
+  publicationReasonCode: text("publication_reason_code"),
+  r6OutcomeReason: text("r6_outcome_reason"),
+  synthValidationState: text("synth_validation_state"),
   isPublic: boolean("is_public").notNull().default(true),
   // Task #766: Per-session control for whether the user's prompt is shown on
   // the public /v/{verificationId} page and in OG previews. Default true so
