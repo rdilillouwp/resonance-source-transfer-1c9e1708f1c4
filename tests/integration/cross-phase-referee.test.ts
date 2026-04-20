@@ -279,6 +279,143 @@ describe("Task #835 — cross-phase referee integration", () => {
     expect(r2Counts).toBeGreaterThanOrEqual(sessionsCreated.length);
   });
 
+  // ── Task #849 — synthesizer ↔ R6 schema alignment ─────────────────────
+  // These tests prove the controller-side hydration path: a session whose
+  // canonical DecisionState is fully populated but whose
+  // `certificateRequiredFields` map has NEVER been written must, after
+  // the controller's pre-referee projection, pass R6's per-field
+  // validators. With one canonical field nulled out the same path must
+  // still fire R6 with the canonical field-failure reason.
+  it("Task #849 — DecisionState → certificateRequiredFields hydration lets R6 pass on a complete session", async () => {
+    const { projectCertificateRequiredFields } = await import(
+      "../../server/lib/runtime/certificate-required-fields"
+    );
+    // Mirrors the structured payload phase 16 writes onto the session.
+    const decisionState = {
+      sessionId: 1,
+      finalDecision: "Walk away from the deal",
+      primaryRisk: "Year-3 NOI declines below debt service",
+      dominantConstraint: "Cap-rate floor must hold",
+      why: null,
+      stability: { confidenceScore: 0.78, reversalThreshold: "If seller drops price 8%+", contradictionCount: 0 },
+      pressure: { criticalFailureMode: null, breakpoint: null },
+      execution: { doThisNow: "Send walk-away letter today", doThisNext: null, criticalActions: [] },
+    } as unknown as import("../../server/lib/runtime/decision-state").DecisionState;
+
+    const sessionId = await makeSession({
+      decisionState,
+      terminalState: "VALID_DECISION",
+      decisionValidation: {
+        allPassed: true,
+        results: {
+          requiredFieldsHard: { valid: true, errorCount: 0, warningCount: 0 },
+          stateCompleteness: { valid: true, errorCount: 0, warningCount: 0 },
+        },
+      },
+      // Intentionally NO certificateRequiredFields written upstream — this
+      // is the bug-state that Task #849 fixes.
+    });
+
+    // Apply the same hydration step the phase-controller now performs
+    // before building the referee snapshot.
+    const projected = projectCertificateRequiredFields(decisionState);
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      certificateRequiredFields: projected,
+    });
+
+    const snapshot = await buildSnapshotFromSession({
+      sessionId, authoritativeTier: "decision", allowedPhaseFamilies: ALLOWED_DEFAULT, idm: null,
+      failedCertificatePreconditions: [],
+    });
+    const result = runCrossPhaseReferee(snapshot);
+    const r6 = result.verdicts.find(v => v.ruleId === "R6");
+    expect(r6).toBeDefined();
+    expect(r6!.fired).toBe(false);
+    // No R6 firing in the firings list either.
+    expect(result.firings.find(f => f.shortRuleId === "R6")).toBeUndefined();
+  });
+
+  it("Task #849 — without hydration, the same complete DecisionState session is withheld by R6 with the canonical field-undefined reason", async () => {
+    // Identical to the previous test EXCEPT we skip the hydration step,
+    // which is exactly the pre-fix production behavior.
+    const decisionState = {
+      sessionId: 1,
+      finalDecision: "Walk away from the deal",
+      primaryRisk: "Year-3 NOI declines below debt service",
+      dominantConstraint: "Cap-rate floor must hold",
+      stability: { confidenceScore: 0.78, reversalThreshold: "ok", contradictionCount: 0 },
+      pressure: { criticalFailureMode: null, breakpoint: null },
+      execution: { doThisNow: "x", doThisNext: null, criticalActions: [] },
+    } as unknown as import("../../server/lib/runtime/decision-state").DecisionState;
+
+    const sessionId = await makeSession({
+      decisionState,
+      terminalState: "VALID_DECISION",
+      decisionValidation: {
+        allPassed: true,
+        results: {
+          requiredFieldsHard: { valid: true, errorCount: 0, warningCount: 0 },
+          stateCompleteness: { valid: true, errorCount: 0, warningCount: 0 },
+        },
+      },
+      // NO certificateRequiredFields written, NO hydration applied.
+    });
+    const snapshot = await buildSnapshotFromSession({
+      sessionId, authoritativeTier: "decision", allowedPhaseFamilies: ALLOWED_DEFAULT, idm: null,
+      failedCertificatePreconditions: [],
+    });
+    const result = runCrossPhaseReferee(snapshot);
+    const r6 = result.firings.find(f => f.shortRuleId === "R6");
+    expect(r6).toBeDefined();
+    // Field-undefined failures land in matchedEvidence.details.fieldFailures.
+    const det = ((r6!.matchedEvidence?.details ?? {}) as { fieldFailures?: Array<{ field: string; reason: string }> });
+    expect(det.fieldFailures && det.fieldFailures.length).toBeGreaterThan(0);
+    // All 6 canonical fields should have failed since the map is empty.
+    const fields = new Set((det.fieldFailures ?? []).map(f => f.field));
+    for (const k of ["decision", "primary_risk", "why", "reversal_condition", "next_action", "confidence"]) {
+      expect(fields.has(k)).toBe(true);
+    }
+  });
+
+  it("Task #849 — hydration of an INCOMPLETE DecisionState (missing finalDecision) still fails R6 strictly", async () => {
+    const { projectCertificateRequiredFields } = await import(
+      "../../server/lib/runtime/certificate-required-fields"
+    );
+    const decisionState = {
+      sessionId: 1,
+      finalDecision: null, // <-- missing
+      primaryRisk: "Year-3 NOI declines below debt service",
+      dominantConstraint: "Cap-rate floor must hold",
+      stability: { confidenceScore: 0.78, reversalThreshold: "ok", contradictionCount: 0 },
+      pressure: { criticalFailureMode: null, breakpoint: null },
+      execution: { doThisNow: "x", doThisNext: null, criticalActions: [] },
+    } as unknown as import("../../server/lib/runtime/decision-state").DecisionState;
+
+    const sessionId = await makeSession({
+      decisionState,
+      terminalState: "VALID_DECISION",
+      decisionValidation: {
+        allPassed: true,
+        results: {
+          requiredFieldsHard: { valid: true, errorCount: 0, warningCount: 0 },
+          stateCompleteness: { valid: true, errorCount: 0, warningCount: 0 },
+        },
+      },
+    });
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      certificateRequiredFields: projectCertificateRequiredFields(decisionState),
+    });
+    const snapshot = await buildSnapshotFromSession({
+      sessionId, authoritativeTier: "decision", allowedPhaseFamilies: ALLOWED_DEFAULT, idm: null,
+      failedCertificatePreconditions: [],
+    });
+    const result = runCrossPhaseReferee(snapshot);
+    const r6 = result.firings.find(f => f.shortRuleId === "R6");
+    expect(r6).toBeDefined();
+    const det = ((r6!.matchedEvidence?.details ?? {}) as { fieldFailures?: Array<{ field: string; reason: string }> });
+    expect(det.fieldFailures?.some(f => f.field === "decision" && /must be non-empty/.test(f.reason))).toBe(true);
+  });
+
   it("certificate suppression: persisted withhold outcome is observable to cert generator", async () => {
     const sessionId = await makeSession({});
     // Simulate a withhold persistence shape exactly as recordRefereeOutcome writes it.

@@ -1,0 +1,137 @@
+/**
+ * Task #849 — Synthesizer ↔ R6 schema alignment.
+ *
+ * Single source of truth for projecting the canonical session
+ * `DecisionState` into the per-field map that R6
+ * (`R6_CERTIFICATE_PRECONDITION` in
+ * `cross-phase-contradiction-referee.ts`) reads from
+ * `ai.certificateRequiredFields`.
+ *
+ * Why this module exists
+ * ----------------------
+ * Before this module, `decision-certificate-generator.ts`
+ * (`buildValidatedFields`) projected `DecisionState` into the
+ * certificate's `validatedFields` for the on-chain hash, but
+ * **nothing** projected the same data into
+ * `ai.certificateRequiredFields` for R6. R6's per-field
+ * validators therefore always saw an empty map and fired
+ * "decision must be a string, got undefined" on every
+ * decision session — withholding the Confidence Seal and
+ * returning 403 from `/api/public/session/:id/view` even when
+ * the underlying synthesized recommendation was coherent and
+ * the structured DecisionState was complete.
+ *
+ * Design constraints (from Task #849 spec)
+ * ----------------------------------------
+ *  - Deterministic and auditable. No fuzzy parsing, no LLM
+ *    calls, no embeddings.
+ *  - R6 stays strict. This module only populates the input;
+ *    it does NOT loosen any validator.
+ *  - Single source of truth. Same fallback chain as
+ *    `decision-certificate-generator.buildValidatedFields`:
+ *      - decision           ← state.finalDecision
+ *      - primary_risk       ← state.primaryRisk
+ *      - why                ← state.dominantConstraint || state.why
+ *      - reversal_condition ← state.stability.reversalThreshold
+ *                          || state.pressure.criticalFailureMode
+ *                          || state.pressure.breakpoint
+ *      - next_action        ← state.execution.doThisNow
+ *                          || state.execution.doThisNext
+ *                          || state.execution.criticalActions[0]
+ *      - confidence         ← state.stability.confidenceScore (number)
+ *
+ * Strictness contract
+ * -------------------
+ *  - String fields project as empty strings when the entire
+ *    fallback chain yields no value, so R6's `stringNonEmpty`
+ *    validator fails with the canonical "must be non-empty"
+ *    reason rather than "must be a string, got undefined". This
+ *    is the strict behavior R6 expects and matches how the
+ *    cert generator's `buildValidatedFields` writes `""` for
+ *    missing values today.
+ *  - `confidence` is omitted from the map when the underlying
+ *    `confidenceScore` is null (or non-finite), so R6's numeric
+ *    validator fails with "confidence must be a finite number
+ *    in [0,1], got undefined" — preserving the canonical reason
+ *    string and never silently defaulting to 0.
+ */
+
+import type { DecisionState } from "./decision-state";
+
+/** R6 canonical field names — must match `CERTIFICATE_FIELD_VALIDATORS`. */
+export const CERTIFICATE_REQUIRED_FIELD_KEYS = [
+  "decision",
+  "primary_risk",
+  "why",
+  "reversal_condition",
+  "next_action",
+  "confidence",
+] as const;
+
+export type CertificateRequiredFieldKey = (typeof CERTIFICATE_REQUIRED_FIELD_KEYS)[number];
+
+export type CertificateRequiredFieldsMap = {
+  decision: string;
+  primary_risk: string;
+  why: string;
+  reversal_condition: string;
+  next_action: string;
+  confidence?: number;
+};
+
+function firstNonEmpty(...candidates: Array<string | null | undefined>): string {
+  for (const c of candidates) {
+    if (typeof c === "string" && c.trim().length > 0) return c;
+  }
+  return "";
+}
+
+/**
+ * Project a canonical `DecisionState` into the R6 per-field
+ * `certificateRequiredFields` map. Pure function — no I/O.
+ *
+ * Returns the canonical map even when input fields are missing
+ * (with empty strings / omitted confidence); R6 then fails
+ * with the canonical reason for each missing field.
+ */
+export function projectCertificateRequiredFields(
+  state: DecisionState | null | undefined,
+): CertificateRequiredFieldsMap {
+  if (!state) {
+    return {
+      decision: "",
+      primary_risk: "",
+      why: "",
+      reversal_condition: "",
+      next_action: "",
+    };
+  }
+
+  const criticalActionFirst =
+    Array.isArray(state.execution?.criticalActions) && state.execution.criticalActions.length > 0
+      ? state.execution.criticalActions[0]
+      : null;
+
+  const map: CertificateRequiredFieldsMap = {
+    decision: firstNonEmpty(state.finalDecision),
+    primary_risk: firstNonEmpty(state.primaryRisk),
+    why: firstNonEmpty(state.dominantConstraint, state.why),
+    reversal_condition: firstNonEmpty(
+      state.stability?.reversalThreshold,
+      state.pressure?.criticalFailureMode,
+      state.pressure?.breakpoint,
+    ),
+    next_action: firstNonEmpty(
+      state.execution?.doThisNow,
+      state.execution?.doThisNext,
+      criticalActionFirst,
+    ),
+  };
+
+  const conf = state.stability?.confidenceScore;
+  if (typeof conf === "number" && Number.isFinite(conf)) {
+    map.confidence = conf;
+  }
+
+  return map;
+}

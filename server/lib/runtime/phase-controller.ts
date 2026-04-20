@@ -2608,6 +2608,36 @@ Return ONLY the question text, nothing else.`,
   let crossPhaseWithholdReason: string | null = null;
   let crossPhaseHeldOutputMessage: string | null = null;
   try {
+    // ── Task #849: hydrate `certificateRequiredFields` from the canonical
+    // `decisionState` BEFORE the referee snapshot is built.
+    //
+    // Without this, R6's per-field validators always see an empty map and
+    // fire "decision must be a string, got undefined" on every decision
+    // session, withholding the Confidence Seal even when the structured
+    // DecisionState is complete and the synthesized output is coherent.
+    //
+    // Uses the same fallback chain as
+    // `decision-certificate-generator.buildValidatedFields` so the field
+    // map R6 evaluates is byte-equivalent (modulo confidence type) to what
+    // the cert generator hashes onto the chain. Single source of truth —
+    // no fuzzy parsing of synthesizer prose.
+    if (deliveryAI.decisionState) {
+      const { projectCertificateRequiredFields } = await import("./certificate-required-fields");
+      const projected = projectCertificateRequiredFields(
+        deliveryAI.decisionState as import("./decision-state").DecisionState,
+      );
+      const existing = (deliveryAI.certificateRequiredFields as Record<string, unknown> | undefined) ?? {};
+      // Preserve any pre-existing keys (e.g. test fixtures, future upstream
+      // writers) but ensure the canonical projection wins for any field the
+      // DecisionState actually carries — the cert hash is computed from
+      // DecisionState, so R6 must validate the same source.
+      const merged = { ...existing, ...projected };
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        certificateRequiredFields: merged,
+      });
+      deliveryAI = { ...deliveryAI, certificateRequiredFields: merged };
+    }
+
     const refereeMod = await import("./cross-phase-contradiction-referee");
     const idmMod = await import("./inevitable-decision-mode");
     const idm = idmMod.createActiveModeFromAI(deliveryAI);

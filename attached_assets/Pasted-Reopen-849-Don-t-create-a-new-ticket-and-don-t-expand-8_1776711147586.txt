@@ -1,0 +1,123 @@
+Reopen #849. Don’t create a new ticket and don’t expand #847.
+
+Why this is the right move
+
+What the agent is showing you is clean and actually ideal from a systems perspective:
+
+* ✅ Pipeline works (no stall, no corruption)
+* ✅ Output is correct and coherent
+* ❌ Delivery is blocked by a contract mismatch
+* ❌ Not a bug in logic — a schema alignment issue
+
+That means:
+
+The system is functioning correctly but failing its own interface contract
+
+That is exactly what #849 was supposed to fix.
+
+⸻
+
+What NOT to do
+
+* ❌ Don’t expand #847 → that muddies a completed infrastructure fix
+* ❌ Don’t open a brand new ticket → you already had the right one (#849)
+* ❌ Don’t loosen R6 blindly → you’ll break certificate integrity
+
+⸻
+
+What to do (clean and correct)
+
+Tell the agent:
+
+Reopen #849 and proceed with synthesizer ↔ R6 schema alignment. Do not relax validation standards — implement a canonical mapping or update the synthesizer to emit required fields.
+
+⸻
+
+The real architectural decision (this matters)
+
+You now need to pick ONE of these and be intentional:
+
+Option A — Fix the synthesizer (recommended)
+
+Make it emit canonical fields:
+
+decision
+primary_risk
+why
+reversal_condition
+next_action
+confidence
+
+Pros
+
+* Clean contract
+* Strong patent alignment
+* Future-proof
+* Keeps R6 strict (good)
+
+Cons
+
+* Requires touching generation layer
+
+⸻
+
+Option B — Add a mapping layer (acceptable fallback)
+
+Map:
+
+"Decision" → decision
+"Main risk" → primary_risk
+
+Pros
+
+* Faster
+* Less invasive
+
+Cons
+
+* Fragile
+* Adds hidden complexity
+* Easier to drift later
+
+⸻
+
+My recommendation (don’t overthink this)
+
+Go with:
+
+Fix the synthesizer to emit canonical schema
+
+You’re building a system with:
+
+* certification
+* auditability
+* patent claims
+
+Loose parsing is not your friend.
+
+⸻
+
+What success looks like after #849
+
+* Same Lodge run
+* Same output content
+* ✅ Confidence Seal published
+* ✅ /view returns 200 instead of 403
+* ✅ No change to reasoning quality
+* ✅ R6 still blocks truly invalid outputs
+
+⸻
+
+The important insight
+
+You’re not debugging anymore.
+
+You’re now:
+
+locking the contract between generation and validation
+
+That’s a different phase of the system — and you’re right on time for it.
+
+⸻
+
+If you want, I can write the exact Replit prompt for #849 so it doesn’t get implemented loosely or break certification integrity.

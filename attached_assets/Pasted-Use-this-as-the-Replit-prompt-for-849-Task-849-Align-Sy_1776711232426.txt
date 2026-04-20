@@ -1,0 +1,230 @@
+Use this as the Replit prompt for #849:
+
+Task #849 — Align Synthesizer Output Schema with R6 Certificate Preconditions
+You are modifying the existing RESONANCE TypeScript codebase.
+Do not summarize this task back to me.
+Do not ask clarifying questions unless the codebase truly lacks the referenced modules.
+Inspect the current implementation, make the changes surgically, preserve existing behavior everywhere else, and then report exact files changed, the contract chosen, and test results.
+-------------------------------------
+WHY THIS TASK EXISTS
+-------------------------------------
+A real live Lodge re-run already proved the following:
+- tail cleanup works
+- finalization rescue/watchdog works
+- session reaches terminal state cleanly
+- synthesized output is coherent and present in the DB
+- recommendation quality is correct
+But publication still fails because:
+- the cross-phase referee's R6_CERTIFICATE_PRECONDITION validator expects canonical field markers
+- the synthesizer emits informal section headers such as:
+  - "Decision"
+  - "Main risk"
+  - "Why this is the right call"
+- result:
+  - Confidence Seal withheld
+  - public /view returns 403
+  - user sees held notice instead of the actual recommendation
+This is a schema-contract mismatch, not a synthesis-quality problem and not a tail-cleanup problem.
+This task fixes that mismatch cleanly.
+-------------------------------------
+GOAL
+-------------------------------------
+Make the synthesizer and R6 certificate-precondition validator agree on one canonical output contract so that:
+- valid synthesized outputs certify successfully
+- Confidence Seal publishes
+- public /view returns the synthesized recommendation instead of a withheld notice
+- truly malformed or incomplete outputs still fail R6 correctly
+-------------------------------------
+REQUIRED ARCHITECTURAL DECISION
+-------------------------------------
+Preferred solution:
+Fix the synthesizer to emit the canonical schema that R6 expects.
+Allowed fallback only if the synthesizer architecture makes direct canonical emission impossible without disproportionate breakage:
+Add a formal, explicit, deterministic mapping layer from supported legacy section headers to canonical certificate fields.
+Do NOT:
+- loosen R6 into fuzzy best-effort parsing
+- weaken certificate integrity
+- bypass R6
+- special-case only the Lodge run
+- add a silent permissive mode
+- ship hidden heuristics that allow malformed outputs through
+-------------------------------------
+CANONICAL CONTRACT
+-------------------------------------
+The published synthesizer output used for certificate validation must expose these canonical fields in a machine-recognizable way:
+- decision
+- primary_risk
+- why
+- reversal_condition
+- next_action
+- confidence
+If the codebase already has a canonical field enum or structured output contract, reuse it.
+Do not invent a second parallel contract if one already exists.
+If the synthesizer produces human-readable sections, they must either:
+1. directly emit the canonical markers, or
+2. pass through one explicit normalization layer that maps supported legacy headers to canonical field keys before R6 validation
+-------------------------------------
+STRICT RULES
+-------------------------------------
+1. Keep R6 strict
+R6 must still block certification when required fields are missing or malformed.
+2. No fuzzy parsing
+Do not infer fields from vague prose using fuzzy matching, embeddings, or LLM calls.
+3. Deterministic only
+This task must be entirely deterministic and auditable.
+4. No behavior drift on clean cases
+If a run already certifies today, it must continue to certify.
+5. Preserve content quality
+Do not degrade recommendation writing quality in order to force schema compliance.
+6. No special handling for one session
+This must be a general fix, not a Lodge-only patch.
+-------------------------------------
+IMPLEMENTATION PLAN
+-------------------------------------
+Step 1 — Inspect the current contract boundary
+Read the actual code that:
+- produces synthesized final output
+- parses/validates certificate-required fields
+- determines whether /view is publishable
+- records skip codes / withhold states
+Likely relevant files include:
+- server/lib/runtime/decision-certificate-generator.ts
+- server/lib/runtime/certificate-generator.ts
+- server/lib/runtime/delivery-gate.ts
+- any synthesizer/final-answer generator module in runtime
+- any cross-phase referee / R6 validator module if present
+- any public session view allowlist/terminal-class logic
+Step 2 — Identify the exact current mismatch
+Document:
+- what the synthesizer emits today
+- what R6 expects today
+- whether the mismatch is:
+  a) section-label naming only
+  b) output structure shape
+  c) malformed-field validation rules
+  d) multiple of the above
+Step 3 — Implement canonical alignment
+Preferred:
+- update synthesizer output so canonical fields are emitted directly
+Fallback:
+- create one explicit normalization layer between synthesizer output and R6 validation
+- map only supported known legacy headers to canonical keys
+- keep the mapping centralized and testable
+- no scattered ad hoc remaps
+Supported legacy-to-canonical mapping, only if fallback is used:
+- "Decision" -> decision
+- "Main risk" -> primary_risk
+- "Why this is the right call" -> why
+- any additional existing supported headers found in the current codebase should be mapped explicitly and centrally
+Do not guess beyond observed supported headers.
+Step 4 — Ensure validation happens against canonicalized data
+R6 should validate the canonical field set, not raw loose prose.
+Step 5 — Ensure publish path reflects successful certification
+If certification now succeeds:
+- Confidence Seal should publish
+- /api/public/session/:id/view should succeed
+- user should receive actual recommendation instead of held notice
+Do not weaken public-view safety checks globally.
+Only allow publication when the session now legitimately satisfies the certification contract.
+-------------------------------------
+MALFORMATION RULES
+-------------------------------------
+Keep or formalize field validation so each canonical field is:
+- present
+- non-empty
+- structurally well-formed according to current certificate rules
+At minimum, do not reduce validation below current standards.
+If current validation is under-specified, keep it conservative:
+- missing field = fail
+- empty field = fail
+- obviously mis-keyed field = fail
+-------------------------------------
+PREFERRED DESIGN
+-------------------------------------
+Best design:
+- synthesizer emits canonical structured fields
+- human-facing rendered output can still show nice section titles
+- R6 validates the structured canonical representation, not just rendered prose
+If current architecture only stores rendered prose, then:
+- add one deterministic canonical extraction/normalization layer from the supported section markers
+- keep it explicit and narrow
+- validate against the normalized structure
+-------------------------------------
+DO NOT DO THESE THINGS
+-------------------------------------
+- Do not bypass R6 for sessions that “look good”
+- Do not treat Lodge session 9998 as a one-off exception
+- Do not change unrelated referee rules
+- Do not weaken cross-phase gating generally
+- Do not make /view public for uncertified sessions
+- Do not add approximate matching for arbitrary headings
+- Do not silently default missing fields
+- Do not mark malformed outputs as certified
+-------------------------------------
+TESTS REQUIRED
+-------------------------------------
+Add/update tests to prove all of the following.
+UNIT TESTS
+1. Canonical schema pass
+A synthesizer output with all required canonical fields passes R6.
+2. Legacy supported header mapping pass (only if fallback mapping layer is used)
+A currently emitted informal-header output normalizes to canonical fields and passes R6.
+3. Missing field fail
+An output missing any required canonical field fails R6.
+4. Empty field fail
+An output with empty canonical field content fails R6.
+5. Malformed field fail
+Any clearly malformed required field still fails R6 under current rules.
+6. Unsupported header fail
+Do not allow arbitrary unknown section labels to pass as canonical fields.
+INTEGRATION TESTS
+1. Lodge-style end-to-end publication path
+Given a valid Lodge-style synthesized output:
+- certification succeeds
+- Confidence Seal publishes
+- public session view returns the recommendation instead of held notice
+2. Prior valid certified path remains valid
+A session that already certified before still certifies after this change.
+3. Invalid path still blocked
+A malformed or incomplete synthesized output still:
+- fails R6
+- withholds certificate
+- does not publish on /view
+4. Skip-code behavior
+If R6 still fails, the correct skip/withhold behavior remains intact.
+-------------------------------------
+IF THERE IS AN EXISTING TICKET-LOCAL ARTIFACT
+-------------------------------------
+Use the previously observed live mismatch as the reference behavior:
+- synthesizer emitted informal headers
+- R6 expected canonical markers
+- recommendation content itself was coherent
+But do not hardcode against that single artifact.
+-------------------------------------
+REPORTING REQUIREMENTS
+-------------------------------------
+When finished, report:
+1. exact root cause you found
+2. whether you chose:
+   - direct synthesizer canonical emission, or
+   - explicit normalization layer
+3. exact files changed
+4. exact canonical contract now enforced
+5. how R6 validation works after the fix
+6. how /view publication now depends on the corrected contract
+7. tests added/updated and pass status
+8. any assumptions made because the codebase lacked a single obvious contract source
+-------------------------------------
+SUCCESS CONDITION
+-------------------------------------
+After this task:
+- coherent synthesized outputs no longer get falsely withheld because of header naming mismatch
+- Confidence Seal publishes when content is schema-valid
+- /view shows the real recommendation for valid sessions
+- R6 remains strict and meaningful
+- malformed outputs still fail
+- the fix is contract-clean, deterministic, auditable, and not Lodge-specific
+
+And if you want a short instruction to paste above it, use this:
+
+Prefer fixing the synthesizer to emit canonical fields. Only use a normalization layer if direct canonical emission would cause disproportionate breakage. Keep R6 strict.
