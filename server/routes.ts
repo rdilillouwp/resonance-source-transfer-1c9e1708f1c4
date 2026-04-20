@@ -4340,6 +4340,89 @@ export async function registerRoutes(
     },
   }));
 
+  // --- PERIODIC: finalization rescue watchdog (every 60 seconds) ---
+  // Task #834: focused rescue path for sessions stuck in `finalizing` state
+  // with synthesizedOutput already present. This is the exact failure mode
+  // that produced session-9897-style "synthesis_complete_finalization_pending"
+  // certification status — the synthesizer wrote its output but the session
+  // never crossed the finalization gate to a terminal status.
+  //
+  // The boot-time recovery sweep in server/index.ts handles this once at
+  // startup; this worker handles it during a long-running process so the
+  // session does not sit in `finalizing` indefinitely waiting for the next
+  // restart. Distinct from the stuck-session-watchdog above, which targets
+  // dead phase-execution loops via restart-from-phase logic.
+  bindGate.then(() => registerWorker({
+    name: "finalization-rescue-watchdog",
+    intervalMs: 60 * 1000,
+    task: async () => {
+      try {
+        const finalizingSessions = await storage.getSessionsByStatuses(["finalizing"]);
+        if (finalizingSessions.length === 0) return;
+
+        const now = Date.now();
+        const STALE_THRESHOLD_MS = 5 * 60 * 1000;
+
+        for (const s of finalizingSessions) {
+          const ageMs = now - new Date(s.updatedAt).getTime();
+          if (ageMs < STALE_THRESHOLD_MS) continue;
+
+          // Only rescue when the synthesized output is actually present.
+          // Without it, atomicFinalizeSession will (correctly) downgrade
+          // to failed; the periodic worker should not race that path —
+          // leave such cases to the broader stuck-session-watchdog so the
+          // failure cause is recorded once with full diagnostic context.
+          const hasSynth = !!(s.synthesizedOutput && s.synthesizedOutput.trim().length > 0);
+          if (!hasSynth) continue;
+
+          try {
+            const finalizeResult = await storage.atomicFinalizeSession(
+              s.id,
+              s.currentPhaseIndex ?? 0,
+              s.phaseRoute ?? undefined,
+            );
+            if (finalizeResult.success) {
+              try {
+                const { applyFinalizationGate } = await import("./lib/runtime/finalization-gate");
+                await applyFinalizationGate(s.id);
+              } catch (gateErr) {
+                console.warn(
+                  `[FINALIZATION-RESCUE] Session ${s.id}: finalization gate failed during rescue:`,
+                  gateErr instanceof Error ? gateErr.message : String(gateErr),
+                );
+              }
+              await storage.createAuditLog({
+                sessionId: s.id,
+                action: "finalization_rescue_completed",
+                details: {
+                  ageMinutes: Math.round(ageMs / 60000),
+                  recoveredAt: new Date().toISOString(),
+                  source: "finalization-rescue-watchdog",
+                },
+              }).catch(() => {});
+              console.log(
+                `[FINALIZATION-RESCUE] Session ${s.id}: rescued from finalizing after ${Math.round(ageMs / 60000)} min — atomically marked completed`,
+              );
+            }
+            // Non-success returns from atomicFinalizeSession are self-handling
+            // (the function writes failed/degraded internally); no extra audit
+            // log here to avoid double-writing on the next tick.
+          } catch (err) {
+            console.error(
+              `[FINALIZATION-RESCUE] Session ${s.id}: atomicFinalizeSession threw:`,
+              err instanceof Error ? err.message : String(err),
+            );
+          }
+        }
+      } catch (err) {
+        console.error(
+          "[FINALIZATION-RESCUE] worker tick failed:",
+          err instanceof Error ? err.message : String(err),
+        );
+      }
+    },
+  }));
+
   bindGate.then(() => registerWorker({
     name: "ghost-session-watchdog",
     intervalMs: 60 * 1000,

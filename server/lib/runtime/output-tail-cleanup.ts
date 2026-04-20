@@ -387,3 +387,189 @@ export function decideStuckFinalizationAction(opts: {
     reason: `no synthesized output but inside hard window (${opts.msSinceLastActivity}ms < ${hard}ms)`,
   };
 }
+// ═══════════════════════════════════════════════════════════════════════════
+// OUTPUT TAIL CLEANUP — synthesizer boundary post-processor.
+//
+// Strips two narrow defect classes from the END of synthesized output before
+// it is committed to a session:
+//
+//   1. Stop-token residue. Some providers leak chat/control tokens
+//      (`<|end|>`, `</s>`, `<|im_end|>`, `<|eot_id|>`, etc.) into the
+//      visible answer when the stop-token is misconfigured or when the
+//      template renderer fails to filter them.
+//
+//   2. Decoherent assistant-style coda lines. Models sometimes append
+//      generic conversational sign-offs after the structured answer is
+//      complete ("If you have any more questions, let me know.", "I hope
+//      this helps.", "As an AI assistant, ..."). These are not part of the
+//      synthesis contract and degrade the .txt / .pdf artifact tail.
+//
+// Design constraints:
+//   - Pure function: no I/O, no async, fully deterministic.
+//   - Idempotent: cleanOutputTail(cleanOutputTail(x)) === cleanOutputTail(x).
+//   - Conservative: only inspects the last ~1500 chars; never rewrites the
+//     middle or head of the document. If cleanup would remove more than 20%
+//     of the input length, the original input is returned unmodified.
+//   - Whitespace-only after-cleanup yields the original input unmodified.
+//
+// Wired into storage.updateSessionSynthesizedOutput as the single chokepoint
+// so every code path that writes synthesized output gets the same cleanup.
+// ═══════════════════════════════════════════════════════════════════════════
+
+const STOP_TOKEN_PATTERNS_CODA: RegExp[] = [
+  /<\|endoftext\|>/gi,
+  /<\|end\|>/gi,
+  /<\|im_end\|>/gi,
+  /<\|im_start\|>/gi,
+  /<\|eot_id\|>/gi,
+  /<\|start_header_id\|>/gi,
+  /<\|end_header_id\|>/gi,
+  /<\|return\|>/gi,
+  /<\|done\|>/gi,
+  /<\|finish\|>/gi,
+  /<\|stop\|>/gi,
+  /<\/s>/gi,
+  /<s>/gi,
+  /\[\s*END\s*\]\s*$/i,
+  /\[\s*STOP\s*\]\s*$/i,
+  /\[\s*DONE\s*\]\s*$/i,
+];
+
+// Regexes that match *trailing* assistant-style coda lines. Each is anchored
+// loosely against a leading newline boundary; we only attempt to strip them
+// when they appear in the last TAIL_INSPECTION_BYTES of the document.
+const TRAILING_CODA_PATTERNS: RegExp[] = [
+  // "I hope this helps", "Hope that helps", optionally followed by a line
+  /\n\s*(I\s+hope\s+(this|that)\s+helps|Hope\s+(this|that)\s+helps)[^\n]*\.?\s*$/i,
+  // "If you have any (more|further|additional|other) questions, ..."
+  /\n\s*If\s+you\s+have\s+any\s+(more|further|additional|other)?\s*questions[^\n]*\.?\s*$/i,
+  // "Let me know if ..." / "Please let me know ..."
+  /\n\s*(Please\s+)?Let\s+me\s+know\s+if[^\n]*\.?\s*$/i,
+  // "Feel free to ask ..."
+  /\n\s*(Please\s+)?Feel\s+free\s+to\s+(ask|reach\s+out|contact)[^\n]*\.?\s*$/i,
+  // "As an AI ..." or "As a language model ..." disclaimers at the tail
+  /\n\s*As\s+(an\s+AI|a\s+language\s+model)[^\n]*\.?\s*$/i,
+  // "I'm here to help ..." closing line
+  /\n\s*I['’]m\s+here\s+to\s+help[^\n]*\.?\s*$/i,
+  // "Thank you for ..." at the very tail (e.g. "Thank you for using ...")
+  /\n\s*Thank\s+you\s+for\s+(using|reading|your\s+(time|patience|question))[^\n]*\.?\s*$/i,
+];
+
+const TAIL_INSPECTION_BYTES = 1500;
+const MAX_CLEANUP_REMOVAL_RATIO = 0.20;
+
+function stripStopTokens(text: string): string {
+  let out = text;
+  for (const pattern of STOP_TOKEN_PATTERNS_CODA) {
+    out = out.replace(pattern, "");
+  }
+  return out;
+}
+
+function stripTrailingCoda(text: string): string {
+  if (text.length <= TAIL_INSPECTION_BYTES) {
+    let out = text;
+    let changed = true;
+    let safety = 8;
+    while (changed && safety-- > 0) {
+      changed = false;
+      for (const pattern of TRAILING_CODA_PATTERNS) {
+        const next = out.replace(pattern, "");
+        if (next !== out) {
+          out = next.replace(/\s+$/, "");
+          changed = true;
+        }
+      }
+    }
+    return out;
+  }
+
+  // For long texts, only operate on the trailing slice so we never touch
+  // earlier content. Reattach the unchanged head verbatim.
+  const headLen = text.length - TAIL_INSPECTION_BYTES;
+  const head = text.slice(0, headLen);
+  let tail = text.slice(headLen);
+  let changed = true;
+  let safety = 8;
+  while (changed && safety-- > 0) {
+    changed = false;
+    for (const pattern of TRAILING_CODA_PATTERNS) {
+      const next = tail.replace(pattern, "");
+      if (next !== tail) {
+        tail = next.replace(/\s+$/, "");
+        changed = true;
+      }
+    }
+  }
+  return head + tail;
+}
+
+export interface CodaTailCleanupResult {
+  cleaned: string;
+  removedBytes: number;
+  appliedStopTokenStrip: boolean;
+  appliedCodaStrip: boolean;
+  reverted: boolean;
+}
+
+/**
+ * Apply tail cleanup and return both the cleaned text and a small report.
+ * Used by tests and audit logs; production callers should prefer
+ * {@link cleanOutputTail} which returns just the cleaned string.
+ */
+export function cleanOutputTailWithReport(input: string): CodaTailCleanupResult {
+  if (typeof input !== "string" || input.length === 0) {
+    return { cleaned: input ?? "", removedBytes: 0, appliedStopTokenStrip: false, appliedCodaStrip: false, reverted: false };
+  }
+
+  const afterStopTokens = stripStopTokens(input);
+  const afterCoda = stripTrailingCoda(afterStopTokens);
+  const trimmed = afterCoda.replace(/[\s\u00A0]+$/, "");
+
+  // Safety: if cleanup would remove more than MAX_CLEANUP_REMOVAL_RATIO of the
+  // input length, treat the input as suspicious and return it unmodified.
+  const removed = input.length - trimmed.length;
+  const removalRatio = removed / Math.max(1, input.length);
+  const reverted = removalRatio > MAX_CLEANUP_REMOVAL_RATIO;
+
+  if (reverted) {
+    return {
+      cleaned: input,
+      removedBytes: 0,
+      appliedStopTokenStrip: afterStopTokens !== input,
+      appliedCodaStrip: afterCoda !== afterStopTokens,
+      reverted: true,
+    };
+  }
+
+  // Whitespace-only result: keep original.
+  if (trimmed.length === 0) {
+    return {
+      cleaned: input,
+      removedBytes: 0,
+      appliedStopTokenStrip: afterStopTokens !== input,
+      appliedCodaStrip: afterCoda !== afterStopTokens,
+      reverted: true,
+    };
+  }
+
+  return {
+    cleaned: trimmed,
+    removedBytes: removed,
+    appliedStopTokenStrip: afterStopTokens !== input,
+    appliedCodaStrip: afterCoda !== afterStopTokens,
+    reverted: false,
+  };
+}
+
+/**
+ * Strip stop-token residue and trailing assistant-style coda lines from
+ * synthesized output. Pure, idempotent, conservative.
+ *
+ * Returns the cleaned string. If the input is empty, null/undefined-ish,
+ * or cleanup would remove more than 20% of the input length, returns the
+ * input unmodified.
+ */
+export function cleanOutputTail(input: string): string {
+  return cleanOutputTailWithReport(input).cleaned;
+}

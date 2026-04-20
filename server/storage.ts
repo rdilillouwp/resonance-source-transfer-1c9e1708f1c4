@@ -1,5 +1,6 @@
 import { db, retryQuery } from "./db";
 import { stripInternalCritique, containsInternalArtifacts } from "./lib/output-sanitizer";
+import { cleanOutputTail } from "./lib/runtime/output-tail-cleanup";
 import { 
   protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, adminAuthAttempts, emergentFunctions, emergentStressRuns, 
   organizations, apiKeys, apiProtocolTiers, entitlements, apiCreditsLedger, parseRuns, parsePhaseEvents, apiBillingEvents, apiAccessRequests, paypalCustomers, paypalWebhookEvents,
@@ -2364,7 +2365,13 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateSessionSynthesizedOutput(sessionId: number, output: string): Promise<void> {
-    const clean = stripInternalCritique(output);
+    // Task #834: tail-cleanup at synthesizer→storage boundary. Pure, idempotent,
+    // conservative pass that strips stop-token residue (e.g. <|endoftext|>) and
+    // trailing assistant-style coda lines ("I hope this helps.", etc.) from the
+    // very end of the document. Runs BEFORE the existing internal-section strip
+    // so the chokepoint covers every code path that writes synthesized output.
+    const tailCleaned = cleanOutputTail(output);
+    const clean = stripInternalCritique(tailCleaned);
     if (clean === null) {
       // Stripped output is < 100 chars — read current row to decide fallback path.
       const [row] = await db.select({

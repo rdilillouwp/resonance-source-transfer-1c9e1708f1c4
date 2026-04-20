@@ -6,6 +6,8 @@ import {
   scanRequiredSections,
   buildPartialOutputSignal,
   decideStuckFinalizationAction,
+  cleanOutputTail,
+  cleanOutputTailWithReport,
 } from "../../server/lib/runtime/output-tail-cleanup";
 
 describe("Task #834 — output tail cleanup", () => {
@@ -203,5 +205,95 @@ describe("Task #834 — finalization-stall watchdog predicate", () => {
     });
     expect(d.rescue).toBe(false);
     expect(d.action).toBe("wait");
+  });
+});
+
+const LONG_BODY = "## Final Answer\n\n" + "The asset is overpriced. ".repeat(200) +
+  "\n\nRecommendation: walk away. Hard money exposure ($250K) is not recoverable;" +
+  " the underwriting depends on rent growth that the West Houston submarket has not delivered.";
+
+describe("cleanOutputTail", () => {
+  it("strips a trailing OpenAI-style stop token", () => {
+    const input = LONG_BODY + "<|endoftext|>";
+    expect(cleanOutputTail(input)).toBe(LONG_BODY);
+  });
+
+  it("strips multiple stop-token variants anywhere in the document", () => {
+    const input = LONG_BODY + "<|im_end|>\n</s>\n<|eot_id|>";
+    const out = cleanOutputTail(input);
+    expect(out).toBe(LONG_BODY);
+    expect(out).not.toMatch(/<\|/);
+    expect(out).not.toMatch(/<\/s>/);
+  });
+
+  it("strips trailing 'I hope this helps' coda", () => {
+    const input = LONG_BODY + "\n\nI hope this helps! Let me know if you have any questions.";
+    const out = cleanOutputTail(input);
+    expect(out).toBe(LONG_BODY);
+  });
+
+  it("strips trailing 'feel free to reach out' coda", () => {
+    const input = LONG_BODY + "\n\nFeel free to reach out if you'd like to discuss further.";
+    expect(cleanOutputTail(input)).toBe(LONG_BODY);
+  });
+
+  it("is idempotent", () => {
+    const input = LONG_BODY + "<|end|>\n\nI hope this helps.";
+    const once = cleanOutputTail(input);
+    const twice = cleanOutputTail(once);
+    expect(twice).toBe(once);
+  });
+
+  it("preserves the original when input contains no defects", () => {
+    expect(cleanOutputTail(LONG_BODY)).toBe(LONG_BODY);
+  });
+
+  it("returns input unmodified for empty / non-string", () => {
+    expect(cleanOutputTail("")).toBe("");
+    // @ts-expect-error — runtime guard
+    expect(cleanOutputTail(null)).toBe("");
+    // @ts-expect-error — runtime guard
+    expect(cleanOutputTail(undefined)).toBe("");
+  });
+
+  it("reverts cleanup if removal would exceed 20% of input length (safety)", () => {
+    // A short body where the coda would be a large fraction of the document.
+    // The 20% safety net keeps it intact rather than aggressively trimming.
+    const shortBody = "Walk away.";
+    const input = shortBody + "\n\nI hope this helps! Let me know if you have any questions.";
+    const result = cleanOutputTailWithReport(input);
+    expect(result.reverted).toBe(true);
+    expect(result.cleaned).toBe(input);
+  });
+
+  it("preserves a tiny coda-only document (no preceding newline boundary)", () => {
+    const tiny = "I hope this helps. Let me know if you have any questions.";
+    expect(cleanOutputTail(tiny)).toBe(tiny);
+  });
+
+  it("does NOT touch coda-like phrases that appear in the middle of the document", () => {
+    const middleCoda = "Slide 4 commentary: the sponsor says 'I hope this helps with diligence' which is not a substantive answer.";
+    const input = middleCoda + "\n\n" + LONG_BODY;
+    expect(cleanOutputTail(input)).toBe(middleCoda + "\n\n" + LONG_BODY);
+  });
+
+  it("strips both a stop token and a coda in one pass", () => {
+    const input = LONG_BODY + "\n\nI hope this helps.<|endoftext|>";
+    expect(cleanOutputTail(input)).toBe(LONG_BODY);
+  });
+
+  it("reports applied transformations", () => {
+    const input = LONG_BODY + "<|end|>\n\nLet me know if you have any further questions.";
+    const r = cleanOutputTailWithReport(input);
+    expect(r.appliedStopTokenStrip).toBe(true);
+    expect(r.appliedCodaStrip).toBe(true);
+    expect(r.removedBytes).toBeGreaterThan(0);
+    expect(r.reverted).toBe(false);
+    expect(r.cleaned).toBe(LONG_BODY);
+  });
+
+  it("preserves trailing newlines inside the body when they are NOT trailing whitespace", () => {
+    const body = LONG_BODY + "\n\n## Appendix\n\nDetails follow.";
+    expect(cleanOutputTail(body)).toBe(body);
   });
 });
