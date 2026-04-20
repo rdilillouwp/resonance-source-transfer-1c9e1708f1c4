@@ -216,7 +216,7 @@ async function fetchView(sessionId: number, token: string, baseUrl: string): Pro
   return { status: res.status, body };
 }
 
-async function buildRealCallAttestation(sessionId: number): Promise<RealCallAttestation> {
+export async function buildRealCallAttestation(sessionId: number): Promise<RealCallAttestation> {
   const session = await storage.getSession(sessionId).catch(() => null);
   const phaseExecutions = await storage.getPhaseExecutions(sessionId).catch(() => [] as Awaited<ReturnType<typeof storage.getPhaseExecutions>>);
   const auditLogs = await storage.getAuditLogs(sessionId).catch(() => [] as Awaited<ReturnType<typeof storage.getAuditLogs>>);
