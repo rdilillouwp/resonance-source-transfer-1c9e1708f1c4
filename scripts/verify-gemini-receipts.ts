@@ -87,7 +87,7 @@ interface TruncatedBodyMarker {
   reason?: string;
 }
 
-function isTruncatedMarker(v: unknown): v is TruncatedBodyMarker {
+export function isTruncatedMarker(v: unknown): v is TruncatedBodyMarker {
   if (!v || typeof v !== "object") return false;
   const r = v as Record<string, unknown>;
   // Strict shape: require the explicit reason tag too, so we don't silently
@@ -100,7 +100,7 @@ function isTruncatedMarker(v: unknown): v is TruncatedBodyMarker {
   );
 }
 
-function verifyOne(
+export function verifyOne(
   receipt: string,
   body: unknown,
 ): Omit<ReceiptCheck, "sessionId" | "phaseId"> {
@@ -184,7 +184,7 @@ async function listAllSessionIds(): Promise<number[]> {
   return Array.from(ids).sort((a, b) => a - b);
 }
 
-function summarize(checks: ReceiptCheck[]): {
+export function summarize(checks: ReceiptCheck[]): {
   ok: number;
   failed: number;
   oversize: number;
@@ -251,7 +251,22 @@ async function main(): Promise<void> {
   process.exit(sum.failed === 0 ? 0 : 1);
 }
 
-main().catch(err => {
-  console.error("verify-gemini-receipts failed:", err instanceof Error ? err.stack ?? err.message : String(err));
-  process.exit(2);
-});
+// Only run main() when this file is executed directly as a script (e.g. via
+// `npx tsx scripts/verify-gemini-receipts.ts ...`). When the module is
+// imported by a unit test to exercise verifyOne / summarize / isTruncatedMarker
+// in isolation, we must not invoke main() (which would parse process.argv,
+// touch the DB via storage, and call process.exit).
+const _invokedDirectly = (() => {
+  try {
+    const entry = process.argv[1] ? new URL(`file://${process.argv[1]}`).href : "";
+    return entry === import.meta.url;
+  } catch {
+    return false;
+  }
+})();
+if (_invokedDirectly) {
+  main().catch(err => {
+    console.error("verify-gemini-receipts failed:", err instanceof Error ? err.stack ?? err.message : String(err));
+    process.exit(2);
+  });
+}
