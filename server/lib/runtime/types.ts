@@ -80,6 +80,13 @@ export interface PhaseExecutionResult {
   // any continuations or failover calls). Empty only when no real upstream
   // call succeeded for this phase.
   providerReceipts: string[];
+  // Task #857: receipt → raw upstream response body for content-bound
+  // receipts (Gemini's `gemini:resp-sha256:<hex>`). Persisted into the audit
+  // entry so an external auditor can independently re-hash the stored body
+  // and confirm it matches the recorded receipt. Only populated for
+  // receipts whose verifiability requires the body — providers with stable
+  // upstream request ids (OpenAI, Anthropic) do not appear here.
+  providerReceiptBodies?: Record<string, string>;
   _corruptionSkipped?: boolean;
   /** Task #601: per-phase route relevance trace — mirrors PhaseSkipRecord fields for executed phases */
   routeCompatibility?: "allowed" | "optional" | "suppressed";

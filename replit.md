@@ -128,6 +128,22 @@ integrated in `phase-controller.ts` before `runDeliveryGate`, certificate
 suppression added in `decision-certificate-generator.ts`. Unit tests in
 `tests/unit/cross-phase-contradiction-referee.test.ts`.
 
+## Provider Receipt Attestation (Task #852 / #857)
+
+Every successful upstream model call records a cryptographic provider receipt
+on the phase audit entry under `details.providerReceipts`. OpenAI and
+Anthropic receipts are upstream request ids; Gemini receipts are either an
+upstream `x-goog-request-id` (`gemini:req:<id>`) or, when Gemini does not
+return one, a content-bound sha256 of the raw response body
+(`gemini:resp-sha256:<hex>`).
+
+For content-bound Gemini receipts the runtime now also persists the raw
+upstream response body under `details.providerReceiptBodies[receipt]`, so an
+external auditor can independently re-hash the body and confirm it matches
+the recorded receipt. See `docs/attestation.md` for the full procedure and
+run `npx tsx scripts/verify-gemini-receipts.ts --session <id>` to perform
+the re-verification end-to-end against the live audit log.
+
 ## External Dependencies
 - **Database**: PostgreSQL
 - **AI Providers**: OpenAI GPT, Anthropic Claude, Google Gemini

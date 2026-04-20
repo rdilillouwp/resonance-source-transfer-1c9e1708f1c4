@@ -72,6 +72,15 @@ export async function callGemini(
     ? `gemini:req:${headerRequestId}`
     : `gemini:resp-sha256:${createHash("sha256").update(rawBody).digest("hex")}`;
 
+  // Task #857: when the receipt is the content-bound sha256 of the raw body
+  // (i.e. no upstream header request id was returned), surface the raw body
+  // so the caller can persist it alongside the receipt. This is what makes
+  // the receipt independently re-verifiable by an auditor — they re-hash the
+  // stored body and confirm it matches the recorded receipt. When a header
+  // request id IS returned, the receipt is self-attesting via Google's own
+  // logs and we do not need to persist the body.
+  const providerResponseBody = headerRequestId ? undefined : rawBody;
+
   return {
     output: text,
     promptTokens: data.usageMetadata?.promptTokenCount ?? 0,
@@ -79,5 +88,6 @@ export async function callGemini(
     model,
     finishReason: data.candidates?.[0]?.finishReason ?? "STOP",
     providerRequestId,
+    providerResponseBody,
   };
 }

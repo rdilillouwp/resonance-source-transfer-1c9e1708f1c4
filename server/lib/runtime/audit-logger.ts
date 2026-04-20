@@ -147,6 +147,18 @@ export async function logPhaseExecution(
       // content-bound sha256) for every successful upstream model call this
       // phase made. The validation harness uses this to attest a real call.
       providerReceipts: Array.isArray(result.providerReceipts) ? result.providerReceipts : [],
+      // Task #857: persist receipt → raw upstream response body for
+      // content-bound receipts (Gemini's `gemini:resp-sha256:<hex>`). The
+      // body is the exact bytes the recorded receipt was hashed over, so an
+      // external auditor can re-run sha256(body) and confirm it matches the
+      // receipt — turning the receipt into a true cryptographic attestation
+      // rather than a self-asserted hash. Only Gemini receipts surface
+      // here; OpenAI/Anthropic receipts are upstream request ids that are
+      // self-attesting via the provider's own logs.
+      providerReceiptBodies:
+        result.providerReceiptBodies && typeof result.providerReceiptBodies === "object"
+          ? result.providerReceiptBodies
+          : {},
       hardlockReason: result.hardlockReason,
       // Task #601: per-phase route relevance trace (persisted into canonical audit entry)
       routeCompatibility: result.routeCompatibility,

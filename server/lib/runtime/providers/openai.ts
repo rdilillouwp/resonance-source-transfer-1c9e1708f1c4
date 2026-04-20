@@ -97,6 +97,14 @@ export interface ModelCallResult {
   // receipt prefixed with the provider name. Always present when a real call
   // succeeded; absent only when no upstream call took place.
   providerRequestId?: string;
+  // Task #857: for providers whose receipt is content-bound (Gemini's
+  // `gemini:resp-sha256:<hex>`), the raw upstream response body bytes the
+  // hash was computed over. Persisted alongside the receipt so an external
+  // auditor can independently re-hash and confirm the receipt matches the
+  // exact upstream response. Absent for providers with stable upstream
+  // request ids (OpenAI, Anthropic) — those receipts are self-attesting via
+  // the provider's own logs.
+  providerResponseBody?: string;
   error?: string;
 }
 
