@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { storage } from "../../storage";
+import { pool } from "../../db";
 import type { PhaseExecutionResult } from "./types";
 import { extractSymbolsFromPhase2Output } from "./symbol-extractor";
 import { assembleOutputBundle } from "./output-bundle-assembler";
@@ -256,6 +257,61 @@ export async function archiveOldGeminiReceiptBodies(
     }
   }
   return stats;
+}
+
+/**
+ * Issue a targeted `VACUUM (ANALYZE) audit_logs` so freed TOAST/heap pages
+ * (created when the archival job replaced large string bodies with small
+ * markers) are returned to the filesystem instead of waiting for autovacuum
+ * to eventually catch up.
+ *
+ * Notes:
+ *  - VACUUM cannot run inside a transaction block, so this acquires a
+ *    dedicated client and runs the command directly on it.
+ *  - The shared pool sets `statement_timeout = 30s` per session, which is
+ *    too tight for VACUUM on a large table — we disable the timeout on the
+ *    dedicated client only. The client is released back to the pool after,
+ *    but pg resets session state on release.
+ *  - This does NOT run `VACUUM FULL` or `pg_repack`; those require
+ *    operator coordination (table-level lock / extension). Plain VACUUM is
+ *    sufficient to return free space inside the table to the FSM and, for
+ *    large reclaim, to truncate trailing empty pages from the relation.
+ */
+export interface VacuumAuditLogsResult {
+  ok: boolean;
+  durationMs: number;
+  error?: string;
+}
+
+export async function vacuumAuditLogs(): Promise<VacuumAuditLogsResult> {
+  const start = Date.now();
+  const client = await pool.connect();
+  try {
+    await client.query("SET statement_timeout = 0");
+    try {
+      await client.query("VACUUM (ANALYZE) audit_logs");
+      return { ok: true, durationMs: Date.now() - start };
+    } catch (err) {
+      return {
+        ok: false,
+        durationMs: Date.now() - start,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    } finally {
+      // Restore the session-level statement_timeout before returning the
+      // connection to the pool. Pooled clients keep their session GUCs
+      // across release in node-postgres, so without this the next caller
+      // would inherit the disabled timeout. Best-effort: a failure here
+      // must not mask the vacuum result.
+      try {
+        await client.query("RESET statement_timeout");
+      } catch {
+        // ignore
+      }
+    }
+  } finally {
+    client.release();
+  }
 }
 
 export type TelemetryEventType =

@@ -93,7 +93,7 @@ marker shape, with `reason: "archived"` and an `archivedAt` timestamp:
 
 Run the job manually:
 
-    npx tsx scripts/archive-gemini-receipt-bodies.ts [--age-days N] [--max-rows N] [--dry-run]
+    npx tsx scripts/archive-gemini-receipt-bodies.ts [--age-days N] [--max-rows N] [--dry-run] [--no-vacuum]
 
 Defaults to `PROVIDER_RECEIPT_BODY_ARCHIVE_AGE_DAYS` (30 days). The job
 only touches sessions whose status is one of `completed`,
@@ -102,6 +102,34 @@ only touches sessions whose status is one of `completed`,
 in-flight verification is never disturbed. The job is idempotent: a
 second invocation finds nothing to do because archived markers are
 already markers, not strings.
+
+### Reclaiming on-disk space (VACUUM)
+
+Replacing string bodies with small archive markers shrinks the JSON
+payload, but Postgres only physically returns the freed TOAST/heap
+pages to the filesystem after a `VACUUM`. Until that runs, the on-disk
+size of `audit_logs` will not actually drop — autovacuum will catch up
+eventually, but the win is invisible to operators until then.
+
+To make the win immediate, the script issues a targeted
+
+    VACUUM (ANALYZE) audit_logs;
+
+automatically after a successful real run that updated at least one
+row. This step is skipped on `--dry-run`, when no rows were updated,
+and when the operator passes `--no-vacuum` (useful when chaining
+multiple maintenance steps and vacuuming once at the end). VACUUM is
+run on a dedicated pooled connection with `statement_timeout = 0`
+because the shared 30-second pool default is too tight for VACUUM on a
+large table.
+
+Note that plain `VACUUM` returns free space inside the table to the
+free-space map (and truncates trailing empty pages) but does NOT
+rewrite the relation. For very large reclaim — e.g. after the first
+historical archival on a long-lived deployment — operators may want to
+follow up with `VACUUM FULL audit_logs` (takes an exclusive lock) or
+`pg_repack` (no exclusive lock; requires the extension) out-of-band.
+The script does not run either of those for you.
 
 Because `bodySha256` still equals the hex suffix of the receipt, the hash
 chain is intact and `scripts/verify-gemini-receipts.ts` reports archived
