@@ -62,6 +62,15 @@ export async function getPreviousStepHash(sessionId: number): Promise<string> {
   return genesisHash(sessionId);
 }
 
+// Task #836: packaging-family hint snippets injected into the system prompt
+// for packaging phases (phase_17–phase_24) when the tone classifier produced
+// a hint at session ingress. The phase-id set and snippet map live in the
+// tone-classifier module so all consumers share a single source of truth.
+import {
+  PACKAGING_PHASE_IDS,
+  TONE_PACKAGING_HINT_SNIPPETS,
+} from "../tone-classifier";
+
 export function buildPhasePrompt(
   phase: PhaseDefinition,
   userInput: string,
@@ -70,6 +79,7 @@ export function buildPhasePrompt(
   analysisType?: AnalysisTypeSelection,
   routeProfile?: string,
   hardeningContextBlock?: string,
+  tonePackagingFamilyHint?: string | null,
 ): ModelMessage[] {
   const ambiguityResult = detectAmbiguity(userInput);
   let systemPrompt = buildSystemPrompt(phase, analysisType, ambiguityResult, userInput, routeProfile);
@@ -78,6 +88,19 @@ export function buildPhasePrompt(
   // This is a live enforcement injection — not telemetry — and must appear before the main prompt body.
   if (hardeningContextBlock && hardeningContextBlock.length > 0) {
     systemPrompt = hardeningContextBlock + "\n\n---\n\n" + systemPrompt;
+  }
+
+  // Task #836: tone-packaging hint applies only to packaging phases.
+  // The authoritative runtime path for tone snippet injection is the
+  // retry-manager (it is what the live phase loop drives through). This
+  // branch remains for the few alternative call sites (DeepShield evidence
+  // builders) that bypass the retry manager but want consistent packaging.
+  if (
+    tonePackagingFamilyHint &&
+    PACKAGING_PHASE_IDS.has(phase.id) &&
+    TONE_PACKAGING_HINT_SNIPPETS[tonePackagingFamilyHint]
+  ) {
+    systemPrompt = systemPrompt + "\n\n" + TONE_PACKAGING_HINT_SNIPPETS[tonePackagingFamilyHint];
   }
 
   const userText = buildUserPrompt(phase, userInput, priorOutputs, analysisType, ambiguityResult);

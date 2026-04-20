@@ -6,6 +6,12 @@ import { callModel, getFailoverProviders, isRetryableProviderError } from "./pro
 import type { ProviderName } from "./providers";
 import { hashPrompt } from "./validators";
 import { buildPhasePrompt, sanitizePriorOutput } from "./executors/phase-executor";
+import {
+  PACKAGING_PHASE_IDS,
+  TONE_PACKAGING_HINT_SNIPPETS,
+  getTonePhaseFamilySnippet,
+} from "./tone-classifier";
+import type { ToneCode } from "./tone-classifier";
 import { FRDR_REQUIRED_HEADINGS } from "./frdr-prompt-injector";
 import { detectAmbiguity } from "./ambiguity-detector";
 import { buildShieldedPhasePrompt, sanitizeShieldedText } from "./shielded-prompts";
@@ -195,6 +201,65 @@ export async function executeWithRetry(
       }
       return msg;
     });
+  }
+
+  // Task #836: append tone-driven STYLE snippets to the system message.
+  // Two distinct seams — both pure delivery bias, never substantive change:
+  //   (1) Packaging phases (phase_17–phase_24): TC2/TC6 packaging-family hint.
+  //   (2) Factual / symbolic family phases: phase-weight delta snippet
+  //       (TC1/TC7 → factual extraction phases; TC3/TC4/TC8 → symbolic
+  //       interpretation phases). This is the actual CONSUMPTION of the
+  //       tonePhaseWeightDeltas computed at ingress.
+  try {
+    const session = await storage.getSession(ctx.sessionId);
+    const ai = (session?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+    const toneCode = ai.toneCodeSelected as ToneCode | undefined;
+    const appendices: Array<{ snippet: string; kind: string; meta: Record<string, unknown> }> = [];
+
+    if (PACKAGING_PHASE_IDS.has(phase.id)) {
+      const hint = ai.tonePackagingFamilyHint as string | null | undefined;
+      const snippet = hint ? TONE_PACKAGING_HINT_SNIPPETS[hint] : null;
+      if (snippet) {
+        appendices.push({
+          snippet,
+          kind: "tone_packaging_hint_applied",
+          meta: { phaseFamily: "packaging", packagingFamilyHint: hint, toneCode },
+        });
+      }
+    }
+
+    if (toneCode) {
+      const familySnippet = getTonePhaseFamilySnippet(toneCode, phase.id);
+      if (familySnippet) {
+        appendices.push({
+          snippet: familySnippet,
+          kind: "tone_phase_weight_hint_applied",
+          meta: {
+            phaseFamily:
+              toneCode === "TC1" || toneCode === "TC7"
+                ? "factual_extraction"
+                : "symbolic_interpretation",
+            toneCode,
+          },
+        });
+      }
+    }
+
+    if (appendices.length > 0) {
+      currentMessages = currentMessages.map(msg => {
+        if (msg.role === "system" && typeof msg.content === "string") {
+          let content = msg.content;
+          for (const a of appendices) content += "\n\n" + a.snippet;
+          return { ...msg, content };
+        }
+        return msg;
+      });
+      for (const a of appendices) {
+        logSessionEvent(ctx.sessionId, a.kind, { phaseId: phase.id, ...a.meta }).catch(() => {});
+      }
+    }
+  } catch {
+    // Tone is advisory — never block phase execution.
   }
 
   let lastOutput = "";

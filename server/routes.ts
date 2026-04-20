@@ -5473,6 +5473,98 @@ export async function registerRoutes(
     }
   });
 
+  // ── TASK #836: Tone-code admin metrics endpoint ──────────────────────────
+  // Aggregates the toneCodeSelected stored on adaptiveIntelligence at session
+  // ingress. Returns counts per tone bucket and recent classifications.
+  app.get("/api/admin/tone-codes/summary", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const { TONE_CODES } = await import("./lib/runtime/tone-classifier");
+      const rows = await db
+        .select({
+          id: sessions.id,
+          createdAt: sessions.createdAt,
+          adaptiveIntelligence: sessions.adaptiveIntelligence,
+        })
+        .from(sessions)
+        .orderBy(sql`${sessions.createdAt} DESC`)
+        .limit(500);
+      const counts: Record<string, number> = {};
+      for (const tc of TONE_CODES) counts[tc] = 0;
+      let classified = 0;
+      const recent: Array<{ sessionId: number; toneCode: string; createdAt: Date | null; dominantSignals: string[] }> = [];
+      // Time-bucket trend: 24-hour buckets over the last 7 days. Each bucket
+      // tracks per-tone-code counts so admins can spot drift over time.
+      const DAY_MS = 24 * 60 * 60 * 1000;
+      const WINDOW_DAYS = 7;
+      const now = Date.now();
+      const trendBuckets: Array<{
+        bucketStart: string;
+        bucketEnd: string;
+        countsByToneCode: Record<string, number>;
+        total: number;
+      }> = [];
+      for (let i = WINDOW_DAYS - 1; i >= 0; i--) {
+        const start = now - (i + 1) * DAY_MS;
+        const end = now - i * DAY_MS;
+        const bucketCounts: Record<string, number> = {};
+        for (const tc of TONE_CODES) bucketCounts[tc] = 0;
+        trendBuckets.push({
+          bucketStart: new Date(start).toISOString(),
+          bucketEnd: new Date(end).toISOString(),
+          countsByToneCode: bucketCounts,
+          total: 0,
+        });
+      }
+      for (const r of rows) {
+        const ai = (r.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+        const tc = ai.toneCodeSelected as string | undefined;
+        if (typeof tc === "string" && tc in counts) {
+          counts[tc] += 1;
+          classified += 1;
+          if (r.createdAt) {
+            const ts = new Date(r.createdAt).getTime();
+            for (const bucket of trendBuckets) {
+              const bs = new Date(bucket.bucketStart).getTime();
+              const be = new Date(bucket.bucketEnd).getTime();
+              if (ts >= bs && ts < be) {
+                bucket.countsByToneCode[tc] += 1;
+                bucket.total += 1;
+                break;
+              }
+            }
+          }
+          if (recent.length < 25) {
+            const cls = ai.toneClassification as { dominantSignals?: string[] } | undefined;
+            recent.push({
+              sessionId: r.id,
+              toneCode: tc,
+              createdAt: r.createdAt,
+              dominantSignals: Array.isArray(cls?.dominantSignals) ? cls!.dominantSignals!.slice(0, 5) : [],
+            });
+          }
+        }
+      }
+      const percentageShare: Record<string, number> = {};
+      for (const tc of TONE_CODES) {
+        percentageShare[tc] = classified > 0
+          ? Math.round((counts[tc] / classified) * 1000) / 10
+          : 0;
+      }
+      res.json({
+        windowSize: rows.length,
+        classifiedSessions: classified,
+        countsByToneCode: counts,
+        percentageShareByToneCode: percentageShare,
+        trendBuckets,
+        recent,
+      });
+    } catch (err: any) {
+      logApiError(req, err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
   app.get("/api/admin/sessions", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     try {
@@ -8798,8 +8890,38 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       const crossPhaseReferee = aiBag.crossPhaseRefereeAdminMetrics ?? null;
       const crossPhaseRefereeOutcome = aiBag.crossPhaseRefereeOutcome ?? null;
 
+      // Task #836: build a deterministic tone block so admins can see the
+      // ingress tone classification, packaging-family binding, and the
+      // phase-weight deltas that were applied to STYLE-bias the prompts.
+      interface PersistedToneAdaptiveFields {
+        toneCodeSelected?: unknown;
+        toneClassifierVersion?: unknown;
+        tonePackagingFamilyHint?: unknown;
+        packagingVariantSelected?: unknown;
+        toneAdversarialGateRequested?: unknown;
+        tonePhaseWeightDeltas?: unknown;
+        toneClassification?: { decisionPath?: unknown[] } | null;
+      }
+      const buildToneBlock = (): Record<string, unknown> | null => {
+        const aiUnknown = session.adaptiveIntelligence as Record<string, unknown> | null;
+        if (!aiUnknown || !aiUnknown.toneCodeSelected) return null;
+        const ai = aiUnknown as PersistedToneAdaptiveFields;
+        const decisionPath = Array.isArray(ai.toneClassification?.decisionPath)
+          ? ai.toneClassification!.decisionPath
+          : null;
+        return {
+          toneCode: ai.toneCodeSelected,
+          classifierVersion: ai.toneClassifierVersion ?? null,
+          packagingFamilyHint: ai.tonePackagingFamilyHint ?? null,
+          packagingVariantSelected: ai.packagingVariantSelected ?? null,
+          adversarialGateRequested: ai.toneAdversarialGateRequested ?? false,
+          phaseWeightDeltas: ai.tonePhaseWeightDeltas ?? null,
+          decisionPath,
+        };
+      };
+
       const cached = await storage.getExecutiveSummary(sessionId);
-      if (cached) return res.json({ ...cached, crossPhaseReferee, crossPhaseRefereeOutcome });
+      if (cached) return res.json({ ...cached, crossPhaseReferee, crossPhaseRefereeOutcome, tone: buildToneBlock() });
 
       const logs = await storage.getAuditLogs(sessionId);
       const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
@@ -8961,7 +9083,7 @@ Respond with valid JSON only. Be concise and specific.`,
         summaryText: safeAssessment || `Session ${session.status} analysis complete.`,
       });
 
-      res.json({ ...saved, crossPhaseReferee, crossPhaseRefereeOutcome });
+      res.json({ ...saved, crossPhaseReferee, crossPhaseRefereeOutcome, tone: buildToneBlock() });
     } catch (err: any) {
       console.error("[EXEC_SUMMARY] Error:", err.message);
       res.status(500).json({ message: "Internal server error." });

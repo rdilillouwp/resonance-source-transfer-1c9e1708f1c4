@@ -54,11 +54,79 @@ export interface AuditEntry {
   details?: Record<string, unknown>;
 }
 
+// ── Task #836 ─────────────────────────────────────────────────────────────
+// Symbolic-interpretation phase audit entries carry the full
+// ToneClassificationResult. The per-session tone payload is fetched once and
+// cached in-memory so the existing per-phase audit write is not amplified
+// into an extra DB read per phase.
+// Phase-family sets used to label audit entries. Packaging phases (17–24) are
+// NOT symbolic-interpretation; they are their own family. Both families
+// receive the tone attachment, but the `phaseFamily` field on each audit
+// entry must reflect the correct family so downstream consumers (claim-evidence
+// queries, exec summaries) don't conflate the two.
+const SYMBOLIC_INTERPRETATION_PHASE_IDS: ReadonlySet<string> = new Set([
+  "phase_4",
+  "phase_5",
+  "phase_6",
+  "phase_7",
+  "phase_8",
+]);
+const PACKAGING_PHASE_IDS_AUDIT: ReadonlySet<string> = new Set([
+  "phase_17",
+  "phase_18",
+  "phase_19",
+  "phase_20",
+  "phase_21",
+  "phase_22",
+  "phase_23",
+  "phase_24",
+]);
+const _toneAttachmentCache = new Map<
+  number,
+  { toneCode: string; classifierVersion: string; classification: unknown } | null
+>();
+async function getToneAttachment(sessionId: number) {
+  if (_toneAttachmentCache.has(sessionId)) return _toneAttachmentCache.get(sessionId)!;
+  try {
+    const session = await storage.getSession(sessionId);
+    const ai = (session?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+    const tc = ai.toneCodeSelected;
+    const classification = ai.toneClassification;
+    if (typeof tc === "string" && classification && typeof classification === "object") {
+      const att = {
+        toneCode: tc,
+        classifierVersion: (ai.toneClassifierVersion as string) ?? "unknown",
+        classification,
+      };
+      _toneAttachmentCache.set(sessionId, att);
+      return att;
+    }
+  } catch {
+    // fall through — tone is advisory, never block audit
+  }
+  _toneAttachmentCache.set(sessionId, null);
+  return null;
+}
+
 export async function logPhaseExecution(
   sessionId: number,
   phaseExecutionId: number,
   result: PhaseExecutionResult
 ): Promise<void> {
+  // Task #836: enrich symbolic-interpretation AND packaging phase audit
+  // entries with the full tone classification. Each family is tagged with
+  // its CORRECT phaseFamily label so downstream consumers don't conflate
+  // packaging with symbolic. Tone is routing/packaging signal only — it
+  // never alters substantive analytical reasoning.
+  const isSymbolicPhase = SYMBOLIC_INTERPRETATION_PHASE_IDS.has(result.phaseId);
+  const isPackagingPhase = PACKAGING_PHASE_IDS_AUDIT.has(result.phaseId);
+  const toneAttachment =
+    isSymbolicPhase || isPackagingPhase ? await getToneAttachment(sessionId) : null;
+  const phaseFamilyLabel: "symbolic_interpretation" | "packaging" | undefined = isSymbolicPhase
+    ? "symbolic_interpretation"
+    : isPackagingPhase
+      ? "packaging"
+      : undefined;
   await storage.createAuditLog({
     sessionId,
     phaseExecutionId,
@@ -80,6 +148,11 @@ export async function logPhaseExecution(
       routeCompatibility: result.routeCompatibility,
       selectionReason: result.selectionReason,
       suppressionReason: result.suppressionReason,
+      // Task #836: full tone-classification payload on symbolic-interpretation phase entries
+      toneClassification: toneAttachment?.classification,
+      toneCodeSelected: toneAttachment?.toneCode,
+      toneClassifierVersion: toneAttachment?.classifierVersion,
+      phaseFamily: phaseFamilyLabel,
       failureLocation: {
         file: "server/lib/runtime/executors/phase-executor.ts",
         function: "executePhase",

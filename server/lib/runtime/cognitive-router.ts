@@ -95,9 +95,26 @@ function countConstraintSignals(input: string): number {
   return count;
 }
 
+/**
+ * Task #836: ToneCognitiveDeltas remains exported for backward type
+ * compatibility, but per architectural review tone signals MUST NOT change
+ * the substantive cognitive-reasoning path (tier selection, hypothesis
+ * generation, adversarial gating, etc.). Tone effects are confined to:
+ *   • packaging-family hint injection (system-prompt suffix on phases 17–24)
+ *   • TC5 → forced ADES adversarial gate (handled in phase-controller)
+ *   • audit-trail metadata
+ *   • phase-weight deltas attached to ai for downstream observability
+ * Therefore `toneDeltas`, even when supplied, is intentionally IGNORED here.
+ */
+export interface ToneCognitiveDeltas {
+  factualBoost: number;
+  symbolicBoost: number;
+}
+
 export function routeCognitiveIntensity(
   governorTier: GovernorTier,
   userInput: string,
+  _toneDeltas?: ToneCognitiveDeltas,
 ): CognitiveRouterResult {
   const wordCount = userInput.trim().split(/\s+/).filter(Boolean).length;
   const ambiguitySignals = countAmbiguitySignals(userInput);

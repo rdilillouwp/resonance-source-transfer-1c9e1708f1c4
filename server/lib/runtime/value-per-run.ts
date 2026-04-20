@@ -77,12 +77,47 @@ export async function computeValuePerRun(sessionId: number): Promise<ValuePerRun
     }
   }
 
-  const weights = {
+  const baseWeights = {
     promptComplexity: 0.15,
     outputDepth: 0.30,
     phaseCompletion: 0.25,
     retryRate: 0.10,
     protocolDelta: 0.20,
+  };
+
+  // Task #836: tone-driven phase-weight DELTA consumption.
+  // The deltas computed at session ingress (factualBoost/symbolicBoost) are
+  // applied as additive bumps to the value-per-run weighting inputs. Factual
+  // tones (TC1/TC7) emphasise operational completion (phaseCompletion +
+  // retryRate); symbolic tones (TC3/TC4/TC8) emphasise output depth. Weights
+  // are then renormalised to sum to 1.0 so this remains a tone-driven
+  // re-weighting of the SAME inputs — never a path/route change. Reasoning is
+  // unaffected; only the post-hoc value score reflects the tone bias.
+  interface PersistedToneWeights {
+    tonePhaseWeightDeltas?: { factualBoost?: number; symbolicBoost?: number } | null;
+  }
+  const aiTone = (ai as PersistedToneWeights).tonePhaseWeightDeltas ?? null;
+  const factualBoost = typeof aiTone?.factualBoost === "number" ? aiTone.factualBoost : 0;
+  const symbolicBoost = typeof aiTone?.symbolicBoost === "number" ? aiTone.symbolicBoost : 0;
+  const adjustedWeights = {
+    promptComplexity: baseWeights.promptComplexity,
+    outputDepth: baseWeights.outputDepth + symbolicBoost,
+    phaseCompletion: baseWeights.phaseCompletion + factualBoost / 2,
+    retryRate: baseWeights.retryRate + factualBoost / 2,
+    protocolDelta: baseWeights.protocolDelta,
+  };
+  const totalWeight =
+    adjustedWeights.promptComplexity +
+    adjustedWeights.outputDepth +
+    adjustedWeights.phaseCompletion +
+    adjustedWeights.retryRate +
+    adjustedWeights.protocolDelta;
+  const weights = {
+    promptComplexity: adjustedWeights.promptComplexity / totalWeight,
+    outputDepth: adjustedWeights.outputDepth / totalWeight,
+    phaseCompletion: adjustedWeights.phaseCompletion / totalWeight,
+    retryRate: adjustedWeights.retryRate / totalWeight,
+    protocolDelta: adjustedWeights.protocolDelta / totalWeight,
   };
 
   const score = Math.round(

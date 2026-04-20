@@ -70,6 +70,14 @@ import { buildUncertaintyMap, formatUncertaintyMapForContext, type UncertaintyMa
 import { runFullEvidenceGrounding, formatGroundingSummaryForOutput, type ClaimRegistry, type EvidenceGroundingGateResult } from "./evidence-grounding";
 import { computeKnowledgeConfidence, formatKnowledgeConfidenceForOutput, type KnowledgeConfidence } from "./knowledge-confidence";
 import { generateConsequenceSimulation, formatConsequenceSimulationForOutput, type ConsequenceSimulationResult } from "./consequence-simulation";
+import {
+  classifyTone,
+  getPackagingFamilyHint,
+  getPhaseWeightDeltas,
+  shouldInvokeAdversarialGate,
+  TONE_CLASSIFIER_VERSION,
+  type ToneClassificationResult,
+} from "./tone-classifier";
 
 const sessionTransitionLogs = new Map<number, StateTransitionRecord[]>();
 const sessionRunIntegrity = new Map<number, RunIntegrity>();
@@ -4201,6 +4209,67 @@ async function advanceSessionInner(
   const inevitableMode = createActiveModeFromAI(pcSessionAI);
   const decisionInevitableActive = inevitableMode.active;
 
+  // ── TASK #836: TONE-CODE CLASSIFICATION (TC1–TC8) ─────────────────────────
+  // Run BEFORE phase-0 goal validation can mutate `userInput`. Tone is a
+  // signal about the user's *raw* input register; reclassifying after goal
+  // refinement would erase or shift that signal. Single deterministic pass;
+  // result is persisted to adaptiveIntelligence and reused for all later
+  // phases of this session. Failure is non-blocking (tone is advisory).
+  // ──────────────────────────────────────────────────────────────────────────
+  if (session.currentPhaseIndex === 0) {
+    const existingTone = (pcSessionAI.toneClassification as ToneClassificationResult | undefined);
+    if (!existingTone) {
+      try {
+        const rawIngressInput = userInput || "";
+        const toneResult = classifyTone(rawIngressInput);
+        const phaseWeightDeltas = getPhaseWeightDeltas(toneResult.toneCode);
+        const packagingFamilyHint = getPackagingFamilyHint(toneResult.toneCode);
+        const adversarialGateRequested = shouldInvokeAdversarialGate(toneResult.toneCode);
+        const tonePatch = {
+          toneClassification: toneResult,
+          toneCodeSelected: toneResult.toneCode,
+          tonePhaseWeightDeltas: phaseWeightDeltas,
+          tonePackagingFamilyHint: packagingFamilyHint,
+          // Bind the packaging-family hint into the existing
+          // `packagingVariantSelected` slot on adaptiveIntelligence so any
+          // downstream packaging-variant selector that consults this field
+          // picks up the tone-driven choice without further plumbing. The
+          // hint string IS the variant id by convention.
+          packagingVariantSelected: packagingFamilyHint,
+          toneAdversarialGateRequested: adversarialGateRequested,
+          toneClassifierVersion: TONE_CLASSIFIER_VERSION,
+        } as const;
+        await storage.updateSessionAdaptiveIntelligence(sessionId, tonePatch);
+        // Mirror the patch into the in-memory session object so downstream
+        // logic in this same advanceSessionInner pass (adversarial-gate
+        // decision below) sees the fresh tone fields without a second DB read.
+        Object.assign(pcSessionAI, tonePatch);
+        if (session.adaptiveIntelligence && typeof session.adaptiveIntelligence === "object") {
+          Object.assign(session.adaptiveIntelligence as Record<string, unknown>, tonePatch);
+        } else {
+          (session as Record<string, unknown>).adaptiveIntelligence = { ...tonePatch };
+        }
+        await logSessionEvent(sessionId, "tone_code_classified", {
+          phaseId: "_session_ingress",
+          phaseFamily: "symbolic_interpretation",
+          toneCode: toneResult.toneCode,
+          dominantSignals: toneResult.dominantSignals,
+          suppressedCompetingSignals: toneResult.suppressedCompetingSignals,
+          decisionPath: toneResult.decisionPath,
+          thresholdSnapshot: toneResult.thresholdSnapshot,
+          fallbackUsed: toneResult.fallbackUsed,
+          phaseWeightDeltas,
+          packagingFamilyHint,
+          adversarialGateRequested,
+          classifierVersion: TONE_CLASSIFIER_VERSION,
+          ingressTextLen: rawIngressInput.length,
+        });
+      } catch (toneErr) {
+        console.error(`[tone-classifier] Session ${sessionId}: classification failed (non-blocking):`, toneErr instanceof Error ? toneErr.message : String(toneErr));
+      }
+    }
+  }
+
   if (session.currentPhaseIndex === 0 && !shouldSkipGoalValidation(inevitableMode)) {
     try {
       const existingValidation = await storage.getGoalValidationResult(sessionId);
@@ -4226,6 +4295,7 @@ async function advanceSessionInner(
   // contextBlock is stored in-memory (_slflContextBlockBySession) so it is immediately
   // available to ctx construction below without needing to re-fetch the session.
   // ──────────────────────────────────────────────────────────────────────────
+
   if (session.currentPhaseIndex === 0) {
     try {
       const { getPreRunHardeningContext } = await import("./failure-hardening-engine");
@@ -4417,9 +4487,53 @@ async function advanceSessionInner(
   const cognitiveResultMissing = !sessionAI.cognitiveModelingResult;
   const cognitiveRequired = governorTier === "MEDIUM" || governorTier === "HIGH";
   if (cognitiveResultMissing && (currentPhaseIndex === 0 || cognitiveRequired)) {
-    const cognitiveRouting = routeCognitiveIntensity(governorTier, userInput);
+    // Task #836: cognitive routing intentionally does NOT consume tone deltas.
+    // Tone is a delivery/packaging signal — never an analytical-path signal.
+    // The only ingress-driven exception is TC5, which forces the existing
+    // ADES adversarial gate further down (this is the explicit patent
+    // routing seam, not a tier change).
+    let cognitiveRouting = routeCognitiveIntensity(governorTier, userInput);
+    // Task #836 — TC5 ADES routing guarantee: if the ingress classifier
+    // requested the adversarial gate, ensure the prerequisites for
+    // runAdversarialChallenge (problem model + hypotheses + the gate flag
+    // itself) are enabled here, even when the cognitive tier would have
+    // bypassed them. We elevate at most to "lightweight" so we don't pull
+    // in uncertainty-map / consequence-sim work that isn't required for ADES.
+    if (sessionAI.toneAdversarialGateRequested === true) {
+      const elevatedTier =
+        cognitiveRouting.cognitiveTier === "bypass"
+          ? "lightweight"
+          : cognitiveRouting.cognitiveTier;
+      cognitiveRouting = {
+        ...cognitiveRouting,
+        cognitiveTier: elevatedTier,
+        requiresProblemModel: true,
+        requiresHypotheses: true,
+        requiresAdversarialChallenge: true,
+        maxHypotheses: Math.max(cognitiveRouting.maxHypotheses, 2),
+        reason:
+          cognitiveRouting.reason +
+          " [tone TC5: ADES adversarial gate forced — problem model + hypotheses enabled to satisfy gate prerequisites]",
+      };
+      logSessionEvent(sessionId, "tone_forced_ades_prereq_elevation", {
+        phaseId: currentPhase.id,
+        phaseFamily: "symbolic_interpretation",
+        toneCode: sessionAI.toneCodeSelected,
+        originalTier: cognitiveRouting.cognitiveTier,
+        elevatedTier,
+        classifierVersion: TONE_CLASSIFIER_VERSION,
+      }).catch(() => {});
+    }
     try {
-      const bypassCheck = shouldBypassCognitiveLayer(governorTier, decisionInevitableActive, userInput);
+      const baseBypassCheck = shouldBypassCognitiveLayer(governorTier, decisionInevitableActive, userInput);
+      // Task #836 — TC5 ADES routing guarantee (cont'd): also override the
+      // separate bypass check, otherwise the cognitive pipeline (which
+      // builds the problem model + hypotheses ADES depends on) is skipped
+      // entirely and the gate cannot fire.
+      const toneForcedNoBypass = sessionAI.toneAdversarialGateRequested === true;
+      const bypassCheck = toneForcedNoBypass
+        ? { bypass: false, reason: baseBypassCheck.reason + " [overridden by tone TC5 — ADES gate forced]" }
+        : baseBypassCheck;
 
       if (!bypassCheck.bypass) {
         // Heartbeat: emitted before any provider call so the client sees activity immediately.
@@ -4486,7 +4600,23 @@ async function advanceSessionInner(
           cognitiveBlockers.push("Hypothesis generation skipped: no problem model available");
         }
 
-        if (cognitiveRouting.requiresAdversarialChallenge && problemModel && hypothesisResult && hypothesisResult.hypotheses.length >= 1) {
+        // Task #836: TC5 (adversarial_challenging) forces the existing ADES
+        // adversarial-challenge path on, even when cognitive tier would
+        // otherwise skip it. Tone is a routing signal only — the underlying
+        // adversarial logic is unchanged.
+        const toneForcedAdversarial = sessionAI.toneAdversarialGateRequested === true;
+        if (toneForcedAdversarial && !cognitiveRouting.requiresAdversarialChallenge) {
+          await logSessionEvent(sessionId, "tone_forced_adversarial_gate", {
+            phaseId: currentPhase.id,
+            phaseFamily: "symbolic_interpretation",
+            toneCode: sessionAI.toneCodeSelected,
+            originalCognitiveTier: cognitiveRouting.cognitiveTier,
+            classifierVersion: TONE_CLASSIFIER_VERSION,
+          }).catch(() => {});
+        }
+        const requireAdversarialNow =
+          cognitiveRouting.requiresAdversarialChallenge || toneForcedAdversarial;
+        if (requireAdversarialNow && problemModel && hypothesisResult && hypothesisResult.hypotheses.length >= 1) {
           try {
             adversarialResult = await runAdversarialChallenge(userInput, problemModel, hypothesisResult);
 
