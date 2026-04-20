@@ -894,3 +894,45 @@ id = "8hrbEtWJ635nCnxL3o7EK"
 uri = "file://exports/RESONANCE_patent_package_combined.pdf"
 type = "pdf"
 title = "RESONANCE Patent Package — Combined PDF (234 pages, 2.2 MB)"
+
+[[outputs]]
+id = "1ISejYNeD3X84XHo2tA6e"
+uri = "file://attached_assets/lodge-west-oaks-review/FINDINGS.md"
+type = "text"
+title = "Run findings (full write-up)"
+
+[[outputs]]
+id = "Q63vypODBr8zL8zgK-Wv8"
+uri = "file://attached_assets/lodge-west-oaks-review/lodge-west-oaks-resonance-output.pdf"
+type = "pdf"
+title = "RESONANCE walk-away recommendation (PDF)"
+
+[[outputs]]
+id = "xBJEu_8EspEFOyi42dKXi"
+uri = "file://attached_assets/lodge-west-oaks-review/lodge-west-oaks-resonance-output.txt"
+type = "text"
+title = "RESONANCE walk-away recommendation (text)"
+
+[[outputs]]
+id = "ToKZsy8EKL_GqH5s7kqu3"
+uri = "file://attached_assets/lodge-west-oaks-review/lodge-west-oaks-baseline-standard-ai.txt"
+type = "text"
+title = "Baseline standard-AI output (for comparison)"
+
+[[outputs]]
+id = "fTM-aIKIMfFzS4YfeCXuH"
+uri = "file://attached_assets/lodge-west-oaks-review/final-public-answer.txt"
+type = "text"
+title = "Withheld public-answer notice"
+
+[[outputs]]
+id = "lbdg4D90psO237ypXvOyx"
+uri = "file://attached_assets/lodge-west-oaks-review/summary.json"
+type = "unspecified"
+title = "Run summary"
+
+[[outputs]]
+id = "BzvG9tshyKmZGFl-PCRAp"
+uri = "file://attached_assets/lodge-west-oaks-review/run-meta.json"
+type = "unspecified"
+title = "Run metadata"

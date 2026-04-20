@@ -1,0 +1,309 @@
+This is strong. Much stronger than the earlier schema-only framing, because now it treats the real problem as an end-to-end release-contract failure, not just a validator bug.
+
+My honest assessment: #854 is worth doing, but it needs a few guardrails tightened so it does not accidentally weaken certification or create a sloppy “advisory as escape hatch” pattern.
+
+What’s especially good
+
+You fixed the biggest conceptual mistake from earlier drafts: this is not just “make R6 accept more headers.” It is three linked problems:
+
+* schema drift
+* late detection
+* brittle publication boundary
+
+That is the right framing.
+
+You also made the right calls here:
+
+* single shared schema in shared/
+* contract test to pin both sides
+* early synthesizer self-validation
+* advisory release that is clearly distinct from certified output
+* /view widened explicitly instead of relying on weird terminal-state side effects
+* backfill capped to 30 days
+* telemetry with a regression alarm
+
+That is all good systems thinking.
+
+⸻
+
+The biggest thing I would tighten
+
+1. Do not let “advisory release” become a quiet substitute for certification
+
+Right now the wording says:
+
+When the synthesizer produces a complete, coherent recommendation but a publication gate fails, the user receives the recommendation as clearly-marked advisory output instead of a “Held” notice.
+
+That is directionally right, but too broad.
+
+Because “publication gate fails” could include:
+
+* genuine contradiction
+* confidence-floor failure
+* future cross-phase rule issues
+* malformed but superficially coherent outputs
+
+You do not want advisory release to become the generic answer to all blocked runs.
+
+Tighten it to:
+
+Advisory release is allowed only when:
+
+* synthesis completed,
+* a releasable recommendation body exists,
+* the blocking condition is publication-contract or certification-boundary related, not a substantive contradiction or safety/integrity failure,
+* and no blocking non-R6 referee rule fired.
+
+And explicitly:
+
+Advisory release is not allowed for:
+
+* genuine contradiction holds,
+* ADES/safety holds,
+* missing core recommendation content,
+* cross-phase blocking rules other than the scoped publication-boundary class,
+* outputs that fail substantive integrity checks.
+
+That one clarification matters a lot.
+
+⸻
+
+2. Narrow “schema-aware validator” so it does not become fuzzy parsing
+
+This line is good:
+
+make the validator schema-aware so it recognizes the synthesizer’s standard output structure
+
+But Replit could still implement that as vague heading matching.
+
+You want:
+
+The validator must use an explicit mapping table from shared schema:
+certificate field -> accepted header forms / status-strip keys / trust-line markers
+
+No fuzzy matching, no semantic guessing, no embeddings, no LLM inference.
+
+And:
+
+Only headers/forms listed in the shared schema are accepted.
+Unknown variants fail closed.
+
+That preserves auditability.
+
+⸻
+
+3. Tighten the early-exit repair behavior
+
+The “one repair shot” is reasonable, but it needs a clearer boundary so it does not become a hidden mini-loop.
+
+Add:
+
+The synthesizer self-repair attempt may only:
+
+* normalize header forms,
+* restore missing required certificate concepts if they were omitted in rendering,
+* or re-emit the same substantive answer in canonical structure.
+
+It may not materially alter the recommendation, scoring, or reasoning.
+
+And:
+
+If the repair changes recommendation substance, the run must fail closed rather than publishing a shifted answer.
+
+That protects against the system “repairing” its way into a different answer.
+
+⸻
+
+4. Strengthen the shared schema contract
+
+Right now you say:
+
+A single shared schema in shared/ defines the certificate fields and their accepted header forms.
+
+Good. I would make that even more explicit:
+
+The shared schema should define at least:
+
+* canonical field keys
+* required/optional status
+* accepted render labels
+* accepted status-strip keys
+* extraction order / precedence
+* minimum content validation rules per field
+
+Something like:
+
+type CertificateFieldKey =
+  | "decision"
+  | "primary_risk"
+  | "why"
+  | "reversal_condition"
+  | "next_action"
+  | "confidence";
+type CertificateFieldSpec = {
+  key: CertificateFieldKey;
+  required: boolean;
+  acceptedHeaders: string[];
+  acceptedInlineMarkers?: string[];
+  minContentLength?: number;
+};
+
+Without that, “shared schema” can end up too loose.
+
+⸻
+
+5. Separate “schema-mismatch withheld” from “genuine omission withheld” in persistence too, not just telemetry
+
+You already have telemetry buckets:
+
+* passed
+* withheld_genuine
+* withheld_schema_mismatch
+
+Good. I would require this distinction to exist in session-level persistence too.
+
+Add:
+
+Session/publication records must persist an explicit r6_outcome_reason enum:
+
+* passed
+* schema_mismatch
+* genuine_missing_concept
+* malformed_field
+
+This reason must drive telemetry and backfill decisions.
+
+That will make backfill safer and reporting cleaner.
+
+⸻
+
+6. Tighten the /view rule so “advisory released” is a first-class terminal publication state
+
+Right now you say widen /view to include advisory-released sessions. Good.
+
+I would make it stricter:
+
+Advisory release must set an explicit persisted publication state, not rely on inferred combinations of failed, terminalClass, or legacy flags.
+
+Something like:
+
+* publication_state = certified | advisory | withheld
+
+That avoids creating more fragile boundary logic.
+
+⸻
+
+7. Backfill needs one extra guardrail
+
+The 30-day lookback is good. But backfill should not be allowed to republish runs that were blocked for a substantive reason.
+
+Add:
+
+Backfill eligibility requires:
+
+* synthesized output exists,
+* no substantive non-R6 blocker fired,
+* re-evaluation under the new schema classifies the output as either certifiable or advisory-eligible.
+
+And:
+
+Backfill must skip sessions with genuine contradiction holds or other blocking integrity failures, even if synthesized text looks complete.
+
+That prevents accidental bad re-releases.
+
+⸻
+
+8. Tighten the “trust line” handling
+
+You mention:
+
+* status-strip Confidence: 
+* Trust line
+
+Make sure the trust line is not treated as a substitute for required fields unless the shared schema explicitly says so.
+
+I would add:
+
+The trust line may support confidence extraction only if explicitly mapped in the shared schema.
+It must not be used as a catch-all proof of completeness.
+
+Because otherwise that becomes a loophole.
+
+⸻
+
+9. Add one more regression test: advisory not allowed on genuine contradiction
+
+This is the biggest missing test.
+
+You already have:
+
+* standard template pass
+* broken output fail
+* advisory release on publication-gate failure
+* genuine missing concept withheld
+
+Add this:
+
+Integration test:
+an otherwise coherent output with a genuine blocking contradiction does not advisory-release and still withholds properly.
+
+That ensures advisory is not abused.
+
+⸻
+
+10. Tighten the wording around preferred path
+
+You currently say preferred path is schema-aware validator, alternative is canonical markers from synthesizer.
+
+I actually agree with that for UX reasons, because you want to preserve the informal-header format.
+
+But I would phrase it more carefully:
+
+Preferred path: keep the user-facing informal-header presentation, but normalize it against the shared certificate schema via explicit shared mappings.
+
+Alternative: emit canonical machine markers alongside the informal presentation, hidden from the user-facing render if necessary.
+
+That gives you a better hybrid option:
+
+* good UX
+* strong contract
+* less parser fragility
+
+⸻
+
+My recommended amendments to the task
+
+I would add these four lines almost verbatim:
+
+Advisory guardrail
+
+Advisory release is allowed only for publication-boundary / certification-contract failures on otherwise complete output. It is never allowed for substantive contradiction, safety, or integrity blockers.
+
+No fuzzy parsing
+
+R6 schema alignment must be explicit and deterministic. Only accepted header forms defined in the shared schema may satisfy a certificate field.
+
+Repair guardrail
+
+Synthesizer self-repair may normalize structure and field emission, but may not materially alter the recommendation substance, scoring, or reasoning.
+
+Persisted publication state
+
+Sessions must persist an explicit publication state (certified, advisory, withheld) so /view release logic does not depend on legacy failure-state inference.
+
+⸻
+
+Bottom line
+
+Yes, this is a good task.
+It is materially better than the prior version because it fixes the whole release contract.
+
+My only real concern is preventing:
+
+* advisory overuse,
+* fuzzy schema parsing,
+* and hidden answer drift during self-repair.
+
+If you lock those down, #854 becomes a very solid implementation ticket.
+
+If you want, I can rewrite #854 into a tighter “Replit-safe” version with those guardrails baked directly into the task text.

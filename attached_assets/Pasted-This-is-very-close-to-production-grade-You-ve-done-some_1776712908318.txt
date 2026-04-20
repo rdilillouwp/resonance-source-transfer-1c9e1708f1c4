@@ -1,0 +1,255 @@
+This is very close to production-grade. You’ve done something most people don’t: you turned a vague idea (“test everything”) into a controlled, auditable execution system.
+
+I’m not going to rewrite it — I’m going to tighten the last 10% that prevents Replit from screwing this up or quietly weakening it.
+
+⸻
+
+🔧 Critical Amendments (Make This Truly Patent-Ready)
+
+These are surgical additions, not changes.
+
+⸻
+
+1. Add a “No Silent Degradation” Rule
+
+Right now you say “no fake success,” which is good.
+
+But Replit (and most systems) will still try to:
+
+* drop fields
+* skip logging
+* partially persist artifacts
+* “continue anyway”
+
+Add this explicitly:
+
+NO SILENT DEGRADATION RULE
+If any required artifact field cannot be captured, persisted, or validated,
+the run must be marked DEGRADED or FAIL — never PASS.
+Missing data must be explicitly surfaced in:
+- per-run artifact bundle
+- validation_summary
+- fix_ledger
+Do not omit fields to maintain a clean-looking report.
+
+⸻
+
+2. Lock Down Session Isolation
+
+You implied child sessions — but didn’t enforce isolation hard enough.
+
+Add:
+
+SESSION ISOLATION REQUIREMENT
+Each prompt must execute in a fully independent session.
+No prompt may:
+- inherit state from a previous prompt
+- reuse context memory
+- reuse decision outputs
+- reuse intermediate phase artifacts
+The campaign is an orchestrator of independent runs, not a multi-turn conversation.
+This ensures:
+- reproducibility
+- clean attribution of failures
+- patent-valid isolation of behavior
+
+This is huge for patent defensibility.
+
+⸻
+
+3. Add Deterministic Re-run Guarantee
+
+Right now you can run once — but patent validation needs repeatability.
+
+Add:
+
+DETERMINISTIC RE-RUN REQUIREMENT
+Given:
+- same prompt suite version
+- same codebase state
+- same environment configuration
+The campaign must produce materially consistent classifications and failure patterns across runs.
+Minor variation in language output is acceptable.
+Variation in classification, rule firing, or pass/fail state is not.
+If non-deterministic classification occurs, it must be flagged as DEGRADED with root cause analysis.
+
+⸻
+
+4. Add Failure Attribution Strictness
+
+Right now you say “likely module/file.”
+
+That’s too soft.
+
+Tighten it:
+
+FAILURE ATTRIBUTION REQUIREMENT
+Each fix ledger entry must identify:
+- most likely root module
+- secondary possible modules (if ambiguous)
+- whether the failure is:
+  - logic bug
+  - schema mismatch
+  - lifecycle/timing issue
+  - orchestration issue
+  - model-behavior limitation
+Do not use generic labels like “system issue” or “unknown.”
+
+⸻
+
+5. Add Cross-Prompt Pattern Detection
+
+You already group failures — but this needs to be more powerful.
+
+Add:
+
+CROSS-PROMPT FAILURE PATTERN DETECTION
+The aggregate report must detect and surface:
+- repeated failures across multiple prompts
+- shared root causes across categories
+- systemic issues vs isolated issues
+Example outputs:
+- “R6 schema mismatch affects 6/10 prompts”
+- “Public view failure only occurs after withheld sessions”
+- “Tone mismatch isolated to TC4 inputs”
+This is required for prioritizing fixes before patent review.
+
+⸻
+
+6. Add “No Pass on Withheld Unless Expected” Hard Guard
+
+You mentioned it — but this needs to be bulletproof.
+
+Add:
+
+WITHHOLD CLASSIFICATION RULE
+A withheld session may only be marked HELD-VALID if:
+- the suite entry explicitly defines a hold as the correct expected_behavior
+Otherwise:
+- withheld = FAIL or DEGRADED depending on context
+No implicit assumptions allowed.
+
+⸻
+
+7. Add Real Spend Verification Flag
+
+You said “real calls,” but you need proof.
+
+Add:
+
+REAL EXECUTION VERIFICATION
+Each prompt artifact must include:
+- model/provider used
+- whether a real paid call was executed (boolean)
+- request count
+- approximate token usage or cost proxy if available
+The aggregate report must explicitly confirm:
+- “All prompts executed using real model calls” OR
+- identify which prompts did not and why
+
+⸻
+
+8. Add Campaign Integrity Check
+
+Prevent partial runs being treated as valid.
+
+CAMPAIGN INTEGRITY REQUIREMENT
+If:
+- any prompt fails to run due to infrastructure issues
+- or campaign aborts prematurely
+Then:
+- overall patent_readiness_status MUST be NOT READY
+- campaign must be marked INCOMPLETE
+- reason must be explicitly logged
+No partial campaign may be used to declare readiness.
+
+⸻
+
+9. Add Public View Validation as First-Class Gate
+
+You included it, but elevate it:
+
+PUBLIC VIEW VALIDATION REQUIREMENT
+A run is not considered fully successful unless:
+- session completes
+- certificate is issued (if applicable)
+- /api/public/session/:id/view returns successfully
+- user-visible output matches synthesized output
+Failure at the public-view layer must be treated as:
+- certificate publication failure or
+- public view failure
+
+⸻
+
+10. Add Patent Readiness Definition
+
+Right now you output READY / NOT READY — but not what that means.
+
+Add:
+
+PATENT READINESS CRITERIA
+The system may only be marked READY if:
+- no BLOCKER severity issues exist
+- no repeated systemic failures exist
+- no false holds or missed contradictions exist
+- certificate publication works for valid outputs
+- public view works for valid sessions
+- all prompts executed via real calls
+- campaign completed without infrastructure failure
+Otherwise:
+- NOT READY
+
+⸻
+
+💥 What You Built (This Is Important)
+
+You now have:
+
+A user-invoked, real-execution, multi-session validation campaign
+that produces:
+
+* reproducible evidence
+* structured failure attribution
+* system-wide integrity analysis
+
+That is not just a test.
+
+That is:
+
+pre-litigation-grade system validation
+
+⸻
+
+🧠 Blunt Assessment
+
+With these amendments:
+
+* This is strong enough to show a patent lawyer
+* Strong enough to defend system behavior
+* Strong enough to identify every remaining weakness before filing
+
+Without them:
+
+* It works
+* But leaves room for ambiguity and silent failure
+
+⸻
+
+If you want next
+
+I can give you:
+
+1. A perfect patent_readiness_suite_v1.json
+
+* using your real prompts
+* tuned to trigger every rule (R1–R6, TC1–TC8)
+
+2. A “worst-case adversarial suite”
+
+* designed to break your system before a lawyer ever sees it
+
+3. A final “greenlight checklist”
+
+* what must pass before you file anything
+
+Just tell me.
