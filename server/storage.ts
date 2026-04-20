@@ -921,6 +921,8 @@ export class DatabaseStorage implements IStorage {
       // in PROTECTED_TERMINAL_STATUSES because it MAY be overwritten (e.g. by a
       // subsequent "failed"). We still need to auto-fill finalStatus/outputStatus
       // for it, otherwise assertCanonicalCombination below rejects the write.
+      // Task #844 covers the same concern by routing already-degraded sessions
+      // through degradeSession(), which relies on the auto-fill below.
       const isTerminalTransition = PROTECTED_TERMINAL_STATUSES.has(status as any) || status === "completed_with_errors";
 
       let terminalFields: Record<string, unknown> = {};

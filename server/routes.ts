@@ -1833,7 +1833,32 @@ async function runSequentialLoop(
               }
             } else if (routeFourStageResult.isValid && terminalResolution.terminalState === "VALID_DECISION") {
               try {
-                await storage.updateSessionStatus(sessionId, "completed", -1);
+                // Task #844: detect already-degraded sessions and route to
+                // completed_with_errors to preserve the degraded signal,
+                // instead of attempting to upgrade to 'completed' (which the
+                // canonical state machine rejects as a forbidden combination
+                // because status='completed' requires finalStatus='certified').
+                const preFinalSession = await storage.getSession(sessionId);
+                const alreadyDegraded =
+                  preFinalSession?.status === "degraded" ||
+                  preFinalSession?.status === "completed_with_errors" ||
+                  preFinalSession?.finalStatus === "degraded";
+                if (alreadyDegraded) {
+                  console.warn(`[FINALIZE] Session ${sessionId}: already degraded (status=${preFinalSession?.status}, finalStatus=${preFinalSession?.finalStatus}) — routing to completed_with_errors instead of completed (Task #844)`);
+                  if (
+                    preFinalSession?.status !== "completed_with_errors" &&
+                    preFinalSession?.status !== "degraded"
+                  ) {
+                    const { degradeSession } = await import("./lib/runtime/session-state-transitions");
+                    await degradeSession(
+                      sessionId,
+                      -1,
+                      preFinalSession?.failureReason || "Session degraded earlier in pipeline",
+                    );
+                  }
+                } else {
+                  await storage.updateSessionStatus(sessionId, "completed", -1);
+                }
                 const { generateDecisionCertificate } = await import("./lib/runtime/decision-certificate-generator");
                 const certResult = await generateDecisionCertificate(sessionId);
                 if (certResult.certificate) {
