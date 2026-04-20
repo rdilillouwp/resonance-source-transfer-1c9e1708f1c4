@@ -2093,7 +2093,7 @@ SECTION 9: ATTORNEY CHECKLIST AND FILING NOTES
 □ 101 ELIGIBILITY: Software and AI method claims require showing that the
   claimed methods produce a concrete, technical result (here: cryptographic
   proof chains, certified decision outputs, tamper-evident certificates,
-  execution tier enforcement). Alice/Mayo analysis will be required. Prepare
+  execution tier enforcement). Alice/Mayo analysis is recommended. Prepare
   eligibility arguments emphasizing the concrete technical improvements over
   prior AI systems described in Section 2.
 

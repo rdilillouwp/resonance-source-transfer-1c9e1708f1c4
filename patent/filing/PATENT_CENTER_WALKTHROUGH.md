@@ -8,6 +8,8 @@ This is the script you follow on the day you file. Sit down with the entire `pat
 
 ---
 
+> **Bundled download:** A consolidated archive of the entire `patent/` directory is maintained at `exports/RESONANCE_patent_package.tar.gz`, with a sidecar checksum at `exports/RESONANCE_patent_package.tar.gz.sha256`. On filing day, verify integrity with `sha256sum exports/RESONANCE_patent_package.tar.gz` and compare against the sidecar before extracting.
+
 ## 0. Pre-Flight (do this hours, not minutes, before)
 
 - [ ] You have a USPTO.gov account in good standing. (Account creation can take 24–48 hours due to identity verification — do not start this on the day of filing.)

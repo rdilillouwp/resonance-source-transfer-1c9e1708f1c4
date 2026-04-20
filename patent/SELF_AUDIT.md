@@ -160,3 +160,79 @@ Each row maps to one acceptance-criteria item from the original task brief. Stat
 The 10 `fig_NN.pdf` files committed to `patent/drawings/` are real one-sheet rendered PDFs (16–28 KB each) produced by `_render_pw.mjs`, which launches Playwright against the nix-store chromium binary `/nix/store/zi4f80l169xlmivz8vja8wlphq74qqk0-chromium-125.0.6422.141/bin/chromium` via the Playwright `executablePath` override and prints each `fig_NN.svg` source to a US Letter PDF. They contain the actual rendered figure content (not text-only placeholders). The earlier pdfkit-based `_render_pdfkit.cjs` placeholder generator has been retired in favour of `_render_pw.mjs`. Per Rule 84 you should still print one paper copy and visually inspect line weights and font heights before submission.
 
 **Optional production-quality multi-page DRAWINGS.pdf for USPTO upload** can also be produced by the inventor by opening `patent/drawings/index.html` in a browser and using File → Print → Save as PDF (Letter, 1-inch margins) — this is a useful belt-and-suspenders quality check before filing but is no longer strictly required, because the per-figure `fig_NN.pdf` files committed to the directory are now real chromium-rendered PDFs (see preceding paragraph) and may be uploaded to Patent Center either individually or concatenated via Patent Center's file-combine UI. The browser print path remains documented in `patent/drawings/_DRAWING_NOTES.md`, `patent/filing/PATENT_CENTER_WALKTHROUGH.md` §1, and `patent/drawings/drawings-index.md`.
+
+---
+
+## Section H — Editorial-Audit Disposition Log (April 20, 2026)
+
+This section records the disposition of each item flagged in the patent-attorney pre-filing editorial audit. No claim wording, figure, or Category-A subject-matter support was modified. Claims 1–7 written-description support in Section 5 of `specification.txt` (lines 406–1413) and the §119(e) cross-reference paragraph (lines 53–58) were verified byte-stable across this round.
+
+### H.1 — Already addressed in prior rounds (no action this round)
+
+The following philosophical/non-functional phrases flagged by the audit had already been removed from `specification.txt` in earlier polish rounds. A fresh grep across `specification.txt`, `abstract.md`, `claims-trimmed.md`, and `claims-full-50.md` on April 20, 2026 returned **zero matches** for each:
+
+| Flagged phrase | Status in canonical filing source |
+|---|---|
+| "feels true" | Not present (verified) |
+| "sacred" | Not present (verified) |
+| "self-aware" | Not present (verified) |
+| "autonomic" | Not present (verified) |
+| "God Mode" | Not present (verified) |
+| "hostile entity" | Not present (verified) |
+| "not a plugin" | Not present (verified) |
+| "emotional truth" | Not present (verified) |
+| "estimated traffic" | Not present (verified) |
+
+Acceptance check command (run April 20, 2026, returned no matches):
+`grep -inE "feels true\|sacred\|self-aware\|autonomic\|God Mode\|hostile entity\|not a plugin\|emotional truth\|estimated traffic" patent/specification/*.txt patent/specification/*.md`
+
+Reproducible evidence (saved output): `patent/audit_runs/philosophy_sweep_2026-04-20.txt` records the exact command and its empty result for re-verification.
+
+### H.2 — Applied this round (over-assertive procedural wording)
+
+The audit flagged ~27 occurrences of "required / shall / must" in `specification.txt` for triage. Each was reviewed; the disposition is:
+
+| # | Location (line) | Phrase | Disposition | Rationale |
+|---|---|---|---|---|
+| 1 | 232 | "required output contract" | KEEP | System-internal data-model term defined in the Summary; functional, not a claim about USPTO practice. |
+| 2 | 257 | "must remain 1:1" | KEEP | Internal cross-reference invariant between drawings index and Section 4; a system constraint on the document pipeline, not a USPTO-practice claim. |
+| 3 | 449 | "obligation patterns (must, should, require, ...)" | KEEP | Lexical inventory of tokens the system detects; the words appear as data, not as obligation. |
+| 4 | 538–539 | "required signal patterns ... required phases cannot be skipped" | KEEP | Internal phase-engine semantics; functional system behavior. |
+| 5 | 542 | "unless required" | KEEP | Continuation of the same phase-engine rule. |
+| 6 | 560 | "must be authorized by the governor" | KEEP | Internal authorization rule of the Execution Governor. |
+| 7 | 711 | "System must withhold output" | KEEP | Internal ADES gate semantics. |
+| 8 | 722 | "are required to carry one of seven class[es]" | KEEP | Internal artifact-classification invariant. |
+| 9 | 815 | "required state" | KEEP | Internal ADES state-machine term. |
+| 10 | 929 | "Beliefs the analysis must rely on" | KEEP | Internal data-model field description (assumptions). |
+| 11 | 1114 | "tie-break was required" | KEEP | Internal scoring boolean. |
+| 12 | 1133 | "required output contract" | KEEP | Same as #1. |
+| 13 | 1143 | "Required" (output-contract enumeration) | KEEP | Internal enumeration label. |
+| 14 | 1149, 1154, 1159, 1164 | "Required output contract" | KEEP | Internal contract-table cells. |
+| 15 | 1474–1475 | "required signal patterns ... designated as a required phase" | KEEP | Claim-4 method language; modifying would alter claim wording (out of scope). |
+| 16 | 1537 | "minimum required constraint candidate count" | KEEP | Internal scoring parameter. |
+| 17 | 1827 | "required output contract" | KEEP | Same as #1. |
+| 18 | **2096 → 2099** | **"Alice/Mayo analysis will be required"** | **SOFTENED → "is recommended"** | This was a claim about external USPTO practice (not a system-internal constraint). Examiners apply §101 inconsistently, and the audit's recommendation is to characterise the analysis as recommended rather than asserted. Edit confined to Section 9 (Attorney Checklist), well outside Section 5 Detailed Description and outside any claim. |
+| 19 | 2104 | "Inventor declaration(s) required under 37 CFR 1.63/1.64" | KEEP | This is a literal recital of a statutory/regulatory requirement (37 CFR 1.63/1.64); softening would misstate the rule. |
+| 20 | 2107 | "MUST FILE BY MAY 12, 2026" | KEEP | This is the hard 12-month §119(e) priority window; it is a statutory deadline, not an over-assertion of practice. |
+
+Net change: one wording softening at line 2099 ("will be required" → "is recommended"). All other hits are legitimate system-internal constraints, claim language, or recitals of statutory deadlines/CFR rules.
+
+### H.3 — Deferred to continuation/CIP after the May 12 filing
+
+The following audit suggestions were intentionally deferred and are NOT applied in this round, because they would either re-scope claim subject matter or add measurable proxies (tone codes, contradiction-detection rules, scoring thresholds) that the inventor has not specified with sufficient precision to file safely before May 12:
+
+1. Adding numeric tone-code vocabulary or codified contradiction-detection rules to the Detailed Description.
+2. Adding scoring thresholds beyond those already disclosed in Section 5 (e.g., normalized cutoffs for the five Execution Governor dimensions beyond the current functional descriptions).
+3. Tightening Claims 1–7 dependent-claim fallback positions (the audit suggested subtler scope-narrowing) — preserved as-is to maintain Category A priority risk profile already characterised in Section D.
+
+These will be revisited in a continuation or continuation-in-part filed after the May 12, 2026 utility filing, when the inventor has time to specify the proxies with full inventor-attorney review.
+
+### H.4 — Diff guard verification
+
+Verified on April 20, 2026:
+
+- **§119(e) cross-reference paragraph** (lines 53–58 of `specification.txt`) is byte-identical to the prior round.
+- **Section 5 Detailed Description** (lines 406–1413), which provides written-description support for Claims 1–7, is byte-identical to the prior round (md5 verified).
+- **All 10 figure PDFs** (`patent/drawings/fig_01.pdf` … `fig_10.pdf`) are unchanged.
+- The single specification edit in this round is at Section 9 line 2099 (`patent/specification/specification.txt`).
+- `exports/RESONANCE_patent_package.tar.gz` was rebundled on 2026-04-20 to include all of this round's edits. The authoritative size, entry count, and sha256 of the committed tarball are recorded in the sidecar file `exports/RESONANCE_patent_package.tar.gz.sha256` (regenerated from the same artifact in the same step). Reviewers should verify by running `sha256sum exports/RESONANCE_patent_package.tar.gz` against that sidecar — not against any inline hash in this document, since rebundling this document changes its contents and therefore the resulting hash.
