@@ -233,17 +233,44 @@ export async function buildRealCallAttestation(sessionId: number): Promise<RealC
   // even when the phase ultimately hardlocked / knowledge-gapped /
   // failed — that real call is still cryptographic evidence of execution
   // capability).
-  const PHASE_RESULT_ACTIONS = new Set(["phase_passed", "hardlock_triggered", "knowledge_gap_detected", "phase_failed"]);
+  // Task #856: broadened audit-action whitelist. The original Task #852
+  // collector only inspected per-phase result actions, which silently
+  // omitted upstream calls made by auxiliary sub-phase pipelines:
+  //   - cognitive_modeling_completed / _degraded — problem model,
+  //     hypotheses, adversarial primary + multi-angle, consequence
+  //     simulations
+  //   - final_synthesis_completed — every callSynthesis invocation
+  //     (primary, repair, retry, calibration, insight) made during
+  //     synthesizeFinalAnswer
+  // Each of those audit actions now carries a `providerReceipts` array
+  // of upstream provider request ids (OpenAI x-request-id, Anthropic
+  // request-id, Gemini content-bound sha256). Counting each yields the
+  // true upstream call cardinality for the validation artifact.
+  const RECEIPT_COLLECTING_ACTIONS = new Set([
+    "phase_passed",
+    "hardlock_triggered",
+    "knowledge_gap_detected",
+    "phase_failed",
+    "cognitive_modeling_completed",
+    "cognitive_modeling_degraded",
+    "cognitive_modeling_failed",
+    "final_synthesis_completed",
+  ]);
   // Preserve multiplicity so request_count reflects true upstream call
   // cardinality (e.g., a Gemini retry that produces an identical
   // content-bound hash should still count as a separate call).
   const collectedReceipts: string[] = [];
+  const receiptsByAction: Record<string, string[]> = {};
   for (const log of auditLogs) {
-    if (!PHASE_RESULT_ACTIONS.has(log.action)) continue;
+    if (!RECEIPT_COLLECTING_ACTIONS.has(log.action)) continue;
     const details = log.details as Record<string, unknown> | null;
     const receipts = details && Array.isArray(details.providerReceipts) ? details.providerReceipts : [];
     for (const r of receipts) {
-      if (typeof r === "string" && r.length > 0) collectedReceipts.push(r);
+      if (typeof r === "string" && r.length > 0) {
+        collectedReceipts.push(r);
+        if (!receiptsByAction[log.action]) receiptsByAction[log.action] = [];
+        receiptsByAction[log.action].push(r);
+      }
     }
   }
 
@@ -268,6 +295,7 @@ export async function buildRealCallAttestation(sessionId: number): Promise<RealC
     token_cost_proxy: tokenProxy > 0 ? tokenProxy : null,
     attestation_source: attestationSource,
     provider_receipts: collectedReceipts,
+    provider_receipts_by_action: receiptsByAction,
   };
 }
 
@@ -390,7 +418,7 @@ function newArtifact(prompt: SuitePrompt, startedAt: number, isolationMarker: st
     watchdog_rescue_observed: false,
     tail_cleanup_observed: false,
     timing: emptyTiming(startedAt),
-    real_call: { provider: "unknown", model: null, real_call: false, request_count: 0, token_cost_proxy: null, attestation_source: "not yet collected", provider_receipts: [] },
+    real_call: { provider: "unknown", model: null, real_call: false, request_count: 0, token_cost_proxy: null, attestation_source: "not yet collected", provider_receipts: [], provider_receipts_by_action: {} },
     audit_tail: [],
     classification: "ENV-INCAPABLE",
     failure_category: "missing artifact persistence",

@@ -13,6 +13,10 @@ export interface ProblemModel {
   confidenceNotes: string[];
   modelHash: string;
   generatedAt: number;
+  // Task #856: cryptographic provider receipt(s) for the upstream model call(s)
+  // that produced this problem model. Empty when the model was synthesized via
+  // the deterministic fallback path (createMinimalModel).
+  _providerReceipts?: string[];
 }
 
 export interface ProblemAssumption {
@@ -148,7 +152,11 @@ export async function buildProblemModel(userInput: string): Promise<ProblemModel
     parsed = JSON.parse(cleaned) as RawProblemModelResponse;
   } catch {
     console.warn("[cognitive-model-builder] JSON parse failed, returning minimal model");
-    return createMinimalModel(userInput);
+    // Task #856: preserve provider receipt even when downstream JSON parse
+    // fails — a real upstream call still occurred and must be attestable.
+    const minimal = createMinimalModel(userInput);
+    if (result.providerRequestId) minimal._providerReceipts = [result.providerRequestId];
+    return minimal;
   }
 
   const entities = extractStringArray(parsed.entities, 20);
@@ -174,6 +182,7 @@ export async function buildProblemModel(userInput: string): Promise<ProblemModel
     ...model,
     modelHash: hashModel(model),
     generatedAt: Date.now(),
+    _providerReceipts: result.providerRequestId ? [result.providerRequestId] : [],
   };
 }
 

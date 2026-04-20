@@ -21,6 +21,10 @@ export interface MultiAngleAdversarialResult {
   all_attack_types_present: boolean;
   executedAt: number;
   error?: string;
+  // Task #856: cryptographic provider receipt(s) for the upstream model call(s)
+  // executed for this multi-angle attack run. Empty when the function failed
+  // before producing any successful upstream call.
+  providerReceipts?: string[];
 }
 
 export interface AdversarialChallengeResult {
@@ -35,6 +39,9 @@ export interface AdversarialChallengeResult {
   challengeImpactedDownstream: boolean;
   challengedAt: number;
   multiAngleResult: MultiAngleAdversarialResult | null;
+  // Task #856: aggregated provider receipts (primary challenge call plus all
+  // multi-angle attack calls). Empty only if no upstream call succeeded.
+  providerReceipts?: string[];
 }
 
 export interface ChallengeCategory {
@@ -182,13 +189,19 @@ export async function runAdversarialChallenge(
     skipInspection: true,
   });
 
+  // Task #856: aggregate provider receipts across primary + all multi-angle calls.
+  const aggregatedReceipts: string[] = [];
+  if (result.providerRequestId) aggregatedReceipts.push(result.providerRequestId);
+
   let parsed: RawAdversarialResponse;
   try {
     const cleaned = result.output.replace(/```json\n?|```/g, "").trim();
     parsed = JSON.parse(cleaned) as RawAdversarialResponse;
   } catch {
     console.warn("[adversarial-challenge] JSON parse failed, returning no-challenge result");
-    return createNoChallengeResult(leadingHyp.id);
+    // Task #856: a real upstream challenge call already executed — preserve
+    // its receipt on the no-challenge fallback so attestation isn't lost.
+    return createNoChallengeResult(leadingHyp.id, aggregatedReceipts);
   }
 
   const challengeFindings: ChallengeCategory[] = Array.isArray(parsed.challenge_findings)
@@ -227,9 +240,14 @@ export async function runAdversarialChallenge(
     const perHypothesisComplete: boolean[] = [];
     const ALL_REQUIRED_TYPES: MultiAngleAttackType[] = ["contradiction_injection", "hidden_variable_attack", "incentive_misalignment", "data_integrity_attack"];
 
+    const multiAngleReceipts: string[] = [];
     const leadingAttacks = await runMultiAngleAttacks(userInput, problemModel, leadingHyp, hypothesisResult);
     allAttacks.push(...leadingAttacks.attacks);
     perHypothesisComplete.push(leadingAttacks.all_attack_types_present);
+    if (leadingAttacks.providerReceipts) {
+      aggregatedReceipts.push(...leadingAttacks.providerReceipts);
+      multiAngleReceipts.push(...leadingAttacks.providerReceipts);
+    }
     if (!leadingAttacks.all_attack_types_present) {
       console.warn(`[adversarial-challenge] Leading hypothesis ${leadingHyp.id} missing attack types: ${leadingAttacks.missing_attack_types.join(", ")}`);
     }
@@ -242,6 +260,10 @@ export async function runAdversarialChallenge(
         const competitorAttacks = await runMultiAngleAttacks(userInput, problemModel, competitor, hypothesisResult);
         allAttacks.push(...competitorAttacks.attacks);
         perHypothesisComplete.push(competitorAttacks.all_attack_types_present);
+        if (competitorAttacks.providerReceipts) {
+          aggregatedReceipts.push(...competitorAttacks.providerReceipts);
+          multiAngleReceipts.push(...competitorAttacks.providerReceipts);
+        }
         if (!competitorAttacks.all_attack_types_present) {
           console.warn(`[adversarial-challenge] Competitor ${competitor.id} missing attack types: ${competitorAttacks.missing_attack_types.join(", ")}`);
         }
@@ -264,6 +286,9 @@ export async function runAdversarialChallenge(
       missing_attack_types: allMissingTypes,
       all_attack_types_present: allMissingTypes.length === 0 && everyHypothesisHasAllTypes,
       executedAt: Date.now(),
+      // Receipts here cover only multi-angle attack calls; aggregated receipts
+      // (primary + multi-angle) are attached to AdversarialChallengeResult.
+      providerReceipts: multiAngleReceipts,
     };
 
     if (multiAngleResult.unresolved_credible_count > 0) {
@@ -296,10 +321,11 @@ export async function runAdversarialChallenge(
     challengeImpactedDownstream,
     challengedAt: Date.now(),
     multiAngleResult,
+    providerReceipts: aggregatedReceipts,
   };
 }
 
-function createNoChallengeResult(hypothesisId?: string): AdversarialChallengeResult {
+function createNoChallengeResult(hypothesisId?: string, providerReceipts: string[] = []): AdversarialChallengeResult {
   return {
     challengedHypothesisId: hypothesisId || "none",
     challengeFindings: [{
@@ -316,6 +342,7 @@ function createNoChallengeResult(hypothesisId?: string): AdversarialChallengeRes
     challengeImpactedDownstream: true,
     challengedAt: Date.now(),
     multiAngleResult: null,
+    providerReceipts,
   };
 }
 
@@ -531,7 +558,7 @@ async function runMultiAngleAttacks(
     const cleaned = result.output.replace(/```json\n?|```/g, "").trim();
     parsed = JSON.parse(cleaned);
   } catch {
-    return { attacks: [], unresolved_credible_count: 0, forbids_single_selection: false, missing_attack_types: ["contradiction_injection", "hidden_variable_attack", "incentive_misalignment", "data_integrity_attack"], all_attack_types_present: false, executedAt: Date.now() };
+    return { attacks: [], unresolved_credible_count: 0, forbids_single_selection: false, missing_attack_types: ["contradiction_injection", "hidden_variable_attack", "incentive_misalignment", "data_integrity_attack"], all_attack_types_present: false, executedAt: Date.now(), providerReceipts: result.providerRequestId ? [result.providerRequestId] : [] };
   }
 
   const attacks: MultiAngleAttack[] = Array.isArray(parsed.attacks)
@@ -555,6 +582,7 @@ async function runMultiAngleAttacks(
     missing_attack_types: missingTypes,
     all_attack_types_present: missingTypes.length === 0,
     executedAt: Date.now(),
+    providerReceipts: result.providerRequestId ? [result.providerRequestId] : [],
   };
 }
 

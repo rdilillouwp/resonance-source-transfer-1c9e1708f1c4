@@ -12,7 +12,11 @@ export interface Hypothesis {
   relativeStrengthInitial: "strong" | "moderate" | "weak";
 }
 
+// Task #856: cryptographic provider receipt(s) for the upstream model call(s)
+// that produced these hypotheses. Empty when generation took the deterministic
+// fallback path (createDegradedResult).
 export interface HypothesisGenerationResult {
+  providerReceipts?: string[];
   hypotheses: Hypothesis[];
   generationReason: string;
   selectedLeading: string;
@@ -120,17 +124,22 @@ export async function generateHypotheses(
     skipInspection: true,
   });
 
+  // Task #856: capture provider receipt up-front so it survives every
+  // downstream degraded-fallback branch (parse failure, empty array, or
+  // insufficient validated hypotheses) — a real upstream call still occurred.
+  const callReceipts: string[] = result.providerRequestId ? [result.providerRequestId] : [];
+
   let parsed: RawHypothesisResponse;
   try {
     const cleaned = result.output.replace(/```json\n?|```/g, "").trim();
     parsed = JSON.parse(cleaned) as RawHypothesisResponse;
   } catch {
     console.warn("[hypothesis-generator] JSON parse failed, returning degraded result");
-    return createDegradedResult(requiredMinimum);
+    return createDegradedResult(requiredMinimum, callReceipts);
   }
 
   if (!Array.isArray(parsed.hypotheses) || parsed.hypotheses.length === 0) {
-    return createDegradedResult(requiredMinimum);
+    return createDegradedResult(requiredMinimum, callReceipts);
   }
 
   const hypotheses: Hypothesis[] = parsed.hypotheses
@@ -139,7 +148,7 @@ export async function generateHypotheses(
     .filter((h): h is Hypothesis => h !== null);
 
   if (hypotheses.length < 2) {
-    return createDegradedResult(requiredMinimum);
+    return createDegradedResult(requiredMinimum, callReceipts);
   }
 
   const cardinalityMet = hypotheses.length >= requiredMinimum;
@@ -153,6 +162,7 @@ export async function generateHypotheses(
     : "Selected as initially strongest based on evidence alignment";
 
   return {
+    providerReceipts: result.providerRequestId ? [result.providerRequestId] : [],
     hypotheses,
     generationReason: `Generated ${hypotheses.length} materially distinct hypotheses from problem model`,
     selectedLeading,
@@ -163,8 +173,9 @@ export async function generateHypotheses(
   };
 }
 
-function createDegradedResult(requiredMinimum: number): HypothesisGenerationResult {
+function createDegradedResult(requiredMinimum: number, providerReceipts: string[] = []): HypothesisGenerationResult {
   return {
+    providerReceipts,
     hypotheses: [],
     generationReason: "DEGRADED: Hypothesis generation failed to produce minimum required hypotheses",
     selectedLeading: "",

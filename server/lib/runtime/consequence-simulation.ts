@@ -18,6 +18,10 @@ export interface ConsequenceSimulation {
   failure_simulation: FailureSimulation;
   trust_warning: TrustWarning | null;
   simulatedAt: number;
+  // Task #856: cryptographic provider receipt for the upstream model call that
+  // produced this simulation. Empty when the simulation took the deterministic
+  // degraded fallback path.
+  _providerReceipt?: string | null;
 }
 
 export interface FailureSimulation {
@@ -39,6 +43,9 @@ export interface ConsequenceSimulationResult {
   status: "complete" | "degraded" | "failed";
   blockers: string[];
   simulatedAt: number;
+  // Task #856: aggregated provider receipts across all per-simulation upstream
+  // calls. Empty when no upstream calls succeeded.
+  providerReceipts?: string[];
 }
 
 interface RawConsequenceResponse {
@@ -101,9 +108,13 @@ export async function generateConsequenceSimulation(
     if (metaConclusion) {
       const simulations: ConsequenceSimulation[] = [];
       const blockers: string[] = [];
+      // Task #856: aggregate the meta-only simulation receipt so this branch
+      // also surfaces upstream calls in the validation attestation.
+      const metaOnlyReceipts: string[] = [];
       try {
         const sim = await simulateForMetaConclusion(userInput, problemModel, metaConclusion);
         simulations.push(sim);
+        if (sim._providerReceipt) metaOnlyReceipts.push(sim._providerReceipt);
       } catch (err: unknown) {
         const errMsg = err instanceof Error ? err.message : String(err);
         blockers.push(`Meta-conclusion simulation failed: ${errMsg.slice(0, 200)}`);
@@ -113,6 +124,7 @@ export async function generateConsequenceSimulation(
         status: simulations.length > 0 ? "complete" : "failed",
         blockers,
         simulatedAt: Date.now(),
+        providerReceipts: metaOnlyReceipts,
       };
     }
     return {
@@ -120,11 +132,13 @@ export async function generateConsequenceSimulation(
       status: "failed",
       blockers: ["No hypotheses or meta-conclusion available for consequence simulation"],
       simulatedAt: Date.now(),
+      providerReceipts: [],
     };
   }
 
   const simulations: ConsequenceSimulation[] = [];
   const blockers: string[] = [];
+  const aggregatedReceipts: string[] = [];
 
   const leadingHyp = hypothesisResult.hypotheses.find(h => h.id === hypothesisResult.selectedLeading)
     || hypothesisResult.hypotheses[0];
@@ -133,6 +147,7 @@ export async function generateConsequenceSimulation(
     try {
       const sim = await simulateForHypothesis(userInput, problemModel, leadingHyp);
       simulations.push(sim);
+      if (sim._providerReceipt) aggregatedReceipts.push(sim._providerReceipt);
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : String(err);
       blockers.push(`Simulation failed for ${leadingHyp.id}: ${errMsg.slice(0, 200)}`);
@@ -148,6 +163,7 @@ export async function generateConsequenceSimulation(
       try {
         const sim = await simulateForHypothesis(userInput, problemModel, hyp);
         simulations.push(sim);
+        if (sim._providerReceipt) aggregatedReceipts.push(sim._providerReceipt);
       } catch (err: unknown) {
         const errMsg = err instanceof Error ? err.message : String(err);
         blockers.push(`Simulation failed for ${hyp.id}: ${errMsg.slice(0, 200)}`);
@@ -159,6 +175,7 @@ export async function generateConsequenceSimulation(
     try {
       const metaSim = await simulateForMetaConclusion(userInput, problemModel, metaConclusion);
       simulations.push(metaSim);
+      if (metaSim._providerReceipt) aggregatedReceipts.push(metaSim._providerReceipt);
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : String(err);
       blockers.push(`Meta-conclusion simulation failed: ${errMsg.slice(0, 200)}`);
@@ -174,6 +191,7 @@ export async function generateConsequenceSimulation(
     status,
     blockers,
     simulatedAt: Date.now(),
+    providerReceipts: aggregatedReceipts,
   };
 }
 
@@ -213,7 +231,9 @@ async function simulateForHypothesis(
     const cleaned = result.output.replace(/```json\n?|```/g, "").trim();
     parsed = JSON.parse(cleaned) as RawConsequenceResponse;
   } catch {
-    return createDegradedSimulation(hypothesis);
+    // Task #856: a real upstream call already executed — preserve its
+    // receipt on the degraded fallback so attestation is not lost.
+    return createDegradedSimulation(hypothesis, result.providerRequestId ?? null);
   }
 
   const reversibility: Reversibility = typeof parsed.reversibility === "string" && VALID_REVERSIBILITY.has(parsed.reversibility)
@@ -253,6 +273,7 @@ async function simulateForHypothesis(
     },
     trust_warning: computeTrustWarning(reversibility, failure_severity, time_horizon),
     simulatedAt: Date.now(),
+    _providerReceipt: result.providerRequestId ?? null,
   };
 
   return simulation;
@@ -309,6 +330,7 @@ async function simulateForMetaConclusion(
       },
       trust_warning: null,
       simulatedAt: Date.now(),
+      _providerReceipt: result.providerRequestId ?? null,
     };
   }
 
@@ -346,6 +368,7 @@ async function simulateForMetaConclusion(
     },
     trust_warning: computeTrustWarning(reversibility, failure_severity, time_horizon),
     simulatedAt: Date.now(),
+    _providerReceipt: result.providerRequestId ?? null,
   };
 }
 
@@ -378,7 +401,7 @@ function computeTrustWarning(
   };
 }
 
-function createDegradedSimulation(hypothesis: Hypothesis): ConsequenceSimulation {
+function createDegradedSimulation(hypothesis: Hypothesis, providerReceipt: string | null = null): ConsequenceSimulation {
   return {
     target_id: hypothesis.id,
     target_type: "hypothesis",
@@ -401,6 +424,7 @@ function createDegradedSimulation(hypothesis: Hypothesis): ConsequenceSimulation
       reasons: ["Consequence simulation degraded — forward analysis incomplete"],
     },
     simulatedAt: Date.now(),
+    _providerReceipt: providerReceipt,
   };
 }
 

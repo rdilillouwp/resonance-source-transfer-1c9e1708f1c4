@@ -102,6 +102,13 @@ export interface RealCallAttestation {
   // sufficient. May be empty when no receipts could be collected (the
   // attestation_source explains why and real_call is then false).
   provider_receipts: string[];
+  // Task #856: per-action breakdown of where receipts were collected from.
+  // Keys are audit log `action` strings in the collector whitelist (e.g.
+  // `phase_passed`, `cognitive_modeling_completed`, `final_synthesis_completed`).
+  // Values are the receipts contributed by audit entries with that action.
+  // Sum of nested array lengths equals `request_count` (which equals
+  // `provider_receipts.length`). Always present; empty actions are omitted.
+  provider_receipts_by_action: Record<string, string[]>;
 }
 
 // Timing breakdown captured for every prompt run.

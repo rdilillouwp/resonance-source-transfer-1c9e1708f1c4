@@ -1673,8 +1673,12 @@ Return ONLY the question text, nothing else.`,
         }).catch((e: unknown) => console.warn(`[SYNTH-HEARTBEAT] audit log failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
       }, 60_000);
       let synthResult;
+      // Task #856: capture provider receipts emitted by every callSynthesis
+      // invocation inside synthesizeFinalAnswer (and any nested helpers).
+      let synthProviderReceipts: string[] = [];
       try {
-        synthResult = await synthesizeFinalAnswer({
+        const { withSynthesisReceiptCollection } = await import("./final-answer-synthesizer");
+        const collected = await withSynthesisReceiptCollection(() => synthesizeFinalAnswer({
           originalUserInput: synthOriginalInput,
           phaseOutputs: synthPhaseOutputsWithDiscard,
           standardOutput: synthStandard,
@@ -1688,7 +1692,9 @@ Return ONLY the question text, nothing else.`,
           adesRecovery: synthAdesRecovery,
           outputStatus: (synthSession?.outputStatus as string | null) ?? null,
           sessionTerminalClass: (synthCurrentAI.terminalClass as string | null) ?? null,
-        });
+        }));
+        synthResult = collected.result;
+        synthProviderReceipts = collected.providerReceipts;
       } finally {
         clearInterval(synthHeartbeatInterval);
       }
@@ -1781,6 +1787,10 @@ Return ONLY the question text, nothing else.`,
           synthesisFailureReason: synthResult.synthesisFailureReason,
           tailCleanupBytesRemoved: _834BytesRemoved,
           partialOutput: _834PartialOutput,
+          // Task #856: receipts from every callSynthesis invocation made
+          // during synthesizeFinalAnswer (primary, repair, retry, etc.).
+          providerReceipts: synthProviderReceipts,
+          providerReceiptCount: synthProviderReceipts.length,
         },
       });
       await storage.createAuditLog({
@@ -4989,6 +4999,20 @@ async function advanceSessionInner(
               executedAt: Date.now(),
             },
           });
+          // Task #856: aggregate provider receipts from every cognitive sub-call
+          // (problem model, hypotheses, adversarial primary + multi-angle, and
+          // each consequence simulation). The audit-attestation collector reads
+          // these from cognitive_modeling_completed details to compute the true
+          // upstream call count for the validation artifact.
+          const cognitiveProviderReceipts: string[] = [];
+          if (problemModel?._providerReceipts) cognitiveProviderReceipts.push(...problemModel._providerReceipts);
+          if (hypothesisResult?.providerReceipts) cognitiveProviderReceipts.push(...hypothesisResult.providerReceipts);
+          if (adversarialResult?.providerReceipts) cognitiveProviderReceipts.push(...adversarialResult.providerReceipts);
+          if (consequenceSimulation?.providerReceipts) cognitiveProviderReceipts.push(...consequenceSimulation.providerReceipts);
+          // Preserve multiplicity: every successful upstream call must count
+          // toward request_count, even if a content-bound hash provider
+          // (e.g., Gemini) returns an identical id across distinct calls.
+
           await storage.createAuditLog({
             sessionId,
             action: cognitiveStatus === "failed" ? "cognitive_modeling_failed" : cognitiveStatus === "degraded" ? "cognitive_modeling_degraded" : "cognitive_modeling_completed",
@@ -4997,6 +5021,8 @@ async function advanceSessionInner(
               routingReason: cognitiveRouting.reason,
               status: cognitiveStatus,
               blockers: cognitiveBlockers,
+              providerReceipts: cognitiveProviderReceipts,
+              providerReceiptCount: cognitiveProviderReceipts.length,
               hasProblemModel: !!problemModel,
               hypothesisCount: hypothesisResult?.hypotheses.length ?? 0,
               hypothesisCardinalityMet: hypothesisResult?.cardinalityMet ?? null,

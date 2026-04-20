@@ -1,6 +1,39 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { callOpenAI } from "./providers/openai";
 import type { ModelCallResult } from "./providers/openai";
 import { callAnthropic } from "./providers/anthropic";
+
+// Task #856: AsyncLocalStorage-backed receipt aggregator. Every callSynthesis
+// invocation pushes its providerRequestId into the active context's array,
+// allowing the surrounding synthesizeFinalAnswer call (and any nested helpers
+// like synthesizeWithContradictionDetection / synthesizeRecoveryScenario) to
+// collect the full set of upstream provider receipts without threading state
+// through ~20 callsites.
+type SynthesisReceiptContext = { receipts: string[] };
+const synthesisReceiptStore = new AsyncLocalStorage<SynthesisReceiptContext>();
+
+function pushSynthesisReceipt(id: string | null | undefined): void {
+  if (!id) return;
+  const ctx = synthesisReceiptStore.getStore();
+  if (ctx) ctx.receipts.push(id);
+}
+
+/**
+ * Task #856: Run `fn` inside a fresh receipt-collection context. Returns the
+ * function's result alongside the deduplicated list of provider receipts that
+ * were emitted by callSynthesis during execution. Safe to nest — the innermost
+ * context wins for any given async stack.
+ */
+export async function withSynthesisReceiptCollection<T>(
+  fn: () => Promise<T>,
+): Promise<{ result: T; providerReceipts: string[] }> {
+  const ctx: SynthesisReceiptContext = { receipts: [] };
+  const result = await synthesisReceiptStore.run(ctx, fn);
+  // Preserve multiplicity: each successful upstream call is one receipt push,
+  // even if a content-bound hash provider (e.g., Gemini) returns an identical
+  // id across distinct calls. request_count must reflect true call cardinality.
+  return { result, providerReceipts: [...ctx.receipts] };
+}
 import { resolveServerApiKey } from "./providers/index";
 import { withConcurrencyThrottle } from "./concurrency-throttle";
 import { getSynthesisBudget, mapLegacyTier, type GovernorTier, type SynthesisBudget } from "./execution-governor";
@@ -2282,6 +2315,7 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
       withConcurrencyThrottle(() => callOpenAI(messages, "gpt-4o", maxTokens)),
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`Synthesis timed out after ${timeoutMs}ms`)), timeoutMs)),
     ]);
+    pushSynthesisReceipt(result.providerRequestId);
     return result;
   } catch (openaiErr: unknown) {
     const openaiMsg = openaiErr instanceof Error ? openaiErr.message : String(openaiErr);
@@ -2293,6 +2327,7 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
         withConcurrencyThrottle(() => callAnthropic(messages, anthropicKey, "claude-sonnet-4-20250514")),
         new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`Anthropic synthesis timed out after ${timeoutMs}ms`)), timeoutMs)),
       ]);
+      pushSynthesisReceipt(result.providerRequestId);
       return result;
     } catch (anthropicErr: unknown) {
       const anthropicMsg = anthropicErr instanceof Error ? anthropicErr.message : String(anthropicErr);

@@ -77,7 +77,7 @@ function baseArtifact(overrides: Partial<PromptArtifact> = {}): PromptArtifact {
     watchdog_rescue_observed: false,
     tail_cleanup_observed: true,
     timing: timing(),
-    real_call: { provider: "openai", model: "gpt-4.1", real_call: true, request_count: 5, token_cost_proxy: 12345, attestation_source: "test" },
+    real_call: { provider: "openai", model: "gpt-4.1", real_call: true, request_count: 5, token_cost_proxy: 12345, attestation_source: "test", provider_receipts: ["req_test_1", "req_test_2", "req_test_3", "req_test_4", "req_test_5"], provider_receipts_by_action: { phase_passed: ["req_test_1", "req_test_2", "req_test_3", "req_test_4", "req_test_5"] } },
     audit_tail: [],
     classification: "PASS",
     failure_category: "none",
