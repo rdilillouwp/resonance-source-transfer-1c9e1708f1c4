@@ -698,6 +698,16 @@ app.use((req, res, next) => {
     });
   });
 
+  // Background-recurring (post-bind, [BOOT-BG]): Gemini receipt-body archive — task #868.
+  // Runs `archiveOldGeminiReceiptBodies` on a configurable interval (default 24h)
+  // so the audit_logs table doesn't re-grow on its own. Disabled cleanly when
+  // PROVIDER_RECEIPT_BODY_ARCHIVE_AGE_DAYS <= 0.
+  bindGate.then(async () => {
+    const { startReceiptArchiveScheduler } = await import("./lib/runtime/receipt-archive-scheduler");
+    console.log("[BOOT-BG] starting: gemini receipt-body archive scheduler");
+    startReceiptArchiveScheduler();
+  });
+
   let isShuttingDown = false;
   const shutdown = async (signal: string) => {
     if (isShuttingDown) return;

@@ -3,6 +3,7 @@ import { storage } from "../storage";
 import { getLastHealthResult, checkSchemaHealth } from "../lib/schema-health";
 import { checkIsAdmin } from "../auth-routes";
 import { logRouteError } from "../lib/logging/route-logger";
+import { getReceiptArchiveMetrics } from "../lib/runtime/receipt-archive-scheduler";
 
 export const systemHealthRouter: Router = Router();
 
@@ -53,6 +54,10 @@ systemHealthRouter.get("/api/system/status", async (req, res) => {
         ).length,
         completedSessions: sessions.filter((s) => s.status === "completed").length,
       },
+      // Task #868: surface the recurring Gemini receipt-body archival job's
+      // run counter / last-run snapshot so operators can see how many bodies
+      // were archived per run without tailing logs.
+      receiptArchive: getReceiptArchiveMetrics(),
     });
   } catch (err) {
     logRouteError(req, err, "SYSTEM-STATUS");
