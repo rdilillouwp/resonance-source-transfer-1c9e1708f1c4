@@ -221,30 +221,53 @@ async function buildRealCallAttestation(sessionId: number): Promise<RealCallAtte
   const phaseExecutions = await storage.getPhaseExecutions(sessionId).catch(() => [] as Awaited<ReturnType<typeof storage.getPhaseExecutions>>);
   const auditLogs = await storage.getAuditLogs(sessionId).catch(() => [] as Awaited<ReturnType<typeof storage.getAuditLogs>>);
   const passedCount = phaseExecutions.filter(p => p.status === "passed").length;
-  const realCallEvidence = auditLogs.some(l =>
-    /phase_passed|self_correction|finalization_extraction_started|adversarial_challenge|cognitive_modeling|emergence/i.test(l.action),
-  );
-  const verified = (passedCount > 0 && realCallEvidence) || (!!session?.synthesizedOutput && passedCount > 0);
   const tokenProxy = phaseExecutions.reduce((acc, p) => acc + (typeof p.phaseOutputHash === "string" ? p.phaseOutputHash.length : 0), 0);
-  // Strengthen real-call attestation: capture the concrete model recorded
-  // on the session (pipelineModel/baselineModel) so the attestation is
-  // explicit, not inferred. Verification still requires positive
-  // phase-execution + audit-trail evidence; absent that, real_call=false.
+
+  // Task #852: cryptographic real-call attestation. Each phase records the
+  // upstream provider receipt(s) (OpenAI x-request-id, Anthropic
+  // request-id, Gemini content-bound sha256) into the phase audit entry's
+  // details under `providerReceipts`. real_call is gated on receipts being
+  // present — counts of passed executions are not sufficient on their own.
+  // Receipts are persisted by audit-logger.logPhaseExecution under any of
+  // these phase-result actions (a real upstream call may have happened
+  // even when the phase ultimately hardlocked / knowledge-gapped /
+  // failed — that real call is still cryptographic evidence of execution
+  // capability).
+  const PHASE_RESULT_ACTIONS = new Set(["phase_passed", "hardlock_triggered", "knowledge_gap_detected", "phase_failed"]);
+  // Preserve multiplicity so request_count reflects true upstream call
+  // cardinality (e.g., a Gemini retry that produces an identical
+  // content-bound hash should still count as a separate call).
+  const collectedReceipts: string[] = [];
+  for (const log of auditLogs) {
+    if (!PHASE_RESULT_ACTIONS.has(log.action)) continue;
+    const details = log.details as Record<string, unknown> | null;
+    const receipts = details && Array.isArray(details.providerReceipts) ? details.providerReceipts : [];
+    for (const r of receipts) {
+      if (typeof r === "string" && r.length > 0) collectedReceipts.push(r);
+    }
+  }
+
   const sessionRecord = (session as unknown as Record<string, unknown>) || {};
   const model =
     (typeof sessionRecord.pipelineModel === "string" && sessionRecord.pipelineModel) ||
     (typeof sessionRecord.baselineModel === "string" && sessionRecord.baselineModel) ||
     null;
   const provider = (typeof sessionRecord.provider === "string" && sessionRecord.provider) || "unknown";
+
+  const verified = collectedReceipts.length > 0;
+  const previewReceipts = collectedReceipts.slice(0, 8).join(",");
+  const attestationSource = verified
+    ? `provider_receipts(count=${collectedReceipts.length}, provider=${provider}, model=${model ?? "<none>"}): ${previewReceipts}${collectedReceipts.length > 8 ? `,…+${collectedReceipts.length - 8}` : ""}`
+    : `no provider receipts captured (provider=${provider}, model=${model ?? "<none>"}, phase_executions_passed=${passedCount}) — real upstream call cannot be cryptographically attested`;
+
   return {
     provider,
     model,
     real_call: verified,
-    request_count: passedCount,
+    request_count: collectedReceipts.length,
     token_cost_proxy: tokenProxy > 0 ? tokenProxy : null,
-    attestation_source: verified
-      ? `provider=${provider} model=${model ?? "<none>"} phase_executions_passed=${passedCount} + audit-trail evidence (action whitelist match)`
-      : `insufficient evidence (provider=${provider}, model=${model ?? "<none>"}, passed=${passedCount}, audit-evidence=${realCallEvidence})`,
+    attestation_source: attestationSource,
+    provider_receipts: collectedReceipts,
   };
 }
 
@@ -367,7 +390,7 @@ function newArtifact(prompt: SuitePrompt, startedAt: number, isolationMarker: st
     watchdog_rescue_observed: false,
     tail_cleanup_observed: false,
     timing: emptyTiming(startedAt),
-    real_call: { provider: "unknown", model: null, real_call: false, request_count: 0, token_cost_proxy: null, attestation_source: "not yet collected" },
+    real_call: { provider: "unknown", model: null, real_call: false, request_count: 0, token_cost_proxy: null, attestation_source: "not yet collected", provider_receipts: [] },
     audit_tail: [],
     classification: "ENV-INCAPABLE",
     failure_category: "missing artifact persistence",

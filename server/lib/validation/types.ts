@@ -95,6 +95,13 @@ export interface RealCallAttestation {
   request_count: number;
   token_cost_proxy: number | null;
   attestation_source: string;
+  // Task #852: ordered list of cryptographic provider receipts captured per
+  // successful upstream model call (OpenAI x-request-id, Anthropic
+  // request-id, Gemini content-bound sha256). Verification of `real_call` is
+  // gated on this list being non-empty — counts alone are no longer
+  // sufficient. May be empty when no receipts could be collected (the
+  // attestation_source explains why and real_call is then false).
+  provider_receipts: string[];
 }
 
 // Timing breakdown captured for every prompt run.

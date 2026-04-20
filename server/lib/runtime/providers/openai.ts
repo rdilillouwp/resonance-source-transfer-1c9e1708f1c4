@@ -91,6 +91,12 @@ export interface ModelCallResult {
   completionTokens: number;
   model: string;
   finishReason: string;
+  // Task #852: cryptographic provider receipt — the upstream request id
+  // returned by the provider (OpenAI x-request-id, Anthropic request-id) or,
+  // for providers that do not surface one (Gemini), a content-derived sha256
+  // receipt prefixed with the provider name. Always present when a real call
+  // succeeded; absent only when no upstream call took place.
+  providerRequestId?: string;
   error?: string;
 }
 
@@ -103,25 +109,39 @@ async function doCall(
   maxTokens: number,
   signal: AbortSignal
 ): Promise<ModelCallResult> {
-  const response = await client.chat.completions.create(
-    {
-      model,
-      messages: messages as ChatCompletionMessageParam[],
-      max_completion_tokens: maxTokens,
-    },
-    { signal }
-  );
+  // Task #852: capture upstream OpenAI request id from response headers so
+  // each phase carries a verifiable provider receipt. Use .withResponse() to
+  // expose the underlying Fetch Response alongside the parsed body.
+  const { data: response, response: rawResponse } = await client.chat.completions
+    .create(
+      {
+        model,
+        messages: messages as ChatCompletionMessageParam[],
+        max_completion_tokens: maxTokens,
+      },
+      { signal }
+    )
+    .withResponse();
 
   const choice = response.choices[0];
   const content = choice?.message?.content;
   const refusal = choice?.message?.refusal;
   const output = content || (refusal ? `[REFUSAL]: ${refusal}` : "");
+  const headerRequestId =
+    rawResponse?.headers?.get?.("x-request-id") ??
+    rawResponse?.headers?.get?.("openai-request-id") ??
+    null;
+  const bodyId = (response as unknown as { id?: string }).id;
+  const providerRequestId = headerRequestId
+    ? `openai:req:${headerRequestId}`
+    : (typeof bodyId === "string" && bodyId.length > 0 ? `openai:resp:${bodyId}` : undefined);
   return {
     output,
     promptTokens: response.usage?.prompt_tokens || 0,
     completionTokens: response.usage?.completion_tokens || 0,
     model: response.model,
     finishReason: choice?.finish_reason ?? "stop",
+    providerRequestId,
   };
 }
 

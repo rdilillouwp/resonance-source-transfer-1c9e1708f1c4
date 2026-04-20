@@ -61,6 +61,7 @@ export async function callAnthropic(
   }
 
   const data = await response.json() as {
+    id?: string;
     content: { type: string; text: string }[];
     model: string;
     stop_reason: string;
@@ -68,6 +69,12 @@ export async function callAnthropic(
   };
 
   const text = data.content.filter(b => b.type === "text").map(b => b.text).join("");
+  // Task #852: capture upstream Anthropic request id (header is the truth;
+  // body id is a useful fallback for proof-of-response).
+  const headerRequestId = response.headers.get("request-id") ?? response.headers.get("x-request-id");
+  const providerRequestId = headerRequestId
+    ? `anthropic:req:${headerRequestId}`
+    : (typeof data.id === "string" && data.id.length > 0 ? `anthropic:resp:${data.id}` : undefined);
 
   return {
     output: text,
@@ -75,5 +82,6 @@ export async function callAnthropic(
     completionTokens: data.usage?.output_tokens ?? 0,
     model: data.model ?? model,
     finishReason: data.stop_reason ?? "stop",
+    providerRequestId,
   };
 }

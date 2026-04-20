@@ -483,6 +483,7 @@ export async function executePhase(
         provider: ctx.provider,
         promptTokens: 0,
         completionTokens: 0,
+        providerReceipts: [],
       };
     } else {
       throw error;

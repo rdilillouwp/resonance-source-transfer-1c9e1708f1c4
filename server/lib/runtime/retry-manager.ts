@@ -270,6 +270,14 @@ export async function executeWithRetry(
   let lastAttemptWasInfrastructureFailure = false;
   let promptTokens = 0;
   let completionTokens = 0;
+  // Task #852: per-phase ordered list of cryptographic provider receipts.
+  // Each successful upstream model call (initial + continuations + failover)
+  // contributes one receipt. Used by the validation harness to attest that a
+  // real provider call took place, replacing inferred-from-counters logic.
+  const providerReceipts: string[] = [];
+  const pushReceipt = (id: string | undefined): void => {
+    if (typeof id === "string" && id.length > 0) providerReceipts.push(id);
+  };
   let model = "";
   let activeProvider: ProviderName = ctx.provider as ProviderName;
   const failoverProviders = getFailoverProviders(ctx.provider as ProviderName, ctx.userApiKey);
@@ -331,6 +339,7 @@ export async function executeWithRetry(
           provider: ctx.provider,
           promptTokens: 0,
           completionTokens: 0,
+          providerReceipts: [],
         },
         hardlocked: false,
       };
@@ -432,6 +441,7 @@ export async function executeWithRetry(
       promptTokens += callResult.promptTokens;
       completionTokens += callResult.completionTokens;
       model = callResult.model;
+      pushReceipt(callResult.providerRequestId);
 
       if (ctx.signal?.aborted) {
         throw new Error(`Phase ${phase.id} aborted by signal after model call`);
@@ -471,6 +481,7 @@ export async function executeWithRetry(
         output += cont.output;
         promptTokens += cont.promptTokens;
         completionTokens += cont.completionTokens;
+        pushReceipt(cont.providerRequestId);
         lastFinishReason = cont.finishReason;
         continuations++;
       }
@@ -510,6 +521,7 @@ export async function executeWithRetry(
             provider: activeProvider,
             promptTokens: 0,
             completionTokens: 0,
+            providerReceipts: [...providerReceipts],
           },
           hardlocked: true,
           hardlockReason: reason,
@@ -553,6 +565,7 @@ export async function executeWithRetry(
             model = fallbackResult.model;
             activeProvider = fallbackProvider;
             failedOver = true;
+            pushReceipt(fallbackResult.providerRequestId);
 
             console.log(`[FAILOVER] Session ${redactId(ctx.sessionId)}, phase ${phase.id}: Successfully failed over to ${fallbackProvider}`);
 
@@ -597,6 +610,7 @@ export async function executeWithRetry(
               output += cont.output;
               promptTokens += cont.promptTokens;
               completionTokens += cont.completionTokens;
+              pushReceipt(cont.providerRequestId);
               lastFinishReason = cont.finishReason;
               continuations++;
             }
@@ -638,6 +652,7 @@ export async function executeWithRetry(
                   provider: fallbackProvider,
                   promptTokens: 0,
                   completionTokens: 0,
+                  providerReceipts: [...providerReceipts],
                 },
                 hardlocked: true,
                 hardlockReason: fbReason,
@@ -743,6 +758,7 @@ export async function executeWithRetry(
             provider: activeProvider,
             promptTokens,
             completionTokens,
+            providerReceipts: [...providerReceipts],
           },
           hardlocked: false,
         };
@@ -814,6 +830,7 @@ export async function executeWithRetry(
           provider: activeProvider,
           promptTokens,
           completionTokens,
+          providerReceipts: [...providerReceipts],
         },
         hardlocked: true,
         hardlockReason: hardlockCheck.reason,
@@ -851,6 +868,7 @@ export async function executeWithRetry(
           provider: activeProvider,
           promptTokens,
           completionTokens,
+          providerReceipts: [...providerReceipts],
         },
         hardlocked: false,
       };
@@ -908,6 +926,7 @@ export async function executeWithRetry(
           provider: activeProvider,
           promptTokens,
           completionTokens,
+          providerReceipts: [...providerReceipts],
         },
         hardlocked: false,
       };
@@ -932,6 +951,7 @@ export async function executeWithRetry(
       provider: activeProvider,
       promptTokens,
       completionTokens,
+      providerReceipts: [...providerReceipts],
     },
     hardlocked: false,
   };

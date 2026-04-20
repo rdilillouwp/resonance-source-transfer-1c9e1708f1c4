@@ -75,6 +75,11 @@ export interface PhaseExecutionResult {
   provider: string;
   promptTokens: number;
   completionTokens: number;
+  // Task #852: ordered list of cryptographic provider receipts captured for
+  // every successful upstream model call this phase made (initial call plus
+  // any continuations or failover calls). Empty only when no real upstream
+  // call succeeded for this phase.
+  providerReceipts: string[];
   _corruptionSkipped?: boolean;
   /** Task #601: per-phase route relevance trace — mirrors PhaseSkipRecord fields for executed phases */
   routeCompatibility?: "allowed" | "optional" | "suppressed";

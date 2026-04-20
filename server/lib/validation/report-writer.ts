@@ -143,6 +143,13 @@ export async function writeFinalReports(
     md.push(`- Category: \`${a.category}\`  Psych profile: \`${a.psych_profile}\`  Tone: \`${a.tone_code ?? "—"}\``);
     md.push(`- Session: ${a.session_id ?? "—"}  Terminal: ${a.terminal_state ?? "—"}  Delivery: ${a.delivery_state ?? "—"}`);
     md.push(`- Real call: provider=${a.real_call.provider}, model=${a.real_call.model ?? "—"}, requests=${a.real_call.request_count}, real=${a.real_call.real_call}, token_cost_proxy=${a.real_call.token_cost_proxy ?? "—"}`);
+    {
+      const receipts = Array.isArray(a.real_call.provider_receipts) ? a.real_call.provider_receipts : [];
+      const shown = receipts.slice(0, 6).join(", ");
+      const overflow = receipts.length > 6 ? `, …+${receipts.length - 6} more` : "";
+      md.push(`- Provider receipts (${receipts.length}): ${receipts.length === 0 ? "none" : shown + overflow}`);
+      md.push(`- Attestation source: ${a.real_call.attestation_source}`);
+    }
     md.push(`- Timing: total=${a.timing.total_runtime_ms}ms, watchdog_rescue=${a.timing.watchdog_rescue_invoked}, tail_cleanup=${a.timing.tail_cleanup_completed}, publication_after_completion=${a.timing.publication_after_completion_ms ?? "—"}ms`);
     md.push(`- Missing fields: ${a.missing_fields.length === 0 ? "none" : a.missing_fields.join(", ")}`);
     md.push(`- Justification: ${a.classification_justification}`);

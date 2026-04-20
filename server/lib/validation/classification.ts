@@ -98,6 +98,13 @@ export function detectMissingFields(a: PromptArtifact): string[] {
     if (typeof a.real_call.request_count !== "number") missing.push("real_call.request_count");
     if (a.real_call.real_call && !a.real_call.model) missing.push("real_call.model");
     if (!a.real_call.attestation_source) missing.push("real_call.attestation_source");
+    // Task #852: when real_call=true, at least one cryptographic provider
+    // receipt must be present. Counts alone are no longer sufficient.
+    if (a.real_call.real_call) {
+      if (!Array.isArray(a.real_call.provider_receipts) || a.real_call.provider_receipts.length === 0) {
+        missing.push("real_call.provider_receipts");
+      }
+    }
   }
   // Timing sub-fields must be present for a delivered run.
   if (a.is_delivered) {

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { ModelMessage, ModelCallResult, ContentBlock } from "./openai";
 
 function toGeminiParts(content: string | ContentBlock[]) {
@@ -53,12 +54,23 @@ export async function callGemini(
     throw new Error(`Gemini API error ${status}: request failed`);
   }
 
-  const data = await response.json() as {
+  // Task #852: Gemini does not surface a stable upstream request id in
+  // headers, so we derive a content-bound receipt: sha256 of the verbatim
+  // response body. The receipt is verifiable (anyone with the body bytes
+  // recomputes the same hash) and uniquely identifies this exact upstream
+  // response. Header request id, if present, takes precedence.
+  const headerRequestId =
+    response.headers.get("x-goog-request-id") ?? response.headers.get("x-request-id");
+  const rawBody = await response.text();
+  const data = JSON.parse(rawBody) as {
     candidates: { content: { parts: { text: string }[] }; finishReason?: string }[];
     usageMetadata?: { promptTokenCount: number; candidatesTokenCount: number };
   };
 
   const text = data.candidates?.[0]?.content?.parts?.map(p => p.text).join("") ?? "";
+  const providerRequestId = headerRequestId
+    ? `gemini:req:${headerRequestId}`
+    : `gemini:resp-sha256:${createHash("sha256").update(rawBody).digest("hex")}`;
 
   return {
     output: text,
@@ -66,5 +78,6 @@ export async function callGemini(
     completionTokens: data.usageMetadata?.candidatesTokenCount ?? 0,
     model,
     finishReason: data.candidates?.[0]?.finishReason ?? "STOP",
+    providerRequestId,
   };
 }

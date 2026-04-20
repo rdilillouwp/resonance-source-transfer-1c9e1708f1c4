@@ -143,6 +143,10 @@ export async function logPhaseExecution(
       provider: result.provider,
       promptTokens: result.promptTokens,
       completionTokens: result.completionTokens,
+      // Task #852: cryptographic provider receipts (upstream request ids /
+      // content-bound sha256) for every successful upstream model call this
+      // phase made. The validation harness uses this to attest a real call.
+      providerReceipts: Array.isArray(result.providerReceipts) ? result.providerReceipts : [],
       hardlockReason: result.hardlockReason,
       // Task #601: per-phase route relevance trace (persisted into canonical audit entry)
       routeCompatibility: result.routeCompatibility,
