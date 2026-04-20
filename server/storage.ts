@@ -196,6 +196,18 @@ export interface IStorage {
    * insert was silently skipped (caller should not send the email again).
    */
   createAuditLogIfAbsent(log: Pick<AuditLog, "sessionId" | "action"> & Partial<Omit<AuditLog, "id" | "createdAt">>): Promise<boolean>;
+  /**
+   * Task #866: replace the `details` JSON of a single audit log row in place.
+   * Used by the Gemini receipt-body archival job to swap raw bodies for
+   * truncation markers without disturbing other columns or the row id.
+   */
+  updateAuditLogDetails(id: number, details: Record<string, unknown>): Promise<void>;
+  /**
+   * Task #866: list session ids in a terminal status whose last activity
+   * (`updated_at`) is older than the given cutoff. Used to scope the
+   * receipt-body archival job to long-finished sessions only.
+   */
+  listFinishedSessionsOlderThan(cutoff: Date, terminalStatuses: string[]): Promise<{ id: number; updatedAt: Date | null; status: string }[]>;
   getSessionFailureReasons(sessionIds: number[]): Promise<Record<number, string>>;
 
   submitFeedback(data: InsertFeedback): Promise<Feedback>;
@@ -1491,6 +1503,30 @@ export class DatabaseStorage implements IStorage {
         .returning({ id: auditLogs.id });
       return rows.length > 0;
     }, 3, `createAuditLogIfAbsent(${log.sessionId}, ${log.action})`);
+  }
+
+  async updateAuditLogDetails(id: number, details: Record<string, unknown>): Promise<void> {
+    await retryQuery(async () => {
+      await db.update(auditLogs).set({ details }).where(eq(auditLogs.id, id));
+    }, 3, `updateAuditLogDetails(${id})`);
+  }
+
+  async listFinishedSessionsOlderThan(
+    cutoff: Date,
+    terminalStatuses: string[],
+  ): Promise<{ id: number; updatedAt: Date | null; status: string }[]> {
+    if (!Array.isArray(terminalStatuses) || terminalStatuses.length === 0) return [];
+    return retryQuery(async () => {
+      const rows = await db
+        .select({ id: sessions.id, updatedAt: sessions.updatedAt, status: sessions.status })
+        .from(sessions)
+        .where(and(
+          lt(sessions.updatedAt, cutoff),
+          sql`${sessions.status} IN (${sql.join(terminalStatuses.map(s => sql`${s}`), sql`, `)})`,
+        ))
+        .orderBy(asc(sessions.id));
+      return rows as { id: number; updatedAt: Date | null; status: string }[];
+    }, 3, `listFinishedSessionsOlderThan(${cutoff.toISOString()})`);
   }
 
   async getSessionFailureReasons(sessionIds: number[]): Promise<Record<number, string>> {

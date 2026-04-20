@@ -32,7 +32,15 @@ export interface TruncatedReceiptBody {
   originalSize: number;
   capBytes: number;
   bodySha256: string;
-  reason: "oversize";
+  // Task #864: bodies above the per-row size cap are replaced at write time
+  // with this marker carrying reason "oversize".
+  // Task #866: bodies on long-finished sessions are replaced retroactively
+  // with this same marker shape but reason "archived" (and an archivedAt
+  // ISO timestamp). Both shapes are handled identically by the verifier:
+  // the receipt remains intact and content-bound, the body is just no
+  // longer present on this row to re-hash.
+  reason: "oversize" | "archived";
+  archivedAt?: string;
 }
 
 export type StoredReceiptBody = string | TruncatedReceiptBody;
@@ -58,6 +66,196 @@ export function capProviderReceiptBodies(
     }
   }
   return out;
+}
+
+// ── Task #866 ─────────────────────────────────────────────────────────────
+// Retention/compaction for very old Gemini receipt bodies.
+//
+// Task #864 capped each *new* persisted body at 64 KiB so a single audit row
+// stays small. But historical sessions still keep every (capped) body forever
+// even though long-completed sessions are essentially never re-verified in
+// practice. This function rewrites those still-present raw bodies on phase
+// audit rows belonging to finished sessions older than a configurable age,
+// replacing each string body with an "archived" truncation marker that
+// preserves the body's sha256 (which equals the receipt's hex suffix and
+// therefore the hash chain). The verifier reports those entries as
+// "archived_skipped" (a non-failing skip status that mirrors
+// "oversize_skipped") — see scripts/verify-gemini-receipts.ts.
+//
+// Override the age threshold with PROVIDER_RECEIPT_BODY_ARCHIVE_AGE_DAYS
+// (default 30 days). A value <= 0 disables the job.
+export const PROVIDER_RECEIPT_BODY_ARCHIVE_AGE_DAYS: number = (() => {
+  const raw = process.env.PROVIDER_RECEIPT_BODY_ARCHIVE_AGE_DAYS;
+  if (typeof raw === "string" && raw.length > 0) {
+    const n = Number(raw);
+    if (Number.isFinite(n)) return Math.floor(n);
+  }
+  return 30;
+})();
+
+// Action labels that carry providerReceiptBodies (mirrors the ones written by
+// logPhaseExecution above and consumed by verify-gemini-receipts.ts).
+const PHASE_RESULT_ACTIONS_FOR_ARCHIVE: ReadonlySet<string> = new Set([
+  "phase_passed",
+  "hardlock_triggered",
+  "knowledge_gap_detected",
+  "phase_failed",
+]);
+
+// Session statuses considered terminal/finished for archival purposes. Active
+// or paused sessions are skipped — bodies on those may still be re-verified
+// during the run.
+const TERMINAL_SESSION_STATUSES_FOR_ARCHIVE: ReadonlySet<string> = new Set([
+  "completed",
+  "completed_with_errors",
+  "failed",
+  "hardlocked",
+  "hardlocked_reviewable",
+  "knowledge_gap",
+  "degraded",
+]);
+
+export interface ArchiveOptions {
+  /** Age threshold in days. Defaults to PROVIDER_RECEIPT_BODY_ARCHIVE_AGE_DAYS. */
+  ageDays?: number;
+  /** When true, do not write any updates — just count what would change. */
+  dryRun?: boolean;
+  /** Optional cap on number of audit rows updated this invocation. */
+  maxRows?: number;
+}
+
+export interface ArchiveStats {
+  cutoffIso: string;
+  sessionsScanned: number;
+  rowsScanned: number;
+  rowsUpdated: number;
+  bodiesArchived: number;
+  bytesReclaimed: number;
+  dryRun: boolean;
+}
+
+function isAlreadyMarker(v: unknown): boolean {
+  if (!v || typeof v !== "object") return false;
+  const r = v as Record<string, unknown>;
+  return r.truncated === true;
+}
+
+/**
+ * Replace string-typed Gemini bodies in a providerReceiptBodies map with
+ * "archived" truncation markers. Non-Gemini receipts and existing markers
+ * are left untouched. Returns the rewritten map and a count of bytes
+ * reclaimed (sum of utf8 byte length of archived bodies).
+ */
+export function archiveGeminiBodyMap(
+  bodies: Record<string, unknown> | undefined | null,
+  archivedAtIso: string,
+): { rewritten: Record<string, StoredReceiptBody>; archivedCount: number; bytesReclaimed: number; changed: boolean } {
+  const rewritten: Record<string, StoredReceiptBody> = {};
+  let archivedCount = 0;
+  let bytesReclaimed = 0;
+  let changed = false;
+  if (!bodies || typeof bodies !== "object") {
+    return { rewritten, archivedCount, bytesReclaimed, changed };
+  }
+  for (const [receipt, body] of Object.entries(bodies)) {
+    // Only Gemini content-bound receipts have re-hashable raw bodies. Other
+    // entries (if any) pass through unchanged.
+    if (!receipt.startsWith("gemini:resp-sha256:")) {
+      // Preserve whatever was there; it may be a string or a marker. Skip
+      // unsupported value shapes (the cap function would have rejected them
+      // at write time, but be defensive).
+      if (typeof body === "string" || isAlreadyMarker(body)) {
+        rewritten[receipt] = body as StoredReceiptBody;
+      }
+      continue;
+    }
+    if (isAlreadyMarker(body)) {
+      rewritten[receipt] = body as TruncatedReceiptBody;
+      continue;
+    }
+    if (typeof body !== "string") continue;
+    // Defensive: derive bodySha256 from the receipt's hex suffix (same value
+    // as sha256(body) by construction). Avoid an extra hash pass on
+    // potentially many MB of data.
+    const m = receipt.match(/^gemini:resp-sha256:([0-9a-f]{64})$/);
+    if (!m) {
+      // Malformed receipt — leave the row alone so the verifier can still
+      // surface it as malformed_receipt rather than masking the issue.
+      rewritten[receipt] = body;
+      continue;
+    }
+    const size = Buffer.byteLength(body, "utf8");
+    rewritten[receipt] = {
+      truncated: true,
+      originalSize: size,
+      capBytes: PROVIDER_RECEIPT_BODY_CAP_BYTES,
+      bodySha256: m[1],
+      reason: "archived",
+      archivedAt: archivedAtIso,
+    };
+    archivedCount += 1;
+    bytesReclaimed += size;
+    changed = true;
+  }
+  return { rewritten, archivedCount, bytesReclaimed, changed };
+}
+
+/**
+ * Walk every finished session older than `ageDays` and archive any
+ * still-raw Gemini receipt bodies on its phase audit rows. Idempotent:
+ * a second invocation finds nothing to do.
+ */
+export async function archiveOldGeminiReceiptBodies(
+  opts: ArchiveOptions = {},
+): Promise<ArchiveStats> {
+  const ageDays = typeof opts.ageDays === "number" ? opts.ageDays : PROVIDER_RECEIPT_BODY_ARCHIVE_AGE_DAYS;
+  const dryRun = opts.dryRun === true;
+  const maxRows = typeof opts.maxRows === "number" && opts.maxRows > 0 ? opts.maxRows : Infinity;
+  const cutoff = new Date(Date.now() - ageDays * 24 * 60 * 60 * 1000);
+  const cutoffIso = cutoff.toISOString();
+  const archivedAtIso = new Date().toISOString();
+  const stats: ArchiveStats = {
+    cutoffIso,
+    sessionsScanned: 0,
+    rowsScanned: 0,
+    rowsUpdated: 0,
+    bodiesArchived: 0,
+    bytesReclaimed: 0,
+    dryRun,
+  };
+  if (ageDays <= 0) return stats;
+
+  const sessions = await storage.listFinishedSessionsOlderThan(
+    cutoff,
+    Array.from(TERMINAL_SESSION_STATUSES_FOR_ARCHIVE),
+  );
+  for (const s of sessions) {
+    stats.sessionsScanned += 1;
+    if (stats.rowsUpdated >= maxRows) break;
+    const logs = await storage.getAuditLogs(s.id);
+    for (const log of logs) {
+      if (!PHASE_RESULT_ACTIONS_FOR_ARCHIVE.has(log.action)) continue;
+      stats.rowsScanned += 1;
+      const details = (log.details as Record<string, unknown> | null) ?? null;
+      if (!details) continue;
+      const bodies = details.providerReceiptBodies;
+      if (!bodies || typeof bodies !== "object") continue;
+      const { rewritten, archivedCount, bytesReclaimed, changed } = archiveGeminiBodyMap(
+        bodies as Record<string, unknown>,
+        archivedAtIso,
+      );
+      if (!changed) continue;
+      stats.rowsUpdated += 1;
+      stats.bodiesArchived += archivedCount;
+      stats.bytesReclaimed += bytesReclaimed;
+      if (!dryRun) {
+        const newDetails = { ...details, providerReceiptBodies: rewritten };
+        await storage.updateAuditLogDetails(log.id, newDetails);
+      }
+      if (stats.rowsUpdated >= maxRows) break;
+    }
+  }
+  return stats;
 }
 
 export type TelemetryEventType =

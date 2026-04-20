@@ -242,7 +242,7 @@ describe("verify-gemini-receipts: truncation marker handling (#867)", () => {
       { sessionId: 1, phaseId: "phase_4", ...verifyOne(goodReceipt, goodBody) },
     ];
     const sum = summarize(checks);
-    expect(sum).toEqual({ ok: 2, oversize: 1, failed: 0, total: 3 });
+    expect(sum).toEqual({ ok: 2, oversize: 1, archived: 0, failed: 0, total: 3 });
     // Exit-code contract from main(): exits 0 iff failed === 0. A run with
     // only ok + oversize_skipped entries must therefore exit 0.
     const exitCode = sum.failed === 0 ? 0 : 1;

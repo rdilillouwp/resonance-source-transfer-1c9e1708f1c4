@@ -72,11 +72,12 @@ interface ReceiptCheck {
   sessionId: number | null;
   phaseId: string | null;
   receipt: string;
-  status: "ok" | "missing_body" | "mismatch" | "malformed_receipt" | "oversize_skipped";
+  status: "ok" | "missing_body" | "mismatch" | "malformed_receipt" | "oversize_skipped" | "archived_skipped";
   expectedHex?: string;
   computedHex?: string;
   originalSize?: number;
   capBytes?: number;
+  archivedAt?: string;
 }
 
 interface TruncatedBodyMarker {
@@ -84,7 +85,8 @@ interface TruncatedBodyMarker {
   originalSize: number;
   capBytes: number;
   bodySha256?: string;
-  reason?: string;
+  reason?: "oversize" | "archived";
+  archivedAt?: string;
 }
 
 export function isTruncatedMarker(v: unknown): v is TruncatedBodyMarker {
@@ -92,11 +94,13 @@ export function isTruncatedMarker(v: unknown): v is TruncatedBodyMarker {
   const r = v as Record<string, unknown>;
   // Strict shape: require the explicit reason tag too, so we don't silently
   // classify an arbitrary object as a valid truncation marker.
+  // Task #864 emits reason "oversize" at write time; Task #866 emits reason
+  // "archived" retroactively for long-finished sessions. Both are valid.
   return (
     r.truncated === true &&
     typeof r.originalSize === "number" &&
     typeof r.capBytes === "number" &&
-    r.reason === "oversize"
+    (r.reason === "oversize" || r.reason === "archived")
   );
 }
 
@@ -127,10 +131,11 @@ export function verifyOne(
     }
     return {
       receipt,
-      status: "oversize_skipped",
+      status: body.reason === "archived" ? "archived_skipped" : "oversize_skipped",
       expectedHex,
       originalSize: body.originalSize,
       capBytes: body.capBytes,
+      archivedAt: typeof body.archivedAt === "string" ? body.archivedAt : undefined,
     };
   }
   if (typeof body !== "string" || body.length === 0) {
@@ -188,17 +193,20 @@ export function summarize(checks: ReceiptCheck[]): {
   ok: number;
   failed: number;
   oversize: number;
+  archived: number;
   total: number;
 } {
   let ok = 0;
   let failed = 0;
   let oversize = 0;
+  let archived = 0;
   for (const c of checks) {
     if (c.status === "ok") ok++;
     else if (c.status === "oversize_skipped") oversize++;
+    else if (c.status === "archived_skipped") archived++;
     else failed++;
   }
-  return { ok, failed, oversize, total: checks.length };
+  return { ok, failed, oversize, archived, total: checks.length };
 }
 
 function printChecks(checks: ReceiptCheck[]): void {
@@ -212,6 +220,14 @@ function printChecks(checks: ReceiptCheck[]): void {
       // is not present to re-hash. Reported, but does not fail the run.
       console.log(
         `SKIP  ${loc} receipt=${c.receipt} reason=oversize_skipped originalSize=${c.originalSize}B cap=${c.capBytes}B (body truncated for storage; receipt unchanged but not independently re-hashable from this row)`,
+      );
+    } else if (c.status === "archived_skipped") {
+      // Task #866: body was retroactively archived because the session is
+      // long-finished. Receipt remains intact and content-bound; the row
+      // just no longer carries the raw bytes to re-hash here.
+      const at = c.archivedAt ? ` archivedAt=${c.archivedAt}` : "";
+      console.log(
+        `SKIP  ${loc} receipt=${c.receipt} reason=archived_skipped originalSize=${c.originalSize}B${at} (body archived from finished session; receipt unchanged but not independently re-hashable from this row)`,
       );
     } else if (c.status === "missing_body") {
       console.log(`FAIL  ${loc} receipt=${c.receipt} reason=missing_body (no providerReceiptBodies entry — not independently verifiable)`);
@@ -241,7 +257,7 @@ async function main(): Promise<void> {
   printChecks(allChecks);
   const sum = summarize(allChecks);
   console.log(
-    `# Summary: ${sum.ok}/${sum.total} ok, ${sum.failed} failed, ${sum.oversize} oversize_skipped`,
+    `# Summary: ${sum.ok}/${sum.total} ok, ${sum.failed} failed, ${sum.oversize} oversize_skipped, ${sum.archived} archived_skipped`,
   );
   if (sum.total === 0) {
     console.log(

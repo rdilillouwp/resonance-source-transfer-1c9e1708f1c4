@@ -44,12 +44,14 @@ For every phase audit entry on the target session(s), the script:
    `details.providerReceiptBodies[receipt]`.
 3. Computes `sha256(body)` and compares the lowercase hex digest against
    the hex suffix recorded in the receipt.
-4. Reports `OK` when the digests match, `SKIP` (`oversize_skipped`) when
-   the body was above the per-row storage cap and replaced with a
-   truncation marker, or one of `missing_body` / `mismatch` /
-   `malformed_receipt` when verification fails. The exit code is `0` when
-   every checked receipt either verifies or is `oversize_skipped`; `1` if
-   any non-skipped failure is reported.
+4. Reports `OK` when the digests match, `SKIP` (`oversize_skipped` or
+   `archived_skipped`) when the body was replaced with a truncation marker
+   (because it exceeded the per-row storage cap, or because the session is
+   long-finished and the body was archived — see Tasks #864 / #866 below),
+   or one of `missing_body` / `mismatch` / `malformed_receipt` when
+   verification fails. The exit code is `0` when every checked receipt
+   either verifies or is one of the `*_skipped` statuses; `1` if any
+   non-skipped failure is reported.
 
 ## Body size cap (Task #864)
 
@@ -71,6 +73,44 @@ The `bodySha256` field equals the hex suffix of the receipt
 present on the row, the hash chain is intact. The verifier reports such
 entries as `oversize_skipped` and does not fail the run. Override the cap
 via the `PROVIDER_RECEIPT_BODY_CAP_BYTES` environment variable.
+
+## Retention / archival of old session bodies (Task #866)
+
+The per-row cap above keeps any single audit row small, but historical
+sessions still keep every (capped) body forever. Long-completed sessions
+are essentially never re-verified in practice, so a retention/compaction
+job rewrites their still-raw Gemini bodies into the same truncation
+marker shape, with `reason: "archived"` and an `archivedAt` timestamp:
+
+    {
+      "truncated": true,
+      "originalSize": <bytes>,
+      "capBytes": <bytes>,
+      "bodySha256": "<sha256 of the original body, hex>",
+      "reason": "archived",
+      "archivedAt": "2026-04-20T00:00:00.000Z"
+    }
+
+Run the job manually:
+
+    npx tsx scripts/archive-gemini-receipt-bodies.ts [--age-days N] [--max-rows N] [--dry-run]
+
+Defaults to `PROVIDER_RECEIPT_BODY_ARCHIVE_AGE_DAYS` (30 days). The job
+only touches sessions whose status is one of `completed`,
+`completed_with_errors`, `failed`, `hardlocked`, `hardlocked_reviewable`,
+`knowledge_gap`, or `degraded` — active and paused runs are skipped so
+in-flight verification is never disturbed. The job is idempotent: a
+second invocation finds nothing to do because archived markers are
+already markers, not strings.
+
+Because `bodySha256` still equals the hex suffix of the receipt, the hash
+chain is intact and `scripts/verify-gemini-receipts.ts` reports archived
+entries as `archived_skipped` (a successful, non-failing status that
+mirrors `oversize_skipped`).
+
+Override the age threshold per-environment with the
+`PROVIDER_RECEIPT_BODY_ARCHIVE_AGE_DAYS` environment variable; set it to
+`0` (or negative) to disable the job entirely.
 
 To re-implement the check by hand against a single receipt:
 
