@@ -227,6 +227,8 @@ The following audit suggestions were intentionally deferred and are NOT applied 
 
 These will be revisited in a continuation or continuation-in-part filed after the May 12, 2026 utility filing, when the inventor has time to specify the proxies with full inventor-attorney review.
 
+**Update — April 20, 2026:** A draft continuation/CIP package incorporating all three deferred refinements has been prepared at `patent/continuation/`. The draft includes a per-refinement Cat-A vs. Cat-B disposition matrix (`patent/continuation/STRATEGY_MEMO.md` §3), tightened Cat-A dependent claims with explicit parent-disclosure anchors (`patent/continuation/refinements/R3_dependent_claim_tightening.md`), codified tone-code vocabulary and cross-phase contradiction rules (`patent/continuation/refinements/R1_tone_codes_and_contradiction_rules.md`), concrete W2–W5 numeric step-function thresholds (`patent/continuation/refinements/R2_execution_governor_thresholds.md`), copy-paste-ready specification additions (`patent/continuation/draft_specification_additions.md`), and a 32-claim continuation set (`patent/continuation/draft_claims_additions.md`; includes the four new R1/R2 dependents at Claims 28–31 and one cross-session pattern dependent at Claim 32). The package is **draft only**; filing is not authorized until (i) the parent utility Filing Receipt is in hand, (ii) the inventor has reviewed and confirmed the values recorded in the Inventor Verification Log at the top of each R1 and R2 refinement file, and (iii) the practitioner has signed off on the per-refinement continuation-vs-CIP determinations and §112(a) anchors.
+
 ### H.4 — Diff guard verification
 
 Verified on April 20, 2026:
