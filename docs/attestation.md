@@ -95,8 +95,45 @@ Run the job manually:
 
     npx tsx scripts/archive-gemini-receipt-bodies.ts [--age-days N] [--max-rows N] [--dry-run] [--no-vacuum]
 
-Defaults to `PROVIDER_RECEIPT_BODY_ARCHIVE_AGE_DAYS` (30 days). The job
-only touches sessions whose status is one of `completed`,
+Defaults to `PROVIDER_RECEIPT_BODY_ARCHIVE_AGE_DAYS` (30 days).
+
+### Automatic schedule (Tasks #868 / #870)
+
+The same archive (and follow-up `VACUUM (ANALYZE) audit_logs`) runs
+automatically inside the running server on a recurring interval, so the
+on-disk win is continuous instead of episodic. The schedule is wired in
+`server/lib/runtime/receipt-archive-scheduler.ts` and registered through
+the shared background-worker registry (`server/lib/background`) once the
+HTTP listener has bound:
+
+- **Cadence:** every 24 hours by default. Override per-environment with
+  `PROVIDER_RECEIPT_BODY_ARCHIVE_INTERVAL_MS` (clamped to a 60s floor).
+- **Vacuum step:** after a successful run that updated >=1 row, the
+  scheduler issues the same `VACUUM (ANALYZE) audit_logs` the manual
+  script would. Set `PROVIDER_RECEIPT_BODY_ARCHIVE_VACUUM=0` to skip it
+  (`false`/`no`/`off` also accepted) — useful when an external vacuum
+  cadence is preferred.
+- **How to disable entirely:** set
+  `PROVIDER_RECEIPT_BODY_ARCHIVE_AGE_DAYS=0` (or any non-positive value).
+  The scheduler logs `gemini receipt-body archive scheduler disabled`
+  and the metrics surface reports
+  `enabled: false, disabledReason: "PROVIDER_RECEIPT_BODY_ARCHIVE_AGE_DAYS <= 0"`.
+- **Failure visibility:** every tick emits a structured
+  `gemini receipt-body archive run complete` (or `… failed`) log line
+  with the run stats. Operators also see the latest run, lifetime
+  totals, and most recent error/vacuum result on the admin observability
+  endpoint `GET /api/system/status` under the `receiptArchive` key —
+  same place every other operational metric lives, so failures are not
+  silently swallowed. Vacuum failures are logged as warnings and
+  recorded in `lastVacuum` but do NOT mark the archive itself as
+  failed; the archive write already succeeded and autovacuum will
+  eventually catch up.
+- **Out-of-band run:** the manual CLI
+  (`scripts/archive-gemini-receipt-bodies.ts`) still works exactly the
+  same way and remains the right tool for a forced/large reclaim or to
+  run with `--dry-run` / `--max-rows`.
+
+The job only touches sessions whose status is one of `completed`,
 `completed_with_errors`, `failed`, `hardlocked`, `hardlocked_reviewable`,
 `knowledge_gap`, or `degraded` — active and paused runs are skipped so
 in-flight verification is never disturbed. The job is idempotent: a

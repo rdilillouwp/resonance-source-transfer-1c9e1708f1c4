@@ -15,8 +15,10 @@
 
 import {
   archiveOldGeminiReceiptBodies,
+  vacuumAuditLogs,
   PROVIDER_RECEIPT_BODY_ARCHIVE_AGE_DAYS,
   type ArchiveStats,
+  type VacuumAuditLogsResult,
 } from "./audit-logger";
 import { registerWorker } from "../background";
 import { logRoute } from "../logging/route-logger";
@@ -76,6 +78,14 @@ export interface ReceiptArchiveMetrics {
     at: string;
     message: string;
   } | null;
+  /** Snapshot of the most recent vacuum invocation (or null if none). */
+  lastVacuum: {
+    at: string;
+    ok: boolean;
+    durationMs: number;
+    error?: string;
+    skipped?: "no_rows_updated" | "disabled";
+  } | null;
 }
 
 const metrics: ReceiptArchiveMetrics = {
@@ -87,6 +97,7 @@ const metrics: ReceiptArchiveMetrics = {
   lifetime: { rowsUpdated: 0, bodiesArchived: 0, bytesReclaimed: 0 },
   lastRun: null,
   lastError: null,
+  lastVacuum: null,
 };
 
 export function getReceiptArchiveMetrics(): ReceiptArchiveMetrics {
@@ -96,7 +107,23 @@ export function getReceiptArchiveMetrics(): ReceiptArchiveMetrics {
     lifetime: { ...metrics.lifetime },
     lastRun: metrics.lastRun ? { ...metrics.lastRun } : null,
     lastError: metrics.lastError ? { ...metrics.lastError } : null,
+    lastVacuum: metrics.lastVacuum ? { ...metrics.lastVacuum } : null,
   };
+}
+
+/**
+ * Whether the scheduler should issue `VACUUM (ANALYZE) audit_logs` after a
+ * successful real archive run that updated >=1 row. Mirrors the manual
+ * script's default-on behavior. Set `PROVIDER_RECEIPT_BODY_ARCHIVE_VACUUM=0`
+ * (or `false`/`no`) to opt out — useful when chaining maintenance with an
+ * external vacuum cadence.
+ */
+export function isVacuumEnabled(
+  raw: string | undefined = process.env.PROVIDER_RECEIPT_BODY_ARCHIVE_VACUUM,
+): boolean {
+  if (typeof raw !== "string" || raw.length === 0) return true;
+  const v = raw.trim().toLowerCase();
+  return !(v === "0" || v === "false" || v === "no" || v === "off");
 }
 
 function recordSuccess(stats: ArchiveStats, startedAt: number, finishedAt: number): void {
@@ -121,6 +148,26 @@ function recordError(err: unknown): void {
   metrics.lastError = {
     at: new Date().toISOString(),
     message: err instanceof Error ? err.message : String(err),
+  };
+}
+
+function recordVacuum(
+  result: VacuumAuditLogsResult | { skipped: "no_rows_updated" | "disabled" },
+): void {
+  if ("skipped" in result) {
+    metrics.lastVacuum = {
+      at: new Date().toISOString(),
+      ok: true,
+      durationMs: 0,
+      skipped: result.skipped,
+    };
+    return;
+  }
+  metrics.lastVacuum = {
+    at: new Date().toISOString(),
+    ok: result.ok,
+    durationMs: result.durationMs,
+    error: result.error,
   };
 }
 
@@ -151,6 +198,44 @@ export async function runReceiptArchiveOnce(): Promise<ArchiveStats | null> {
       bytesReclaimed: stats.bytesReclaimed,
       durationMs: finishedAt - startedAt,
     });
+
+    // After a real run that updated >=1 row, mirror the manual script's
+    // behavior and issue a targeted VACUUM so freed TOAST/heap pages return
+    // to the filesystem instead of waiting for autovacuum. A vacuum failure
+    // is logged as a warning but does NOT fail the recurring tick — the
+    // archive itself succeeded and autovacuum will eventually catch up.
+    if (stats.rowsUpdated === 0) {
+      recordVacuum({ skipped: "no_rows_updated" });
+    } else if (!isVacuumEnabled()) {
+      recordVacuum({ skipped: "disabled" });
+      logRoute("info", "gemini receipt-body archive vacuum skipped (disabled)", {
+        worker: RECEIPT_ARCHIVE_WORKER_NAME,
+      });
+    } else {
+      try {
+        const v = await vacuumAuditLogs();
+        recordVacuum(v);
+        if (v.ok) {
+          logRoute("info", "gemini receipt-body archive vacuum complete", {
+            worker: RECEIPT_ARCHIVE_WORKER_NAME,
+            durationMs: v.durationMs,
+          });
+        } else {
+          logRoute("warn", "gemini receipt-body archive vacuum failed", {
+            worker: RECEIPT_ARCHIVE_WORKER_NAME,
+            durationMs: v.durationMs,
+            error: v.error,
+          });
+        }
+      } catch (vErr) {
+        recordVacuum({ ok: false, durationMs: 0, error: vErr instanceof Error ? vErr.message : String(vErr) });
+        logRoute("warn", "gemini receipt-body archive vacuum threw", {
+          worker: RECEIPT_ARCHIVE_WORKER_NAME,
+          error: vErr instanceof Error ? vErr.message : String(vErr),
+        });
+      }
+    }
+
     return stats;
   } catch (err) {
     recordError(err);

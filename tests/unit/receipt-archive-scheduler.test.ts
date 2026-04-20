@@ -10,15 +10,19 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("../../server/lib/runtime/audit-logger", () => ({
   archiveOldGeminiReceiptBodies: vi.fn(),
+  vacuumAuditLogs: vi.fn(),
   PROVIDER_RECEIPT_BODY_ARCHIVE_AGE_DAYS: 30,
 }));
 vi.mock("../../server/lib/background", () => ({
   registerWorker: vi.fn(),
 }));
 
-const { archiveOldGeminiReceiptBodies: archiveMock } = await import(
+const { archiveOldGeminiReceiptBodies: archiveMock, vacuumAuditLogs: vacuumMock } = await import(
   "../../server/lib/runtime/audit-logger"
-) as unknown as { archiveOldGeminiReceiptBodies: ReturnType<typeof vi.fn> };
+) as unknown as {
+  archiveOldGeminiReceiptBodies: ReturnType<typeof vi.fn>;
+  vacuumAuditLogs: ReturnType<typeof vi.fn>;
+};
 const { registerWorker: registerWorkerMock } = await import(
   "../../server/lib/background"
 ) as unknown as { registerWorker: ReturnType<typeof vi.fn> };
@@ -33,11 +37,15 @@ import {
 
 beforeEach(() => {
   archiveMock.mockReset();
+  vacuumMock.mockReset();
   registerWorkerMock.mockReset();
+  // Default: vacuum succeeds when invoked
+  vacuumMock.mockResolvedValue({ ok: true, durationMs: 12 });
 });
 
 afterEach(() => {
   delete process.env.PROVIDER_RECEIPT_BODY_ARCHIVE_INTERVAL_MS;
+  delete process.env.PROVIDER_RECEIPT_BODY_ARCHIVE_VACUUM;
 });
 
 describe("resolveArchiveIntervalMs", () => {
@@ -119,11 +127,88 @@ describe("runReceiptArchiveOnce (#868)", () => {
   });
 });
 
+describe("runReceiptArchiveOnce — vacuum follow-up (#870)", () => {
+  it("invokes VACUUM after a successful run that updated >=1 row and records metrics", async () => {
+    archiveMock.mockResolvedValueOnce({
+      cutoffIso: "2026-04-01T00:00:00.000Z",
+      sessionsScanned: 1,
+      rowsScanned: 1,
+      rowsUpdated: 1,
+      bodiesArchived: 1,
+      bytesReclaimed: 1024,
+      dryRun: false,
+    });
+    vacuumMock.mockResolvedValueOnce({ ok: true, durationMs: 42 });
+    await runReceiptArchiveOnce();
+    expect(vacuumMock).toHaveBeenCalledTimes(1);
+    const m = getReceiptArchiveMetrics();
+    expect(m.lastVacuum?.ok).toBe(true);
+    expect(m.lastVacuum?.durationMs).toBe(42);
+    expect(m.lastVacuum?.skipped).toBeUndefined();
+  });
+
+  it("skips VACUUM when no rows were updated", async () => {
+    archiveMock.mockResolvedValueOnce({
+      cutoffIso: "2026-04-01T00:00:00.000Z",
+      sessionsScanned: 0,
+      rowsScanned: 0,
+      rowsUpdated: 0,
+      bodiesArchived: 0,
+      bytesReclaimed: 0,
+      dryRun: false,
+    });
+    await runReceiptArchiveOnce();
+    expect(vacuumMock).not.toHaveBeenCalled();
+    const m = getReceiptArchiveMetrics();
+    expect(m.lastVacuum?.skipped).toBe("no_rows_updated");
+  });
+
+  it("skips VACUUM when PROVIDER_RECEIPT_BODY_ARCHIVE_VACUUM is disabled", async () => {
+    process.env.PROVIDER_RECEIPT_BODY_ARCHIVE_VACUUM = "0";
+    archiveMock.mockResolvedValueOnce({
+      cutoffIso: "2026-04-01T00:00:00.000Z",
+      sessionsScanned: 1,
+      rowsScanned: 1,
+      rowsUpdated: 1,
+      bodiesArchived: 1,
+      bytesReclaimed: 1024,
+      dryRun: false,
+    });
+    await runReceiptArchiveOnce();
+    expect(vacuumMock).not.toHaveBeenCalled();
+    const m = getReceiptArchiveMetrics();
+    expect(m.lastVacuum?.skipped).toBe("disabled");
+  });
+
+  it("records a vacuum failure but does not fail the run", async () => {
+    archiveMock.mockResolvedValueOnce({
+      cutoffIso: "2026-04-01T00:00:00.000Z",
+      sessionsScanned: 1,
+      rowsScanned: 1,
+      rowsUpdated: 1,
+      bodiesArchived: 1,
+      bytesReclaimed: 1024,
+      dryRun: false,
+    });
+    vacuumMock.mockResolvedValueOnce({ ok: false, durationMs: 5, error: "vacuum failed" });
+    const before = getReceiptArchiveMetrics();
+    const beforeErrors = before.totalErrors;
+    const stats = await runReceiptArchiveOnce();
+    expect(stats?.rowsUpdated).toBe(1);
+    const m = getReceiptArchiveMetrics();
+    expect(m.lastVacuum?.ok).toBe(false);
+    expect(m.lastVacuum?.error).toBe("vacuum failed");
+    // Vacuum failure must NOT increment totalErrors — the archive succeeded.
+    expect(m.totalErrors).toBe(beforeErrors);
+  });
+});
+
 describe("startReceiptArchiveScheduler — disabled path (#868)", () => {
   it("does not register a worker and reports a disabledReason when AGE_DAYS <= 0", async () => {
     vi.resetModules();
     vi.doMock("../../server/lib/runtime/audit-logger", () => ({
       archiveOldGeminiReceiptBodies: vi.fn(),
+      vacuumAuditLogs: vi.fn(),
       PROVIDER_RECEIPT_BODY_ARCHIVE_AGE_DAYS: 0,
     }));
     const localRegisterWorker = vi.fn();
