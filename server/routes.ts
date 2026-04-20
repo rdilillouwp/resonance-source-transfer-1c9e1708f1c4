@@ -15625,6 +15625,16 @@ Be specific about content differences, not process details. Do not mention inter
           const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
           return (ai?.totalRoutePhases as number | null) ?? null;
         })(),
+        // Task #834: surface the required-sections gap signal on the public
+        // status payload so downstream UI can render the advisory badge
+        // without an admin-only round-trip. Object shape:
+        //   { partial_output: true, reason: "required_sections_missing",
+        //     missing_sections: string[], present_sections: string[],
+        //     total_required: number }
+        partialOutput: (() => {
+          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          return (ai?.partialOutput as Record<string, unknown> | null) ?? null;
+        })(),
       };
 
       if (statusIsTerminal) {
@@ -16159,6 +16169,8 @@ Be specific about content differences, not process details. Do not mention inter
         verificationId: session.verificationId ?? null,
         isPublic: session.isPublic ?? true,
         publicShowPrompt: session.publicShowPrompt ?? true,
+        // Task #834: required-sections gap signal (advisory, non-blocking)
+        partialOutput: (aiData.partialOutput as Record<string, unknown> | null) ?? null,
       };
 
       // Task #816: when PUBLIC_RESPONSE_V2 is on, attach the typed

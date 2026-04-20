@@ -1741,16 +1741,32 @@ Return ONLY the question text, nothing else.`,
           `[TASK834] Session ${sessionId}: adaptiveIntelligence write failed:`,
           e instanceof Error ? e.message : String(e),
         ));
-        await storage.createAuditLog({
-          sessionId,
-          action: "output_tail_cleanup_applied",
-          details: {
-            stopTokensStripped: _834StopTokensStripped,
-            trailingLinesRemoved: _834TrailingLinesRemoved,
-            bytesRemoved: _834BytesRemoved,
-            partialOutput: _834PartialOutput,
-          },
-        }).catch(() => {});
+        // Task #834: separate, machine-readable audit events per concern so
+        // downstream UI/ops consumers can subscribe to each independently
+        // without parsing nested details.
+        if (_834BytesRemoved > 0) {
+          await storage.createAuditLog({
+            sessionId,
+            action: "synthesis_tail_repaired",
+            details: {
+              stopTokensStripped: _834StopTokensStripped,
+              trailingLinesRemoved: _834TrailingLinesRemoved,
+              bytesRemoved: _834BytesRemoved,
+            },
+          }).catch(() => {});
+        }
+        if (_834PartialOutput) {
+          await storage.createAuditLog({
+            sessionId,
+            action: "synthesis_required_sections_missing",
+            details: {
+              missing_sections: _834PartialOutput.missing_sections,
+              present_sections: _834PartialOutput.present_sections,
+              total_required: _834PartialOutput.total_required,
+              reason: _834PartialOutput.reason,
+            },
+          }).catch(() => {});
+        }
       }
       await storage.createAuditLog({
         sessionId,

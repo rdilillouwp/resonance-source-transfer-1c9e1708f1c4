@@ -92,6 +92,8 @@ const SESSION_VIEW_ALLOWED_KEYS = new Set([
   "verificationId",
   "isPublic",
   "publicShowPrompt",
+  // Task #834: required-sections gap signal (advisory, non-blocking)
+  "partialOutput",
 ]);
 
 const SESSION_STATUS_ALLOWED_KEYS = new Set([
@@ -179,6 +181,8 @@ const SESSION_STATUS_ALLOWED_KEYS = new Set([
   "trustClass",
   "fallenBackLayers",
   "degradationSummary",
+  // Task #834: required-sections gap signal (advisory, non-blocking)
+  "partialOutput",
 ]);
 
 const OBJECTIVE_SCORES_ALLOWED_KEYS = new Set([
