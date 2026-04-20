@@ -130,6 +130,28 @@ const PHASE_CLASSIFICATION_REGISTRY: Record<string, PhaseClassification> = {
   "packaging": "REQUIRED_ENFORCEMENT_PHASE",
 };
 
+// ═══════════════════════════════════════════════════════════════════════════
+// CANONICAL TIER-ASSERTING PHASES (Task #835 §E.R1)
+//
+// The set of phases authorized to assert the route's authoritative tier.
+// R1 enforcement (cross-phase contradiction referee) considers tier
+// assertions only from phases in this set; assertions from non-allowed
+// phases are advisory and do not trip the rule.
+//
+// Sourced from the decision-core spine (phases that classify or affirm the
+// decision tier) plus the synthesis/finalization gates that must agree with
+// the authoritative tier before delivery.
+// ═══════════════════════════════════════════════════════════════════════════
+export const TIER_ASSERTING_PHASE_IDS: ReadonlySet<string> = new Set([
+  "phase_1", "phase_2", "phase_3", "phase_5", "phase_6",
+  "phase_9", "phase_9b", "phase_23", "phase_24",
+  "synthesis", "final_synthesis",
+]);
+
+export function isTierAssertingPhase(phaseId: string): boolean {
+  return TIER_ASSERTING_PHASE_IDS.has(phaseId);
+}
+
 export function getPhaseClassification(phaseId: string): PhaseClassification {
   const classification = PHASE_CLASSIFICATION_REGISTRY[phaseId];
   if (!classification) {

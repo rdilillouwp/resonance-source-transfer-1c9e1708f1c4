@@ -103,6 +103,23 @@ export async function generateDecisionCertificate(
       return { certificate: null, skipCategory: "structural", skipCode: "NO_DECISION_STATE", skipReason: "No decision state" };
     }
 
+    // ── Task #835: cross-phase contradiction withhold ──────────────────────
+    // If the cross-phase referee fired a blocking verdict before delivery,
+    // suppress the certificate with the dedicated skip code.
+    const refereeOutcome = ai.crossPhaseRefereeOutcome as
+      | { actionKind?: string; skipCode?: string | null; blockingRules?: string[] }
+      | undefined;
+    if (refereeOutcome && (refereeOutcome.actionKind === "withhold" || refereeOutcome.actionKind === "escalate" || refereeOutcome.skipCode === "CROSS_PHASE_CONTRADICTION_WITHHOLD")) {
+      const blocking = refereeOutcome.blockingRules ?? [];
+      console.warn(`[CERTIFICATE] Session ${sessionId}: Cross-phase contradiction withhold (${blocking.join(", ")}) — skipping certificate`);
+      return {
+        certificate: null,
+        skipCategory: "structural",
+        skipCode: "CROSS_PHASE_CONTRADICTION_WITHHOLD",
+        skipReason: `Cross-phase contradiction referee blocked delivery (rules: ${blocking.join(", ") || "unspecified"})`,
+      };
+    }
+
     if (terminalState !== "VALID_DECISION") {
       console.warn(`[CERTIFICATE] Session ${sessionId}: Terminal state "${terminalState}" not eligible for certificate (requires VALID_DECISION)`);
       return { certificate: null, skipCategory: "structural", skipCode: "WRONG_TERMINAL_STATE", skipReason: `Terminal state "${terminalState}" not eligible (requires VALID_DECISION)` };

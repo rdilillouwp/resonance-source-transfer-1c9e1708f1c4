@@ -8699,6 +8699,64 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
     }
   });
 
+  // Task #835 §K — cross-session admin rollup of cross-phase referee firings.
+  // Aggregates `cross_phase_referee_outcome` audit events across recent sessions
+  // into per-rule counts (fired / blocked / repaired / escalated / superseded)
+  // so admins can monitor referee behavior over time. Read-only; admin-gated.
+  app.get("/api/admin/cross-phase-referee/metrics", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const limit = Math.min(Math.max(Number(req.query.limit ?? 500), 1), 5000);
+      const allLogs = await storage.getAuditLogs(undefined, limit);
+      const refereeLogs = allLogs.filter(l => l.action === "cross_phase_referee_outcome");
+
+      type RuleId = "R1_TIER_ASSERTION_MISMATCH" | "R2_CONSTRAINT_INVERSION"
+        | "R3_TONAL_REGISTER_DRIFT" | "R4_PHASE_FAMILY_CONTAMINATION"
+        | "R5_CONFIDENCE_FLOOR_VIOLATION" | "R6_CERTIFICATE_PRECONDITION_VIOLATION";
+      const RULE_IDS: RuleId[] = [
+        "R1_TIER_ASSERTION_MISMATCH","R2_CONSTRAINT_INVERSION","R3_TONAL_REGISTER_DRIFT",
+        "R4_PHASE_FAMILY_CONTAMINATION","R5_CONFIDENCE_FLOOR_VIOLATION","R6_CERTIFICATE_PRECONDITION_VIOLATION",
+      ];
+      type Counts = { detected: number; blocked: number; repaired: number; escalated: number; superseded: number; ignored_by_exception: number };
+      const mkZero = (): Counts => ({ detected: 0, blocked: 0, repaired: 0, escalated: 0, superseded: 0, ignored_by_exception: 0 });
+      const perRule: Record<RuleId, Counts> =
+        Object.fromEntries(RULE_IDS.map(r => [r, mkZero()])) as Record<RuleId, Counts>;
+      const sessionsSeen = new Set<number>();
+      const dispositiveByRule: Record<RuleId, number> = Object.fromEntries(RULE_IDS.map(r => [r, 0])) as Record<RuleId, number>;
+
+      for (const l of refereeLogs) {
+        if (l.sessionId != null) sessionsSeen.add(l.sessionId);
+        const d = l.details as { perRuleCounts?: Record<string, Partial<Counts>>; dispositiveRule?: string | null } | null;
+        if (!d) continue;
+        if (d.dispositiveRule && (RULE_IDS as string[]).includes(d.dispositiveRule)) {
+          dispositiveByRule[d.dispositiveRule as RuleId] += 1;
+        }
+        const counts = d.perRuleCounts ?? {};
+        for (const r of RULE_IDS) {
+          const c = counts[r];
+          if (!c) continue;
+          perRule[r].detected += c.detected ?? 0;
+          perRule[r].blocked += c.blocked ?? 0;
+          perRule[r].repaired += c.repaired ?? 0;
+          perRule[r].escalated += c.escalated ?? 0;
+          perRule[r].superseded += c.superseded ?? 0;
+          perRule[r].ignored_by_exception += c.ignored_by_exception ?? 0;
+        }
+      }
+
+      res.json({
+        windowAuditLogLimit: limit,
+        refereeOutcomeEventsConsidered: refereeLogs.length,
+        sessionsCovered: sessionsSeen.size,
+        perRule,
+        dispositiveByRule,
+      });
+    } catch (err: any) {
+      console.error("[CROSS-PHASE-REFEREE-METRICS] Error:", err.message);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
   app.get("/api/admin/sessions/:id/executive-summary", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;
@@ -8711,8 +8769,16 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         return res.status(400).json({ message: "Session not yet complete" });
       }
 
+      // Surface cross-phase referee admin rollup alongside the executive
+      // summary (Task #835). Sourced from `adaptiveIntelligence.crossPhaseRefereeAdminMetrics`,
+      // which the referee writes after each post-repair evaluation. Read-only —
+      // no schema mutation required.
+      const aiBag = (session.adaptiveIntelligence as Record<string, unknown> | undefined) || {};
+      const crossPhaseReferee = aiBag.crossPhaseRefereeAdminMetrics ?? null;
+      const crossPhaseRefereeOutcome = aiBag.crossPhaseRefereeOutcome ?? null;
+
       const cached = await storage.getExecutiveSummary(sessionId);
-      if (cached) return res.json(cached);
+      if (cached) return res.json({ ...cached, crossPhaseReferee, crossPhaseRefereeOutcome });
 
       const logs = await storage.getAuditLogs(sessionId);
       const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
@@ -8874,7 +8940,7 @@ Respond with valid JSON only. Be concise and specific.`,
         summaryText: safeAssessment || `Session ${session.status} analysis complete.`,
       });
 
-      res.json(saved);
+      res.json({ ...saved, crossPhaseReferee, crossPhaseRefereeOutcome });
     } catch (err: any) {
       console.error("[EXEC_SUMMARY] Error:", err.message);
       res.status(500).json({ message: "Internal server error." });

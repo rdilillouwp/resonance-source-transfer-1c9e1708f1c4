@@ -297,8 +297,31 @@ export function runDeliveryGate(params: {
   isDecisionSession: boolean;
   sessionFailed: boolean;
   routeProfile?: string | null;
+  // Task #835: structured cross-phase referee hold input. When present and
+  // the action is withhold/escalate, the gate produces a structural failure
+  // tagged with the canonical CROSS_PHASE_CONTRADICTION_WITHHOLD skip code.
+  crossPhaseRefereeHold?: {
+    actionKind: "withhold" | "escalate" | "rerun" | "proceed";
+    blockingRuleIds: string[];
+    skipCode: string | null;
+  } | null;
 }): DeliveryGateResult {
   const warnings: string[] = [];
+
+  // Task #835: cross-phase referee hold short-circuits delivery before the
+  // structural checks below. The gate consumes the structured outcome
+  // rather than being bypassed by callers.
+  if (params.crossPhaseRefereeHold &&
+      (params.crossPhaseRefereeHold.actionKind === "withhold" ||
+       params.crossPhaseRefereeHold.actionKind === "escalate")) {
+    const ids = params.crossPhaseRefereeHold.blockingRuleIds.join(", ") || "unspecified";
+    return {
+      passed: false,
+      deliveryState: "failed_structural",
+      structuralFailureReason: `cross-phase contradiction (${ids}) — ${params.crossPhaseRefereeHold.skipCode ?? "CROSS_PHASE_CONTRADICTION_WITHHOLD"}`,
+      warnings,
+    };
+  }
 
   if (params.isHardlocked) {
     return {

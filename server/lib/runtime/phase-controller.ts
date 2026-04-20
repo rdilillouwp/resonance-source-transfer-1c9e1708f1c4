@@ -95,7 +95,8 @@ function clearRunIntegrity(sessionId: number): void {
 export type FinalPublicAnswerSource =
   | "canonical_synthesized_output"
   | "validated_public_decision_output"
-  | "withhold_message";
+  | "withhold_message"
+  | "cross_phase_referee_held_output";
 
 const ADES_CONTAMINATION_RE = /ades_ok|ades_blocking_withhold_required|\[ades\]|internal_enforcement_diagnostic|ades_warning_recoverable|ades_contradiction_repairable|ades_contradiction_unresolved/i;
 const ADES_HARD_FAIL_SENTINEL = "Output cannot be delivered — enforcement failure";
@@ -278,7 +279,84 @@ const _postDeliveryIifeStarted = new Set<number>();
 // Entries are cleaned up after session finalization.
 const _slflContextBlockBySession = new Map<number, string>();
 
-export async function finalizeSession(sessionId: number, userInput: string): Promise<{ ecpeSummary: Record<string, unknown> | null; integrityBreached?: boolean }> {
+/**
+ * Targeted in-process phase re-execution invoked by the cross-phase
+ * contradiction referee's repair cycle (Task #835 §I).
+ *
+ * Reconstructs a `PhaseExecutionContext` from session storage + protocol
+ * registry and invokes `executePhase()` directly. The phase row is upserted
+ * (createPhaseExecution does ON CONFLICT DO UPDATE), so the re-execution
+ * overwrites the prior output and any session-AI fields the phase publishes
+ * (tier assertions, dominant constraint, recommendation, tone signals,
+ * certificate fields). The post-repair re-evaluation then operates on a
+ * fresh snapshot.
+ *
+ * Returns `ok:false` (with a structured error) when reconstruction is not
+ * possible (missing protocol/provider/phase definition). The repair cycle
+ * then escalates the firing to blocking — the safe default.
+ */
+async function rerunPhaseForReferee(args: {
+  sessionId: number;
+  phaseId: string;
+  stricterPromptDirectives: string[];
+  triggeringRules: string[];
+  protocol?: ProtocolDefinition;
+  provider?: string;
+  userApiKey?: string;
+  userInput: string;
+}): Promise<{ ok: true; updatedFields?: string[] } | { ok: false; error: string }> {
+  const { sessionId, phaseId, stricterPromptDirectives, triggeringRules, protocol, provider, userApiKey, userInput } = args;
+  if (!protocol) return { ok: false, error: "protocol unavailable at delivery point — repair rerun cannot reconstruct phase context" };
+  if (!provider) return { ok: false, error: "provider unavailable at delivery point — repair rerun cannot reconstruct phase context" };
+  const session = await storage.getSession(sessionId);
+  if (!session) return { ok: false, error: `session ${sessionId} not found during repair rerun` };
+  const allPhases = protocol.definition.phases;
+  type PhaseDef = typeof allPhases[number];
+  const sessionPhaseRoute = session.phaseRoute;
+  const allPhasesById = new Map<string, PhaseDef>(allPhases.map((p: PhaseDef) => [p.id, p]));
+  const phases: PhaseDef[] = sessionPhaseRoute
+    ? sessionPhaseRoute.map(id => allPhasesById.get(id)).filter((p): p is PhaseDef => Boolean(p))
+    : allPhases;
+  const phaseIndex = phases.findIndex((p: PhaseDef) => p.id === phaseId);
+  if (phaseIndex < 0) return { ok: false, error: `phase ${phaseId} not present in active route` };
+  const phaseDefinition = phases[phaseIndex] as PhaseExecutionContext["phaseDefinition"];
+  const priorOutputs = await gatherPriorSpines(sessionId, phases, phaseIndex, new Set<string>());
+  const directiveBlock = [
+    "[CROSS-PHASE REFEREE REPAIR DIRECTIVES]",
+    `Triggering rules: ${triggeringRules.join(", ")}`,
+    ...stricterPromptDirectives.map(d => `- ${d}`),
+    "Re-perform this phase under these stricter directives. Do not contradict authoritative tier or dominant constraint set in upstream phases.",
+    "---",
+    "ORIGINAL USER INPUT:",
+  ].join("\n");
+  const ai = (session.adaptiveIntelligence as Record<string, unknown> | undefined) || {};
+  const ctx: PhaseExecutionContext = {
+    sessionId,
+    phaseDefinition,
+    phaseIndex,
+    provider,
+    model: typeof ai.modelOverride === "string" ? (ai.modelOverride as string) : undefined,
+    userInput: `${directiveBlock}\n${userInput}`,
+    priorOutputs,
+    userApiKey,
+    routeProfile: (session.routeProfile as string | undefined) ?? undefined,
+  };
+  try {
+    const result = await executePhase(ctx);
+    if (result.status !== "passed") {
+      return { ok: false, error: `repair rerun returned status="${result.status}"` };
+    }
+    return { ok: true, updatedFields: ["phase_executions", "session.adaptiveIntelligence"] };
+  } catch (err) {
+    return { ok: false, error: `repair rerun threw: ${err instanceof Error ? err.message : String(err)}` };
+  }
+}
+
+export async function finalizeSession(
+  sessionId: number,
+  userInput: string,
+  finalizeCtx?: { protocol?: ProtocolDefinition; provider?: string; userApiKey?: string },
+): Promise<{ ecpeSummary: Record<string, unknown> | null; integrityBreached?: boolean }> {
   // ── TASK #521: DECOUPLED DELIVERY ARCHITECTURE ────────────────────────────
   // DELIVERY-CRITICAL (blocking):
   //   1. Synthesis pipeline
@@ -2482,10 +2560,15 @@ Return ONLY the question text, nothing else.`,
 
   const { runDeliveryGate } = await import("./delivery-gate");
 
-  const deliverySession = await storage.getSession(sessionId);
-  const deliveryAI = (deliverySession?.adaptiveIntelligence as Record<string, unknown>) || {};
+  // NOTE: `deliverySession` / `deliveryAI` are reassigned after the
+  // cross-phase referee runs (see post-referee refresh below) so that any
+  // phase rerun's updated `synthesizedOutput` / `publicDecisionOutput` /
+  // session AI envelope is what gets evaluated by the delivery gate and
+  // delivered to the user. Bound as `let` for that reason (Task #835 fix).
+  let deliverySession = await storage.getSession(sessionId);
+  let deliveryAI = (deliverySession?.adaptiveIntelligence as Record<string, unknown>) || {};
   const deliveryIsDecision = deliveryAI.isDecisionSession === true;
-  const deliveryIsHardlocked = deliverySession?.status === "hardlocked" || deliverySession?.status === "hardlocked_reviewable";
+  let deliveryIsHardlocked = deliverySession?.status === "hardlocked" || deliverySession?.status === "hardlocked_reviewable";
 
   // Mark validating_for_delivery before running the gate
   await storage.updateSessionAdaptiveIntelligence(sessionId, {
@@ -2493,6 +2576,147 @@ Return ONLY the question text, nothing else.`,
     deliveryGateCheckedAt: Date.now(),
   });
 
+  // ── Task #835: CROSS-PHASE CONTRADICTION REFEREE ──────────────────────────
+  // Run the referee on a frozen session snapshot before the delivery gate.
+  // Blocking verdicts cause delivery to be withheld with the dedicated skip
+  // code. Repairable verdicts are recorded for one-shot rerun by future runs.
+  // Any failure inside the referee is non-fatal: delivery proceeds.
+  let crossPhaseWithholdReason: string | null = null;
+  let crossPhaseHeldOutputMessage: string | null = null;
+  try {
+    const refereeMod = await import("./cross-phase-contradiction-referee");
+    const idmMod = await import("./inevitable-decision-mode");
+    const idm = idmMod.createActiveModeFromAI(deliveryAI);
+    const allowedFamilies = (deliveryAI.allowedPhaseFamilies as string[] | undefined);
+    const allowedSet = allowedFamilies && allowedFamilies.length > 0
+      ? new Set(allowedFamilies as Array<import("./decision-route-authority").PhaseFamily>)
+      : null;
+    const authoritativeTier = (deliveryAI.authoritativeTier as string | null | undefined)
+      ?? (deliveryIsDecision ? "decision" : null);
+    const failedPreconditions: string[] = [];
+    if (deliveryIsDecision && deliveryAI.terminalState && deliveryAI.terminalState !== "VALID_DECISION") {
+      failedPreconditions.push(`terminalState=${String(deliveryAI.terminalState)}`);
+    }
+    const snapshot = await refereeMod.buildSnapshotFromSession({
+      sessionId,
+      authoritativeTier,
+      allowedPhaseFamilies: allowedSet,
+      idm,
+      failedCertificatePreconditions: failedPreconditions,
+    });
+    let refereeOutcome = refereeMod.runCrossPhaseReferee(snapshot);
+
+    // ── Repair cycle (Task #835 §I) ──────────────────────────────────────
+    // If the referee asked for a one-shot rerun, attempt actual targeted
+    // re-execution via executePhase(). On success the phase row is
+    // overwritten and a fresh snapshot is built; on failure the
+    // re-evaluation escalates the firing to blocking (the safe default).
+    if (refereeOutcome.action.kind === "rerun") {
+      // Persist the pre-repair outcome immediately so the audit trail
+      // retains both the original `detected` firings (with their original
+      // snapshotHash) and the post-repair `repaired`/`escalated` transitions.
+      await refereeMod.recordRefereeOutcome(refereeOutcome, { phase: "pre_repair" });
+
+      const incremented: Record<string, number> = { ...snapshot.rerunAttemptsByPhase };
+      for (const pid of refereeOutcome.action.targetPhaseIds) {
+        incremented[pid] = (incremented[pid] ?? 0) + 1;
+      }
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        crossPhaseRefereeRerunAttempts: incremented,
+        crossPhaseRefereeRerunRequested: refereeOutcome.action.targetPhaseIds,
+      });
+
+      const cycle = await refereeMod.executeRepairCycle({
+        sessionId,
+        result: refereeOutcome,
+        rerun: async ({ phaseId, stricterPromptDirectives, triggeringRules }) => {
+          await logSessionEvent(sessionId, "cross_phase_referee_rerun_attempt", {
+            phaseId, triggeringRules, stricterPromptDirectives,
+          } as unknown as Record<string, unknown>);
+          return await rerunPhaseForReferee({
+            sessionId,
+            phaseId,
+            stricterPromptDirectives,
+            triggeringRules,
+            protocol: finalizeCtx?.protocol,
+            provider: finalizeCtx?.provider,
+            userApiKey: finalizeCtx?.userApiKey,
+            userInput,
+          });
+        },
+        reEvaluateOnFreshSnapshot: async () => {
+          const fresh = await refereeMod.buildSnapshotFromSession({
+            sessionId,
+            authoritativeTier,
+            allowedPhaseFamilies: allowedSet,
+            idm,
+            failedCertificatePreconditions: failedPreconditions,
+          });
+          // Task #835 §I: post-repair re-evaluation is scoped to the
+          // originally triggered repairable rules only — unrelated rules
+          // are NOT re-checked so they cannot introduce new blockers
+          // after a one-shot repair cycle.
+          const restrictToRules = new Set(
+            refereeOutcome.firings
+              .filter(f => f.severity === "repairable")
+              .map(f => f.ruleId),
+          );
+          return refereeMod.runCrossPhaseReferee(fresh, { restrictToRules });
+        },
+      });
+      refereeOutcome = cycle.postRepairResult;
+      await refereeMod.recordRefereeOutcome(refereeOutcome, {
+        phase: "post_repair",
+        // Pass the lifecycle-annotated pre-repair firings so per-firing audit
+        // entries preserve repairAttempted/postRepairResult even when the
+        // post-repair re-eval has no firings (cleared case).
+        repairLifecycleFirings: cycle.preRepairFiringsWithLifecycle,
+      });
+    } else {
+      await refereeMod.recordRefereeOutcome(refereeOutcome, { phase: "single" });
+    }
+
+    if (refereeOutcome.action.kind === "withhold" || refereeOutcome.action.kind === "escalate") {
+      // Build the structured held-output message and stash it for the
+      // delivery-gate-failed branch to render as the user-visible payload.
+      const heldStr = refereeMod.renderHeldOutputMessage(refereeOutcome);
+      crossPhaseHeldOutputMessage = heldStr;
+      const ruleIds = refereeOutcome.action.kind === "withhold"
+        ? refereeOutcome.action.blockingVerdicts.map(v => v.ruleId).join(", ")
+        : refereeOutcome.firings.filter(f => f.disposition === "escalated").map(f => f.ruleId).join(", ");
+      crossPhaseWithholdReason = `cross-phase contradiction (${ruleIds}) — ${refereeMod.CROSS_PHASE_CONTRADICTION_WITHHOLD}`;
+      console.error(`[CROSS-PHASE-REFEREE] Session ${sessionId}: HOLD — ${crossPhaseWithholdReason}`);
+    }
+  } catch (refereeErr) {
+    console.error(
+      `[CROSS-PHASE-REFEREE] Session ${sessionId}: referee evaluation failed (non-fatal):`,
+      refereeErr instanceof Error ? refereeErr.message : String(refereeErr),
+    );
+  }
+
+  // Task #835: feed the structured cross-phase referee outcome into the gate
+  // so the gate itself produces the structural failure with the canonical
+  // CROSS_PHASE_CONTRADICTION_WITHHOLD skip code (no controller-side bypass).
+  //
+  // CRITICAL: re-read the session and AI envelope here so that BOTH (a) the
+  // persisted referee outcome AND (b) any phase-rerun outputs (updated
+  // synthesizedOutput / publicDecisionOutput / etc.) are observed. Without
+  // this refresh the gate would still see the pre-repair payload and could
+  // deliver stale content even after a successful repair (Task #835 fix).
+  deliverySession = await storage.getSession(sessionId);
+  deliveryAI = (deliverySession?.adaptiveIntelligence as Record<string, unknown>) || deliveryAI;
+  deliveryIsHardlocked = deliverySession?.status === "hardlocked" || deliverySession?.status === "hardlocked_reviewable";
+
+  const refereeHoldForGate = (() => {
+    const oc = (deliveryAI.crossPhaseRefereeOutcome as { actionKind?: string; skipCode?: string | null; blockingRules?: string[] } | undefined);
+    if (!oc) return null;
+    if (oc.actionKind !== "withhold" && oc.actionKind !== "escalate") return null;
+    return {
+      actionKind: oc.actionKind as "withhold" | "escalate",
+      blockingRuleIds: oc.blockingRules ?? [],
+      skipCode: oc.skipCode ?? "CROSS_PHASE_CONTRADICTION_WITHHOLD",
+    };
+  })();
   const deliveryGateResult = runDeliveryGate({
     isHardlocked: deliveryIsHardlocked,
     synthesizedOutput: deliverySession?.synthesizedOutput || null,
@@ -2500,6 +2724,7 @@ Return ONLY the question text, nothing else.`,
     isDecisionSession: deliveryIsDecision,
     sessionFailed: deliverySession?.status === "failed",
     routeProfile: (deliveryAI.routeProfile as string | null) || (deliverySession?.routeProfile as string | null) || null,
+    crossPhaseRefereeHold: refereeHoldForGate,
   });
 
   if (!deliveryGateResult.passed) {
@@ -2507,12 +2732,22 @@ Return ONLY the question text, nothing else.`,
     // TASK #614: Use resolver as sole authority even on structural failure — pass null candidates
     // so resolver deterministically produces withhold_message and the result is provenance-tracked.
     console.error(`[TASK521-DELIVERY] Session ${sessionId}: DELIVERY GATE FAILED — ${deliveryGateResult.structuralFailureReason}`);
-    const gateFailResolved = resolveFinalPublicAnswer({
-      sessionId,
-      synthesizedOutput: null,
-      publicDecisionOutput: null,
-      routeProfile: (deliveryAI.routeProfile as string | null) || (deliverySession?.routeProfile as string | null) || null,
-    });
+    // Task #835 §J: when the cross-phase referee held the session, render the
+    // structured held-output message as the user-visible payload (in place of
+    // the generic withhold message produced by the resolver).
+    const gateFailResolved = crossPhaseHeldOutputMessage
+      ? {
+          finalPublicAnswer: crossPhaseHeldOutputMessage,
+          finalPublicAnswerSource: "cross_phase_referee_held_output" satisfies FinalPublicAnswerSource,
+          resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
+          resolverReasons: ["cross_phase_referee_withhold"] as string[],
+        }
+      : resolveFinalPublicAnswer({
+          sessionId,
+          synthesizedOutput: null,
+          publicDecisionOutput: null,
+          routeProfile: (deliveryAI.routeProfile as string | null) || (deliverySession?.routeProfile as string | null) || null,
+        });
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
       deliveryState: "failed_structural",
       deliveryGateFailureReason: deliveryGateResult.structuralFailureReason,
@@ -3843,7 +4078,7 @@ async function runSessionToCompletionInner(
     return { finalized: false, hardlocked: false, unexpectedStatus: finalSession.status, phaseEvents };
   }
 
-  const finResult = await finalizeSession(sessionId, userInput);
+  const finResult = await finalizeSession(sessionId, userInput, { protocol, provider, userApiKey });
 
   if (finResult.integrityBreached) {
     return {
@@ -4032,7 +4267,7 @@ async function advanceSessionInner(
   }
 
   if (currentPhaseIndex >= phases.length) {
-    const { ecpeSummary, integrityBreached } = await finalizeSession(sessionId, userInput);
+    const { ecpeSummary, integrityBreached } = await finalizeSession(sessionId, userInput, { protocol, provider, userApiKey });
     if (integrityBreached) {
       return {
         success: false,
@@ -6368,7 +6603,7 @@ async function advanceSessionInner(
 
   let ecpeSummary: Record<string, unknown> | null = null;
   if (isComplete) {
-    const finResult = await finalizeSession(sessionId, userInput);
+    const finResult = await finalizeSession(sessionId, userInput, { protocol, provider, userApiKey });
     ecpeSummary = finResult.ecpeSummary;
     if (finResult.integrityBreached) {
       return {

@@ -98,6 +98,38 @@ export const ALLOWED_FAMILIES_FOR_DECISION: Set<PhaseFamily> = new Set([
 
 export const DECISION_CORE_PHASES = ["phase_1", "phase_2", "phase_3", "phase_5", "phase_6", "phase_23", "phase_24"];
 
+// ═══════════════════════════════════════════════════════════════════════════
+// CANONICAL PHASE-FAMILY MARKER REGISTRY
+//
+// Per-family lexical markers used by Task #835 §E.R4 to detect phase-family
+// contamination (a phase emitting markers from a foreign family). Lives here
+// alongside PhaseFamily / PHASE_FAMILY_REGISTRY so the taxonomy stays in one
+// canonical module — referee imports from here rather than redefining locally.
+// ═══════════════════════════════════════════════════════════════════════════
+export const PHASE_FAMILY_MARKERS: Readonly<Partial<Record<PhaseFamily, readonly string[]>>> = Object.freeze({
+  decision: [
+    "decide", "decision", "recommendation", "binding", "authoritative", "final answer",
+  ],
+  literal_observation: [
+    "observed", "literal", "as stated", "directly visible", "explicitly", "exact wording",
+  ],
+  symbolic_interpretation: [
+    "symboli", "metaphor", "archetype", "represents", "stands for", "evocative",
+  ],
+  media_analysis: [
+    "frame", "shot", "composition", "lighting", "camera", "edit",
+  ],
+  content_object: [
+    "asset", "deliverable", "artifact", "file format", "container", "package",
+  ],
+  packaging: [
+    "package", "wrap", "presentation layer", "ship", "distribute",
+  ],
+  psychological: [
+    "psyche", "introspect", "feeling", "emotion", "anxiety", "motivation",
+  ],
+});
+
 const DECISION_EXPLICIT_PATTERNS: RegExp[] = [
   /\b(should\s+i|what\s+should\s+i\s+do|do\s+i)\b/i,
   /\b(quit|leave|stay|accept|reject|take\s+the\s+(job|offer|deal))\b/i,

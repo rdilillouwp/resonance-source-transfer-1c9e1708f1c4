@@ -114,6 +114,20 @@ When proposing tasks, the description MUST be fully expanded — no compression,
 
 Also applies (existing preference): do NOT drip-feed suggestions; think ahead proactively and propose all foreseeable follow-up work in a single pass with each item fully expanded as above.
 
+## Cross-Phase Contradiction Referee (Task #835)
+
+A runtime subsystem evaluates a frozen session snapshot against six cross-phase
+contradiction rules immediately before the delivery gate. Blocking rules
+(R1 tier_assertion_mismatch, R2 constraint_inversion, R5 confidence_floor_violation,
+R6 certificate_precondition_violation) hold delivery and suppress the certificate
+with skip code `CROSS_PHASE_CONTRADICTION_WITHHOLD`. Repairable rules
+(R3 tonal_register_drift, R4 phase_family_contamination) request one targeted
+phase rerun before escalating. R5 is downgraded to advisory under Inevitable
+Decision Mode (IDM). Implementation: `server/lib/runtime/cross-phase-contradiction-referee.ts`,
+integrated in `phase-controller.ts` before `runDeliveryGate`, certificate
+suppression added in `decision-certificate-generator.ts`. Unit tests in
+`tests/unit/cross-phase-contradiction-referee.test.ts`.
+
 ## External Dependencies
 - **Database**: PostgreSQL
 - **AI Providers**: OpenAI GPT, Anthropic Claude, Google Gemini
