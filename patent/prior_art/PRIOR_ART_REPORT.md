@@ -96,9 +96,24 @@ The references below are listed because they are **relevant background art** and
 
 ## 4. Relevant Recent Publications (Post-Provisional, May 12, 2025 – Present)
 
-These do not affect patentability of properly-claimed earlier invention but are tracked to support the novelty argument:
+These do not affect patentability of properly-claimed earlier invention (Cat-A claims hold the May 12, 2025 provisional priority) but are tracked to support the novelty argument and are material under 37 CFR 1.56 to the Cat-B claims, which take the parent utility filing date as their effective date.
 
-- (No directly competing publication identified during the April 2026 search.) The attorney should re-run the search on the day of filing.
+The original April 2026 search recorded "(No directly competing publication identified)" in this section. A re-run executed 2026-04-20 (documented in `patent/continuation/prior_art_update.md`) supersedes that note and identifies the following references published in the post-provisional window:
+
+- **RR-1** Li et al. "AuditableLLM: A Hash-Chain-Backed, Compliance-Aware Auditable Framework for Large Language Models." *Electronics* (MDPI) 15(1):56, December 2025. **Most material new reference identified.** Hash-chains training-side LLM-update events (LoRA / fine-tuning / unlearning) for third-party verification of model-state changes. Differentiable from RESONANCE on (i) inference-side vs. training-side scope, (ii) per-phase session chaining vs. lifecycle-event chaining, (iii) decision-certificate generation, and (iv) typed Route Family Registry / Inevitability Gate / Execution Governor stack. See `patent/continuation/prior_art_update.md` §6 for the updated examiner-argument bullets.
+- **RR-2** US 12,353,469 B1 — "Verification and citation for language model outputs," granted 2025-07-08 (RAG citation system).
+- **RR-3** US 2026/0017525 A1 — "Validating autonomous AI agents using generative AI," published 2026-01-15.
+- **RR-4** Ong et al. "RouteLLM: Learning to Route LLMs with Preference Data," ICLR 2025.
+- **RR-5** WO 2025/188958 A1 (post-training alignment to domain principles).
+- **RR-6** Dubrovsky et al. "Selective Adversarial Attacks on LLM Benchmarks," arXiv:2510.13570, 2025-10-15.
+- **RR-7** WO 2025/024326 A2 (generative AI for digital workflows).
+- **RR-8** "CoDaS — AI Co-Data-Scientist," ICLR 2026 Workshop.
+
+Additionally, **RR-9** WO 2024/017786 A1 (Proving and verifying input data) and **RR-10** WO 2024/065816 A1 (High fidelity attestation-based AI inference system) are recorded as back-fill citations: both published 2024 (pre-provisional) but not surfaced by the original April 2026 search; disclosed via the re-run for completeness of the duty-of-candor record.
+
+All RR-N references are added to `patent/forms/IDS_SB08.md` and `patent/forms/IDS_SB08_companion.md` for inclusion in the parent IDS at filing on 2026-05-12.
+
+A second re-run covering the strict `[2026-05-12 → continuation filing date]` window is still required within 14 days of the continuation filing date and is recorded as an addendum in `patent/continuation/prior_art_update.md` §8.
 
 ## 5. Examiner-Aiding Summary
 

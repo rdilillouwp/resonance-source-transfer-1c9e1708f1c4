@@ -18,21 +18,24 @@ When to file: 37 CFR 1.97 specifies timing rules. The simplest path for a pro se
 
 | # | Patent No. | Issue Date | First Named Inventor | Pages, Columns, Lines (or "ALL") |
 |---|---|---|---|---|
-| 1 | (none currently identified) | — | — | — |
+| RR-2 | US 12,353,469 B1 — "Verification and citation for language model outputs" | 2025-07-08 | `[INVENTOR: copy first named inventor from patent face]` | ALL |
 
-If you become aware of any specific US patent matching elements of any claim, list it here and add it before signing.
+If you become aware of any additional US patent matching elements of any claim, list it here and add it before signing.
 
 ## US Patent Application Publications Cited
 
 | # | Publication No. | Publication Date | First Named Inventor | Pages, Columns, Lines (or "ALL") |
 |---|---|---|---|---|
-| 1 | (none currently identified) | — | — | — |
+| RR-3 | US 2026/0017525 A1 — "Validating autonomous artificial intelligence (AI) agents using generative AI" | 2026-01-15 | `[INVENTOR: copy first named inventor from publication face]` | ALL |
 
 ## Foreign Patent Documents Cited
 
 | # | Country / Office | Document No. | Date | Name of Patentee or Applicant | Pages, Columns, Lines |
 |---|---|---|---|---|---|
-| 1 | (none currently identified) | — | — | — | — |
+| RR-5 | WIPO | WO 2025/188958 A1 — "Aligning LMMs/LLMs using post training with domain-specific principles" | 2025 | `[INVENTOR: copy applicant from publication face]` | ALL |
+| RR-7 | WIPO | WO 2025/024326 A2 — "Generative AI for digital workflows" | 2025 | `[INVENTOR: copy applicant from publication face — VERIFY on WIPO PATENTSCOPE]` | ALL |
+| RR-9 | WIPO | WO 2024/017786 A1 — "Proving and verifying input data" | 2024 | `[INVENTOR: copy applicant from publication face]` | ALL |
+| RR-10 | WIPO | WO 2024/065816 A1 — "High fidelity attestation-based artificial intelligence inference system" | 2024 | `[INVENTOR: copy applicant from publication face]` | ALL |
 
 ## Non-Patent Literature Documents Cited
 
@@ -50,6 +53,10 @@ These are the NPL references identified by the prior-art search. The format used
 | NPL-8 | "Hyperledger Fabric Documentation — Hash Chain Block Linkage." Hyperledger Project, https://hyperledger-fabric.readthedocs.io/, accessed April 2026. |
 | NPL-9 | Nakamoto, S. "Bitcoin: A Peer-to-Peer Electronic Cash System." 2008. https://bitcoin.org/bitcoin.pdf. (Cited as background for hash-chain integrity art.) |
 | NPL-10 | National Institute of Standards and Technology. "FIPS PUB 180-4: Secure Hash Standard (SHS)." August 2015. (Cited as standard underlying SHA-256 used in the claims.) |
+| RR-1 | Li, D.; Yu, G.; Wang, X.; Liang, B. "AuditableLLM: A Hash-Chain-Backed, Compliance-Aware Auditable Framework for Large Language Models." *Electronics* (MDPI), Vol. 15, Issue 1, Article 56, December 2025. DOI: 10.3390/electronics15010056. |
+| RR-4 | Ong, I. et al. "RouteLLM: Learning to Route LLMs with Preference Data." *International Conference on Learning Representations* (ICLR 2025). |
+| RR-6 | Dubrovsky, I.; Orlova, A.; Iov, I.; Gubina, N.; Gureeva, I.; Zaytsev, A. "Selective Adversarial Attacks on LLM Benchmarks." arXiv:2510.13570 [cs.LG], October 2025. |
+| RR-8 | "CoDaS — AI Co-Data-Scientist." ICLR 2026 Workshop. `[INVENTOR: confirm full author list and exact workshop name on the ICLR 2026 workshop proceedings page before signing.]` |
 
 ---
 

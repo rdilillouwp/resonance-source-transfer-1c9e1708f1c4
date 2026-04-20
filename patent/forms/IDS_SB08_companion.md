@@ -80,3 +80,51 @@ Under 37 CFR 1.56 you must add to this list **any prior art you personally know 
 ## Continuing Duty
 
 The duty under 37 CFR 1.56 is **continuing** until the patent issues. If you become aware of additional material prior art at any time during prosecution, you must file a **supplemental IDS** disclosing it. Different timing rules and (sometimes) fees apply depending on when you file the supplemental IDS — see 37 CFR 1.97 for details.
+
+---
+
+## Continuation IDS Addendum
+
+When the continuation/CIP application drafted in `patent/continuation/` is filed, a **separate IDS** must be filed for that application. The continuation IDS is **not** a supplemental IDS to the parent — it is a fresh IDS tied to the new application number assigned at continuation filing.
+
+### Posture after the 2026-04-20 re-run
+
+The prior-art re-run executed 2026-04-20 and documented in `patent/continuation/prior_art_update.md` identified **9 new material references (RR-1 through RR-9)** in the post-provisional, pre-parent-utility window (2025-05-12 to 2026-04-20). Per §5 of that companion, all 9 references must be added to **both** the parent IDS (at filing on 2026-05-12) **and** the continuation IDS, regardless of the outcome of the second (strict-window) re-run that the inventor will execute within 14 days of the continuation filing date.
+
+A second strict-window re-run covering 2026-05-12 to the continuation filing date is required and recorded in `patent/continuation/prior_art_update.md` §8. If that addendum identifies further references (RR-10 onward), they are added to the continuation IDS only (not the parent IDS, which by then will be filed).
+
+### Re-run output rows — copy into the IDS sections above (parent IDS + continuation IDS)
+
+| Ref ID | IDS section | Patent No. / Pub. No. / NPL Citation | Date | First Named Inventor (or N/A for NPL) | Source query | Pages, Columns, Lines |
+|---|---|---|---|---|---|---|
+| RR-1 | Non-Patent Literature | Li, D.; Yu, G.; Wang, X.; Liang, B. "AuditableLLM: A Hash-Chain-Backed, Compliance-Aware Auditable Framework for Large Language Models." *Electronics* (MDPI), Vol. 15, Issue 1, Article 56. DOI: 10.3390/electronics15010056. | 2025-12-23 | N/A (NPL) | Q2 | ALL |
+| RR-2 | US Patents | US 12,353,469 B1 — "Verification and citation for language model outputs." | 2025-07-08 (issue) | `[INVENTOR: from patent face — first named inventor]` | Q2 | ALL |
+| RR-3 | US Patent Application Publications | US 2026/0017525 A1 — "Validating autonomous artificial intelligence (AI) agents using generative AI." | 2026-01-15 (publication) | `[INVENTOR: from publication face — first named inventor]` | Q3 | ALL |
+| RR-4 | Non-Patent Literature | Ong, I. et al. "RouteLLM: Learning to Route LLMs with Preference Data." *International Conference on Learning Representations* (ICLR 2025). | 2025 (ICLR proceedings) | N/A (NPL) | Q6 | ALL |
+| RR-5 | Foreign Patent Documents | WIPO WO 2025/188958 A1 — "Systems and Methods for Aligning Large Multimodal Models (LMMs) or Large Language Models (LLMs) Using Post Training with Domain-Specific Principles for a Broad Range of Domains." | 2025 (publication) | `[INVENTOR: from publication face]` | Q1 | ALL |
+| RR-6 | Non-Patent Literature | Dubrovsky, I.; Orlova, A.; Iov, I.; Gubina, N.; Gureeva, I.; Zaytsev, A. "Selective Adversarial Attacks on LLM Benchmarks." arXiv:2510.13570 [cs.LG]. | 2025-10-15 (submitted) | N/A (NPL) | Q7 | ALL |
+| RR-7 | Foreign Patent Documents | WIPO WO 2025/024326 A2 — "Generative artificial intelligence (AI) for digital workflows." | 2025 (publication) | `[INVENTOR: from publication face — VERIFY on USPTO PPS / WIPO PATENTSCOPE]` | Q8 | ALL |
+| RR-8 | Non-Patent Literature | "CoDaS — AI Co-Data-Scientist." ICLR 2026 Workshop. `[INVENTOR: confirm full author list and exact workshop name on the ICLR 2026 workshop proceedings page before signing.]` | 2026 (ICLR workshop) | N/A (NPL) | Q9 | ALL |
+| RR-9 | Foreign Patent Documents | WIPO WO 2024/017786 A1 — "Proving and verifying input data." (Back-fill citation: predates provisional but was not surfaced by the original April 2026 search.) | 2024 (publication) | `[INVENTOR: from publication face]` | Q10 | ALL |
+| RR-10 | Foreign Patent Documents | WIPO WO 2024/065816 A1 — "High fidelity attestation-based artificial intelligence inference system." (Back-fill citation: surfaced by the 2026-04-20 strict-window execution; predates provisional.) | 2024 (publication) | `[INVENTOR: from publication face]` | Q3 (strict-window execution) | ALL |
+
+The "Source query" column refers to the query identifiers in `patent/prior_art/search_log.md` and `patent/continuation/prior_art_update.md` §2; this column is not part of the official Patent Center IDS upload and is included here only for the duty-of-candor file. When uploading to Patent Center, copy the citation, date, and inventor columns into the corresponding form fields.
+
+### Final strict-window re-run additions (template; complete after final strict-window re-run per `prior_art_update.md` §8.2)
+
+| Ref ID | IDS section | Patent No. / Pub. No. / NPL Citation | Date | First Named Inventor (or N/A for NPL) | Source query | Pages, Columns, Lines |
+|---|---|---|---|---|---|---|
+| RR-11 | `[INVENTOR: from prior_art_update.md §8.2 addendum]` | `[INVENTOR]` | `[INVENTOR]` | `[INVENTOR]` | `[INVENTOR]` | `[INVENTOR]` |
+
+### Timing for the continuation IDS
+
+Per 37 CFR 1.97(b), filing the continuation IDS **at the same time as the continuation/CIP application** avoids both the §1.97(e) statement requirement and the supplemental-IDS fee. The recommended workflow is therefore:
+
+1. Inventor (or search professional) completes the re-run documented in `patent/continuation/prior_art_update.md` within 14 days of the planned continuation filing date.
+2. If new material references are identified, inventor copies the rows into this addendum's tables above and into the corresponding sections of `patent/forms/IDS_SB08.md`.
+3. Inventor signs the continuation IDS contemporaneously with the continuation/CIP application submission.
+4. Inventor retains both `patent/prior_art/search_log.md` (parent search) and `patent/continuation/prior_art_update.md` (re-run) in the duty-of-candor file.
+
+### Carry-forward of NPL-1 through NPL-10
+
+The parent IDS's NPL-1 through NPL-10 entries remain material to the continuation/CIP because the continuation/CIP claims include the parent's Cat-A independents (Claims 1–3) carried forward unchanged plus tightened Cat-A dependents (Claims 4–11) and new Cat-B+ matter (Claims 12–15). Any reference material to a parent claim is *a fortiori* material to the corresponding continuation claim. The continuation IDS therefore re-lists every NPL-1 through NPL-10 entry above, regardless of re-run outcome.

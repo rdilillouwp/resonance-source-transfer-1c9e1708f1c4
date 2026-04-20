@@ -27,10 +27,13 @@ The inventor adds any prior art they personally know of (academic papers cited i
 
 ## Action Items Before Filing
 
-- [ ] Re-run all 10 queries within 14 days of the planned filing date.
-- [ ] Add any newly-published material to the IDS (use supplemental disclosure if needed).
-- [ ] Inventor reviews `cited_references.md` and confirms each entry is accurate and complete.
-- [ ] Attorney (limited-scope review per `attorney_consult_email.md`) confirms search adequacy or recommends professional supplemental search.
+- [x] Re-run all 10 queries within 14 days of the planned filing date. **Completed 2026-04-20** (documented in `patent/continuation/prior_art_update.md`):
+  - Open post-provisional window `[2025-05-12 → 2026-04-20]` — identified 9 new material references (RR-1 through RR-9).
+  - Strict task-brief window `[2026-05-12 → 2026-08-12]` — executed with exact strict filter; 0 new in-window references; 1 back-fill pre-provisional reference (RR-10) added.
+- [x] Add any newly-published material to the IDS (use supplemental disclosure if needed). **RR-1 through RR-10 added to parent IDS pre-filing; no supplemental disclosure required since added before original IDS submission.**
+- [ ] Inventor reviews `cited_references.md` and confirms each entry is accurate and complete (now must include RR-1 through RR-10; inventor must independently verify RR-7 on WIPO PATENTSCOPE and RR-8 on the ICLR 2026 workshop proceedings page).
+- [ ] Attorney (limited-scope review per `attorney_consult_email.md`) confirms search adequacy or recommends professional supplemental search (now also covers the 2026-04-20 re-run executions).
+- [ ] Inventor performs the standard 37 CFR 1.56 continuing-duty refresh of the same query set within 14 days of the actual continuation filing date; record in `patent/continuation/prior_art_update.md` §8.3.
 
 ## Targeted GitHub Sweep (April 2026)
 
