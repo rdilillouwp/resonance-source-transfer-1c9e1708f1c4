@@ -1,0 +1,482 @@
+[
+  {
+    "id": 394376,
+    "action": "deterministic_cognition_step",
+    "createdAt": "2026-04-20T18:08:25.110Z",
+    "detailsPreview": "{\"step\":4,\"name\":\"adversarial_evaluation\",\"results\":[{\"id\":\"h1\",\"verdict\":\"fail\",\"flags\":{\"contradiction\":false,\"unsupported_assumption\":false,\"inferior_explanation\":false,\"scenario_failure\":true,\"verdict\":\"fail\"}},{\"id\":\"h2\",\"verdict\":\"fail\",\"flags\":{\"contradiction\":false,\"unsupported_assumption\":t"
+  },
+  {
+    "id": 394377,
+    "action": "deterministic_cognition_step",
+    "createdAt": "2026-04-20T18:08:25.113Z",
+    "detailsPreview": "{\"step\":5,\"name\":\"update_scores\"}"
+  },
+  {
+    "id": 394378,
+    "action": "deterministic_cognition_step",
+    "createdAt": "2026-04-20T18:08:25.116Z",
+    "detailsPreview": "{\"step\":6,\"name\":\"compute_composite\",\"scores\":[{\"id\":\"h1\",\"composite\":6.7},{\"id\":\"h2\",\"composite\":6.4},{\"id\":\"h3\",\"composite\":6.5}]}"
+  },
+  {
+    "id": 394379,
+    "action": "deterministic_cognition_step",
+    "createdAt": "2026-04-20T18:08:25.120Z",
+    "detailsPreview": "{\"step\":7,\"name\":\"selection\",\"selected\":null,\"forced_multi\":true,\"revision_used\":false}"
+  },
+  {
+    "id": 394380,
+    "action": "deterministic_cognition_step",
+    "createdAt": "2026-04-20T18:08:25.123Z",
+    "detailsPreview": "{\"step\":8,\"name\":\"uncertainty_and_trust\",\"confidence\":\"low\",\"output_status\":\"degraded\",\"trust_level\":\"untrusted\",\"fragility_score\":10}"
+  },
+  {
+    "id": 394381,
+    "action": "deterministic_cognition_step",
+    "createdAt": "2026-04-20T18:08:25.136Z",
+    "detailsPreview": "{\"step\":9,\"name\":\"construct_output\",\"output_length\":1478}"
+  },
+  {
+    "id": 394382,
+    "action": "deterministic_cognition_complete",
+    "createdAt": "2026-04-20T18:08:25.145Z",
+    "detailsPreview": "{\"session_valid\":true,\"output_status\":\"degraded\",\"selected_hypothesis\":null,\"forced_multi_outcome\":true,\"confidence\":\"low\",\"step_count\":9,\"revision_used\":false,\"failure_reason\":null}"
+  },
+  {
+    "id": 394383,
+    "action": "phase_started",
+    "createdAt": "2026-04-20T18:08:25.153Z",
+    "detailsPreview": "{\"phaseId\":\"phase_1\",\"phaseName\":\"Raw Input Cataloguing Layer\",\"phaseOrder\":1,\"provider\":\"openai\"}"
+  },
+  {
+    "id": 394384,
+    "action": "telemetry_event",
+    "createdAt": "2026-04-20T18:08:25.170Z",
+    "detailsPreview": "{\"event\":\"module_started\",\"timestamp_ms\":1776708505168,\"run_id\":\"9998\",\"module_id\":\"M01\",\"module_type\":\"cognition\",\"attempt\":0}"
+  },
+  {
+    "id": 394393,
+    "action": "telemetry_event",
+    "createdAt": "2026-04-20T18:09:12.181Z",
+    "detailsPreview": "{\"event\":\"module_completed\",\"timestamp_ms\":1776708552179,\"run_id\":\"9998\",\"module_id\":\"M01\",\"module_type\":\"cognition\",\"attempt\":0,\"status\":\"passed\",\"retries\":0,\"prompt_tokens\":9995,\"completion_tokens\":2615}"
+  },
+  {
+    "id": 394394,
+    "action": "phase_passed",
+    "createdAt": "2026-04-20T18:09:12.230Z",
+    "detailsPreview": "{\"phaseId\":\"phase_1\",\"phaseName\":\"Raw Input Cataloguing Layer\",\"validatorResults\":{\"phaseId\":\"phase_1\",\"passed\":true,\"hardlocked\":false,\"rules\":[{\"ruleId\":\"forbidden_pattern_validator\",\"ruleName\":\"Forbidden Pattern Detector\",\"passed\":true,\"severity\":\"repass\"},{\"ruleId\":\"completeness_validator\",\"rule"
+  },
+  {
+    "id": 394395,
+    "action": "phase_completion_signal",
+    "createdAt": "2026-04-20T18:09:12.263Z",
+    "detailsPreview": "{\"phase\":1,\"phaseId\":\"phase_1\",\"phaseName\":\"Raw Input Cataloguing Layer\",\"pipeline\":\"core\",\"status\":\"PASS\",\"started\":1776708440289,\"finished\":1776708552257,\"inputSize\":35755,\"outputSize\":11761,\"dependenciesVerified\":true}"
+  },
+  {
+    "id": 394396,
+    "action": "phase_started",
+    "createdAt": "2026-04-20T18:09:12.460Z",
+    "detailsPreview": "{\"phaseId\":\"phase_2\",\"phaseName\":\"Signal Decomposition Layer\",\"phaseOrder\":2,\"provider\":\"openai\"}"
+  },
+  {
+    "id": 394397,
+    "action": "telemetry_event",
+    "createdAt": "2026-04-20T18:09:12.478Z",
+    "detailsPreview": "{\"event\":\"module_started\",\"timestamp_ms\":1776708552476,\"run_id\":\"9998\",\"module_id\":\"M02\",\"module_type\":\"cognition\",\"attempt\":0}"
+  },
+  {
+    "id": 394398,
+    "action": "telemetry_event",
+    "createdAt": "2026-04-20T18:09:52.189Z",
+    "detailsPreview": "{\"event\":\"module_completed\",\"timestamp_ms\":1776708592187,\"run_id\":\"9998\",\"module_id\":\"M02\",\"module_type\":\"cognition\",\"attempt\":0,\"status\":\"passed\",\"retries\":0,\"prompt_tokens\":10047,\"completion_tokens\":2568}"
+  },
+  {
+    "id": 394399,
+    "action": "phase_passed",
+    "createdAt": "2026-04-20T18:09:52.199Z",
+    "detailsPreview": "{\"phaseId\":\"phase_2\",\"phaseName\":\"Signal Decomposition Layer\",\"validatorResults\":{\"phaseId\":\"phase_2\",\"passed\":true,\"hardlocked\":false,\"rules\":[{\"ruleId\":\"forbidden_pattern_validator\",\"ruleName\":\"Forbidden Pattern Detector\",\"passed\":true,\"severity\":\"repass\"},{\"ruleId\":\"completeness_validator\",\"ruleN"
+  },
+  {
+    "id": 394400,
+    "action": "semantic_verification_complete",
+    "createdAt": "2026-04-20T18:09:54.199Z",
+    "detailsPreview": "{\"phaseId\":\"phase_2\",\"coherenceScore\":9,\"verdict\":\"pass\",\"contradictionDetected\":false,\"unsupportedInference\":false}"
+  },
+  {
+    "id": 394401,
+    "action": "phase_completion_signal",
+    "createdAt": "2026-04-20T18:09:54.225Z",
+    "detailsPreview": "{\"phase\":2,\"phaseId\":\"phase_2\",\"phaseName\":\"Signal Decomposition Layer\",\"pipeline\":\"core\",\"status\":\"PASS\",\"started\":1776708552269,\"finished\":1776708594216,\"inputSize\":35755,\"outputSize\":10957,\"dependenciesVerified\":true}"
+  },
+  {
+    "id": 394402,
+    "action": "phase_started",
+    "createdAt": "2026-04-20T18:09:54.391Z",
+    "detailsPreview": "{\"phaseId\":\"phase_3\",\"phaseName\":\"Sentiment Vector Mapping and Recursive Calibration\",\"phaseOrder\":3,\"provider\":\"openai\"}"
+  },
+  {
+    "id": 394403,
+    "action": "telemetry_event",
+    "createdAt": "2026-04-20T18:09:54.412Z",
+    "detailsPreview": "{\"event\":\"module_started\",\"timestamp_ms\":1776708594409,\"run_id\":\"9998\",\"module_id\":\"M03\",\"module_type\":\"cognition\",\"attempt\":0}"
+  },
+  {
+    "id": 394407,
+    "action": "telemetry_event",
+    "createdAt": "2026-04-20T18:10:13.468Z",
+    "detailsPreview": "{\"event\":\"module_completed\",\"timestamp_ms\":1776708613466,\"run_id\":\"9998\",\"module_id\":\"M03\",\"module_type\":\"cognition\",\"attempt\":0,\"status\":\"passed\",\"retries\":0,\"prompt_tokens\":10119,\"completion_tokens\":1730}"
+  },
+  {
+    "id": 394408,
+    "action": "phase_passed",
+    "createdAt": "2026-04-20T18:10:13.476Z",
+    "detailsPreview": "{\"phaseId\":\"phase_3\",\"phaseName\":\"Sentiment Vector Mapping and Recursive Calibration\",\"validatorResults\":{\"phaseId\":\"phase_3\",\"passed\":true,\"hardlocked\":false,\"rules\":[{\"ruleId\":\"forbidden_pattern_validator\",\"ruleName\":\"Forbidden Pattern Detector\",\"passed\":true,\"severity\":\"repass\"},{\"ruleId\":\"comple"
+  },
+  {
+    "id": 394411,
+    "action": "semantic_verification_complete",
+    "createdAt": "2026-04-20T18:10:15.687Z",
+    "detailsPreview": "{\"phaseId\":\"phase_3\",\"coherenceScore\":9,\"verdict\":\"pass\",\"contradictionDetected\":false,\"unsupportedInference\":false}"
+  },
+  {
+    "id": 394412,
+    "action": "phase_completion_signal",
+    "createdAt": "2026-04-20T18:10:15.730Z",
+    "detailsPreview": "{\"phase\":3,\"phaseId\":\"phase_3\",\"phaseName\":\"Sentiment Vector Mapping and Recursive Calibration\",\"pipeline\":\"core\",\"status\":\"PASS\",\"started\":1776708594238,\"finished\":1776708615721,\"inputSize\":35755,\"outputSize\":7638,\"dependenciesVerified\":true}"
+  },
+  {
+    "id": 394413,
+    "action": "phase_started",
+    "createdAt": "2026-04-20T18:10:15.886Z",
+    "detailsPreview": "{\"phaseId\":\"phase_23\",\"phaseName\":\"Persistent Signal Extraction\",\"phaseOrder\":23,\"provider\":\"openai\"}"
+  },
+  {
+    "id": 394414,
+    "action": "telemetry_event",
+    "createdAt": "2026-04-20T18:10:15.907Z",
+    "detailsPreview": "{\"event\":\"module_started\",\"timestamp_ms\":1776708615904,\"run_id\":\"9998\",\"module_id\":\"M23\",\"module_type\":\"cognition\",\"attempt\":0}"
+  },
+  {
+    "id": 394426,
+    "action": "telemetry_event",
+    "createdAt": "2026-04-20T18:10:56.356Z",
+    "detailsPreview": "{\"event\":\"module_completed\",\"timestamp_ms\":1776708656353,\"run_id\":\"9998\",\"module_id\":\"M23\",\"module_type\":\"cognition\",\"attempt\":0,\"status\":\"passed\",\"retries\":0,\"prompt_tokens\":10164,\"completion_tokens\":3044}"
+  },
+  {
+    "id": 394427,
+    "action": "phase_passed",
+    "createdAt": "2026-04-20T18:10:56.364Z",
+    "detailsPreview": "{\"phaseId\":\"phase_23\",\"phaseName\":\"Persistent Signal Extraction\",\"validatorResults\":{\"phaseId\":\"phase_23\",\"passed\":true,\"hardlocked\":false,\"rules\":[{\"ruleId\":\"forbidden_pattern_validator\",\"ruleName\":\"Forbidden Pattern Detector\",\"passed\":true,\"severity\":\"repass\"},{\"ruleId\":\"completeness_validator\",\"r"
+  },
+  {
+    "id": 394428,
+    "action": "semantic_verification_complete",
+    "createdAt": "2026-04-20T18:10:57.389Z",
+    "detailsPreview": "{\"phaseId\":\"phase_23\",\"coherenceScore\":9,\"verdict\":\"pass\",\"contradictionDetected\":false,\"unsupportedInference\":false}"
+  },
+  {
+    "id": 394429,
+    "action": "phase_completion_signal",
+    "createdAt": "2026-04-20T18:10:57.428Z",
+    "detailsPreview": "{\"phase\":4,\"phaseId\":\"phase_23\",\"phaseName\":\"Persistent Signal Extraction\",\"pipeline\":\"packaging\",\"status\":\"PASS\",\"started\":1776708615747,\"finished\":1776708657419,\"inputSize\":35755,\"outputSize\":12625,\"dependenciesVerified\":true}"
+  },
+  {
+    "id": 394430,
+    "action": "phase_started",
+    "createdAt": "2026-04-20T18:10:57.565Z",
+    "detailsPreview": "{\"phaseId\":\"phase_24\",\"phaseName\":\"Final Output Delivery and Runtime Termination\",\"phaseOrder\":24,\"provider\":\"openai\"}"
+  },
+  {
+    "id": 394431,
+    "action": "telemetry_event",
+    "createdAt": "2026-04-20T18:10:57.584Z",
+    "detailsPreview": "{\"event\":\"module_started\",\"timestamp_ms\":1776708657582,\"run_id\":\"9998\",\"module_id\":\"M24\",\"module_type\":\"cognition\",\"attempt\":0}"
+  },
+  {
+    "id": 394433,
+    "action": "telemetry_event",
+    "createdAt": "2026-04-20T18:11:28.783Z",
+    "detailsPreview": "{\"event\":\"module_completed\",\"timestamp_ms\":1776708688780,\"run_id\":\"9998\",\"module_id\":\"M24\",\"module_type\":\"cognition\",\"attempt\":0,\"status\":\"passed\",\"retries\":0,\"prompt_tokens\":10442,\"completion_tokens\":2565}"
+  },
+  {
+    "id": 394434,
+    "action": "phase_passed",
+    "createdAt": "2026-04-20T18:11:28.793Z",
+    "detailsPreview": "{\"phaseId\":\"phase_24\",\"phaseName\":\"Final Output Delivery and Runtime Termination\",\"validatorResults\":{\"phaseId\":\"phase_24\",\"passed\":true,\"hardlocked\":false,\"rules\":[{\"ruleId\":\"forbidden_pattern_validator\",\"ruleName\":\"Forbidden Pattern Detector\",\"passed\":true,\"severity\":\"repass\"},{\"ruleId\":\"completen"
+  },
+  {
+    "id": 394435,
+    "action": "export_started",
+    "createdAt": "2026-04-20T18:11:28.816Z",
+    "detailsPreview": "{\"stage\":\"export\",\"timestamp\":1776708688816}"
+  },
+  {
+    "id": 394436,
+    "action": "export_completed",
+    "createdAt": "2026-04-20T18:11:28.885Z",
+    "detailsPreview": "{\"stage\":\"export\",\"timestamp\":1776708688884}"
+  },
+  {
+    "id": 394437,
+    "action": "semantic_verification_complete",
+    "createdAt": "2026-04-20T18:11:30.342Z",
+    "detailsPreview": "{\"phaseId\":\"phase_24\",\"coherenceScore\":9,\"verdict\":\"pass\",\"contradictionDetected\":false,\"unsupportedInference\":false}"
+  },
+  {
+    "id": 394438,
+    "action": "phase_completion_signal",
+    "createdAt": "2026-04-20T18:11:30.372Z",
+    "detailsPreview": "{\"phase\":5,\"phaseId\":\"phase_24\",\"phaseName\":\"Final Output Delivery and Runtime Termination\",\"pipeline\":\"packaging\",\"status\":\"PASS\",\"started\":1776708657438,\"finished\":1776708690362,\"inputSize\":35755,\"outputSize\":11740,\"dependenciesVerified\":true}"
+  },
+  {
+    "id": 394439,
+    "action": "phase_started",
+    "createdAt": "2026-04-20T18:11:30.563Z",
+    "detailsPreview": "{\"phaseId\":\"phase_19\",\"phaseName\":\"Integrity Report Pre-Compilation\",\"phaseOrder\":19,\"provider\":\"openai\"}"
+  },
+  {
+    "id": 394440,
+    "action": "telemetry_event",
+    "createdAt": "2026-04-20T18:11:30.584Z",
+    "detailsPreview": "{\"event\":\"module_started\",\"timestamp_ms\":1776708690581,\"run_id\":\"9998\",\"module_id\":\"M19\",\"module_type\":\"cognition\",\"attempt\":0}"
+  },
+  {
+    "id": 394443,
+    "action": "telemetry_event",
+    "createdAt": "2026-04-20T18:12:20.048Z",
+    "detailsPreview": "{\"event\":\"module_completed\",\"timestamp_ms\":1776708740044,\"run_id\":\"9998\",\"module_id\":\"M19\",\"module_type\":\"cognition\",\"attempt\":0,\"status\":\"passed\",\"retries\":0,\"prompt_tokens\":10533,\"completion_tokens\":3374}"
+  },
+  {
+    "id": 394444,
+    "action": "phase_passed",
+    "createdAt": "2026-04-20T18:12:20.093Z",
+    "detailsPreview": "{\"phaseId\":\"phase_19\",\"phaseName\":\"Integrity Report Pre-Compilation\",\"validatorResults\":{\"phaseId\":\"phase_19\",\"passed\":true,\"hardlocked\":false,\"rules\":[{\"ruleId\":\"forbidden_pattern_validator\",\"ruleName\":\"Forbidden Pattern Detector\",\"passed\":true,\"severity\":\"repass\"},{\"ruleId\":\"completeness_validator"
+  },
+  {
+    "id": 394445,
+    "action": "semantic_verification_complete",
+    "createdAt": "2026-04-20T18:12:21.396Z",
+    "detailsPreview": "{\"phaseId\":\"phase_19\",\"coherenceScore\":9,\"verdict\":\"pass\",\"contradictionDetected\":false,\"unsupportedInference\":false}"
+  },
+  {
+    "id": 394446,
+    "action": "phase_completion_signal",
+    "createdAt": "2026-04-20T18:12:21.446Z",
+    "detailsPreview": "{\"phase\":6,\"phaseId\":\"phase_19\",\"phaseName\":\"Integrity Report Pre-Compilation\",\"pipeline\":\"packaging\",\"status\":\"PASS\",\"started\":1776708690380,\"finished\":1776708741443,\"inputSize\":35755,\"outputSize\":13966,\"dependenciesVerified\":true}"
+  },
+  {
+    "id": 394447,
+    "action": "phase_heartbeat",
+    "createdAt": "2026-04-20T18:12:30.387Z",
+    "detailsPreview": "{\"phaseIndex\":5,\"phaseId\":\"phase_19\",\"pipeline\":\"packaging\",\"timestamp\":1776708750387}"
+  },
+  {
+    "id": 394448,
+    "action": "inevitable_decision_mode_finalize",
+    "createdAt": "2026-04-20T18:12:32.114Z",
+    "detailsPreview": "{\"sessionId\":9998,\"modeActive\":true,\"activatedAt\":1776708752114,\"inevitabilityReason\":\"Decision inevitable: The dominant constraint is the imminent risk of losing $14 million of equity investment due to an overly optimistic underwriting and unfavorable market conditions in Houston, coupled with the "
+  },
+  {
+    "id": 394450,
+    "action": "constraint_selection_completed",
+    "createdAt": "2026-04-20T18:12:52.959Z",
+    "detailsPreview": "{\"candidateCount\":6,\"tournamentCandidates\":5,\"rounds\":10,\"dominant\":\"An investment has a high degree of risk, and there can be no assurances that all or any of the assumptions will be true  or that actual performance will bear any relation to estimates\",\"category\":\"structural\",\"crossValidationPassed"
+  },
+  {
+    "id": 394451,
+    "action": "synthesis_input_state_incomplete",
+    "createdAt": "2026-04-20T18:12:53.128Z",
+    "detailsPreview": "{\"trackedPhaseCount\":3,\"passedPhaseCount\":6,\"gapCount\":3,\"trackedPhases\":[\"phase_3\",\"phase_23\",\"phase_19\"],\"lastTrackedPhase\":\"phase_19\",\"untrackedPhases\":[\"phase_1\",\"phase_2\",\"phase_24\"],\"synthesisStartTimestamp\":1776708773127,\"severity\":\"warning\"}"
+  },
+  {
+    "id": 394452,
+    "action": "synthesis_started",
+    "createdAt": "2026-04-20T18:12:53.146Z",
+    "detailsPreview": "{\"stage\":\"synthesis\",\"timestamp\":1776708773146}"
+  },
+  {
+    "id": 394455,
+    "action": "quality_gate_result",
+    "createdAt": "2026-04-20T18:13:26.609Z",
+    "detailsPreview": "{\"passed\":false,\"issues\":[\"Q4 - No explicit sacrifice named alongside the priority; tradeoff language is indirect and lacks concrete naming of what is lost versus gained.\",\"Q5 - Legal layer (compliance, liability, risk) is treated superficially without substantive coverage, mostly implied risk but n"
+  },
+  {
+    "id": 394456,
+    "action": "phase_heartbeat",
+    "createdAt": "2026-04-20T18:13:30.449Z",
+    "detailsPreview": "{\"phaseIndex\":5,\"phaseId\":\"phase_19\",\"pipeline\":\"packaging\",\"timestamp\":1776708810388}"
+  },
+  {
+    "id": 394457,
+    "action": "confidence_evaluation",
+    "createdAt": "2026-04-20T18:13:31.961Z",
+    "detailsPreview": "{\"level\":\"Medium\",\"justification\":\"The analysis provides a detailed, structured critique grounded in industry practices and market data references, but lacks access to the full pitch deck data and specific financials for full validation. The complexity of real estate markets and operator nuances int"
+  },
+  {
+    "id": 394458,
+    "action": "terminal_certification_blocked",
+    "createdAt": "2026-04-20T18:13:31.968Z",
+    "detailsPreview": "{\"routeFamily\":\"symbolic_creative_platform\",\"certificationEligible\":false,\"missingLayers\":[\"Layer 1 (Grounding & Reality Alignment)\",\"Layer 2 (Knowledge Confidence Model)\"],\"evaluations\":[{\"layer\":\"layer_1_grounding\",\"expectation\":\"required_now\",\"status\":\"missing_blocking\"},{\"layer\":\"layer_2_knowled"
+  },
+  {
+    "id": 394459,
+    "action": "cognitive_trust_degradation",
+    "createdAt": "2026-04-20T18:13:31.981Z",
+    "detailsPreview": "{\"degradations\":[\"Terminal certification: Layer 1 (Grounding & Reality Alignment) required for route family symbolic_creative_platform but not satisfied\",\"Terminal certification: Layer 2 (Knowledge Confidence Model) required for route family symbolic_creative_platform but not satisfied\"],\"trustPenal"
+  },
+  {
+    "id": 394461,
+    "action": "seed_ef_activated",
+    "createdAt": "2026-04-20T18:13:32.387Z",
+    "detailsPreview": "{\"seedEfId\":\"EF-SEED.001\",\"candidateModule\":\"M54-SymbolicCanonFormation\",\"moduleOverlap\":2,\"newRecurrenceCount\":1259,\"newConfidence\":100,\"trigger\":\"existing_ef_reinforcement\"}"
+  },
+  {
+    "id": 394462,
+    "action": "value_per_run_computed",
+    "createdAt": "2026-04-20T18:13:40.993Z",
+    "detailsPreview": "{\"score\":62,\"breakdown\":{\"promptComplexity\":55,\"outputDepth\":39,\"phaseCompletion\":86,\"retryRate\":100,\"protocolDelta\":51}}"
+  },
+  {
+    "id": 394464,
+    "action": "synthesis_heartbeat",
+    "createdAt": "2026-04-20T18:13:53.146Z",
+    "detailsPreview": "{\"stage\":\"synthesis\",\"stageId\":\"synthesis_recovery_ladder\",\"timestamp\":1776708833145,\"silenceDurationMs\":59999,\"healthVerdict\":\"healthy\"}"
+  },
+  {
+    "id": 394469,
+    "action": "phase_heartbeat",
+    "createdAt": "2026-04-20T18:14:30.387Z",
+    "detailsPreview": "{\"phaseIndex\":5,\"phaseId\":\"phase_19\",\"pipeline\":\"packaging\",\"timestamp\":1776708870387}"
+  },
+  {
+    "id": 394483,
+    "action": "synthesis_heartbeat",
+    "createdAt": "2026-04-20T18:14:53.146Z",
+    "detailsPreview": "{\"stage\":\"synthesis\",\"stageId\":\"synthesis_recovery_ladder\",\"timestamp\":1776708893145,\"silenceDurationMs\":60000,\"healthVerdict\":\"healthy\"}"
+  },
+  {
+    "id": 394484,
+    "action": "phase_heartbeat",
+    "createdAt": "2026-04-20T18:15:30.439Z",
+    "detailsPreview": "{\"phaseIndex\":5,\"phaseId\":\"phase_19\",\"pipeline\":\"packaging\",\"timestamp\":1776708930438}"
+  },
+  {
+    "id": 394485,
+    "action": "synthesis_heartbeat",
+    "createdAt": "2026-04-20T18:15:53.146Z",
+    "detailsPreview": "{\"stage\":\"synthesis\",\"stageId\":\"synthesis_recovery_ladder\",\"timestamp\":1776708953145,\"silenceDurationMs\":60000,\"healthVerdict\":\"healthy\"}"
+  },
+  {
+    "id": 394486,
+    "action": "cross_run_pattern_detection_skipped",
+    "createdAt": "2026-04-20T18:16:11.022Z",
+    "detailsPreview": "{\"reason\":\"Session not completed after max retries\",\"attempts\":8}"
+  },
+  {
+    "id": 394487,
+    "action": "phase_heartbeat",
+    "createdAt": "2026-04-20T18:16:30.449Z",
+    "detailsPreview": "{\"phaseIndex\":5,\"phaseId\":\"phase_19\",\"pipeline\":\"packaging\",\"timestamp\":1776708990388}"
+  },
+  {
+    "id": 394488,
+    "action": "synthesis_heartbeat",
+    "createdAt": "2026-04-20T18:16:53.146Z",
+    "detailsPreview": "{\"stage\":\"synthesis\",\"stageId\":\"synthesis_recovery_ladder\",\"timestamp\":1776709013145,\"silenceDurationMs\":60000,\"healthVerdict\":\"healthy\"}"
+  },
+  {
+    "id": 394489,
+    "action": "output_tail_cleanup_applied",
+    "createdAt": "2026-04-20T18:17:15.986Z",
+    "detailsPreview": "{\"stopTokensStripped\":0,\"trailingLinesRemoved\":1,\"bytesRemoved\":49,\"partialOutput\":null}"
+  },
+  {
+    "id": 394490,
+    "action": "final_synthesis_completed",
+    "createdAt": "2026-04-20T18:17:15.990Z",
+    "detailsPreview": "{\"outputLength\":28901,\"qualityPass\":false,\"resynthesized\":true,\"tokenUsage\":{\"prompt\":120923,\"completion\":9281},\"synthesisModeUsed\":\"primary\",\"synthesisAttemptCount\":1,\"synthesisFailureReason\":\"Canonical shell blocks missing: BLOCK_EXECUTIVE_BRIEF, BLOCK_CORE_READ, BLOCK_FULL_ANALYSIS, BLOCK_CONFIDE"
+  },
+  {
+    "id": 394491,
+    "action": "synthesis_triggered",
+    "createdAt": "2026-04-20T18:17:15.994Z",
+    "detailsPreview": "{\"source\":\"finalizeSession\",\"outputLength\":28901,\"qualityPass\":false,\"synthesisModeUsed\":\"primary\"}"
+  },
+  {
+    "id": 394492,
+    "action": "decision_state_extracted",
+    "createdAt": "2026-04-20T18:17:25.330Z",
+    "detailsPreview": "{\"hasDecision\":true,\"hasPrimaryRisk\":true,\"hasDominantConstraint\":true,\"hasLockedConstraint\":true,\"hasNextStep\":true,\"validationPassed\":true,\"deliveryStatus\":\"ready\",\"synthesisAttemptCount\":1,\"publicOutputLength\":1258,\"inputType\":\"decision\",\"decisionMode\":\"advisory\",\"authorityLocked\":true,\"reconcili"
+  },
+  {
+    "id": 394493,
+    "action": "finalization_started",
+    "createdAt": "2026-04-20T18:17:25.387Z",
+    "detailsPreview": "{\"stage\":\"finalization\",\"timestamp\":1776709045387}"
+  },
+  {
+    "id": 394494,
+    "action": "ades_enforcement_bypass_domain_mismatch",
+    "createdAt": "2026-04-20T18:17:25.413Z",
+    "detailsPreview": "{\"userInputHash\":\"be5ba99b25b40ee9b6111d0ac0d7b956\",\"reason\":\"user_input_outside_launch_decision_ontology\",\"decisionSpaceVersion\":\"1.0.0\",\"normalizationVersion\":\"1.0.0\"}"
+  },
+  {
+    "id": 394495,
+    "action": "ades_enforcement_bypass_domain_mismatch",
+    "createdAt": "2026-04-20T18:17:25.421Z",
+    "detailsPreview": "{\"userInputHash\":\"be5ba99b25b40ee9b6111d0ac0d7b956\",\"reason\":\"user_input_outside_launch_decision_ontology\",\"decisionSpaceVersion\":\"1.0.0\",\"normalizationVersion\":\"1.0.0\"}"
+  },
+  {
+    "id": 394496,
+    "action": "ades_enforcement_result_public",
+    "createdAt": "2026-04-20T18:17:25.425Z",
+    "detailsPreview": "{\"passed\":true,\"decisionMode\":\"HIGH_STAKES_CONSTRAINED_DECISION\",\"attempts\":0,\"hardFailCap\":false,\"failedChecks\":[],\"rejectionReason\":null}"
+  },
+  {
+    "id": 394497,
+    "action": "ades_enforcement_result",
+    "createdAt": "2026-04-20T18:17:25.427Z",
+    "detailsPreview": "{\"passed\":true,\"decisionMode\":\"HIGH_STAKES_CONSTRAINED_DECISION\",\"attempts\":0,\"hardFailCap\":false,\"failedChecks\":[],\"multiLayerParityPassed\":false,\"dominantConstraintVerified\":false,\"rejectionReason\":null,\"isDecisionSession\":true}"
+  },
+  {
+    "id": 394498,
+    "action": "cross_phase_referee_firing",
+    "createdAt": "2026-04-20T18:17:25.454Z",
+    "detailsPreview": "{\"cyclePhase\":\"single\",\"ruleId\":\"R6_CERTIFICATE_PRECONDITION_VIOLATION\",\"shortRuleId\":\"R6\",\"severity\":\"blocking\",\"disposition\":\"blocked\",\"involvedPhaseIds\":[],\"affectedPhaseId\":null,\"matchedEvidence\":{\"plainLanguage\":\"certificate precondition(s) violated: decision, primary_risk, why, reversal_condit"
+  },
+  {
+    "id": 394499,
+    "action": "cross_phase_referee_outcome",
+    "createdAt": "2026-04-20T18:17:25.457Z",
+    "detailsPreview": "{\"cyclePhase\":\"single\",\"actionKind\":\"withhold\",\"snapshotHash\":\"8c6bacb61409c05a\",\"idmActive\":true,\"dispositiveRule\":\"R6_CERTIFICATE_PRECONDITION_VIOLATION\",\"skipCode\":\"CROSS_PHASE_CONTRADICTION_WITHHOLD\",\"perRuleCounts\":{\"R1_TIER_ASSERTION_MISMATCH\":{\"detected\":0,\"repaired\":0,\"escalated\":0,\"blocked\""
+  },
+  {
+    "id": 394500,
+    "action": "delivery_gate_failed_structural",
+    "createdAt": "2026-04-20T18:17:25.507Z",
+    "detailsPreview": "{\"reason\":\"cross-phase contradiction (R6) — CROSS_PHASE_CONTRADICTION_WITHHOLD\",\"warnings\":[]}"
+  },
+  {
+    "id": 394501,
+    "action": "slfl_post_run_hardening",
+    "createdAt": "2026-04-20T18:17:25.540Z",
+    "detailsPreview": "{\"passed\":true,\"primaryFailureCode\":null,\"secondaryCodes\":[],\"severityScore\":1,\"adesAttempts\":0,\"hardFailCap\":false}"
+  },
+  {
+    "id": 394502,
+    "action": "finalization_gate_applied",
+    "createdAt": "2026-04-20T18:17:25.581Z",
+    "detailsPreview": "{\"finalStatus\":\"failed\",\"outputStatus\":\"failed\",\"failureReason\":\"Session failed. 7/7 phases completed.\",\"completedPhases\":7,\"requiredPhases\":7,\"hasPublicDecisionOutput\":true,\"hasSynthesizedOutput\":true,\"hasStandardOutput\":true,\"validationPassed\":false,\"timedOutPhases\":[],\"stuckRunningPhases\":[],\"deg"
+  },
+  {
+    "id": 394503,
+    "action": "route_contamination_summary",
+    "createdAt": "2026-04-20T18:17:25.588Z",
+    "detailsPreview": "{\"stage\":\"end_of_run\",\"domainFamily\":\"decision_ethics_tradeoff\",\"preflightBlockedPhases\":[],\"runtimeBlockedPhases\":[],\"attemptedContaminationPhases\":[],\"attemptedContaminationCount\":0,\"leakedCount\":0,\"leakedPhases\":[],\"totalExecutedPhases\":7,\"phaseRoute\":[\"phase_1\",\"phase_2\",\"phase_3\",\"phase_23\",\"ph"
+  },
+  {
+    "id": 394504,
+    "action": "credit_refund_denied",
+    "createdAt": "2026-04-20T18:17:25.590Z",
+    "detailsPreview": "{\"stage\":\"finalization_gap\",\"deliveryState\":\"full_complete\",\"passedPhases\":7,\"totalPhases\":7,\"restorationOutcome\":\"no_refund_phases_delivered\"}"
+  }
+]

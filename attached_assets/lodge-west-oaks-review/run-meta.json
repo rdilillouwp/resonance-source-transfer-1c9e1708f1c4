@@ -1,10 +1,13 @@
 {
-  "sessionId": 9897,
-  "runMeta": {
-    "sessionId": 9897,
-    "inputContentType": "factual",
-    "routePhaseCount": 6,
-    "multiQuestionWarning": "Note: Your input contains multiple questions. Each use is designed for one question or decision — credits will be consumed per submission."
-  },
-  "startedAt": "2026-04-20T08:36:13.105Z"
+  "sessionId": 9998,
+  "startedAt": "2026-04-20T18:07:17.458Z",
+  "finalizedAt": "2026-04-20T18:17:25.570Z",
+  "invite": "LODGE_REAL_RUN_847",
+  "promptChars": 995,
+  "pdfTextChars": 34709,
+  "composedInputChars": 35755,
+  "provider": "openai",
+  "executionMode": "analyze",
+  "routePhaseCount": 7,
+  "alsoRanSession": 9997
 }
