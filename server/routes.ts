@@ -3326,6 +3326,27 @@ export async function seedDatabase() {
     });
     console.log("[RESONANCE] Protocol definition refreshed from JSON:", protocolDef.metadata.name, protocolDef.metadata.version);
   }
+
+  // Patent validation campaign capability code (Task #850).
+  // Holders of this code may launch the patent_readiness_suite_v* harness via
+  // the validation campaign endpoints. The code itself does NOT bypass any
+  // enforcement gate inside sessions — it gates orchestrator access only.
+  try {
+    const existing = await storage.getInviteCodeByCode("PATENT_FULL_VALIDATION");
+    if (!existing) {
+      await storage.createInviteCode(
+        "Patent Validation Campaign (Task #850)",
+        100000,
+        "PATENT_FULL_VALIDATION",
+        false,
+        null,
+        20,
+      );
+      console.log("[RESONANCE] Patent validation invite code seeded: PATENT_FULL_VALIDATION");
+    }
+  } catch (e) {
+    console.error("[RESONANCE] Failed to seed PATENT_FULL_VALIDATION invite code:", e);
+  }
 }
 
 const COOKIE_OPTIONS = {
@@ -22376,6 +22397,145 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       return res.status(500).json({ message: err instanceof Error ? err.message : "Internal error" });
     }
   });
+
+  // ─── Patent Validation Campaign endpoints (Task #850) ────────────────────
+  // Capability-gated by the PATENT_FULL_VALIDATION invite code. The redeemed
+  // user_session must reference an invite whose code === "PATENT_FULL_VALIDATION".
+  // The capability code does NOT bypass any enforcement gate inside individual
+  // sessions launched by the orchestrator — every campaign-launched session
+  // flows through the standard public pipeline.
+  {
+    const { listSuites: listValidationSuites, loadSuite: loadValidationSuite } = await import("./lib/validation/suite-loader");
+    const { runCampaign: runValidationCampaign } = await import("./lib/validation/campaign-runner");
+    const { getLiveCampaign, listAllCampaigns, loadSummaryFromDisk, readPersistedCampaign, readPersistedArtifact } = await import("./lib/validation/registry");
+    const { campaignDir: validationCampaignDir } = await import("./lib/validation/report-writer");
+    const { promises: fsp } = await import("fs");
+    const pathMod = await import("path");
+    const { requirePatentCapability: requirePatentCapabilityShared } = await import("./lib/validation/capability-gate");
+
+    async function requirePatentCapability(req: import("express").Request, res: import("express").Response): Promise<boolean> {
+      return requirePatentCapabilityShared(req, res, getSessionToken);
+    }
+
+    app.get("/api/validation/suites", async (req, res) => {
+      try {
+        if (!(await requirePatentCapability(req, res))) return;
+        const suites = await listValidationSuites();
+        res.json({ suites });
+      } catch (err: any) {
+        console.error("[VALIDATION] Failed to list suites:", err);
+        res.status(500).json({ message: "Internal server error." });
+      }
+    });
+
+    app.post("/api/validation/campaigns", async (req, res) => {
+      try {
+        if (!(await requirePatentCapability(req, res))) return;
+        const suiteId = typeof req.body?.suiteId === "string" && req.body.suiteId.trim().length > 0
+          ? req.body.suiteId.trim()
+          : "patent_readiness_suite_v1";
+        const suite = await loadValidationSuite(suiteId);
+        if (!suite) return res.status(404).json({ message: `Unknown validation suite: ${suiteId}` });
+
+        const campaignId = `${suite.suite_id}__${new Date().toISOString().replace(/[:.]/g, "-")}__${Math.random().toString(36).slice(2, 8)}`;
+        const proto = (req.headers["x-forwarded-proto"] as string | undefined)?.split(",")[0]?.trim() || (req.secure ? "https" : "http");
+        const host = (req.headers["x-forwarded-host"] as string | undefined)?.split(",")[0]?.trim() || req.headers.host || `localhost:${process.env.PORT || 5000}`;
+        const baseUrl = `${proto}://${host}`;
+
+        runValidationCampaign({ campaignId, suite, baseUrl }).catch(err => {
+          console.error(`[VALIDATION] Campaign ${campaignId} failed:`, err);
+        });
+
+        await storage.createAuditLog({
+          sessionId: null,
+          action: "patent_validation_campaign_started",
+          details: { campaignId, suiteId: suite.suite_id, suiteVersion: suite.version, totalPrompts: suite.prompts.length },
+        });
+
+        res.status(202).json({ campaignId, suiteId: suite.suite_id, suiteVersion: suite.version, totalPrompts: suite.prompts.length });
+      } catch (err: any) {
+        console.error("[VALIDATION] Failed to start campaign:", err);
+        res.status(500).json({ message: "Internal server error." });
+      }
+    });
+
+    app.get("/api/validation/campaigns", async (req, res) => {
+      try {
+        if (!(await requirePatentCapability(req, res))) return;
+        const list = await listAllCampaigns();
+        res.json({ campaigns: list });
+      } catch (err: any) {
+        console.error("[VALIDATION] Failed to list campaigns:", err);
+        res.status(500).json({ message: "Internal server error." });
+      }
+    });
+
+    app.get("/api/validation/campaigns/:id", async (req, res) => {
+      try {
+        if (!(await requirePatentCapability(req, res))) return;
+        const id = req.params.id;
+        const live = getLiveCampaign(id);
+        if (live) return res.json({ summary: live, source: "live" });
+        const persisted = await readPersistedCampaign(id);
+        if (!persisted) return res.status(404).json({ message: "Campaign not found." });
+        res.json({ summary: persisted, source: "disk" });
+      } catch (err: any) {
+        console.error("[VALIDATION] Failed to read campaign:", err);
+        res.status(500).json({ message: "Internal server error." });
+      }
+    });
+
+    app.get("/api/validation/campaigns/:id/report", async (req, res) => {
+      try {
+        if (!(await requirePatentCapability(req, res))) return;
+        const id = req.params.id;
+        const summaryJson = await loadSummaryFromDisk(id);
+        if (!summaryJson) return res.status(404).json({ message: "Final report not yet available." });
+        res.json(summaryJson);
+      } catch (err: any) {
+        console.error("[VALIDATION] Failed to read report:", err);
+        res.status(500).json({ message: "Internal server error." });
+      }
+    });
+
+    app.get("/api/validation/campaigns/:id/artifacts/:promptId", async (req, res) => {
+      try {
+        if (!(await requirePatentCapability(req, res))) return;
+        const id = req.params.id;
+        const pid = req.params.promptId.replace(/[^a-zA-Z0-9_-]/g, "");
+        // DB is the source of truth; disk is a forensic mirror.
+        const fromDb = await readPersistedArtifact(id, pid);
+        if (fromDb) {
+          res.type("application/json").send(JSON.stringify(fromDb));
+          return;
+        }
+        const file = pathMod.join(validationCampaignDir(id), pid, "artifact.json");
+        const raw = await fsp.readFile(file, "utf8").catch(() => null);
+        if (!raw) return res.status(404).json({ message: "Artifact not found." });
+        res.type("application/json").send(raw);
+      } catch (err: any) {
+        console.error("[VALIDATION] Failed to read artifact:", err);
+        res.status(500).json({ message: "Internal server error." });
+      }
+    });
+
+    app.get("/api/validation/campaigns/:id/download/:file", async (req, res) => {
+      try {
+        if (!(await requirePatentCapability(req, res))) return;
+        const id = req.params.id;
+        const allowed = new Set(["validation_summary.json", "validation_summary.md", "fix_ledger.json", "fix_ledger.md", "campaign.json"]);
+        const file = req.params.file;
+        if (!allowed.has(file)) return res.status(400).json({ message: "Disallowed file." });
+        const fp = pathMod.join(validationCampaignDir(id), file);
+        const raw = await fsp.readFile(fp, "utf8").catch(() => null);
+        if (!raw) return res.status(404).json({ message: "File not found." });
+        res.type(file.endsWith(".json") ? "application/json" : "text/markdown").send(raw);
+      } catch (err: any) {
+        console.error("[VALIDATION] Failed to download file:", err);
+        res.status(500).json({ message: "Internal server error." });
+      }
+    });
+  }
 
   app.use((err: Error, req: import("express").Request, res: import("express").Response, next: import("express").NextFunction) => {
     publicErrorNormalization(err, req, res, next);

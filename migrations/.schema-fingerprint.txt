@@ -1058,6 +1058,36 @@ col user_sessions.is_admin type=boolean/bool null=NO default=false
 col user_sessions.memory_enabled type=boolean/bool null=NO default=false
 col user_sessions.session_token type=text/text null=NO default=
 col user_sessions.terms_accepted_at type=timestamp without time zone/timestamp null=YES default=
+col validation_artifacts.artifact type=json/json null=NO default=
+col validation_artifacts.campaign_id type=text/text null=NO default=
+col validation_artifacts.cause_taxonomy type=text/text null=YES default=
+col validation_artifacts.classification type=text/text null=NO default=
+col validation_artifacts.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col validation_artifacts.failure_category type=text/text null=NO default=
+col validation_artifacts.id type=integer/int4 null=NO default=nextval('validation_artifacts_id_seq'::regclass)
+col validation_artifacts.isolation_marker type=text/text null=NO default=
+col validation_artifacts.prompt_id type=text/text null=NO default=
+col validation_artifacts.session_id type=integer/int4 null=YES default=
+col validation_campaigns.campaign_id type=text/text null=NO default=
+col validation_campaigns.completed_prompts type=integer/int4 null=NO default=0
+col validation_campaigns.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col validation_campaigns.finished_at type=timestamp without time zone/timestamp null=YES default=
+col validation_campaigns.id type=integer/int4 null=NO default=nextval('validation_campaigns_id_seq'::regclass)
+col validation_campaigns.infrastructure_failure type=boolean/bool null=NO default=false
+col validation_campaigns.patent_readiness_status type=text/text null=NO default=
+col validation_campaigns.started_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col validation_campaigns.status type=text/text null=NO default=
+col validation_campaigns.suite_hash type=text/text null=YES default=
+col validation_campaigns.suite_id type=text/text null=NO default=
+col validation_campaigns.suite_version type=text/text null=NO default=
+col validation_campaigns.summary type=json/json null=NO default=
+col validation_campaigns.total_prompts type=integer/int4 null=NO default=0
+col validation_campaigns.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col validation_suite_hashes.first_seen_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col validation_suite_hashes.id type=integer/int4 null=NO default=nextval('validation_suite_hashes_id_seq'::regclass)
+col validation_suite_hashes.suite_hash type=text/text null=NO default=
+col validation_suite_hashes.suite_id type=text/text null=NO default=
+col validation_suite_hashes.suite_version type=text/text null=NO default=
 con access_requests f access_requests_invite_code_id_invite_codes_id_fk: FOREIGN KEY (invite_code_id) REFERENCES invite_codes(id)
 con access_requests p access_requests_pkey: PRIMARY KEY (id)
 con accounts u accounts_email_unique: UNIQUE (email)
@@ -1280,6 +1310,13 @@ con user_sessions f user_sessions_account_id_accounts_id_fk: FOREIGN KEY (accoun
 con user_sessions f user_sessions_invite_code_id_invite_codes_id_fk: FOREIGN KEY (invite_code_id) REFERENCES invite_codes(id)
 con user_sessions p user_sessions_pkey: PRIMARY KEY (id)
 con user_sessions u user_sessions_session_token_unique: UNIQUE (session_token)
+con validation_artifacts f validation_artifacts_campaign_id_fkey: FOREIGN KEY (campaign_id) REFERENCES validation_campaigns(campaign_id) ON DELETE CASCADE
+con validation_artifacts u validation_artifacts_campaign_prompt_unique: UNIQUE (campaign_id, prompt_id)
+con validation_artifacts p validation_artifacts_pkey: PRIMARY KEY (id)
+con validation_campaigns u validation_campaigns_campaign_id_key: UNIQUE (campaign_id)
+con validation_campaigns p validation_campaigns_pkey: PRIMARY KEY (id)
+con validation_suite_hashes u validation_suite_hashes_id_version_unique: UNIQUE (suite_id, suite_version)
+con validation_suite_hashes p validation_suite_hashes_pkey: PRIMARY KEY (id)
 idx access_requests.access_requests_pkey: CREATE UNIQUE INDEX access_requests_pkey ON public.access_requests USING btree (id)
 idx accounts.accounts_email_unique: CREATE UNIQUE INDEX accounts_email_unique ON public.accounts USING btree (email)
 idx accounts.accounts_pkey: CREATE UNIQUE INDEX accounts_pkey ON public.accounts USING btree (id)
@@ -1420,3 +1457,11 @@ idx user_profiles.user_profiles_identity_idx: CREATE UNIQUE INDEX user_profiles_
 idx user_profiles.user_profiles_pkey: CREATE UNIQUE INDEX user_profiles_pkey ON public.user_profiles USING btree (id)
 idx user_sessions.user_sessions_pkey: CREATE UNIQUE INDEX user_sessions_pkey ON public.user_sessions USING btree (id)
 idx user_sessions.user_sessions_session_token_unique: CREATE UNIQUE INDEX user_sessions_session_token_unique ON public.user_sessions USING btree (session_token)
+idx validation_artifacts.validation_artifacts_campaign_idx: CREATE INDEX validation_artifacts_campaign_idx ON public.validation_artifacts USING btree (campaign_id)
+idx validation_artifacts.validation_artifacts_campaign_prompt_unique: CREATE UNIQUE INDEX validation_artifacts_campaign_prompt_unique ON public.validation_artifacts USING btree (campaign_id, prompt_id)
+idx validation_artifacts.validation_artifacts_pkey: CREATE UNIQUE INDEX validation_artifacts_pkey ON public.validation_artifacts USING btree (id)
+idx validation_campaigns.validation_campaigns_campaign_id_key: CREATE UNIQUE INDEX validation_campaigns_campaign_id_key ON public.validation_campaigns USING btree (campaign_id)
+idx validation_campaigns.validation_campaigns_pkey: CREATE UNIQUE INDEX validation_campaigns_pkey ON public.validation_campaigns USING btree (id)
+idx validation_campaigns.validation_campaigns_started_at_idx: CREATE INDEX validation_campaigns_started_at_idx ON public.validation_campaigns USING btree (started_at DESC)
+idx validation_suite_hashes.validation_suite_hashes_id_version_unique: CREATE UNIQUE INDEX validation_suite_hashes_id_version_unique ON public.validation_suite_hashes USING btree (suite_id, suite_version)
+idx validation_suite_hashes.validation_suite_hashes_pkey: CREATE UNIQUE INDEX validation_suite_hashes_pkey ON public.validation_suite_hashes USING btree (id)

@@ -86,6 +86,10 @@ benchmarks, benchmarkRuns, benchmarkResults,
   type AutoBenchmarkCase, type InsertAutoBenchmarkCase,
   type AnomalyCluster, type AnomalyClusterStaging,
   type SessionReplay, type InsertSessionReplay,
+  validationCampaigns, validationArtifacts, validationSuiteHashes,
+  type ValidationCampaign, type InsertValidationCampaign,
+  type ValidationArtifact, type InsertValidationArtifact,
+  type ValidationSuiteHash, type InsertValidationSuiteHash,
 } from "@shared/schema";
 import { eq, desc, asc, and, or, gte, gt, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -759,6 +763,15 @@ export interface IStorage {
 
   upsertSessionReplay(data: import("@shared/schema").InsertSessionReplay): Promise<import("@shared/schema").SessionReplay>;
   getSessionReplay(sessionId: number): Promise<import("@shared/schema").SessionReplay | undefined>;
+
+  upsertValidationCampaign(data: import("@shared/schema").InsertValidationCampaign): Promise<import("@shared/schema").ValidationCampaign>;
+  getValidationCampaign(campaignId: string): Promise<import("@shared/schema").ValidationCampaign | undefined>;
+  listValidationCampaigns(limit?: number): Promise<import("@shared/schema").ValidationCampaign[]>;
+  upsertValidationArtifact(data: import("@shared/schema").InsertValidationArtifact): Promise<import("@shared/schema").ValidationArtifact>;
+  getValidationSuiteHash(suiteId: string, suiteVersion: string): Promise<import("@shared/schema").ValidationSuiteHash | undefined>;
+  recordValidationSuiteHash(data: import("@shared/schema").InsertValidationSuiteHash): Promise<import("@shared/schema").ValidationSuiteHash>;
+  getValidationArtifact(campaignId: string, promptId: string): Promise<import("@shared/schema").ValidationArtifact | undefined>;
+  listValidationArtifacts(campaignId: string): Promise<import("@shared/schema").ValidationArtifact[]>;
 }
 
 export type TransactionDB = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -5390,6 +5403,89 @@ export class DatabaseStorage implements IStorage {
   async getSessionReplay(sessionId: number): Promise<SessionReplay | undefined> {
     const [row] = await db.select().from(sessionReplay).where(eq(sessionReplay.sessionId, sessionId));
     return row;
+  }
+
+  async upsertValidationCampaign(data: InsertValidationCampaign): Promise<ValidationCampaign> {
+    const [row] = await db
+      .insert(validationCampaigns)
+      .values({ ...data, updatedAt: new Date() })
+      .onConflictDoUpdate({
+        target: validationCampaigns.campaignId,
+        set: {
+          status: data.status,
+          patentReadinessStatus: data.patentReadinessStatus,
+          totalPrompts: data.totalPrompts ?? 0,
+          completedPrompts: data.completedPrompts ?? 0,
+          infrastructureFailure: data.infrastructureFailure ?? false,
+          summary: data.summary,
+          finishedAt: data.finishedAt ?? null,
+          suiteHash: data.suiteHash ?? null,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return row;
+  }
+
+  async getValidationCampaign(campaignId: string): Promise<ValidationCampaign | undefined> {
+    const [row] = await db.select().from(validationCampaigns).where(eq(validationCampaigns.campaignId, campaignId));
+    return row;
+  }
+
+  async listValidationCampaigns(limit = 50): Promise<ValidationCampaign[]> {
+    return db.select().from(validationCampaigns).orderBy(desc(validationCampaigns.startedAt)).limit(limit);
+  }
+
+  async upsertValidationArtifact(data: InsertValidationArtifact): Promise<ValidationArtifact> {
+    const [row] = await db
+      .insert(validationArtifacts)
+      .values(data)
+      .onConflictDoUpdate({
+        target: [validationArtifacts.campaignId, validationArtifacts.promptId],
+        set: {
+          sessionId: data.sessionId ?? null,
+          classification: data.classification,
+          failureCategory: data.failureCategory,
+          causeTaxonomy: data.causeTaxonomy ?? null,
+          isolationMarker: data.isolationMarker,
+          artifact: data.artifact,
+        },
+      })
+      .returning();
+    return row;
+  }
+
+  async getValidationArtifact(campaignId: string, promptId: string): Promise<ValidationArtifact | undefined> {
+    const [row] = await db
+      .select()
+      .from(validationArtifacts)
+      .where(and(eq(validationArtifacts.campaignId, campaignId), eq(validationArtifacts.promptId, promptId)));
+    return row;
+  }
+
+  async listValidationArtifacts(campaignId: string): Promise<ValidationArtifact[]> {
+    return db.select().from(validationArtifacts).where(eq(validationArtifacts.campaignId, campaignId));
+  }
+
+  async getValidationSuiteHash(suiteId: string, suiteVersion: string): Promise<ValidationSuiteHash | undefined> {
+    const [row] = await db
+      .select()
+      .from(validationSuiteHashes)
+      .where(and(eq(validationSuiteHashes.suiteId, suiteId), eq(validationSuiteHashes.suiteVersion, suiteVersion)));
+    return row;
+  }
+
+  async recordValidationSuiteHash(data: InsertValidationSuiteHash): Promise<ValidationSuiteHash> {
+    const [row] = await db
+      .insert(validationSuiteHashes)
+      .values(data)
+      .onConflictDoNothing({ target: [validationSuiteHashes.suiteId, validationSuiteHashes.suiteVersion] })
+      .returning();
+    if (row) return row;
+    // Conflict — fetch the existing row.
+    const existing = await this.getValidationSuiteHash(data.suiteId, data.suiteVersion);
+    if (existing) return existing;
+    throw new Error(`failed to record or fetch suite hash for ${data.suiteId}@${data.suiteVersion}`);
   }
 }
 

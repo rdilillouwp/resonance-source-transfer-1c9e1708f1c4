@@ -2015,3 +2015,58 @@ export type InsertAnomalyCluster = z.infer<typeof insertAnomalyClusterSchema>;
 export const insertSessionReplaySchema = createInsertSchema(sessionReplay).omit({ createdAt: true });
 export type SessionReplay = typeof sessionReplay.$inferSelect;
 export type InsertSessionReplay = z.infer<typeof insertSessionReplaySchema>;
+
+export const validationCampaigns = pgTable("validation_campaigns", {
+  id: serial("id").primaryKey(),
+  campaignId: text("campaign_id").notNull().unique(),
+  suiteId: text("suite_id").notNull(),
+  suiteVersion: text("suite_version").notNull(),
+  suiteHash: text("suite_hash"),
+  status: text("status").notNull(),
+  patentReadinessStatus: text("patent_readiness_status").notNull(),
+  totalPrompts: integer("total_prompts").notNull().default(0),
+  completedPrompts: integer("completed_prompts").notNull().default(0),
+  infrastructureFailure: boolean("infrastructure_failure").notNull().default(false),
+  summary: json("summary").notNull(),
+  startedAt: timestamp("started_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  finishedAt: timestamp("finished_at"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertValidationCampaignSchema = createInsertSchema(validationCampaigns).omit({ id: true, createdAt: true, updatedAt: true });
+export type ValidationCampaign = typeof validationCampaigns.$inferSelect;
+export type InsertValidationCampaign = z.infer<typeof insertValidationCampaignSchema>;
+
+export const validationArtifacts = pgTable("validation_artifacts", {
+  id: serial("id").primaryKey(),
+  campaignId: text("campaign_id").notNull().references(() => validationCampaigns.campaignId, { onDelete: "cascade" }),
+  promptId: text("prompt_id").notNull(),
+  sessionId: integer("session_id"),
+  classification: text("classification").notNull(),
+  failureCategory: text("failure_category").notNull(),
+  causeTaxonomy: text("cause_taxonomy"),
+  isolationMarker: text("isolation_marker").notNull(),
+  artifact: json("artifact").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => ({
+  campaignPromptUnique: uniqueIndex("validation_artifacts_campaign_prompt_unique").on(table.campaignId, table.promptId),
+}));
+
+export const insertValidationArtifactSchema = createInsertSchema(validationArtifacts).omit({ id: true, createdAt: true });
+export type ValidationArtifact = typeof validationArtifacts.$inferSelect;
+export type InsertValidationArtifact = z.infer<typeof insertValidationArtifactSchema>;
+
+export const validationSuiteHashes = pgTable("validation_suite_hashes", {
+  id: serial("id").primaryKey(),
+  suiteId: text("suite_id").notNull(),
+  suiteVersion: text("suite_version").notNull(),
+  suiteHash: text("suite_hash").notNull(),
+  firstSeenAt: timestamp("first_seen_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => ({
+  idVersionUnique: uniqueIndex("validation_suite_hashes_id_version_unique").on(table.suiteId, table.suiteVersion),
+}));
+
+export const insertValidationSuiteHashSchema = createInsertSchema(validationSuiteHashes).omit({ id: true, firstSeenAt: true });
+export type ValidationSuiteHash = typeof validationSuiteHashes.$inferSelect;
+export type InsertValidationSuiteHash = z.infer<typeof insertValidationSuiteHashSchema>;

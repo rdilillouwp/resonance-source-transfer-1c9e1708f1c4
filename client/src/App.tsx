@@ -35,6 +35,7 @@ const InvitePreviewPage = lazy(() => import("@/pages/public/invite-preview"));
 const WasteReportPage = lazy(() => import("@/pages/public/waste-report"));
 const SessionHistoryPage = lazy(() => import("@/pages/public/session-history"));
 const SessionAnalyticsPage = lazy(() => import("@/pages/public/session-analytics"));
+const PatentValidationPage = lazy(() => import("@/pages/public/patent-validation"));
 const PublicResponsePreview = lazy(() => import("@/pages/preview/public-response-preview"));
 
 const Dashboard = lazy(() => import("@/pages/dashboard"));
@@ -194,6 +195,7 @@ function AppRouter() {
           <Route path="/report/waste" component={WasteReportPage} />
           <Route path="/history">{() => <PublicLayoutWrapper><SessionHistoryPage /></PublicLayoutWrapper>}</Route>
           <Route path="/analytics">{() => <PublicLayoutWrapper><SessionAnalyticsPage /></PublicLayoutWrapper>}</Route>
+          <Route path="/patent-validation">{() => <PublicLayoutWrapper><PatentValidationPage /></PublicLayoutWrapper>}</Route>
           <Route path="/analyze">{() => <Redirect to="/" />}</Route>
           <Route path="/dashboard">{() => <Redirect to="/" />}</Route>
           <Route path="/execution">{() => <Redirect to="/" />}</Route>
