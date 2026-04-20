@@ -400,7 +400,7 @@ export const ACCEPTED_FILE_TYPES: Record<ProviderName, { exts: string[]; accept:
   gemini:    { exts: [...TEXT_EXTS, ...IMAGE_EXTS], accept: ALL_ACCEPT },
 };
 
-export const INPUT_LIMIT = 10000;
+export const INPUT_LIMIT = 200000;
 
 export const STRUCTURE_INTERACTION_OPTIONS: { id: StructureInteractionSignal; label: string; desc: string }[] = [
   { id: "tensions", label: "Key tensions", desc: "What forces are pulling in different directions?" },

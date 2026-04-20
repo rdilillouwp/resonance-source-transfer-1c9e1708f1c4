@@ -7052,6 +7052,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
               sessionId: session.id,
               synthesizedOutput: session.synthesizedOutput ?? null,
               publicDecisionOutput: getAiField<string>(session.adaptiveIntelligence, "publicDecisionOutput"),
+              standardOutput: session.standardOutput ?? null,
               userInput,
               routeProfile: getAiField<string>(session.adaptiveIntelligence, "routeProfile") ?? (typeof session.routeProfile === "string" ? session.routeProfile : null),
               isLegacyContext: true,
@@ -7757,8 +7758,8 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       if (!input.trim()) {
         return res.status(400).json({ message: "Input is required" });
       }
-      if (input.length > 10000) {
-        return res.status(400).json({ message: "Input too long. Maximum 10,000 characters." });
+      if (input.length > 200000) {
+        return res.status(400).json({ message: "Input too long. Maximum 200,000 characters." });
       }
 
       const testAuthAccount = await getAuthenticatedAccount(req);
@@ -12443,17 +12444,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         return res.status(400).json({ message: "Input is required" });
       }
 
-      // Input length cap — admin sessions have no limit; public users capped at 10,000 chars
-      if (!isAdminSession && input.length > 10000) {
-        return res.status(400).json({ message: "Input too long. Maximum 10,000 characters." });
+      // Input length cap — admin sessions have no limit; public users capped at 200,000 chars
+      if (!isAdminSession && input.length > 200000) {
+        return res.status(400).json({ message: "Input too long. Maximum 200,000 characters." });
       }
 
       let multiQuestionWarning: string | null = null;
       const multiQuestionCheck = detectMultipleQuestions(input);
       if (multiQuestionCheck.isMultiQuestion) {
-        if (!isAdminSession) {
-          return res.status(400).json({ message: MULTI_QUESTION_REJECTION_MESSAGE });
-        }
         multiQuestionWarning = "Note: Your input contains multiple questions. Each use is designed for one question or decision — credits will be consumed per submission.";
       }
 
@@ -13984,8 +13982,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       if (!input.trim()) {
         return res.status(400).json({ message: "Input is required" });
       }
-      if (!isAdminSession && input.length > 10000) {
-        return res.status(400).json({ message: "Input too long. Maximum 10,000 characters." });
+      if (!isAdminSession && input.length > 200000) {
+        return res.status(400).json({ message: "Input too long. Maximum 200,000 characters." });
       }
 
       if (!Array.isArray(requestedProviders) || requestedProviders.length < 2 || requestedProviders.length > 3) {
@@ -15011,6 +15009,7 @@ Be specific about content differences, not process details. Do not mention inter
             publicDecisionOutput: typeof aiData.publicDecisionOutput === "string"
               ? (aiData.publicDecisionOutput as string)
               : null,
+            standardOutput: session.standardOutput || null,
             userInput: resolverUserInput,
             routeProfile: typeof aiData.routeProfile === "string"
               ? (aiData.routeProfile as string)
@@ -15517,6 +15516,7 @@ Be specific about content differences, not process details. Do not mention inter
           publicDecisionOutput: typeof viewAiData.publicDecisionOutput === "string"
             ? (viewAiData.publicDecisionOutput as string)
             : null,
+          standardOutput: session.standardOutput || null,
           userInput: resolverViewUserInput,
           routeProfile: typeof viewAiData.routeProfile === "string"
             ? (viewAiData.routeProfile as string)
@@ -16265,6 +16265,7 @@ Be specific about content differences, not process details. Do not mention inter
           publicDecisionOutput: typeof aiData.publicDecisionOutput === "string"
             ? (aiData.publicDecisionOutput as string)
             : null,
+          standardOutput: matchedSession.standardOutput || null,
           userInput: userInputRaw.slice(0, 2000),
           routeProfile: typeof aiData.routeProfile === "string"
             ? (aiData.routeProfile as string)

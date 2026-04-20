@@ -63,6 +63,7 @@ export const NON_DELIVERABLE_ARTIFACT_CLASSES: Set<ArtifactClass> = new Set([
 export type ArtifactSource =
   | "canonical_synthesized_output"
   | "validated_public_decision_output"
+  | "provisional_baseline_fallback"
   | "withhold_message"
   | "ades_withhold_path"
   | "delivery_gate_structural_failure"

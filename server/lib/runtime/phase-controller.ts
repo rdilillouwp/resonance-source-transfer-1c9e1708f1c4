@@ -118,6 +118,30 @@ const CANONICAL_SHELL_BLOCKS = [
  *  4. No open tag appears after its corresponding close tag.
  * Returns { valid: true } or { valid: false, reason: string }.
  */
+/**
+ * Task #825 Fix C — classifies a deterministic_cognition `failure_reason`
+ * string as either an infrastructure failure (JSON parse, timeout, network,
+ * provider error caught by the cognition pipeline's outer try/catch) or a
+ * genuine cognitive-validation failure (execution-order violation, missing
+ * hypothesis, empty problem model, etc.).
+ *
+ * The deterministic-cognition pipeline wraps every caught exception with the
+ * literal prefix "Pipeline error: " before returning it as `failure_reason`
+ * (see `server/lib/runtime/deterministic-cognition.ts` outer catch block).
+ * That prefix is the canonical infrastructure-failure marker. Validation
+ * failures are returned without that prefix.
+ *
+ * The phase-controller uses the result to decide whether the entire session
+ * should be hardlocked (validation) or whether phase_1 should be allowed to
+ * proceed (infrastructure — graceful degradation).
+ */
+export function classifyDeterministicCognitionFailure(
+  failureReason: string | null | undefined,
+): "infrastructure" | "validation" {
+  if (!failureReason) return "validation";
+  return /^Pipeline error:/i.test(failureReason) ? "infrastructure" : "validation";
+}
+
 export function parseCanonicalShell(content: string): { valid: boolean; reason?: string } {
   if (!content || typeof content !== "string") {
     return { valid: false, reason: "empty or non-string content" };
@@ -1584,7 +1608,64 @@ Return ONLY the question text, nothing else.`,
       }
 
       _synthSucceeded = true;
+
+      // ── Task #834: tail-degradation cleanup + required-sections detector ──
+      // Long-context generations occasionally leave stop-token artifacts or
+      // dangling formatting at the very end of the synthesized answer.  Run
+      // a conservative trim before persisting so the user-facing output is
+      // clean.  Required-sections gap detection runs in the same boundary
+      // and emits an advisory `partial_output: true` flag (non-blocking).
+      let _834StopTokensStripped = 0;
+      let _834TrailingLinesRemoved = 0;
+      let _834BytesRemoved = 0;
+      let _834PartialOutput: import("./output-tail-cleanup").PartialOutputSignal | null = null;
+      try {
+        const tailMod = await import("./output-tail-cleanup");
+        const cleanup = tailMod.cleanupOutputTail(synthResult.synthesizedOutput);
+        if (cleanup.changed) {
+          synthResult.synthesizedOutput = cleanup.cleaned;
+          _834StopTokensStripped = cleanup.stopTokensStripped;
+          _834TrailingLinesRemoved = cleanup.trailingLinesRemoved;
+          _834BytesRemoved = cleanup.bytesRemoved;
+        }
+        const scan = tailMod.scanRequiredSections(
+          (synthOriginalInput as string | undefined) || "",
+          synthResult.synthesizedOutput,
+        );
+        _834PartialOutput = tailMod.buildPartialOutputSignal(scan);
+      } catch (cleanupErr) {
+        console.warn(
+          `[TASK834] Session ${sessionId}: tail-cleanup / required-sections scan failed (non-fatal):`,
+          cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr),
+        );
+      }
+
       await storage.updateSessionSynthesizedOutput(sessionId, synthResult.synthesizedOutput);
+      if (_834PartialOutput || _834BytesRemoved > 0) {
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          ...(_834PartialOutput ? { partialOutput: _834PartialOutput } : {}),
+          ...(_834BytesRemoved > 0 ? {
+            outputTailCleanup: {
+              stopTokensStripped: _834StopTokensStripped,
+              trailingLinesRemoved: _834TrailingLinesRemoved,
+              bytesRemoved: _834BytesRemoved,
+            },
+          } : {}),
+        }).catch((e: unknown) => console.warn(
+          `[TASK834] Session ${sessionId}: adaptiveIntelligence write failed:`,
+          e instanceof Error ? e.message : String(e),
+        ));
+        await storage.createAuditLog({
+          sessionId,
+          action: "output_tail_cleanup_applied",
+          details: {
+            stopTokensStripped: _834StopTokensStripped,
+            trailingLinesRemoved: _834TrailingLinesRemoved,
+            bytesRemoved: _834BytesRemoved,
+            partialOutput: _834PartialOutput,
+          },
+        }).catch(() => {});
+      }
       await storage.createAuditLog({
         sessionId,
         action: "final_synthesis_completed",
@@ -1596,6 +1677,8 @@ Return ONLY the question text, nothing else.`,
           synthesisModeUsed: synthResult.synthesisModeUsed,
           synthesisAttemptCount: synthResult.synthesisAttemptCount,
           synthesisFailureReason: synthResult.synthesisFailureReason,
+          tailCleanupBytesRemoved: _834BytesRemoved,
+          partialOutput: _834PartialOutput,
         },
       });
       await storage.createAuditLog({
@@ -2527,6 +2610,7 @@ Return ONLY the question text, nothing else.`,
     sessionId,
     synthesizedOutput: deliverySession?.synthesizedOutput,
     publicDecisionOutput: (deliveryAI.publicDecisionOutput as string) || null,
+    standardOutput: deliverySession?.standardOutput || null,
     userInput: userInput || undefined,
     routeProfile: (deliverySession?.routeProfile as string) || (deliveryAI.routeProfile as string) || null,
     integrityScore: resolverIntegrityScore,
@@ -4698,33 +4782,49 @@ async function advanceSessionInner(
         }
         if (!cognitionResult.state.session_valid) {
           const failReason = cognitionResult.state.failure_reason || "Deterministic cognition pipeline validation failed";
-          console.error(`[DETERMINISTIC-COGNITION] Session ${sessionId}: Session marked INVALID — ${failReason}`);
-          await logSessionEvent(sessionId, "deterministic_cognition_session_invalid", { failure_reason: failReason });
-          await writeCanonicalTerminalStatus({
-            sessionId,
-            reason: "hard_withhold",
-            inputs: { hasDeliverable: false, hardWithheld: true, certificationBlocked: false, infrastructureFailed: false },
-            storage,
-            phaseIndex: currentPhaseIndex,
-          });
-          await storage.createAuditLog({
-            sessionId,
-            action: "deterministic_cognition_hardlock",
-            details: {
+          // Task #825 Fix C — Distinguish infrastructure failures (JSON parse,
+          // timeout, network) from genuine cognitive-validation failures.
+          // Infrastructure errors in a pre-phase analysis tool must NOT destroy
+          // the whole session before phase_1 has had a chance to run.
+          const isInfrastructureFailure = classifyDeterministicCognitionFailure(failReason) === "infrastructure";
+          if (isInfrastructureFailure) {
+            console.warn(`[DETERMINISTIC-COGNITION] Session ${sessionId}: Pre-phase tool failed with infrastructure error — degrading gracefully (phase_1 will still run): ${failReason}`);
+            await logSessionEvent(sessionId, "deterministic_cognition_degraded", {
               failure_reason: failReason,
-              output_status: cognitionResult.state.output_status,
-              trust_level: cognitionResult.state.trust_state?.trust_level ?? "unknown",
-              step_log: cognitionResult.state.execution_step_log,
-            },
-          });
-          return {
-            success: false,
-            hardlocked: true,
-            hardlockReason: `Deterministic cognition enforcement: ${failReason}`,
-            sessionComplete: false,
-            nextPhaseIndex: currentPhaseIndex,
-            message: `Session hardlocked by deterministic cognition enforcement: ${failReason}`,
-          };
+              degradation_mode: "graceful_bypass",
+              reason: "Infrastructure failure in pre-phase cognition tool; main phase pipeline continues",
+              steps_completed: cognitionResult.state.execution_step_log,
+            }).catch(() => {});
+            // Fall through — do NOT hardlock. The main phase pipeline below will run phase_1.
+          } else {
+            console.error(`[DETERMINISTIC-COGNITION] Session ${sessionId}: Session marked INVALID — ${failReason}`);
+            await logSessionEvent(sessionId, "deterministic_cognition_session_invalid", { failure_reason: failReason });
+            await writeCanonicalTerminalStatus({
+              sessionId,
+              reason: "hard_withhold",
+              inputs: { hasDeliverable: false, hardWithheld: true, certificationBlocked: false, infrastructureFailed: false },
+              storage,
+              phaseIndex: currentPhaseIndex,
+            });
+            await storage.createAuditLog({
+              sessionId,
+              action: "deterministic_cognition_hardlock",
+              details: {
+                failure_reason: failReason,
+                output_status: cognitionResult.state.output_status,
+                trust_level: cognitionResult.state.trust_state?.trust_level ?? "unknown",
+                step_log: cognitionResult.state.execution_step_log,
+              },
+            });
+            return {
+              success: false,
+              hardlocked: true,
+              hardlockReason: `Deterministic cognition enforcement: ${failReason}`,
+              sessionComplete: false,
+              nextPhaseIndex: currentPhaseIndex,
+              message: `Session hardlocked by deterministic cognition enforcement: ${failReason}`,
+            };
+          }
         }
         console.log(`[DETERMINISTIC-COGNITION] Session ${sessionId}: Pipeline complete — status=${cognitionResult.state.output_status}, valid=${cognitionResult.state.session_valid}, trust=${cognitionResult.state.trust_state.trust_level}, selected=${cognitionResult.state.selection_state.selected_hypothesis_id}, multi=${cognitionResult.state.selection_state.forced_multi_outcome}`);
       } else {

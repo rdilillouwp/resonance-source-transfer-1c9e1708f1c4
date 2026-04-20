@@ -473,6 +473,105 @@ app.use((req, res, next) => {
     }
   })();
 
+  // ── Task #834: periodic finalization-stall watchdog ─────────────────────
+  // Sessions that crossed into the `finalizing` status but never reached
+  // their atomicFinalizeSession boundary (e.g., the finalize pipeline
+  // threw before the gated finalize was invoked) would otherwise sit in
+  // `finalizing` indefinitely until the next process restart.  This sweep
+  // re-runs the same recovery logic as the boot-time pass on a 2-minute
+  // cadence so stuck sessions self-heal within the soft window.
+  void (async () => {
+    await bindGate;
+    console.log("[BOOT-BG] starting: finalization-stall watchdog (Task #834)");
+    const { decideStuckFinalizationAction } = await import("./lib/runtime/output-tail-cleanup");
+    const sweep = async () => {
+      try {
+        const candidates = await storage.getSessionsByStatuses(["finalizing"]);
+        const now = Date.now();
+        for (const s of candidates) {
+          const updatedAtMs = s.updatedAt ? new Date(s.updatedAt).getTime() : 0;
+          const createdAtMs = s.createdAt ? new Date(s.createdAt).getTime() : 0;
+          const lastActivity = Math.max(updatedAtMs, createdAtMs);
+          if (lastActivity === 0) continue;
+          const decision = decideStuckFinalizationAction({
+            status: s.status,
+            synthesizedOutputPresent: !!(s.synthesizedOutput && s.synthesizedOutput.trim().length > 0),
+            msSinceLastActivity: now - lastActivity,
+          });
+          if (!decision.rescue) continue;
+          console.warn(`[FINALIZATION-WATCHDOG] Session ${s.id}: ${decision.action} — ${decision.reason}`);
+          if (decision.action === "atomic_finalize") {
+            try {
+              const finalizeResult = await storage.atomicFinalizeSession(
+                s.id,
+                s.currentPhaseIndex,
+                s.phaseRoute ?? undefined,
+              );
+              if (finalizeResult.success) {
+                try {
+                  const { applyFinalizationGate } = await import("./lib/runtime/finalization-gate");
+                  await applyFinalizationGate(s.id);
+                } catch (fgErr) {
+                  console.warn(`[FINALIZATION-WATCHDOG] Session ${s.id}: gate failed during rescue:`, fgErr);
+                }
+                await storage.createAuditLog({
+                  sessionId: s.id,
+                  action: "session_recovery_finalized",
+                  details: {
+                    previousStatus: "finalizing",
+                    trigger: "periodic_watchdog",
+                    msSinceLastActivity: now - lastActivity,
+                    recoveredAt: new Date().toISOString(),
+                  },
+                }).catch(() => {});
+              } else {
+                await storage.createAuditLog({
+                  sessionId: s.id,
+                  action: "session_recovery_failed",
+                  details: {
+                    previousStatus: "finalizing",
+                    trigger: "periodic_watchdog",
+                    reason: finalizeResult.reason || "atomicFinalizeSession returned !success",
+                    recoveredAt: new Date().toISOString(),
+                  },
+                }).catch(() => {});
+              }
+            } catch (rescueErr) {
+              console.error(`[FINALIZATION-WATCHDOG] Session ${s.id}: rescue threw:`, rescueErr);
+            }
+          } else if (decision.action === "force_failed") {
+            try {
+              await storage.updateSessionStatus(s.id, "failed", s.currentPhaseIndex);
+              await storage.updateSessionStandardError(
+                s.id,
+                `finalization_stall: stuck in finalizing for ${Math.round((now - lastActivity) / 1000)}s with no synthesized output`,
+              ).catch(() => {});
+              await storage.createAuditLog({
+                sessionId: s.id,
+                action: "session_recovery_failed",
+                details: {
+                  previousStatus: "finalizing",
+                  trigger: "periodic_watchdog",
+                  reason: "finalization_stall_no_synth",
+                  msSinceLastActivity: now - lastActivity,
+                  recoveredAt: new Date().toISOString(),
+                  severity: "critical",
+                },
+              }).catch(() => {});
+            } catch (forceErr) {
+              console.error(`[FINALIZATION-WATCHDOG] Session ${s.id}: force-failed threw:`, forceErr);
+            }
+          }
+        }
+      } catch (err) {
+        console.error("[FINALIZATION-WATCHDOG] sweep failed:", err);
+      }
+    };
+    // Initial sweep after 60s, then every 2 minutes.
+    setTimeout(() => { void sweep(); }, 60_000).unref?.();
+    setInterval(() => { void sweep(); }, 2 * 60_000).unref?.();
+  })();
+
   // Startup integrity scan: verify progressive state and baseline integrity for active sessions.
   // Targets running/finalizing sessions (primary) and recent completed sessions (baseline check).
   // Non-blocking; structured audit log warnings on each detected issue.

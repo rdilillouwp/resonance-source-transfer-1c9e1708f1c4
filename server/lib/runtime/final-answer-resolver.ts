@@ -73,12 +73,55 @@ export const FINAL_ANSWER_RESOLVER_VERSION = "v2";
 export type FinalPublicAnswerSource =
   | "canonical_synthesized_output"
   | "validated_public_decision_output"
+  | "provisional_baseline_fallback"
   | "withhold_message";
 
 export type ResolvedOutputStatus =
   | "delivered"
+  | "delivered_provisional"
   | "withheld"
   | "failed_structural";
+
+// Task #825 — Provisional baseline fallback contract.
+// When the certified synthesis path produces no deliverable (synthesizedOutput
+// and publicDecisionOutput are both absent/invalid) but the standard-AI
+// baseline DID produce substantive content, return the baseline with a
+// "Provisional — Not Certified" preamble instead of replacing real analysis
+// with the 371-char canned withhold. This preserves the certification floor
+// as a TRUST LABEL rather than a CONTENT-ERASER.
+//
+// Eligibility (ALL must hold):
+//   1. standardOutput is a string of at least PROVISIONAL_MIN_LENGTH chars
+//   2. routeProfile is not "decision_ethics_tradeoff" (those routes must
+//      strictly refuse — never fall back)
+//   3. standardOutput does not match a hard-fail / refusal sentinel
+//
+// The contract for genuinely refused prompts (out-of-scope, vacuous, ethics
+// gates) is preserved: their standardOutput is typically short or itself a
+// refusal, so the fallback won't trigger and the 371-char withhold remains.
+const PROVISIONAL_MIN_LENGTH = 1000;
+const PROVISIONAL_PREAMBLE = `## Provisional — Not Certified
+
+The deep-analysis pipeline did not produce a certified answer for this prompt. The content below is the standard-AI baseline result that ran in parallel — it is delivered here UNCERTIFIED so you can see what was generated, judge it yourself, and decide whether to re-run with a tighter prompt. No Confidence Seal applies.
+
+---
+
+`;
+
+function isBaselineEligibleForProvisionalFallback(
+  standardOutput: string | null | undefined,
+  routeProfile: string | null | undefined,
+): boolean {
+  if (!standardOutput || typeof standardOutput !== "string") return false;
+  const trimmed = standardOutput.trim();
+  if (trimmed.length < PROVISIONAL_MIN_LENGTH) return false;
+  if (routeProfile === "decision_ethics_tradeoff") return false;
+  // Reject if baseline is itself a known non-deliverable sentinel
+  if (containsNonDeliverableArtifact(trimmed) !== null) return false;
+  // Reject if baseline is itself the canned withhold
+  if (trimmed === PLAIN_LANGUAGE_WITHHOLD_MESSAGE.trim()) return false;
+  return true;
+}
 
 export interface FinalAnswerResolverResult {
   finalPublicAnswer: string;
@@ -248,6 +291,13 @@ export interface ResolveFinalPublicAnswerParams {
   sessionId?: number;
   synthesizedOutput?: string | null;
   publicDecisionOutput?: string | null;
+  /**
+   * Task #825 — raw standard-AI baseline for the same prompt. When the
+   * certified candidates fail, the resolver may fall back to this content
+   * with a "Provisional — Not Certified" preamble instead of returning the
+   * 371-char canned withhold. Pass null/undefined to disable the fallback.
+   */
+  standardOutput?: string | null;
   userInput?: string;
   routeProfile?: string | null;
   isLegacyContext?: boolean;
@@ -263,6 +313,7 @@ export function resolveFinalPublicAnswer(
     sessionId,
     synthesizedOutput,
     publicDecisionOutput,
+    standardOutput,
     userInput = "",
     routeProfile,
     isLegacyContext = false,
@@ -270,6 +321,37 @@ export function resolveFinalPublicAnswer(
     passedPhaseCount,
     totalRoutePhases,
   } = params;
+
+  // Task #825 — provisional baseline fallback helper. Returns a delivered
+  // result when eligible; null otherwise.
+  function tryProvisionalFallback(reason: string): FinalAnswerResolverResult | null {
+    if (!isBaselineEligibleForProvisionalFallback(standardOutput, routeProfile)) return null;
+    const baselineText = (standardOutput as string).trim();
+    const wrapped = PROVISIONAL_PREAMBLE + baselineText;
+    _sourceDistribution.provisional_baseline_fallback++;
+    emitResolverEvent("FINAL_PUBLIC_ANSWER_RESOLVED", {
+      sessionId,
+      chosenSource: "provisional_baseline_fallback",
+      resolvedOutputStatus: "delivered_provisional",
+      resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
+      routeProfile,
+      isLegacyContext,
+      reason,
+      baselineLength: baselineText.length,
+    });
+    const artifact = tagArtifact(wrapped, "user_final_answer", "provisional_baseline_fallback");
+    return {
+      finalPublicAnswer: wrapped,
+      finalPublicAnswerSource: "provisional_baseline_fallback",
+      finalPublicAnswerClass: "user_final_answer",
+      resolvedOutputStatus: "delivered_provisional",
+      selectedArtifact: artifact,
+      resolverReasons: [`provisional_baseline_fallback: ${reason}`],
+      resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
+      candidatesEvaluated: 0,
+      candidatesRejected: 0,
+    };
+  }
 
   // ── TASK #672: HARD WITHHOLD GATE (phase + integrity) ─────────────────────
   // Unconditional check before any candidate evaluation. Covers both FAILED_PHASE_GATE
@@ -284,6 +366,15 @@ export function resolveFinalPublicAnswer(
       integrityScore: integrityScore ?? 100,
     });
     if (hardGateState.isHardWithheld) {
+      // Task #825 — Hard-withhold precedence is preserved. The provisional
+      // baseline fallback is INTENTIONALLY NOT invoked here: when the
+      // hard-withhold gate fires (FAILED_PHASE_GATE / FAILED_INTEGRITY_GATE),
+      // the system has decided to withhold and that decision must not be
+      // bypassed by delivering uncertified baseline content. The fallback only
+      // runs at end-of-resolver below, after the hard-withhold gate has been
+      // cleared and only when the candidate-evaluation loop has rejected
+      // every certified candidate for non-policy reasons (e.g. canonical
+      // shell parse failure on a structurally healthy session).
       _withheldTotal++;
       _sourceDistribution.withhold_message++;
       emitResolverEvent("FINAL_PUBLIC_ANSWER_RESOLVED", {
@@ -448,6 +539,18 @@ export function resolveFinalPublicAnswer(
       } catch {
         rejectCandidate("publicDecisionOutput", "gate check threw exception");
       }
+    }
+  }
+
+  // Task #825 — try provisional baseline fallback before falling through to withhold.
+  {
+    const fallback = tryProvisionalFallback("end_of_resolver:no_certified_candidate");
+    if (fallback) {
+      // Preserve candidate-evaluation diagnostics in the fallback's reasons.
+      fallback.candidatesEvaluated = candidatesEvaluated;
+      fallback.candidatesRejected = candidatesRejected;
+      fallback.resolverReasons = [...resolverReasons, ...fallback.resolverReasons];
+      return fallback;
     }
   }
 

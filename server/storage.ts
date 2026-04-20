@@ -916,12 +916,24 @@ export class DatabaseStorage implements IStorage {
   async updateSessionStatus(id: number, status: string, phaseIndex?: number, adminOverride: boolean = false, expectedStatus?: string): Promise<Session> {
     return retryQuery(async () => {
       // Single source of truth: tests/contracts/canonical-state-machine.test.ts pins this.
-      const isTerminalTransition = PROTECTED_TERMINAL_STATUSES.has(status as any);
+      // Task #834: completed_with_errors is semantically a terminal status (per the
+      // canonical-combination matrix in shared/session-state-machine.ts) but is not
+      // in PROTECTED_TERMINAL_STATUSES because it MAY be overwritten (e.g. by a
+      // subsequent "failed"). We still need to auto-fill finalStatus/outputStatus
+      // for it, otherwise assertCanonicalCombination below rejects the write.
+      const isTerminalTransition = PROTECTED_TERMINAL_STATUSES.has(status as any) || status === "completed_with_errors";
 
       let terminalFields: Record<string, unknown> = {};
       if (isTerminalTransition) {
         const statusToFinalization: Record<string, { outputStatus: string; finalStatus: string; failureReason: string }> = {
           "failed": { outputStatus: "failed", finalStatus: "failed", failureReason: "Session failed" },
+          // Task #834: completed_with_errors auto-fill. Without this, direct
+          // callers in routes.ts (5 sites: partial-synth-on-abort, partial-synth-on-timeout,
+          // coreFailed loop end, validator exhaustion route, validator exhaustion safety)
+          // were rejected by the canonical combination matrix because they only set
+          // status. Auto-filling here mirrors the pattern used for "failed"/"hardlocked"
+          // and resolves the "stuck in finalizing" symptom observed in session 9908.
+          "completed_with_errors": { outputStatus: "degraded", finalStatus: "degraded", failureReason: "Session completed with errors" },
           "hardlocked": { outputStatus: "hardlocked", finalStatus: "hardlocked", failureReason: "Session hardlocked due to integrity violation" },
           "hardlocked_reviewable": { outputStatus: "hardlocked", finalStatus: "hardlocked", failureReason: "Session hardlocked (reviewable)" },
           // knowledge_gap is a deliberate ADES enforcement withhold — NOT a failure.
