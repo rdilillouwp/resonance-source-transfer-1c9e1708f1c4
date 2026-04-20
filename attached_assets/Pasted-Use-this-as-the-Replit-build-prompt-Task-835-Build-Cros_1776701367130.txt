@@ -1,0 +1,445 @@
+Use this as the Replit build prompt.
+
+Task #835 — Build Cross-Phase Contradiction Referee Layer
+You are working inside the existing RESONANCE codebase.
+Your job is to implement a new runtime subsystem that makes the code match the continuation patent draft’s claimed six-rule cross-phase contradiction engine.
+This is not a greenfield feature. It must be integrated into the current runtime, gate, certificate, audit, and admin surfaces without breaking existing clean sessions.
+Read first and treat as authoritative:
+- patent/continuation/refinements/R1_tone_codes_and_contradiction_rules.md
+- server/lib/runtime/delivery-gate.ts
+- server/lib/runtime/phase-controller.ts
+- server/lib/runtime/ades-containment.ts
+- server/lib/runtime/ades-constants.ts
+- server/lib/runtime/constraint-selection-engine.ts
+- server/lib/runtime/decision-certificate-generator.ts
+- server/lib/runtime/certificate-generator.ts
+- server/lib/runtime/confidence-evaluator.ts
+- server/lib/runtime/phase-classification.ts
+- server/lib/runtime/phase-dependency-map.ts
+- server/lib/runtime/audit-logger.ts
+- server/lib/runtime/route-audit-logger.ts
+- server/lib/runtime/symbol-extractor.ts
+- server/lib/runtime/shielded-mapper.ts
+Goal
+Implement a single Cross-Phase Contradiction Referee Layer that runs after the final analytical phase completes and before the existing delivery gate fires.
+It must evaluate six rules together against one frozen session snapshot:
+- R1 tier_assertion_mismatch
+- R2 constraint_inversion
+- R3 tonal_register_drift
+- R4 phase_family_contamination
+- R5 confidence_floor_violation
+- R6 certificate_precondition_violation
+The referee layer must not replace ADES. It is additive and separate. ADES remains the intra-decision contradiction scanner. This new subsystem is cross-phase only.
+Non-negotiable behavior
+1. Evaluation point
+Insert the new referee pass after the final analytical phase and before delivery/certificate generation.
+The existing delivery gate must consume referee results. The gate does not generate them.
+2. Frozen snapshot semantics
+All six rules must evaluate against a single immutable CrossPhaseEvaluationContext captured once after the final analytical phase completes.
+Do not allow some rules to read pre-repair state and others to read post-repair state.
+If a repair occurs, create a second new frozen snapshot for the repair re-check. Keep both snapshots auditable.
+3. Severity model
+Blocking rules:
+- R1
+- R2
+- R5
+- R6
+Repairable rules:
+- R3
+- R4
+4. Repair model
+If one or more repairable rules trip on the same phase, re-execute that affected phase exactly once with stricter prompting.
+Do not perform one retry per rule. Group repair by affected phase.
+After repair, re-evaluate the triggered repairable rules against a new frozen snapshot.
+If any repaired rule still trips, escalate it to blocking.
+Hard limit: maximum one cross-phase repair cycle per affected phase per session.
+5. IDM exception
+R5 must honor the existing IDM activation exception.
+If IDM is active for the session, R5 may be logged as detected/advisory but must not block delivery.
+6. Held delivery behavior
+If a blocking rule trips, or a repairable rule escalates after the single retry:
+- recommendation delivery is withheld
+- no certificate is issued
+- an existing certificate skip code is extended with a new cross-phase contradiction skip category
+- the user sees a held-output message
+- the audit log records the event
+- admin summary metrics increment
+7. Backward compatibility
+Sessions with no contradictions must deliver identically to current behavior:
+- same recommendation
+- same certificate behavior
+- same output shape
+- same timing within normal noise
+Architectural constraints
+- Use existing audit infrastructure only:
+  - server/lib/runtime/audit-logger.ts
+  - server/lib/runtime/route-audit-logger.ts
+- Do not create a parallel logger.
+- Use existing phase-family taxonomy. Do not duplicate it.
+- Use existing confidence-floor configuration. Do not duplicate it.
+- Extend existing certificate skip enumeration. Do not replace it.
+- R3 tone-source access must sit behind one seam so a future dedicated tone classifier can replace the current placeholder without touching rule logic.
+- The referee engine must not directly mutate DecisionState or invent alternate delivery semantics.
+- The referee engine may:
+  - read frozen session context
+  - request one targeted phase re-execution
+  - return structured firings/dispositions to downstream consumers
+- It may not silently rewrite arbitrary runtime state.
+Implementation requirements
+A. Create a dedicated subsystem
+Add a new runtime module, name it clearly, for example:
+- server/lib/runtime/cross-phase-contradiction-referee.ts
+If needed, add small supporting files for types/utilities, but keep the feature cohesive and easy to audit.
+B. Define the core types
+Create a strict TypeScript contract for:
+- CrossPhaseRuleId
+- CrossPhaseRuleSeverity
+- CrossPhaseRuleDisposition
+- CrossPhaseRuleEvidence
+- CrossPhaseRuleFiring
+- CrossPhaseEvaluationContext
+- CrossPhaseEvaluationResult
+- ToneSignalProvider interface
+Required semantics:
+type CrossPhaseRuleId =
+  | "R1_TIER_ASSERTION_MISMATCH"
+  | "R2_CONSTRAINT_INVERSION"
+  | "R3_TONAL_REGISTER_DRIFT"
+  | "R4_PHASE_FAMILY_CONTAMINATION"
+  | "R5_CONFIDENCE_FLOOR_VIOLATION"
+  | "R6_CERTIFICATE_PRECONDITION_VIOLATION";
+type CrossPhaseRuleSeverity = "blocking" | "repairable" | "advisory";
+type CrossPhaseRuleDisposition =
+  | "detected"
+  | "repaired"
+  | "escalated"
+  | "blocked"
+  | "superseded"
+  | "ignored_by_exception";
+Each firing must record at minimum:
+- ruleId
+- severity
+- disposition
+- involvedPhaseIds
+- affectedPhaseId if applicable
+- matchedEvidence in plain language plus machine-readable fields
+- snapshotHash
+- detectedAt
+- repairAttempted boolean
+- postRepairResult if repair was attempted
+C. Evaluation order
+Evaluate rules in this fixed order:
+1. R6
+2. R1
+3. R2
+4. R5
+5. R3
+6. R4
+Keep this deterministic.
+D. Implement the frozen snapshot
+Build a CrossPhaseEvaluationContext from the completed session that contains at minimum:
+- session id
+- route or analysis type if relevant
+- final phase outputs
+- authoritative classification/tier assignment
+- dominant constraint output from the constraint-selection engine
+- recommendation / final proposed action
+- per-phase family assignment
+- per-phase reported confidence
+- configured confidence floors
+- IDM activation state
+- certificate-required field state
+- tone input signal
+- tone output signal
+- timestamp
+- snapshot hash
+The snapshot hash should change if relevant phase outputs change after repair.
+E. Implement the six rules
+R1 — tier_assertion_mismatch
+Purpose:
+Detect downstream phase assertions that contradict the authoritative assigned tier from the classification phase.
+Requirements:
+- Identify the canonical authoritative tier source from phase-classification.ts.
+- Identify which phases are allowed to assert tier values.
+- Compare asserted tier values against the authoritative assigned tier.
+- Only treat explicit normalized tier assertions as mismatches; do not naively string-match random prose.
+- Evidence must include:
+  - authoritative tier
+  - asserting phase id
+  - asserted tier
+  - short plain-language explanation
+R2 — constraint_inversion
+Purpose:
+Detect when the final recommendation contradicts the dominant constraint selected earlier, including time-extended effects.
+Requirements:
+- Reuse the existing constraint-selection engine output. Do not invent a second constraint selector.
+- Normalize dominant constraint into one of:
+  - numeric_cap
+  - forbidden_action
+  - required_action
+  - bounded_range
+  - qualitative_guardrail
+- Normalize recommendation effect window into one of:
+  - immediate
+  - monthly
+  - annual
+  - multi_period
+- Implement a reusable comparator/projection layer.
+- For numeric constraints and multi-period recommendations, model time-extended violation where data exists.
+- Include the Lodge at West Oaks year-3 escalator case path explicitly through generic comparator logic, not a one-off hardcode.
+- Evidence must include:
+  - dominant constraint in user terms
+  - recommendation in user terms
+  - projection math or logical path
+  - exact reason it violates the constraint
+R3 — tonal_register_drift
+Purpose:
+Detect when output tone drifts away from the input tone.
+Requirements:
+- Do not build the future tone classifier here.
+- Create a ToneSignalProvider seam now.
+- First implementation must use the existing shielded-mapper / symbol-derived tonal signal as placeholder.
+- Compare normalized input tone signal vs output tone signal.
+- Return repairable firing when drift exceeds threshold.
+- Evidence must include:
+  - source tone signal
+  - output tone signal
+  - mismatch explanation in plain language
+R4 — phase_family_contamination
+Purpose:
+Detect when a phase output contains markers characteristic of a different phase family than the one assigned.
+Requirements:
+- Use the existing phase-family taxonomy and markers if already present.
+- If taxonomy is conceptual only, create a single machine-readable registry sourced from the canonical taxonomy location. Do not duplicate scattered lists.
+- Compare assigned family vs observed family markers in output.
+- Return repairable firing when contamination threshold is crossed.
+- Evidence must include:
+  - assigned family
+  - contaminating family
+  - observed markers
+  - explanation
+R5 — confidence_floor_violation
+Purpose:
+Detect when a phase’s reported confidence falls below its configured floor.
+Requirements:
+- Use the existing confidence evaluator / configured floors.
+- Be explicit whether you are using normalized final confidence. Prefer the canonical normalized confidence source already used by the runtime.
+- Compare each relevant phase confidence to its configured floor.
+- If IDM is active, do not block. Mark disposition as ignored_by_exception or advisory, but still log the event.
+- Evidence must include:
+  - phase id
+  - reported confidence
+  - required floor
+  - IDM state
+  - explanation
+R6 — certificate_precondition_violation
+Purpose:
+Detect missing or malformed certificate-required fields before certificate generation runs.
+Requirements:
+- Read the existing certificate generation requirements from decision-certificate-generator.ts and certificate-generator.ts.
+- Build an explicit validator table, field by field.
+- “Well formed” must mean validator-backed, not merely non-empty.
+- Return blocking firing if certificate-required fields are missing or malformed.
+- Evidence must include:
+  - missing/malformed field names
+  - validation failure reason
+  - explanation that certificate generation preconditions are not satisfied
+F. Disposition semantics
+Support all of these:
+- detected: rule tripped during evaluation
+- repaired: repairable rule tripped, targeted phase rerun once, rule cleared
+- escalated: repairable rule tripped again after the one allowed retry
+- blocked: blocking rule caused hold
+- superseded: rule also detected but was not dispositive because another blocker already determined hold
+- ignored_by_exception: detected but neutralized by an existing exception such as IDM
+Make sure multiple firings can coexist in one session and that one can be dispositive while others are superseded.
+G. Delivery-gate integration
+Update the pre-delivery pipeline so:
+- final analytical phase completes
+- cross-phase contradiction referee runs
+- result is handed to delivery-gate.ts
+- delivery gate withholds delivery when any dispositive blocking firing exists
+- certificate path sees the hold and records the skip code
+- no certificate artifact is issued on held sessions
+Do not bury rule logic inside the gate. The gate should consume a structured result object.
+H. Certificate skip code
+Extend the existing certificate skip enumeration with one categorical skip code for this subsystem, for example:
+- CROSS_PHASE_CONTRADICTION_WITHHOLD
+Do not create one skip enum per rule.
+Rule-specific detail belongs in audit metadata, not in terminal skip category sprawl.
+I. Repair execution flow
+Implement a targeted stricter re-execution path for repairable rules.
+Rules:
+- only affected phase(s) may be rerun
+- one rerun maximum per affected phase per session
+- if R3 and R4 both trip on the same phase, rerun once with merged stricter instructions
+- after rerun, regenerate a fresh frozen snapshot
+- re-check only the repairable rules that triggered for that affected phase
+- if still tripped, escalate to blocking
+- do not allow cascading unlimited repair cycles
+Keep the stricter prompt minimal and auditable.
+Example intent:
+- restate assigned phase family
+- restate tone preservation requirement
+- tell the phase to regenerate without crossing family boundaries or tonal drift
+Do not change unrelated system prompts.
+J. Held-output message renderer
+Build a dedicated renderer for held output messages.
+It must work for:
+- R1
+- R2
+- R5
+- R6
+- escalated R3
+- escalated R4
+Required output structure:
+- Header:
+  Held — recommendation not delivered
+- Plain-English summary paragraph:
+  Explain what the user said vs what the engine was about to say, using user terms
+  Do not use rule IDs in this paragraph
+- “What tripped” line:
+  Must name the rule ID and the involved phases
+- Evidence section:
+  1–3 short plain-language evidence items
+- Next steps:
+  2–3 concrete user options appropriate to the rule
+- Footer:
+  Certificate withheld + skip code
+Create a stable renderer contract, for example:
+type HeldOutputMessage = {
+  header: string;
+  plainEnglishSummary: string;
+  whatTrippedLine: string;
+  evidenceBullets: string[];
+  nextSteps: string[];
+  footer: string;
+};
+This renderer must not emit vague generic refusal language.
+For R2 specifically, next steps should adapt to the contradiction:
+- renegotiate
+- loosen the ceiling
+- change timeframe assumptions
+- walk away
+or similarly grounded options based on the actual violated constraint.
+K. Audit logging
+Use existing audit logging infra only.
+Every firing must emit a structured audit entry containing:
+- rule id
+- severity
+- disposition
+- involved phase ids
+- affected phase id if any
+- matched evidence
+- snapshot hash
+- detected timestamp
+- repair attempted boolean
+- post-repair result if applicable
+- dispositive boolean
+- skip code if hold occurred
+If multiple rules fire, preserve them all.
+Also record which one actually drove the hold.
+L. Admin executive summary metrics
+Add per-rule metrics to the existing admin executive summary surface:
+- total detected
+- total repaired
+- total escalated
+- total blocked
+- total ignored_by_exception
+Show breakdown per rule over time using the existing summary plumbing.
+Do not create a separate admin app.
+M. Backward-compatible public behavior
+For unaffected sessions:
+- no change to visible output
+- no change to recommendation text
+- no change to certificate issuance
+- no change to stable happy-path semantics
+For held sessions:
+- output must show the new held-output message instead of a recommendation
+- certificate must be withheld
+- skip code must be recorded
+N. Tests
+Write comprehensive tests.
+Unit tests per rule:
+- R1 trip
+- R1 no-trip
+- R2 immediate contradiction
+- R2 projected multi-period contradiction
+- R2 no-trip
+- R3 drift trip
+- R3 repaired clear
+- R3 escalated
+- R4 contamination trip
+- R4 repaired clear
+- R4 escalated
+- R5 below floor blocks when IDM inactive
+- R5 detected but non-blocking when IDM active
+- R6 missing fields
+- R6 malformed fields
+- R6 no-trip
+Integration tests:
+1. Lodge at West Oaks scenario
+- Re-run the scenario from Task #825
+- Assert R2 trips
+- Assert held delivery
+- Assert plain-English held message explains the monthly ceiling vs year-3 escalator conflict
+- Assert no certificate
+- Assert skip code recorded
+2. Clean unaffected session
+- Assert same delivery as before
+- Assert same certificate behavior
+- Assert no contradiction hold
+3. Multiple simultaneous firings
+- Example: R2 blocking + R3 repairable
+- Assert blocking hold occurs
+- Assert R3 does not trigger pointless extra retries once a dispositive blocker already determines hold, unless your implementation evaluates repairables before finalizing and does so deterministically
+- Preserve all audit records
+4. Shared-phase repair
+- R3 and R4 trip on same phase
+- Assert exactly one rerun of that phase
+- Assert both are re-evaluated from the fresh snapshot
+5. IDM exception
+- Low confidence session with IDM active
+- Assert R5 logged but does not block
+6. Certificate suppression
+- Held session produces no certificate artifact and records the new skip code
+7. Admin metrics rollup
+- Rule counts increment correctly across detected / repaired / escalated / blocked / ignored_by_exception
+O. Code quality requirements
+- TypeScript only
+- Strict typing, no any unless absolutely unavoidable
+- Reuse existing runtime abstractions where sensible
+- Keep pure rule evaluators as pure functions where possible
+- Keep side effects centralized at orchestration points
+- Add comments only where they clarify architecture or tricky reasoning
+- Do not leave TODO placeholders
+- Do not fake passing tests
+P. Deliverables
+When done, provide:
+1. concise summary of architecture added
+2. exact files created
+3. exact files modified
+4. explanation of evaluation flow
+5. explanation of repair flow
+6. explanation of held-output rendering
+7. explanation of audit/admin metrics integration
+8. test list with pass/fail status
+9. note any assumptions made where the existing codebase lacked a machine-readable source
+Important implementation guidance
+- Prefer one orchestrator plus pure rule functions.
+- Keep R3’s tone signal behind a seam from day one.
+- Keep R2 generic enough to support future projected-constraint cases.
+- Keep the referee separate from ADES.
+- Make the system easy to defend in an audit: deterministic, bounded, logged, and explainable.
+- Do not simplify away the hard parts.
+Success condition
+At the end of this task, the codebase must truly contain a working cross-phase contradiction referee layer that:
+- evaluates all six rules together
+- can hold or repair before delivery
+- withholds certificates when contradicted
+- logs every firing
+- surfaces admin metrics
+- preserves clean-session behavior unchanged
+- and closes the “NEW MATTER — NO PRODUCTION CORRELATE” gap with real production code.
+
+If you want, I can also turn this into a second prompt that is even more aggressive and audit-oriented, with “do not stop until tests pass / show diffs / show final files” language baked in.

@@ -1,0 +1,227 @@
+This is much better scoped than the earlier combined task. Splitting the real classifier into its own build task is the right move because it turns the tone piece from “seam + placeholder” into a concrete production artifact with its own determinism, routing, logging, and tests.
+
+My honest take: #836 is strong, but it still needs a few hardening edits so Replit does not quietly over-simplify the classifier or wire it into the wrong places.
+
+The biggest strengths first:
+
+* It clearly separates classifier implementation from referee orchestration
+* It explicitly forbids LLM classification
+* It defines a fixed enum, deterministic precedence, and single seam
+* It forces reuse of existing audit, phase weighting, ADES, and packaging plumbing
+* It includes the most important behavioral proof: neutral vs emotional phrasing should change delivery tone, not core reasoning
+
+That said, I would tighten five areas.
+
+1. Make “exactly one tone code” operational, not just aspirational
+
+Right now the task says exactly one code must be returned, which is good, but Replit could still build sloppy overlapping logic and rely on precedence alone without exposing why a label won.
+
+Add a requirement like this:
+
+The classifier must return:
+
+* toneCode
+* matchedSignals
+* dominantSignals
+* suppressedCompetingSignals
+* decisionPath
+
+Where decisionPath records which higher-precedence rule won and which lower-precedence candidates were intentionally bypassed.
+
+That matters for auditability. Otherwise you’ll know the label, but not whether it won because of a true match or because everything else was poorly implemented.
+
+2. Tighten the precedence contract so it cannot be interpreted loosely
+
+Your current precedence order is good:
+TC5 → TC8 → TC2 → TC6 → TC4 → TC3 → TC7 → TC1
+
+But I would explicitly state:
+
+Precedence is terminal, not weighted.
+Once a tone code matches at a higher-priority level, no lower-priority bucket may replace it.
+Lower-priority matches may be recorded as secondary signals for audit only.
+
+Without that sentence, Replit may invent a scoring blend system even though you asked for deterministic behavior.
+
+3. Clarify TC7 so it does not swallow too much of the space
+
+TC7 analytic_decisional is currently the easiest bucket to overfire. If implemented lazily, almost every serious question becomes TC7.
+
+I would strengthen TC7 with something like:
+
+TC7 requires at least one of:
+
+* named alternatives or explicit option comparison
+* explicit decision framing (“which should I choose”, “best move”, “worth it”, “should I”)
+* explicit constraints or tradeoffs
+* explicit consequence references across options
+
+A mere request for analysis without alternatives, constraints, or tradeoff framing is not sufficient by itself for TC7.
+
+That prevents “explain this system” or “summarize this document” from getting shoved into analytic-decisional just because it sounds serious.
+
+4. Clarify TC4 so emotion is real, not just first-person language
+
+Right now TC4 says first-person affective verbs, intensifiers, emotionally loaded adjectives at density threshold. Good, but this can still be misbuilt as “contains I + stressed = emotional.”
+
+I would add:
+
+TC4 should require affective content that is subject-linked or stake-linked, not merely expressive style.
+For example:
+
+* “I’m losing sleep over this” → TC4
+* “I really need a summary” → not automatically TC4
+
+Intensifiers alone are insufficient unless paired with affective or emotionally loaded content.
+
+That keeps TC4 from overfiring on emphatic but non-emotional users.
+
+5. Force lexicon centralization and normalization harder
+
+You already say lexicons must live in one place. Good. I would make that more concrete:
+
+Create one canonical tone-lexicon module with exported sets/maps for:
+
+* affective markers
+* hedging tokens
+* directive modals
+* generative verbs
+* adversarial phrases
+* meta-system references
+* analytic/decision markers
+
+All detectors must consume those shared exports.
+No inline word lists in detector functions or test files except fixture-local examples.
+
+That will prevent drift and scattered duplicates.
+
+⸻
+
+The most important missing piece: define the classifier result shape more tightly
+
+Right now you say “confidence or fallback flag.” I would not use the word confidence unless you mean deterministic confidence bands, because Replit may turn that into pseudo-probabilistic nonsense.
+
+I would replace it with:
+
+type ToneCode =
+  | "TC1"
+  | "TC2"
+  | "TC3"
+  | "TC4"
+  | "TC5"
+  | "TC6"
+  | "TC7"
+  | "TC8";
+type ToneClassificationResult = {
+  toneCode: ToneCode;
+  matchedSignals: {
+    lexicalHits: Record<string, string[]>;
+    structuralMarkers: string[];
+    densityMetrics: Record<string, number>;
+    booleanFlags: Record<string, boolean>;
+  };
+  dominantSignals: string[];
+  suppressedCompetingSignals: string[];
+  decisionPath: string[];
+  thresholdSnapshot: {
+    affectiveMarkerDensityPerWords: number;
+    affectiveDensityThreshold: number;
+  };
+  fallbackUsed: boolean;
+};
+
+This is much safer than “confidence,” and it gives you strong auditability.
+
+⸻
+
+I would also strengthen the wiring language
+
+This line is good:
+
+Wire downstream effects through existing seams
+
+But I would sharpen it because this is where builds often go off the rails:
+
+Add these explicit constraints:
+
+* The classifier must run once at session ingress and its result must be stored and reused downstream unless a specific rule intentionally reclassifies new text
+* Phase weighting changes must be implemented as delta adjustments to existing weighting inputs, not as replacement route logic
+* Packaging-family selection for TC2/TC6 must choose among existing variants only
+* TC5 must invoke existing ADES adversarial handling, not duplicate adversarial checks in the classifier
+
+That prevents the classifier from becoming a shadow router.
+
+⸻
+
+The admin metrics section should be slightly stronger
+
+Right now:
+
+Admin executive summary shows tone-code distribution
+
+Good, but I would add:
+
+Show:
+
+* total count per tone code
+* percentage share per tone code
+* optional trend over time if the current summary surface already supports time bucketing
+
+Do not create a separate admin dashboard.
+
+This makes the output more useful without changing scope.
+
+⸻
+
+The tests are good, but I’d add three more
+
+You already have good coverage. I’d add:
+
+1. Precedence collision test
+
+A fixture that contains signals for TC8 + TC4 + TC7 and proves TC8 wins deterministically.
+
+2. Lexicon regression test
+
+A test that ensures detector functions draw from the shared lexicon exports, not hidden inline lists. Even a lightweight import-shape test helps.
+
+3. Packaging/weighting non-interference test
+
+A session classified as TC2 or TC6 changes packaging family, but not the underlying analytical reasoning path beyond intended weighting/packaging effects.
+
+That last one is important because you do not want tone code to alter substantive reasoning accidentally.
+
+⸻
+
+The one architectural sentence I would absolutely add
+
+This is the most important addition I’d make:
+
+The tone classifier is a routing and packaging signal, not a reasoning override.
+It may influence weighting, packaging-family selection, adversarial handling, and delivery style, but it must not directly alter the substantive decision logic or recommendation criteria.
+
+That one sentence protects the whole feature from being misused.
+
+⸻
+
+Bottom line
+
+I think #836 is solid and worth implementing.
+To make it harder to misbuild, I would add:
+
+* explicit terminal precedence semantics
+* stronger TC4 and TC7 boundaries
+* a stricter result type
+* stronger ingress/wiring rules
+* a “routing signal, not reasoning override” constraint
+* 2–3 additional tests for precedence and non-interference
+
+Suggested improved title
+
+I’d actually rename it slightly to:
+
+#836 — Deterministic Tone-Code Classifier (TC1–TC8)
+
+That puts the key implementation property right in the title.
+
+If you want, I can rewrite the full task in tightened “Done looks like / Steps / Constraints / Tests” form so it’s ready to drop straight into Replit or your task tracker.
