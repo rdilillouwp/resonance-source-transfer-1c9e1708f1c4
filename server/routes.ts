@@ -4356,70 +4356,8 @@ export async function registerRoutes(
     name: "finalization-rescue-watchdog",
     intervalMs: 60 * 1000,
     task: async () => {
-      try {
-        const finalizingSessions = await storage.getSessionsByStatuses(["finalizing"]);
-        if (finalizingSessions.length === 0) return;
-
-        const now = Date.now();
-        const STALE_THRESHOLD_MS = 5 * 60 * 1000;
-
-        for (const s of finalizingSessions) {
-          const ageMs = now - new Date(s.updatedAt).getTime();
-          if (ageMs < STALE_THRESHOLD_MS) continue;
-
-          // Only rescue when the synthesized output is actually present.
-          // Without it, atomicFinalizeSession will (correctly) downgrade
-          // to failed; the periodic worker should not race that path —
-          // leave such cases to the broader stuck-session-watchdog so the
-          // failure cause is recorded once with full diagnostic context.
-          const hasSynth = !!(s.synthesizedOutput && s.synthesizedOutput.trim().length > 0);
-          if (!hasSynth) continue;
-
-          try {
-            const finalizeResult = await storage.atomicFinalizeSession(
-              s.id,
-              s.currentPhaseIndex ?? 0,
-              s.phaseRoute ?? undefined,
-            );
-            if (finalizeResult.success) {
-              try {
-                const { applyFinalizationGate } = await import("./lib/runtime/finalization-gate");
-                await applyFinalizationGate(s.id);
-              } catch (gateErr) {
-                console.warn(
-                  `[FINALIZATION-RESCUE] Session ${s.id}: finalization gate failed during rescue:`,
-                  gateErr instanceof Error ? gateErr.message : String(gateErr),
-                );
-              }
-              await storage.createAuditLog({
-                sessionId: s.id,
-                action: "finalization_rescue_completed",
-                details: {
-                  ageMinutes: Math.round(ageMs / 60000),
-                  recoveredAt: new Date().toISOString(),
-                  source: "finalization-rescue-watchdog",
-                },
-              }).catch(() => {});
-              console.log(
-                `[FINALIZATION-RESCUE] Session ${s.id}: rescued from finalizing after ${Math.round(ageMs / 60000)} min — atomically marked completed`,
-              );
-            }
-            // Non-success returns from atomicFinalizeSession are self-handling
-            // (the function writes failed/degraded internally); no extra audit
-            // log here to avoid double-writing on the next tick.
-          } catch (err) {
-            console.error(
-              `[FINALIZATION-RESCUE] Session ${s.id}: atomicFinalizeSession threw:`,
-              err instanceof Error ? err.message : String(err),
-            );
-          }
-        }
-      } catch (err) {
-        console.error(
-          "[FINALIZATION-RESCUE] worker tick failed:",
-          err instanceof Error ? err.message : String(err),
-        );
-      }
+      const { runFinalizationRescueTick } = await import("./lib/runtime/finalization-rescue");
+      await runFinalizationRescueTick();
     },
   }));
 
