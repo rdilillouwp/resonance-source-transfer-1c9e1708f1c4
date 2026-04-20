@@ -4,6 +4,7 @@ dist
 server/public
 vite.config.ts.*
 *.tar.gz
+!exports/RESONANCE_patent_package.tar.gz
 cookiejar
 session_856_results.txt
 resonance-protocol.tar.gz
