@@ -4,18 +4,21 @@
 **Parent disclosure anchors:** `patent/specification/specification.txt` §5.3.6 (Decision Space Contradiction Scanner, lines 774–793) and §5.11.4 (Symbolic and Tonal Analysis Layers, lines 1377–1383).
 **Filing classification:** CIP for the codified enumeration and the new contradiction rules; continuation for material that merely re-states what is already in the parent §5.3.6 / §5.11.4. See `STRATEGY_MEMO.md` §3 R1.a–R1.d.
 
-## Inventor Verification Log (R1)
+## Production Verification Log (R1)
 
-The values in this file are the inventor-supplied operative content for the continuation/CIP. Status of each inventor-set value is recorded below; values are treated as final unless the inventor supersedes a row before signing the continuation declaration. No `[INVENTOR CONFIRM]` gates appear inline in the operative text below; any future revision must be made by editing the corresponding row here and then propagating the change into the operative sections.
+The original draft of this refinement carried `[INVENTOR CONFIRM]` markers for every operative value. Per task #827 each marker has been resolved by direct inspection of the production codebase. The status column records whether the proposed continuation value matches a production correlate (CONFIRMED), supersedes a different production value (REPLACED — production value substituted), or has no production correlate at all and is therefore filed as new-matter aspirational subject matter that becomes prosecution-binding upon the continuation filing date (NEW MATTER — NO PRODUCTION CORRELATE).
 
-| Item | Inventor-supplied value (final) | Source |
-|---|---|---|
-| Tone-code enumeration cardinality | Eight tone codes (TC1–TC8) | Inventor-supplied |
-| Tone-code labels | declarative_neutral, directive_imperative, exploratory_reflective, emotional_expressive, adversarial_challenging, creative_generative, analytic_decisional, meta_systemic | Inventor-supplied; aligned to qualitative description in parent §5.11.4 and the symbolic-interpretation behaviors implied by parent Claim 6 |
-| TC4 affective-marker density threshold | 1 affective marker per 25 words | Inventor-supplied (operative threshold for Claim 29) |
-| Cross-phase contradiction rule cardinality | Six rules (R1–R6) | Inventor-supplied |
-| Cross-phase contradiction rule names | tier_assertion_mismatch, constraint_inversion, tonal_register_drift, phase_family_contamination, confidence_floor_violation, certificate_precondition_violation | Inventor-supplied; each rule references a subsystem already disclosed in parent §5 (governor, constraint selection, packaging family, phase-family taxonomy, confidence floors, certificate generation) |
-| Repairable-vs-blocking severity assignment | R3, R4 = repairable; R1, R2, R5, R6 = blocking (with IDM exception for R5) | Inventor-supplied |
+| Item | Operative value (as filed) | Production correlate (file:lines) | Status |
+|---|---|---|---|
+| Tone-code enumeration cardinality | Eight tone codes (TC1–TC8) | None. `server/lib/runtime/shielded-mapper.ts` defines a separate R1–R8 emotional-keyword mapping that is not a tone-code classifier. | NEW MATTER — NO PRODUCTION CORRELATE. CIP-only. Inventor accepts that filing this enumeration creates a prosecution-binding obligation to implement it. |
+| Tone-code labels | declarative_neutral, directive_imperative, exploratory_reflective, emotional_expressive, adversarial_challenging, creative_generative, analytic_decisional, meta_systemic | None in production. Aligned to qualitative description in parent §5.11.4 and the symbolic-interpretation behaviors implied by parent Claim 6. | NEW MATTER — NO PRODUCTION CORRELATE. CIP-only. |
+| TC4 affective-marker density threshold | 1 affective marker per 25 words | None in production. | NEW MATTER — NO PRODUCTION CORRELATE. CIP-only. |
+| Cross-phase contradiction rule cardinality | Six rules (R1–R6) | None. No named cross-phase rule engine exists in `server/`; no occurrences of `tier_assertion_mismatch`, `constraint_inversion`, `tonal_register_drift`, `phase_family_contamination`, `confidence_floor_violation`, or `certificate_precondition_violation` were found in source. | NEW MATTER — NO PRODUCTION CORRELATE. CIP-only. |
+| Cross-phase contradiction rule names | tier_assertion_mismatch, constraint_inversion, tonal_register_drift, phase_family_contamination, confidence_floor_violation, certificate_precondition_violation | None in production. Each rule references a subsystem already disclosed in parent §5 (governor, constraint selection, packaging family, phase-family taxonomy, confidence floors, certificate generation). | NEW MATTER — NO PRODUCTION CORRELATE. CIP-only. |
+| Repairable-vs-blocking severity assignment | R3, R4 = repairable; R1, R2, R5, R6 = blocking (with IDM exception for R5) | None in production. | NEW MATTER — NO PRODUCTION CORRELATE. CIP-only. |
+| ADES four-category contradiction predicates (P1–P4, §5.3.6-bis) | P1 overlap, P2 empty, P3 closed-choice-all-prohibited, P4 malformed | Production parent already discloses these four categories qualitatively at `specification.txt` §5.3.6 lines 776–790. Predicate-form re-expression has no separate runtime correlate distinct from the parent. | CONFIRMED (re-expression of already-disclosed parent content). |
+
+**Inventor sign-off requirement:** Because every R1 operative value other than the P1–P4 re-expression is filed without a production correlate, the inventor declaration accompanying the continuation must explicitly acknowledge that R1 Claims 28, 29, and 30 of `draft_claims_additions.md` are aspirational/CIP-only and that the continuation filing date will be the priority date for these claims. See `STRATEGY_MEMO.md` §3 R1 for the conservative classification.
 
 ## R1.a — What the parent already discloses (Category A / Category B as already dated)
 
@@ -100,7 +103,7 @@ incorporated into the phase context made available to subsequent phases per
 §5.11.4.
 ```
 
-The eight-tone enumeration and the TC4 affective-marker density threshold above are the inventor-supplied operative values per the Inventor Verification Log at the top of this file.
+The eight-tone enumeration and the TC4 affective-marker density threshold above are aspirational/CIP-only per the Production Verification Log at the top of this file: no production correlate exists at the continuation drafting date. Filing them here creates a prosecution-binding commitment.
 
 ## R1.c — New: explicit cross-link of the four ADES contradiction categories to claim language
 
@@ -196,7 +199,7 @@ trigger a single re-attempt at the affected phase before escalating to
 blocking.
 ```
 
-The six-rule cross-phase contradiction set R1–R6 above is the inventor-supplied operative set per the Inventor Verification Log at the top of this file.
+The six-rule cross-phase contradiction set R1–R6 above is aspirational/CIP-only per the Production Verification Log at the top of this file: no production correlate exists at the continuation drafting date. Filing this rule set creates a prosecution-binding commitment.
 
 ## R1 — Anchors for §112(a) support of any continuation-classified portion
 

@@ -13,7 +13,7 @@ The continuation Cross-Reference to Related Applications paragraph adds:
 
 ## Insertion 1 — New §5.1.2-bis (after parent line 494, before parent §5.1.3)
 
-(See full text in `refinements/R2_execution_governor_thresholds.md` §R2.b.)
+(See full text in `refinements/R2_execution_governor_thresholds.md` §R2.b. The W2/W3/W4/W5 numeric step functions in that section have been production-verified against `server/lib/runtime/execution-governor.ts` per task #827; see the Production Verification Log at the top of the R2 refinement for per-value status.)
 
 ---
 
@@ -31,7 +31,7 @@ The continuation Cross-Reference to Related Applications paragraph adds:
 
 ## Insertion 4 — New §5.11.4-bis (after parent line 1383, before parent §5.11.5)
 
-(See full text in `refinements/R1_tone_codes_and_contradiction_rules.md` §R1.b.)
+(See full text in `refinements/R1_tone_codes_and_contradiction_rules.md` §R1.b. The codified TC1–TC8 tone-code vocabulary is filed as CIP-only / aspirational matter — no production correlate exists at the continuation drafting date per task #827; see the Production Verification Log at the top of the R1 refinement.)
 
 ---
 

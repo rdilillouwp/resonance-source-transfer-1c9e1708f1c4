@@ -45,13 +45,15 @@ For brevity, only the **new and replaced** claims are reproduced in full below; 
 
 ## R1 / R2 — New Cat-B+ dependents
 
+> **Production-verification note (per task #827):** Claims 28, 29, and 30 recite subject matter (tone-code enumeration, TC4 affective-marker density threshold, six-rule cross-phase contradiction set) for which **no production correlate exists** at the continuation drafting date. They are filed as aspirational/CIP-only matter that becomes prosecution-binding on the continuation filing date. Claim 31 recites W2–W5 step functions that have been **production-aligned** (see Claim 31 below and `refinements/R2_execution_governor_thresholds.md`).
+
 ### Claim 28 (R1.b — codified tone-code vocabulary; dependent on Claim 9)
 
 The system of Claim 9, wherein the instructions further configure the processor to assign to the user input text string a tone code drawn from a fixed enumeration consisting of: a declarative-neutral tone code, a directive-imperative tone code, an exploratory-reflective tone code, an emotional-expressive tone code, an adversarial-challenging tone code, a creative-generative tone code, an analytic-decisional tone code, and a meta-systemic tone code; to record the assigned tone code in an audit-log entry for a symbolic-interpretation-family phase; and to incorporate the assigned tone code into a phase-context object made available to subsequently executed phases such that subsequently executed phases produce output consistent with the assigned tone code.
 
 **Effective date:** Continuation/CIP filing date (Cat-B+).
 
-### Claim 29 (R1.b — TC4 ambiguity ratio; dependent on Claim 28)
+### Claim 29 (R1.b — TC4 affective-marker density threshold; dependent on Claim 28)
 
 The system of Claim 28, wherein the emotional-expressive tone code is assigned when an affective-marker density of the user input text string equals or exceeds a configurable threshold of one affective marker per twenty-five words.
 
@@ -71,11 +73,11 @@ The system of Claim 9, further comprising a behavioral resonance tracking module
 
 **Effective date:** May 12, 2026 (parent utility filing date — continuation, no new matter).
 
-### Claim 31 (R2.b — numeric W2–W5 step-function thresholds; dependent on Claim 9)
+### Claim 31 (R2.b — numeric W2–W5 step-function thresholds, production-aligned; dependent on Claim 9)
 
-The system of Claim 9, wherein the execution governor's second score, third score, fourth score, and fifth score are each computed by a respective configurable step function, the second-score step function producing a score from a constraint-token count according to a step pattern of zero-tokens-to-zero-score, two-tokens-to-three-tenths, five-tokens-to-six-tenths, nine-tokens-to-eighty-five-hundredths, and greater-than-nine-tokens-to-unity, the third-score step function producing a score from a distinct named-entity surface-form count according to a corresponding step pattern with break points at counts of zero, two, five, and ten, the fourth-score step function producing a score from an ambiguity-marker count according to a corresponding step pattern with break points at counts of zero, one, three, and six and additionally forcing the fourth score to at least three-quarters of unity when a ratio of ambiguity markers to input word count exceeds three-twentieths, and the fifth-score step function producing a score from a domain-risk classification by mapping a neutral-domain set to zero, an elevated-domain set to one-half, a high-risk-domain set to eighty-five-hundredths, and a force-high domain pattern to unity together with a tier override.
+The system of Claim 9, wherein the execution governor's second score, third score, fourth score, and fifth score are each computed by a respective configurable step function, the second-score step function producing a score from a constraint-token count according to a four-band step pattern of zero-tokens-to-zero-score, one-or-two-tokens-to-three-tenths, three-to-five-tokens-to-six-tenths, and greater-than-five-tokens-to-unity, the third-score step function producing a score from a named-entity-and-comparison-token count according to a four-band step pattern of zero-to-zero, one-or-two-to-two-tenths, three-to-five-to-five-tenths, and greater-than-five-to-unity, the fourth-score step function producing a score from a count of distinct ambiguity-pattern groups matched in the input according to a four-band step pattern of zero-groups-to-zero, one-group-to-three-tenths, two-groups-to-six-tenths, and three-or-more-groups-to-unity, and the fifth-score step function producing a score from a domain-risk classification by mapping no-pattern-match to zero, a moderate-domain pattern set to six-tenths, and a high-risk-domain pattern set to unity together with a force-high tier override.
 
-**Effective date:** May 12, 2026 (parent utility filing date) if continuation; continuation/CIP filing date if classified as new matter. Attorney decision per `STRATEGY_MEMO.md` §3 R2.b.
+**Effective date:** May 12, 2026 (parent utility filing date) if classified as continuation; continuation/CIP filing date if classified as new matter. Attorney decision per `STRATEGY_MEMO.md` §3 R2.b. The numeric values recited in this claim track the production implementation in `server/lib/runtime/execution-governor.ts` lines 267–343 as verified per the Production Verification Log of `refinements/R2_execution_governor_thresholds.md`. The originally-drafted W4 ambiguity-ratio override and W5 dollar-threshold and W5 0.85 third-band recitations have been removed because they have no production correlate.
 
 ## Claim Count Summary
 
