@@ -15850,7 +15850,63 @@ Be specific about content differences, not process details. Do not mention inter
           const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
           return (ai?.partialOutput as Record<string, unknown> | null) ?? null;
         })(),
-        // Task #888: canonical public verdict for the Run Outcome card.
+        // Task #888: server-side scrub for upstream-injected strings
+        // before they hit the public boundary. Any value that contains
+        // a banned operator word OR an internal terminal-state token /
+        // forbidden receipt token is dropped (returned null/empty).
+        // Fail-closed prevents the resolver / synthesis layer from ever
+        // smuggling internal vocabulary through these new fields.
+        ...((): Record<string, unknown> => {
+          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          // Lazily import to avoid a hot-path require cycle.
+          const pub = require("@shared/publication-contract");
+          const FORBIDDEN_RX = /\b(VALID_DECISION|DEGRADED_DECISION|HARDLOCK|breachType|ruleId|phaseId|phaseName|executionHash|terminalState|reasonCode|ades_[a-z_]+|decision_space_contradiction[a-z_]*|cross_phase_contradiction[a-z_]*|delivery_gate_[a-z_]+|ethics_contract_failure|missing_required_phases|structural_validators_failed|infrastructure_failure)\b/;
+          const scrub = (s: unknown): string | null => {
+            if (typeof s !== "string" || s.length === 0) return null;
+            try { pub.assertNoOperatorLanguage(s, "status-payload"); } catch { return null; }
+            if (FORBIDDEN_RX.test(s)) return null;
+            return s;
+          };
+          const scrubList = (xs: unknown): string[] | null => {
+            if (!Array.isArray(xs)) return null;
+            const out = xs.map(scrub).filter((x): x is string => x !== null);
+            return out.length > 0 ? out : null;
+          };
+          const scrubScenarios = (xs: unknown) => {
+            if (!Array.isArray(xs)) return null;
+            const out: any[] = [];
+            for (const s of xs) {
+              if (!s || typeof s !== "object") continue;
+              const label = scrub((s as any).label);
+              const condition = scrub((s as any).condition);
+              const outcome = scrub((s as any).outcome);
+              if (label && condition && outcome) out.push({ label, condition, outcome });
+            }
+            return out.length > 0 ? out : null;
+          };
+          const scrubDeliverable = (d: unknown) => {
+            if (!d || typeof d !== "object") return null;
+            const t = (d as any).type;
+            const allowedTypes = new Set([
+              "validated_public_decision_output",
+              "provisional_baseline_fallback",
+              "user_partial_answer",
+              "withhold_message",
+              "system_error",
+            ]);
+            if (typeof t !== "string" || !allowedTypes.has(t)) return null;
+            const body = scrub((d as any).body);
+            return { type: t, body };
+          };
+          return {
+            failureSummary: scrub(ai?.failureSummary),
+            failureReasons: scrubList(ai?.failureReasons),
+            deliverable: scrubDeliverable(ai?.deliverable),
+            scenarios: scrubScenarios(ai?.scenarios),
+            nextSteps: scrubList(ai?.nextSteps),
+          };
+        })(),
+        // Canonical public verdict for the Run Outcome card.
         // publicState is derived from the Structural Governance Layer
         // (#887) and is the single 3-state public-facing classification.
         // Fail-closed: any inconsistency yields null and the UI renders
@@ -15882,33 +15938,6 @@ Be specific about content differences, not process details. Do not mention inter
           const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
           const v = ai?.confidenceScore;
           return typeof v === "number" ? v : null;
-        })(),
-        // failureSummary, failureReasons, deliverable, scenarios, nextSteps
-        // are populated by Task #889. Surface raw values when present so the
-        // Run Outcome card can render the optional blocks; gracefully null
-        // otherwise.
-        failureSummary: (() => {
-          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
-          return (ai?.failureSummary as string | null) ?? null;
-        })(),
-        failureReasons: (() => {
-          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
-          const v = ai?.failureReasons;
-          return Array.isArray(v) ? (v as string[]) : null;
-        })(),
-        deliverable: (() => {
-          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
-          return (ai?.deliverable as Record<string, unknown> | null) ?? null;
-        })(),
-        scenarios: (() => {
-          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
-          const v = ai?.scenarios;
-          return Array.isArray(v) ? v : null;
-        })(),
-        nextSteps: (() => {
-          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
-          const v = ai?.nextSteps;
-          return Array.isArray(v) ? (v as string[]) : null;
         })(),
       };
 

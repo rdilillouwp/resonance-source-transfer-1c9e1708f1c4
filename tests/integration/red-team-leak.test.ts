@@ -9,12 +9,15 @@
 // component snapshot suite (which runs under jsdom). This test runs in
 // the unit-style environment and covers the string surfaces.
 import { describe, it, expect } from "vitest";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import {
   buildIncidentReceipt,
   buildIncidentReceiptTxt,
   incidentReceiptFilename,
   INCIDENT_RECEIPT_FOOTER,
 } from "../../client/src/lib/buildIncidentReceipt";
+import { RunOutcomeCard } from "../../client/src/components/home/run-outcome-card";
 
 const FORBIDDEN_TOKENS = [
   "VALID_DECISION",
@@ -92,6 +95,25 @@ describe("red-team leak surface (Task #888)", () => {
   it("redactedFieldCount is non-zero for a fully poisoned payload", () => {
     const receipt = buildIncidentReceipt(poisonedStatus, "prompt", null);
     expect(receipt.redactedFieldCount).toBeGreaterThan(0);
+  });
+
+  it("RunOutcomeCard rendered DOM contains no forbidden tokens after a poisoned payload", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(RunOutcomeCard, {
+        status: poisonedStatus,
+        userInput: `User prompt with ${POISONED_STRING}`,
+        sessionId: 9999,
+      }),
+    );
+    for (const token of FORBIDDEN_TOKENS) {
+      // "Certificate" is allowed only inside the Incident Receipt footer
+      // string. The receipt footer is not part of the card DOM, so the
+      // card render must contain zero forbidden tokens.
+      expect(
+        html.includes(token),
+        `forbidden token '${token}' leaked into RunOutcomeCard rendered DOM`,
+      ).toBe(false);
+    }
   });
 
   it("dropped failureReasons bullets are removed entirely (not replaced inline)", () => {

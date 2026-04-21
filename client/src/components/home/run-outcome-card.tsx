@@ -20,6 +20,7 @@ import {
 import {
   buildIncidentReceipt,
   buildIncidentReceiptTxt,
+  buildIncidentReceiptPdf,
   incidentReceiptFilename,
 } from "@/lib/buildIncidentReceipt";
 import type { PublicStatus } from "@/components/home/types";
@@ -99,6 +100,24 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry }: RunOut
       downloadBlob(txt, incidentReceiptFilename(receipt, "txt"), "text/plain;charset=utf-8");
     } catch (err) {
       console.error("[RunOutcomeCard] receipt build failed", err);
+    }
+  };
+
+  const handleDownloadReceiptPdf = async () => {
+    if (!row.receiptEligible) return;
+    try {
+      const receipt = buildIncidentReceipt(status, userInput, sessionId);
+      const blob = await buildIncidentReceiptPdf(receipt);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = incidentReceiptFilename(receipt, "pdf");
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("[RunOutcomeCard] receipt PDF build failed", err);
     }
   };
 
@@ -222,15 +241,26 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry }: RunOut
               </Button>
             )}
             {row.receiptEligible && (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleDownloadReceipt}
-                data-testid="button-download-incident-receipt"
-              >
-                <Download className="w-3.5 h-3.5 mr-1.5" />
-                Download Incident Receipt
-              </Button>
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleDownloadReceipt}
+                  data-testid="button-download-incident-receipt"
+                >
+                  <Download className="w-3.5 h-3.5 mr-1.5" />
+                  Incident Receipt (TXT)
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleDownloadReceiptPdf}
+                  data-testid="button-download-incident-receipt-pdf"
+                >
+                  <Download className="w-3.5 h-3.5 mr-1.5" />
+                  Incident Receipt (PDF)
+                </Button>
+              </>
             )}
           </div>
         </div>

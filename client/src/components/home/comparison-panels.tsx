@@ -1008,6 +1008,10 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
         const isOutputPartial = status?.outputStatus === "partial";
         const isOutputMissing = status?.outputStatus === "missing";
         const isHonestComplete = isCompleted && outputDelivered && qualityPassed;
+        // Task #888 — suppress the legacy seal for any non-certified
+        // terminal run so the RunOutcomeCard below is the sole result
+        // surface. The certified seal still renders for honest deliveries.
+        if (!isHonestComplete) return null;
         const sealConfig = isHonestComplete
           ? { border: "rgba(0,229,255,0.92)", bg: "rgba(0,229,255,0.05)", shadow: "0 0 30px rgba(0,229,255,0.10)", icon: <Shield className="w-6 h-6" style={{ color: "rgba(0,229,255,0.92)" }} />, label: "Validated", labelColor: "rgba(0,229,255,0.95)" }
           : isOutputWithheld
@@ -1050,20 +1054,28 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
         );
       })()}
 
-      {/* Task #888 — Run Outcome card for advisory / withheld runs.
-          Renders alongside the existing seal so the certified path is
-          unaffected. Fail-closed: when publicState is null/unknown the
-          card itself falls back to the withheld-safe contract row. */}
+      {/* Task #888 — Run Outcome card for every non-certified terminal
+          run. Renders even when status.publicState is null/unknown so
+          the fail-closed withheld-safe card is the default; the legacy
+          certified seal above is suppressed for non-certified runs so
+          this card is the sole surface. */}
       {showSection("results")
         && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap")
-        && status?.publicState
-        && status.publicState !== "certified" && (
-        <RunOutcomeCard
-          status={status}
-          userInput={userInput ?? ""}
-          sessionId={sessionId}
-        />
-      )}
+        && (() => {
+          const s = status?.integrityScore ?? 0;
+          const qualityPassed = status?.qualityGatePassed ?? (s >= 70);
+          const isCompleted = runState === "completed";
+          const outputDelivered = status?.outputStatus === "delivered";
+          const isHonestComplete = isCompleted && outputDelivered && qualityPassed;
+          if (isHonestComplete && status?.publicState === "certified") return null;
+          return (
+            <RunOutcomeCard
+              status={status ?? ({} as any)}
+              userInput={userInput ?? ""}
+              sessionId={sessionId}
+            />
+          );
+        })()}
 
       {showSection("results") && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && (
         <p className="text-[11px] text-center italic leading-relaxed px-4" style={{ color: "rgba(255,255,255,0.35)" }} data-testid="text-ai-disclaimer-home">

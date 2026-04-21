@@ -179,6 +179,43 @@ export function incidentReceiptFilename(receipt: IncidentReceipt, ext: "pdf" | "
   return name;
 }
 
+// Build a minimal monochrome PDF for the receipt. Uses jsPDF in courier
+// so the layout matches the TXT export and so no internal-token
+// substitution can sneak in via fancy formatting. Returns a Blob that
+// the caller can download.
+export async function buildIncidentReceiptPdf(receipt: IncidentReceipt): Promise<Blob> {
+  const { default: jsPDF } = await import("jspdf");
+  const doc = new jsPDF({ unit: "pt", format: "letter" });
+  const txt = buildIncidentReceiptTxt(receipt);
+  // Final guard: scan the rendered string before it hits the PDF
+  // surface so a misconfigured receipt cannot leak forbidden tokens.
+  if (/certificate/i.test(txt)) {
+    // The footer legitimately contains "Decision Certificate"; allow that one.
+    const stripped = txt.replace(INCIDENT_RECEIPT_FOOTER, "");
+    if (/certificate/i.test(stripped)) {
+      throw new Error("[buildIncidentReceiptPdf] forbidden token 'certificate' in body");
+    }
+  }
+  doc.setFont("courier", "normal");
+  doc.setFontSize(10);
+  const margin = 40;
+  const lineHeight = 12;
+  const pageHeight = doc.internal.pageSize.getHeight();
+  let y = margin;
+  for (const rawLine of txt.split("\n")) {
+    const wrapped = doc.splitTextToSize(rawLine.length > 0 ? rawLine : " ", 612 - margin * 2);
+    for (const line of wrapped as string[]) {
+      if (y > pageHeight - margin) {
+        doc.addPage();
+        y = margin;
+      }
+      doc.text(line, margin, y);
+      y += lineHeight;
+    }
+  }
+  return doc.output("blob");
+}
+
 export function buildIncidentReceiptTxt(receipt: IncidentReceipt): string {
   const lines: string[] = [];
   lines.push("INCIDENT RECEIPT");
