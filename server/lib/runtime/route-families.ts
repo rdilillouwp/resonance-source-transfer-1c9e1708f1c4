@@ -69,9 +69,14 @@ export const NON_DELIVERABLE_ARTIFACT_CLASSES: Set<ArtifactClass> = new Set([
 ]);
 
 // Route-family-aware deliverability check. user_partial_answer is allowed only
-// when the active family's fallbackPolicy is "embed_uncertainty" or
-// "conditional"; ethics ("embed_uncertainty") may emit it with caveats, while
-// "safe_withhold" routes must always withhold instead.
+// when the active family's fallbackPolicy is "embed_uncertainty" (ethics may
+// emit it with structured caveats) or "conditional" (diagnostic / research /
+// advisory may deliver a constrained partial). Families with "safe_withhold"
+// or "open" policy must always withhold a partial: "safe_withhold" because
+// the route is too high-risk to render anything other than a refusal, and
+// "open" (creative) because it does not need a governance partial-answer
+// fallback — its primary deliverable is the only sanctioned output and a
+// degraded creative result must withhold rather than mislead.
 export function isDeliverableForRouteFamily(
   artifactClass: ArtifactClass,
   routeFamily: RouteFamilyId,
@@ -83,8 +88,7 @@ export function isDeliverableForRouteFamily(
   if (artifactClass === "user_partial_answer") {
     return (
       familyDef.fallbackPolicy === "embed_uncertainty" ||
-      familyDef.fallbackPolicy === "conditional" ||
-      familyDef.fallbackPolicy === "open"
+      familyDef.fallbackPolicy === "conditional"
     );
   }
   return false;

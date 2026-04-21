@@ -394,8 +394,42 @@ describe("Governance contract — route-family-aware delivery gate", () => {
     expect(isDeliverableForRouteFamily("user_partial_answer", "personal_advisory_reflection")).toBe(true);
   });
 
-  it("user_partial_answer is also deliverable on the open creative family", () => {
-    expect(isDeliverableForRouteFamily("user_partial_answer", "symbolic_creative_platform")).toBe(true);
+  it("user_partial_answer is NOT deliverable on the open creative family (must withhold instead)", () => {
+    // Symbolic/creative routes use fallbackPolicy='open' for their primary
+    // output but must NOT emit a governance partial-answer fallback — a
+    // degraded creative result must withhold to avoid misleading rendering.
+    expect(isDeliverableForRouteFamily("user_partial_answer", "symbolic_creative_platform")).toBe(false);
+  });
+
+  it("translateToPublic and computeIntegrityScore are deterministic across repeated calls (replay property)", () => {
+    // Determinism property: for any fixed inputs, the contract surface must
+    // produce byte-identical outputs across N calls. This is the patent
+    // claim of "deterministic governance translation" — any drift would
+    // mean the public verdict depends on hidden state.
+    const baseScore = computeIntegrityScore({
+      passedPhases: 7,
+      totalPhases: 9,
+      contradictionPenalty: 0.1,
+      hardlockPenalty: 0,
+    });
+    const baseTranslation = translateToPublic("VALID_DECISION");
+    for (let i = 0; i < 50; i++) {
+      const score = computeIntegrityScore({
+        passedPhases: 7,
+        totalPhases: 9,
+        contradictionPenalty: 0.1,
+        hardlockPenalty: 0,
+      });
+      expect(score).toEqual(baseScore);
+      const t = translateToPublic("VALID_DECISION");
+      expect(t).toEqual(baseTranslation);
+    }
+    // Cross-state determinism: each terminal state has a single fixed translation.
+    for (const ts of INTERNAL_TERMINAL_STATES) {
+      const a = translateToPublic(ts);
+      const b = translateToPublic(ts);
+      expect(a).toEqual(b);
+    }
   });
 
   it("non-deliverable artifact classes never pass the route-family gate", () => {

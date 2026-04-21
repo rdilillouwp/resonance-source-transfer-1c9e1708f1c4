@@ -50,6 +50,41 @@ async function persistCanonicalTerminalState(
   const derivedTerminal = terminalStateFromFinalStatus(finalStatus, outputStatus);
   const derivedPublic = derivedTerminal ? translateToPublic(derivedTerminal).publicationState : null;
 
+  // Write-once terminal-state lock. Once a session has a non-null canonical
+  // terminalState stamped, the contract is immutable: subsequent calls that
+  // try to stamp a DIFFERENT state are refused (idempotent same-state calls
+  // are tolerated to keep the helper safe to call from multiple terminal
+  // write sites within a single finalization invocation).
+  try {
+    const existingSession = await storage.getSession(sessionId);
+    const existingAi = (existingSession?.adaptiveIntelligence as Record<string, unknown> | null) || {};
+    const existingTerminal = existingAi.terminalState as InternalTerminalState | null | undefined;
+    const existingLocked = existingAi.terminalStateLocked === true;
+    if (existingLocked && existingTerminal && derivedTerminal && existingTerminal !== derivedTerminal) {
+      console.warn(
+        `[GOVERNANCE-CONTRACT] Session ${sessionId}: terminal state already locked to '${existingTerminal}'; refusing rewrite to '${derivedTerminal}'`,
+      );
+      try {
+        await storage.createAuditLog({
+          sessionId,
+          action: "governance_contract_lock_violation",
+          details: {
+            lockedTerminalState: existingTerminal,
+            attemptedTerminalState: derivedTerminal,
+            attemptedFinalStatus: finalStatus,
+            attemptedOutputStatus: outputStatus,
+          },
+        });
+      } catch { /* non-fatal */ }
+      return {
+        terminalState: existingTerminal,
+        publicationState: (existingAi.publicationState as string | null) ?? null,
+      };
+    }
+  } catch (e) {
+    console.warn(`[GOVERNANCE-CONTRACT] Session ${sessionId}: lock-check read failed — proceeding without lock enforcement (${(e as Error).message})`);
+  }
+
   // Run validator in strict mode against the FULL tuple. The validator is
   // the contract enforcement boundary — if it rejects, we fail closed and
   // persist null canonical fields plus a violation marker, so downstream
@@ -109,6 +144,7 @@ async function persistCanonicalTerminalState(
   await storage.updateSessionAdaptiveIntelligence(sessionId, {
     terminalState: derivedTerminal,
     publicationState: derivedPublic,
+    terminalStateLocked: true,
     governanceContractStampedAt: new Date().toISOString(),
     ...extra,
   });
@@ -508,9 +544,22 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
   const fallbackSource = publicDecisionOutputText && (synthesizedOutputText || standardOutputText)
     ? "canonical_synthesized_output" as const
     : "legacy" as const;
+  // Task #887 Step 4 wiring: when the canonical state is on a path to
+  // DEGRADED_DECISION (resolver-forced degraded or certification forbidden by
+  // the four-layer contract), tag candidates as `user_partial_answer` instead
+  // of `user_final_answer`. The route-family-aware delivery gate then
+  // enforces per-family policy: ethics may embed-uncertainty, conditional
+  // families may deliver a constrained partial, and safe-withhold / open
+  // families withhold (their gate rejects the partial class). This is what
+  // wires the new artifact class into real selection/delivery semantics
+  // rather than only existing as a type.
+  const _willBeDegradedDelivery = (forceDegraded.force || certForbidden.forbidden);
+  const _candidateClass: import("./route-families").ArtifactClass = _willBeDegradedDelivery
+    ? "user_partial_answer"
+    : "user_final_answer";
   const candidateArtifacts = [
-    primaryCandidate ? tagArtifact(primaryCandidate, "user_final_answer", primarySource) : null,
-    fallbackCandidate ? tagArtifact(fallbackCandidate, "user_final_answer", fallbackSource) : null,
+    primaryCandidate ? tagArtifact(primaryCandidate, _candidateClass, primarySource) : null,
+    fallbackCandidate ? tagArtifact(fallbackCandidate, _candidateClass, fallbackSource) : null,
   ].filter(Boolean) as import("./ades-containment").TaggedArtifact[];
 
   if (candidateArtifacts.length > 0) {
