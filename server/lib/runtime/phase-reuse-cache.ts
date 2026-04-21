@@ -1,0 +1,296 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// PHASE REUSE CACHE — Task #906
+//
+// Same-session phase result reuse on retry/resume. Stores validated phase
+// outputs keyed by a FORMAL cache key (session_id, phase_id, input_hash,
+// dependency_hash, prompt_version, validator_version, phase_logic_version,
+// provider_key, route_type). On retry/resume, the controller may reuse a
+// cached output ONLY when every component of the key matches — otherwise it
+// recomputes. Cascade invalidation wipes a phase and every downstream phase
+// when an upstream dependency changes.
+//
+// Scope is intentionally PROCESS-LOCAL and SAME-SESSION. Cross-session reuse
+// is explicitly out of scope (see task spec). Entries live in memory only and
+// are dropped on session finalization or process restart — on restart the
+// natural resume path rehydrates from `phase_executions` + audit logs.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import { createHash } from "crypto";
+
+/**
+ * Centralized version tags. Bumping any of these forces invalidation of
+ * every cached entry stamped with the prior value — the cache key includes
+ * each tag, so the SHA-256 simply diverges and the entry is treated as a
+ * miss. Bump the relevant tag whenever the corresponding contract changes:
+ *
+ *   PROMPT_VERSION         — prompt template / system instruction edits
+ *   VALIDATOR_VERSION      — validator logic / threshold changes
+ *   PHASE_LOGIC_VERSION    — phase executor or schema-shape changes
+ */
+export const PROMPT_VERSION = "v1.2026-04-21";
+export const VALIDATOR_VERSION = "v1.2026-04-21";
+export const PHASE_LOGIC_VERSION = "v1.2026-04-21";
+
+export interface PhaseCacheKey {
+  session_id: string;
+  phase_id: string;
+  input_hash: string;
+  dependency_hash: string;
+  prompt_version: string;
+  validator_version: string;
+  phase_logic_version: string;
+  provider_key: string;
+  route_type: string;
+}
+
+export interface PhaseCacheEntry {
+  key: PhaseCacheKey;
+  keyHash: string;
+  output: string;
+  /** sha256(output) — lets the loader detect tamper / drift before reuse. */
+  outputHash: string;
+  /** phase_executions row id of the original successful attempt. */
+  sourcePhaseAttemptId: number | null;
+  validatorPassed: boolean;
+  createdAt: number;
+  reusedAt: number | null;
+  reuseCount: number;
+}
+
+interface SessionCache {
+  entries: Map<string, PhaseCacheEntry>;
+  invalidations: Map<string, string>;
+  reuseSavedMs: number;
+  totalHits: number;
+  totalMisses: number;
+}
+
+const sessionCaches = new Map<number, SessionCache>();
+
+function ensureSession(sessionId: number): SessionCache {
+  let s = sessionCaches.get(sessionId);
+  if (!s) {
+    s = { entries: new Map(), invalidations: new Map(), reuseSavedMs: 0, totalHits: 0, totalMisses: 0 };
+    sessionCaches.set(sessionId, s);
+  }
+  return s;
+}
+
+function sha256(input: string): string {
+  return createHash("sha256").update(input).digest("hex");
+}
+
+/**
+ * Canonical input fingerprint for a phase. Hashes the post-adapter user
+ * input together with attached document content. Whitespace is normalized
+ * (collapsed runs of whitespace) so trivial reformatting of the same
+ * semantic input does not invalidate the cache, but any substantive change
+ * does.
+ */
+export function computeInputHash(processedInput: string, attachedContent?: string): string {
+  const norm = (s: string) => s.replace(/\s+/g, " ").trim();
+  return sha256(`${norm(processedInput)}\u241e${norm(attachedContent ?? "")}`).slice(0, 32);
+}
+
+/**
+ * Canonical dependency fingerprint. Hashes the sorted (phaseId, output)
+ * pairs of every prerequisite phase output present in `priorOutputs`. The
+ * sort makes the hash invariant to map iteration order; the value hash uses
+ * the canonical phase output string the executor actually consumed, so any
+ * upstream truth drift surfaces as a hash miss on the next dependent phase.
+ */
+export function computeDependencyHash(priorOutputs: Record<string, string>): string {
+  const keys = Object.keys(priorOutputs).sort();
+  if (keys.length === 0) return sha256("∅").slice(0, 32);
+  const parts: string[] = [];
+  for (const k of keys) {
+    const v = priorOutputs[k] ?? "";
+    parts.push(`${k}=${sha256(v).slice(0, 16)}`);
+  }
+  return sha256(parts.join("\u241f")).slice(0, 32);
+}
+
+export interface ComputeKeyParams {
+  sessionId: number;
+  phaseId: string;
+  processedInput: string;
+  priorOutputs: Record<string, string>;
+  provider: string;
+  model?: string;
+  routeProfile?: string;
+  attachedContent?: string;
+}
+
+export function computePhaseCacheKey(p: ComputeKeyParams): PhaseCacheKey {
+  return {
+    session_id: String(p.sessionId),
+    phase_id: p.phaseId,
+    input_hash: computeInputHash(p.processedInput, p.attachedContent),
+    dependency_hash: computeDependencyHash(p.priorOutputs),
+    prompt_version: PROMPT_VERSION,
+    validator_version: VALIDATOR_VERSION,
+    phase_logic_version: PHASE_LOGIC_VERSION,
+    provider_key: `${p.provider}/${p.model ?? "default"}`,
+    route_type: p.routeProfile || "standard",
+  };
+}
+
+export function hashCacheKey(k: PhaseCacheKey): string {
+  // Stable serialization: sorted keys.
+  const rec = k as unknown as Record<string, string>;
+  const ordered = Object.keys(rec).sort().map(name => `${name}=${rec[name]}`).join("|");
+  return sha256(ordered).slice(0, 32);
+}
+
+export interface LoadResult {
+  hit: boolean;
+  entry?: PhaseCacheEntry;
+  /** When a stored entry exists but the key disagrees, this names which
+   *  component diverged. Surfaced as `invalidation_reason`. */
+  invalidationReason?: string;
+}
+
+/**
+ * Look up a cached, validated phase output for this session+phase. Returns
+ * a hit ONLY when every formal-key component matches the supplied key.
+ * Otherwise reports a miss with a structured `invalidationReason` naming the
+ * field that diverged — used both for instrumentation and for the cascade
+ * invalidator (e.g. dependency_hash mismatch ⇒ wipe downstream).
+ */
+export function tryLoadFromCache(sessionId: number, phaseId: string, key: PhaseCacheKey): LoadResult {
+  const s = ensureSession(sessionId);
+  const existing = s.entries.get(phaseId);
+  if (!existing) {
+    s.totalMisses++;
+    return { hit: false, invalidationReason: "no_entry" };
+  }
+  const fields: (keyof PhaseCacheKey)[] = [
+    "input_hash", "dependency_hash", "prompt_version",
+    "validator_version", "phase_logic_version", "provider_key", "route_type",
+  ];
+  for (const f of fields) {
+    if (existing.key[f] !== key[f]) {
+      s.entries.delete(phaseId);
+      s.invalidations.set(phaseId, f);
+      s.totalMisses++;
+      return { hit: false, invalidationReason: f };
+    }
+  }
+  // Sanity: detect output corruption between store and read.
+  if (sha256(existing.output) !== existing.outputHash) {
+    s.entries.delete(phaseId);
+    s.invalidations.set(phaseId, "output_hash_drift");
+    s.totalMisses++;
+    return { hit: false, invalidationReason: "output_hash_drift" };
+  }
+  s.totalHits++;
+  return { hit: true, entry: existing };
+}
+
+export interface RecordParams {
+  sessionId: number;
+  phaseId: string;
+  key: PhaseCacheKey;
+  output: string;
+  sourcePhaseAttemptId: number | null;
+  validatorPassed: boolean;
+}
+
+/**
+ * Record a phase output as reuse-eligible. Per task spec §1, callers MUST
+ * only invoke this for phases that completed cleanly, passed their
+ * validator, and produced a canonical-shape output. This function does not
+ * re-check those preconditions — it is the caller's contract.
+ */
+export function recordPhaseResult(p: RecordParams): PhaseCacheEntry {
+  const s = ensureSession(p.sessionId);
+  const entry: PhaseCacheEntry = {
+    key: p.key,
+    keyHash: hashCacheKey(p.key),
+    output: p.output,
+    outputHash: sha256(p.output),
+    sourcePhaseAttemptId: p.sourcePhaseAttemptId,
+    validatorPassed: p.validatorPassed,
+    createdAt: Date.now(),
+    reusedAt: null,
+    reuseCount: 0,
+  };
+  s.entries.set(p.phaseId, entry);
+  s.invalidations.delete(p.phaseId);
+  return entry;
+}
+
+/** Stamp a hit with reuse metadata + accumulate the saved-time estimate. */
+export function markReused(sessionId: number, phaseId: string, savedMs: number): void {
+  const s = ensureSession(sessionId);
+  const e = s.entries.get(phaseId);
+  if (!e) return;
+  e.reusedAt = Date.now();
+  e.reuseCount++;
+  s.reuseSavedMs += Math.max(0, savedMs);
+}
+
+/**
+ * Cascade invalidation. When `fromPhaseId` is invalidated, every phase that
+ * appears at or after it in `phaseRoute` is dropped from the cache too —
+ * downstream truth is, by definition, no longer reusable once an upstream
+ * dependency changes. Returns the list of phaseIds that were wiped (for
+ * instrumentation).
+ */
+export function invalidateCascade(
+  sessionId: number,
+  fromPhaseId: string,
+  phaseRoute: string[],
+  reason: string,
+): string[] {
+  const s = ensureSession(sessionId);
+  const startIdx = phaseRoute.indexOf(fromPhaseId);
+  if (startIdx < 0) {
+    if (s.entries.has(fromPhaseId)) {
+      s.entries.delete(fromPhaseId);
+      s.invalidations.set(fromPhaseId, reason);
+      return [fromPhaseId];
+    }
+    return [];
+  }
+  const wiped: string[] = [];
+  for (let i = startIdx; i < phaseRoute.length; i++) {
+    const pid = phaseRoute[i];
+    if (s.entries.has(pid)) {
+      s.entries.delete(pid);
+      s.invalidations.set(pid, reason);
+      wiped.push(pid);
+    }
+  }
+  return wiped;
+}
+
+export interface SessionReuseStats {
+  totalHits: number;
+  totalMisses: number;
+  reuseSavedMs: number;
+  cachedPhaseIds: string[];
+  invalidations: Record<string, string>;
+}
+
+export function getSessionReuseStats(sessionId: number): SessionReuseStats {
+  const s = sessionCaches.get(sessionId);
+  if (!s) return { totalHits: 0, totalMisses: 0, reuseSavedMs: 0, cachedPhaseIds: [], invalidations: {} };
+  return {
+    totalHits: s.totalHits,
+    totalMisses: s.totalMisses,
+    reuseSavedMs: s.reuseSavedMs,
+    cachedPhaseIds: [...s.entries.keys()],
+    invalidations: Object.fromEntries(s.invalidations),
+  };
+}
+
+/** Drop every cached entry for a session — call after finalization. */
+export function clearSessionCache(sessionId: number): void {
+  sessionCaches.delete(sessionId);
+}
+
+/** Test-only: wipe the entire process-wide cache. */
+export function __resetPhaseReuseCacheForTests(): void {
+  sessionCaches.clear();
+}

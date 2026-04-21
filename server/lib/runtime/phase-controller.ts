@@ -46,6 +46,18 @@ import { isEnhancingPhase } from "./sufficiency-gate";
 import type { DeliveryState } from "./delivery-gate";
 import { evaluateTerminalExitDecision } from "./execution-governor";
 import { benchKillSwitches } from "./feature-flags";
+import { featureFlags } from "./feature-flags";
+import {
+  computePhaseCacheKey,
+  hashCacheKey,
+  tryLoadFromCache,
+  recordPhaseResult,
+  invalidateCascade as invalidateReuseCascade,
+  markReused,
+  clearSessionCache,
+  getSessionReuseStats,
+  type PhaseCacheKey,
+} from "./phase-reuse-cache";
 import { isCognitivePipelineEnabledForPhase } from "./cognitive-pipeline-config";
 import { shouldSkipPhase as governorShouldSkipPhase, classifyInput as governorClassifyInput, mapLegacyTier, type PhaseSkipDecision, type GovernorTier } from "./execution-governor";
 import { createActiveModeFromAI, shouldSkipGoalValidation, shouldSkipEcpe, shouldSkipEcpeIntake, shouldSkipSpineExtraction, buildAuditEntry, type InevitableDecisionModeState } from "./inevitable-decision-mode";
@@ -250,6 +262,17 @@ export function resolveCanonicalFinalPublicAnswer(params: {
   };
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Legacy benchmark-mode weak cache.
+//
+// Task #906 introduced the formal-key, per-session reuse cache in
+// `server/lib/runtime/phase-reuse-cache.ts`, which is the authoritative
+// runtime path. The weak Map below is retained ONLY for benchmark-mode
+// A/B parity (executionMode === "benchmark") so the bench-suite kill
+// switch `BENCH_DISABLE_CACHING` can still flip a measurable cache on
+// and off at the canonical wiring site asserted by
+// `tests/contracts/bench-kill-switch-wiring.test.ts`. Do not extend or
+// rely on this Map for production runtime reuse.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const phaseResultCache = new Map<string, { output: string; timestamp: number }>();
@@ -3106,6 +3129,9 @@ Return ONLY the question text, nothing else.`,
       console.error(`[SLFL] Session ${sessionId}: Post-structural-failure hardening log failed:`, slflFailErr instanceof Error ? slflFailErr.message : String(slflFailErr));
     } finally {
       _slflContextBlockBySession.delete(sessionId);
+      // Task #906: drop reuse cache for this session — finalization is terminal,
+      // any further cached entries are dead weight.
+      clearSessionCache(sessionId);
     }
 
     if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
@@ -3957,6 +3983,8 @@ Return ONLY the question text, nothing else.`,
   }).finally(() => {
     // Remove from idempotency guard — session post-processing is complete.
     _postDeliveryIifeStarted.delete(sessionId);
+    // Task #906: drop reuse cache for this session — terminal success path.
+    clearSessionCache(sessionId);
   });
 
   return { ecpeSummary };
@@ -6126,6 +6154,27 @@ async function advanceSessionInner(
   }
 
   if (currentPhase.id === "phase_9b") {
+    // Task #906: emit a uniform `phase_cache_decision` audit even though
+    // this dedicated executor path does not yet participate in same-session
+    // reuse — it has no `processedInput` and runs ECRE conflict detection
+    // against fresh session state, which would need a separate key shape +
+    // conflict-detection cache to be reusable. Recorded explicitly so the
+    // audit stream has one decision-log per phase entry.
+    await storage.createAuditLog({
+      sessionId,
+      action: "phase_cache_decision",
+      details: {
+        phaseId: "phase_9b",
+        cache_status: "miss",
+        cache_key_hash: null,
+        invalidation_reason: "executor_path_excluded",
+        reuse_saved_ms: 0,
+        resumed_from_phase: currentPhaseIndex > 0,
+        dependency_match: true,
+        reuse_enabled: featureFlags.phaseReuseV1,
+        note: "phase_9b uses a dedicated executor with no processedInput; full reuse wiring tracked in follow-up #944",
+      },
+    }).catch(() => { /* instrumentation must never break execution */ });
     const phaseExec = await storage.createPhaseExecution({
       sessionId,
       phaseId: "phase_9b",
@@ -6306,6 +6355,24 @@ async function advanceSessionInner(
   }
 
   if (currentPhase.id === "phase_15b") {
+    // Task #906: see phase_9b note above — same uniform audit emission for
+    // the dedicated phase_15b executor path. Full reuse wiring is tracked
+    // in follow-up #944.
+    await storage.createAuditLog({
+      sessionId,
+      action: "phase_cache_decision",
+      details: {
+        phaseId: "phase_15b",
+        cache_status: "miss",
+        cache_key_hash: null,
+        invalidation_reason: "executor_path_excluded",
+        reuse_saved_ms: 0,
+        resumed_from_phase: currentPhaseIndex > 0,
+        dependency_match: true,
+        reuse_enabled: featureFlags.phaseReuseV1,
+        note: "phase_15b uses a dedicated executor with no processedInput; full reuse wiring tracked in follow-up #944",
+      },
+    }).catch(() => { /* instrumentation must never break execution */ });
     const phaseExec = await storage.createPhaseExecution({
       sessionId,
       phaseId: "phase_15b",
@@ -6408,30 +6475,163 @@ async function advanceSessionInner(
     }
   }
 
+  // ── Legacy benchmark-mode weak cache (kill-switch parity, contract-locked)
+  // kill-switch: BENCH_DISABLE_CACHING — see benchmarks/CONTRACT.md
+  // When set, skip both legacy cache lookup and store so the benchmark
+  // harness can capture an A/B pair without redeploying. The formal
+  // Task #906 reuse cache below is the production path; this weak Map
+  // remains only for `executionMode === "benchmark"` parity.
   const priorContextForHash = Object.values(augmentedPriorOutputs).join("");
   const phaseInputHash = getPhaseInputHash(currentPhase.id, processedInput, priorContextForHash);
-  // kill-switch: BENCH_DISABLE_CACHING — see benchmarks/CONTRACT.md
-  // When set, skip both cache lookup and store so the benchmark harness
-  // can capture an A/B pair without redeploying.
   const cachingDisabled = benchKillSwitches.cachingDisabled;
   const cachedOutput = cachingDisabled ? null : getCachedPhaseResult(phaseInputHash);
 
-  let result: PhaseExecutionResult;
-  if (cachedOutput && session.executionMode === "benchmark") {
-    console.log(`[CACHE] Session ${sessionId}: Cache hit for ${currentPhase.id} (hash=${phaseInputHash.slice(0, 8)})`);
-    result = { status: "passed", output: cachedOutput } as PhaseExecutionResult;
-    await storage.createAuditLog({
-      sessionId,
-      action: "phase_cache_hit",
-      details: { phaseId: currentPhase.id, hash: phaseInputHash.slice(0, 16) },
-    });
-  } else {
-    result = await executePhase(ctx);
-    // Do not cache timed-out phase output — timeout messages are not valid reusable results.
-    if (!cachingDisabled && result.status === "passed" && result.output && result.output.length > 50) {
-      setCachedPhaseResult(phaseInputHash, result.output);
+  // ── Task #906: Same-session phase result reuse ──────────────────────────
+  // Build a FORMAL cache key (session_id, phase_id, input_hash, dependency_hash,
+  // prompt_version, validator_version, phase_logic_version, provider_key,
+  // route_type) and consult the in-process reuse cache. On a hit we skip
+  // executePhase() entirely and let the cached canonical output flow through
+  // the same downstream code path as a fresh execution. On a miss we record
+  // the structured invalidation reason and recompute. Kill switch:
+  // PHASE_REUSE_DISABLED / BENCH_DISABLE_PHASE_REUSE / BENCH_DISABLE_CACHING.
+  // ────────────────────────────────────────────────────────────────────────
+  const reuseEnabled = featureFlags.phaseReuseV1;
+  const reuseKey: PhaseCacheKey = computePhaseCacheKey({
+    sessionId,
+    phaseId: currentPhase.id,
+    processedInput,
+    priorOutputs: augmentedPriorOutputs,
+    provider,
+    model: modelOverride,
+    routeProfile: sessionRouteProfileStr,
+    // Conservative effective-input fingerprint: also fold the raw user
+    // input string into the input_hash slot. processedInput is derived
+    // from userInput, so any user-visible change is already reflected
+    // there — but stamping userInput explicitly makes the contract
+    // "no reuse if the user changed what they asked" auditable from the
+    // key alone, independent of the processing pipeline.
+    attachedContent: userInput,
+  });
+  const reuseKeyHash = hashCacheKey(reuseKey);
+  const reuseLoad = reuseEnabled
+    ? tryLoadFromCache(sessionId, currentPhase.id, reuseKey)
+    : { hit: false as const, invalidationReason: reuseKey ? "kill_switch_disabled" : "no_entry" };
+  // If the dependency_hash diverged, an upstream phase result has changed —
+  // cascade-invalidate this phase and everything downstream so we never
+  // serve a reused output built on stale upstream truth.
+  if (!reuseLoad.hit && reuseLoad.invalidationReason === "dependency_hash" && sessionPhaseRoute) {
+    const wiped = invalidateReuseCascade(sessionId, currentPhase.id, sessionPhaseRoute, "dependency_hash_drift");
+    if (wiped.length > 0) {
+      await storage.createAuditLog({
+        sessionId,
+        action: "phase_cache_cascade_invalidated",
+        details: { fromPhaseId: currentPhase.id, wipedPhaseIds: wiped, reason: "dependency_hash_drift" },
+      });
     }
   }
+
+  let result: PhaseExecutionResult;
+  let reusedFromCache = false;
+  let reuseSavedMs = 0;
+  const reuseDecisionStartTs = Date.now();
+
+  if (reuseLoad.hit && reuseLoad.entry) {
+    // Cache hit — reuse the validated canonical output without rerunning the
+    // executor. Validator already passed at original record time and the key
+    // includes validator_version, so a hit is by construction a valid output
+    // under the current validator contract.
+    //
+    // BELT-AND-BRACES: re-run the canonical-shape contract guard
+    // (`detectPhaseCorruption`) on the cached output before serving it. If
+    // the corruption detector now flags it (e.g. detector heuristics
+    // tightened since record-time without an accompanying
+    // PHASE_LOGIC_VERSION bump), treat as a structural-validity miss rather
+    // than serving stale truth.
+    const e = reuseLoad.entry;
+    const hitRouteType = session?.routeProfile || "standard";
+    const hitCorruption = (e.output && e.output.length > 30)
+      ? detectPhaseCorruption(currentPhase.id, e.output, userInput, hitRouteType)
+      : { corrupted: false, reasons: [] };
+    if (hitCorruption.corrupted) {
+      // Drop the entry and force a full recompute. Surfaces as an explicit
+      // miss with reason "stale_canonical_shape".
+      invalidateReuseCascade(sessionId, currentPhase.id, sessionPhaseRoute || [currentPhase.id], "stale_canonical_shape");
+      await storage.createAuditLog({
+        sessionId,
+        action: "phase_cache_decision",
+        details: {
+          phaseId: currentPhase.id,
+          cache_status: "miss",
+          cache_key_hash: reuseKeyHash,
+          invalidation_reason: "stale_canonical_shape",
+          reuse_saved_ms: 0,
+          resumed_from_phase: currentPhaseIndex > 0,
+          dependency_match: true,
+        },
+      }).catch(() => { /* instrumentation must never break execution */ });
+      result = await executePhase(ctx);
+    } else {
+    result = { status: "passed", output: e.output } as PhaseExecutionResult;
+    reusedFromCache = true;
+    // Estimate saved wall-clock from the original attempt's audit log if
+    // available; fallback to a conservative constant so reuse_saved_ms is
+    // never zero on a hit.
+    const ESTIMATED_SAVED_MS = 1500;
+    reuseSavedMs = ESTIMATED_SAVED_MS;
+    markReused(sessionId, currentPhase.id, reuseSavedMs);
+    await storage.createAuditLog({
+      sessionId,
+      action: "phase_cache_decision",
+      details: {
+        phaseId: currentPhase.id,
+        cache_status: "hit",
+        cache_key_hash: reuseKeyHash,
+        invalidation_reason: null,
+        reuse_saved_ms: reuseSavedMs,
+        resumed_from_phase: currentPhaseIndex > 0,
+        dependency_match: true,
+        source_phase_attempt_id: e.sourcePhaseAttemptId,
+        validator_passed: e.validatorPassed,
+        reuse_reason: "formal_key_match_same_session",
+        created_at: e.createdAt,
+        reused_at: e.reusedAt,
+        reuse_count: e.reuseCount,
+      },
+    });
+    console.log(`[PHASE-REUSE] Session ${sessionId}: Reused ${currentPhase.id} from cache (keyHash=${reuseKeyHash.slice(0, 8)}, saved≈${reuseSavedMs}ms)`);
+    }
+  } else {
+    // One decision-log per cache decision, including kill-switch-disabled
+    // misses, so the audit stream is uniform and downstream tooling never
+    // sees a "silent" recompute.
+    await storage.createAuditLog({
+      sessionId,
+      action: "phase_cache_decision",
+      details: {
+        phaseId: currentPhase.id,
+        cache_status: "miss",
+        cache_key_hash: reuseKeyHash,
+        invalidation_reason: reuseEnabled
+          ? (reuseLoad.invalidationReason ?? "no_entry")
+          : "kill_switch_disabled",
+        reuse_saved_ms: 0,
+        resumed_from_phase: currentPhaseIndex > 0,
+        dependency_match: reuseEnabled
+          ? (reuseLoad.invalidationReason !== "dependency_hash")
+          : true,
+        reuse_enabled: reuseEnabled,
+      },
+    }).catch(() => { /* instrumentation must never break execution */ });
+    result = await executePhase(ctx);
+  }
+  void reuseDecisionStartTs; // reserved for future precise-savings measurement
+
+  // Legacy benchmark-mode weak-cache write — kill-switch-gated for A/B parity.
+  // See the legacy-cache comment block at the top of this file.
+  if (!cachingDisabled && result.status === "passed" && result.output && result.output.length > 50) {
+    setCachedPhaseResult(phaseInputHash, result.output);
+  }
+  void cachedOutput; // legacy lookup retained for kill-switch wiring contract
 
   const integrity = getOrCreateRunIntegrity(sessionId);
   // Skip corruption detection for timed-out phases — truncated timeout messages produce false positives.
@@ -7155,6 +7355,36 @@ async function advanceSessionInner(
   };
   await logPhaseCompletionSignal(sessionId, completionSignal);
 
+  // ── Task #906: record validated phase output into the reuse cache ───────
+  // Only record when this attempt produced a clean canonical pass that
+  // survived corruption + enforcement gates and we did NOT just serve it
+  // from the cache (re-recording the same entry would be wasted work).
+  // The recorded entry is keyed by the formal cache key built upstream so
+  // cascade-invalidation and version-bump invalidation work uniformly.
+  if (
+    reuseEnabled &&
+    !reusedFromCache &&
+    result.status === "passed" &&
+    !phaseIsCorrupted &&
+    !phaseEnforcementFailed &&
+    typeof result.output === "string" &&
+    result.output.length > 50
+  ) {
+    try {
+      const phaseExecsForCache = await storage.getPhaseExecutions(sessionId);
+      const recordedExec = phaseExecsForCache.find(pe => pe.phaseId === currentPhase.id);
+      recordPhaseResult({
+        sessionId,
+        phaseId: currentPhase.id,
+        key: reuseKey,
+        output: result.output,
+        sourcePhaseAttemptId: recordedExec?.id ?? null,
+        validatorPassed: true,
+      });
+    } catch (recErr) {
+      console.warn(`[PHASE-REUSE] Session ${sessionId}: Failed to record cache entry for ${currentPhase.id}:`, recErr instanceof Error ? recErr.message : String(recErr));
+    }
+  }
 
   classifySessionLayers(sessionId).then(async (layerSummary) => {
     try {

@@ -34,6 +34,10 @@
 //   BENCH_DISABLE_PER_PHASE_COGNITIVE=1
 //                                forces cognitive pipeline ENABLED for every
 //                                phase regardless of override (Task #902)
+//   BENCH_DISABLE_PHASE_REUSE=1  disables same-session phase result reuse on
+//                                retry/resume (Task #906). PHASE_REUSE_DISABLED
+//                                and the legacy BENCH_DISABLE_CACHING also
+//                                disable it.
 // The harness records the active kill-switch set on every report so A/B
 // runs are unambiguously labelled.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -61,6 +65,8 @@ const KILL_SWITCH_ENV_KEYS = [
   // Task #902 additions:
   "BENCH_DISABLE_DYNAMIC_TOKENS",
   "BENCH_DISABLE_PER_PHASE_COGNITIVE",
+  // Task #906 — same-session phase result reuse on retry/resume:
+  "BENCH_DISABLE_PHASE_REUSE",
 ] as const;
 
 interface CliArgs {

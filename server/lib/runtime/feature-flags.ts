@@ -101,6 +101,27 @@ export const featureFlags = {
   get masterCoherenceV1(): boolean {
     return readBoolEnv("MASTER_COHERENCE_V1", false);
   },
+  /**
+   * PHASE_REUSE_V1 — Task #906 kill switch.
+   *
+   * Gates same-session phase result reuse on retry/resume. Default ON; set
+   * `PHASE_REUSE_DISABLED=1` (or the bench-suite alias `BENCH_DISABLE_PHASE_REUSE=1`)
+   * to force every phase to recompute even when a formal-key match exists.
+   *
+   * Non-cached: re-read on every access so operators can flip the kill
+   * switch at runtime without a process restart, neutralizing a regression
+   * without redeploy. Mirrors the synthesisNormalizationV1 pattern.
+   *
+   * The reuse path is ALSO honored as disabled when `BENCH_DISABLE_CACHING`
+   * is set — that pre-existing bench switch already meant "no result
+   * caching at all" and reuse is a strict superset of that semantics.
+   */
+  get phaseReuseV1(): boolean {
+    if (readBoolEnv("PHASE_REUSE_DISABLED", false)) return false;
+    if (readBoolEnv("BENCH_DISABLE_PHASE_REUSE", false)) return false;
+    if (readBoolEnv("BENCH_DISABLE_CACHING", false)) return false;
+    return true;
+  },
 };
 
 /**
