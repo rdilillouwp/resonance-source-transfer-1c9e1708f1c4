@@ -1061,7 +1061,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
       })()}
 
 
-      {showSection("actions") && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap" || runState === "completed_with_errors" || runState === "hardlocked_reviewable") && sessionId && (
+      {showSection("actions") && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap" || runState === "completed_with_errors" || runState === "hardlocked_reviewable" || runState === "failed" || runState === "error") && sessionId && (
         <div className="flex flex-col gap-2" data-testid="results-actions">
           <button
             data-testid="button-export-full-report-pdf"

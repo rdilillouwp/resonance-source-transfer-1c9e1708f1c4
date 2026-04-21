@@ -948,3 +948,9 @@ id = "4WWml9IRMI9A5-DIP5LMa"
 uri = "file://exports/live-run-2026-04-21/bug-and-visual-report.md"
 type = "text"
 title = "Bugs & visual issues observed during the run"
+
+[[outputs]]
+id = "Hz663Z094s56czUpUrxo2"
+uri = "file://exports/live-run-2026-04-21/why-was-it-withheld.md"
+type = "text"
+title = "Why RUN-10266 was withheld"

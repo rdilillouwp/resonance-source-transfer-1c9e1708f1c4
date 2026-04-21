@@ -1,0 +1,122 @@
+Yes. The first thing to fix is the hardlock experience itself.
+
+Your report shows the real failure clearly: the run ended hardlocked with Integrity: 0%, withheld the output, hid export, and still showed “Deep analysis in progress,” which makes the product feel both broken and evasive.  ￼
+
+What I’d do first:
+
+1. Make hardlock explain itself
+Right now the user gets a verdict without a reason. That is the worst possible combination for trust.
+Change the session record so the server stores:
+
+* failureReasonCodes: string[]
+* failureSummary: string
+* failureRecoveryActions: string[]
+* terminalStateDetails with raw internal values for admin/debug only
+
+Then render a single front-facing failure card:
+
+* Run blocked
+* one plain-English sentence: “The run stopped because required integrity checks did not pass.”
+* bullets like:
+    * Evidence grounding failed
+    * Phase coverage incomplete
+    * Adversarial contradiction unresolved
+* recovery actions:
+    * Retry with a narrower question
+    * View incident receipt
+    * Contact support / send report
+
+That directly fixes A1 and A4.  ￼
+
+2. Add an incident receipt for failed runs
+A hardlocked run still needs export.
+You want a minimal PDF/TXT export path that works even when there is no deliverable answer:
+
+* run ID
+* verify ID
+* timestamp
+* user prompt
+* terminal status
+* integrity %
+* failure summary
+* failure reason codes
+* next-step guidance
+
+That fixes A2 and also makes the product feel real instead of flaky.  ￼
+
+3. Kill contradictory UI states
+When status becomes terminal, every subpanel must stop pretending the run is ongoing.
+Add one derived client flag:
+
+* isTerminal = completed || failed || hardlocked || withheld
+
+Then gate all progress widgets off that.
+For hardlock:
+
+* Deep Analysis panel should show Stopped
+* no elapsed “in progress” phrasing
+* no initializing label
+* no spinner language anywhere
+
+That fixes A3 immediately.  ￼
+
+4. Collapse the failure chrome into one card
+Your report is right: the current layout repeats the same idea over and over with “locked / initializing / withheld / breach / integrity 0%.”  ￼
+Replace all of that with:
+
+* top status banner
+* one failure card
+* optional expandable technical details
+* export + retry buttons
+
+That fixes B1 and B5 at the same time.
+
+5. Show confidence separately from integrity
+Integrity is not confidence.
+You need two chips:
+
+* Confidence: how confident the system is in the recommendation
+* Integrity: whether the protocol path completed cleanly
+
+That fixes A5 and makes the system much easier to understand.
+
+6. Unify the counters
+Pick one:
+
+* Phase 0 of 1
+    or
+* Step 0 of 3
+
+Do not show both unless they are clearly labeled as different hierarchies. That fixes A6.  ￼
+
+The most important architectural point:
+Your current patent/spec direction says the system has output containment, artifact class gating, a delivery gate, and a withhold path. The problem is not that withholding exists. The problem is that the withheld state is too opaque and too user-hostile. The product intent supports a constrained withhold path; the UX just fails to narrate it. The current spec literally describes deliverable vs non-deliverable artifact classes and a withhold substitute when nothing passes, so the product should expose a clean user-safe failure explanation instead of a dead end.  ￼
+
+The highest-value implementation order is:
+
+1. Server: persist structured failure reasons
+2. Client: single hardlock/failure card
+3. Export: incident receipt path for hardlocked runs
+4. Client state machine: terminal states stop all in-progress messaging
+5. Confidence + integrity split
+6. Counter cleanup
+7. Visual polish
+
+A clean task brief for engineering would be:
+
+Task: Hardlock UX and incident reporting repair
+
+What & Why
+Hardlocked runs currently end in an opaque, contradictory, non-exportable state that destroys trust. Users see OUTPUT WITHHELD and Integrity: 0% without knowing what failed, whether the run is still active, or what to do next. Failed runs must become understandable, reviewable, and exportable.
+
+Done looks like
+
+* Hardlocked sessions render a single clear “Run blocked” card
+* User sees plain-English failure summary plus specific reason codes
+* Deep-analysis/progress panels stop and show terminal stopped state
+* Failed/hardlocked sessions can export a minimal incident receipt as PDF/TXT
+* Confidence and integrity are shown as separate concepts
+* Duplicate/contradictory status copy is removed
+* Step counters are unified or clearly labeled
+
+If you want, I’ll turn this into a fully expanded Replit-ready implementation prompt next.
