@@ -2658,10 +2658,31 @@ Return ONLY the question text, nothing else.`,
           delete merged[key];
         }
       }
+
+      // ── Task #897 follow-up: certificate normalization BEFORE R6.
+      // R6's per-field validators require `confidence ∈ [0,1]`. Synthesizers
+      // occasionally emit confidence on the 0..100 scale (e.g. `25` meaning
+      // 25%). Without normalization R6 fires, the delivery gate withholds,
+      // and the resolver returns a generic apology even though the
+      // synthesized analysis is intact. Normalize here so R6 sees the
+      // canonical fractional form. Real contradictions / missing core
+      // fields are NOT touched by this step. Runs AFTER the Task #895
+      // canonical-key drop, so a deliberately-omitted key stays omitted.
+      const { normalizeCertificateFields } = await import("./certificate-normalizer");
+      const normalized = normalizeCertificateFields(merged);
+      const finalFields = normalized.fields;
+      if (normalized.issues.length > 0) {
+        await logSessionEvent(sessionId, "certificate_normalizer_issues", {
+          issues: normalized.issues,
+          changed: normalized.changed,
+        } as unknown as Record<string, unknown>);
+      }
+
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
-        certificateRequiredFields: merged,
+        certificateRequiredFields: finalFields,
+        certificateNormalizationIssues: normalized.issues,
       });
-      deliveryAI = { ...deliveryAI, certificateRequiredFields: merged };
+      deliveryAI = { ...deliveryAI, certificateRequiredFields: finalFields };
     }
 
     const refereeMod = await import("./cross-phase-contradiction-referee");

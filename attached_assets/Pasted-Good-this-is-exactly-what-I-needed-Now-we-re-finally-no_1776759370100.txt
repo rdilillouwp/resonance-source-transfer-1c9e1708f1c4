@@ -1,0 +1,249 @@
+Good — this is exactly what I needed. Now we’re finally not guessing.
+
+I’m going to translate what matters from what you uploaded and cut straight to the real problem + what changes + how we simplify testing.
+
+⸻
+
+🧠 What your system actually is (confirmed now)
+
+From your export:
+
+Critical flow (this is the chain that matters)
+
+Synthesizer → Resolver → Cross-Phase Referee (R1–R6) → Delivery Gate → Publication State → User
+
+And specifically:
+
+* Synthesizer → produces the answer
+* Resolver → decides what text is returned
+* R6 (cross-phase referee) → validates certificate consistency
+* Delivery Gate → blocks or allows
+* Publication State → certified / advisory / withheld
+
+👉 That means:
+
+R6 sits BEFORE delivery and can override everything
+
+⸻
+
+🔥 Your exact failure (now fully grounded in code)
+
+From your Lodge rerun:
+
+* Synthesizer produced valid output ✅
+* Resolver had it available ✅
+* R6 fired ❌
+* Delivery gate blocked ❌
+* Resolver returned generic apology ❌
+
+👉 That confirms:
+
+The system is discarding valid answers AFTER synthesis due to R6
+
+⸻
+
+⚠️ The REAL bug (now precise, not theoretical)
+
+From your system design + logs:
+
+❌ Current behavior
+
+* R6 treats certificate field mismatch (confidence = 25) as:
+    → cross-phase contradiction
+
+That is wrong.
+
+Because:
+
+* No contradiction exists
+* Only format mismatch exists
+
+⸻
+
+🎯 Exact place the fix must go
+
+Not in UI
+Not in publication-state
+Not in delivery-gate
+
+👉 Fix belongs in:
+
+cross-phase-contradiction-referee.ts (R6)
++ normalization BEFORE it runs
+
+⸻
+
+✅ Minimal, surgical fix (what actually changes)
+
+1. Add normalization BEFORE R6
+
+In pipeline, before R6 runs:
+
+Synthesizer Output
+   ↓
+Normalize Certificate Fields (NEW)
+   ↓
+Cross-Phase Referee (R6)
+
+⸻
+
+2. Change R6 classification
+
+Right now:
+
+format mismatch → contradiction → WITHHOLD
+
+You change it to:
+
+format mismatch → certificate_quality_issue → ADVISORY
+
+⸻
+
+3. Preserve synthesized answer
+
+Right now:
+
+R6 fail → resolver replaces output
+
+Change to:
+
+R6 certificate issue → resolver keeps output
+
+⸻
+
+🧪 Now the important part — LESS TESTS
+
+You don’t need 20 tests anymore.
+
+You need 5 high-signal tests only.
+
+⸻
+
+✅ Minimal test set (this is all you need)
+
+1. Confidence normalization
+
+Input:
+
+confidence: 25
+
+Expect:
+
+stored: 0.25
+state: NOT withheld
+
+⸻
+
+2. Lodge regression (the big one)
+
+Input:
+
+* valid synthesis (~30k chars)
+* confidence = 25
+
+Expect:
+
+publication_state = ADVISORY (or CERTIFIED if fully normalized)
+answer returned != generic apology
+
+⸻
+
+3. True contradiction still blocks
+
+Input:
+
+* conflicting recommendation
+
+Expect:
+
+publication_state = WITHHELD
+
+⸻
+
+4. Missing answer still blocks
+
+Input:
+
+* no synthesized output
+
+Expect:
+
+WITHHELD
+
+⸻
+
+5. Malformed confidence (string garbage)
+
+Input:
+
+confidence: "unknown"
+
+Expect:
+
+ADVISORY
+answer preserved
+confidence = null
+
+⸻
+
+🧠 What you DO NOT need to test anymore
+
+Drop all of this:
+
+* UI permutations
+* label variations
+* long edge-case chains
+* export pipeline variations
+* unrelated phase behavior
+
+👉 Because your issue is NOT system-wide
+
+It is:
+
+1 broken classification rule + 1 missing normalization step
+
+⸻
+
+🔥 The real takeaway
+
+You just proved something big:
+
+Your system’s intelligence is working
+Your delivery logic is broken
+
+⸻
+
+🚀 What you should do next (clean)
+
+DO THIS:
+
+1. Implement:
+    * confidence normalization
+    * R6 downgrade logic (format ≠ contradiction)
+2. Run ONLY:
+    * Lodge regression test
+    * 4 supporting tests above
+3. THEN:
+    * re-run Lodge again
+    * confirm output is delivered
+
+⸻
+
+🧾 Final blunt truth
+
+Right now your system is:
+
+correctly thinking, incorrectly refusing to speak
+
+This fix turns it into:
+
+thinking AND delivering
+
+⸻
+
+If you want next step, I can:
+
+* point to exact file-level patch locations in your repo
+* or rewrite R6 logic exactly matching your code structure
+
+Just say 👍

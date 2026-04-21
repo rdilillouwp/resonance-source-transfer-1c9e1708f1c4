@@ -966,3 +966,9 @@ id = "oN0RlQI7Be1NoNqHsB4uo"
 uri = "file://attached_assets/evaluation-run-895-validation/RESONANCE-evaluation-session-10425.pdf"
 type = "pdf"
 title = "RESONANCE Evaluation Run — Session 10425 (Task #895 fix validation)"
+
+[[outputs]]
+id = "yJ05ZmoiI195CJH-HjsBu"
+uri = "file://docs/RESONANCE_CONTEXT_EXPORT.md"
+type = "text"
+title = "RESONANCE System Context Export"
