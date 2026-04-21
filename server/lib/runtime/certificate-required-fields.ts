@@ -54,6 +54,24 @@
  *    validator fails with "confidence must be a finite number
  *    in [0,1], got undefined" — preserving the canonical reason
  *    string and never silently defaulting to 0.
+ *
+ * Confidence scale normalization (Task #895)
+ * ------------------------------------------
+ * `DecisionState.stability.confidenceScore` is stored on a 0–100
+ * percentage scale across the runtime (see `decision-state.ts`
+ * — e.g. the line-778 fallback `?? 100` and `confidenceLabelToScore`
+ * which maps High/Medium/Low to 80/50/20). R6's per-field validator
+ * however requires the canonical [0, 1] fraction. Before this
+ * normalization, R6 fired `R6_CERTIFICATE_PRECONDITION_VIOLATION`
+ * on every session whose synthesizer emitted a percentage-scale
+ * score (e.g. the Lodge at West Oaks deal review withheld with
+ * `confidence must be a finite number in [0,1], got 25`),
+ * discarding 30 KB+ of substantive synthesized output.
+ *
+ * Projection rule (deterministic, no fuzzy parsing):
+ *   - 0 ≤ v ≤ 1   → pass through (already a fraction)
+ *   - 1 < v ≤ 100 → v / 100 (percentage → fraction)
+ *   - otherwise   → omit (negative / > 100 / non-finite — R6 fails strictly)
  */
 
 import type { DecisionState } from "./decision-state";
@@ -125,9 +143,32 @@ export function projectCertificateRequiredFields(
   };
 
   const conf = state.stability?.confidenceScore;
-  if (typeof conf === "number" && Number.isFinite(conf)) {
-    map.confidence = conf;
+  const normalized = normalizeConfidenceToFraction(conf);
+  if (normalized !== null) {
+    map.confidence = normalized;
   }
 
   return map;
+}
+
+/**
+ * Coerce a runtime `confidenceScore` value to R6's canonical [0, 1]
+ * fraction. Returns `null` when the value is not a finite number,
+ * negative, or above 100 (so R6 fails strictly with the canonical
+ * "got undefined" reason rather than silently defaulting).
+ *
+ * See module header (Task #895) for the scale-mismatch rationale.
+ *
+ * Exported for unit testing and for any future call site that needs
+ * the same projection contract.
+ */
+export function normalizeConfidenceToFraction(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  if (value < 0 || value > 100) return null;
+  // Epsilon guard: treat values within float-drift of 1 as already-fraction.
+  // Without this, a 0.3 + 0.7 = 1.0000000000000002 result from upstream
+  // arithmetic would be misclassified as percentage and divided by 100.
+  const FRACTION_EPSILON = 1e-9;
+  if (value <= 1 + FRACTION_EPSILON) return Math.min(value, 1);
+  return value / 100;
 }

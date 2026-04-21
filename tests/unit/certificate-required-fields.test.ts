@@ -22,6 +22,7 @@
 import { describe, it, expect } from "vitest";
 import {
   projectCertificateRequiredFields,
+  normalizeConfidenceToFraction,
   CERTIFICATE_REQUIRED_FIELD_KEYS,
 } from "../../server/lib/runtime/certificate-required-fields";
 import { CERTIFICATE_FIELD_VALIDATORS } from "../../server/lib/runtime/cross-phase-contradiction-referee";
@@ -216,6 +217,87 @@ describe("Task #849 — projectCertificateRequiredFields", () => {
     for (const v of CERTIFICATE_FIELD_VALIDATORS) {
       const r = v.validate((m as Record<string, unknown>)[v.field]);
       expect(r.ok).toBe(true);
+    }
+  });
+});
+
+/**
+ * Task #895 — Confidence scale normalization.
+ *
+ * Regression coverage for the Lodge at West Oaks withhold (session
+ * 9998 → re-run session 10427): runtime stores `confidenceScore` on
+ * a 0–100 percentage scale (e.g. `?? 100` fallback, High/Medium/Low →
+ * 80/50/20), but R6's per-field validator requires the canonical
+ * [0, 1] fraction. Pre-fix, the projection passed the raw 25 through,
+ * R6 fired `confidence must be a finite number in [0,1], got 25`,
+ * and the delivery gate withheld 30 KB+ of substantive output.
+ */
+describe("Task #895 — confidence scale normalization", () => {
+  it("normalizes percentage-scale (1, 100] to [0, 1] fraction", () => {
+    expect(normalizeConfidenceToFraction(25)).toBe(0.25);
+    expect(normalizeConfidenceToFraction(50)).toBe(0.5);
+    expect(normalizeConfidenceToFraction(80)).toBe(0.8);
+    expect(normalizeConfidenceToFraction(100)).toBe(1);
+  });
+
+  it("passes through values already in [0, 1]", () => {
+    expect(normalizeConfidenceToFraction(0)).toBe(0);
+    expect(normalizeConfidenceToFraction(0.25)).toBe(0.25);
+    expect(normalizeConfidenceToFraction(0.78)).toBe(0.78);
+    expect(normalizeConfidenceToFraction(1)).toBe(1);
+  });
+
+  it("returns null for non-numeric, non-finite, negative, or >100 values", () => {
+    expect(normalizeConfidenceToFraction(null)).toBeNull();
+    expect(normalizeConfidenceToFraction(undefined)).toBeNull();
+    expect(normalizeConfidenceToFraction("0.5")).toBeNull();
+    expect(normalizeConfidenceToFraction(Number.NaN)).toBeNull();
+    expect(normalizeConfidenceToFraction(Number.POSITIVE_INFINITY)).toBeNull();
+    expect(normalizeConfidenceToFraction(Number.NEGATIVE_INFINITY)).toBeNull();
+    expect(normalizeConfidenceToFraction(-0.01)).toBeNull();
+    expect(normalizeConfidenceToFraction(100.01)).toBeNull();
+    expect(normalizeConfidenceToFraction(250)).toBeNull();
+  });
+
+  it("Lodge regression: confidenceScore=25 projects to confidence=0.25 and PASSES R6", () => {
+    const s = baseState({
+      stability: { ...baseState().stability, confidenceScore: 25 },
+    });
+    const m = projectCertificateRequiredFields(s);
+    expect(m.confidence).toBe(0.25);
+
+    const v = CERTIFICATE_FIELD_VALIDATORS.find(x => x.field === "confidence")!;
+    const r = v.validate(m.confidence);
+    expect(r.ok).toBe(true);
+  });
+
+  it("confidenceScore=100 projects to confidence=1 and PASSES R6", () => {
+    const s = baseState({
+      stability: { ...baseState().stability, confidenceScore: 100 },
+    });
+    const m = projectCertificateRequiredFields(s);
+    expect(m.confidence).toBe(1);
+    const v = CERTIFICATE_FIELD_VALIDATORS.find(x => x.field === "confidence")!;
+    expect(v.validate(m.confidence).ok).toBe(true);
+  });
+
+  it("out-of-range confidenceScore is OMITTED so R6 fails strictly (no silent default)", () => {
+    const s = baseState({
+      stability: { ...baseState().stability, confidenceScore: 250 },
+    });
+    const m = projectCertificateRequiredFields(s);
+    expect("confidence" in m).toBe(false);
+    const v = CERTIFICATE_FIELD_VALIDATORS.find(x => x.field === "confidence")!;
+    expect(v.validate(m.confidence).ok).toBe(false);
+  });
+
+  it("a percentage-scale High-confidence DecisionState (80) passes ALL R6 validators", () => {
+    const s = baseState({
+      stability: { ...baseState().stability, confidenceScore: 80 },
+    });
+    const m = projectCertificateRequiredFields(s);
+    for (const v of CERTIFICATE_FIELD_VALIDATORS) {
+      expect(v.validate((m as Record<string, unknown>)[v.field]).ok).toBe(true);
     }
   });
 });

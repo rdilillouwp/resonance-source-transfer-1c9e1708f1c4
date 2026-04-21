@@ -2637,7 +2637,7 @@ Return ONLY the question text, nothing else.`,
     // the cert generator hashes onto the chain. Single source of truth —
     // no fuzzy parsing of synthesizer prose.
     if (deliveryAI.decisionState) {
-      const { projectCertificateRequiredFields } = await import("./certificate-required-fields");
+      const { projectCertificateRequiredFields, CERTIFICATE_REQUIRED_FIELD_KEYS } = await import("./certificate-required-fields");
       const projected = projectCertificateRequiredFields(
         deliveryAI.decisionState as import("./decision-state").DecisionState,
       );
@@ -2646,7 +2646,18 @@ Return ONLY the question text, nothing else.`,
       // writers) but ensure the canonical projection wins for any field the
       // DecisionState actually carries — the cert hash is computed from
       // DecisionState, so R6 must validate the same source.
-      const merged = { ...existing, ...projected };
+      //
+      // Task #895: For canonical R6-required keys, the projection is
+      // authoritative. If the projection deliberately OMITS a key (e.g.
+      // confidence is null or out-of-range), any stale prior value must be
+      // dropped so R6 fails strictly with the canonical "got undefined"
+      // reason rather than validating a leftover value from an earlier turn.
+      const merged: Record<string, unknown> = { ...existing, ...projected };
+      for (const key of CERTIFICATE_REQUIRED_FIELD_KEYS) {
+        if (!(key in projected)) {
+          delete merged[key];
+        }
+      }
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
         certificateRequiredFields: merged,
       });

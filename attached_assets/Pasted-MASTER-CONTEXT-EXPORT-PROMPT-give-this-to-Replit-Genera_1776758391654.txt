@@ -1,0 +1,77 @@
+MASTER CONTEXT EXPORT PROMPT (give this to Replit)
+
+Generate a full, structured export of the RESONANCE system as it currently exists in production.
+
+The output must be comprehensive, accurate, and implementation-level — not a summary.
+
+Include the following sections in order:
+
+1. System Overview
+
+* High-level architecture (phases, pipelines, major components)
+* End-to-end run lifecycle from input → analysis → synthesis → publication
+
+2. Phase & Pipeline Definition
+
+* All phases (e.g., Phase 1–N) with purpose and inputs/outputs
+* Which phases are answer-critical vs advisory vs validation-only
+
+3. Output Contract (Canonical Schema)
+
+* Exact expected structure of synthesized output
+* Field names (decision, risk, why, next_action, confidence, etc.)
+* Accepted formats and value ranges (especially confidence)
+* Alias handling rules (e.g., “Main risk” vs canonical fields)
+
+4. Publication System
+
+* All publication states (CERTIFIED / ADVISORY / WITHHELD)
+* Rules that determine each state
+* Delivery gate logic (including R6 or equivalent)
+
+5. Validation & Gating Logic
+
+* All validation layers (R1–R6 or equivalent)
+* Exact conditions that trigger withhold vs advisory vs pass
+* Current behavior when validation fails
+
+6. Synthesizer Behavior
+
+* How final answers are generated
+* What fields are guaranteed vs optional
+* Known inconsistencies (e.g., confidence scale issues)
+
+7. Failure Handling
+
+* What happens when a run fails at any stage
+* Hardlock / withheld behavior
+* Whether partial answers are preserved or discarded
+
+8. Route Families / Execution Modes
+
+* Different run types (public, internal, advisory, etc.)
+* Differences in behavior, gating, and output
+
+9. Data & Persistence
+
+* What is stored per run (session, output, certificate, logs)
+* How publication state is persisted
+
+10. Known Issues / Limitations
+
+* Any known bugs, mismatches, or inconsistencies
+* Especially around schema, confidence, and publication
+
+11. Current Tasks / Pending Work
+
+* Active or proposed tasks (#854, #859, #828, #889, etc.)
+* What each one changes in the system
+
+Output format:
+
+* Clean markdown or JSON (no prose fluff)
+* Use exact field names and code-level detail where possible
+* Do NOT summarize — include full definitions
+* If something is unknown, explicitly mark it as unknown
+
+This document should be sufficient for a new engineer to fully understand and modify the system without additional context.
