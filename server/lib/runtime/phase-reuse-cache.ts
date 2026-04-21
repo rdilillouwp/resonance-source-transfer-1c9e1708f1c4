@@ -16,6 +16,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { createHash } from "crypto";
+import { HANDOFF_VERSION } from "./inter-phase-packer";
 
 /**
  * Centralized version tags. Bumping any of these forces invalidation of
@@ -39,6 +40,11 @@ export interface PhaseCacheKey {
   prompt_version: string;
   validator_version: string;
   phase_logic_version: string;
+  /** Task #908: canonical inter-phase handoff schema version. Bumping
+   *  HANDOFF_VERSION cascades-invalidates every cached entry stamped with
+   *  the prior schema, so a packer change can never feed mismatched
+   *  upstream context to a downstream phase out of the cache. */
+  handoff_version: string;
   provider_key: string;
   route_type: string;
 }
@@ -130,6 +136,7 @@ export function computePhaseCacheKey(p: ComputeKeyParams): PhaseCacheKey {
     prompt_version: PROMPT_VERSION,
     validator_version: VALIDATOR_VERSION,
     phase_logic_version: PHASE_LOGIC_VERSION,
+    handoff_version: HANDOFF_VERSION,
     provider_key: `${p.provider}/${p.model ?? "default"}`,
     route_type: p.routeProfile || "standard",
   };
@@ -166,7 +173,8 @@ export function tryLoadFromCache(sessionId: number, phaseId: string, key: PhaseC
   }
   const fields: (keyof PhaseCacheKey)[] = [
     "input_hash", "dependency_hash", "prompt_version",
-    "validator_version", "phase_logic_version", "provider_key", "route_type",
+    "validator_version", "phase_logic_version", "handoff_version",
+    "provider_key", "route_type",
   ];
   for (const f of fields) {
     if (existing.key[f] !== key[f]) {

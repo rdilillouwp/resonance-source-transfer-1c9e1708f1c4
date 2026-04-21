@@ -27,6 +27,7 @@ import {
   buildDeterministicCognitionHeartbeatPayload,
 } from "./enforcement-event-builders";
 import { extractSpineFromOutput, formatSpineForContext, validateSpineIntegrity, type RuntimeSpine, type PhaseGroundingMode } from "./spine-generator";
+import { HANDOFF_VERSION, packPhaseHandoff, formatHandoffForPrompt, summarizePackedFields, estimatePromptTokens } from "./inter-phase-packer";
 import { checkInterPhaseCoherence } from "./semantic-coherence-checker";
 import { getPhaseClassification, isRequiredPhase, type PhaseSkipRecord, type PhaseSkipReason } from "./phase-classification";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
@@ -7683,22 +7684,112 @@ async function gatherPriorSpines(
     const spineLog = logs.find(
       l => l.action === "runtime_spine" && detailsHasPhaseId(l.details, phase.id)
     );
-
-    if (spineLog?.details) {
-      const spineDetails = spineLog.details as Record<string, unknown>;
-      const spine = spineDetails.spine;
-      priorContext[phase.id] = formatSpineForContext(spine as RuntimeSpine, i);
-      continue;
-    }
-
     const canonicalLog = logs.find(
       l => l.action === "phase_passed" && detailsHasPhaseId(l.details, phase.id)
     );
 
-    if (canonicalLog?.output) {
-      const spine = extractSpineFromOutput(phase.id, phase.name, canonicalLog.output, [], []);
-      priorContext[phase.id] = formatSpineForContext(spine, i);
+    let spine: RuntimeSpine | undefined;
+    if (spineLog?.details) {
+      const spineDetails = spineLog.details as Record<string, unknown>;
+      spine = spineDetails.spine as RuntimeSpine | undefined;
     }
+    if (!spine && canonicalLog?.output) {
+      spine = extractSpineFromOutput(phase.id, phase.name, canonicalLog.output, [], []);
+    }
+
+    if (!spine) {
+      // No upstream context available at all — leave entry absent so the
+      // executor's prior-context block omits this phase entirely. Same
+      // semantics under both packed and kill-switched modes.
+      continue;
+    }
+
+    // kill-switch: BENCH_DISABLE_PACKING — see benchmarks/CONTRACT.md
+    // When packing is disabled, ALL prior phases are routed through the
+    // pre-task baseline path: `formatSpineForContext` produces the exact
+    // prompt block the controller emitted before Task #908. No mixed mode.
+    // Non-cached env read (`benchKillSwitches.packingDisabled` resolves
+    // through the centralized accessor) so operators can flip the flag at
+    // runtime without a process restart.
+    const packingDisabled = benchKillSwitches.packingDisabled;
+    if (packingDisabled) {
+      const baselineBlock = formatSpineForContext(spine, i);
+      priorContext[phase.id] = baselineBlock;
+      const baselineTokens = estimatePromptTokens(baselineBlock);
+      storage.createAuditLog({
+        sessionId,
+        action: "phase_handoff_packed",
+        details: {
+          phaseId: phase.id,
+          phaseName: phase.name,
+          handoff_version: HANDOFF_VERSION,
+          packing_enabled: false,
+          packed_fields_present: [],
+          packed_fields_missing: [],
+          prompt_tokens_before: baselineTokens,
+          prompt_tokens_after: baselineTokens,
+          prompt_tokens_saved: 0,
+        },
+      }).catch(err => console.error(`[handoff-packer] audit log failed for ${phase.id}:`, err));
+      continue;
+    }
+
+    let handoff;
+    try {
+      handoff = packPhaseHandoff(spine);
+    } catch (err) {
+      // Fail loudly: required upstream content was absent. Fall back to
+      // the pre-task baseline for this single phase so the run still
+      // makes forward progress, and emit a marker so the schema gap is
+      // visible to ops + the benchmark harness.
+      const baselineBlock = formatSpineForContext(spine, i);
+      priorContext[phase.id] = baselineBlock;
+      const baselineTokens = estimatePromptTokens(baselineBlock);
+      const errMsg = err instanceof Error ? err.message : String(err);
+      storage.createAuditLog({
+        sessionId,
+        action: "phase_handoff_pack_failed",
+        details: {
+          phaseId: phase.id,
+          phaseName: phase.name,
+          handoff_version: HANDOFF_VERSION,
+          error: errMsg,
+          prompt_tokens_before: baselineTokens,
+          prompt_tokens_after: baselineTokens,
+        },
+      }).catch(logErr => console.error(`[handoff-packer] pack_failed log error for ${phase.id}:`, logErr));
+      console.error(`[handoff-packer] Phase ${phase.id} pack failed, using baseline:`, errMsg);
+      continue;
+    }
+
+    const packedBlock = formatHandoffForPrompt(handoff, i);
+    priorContext[phase.id] = packedBlock;
+
+    // Per-phase instrumentation. Baseline = pre-task `formatSpineForContext`
+    // shape so saved-tokens reflects the actual delta against the kill-
+    // switched path. By contract `packed_fields_missing` is always empty
+    // here — packPhaseHandoff would have thrown otherwise.
+    const baselineBlock = formatSpineForContext(spine, i);
+    const promptTokensBefore = estimatePromptTokens(baselineBlock);
+    const promptTokensAfter = estimatePromptTokens(packedBlock);
+    const fieldReport = summarizePackedFields(handoff);
+    storage.createAuditLog({
+      sessionId,
+      action: "phase_handoff_packed",
+      details: {
+        phaseId: phase.id,
+        phaseName: phase.name,
+        handoff_version: HANDOFF_VERSION,
+        packing_enabled: true,
+        packed_fields_present: fieldReport.present,
+        packed_fields_missing: fieldReport.missing,
+        prompt_tokens_before: promptTokensBefore,
+        prompt_tokens_after: promptTokensAfter,
+        prompt_tokens_saved: Math.max(0, promptTokensBefore - promptTokensAfter),
+        key_reasoning_point_count: handoff.keyReasoningPoints.length,
+        decision_count: Object.keys(handoff.decisions).length,
+      },
+    }).catch(err => console.error(`[handoff-packer] audit log failed for ${phase.id}:`, err));
   }
 
   const ecpeGateLog = logs.find(

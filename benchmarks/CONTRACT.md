@@ -91,7 +91,7 @@ If a downstream task adds a new optimization, it must:
 | `BENCH_DISABLE_CACHING` | Result / phase output caching |
 | `BENCH_DISABLE_COALESCING` | In-flight provider request coalescing (Task #907); identical concurrent calls share one upstream execution. Also disabled by `COALESCING_DISABLED=1` for runtime ops toggling. |
 | `BENCH_DISABLE_FAST_PATHS` | Atomic / arithmetic fast paths |
-| `BENCH_DISABLE_PACKING` | Prompt packing |
+| `BENCH_DISABLE_PACKING` | Inter-phase context packing (Task #908); when set, downstream phases receive the full canonical upstream narrative (the pre-task baseline) instead of the canonical packed handoff, and `phase_handoff_packed` audit rows record `packing_enabled: false` |
 | `BENCH_DISABLE_DYNAMIC_TOKENS` | Per-phase dynamic max-token budget (Task #902); reverts to flat 25 000 main / 16 000 continuation reservation |
 | `BENCH_DISABLE_PER_PHASE_COGNITIVE` | Per-phase cognitive-pipeline toggle (Task #902); forces cognitive pipeline enabled for every phase regardless of override |
 | `BENCH_DISABLE_PHASE_REUSE` | Same-session phase result reuse on retry/resume (Task #906); also disabled by `PHASE_REUSE_DISABLED=1` and the legacy `BENCH_DISABLE_CACHING=1` |

@@ -49,6 +49,29 @@ describe("benchmark kill-switch wiring contract", () => {
     expect(controllerSrc).toMatch(/!cachingDisabled\s*&&[\s\S]*setCachedPhaseResult\(/);
   });
 
+  it("BENCH_DISABLE_PACKING is checked at the inter-phase handoff packing site", () => {
+    expect(controllerSrc).toMatch(
+      /\/\/\s*kill-switch:\s*BENCH_DISABLE_PACKING\s*—\s*see benchmarks\/CONTRACT\.md/,
+    );
+    expect(controllerSrc).toMatch(/benchKillSwitches\.packingDisabled/);
+    // The packer module must exist and export the canonical handoff
+    // version + packer entry points consumed at the call site.
+    const packerSrc = fs.readFileSync(
+      path.join(process.cwd(), "server/lib/runtime/inter-phase-packer.ts"),
+      "utf8",
+    );
+    expect(packerSrc).toMatch(/export\s+const\s+HANDOFF_VERSION/);
+    expect(packerSrc).toMatch(/export\s+function\s+packPhaseHandoff/);
+    expect(packerSrc).toMatch(/export\s+function\s+formatHandoffForPrompt/);
+    // The phase-reuse cache key must include handoff_version so a
+    // packer schema bump cascades-invalidates stale cached outputs.
+    const cacheSrc = fs.readFileSync(
+      path.join(process.cwd(), "server/lib/runtime/phase-reuse-cache.ts"),
+      "utf8",
+    );
+    expect(cacheSrc).toMatch(/handoff_version/);
+  });
+
   it("BENCH_DISABLE_PARALLEL is checked at the consequence-sim launch site", () => {
     expect(controllerSrc).toMatch(
       /\/\/\s*kill-switch:\s*BENCH_DISABLE_PARALLEL\s*—\s*see benchmarks\/CONTRACT\.md/,
@@ -89,9 +112,13 @@ describe("benchmark kill-switch wiring contract", () => {
     // server/lib/runtime/providers/coalescer.ts) so it has been removed
     // from the pending set. The remaining entries stay until their
     // optimizations land.
+    // Task #908 — BENCH_DISABLE_PACKING is now wired (see
+    // server/lib/runtime/phase-controller.ts gatherPriorSpines and
+    // server/lib/runtime/inter-phase-packer.ts) so it has been removed
+    // from the pending set. The remaining entries stay until their
+    // optimizations land.
     const PENDING: ReadonlyArray<{ env: string; getter: string }> = [
       { env: "BENCH_DISABLE_FAST_PATHS", getter: "fastPathsDisabled" },
-      { env: "BENCH_DISABLE_PACKING", getter: "packingDisabled" },
     ];
 
     function walk(dir: string, acc: string[] = []): string[] {
