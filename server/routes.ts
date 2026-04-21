@@ -15918,7 +15918,14 @@ Be specific about content differences, not process details. Do not mention inter
           try {
             const { isInternalTerminalState, translateToPublic } = require("@shared/governance-contract");
             if (!isInternalTerminalState(internal)) return null;
-            return translateToPublic(internal).publicState;
+            // Task #888 (4th-pass review fix): translateToPublic() returns
+            // `publicationState` (the canonical name on PublicVerdict in
+            // shared/governance-contract.ts), not `publicState`. The wire
+            // shape exposed by this status endpoint exposes this value as
+            // `publicState`, so we must rename here. Reading `.publicState`
+            // would silently resolve to undefined and force every certified
+            // run into the fail-closed withheld-safe Run Outcome card.
+            return translateToPublic(internal).publicationState;
           } catch {
             return null;
           }
