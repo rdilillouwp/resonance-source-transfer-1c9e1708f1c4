@@ -75,6 +75,63 @@ describe("benchmark kill-switch wiring contract", () => {
     expect(directProcessEnv).toBeNull();
   });
 
+  // Task #919 — pending kill switches.
+  //
+  // `BENCH_DISABLE_COALESCING`, `BENCH_DISABLE_FAST_PATHS`, and
+  // `BENCH_DISABLE_PACKING` are reserved in the canonical contract but no
+  // runtime branch consumes them yet. As soon as the corresponding
+  // optimization lands, the referencing call site MUST carry the canonical
+  // `// kill-switch: BENCH_DISABLE_X — see benchmarks/CONTRACT.md` comment.
+  // This contract test enforces that coupling so the wiring rule documented
+  // in `feature-flags.ts` (point 2) cannot silently regress.
+  describe("pending kill-switch wiring (Task #919)", () => {
+    const PENDING: ReadonlyArray<{ env: string; getter: string }> = [
+      { env: "BENCH_DISABLE_COALESCING", getter: "coalescingDisabled" },
+      { env: "BENCH_DISABLE_FAST_PATHS", getter: "fastPathsDisabled" },
+      { env: "BENCH_DISABLE_PACKING", getter: "packingDisabled" },
+    ];
+
+    function walk(dir: string, acc: string[] = []): string[] {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full, acc);
+        else if (entry.isFile() && /\.ts$/.test(entry.name)) acc.push(full);
+      }
+      return acc;
+    }
+
+    const SERVER_ROOT = path.join(process.cwd(), "server");
+    const FEATURE_FLAGS_BASENAME = "feature-flags.ts";
+    const serverFiles = walk(SERVER_ROOT).filter(
+      (p) => path.basename(p) !== FEATURE_FLAGS_BASENAME,
+    );
+
+    for (const { env, getter } of PENDING) {
+      it(`${env}: any runtime reference to benchKillSwitches.${getter} carries the canonical comment`, () => {
+        const accessorPattern = new RegExp(
+          `benchKillSwitches\\s*\\.\\s*${getter}\\b`,
+        );
+        const commentPattern = new RegExp(
+          `//\\s*kill-switch:\\s*${env}\\s*—\\s*see\\s+benchmarks/CONTRACT\\.md`,
+        );
+        const offenders: string[] = [];
+        for (const file of serverFiles) {
+          const src = fs.readFileSync(file, "utf8");
+          if (!accessorPattern.test(src)) continue;
+          if (!commentPattern.test(src)) {
+            offenders.push(path.relative(process.cwd(), file));
+          }
+        }
+        expect(
+          offenders,
+          `Files reference benchKillSwitches.${getter} without the canonical ` +
+            `\`// kill-switch: ${env} — see benchmarks/CONTRACT.md\` annotation: ` +
+            offenders.join(", "),
+        ).toEqual([]);
+      });
+    }
+  });
+
   it("feature-flags exposes accessors for every contract kill switch", () => {
     const required = [
       "BENCH_DISABLE_PARALLEL",
