@@ -38,6 +38,43 @@ verifyRouter.get("/verify/:verificationId", async (req, res) => {
       return res.status(404).json({ message: "Certificate not found" });
     }
 
+    // Task #933: master coherence enforcement — withheld sessions must NOT
+    // be served via the public verify endpoint. Plain-language body sourced
+    // from PUBLICATION_TRUST_COPY (locked, sanitized).
+    const matchedAiForGate =
+      (matchedSession.adaptiveIntelligence as Record<string, unknown> | null) || {};
+    const verifyPublicationState =
+      (matchedSession as { publicationState?: string | null }).publicationState
+      ?? (typeof matchedAiForGate.publicationState === "string"
+        ? (matchedAiForGate.publicationState as string)
+        : null);
+    if (verifyPublicationState === "withheld") {
+      // Task #933: public body carries ONLY plain-language user copy from
+      // PUBLICATION_TRUST_COPY. Internal reason codes are emitted to the
+      // audit log (operator-only) and never leak to the verify response.
+      const { PUBLICATION_TRUST_COPY } = await import("@shared/publication-contract");
+      try {
+        await storage.createAuditLog({
+          sessionId: matchedSession.id,
+          action: "public_verify_withheld",
+          details: {
+            publicationState: "withheld",
+            publicationReasonCode:
+              (matchedSession as { publicationReasonCode?: string | null }).publicationReasonCode
+              ?? null,
+            withholdReason:
+              (matchedSession as { withholdReason?: string | null }).withholdReason ?? null,
+          },
+        });
+      } catch { /* non-fatal */ }
+      return res.status(403).json({
+        message: PUBLICATION_TRUST_COPY.withheld.line,
+        badge: PUBLICATION_TRUST_COPY.withheld.badge,
+        publicationState: "withheld",
+        nextStep: "You can rephrase or add context and try again.",
+      });
+    }
+
     const sessionId = matchedSession.id;
     const phaseExecutions = await storage.getPhaseExecutions(sessionId);
     const passedPhases = phaseExecutions.filter((pe) => pe.status === "passed");

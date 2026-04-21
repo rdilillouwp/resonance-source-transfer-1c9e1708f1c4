@@ -97,6 +97,19 @@ The application implements a two-tier role system (User and Admin) and comprises
     - **Reward System**: Grants bonus uses on invite codes.
     - **Live Input Telemetry Aggregation**: Admin Insights → "Live Input" tab aggregates `live_input_telemetry` rows in `audit_logs`.
 
+## Master Coherence Contract (Task #933)
+
+System-wide single chokepoint for the publication outcome. Every finalized
+session resolves through `server/lib/runtime/coherence-resolver.ts` to exactly
+one `publication_state` (`certified | advisory | withheld`) with mutually
+exclusive `advisory_reason` / `withhold_reason` enums. Shared contract lives
+in `shared/coherence-contract.ts`. Gated behind `MASTER_COHERENCE_V1` (default
+OFF — set the env var to flip on at runtime, no restart needed). The 30-day
+backfill `scripts/backfill-coherence-states.ts --apply` is idempotent via the
+`coherenceContractVersion` stamp. Public viewer endpoints (`/api/public/session/:id/view`
+and `/api/verify/:verificationId`) return 403 with plain-language copy from
+`PUBLICATION_TRUST_COPY.withheld` when state is withheld.
+
 ## External Dependencies
 - **Database**: PostgreSQL
 - **AI Providers**: OpenAI GPT, Anthropic Claude, Google Gemini

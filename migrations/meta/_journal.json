@@ -232,6 +232,13 @@
       "when": 1776530700000,
       "tag": "0029_benchmark_pipeline_session",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1776530800000,
+      "tag": "0030_coherence_v1",
+      "breakpoints": true
     }
   ]
 }

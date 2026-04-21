@@ -85,6 +85,22 @@ export const featureFlags = {
   get deliveryTiersV1(): boolean {
     return readBoolEnv("DELIVERY_TIERS_V1", false);
   },
+  /**
+   * MASTER_COHERENCE_V1 — Task #933 kill switch.
+   *
+   * Gates the system-wide coherence resolver chokepoint. When ON, every
+   * finalized session is resolved through `coherence-resolver.ts` and the
+   * narrow `advisory_reason` / `withhold_reason` enums are written. When
+   * OFF, the prior publication-state path is preserved unchanged for
+   * rollback safety.
+   *
+   * Non-cached: re-read from env on every access so operators can flip
+   * the switch at runtime without a process restart, neutralizing a
+   * regression without a redeploy. Mirrors the deliveryTiersV1 pattern.
+   */
+  get masterCoherenceV1(): boolean {
+    return readBoolEnv("MASTER_COHERENCE_V1", false);
+  },
 };
 
 /**

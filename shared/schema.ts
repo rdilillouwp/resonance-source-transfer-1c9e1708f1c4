@@ -140,6 +140,11 @@ export const sessions = pgTable("sessions", {
   publicationReasonCode: text("publication_reason_code"),
   r6OutcomeReason: text("r6_outcome_reason"),
   synthValidationState: text("synth_validation_state"),
+  // Task #933: Master coherence contract — narrow reason enums set ONLY when
+  // the matching publication_state applies (advisory_reason iff "advisory",
+  // withhold_reason iff "withheld"). Resolver guarantees mutual exclusivity.
+  advisoryReason: text("advisory_reason"),
+  withholdReason: text("withhold_reason"),
   isPublic: boolean("is_public").notNull().default(true),
   // Task #766: Per-session control for whether the user's prompt is shown on
   // the public /v/{verificationId} page and in OG previews. Default true so

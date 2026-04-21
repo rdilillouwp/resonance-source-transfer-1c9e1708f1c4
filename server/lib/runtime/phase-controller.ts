@@ -2955,11 +2955,43 @@ Return ONLY the question text, nothing else.`,
         ? "field_projection_gap"
         : (publicationDecision?.synthValidationState ?? "not_evaluated");
       try {
+        // Task #933: when MASTER_COHERENCE_V1 is ON, route through the
+        // coherence resolver chokepoint so advisory_reason / withhold_reason
+        // and the contract-version stamp are written atomically with the
+        // existing publication-state columns. Default OFF — legacy path
+        // unchanged for rollback safety.
+        let advisoryReasonField: string | null = null;
+        let withholdReasonField: string | null = null;
+        let r6OutcomeReasonField: string | null = publicationDecision?.rationale ?? null;
+        try {
+          const { isCoherenceEnforcementEnabled, resolveCoherenceDecision } =
+            await import("./coherence-resolver");
+          if (isCoherenceEnforcementEnabled()) {
+            const cd = resolveCoherenceDecision({
+              refereeBlockingRules: publicationDecisionRefereeBlockers,
+              adesBlocked: !!(adesResult && (!adesResult.passed || adesResult.hardFailCap)),
+              structuralFailure: !!deliveryGateResult.structuralFailureReason
+                && !/infrastructure/i.test(deliveryGateResult.structuralFailureReason)
+                && !(publicationDecisionRefereeBlockers.length === 1
+                  && publicationDecisionRefereeBlockers[0] === "R6_CERTIFICATE_PRECONDITION_VIOLATION"),
+              infrastructureFailed: !!deliveryGateResult.structuralFailureReason
+                && /infrastructure/i.test(deliveryGateResult.structuralFailureReason),
+              synthesizedOutput: deliverySession?.synthesizedOutput ?? null,
+              certificateFields:
+                (deliveryAI.certificateRequiredFields as Record<string, unknown> | undefined) ?? null,
+            });
+            advisoryReasonField = cd.advisoryReason;
+            withholdReasonField = cd.withholdReason;
+            r6OutcomeReasonField = cd.r6OutcomeReason;
+          }
+        } catch { /* resolver path failure — fall back to legacy fields */ }
         await storage.updateSessionPublicationState(sessionId, {
           publicationState: finalState,
           publicationReasonCode: finalReason,
-          r6OutcomeReason: publicationDecision?.rationale ?? null,
+          r6OutcomeReason: r6OutcomeReasonField,
           synthValidationState: finalSynthState,
+          advisoryReason: advisoryReasonField,
+          withholdReason: withholdReasonField,
         });
         atomicPublicationCommitted = true;
       } catch (psErr) {
@@ -3192,12 +3224,39 @@ Return ONLY the question text, nothing else.`,
   try {
     const certifiedNow = resolvedAnswer.finalPublicAnswerSource !== "withhold_message"
       && !resolverFiredIntegrityGate;
+    // Task #933: when MASTER_COHERENCE_V1 is ON, stamp advisory_reason /
+    // withhold_reason via the resolver chokepoint. Default OFF (legacy path).
+    let _coherenceAdvisoryReason: string | null = null;
+    let _coherenceWithholdReason: string | null = null;
+    try {
+      const { isCoherenceEnforcementEnabled, resolveCoherenceDecision } =
+        await import("./coherence-resolver");
+      if (isCoherenceEnforcementEnabled()) {
+        if (certifiedNow) {
+          _coherenceAdvisoryReason = null;
+          _coherenceWithholdReason = null;
+        } else {
+          const cd = resolveCoherenceDecision({
+            refereeBlockingRules: [],
+            adesBlocked: false,
+            structuralFailure: !!resolverFiredIntegrityGate,
+            infrastructureFailed: false,
+            synthesizedOutput: null,
+            certificateFields: null,
+          });
+          _coherenceAdvisoryReason = cd.advisoryReason;
+          _coherenceWithholdReason = cd.withholdReason;
+        }
+      }
+    } catch { /* fall through to legacy nulls */ }
     if (certifiedNow) {
       await storage.updateSessionPublicationState(sessionId, {
         publicationState: "certified",
         publicationReasonCode: "CERTIFIED",
         r6OutcomeReason: null,
         synthValidationState: "passed",
+        advisoryReason: _coherenceAdvisoryReason,
+        withholdReason: _coherenceWithholdReason,
       });
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
         publicationState: "certified",
@@ -3212,6 +3271,8 @@ Return ONLY the question text, nothing else.`,
           : "WITHHELD_OTHER",
         r6OutcomeReason: null,
         synthValidationState: "not_evaluated",
+        advisoryReason: _coherenceAdvisoryReason,
+        withholdReason: _coherenceWithholdReason,
       });
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
         publicationState: "withheld",

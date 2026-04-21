@@ -16143,10 +16143,27 @@ Be specific about content differences, not process details. Do not mention inter
         session.publicationReasonCode
         ?? (typeof aiForView.publicationReasonCode === "string" ? aiForView.publicationReasonCode : null);
       if (explicitPublicationState === "withheld") {
+        // Task #933: public body carries ONLY plain-language user copy from
+        // PUBLICATION_TRUST_COPY. Internal reason codes (publicationReasonCode,
+        // withholdReason, advisoryReason) MUST stay in operator logs/telemetry.
+        const { PUBLICATION_TRUST_COPY } = require("@shared/publication-contract");
+        try {
+          await storage.createAuditLog({
+            sessionId,
+            action: "public_view_withheld",
+            details: {
+              publicationState: "withheld",
+              publicationReasonCode: explicitPublicationReason,
+              withholdReason: (session as { withholdReason?: string | null }).withholdReason ?? null,
+            },
+          });
+        } catch { /* non-fatal */ }
         return res.status(403).json({
-          message: "Analysis was held back",
+          message: PUBLICATION_TRUST_COPY.withheld.line,
+          badge: PUBLICATION_TRUST_COPY.withheld.badge,
           publicationState: "withheld",
-          publicationReasonCode: explicitPublicationReason,
+          nextStep:
+            "You can rephrase or add context and try again.",
         });
       }
       if (explicitPublicationState !== "certified" && explicitPublicationState !== "advisory") {

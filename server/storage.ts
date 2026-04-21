@@ -2499,6 +2499,9 @@ export class DatabaseStorage implements IStorage {
     publicationReasonCode: string;
     r6OutcomeReason: string | null;
     synthValidationState: string;
+    // Task #933: master coherence reason enums (mutually exclusive with state).
+    advisoryReason?: string | null;
+    withholdReason?: string | null;
   }): Promise<void> {
     await db.update(sessions)
       .set({
@@ -2506,6 +2509,8 @@ export class DatabaseStorage implements IStorage {
         publicationReasonCode: fields.publicationReasonCode,
         r6OutcomeReason: fields.r6OutcomeReason,
         synthValidationState: fields.synthValidationState,
+        ...(fields.advisoryReason !== undefined ? { advisoryReason: fields.advisoryReason } : {}),
+        ...(fields.withholdReason !== undefined ? { withholdReason: fields.withholdReason } : {}),
       })
       .where(eq(sessions.id, sessionId));
   }

@@ -952,6 +952,7 @@ col session_snapshot_corrections.snapshot_data type=jsonb/jsonb null=NO default=
 col session_snapshot_corrections.superseded type=boolean/bool null=NO default=true
 col sessions.account_id type=integer/int4 null=YES default=
 col sessions.adaptive_intelligence type=json/json null=YES default=
+col sessions.advisory_reason type=text/text null=YES default=
 col sessions.analysis_type type=json/json null=YES default=
 col sessions.archetype_prediction type=json/json null=YES default=
 col sessions.behavioral_signals type=json/json null=YES default=
@@ -1010,6 +1011,7 @@ col sessions.tone_code type=json/json null=YES default=
 col sessions.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
 col sessions.user_session_id type=integer/int4 null=YES default=
 col sessions.verification_id type=text/text null=YES default=
+col sessions.withhold_reason type=text/text null=YES default=
 col subscription_plans.allowed_tiers type=ARRAY/_text null=NO default='{}'::text[]
 col subscription_plans.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
 col subscription_plans.description type=text/text null=YES default=
@@ -1448,6 +1450,8 @@ idx run_hardening_logs.run_hardening_logs_pkey: CREATE UNIQUE INDEX run_hardenin
 idx session_snapshot_corrections.session_snapshot_corrections_corrected_at_idx: CREATE INDEX session_snapshot_corrections_corrected_at_idx ON public.session_snapshot_corrections USING btree (corrected_at DESC)
 idx session_snapshot_corrections.session_snapshot_corrections_pkey: CREATE UNIQUE INDEX session_snapshot_corrections_pkey ON public.session_snapshot_corrections USING btree (id)
 idx session_snapshot_corrections.session_snapshot_corrections_session_id_idx: CREATE INDEX session_snapshot_corrections_session_id_idx ON public.session_snapshot_corrections USING btree (session_id)
+idx sessions.idx_sessions_advisory_reason: CREATE INDEX idx_sessions_advisory_reason ON public.sessions USING btree (advisory_reason) WHERE (advisory_reason IS NOT NULL)
+idx sessions.idx_sessions_withhold_reason: CREATE INDEX idx_sessions_withhold_reason ON public.sessions USING btree (withhold_reason) WHERE (withhold_reason IS NOT NULL)
 idx sessions.sessions_pkey: CREATE UNIQUE INDEX sessions_pkey ON public.sessions USING btree (id)
 idx sessions.sessions_snapshot_status_idx: CREATE INDEX sessions_snapshot_status_idx ON public.sessions USING btree (snapshot_status) WHERE (snapshot_status IS NOT NULL)
 idx sessions.sessions_terminal_class_benchmark_eligible_idx: CREATE INDEX sessions_terminal_class_benchmark_eligible_idx ON public.sessions USING btree (((terminal_truth_snapshot ->> 'terminalClass'::text)), ((terminal_truth_snapshot ->> 'benchmarkEligible'::text))) WHERE (terminal_truth_snapshot IS NOT NULL)
