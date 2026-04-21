@@ -45,7 +45,7 @@ import { registerV1Routes, seedProtocolTiers, seedSubscriptionPlans, seedCreditP
 import { bindGate } from "./lib/background/lifecycle";
 import { runStressTest, stressRunStore, DEFAULT_LIMITS } from "./lib/runtime/efdl-stress-test";
 import { generateImageBuffer } from "./replit_integrations/image/client";
-import { callModel, resolveAdminApiKey, getAdminIntegratedProviders, getDefaultModelForProvider, isRetryableProviderError } from "./lib/runtime/providers";
+import { callModel, resolveAdminApiKey, getAdminIntegratedProviders, getDefaultModelForProvider, isRetryableProviderError, getCoalescerMetrics, resetCoalescerMetrics, getInFlightCount } from "./lib/runtime/providers";
 import { buildBaselineConfig } from "./lib/runtime/baseline-config";
 import { injectRetrospectiveFailure, precomputeInjectionSignatures, type FailureCode } from "./lib/runtime/failure-hardening-engine";
 import { createHash, randomUUID } from "crypto";
@@ -12859,6 +12859,44 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
     } catch (err: any) {
       logApiError(req, err, "admin-live-input-telemetry");
       return res.status(500).json({ error: "Failed to aggregate live-input telemetry" });
+    }
+  });
+
+  // --- ADMIN: provider in-flight coalescer metrics (Task #907 / #948) ---
+  // Surfaces how much upstream provider traffic is being avoided by the
+  // in-flight coalescer. See server/lib/runtime/providers/coalescer.ts for
+  // the metric definitions. Per-call structured telemetry is also emitted
+  // to stdout (tag: `provider_coalescer_call`) when
+  // `PROVIDER_COALESCER_LOG=1` is set in the runtime environment.
+  app.get("/api/admin/coalescer-metrics", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const m = getCoalescerMetrics();
+      const inFlight = getInFlightCount();
+      const denom = m.totalCalls;
+      const savingsRatio = denom > 0 ? m.coalescedWaiters / denom : 0;
+      return res.json({
+        metrics: m,
+        inFlight,
+        savingsRatio,
+        savingsPct: Math.round(savingsRatio * 10000) / 100,
+        perCallLogTag: "provider_coalescer_call",
+        perCallLogEnvVar: "PROVIDER_COALESCER_LOG",
+      });
+    } catch (err: any) {
+      logApiError(req, err, "admin-coalescer-metrics");
+      return res.status(500).json({ error: "Failed to read coalescer metrics" });
+    }
+  });
+
+  app.post("/api/admin/coalescer-metrics/reset", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      resetCoalescerMetrics();
+      return res.json({ ok: true, metrics: getCoalescerMetrics() });
+    } catch (err: any) {
+      logApiError(req, err, "admin-coalescer-metrics-reset");
+      return res.status(500).json({ error: "Failed to reset coalescer metrics" });
     }
   });
 

@@ -96,6 +96,27 @@ If a downstream task adds a new optimization, it must:
 | `BENCH_DISABLE_PER_PHASE_COGNITIVE` | Per-phase cognitive-pipeline toggle (Task #902); forces cognitive pipeline enabled for every phase regardless of override |
 | `BENCH_DISABLE_PHASE_REUSE` | Same-session phase result reuse on retry/resume (Task #906); also disabled by `PHASE_REUSE_DISABLED=1` and the legacy `BENCH_DISABLE_CACHING=1` |
 
+## Provider coalescer telemetry (Task #907 / #948)
+
+The in-flight provider coalescer emits two observability surfaces:
+
+1. **Per-call structured log line** — a single `console.log` JSON line
+   tagged `provider_coalescer_call`, emitted on every settle (success
+   or failure) by `server/lib/runtime/providers/coalescer.ts`. Fields:
+   `fingerprintHash`, `coalesced`, `coalescedWaiterCount`, `latencyMs`,
+   `provider`, `model`, `phaseId`, `subcallType`, `attempt`, `ok`.
+   Disabled by default to keep test logs clean; enable with
+   `PROVIDER_COALESCER_LOG=1`. The bench harness's strict-equality diff
+   already strips telemetry lines, so enabling this in benchmark runs
+   is safe.
+2. **Aggregate metrics** — `getCoalescerMetrics()` /
+   `resetCoalescerMetrics()` from `server/lib/runtime/providers`,
+   surfaced over admin-only HTTP at
+   `GET /api/admin/coalescer-metrics` and
+   `POST /api/admin/coalescer-metrics/reset`, and rendered live on the
+   admin Insights Hub under the **Coalescing** tab. Counters are
+   process-local and reset on deploy or via the Reset button.
+
 ## Re-baselining
 
 The baseline is **not** regenerated on every task. It is regenerated

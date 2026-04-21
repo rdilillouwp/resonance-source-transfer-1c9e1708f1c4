@@ -3,7 +3,7 @@ import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { WolfPageHeader, EmbeddedProvider } from "@/components/wolf-page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { TrendingUp, Search, MessageCircle, Brain, Users, Shield, CheckCircle2, XCircle, ExternalLink, Loader2, Copy, Activity } from "lucide-react";
+import { TrendingUp, Search, MessageCircle, Brain, Users, Shield, CheckCircle2, XCircle, ExternalLink, Loader2, Copy, Activity, Layers } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 
@@ -13,6 +13,7 @@ import ExplainIt from "@/pages/admin/explain-it";
 import MemoryDashboard from "@/pages/admin/memory-dashboard";
 import AdminEvaluations from "@/pages/admin/evaluations";
 import LiveInputTelemetryPanel from "@/pages/admin/live-input-telemetry";
+import CoalescerTelemetryPanel from "@/pages/admin/coalescer-telemetry";
 
 const TABS = [
   { value: "analytics", label: "Analytics", icon: TrendingUp },
@@ -21,6 +22,7 @@ const TABS = [
   { value: "memory", label: "Memory", icon: Brain },
   { value: "evaluations", label: "Evaluations", icon: Users },
   { value: "live-input", label: "Live Input", icon: Activity },
+  { value: "coalescing", label: "Coalescing", icon: Layers },
   { value: "certificates", label: "Certificates", icon: Shield },
 ] as const;
 
@@ -33,6 +35,7 @@ const TAB_HASH_MAP: Record<string, TabValue> = {
   memory: "memory",
   evaluations: "evaluations",
   "live-input": "live-input",
+  coalescing: "coalescing",
   certificates: "certificates",
 };
 
@@ -121,6 +124,9 @@ export default function InsightsHub() {
           </TabsContent>
           <TabsContent value="live-input" className="mt-6">
             <LiveInputTelemetryPanel />
+          </TabsContent>
+          <TabsContent value="coalescing" className="mt-6">
+            <CoalescerTelemetryPanel />
           </TabsContent>
           <TabsContent value="certificates" className="mt-6">
             <CertificatesPanel />
