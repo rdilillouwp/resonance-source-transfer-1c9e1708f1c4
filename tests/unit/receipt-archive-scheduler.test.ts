@@ -145,6 +145,41 @@ describe("runReceiptArchiveOnce (#868)", () => {
   });
 });
 
+describe("runReceiptArchiveOnce — recentRuns ring buffer (#878)", () => {
+  it("appends successful runs newest-first and caps the buffer at 10", async () => {
+    const before = getReceiptArchiveMetrics().recentRuns.length;
+    for (let i = 0; i < 12; i += 1) {
+      archiveMock.mockResolvedValueOnce({
+        cutoffIso: `2026-04-${String(i + 1).padStart(2, "0")}T00:00:00.000Z`,
+        sessionsScanned: 0,
+        rowsScanned: 0,
+        rowsUpdated: i, // distinct so we can verify ordering
+        bodiesArchived: 0,
+        bytesReclaimed: 0,
+        dryRun: false,
+      });
+      await runReceiptArchiveOnce();
+    }
+    const m = getReceiptArchiveMetrics();
+    // Capped at 10 even though we ran 12 (or 12 + previous-suite leftovers).
+    expect(m.recentRuns.length).toBeLessThanOrEqual(10);
+    expect(m.recentRuns.length).toBe(Math.min(10, before + 12));
+    // Newest-first: the most recent run we pushed had rowsUpdated === 11.
+    expect(m.recentRuns[0]?.rowsUpdated).toBe(11);
+    // The defensive copy returned from getReceiptArchiveMetrics must not
+    // share array identity with the internal buffer.
+    expect(m.recentRuns).not.toBe(getReceiptArchiveMetrics().recentRuns);
+  });
+
+  it("does not record failed runs into the buffer", async () => {
+    const before = getReceiptArchiveMetrics().recentRuns.length;
+    archiveMock.mockRejectedValueOnce(new Error("nope"));
+    await expect(runReceiptArchiveOnce()).rejects.toThrow("nope");
+    const after = getReceiptArchiveMetrics();
+    expect(after.recentRuns.length).toBe(before);
+  });
+});
+
 describe("runReceiptArchiveOnce — vacuum follow-up (#870)", () => {
   it("invokes VACUUM after a successful run that updated >=1 row and records metrics", async () => {
     archiveMock.mockResolvedValueOnce({

@@ -156,6 +156,17 @@ interface ReceiptArchiveStatus {
       bodiesArchived: number;
       bytesReclaimed: number;
     } | null;
+    recentRuns?: Array<{
+      startedAt: string;
+      finishedAt: string;
+      durationMs: number;
+      cutoffIso: string;
+      sessionsScanned: number;
+      rowsScanned: number;
+      rowsUpdated: number;
+      bodiesArchived: number;
+      bytesReclaimed: number;
+    }>;
     lastError: { at: string; message: string } | null;
     lastVacuum: {
       at: string;
@@ -364,6 +375,44 @@ function ReceiptArchivePanel() {
           </div>
         ) : (
           <div className="text-xs font-mono text-white/40" data-testid="receipt-archive-last-run-empty">
+            No runs have completed yet.
+          </div>
+        )}
+      </div>
+
+      <div className="border-t border-white/5 pt-3">
+        <div className="text-xs font-mono text-white/35 uppercase tracking-wider mb-2">Recent runs</div>
+        {ra.recentRuns && ra.recentRuns.length > 0 ? (
+          <div className="overflow-x-auto -mx-1 px-1">
+            <table className="w-full text-xs font-mono" data-testid="receipt-archive-recent-runs">
+              <thead>
+                <tr className="text-white/35 uppercase tracking-wider">
+                  <th className="text-left font-normal pb-1.5 pr-3">Finished</th>
+                  <th className="text-right font-normal pb-1.5 pr-3">Duration</th>
+                  <th className="text-right font-normal pb-1.5 pr-3">Rows updated</th>
+                  <th className="text-right font-normal pb-1.5 pr-3">Bodies</th>
+                  <th className="text-right font-normal pb-1.5">Bytes reclaimed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ra.recentRuns.map((run, idx) => (
+                  <tr
+                    key={`${run.finishedAt}-${run.startedAt}-${idx}`}
+                    className="text-white/80 border-t border-white/5"
+                    data-testid={`receipt-archive-recent-run-${idx}`}
+                  >
+                    <td className="py-1.5 pr-3 whitespace-nowrap">{new Date(run.finishedAt).toLocaleString()}</td>
+                    <td className="py-1.5 pr-3 text-right whitespace-nowrap">{run.durationMs.toLocaleString()} ms</td>
+                    <td className="py-1.5 pr-3 text-right">{run.rowsUpdated.toLocaleString()}</td>
+                    <td className="py-1.5 pr-3 text-right">{run.bodiesArchived.toLocaleString()}</td>
+                    <td className="py-1.5 text-right whitespace-nowrap">{formatBytes(run.bytesReclaimed)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="text-xs font-mono text-white/40" data-testid="receipt-archive-recent-runs-empty">
             No runs have completed yet.
           </div>
         )}

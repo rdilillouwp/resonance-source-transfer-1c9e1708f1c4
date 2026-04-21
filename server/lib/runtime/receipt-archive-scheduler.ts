@@ -28,6 +28,13 @@ import { storage } from "../../storage";
 const DEFAULT_INTERVAL_MS = 24 * 60 * 60 * 1000; // 24h
 const MIN_INTERVAL_MS = 60_000; // 1 minute floor (mainly for tests / aggressive ops)
 const DEFAULT_ALERT_THRESHOLD = 3;
+/**
+ * Task #878 — size of the in-memory rolling buffer of recent successful runs
+ * surfaced to admins via /api/system/status. Operators triggering several
+ * back-to-back manual runs can confirm each one moved bodies (or not) without
+ * tailing logs.
+ */
+const RECENT_RUNS_LIMIT = 10;
 
 export const RECEIPT_ARCHIVE_WORKER_NAME = "gemini-receipt-archive";
 
@@ -59,6 +66,18 @@ export function resolveArchiveIntervalMs(
   return Math.max(MIN_INTERVAL_MS, Math.floor(n));
 }
 
+export interface ReceiptArchiveRun {
+  startedAt: string;
+  finishedAt: string;
+  durationMs: number;
+  cutoffIso: string;
+  sessionsScanned: number;
+  rowsScanned: number;
+  rowsUpdated: number;
+  bodiesArchived: number;
+  bytesReclaimed: number;
+}
+
 export interface ReceiptArchiveMetrics {
   /** True when the scheduler is wired up and running. */
   enabled: boolean;
@@ -79,17 +98,13 @@ export interface ReceiptArchiveMetrics {
     bytesReclaimed: number;
   };
   /** Snapshot of the most recent run (or null if none have completed). */
-  lastRun: {
-    startedAt: string;
-    finishedAt: string;
-    durationMs: number;
-    cutoffIso: string;
-    sessionsScanned: number;
-    rowsScanned: number;
-    rowsUpdated: number;
-    bodiesArchived: number;
-    bytesReclaimed: number;
-  } | null;
+  lastRun: ReceiptArchiveRun | null;
+  /**
+   * Task #878 — rolling buffer of the most recent successful runs (newest
+   * first), capped at `RECENT_RUNS_LIMIT`. Mirrors the per-field shape of
+   * `lastRun`. Empty when no runs have completed yet.
+   */
+  recentRuns: ReceiptArchiveRun[];
   /** Snapshot of the most recent error (or null if none). */
   lastError: {
     at: string;
@@ -130,6 +145,7 @@ const metrics: ReceiptArchiveMetrics = {
   totalErrors: 0,
   lifetime: { rowsUpdated: 0, bodiesArchived: 0, bytesReclaimed: 0 },
   lastRun: null,
+  recentRuns: [],
   lastError: null,
   lastVacuum: null,
   consecutiveFailures: 0,
@@ -144,6 +160,7 @@ export function getReceiptArchiveMetrics(): ReceiptArchiveMetrics {
     ...metrics,
     lifetime: { ...metrics.lifetime },
     lastRun: metrics.lastRun ? { ...metrics.lastRun } : null,
+    recentRuns: metrics.recentRuns.map((r) => ({ ...r })),
     lastError: metrics.lastError ? { ...metrics.lastError } : null,
     lastVacuum: metrics.lastVacuum ? { ...metrics.lastVacuum } : null,
     lastAlert: metrics.lastAlert ? { ...metrics.lastAlert } : null,
@@ -169,7 +186,7 @@ function recordSuccess(stats: ArchiveStats, startedAt: number, finishedAt: numbe
   metrics.lifetime.rowsUpdated += stats.rowsUpdated;
   metrics.lifetime.bodiesArchived += stats.bodiesArchived;
   metrics.lifetime.bytesReclaimed += stats.bytesReclaimed;
-  metrics.lastRun = {
+  const run: ReceiptArchiveRun = {
     startedAt: new Date(startedAt).toISOString(),
     finishedAt: new Date(finishedAt).toISOString(),
     durationMs: finishedAt - startedAt,
@@ -180,6 +197,13 @@ function recordSuccess(stats: ArchiveStats, startedAt: number, finishedAt: numbe
     bodiesArchived: stats.bodiesArchived,
     bytesReclaimed: stats.bytesReclaimed,
   };
+  metrics.lastRun = run;
+  // Task #878 — push to head, drop from tail when over limit so the buffer
+  // stays bounded regardless of how many manual runs an operator triggers.
+  metrics.recentRuns.unshift(run);
+  if (metrics.recentRuns.length > RECENT_RUNS_LIMIT) {
+    metrics.recentRuns.length = RECENT_RUNS_LIMIT;
+  }
 }
 
 function recordError(err: unknown): void {
