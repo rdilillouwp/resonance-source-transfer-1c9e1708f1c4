@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { queryClient } from "@/lib/queryClient";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 import { WolfPageHeader } from "@/components/wolf-page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Settings, BookOpen, ShieldCheck, Database, CheckCircle2, AlertTriangle, RefreshCw, Archive } from "lucide-react";
@@ -191,9 +192,32 @@ function formatInterval(ms: number): string {
 }
 
 function ReceiptArchivePanel() {
+  const { toast } = useToast();
   const { data, isLoading } = useQuery<ReceiptArchiveStatus>({
     queryKey: ["/api/system/status"],
     refetchInterval: 30_000,
+  });
+
+  const runNow = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", "/api/admin/receipt-archive/run");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/system/status"] });
+      toast({
+        title: "Archive run complete",
+        description: "Audit-log archive job ran successfully.",
+      });
+    },
+    onError: (err: unknown) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/system/status"] });
+      toast({
+        title: "Archive run failed",
+        description: err instanceof Error ? err.message : "Unknown error.",
+        variant: "destructive",
+      });
+    },
   });
 
   if (isLoading) {
@@ -238,26 +262,40 @@ function ReceiptArchivePanel() {
             Audit-Log Archive
           </span>
         </div>
-        <Badge
-          className={
-            enabled
-              ? ra.lastError
-                ? "bg-yellow-500/15 text-yellow-400 border-yellow-500/30"
-                : "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
-              : "bg-white/10 text-white/60 border-white/20"
-          }
-          data-testid="receipt-archive-status"
-        >
-          {enabled ? (
-            ra.lastError ? (
-              <span className="flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> Error</span>
-            ) : (
-              <span className="flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Scheduled</span>
-            )
-          ) : (
-            <span className="flex items-center gap-1">Disabled</span>
+        <div className="flex items-center gap-2">
+          {enabled && (
+            <button
+              onClick={() => runNow.mutate()}
+              disabled={runNow.isPending}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono transition-colors hover:bg-white/5 disabled:opacity-40 disabled:cursor-not-allowed border border-white/10 text-white/70"
+              data-testid="btn-receipt-archive-run-now"
+              title="Trigger an archive run now"
+            >
+              <RefreshCw className={`w-3 h-3 ${runNow.isPending ? "animate-spin" : ""}`} />
+              {runNow.isPending ? "Running..." : "Run now"}
+            </button>
           )}
-        </Badge>
+          <Badge
+            className={
+              enabled
+                ? ra.lastError
+                  ? "bg-yellow-500/15 text-yellow-400 border-yellow-500/30"
+                  : "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                : "bg-white/10 text-white/60 border-white/20"
+            }
+            data-testid="receipt-archive-status"
+          >
+            {enabled ? (
+              ra.lastError ? (
+                <span className="flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> Error</span>
+              ) : (
+                <span className="flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Scheduled</span>
+              )
+            ) : (
+              <span className="flex items-center gap-1">Disabled</span>
+            )}
+          </Badge>
+        </div>
       </div>
 
       {!enabled && (

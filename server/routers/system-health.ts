@@ -3,7 +3,11 @@ import { storage } from "../storage";
 import { getLastHealthResult, checkSchemaHealth } from "../lib/schema-health";
 import { checkIsAdmin } from "../auth-routes";
 import { logRouteError } from "../lib/logging/route-logger";
-import { getReceiptArchiveMetrics } from "../lib/runtime/receipt-archive-scheduler";
+import {
+  getReceiptArchiveMetrics,
+  runReceiptArchiveOnce,
+} from "../lib/runtime/receipt-archive-scheduler";
+import { PROVIDER_RECEIPT_BODY_ARCHIVE_AGE_DAYS } from "../lib/runtime/audit-logger";
 
 export const systemHealthRouter: Router = Router();
 
@@ -62,5 +66,34 @@ systemHealthRouter.get("/api/system/status", async (req, res) => {
   } catch (err) {
     logRouteError(req, err, "SYSTEM-STATUS");
     return res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+// Task #875: allow admins to trigger an out-of-band run of the Gemini
+// receipt-body archival job from the Audit-Log Archive panel without waiting
+// for the next scheduler tick or shelling into the manual CLI script.
+systemHealthRouter.post("/api/admin/receipt-archive/run", async (req, res) => {
+  if (!(await checkIsAdmin(req))) {
+    return res.status(404).end();
+  }
+  if (PROVIDER_RECEIPT_BODY_ARCHIVE_AGE_DAYS <= 0) {
+    return res.status(409).json({
+      message: "Receipt archive scheduler is disabled (age threshold <= 0).",
+    });
+  }
+  try {
+    const stats = await runReceiptArchiveOnce();
+    return res.json({
+      ok: true,
+      stats,
+      receiptArchive: getReceiptArchiveMetrics(),
+    });
+  } catch (err) {
+    logRouteError(req, err, "RECEIPT-ARCHIVE-RUN");
+    return res.status(500).json({
+      ok: false,
+      message: err instanceof Error ? err.message : "Internal server error.",
+      receiptArchive: getReceiptArchiveMetrics(),
+    });
   }
 });
