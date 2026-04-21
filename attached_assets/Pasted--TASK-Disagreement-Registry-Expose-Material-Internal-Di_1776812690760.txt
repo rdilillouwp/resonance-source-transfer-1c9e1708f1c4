@@ -1,0 +1,130 @@
+"}
+# TASK — Disagreement Registry (Expose Material Internal Divergence)
+
+## WHAT & WHY
+
+RESONANCE currently resolves internal reasoning into a single final answer. While this produces clarity, it hides an important signal: when multiple valid conclusions were considered and one was selected over another.
+
+This task introduces a Disagreement Registry that surfaces material internal disagreement to the user in a controlled, trust-building way.
+
+The goal is not to show all internal variance. The goal is to show when:
+- more than one defensible conclusion existed
+- those conclusions implied different actions
+- the system made a deliberate choice between them
+
+This increases trust by demonstrating that the system:
+- explored competing reasoning paths
+- evaluated tradeoffs
+- selected a conclusion intentionally
+
+## CORE PRINCIPLE
+
+Only surface disagreement that would change a decision.
+
+If two paths lead to the same action, do not show disagreement.
+
+## DONE LOOKS LIKE
+
+- A new “Internal Disagreement” block appears in the artifact ONLY when material disagreement exists
+- The block appears between:
+  Strongest Counter-Argument → Decision/Action Guidance
+- The block contains:
+  - Path A (decision + one-line reasoning)
+  - Path B (decision + one-line reasoning)
+  - Resolution (why one was selected)
+- The block is concise (max ~5–6 lines total)
+- No internal system language appears (no phases, models, validators)
+- If no material disagreement exists, the block does not render at all
+- The presence of disagreement does NOT automatically downgrade the publication state
+
+## MATERIAL DISAGREEMENT CRITERIA
+
+Disagreement is considered material ONLY if:
+
+- Two candidate conclusions recommend different actions
+  (e.g., Proceed vs Delay, Approve vs Reject)
+- AND both pass validation thresholds
+- AND confidence difference is below a defined dominance threshold
+
+Do NOT surface:
+
+- minor scoring differences
+- stylistic reasoning differences
+- redundant paths leading to the same conclusion
+
+## OUTPUT FORMAT (STRICT)
+
+Internal Disagreement
+
+Two valid conclusions emerged during analysis:
+
+- Path A — [Decision]  
+  [One-line reasoning]
+
+- Path B — [Decision]  
+  [One-line reasoning]
+
+Resolution  
+We selected [Decision] because [decisive factor].
+
+## IMPLEMENTATION STEPS
+
+1. Capture candidate conclusions before synthesis collapse
+   - Modify synthesis pipeline to retain top 2 viable conclusions
+   - Each must include:
+     - decision
+     - reasoning summary
+     - confidence score
+
+2. Add disagreement detection logic
+   - Compare candidate conclusions
+   - If decisions differ AND both exceed minimum confidence → flag as material disagreement
+
+3. Extend final artifact contract
+   - Add optional field:
+     disagreement?: {
+       pathA: { decision, reasoning }
+       pathB: { decision, reasoning }
+       resolution: string
+     }
+
+4. Update synthesizer
+   - Generate resolution explanation:
+     - must reference decisive factor (risk, uncertainty, reversibility, etc.)
+     - must be plain English
+
+5. UI rendering
+   - Render block only if disagreement exists
+   - Place after adversary/weakness section and before action guidance
+   - Keep formatting tight and readable
+
+6. Export support
+   - Include disagreement block in PDF and text exports
+   - Preserve same structure and ordering
+
+7. Language enforcement
+   - Pass all disagreement fields through public-language sanitizer
+   - Strip internal vocabulary and model references
+
+## HARD RULES
+
+- Never fabricate disagreement
+- Never surface more than 2 paths
+- Never allow disagreement block to exceed concise format
+- Never allow disagreement to contradict final verdict without explanation
+- If resolution cannot be explained clearly → downgrade publication state
+
+## OUT OF SCOPE
+
+- Full reasoning trace exposure
+- Multi-path tree visualization
+- Model-level disagreement debugging
+- Performance or infrastructure changes unrelated to capturing candidate conclusions
+
+## FINAL RULE
+
+If disagreement exists and is hidden, the artifact is incomplete.
+
+If disagreement is shown but unclear or noisy, the artifact is degraded.
+
+Only clear, decision-relevant disagreement should be visibl

@@ -1,0 +1,240 @@
+# TASK — Artifact Intelligence Enhancements (Truth, Boundaries, and Decision Weight)
+
+## PURPOSE
+
+This task strengthens the RESONANCE artifact by adding high-leverage intelligence signals that improve:
+
+- decision clarity
+- real-world trust
+- misuse prevention
+- long-term system credibility
+
+These are NOT new sections.  
+These are embedded signals inside existing sections.
+
+Do not increase artifact complexity.  
+Do not add new top-level blocks.
+
+---
+
+## SYSTEM PRINCIPLE (NON-NEGOTIABLE)
+
+The artifact must remain:
+
+- clear at a glance
+- decision-focused
+- concise
+- usable without explanation
+
+If any addition reduces clarity or increases cognitive load, it must be removed.
+
+---
+
+## ADDITIONS (MANDATORY)
+
+### 1. DECISIVE FACTOR (Decision Weight Signal)
+
+#### WHAT
+
+Every artifact must clearly identify what most influenced the conclusion.
+
+#### IMPLEMENTATION
+
+Add one line in either:
+- Executive Verdict (preferred), OR
+- Resolution / Core Answer
+
+Format:
+
+"Decisive factor: [single most important driver of the decision]"
+
+#### RULES
+
+- Must be singular (not a list)
+- Must be specific (not abstract)
+- Must explain what actually drove the outcome
+
+#### EXAMPLE
+
+Decisive factor: Unverified supplier cost risk outweighs revenue stability.
+
+---
+
+### 2. SCOPE BOUNDARY (Misuse Prevention)
+
+#### WHAT
+
+Define where the conclusion applies — and where it does not.
+
+#### IMPLEMENTATION
+
+Add one concise line in:
+- Confidence & Trust panel OR
+- end of Core Answer
+
+Format:
+
+"This conclusion applies if [context]. It does not account for [excluded factors]."
+
+#### RULES
+
+- Must be short and clear
+- Must prevent obvious misapplication
+- Must not restate the entire problem
+
+#### EXAMPLE
+
+This conclusion applies if supplier costs remain within projected ranges. It does not account for sudden supply-chain disruption.
+
+---
+
+### 3. EVIDENCE BASIS (Trust Calibration)
+
+#### WHAT
+
+Show what type of evidence the conclusion relies on.
+
+#### IMPLEMENTATION
+
+Add to Confidence & Trust panel:
+
+Evidence basis:
+- Verified data
+- Assumptions
+- Inferred patterns
+
+Only include categories that are actually present.
+
+#### RULES
+
+- Do not explain in detail
+- Do not expand into paragraphs
+- Must be scannable
+
+---
+
+### 4. DECISION REVERSIBILITY (Risk Awareness)
+
+#### WHAT
+
+Indicate how difficult it is to reverse the decision.
+
+#### IMPLEMENTATION
+
+Add one line in Decision/Action Guidance:
+
+"Reversibility: [Reversible / Costly to reverse / Irreversible]"
+
+#### RULES
+
+- Must reflect real-world consequences
+- Must not be generic or defaulted
+
+---
+
+### 5. NO-FORCED-ANSWER RULE (Critical Safety)
+
+#### WHAT
+
+Prevent the system from producing structured but unjustified conclusions.
+
+#### IMPLEMENTATION
+
+Before finalization:
+
+If the system cannot produce:
+- a defensible conclusion
+- a clear decisive factor
+- a coherent action recommendation
+
+Then:
+
+- Do NOT fabricate or force an answer
+- Downgrade to ADVISORY or WITHHELD
+- Provide a plain-English reason
+
+#### RULES
+
+- Never simulate certainty
+- Never fill gaps with generic language
+
+---
+
+### 6. FALSIFIABILITY STRUCTURE (Future Trackability)
+
+#### WHAT
+
+Prepare falsifiability for future tracking without over-forcing it.
+
+#### IMPLEMENTATION
+
+When applicable (not mandatory for all runs), include:
+
+"This conclusion would likely be wrong if [observable condition] occurs within [timeframe]."
+
+Additionally, structure internally:
+
+- condition (string)
+- timeframe (string)
+- expected impact (string)
+
+#### RULES
+
+- Only include if meaningful and testable
+- Must be specific and observable
+- Must not be vague or generic
+
+#### INTERNAL REQUIREMENT
+
+Falsifiability conditions must be stored in a structured format for future tracking, even if not yet exposed externally.
+
+---
+
+## HARD CONSTRAINTS
+
+- Do NOT add new top-level sections
+- Do NOT increase artifact length significantly
+- Do NOT introduce scoring systems or additional labels
+- Do NOT duplicate existing information
+- Do NOT reduce readability
+
+---
+
+## VALIDATION RULES
+
+Reject or downgrade artifact if:
+
+- Decisive factor is missing or vague
+- Scope boundary is absent in high-risk contexts
+- Evidence basis contradicts confidence level
+- Reversibility is clearly incorrect or misleading
+- Falsifiability is included but not testable
+- Output feels forced or artificially complete
+
+---
+
+## DONE LOOKS LIKE
+
+- A user can identify the decision driver instantly
+- A user understands where the conclusion applies and where it does not
+- A user can assess how risky the decision is to act on
+- A user can tell what the conclusion is based on without reading deeply
+- The artifact remains clean, readable, and non-bloated
+
+---
+
+## OUT OF SCOPE
+
+- New artifact sections
+- UI redesign
+- Changes to disagreement registry logic
+- Changes to adversary pass
+- Performance or infrastructure work
+
+---
+
+## FINAL RULE
+
+These additions must increase clarity and trust without making the artifact heavier.
+
+If they do not make the decision easier to understand or act on, they must not be included.

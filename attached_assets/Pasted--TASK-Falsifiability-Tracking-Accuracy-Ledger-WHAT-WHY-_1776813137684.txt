@@ -1,0 +1,206 @@
+# TASK — Falsifiability Tracking & Accuracy Ledger
+
+## WHAT & WHY
+
+RESONANCE now produces falsifiability statements for certain decisions. Today, those statements are static text. This task turns them into a tracked system that:
+
+- records what the system claimed would happen
+- monitors whether those claims hold in reality
+- builds a measurable accuracy record over time
+
+The goal is to evolve RESONANCE from:
+“a system that gives answers”
+
+into:
+“a system whose answers can be tested, tracked, and judged against reality”
+
+This creates a long-term trust advantage.
+
+---
+
+## CORE PRINCIPLE
+
+Only track claims that can be proven right or wrong.
+
+Do not track vague, non-observable, or subjective statements.
+
+---
+
+## DONE LOOKS LIKE
+
+- Any falsifiability statement included in an artifact is captured in structured form
+- Each tracked claim includes:
+  - condition (what would invalidate the conclusion)
+  - timeframe (when it should be evaluated)
+  - expected impact (what changes if it occurs)
+  - run ID / verify ID linkage
+- A background process evaluates whether conditions are met when the timeframe elapses
+- Each tracked claim resolves to one of:
+  - HELD (prediction did not fail)
+  - FALSIFIED (condition occurred → conclusion was wrong)
+  - INCONCLUSIVE (insufficient data to evaluate)
+- A basic accuracy ledger is maintained internally:
+  - total tracked claims
+  - % held
+  - % falsified
+  - % inconclusive
+- No user-facing dashboard is required yet, but data must be queryable and consistent
+
+---
+
+## DATA MODEL (REQUIRED)
+
+Define a structured object:
+
+falsifiability_record {
+  id
+  run_id
+  verify_id
+  condition_text
+  timeframe_text
+  expected_impact_text
+  created_at
+  evaluation_due_at
+  status (PENDING | HELD | FALSIFIED | INCONCLUSIVE)
+  evaluated_at
+  evaluation_notes
+}
+
+---
+
+## IMPLEMENTATION STEPS
+
+### 1. Extract and structure falsifiability
+
+- When the synthesizer generates a falsifiability statement, also generate structured fields:
+  - condition
+  - timeframe
+  - expected impact
+- Reject or suppress falsifiability if it cannot be structured cleanly
+
+---
+
+### 2. Persist records
+
+- Store falsifiability_record for each applicable run
+- Link to:
+  - run_id
+  - verify_id
+- Ensure idempotency (no duplicate records per run)
+
+---
+
+### 3. Compute evaluation_due_at
+
+- Parse timeframe_text into a reasonable evaluation timestamp
+- If timeframe is ambiguous:
+  - mark as INCONCLUSIVE candidate
+  - do not block record creation
+
+---
+
+### 4. Background evaluation process
+
+Implement a scheduled job:
+
+- Runs periodically (e.g. daily)
+- Finds records where:
+  - status = PENDING
+  - evaluation_due_at has passed
+
+For each:
+
+Attempt to determine:
+
+- Did the condition occur?
+  → if yes → FALSIFIED
+- Did it not occur?
+  → if confidently no → HELD
+- Cannot determine?
+  → INCONCLUSIVE
+
+---
+
+### 5. Evaluation logic (IMPORTANT)
+
+Evaluation must NOT:
+
+- fabricate data
+- assume outcomes without evidence
+- rely on speculative inference
+
+If data is missing:
+→ mark INCONCLUSIVE
+
+---
+
+### 6. Ledger aggregation
+
+Maintain aggregate stats:
+
+- total_tracked
+- held_count
+- falsified_count
+- inconclusive_count
+
+Derived:
+
+- held_rate
+- falsification_rate
+
+These must be:
+
+- queryable internally
+- consistent across runs
+
+---
+
+### 7. Guardrails
+
+- Do not track non-testable statements
+- Do not overfit timeframe parsing
+- Do not degrade performance of main runtime
+- Do not expose misleading metrics (e.g. tiny sample sizes without context)
+
+---
+
+## VALIDATION RULES
+
+Reject falsifiability tracking if:
+
+- condition is not observable
+- timeframe is missing or meaningless
+- expected impact is unclear
+- statement is generic (“if things change”)
+
+If rejected:
+- do not create a record
+- do not block artifact publication
+
+---
+
+## OUT OF SCOPE
+
+- User-facing accuracy dashboard
+- External data integrations (APIs, scraping, etc.)
+- Automated notifications
+- Reputation scoring or ranking systems
+
+---
+
+## FUTURE HOOKS (DO NOT IMPLEMENT NOW)
+
+- Public-facing accuracy profile
+- Per-category accuracy tracking
+- User-level performance history
+- Automatic re-analysis triggers when falsification occurs
+
+---
+
+## FINAL RULE
+
+If a claim cannot be tested, it must not be tracked.
+
+If it is tracked, it must be evaluated honestly.
+
+Never simulate accuracy.
