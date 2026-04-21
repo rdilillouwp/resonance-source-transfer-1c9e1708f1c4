@@ -214,6 +214,7 @@ col benchmark_results.id type=integer/int4 null=NO default=nextval('benchmark_re
 col benchmark_results.pipeline_model type=text/text null=YES default='gpt-4.1'::text
 col benchmark_results.pipeline_output type=text/text null=YES default=
 col benchmark_results.pipeline_score type=integer/int4 null=YES default=
+col benchmark_results.pipeline_session_id type=integer/int4 null=YES default=
 col benchmark_results.run_id type=integer/int4 null=YES default=
 col benchmark_results.scored_at type=timestamp without time zone/timestamp null=YES default=
 col benchmark_results.single_pass_output type=text/text null=YES default=
@@ -1131,6 +1132,7 @@ con benchmark_family_results f benchmark_family_results_benchmark_family_id_fkey
 con benchmark_family_results f benchmark_family_results_benchmark_run_id_fkey: FOREIGN KEY (benchmark_run_id) REFERENCES regression_benchmark_runs(id)
 con benchmark_family_results p benchmark_family_results_pkey: PRIMARY KEY (id)
 con benchmark_results f benchmark_results_benchmark_id_benchmarks_id_fk: FOREIGN KEY (benchmark_id) REFERENCES benchmarks(id)
+con benchmark_results f benchmark_results_pipeline_session_id_fkey: FOREIGN KEY (pipeline_session_id) REFERENCES sessions(id)
 con benchmark_results p benchmark_results_pkey: PRIMARY KEY (id)
 con benchmark_results f benchmark_results_run_id_benchmark_runs_id_fk: FOREIGN KEY (run_id) REFERENCES benchmark_runs(id)
 con benchmark_runs p benchmark_runs_pkey: PRIMARY KEY (id)
@@ -1345,6 +1347,7 @@ idx benchmark_cases.benchmark_cases_slug_unique: CREATE UNIQUE INDEX benchmark_c
 idx benchmark_families.benchmark_families_family_key_key: CREATE UNIQUE INDEX benchmark_families_family_key_key ON public.benchmark_families USING btree (family_key)
 idx benchmark_families.benchmark_families_pkey: CREATE UNIQUE INDEX benchmark_families_pkey ON public.benchmark_families USING btree (id)
 idx benchmark_family_results.benchmark_family_results_pkey: CREATE UNIQUE INDEX benchmark_family_results_pkey ON public.benchmark_family_results USING btree (id)
+idx benchmark_results.benchmark_results_pipeline_session_id_idx: CREATE INDEX benchmark_results_pipeline_session_id_idx ON public.benchmark_results USING btree (pipeline_session_id) WHERE (pipeline_session_id IS NOT NULL)
 idx benchmark_results.benchmark_results_pkey: CREATE UNIQUE INDEX benchmark_results_pkey ON public.benchmark_results USING btree (id)
 idx benchmark_runs.benchmark_runs_pkey: CREATE UNIQUE INDEX benchmark_runs_pkey ON public.benchmark_runs USING btree (id)
 idx benchmarks.benchmarks_pkey: CREATE UNIQUE INDEX benchmarks_pkey ON public.benchmarks USING btree (id)

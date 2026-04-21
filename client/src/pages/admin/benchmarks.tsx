@@ -56,6 +56,8 @@ interface BenchmarkResult {
   status: string;
   errorMessage: string | null;
   scoredAt: string | null;
+  pipelineSessionId: number | null;
+  deliveryTier?: string | null;
   createdAt: string;
 }
 
@@ -121,7 +123,13 @@ interface AggregateData {
   avgScoreDelta: number;
   winRateByCategory: Record<string, { total: number; wins: number; rate: number }>;
   metricAverages: Record<string, number>;
+  totalResultsUnfiltered?: number;
+  deliveryTierCounts?: Record<string, number>;
+  deliveryTiersEnabled?: boolean;
+  appliedTierFilter?: string | null;
 }
+
+type DeliveryTierFilter = "ALL" | "CERTIFIED" | "PROVISIONAL" | "FAILED" | "UNRATED";
 
 const CYAN = "rgba(0,229,255,";
 const CATEGORY_COLORS: Record<string, string> = {
@@ -462,6 +470,7 @@ export default function AdminBenchmarks() {
   const [baselineModel, setBaselineModel] = useState("gpt-4.1");
   const [pipelineModel, setPipelineModel] = useState("gpt-4.1");
   const [selectedRunId, setSelectedRunId] = useState<number | null>(null);
+  const [tierFilter, setTierFilter] = useState<DeliveryTierFilter>("ALL");
 
   const { data: availableModels } = useQuery<{ id: string; label: string; tier: string }[]>({
     queryKey: ["/api/admin/benchmarks/models"],
@@ -484,11 +493,13 @@ export default function AdminBenchmarks() {
   });
 
   const { data: benchmarks, isLoading: benchmarksLoading } = useQuery<BenchmarkWithResults[]>({
-    queryKey: ["/api/admin/benchmarks", selectedRunId],
+    queryKey: ["/api/admin/benchmarks", selectedRunId, tierFilter],
     queryFn: async () => {
-      const url = selectedRunId
-        ? `/api/admin/benchmarks?runId=${selectedRunId}`
-        : "/api/admin/benchmarks";
+      const params = new URLSearchParams();
+      if (selectedRunId) params.set("runId", String(selectedRunId));
+      if (tierFilter !== "ALL") params.set("tier", tierFilter);
+      const qs = params.toString();
+      const url = qs ? `/api/admin/benchmarks?${qs}` : "/api/admin/benchmarks";
       const res = await adminFetch(url);
       if (!res.ok) throw new Error("Failed to load benchmarks");
       return res.json();
@@ -497,11 +508,13 @@ export default function AdminBenchmarks() {
   });
 
   const { data: aggregate } = useQuery<AggregateData>({
-    queryKey: ["/api/admin/benchmarks/aggregate", selectedRunId],
+    queryKey: ["/api/admin/benchmarks/aggregate", selectedRunId, tierFilter],
     queryFn: async () => {
-      const url = selectedRunId
-        ? `/api/admin/benchmarks/aggregate?runId=${selectedRunId}`
-        : "/api/admin/benchmarks/aggregate";
+      const params = new URLSearchParams();
+      if (selectedRunId) params.set("runId", String(selectedRunId));
+      if (tierFilter !== "ALL") params.set("tier", tierFilter);
+      const qs = params.toString();
+      const url = qs ? `/api/admin/benchmarks/aggregate?${qs}` : "/api/admin/benchmarks/aggregate";
       const res = await adminFetch(url);
       if (!res.ok) throw new Error("Failed to load aggregate data");
       return res.json();
@@ -844,6 +857,66 @@ export default function AdminBenchmarks() {
                     <span className="text-white/40 ml-1">failed</span>
                   </div>
                 </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {aggregate?.deliveryTiersEnabled && (
+            <Card className="glass-panel mb-2" data-testid="card-delivery-tier-buckets">
+              <CardContent className="p-4 space-y-3">
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <ShieldAlert className="w-4 h-4" style={{ color: `${CYAN}0.5)` }} />
+                    <span className="text-xs font-mono uppercase tracking-wider" style={{ color: `${CYAN}0.5)` }}>
+                      Delivery Tier (canonical)
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-mono text-white/50">Filter:</span>
+                    <select
+                      data-testid="select-benchmark-tier-filter"
+                      value={tierFilter}
+                      onChange={(e) => setTierFilter(e.target.value as DeliveryTierFilter)}
+                      className="bg-black/40 border border-white/10 rounded px-2 py-1 text-xs font-mono text-white"
+                    >
+                      <option value="ALL">All tiers</option>
+                      <option value="CERTIFIED">Certified only</option>
+                      <option value="PROVISIONAL">Provisional only</option>
+                      <option value="FAILED">Failed only</option>
+                      <option value="UNRATED">Unrated only</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  {(["CERTIFIED", "PROVISIONAL", "FAILED", "UNRATED"] as const).map((t) => {
+                    const count = aggregate.deliveryTierCounts?.[t] ?? 0;
+                    const total = aggregate.totalResultsUnfiltered ?? 0;
+                    const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+                    const color = t === "CERTIFIED" ? "green" : t === "PROVISIONAL" ? "amber" : t === "FAILED" ? "red" : "cyan";
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setTierFilter(t === tierFilter ? "ALL" : t)}
+                        data-testid={`button-tier-bucket-${t.toLowerCase()}`}
+                        className={`text-left rounded-lg p-3 transition border ${tierFilter === t ? "border-white/40" : "border-white/5"}`}
+                        style={{ background: "rgba(255,255,255,0.02)" }}
+                      >
+                        <div className="text-xs font-mono uppercase tracking-wider text-white/55">{t}</div>
+                        <div className={`text-2xl font-bold font-mono mt-1 text-${color}-400`}>{count}</div>
+                        <div className="text-xs font-mono text-white/40">{pct}% of {total}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+                {aggregate.appliedTierFilter && (
+                  <div className="text-xs font-mono text-white/55" data-testid="text-applied-tier-filter">
+                    Showing only <span className="text-white">{aggregate.appliedTierFilter}</span> runs.{" "}
+                    <button type="button" onClick={() => setTierFilter("ALL")} className="underline" data-testid="button-clear-tier-filter">
+                      Clear filter
+                    </button>
+                  </div>
+                )}
               </CardContent>
             </Card>
           )}

@@ -1446,6 +1446,7 @@ export const benchmarkResults = pgTable("benchmark_results", {
   status: text("status").notNull().default("pending"),
   errorMessage: text("error_message"),
   scoredAt: timestamp("scored_at"),
+  pipelineSessionId: integer("pipeline_session_id").references(() => sessions.id),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 

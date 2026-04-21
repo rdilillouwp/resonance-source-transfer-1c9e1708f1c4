@@ -5,6 +5,7 @@ import {
   CheckCircle2, XCircle, AlertTriangle, Target,
 } from "lucide-react";
 import { PHASE_INFO } from "@shared/constants";
+import type { TerminalAssessment, DeliveryTier } from "@shared/delivery-tier";
 
 interface PhaseTimelineEntry {
   phaseNumber: number | string;
@@ -132,6 +133,8 @@ export interface AdminSessionData {
     }>;
     executedAtMs: number;
   } | null;
+  // Task #911 / #923: canonical three-tier delivery assessment.
+  terminalAssessment?: TerminalAssessment | null;
 }
 
 interface AdminReportPanelProps {
@@ -681,6 +684,130 @@ function Section6FailureLimitation({ data }: { data: AdminSessionData }) {
   );
 }
 
+// Task #923 — Surface canonical TerminalAssessment so admins can see
+// at a glance *why* a run landed in PROVISIONAL vs FAILED, and whether
+// the failure was on the answer path or the certification path.
+const DELIVERY_TIER_COLORS: Record<DeliveryTier, { fg: string; bg: string; border: string; icon: typeof CheckCircle2 }> = {
+  CERTIFIED:   { fg: "rgba(0,229,255,0.90)",  bg: "rgba(0,229,255,0.06)",   border: "rgba(0,229,255,0.25)",   icon: CheckCircle2 },
+  PROVISIONAL: { fg: "rgba(255,191,0,0.90)",  bg: "rgba(255,191,0,0.06)",   border: "rgba(255,191,0,0.25)",   icon: AlertTriangle },
+  FAILED:      { fg: "rgba(239,68,68,0.90)",  bg: "rgba(239,68,68,0.06)",   border: "rgba(239,68,68,0.25)",   icon: XCircle },
+};
+
+function Section6bDeliveryTier({ data }: { data: AdminSessionData }) {
+  const ta = data.terminalAssessment;
+  if (!ta) return null;
+  const tone = DELIVERY_TIER_COLORS[ta.delivery_tier];
+  const ToneIcon = tone.icon;
+  return (
+    <AdminSection
+      icon={Target}
+      title="Delivery Tier &amp; Blocking Failures"
+      subtitle="Canonical tier + answer-path vs cert-path failure split (Task #911 / #923)"
+      testId="admin-section-6b-delivery-tier"
+      defaultOpen
+    >
+      <div
+        className="rounded-lg px-3 py-2 flex items-start gap-2 mb-4"
+        style={{ background: tone.bg, border: `1px solid ${tone.border}` }}
+        data-testid="admin-delivery-tier-banner"
+      >
+        <ToneIcon className="w-4 h-4 mt-0.5 shrink-0" style={{ color: tone.fg }} />
+        <div className="min-w-0 flex-1">
+          <div
+            className="text-sm font-semibold font-mono"
+            style={{ color: tone.fg }}
+            data-testid="admin-delivery-tier-label"
+          >
+            Delivery Tier: {ta.delivery_tier}
+          </div>
+          <div
+            className="text-[11px] mt-0.5 leading-relaxed"
+            style={{ color: "rgba(255,255,255,0.55)" }}
+          >
+            Usable answer: <span data-testid="admin-delivery-tier-usable">{ta.usable_answer_exists ? "Yes" : "No"}</span>
+            {" · "}
+            Certification passed: <span data-testid="admin-delivery-tier-cert">{ta.certification_passed ? "Yes" : "No"}</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
+        <div
+          className="rounded-lg p-3"
+          style={{ background: "rgba(239,68,68,0.04)", border: "1px solid rgba(239,68,68,0.15)" }}
+          data-testid="admin-answer-critical-failures"
+        >
+          <div className="text-[10px] uppercase tracking-widest mb-1.5" style={{ color: "rgba(239,68,68,0.85)" }}>
+            Answer-Critical Failures ({ta.answer_critical_failures.length})
+          </div>
+          <div className="text-[10px] mb-2" style={{ color: "rgba(255,255,255,0.40)" }}>
+            Destroy usability → route to FAILED.
+          </div>
+          {ta.answer_critical_failures.length === 0 ? (
+            <div className="text-xs font-mono" style={{ color: "rgba(255,255,255,0.40)" }}>None</div>
+          ) : (
+            <ul className="space-y-1">
+              {ta.answer_critical_failures.map((f, i) => (
+                <li key={i} className="flex gap-2 text-xs font-mono" style={{ color: "rgba(255,255,255,0.78)" }} data-testid={`admin-answer-critical-${i}`}>
+                  <span className="shrink-0 mt-1.5 w-1 h-1 rounded-full" style={{ background: "rgba(239,68,68,0.55)" }} />
+                  <span>{f}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div
+          className="rounded-lg p-3"
+          style={{ background: "rgba(255,191,0,0.04)", border: "1px solid rgba(255,191,0,0.15)" }}
+          data-testid="admin-non-answer-critical-failures"
+        >
+          <div className="text-[10px] uppercase tracking-widest mb-1.5" style={{ color: "rgba(255,191,0,0.90)" }}>
+            Non-Answer-Critical Failures ({ta.non_answer_critical_failures.length})
+          </div>
+          <div className="text-[10px] mb-2" style={{ color: "rgba(255,255,255,0.40)" }}>
+            Block certification but preserve usability → route to PROVISIONAL.
+          </div>
+          {ta.non_answer_critical_failures.length === 0 ? (
+            <div className="text-xs font-mono" style={{ color: "rgba(255,255,255,0.40)" }}>None</div>
+          ) : (
+            <ul className="space-y-1">
+              {ta.non_answer_critical_failures.map((f, i) => (
+                <li key={i} className="flex gap-2 text-xs font-mono" style={{ color: "rgba(255,255,255,0.78)" }} data-testid={`admin-non-answer-critical-${i}`}>
+                  <span className="shrink-0 mt-1.5 w-1 h-1 rounded-full" style={{ background: "rgba(255,191,0,0.55)" }} />
+                  <span>{f}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+
+      <div
+        className="rounded-lg p-3"
+        style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.10)" }}
+        data-testid="admin-blocking-failures"
+      >
+        <div className="text-[10px] uppercase tracking-widest mb-1.5" style={{ color: "rgba(0,229,255,0.65)" }}>
+          All Blocking Failures (union — {ta.blocking_failures.length})
+        </div>
+        {ta.blocking_failures.length === 0 ? (
+          <div className="text-xs font-mono" style={{ color: "rgba(255,255,255,0.40)" }}>None</div>
+        ) : (
+          <ul className="space-y-1">
+            {ta.blocking_failures.map((f, i) => (
+              <li key={i} className="flex gap-2 text-xs font-mono" style={{ color: "rgba(255,255,255,0.65)" }} data-testid={`admin-blocking-${i}`}>
+                <span className="shrink-0 mt-1.5 w-1 h-1 rounded-full" style={{ background: "rgba(0,229,255,0.40)" }} />
+                <span>{f}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </AdminSection>
+  );
+}
+
 function Section7InputSufficiency({ data }: { data: AdminSessionData }) {
   const uncertaintyAnalysis = data.trustSignals?.uncertaintyAnalysis;
   const selfCorrectionReport = data.selfCorrectionReport;
@@ -1219,6 +1346,7 @@ export function AdminReportPanel({ data, onViewAsUser }: AdminReportPanelProps) 
         <Section4ExecutionTrace phaseTimeline={phaseTimeline} />
         <Section5RetryLog data={data} />
         <Section6FailureLimitation data={data} />
+        <Section6bDeliveryTier data={data} />
         <Section7InputSufficiency data={data} />
         <Section8Certification data={data} />
         <Section9SignalMap data={data} />

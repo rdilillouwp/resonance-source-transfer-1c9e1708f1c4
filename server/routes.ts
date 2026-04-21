@@ -4709,6 +4709,32 @@ export async function registerRoutes(
     }
   });
 
+  // Task #923 — Per-session delivery tier map for admin list views.
+  // Returns { [sessionId]: { tier, usable_answer_exists, certification_passed,
+  // answer_critical_failures, non_answer_critical_failures, blocking_failures } }.
+  // Computed via the canonical assessDeliveryTier helper so list-view tiers
+  // match detail-view tiers exactly. Honors the DELIVERY_TIERS_V1 kill switch.
+  app.get("/api/admin/sessions/delivery-tiers", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      if (!runtimeFeatureFlags.deliveryTiersV1) {
+        res.json({ enabled: false, assessments: {} });
+        return;
+      }
+      const { deriveSessionDeliveryTier } = await import("./lib/runtime/session-delivery-tier");
+      const all = await storage.getSessions();
+      const assessments: Record<number, ReturnType<typeof deriveSessionDeliveryTier>> = {};
+      for (const s of all) {
+        const a = deriveSessionDeliveryTier(s);
+        if (a) assessments[s.id] = a;
+      }
+      res.json({ enabled: true, assessments });
+    } catch (err: any) {
+      logApiError(req, err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
   app.get("/api/admin/sessions/failure-reasons", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     try {
@@ -20397,6 +20423,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
             await storage.updateBenchmarkResult(resultRow.id, {
               singlePassOutput: runResult.singlePassOutput || null,
               pipelineOutput: runResult.pipelineOutput || null,
+              pipelineSessionId: runResult.pipelineSessionId ?? null,
               status: "failed",
               errorMessage: errors.join("; "),
             });
@@ -20410,6 +20437,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
             await storage.updateBenchmarkResult(resultRow.id, {
               singlePassOutput: runResult.singlePassOutput,
               pipelineOutput: runResult.pipelineOutput,
+              pipelineSessionId: runResult.pipelineSessionId ?? null,
               status: "failed",
               errorMessage: `Scoring failed: ${scoreResult.error}`,
             });
@@ -20419,6 +20447,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
           await storage.updateBenchmarkResult(resultRow.id, {
             singlePassOutput: runResult.singlePassOutput,
             pipelineOutput: runResult.pipelineOutput,
+            pipelineSessionId: runResult.pipelineSessionId ?? null,
             singlePassScore: scoreResult.singlePassScore,
             pipelineScore: scoreResult.pipelineScore,
             contradictionCountSingle: scoreResult.contradictionCountSingle,
@@ -20456,14 +20485,47 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       if (!(await requireAdminToken(req, res))) return;
       const rawRunId = req.query.runId ? parseInt(req.query.runId as string) : null;
       const runIdParam = rawRunId !== null && !isNaN(rawRunId) ? rawRunId : null;
+      const tierFilter = typeof req.query.tier === "string" ? req.query.tier.toUpperCase() : null;
+      const validTiers = new Set(["CERTIFIED", "PROVISIONAL", "FAILED", "UNRATED"]);
       const allBenchmarks = await storage.listBenchmarks();
       const allResults = runIdParam
         ? await storage.getBenchmarkResultsByRun(runIdParam)
         : await storage.listBenchmarkResults();
-      const resultsByBenchmark = new Map<number, typeof allResults>();
-      for (const r of allResults) {
+
+      // Task #923: enrich each result with the canonical delivery tier
+      // (derived from the linked pipeline session, when present) so admin
+      // benchmark dashboards can filter and bucket by tier.
+      const tiersOn = runtimeFeatureFlags.deliveryTiersV1;
+      const { deriveSessionDeliveryTier } = await import("./lib/runtime/session-delivery-tier");
+      const sessionIds = Array.from(new Set(allResults.map(r => r.pipelineSessionId).filter((v): v is number => typeof v === "number")));
+      const sessionTierById = new Map<number, string>();
+      if (tiersOn && sessionIds.length > 0) {
+        for (const sid of sessionIds) {
+          try {
+            const sess = await storage.getSession(sid);
+            if (!sess) continue;
+            const t = deriveSessionDeliveryTier(sess);
+            if (t) sessionTierById.set(sid, t.delivery_tier);
+          } catch {
+            // best-effort enrichment; missing tier becomes UNRATED downstream
+          }
+        }
+      }
+      const tierForResult = (r: { pipelineSessionId: number | null }): string => {
+        if (!tiersOn) return "UNRATED";
+        if (r.pipelineSessionId == null) return "UNRATED";
+        return sessionTierById.get(r.pipelineSessionId) ?? "UNRATED";
+      };
+
+      const filteredResults = (tiersOn && tierFilter && validTiers.has(tierFilter))
+        ? allResults.filter(r => tierForResult(r) === tierFilter)
+        : allResults;
+
+      const resultsByBenchmark = new Map<number, Array<(typeof filteredResults)[number] & { deliveryTier: string }>>();
+      for (const r of filteredResults) {
+        const enriched = { ...r, deliveryTier: tierForResult(r) };
         if (!resultsByBenchmark.has(r.benchmarkId)) resultsByBenchmark.set(r.benchmarkId, []);
-        resultsByBenchmark.get(r.benchmarkId)!.push(r);
+        resultsByBenchmark.get(r.benchmarkId)!.push(enriched);
       }
       const data = allBenchmarks.map(b => ({
         ...b,
@@ -20481,10 +20543,43 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       if (!(await requireAdminToken(req, res))) return;
       const rawRunId = req.query.runId ? parseInt(req.query.runId as string) : null;
       const runIdParam = rawRunId !== null && !isNaN(rawRunId) ? rawRunId : null;
+      const tierFilter = typeof req.query.tier === "string" ? req.query.tier.toUpperCase() : null;
+      const validTiers = new Set(["CERTIFIED", "PROVISIONAL", "FAILED", "UNRATED"]);
       const allBenchmarks = await storage.listBenchmarks();
-      const allResults = runIdParam
+      const allResultsRaw = runIdParam
         ? await storage.getBenchmarkResultsByRun(runIdParam)
         : await storage.listBenchmarkResults();
+
+      // Task #923: derive canonical delivery tier per result via the
+      // pipeline session linkage, then expose tier counts (buckets) and
+      // honor an optional ?tier= filter.
+      const tiersOn = runtimeFeatureFlags.deliveryTiersV1;
+      const { deriveSessionDeliveryTier } = await import("./lib/runtime/session-delivery-tier");
+      const sessionIds = Array.from(new Set(allResultsRaw.map(r => r.pipelineSessionId).filter((v): v is number => typeof v === "number")));
+      const sessionTierById = new Map<number, string>();
+      if (tiersOn && sessionIds.length > 0) {
+        for (const sid of sessionIds) {
+          try {
+            const sess = await storage.getSession(sid);
+            if (!sess) continue;
+            const t = deriveSessionDeliveryTier(sess);
+            if (t) sessionTierById.set(sid, t.delivery_tier);
+          } catch { /* best-effort */ }
+        }
+      }
+      const tierFor = (r: { pipelineSessionId: number | null }): string => {
+        if (!tiersOn) return "UNRATED";
+        if (r.pipelineSessionId == null) return "UNRATED";
+        return sessionTierById.get(r.pipelineSessionId) ?? "UNRATED";
+      };
+
+      const tierCounts = { CERTIFIED: 0, PROVISIONAL: 0, FAILED: 0, UNRATED: 0 } as Record<string, number>;
+      for (const r of allResultsRaw) tierCounts[tierFor(r)] = (tierCounts[tierFor(r)] ?? 0) + 1;
+
+      const allResults = (tiersOn && tierFilter && validTiers.has(tierFilter))
+        ? allResultsRaw.filter(r => tierFor(r) === tierFilter)
+        : allResultsRaw;
+
       const completed = allResults.filter(r => r.status === "completed" && r.verdict);
 
       const protocolWins = completed.filter(r => r.verdict === "PROTOCOL_WIN" || r.verdict === "TIE_OUTCOME_PROTOCOL_WIN_PROCESS").length;
@@ -20533,6 +20628,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       res.json({
         totalBenchmarks: allBenchmarks.length,
         totalResults: allResults.length,
+        totalResultsUnfiltered: allResultsRaw.length,
         totalCompleted,
         protocolWins,
         baselineWins,
@@ -20541,6 +20637,9 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
         avgScoreDelta,
         winRateByCategory,
         metricAverages,
+        deliveryTierCounts: tierCounts,
+        deliveryTiersEnabled: tiersOn,
+        appliedTierFilter: (tiersOn && tierFilter && validTiers.has(tierFilter)) ? tierFilter : null,
       });
     } catch (err: any) {
       console.error("[BENCHMARK] Aggregate error:", err);
@@ -20692,6 +20791,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
                 baselineModel: bModel, pipelineModel: pModel,
                 singlePassOutput: benchResult.singlePassOutput || "",
                 pipelineOutput: benchResult.pipelineOutput || "",
+                pipelineSessionId: benchResult.pipelineSessionId ?? null,
                 errorMessage: `${failedSide} failed: ${errorParts.join("; ")}`,
               });
               failedCount++;
@@ -20711,6 +20811,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
                 baselineModel: bModel, pipelineModel: pModel,
                 singlePassOutput: benchResult.singlePassOutput || "",
                 pipelineOutput: benchResult.pipelineOutput || "",
+                pipelineSessionId: benchResult.pipelineSessionId ?? null,
                 singlePassScore: scoreResult.singlePassScore,
                 pipelineScore: scoreResult.pipelineScore,
                 contradictionCountSingle: scoreResult.contradictionCountSingle,
@@ -20732,6 +20833,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
                 baselineModel: bModel, pipelineModel: pModel,
                 singlePassOutput: benchResult.singlePassOutput || "",
                 pipelineOutput: benchResult.pipelineOutput || "",
+                pipelineSessionId: benchResult.pipelineSessionId ?? null,
                 errorMessage: `Scoring failed: ${scoreResult.error}`,
               });
               failedCount++;

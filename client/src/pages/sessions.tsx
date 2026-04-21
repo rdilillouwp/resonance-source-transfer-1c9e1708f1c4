@@ -27,6 +27,34 @@ import { StatusBadge } from "@/components/status-badge";
 import { SessionTimestamps } from "@/components/session-timestamps";
 import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
 import type { Session } from "@shared/schema";
+import type { TerminalAssessment, DeliveryTier } from "@shared/delivery-tier";
+
+type DeliveryTiersResponse = {
+  enabled: boolean;
+  assessments: Record<string, TerminalAssessment>;
+};
+
+const DELIVERY_TIER_FILTERS: ReadonlyArray<DeliveryTier | "ALL" | "UNRATED"> = [
+  "ALL",
+  "CERTIFIED",
+  "PROVISIONAL",
+  "FAILED",
+  "UNRATED",
+];
+
+function DeliveryTierBadge({ tier }: { tier: DeliveryTier | null | undefined }) {
+  if (!tier) return null;
+  const cls = tier === "CERTIFIED"
+    ? "border-cyan-500/40 text-cyan-300 bg-cyan-950/30"
+    : tier === "PROVISIONAL"
+      ? "border-amber-500/40 text-amber-300 bg-amber-950/30"
+      : "border-red-500/40 text-red-300 bg-red-950/30";
+  return (
+    <Badge variant="outline" className={`text-[10px] px-1.5 py-0 h-4 ${cls}`} data-testid={`badge-tier-${tier.toLowerCase()}`}>
+      {tier}
+    </Badge>
+  );
+}
 
 interface IpIntelBatch {
   [ip: string]: {
@@ -93,8 +121,6 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
   );
   const [showAllRows, setShowAllRows] = useState(false);
   const ROW_LIMIT = 10;
-  const displayData = showAllRows ? sortedData : sortedData.slice(0, ROW_LIMIT);
-  const hasMoreRows = sortedData.length > ROW_LIMIT;
 
   const uniqueIps = useMemo(() => {
     if (!filteredSessions) return "";
@@ -185,6 +211,36 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
     },
   });
 
+  // Task #923 — pull canonical delivery tier per session for the list view.
+  const { data: tiersData } = useQuery<DeliveryTiersResponse>({
+    queryKey: ["/api/admin/sessions/delivery-tiers"],
+    queryFn: () => adminFetch("/api/admin/sessions/delivery-tiers").then(r => r.json()),
+    staleTime: 30000,
+  });
+  const tierAssessments = tiersData?.assessments ?? {};
+  const tierFiltersEnabled = tiersData?.enabled ?? false;
+  const [tierFilter, setTierFilter] = useState<typeof DELIVERY_TIER_FILTERS[number]>("ALL");
+
+  const tierBuckets = useMemo(() => {
+    const counts: Record<DeliveryTier, number> = { CERTIFIED: 0, PROVISIONAL: 0, FAILED: 0 };
+    for (const a of Object.values(tierAssessments)) {
+      counts[a.delivery_tier] = (counts[a.delivery_tier] ?? 0) + 1;
+    }
+    return counts;
+  }, [tierAssessments]);
+
+  const tierFilteredSorted = useMemo(() => {
+    if (!tierFiltersEnabled || tierFilter === "ALL") return sortedData;
+    return sortedData.filter(s => {
+      const tier = tierAssessments[String(s.id)]?.delivery_tier;
+      if (tierFilter === "UNRATED") return !tier;
+      return tier === tierFilter;
+    });
+  }, [sortedData, tierAssessments, tierFilter, tierFiltersEnabled]);
+
+  const displayData = showAllRows ? tierFilteredSorted : tierFilteredSorted.slice(0, ROW_LIMIT);
+  const hasMoreRows = tierFilteredSorted.length > ROW_LIMIT;
+
   const [selectedRow, setSelectedRow] = useState<Session | null>(null);
   const [open, setOpen] = useState(false);
   const [formData, setFormData] = useState({
@@ -251,7 +307,28 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
             <span className="px-1.5 sm:px-2 py-1 bg-blue-950/30 border border-blue-900/30 text-blue-400 rounded whitespace-nowrap">{activeSessions.length} RUNNING</span>
             <span className="px-1.5 sm:px-2 py-1 bg-red-950/30 border border-red-900/30 text-destructive rounded whitespace-nowrap">{lockedSessions.length} BLOCKED</span>
             <span className="px-1.5 sm:px-2 py-1 bg-green-950/30 border border-green-900/30 text-green-400 rounded whitespace-nowrap">{completedSessions.length} DONE</span>
+            {tierFiltersEnabled && (
+              <>
+                <span className="px-1.5 sm:px-2 py-1 bg-cyan-950/30 border border-cyan-900/30 text-cyan-400 rounded whitespace-nowrap" data-testid="tier-count-certified">{tierBuckets.CERTIFIED} CERT</span>
+                <span className="px-1.5 sm:px-2 py-1 bg-amber-950/30 border border-amber-900/30 text-amber-400 rounded whitespace-nowrap" data-testid="tier-count-provisional">{tierBuckets.PROVISIONAL} PROV</span>
+                <span className="px-1.5 sm:px-2 py-1 bg-red-950/30 border border-red-900/30 text-red-400 rounded whitespace-nowrap" data-testid="tier-count-failed">{tierBuckets.FAILED} FAIL</span>
+              </>
+            )}
           </div>
+          {tierFiltersEnabled && (
+            <Select value={tierFilter} onValueChange={(v) => setTierFilter(v as typeof DELIVERY_TIER_FILTERS[number])}>
+              <SelectTrigger className="w-[140px] h-8 text-xs" data-testid="select-tier-filter">
+                <SelectValue placeholder="All tiers" />
+              </SelectTrigger>
+              <SelectContent>
+                {DELIVERY_TIER_FILTERS.map(t => (
+                  <SelectItem key={t} value={t} data-testid={`option-tier-${t.toLowerCase()}`}>
+                    {t === "ALL" ? "All tiers" : t === "UNRATED" ? "Unrated" : t}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
               <Button className="hover-elevate shadow-lg shadow-primary/20 bg-primary hover:bg-primary/90 text-primary-foreground" data-testid="button-new-session">
@@ -445,6 +522,9 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                             <Badge variant="outline" className="text-xs px-1 py-0 h-4 border-purple-500/40 text-purple-400 bg-purple-950/30" data-testid={`badge-admin-mode-${session.id}`}>
                               ADMIN
                             </Badge>
+                          )}
+                          {tierFiltersEnabled && (
+                            <DeliveryTierBadge tier={tierAssessments[String(session.id)]?.delivery_tier ?? null} />
                           )}
                         </div>
                       </TableCell>
