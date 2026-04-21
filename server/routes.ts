@@ -16624,6 +16624,12 @@ Be specific about content differences, not process details. Do not mention inter
         })(),
         withholdReasonCode: (aiData.withholdReasonCode as string | null) ?? null,
         withholdReasonDetail: (aiData.withholdReasonDetail as string | null) ?? null,
+        // Task #946: surface the canonical persisted withhold reason on the
+        // 200 view payload so the in-page WithheldStatePanel can render the
+        // matching "why we held this back" line from withholdReasonLine,
+        // mirroring the badge shown by the 403 surface.
+        withholdReason:
+          (session as { withholdReason?: string | null }).withholdReason ?? null,
         // Task #911: canonical three-tier delivery assessment for the /view
         // endpoint. Mirrors the /status payload so detail page, exports, and
         // PDFs all read the same tier. null when DELIVERY_TIERS_V1 kill

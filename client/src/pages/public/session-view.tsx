@@ -27,6 +27,7 @@ import { computePathBooleans, deriveRunStateLabel } from "@/lib/buildFullRunRepo
 import type { TerminalAssessment } from "@shared/delivery-tier";
 import { PublicResponseCard } from "@/components/PublicResponseCard";
 import { usePublicResponse } from "@/lib/use-public-response";
+import { withholdReasonLine } from "@shared/publication-contract";
 
 interface PhaseTimelineEntry {
   phaseNumber: number | string;
@@ -186,6 +187,8 @@ interface PublicSessionViewData {
   isHardWithheld?: boolean | null;
   withholdReasonCode?: string | null;
   withholdReasonDetail?: string | null;
+  // Task #946: canonical persisted withhold reason for the in-page panel copy.
+  withholdReason?: string | null;
   phaseCompletionRatio?: number | null;
   passedPhaseCount?: number | null;
   totalRoutePhases?: number | null;
@@ -745,8 +748,19 @@ function sanitizeFailureReason(reason: string | null): string | null {
   return sanitized;
 }
 
-function WithheldStatePanel({ failureReason }: { failureReason: string | null }) {
+function WithheldStatePanel({
+  failureReason,
+  withholdReason,
+}: {
+  failureReason: string | null;
+  withholdReason?: string | null;
+}) {
   const displayReason = sanitizeFailureReason(failureReason);
+  // Task #946: when the session carries a canonical withholdReason, render the
+  // matching "why we held this back" line from the shared contract so the
+  // in-page panel mirrors the badge shown by the 403 surface. Falls back to
+  // today's generic copy when no reason is present.
+  const reasonLine = withholdReason ? withholdReasonLine(withholdReason) : null;
   return (
     <div
       className="rounded-xl px-6 py-8 text-center space-y-4"
@@ -758,7 +772,15 @@ function WithheldStatePanel({ failureReason }: { failureReason: string | null })
         <p className="text-sm font-semibold" style={{ color: "rgba(255,255,255,0.75)" }}>
           This question couldn't be answered reliably
         </p>
-        {displayReason ? (
+        {reasonLine ? (
+          <p
+            className="text-sm leading-relaxed max-w-sm mx-auto"
+            style={{ color: "rgba(255,255,255,0.50)" }}
+            data-testid="text-withhold-reason-line"
+          >
+            {reasonLine}
+          </p>
+        ) : displayReason ? (
           <p className="text-sm leading-relaxed max-w-sm mx-auto" style={{ color: "rgba(255,255,255,0.50)" }}>
             {displayReason}
           </p>
@@ -905,6 +927,7 @@ function CanonicalShellView({
   isHardWithheld,
   hardTerminalClass,
   withholdReasonDetail,
+  withholdReason,
   passedPhaseCount,
   totalRoutePhases,
   integrityScore,
@@ -918,6 +941,7 @@ function CanonicalShellView({
   isHardWithheld?: boolean;
   hardTerminalClass?: string | null;
   withholdReasonDetail?: string | null;
+  withholdReason?: string | null;
   passedPhaseCount?: number | null;
   totalRoutePhases?: number | null;
   integrityScore?: number;
@@ -979,7 +1003,7 @@ function CanonicalShellView({
     );
   }
   if (isWithheld) {
-    return <WithheldStatePanel failureReason={failureReason} />;
+    return <WithheldStatePanel failureReason={failureReason} withholdReason={withholdReason ?? null} />;
   }
 
   if (!shell) return null;
@@ -2954,6 +2978,7 @@ export default function SessionView() {
             isHardWithheld={isHardWithheld}
             hardTerminalClass={effectiveData.terminalClass ?? null}
             withholdReasonDetail={effectiveData.withholdReasonDetail ?? null}
+            withholdReason={effectiveData.withholdReason ?? null}
             passedPhaseCount={effectiveData.passedPhaseCount ?? null}
             totalRoutePhases={effectiveData.totalRoutePhases ?? effectiveData.routePhaseCount ?? null}
             integrityScore={effectiveData.integrityScore}
@@ -2991,7 +3016,10 @@ export default function SessionView() {
             </div>
           </div>
         ) : isWithheld ? (
-          <WithheldStatePanel failureReason={effectiveData.failureReason ?? null} />
+          <WithheldStatePanel
+            failureReason={effectiveData.failureReason ?? null}
+            withholdReason={effectiveData.withholdReason ?? null}
+          />
         ) : isCanonicalParseFailure ? (
           <WithheldStatePanel failureReason="This analysis completed but could not be structured for display. Running a new analysis usually resolves this." />
         ) : isLegacySession ? (
