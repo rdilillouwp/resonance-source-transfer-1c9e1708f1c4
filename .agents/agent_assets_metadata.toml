@@ -960,3 +960,9 @@ id = "BSCga5mEoxqMq-9W9aBbE"
 uri = "file://exports/all-three-tasks.md"
 type = "text"
 title = "All three tasks (governance + UX + failure architecture)"
+
+[[outputs]]
+id = "oN0RlQI7Be1NoNqHsB4uo"
+uri = "file://attached_assets/evaluation-run-895-validation/RESONANCE-evaluation-session-10425.pdf"
+type = "pdf"
+title = "RESONANCE Evaluation Run — Session 10425 (Task #895 fix validation)"

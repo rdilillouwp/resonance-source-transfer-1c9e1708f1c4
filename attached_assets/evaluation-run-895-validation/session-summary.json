@@ -1,0 +1,13 @@
+{
+  "sessionId": 10425,
+  "status": "completed_with_errors",
+  "output_status": "degraded",
+  "final_status": "degraded",
+  "publication_state": "certified",
+  "publication_reason_code": "CERTIFIED",
+  "current_phase_index": -1,
+  "synth_validation_state": "passed",
+  "last_phase_completed_at": "2026-04-21T08:34:10.730Z",
+  "synthesized_output_chars": 27412,
+  "standard_output_chars": 1136
+}
