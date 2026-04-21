@@ -18,6 +18,7 @@ import {
   Target,
 } from "lucide-react";
 import { WolfPageHeader } from "@/components/wolf-page-header";
+import { ReceiptArchiveAlertBanner } from "@/components/receipt-archive-alert-banner";
 import { format } from "date-fns";
 
 interface SummaryData {
@@ -246,6 +247,7 @@ export default function OperationsDashboard() {
   return (
     <div className="space-y-8 animate-in fade-in duration-500" data-testid="page-operations-dashboard">
       <WolfPageHeader title="Cost & Speed" subtitle="Token usage, estimated costs, latency metrics, and route governance savings" icon={Gauge} />
+      <ReceiptArchiveAlertBanner />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="glass-panel bg-gradient-to-br from-green-500/10 to-transparent" data-testid="stat-total-cost">
           <CardContent className="p-4 flex items-start gap-3">

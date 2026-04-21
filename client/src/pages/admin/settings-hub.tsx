@@ -175,6 +175,16 @@ interface ReceiptArchiveStatus {
       error?: string;
       skipped?: "no_rows_updated" | "disabled";
     } | null;
+    consecutiveFailures?: number;
+    alertThreshold?: number;
+    alertActive?: boolean;
+    lastAlert?: {
+      at: string;
+      kind: "failure" | "recovery";
+      consecutiveFailures: number;
+      dispatched: boolean;
+      reason?: string;
+    } | null;
   };
 }
 
@@ -249,12 +259,17 @@ function ReceiptArchivePanel() {
   }
 
   const enabled = ra.enabled;
-  const accent = enabled
+  const alarming = enabled && ra.alertActive === true;
+  const accent = alarming
+    ? "rgba(239,68,68,0.95)"
+    : enabled
     ? ra.lastError
       ? "rgba(234,179,8,0.85)"
       : "rgba(0,229,255,0.85)"
     : "rgba(229,233,240,0.55)";
-  const borderAccent = enabled
+  const borderAccent = alarming
+    ? "rgba(239,68,68,0.35)"
+    : enabled
     ? ra.lastError
       ? "rgba(234,179,8,0.25)"
       : "rgba(0,229,255,0.15)"
@@ -288,7 +303,9 @@ function ReceiptArchivePanel() {
           )}
           <Badge
             className={
-              enabled
+              alarming
+                ? "bg-red-500/15 text-red-400 border-red-500/40"
+                : enabled
                 ? ra.lastError
                   ? "bg-yellow-500/15 text-yellow-400 border-yellow-500/30"
                   : "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
@@ -296,7 +313,11 @@ function ReceiptArchivePanel() {
             }
             data-testid="receipt-archive-status"
           >
-            {enabled ? (
+            {alarming ? (
+              <span className="flex items-center gap-1">
+                <AlertTriangle className="w-3 h-3" /> Alarm · {ra.consecutiveFailures ?? 0} consec.
+              </span>
+            ) : enabled ? (
               ra.lastError ? (
                 <span className="flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> Error</span>
               ) : (
@@ -456,6 +477,53 @@ function ReceiptArchivePanel() {
           <div className="text-red-300/80 whitespace-pre-wrap break-words">{ra.lastError.message}</div>
         </div>
       )}
+
+      <div className="border-t border-white/5 pt-3">
+        <div className="text-xs font-mono text-white/35 uppercase tracking-wider mb-2">
+          Operator alert
+          {typeof ra.alertThreshold === "number" && ra.alertThreshold > 0
+            ? ` · threshold ${ra.alertThreshold}`
+            : ""}
+        </div>
+        {ra.lastAlert ? (
+          <div
+            className="rounded-lg p-3 text-xs font-mono"
+            style={
+              ra.lastAlert.kind === "failure"
+                ? { background: "rgba(239,68,68,0.06)", border: "1px solid rgba(239,68,68,0.20)" }
+                : { background: "rgba(16,185,129,0.06)", border: "1px solid rgba(16,185,129,0.20)" }
+            }
+            data-testid="receipt-archive-last-alert"
+          >
+            <div
+              className={
+                ra.lastAlert.kind === "failure"
+                  ? "text-red-400/80 uppercase tracking-wider mb-1 flex items-center gap-1"
+                  : "text-emerald-400/80 uppercase tracking-wider mb-1 flex items-center gap-1"
+              }
+            >
+              {ra.lastAlert.kind === "failure" ? (
+                <AlertTriangle className="w-3 h-3" />
+              ) : (
+                <CheckCircle2 className="w-3 h-3" />
+              )}
+              {ra.lastAlert.kind === "failure" ? "Failure" : "Recovery"} · {new Date(ra.lastAlert.at).toLocaleString()}
+            </div>
+            <div className="text-white/70">
+              {ra.lastAlert.consecutiveFailures} consecutive failure
+              {ra.lastAlert.consecutiveFailures === 1 ? "" : "s"} ·{" "}
+              <span className={ra.lastAlert.dispatched ? "text-emerald-300/80" : "text-yellow-300/80"}>
+                {ra.lastAlert.dispatched ? "email dispatched" : "email not dispatched"}
+              </span>
+              {ra.lastAlert.reason ? <span className="text-white/55"> · {ra.lastAlert.reason}</span> : null}
+            </div>
+          </div>
+        ) : (
+          <div className="text-xs font-mono text-white/40" data-testid="receipt-archive-last-alert-empty">
+            No operator alerts have been raised.
+          </div>
+        )}
+      </div>
     </div>
   );
 }

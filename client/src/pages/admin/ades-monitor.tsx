@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { WolfPageHeader } from "@/components/wolf-page-header";
+import { ReceiptArchiveAlertBanner } from "@/components/receipt-archive-alert-banner";
 import {
   AlertTriangle,
   ShieldOff,
@@ -83,6 +84,8 @@ export default function AdesMonitor() {
         subtitle="Repeat-abuse patterns, per-invite-code withhold counts, and ADES check failure breakdown."
         icon={ShieldOff}
       />
+
+      <ReceiptArchiveAlertBanner />
 
       {/* Day range selector */}
       <div className="flex items-center gap-2">
