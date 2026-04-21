@@ -54,7 +54,7 @@ export function SystemBundleCard({ title, icon: Icon, children }: { title: strin
 }
 
 export function RawPhaseOutputs({ sessionId, accessToken }: { sessionId: number; accessToken: string | null }) {
-  const { data, isLoading } = useQuery<{ phaseOutputs: { phaseId: string | null; output: string | null; createdAt: string }[] }>({
+  const { data, isLoading } = useQuery<{ phases: { phaseId: string | null; output: string | null; createdAt: string }[] }>({
     queryKey: ["/api/public/sessions", sessionId, "phases"],
     queryFn: async () => {
       const res = await fetch(`/api/public/sessions/${sessionId}/phases`, {
@@ -76,7 +76,7 @@ export function RawPhaseOutputs({ sessionId, accessToken }: { sessionId: number;
     );
   }
 
-  const outputs = data?.phaseOutputs ?? [];
+  const outputs = data?.phases ?? [];
   if (outputs.length === 0) return null;
 
   return (

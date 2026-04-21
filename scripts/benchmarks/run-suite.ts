@@ -281,8 +281,9 @@ async function runFixtureLive(
   if (!lastStatus) throw new Error(`Session ${sessionId} never returned a status before deadline`);
 
   // Pull the per-phase execution detail (also a public, owner-scoped endpoint).
-  // The endpoint returns { phaseOutputs: [...] } where each entry exposes
-  // phaseId plus optional timing fields. Status >= 400 is non-fatal — phase
+  // The endpoint returns { phases: [...] } (legacy responses used
+  // `phaseOutputs`; see Task #951) where each entry exposes phaseId plus an
+  // optional `phaseTimings` object. Status >= 400 is non-fatal — phase
   // timing is diagnostic, not gating, but we surface a warning so the run
   // record's empty phase_timings is traceable.
   const phasesRes = await httpJson(
@@ -297,10 +298,13 @@ async function runFixtureLive(
     console.warn(`[bench] /phases returned ${phasesRes.status} for session ${sessionId} — phase_timings will be empty`);
   } else {
     const body: any = phasesRes.body;
-    phaseExecs = Array.isArray(body?.phaseOutputs)
-      ? body.phaseOutputs
-      : Array.isArray(body?.phases)
-        ? body.phases
+    // Task #951 — public response uses `phases` (the legacy `phaseOutputs`
+    // key collides with ADMIN_LEAK_PATTERNS and would 500 the request).
+    // Older payloads/fallbacks are still accepted for forward/backward compat.
+    phaseExecs = Array.isArray(body?.phases)
+      ? body.phases
+      : Array.isArray(body?.phaseOutputs)
+        ? body.phaseOutputs
         : Array.isArray(body)
           ? body
           : [];
@@ -353,13 +357,20 @@ async function runFixtureLive(
   };
 
   const total_duration_ms = Date.now() - startMs;
-  const phase_timings: PhaseTimingRecord[] = phaseExecs.map((p: any) => ({
-    phase_id: String(p.phaseId ?? "unknown"),
-    cognitive_duration_ms: numOrNull(p.cognitiveDurationMs ?? p.cognitive_duration_ms),
-    llm_duration_ms: numOrNull(p.llmDurationMs ?? p.llm_duration_ms),
-    validation_duration_ms: numOrNull(p.validationDurationMs ?? p.validation_duration_ms),
-    total_phase_duration_ms: numOrNull(p.totalPhaseDurationMs ?? p.total_phase_duration_ms),
-  }));
+  // Task #951 — the public /phases endpoint nests the structured timing
+  // payload under `phaseTimings` (snake-case fields mirroring
+  // PhaseTimingRecord). Read from the nested object first; fall back to any
+  // top-level camel/snake fields so legacy or admin payloads still work.
+  const phase_timings: PhaseTimingRecord[] = phaseExecs.map((p: any) => {
+    const pt = (p && typeof p.phaseTimings === "object" && p.phaseTimings) || {};
+    return {
+      phase_id: String(pt.phase_id ?? p.phaseId ?? "unknown"),
+      cognitive_duration_ms: numOrNull(pt.cognitive_duration_ms ?? p.cognitiveDurationMs ?? p.cognitive_duration_ms),
+      llm_duration_ms: numOrNull(pt.llm_duration_ms ?? p.llmDurationMs ?? p.llm_duration_ms),
+      validation_duration_ms: numOrNull(pt.validation_duration_ms ?? p.validationDurationMs ?? p.validation_duration_ms),
+      total_phase_duration_ms: numOrNull(pt.total_phase_duration_ms ?? p.totalPhaseDurationMs ?? p.total_phase_duration_ms),
+    };
+  });
 
   const retry_count = phaseExecs.reduce((s, p) => s + (p.retries ?? 0), 0);
   const timeout_count = (sessionBody?.timeoutCount ?? sessionBody?.timeout_count ?? 0) | 0;

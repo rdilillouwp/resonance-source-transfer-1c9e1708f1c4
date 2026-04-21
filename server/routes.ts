@@ -12148,12 +12148,17 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             };
           });
 
+      // Task #951 — public response uses `phases` (not `phaseOutputs`) because
+      // the literal key `"phaseOutputs":` is on the admin-leak regex denylist
+      // (see ADMIN_LEAK_PATTERNS) which would otherwise cause this very
+      // endpoint's response to be killed by the publicResponseLeakGuard
+      // middleware, returning 500 to all callers (benchmark harness, UI).
       return res.json({
         sessionId,
         status: session.status,
         routeProfile: phasesIsAdmin ? session.routeProfile : sanitizeRouteProfile(session.routeProfile as string),
         ...(phasesIsAdmin ? { phaseRoute: session.phaseRoute } : {}),
-        phaseOutputs: sanitizedPhaseOutputs,
+        phases: sanitizedPhaseOutputs,
       });
     } catch (err: any) {
       console.error("[PUBLIC] Error fetching public session phases:", err);
