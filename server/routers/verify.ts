@@ -52,7 +52,9 @@ verifyRouter.get("/verify/:verificationId", async (req, res) => {
       // Task #933: public body carries ONLY plain-language user copy from
       // PUBLICATION_TRUST_COPY. Internal reason codes are emitted to the
       // audit log (operator-only) and never leak to the verify response.
-      const { PUBLICATION_TRUST_COPY } = await import("@shared/publication-contract");
+      const { PUBLICATION_TRUST_COPY, withholdReasonLine } = await import("@shared/publication-contract");
+      const withholdReason =
+        (matchedSession as { withholdReason?: string | null }).withholdReason ?? null;
       try {
         await storage.createAuditLog({
           sessionId: matchedSession.id,
@@ -62,15 +64,21 @@ verifyRouter.get("/verify/:verificationId", async (req, res) => {
             publicationReasonCode:
               (matchedSession as { publicationReasonCode?: string | null }).publicationReasonCode
               ?? null,
-            withholdReason:
-              (matchedSession as { withholdReason?: string | null }).withholdReason ?? null,
+            withholdReason,
           },
         });
       } catch { /* non-fatal */ }
+      // Task #940: emit the structured withhold reason and its sanitized
+      // user-facing line so the public verify page can render the matching
+      // "why we held this back" copy under the badge. The reason value is
+      // the canonical WithholdReason enum (no operator words); the line is
+      // pre-sanitized at module load via assertNoOperatorLanguage.
       return res.status(403).json({
         message: PUBLICATION_TRUST_COPY.withheld.line,
         badge: PUBLICATION_TRUST_COPY.withheld.badge,
         publicationState: "withheld",
+        withholdReason,
+        reasonLine: withholdReasonLine(withholdReason),
         nextStep: "You can rephrase or add context and try again.",
       });
     }

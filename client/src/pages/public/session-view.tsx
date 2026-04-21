@@ -2497,14 +2497,39 @@ export default function SessionView() {
   const displayModeParam = selectedDisplayMode ? `?displayMode=${selectedDisplayMode}` : "";
   const displayModeParamConnector = displayModeParam ? "&" : "?";
 
+  const [withheldEnvelope, setWithheldEnvelope] = useState<{
+    badge: string;
+    message: string;
+    withholdReason: string | null;
+    reasonLine: string;
+  } | null>(null);
+
   const { data, isLoading, error } = useQuery<PublicSessionViewData>({
     queryKey: ["/api/public/session", sessionId, "view", selectedDisplayMode, "public"],
     queryFn: async () => {
       const res = await fetch(`/api/public/session/${sessionId}/view${displayModeParam}${displayModeParamConnector}forcePublic=true`);
       if (!res.ok) {
         const err = await res.json().catch(() => ({ message: "Session not available" }));
+        // Task #940: capture the structured withheld envelope so the
+        // error surface can render the badge + matching "why we held
+        // this back" line instead of the generic not-found copy. Any
+        // non-withheld failure clears stale envelope state so retries
+        // never paint the prior withheld panel by accident.
+        if (res.status === 403 && err?.publicationState === "withheld") {
+          setWithheldEnvelope({
+            badge: err.badge ?? "Held back",
+            message: err.message ?? "",
+            withholdReason: err.withholdReason ?? null,
+            reasonLine: err.reasonLine ?? "",
+          });
+        } else {
+          setWithheldEnvelope(null);
+        }
         throw new Error(err.message);
       }
+      // Successful fetch — discard any prior withheld envelope so the
+      // canonical view always reflects the latest server response.
+      setWithheldEnvelope(null);
       return res.json();
     },
     enabled: !isNaN(sessionId),
@@ -2640,6 +2665,40 @@ export default function SessionView() {
   }
 
   if (error || !data) {
+    // Task #940: when the server returns a structured withheld envelope,
+    // render the locked badge + main line + matching "why we held this back"
+    // reason line instead of the generic not-available copy.
+    if (withheldEnvelope) {
+      return (
+        <div className="min-h-screen flex items-center justify-center" style={{ background: "#060d14" }}>
+          <div
+            className="flex flex-col items-center gap-4 text-center max-w-md rounded-xl px-6 py-8"
+            style={{ background: "rgba(239,68,68,0.04)", border: "1px solid rgba(239,68,68,0.18)" }}
+            data-testid="panel-withheld-envelope"
+          >
+            <XCircle className="w-10 h-10" style={{ color: "rgba(239,68,68,0.7)" }} />
+            <span
+              className="text-xs tracking-[0.2em] uppercase font-orbitron px-3 py-1 rounded-full"
+              style={{ background: "rgba(239,68,68,0.10)", color: "rgba(239,68,68,0.85)", border: "1px solid rgba(239,68,68,0.25)" }}
+              data-testid="badge-withheld"
+            >
+              {withheldEnvelope.badge}
+            </span>
+            <p className="text-sm leading-relaxed text-white/70" data-testid="text-withheld-message">
+              {withheldEnvelope.message}
+            </p>
+            {withheldEnvelope.reasonLine && (
+              <p className="text-sm leading-relaxed text-white/55" data-testid="text-withheld-reason-line">
+                {withheldEnvelope.reasonLine}
+              </p>
+            )}
+            <a href="/" className="text-sm px-4 py-2 rounded-lg" style={{ color: "#00e5ff", border: "1px solid rgba(0,229,255,0.3)" }} data-testid="link-return-home-withheld">
+              Return Home
+            </a>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="min-h-screen flex items-center justify-center" style={{ background: "#060d14" }}>
         <div className="flex flex-col items-center gap-4 text-center max-w-md">

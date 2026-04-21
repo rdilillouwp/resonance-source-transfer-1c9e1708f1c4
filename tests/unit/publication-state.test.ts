@@ -7,9 +7,12 @@ import {
 } from "../../server/lib/runtime/publication-state";
 import {
   PUBLICATION_TRUST_COPY,
+  WITHHOLD_REASON_USER_LINES,
+  withholdReasonLine,
   assertNoOperatorLanguage,
   CERTIFICATE_REQUIRED_FIELD_KEYS,
 } from "../../shared/publication-contract";
+import { WITHHOLD_REASONS } from "../../shared/coherence-contract";
 
 const SUBSTANTIVE_OUTPUT =
   "Walk away from this deal. The capital stack tightens cash-flow coverage below 1.10x in years 1–3 and the lender's reset is unforgiving on a soft rent year. " +
@@ -157,5 +160,51 @@ describe("locked user-facing trust copy (Task #854 §13)", () => {
     expect(() => assertNoOperatorLanguage("a system error occurred")).toThrow();
     expect(() => assertNoOperatorLanguage("invalid schema")).toThrow();
     expect(() => assertNoOperatorLanguage("everything passed")).not.toThrow();
+  });
+});
+
+// Task #940: every WithholdReason — both the canonical persisted enum and the
+// structured 403 reason codes emitted by the publication gate — must resolve
+// to a non-empty, sanitized user-facing line.
+describe("withhold-reason user lines (Task #940)", () => {
+  const STRUCTURED_403_CODES = [
+    "safety_block",
+    "cross_phase_contradiction",
+    "decision_enforcement",
+    "missing_core_output",
+    "malformed_output",
+    "structural_failure",
+    "infrastructure_failure",
+  ] as const;
+
+  it("provides a sanitized line for every canonical WithholdReason enum value", () => {
+    for (const reason of WITHHOLD_REASONS) {
+      const line = withholdReasonLine(reason);
+      expect(line.length).toBeGreaterThan(0);
+      // Canonical enum values must hit a real entry, not the `other` fallback,
+      // unless the reason itself IS `other`.
+      if (reason !== "other") {
+        expect(line).not.toBe(WITHHOLD_REASON_USER_LINES.other);
+      }
+      expect(() => assertNoOperatorLanguage(line)).not.toThrow();
+    }
+  });
+
+  it("provides a sanitized line for every structured 403 reason code", () => {
+    for (const code of STRUCTURED_403_CODES) {
+      expect(WITHHOLD_REASON_USER_LINES).toHaveProperty(code);
+      const line = withholdReasonLine(code);
+      expect(line.length).toBeGreaterThan(0);
+      // Structured codes must always resolve to a code-specific line, never
+      // the generic `other` fallback.
+      expect(line).not.toBe(WITHHOLD_REASON_USER_LINES.other);
+      expect(() => assertNoOperatorLanguage(line)).not.toThrow();
+    }
+  });
+
+  it("falls back to the generic `other` line for null / unknown codes", () => {
+    expect(withholdReasonLine(null)).toBe(WITHHOLD_REASON_USER_LINES.other);
+    expect(withholdReasonLine(undefined)).toBe(WITHHOLD_REASON_USER_LINES.other);
+    expect(withholdReasonLine("not_a_real_reason")).toBe(WITHHOLD_REASON_USER_LINES.other);
   });
 });

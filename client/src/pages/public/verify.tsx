@@ -10,8 +10,17 @@ export default function VerifyPage() {
   const [sessionId, setSessionId] = useState("");
   const [manualJson, setManualJson] = useState("");
   const [showManual, setShowManual] = useState(false);
-  const [verifyState, setVerifyState] = useState<"idle" | "loading" | "valid" | "invalid">("idle");
+  const [verifyState, setVerifyState] = useState<"idle" | "loading" | "valid" | "invalid" | "withheld">("idle");
   const [verifyDetails, setVerifyDetails] = useState<string | null>(null);
+  // Task #940: structured withheld envelope returned by `/verify/:id` when
+  // the underlying session is held back. Drives the badge + main line +
+  // matching "why we held this back" reason line under the badge.
+  const [withheldEnvelope, setWithheldEnvelope] = useState<{
+    badge: string;
+    message: string;
+    withholdReason: string | null;
+    reasonLine: string;
+  } | null>(null);
   const [proofMeta, setProofMeta] = useState<{ runId?: string; protocolVersion?: string; proofVersion?: number; steps?: number } | null>(null);
   const [narration, setNarration] = useState<NarrationEntry[]>([]);
   // Task #775: typed PublicResponse from the verified session (server-side
@@ -49,6 +58,7 @@ export default function VerifyPage() {
     setProofMeta(null);
     setNarration([]);
     setPublicResponse(null);
+    setWithheldEnvelope(null);
 
     const rawId = sessionId.trim();
     const numericId = rawId.startsWith("RUN-") ? rawId.replace("RUN-", "").replace(/^0+/, "") : rawId;
@@ -61,6 +71,23 @@ export default function VerifyPage() {
       try {
         let resolved: NarrationEntry[] = [];
         const verRes = await fetch(`/verify/${encodeURIComponent(rawId)}`);
+        // Task #940: withheld sessions return 403 with a structured envelope
+        // (badge / message / withholdReason / reasonLine). Render the locked
+        // user-facing copy and short-circuit — no proof verification possible
+        // when the underlying session was held back.
+        if (verRes.status === 403) {
+          const verData = await verRes.json().catch(() => ({}));
+          if (verData?.publicationState === "withheld") {
+            setWithheldEnvelope({
+              badge: verData.badge ?? "Held back",
+              message: verData.message ?? "",
+              withholdReason: verData.withholdReason ?? null,
+              reasonLine: verData.reasonLine ?? "",
+            });
+            setVerifyState("withheld");
+            return;
+          }
+        }
         if (verRes.ok) {
           const verData = await verRes.json();
           if (Array.isArray(verData?.narration) && verData.narration.length > 0) {
@@ -259,7 +286,54 @@ export default function VerifyPage() {
           )}
         </div>
 
-        {verifyState !== "idle" && verifyState !== "loading" && (
+        {verifyState === "withheld" && withheldEnvelope && (
+          <div
+            className="rounded-xl overflow-hidden mb-6"
+            style={{
+              background: "rgba(239,68,68,0.04)",
+              border: "1px solid rgba(239,68,68,0.22)",
+            }}
+            data-testid="section-verify-withheld"
+          >
+            <div
+              className="px-5 py-4 flex items-center gap-3"
+              style={{ borderBottom: "1px solid rgba(239,68,68,0.12)" }}
+            >
+              <XCircle className="w-5 h-5" style={{ color: "rgba(239,68,68,0.9)" }} />
+              <span
+                className="font-orbitron text-xs tracking-[0.2em] uppercase px-2 py-0.5 rounded-full"
+                style={{
+                  background: "rgba(239,68,68,0.08)",
+                  color: "rgba(239,68,68,0.9)",
+                  border: "1px solid rgba(239,68,68,0.25)",
+                }}
+                data-testid="badge-verify-withheld"
+              >
+                {withheldEnvelope.badge}
+              </span>
+            </div>
+            <div className="p-5 space-y-3">
+              <p
+                className="text-sm leading-relaxed"
+                style={{ color: "rgba(255,255,255,0.75)" }}
+                data-testid="text-verify-withheld-message"
+              >
+                {withheldEnvelope.message}
+              </p>
+              {withheldEnvelope.reasonLine && (
+                <p
+                  className="text-sm leading-relaxed"
+                  style={{ color: "rgba(255,255,255,0.55)" }}
+                  data-testid="text-verify-withheld-reason-line"
+                >
+                  {withheldEnvelope.reasonLine}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {verifyState !== "idle" && verifyState !== "loading" && verifyState !== "withheld" && (
           <div
             className="rounded-xl overflow-hidden mb-6"
             style={{

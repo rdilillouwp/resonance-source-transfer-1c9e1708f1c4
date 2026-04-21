@@ -69,6 +69,69 @@ export const PUBLICATION_TRUST_COPY = {
   },
 } as const;
 
+// ─── Withhold reason → user-facing line (Task #940) ────────────────────────
+// One short, sanitized "why we held this back" line per withhold-reason
+// surfaced by the publication gate. Keys cover BOTH:
+//
+//   1. The canonical `WithholdReason` enum from `shared/coherence-contract.ts`
+//      that's persisted on `sessions.withhold_reason`:
+//        safety, contradiction, missing_core_content, malformed_output, other
+//
+//   2. The structured 403 reason codes the gate emits on the public
+//      `/view` and `/verify` surfaces (Task #940 contract):
+//        safety_block, cross_phase_contradiction, decision_enforcement,
+//        missing_core_output, malformed_output, structural_failure,
+//        infrastructure_failure
+//
+// Both code sets resolve to the same user-voice line for the matching
+// cause so the public page surfaces a consistent "why we held this back"
+// message regardless of which code the server side emits. Each line is
+// verified at module load by `assertNoOperatorLanguage`.
+export const WITHHOLD_REASON_USER_LINES = {
+  // Structured 403 codes (Task #940 contract).
+  safety_block:
+    "We held this back because the question crossed a safety boundary we don't release answers on.",
+  cross_phase_contradiction:
+    "We held this back because parts of the reasoning didn't agree with each other, so we couldn't stand behind a single call.",
+  decision_enforcement:
+    "We held this back because the reasoning didn't land on a single, defensible call we could publish.",
+  missing_core_output:
+    "We held this back because the reasoning was missing the core pieces an answer needs.",
+  malformed_output:
+    "We held this back because the answer didn't come back in a shape we could trust.",
+  structural_failure:
+    "We held this back because the underlying reasoning didn't hold together end to end.",
+  infrastructure_failure:
+    "We held this back because something on our side got in the way of finishing the run.",
+  // Canonical persisted `WithholdReason` enum aliases.
+  safety:
+    "We held this back because the question crossed a safety boundary we don't release answers on.",
+  contradiction:
+    "We held this back because parts of the reasoning didn't agree with each other, so we couldn't stand behind a single call.",
+  missing_core_content:
+    "We held this back because the reasoning was missing the core pieces an answer needs.",
+  other:
+    "We held this back because something in the reasoning didn't clear the bar we set for a confident call.",
+} as const;
+
+export type WithholdReasonKey = keyof typeof WITHHOLD_REASON_USER_LINES;
+
+/**
+ * Resolve the user-facing "why we held this back" line for a given
+ * withhold-reason code. Accepts either the structured 403 codes or the
+ * canonical persisted `WithholdReason` enum. Unknown / null codes fall
+ * back to the generic `other` line so the surface always renders
+ * something safe.
+ */
+export function withholdReasonLine(
+  reason: WithholdReasonKey | string | null | undefined,
+): string {
+  if (reason && Object.prototype.hasOwnProperty.call(WITHHOLD_REASON_USER_LINES, reason)) {
+    return WITHHOLD_REASON_USER_LINES[reason as WithholdReasonKey];
+  }
+  return WITHHOLD_REASON_USER_LINES.other;
+}
+
 const BANNED_WORDS = [
   "error",
   "failed",
@@ -100,4 +163,7 @@ for (const [k, v] of Object.entries(PUBLICATION_TRUST_COPY)) {
   for (const [field, value] of Object.entries(v)) {
     assertNoOperatorLanguage(value as string, `${k}.${field}`);
   }
+}
+for (const [reason, line] of Object.entries(WITHHOLD_REASON_USER_LINES)) {
+  assertNoOperatorLanguage(line, `withhold_reason.${reason}`);
 }

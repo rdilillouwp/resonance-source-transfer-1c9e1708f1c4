@@ -16146,7 +16146,9 @@ Be specific about content differences, not process details. Do not mention inter
         // Task #933: public body carries ONLY plain-language user copy from
         // PUBLICATION_TRUST_COPY. Internal reason codes (publicationReasonCode,
         // withholdReason, advisoryReason) MUST stay in operator logs/telemetry.
-        const { PUBLICATION_TRUST_COPY } = require("@shared/publication-contract");
+        const { PUBLICATION_TRUST_COPY, withholdReasonLine } = require("@shared/publication-contract");
+        const viewWithholdReason =
+          (session as { withholdReason?: string | null }).withholdReason ?? null;
         try {
           await storage.createAuditLog({
             sessionId,
@@ -16154,14 +16156,19 @@ Be specific about content differences, not process details. Do not mention inter
             details: {
               publicationState: "withheld",
               publicationReasonCode: explicitPublicationReason,
-              withholdReason: (session as { withholdReason?: string | null }).withholdReason ?? null,
+              withholdReason: viewWithholdReason,
             },
           });
         } catch { /* non-fatal */ }
+        // Task #940: emit the structured withhold reason and its sanitized
+        // user-facing line so the public session-view surface can render
+        // the matching "why we held this back" copy under the badge.
         return res.status(403).json({
           message: PUBLICATION_TRUST_COPY.withheld.line,
           badge: PUBLICATION_TRUST_COPY.withheld.badge,
           publicationState: "withheld",
+          withholdReason: viewWithholdReason,
+          reasonLine: withholdReasonLine(viewWithholdReason),
           nextStep:
             "You can rephrase or add context and try again.",
         });

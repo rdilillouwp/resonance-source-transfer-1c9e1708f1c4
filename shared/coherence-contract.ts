@@ -19,6 +19,8 @@ export {
   PUBLICATION_STATES,
   PUBLICATION_REASON_CODES,
   PUBLICATION_TRUST_COPY,
+  WITHHOLD_REASON_USER_LINES,
+  withholdReasonLine,
   CERTIFICATE_REQUIRED_FIELD_KEYS,
   assertNoOperatorLanguage,
   type PublicationState,
